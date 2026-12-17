@@ -736,7 +736,7 @@ Goal scope: All EXP/SP sources, cap/max-level, death/karma/PK-loss, resurrection
 - Area: Event, rate and preset scaling
 - In scope: yes
 - Formula: JS: preset = hasOwn(PRESETS, trim(lower(v))) ? v : 'x1'; native: v = trim(lower(v)); if v = 'x' + n and finite(n) > 0 then n else 1
-- Model: C4Spec.Rates.normalizePresetKey/normalizePreset/jsPresetMultiplier exact trim/lower/table normalization plus nativePresetMultiplierFromKey abstract x<positive-finite> parser.
+- Model: C4Spec.Rates.normalizePresetKey/normalizePreset/jsPresetMultiplier ASCII trim/lower/table normalization (ASCII Char.isWhitespace domain; JS String.trim() Unicode whitespace outside modeled/vector domain) plus nativePresetMultiplierFromKey abstract x<positive-finite> parser.
 - C4 authority: pre-cutover L2Solo JS reference for normalization; native QA extension documented in gap report G-07
 - Semantic owner: l2-cold-world-core (rewards); row owner: m2-d1
 - Public citations: `l2solo-js-progression-rates`, `l2solo-rust-cold-world-core-rewards`, `lisvus-rates-properties`

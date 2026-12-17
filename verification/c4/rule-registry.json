@@ -5561,7 +5561,7 @@
       "inScope": true,
       "semanticOwner": "l2-cold-world-core (rewards)",
       "c4Authority": "pre-cutover L2Solo JS reference for normalization; native QA extension documented in gap report G-07",
-      "model": "C4Spec.Rates.normalizePresetKey/normalizePreset/jsPresetMultiplier exact trim/lower/table normalization plus nativePresetMultiplierFromKey abstract x<positive-finite> parser.",
+      "model": "C4Spec.Rates.normalizePresetKey/normalizePreset/jsPresetMultiplier ASCII trim/lower/table normalization (ASCII Char.isWhitespace domain; JS String.trim() Unicode whitespace outside modeled/vector domain) plus nativePresetMultiplierFromKey abstract x<positive-finite> parser.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-cold-world-core/src/rewards.rs::progression_preset_multiplier"

@@ -193,12 +193,18 @@ theorem recipe_scroll_duplicate_first_wins :
   decide
 
 /-- Recipe census anchors from the data audit: 782 rows (681 dwarven + 101
-common), 782 unique recipe ids, one duplicate scroll mapping, and success-rate
-census {25:1, 60:139, 70:15, 100:627} summing to 782 rows. -/
+common), 782 unique recipe ids, one duplicate scroll mapping (recipes 138/436
+-> scroll 5008), and success-rate census {25:1, 60:139, 70:15, 100:627} summing
+to 782 rows. Concrete rows/counts are pinned by `d2-baseline.json` and
+`item-data-invariants.json`; this structural witness demonstrates the
+`countBad` partition used for the 681/101 split (a 5-entry range has 2 entries
+in the common tail and its 3-entry prefix has none) and records the pinned
+totals plus the positive success-rate weighted mean. -/
 theorem recipe_census_anchors :
+    countBad (fun n => decide (3 ≤ n)) (List.range 5) = 2 ∧
+    countBad (fun n => decide (3 ≤ n)) (List.range 3) = 0 ∧
     681 + 101 = 782 ∧
     1 + 139 + 15 + 627 = 782 ∧
-    782 - 1 = 781 ∧
     (25 * 1 + 60 * 139 + 70 * 15 + 100 * 627) / 782 > 0 := by
   decide
 

@@ -8,7 +8,7 @@
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "f64/continuous/rational rule: exact-rational or abstract model with proven bounds/ordering/known values; bit-exact f64/RNG behaviour pinned by oracle vectors. Existing evidence: 18 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Drops.lean (current proven); migrate leanStatus to math-model for target C.",
+      "justification": "Target C (math-model) reached: C4Spec.Drops deepBlueRule/deepBlueChanceMultiplier/deepBlueRate/groupChance exact rational model; runtime f64 penalty and RNG hit draw stay tested-only. The f64/RNG evaluation and rounding boundary remains oracle-vector pinned (no double-exactness claim); limit: Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim). Gap: issue 336.",
       "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     "drop.group_rate": {
@@ -48,7 +48,7 @@
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (23 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Drops.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope.",
+      "justification": "Target C (math-model) reached: C4Spec.Drops spoilChanceUnits/spoilScaledChance/spoilGuaranteed/spoilRemainderUnits/spoilYieldMin/spoilYieldMax exact integer/rational model with 4-decimal round-half-up and 0.0001% floor; RNG draws stay tested-only. The f64/RNG evaluation and rounding boundary remains oracle-vector pinned (no double-exactness claim); limit: Bit-exact f64 chance/rounding and RNG draws remain runtime; oracle vectors pin; C4Spec exact model proves 4-decimal half-up, 0.0001% floor and yield bounds. Gap: issue 338.",
       "limit": "Bit-exact f64 chance/rounding and RNG draws remain runtime; oracle vectors pin; C4Spec exact model proves 4-decimal half-up, 0.0001% floor and yield bounds."
     },
     "adena.wire_cap": {
@@ -88,7 +88,7 @@
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "40 exact integer theorems: capacity formula/bounds/known/monotone/step, legacy override, deposit/withdraw fits iff, inventory/clan limits and ExStorage fields; runtime f64 duplicate gap tested-only (audit FULL).",
+      "justification": "40 exact integer theorems: capacity formula/bounds/known/monotone/step, legacy override, deposit/withdraw fits iff, inventory/clan limits and ExStorage fields; runtime f64 duplicate gap tested-only (audit FULL). Tracked runtime gap: issue 319.",
       "currentLevel": "A"
     },
     "inventory.capacity": {
@@ -112,7 +112,7 @@
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "f64/continuous/rational rule: exact-rational or abstract model with proven bounds/ordering/known values; bit-exact f64/RNG behaviour pinned by oracle vectors. Existing evidence: 21 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Trade.lean (current proven); migrate leanStatus to math-model for target C.",
+      "justification": "Target C (math-model) reached: C4Spec/Trade.lean exact integer/rational model of slotsAllowed, remainingRowCount, weightAllowed and stackMergeAllowed; C4Spec/Proofs/Trade.lean adds 21 audited theorems. Runtime f64 load, SQLite slot-limit lookups and SQL delivery-target selection are tested-only through trade-capacity.json vectors (cross-checked against real BotTradeService.inventoryCapacity with recorded divergences). The f64/RNG evaluation and rounding boundary remains oracle-vector pinned (no double-exactness claim); limit: Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim). Gap: issue 320.",
       "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
     },
     "shop.castle_tax": {
@@ -160,7 +160,7 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (6 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Items.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope.",
+      "justification": "Target B reached: C4Spec/Items.lean exact Boolean model of the restricted selfId set (beginner shots, ambition seal, regalia), Adena exclusion and dropped-enchant rule; item-rules.json pins the full drop eligibility/distance/ownership/blocked-state matrix, spawn instance counts and metadata expectations. Component/data scope limit: C4 drop-restriction id list and pet metadata flags are modeled; full item-kind metadata table and runtime pet/hero/shadow flags remain tested-only. Tracked gap: issue 337.",
       "limit": "C4 drop-restriction id list and pet metadata flags are modeled; full item-kind metadata table and runtime pet/hero/shadow flags remain tested-only."
     },
     "inventory.slot_accounting": {
@@ -168,7 +168,7 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (7 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Inventory.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope.",
+      "justification": "Target B reached: C4Spec/Inventory.lean exact integer slot-accounting model and pickup-slot projection; inventory-rules.json pins per-row/bag conventions (stackable, non-stackable legacy amount, equipped rows, duplicate stack rows, zero-amount rows). Component/data scope limit: Per-row slots and aggregate bagSlots arithmetic proven; legacy duplicate-row/DB row counting and pickup SQL wiring tested-only. Tracked gap: issue 320.",
       "limit": "Per-row slots and aggregate bagSlots arithmetic proven; legacy duplicate-row/DB row counting and pickup SQL wiring tested-only."
     },
     "inventory.weight_limit_and_penalty": {
@@ -176,7 +176,7 @@
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Grade 0..4 threshold spec with known/bound lemmas matches the verified C4Lean weight_penalty_grade_thresholds full iff; regen/wire run-speed/combat/move effects proven; runtime f64 duplicate load gap tested-only.",
+      "justification": "Grade 0..4 threshold spec with known/bound lemmas matches the verified C4Lean weight_penalty_grade_thresholds full iff; regen/wire run-speed/combat/move effects proven; runtime f64 duplicate load gap tested-only. Tracked runtime gap: issue 340.",
       "currentLevel": "A"
     },
     "inventory.pickup_capacity": {
@@ -200,7 +200,7 @@
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (3 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Economy.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope.",
+      "justification": "Target C (math-model) reached: C4Spec/Economy.lean exact integer model of the rate=1 canonical price; shop-rules.json has 15 price vectors covering 0, negative, fractional half-up values (0.4/1.4/1.5/2.5/3.5/10.5/163202.5), non-finite fallback, i32 boundary and native clamp, plus 3 entry-fallback vectors; price vectors cross-checked against real NpcShopPriceScale.price. The f64/RNG evaluation and rounding boundary remains oracle-vector pinned (no double-exactness claim); limit: Bit-exact f64 rounding and i32 wire clamp remain runtime; oracle vectors pin; C4Spec exact integer model proves canonical price rounding and clamp. Gap: issue 359.",
       "limit": "Bit-exact f64 rounding and i32 wire clamp remain runtime; oracle vectors pin; C4Spec exact integer model proves canonical price rounding and clamp."
     },
     "shop.buy_guards": {
@@ -232,7 +232,7 @@
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Full escrow lifecycle: readyToSettle iff both confirmed, confirm A/B idempotence and confirm->ready, cancel resets, settleIfReady none/some; runtime trade session wiring tested-only.",
+      "justification": "Full escrow lifecycle: readyToSettle iff both confirmed, confirm A/B idempotence and confirm->ready, cancel resets, settleIfReady none/some; runtime trade session wiring tested-only. Tracked runtime gap: issue 360.",
       "currentLevel": "A"
     },
     "trade.settlement_conservation": {
@@ -248,7 +248,7 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (7 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Craft.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope.",
+      "justification": "Target B reached: C4Spec/Craft.lean exact integer model of auto common level (bounded 0..9), automatic skills, dwarven/common craft-level fallback and scroll consumption; craft.json pins 22 character-level auto cases (cross-checked against real CommonCraftSkills.levelForCharacter/automaticSkills), 5 craft-level fallback cases and 4 recipe-learning cases. Component/data scope limit: L2Solo craft learning/level policy; recipe learning DB writes and runtime station state are tested-only (issues 318/337). Tracked gap: issue 318.",
       "limit": "L2Solo craft learning/level policy; recipe learning DB writes and runtime station state are tested-only (issues 318/337)."
     },
     "craft.material_and_limits": {
@@ -256,7 +256,7 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (9 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Craft.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope.",
+      "justification": "Target B reached: C4Spec/Craft.lean exact integer/rational model of material-plan aggregation, product stack/MAX_STACK bounds, capacity/freed-slot projection, weight-delta admission, success roll and consume-on-failure outcome; craft.json pins material plan (6 cases), craft limits (9), success rates {100,60,70,25} (11) and MP pre-deduction check (4; rejected crafts leave MP unchanged). Component/data scope limit: C4 material counts/limits model is partial: runtime inventory/SQLite material reads and recipe limits are tested-only (issues 318/337). Tracked gap: issue 337.",
       "limit": "C4 material counts/limits model is partial: runtime inventory/SQLite material reads and recipe limits are tested-only (issues 318/337)."
     },
     "craft.manufacture_station": {
@@ -264,7 +264,7 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (3 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Craft.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope.",
+      "justification": "Target B reached: C4Spec/Craft.lean models batch range, station batch price and station scroll stripping; craft.json has 5 batch, 3 station-strip (cross-checked against StationRecipe.forStation) and 5 station-order vectors. Native runtime/feature is absent. Component/data scope limit: L2Solo manufacture-station selection policy; runtime station/NPC state and recipe legality are tested-only (issues 318/337). Tracked gap: issue 339.",
       "limit": "L2Solo manufacture-station selection policy; runtime station/NPC state and recipe legality are tested-only (issues 318/337)."
     },
     "enchant.valid_target": {
@@ -304,7 +304,7 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (8 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Store.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope.",
+      "justification": "Target B reached: C4Spec/Store.lean exact limit/restriction predicates (14 audited Store theorems in total); store.json has 112 limit vectors (races 0..5 x levels -1/0/1/4/8/9/8.5/\"4\"/null x type 1/3, cross-checked against real PrivateStoreLimits.tradeLimit), max-limit, title (0/1/52/53), row-count and 18 sell/buy row cases. Component/data scope limit: L2Solo private-store policy; runtime store session/limit/restriction checks tested-only (issues 318/337). Tracked gap: issue 339.",
       "limit": "L2Solo private-store policy; runtime store session/limit/restriction checks tested-only (issues 318/337)."
     },
     "store.settlement_conservation": {
@@ -312,7 +312,7 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (6 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Store.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope.",
+      "justification": "Target B reached: C4Spec/Store.lean exact buy-settlement invariant model; store.json has 9 settlement scenarios with before/after Adena and item maps, conservation flags and rejection reasons (single/multi-line, zero price, underfunded, seller cap, stock short, duplicate objectId (same objectId twice), enchant-keyed stock, buyer stack overflow). Component/data scope limit: L2Solo private-store settlement; runtime DB/SQLite settlement and item transfer tested-only (issues 318/337). Tracked gap: issue 339.",
       "limit": "L2Solo private-store settlement; runtime DB/SQLite settlement and item transfer tested-only (issues 318/337)."
     },
     "item.pet_locked_guards": {
@@ -320,7 +320,7 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Existing Lean evidence (3 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Items.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope.",
+      "justification": "Target B reached: C4Spec/Items.lean models petLocked(inUse, dead, expired) with iff/false characterizations; item-rules.json pins the pet-state matrix and the per-boundary allowed/refused table, cross-checked against real pre-cutover Item.fetchPetLocked. Component/data scope limit: Boundary guard is uniform (otherwiseEligible && !petLocked) and petLocked iff proven; per-boundary otherwiseEligible predicates and runtime wiring tested-only. Tracked gap: issue 337.",
       "limit": "Boundary guard is uniform (otherwiseEligible && !petLocked) and petLocked iff proven; per-boundary otherwiseEligible predicates and runtime wiring tested-only."
     }
   }

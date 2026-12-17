@@ -2736,7 +2736,7 @@
       "title": "Progression preset normalization (G-07 xN extension)",
       "inScope": true,
       "formula": "JS: preset = hasOwn(PRESETS, trim(lower(v))) ? v : 'x1'; native: v = trim(lower(v)); if v = 'x' + n and finite(n) > 0 then n else 1",
-      "model": "C4Spec.Rates.normalizePresetKey/normalizePreset/jsPresetMultiplier exact trim/lower/table normalization plus nativePresetMultiplierFromKey abstract x<positive-finite> parser.",
+      "model": "C4Spec.Rates.normalizePresetKey/normalizePreset/jsPresetMultiplier ASCII trim/lower/table normalization (ASCII Char.isWhitespace domain; JS String.trim() Unicode whitespace outside modeled/vector domain) plus nativePresetMultiplierFromKey abstract x<positive-finite> parser.",
       "c4Authority": "pre-cutover L2Solo JS reference for normalization; native QA extension documented in gap report G-07",
       "semanticOwner": "l2-cold-world-core (rewards)",
       "publicCitations": [
