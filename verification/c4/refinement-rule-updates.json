@@ -1,0 +1,692 @@
+{
+  "schemaVersion": 1,
+  "base": "develop 208dde134 (D7 merged)",
+  "audit": "verification/c4/refinement-audit.md",
+  "branch": "feat/c4-depth-refine",
+  "refinementCrate": "crates/l2-c4-refinement-lean",
+  "rules": {
+    "progression.max_level": {
+      "domain": "D1",
+      "refinementStatus": "proven",
+      "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/Progression.lean",
+      "refinementTheorems": [
+        "C4Refinement.Progression.effective_level_cap_refines",
+        "C4Refinement.Progression.clamp_level_refines",
+        "C4Refinement.Progression.maximum_allowed_experience_refines"
+      ],
+      "classification": "refined",
+      "leanStatus": "proven",
+      "provenScope": "full",
+      "leanSpecRefinement": {
+        "crate": "crates/l2-c4-refinement-lean",
+        "module": "C4Refinement/Progression.lean",
+        "theorems": [
+          "C4Refinement.Progression.effective_level_cap_refines",
+          "C4Refinement.Progression.clamp_level_refines",
+          "C4Refinement.Progression.maximum_allowed_experience_refines"
+        ],
+        "status": "proven"
+      },
+      "leanSpecTheorems": [
+        "C4Spec.Proofs.Progression.c4MaxLevel_eq",
+        "C4Spec.Proofs.Progression.effectiveLevelCap_c4",
+        "C4Spec.Proofs.Progression.effectiveLevelCap_le_left",
+        "C4Spec.Proofs.Progression.effectiveLevelCap_le_right",
+        "C4Spec.Proofs.Progression.clampLevel_spec",
+        "C4Spec.Proofs.Progression.maximumAllowedExperience_le",
+        "C4Spec.Proofs.Progression.maximumAllowedExperience_valid",
+        "C4Spec.Proofs.Progression.clampLevel_idempotent",
+        "C4Spec.Proofs.Progression.clampLevel_monotone_level"
+      ]
+    },
+    "progression.exp_cap_award": {
+      "domain": "D1",
+      "refinementStatus": "proven",
+      "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/Progression.lean",
+      "refinementTheorems": [
+        "C4Refinement.Progression.apply_exp_award_refines"
+      ],
+      "classification": "refined",
+      "leanStatus": "proven",
+      "provenScope": "full",
+      "leanSpecRefinement": {
+        "crate": "crates/l2-c4-refinement-lean",
+        "module": "C4Refinement/Progression.lean",
+        "theorems": [
+          "C4Refinement.Progression.apply_exp_award_refines"
+        ],
+        "status": "proven"
+      },
+      "leanSpecTheorems": [
+        "C4Spec.Proofs.Progression.applyAward_requested",
+        "C4Spec.Proofs.Progression.applyAward_total_eq_min",
+        "C4Spec.Proofs.Progression.applyAward_conservation",
+        "C4Spec.Proofs.Progression.applyAward_accepted_le_requested",
+        "C4Spec.Proofs.Progression.applyAward_total_le_max",
+        "C4Spec.Proofs.Progression.applyAward_total_le_sum",
+        "C4Spec.Proofs.Progression.applyAward_clamps_over_cap",
+        "C4Spec.Proofs.Progression.applyAward_zero_request",
+        "C4Spec.Proofs.Progression.applyAward_current_le_max"
+      ]
+    },
+    "progression.level_resolution": {
+      "domain": "D1",
+      "refinementStatus": "proven",
+      "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/Progression.lean",
+      "refinementTheorems": [
+        "C4Refinement.Progression.level_for_experience_refines"
+      ],
+      "classification": "refined",
+      "leanStatus": "proven",
+      "provenScope": "full",
+      "leanSpecRefinement": {
+        "crate": "crates/l2-c4-refinement-lean",
+        "module": "C4Refinement/Progression.lean",
+        "theorems": [
+          "C4Refinement.Progression.level_for_experience_refines"
+        ],
+        "status": "proven"
+      },
+      "leanSpecTheorems": [
+        "C4Spec.Proofs.Progression.levelForExperience_bounds",
+        "C4Spec.Proofs.Progression.levelForExperience_spec",
+        "C4Spec.Proofs.Progression.levelForExperience_cap_clamp",
+        "C4Spec.Proofs.Progression.levelForExperience_monotone"
+      ]
+    },
+    "death.exp_loss_brackets": {
+      "domain": "D1",
+      "refinementStatus": "proven",
+      "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/DeathPenalty.lean",
+      "refinementTheorems": [
+        "C4Refinement.DeathPenalty.death_exp_loss_bps_refines"
+      ],
+      "classification": "refined",
+      "leanStatus": "proven",
+      "provenScope": "full",
+      "leanSpecRefinement": {
+        "crate": "crates/l2-c4-refinement-lean",
+        "module": "C4Refinement/DeathPenalty.lean",
+        "theorems": [
+          "C4Refinement.DeathPenalty.death_exp_loss_bps_refines"
+        ],
+        "status": "proven"
+      },
+      "leanSpecTheorems": [
+        "C4Lean.Proofs.death_exp_loss_bps_spec"
+      ]
+    },
+    "death.quarter_penalty": {
+      "domain": "D1",
+      "refinementStatus": "proven",
+      "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/DeathPenalty.lean",
+      "refinementTheorems": [
+        "C4Refinement.DeathPenalty.death_exp_loss_bps_refines"
+      ],
+      "classification": "refined",
+      "leanStatus": "proven",
+      "provenScope": "full",
+      "leanSpecRefinement": {
+        "crate": "crates/l2-c4-refinement-lean",
+        "module": "C4Refinement/DeathPenalty.lean",
+        "theorems": [
+          "C4Refinement.DeathPenalty.death_exp_loss_bps_refines"
+        ],
+        "status": "proven"
+      },
+      "leanSpecTheorems": [
+        "C4Lean.Proofs.death_exp_loss_bps_spec"
+      ]
+    },
+    "death.level_interval_rounding": {
+      "domain": "D1",
+      "refinementStatus": "partial",
+      "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/DeathPenalty.lean",
+      "refinementTheorems": [
+        "C4Refinement.DeathPenalty.death_exp_loss_refines"
+      ],
+      "classification": "tested-only",
+      "leanStatus": "proven",
+      "provenScope": null,
+      "leanSpecRefinement": {
+        "crate": "crates/l2-c4-refinement-lean",
+        "module": "C4Refinement/DeathPenalty.lean",
+        "theorems": [
+          "C4Refinement.DeathPenalty.death_exp_loss_refines"
+        ],
+        "status": "proven"
+      },
+      "leanSpecTheorems": [
+        "C4Spec.Proofs.DeathPenalty.deathExpLossRate_spec",
+        "C4Spec.Proofs.DeathPenalty.deathExpLoss_eq_some",
+        "C4Spec.Proofs.DeathPenalty.deathLevelInterval_of_below_cap",
+        "C4Spec.Proofs.DeathPenalty.deathLevelInterval_at_isMaxLevel",
+        "C4Spec.Proofs.DeathPenalty.deathPenaltyLoss_le_interval"
+      ]
+    },
+    "weight.penalty_grade_and_effects": {
+      "domain": "D3",
+      "refinementStatus": "proven",
+      "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/WeightPenalty.lean",
+      "refinementTheorems": [
+        "C4Refinement.WeightPenalty.weight_penalty_grade_refines",
+        "C4Refinement.WeightPenalty.weight_penalty_run_spd_pct_refines",
+        "C4Refinement.WeightPenalty.weight_penalty_regen_pct_refines",
+        "C4Refinement.WeightPenalty.weight_penalty_blocks_combat_refines",
+        "C4Refinement.WeightPenalty.weight_penalty_blocks_move_refines"
+      ],
+      "classification": "refined",
+      "leanStatus": "proven",
+      "provenScope": "component",
+      "leanSpecRefinement": {
+        "crate": "crates/l2-c4-refinement-lean",
+        "module": "C4Refinement/WeightPenalty.lean",
+        "theorems": [
+          "C4Refinement.WeightPenalty.weight_penalty_grade_refines",
+          "C4Refinement.WeightPenalty.weight_penalty_run_spd_pct_refines",
+          "C4Refinement.WeightPenalty.weight_penalty_regen_pct_refines",
+          "C4Refinement.WeightPenalty.weight_penalty_blocks_combat_refines",
+          "C4Refinement.WeightPenalty.weight_penalty_blocks_move_refines"
+        ],
+        "status": "proven"
+      },
+      "leanSpecTheorems": [
+        "C4Lean.Proofs.weight_penalty_grade_spec",
+        "C4Lean.Proofs.weight_penalty_grade_thresholds",
+        "C4Lean.Proofs.weight_penalty_run_spd_pct_spec",
+        "C4Lean.Proofs.weight_penalty_regen_pct_spec",
+        "C4Lean.Proofs.weight_penalty_blocks_combat_spec",
+        "C4Lean.Proofs.weight_penalty_blocks_move_spec"
+      ]
+    },
+    "inventory.weight_limit_and_penalty": {
+      "domain": "D2",
+      "refinementStatus": "proven",
+      "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/WeightPenalty.lean",
+      "refinementTheorems": [
+        "C4Refinement.WeightPenalty.weight_penalty_grade_refines",
+        "C4Refinement.WeightPenalty.weight_penalty_run_spd_pct_refines",
+        "C4Refinement.WeightPenalty.weight_penalty_regen_pct_refines",
+        "C4Refinement.WeightPenalty.weight_penalty_blocks_combat_refines",
+        "C4Refinement.WeightPenalty.weight_penalty_blocks_move_refines"
+      ],
+      "classification": "tested-only",
+      "leanStatus": "proven",
+      "provenScope": null,
+      "leanSpecRefinement": {
+        "crate": "crates/l2-c4-refinement-lean",
+        "module": "C4Refinement/WeightPenalty.lean",
+        "theorems": [
+          "C4Refinement.WeightPenalty.weight_penalty_grade_refines",
+          "C4Refinement.WeightPenalty.weight_penalty_run_spd_pct_refines",
+          "C4Refinement.WeightPenalty.weight_penalty_regen_pct_refines",
+          "C4Refinement.WeightPenalty.weight_penalty_blocks_combat_refines",
+          "C4Refinement.WeightPenalty.weight_penalty_blocks_move_refines"
+        ],
+        "status": "proven"
+      },
+      "leanSpecTheorems": [
+        "C4Spec.Proofs.Inventory.weightPenaltyGrade_zero_max",
+        "C4Spec.Proofs.Inventory.weightPenaltyGrade_zero_load",
+        "C4Spec.Proofs.Inventory.weightPenaltyGrade_at_least_four",
+        "C4Spec.Proofs.Inventory.weightPenaltyGrade_known_values",
+        "C4Spec.Proofs.Inventory.weightPenaltyGrade_le_four",
+        "C4Spec.Proofs.Inventory.weightPenaltyRegenPct_known_values",
+        "C4Spec.Proofs.Inventory.weightPenaltyRegenPct_le_hundred",
+        "C4Spec.Proofs.Inventory.weightPenaltyWireRunSpdPct_known_values",
+        "C4Spec.Proofs.Inventory.weightPenaltyBlocks_known_values"
+      ]
+    },
+    "adena.wire_cap": {
+      "domain": "D2",
+      "refinementStatus": "proven",
+      "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/Economy.lean",
+      "refinementTheorems": [
+        "C4Refinement.Economy.transfer_adena_refines"
+      ],
+      "classification": "refined",
+      "leanStatus": "proven",
+      "provenScope": "full",
+      "leanSpecRefinement": {
+        "crate": "crates/l2-c4-refinement-lean",
+        "module": "C4Refinement/Economy.lean",
+        "theorems": [
+          "C4Refinement.Economy.transfer_adena_refines"
+        ],
+        "status": "proven"
+      },
+      "leanSpecTheorems": [
+        "EconomyLean.Proofs.transfer_adena_spec"
+      ]
+    },
+    "stack.split_merge_cap": {
+      "domain": "D2",
+      "refinementStatus": "proven",
+      "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/Economy.lean",
+      "refinementTheorems": [
+        "C4Refinement.Economy.split_stack_refines",
+        "C4Refinement.Economy.merge_stacks_refines"
+      ],
+      "classification": "refined",
+      "leanStatus": "proven",
+      "provenScope": "full",
+      "leanSpecRefinement": {
+        "crate": "crates/l2-c4-refinement-lean",
+        "module": "C4Refinement/Economy.lean",
+        "theorems": [
+          "C4Refinement.Economy.split_stack_refines",
+          "C4Refinement.Economy.merge_stacks_refines"
+        ],
+        "status": "proven"
+      },
+      "leanSpecTheorems": [
+        "EconomyLean.Proofs.split_stack_spec",
+        "EconomyLean.Proofs.merge_stacks_spec"
+      ]
+    },
+    "warehouse.deposit_fee": {
+      "domain": "D2",
+      "refinementStatus": "proven",
+      "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/Warehouse.lean",
+      "refinementTheorems": [
+        "C4Refinement.Warehouse.warehouse_deposit_fee_refines",
+        "C4Refinement.Warehouse.warehouse_deposit_refines"
+      ],
+      "classification": "refined",
+      "leanStatus": "proven",
+      "provenScope": "component",
+      "leanSpecRefinement": {
+        "crate": "crates/l2-c4-refinement-lean",
+        "module": "C4Refinement/Warehouse.lean",
+        "theorems": [
+          "C4Refinement.Warehouse.warehouse_deposit_fee_refines",
+          "C4Refinement.Warehouse.warehouse_deposit_refines"
+        ],
+        "status": "proven"
+      },
+      "leanSpecTheorems": [
+        "EconomyLean.Proofs.warehouse_deposit_fee_spec",
+        "EconomyLean.Proofs.warehouse_deposit_spec"
+      ]
+    },
+    "warehouse.deposit_withdraw_conservation": {
+      "domain": "D2",
+      "refinementStatus": "proven",
+      "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/Warehouse.lean",
+      "refinementTheorems": [
+        "C4Refinement.Warehouse.warehouse_deposit_refines",
+        "C4Refinement.Warehouse.warehouse_withdraw_refines"
+      ],
+      "classification": "refined",
+      "leanStatus": "proven",
+      "provenScope": "full",
+      "leanSpecRefinement": {
+        "crate": "crates/l2-c4-refinement-lean",
+        "module": "C4Refinement/Warehouse.lean",
+        "theorems": [
+          "C4Refinement.Warehouse.warehouse_deposit_refines",
+          "C4Refinement.Warehouse.warehouse_withdraw_refines"
+        ],
+        "status": "proven"
+      },
+      "leanSpecTheorems": [
+        "EconomyLean.Proofs.warehouse_deposit_spec",
+        "EconomyLean.Proofs.warehouse_withdraw_spec",
+        "EconomyLean.Proofs.deposit_then_withdraw_spec"
+      ]
+    },
+    "enchant.outcome_and_break": {
+      "domain": "D2",
+      "refinementStatus": "proven",
+      "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/Enchant.lean",
+      "refinementTheorems": [
+        "C4Refinement.Enchant.apply_enchant_refines"
+      ],
+      "classification": "refined",
+      "leanStatus": "proven",
+      "provenScope": "full",
+      "leanSpecRefinement": {
+        "crate": "crates/l2-c4-refinement-lean",
+        "module": "C4Refinement/Enchant.lean",
+        "theorems": [
+          "C4Refinement.Enchant.apply_enchant_refines"
+        ],
+        "status": "proven"
+      },
+      "leanSpecTheorems": [
+        "EconomyLean.Proofs.apply_enchant_spec"
+      ]
+    },
+    "enchant.chance_and_safe": {
+      "domain": "D2",
+      "refinementStatus": "partial",
+      "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/Enchant.lean",
+      "refinementTheorems": [
+        "C4Refinement.Enchant.default_weapon_enchant_chance_refines"
+      ],
+      "classification": "tested-only",
+      "leanStatus": "proven",
+      "provenScope": null,
+      "leanSpecRefinement": {
+        "crate": "crates/l2-c4-refinement-lean",
+        "module": "C4Refinement/Enchant.lean",
+        "theorems": [
+          "C4Refinement.Enchant.default_weapon_enchant_chance_refines"
+        ],
+        "status": "partial"
+      },
+      "leanSpecTheorems": [
+        "C4Spec.Proofs.Enchant.baseChance_known_values",
+        "C4Spec.Proofs.Enchant.chanceFor_safe_is_100",
+        "C4Spec.Proofs.Enchant.chanceFor_non_safe_known_values",
+        "C4Spec.Proofs.Enchant.baseChance_le_hundred",
+        "C4Spec.Proofs.Enchant.chanceFor_le_hundred",
+        "C4Spec.Proofs.Enchant.isSafeEnchant_default_below_three",
+        "C4Spec.Proofs.Enchant.isSafeEnchant_full_body_armor",
+        "C4Spec.Proofs.Enchant.isSafeEnchant_full_body_disabled"
+      ]
+    },
+    "enchant.stat_scaling": {
+      "domain": "D3",
+      "refinementStatus": "none",
+      "refinementModule": null,
+      "refinementTheorems": [],
+      "classification": "modeled-invariant",
+      "leanStatus": "proven",
+      "provenScope": null,
+      "leanSpecRefinement": null,
+      "leanSpecTheorems": [
+        "C4Spec.Proofs.Enchant.i32Max_eq",
+        "C4Spec.Proofs.Enchant.enchantSteps_known_values",
+        "C4Spec.Proofs.Enchant.weaponPatkPerStep_known_values",
+        "C4Spec.Proofs.Enchant.weaponMatkPerStep_known_values",
+        "C4Spec.Proofs.Enchant.weaponEnchantPatkBonus_known_values",
+        "C4Spec.Proofs.Enchant.weaponEnchantMatkBonus_known_values",
+        "C4Spec.Proofs.Enchant.armorEnchantDefBonus_known_values",
+        "C4Spec.Proofs.Enchant.weaponEnchantPatkBonus_zero",
+        "C4Spec.Proofs.Enchant.weaponEnchantMatkBonus_zero",
+        "C4Spec.Proofs.Enchant.armorEnchantDefBonus_zero",
+        "C4Spec.Proofs.Enchant.weaponEnchantPatkBonus_le_max",
+        "C4Spec.Proofs.Enchant.weaponEnchantMatkBonus_le_max",
+        "C4Spec.Proofs.Enchant.armorEnchantDefBonus_le_max",
+        "C4Spec.Proofs.Enchant.enchantSteps_mono_two",
+        "C4Spec.Proofs.Enchant.enchantSteps_mono_three",
+        "C4Spec.Proofs.Enchant.weaponEnchantPatkBonus_mono_level",
+        "C4Spec.Proofs.Enchant.weaponEnchantMatkBonus_mono_level",
+        "C4Spec.Proofs.Enchant.armorEnchantDefBonus_mono_level"
+      ]
+    },
+    "shop.sell_price_and_guards": {
+      "domain": "D2",
+      "refinementStatus": "proven",
+      "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/ShopPrice.lean",
+      "refinementTheorems": [
+        "C4Refinement.ShopPrice.npc_buy_price_refines"
+      ],
+      "classification": "refined",
+      "leanStatus": "proven",
+      "provenScope": "component",
+      "leanSpecRefinement": {
+        "crate": "crates/l2-c4-refinement-lean",
+        "module": "C4Refinement/ShopPrice.lean",
+        "theorems": [
+          "C4Refinement.ShopPrice.npc_buy_price_refines"
+        ],
+        "status": "proven"
+      },
+      "leanSpecTheorems": [
+        "C4Lean.Proofs.npc_buy_price_spec"
+      ]
+    },
+    "geodata.cell_decode": {
+      "domain": "D4",
+      "refinementStatus": "proven",
+      "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/Geodata.lean",
+      "refinementTheorems": [
+        "C4Refinement.Geodata.decode_cell_z_refines",
+        "C4Refinement.Geodata.decode_cell_nswe_refines"
+      ],
+      "classification": "tested-only",
+      "leanStatus": "proven-component",
+      "provenScope": null,
+      "leanSpecRefinement": {
+        "crate": "crates/l2-c4-refinement-lean",
+        "module": "C4Refinement/Geodata.lean",
+        "theorems": [
+          "C4Refinement.Geodata.decode_cell_z_refines",
+          "C4Refinement.Geodata.decode_cell_nswe_refines"
+        ],
+        "status": "proven"
+      },
+      "leanSpecTheorems": [
+        "GeodataLean.Proofs.decode_cell_z_spec",
+        "GeodataLean.Proofs.decode_cell_nswe_spec"
+      ]
+    },
+    "geodata.cell_step_rule": {
+      "domain": "D4",
+      "refinementStatus": "proven",
+      "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/Geodata.lean",
+      "refinementTheorems": [
+        "C4Refinement.Geodata.cell_step_allowed_refines"
+      ],
+      "classification": "tested-only",
+      "leanStatus": "proven-component",
+      "provenScope": null,
+      "leanSpecRefinement": {
+        "crate": "crates/l2-c4-refinement-lean",
+        "module": "C4Refinement/Geodata.lean",
+        "theorems": [
+          "C4Refinement.Geodata.cell_step_allowed_refines"
+        ],
+        "status": "proven"
+      },
+      "leanSpecTheorems": [
+        "GeodataLean.Proofs.cell_step_allowed_spec",
+        "GeodataLean.Proofs.cell_step_closed_or_steep_rejected"
+      ]
+    },
+    "geodata.region_cell_index": {
+      "domain": "D4",
+      "refinementStatus": "proven",
+      "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/Geodata.lean",
+      "refinementTheorems": [
+        "C4Refinement.Geodata.block_index_in_region_refines",
+        "C4Refinement.Geodata.cell_in_block_refines"
+      ],
+      "classification": "tested-only",
+      "leanStatus": "proven-component",
+      "provenScope": null,
+      "leanSpecRefinement": {
+        "crate": "crates/l2-c4-refinement-lean",
+        "module": "C4Refinement/Geodata.lean",
+        "theorems": [
+          "C4Refinement.Geodata.block_index_in_region_refines",
+          "C4Refinement.Geodata.cell_in_block_refines"
+        ],
+        "status": "proven"
+      },
+      "leanSpecTheorems": [
+        "GeodataLean.Proofs.block_index_in_region_spec",
+        "GeodataLean.Proofs.cell_in_block_spec"
+      ]
+    },
+    "geodata.astar_heuristic": {
+      "domain": "D4",
+      "refinementStatus": "proven",
+      "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/Geodata.lean",
+      "refinementTheorems": [
+        "C4Refinement.Geodata.vertical_heuristic_units_refines",
+        "C4Refinement.Geodata.vertical_heuristic_symmetric_refines"
+      ],
+      "classification": "modeled-invariant",
+      "leanStatus": "proven-component",
+      "provenScope": null,
+      "leanSpecRefinement": {
+        "crate": "crates/l2-c4-refinement-lean",
+        "module": "C4Refinement/Geodata.lean",
+        "theorems": [
+          "C4Refinement.Geodata.vertical_heuristic_units_refines",
+          "C4Refinement.Geodata.vertical_heuristic_symmetric_refines"
+        ],
+        "status": "proven"
+      },
+      "leanSpecTheorems": [
+        "GeodataLean.Proofs.vertical_heuristic_units_spec",
+        "GeodataLean.Proofs.vertical_heuristic_symmetric"
+      ]
+    },
+    "siege.castle_services_and_recovery": {
+      "domain": "D6",
+      "refinementStatus": "partial",
+      "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/Siege.lean",
+      "refinementTheorems": [
+        "C4Refinement.Siege.siege_mass_teleporter_delay_refines"
+      ],
+      "classification": "modeled-invariant",
+      "leanStatus": "proven-component",
+      "provenScope": null,
+      "leanSpecRefinement": {
+        "crate": "crates/l2-c4-refinement-lean",
+        "module": "C4Refinement/Siege.lean",
+        "theorems": [
+          "C4Refinement.Siege.siege_mass_teleporter_delay_refines"
+        ],
+        "status": "partial"
+      },
+      "leanSpecTheorems": [
+        "C4Spec.Proofs.Siege.massTeleporterDelay_towers_alive",
+        "C4Spec.Proofs.Siege.massTeleporterDelay_towers_dead",
+        "C4Spec.Proofs.Siege.autoRenew_exact",
+        "C4Spec.Proofs.Siege.autoRenew_short",
+        "C4Spec.Proofs.Siege.serviceDisable_short",
+        "C4Spec.Proofs.Siege.serviceDisable_exact",
+        "C4Spec.Proofs.Siege.regalia_goods_member",
+        "C4Spec.Proofs.Siege.regalia_goods_nonmember",
+        "C4Spec.Proofs.Siege.regalia_crown_lord",
+        "C4Spec.Proofs.Siege.regalia_crown_member",
+        "C4Spec.Proofs.Siege.mercenary_lord_ok",
+        "C4Spec.Proofs.Siege.mercenary_nonlord",
+        "C4Spec.Proofs.Siege.mercenary_siege_active",
+        "C4Spec.Proofs.Siege.mercenary_far"
+      ]
+    }
+  },
+  "depthRecommendations": {
+    "death.exp_loss_brackets": {
+      "currentLevel": "A",
+      "targetLevel": "A",
+      "note": "Refined and exact; keep A."
+    },
+    "death.quarter_penalty": {
+      "currentLevel": "A",
+      "targetLevel": "A",
+      "note": "Refined and exact; keep A."
+    },
+    "progression.max_level": {
+      "currentLevel": "A",
+      "targetLevel": "A",
+      "note": "Refined and exact; keep A."
+    },
+    "progression.exp_cap_award": {
+      "currentLevel": "A",
+      "targetLevel": "A",
+      "note": "Refined and exact; keep A."
+    },
+    "progression.level_resolution": {
+      "currentLevel": "A",
+      "targetLevel": "A",
+      "note": "Refined and exact; keep A."
+    },
+    "exp.experience_table": {
+      "currentLevel": "B",
+      "targetLevel": "A",
+      "note": "leanStatus proven-component (table not formalized) keeps current B; refinement proven (5 refines)."
+    },
+    "death.level_interval_rounding": {
+      "currentLevel": "B",
+      "targetLevel": "A",
+      "note": "Keep current B (partial; target A retained): death_exp_loss rounding kernel refined; interval selection in l2-cold-world-core and the death_penalty context/subtraction pipeline are not extracted; limit: interval helper/pipeline unrefined."
+    },
+    "weight.penalty_grade_and_effects": {
+      "currentLevel": "A",
+      "targetLevel": "A",
+      "note": "Exact refined grade/run/regen(0..4)/blocks for all inputs; limit: f64 load/max-load wrapper and runtime duplicate tested-only; regen grade>4 unreachable divergence recorded."
+    },
+    "inventory.weight_limit_and_penalty": {
+      "currentLevel": "A",
+      "targetLevel": "A",
+      "note": "Verified kernels refined exactly; limit: runtime f64 load/max-load derivation, bot Lv4 exception and unproven f64 duplicate remain tested-only (issue 340); classification kept tested-only."
+    },
+    "adena.wire_cap": {
+      "currentLevel": "A",
+      "targetLevel": "A",
+      "note": "transfer_adena fully refined (exact Option); limit: aggregate multi-row cap, SQL settlement and pickup claim-before-award tested-only."
+    },
+    "stack.split_merge_cap": {
+      "currentLevel": "A",
+      "targetLevel": "A",
+      "note": "split/merge fully refined (exact Option); limit: caller row-selection/merge-key edges tested-only."
+    },
+    "warehouse.deposit_fee": {
+      "currentLevel": "A",
+      "targetLevel": "A",
+      "note": "Fee and overflow iff refined exactly plus deposit transition; limit: batch Adena preconditions/SQL persistence tested-only (issue 340)."
+    },
+    "warehouse.deposit_withdraw_conservation": {
+      "currentLevel": "A",
+      "targetLevel": "A",
+      "note": "Deposit/withdraw transitions fully refined; limit: SQL persistence reimplementation and legacy slot counting tested-only (issue 340)."
+    },
+    "enchant.outcome_and_break": {
+      "currentLevel": "A",
+      "targetLevel": "A",
+      "note": "apply_enchant fully refined (reject iff + all branches); limit: caller safeLevel derivation, runtime guards, config overrides, RNG/SQL tested-only."
+    },
+    "enchant.chance_and_safe": {
+      "currentLevel": "B",
+      "targetLevel": "A",
+      "note": "Keep current B (partial refinement; target A retained; leanStatus proven on C4Spec/Enchant): default weapon base chance kernel bridged; limit: enchant_chance/is_safe_enchant in unverified items-core, RNG/config tested-only; C4Lean default_weapon_enchant_chance_spec remains audited in its crate but is not cited as rule evidence."
+    },
+    "enchant.stat_scaling": {
+      "currentLevel": "B",
+      "targetLevel": "A",
+      "note": "No refinement yet; limit: 3 extracted bonuses bridgeable, class/magic f64 classification unverified; keep current B."
+    },
+    "shop.sell_price_and_guards": {
+      "currentLevel": "A",
+      "targetLevel": "A",
+      "note": "Price quotient fully refined; limit: canSell guards, sell-line cap and SQL guards tested-only."
+    },
+    "servitor.exp_penalty": {
+      "currentLevel": "B",
+      "targetLevel": "A",
+      "note": "Keep current B (target A retained): only bound/value-set spec refined; exact skill-id table not yet bridged to a C4Spec table; owner EXP pipeline unwired (issue 322)."
+    },
+    "geodata.cell_decode": {
+      "currentLevel": "B",
+      "targetLevel": "A",
+      "note": "Decode primitives refined exactly; limit: full dispatch/nearest-layer/fallbacks tested-only; leanStatus proven-component keeps current B."
+    },
+    "geodata.cell_step_rule": {
+      "currentLevel": "B",
+      "targetLevel": "A",
+      "note": "Cell step rule refined exactly for C4 exit bits; limit: f64 fallback/walk chain tested-only; leanStatus proven-component keeps current B."
+    },
+    "geodata.region_cell_index": {
+      "currentLevel": "B",
+      "targetLevel": "A",
+      "note": "Block/cell index refined exactly for all u32; limit: region-offset/local derivation tested-only; leanStatus proven-component keeps current B."
+    },
+    "geodata.astar_heuristic": {
+      "currentLevel": "B",
+      "targetLevel": "C",
+      "note": "Target C (implementation-invariant f64 heuristic model): exact vertical heuristic formula + symmetry refined; current B because leanStatus is proven-component; limit: pathfinding route choice tested-only."
+    },
+    "siege.castle_services_and_recovery": {
+      "currentLevel": "B",
+      "targetLevel": "A",
+      "note": "Keep current B (partial refinement; target A retained): mass-delay kernel refined; limit: remaining services/treasury/recovery C4Spec-only and castle runtime state absent."
+    }
+  }
+}

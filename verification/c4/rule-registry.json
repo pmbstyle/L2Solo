@@ -18076,7 +18076,7 @@
           "C4Spec.Proofs.Enchant.isSafeEnchant_full_body_disabled"
         ],
         "status": "proven",
-        "notes": "C4Spec/Enchant.lean proves chance defaults (66/40/52/54), safe chance 100, bounds and the safe-zone thresholds (below 3; full-body armor slot 15 below 4); C4Refinement.Enchant.default_weapon_enchant_chance_refines bridges C4Lean default_weapon_enchant_chance_spec to baseChance weapon. enchant-chance/isSafe are unverified items-core code; RNG roll and config loading are tested-only.",
+        "notes": "C4Spec/Enchant.lean proves chance defaults (66/40/52/54), safe chance 100, bounds and the safe-zone thresholds (below 3; full-body armor slot 15 below 4); C4Refinement.Enchant.default_weapon_enchant_chance_refines unfolds the extracted default_weapon_enchant_chance_pct kernel and matches C4Spec.Enchant.baseChance .weapon. C4Lean.Proofs.default_weapon_enchant_chance_spec remains audited in the C4Lean crate but is not cited as rule evidence. enchant-chance/isSafe are unverified items-core code; RNG roll and config loading are tested-only.",
         "refinement": {
           "crate": "crates/l2-c4-refinement-lean",
           "module": "C4Refinement/Enchant.lean",
@@ -18161,7 +18161,7 @@
         "C4Refinement.Enchant.default_weapon_enchant_chance_refines"
       ],
       "gapStatus": "partial",
-      "gapNotes": "Defaults and safe thresholds match JS/C4 (safeMax 3, full-body 4, strict < roll); the RNG roll is runtime tested-only. Refinement partial: the extracted default_weapon_enchant_chance_pct kernel is bridged to C4Spec.Enchant.baseChance weapon (40/66); enchant_chance/is_safe_enchant are unverified l2-items-core code (not Aeneas-extracted), so the rest of the table/safe predicate remains C4Spec-model + vector tested-only. Native gap (D2-13, issue 321): config/default.ini [Enchant] options (chances, maxWeapon/maxArmor/maxAccessory, safeMax/safeMaxFull) are never parsed by config.rs and on_enchant_item always uses EnchantConfig::default(), while JS configFor merges global options; tests bypass with on_enchant_item_with_config. Guard parity gaps are issue 347.",
+      "gapNotes": "Defaults and safe thresholds match JS/C4 (safeMax 3, full-body 4, strict < roll); the RNG roll is runtime tested-only. Refinement partial: the extracted default_weapon_enchant_chance_pct kernel is bridged to C4Spec.Enchant.baseChance weapon (40/66); enchant_chance/is_safe_enchant are unverified l2-items-core code (not Aeneas-extracted), so the rest of the table/safe predicate remains C4Spec-model + vector tested-only. Native gap (D2-13, issue 321): config/default.ini [Enchant] options (chances, maxWeapon/maxArmor/maxAccessory, safeMax/safeMaxFull) are never parsed by config.rs and on_enchant_item always uses EnchantConfig::default(), while JS configFor merges global options; tests bypass with on_enchant_item_with_config. Guard parity gaps are issue 347. The bridged default-weapon chance proof unfolds the extracted default_weapon_enchant_chance_pct kernel; C4Lean.Proofs.default_weapon_enchant_chance_spec remains audited in its crate but is not cited as rule evidence.",
       "owner": "cov-d2",
       "issue": "https://github.com/TON14/L2Solo/issues/321",
       "plan": "Parse [Enchant] INI options into EnchantConfig and pass them at the hot enchant entry, keeping C4 defaults when absent; add config-override vectors/tests and safe/roll boundary tests (issue 321); align state guards with issue 347.",
@@ -22944,7 +22944,7 @@
           "C4Spec.Proofs.Siege.mercenary_far"
         ],
         "status": "proven-component",
-        "notes": "Clean-room C4Spec component proofs; no Aeneas refinement and runtime wiring is tracked by gapNotes.",
+        "notes": "Clean-room C4Spec component proofs; C4Refinement.Siege.siege_mass_teleporter_delay_refines unfolds the extracted siege_mass_teleporter_delay_ms kernel and matches C4Spec.Siege.massTeleporterDelay. EconomyLean.Proofs.siege_mass_teleporter_delay_spec remains audited in the economy crate but is not cited as rule evidence; remaining runtime wiring is tracked by gapNotes.",
         "refinement": {
           "crate": "crates/l2-c4-refinement-lean",
           "module": "C4Refinement/Siege.lean",
@@ -23000,7 +23000,7 @@
         "C4Refinement.Siege.siege_mass_teleporter_delay_refines"
       ],
       "gapStatus": "open",
-      "gapNotes": "No castle service/treasury/recovery state; data not loaded; only support MP data and the tested mass-delay kernel exist; recovery multipliers are descoped in docs/testing (issues 212/297/334). Refinement partial: the extracted siege_mass_teleporter_delay_ms kernel is bridged to C4Spec.Siege.massTeleporterDelay (30000/480000); auto-renew/service-disable/regalia/mercenary models remain C4Spec-only component proofs. Castle renewal deletes an unaffordable function (fee * missed periods) with no weekly-rent reserve; the 2-week reserve rule applies only to clan-hall functions (clan_hall.functions).",
+      "gapNotes": "No castle service/treasury/recovery state; data not loaded; only support MP data and the tested mass-delay kernel exist; recovery multipliers are descoped in docs/testing (issues 212/297/334). Refinement partial: the extracted siege_mass_teleporter_delay_ms kernel is bridged to C4Spec.Siege.massTeleporterDelay (30000/480000); auto-renew/service-disable/regalia/mercenary models remain C4Spec-only component proofs. Castle renewal deletes an unaffordable function (fee * missed periods) with no weekly-rent reserve; the 2-week reserve rule applies only to clan-hall functions (clan_hall.functions). The bridged mass-delay proof unfolds the extracted siege_mass_teleporter_delay_ms kernel; EconomyLean.Proofs.siege_mass_teleporter_delay_spec remains audited in the economy crate but is not cited as rule evidence.",
       "owner": "cov-d67",
       "issue": "https://github.com/TON14/L2Solo/issues/212",
       "plan": "Data-audit service tables, build pure permissions/tables and invariants, then implement after ownership persists; cross-link D2 tax/treasury, D2 mass delay, D3 recovery/buffs.",

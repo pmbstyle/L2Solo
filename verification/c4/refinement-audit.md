@@ -8,14 +8,17 @@ data are untouched; this is a model-only artifact.
 
 ## 1. Baseline and result
 
-* Baseline (`develop` f62dd82aa / M0): 9 refinement theorems, 6 rules with
-  `refinementStatus: proven` and 1 with `partial`.
+* Baseline (`develop` 208dde134, D7 merged; the refinement baseline is unchanged
+  from M0): 9 refinement theorems, 6 rules with `refinementStatus: proven` and
+  1 with `partial`.
 * After this round: **62 refinement theorems** (all audited in
   `C4Refinement/CheckAxioms.lean`, standard axioms only: `propext`,
   `Classical.choice`, `Quot.sound`) and **21 rules with a non-`none` bridge**:
   18 `proven` (12 of them `classification: refined`) and 3 `partial`.
 * `crates/l2-c4-spec-lean` gains `C4Spec/BridgeKernels.lean` and
-  `C4Spec/Proofs/BridgeKernels.lean` (48 new audited theorems; 1,600 total) with
+  `C4Spec/Proofs/BridgeKernels.lean` (46 new theorem/lemma declarations, all 46
+  listed in `C4Spec/CheckAxioms.lean`; c4-spec grows from 2,054 theorems on
+  `208dde134` to 2,100) with
   clean-room models for kernels that lacked a C4Spec definition: effective
   weight run-speed table, NPC sell price, wallet transfer, stack split/merge,
   warehouse fee and deposit/withdraw state, enchant outcome, servitor EXP
@@ -24,19 +27,31 @@ data are untouched; this is a model-only artifact.
   chance.
 * New extraction dependency: `crates/l2-c4-refinement-lean/lakefile.lean`
   requires `l2-geodata-lean` (the other new modules use the already-required
-  `l2-progression-lean`, `l2-c4-rules-lean`, `l2-economy-lean`). No Rust crate
-  or extraction was modified, so no `extract-lean.sh --check` key changed.
+  `l2-progression-lean`, `l2-c4-rules-lean`, `l2-economy-lean`); the
+  `c4-verification.yml` path filters now include `crates/l2-geodata-lean/**` and
+  `crates/l2-geodata-verified/**`. No Rust crate or extraction was modified, so
+  no `extract-lean.sh --check` key changed.
 
 Commands run in the worktree:
 
 ```
 bash verification/check-proofs.sh c4-refinement   # 62 theorems, standard axioms
-bash verification/check-proofs.sh c4-spec          # 1600 theorems, standard axioms
+bash verification/check-proofs.sh c4-spec          # 2100 theorems, standard axioms
 python3 verification/c4/check-coverage.py --check  # 377 rows / 316 rules OK
 node verification/c4/gen-oracle-vectors.mjs --check # 102 files / 7184 vectors OK
 node verification/c4/gen-depth-matrix.mjs --check   # 316/316 OK
 python3 verification/c4/check-depth.py --check      # 316/316, 0 evidence errors
 ```
+
+**Refinement status semantics.** `refinementStatus: proven` means the claimed
+kernel(s) listed in `refinementTheorems` are bridged by those theorems to the
+C4Spec model (`leanSpec.refinement` / `refinementModule`); scope and residual
+runtime limits are recorded in `model`/`gapNotes` (and `provenScope` where the
+rule is `classification: refined`). It does not mean the whole rule is verified:
+runtime f64/SQL/guard/handler paths stay tested-only as noted per rule.
+`partial` means only a subset of the rule's kernels is bridged (for example a
+delay or default-chance kernel, or the rounding kernel without the unextracted
+interval selection); `none` means no bridge.
 
 ## 2. Audit of the pre-existing bridge (7 rules, 9 theorems)
 
@@ -57,6 +72,36 @@ placeholder-backed. `thresholdsFn_eq_getElem` and `clamp_level_wp` are helpers
 feeding the public equalities.
 
 ## 3. New refinement modules (53 new theorems)
+
+### Shared bridge ownership
+
+Bridge modules and `C4Spec.BridgeKernels` definitions are shared across rules;
+the registry keeps per-rule ownership in the rule rows while the theorems live in
+shared modules:
+
+* `C4Refinement.Geodata` bridges the four `geodata.*` rules (each rule claims
+  only its own kernel theorems; helper lemmas are shared).
+* `C4Refinement.WeightPenalty` bridges both `weight.penalty_grade_and_effects`
+  and `inventory.weight_limit_and_penalty` with the same five theorems.
+* `C4Refinement.Economy` bridges `adena.wire_cap` (`transfer_adena_refines`) and
+  `stack.split_merge_cap` (`split_stack_refines`, `merge_stacks_refines`).
+* `C4Refinement.Warehouse` bridges `warehouse.deposit_fee`
+  (`warehouse_deposit_fee_refines`, `warehouse_deposit_refines`) and
+  `warehouse.deposit_withdraw_conservation` (`warehouse_deposit_refines`,
+  `warehouse_withdraw_refines`); `warehouse_deposit_refines` is shared.
+* `C4Refinement.Enchant` bridges `enchant.outcome_and_break`
+  (`apply_enchant_refines`) and `enchant.chance_and_safe`
+  (`default_weapon_enchant_chance_refines`).
+* `C4Spec.BridgeKernels` definitions are shared by several rules:
+  `weightPenaltyRunSpdPct` (weight/inventory), `transferAdena`,
+  `splitStack`/`mergeStacks`, `warehouseDepositFee`/`warehouseDeposit`/
+  `warehouseWithdraw`/`warehouseDepositThenWithdraw`, `npcSellPrice`,
+  `enchantOutcome`/`effectiveEnchantMax`, and `servitorExpPenaltyPct` (modeled
+  and audited, but not claimed by a rule bridge yet; `servitor.exp_penalty`
+  remains a follow-up). `C4Refinement/CheckAxioms.lean` audits every module
+  theorem once (62/62); rule rows cite only their own `refinementTheorems`, so
+  the same theorem can legitimately appear under two rules with different
+  scope/limits in `gapNotes`.
 
 ### 3.1 `C4Refinement.Geodata.lean` (19 audited theorems; rules `geodata.*`)
 
@@ -151,8 +196,10 @@ non-stackable slot counting and the round-trip caller remain tested-only.
   old component gap (reject iff and exact non-safe/non-blessed break branch).
 * `default_weapon_enchant_chance_refines`: extracted weapon base chance 40
   (magic) / 66 (fighter) matches `C4Spec.Enchant.baseChance .weapon` for both
-  `Bool` inputs (cites the previously unclaimed
-  `C4Lean.Proofs.default_weapon_enchant_chance_spec`).
+  `Bool` inputs. The proof unfolds the extracted
+  `default_weapon_enchant_chance_pct` kernel directly;
+  `C4Lean.Proofs.default_weapon_enchant_chance_spec` remains audited in the
+  C4Lean crate but is not cited as rule evidence.
 
 `enchant.outcome_and_break` becomes `classification: refined`
 (`provenScope: full` for the pure transition; caller `safeLevel` derivation,
@@ -174,11 +221,12 @@ are not Aeneas-extracted.
 
 * `siege_mass_teleporter_delay_refines`: extracted delay is exactly 30000 ms
   when any Life Control Tower lives and 480000 ms when all are destroyed,
-  matching `C4Spec.Siege.massTeleporterDelay` (cites the previously unclaimed
-  `EconomyLean.Proofs.siege_mass_teleporter_delay_spec`). The rule's refinement
-  stays `partial`: auto-renew/service-disable/regalia/mercenary rows remain
-  C4Spec-only component proofs and castle service/treasury/recovery runtime
-  state is absent (issues 212/297/334).
+  matching `C4Spec.Siege.massTeleporterDelay`. The proof unfolds the extracted
+  delay kernel directly; `EconomyLean.Proofs.siege_mass_teleporter_delay_spec`
+  remains audited in the economy crate but is not cited as rule evidence. The
+  rule's refinement stays `partial`: auto-renew/service-disable/regalia/mercenary
+  rows remain C4Spec-only component proofs and castle service/treasury/recovery
+  runtime state is absent (issues 212/297/334).
 
 ## 4. `nativeRef` (42 Rust mappings) and pure-core kernel audit
 
@@ -209,7 +257,8 @@ are not Aeneas-extracted.
 
 All rule updates are mirrored in `rule-registry.json` and
 `coverage-matrix.json`; the exact per-rule patch is exported in
-`tmp/c4-refinement-rule-updates.json`.
+`verification/c4/refinement-rule-updates.json` (tracked; includes
+`depthRecommendations`).
 
 | Rule | Status change | Classification / scope | Refinement module |
 | --- | --- | --- | --- |
@@ -238,13 +287,19 @@ All rule updates are mirrored in `rule-registry.json` and
 ## 6. Remaining work and recommendations
 
 1. **Recommend depth promotions** (fragments are shard-owned; see
-   `tmp/c4-refinement-rule-updates.json` `depthRecommendations`): currentLevel A
-   for the exact-refined proven rules (weight, inventory, adena, stack,
-   warehouse fee/conservation, enchant outcome, shop) and target A retained for
-   the geodata/enchant-chance rules whose `leanStatus` is `proven-component`
-   (promotion to A also needs a `proven` Lean claim in the claimed module);
-   keep `death.level_interval_rounding` B (partial) and `servitor.exp_penalty`
-   B.
+   `verification/c4/refinement-rule-updates.json` `depthRecommendations`):
+   currentLevel A for the exact-refined proven rules (weight, inventory, adena,
+   stack, warehouse fee/conservation, enchant outcome, shop). Keep currentLevel
+   B where only part of the rule is covered or runtime classes are still
+   unverified: `death.level_interval_rounding` (partial; target A),
+   `enchant.chance_and_safe` (leanStatus `proven` on `C4Spec/Enchant`, target A,
+   but refinement `partial` and `enchant_chance`/`is_safe_enchant` remain
+   unverified `l2-items-core` code), `servitor.exp_penalty` (target A; exact
+   table bridge pending) and `siege.castle_services_and_recovery` (target A;
+   partial refinement). The four `geodata.*` rules have target A except
+   `geodata.astar_heuristic`, whose target is C (implementation-invariant f64
+   heuristic model); because their `leanStatus` is `proven-component`, their
+   currentLevel stays B until a `proven` claim is added to the claimed module.
 2. **Bridgeable follow-ups** (extracted, C4Spec model or near): `stats.hard_caps`
    (five integer clamps; add C4Spec hard-cap defs in `BridgeKernels` and refine
    `clamp_crit_rate`/`clamp_patk_spd`/`clamp_cast_spd`/`clamp_run_spd`/
@@ -266,9 +321,11 @@ All rule updates are mirrored in `rule-registry.json` and
    prototype/C4Lean crates whose theorems 23 rules cite. This round's new
    C4Refinement modules are fully covered by `C4Refinement/CheckAxioms.lean`
    (62/62) and `C4Spec/Proofs/BridgeKernels.lean` is fully listed in
-   `C4Spec/CheckAxioms.lean` (48/48).
+   `C4Spec/CheckAxioms.lean` (46/46; the +48 diff lines in that file include the
+   import and a blank line beyond the 46 entries).
 5. **Docs deltas for lead** (not edited here): README proof-scope table should
    add the refined rules and move `shop.sell_price_and_guards` from bounds to
    component; `coverage-matrix.md` was regenerated; `lean-depth-matrix.{json,md}`
    were regenerated (current classification/refinement fields changed; current
-   levels unchanged until fragments are updated by owners).
+   levels are unchanged from `208dde134`: A 7 / B 181 / C 1 / D 18 / none 109,
+   until fragments are updated by owners).
