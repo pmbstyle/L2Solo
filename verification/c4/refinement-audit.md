@@ -13,7 +13,7 @@ data are untouched; this is a model-only artifact.
 * Baseline (`develop` b68725835, D7 + theorem-audit governance merged; the refinement baseline is unchanged
   from M0): 9 refinement theorems, 6 rules with `refinementStatus: proven` and
   1 with `partial`.
-* After this round: **62 refinement theorems** (all audited in
+* **Historical M5 result (pre-v2.1; current v2.1 bridge is 60 audits across 8 modules, 18 bridged rules: 16 proven / 2 partial, 10 classified refined):** after this round: **62 refinement theorems** (all audited in
   `C4Refinement/CheckAxioms.lean`, standard axioms only: `propext`,
   `Classical.choice`, `Quot.sound`) and **21 rules with a non-`none` bridge**:
   18 `proven` (12 of them `classification: refined`) and 3 `partial`.

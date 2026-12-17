@@ -18,7 +18,7 @@
         "death.no_penalty_contexts",
         "death.karma_item_drop"
       ],
-      "summary": "Death penalty loss model is under correction: current 10/7/4 basis-point model and related death oracle vectors are provisional (replacement linear-taper family; same-clan/alliance 25% non-peace, peace cell 0, special-zone multiplier, event no-death-exp flag, Lucky<=4). PR #473 marks death.exp_loss_brackets and death.quarter_penalty pending model correction; the whole death-exp family is flagged here. pending model correction - do not treat current model as final. D-06 keeps Lucky protection at level<=4 unchanged."
+      "summary": "v2.1 internal provisional canonical death model applied in C4Spec/vectors/registry (internal reference review; not a public citation; four-build cross-check): linear taper percent=max(4, 10-(level-1)/8) with integer truncation normal floor(span*halfBps/20000) and quarter floor(span*halfBps/80000); enemy/war relation in either direction (outgoing || incoming || real-enemy || victim flags) or festival quarters to 25%, same pledge/alliance is friendly and not quartered; gated enemy peaceCell zero only when enemy relation && peaceCell; special-zone rational multiplier; global [event] dontDecexp skip; Lucky level<5 && knowsLuckySkill (second user-info counter info+0x1cc meaning open); retired 10/7/4 brackets. Frozen runtime/context wiring still keeps the legacy model; D-01 remains pending model correction until the PR-C conformance refresh. D-06 note: Lucky<5 supersedes the earlier level<=4 wording."
     },
     {
       "id": "D-02",
@@ -63,7 +63,7 @@
       "rules": [
         "death.lucky_protection"
       ],
-      "summary": "Lucky protection at level<=4 (skill 194) accepted; keep current model; remove ambiguity."
+      "summary": "Lucky protection level<5 when skill 194 is known (second user-info counter info+0x1cc meaning open) accepted; the v2.1 D-01 model keeps this rule in the pending PR-C conformance refresh (D-06 itself records no additional model change beyond the Lucky<5 wording)."
     },
     {
       "id": "D-07",
@@ -86,7 +86,7 @@
         "party.reward_scope",
         "party.group_scope"
       ],
-      "summary": "Party reward model is under correction: 9-member bonus table ending 1.72, range 1500 (3D strict), no marginal/sqLevel cutoff, members >=20 levels below top excluded from bonus count, level^2 shares; share truncation vs roundHalfUp remaining/rounding left as explicit open question. pending model correction - do not treat current model as final."
+      "summary": "v2.1 internal provisional canonical party model applied in C4Spec/vectors/registry (internal reference review; not a public citation; four-build cross-check): 10-entry bonus table index 0..9 = [1.0,1.0,1.3,1.39,1.5,1.54,1.58,1.63,1.67,1.72]; empty or eligibleCount>9 falls back to exactly 1.0 without partyexprate; lowLevelCount = eligible members with maxLevel-level>=20 excluded from bonus count only; low-level members remain in level^2 weights, shares and remainder; no marginal/sqLevel cutoff; strict 3-D reward range dx^2+dy^2+dz^2 < 1500^2; pool=(partyDamage/totalDamage)*base with bonus NOT in pool; per-member trunc(raw) with remainder=max(0, trunc(pool before bonus)-sum(trunc)) distributed one unit at a time to rand()%eligibleCount (EXP/SP independently); bonus>1 may yield remainder 0 and total>pool; post-share per-member gap -> EXP-only overhit -> expRate/spRate -> expMul nested truncations. Quest kill-credit 2500/400 and pet reward radius 2500 kept separate. Frozen runtime still keeps 1.71/2500 2-D/cutoff/round; D-08 remains pending model correction until the PR-C conformance refresh."
     },
     {
       "id": "D-09",
