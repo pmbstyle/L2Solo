@@ -12,7 +12,7 @@ use std::sync::OnceLock;
 
 use serde_json::{json, Value};
 
-use crate::{arr, b, cmp_b, cmp_f, cmp_i, cmp_s, f, finish, i, opt_i, s, AdapterFn, Outcome};
+use crate::{arr, b, cmp_b, cmp_f, cmp_i, cmp_s, f, finish, i, opt_i, s, u, AdapterFn, Outcome};
 
 // ---------------------------------------------------------------------------
 // Shared comparison helper (also used by d5.rs)
@@ -86,6 +86,11 @@ pub fn adapter(rule: &str) -> Option<AdapterFn> {
         "zone.siege_battlefield" => Some(zone_siege_battlefield),
         "restart.escape_recall" => Some(restart_escape_recall),
         "aggro.detection" => Some(aggro_detection),
+        "aggro.hate_table" => Some(aggro_hate_table),
+        "aggro.spawn_grace" => Some(aggro_spawn_grace),
+        "geodata.barrier_siege" => Some(geodata_barrier_siege),
+        "prototype.geodata_model" => Some(prototype_geodata_model),
+        "restart.location_flags" => Some(restart_location_flags),
         "npc.ai.combat_skill_choice" => Some(npc_ai_combat_skill_choice),
         "npc.ai.control_suspend" => Some(npc_ai_control_suspend),
         _ => None,
@@ -1273,4 +1278,303 @@ fn npc_ai_control_suspend(vector: &Value) -> Outcome {
         "magicSkillsBlocked": !can_cast(&imp, true),
     });
     finish_actual(expected, &actual)
+}
+
+// ---------------------------------------------------------------------------
+// aggro.hate_table (runtime NpcHate table; no public pure helper)
+// ---------------------------------------------------------------------------
+
+fn aggro_hate_table(vector: &Value) -> Outcome {
+    let Some(inputs) = inputs_of(vector) else {
+        return Outcome::Unsupported("missing inputs".to_string());
+    };
+    if expected_of(vector).is_none() {
+        return Outcome::Unsupported("missing expected".to_string());
+    }
+    if inputs.get("damage").is_some() {
+        return Outcome::Unsupported(
+            "aggro.hate_table: damage->hate conversion has no public pure function; l2-cold-world-core::fight_loop::add_hate is private and the mapping's mostHated symbol is not exported"
+                .to_string(),
+        );
+    }
+    if inputs.get("hate").is_some() && inputs.get("aggro").is_some() {
+        return Outcome::Unsupported(
+            "aggro.hate_table: add/engage hate transition has no public pure function; l2-cold-world-core::fight_loop::add_hate is private"
+                .to_string(),
+        );
+    }
+    if inputs.get("entries").and_then(Value::as_array).is_some() {
+        let action = inputs
+            .get("action")
+            .and_then(|a| a.get("type"))
+            .and_then(Value::as_str);
+        let detail = match action {
+            Some("attack") => "switch-to-higher-hate (multi-target table) transition",
+            Some("engage") => "enter-combat/engage(skipAggro) transition",
+            Some("reduce") => "reduce-agro transition",
+            Some("remove") => "remove-agro-target/retarget transition",
+            None => "mostHated selection over an entries table",
+            Some(_) => "hate-table transition",
+        };
+        return Outcome::Unsupported(format!(
+            "aggro.hate_table: {detail} has no public pure hate-table API in l2-cold-world-core; fight_loop only tracks owner/pet hate inline via private add_hate/mob_holder (mapping pureCore mostHated is stale; documented divergence aggro.hate_table#1)"
+        ));
+    }
+    Outcome::Unsupported("aggro.hate_table: unknown vector shape".to_string())
+}
+
+// ---------------------------------------------------------------------------
+// aggro.spawn_grace (HotWorldEngine::sweep_aggro eligibility timestamp)
+// ---------------------------------------------------------------------------
+
+fn aggro_spawn_grace(vector: &Value) -> Outcome {
+    use l2_hot_world_core::*;
+    // Mirrors l2-server::game_server::npc_world::SPAWN_AGGRO_DELAY_MS
+    // (pub(super) there, so not importable from a dependency crate). The pure
+    // sweep_aggro consumes an absolute eligibility timestamp, so the adapter
+    // supplies the C4 10-second spawn-grace parameter to the engine.
+    const SPAWN_AGGRO_DELAY_MS: u64 = 10_000;
+    let Some(inputs) = inputs_of(vector) else {
+        return Outcome::Unsupported("missing inputs".to_string());
+    };
+    let Some(expected) = expected_of(vector) else {
+        return Outcome::Unsupported("missing expected".to_string());
+    };
+    let (Some(spawn_at), Some(now)) = (u(inputs, "spawnAt"), u(inputs, "now")) else {
+        return Outcome::Unsupported("aggro.spawn_grace: missing spawnAt/now".to_string());
+    };
+    let eligible_at = spawn_at.saturating_add(SPAWN_AGGRO_DELAY_MS);
+    let mut engine = match HotWorldEngine::new(1024.0) {
+        Ok(e) => e,
+        Err(e) => return Outcome::Unsupported(format!("HotWorldEngine::new: {e}")),
+    };
+    let actor_id = 1u32;
+    let npc_id = 2u32;
+    let actor = EntitySpec {
+        entity_id: actor_id,
+        flags: FLAG_ALIVE,
+        hp: 100.0,
+        max_hp: 100.0,
+        mp: 0.0,
+        max_mp: 0.0,
+        cp: 0.0,
+        max_cp: 0.0,
+        hp_regen: 0.0,
+        mp_regen: 0.0,
+        cp_regen: 0.0,
+        x: 0.0,
+        y: 0.0,
+        z: 0.0,
+        move_speed: 0.0,
+        aggro_radius: 0.0,
+        aggro_eligible_at_ms: 0,
+        lod_tier: 0,
+    };
+    let npc = EntitySpec {
+        entity_id: npc_id,
+        flags: FLAG_NPC | FLAG_ALIVE | FLAG_HOSTILE,
+        hp: 100.0,
+        max_hp: 100.0,
+        mp: 0.0,
+        max_mp: 0.0,
+        cp: 0.0,
+        max_cp: 0.0,
+        hp_regen: 0.0,
+        mp_regen: 0.0,
+        cp_regen: 0.0,
+        x: 10.0,
+        y: 0.0,
+        z: 0.0,
+        move_speed: 0.0,
+        aggro_radius: 500.0,
+        aggro_eligible_at_ms: eligible_at,
+        lod_tier: 0,
+    };
+    if let Err(e) = engine.upsert_entity(actor) {
+        return Outcome::Unsupported(format!("aggro.spawn_grace: upsert actor: {e}"));
+    }
+    if let Err(e) = engine.upsert_entity(npc) {
+        return Outcome::Unsupported(format!("aggro.spawn_grace: upsert npc: {e}"));
+    }
+    let pairs = engine.sweep_aggro(now, 1200.0, 400.0, 250.0);
+    let eligible = pairs.iter().any(|&(a, n)| a == actor_id && n == npc_id);
+    finish_actual(expected, &json!({"eligible": eligible}))
+}
+
+// ---------------------------------------------------------------------------
+// geodata.barrier_siege (public GeodataWorld + synthetic wallSlot/outerSlot)
+// ---------------------------------------------------------------------------
+
+/// Synthetic castle fixtures mirroring the oracle generator's wallSlot and
+/// outerSlot (verification/c4/gen-oracle-vectors-d45.mjs); the committed
+/// vectors carry only mask/from/to/allowDoorTarget and reference castles 1/2.
+fn siege_fixture_castles() -> Vec<l2_geodata_core::CastleBarriers> {
+    use l2_geodata_core::{CastleBarriers, CastleDoorPlane};
+    vec![
+        CastleBarriers {
+            bounds: [0.0, 0.0, -100.0, 200.0, 200.0, 100.0],
+            doors: vec![CastleDoorPlane {
+                pos_x: 100.0,
+                pos_y: 100.0,
+                pos_z: 0.0,
+                tx: 0.0,
+                ty: 1.0,
+                nx: -1.0,
+                ny: 0.0,
+                min_z: -100.0,
+                max_z: 100.0,
+                min_along: 0.0,
+                max_along: 200.0,
+                plane: -100.0,
+            }],
+        },
+        CastleBarriers {
+            bounds: [1000.0, 0.0, -100.0, 1200.0, 200.0, 100.0],
+            doors: vec![CastleDoorPlane {
+                pos_x: 1050.0,
+                pos_y: 100.0,
+                pos_z: 0.0,
+                tx: 0.0,
+                ty: 1.0,
+                nx: -1.0,
+                ny: 0.0,
+                min_z: -100.0,
+                max_z: 100.0,
+                min_along: -1.0,
+                max_along: 201.0,
+                plane: -1050.0,
+            }],
+        },
+    ]
+}
+
+fn geodata_barrier_siege(vector: &Value) -> Outcome {
+    let Some(inputs) = inputs_of(vector) else {
+        return Outcome::Unsupported("missing inputs".to_string());
+    };
+    let Some(expected) = expected_of(vector) else {
+        return Outcome::Unsupported("missing expected".to_string());
+    };
+    if inputs.get("source").is_some() {
+        return Outcome::Unsupported(
+            "geodata.barrier_siege: data-invariant castle catalogue audit vector (data/World/c4_castle_services.json + l2-siege-core catalog); managedGroups/doorMasks are descriptive metadata, not pure-core output"
+                .to_string(),
+        );
+    }
+    let Some(mask_obj) = inputs.get("mask").and_then(Value::as_object) else {
+        return Outcome::Unsupported("geodata.barrier_siege: missing mask".to_string());
+    };
+    if mask_obj.keys().any(|k| k != "1" && k != "2") {
+        return Outcome::Unsupported(
+            "geodata.barrier_siege: mask references a castle outside the synthetic wallSlot/outerSlot fixtures"
+                .to_string(),
+        );
+    }
+    let mask_at = |key: &str| -> Option<i32> {
+        match mask_obj.get(key) {
+            None => Some(0),
+            Some(v) => v
+                .as_i64()
+                .filter(|n| *n >= i64::from(i32::MIN) && *n <= i64::from(i32::MAX))
+                .map(|n| n as i32),
+        }
+    };
+    let (Some(m1), Some(m2)) = (mask_at("1"), mask_at("2")) else {
+        return Outcome::Unsupported(
+            "geodata.barrier_siege: invalid mask value for castle 1/2".to_string(),
+        );
+    };
+    let masks = [m1, m2];
+    let (Some(from), Some(to)) = (
+        inputs.get("from").and_then(point3),
+        inputs.get("to").and_then(point3),
+    ) else {
+        return Outcome::Unsupported("geodata.barrier_siege: missing from/to".to_string());
+    };
+    let Some(allow_door_target) = b(inputs, "allowDoorTarget") else {
+        return Outcome::Unsupported(
+            "geodata.barrier_siege: missing allowDoorTarget".to_string(),
+        );
+    };
+    // Vector Z values are integral i16-range heights; represent them in a flat
+    // synthetic region, then use the public walk/LOS barrier path.
+    if from.2.fract() != 0.0 || from.2 < i16::MIN as f64 || from.2 > i16::MAX as f64 {
+        return Outcome::Unsupported(
+            "geodata.barrier_siege: from.z not representable as flat cell i16".to_string(),
+        );
+    }
+    let z = from.2 as i16;
+    let mut world = l2_geodata_core::GeodataWorld::new();
+    if !register_flat(&mut world, from.0, from.1, z) || !register_flat(&mut world, to.0, to.1, z) {
+        return Outcome::Unsupported(
+            "geodata.barrier_siege: failed to register synthetic flat region".to_string(),
+        );
+    }
+    if world.set_siege_castles(siege_fixture_castles()).is_err() {
+        return Outcome::Unsupported("geodata.barrier_siege: set_siege_castles failed".to_string());
+    }
+    let barriers = l2_geodata_core::DynamicBarriers {
+        garden_closed: false,
+        siege_masks: &masks,
+    };
+    // has_line_of_sight passes allow_door_target=true; walk_straight passes
+    // allow_door_target=false, so each vector exercises the matching public
+    // entry point without reimplementing siege_blocks.
+    let blocked = if allow_door_target {
+        match world.has_line_of_sight(from.0, from.1, from.2, to.0, to.1, to.2, barriers) {
+            l2_geodata_core::LosOutcome::Result(clear) => !clear,
+            l2_geodata_core::LosOutcome::NeedRegion(rx, ry) => {
+                return Outcome::Unsupported(format!(
+                    "geodata.barrier_siege: LOS needed region {rx}_{ry}"
+                ));
+            }
+        }
+    } else {
+        match world.walk_straight(from.0, from.1, from.2, to.0, to.1, to.2, barriers) {
+            l2_geodata_core::WalkStraightOutcome::Result { reached, .. } => !reached,
+            l2_geodata_core::WalkStraightOutcome::NeedRegion(rx, ry) => {
+                return Outcome::Unsupported(format!(
+                    "geodata.barrier_siege: walk_straight needed region {rx}_{ry}"
+                ));
+            }
+        }
+    };
+    finish_actual(expected, &json!({"blocked": blocked}))
+}
+
+// ---------------------------------------------------------------------------
+// prototype.geodata_model (proof-inventory audit vector)
+// ---------------------------------------------------------------------------
+
+fn prototype_geodata_model(vector: &Value) -> Outcome {
+    if inputs_of(vector).is_none() || expected_of(vector).is_none() {
+        return Outcome::Unsupported("missing inputs/expected".to_string());
+    }
+    Outcome::Unsupported(
+        "prototype.geodata_model: proof-inventory audit vector over crates/l2-geodata-lean/GeodataLean/Proofs.lean and the geodata manifest; no public pure Rust function produces theorem/rule/unproven inventory lists (the pureCore geodata functions are exercised by the geodata.* rules)"
+            .to_string(),
+    )
+}
+
+// ---------------------------------------------------------------------------
+// restart.location_flags (runtime RestartPoint locations/Die flags/arena)
+// ---------------------------------------------------------------------------
+
+fn restart_location_flags(vector: &Value) -> Outcome {
+    let Some(inputs) = inputs_of(vector) else {
+        return Outcome::Unsupported("missing inputs".to_string());
+    };
+    if expected_of(vector).is_none() {
+        return Outcome::Unsupported("missing expected".to_string());
+    }
+    let detail = match i(inputs, "location") {
+        Some(1) => "clan-hall restart selection (location 1) and Die clanHall flag",
+        Some(2) => "castle restart selection (location 2), followCompanions and Die castle flag",
+        Some(3) => "siege-HQ restart selection (location 3) and Die headquarters flag",
+        Some(0) => "town restart destination/reason/Die flags/arena duel/siege-town override",
+        _ => "restart location-flags selection",
+    };
+    Outcome::Unsupported(format!(
+        "restart.location_flags: {detail} live only in private l2-server interaction::on_restart_point (native currently accepts location 0 only; documented divergence restart.location_flags#1); l2-world-data::restart::restart_coords only selects coordinates from position+karma while these vectors carry location flags without coordinates/karma"
+    ))
 }

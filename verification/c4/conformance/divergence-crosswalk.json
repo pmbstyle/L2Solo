@@ -95,6 +95,13 @@
       "divergenceIds": [],
       "issue": "https://github.com/TON14/L2Solo/issues/371",
       "note": "No entry in reference-divergences.json; all 10 cashout vectors mismatch on state fields (cashouts increments per paid sale vs finish-only; cashout nextCond not represented in StageDef; finish returns Created vs completed for non-repeatable; bonusEligible unreturned); adena/takes/held match. New conformance finding tracked in issue TON14/L2Solo#371."
+    },
+    "sa.weapon_passives": {
+      "verdict": "explained",
+      "divergenceIds": [
+        "sa.weapon_passives#1"
+      ],
+      "note": "sa.weapon_passives#1 (implementation_gap: HP Drain 6584 missing absorbDam correction; absorbDam/absorbDamMul and behind-target SA stats lost in hot stat pipeline) explains the new sa-weapon-6584 mismatch (expectedAbsorbDam 3 vs null; hpDrainCorrectionApplied true vs false); confirm (not new)."
     }
   }
 }

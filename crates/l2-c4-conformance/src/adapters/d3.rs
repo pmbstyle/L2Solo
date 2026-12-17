@@ -1,9 +1,10 @@
 #![forbid(unsafe_code)]
 //! Conformance adapters for D3 (combat, stats, skills, requirements, effects).
 //!
-//! Every adapter calls existing pure-core functions only; vector shapes whose
-//! helpers live only in private `l2-server` runtime modules return
-//! `Outcome::Unsupported` with the reason. Mismatches between oracle
+//! Every adapter calls existing pure-core functions/constants, or performs a
+//! read-only data read for committed data-snapshot vectors with no pure API;
+//! vector shapes whose helpers live only in private `l2-server` runtime modules
+//! return `Outcome::Unsupported` with the reason. Mismatches between oracle
 //! expectations and pure-core behavior are reported as `Outcome::Fail`.
 
 use std::sync::OnceLock;
@@ -12,6 +13,7 @@ use crate::{
     arr, as_f64, as_i64, b, cmp_b, cmp_f, cmp_i, cmp_s, finish, i, obj, opt_i, s, u,
     AdapterFn, Outcome,
 };
+use super::d4::cmp_value;
 use l2_c4_rules_core::{
     base_stat_mod, calc_magic_success_rate, debuff_resist_stat_code, magic_resist_outcome,
     resolve_effect_level_depend, STAT_CON, STAT_INT, STAT_MEN, STAT_WIT,
@@ -53,7 +55,7 @@ use l2_world_data::{
     RevitalizeTable, RESIST_STAT_CON, RESIST_STAT_MEN, RESIST_STAT_NONE, RESIST_STAT_WIT,
 };
 use l2_stat_verified::{clamp_vital_index, requirements_bitmask_holds};
-use serde_json::Value;
+use serde_json::{json, Value};
 
 pub fn adapter(rule: &str) -> Option<AdapterFn> {
     match rule {
@@ -89,6 +91,10 @@ pub fn adapter(rule: &str) -> Option<AdapterFn> {
         "stats.attack_defense_formulas" => Some(stats_attack_defense_formulas),
         "stats.base_stat_composition" => Some(stats_base_stat_composition),
         "stats.situational_stat_multipliers" => Some(stats_situational_stat_multipliers),
+        "sa.weapon_passives" => Some(sa_weapon_passives),
+        "skill.cleanse_cancel_bane" => Some(skill_cleanse_cancel_bane),
+        "skillreq.conditions_and_reagents" => Some(skillreq_conditions_and_reagents),
+        "summon.servitor_lifecycle" => Some(summon_servitor_lifecycle),
         _ => None,
     }
 }
@@ -1637,8 +1643,270 @@ fn skill_hot_mana_hot(vector: &Value) -> Outcome {
 }
 
 // ---------------------------------------------------------------------------
-// sa.weapon_passives / skill.cleanse_cancel_bane / skillreq.conditions_and_reagents
-// are data/runtime-only shapes: their catalog loaders and gating evaluators live
-// in l2-server (`data_loader::load_weapon_sa`, `skill_requirements`), with no
-// pure-core equivalent, so they intentionally keep no adapter.
+// sa.weapon_passives (data/Items/weapon_sa.json snapshot + HP-drain correction)
 // ---------------------------------------------------------------------------
+
+/// Read a repo-relative JSON data file independently of the process cwd.
+fn repo_json_abs(rel: &str) -> Option<Value> {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .join(rel);
+    let text = std::fs::read_to_string(path).ok()?;
+    serde_json::from_str(&text).ok()
+}
+
+fn weapon_sa_doc() -> Option<&'static Value> {
+    static CACHE: OnceLock<Option<Value>> = OnceLock::new();
+    CACHE
+        .get_or_init(|| repo_json_abs("data/Items/weapon_sa.json"))
+        .as_ref()
+}
+
+fn sa_weapon_passives(vector: &Value) -> Outcome {
+    let Some(inputs) = inputs_of(vector) else {
+        return Outcome::Unsupported("missing inputs".into());
+    };
+    let Some(exp) = expected_of(vector) else {
+        return Outcome::Unsupported("missing expected".into());
+    };
+    let Some(doc) = weapon_sa_doc() else {
+        return Outcome::Unsupported(
+            "sa.weapon_passives: cannot read data/Items/weapon_sa.json".into(),
+        );
+    };
+    let Some(weapons) = doc.get("weapons").and_then(Value::as_object) else {
+        return Outcome::Unsupported(
+            "sa.weapon_passives: weapon_sa.json missing weapons object".into(),
+        );
+    };
+    if inputs.get("audit").is_some() {
+        let count = |pred: &dyn Fn(&Value) -> bool| -> i64 {
+            weapons.values().filter(|w| pred(w)).count() as i64
+        };
+        let actual = json!({
+            "weaponCount": weapons.len() as i64,
+            "passiveCount": count(&|w| w.get("passive").is_some_and(|v| !v.is_null())),
+            "inlineStatsCount": count(&|w| {
+                w.get("stats")
+                    .and_then(Value::as_object)
+                    .is_some_and(|m| !m.is_empty())
+            }),
+            "conditionalCount": count(&|w| {
+                w.get("conditionalStats")
+                    .and_then(Value::as_array)
+                    .is_some_and(|a| !a.is_empty())
+            }),
+            "oncritCount": count(&|w| w.get("oncrit").is_some_and(|v| !v.is_null())),
+            "oncastCount": count(&|w| w.get("oncast").is_some_and(|v| !v.is_null())),
+            "cheapShotCount": count(&|w| w.get("cheapShot").is_some_and(|v| !v.is_null())),
+            "miserCount": count(&|w| w.get("miser").is_some_and(|v| !v.is_null())),
+            "procCount": doc
+                .get("procs")
+                .and_then(Value::as_object)
+                .map_or(0i64, |m| m.len() as i64),
+            "attackAngleCount": count(&|w| w.get("attackAngle").is_some_and(|v| !v.is_null())),
+        });
+        let mut diffs = Vec::new();
+        cmp_value("out", exp, &actual, &mut diffs);
+        return finish(diffs);
+    }
+    let Some(self_id) = i(inputs, "selfId") else {
+        return Outcome::Unsupported(
+            "sa.weapon_passives: vector missing selfId/audit".into(),
+        );
+    };
+    let Some(w) = weapons.get(&self_id.to_string()) else {
+        return Outcome::Unsupported(format!(
+            "sa.weapon_passives: weapon {self_id} not in data/Items/weapon_sa.json"
+        ));
+    };
+    let stats = w.get("stats").cloned().unwrap_or_else(|| json!({}));
+    let conditional_stats = w
+        .get("conditionalStats")
+        .cloned()
+        .unwrap_or_else(|| json!([]));
+    let passive = w.get("passive").cloned().unwrap_or(Value::Null);
+    // The Rust weapon-SA loader keeps only numeric inline stats and the
+    // conditional blocks; the reference HP_DRAIN correction (6584 adds
+    // absorbDam 3) is not implemented in the Rust loader/stat core, so the
+    // actual correction flag is always false and raw absent absorbDam stays
+    // null. Vector 6584 therefore reports the documented divergence
+    // sa.weapon_passives#1 as a genuine Fail below.
+    let raw_absorb = stats.get("absorbDam").and_then(as_f64);
+    let actual = json!({
+        "name": w.get("name").and_then(Value::as_str).unwrap_or(""),
+        "stats": stats,
+        "conditionalStats": conditional_stats,
+        "passive": passive,
+        "expectedAbsorbDam": raw_absorb,
+        "hpDrainCorrectionApplied": false,
+    });
+    let mut diffs = Vec::new();
+    cmp_value("out", exp, &actual, &mut diffs);
+    if !diffs.is_empty() && b(exp, "hpDrainCorrectionApplied") == Some(true) {
+        diffs.push(
+            "note: HP Drain 6584 absorbDam correction is absent in the Rust loader/pure core (documented divergence sa.weapon_passives#1)"
+                .to_string(),
+        );
+    }
+    finish(diffs)
+}
+
+// ---------------------------------------------------------------------------
+// skill.cleanse_cancel_bane (runtime effect-removal selection)
+// ---------------------------------------------------------------------------
+
+fn skill_cleanse_cancel_bane(vector: &Value) -> Outcome {
+    let Some(inputs) = inputs_of(vector) else {
+        return Outcome::Unsupported("missing inputs".into());
+    };
+    if inputs.get("family").is_some() {
+        return Outcome::Unsupported(
+            "skill.cleanse_cancel_bane: bane selection/removal (family+level+roll) lives in private l2-server skills runtime; l2-skills-core::skill_rules::resolve_rule exposes only bane_stack_families config and the vector carries effects/family/level/roll directly"
+                .into(),
+        );
+    }
+    if let Some(options) = inputs.get("options") {
+        if options.get("negateStats").is_some() {
+            return Outcome::Unsupported(
+                "skill.cleanse_cancel_bane: negate removal (negateStats/negatePower) lives in private l2-server skills runtime; resolve_rule exposes only negate_stats/negate_power config and the vector carries effects/options directly"
+                    .into(),
+            );
+        }
+        if options.get("category").is_some()
+            || options.get("skillId").is_some()
+            || options.get("maxLevel").is_some()
+        {
+            return Outcome::Unsupported(
+                "skill.cleanse_cancel_bane: cleanse matching/removal (category/skillId/maxLevel) lives in private l2-server apply_skill_cleanse; resolve_rule only resolves cleanse config from skill data and the vector carries effects/options directly"
+                    .into(),
+            );
+        }
+        if options.get("rolls").is_some()
+            || options.get("maxCancelled").is_some()
+            || options.get("landed").is_some()
+        {
+            return Outcome::Unsupported(
+                "skill.cleanse_cancel_bane: cancel attempt/rate selection (rolls/maxCancelled/landed) lives in private l2-server skills runtime; resolve_rule exposes only negate_stats/max_cancelled config and the vector carries effects/options directly"
+                    .into(),
+            );
+        }
+    }
+    Outcome::Unsupported(
+        "skill.cleanse_cancel_bane: unknown effect-removal shape; no public pure function evaluates cleanse/cancel/bane over direct effects/options"
+            .into(),
+    )
+}
+
+// ---------------------------------------------------------------------------
+// skillreq.conditions_and_reagents (runtime requirement/charge/reagent gates)
+// ---------------------------------------------------------------------------
+
+fn skillreq_conditions_and_reagents(vector: &Value) -> Outcome {
+    let Some(inputs) = inputs_of(vector) else {
+        return Outcome::Unsupported("missing inputs".into());
+    };
+    if inputs.get("op").is_some() {
+        return Outcome::Unsupported(
+            "skillreq.conditions_and_reagents: charge lifecycle (add/consume/expire/death) lives in private l2-server skill runtime; l2-cold-world-core exposes CHARGE_EXPIRY_MS only and no public pure charge-state transition"
+                .into(),
+        );
+    }
+    if inputs.get("requirements").is_some() {
+        return Outcome::Unsupported(
+            "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly"
+                .into(),
+        );
+    }
+    if inputs.get("skillType").is_some() || inputs.get("createItem").is_some() {
+        return Outcome::Unsupported(
+            "skillreq.conditions_and_reagents: reagent consumption / createItem material lifecycle lives in private l2-server skills/skill_requirements runtime; resolve_rule only resolves item_consume/create_item config from a skill id and the vector supplies skillType/counts directly"
+                .into(),
+        );
+    }
+    Outcome::Unsupported("skillreq.conditions_and_reagents: unknown vector shape".into())
+}
+
+// ---------------------------------------------------------------------------
+// summon.servitor_lifecycle (rule-table audit + active skill data snapshot)
+// ---------------------------------------------------------------------------
+
+fn summon_servitor_lifecycle(vector: &Value) -> Outcome {
+    let Some(inputs) = inputs_of(vector) else {
+        return Outcome::Unsupported("missing inputs".into());
+    };
+    let Some(exp) = expected_of(vector) else {
+        return Outcome::Unsupported("missing expected".into());
+    };
+    if inputs.get("audit").is_some() {
+        use l2_skills_core::skill_rules::resolve_rule;
+        use l2_skills_core::skill_rules_data::RULES;
+        let mut ids: Vec<i64> = RULES
+            .iter()
+            .filter(|entry| {
+                resolve_rule(entry.skill_id, 1, "", 0.0, 0.0, false, 0.0).skill_type == "summon"
+            })
+            .map(|entry| i64::from(entry.skill_id))
+            .collect();
+        ids.sort_unstable();
+        let actual = json!({
+            "summonCount": ids.len() as i64,
+            "summonSkillIds": ids,
+        });
+        let mut diffs = Vec::new();
+        cmp_value("out", exp, &actual, &mut diffs);
+        return finish(diffs);
+    }
+    if let Some(skill_id) = i(inputs, "skillId") {
+        // Expected values are a data snapshot of data/Skills/Active/active.json
+        // (the skill-level mp/item/power table only lives in l2-server's
+        // private data_loader; same read-only data read as d1 sp.give_sp_skill).
+        let Some(active) = repo_json_abs("data/Skills/Active/active.json") else {
+            return Outcome::Unsupported(
+                "summon.servitor_lifecycle: cannot read data/Skills/Active/active.json".into(),
+            );
+        };
+        let Some(rows) = active.as_array() else {
+            return Outcome::Unsupported(
+                "summon.servitor_lifecycle: active.json is not an array".into(),
+            );
+        };
+        let Some(row) = rows
+            .iter()
+            .find(|r| i(r, "selfId") == Some(skill_id) || i(r, "id") == Some(skill_id))
+        else {
+            return Outcome::Unsupported(format!(
+                "summon.servitor_lifecycle: skill {skill_id} not found in active.json"
+            ));
+        };
+        let levels = row
+            .get("levels")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default();
+        let first = levels.first().cloned().unwrap_or(Value::Null);
+        let actual = json!({
+            "name": row
+                .get("template")
+                .and_then(|t| s(t, "name"))
+                .unwrap_or(""),
+            "levelCount": levels.len() as i64,
+            "firstLevel": {
+                "mp": i(&first, "mp").unwrap_or(0),
+                "itemId": i(&first, "itemId").unwrap_or(0),
+                "itemCount": i(&first, "itemCount").unwrap_or(0),
+                "power": i(&first, "power").unwrap_or(0),
+            },
+        });
+        let mut diffs = Vec::new();
+        cmp_value("out", exp, &actual, &mut diffs);
+        return finish(diffs);
+    }
+    if inputs.get("actions").is_some() {
+        return Outcome::Unsupported(
+            "summon.servitor_lifecycle: summon action/protocol map (action ids, attackMode=not-portable, summon skill action range) lives in l2-server packet/runtime code; no public pure function exposes the action map"
+                .into(),
+        );
+    }
+    Outcome::Unsupported("summon.servitor_lifecycle: unknown vector shape".into())
+}
