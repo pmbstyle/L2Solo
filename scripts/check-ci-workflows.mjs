@@ -158,6 +158,9 @@ for (const [file, text] of Object.entries(workflows)) {
       if (!pathLines.some((l) => l === "- '.github/actions/**'")) {
         fail(file + ': PR path filter must include .github/actions/** (toolchain-pin changes)');
       }
+      if (!pathLines.some((l) => l === "- '.node-version'")) {
+        fail(file + ': PR path filter must include .node-version (single-source Node pin)');
+      }
     }
     info(file + ': pull_request concurrency + path filter checked');
   }
@@ -238,24 +241,20 @@ if (Object.keys(workflows).length > 0) {
     if (!/fetch-depth:\s*0/.test(c4v)) fail('c4-verification.yml must keep fetch-depth: 0');
     info('c4-verification.yml: stale-reference guard (--check + --selftest) wired into c4-spec after setup-node and before setup-python/setup-lean/Lean build; full C4 check list + strict depth covered');
   }
-  // pr-checks issue-token guard + ci-lint.
+  // pr-checks: Rust/smoke gates + CI workflow lint; the lightweight issue-token guard
+  // moved to issue-token-guard.yml so PR body edits do not re-run the expensive Rust tests.
   const pr = wf('pr-checks.yml');
   if (!pr) fail('missing pr-checks.yml');
   else {
     for (const needle of [
-      'issue-token-guard:',
-      'pull-requests: read',
-      'node scripts/check-pr-issue-tokens.js --selftest',
-      'node scripts/check-pr-issue-tokens.js \\',
-      '--event-file "$GITHUB_EVENT_PATH"',
-      '--commits-file "$RUNNER_TEMP/pr-tokens/commits.json"',
-      'gh api --paginate --slurp',
       'node scripts/check-ci-workflows.mjs',
       'ci-lint:'
     ]) {
       if (!pr.includes(needle)) fail('pr-checks.yml missing required wiring: ' + needle.replace(/\\/g, '\\'));
     }
-    if (!/if: github\.event_name == 'pull_request'/.test(pr)) fail('pr-checks.yml issue-token-guard must be gated to pull_request events');
+    if (pr.includes('issue-token-guard:') || pr.includes('check-pr-issue-tokens.js')) {
+      fail('pr-checks.yml must not run the issue-token guard; it lives in issue-token-guard.yml so PR body edits do not re-run Rust tests');
+    }
     for (const needle of [
       'cargo test --workspace --locked',
       'node scripts/check-syntax.js',
@@ -266,7 +265,41 @@ if (Object.keys(workflows).length > 0) {
     ]) {
       if (!pr.includes(needle)) fail('pr-checks.yml missing required test gate: ' + needle);
     }
-    info('pr-checks.yml: issue-token guard (event payload + PR commits, pull-requests: read) + CI workflow lint wired');
+    info('pr-checks.yml: Rust workspace tests/smokes + CI workflow lint wired (issue guard moved to its own workflow)');
+  }
+  // Lightweight issue-token guard workflow (also triggered on PR body edits).
+  const ig = wf('issue-token-guard.yml');
+  if (!ig) fail('missing issue-token-guard.yml');
+  else {
+    for (const needle of [
+      'issue-token-guard:',
+      'contents: read',
+      'pull-requests: read',
+      'node scripts/check-pr-issue-tokens.js --selftest',
+      'scripts/check-pr-issue-tokens.js',
+      '--event-file "$GITHUB_EVENT_PATH"',
+      '--commits-file "$RUNNER_TEMP/pr-tokens/commits.json"',
+      'gh api --paginate --slurp',
+      'uses: ./.github/actions/setup-node',
+      'workflow_dispatch:'
+    ]) {
+      if (!ig.includes(needle)) fail('issue-token-guard.yml missing required wiring: ' + needle);
+    }
+    const typesMatch = ig.match(/types:\s*\[([^\]]*)\]/);
+    if (!typesMatch) {
+      fail('issue-token-guard.yml must declare pull_request types including opened, synchronize, reopened, edited');
+    } else {
+      const types = typesMatch[1].split(',').map((t) => t.trim());
+      for (const t of ['opened', 'synchronize', 'reopened', 'edited']) {
+        if (!types.includes(t)) fail('issue-token-guard.yml pull_request types missing ' + t + ' (edited is required so PR body edits re-run the guard)');
+      }
+    }
+    if (!/if: github\.event_name == 'pull_request'/.test(ig)) fail('issue-token-guard.yml job must be gated to pull_request events');
+    const guardJob = jobBlock(ig, 'issue-token-guard');
+    if (!/permissions:[\s\S]*?pull-requests:\s*read/.test(guardJob)) fail('issue-token-guard.yml job must grant pull-requests: read for the commits API');
+    if (!/timeout-minutes:\s*5\b/.test(guardJob)) fail('issue-token-guard.yml job timeout-minutes must be 5');
+    if (!/cancel-in-progress:\s*true/.test(ig)) fail('issue-token-guard.yml must set cancel-in-progress: true');
+    info('issue-token-guard.yml: lightweight guard on opened/synchronize/reopened/edited (event payload + commits API, pull-requests: read, concurrency) wired');
   }
   // c4-conformance keeps blocking gate + rust/node composites.
   const c4c = wf('c4-conformance.yml');

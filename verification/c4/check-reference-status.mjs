@@ -363,19 +363,25 @@ function runCheck(root) {
       if (repEntry.applied !== true) errors.push('conformance-report.json crosswalk entry ' + ruleId + ' must be applied=true');
       const rule = reportRules.get(ruleId);
       if (!rule) { errors.push('conformance-report.json rules missing crosswalk rule ' + ruleId); continue; }
-      if (rule.status === 'fail' || rule.status === 'unsupported') {
+      if (rule.divergenceAssessment && rule.divergenceAssessment.crosswalkApplied !== true) {
+        errors.push('report rule ' + ruleId + ' divergenceAssessment.crosswalkApplied must be true');
+      }
+      if (rule.status === 'fail') {
         if (entry.verdict === 'explained' && !documentedIds.has(ruleId)) {
           errors.push('crosswalk ' + ruleId + ' is explained but missing from mismatchAnalysis.documented');
         }
         if (entry.verdict === 'new-finding' && !newFindingIds.has(ruleId)) {
           errors.push('crosswalk ' + ruleId + ' is new-finding but missing from mismatchAnalysis.newFindings');
         }
-        if (entry.verdict === 'unsupported' && rule.status !== 'unsupported') {
-          errors.push('crosswalk ' + ruleId + ' is unsupported but report rule status is ' + rule.status);
+        if (entry.verdict === 'unsupported') {
+          errors.push('crosswalk ' + ruleId + ' is unsupported but report rule status is fail (adapter limitation mismatch)');
         }
-        if (rule.divergenceAssessment && rule.divergenceAssessment.crosswalkApplied !== true) {
-          errors.push('report rule ' + ruleId + ' divergenceAssessment.crosswalkApplied must be true');
-        }
+      } else if (rule.status === 'unsupported') {
+        // Adapter limitations are not mismatch findings: an explained/new-finding
+        // crosswalk verdict on an unsupported rule does not require documented/newFinding
+        // membership (documented limitation); the unsupported verdict remains standard.
+      } else if (entry.verdict === 'explained' || entry.verdict === 'new-finding') {
+        errors.push('crosswalk ' + ruleId + ' is ' + entry.verdict + ' but report rule status is ' + rule.status);
       }
     }
     for (const e of reportEntries) {
@@ -395,7 +401,10 @@ function runCheck(root) {
       if (!repEntry || repEntry.applied !== true) {
         errors.push('runtime-lag crosswalk entry ' + ruleId + ' must be applied in the conformance report');
       }
-      if (!documentedIds.has(ruleId)) {
+      const rule = reportRules.get(ruleId);
+      // Adapter-limited (unsupported) rules are not mismatch findings, so documented
+      // membership is required only for failing mismatch rules.
+      if (rule && rule.status === 'fail' && !documentedIds.has(ruleId)) {
         errors.push('runtime-lag crosswalk entry ' + ruleId + ' must stay in mismatchAnalysis.documented (current-vs-frozen consistency)');
       }
     }
@@ -514,15 +523,11 @@ function buildFixture(dir, opts = {}) {
   const reportEntries = [];
   for (const ruleId of cwRuleIds) {
     const entry = cwRules[ruleId];
-    if (entry.verdict === 'explained') {
-      reportRules.push({ ruleId, status: 'fail', divergenceAssessment: { crosswalkApplied: true, verdict: 'documented' } });
-      documented.push({ ruleId });
-    } else if (entry.verdict === 'new-finding') {
-      reportRules.push({ ruleId, status: 'fail', divergenceAssessment: { crosswalkApplied: true, verdict: 'new-finding' } });
-      newFindings.push({ ruleId });
-    } else {
-      reportRules.push({ ruleId, status: 'unsupported', divergenceAssessment: { crosswalkApplied: true, verdict: 'unsupported' } });
-    }
+    const status = opts.ruleStatus?.[ruleId] || (entry.verdict === 'unsupported' ? 'unsupported' : 'fail');
+    const assessmentVerdict = entry.verdict === 'explained' ? 'documented' : entry.verdict;
+    reportRules.push({ ruleId, status, divergenceAssessment: { crosswalkApplied: true, verdict: assessmentVerdict } });
+    if (entry.verdict === 'explained' && status === 'fail') documented.push({ ruleId });
+    else if (entry.verdict === 'new-finding' && status === 'fail') newFindings.push({ ruleId });
     reportEntries.push({ ruleId, verdict: entry.verdict, applied: opts.reportApplied === false ? false : true, issue: entry.issue, note: entry.note });
   }
   const report = {
@@ -620,6 +625,15 @@ function runSelftest() {
       'D-07': 'v2.1 model applied; frozen runtime keeps legacy; clean-core follow-up.',
       'D-09': 'v2.1 model applied; frozen runtime keeps legacy; clean-core follow-up.'
     }
+  });
+  mk('positive: explained crosswalk entry for an unsupported rule does not require mismatch documented (adapter limitation)', {
+    mcRules: ownedRules,
+    crosswalkRules: {
+      'death.exp_loss_brackets': { verdict: 'explained', divergenceIds: ['death.exp_loss_brackets#1'], issue: 'https://github.com/TON14/L2Solo/issues/295', note: 'v2.1 runtime-lag entry; frozen runtime keeps legacy model.' },
+      'party.reward_scope': { verdict: 'explained', divergenceIds: ['party.reward_scope#1'], issue: 'https://github.com/TON14/L2Solo/issues/291', note: 'v2.1 runtime-lag entry; frozen runtime keeps legacy model.' },
+      'skill.lethal_strike': { verdict: 'explained', divergenceIds: [], issue: 'https://github.com/TON14/L2Solo/issues/375', note: 'adapter-limited runtime-lag explanation; not a mismatch finding.' }
+    },
+    ruleStatus: { 'skill.lethal_strike': 'unsupported' }
   });
   mk('negative: stale DEC-12 PR-C status', { mcRules: ownedRules, dec12Status: 'model/vectors corrected in PR-B, conformance refresh tracked in PR-C.' });
   mk('negative: stale pending wording in DEC register', { mcRules: ownedRules, dec12Status: 'internal reference review decision; v2.1 applied; pending until conformance refresh; frozen runtime remains a clean-core follow-up.' });

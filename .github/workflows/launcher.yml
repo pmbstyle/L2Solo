@@ -24,6 +24,7 @@ on:
       - 'database/**'
       - 'src/WorldObserver/public/**'
       - 'release-notes/**'
+      - '.node-version'
       - '.github/actions/**'
       - '.github/workflows/launcher.yml'
       - '.github/workflows/release.yml'

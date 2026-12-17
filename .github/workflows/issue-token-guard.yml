@@ -1,0 +1,60 @@
+name: PR issue-token guard (Closes vs Tracked in)
+
+# Lightweight guard for the fork issue-token convention on PR titles, bodies and commits.
+# It runs on opened/synchronize/reopened AND edited so PR-body edits re-run the guard
+# without re-running the expensive Rust tests in pr-checks.yml.
+# Permissions are minimal: contents: read (checkout), pull-requests: read (PR commits API).
+# Concurrency cancels superseded runs for the same PR/ref.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: issue-token-guard-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  issue-token-guard:
+    name: PR issue-token guard (Closes vs Tracked in)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Setup Node.js
+        uses: ./.github/actions/setup-node
+
+      - name: Guard selftest (positive/negative cases)
+        run: node scripts/check-pr-issue-tokens.js --selftest
+
+      # PR title/body come from the pull_request event payload (updated on edited events);
+      # PR commits come from the GitHub API so fork PRs with shallow checkouts are covered.
+      - name: Fetch PR commits
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/pr-tokens"
+          gh api --paginate --slurp "repos/${{ github.repository }}/pulls/${PR_NUMBER}/commits" > "$RUNNER_TEMP/pr-tokens/commits.json"
+          echo "Fetched PR commits payload: $(wc -c < "$RUNNER_TEMP/pr-tokens/commits.json") bytes"
+
+      - name: Validate PR title, body and commit issue tokens
+        shell: bash
+        run: |
+          node scripts/check-pr-issue-tokens.js \
+            --event-file "$GITHUB_EVENT_PATH" \
+            --commits-file "$RUNNER_TEMP/pr-tokens/commits.json"

@@ -1,14 +1,14 @@
 name: PR checks
 
-# Always-on PR gate (no path filter): Rust workspace tests + native server smoke,
-# the PR issue-token convention guard, and repo-local CI workflow lint.
+# Always-on PR gate (no path filter): Rust workspace tests + native server smoke and the
+# repo-local CI workflow lint. The lightweight PR issue-token guard lives in
+# issue-token-guard.yml (also triggered on PR body edits so Rust tests do not re-run).
 #
 # Notes:
 #   - Toolchain pins live in .github/actions (Node from .node-version 22.23.0,
 #     Rust stable 1.100.1, Python 3.14, Lean 4.36.0, Aeneas/Charon bundles).
 #   - Checkout keeps the default shallow depth: workspace tests, native build and
-#     live TCP smokes use the working tree; the issue-token guard reads PR commits
-#     from the GitHub API (pull-requests: read), not from git history.
+#     live TCP smokes use the working tree.
 #   - Upstream pr-checks intentionally omits the full JS test suite and ESLint;
 #     local ./l2dev.sh check runs ESLint on changed JS (see docs and CI audit).
 #   - PR runs are serialized per PR/ref and superseded runs are cancelled.
@@ -63,46 +63,6 @@ jobs:
         run: |
           node scripts/check-syntax.js
           node scripts/check-tables.js --strict
-
-  issue-token-guard:
-    name: PR issue-token guard (Closes vs Tracked in)
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      pull-requests: read
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 1
-
-      - name: Setup Node.js
-        uses: ./.github/actions/setup-node
-
-      - name: Guard selftest (positive/negative cases)
-        run: node scripts/check-pr-issue-tokens.js --selftest
-
-      # PR body comes from the pull_request event payload; PR commits come from the
-      # GitHub API so the check also works for fork PRs with a shallow checkout.
-      - name: Fetch PR commits
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/pr-tokens"
-          gh api --paginate --slurp "repos/${{ github.repository }}/pulls/${PR_NUMBER}/commits" > "$RUNNER_TEMP/pr-tokens/commits.json"
-          echo "Fetched PR commits payload: $(wc -c < "$RUNNER_TEMP/pr-tokens/commits.json") bytes"
-
-      - name: Validate PR body and commit issue tokens
-        shell: bash
-        run: |
-          node scripts/check-pr-issue-tokens.js \
-            --event-file "$GITHUB_EVENT_PATH" \
-            --commits-file "$RUNNER_TEMP/pr-tokens/commits.json"
 
   ci-lint:
     name: CI workflow consistency lint

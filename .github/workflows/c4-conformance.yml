@@ -31,6 +31,7 @@ on:
       - 'Cargo.lock'
       - 'data/**'
       - 'verification/c4/**'
+      - '.node-version'
       - '.github/actions/**'
       - '.github/workflows/c4-conformance.yml'
   workflow_dispatch:

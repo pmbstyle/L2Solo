@@ -75,6 +75,7 @@ on:
       - 'data/Templates/Experience/experience.json'
       - 'Cargo.toml'
       - 'Cargo.lock'
+      - '.node-version'
       - '.github/actions/**'
       - '.github/workflows/lean-verification.yml'
   workflow_dispatch:

@@ -44,6 +44,7 @@ on:
       - 'crates/l2-items-core/src/npc_shop_buy_lists_data.rs'
       - 'crates/l2-items-core/src/recipe_items.rs'
       - 'crates/l2-server/src/data_loader.rs'
+      - '.node-version'
       - '.github/actions/**'
       - '.github/workflows/c4-verification.yml'
   workflow_dispatch:
