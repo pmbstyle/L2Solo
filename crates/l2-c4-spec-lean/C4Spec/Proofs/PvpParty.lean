@@ -713,4 +713,512 @@ theorem meetingRouteAllowed_chaotic_iff (karma : Nat) (hk : 0 < karma)
     · exact h
   · intro h; exact Or.inr h
 
+
+/-! ### Arena, party, reward, loot and command-channel specs -/
+
+theorem duel_release_from_active :
+    duelTransition .prepared .release = some .none ∧
+      duelTransition .ready .release = some .none ∧
+      duelTransition .fighting .release = some .none := by
+  decide
+
+theorem duel_no_skip_preparation :
+    duelTransition .none .enter = none ∧ duelTransition .none .go = none ∧
+      duelTransition .prepared .go = none ∧ duelTransition .ready .enter = none := by
+  decide
+
+theorem duel_prepared_only_from_select (s : DuelState) (a : DuelAction) :
+    duelTransition s a = some .prepared ↔ s = .none ∧ a = .select := by
+  cases s <;> cases a <;> decide
+
+theorem duel_ready_from_enter_or_botDeath (s : DuelState) (a : DuelAction) :
+    duelTransition s a = some .ready ↔
+      (s = .prepared ∧ a = .enter) ∨ (s = .fighting ∧ a = .botDeath) := by
+  cases s <;> cases a <;> decide
+
+theorem duel_fighting_only_from_ready_go (s : DuelState) (a : DuelAction) :
+    duelTransition s a = some .fighting ↔ s = .ready ∧ a = .go := by
+  cases s <;> cases a <;> decide
+
+theorem duel_finished_only_by_playerDeath (s : DuelState) (a : DuelAction) :
+    duelTransition s a = some .finished ↔ s = .fighting ∧ a = .playerDeath := by
+  cases s <;> cases a <;> decide
+
+theorem duel_botDeath_ready_to_fight_again :
+    duelTransition .fighting .botDeath = some .ready ∧
+      duelTransition .ready .go = some .fighting := by
+  decide
+
+theorem duelPrepareTimeoutMs_eq : duelPrepareTimeoutMs = 600000 := rfl
+
+theorem arenaBuffModeAllowed_iff (state : DuelState) (entered : Bool) :
+    arenaBuffModeAllowed state entered = true ↔ state = .prepared ∧ entered = false := by
+  unfold arenaBuffModeAllowed
+  simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq]
+
+theorem arenaHealAllowed_iff (entered : Bool) :
+    arenaHealAllowed entered = true ↔ entered = false := by
+  unfold arenaHealAllowed
+  simp
+
+theorem arenaCanInteract_eqB_false (active : Bool) (state : DuelState) (entered aAP bAP aR bR aE bE : Bool) :
+    arenaCanInteract active state entered aAP bAP aR bR aE bE true = false := by
+  unfold arenaCanInteract
+  simp
+
+theorem arenaSuppressConsequences_iff (duelActive aResolves bResolves aEqB : Bool) :
+    arenaSuppressConsequences duelActive aResolves bResolves aEqB = true ↔
+      duelActive = true ∧ aResolves = true ∧ bResolves = true ∧ aEqB = false := by
+  unfold arenaSuppressConsequences
+  simp only [Bool.and_eq_true, Bool.not_eq_true']
+  grind
+
+theorem arenaCanInteract_no_duel_iff (state : DuelState) (entered aAP bAP aR bR aE bE aEqB : Bool) :
+    arenaCanInteract false state entered aAP bAP aR bR aE bE aEqB = true ↔
+      aEqB = false ∧ aAP = false ∧ bAP = false := by
+  unfold arenaCanInteract
+  by_cases h : aEqB = true
+  · simp [h]
+  · have h' : aEqB = false := by cases aEqB <;> simp_all
+    simp [h', Bool.and_eq_true, Bool.not_eq_true']
+
+theorem arenaCanInteract_iff (active : Bool) (state : DuelState) (entered aAP bAP aR bR aE bE aEqB : Bool) :
+    arenaCanInteract active state entered aAP bAP aR bR aE bE aEqB = true ↔
+      aEqB = false ∧
+        ((active = false ∧ aAP = false ∧ bAP = false) ∨
+          (active = true ∧
+            ((state = .prepared ∧ entered = false ∧ aE = false ∧ bE = false) ∨
+              (¬ (state = .prepared ∧ entered = false) ∧ state = .fighting ∧
+                aR = true ∧ bR = true)))) := by
+  unfold arenaCanInteract
+  by_cases h1 : aEqB = true
+  · simp [h1]
+  · have h1' : aEqB = false := by cases aEqB <;> simp_all
+    by_cases h2 : active = true
+    · cases state <;> simp_all [Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq]
+    · have h2' : active = false := by cases active <;> simp_all
+      simp_all [Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq]
+
+theorem arenaCanInteract_fighting_iff (entered aAP bAP aR bR aE bE aEqB : Bool) :
+    arenaCanInteract true .fighting entered aAP bAP aR bR aE bE aEqB = true ↔
+      aEqB = false ∧ aR = true ∧ bR = true := by
+  rw [arenaCanInteract_iff]
+  simp [Bool.and_eq_true]
+
+theorem automaticArenaBuff_iff (p n st b eh t se c po df bad dur has : Bool) :
+    automaticArenaBuff p n st b eh t se c po df bad dur has = true ↔
+      p = false ∧ n = false ∧ st = true ∧ b = true ∧ eh = true ∧ t = false ∧
+        se = false ∧ c = false ∧ po = false ∧ df = false ∧ bad = false ∧
+        dur = true ∧ has = true := by
+  unfold automaticArenaBuff
+  simp only [Bool.and_eq_true, Bool.not_eq_true']
+  grind
+
+theorem canInvite_iff (il to ts tip tp : Bool) (n : Nat) :
+    canInvite il to ts tip tp n = true ↔
+      il = true ∧ to = true ∧ ts = false ∧ tip = false ∧ tp = false ∧ n < 9 := by
+  unfold canInvite maxPartyMembers
+  simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq]
+  grind
+
+theorem canInvite_bounded (il to ts tip tp : Bool) (n : Nat)
+    (h : canInvite il to ts tip tp n = true) : n + 1 ≤ 9 := by
+  rw [canInvite_iff] at h
+  omega
+
+theorem leaveDisbands_iff (n : Nat) : leaveDisbands n = true ↔ n ≤ 2 := by
+  unfold leaveDisbands
+  simp
+
+theorem leaderPromotes_iff (il : Bool) (n : Nat) :
+    leaderPromotes il n = true ↔ il = true ∧ 2 < n := by
+  unfold leaderPromotes
+  simp only [Bool.and_eq_true, decide_eq_true_eq]
+
+theorem oustDisbands_iff (n : Nat) : oustDisbands n = true ↔ n ≤ 2 := by
+  unfold oustDisbands
+  simp
+
+theorem changeLeaderAllowed_iff (il tm : Bool) :
+    changeLeaderAllowed il tm = true ↔ il = true ∧ tm = true := by
+  unfold changeLeaderAllowed
+  simp only [Bool.and_eq_true]
+
+theorem leaveOutcome_known :
+    leaveOutcome true 1 = .disband ∧ leaveOutcome true 2 = .disband ∧
+      leaveOutcome true 3 = .promoteLeader ∧ leaveOutcome false 3 = .removeMember ∧
+      leaveOutcome false 2 = .disband := by
+  decide
+
+theorem leaveOutcome_disband_iff (il : Bool) (n : Nat) :
+    leaveOutcome il n = .disband ↔ n ≤ 2 := by
+  unfold leaveOutcome leaveDisbands
+  by_cases h : n ≤ 2
+  · have hd : decide (n ≤ 2) = true := decide_eq_true h
+    simp [hd, h]
+  · have hd : decide (n ≤ 2) = false := decide_eq_false h
+    cases il <;> simp [hd, h]
+
+theorem leaveOutcome_promotes_iff (il : Bool) (n : Nat) :
+    leaveOutcome il n = .promoteLeader ↔ il = true ∧ 2 < n := by
+  unfold leaveOutcome leaveDisbands
+  by_cases h : n ≤ 2
+  · have hd : decide (n ≤ 2) = true := decide_eq_true h
+    simp [hd, h]
+  · have hd : decide (n ≤ 2) = false := decide_eq_false h
+    have hn : 2 < n := by omega
+    cases il <;> simp [hd, h, hn]
+
+theorem oustOutcome_known :
+    oustOutcome true false true 2 = .disband ∧
+      oustOutcome true false true 3 = .removeMember ∧
+      oustOutcome false false true 3 = .refused ∧
+      oustOutcome true true true 3 = .refused ∧
+      oustOutcome true false false 3 = .refused := by
+  decide
+
+theorem oustOutcome_refused_iff (il ts tk : Bool) (n : Nat) :
+    oustOutcome il ts tk n = .refused ↔ ¬ (il = true ∧ ts = false ∧ tk = true) := by
+  unfold oustOutcome
+  by_cases h : (il && !ts && tk) = true
+  · rw [if_pos h]
+    have hh : il = true ∧ ts = false ∧ tk = true := by
+      simp [Bool.and_eq_true, Bool.not_eq_true'] at h
+      exact ⟨h.1.1, h.1.2, h.2⟩
+    by_cases hd : oustDisbands n <;> simp [hd, hh]
+  · rw [if_neg h]
+    have hh : ¬ (il = true ∧ ts = false ∧ tk = true) := by
+      intro hc; apply h; simp [hc.1, hc.2.1, hc.2.2]
+    simp [hh]
+
+theorem dismissAllowed_iff (il : Bool) : dismissAllowed il = true ↔ il = true := by
+  unfold dismissAllowed
+  simp
+
+theorem logoutClearsPending_eq (pending : List Nat) : logoutClearsPending pending = [] := rfl
+
+theorem inviteTimeoutMs_eq : inviteTimeoutMs = 15000 := rfl
+
+theorem inviteExpired_iff (createdAt now : Nat) :
+    inviteExpired createdAt now = true ↔ createdAt + 15000 ≤ now := by
+  unfold inviteExpired inviteTimeoutMs
+  simp
+
+theorem inviteExpired_boundary :
+    inviteExpired 1000 15999 = false ∧ inviteExpired 1000 16000 = true := by
+  decide
+
+theorem nonHostility_iff (sp sc se scl sa ss : Bool) :
+    nonHostility sp sc se scl sa ss = true ↔
+      sp = true ∨ sc = true ∨ se = true ∨ scl = true ∨ sa = true ∨ ss = true := by
+  unfold nonHostility
+  simp only [Bool.or_eq_true]
+  grind
+
+theorem nonHostility_party_autoAttackable_false (sC sE sET pz sS bP sCl sA mW kP pF : Bool) :
+    autoAttackable false false false false true sC sE sET pz sS bP sCl sA mW kP pF = false := by
+  unfold autoAttackable
+  simp
+
+theorem nonHostility_cc_autoAttackable_false (sP sE sET pz sS bP sCl sA mW kP pF : Bool) :
+    autoAttackable false false false false sP true sE sET pz sS bP sCl sA mW kP pF = false := by
+  unfold autoAttackable
+  by_cases h : (sP || true) = true
+  · simp [h]
+  · have hh : (sP || true) = true := by simp
+    simp [hh]
+
+theorem nonHostility_event_team_autoAttackable_false (sP sC sS bP sCl sA mW kP pF : Bool) :
+    autoAttackable false false false false sP sC true true false sS bP sCl sA mW kP pF = false := by
+  unfold autoAttackable
+  simp
+
+theorem nonHostility_siege_autoAttackable_false (sP sC sET pz bP sCl sA mW kP pF : Bool) :
+    autoAttackable false false false false sP sC false sET pz true bP sCl sA mW kP pF = false := by
+  unfold autoAttackable
+  by_cases h1 : sP = true
+  · simp [h1]
+  · by_cases h2 : sC = true
+    · simp [h2]
+    · have hP : sP = false := by cases sP <;> simp_all
+      have hC : sC = false := by cases sC <;> simp_all
+      simp [hP, hC]
+
+theorem rewardEligible_iff (a w r : Bool) :
+    rewardEligible a w r = true ↔ a = true ∧ w = true ∧ r = true := by
+  unfold rewardEligible
+  simp only [Bool.and_eq_true]
+  grind
+
+theorem rewardParticipantIds_mem (members : List (Nat × Bool)) {x : Nat}
+    (h : x ∈ rewardParticipantIds members) :
+    ∃ m ∈ members, m.1 = x ∧ m.2 = true := by
+  unfold rewardParticipantIds at h
+  rw [List.mem_map] at h
+  obtain ⟨m, hm, rfl⟩ := h
+  rw [List.mem_filter] at hm
+  exact ⟨m, hm.1, rfl, by simpa using hm.2⟩
+
+theorem rewardParticipantIds_subset (members : List (Nat × Bool)) {x : Nat}
+    (h : x ∈ rewardParticipantIds members) : ∃ m ∈ members, m.1 = x := by
+  obtain ⟨m, hm, hx, _⟩ := rewardParticipantIds_mem members h
+  exact ⟨m, hm, hx⟩
+
+theorem rewardParticipantIds_none (members : List (Nat × Bool))
+    (h : ∀ m ∈ members, m.2 = false) : rewardParticipantIds members = [] := by
+  unfold rewardParticipantIds
+  have hf : List.filter (fun m : Nat × Bool => m.2) members = [] := by
+    rw [List.filter_eq_nil_iff]
+    intro m hm
+    simp [h m hm]
+  rw [hf]
+  rfl
+
+theorem questRecipientEligible_iff (dz : Int) (k : Bool) :
+    questRecipientEligible dz k = true ↔ Int.natAbs dz ≤ 400 ∧ k = false := by
+  unfold questRecipientEligible partyQuestMaxHeightDiff
+  simp [Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq]
+
+theorem questRecipientEligible_boundary :
+    questRecipientEligible 400 false = true ∧ questRecipientEligible 401 false = false ∧
+      questRecipientEligible (-400) false = true ∧ questRecipientEligible 0 true = false := by
+  unfold questRecipientEligible partyQuestMaxHeightDiff
+  decide
+
+theorem distributionClamp_nonneg (raw : Int) : 0 ≤ distributionClamp raw := by
+  unfold distributionClamp
+  by_cases h : raw < 0
+  · rw [if_pos h]; omega
+  · rw [if_neg h]; omega
+
+theorem distributionClamp_eq_raw {raw : Int} (h : 0 ≤ raw) :
+    distributionClamp raw = raw := by
+  unfold distributionClamp
+  rw [if_neg (by omega)]
+
+theorem distributionClamp_zero_of_neg {raw : Int} (h : raw < 0) :
+    distributionClamp raw = 0 := by
+  unfold distributionClamp
+  rw [if_pos h]
+
+theorem distributionModeValid_iff (m : Nat) :
+    distributionModeValid m = true ↔ m ≤ 4 := by
+  unfold distributionModeValid
+  simp
+
+theorem newPartyDistribution_eq (raw : Int) :
+    newPartyDistribution raw = distributionClamp raw := rfl
+
+theorem newPartyDistribution_nonneg (raw : Int) : 0 ≤ newPartyDistribution raw := by
+  rw [newPartyDistribution_eq]; exact distributionClamp_nonneg raw
+
+theorem newPartyDistribution_eq_raw {raw : Int} (h : 0 ≤ raw) :
+    newPartyDistribution raw = raw := by
+  rw [newPartyDistribution_eq]; exact distributionClamp_eq_raw h
+
+theorem newPartyDistribution_zero_of_neg {raw : Int} (h : raw < 0) :
+    newPartyDistribution raw = 0 := by
+  rw [newPartyDistribution_eq]; exact distributionClamp_zero_of_neg h
+
+theorem existingPartyDistribution_ignores_invite (stored raw : Int) :
+    existingPartyDistribution stored raw = stored := rfl
+
+theorem lootRecipient_random_spec (isSpoil : Bool) (e : List Nat) (c r f : Nat) :
+    lootRecipient .random isSpoil e c r f =
+      (if isSpoil then f else e.getD (r % e.length) f) := rfl
+
+theorem lootRecipient_randomSpoil_spec (isSpoil : Bool) (e : List Nat) (c r f : Nat) :
+    lootRecipient .randomSpoil isSpoil e c r f = e.getD (r % e.length) f := rfl
+
+theorem lootRecipient_order_spec (isSpoil : Bool) (e : List Nat) (c r f : Nat) :
+    lootRecipient .order isSpoil e c r f =
+      (if isSpoil then f else e.getD (c % e.length) f) := rfl
+
+theorem lootRecipient_orderSpoil_spec (isSpoil : Bool) (e : List Nat) (c r f : Nat) :
+    lootRecipient .orderSpoil isSpoil e c r f = e.getD (c % e.length) f := rfl
+
+theorem lootRecipient_spoil_gates (e : List Nat) (c r f : Nat) :
+    lootRecipient .random true e c r f = f ∧ lootRecipient .order true e c r f = f := by
+  unfold lootRecipient
+  simp
+
+theorem getD_mod_mem (e : List Nat) (i f : Nat) (h : e ≠ []) :
+    e.getD (i % e.length) f ∈ e := by
+  have hpos : 0 < e.length := by cases e <;> simp_all
+  have hlt : i % e.length < e.length := Nat.mod_lt _ hpos
+  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlt]
+  simpa using List.getElem_mem hlt
+
+theorem lootRecipient_random_mem (e : List Nat) (h : e ≠ []) (c r f : Nat) :
+    lootRecipient .randomSpoil false e c r f ∈ e := by
+  rw [lootRecipient_randomSpoil_spec]
+  exact getD_mod_mem e r f h
+
+theorem lootRecipient_order_mem (e : List Nat) (h : e ≠ []) (c r f : Nat) :
+    lootRecipient .orderSpoil false e c r f ∈ e := by
+  rw [lootRecipient_orderSpoil_spec]
+  exact getD_mod_mem e c f h
+
+theorem lootRecipient_empty (isSpoil : Bool) (c r f : Nat) :
+    lootRecipient .randomSpoil isSpoil [] c r f = f ∧
+      lootRecipient .orderSpoil isSpoil [] c r f = f ∧
+      lootRecipient .looter isSpoil [] c r f = f := by
+  unfold lootRecipient
+  simp
+
+theorem nextLootCursor_spec (mode : LootMode) (cursor : Nat) :
+    nextLootCursor mode cursor =
+      (match mode with | .order | .orderSpoil => cursor + 1 | _ => cursor) := rfl
+
+theorem nextLootCursor_known :
+    nextLootCursor .looter 5 = 5 ∧ nextLootCursor .random 5 = 5 ∧
+      nextLootCursor .randomSpoil 5 = 5 ∧ nextLootCursor .order 5 = 6 ∧
+      nextLootCursor .orderSpoil 5 = 6 := by
+  decide
+
+theorem effectiveActivation_eq_max (c : Nat) : effectiveActivation c = max 2 c := rfl
+
+theorem effectiveActivation_ge_two (c : Nat) : 2 ≤ effectiveActivation c := by
+  unfold effectiveActivation minChannelActivation
+  exact Nat.le_max_left 2 c
+
+theorem effectiveActivation_of_ge {c : Nat} (h : 2 ≤ c) : effectiveActivation c = c := by
+  unfold effectiveActivation minChannelActivation
+  exact Nat.max_eq_right h
+
+theorem channelActive_iff (p a : Nat) :
+    channelActive p a = true ↔ max 2 a ≤ p := by
+  unfold channelActive effectiveActivation minChannelActivation
+  simp
+
+theorem channelActive_ge_iff (p a : Nat) (h : 2 ≤ a) :
+    channelActive p a = true ↔ a ≤ p := by
+  rw [channelActive_iff]
+  have hmax : max 2 a = a := effectiveActivation_of_ge h
+  rw [hmax]
+
+theorem canAddPartyToChannel_iff (rl tl tip tic sp : Bool) (n : Nat) :
+    canAddPartyToChannel rl tl tip tic sp n = true ↔
+      rl = true ∧ tl = true ∧ tip = true ∧ tic = false ∧ sp = false ∧ n < 50 := by
+  unfold canAddPartyToChannel maxCommandChannelParties
+  simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq]
+  grind
+
+theorem channelDisbands_iff (p : Nat) : channelDisbands p = true ↔ p < 2 := by
+  unfold channelDisbands
+  simp
+
+theorem channelLeaderFollowsParty_iff (held changed : Bool) :
+    channelLeaderFollowsParty held changed = true ↔ held = true ∧ changed = true := by
+  unfold channelLeaderFollowsParty
+  simp only [Bool.and_eq_true]
+
+theorem channelCreate_iff (rcl clok inch : Bool) (party : Nat) :
+    channelCreate rcl clok inch party =
+      (if rcl && clok && !inch then
+        some { active := true, parties := 1, leaderParty := some party } else none) := rfl
+
+theorem channelCreate_created (party : Nat) :
+    channelCreate true true false party =
+      some { active := true, parties := 1, leaderParty := some party } := by
+  simp [channelCreate]
+
+theorem channelCreate_refused (rcl clok inch : Bool) (party : Nat)
+    (h : ¬ (rcl = true ∧ clok = true ∧ inch = false)) :
+    channelCreate rcl clok inch party = none := by
+  unfold channelCreate
+  rw [if_neg (by simp only [Bool.and_eq_true, Bool.not_eq_true']; grind)]
+
+theorem channelAddParty_some_iff (st : ChannelState) (rl tl tip tic sp : Bool)
+    (st' : ChannelState) :
+    channelAddParty st rl tl tip tic sp = some st' ↔
+      canAddPartyToChannel rl tl tip tic sp st.parties = true ∧
+        st' = { st with parties := st.parties + 1 } := by
+  unfold channelAddParty
+  by_cases h : canAddPartyToChannel rl tl tip tic sp st.parties = true
+  · rw [if_pos h]
+    simp [h, eq_comm]
+  · have h' : canAddPartyToChannel rl tl tip tic sp st.parties = false := by
+      cases hv : canAddPartyToChannel rl tl tip tic sp st.parties with
+      | false => rfl
+      | true => exact absurd hv h
+    have hne : ¬ (canAddPartyToChannel rl tl tip tic sp st.parties = true) := by
+      intro hh
+      rw [h'] at hh
+      cases hh
+    rw [if_neg hne]
+    simp [h']
+
+theorem channelAddParty_bounded (st : ChannelState) (rl tl tip tic sp : Bool)
+    (st' : ChannelState) (h : channelAddParty st rl tl tip tic sp = some st') :
+    st'.parties = st.parties + 1 ∧ st.parties < 50 ∧ st'.parties ≤ 50 := by
+  rw [channelAddParty_some_iff] at h
+  obtain ⟨hc, rfl⟩ := h
+  rw [canAddPartyToChannel_iff] at hc
+  refine ⟨rfl, hc.2.2.2.2.2, ?_⟩
+  dsimp only
+  omega
+
+theorem channelRemoveParty_disbands_small (st : ChannelState) (removedHeldLeader : Bool)
+    (h : st.parties ≤ 2) :
+    channelRemoveParty st removedHeldLeader = { active := false, parties := 0, leaderParty := none } := by
+  unfold channelRemoveParty
+  split
+  · rfl
+  · rename_i hneg
+    exact absurd (Or.inl (by omega : st.parties - 1 < 2)) hneg
+
+theorem channelRemoveParty_disbands_leader (st : ChannelState) :
+    channelRemoveParty st true = { active := false, parties := 0, leaderParty := none } := by
+  unfold channelRemoveParty
+  simp
+
+theorem channelRemoveParty_keeps (st : ChannelState) (h : 2 < st.parties) :
+    channelRemoveParty st false = { st with parties := st.parties - 1 } := by
+  unfold channelRemoveParty
+  split
+  · rename_i hpos
+    rcases hpos with hpos | hpos
+    · omega
+    · simp at hpos
+  · rfl
+
+theorem channelOustParty_some_iff (st : ChannelState) (rl : Bool) (st' : ChannelState) :
+    channelOustParty st rl = some st' ↔
+      rl = true ∧
+        (st' = { active := false, parties := 0, leaderParty := none } ∧ st.parties - 1 < 2 ∨
+          st' = { st with parties := st.parties - 1 } ∧ ¬ st.parties - 1 < 2) := by
+  unfold channelOustParty
+  by_cases h : rl = true
+  · rw [if_pos h]
+    by_cases h2 : st.parties - 1 < 2
+    · rw [if_pos h2]
+      simp [h, h2, eq_comm]
+    · rw [if_neg h2]
+      simp [h, h2, eq_comm]
+  · rw [if_neg h]
+    simp [h]
+
+theorem channelOustParty_disbands_small (st : ChannelState) (h : st.parties ≤ 2) :
+    channelOustParty st true = some { active := false, parties := 0, leaderParty := none } := by
+  unfold channelOustParty
+  have h2 : st.parties - 1 < 2 := by omega
+  simp [h2]
+
+theorem channelLeaderAfterChange_iff (st : ChannelState) (held changed : Bool)
+    (newLeader : Nat) :
+    channelLeaderAfterChange st held changed newLeader =
+      (if held = true ∧ changed = true then { st with leaderParty := some newLeader } else st) := by
+  unfold channelLeaderAfterChange channelLeaderFollowsParty
+  by_cases h : (held && changed) = true
+  · have hh : held = true ∧ changed = true := by
+      simp [Bool.and_eq_true] at h; exact h
+    simp [h, hh.1, hh.2]
+  · have hh : ¬ (held = true ∧ changed = true) := by
+      intro hc; apply h; simp [hc.1, hc.2]
+    simp [h, hh]
+
+theorem commandChannel_rewards_unaffected (party cc : List Nat) :
+    rewardMembers party cc = party := rfl
+
 end C4Spec.Proofs.PvpParty
