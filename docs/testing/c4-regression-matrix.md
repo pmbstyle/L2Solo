@@ -493,7 +493,7 @@ Final M5 state: all 316 registry rules are at their target depth; **0 not-modele
 | Registry / coverage matrix | 377 rows, 316 registry rules, 0 unmapped; catalog: 298/298 proposed IDs (284 exact + 12 alias + 2 out-of-scope); merge headings 2/2 (3 D3a targets); extras 20 (16 baseline-D1 + 1 baseline-D3 + 3 D8); D8 requirements 8/8; out-of-scope boundaries 12/12; registry rules 316/316 accounted | `python3 verification/c4/check-coverage.py --check` |
 | jsRef symbol resolution | 2536/2536 claims resolve (0 absent) | `python3 verification/c4/check-jsref-symbols.py --check` |
 | Oracle vectors | 102 files / 7,207 vectors; committed SHA-256 hashes match | `node verification/c4/gen-oracle-vectors.mjs --check` |
-| Citations | 514 citations validated; forbidden-token scan clean | `python3 verification/c4/check-citations.py --check` |
+| Citations | 524 citations validated; forbidden-token scan clean | `python3 verification/c4/check-citations.py --check` |
 | Reference divergences / table schemas | 403 divergences across 220 rules, 29 decisions (403 with public citations); 14 tables / 5 audits | `node verification/c4/gen-crosscutting-catalog.mjs --check` |
 | Theorem-audit closure | C4Spec 4,866, C4Refinement 62, kernels (Progression 13, C4Lean 20, Economy 9, Combat 7, Stat 7, Geodata 9, Planner 9, Wish 11), 4,526 rule claims across 6 projects; 0 unlisted, 0 unaudited | `python3 verification/c4/check-theorem-audits.py --check` |
 | D2 data baseline | 195 source files match `d2-baseline.json` | `node verification/c4/data-audit/check_item_inventory_integrity.mjs --check` |

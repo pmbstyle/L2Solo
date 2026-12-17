@@ -7,7 +7,7 @@
     "timestamps": false,
     "inputs": {
       "mapping.json": {
-        "sha256": "b3f7f8526ddc3799645852b42a637b426c12a935bb7bbd9e6f5b1de0831bbce3",
+        "sha256": "bc7ff9b909d6bdd734248eb5ab7a536f19d1bed4a28d13552e15089e22049bde",
         "bytes": 631339
       },
       "adapter-results.json": {
@@ -23,20 +23,20 @@
         "bytes": 3856
       },
       "handoff-notes.md": {
-        "sha256": "fa12e33237b775d1421c0f0b996ad69e42655d6a8ad52a9f8d7391433c89bf43",
-        "bytes": 17546
+        "sha256": "7e177e9d13a529f8307abdf28cfb4dbfb5047bf578e20504de081dfa014a38a9",
+        "bytes": 18326
       },
       "verification/c4/reference-divergences.json": {
-        "sha256": "311c048ca577e636e2b34bbce1a1d1f540cdd3215559d7f92d3bd6b241d13b8f",
-        "bytes": 346414
+        "sha256": "c706f10100725c3e9c9bf95f118689ca39741d9bf963f270e379d86ff687d44b",
+        "bytes": 352031
       },
       "divergence-crosswalk.json": {
         "sha256": "c15c11e54a76d15fee8dc503de90cc46f52d22606fa79b550e443811af39515e",
         "bytes": 6581
       },
       "model-corrections.json": {
-        "sha256": "16a2c3640bda916a532b003e62f3e9e215b7b7bba547106bb5930fb3984e9854",
-        "bytes": 12322
+        "sha256": "b96fc84bc5913d22765f3631828f3c958df75e435fa805dad28e9691c1856025",
+        "bytes": 12894
       }
     }
   },
@@ -2922,7 +2922,7 @@
           "warehouse.deposit_fee"
         ],
         "ruleCount": 7,
-        "summary": "Resolved publicly (2026-12-17): Q215/Q216/Q402 second-class quest rewards, Strong Type, manor.sow_chance per-level -5%, clan-hall rent schedule and the 5-day clan-war C4 rule. Remaining explicitly open (no silent resolution): pet.death_loss, pet.owner_share, sa.weapon_procs (Magic Paralyze duration), clan_hall.auction_and_rent edge details, shop.castle_tax field mapping, drop.amount_roll/drop-table cardinality, warehouse.deposit_fee runtime wiring, death.npc_kill_item_drop, progression.overcap_policy and servitor.exp_penalty policy. Goal 5 follow-up issues/DEC; conformance marks untested/needs-evidence."
+        "summary": "Resolved publicly (2026-12-17): Q215/Q216/Q402 second-class quest rewards, Strong Type, manor.sow_chance per-level -5%, clan-hall rent schedule and the 5-day clan-war C4 rule. P1/P2 data review: pet owner-share partially answered (internal reference review of C4 data: get_exp_type 0 Sin Eater, baby 70 L1-19 / 90 L20+; normal pets -1 and death formula/zone open); SA Magic Paralyze C4 data answered by internal reference review (3075/3079 p_block_act paralyze, activate_rate 20, abnormal_time 120 s; item bindings 5639->3075-1 5%, 6315/7718->3079-3 5%; current 15 s/catalog frozen); weight thresholds 50/66.6/80/100 partially answered with regen/mute/quest behavior open; overhit formula/cap confirmed by internal reference review with rounding open. Remaining explicitly open (no silent resolution): pet.death_loss, pet.owner_share, sa.weapon_procs data/runtime adoption, clan_hall.auction_and_rent edge details, shop.castle_tax field mapping, drop.amount_roll/drop-table cardinality, warehouse.deposit_fee runtime wiring, death.npc_kill_item_drop, progression.overcap_policy and servitor.exp_penalty policy. Goal 5 follow-up issues/DEC; conformance marks untested/needs-evidence."
       }
     ],
     "pendingModelCorrection": {
@@ -3062,7 +3062,7 @@
             "id": "pet.death_loss#1",
             "classification": "unresolved_authority",
             "severity": "medium",
-            "summary": "Zone exemption confirmed for Lisvus (pet death EXP loss only outside PvP and Siege zones); Mobius C4 uses (!PVP || SIEGE) and a 30% pet death penalty factor, while Lisvus marks its own linear pet penalty TODO. Formula authority remains explicitly open under DEC-4/DEC-22 and issue #322.",
+            "summary": "Internal reference review found no C4 pet death-loss or restore table; loss is native server behavior. Public C4 emulators disagree: Mobius C4 applies a 30%-of-linear formula round(delta(level) * (6.5 - 0.07*level) * 0.3 / 100) (comment: pets lose 70% less) when !PVP || SIEGE; Lisvus applies the un-scaled round(delta(level) * (6.5 - 0.07*level) / 100) (marked TODO Need Correct Penalty) only outside PvP and Siege and when delevel is enabled; pre-cutover JS/current vectors use the Lisvus un-scaled formula with PvP||Siege exemption. C4 skill 2179 restores EXP completely (C4 effect param 200, emulator power 100; both clamp to 100% effective). Formula/zone authority remains open (DEC-22/DEC-4, issue #322).",
             "issue": "https://github.com/TON14/L2Solo/issues/322"
           },
           {
@@ -3289,7 +3289,7 @@
             "id": "pet.owner_share#2",
             "classification": "unresolved_authority",
             "severity": "low",
-            "summary": "Reference data pinned but emulator models differ and the adoption decision remains open (DEC-22): Lisvus pets_stats owner_exp_taken gives 0.1 general, baby pets 0.3 at L1-19 then 0.1 at L20+, Sin Eater 1.0; Mobius per-level get_exp_type; pre-cutover JS flat 0.1 babies + 1.0 Sin Eater plus damage share is a third model; issue #322.",
+            "summary": "Internal reference review (not a public citation) of C4 reference data defines get_exp_type as owner-retained EXP/SP share: Sin Eater 0 (pet 100%), baby pets 70 L1-19 / 90 L20+ (pet 30% -> 10%; Mobius adds 95 L50+), normal pets/hatchlings/striders/wyvern -1 sentinel. Mobius C4 and Lisvus agree on Sin Eater and baby L1-19/L20+ bands, but disagree on normal pets (Mobius Wolf owner 73%/pet 27%, Wind 77->84, Star 80->85, Twilight 95->97; Lisvus owner 90%/pet 10%); internal reference review observes Mobius values are identical across chronicles and not C4-specific; -1 semantics and normal-pet share remain open. Pre-cutover JS/current model uses flat 0.1 for babies (mismatch at L1-19), 1.0 Sin Eater and a damage-share model for normal pets. Sin Eater + baby level-bands are C4-data + two-emulator supported (retail-unconfirmed); adoption remains open (DEC-22, issue #322).",
             "issue": "https://github.com/TON14/L2Solo/issues/322"
           }
         ],
@@ -17077,7 +17077,7 @@
             "id": "pet.death_loss#1",
             "classification": "unresolved_authority",
             "severity": "medium",
-            "summary": "Zone exemption confirmed for Lisvus (pet death EXP loss only outside PvP and Siege zones); Mobius C4 uses (!PVP || SIEGE) and a 30% pet death penalty factor, while Lisvus marks its own linear pet penalty TODO. Formula authority remains explicitly open under DEC-4/DEC-22 and issue #322.",
+            "summary": "Internal reference review found no C4 pet death-loss or restore table; loss is native server behavior. Public C4 emulators disagree: Mobius C4 applies a 30%-of-linear formula round(delta(level) * (6.5 - 0.07*level) * 0.3 / 100) (comment: pets lose 70% less) when !PVP || SIEGE; Lisvus applies the un-scaled round(delta(level) * (6.5 - 0.07*level) / 100) (marked TODO Need Correct Penalty) only outside PvP and Siege and when delevel is enabled; pre-cutover JS/current vectors use the Lisvus un-scaled formula with PvP||Siege exemption. C4 skill 2179 restores EXP completely (C4 effect param 200, emulator power 100; both clamp to 100% effective). Formula/zone authority remains open (DEC-22/DEC-4, issue #322).",
             "issue": "https://github.com/TON14/L2Solo/issues/322"
           },
           {
@@ -17276,7 +17276,7 @@
             "id": "pet.owner_share#2",
             "classification": "unresolved_authority",
             "severity": "low",
-            "summary": "Reference data pinned but emulator models differ and the adoption decision remains open (DEC-22): Lisvus pets_stats owner_exp_taken gives 0.1 general, baby pets 0.3 at L1-19 then 0.1 at L20+, Sin Eater 1.0; Mobius per-level get_exp_type; pre-cutover JS flat 0.1 babies + 1.0 Sin Eater plus damage share is a third model; issue #322.",
+            "summary": "Internal reference review (not a public citation) of C4 reference data defines get_exp_type as owner-retained EXP/SP share: Sin Eater 0 (pet 100%), baby pets 70 L1-19 / 90 L20+ (pet 30% -> 10%; Mobius adds 95 L50+), normal pets/hatchlings/striders/wyvern -1 sentinel. Mobius C4 and Lisvus agree on Sin Eater and baby L1-19/L20+ bands, but disagree on normal pets (Mobius Wolf owner 73%/pet 27%, Wind 77->84, Star 80->85, Twilight 95->97; Lisvus owner 90%/pet 10%); internal reference review observes Mobius values are identical across chronicles and not C4-specific; -1 semantics and normal-pet share remain open. Pre-cutover JS/current model uses flat 0.1 for babies (mismatch at L1-19), 1.0 Sin Eater and a damage-share model for normal pets. Sin Eater + baby level-bands are C4-data + two-emulator supported (retail-unconfirmed); adoption remains open (DEC-22, issue #322).",
             "issue": "https://github.com/TON14/L2Solo/issues/322"
           }
         ]
@@ -25966,7 +25966,7 @@
       "leanStatus": "math-model",
       "issue": "https://github.com/TON14/L2Solo/issues/329",
       "knownDivergences": 2,
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap, unresolved_authority (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap, reference_divergence (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [

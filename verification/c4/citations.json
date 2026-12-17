@@ -6578,7 +6578,7 @@
         "get_exp_type"
       ],
       "contentSha256": "17ccbdbffc2af125a85b4d4db8dc866dcfb9b3a904af097f694cd3f8f37415a0",
-      "notes": "Mobius C4 pet XML per-level get_exp_type."
+      "notes": "Representative Mobius C4 pet XML (Baby Buffalo 12780, get_exp_type 70; file hashed here). The same pinned Mobius C4 pets directory defines the normal/hatchling/strider/wyvern/Sin Eater files referenced in the pet owner-share divergence (Wolf 12077 73, Hatchling of the Wind 12311 77->84, Hatchling of the Stars 12312 80->85, Hatchling of Twilight 12313 95->97, Sin Eater 12564 0, Wyvern 12621 -1, baby pets 70->90)."
     },
     "mobius-pet-rates": {
       "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/dist/game/config/Rates.ini",
@@ -6623,7 +6623,7 @@
       "symbols": [
         "paralyze"
       ],
-      "notes": "Public C4 skill 3075 page; no duration listed."
+      "notes": "Public C4 l2hub skill 3075 page (p_block_act listed; no duration field). The lineage2wiki C4 mirror lists Abnormal Time 120 / Activate Rate 20 / P Block Act."
     },
     "l2hub-c4-skill-3079-magic-paralyze": {
       "url": "https://l2hub.info/c4/skills/3079-special-ability-magic-paralyze",
@@ -6631,7 +6631,7 @@
       "symbols": [
         "paralyze"
       ],
-      "notes": "Public C4 skill 3079 page; no duration listed."
+      "notes": "Public C4 l2hub skill 3079 page (p_block_act listed; no duration field). The lineage2wiki C4 mirror lists Abnormal Time 120 / Activate Rate 20 / P Block Act."
     },
     "l2hub-c4-skill-1011-heal": {
       "url": "https://l2hub.info/c4/skills/1011-heal",
@@ -6989,6 +6989,101 @@
         "15"
       ],
       "notes": "Czech C4 clan guide: declaration requires clan level 3 and 15 members (max 30 wars); death by an enemy-clan member loses 1/4 of normal EXP."
+    },
+    "lineage2wiki-c4-skill-3075-magic-paralyze": {
+      "url": "https://lineage2wiki.org/c4/skill/3075/special-ability-magic-paralyze/",
+      "kind": "public_c4_database",
+      "symbols": [
+        "Special Ability: Magic Paralyze"
+      ],
+      "notes": "C4 skill mirror 3075: Abnormal Time 120, Activate Rate 20, Lv Bonus Rate 1, P Block Act; magic levels 64/67."
+    },
+    "lineage2wiki-c4-skill-3079-magic-paralyze": {
+      "url": "https://lineage2wiki.org/c4/skill/3079/special-ability-magic-paralyze/",
+      "kind": "public_c4_database",
+      "symbols": [
+        "Special Ability: Magic Paralyze"
+      ],
+      "notes": "C4 skill mirror 3079: Abnormal Time 120, Activate Rate 20, Lv Bonus Rate 1, P Block Act; magic levels 46/49/52/55/28/61."
+    },
+    "lineage2wiki-c4-skill-4270-weight-penalty": {
+      "url": "https://lineage2wiki.org/c4/skill/4270/weight-penalty/",
+      "kind": "public_c4_database",
+      "symbols": [
+        "Weight Penalty"
+      ],
+      "notes": "C4 Weight Penalty four levels: HP/MP regen reduced >50%; regen+speed >66%; regen+speed+quests >80%; Lv4 regen, move and quests suspended."
+    },
+    "lineage2wiki-c4-skill-1068-might": {
+      "url": "https://lineage2wiki.org/c4/skill/1068/might/",
+      "kind": "public_c4_database",
+      "symbols": [
+        "Might"
+      ],
+      "notes": "C4 Might: Abnormal Time 1200 (20 min) used as an abnormal-time unit calibration reference."
+    },
+    "lineage2wiki-c4-skill-1257-decrease-weight": {
+      "url": "https://lineage2wiki.org/c4/skill/1257/decrease-weight/",
+      "kind": "public_c4_database",
+      "symbols": [
+        "Decrease Weight"
+      ],
+      "notes": "C4 Decrease Weight: Abnormal Time 1200 (20 min) used as an abnormal-time unit calibration reference."
+    },
+    "lineage2wiki-c4-skill-1201-dryad-root": {
+      "url": "https://lineage2wiki.org/c4/skill/1201/dryad-root/",
+      "kind": "public_c4_database",
+      "symbols": [
+        "Dryad Root"
+      ],
+      "notes": "C4 Dryad Root: Abnormal Time 30 (30 s) used as an abnormal-time unit calibration reference."
+    },
+    "lineage2wiki-c4-skill-2179-pet-resurrect": {
+      "url": "https://lineage2wiki.org/c4/skill/2179/blessed-scroll-of-resurrection-for-pets/",
+      "kind": "public_c4_database",
+      "symbols": [
+        "Blessed Scroll of Resurrection for Pets"
+      ],
+      "notes": "C4 2179: Param 1 Resurrection 200, conditions op_companion/op_pet + op_resurrection."
+    },
+    "mobius-c4-item-5639": {
+      "repository": "https://gitlab.com/MobiusDevelopment/L2J_Mobius",
+      "commit": "0da629c65fb3a7cf01487c176fcfedccb6255305",
+      "kind": "public_reference_repo",
+      "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/stats/items/05600-05699.xml",
+      "path": "L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/stats/items/05600-05699.xml",
+      "symbols": [
+        "5639",
+        "3075"
+      ],
+      "contentSha256": "33ad51069dfd06efe43ce1337eeaa7cf32d7b3092d415ccdba02b070582e89c6",
+      "notes": "Mobius C4 item 5639 Elemental Sword: skill 3075 level 1, type_chance 5, ON_MAGIC_SKILL (Magic Paralyze)."
+    },
+    "mobius-c4-item-6315": {
+      "repository": "https://gitlab.com/MobiusDevelopment/L2J_Mobius",
+      "commit": "0da629c65fb3a7cf01487c176fcfedccb6255305",
+      "kind": "public_reference_repo",
+      "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/stats/items/06300-06399.xml",
+      "path": "L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/stats/items/06300-06399.xml",
+      "symbols": [
+        "6315",
+        "3079"
+      ],
+      "contentSha256": "922cfa4d4bdf77532ba41b8457df7af9410ae67b70372f568409fdaea12db832",
+      "notes": "Mobius C4 item 6315 Homunkulus's Sword: skill 3079 level 3, type_chance 5, ON_MAGIC_SKILL (Magic Paralyze)."
+    },
+    "mobius-c4-item-7718": {
+      "repository": "https://gitlab.com/MobiusDevelopment/L2J_Mobius",
+      "commit": "0da629c65fb3a7cf01487c176fcfedccb6255305",
+      "kind": "public_reference_repo",
+      "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/stats/items/07700-07799.xml",
+      "path": "L2J_Mobius_C4_ScionsOfDestiny/dist/game/data/stats/items/07700-07799.xml",
+      "symbols": [
+        "7718",
+        "3079"
+      ],
+      "contentSha256": "11f49a5b818f332d6592ee1f8a7ac130ae2c1c4ce1bcd751f3a969b89e239c9c",
+      "notes": "Mobius C4 item 7718 Inferno Staff: skill 3079 level 3, type_chance 5, ON_MAGIC_SKILL (Magic Paralyze)."
     }
   },
   "oracleVectorFiles": {

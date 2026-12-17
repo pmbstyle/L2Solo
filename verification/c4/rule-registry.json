@@ -9,7 +9,7 @@
       "nodel2Lineage": "17b88fa8a5fc0e50ef5f8801976b42499abcd28c"
     },
     "generated": "2026-12-17",
-    "scope": "C4 reference model state at ec1b426e348d698a262b8e57b9d325269859eb8d plus the M5 documentation pass: D1 progression/rewards/death/resurrection, D2 economy/inventory/drop/warehouse/trade/shop, D3a/D3b combat/skills/shots, D4 world/actor (geodata/movement/zones/aggro/spawn/restart/NPC-AI), D5 PvP/karma/arena/party/command-channel, D6 social/events, D7 quests/NPC/content, D8 cross-cutting areas, plus out-of-scope implementation boundaries. Depth closure: 316/316 rules at target (0 not-modeled, 0 below-target; current = targets A 83 / B 116 / C 89 / D 28 / E 0). Lean audits: 4866 C4Spec clean-room theorems + 62 Aeneas refinement theorems across 9 modules (21 bridged rules: 18 proven, 3 partial; 12 rules classified refined); kernel counts Progression 13, C4Lean 20, Economy 9, Combat 7, Stat 7, Geodata 9, Planner 9, Wish 11. P2 closure: jsRef 2536/2536, 102 oracle-vector files / 7,207 vectors, 514 citations, 403 reference divergences across 220 rules and 29 decisions, 14 table schemas / 5 audits, catalog 298/298 proposed IDs, 377 coverage rows / 316 rules. Model/verification only; no runtime, data or live-save changes.",
+    "scope": "C4 reference model state at ec1b426e348d698a262b8e57b9d325269859eb8d plus the M5 documentation pass: D1 progression/rewards/death/resurrection, D2 economy/inventory/drop/warehouse/trade/shop, D3a/D3b combat/skills/shots, D4 world/actor (geodata/movement/zones/aggro/spawn/restart/NPC-AI), D5 PvP/karma/arena/party/command-channel, D6 social/events, D7 quests/NPC/content, D8 cross-cutting areas, plus out-of-scope implementation boundaries. Depth closure: 316/316 rules at target (0 not-modeled, 0 below-target; current = targets A 83 / B 116 / C 89 / D 28 / E 0). Lean audits: 4866 C4Spec clean-room theorems + 62 Aeneas refinement theorems across 9 modules (21 bridged rules: 18 proven, 3 partial; 12 rules classified refined); kernel counts Progression 13, C4Lean 20, Economy 9, Combat 7, Stat 7, Geodata 9, Planner 9, Wish 11. P2 closure: jsRef 2536/2536, 102 oracle-vector files / 7,207 vectors, 524 citations, 403 reference divergences across 220 rules and 29 decisions, 14 table schemas / 5 audits, catalog 298/298 proposed IDs, 377 coverage rows / 316 rules. Model/verification only; no runtime, data or live-save changes.",
     "leanVerification": {
       "specCrate": "crates/l2-c4-spec-lean",
       "specRoot": "C4Spec.lean",
@@ -34,7 +34,7 @@
         "Classical.choice",
         "Quot.sound"
       ],
-      "notes": "C4 reference model state at ec1b426e348d698a262b8e57b9d325269859eb8d plus the M5 documentation pass: C4Spec 4866 theorem audits (clean-room, no Aeneas/Mathlib; proof-module decomposition in COVERAGE.md section 8.5); C4Refinement 62 theorem audits across 9 modules (DeathPenalty, Economy, Enchant, Geodata, Progression, ShopPrice, Siege, Warehouse, WeightPenalty) bridging 21 rules (18 proven, 3 partial; 12 rules classified refined); kernel theorem counts Progression 13, C4Lean 20, Economy 9, Combat 7, Stat 7, Geodata 9, Planner 9, Wish 11. Depth closure: 316/316 rules at target (0 not-modeled, 0 below-target; current = targets A 83 / B 116 / C 89 / D 28 / E 0); D-rule data inventory 28 rules target D (D2 3, D5 1, D6 5, D7 18, D8 1), 28 with dataEvidence and 28 with dataAudit. P2 closure: jsRef 2536/2536, 102 files / 7,207 vectors, 514 citations, 403 divergences across 220 rules and 29 decisions, 14 tables / 5 audits, catalog 298/298, 377 rows / 316 rules. All declared/claimed theorems are audited in CheckAxioms with standard axioms only and no sorry/admit; 4,526 rule theorem claims across 6 projects are bound to their claimed module crate; no runtime, data or live-save change."
+      "notes": "C4 reference model state at ec1b426e348d698a262b8e57b9d325269859eb8d plus the M5 documentation pass: C4Spec 4866 theorem audits (clean-room, no Aeneas/Mathlib; proof-module decomposition in COVERAGE.md section 8.5); C4Refinement 62 theorem audits across 9 modules (DeathPenalty, Economy, Enchant, Geodata, Progression, ShopPrice, Siege, Warehouse, WeightPenalty) bridging 21 rules (18 proven, 3 partial; 12 rules classified refined); kernel theorem counts Progression 13, C4Lean 20, Economy 9, Combat 7, Stat 7, Geodata 9, Planner 9, Wish 11. Depth closure: 316/316 rules at target (0 not-modeled, 0 below-target; current = targets A 83 / B 116 / C 89 / D 28 / E 0); D-rule data inventory 28 rules target D (D2 3, D5 1, D6 5, D7 18, D8 1), 28 with dataEvidence and 28 with dataAudit. P2 closure: jsRef 2536/2536, 102 files / 7,207 vectors, 524 citations, 403 divergences across 220 rules and 29 decisions, 14 tables / 5 audits, catalog 298/298, 377 rows / 316 rules. All declared/claimed theorems are audited in CheckAxioms with standard axioms only and no sorry/admit; 4,526 rule theorem claims across 6 projects are bound to their claimed module crate; no runtime, data or live-save change."
     }
   },
   "authorityOrder": [
@@ -669,7 +669,7 @@
         {
           "classification": "unresolved_authority",
           "severity": "medium",
-          "summary": "Internal reference review (not a public citation) adopts the EXP-only overhit multiplier family 1 + min(0.25, overkill/maxHP) (cap 1.25); rounding/order differs (internal double then truncate vs pre-cutover JS Math.round/roundHalfUp) and remains open under DEC-27; current vectors encode Math.round."
+          "summary": "Internal reference review adopts the EXP-only multiplier family 1 + min(0.25, overkill/maxHP) (cap 1.25); Internal reference review (not a public citation) confirms the double multiplier is stored on the killed creature (hit type 7, EXP only) and apply it inside nested truncations (internal double-then-truncate). Public C4 data has no rounding rule; public emulators round half-up (Lisvus truncates base then rounds bonus; Mobius rounds total/per member); pre-cutover JS/current vectors encode Math.round on the bonus. Rounding/order remains open (DEC-27); the current Math.round model stays provisional."
         }
       ],
       "citationIds": [
@@ -711,7 +711,7 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "G-06 low-severity overhit context consumption edge when no party participant qualifies; no active numeric mismatch. Pending rounding/order check (DEC-27): internal reference review adopts EXP-only multiplier 1 + min(0.25, overkill/maxHP) (cap 1.25); internal double-then-truncate vs JS Math.round remains open.",
+      "gapNotes": "G-06 low-severity overhit context consumption edge when no party participant qualifies; no active numeric mismatch. Pending rounding/order check (DEC-27): internal reference review adopts EXP-only multiplier 1 + min(0.25, overkill/maxHP) (cap 1.25); internal double-then-truncate vs JS Math.round remains open. Internal reference review (DEC-27; not a public citation): formula/cap/order confirmed; internal double-then-truncate vs public emulator round-half-up; current Math.round provisional.",
       "owner": "lead",
       "issue": "https://github.com/TON14/L2Solo/issues/361",
       "plan": "Track G-06 overhit stale-context consumption under issue 361: decide whether the overhit context is consumed on the no-eligible-participant path; add deterministic party tests for stale-context cleanup and SystemMessage 361; keep the bonus ratio/rounding pinned by exp-overhit.json."
@@ -16100,12 +16100,13 @@
         {
           "classification": "reference_divergence",
           "severity": "low",
-          "summary": "Both pinned emulators give run speed 100/100/50/50/0 and regeneration 50% at all four grades with no combat mute in skill 4270 XML; pre-cutover JS/C4Spec keeps 0.5 wire run speed at Lv4 (immobile movement block) and uses 10% regen at Lv3-4 plus physical/magic mute. L2Solo-derived regen/mute values are new divergences (DEC-23); runtime gap #340.",
+          "summary": "Both pinned emulators give run speed 100/100/50/50/0 and regeneration 50% at all four grades with no combat mute in skill 4270 XML; pre-cutover JS/C4Spec keeps 0.5 wire run speed at Lv4 (immobile movement block) and uses 10% regen at Lv3-4 plus physical/magic mute. L2Solo-derived regen/mute values are new divergences (DEC-23); runtime gap #340. C4 client pages and emulator XML show skill 4270 has four passive levels with no effect body; C4 client descriptions + both emulators place cut-points at 50% / 66.6% / 80% / 100% (Lv1 regen reduced >50%; Lv2 regen+speed >66.6%; Lv3 regen+speed+quests suspended >80%; Lv4 regen, move and quests suspended). Emulators use regen 50% all grades, runSpd 100/100/50/50/0, no physical/magic mute in 4270, overloaded >=100% disables actions; the current JS 100/50/50/10/10 regen and Lv3+ physical/magic mute are L2Solo-derived and uncorroborated by C4 data/client/emulators; 82% attack/cast block is later-chronicle, not C4. Exact C4 binary regen/mute/quest behavior remains open (DEC-23, issue #331/#340).",
           "citations": [
             "l2solo-js-weight-penalty",
             "lisvus-weight-penalty-skill",
             "mobius-weight-penalty-skill",
-            "l2hub-c4-skill-4270-weight-penalty"
+            "l2hub-c4-skill-4270-weight-penalty",
+            "lineage2wiki-c4-skill-4270-weight-penalty"
           ]
         },
         {
@@ -16124,7 +16125,8 @@
         "l2solo-js-pickup-capacity",
         "l2solo-js-recipe-crafting",
         "l2solo-js-weight-penalty",
-        "l2solo-rust-c4-rules-verified"
+        "l2solo-rust-c4-rules-verified",
+        "lineage2wiki-c4-skill-4270-weight-penalty"
       ],
       "domain": "D2",
       "inScope": true,
@@ -16190,7 +16192,7 @@
         "C4Refinement.WeightPenalty.weight_penalty_blocks_move_refines"
       ],
       "gapStatus": "open",
-      "gapNotes": "Wiring gap (D2-7, issue 340): stat_sources.rs::weight_penalty_grade_for calls the duplicate f64 l2-bot-party-core helper instead of the proven integer l2_c4_rules_verified::weight_penalty_grade; regen and combat/movement block helpers do come from the verified core. The duplicate is an unproven implementation (integer fast path agrees; fractional behavior is tested-only). Refinement: the five verified weight kernels are bridged to C4Spec.Inventory/BridgeKernels by C4Refinement.WeightPenalty (exact grade 0..4, regen on 0..4, run-speed table, combat/move gates); classification stays tested-only because the f64 load sum/max-load projection and the runtime duplicate remain tested-only/open. C4WeightPenalty Lv2-4 wire run-speed 0.5 vs C4 run_spd_pct(4)=0 is documented as wire-stat vs immobility distinction; the pre-cutover C4WeightPenalty.effect bot exception (immobile only for !isBot at Lv4; bots keep runSpdMul 0.5/mute) is omitted from the C4Spec blocksMove model and documented here as actor-specific/runtime-tested. Trade overweight give-away parity is fixed under trade.capacity_guards (issue 320).",
+      "gapNotes": "Wiring gap (D2-7, issue 340): stat_sources.rs::weight_penalty_grade_for calls the duplicate f64 l2-bot-party-core helper instead of the proven integer l2_c4_rules_verified::weight_penalty_grade; regen and combat/movement block helpers do come from the verified core. The duplicate is an unproven implementation (integer fast path agrees; fractional behavior is tested-only). Refinement: the five verified weight kernels are bridged to C4Spec.Inventory/BridgeKernels by C4Refinement.WeightPenalty (exact grade 0..4, regen on 0..4, run-speed table, combat/move gates); classification stays tested-only because the f64 load sum/max-load projection and the runtime duplicate remain tested-only/open. C4WeightPenalty Lv2-4 wire run-speed 0.5 vs C4 run_spd_pct(4)=0 is documented as wire-stat vs immobility distinction; the pre-cutover C4WeightPenalty.effect bot exception (immobile only for !isBot at Lv4; bots keep runSpdMul 0.5/mute) is omitted from the C4Spec blocksMove model and documented here as actor-specific/runtime-tested. Trade overweight give-away parity is fixed under trade.capacity_guards (issue 320). P1/P2 data review (DEC-23): C4 client/emulator cut-points 50/66.6/80/100 and Lv3 quest/Lv4 move+quests suspension supported; 10% regen + Lv3 mute are L2Solo-derived; exact regen/mute/quest behavior needs binary RE.",
       "owner": "cov-d2",
       "issue": "https://github.com/TON14/L2Solo/issues/340",
       "plan": "Replace the duplicate runtime weight grade with the verified integer core plus an explicit f64 rounding wrapper, or prove/refine the duplicate helper and add integer+fractional equivalence tests; keep the Lv4 wire-stat vs movement-block distinction documented; update COVERAGE wiring claims (issue 340).",
@@ -36620,7 +36622,7 @@
     {
       "id": "pet.owner_share",
       "title": "Pet owner-share EXP/SP split and servitor penalty on the owner share",
-      "description": "Per member pet owner share: if the member owns an active, living, non-mounted pet whose type has ownerShare > 0, the pet receives exp * share and sp * share through the pet award (pet rates and caps), and the owner receives exp * (1 - share) * (1 - servitorPenalty) and sp * (1 - share). A dead/expired pet or mounted owner yields share 0; share 0 gives the pet nothing through this path. L2Solo pet ownerShare table: Baby Buffalo 12780 (item 6648), Baby Cougar 12782 (6649), Baby Kookaburra 12781 (6650) = 0.1; Sin Eater 12564 (4425) = 1; all other types 0.",
+      "description": "Per member pet owner share: if the member owns an active, living, non-mounted pet whose type has ownerShare > 0, the pet receives exp * share and sp * share through the pet award (pet rates and caps), and the owner receives exp * (1 - share) * (1 - servitorPenalty) and sp * (1 - share). A dead/expired pet or mounted owner yields share 0; share 0 gives the pet nothing through this path. Current model/vectors use the L2Solo pet ownerShare table: Baby Buffalo 12780 (item 6648), Baby Cougar 12782 (6649), Baby Kookaburra 12781 (6650) = 0.1; Sin Eater 12564 (4425) = 1; all other types 0. Internal reference review (not a public citation) of C4 reference data defines get_exp_type as the owner-retained EXP/SP share in percent: Sin Eater 0 (pet 100%), baby pets 70 at L1-19 -> 90 at L20+ (Mobius C4 adds 95 at L50+), normal pets/hatchlings/striders/wyvern -1 sentinel; normal-pet share and -1 semantics remain open (DEC-22).",
       "formula": "effectiveShare = (pet alive && !expired && owner !mounted) ? ownerShare : 0; petExpBase = exp*effectiveShare; petSpBase = sp*effectiveShare; ownerExpBase = exp*(1-effectiveShare)*(1-servitorPenalty); ownerSpBase = sp*(1-effectiveShare)",
       "authority": "Pre-cutover L2Solo JS PetRules/PetRuntime/NpcDied at commit b7df731ac > native l2-cold-world-core rewards/party queues (no hot pet/summon reward domain yet); C4/Lisvus L2PetInstance/PcStat owner-share and death rules are reference cross-checks",
       "referenceSources": [
@@ -36739,12 +36741,13 @@
         {
           "classification": "unresolved_authority",
           "severity": "low",
-          "summary": "Reference data pinned but emulator models differ and the adoption decision remains open (DEC-22): Lisvus pets_stats owner_exp_taken gives 0.1 general, baby pets 0.3 at L1-19 then 0.1 at L20+, Sin Eater 1.0; Mobius per-level get_exp_type; pre-cutover JS flat 0.1 babies + 1.0 Sin Eater plus damage share is a third model; issue #322.",
+          "summary": "Internal reference review (not a public citation) of C4 reference data defines get_exp_type as owner-retained EXP/SP share: Sin Eater 0 (pet 100%), baby pets 70 L1-19 / 90 L20+ (pet 30% -> 10%; Mobius adds 95 L50+), normal pets/hatchlings/striders/wyvern -1 sentinel. Mobius C4 and Lisvus agree on Sin Eater and baby L1-19/L20+ bands, but disagree on normal pets (Mobius Wolf owner 73%/pet 27%, Wind 77->84, Star 80->85, Twilight 95->97; Lisvus owner 90%/pet 10%); internal reference review observes Mobius values are identical across chronicles and not C4-specific; -1 semantics and normal-pet share remain open. Pre-cutover JS/current model uses flat 0.1 for babies (mismatch at L1-19), 1.0 Sin Eater and a damage-share model for normal pets. Sin Eater + baby level-bands are C4-data + two-emulator supported (retail-unconfirmed); adoption remains open (DEC-22, issue #322).",
           "citations": [
             "lisvus-pcstat",
             "l2solo-js-pet-rules",
             "lisvus-pets-stats-sql",
-            "mobius-pet-data"
+            "mobius-pet-data",
+            "l2solo-js-pet-stats-data"
           ]
         }
       ],
@@ -36754,7 +36757,9 @@
         "l2solo-js-pet-stats-data",
         "l2solo-js-npc-died",
         "lisvus-pet-instance",
-        "lisvus-pcstat"
+        "lisvus-pcstat",
+        "mobius-pet-data",
+        "lisvus-pets-stats-sql"
       ],
       "domain": "D1",
       "inScope": true,
@@ -36797,7 +36802,7 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "open",
-      "gapNotes": "No hot pet domain exists in native l2-server (pet control items and pet state are absent; SummonState is servitor-only with no exp/share fields); NpcDied owner-share hooks are unimplemented (G-05, issue #322). The ownerShare 0/0.1/1 data is from pre-cutover L2Solo pet data and Lisvus PcStat.addExpAndSp; public pet-data citations are recorded in citations.json.",
+      "gapNotes": "No hot pet domain exists in native l2-server (pet control items and pet state are absent; SummonState is servitor-only with no exp/share fields); NpcDied owner-share hooks are unimplemented (G-05, issue #322). The ownerShare 0/0.1/1 data is from pre-cutover L2Solo pet data and Lisvus PcStat.addExpAndSp; public pet-data citations are recorded in citations.json. P1/P2 data review (DEC-22; internal reference review, not a public citation): C4 reference data get_exp_type gives owner-retained % 0 (Sin Eater), 70 L1-19 / 90 L20+ (baby pets), -1 sentinel for normal pets; normal-pet share and -1 semantics remain open; current vectors stay on the pre-cutover L2Solo table and damage-share model.",
       "owner": "cov-d1d8",
       "issue": "https://github.com/TON14/L2Solo/issues/322",
       "plan": "When the hot pet/summon domain lands (#322), add the owner-share split to the kill reward pipeline using the C4Spec model and vectors, persist pet exp/sp/level, and add runtime tests for share 0/0.1/1, dead/mounted/expired pets and servitor penalty composition.",
@@ -37442,11 +37447,12 @@
         {
           "classification": "unresolved_authority",
           "severity": "medium",
-          "summary": "Zone exemption confirmed for Lisvus (pet death EXP loss only outside PvP and Siege zones); Mobius C4 uses (!PVP || SIEGE) and a 30% pet death penalty factor, while Lisvus marks its own linear pet penalty TODO. Formula authority remains explicitly open under DEC-4/DEC-22 and issue #322.",
+          "summary": "Internal reference review found no C4 pet death-loss or restore table; loss is native server behavior. Public C4 emulators disagree: Mobius C4 applies a 30%-of-linear formula round(delta(level) * (6.5 - 0.07*level) * 0.3 / 100) (comment: pets lose 70% less) when !PVP || SIEGE; Lisvus applies the un-scaled round(delta(level) * (6.5 - 0.07*level) / 100) (marked TODO Need Correct Penalty) only outside PvP and Siege and when delevel is enabled; pre-cutover JS/current vectors use the Lisvus un-scaled formula with PvP||Siege exemption. C4 skill 2179 restores EXP completely (C4 effect param 200, emulator power 100; both clamp to 100% effective). Formula/zone authority remains open (DEC-22/DEC-4, issue #322).",
           "citations": [
             "l2solo-js-pet-runtime",
             "lisvus-pet-instance",
-            "mobius-pet-data"
+            "mobius-pet-data",
+            "lineage2wiki-c4-skill-2179-pet-resurrect"
           ]
         },
         {
@@ -37465,7 +37471,10 @@
         "l2solo-js-pet-stats-data",
         "l2solo-js-npc-died",
         "lisvus-pet-instance",
-        "lisvus-pcstat"
+        "lisvus-pcstat",
+        "lineage2wiki-c4-skill-2179-pet-resurrect",
+        "mobius-pet-data",
+        "lisvus-pets-stats-sql"
       ],
       "domain": "D1",
       "inScope": true,
@@ -37508,7 +37517,7 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "open",
-      "gapNotes": "Native has no pet death/lostExp/revive path (G-05/G-08, issue #322); 2179 pet resurrection remains rejected by the hot skill runtime (resurrect.pet, issue #295). Pre-cutover JS applies pet death loss unconditionally while C4/Lisvus exempts PvP/Siege zones (R9); canonical vectors encode the C4 zone exemption and note the JS divergence.",
+      "gapNotes": "Native has no pet death/lostExp/revive path (G-05/G-08, issue #322); 2179 pet resurrection remains rejected by the hot skill runtime (resurrect.pet, issue #295). Pre-cutover JS applies pet death loss unconditionally while C4/Lisvus exempts PvP/Siege zones (R9); canonical vectors encode the C4 zone exemption and note the JS divergence. P1/P2 data review (DEC-22): Mobius 30%-of-linear formula is the strongest C4-emulator candidate; current vectors remain on the un-scaled Lisvus formula; C4 skill 2179/effect param 200 restores 100%; authority stays open.",
       "owner": "cov-d1d8",
       "issue": "https://github.com/TON14/L2Solo/issues/322",
       "plan": "Implement pet death/revive with the C4 zone exemption in the hot pet/summon domain when it exists (#322); reuse C4Spec/Pet death-loss and revive models; wire 2179 pet resurrection (#295) with runtime tests for zone exemption, 20-minute expiry and rounding ties.",
@@ -59238,7 +59247,10 @@
         {
           "classification": "reference_divergence",
           "severity": "low",
-          "summary": "R-D3b-2: JS C4WeightPenalty keeps runSpdMul 0.5 for Lv2-4; the proven run_spd_pct(4)=0 encodes the Lv4 immobility block (not the wire stat). Both must be pinned separately."
+          "summary": "R-D3b-2: JS C4WeightPenalty keeps runSpdMul 0.5 for Lv2-4; the proven run_spd_pct(4)=0 encodes the Lv4 immobility block (not the wire stat). Both must be pinned separately. C4 client pages and emulator XML show skill 4270 has four passive levels with no effect body; C4 client descriptions + both emulators place cut-points at 50% / 66.6% / 80% / 100% (Lv1 regen reduced >50%; Lv2 regen+speed >66.6%; Lv3 regen+speed+quests suspended >80%; Lv4 regen, move and quests suspended). Emulators use regen 50% all grades, runSpd 100/100/50/50/0, no physical/magic mute in 4270, overloaded >=100% disables actions; the current JS 100/50/50/10/10 regen and Lv3+ physical/magic mute are L2Solo-derived and uncorroborated by C4 data/client/emulators; 82% attack/cast block is later-chronicle, not C4. Exact C4 binary regen/mute/quest behavior remains open (DEC-23, issue #331/#340).",
+          "citations": [
+            "lineage2wiki-c4-skill-4270-weight-penalty"
+          ]
         },
         {
           "classification": "documented_behavior",
@@ -59251,7 +59263,8 @@
         "l2solo-js-inventory-limits",
         "l2solo-js-cold-combat-profile",
         "l2solo-rust-c4-rules-verified",
-        "l2solo-js-formulas"
+        "l2solo-js-formulas",
+        "lineage2wiki-c4-skill-4270-weight-penalty"
       ],
       "domain": "D3",
       "inScope": true,
@@ -59304,7 +59317,7 @@
         "C4Refinement.WeightPenalty.weight_penalty_blocks_move_refines"
       ],
       "gapStatus": "partial",
-      "gapNotes": "provenScope full: grade partition iff and load monotonicity over all rational load/maxLoad, general blocks, and effect tables exhaustive on grades 0..4 (known values plus weightGrade_le_four; per-grade values are not a value-set membership claim). Legacy C4Lean proofs remain in crates/l2-c4-rules-lean/C4Lean/Proofs.lean and are not claimed by this rule. C4Refinement.WeightPenalty bridges the extracted kernels (grade/run/regen/blocks); provenScope full refers to the C4Spec.Stats grade/effect model, while runtime wiring gaps below stay tracked. The proven core and grade/effect tables are wired for regen percentages and combat/move blocks; grade computation in hot calls l2_bot_party_core::party_loot_pvp::weight_penalty_grade (f64 duplicate) rather than the proven l2_c4_rules_verified::weight_penalty_grade, and stat_sources also duplicates block helpers; COVERAGE 6.3 overstates single-source wiring. R-D3b-2 wire run speed 0.5 vs Lv4 immobile block must stay separate. Fractional thresholds/load projection and max_load 0/infinite edges need vectors/tests. Tracked in issue 331 and issue 287; cross-link D2 load/capacity guards.",
+      "gapNotes": "provenScope full: grade partition iff and load monotonicity over all rational load/maxLoad, general blocks, and effect tables exhaustive on grades 0..4 (known values plus weightGrade_le_four; per-grade values are not a value-set membership claim). Legacy C4Lean proofs remain in crates/l2-c4-rules-lean/C4Lean/Proofs.lean and are not claimed by this rule. C4Refinement.WeightPenalty bridges the extracted kernels (grade/run/regen/blocks); provenScope full refers to the C4Spec.Stats grade/effect model, while runtime wiring gaps below stay tracked. The proven core and grade/effect tables are wired for regen percentages and combat/move blocks; grade computation in hot calls l2_bot_party_core::party_loot_pvp::weight_penalty_grade (f64 duplicate) rather than the proven l2_c4_rules_verified::weight_penalty_grade, and stat_sources also duplicates block helpers; COVERAGE 6.3 overstates single-source wiring. R-D3b-2 wire run speed 0.5 vs Lv4 immobile block must stay separate. Fractional thresholds/load projection and max_load 0/infinite edges need vectors/tests. Tracked in issue 331 and issue 287; cross-link D2 load/capacity guards. P1/P2 data review (DEC-23): thresholds 50/66.6/80/100 and Lv3 quest/Lv4 move+quests suspension are C4-client/emulator supported; exact regen/mute/quest behavior still needs binary RE; current 10% regen + Lv3 mute are L2Solo-derived.",
       "owner": "cov-d3",
       "issue": "https://github.com/TON14/L2Solo/issues/331",
       "plan": "Replace the runtime f64 grade duplicate with the proven core plus an explicit f64 wrapper or add equivalence tests over fractional/boundary inputs; keep wire runSpdMul 0.5 vs Lv4 immobile block distinct in vectors; add fractional/maxLoad 0/load 0/overflow vectors; update COVERAGE wording and cross-link D2 B3/capacity guards.",
@@ -59508,7 +59521,7 @@
     {
       "id": "sa.weapon_procs",
       "title": "Weapon SA active critical/magic procs, HP/critical drains and Critical Anger",
-      "description": "Weapon SA procs and combat behavior (pre-cutover C4WeaponSA.onCritical/onCast): (1) Critical procs run at normal-attack impact only after a landed critical on each hit target (skills/misses do not trigger; switching weapons during the swing prevents the old proc): roll descriptor.chance, execute proc skill from catalog.procs[skillId-level] through the skill-effect engine, apply damage hit if >0, no extra MP/item/reuse cost, clear its shots before executing and restore loaded shots after, no recursive weapon proc. (2) Critical Drain map 4694:9, 4789:6, 4795:10, 4804:14, 4807:16, 5604:19, 5646:11, 6308:9: on critical heal min(hpDamage, flat) capped by missing HP, cannot revive. (3) HP Drain (6584/6591/6598, absorbDam 3): continuous melee drain of 3% of actual melee HP damage (after CP absorption/overkill), not a critical proc, cannot revive. (4) Critical Anger (4681): +248 added to the critical damage attack term before the crit formula; costs 12 HP at impact, requires HP > 12, cannot kill/revive. (5) Magic procs (oncast) execute after a completed magical cast on actual recipients; special 5606 Branch of Mother Tree: 30% on harmful magic, extra magic damage power 8 using calcMagicDamage(mAtk, 8, mDef, {}) * pvpMultiplier(actor, target, 'magic'); other oncast entries roll chance and execute buff/offensive proc; cancelled casts/toggles cannot trigger, no shots inherited. (6) Skills 3075/3079 use a 15 s paralyze compatibility policy; proc chance is independent of effect resistance; resulting effects use normal resist/stack/expiry/DoT/control engines.",
+      "description": "Weapon SA procs and combat behavior (pre-cutover C4WeaponSA.onCritical/onCast): (1) Critical procs run at normal-attack impact only after a landed critical on each hit target (skills/misses do not trigger; switching weapons during the swing prevents the old proc): roll descriptor.chance, execute proc skill from catalog.procs[skillId-level] through the skill-effect engine, apply damage hit if >0, no extra MP/item/reuse cost, clear its shots before executing and restore loaded shots after, no recursive weapon proc. (2) Critical Drain map 4694:9, 4789:6, 4795:10, 4804:14, 4807:16, 5604:19, 5646:11, 6308:9: on critical heal min(hpDamage, flat) capped by missing HP, cannot revive. (3) HP Drain (6584/6591/6598, absorbDam 3): continuous melee drain of 3% of actual melee HP damage (after CP absorption/overkill), not a critical proc, cannot revive. (4) Critical Anger (4681): +248 added to the critical damage attack term before the crit formula; costs 12 HP at impact, requires HP > 12, cannot kill/revive. (5) Magic procs (oncast) execute after a completed magical cast on actual recipients; special 5606 Branch of Mother Tree: 30% on harmful magic, extra magic damage power 8 using calcMagicDamage(mAtk, 8, mDef, {}) * pvpMultiplier(actor, target, 'magic'); other oncast entries roll chance and execute buff/offensive proc; cancelled casts/toggles cannot trigger, no shots inherited. (6) Internal reference review of C4 skill data for 3075/3079 (Special Ability: Magic Paralyze): p_block_act/paralyze, activate_rate 20, lv_bonus_rate 1, abnormal_time 120 s, enemy_only/single, effect_point -100; internal reference review of C4 item data and public Mobius C4 item XML bind 5639 -> 3075 L1 5%, 6315/7718 -> 3079 L3 5%; 15 s remains the pre-cutover/current compatibility policy; Mobius C4 XML declares 30 s (outlier; other chronicle/emulator values vary); proc chance is independent of effect resistance; resulting effects use normal resist/stack/expiry/DoT/control engines.",
       "formula": "onCrit: if attack landed and critical and weapon unchanged: roll descriptor.chance; if pass: run proc skill via effect engine (damage/hit/effect); no MP/item/reuse; clear then restore shots; no recursion. criticalDrain: heal min(hpDamage, flat) capped by missing HP. HP drain: heal 3% of actual HP damage (not CP/overkill). Critical Anger: critAdd += 248 if hp>12 then hp -= 12. onCast: if cast completed: for each recipient apply descriptor (5606 30% extra magic damage power 8) with proc chance independent of effect resistance",
       "authority": "data/Items/weapon_sa.json (procs 36, oncrit 49, oncast 55) and WEAPON_SA.md combat behavior > pre-cutover L2Solo JS C4WeaponSA.onCritical/onCast/runProc/procSkill and Attack call sites; C4 item/SA pages",
       "referenceSources": [
@@ -59634,14 +59647,22 @@
           "summary": "D3b-3: all 36 procs, 49 oncrit and 55 oncast weapon-SA active effects are dead data in native hot; WEAPON_SA.md combat behavior is not implemented."
         },
         {
-          "classification": "unresolved_authority",
-          "severity": "low",
-          "summary": "Public C4 l2hub has no duration for skills 3075/3079; Lisvus XML is auto-generated with no duration; Mobius declares 30s. 15s remains L2Solo compatibility policy; choose 30s, derive an implicit default, or retain 15s pending client/packet evidence; open under issue #329 and DEC-24.",
+          "classification": "reference_divergence",
+          "severity": "medium",
+          "summary": "Internal reference review of C4 skill data gives 3075/3079 p_block_act paralyze, activate_rate 20, lv_bonus_rate 1, abnormal_time 120 s; the lineage2wiki C4 mirror lists Abnormal Time 120 / Activate Rate 20 / P Block Act, and public C4 Might/Decrease Weight (1200 = 20 min) vs Dryad Root (30 = 30 s) calibrate 120 = 120 s. Mobius C4 XML declares 30 s (outlier; other chronicle/emulator values vary); Lisvus XML has no duration/effect body; 15 s is the current L2Solo compatibility policy. internal reference review of C4 item data and public Mobius C4 item XML agree: 5639 -> 3075 L1 5%, 6315/7718 -> 3079 L3 5%; current catalog uses 5639 10% and 3079 L1. Data/runtime stay frozen pending clean-core follow-up; binary/retail confirmation of the data answer remains open (DEC-24, issue #329).",
           "citations": [
             "lisvus-skills-xml-3000-3099",
             "mobius-skills-xml-3000-3099",
             "l2hub-c4-skill-3075-magic-paralyze",
-            "l2hub-c4-skill-3079-magic-paralyze"
+            "l2hub-c4-skill-3079-magic-paralyze",
+            "lineage2wiki-c4-skill-3075-magic-paralyze",
+            "lineage2wiki-c4-skill-3079-magic-paralyze",
+            "lineage2wiki-c4-skill-1068-might",
+            "lineage2wiki-c4-skill-1257-decrease-weight",
+            "lineage2wiki-c4-skill-1201-dryad-root",
+            "mobius-c4-item-5639",
+            "mobius-c4-item-6315",
+            "mobius-c4-item-7718"
           ]
         }
       ],
@@ -59651,7 +59672,15 @@
         "l2solo-js-attack",
         "l2solo-js-received-hit",
         "l2solo-js-c4-skill-effects",
-        "l2solo-js-hit-rules"
+        "l2solo-js-hit-rules",
+        "lineage2wiki-c4-skill-3075-magic-paralyze",
+        "lineage2wiki-c4-skill-3079-magic-paralyze",
+        "lineage2wiki-c4-skill-1068-might",
+        "lineage2wiki-c4-skill-1257-decrease-weight",
+        "lineage2wiki-c4-skill-1201-dryad-root",
+        "mobius-c4-item-5639",
+        "mobius-c4-item-6315",
+        "mobius-c4-item-7718"
       ],
       "domain": "D3",
       "inScope": true,
@@ -59692,10 +59721,10 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "open",
-      "gapNotes": "Chance threshold iff/known/boundary, Critical Drain caps/known, HP-drain floor/known/bound, Critical Anger add/cost/min-1/known, Mother Tree chance/extra known/nonneg/zero are proved. sqrt(mAtk) f64 root and full 36-proc catalog/proc samples are vector-pinned; all native proc callers (oncrit/oncast/hp-drain) remain absent (#329).",
+      "gapNotes": "Chance threshold iff/known/boundary, Critical Drain caps/known, HP-drain floor/known/bound, Critical Anger add/cost/min-1/known, Mother Tree chance/extra known/nonneg/zero are proved. sqrt(mAtk) f64 root and full 36-proc catalog/proc samples are vector-pinned; all native proc callers (oncrit/oncast/hp-drain) remain absent (#329). P1/P2 data review (DEC-24, issue #329; internal reference review, not a public citation): C4 skill data gives 3075/3079 p_block_act paralyze, activate_rate 20, abnormal_time 120 s; item bindings 5639 -> 3075-1 5%, 6315/7718 -> 3079-3 5%; current L2Solo 15 s and Lisvus catalog remain frozen data/runtime divergences for clean-core follow-up.",
       "owner": "cov-d3",
       "issue": "https://github.com/TON14/L2Solo/issues/329",
-      "plan": "Extend WeaponSaDef/loader with procs/oncrit/oncast/HP and critical drain maps and Critical Anger; build a small proc runner around the existing effect/skill engines and D3a damage application; hook melee crit impact and magic cast completion; implement HP Drain/Critical Drain/Critical Anger HP floors and no-revive; tests for each proc family, chance boundaries, no-shot/no-MP/no-recursion, switch-weapon guard, 5606 fixed case and 3075/3079 compatibility; vectors for proc data and fixed cases; update WEAPON_SA.md; cross-link D3a/D5."
+      "plan": "Extend WeaponSaDef/loader with procs/oncrit/oncast/HP and critical drain maps and Critical Anger; build a small proc runner around the existing effect/skill engines and D3a damage application; hook melee crit impact and magic cast completion; implement HP Drain/Critical Drain/Critical Anger HP floors and no-revive; tests for each proc family, chance boundaries, no-shot/no-MP/no-recursion, switch-weapon guard, 5606 fixed case and 3075/3079 compatibility; vectors for proc data and fixed cases; update WEAPON_SA.md and the data catalog to C4 120 s/20 plus 5639->3075-1 5% and 6315/7718->3079-3 5% in the data/runtime follow-up (currently frozen); cross-link D3a/D5."
     },
     {
       "id": "sa.attack_angle",
