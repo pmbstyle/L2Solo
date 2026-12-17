@@ -90,3 +90,12 @@ import C4Spec.Proofs.SkillReq
 
 import C4Spec.Reflection
 import C4Spec.Proofs.Reflection
+
+import C4Spec.SkillTargets
+
+import C4Spec.Summons
+
+import C4Spec.WeaponSets
+import C4Spec.Proofs.SkillTargets
+import C4Spec.Proofs.Summons
+import C4Spec.Proofs.WeaponSets

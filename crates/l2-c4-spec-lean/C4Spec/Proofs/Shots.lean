@@ -284,5 +284,44 @@ theorem meleeSwing_state_eq (loaded : LoadedShots) (landed : Bool) :
 theorem meleeSwing_swung_eq (loaded : LoadedShots) (landed : Bool) :
     (meleeSwing loaded landed).swung = loaded.soulshot := rfl
 
+theorem meleePAtkMul_bounds (soulshot : Bool) :
+    1 ≤ meleePAtkMul soulshot ∧ meleePAtkMul soulshot ≤ 2 := by
+  cases soulshot <;> unfold meleePAtkMul <;> grind
+
+theorem meleePAtkMul_ordering : meleePAtkMul false ≤ meleePAtkMul true := by
+  unfold meleePAtkMul; grind
+
+theorem magicMAtkMul_bounds (spiritshot blessed : Bool) :
+    1 ≤ magicMAtkMul spiritshot blessed ∧ magicMAtkMul spiritshot blessed ≤ 4 := by
+  cases spiritshot <;> cases blessed <;> unfold magicMAtkMul <;> grind
+
+theorem magicMAtkMul_ordering :
+    magicMAtkMul false false ≤ magicMAtkMul true false ∧
+      magicMAtkMul true false ≤ magicMAtkMul false true ∧
+      magicMAtkMul false true = magicMAtkMul true true := by
+  unfold magicMAtkMul; grind
+
+theorem healPowerMul_bounds (spiritshot blessed : Bool) :
+    1 ≤ healPowerMul spiritshot blessed ∧ healPowerMul spiritshot blessed ≤ 3 / 2 := by
+  cases spiritshot <;> cases blessed <;> unfold healPowerMul <;> grind
+
+theorem healPowerMul_ordering :
+    healPowerMul false false ≤ healPowerMul true false ∧
+      healPowerMul true false ≤ healPowerMul false true := by
+  unfold healPowerMul; grind
+
+theorem effectLandModifier_bounds (soulshot spiritshot blessed : Bool) :
+    100 ≤ effectLandModifier soulshot spiritshot blessed ∧
+      effectLandModifier soulshot spiritshot blessed ≤ 200 := by
+  cases soulshot <;> cases spiritshot <;> cases blessed <;> decide
+
+theorem castTimeMul_bounds (spiritshot : Bool) :
+    7 / 10 ≤ castTimeMul spiritshot ∧ castTimeMul spiritshot ≤ 1 := by
+  cases spiritshot <;> unfold castTimeMul <;> grind
+
+theorem castTimeMul_ordering : castTimeMul true ≤ castTimeMul false := by
+  unfold castTimeMul; grind
+
 end C4Spec.Proofs.Shots
+
 
