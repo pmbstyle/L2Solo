@@ -25,18 +25,18 @@
       "justification": "Adapter contract per quest family: typed context build and atomic outcome action ordering; model the contract/ordering invariants; runtime adapter gaps open (issue 327)."
     },
     "quest.talk_selection": {
-      "formalizability": "data-schema",
-      "targetLevel": "D",
+      "formalizability": "state-pipeline",
+      "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d7",
-      "justification": "Existing proven-component model (9 claimed theorems in crates/l2-c4-spec-lean/C4Spec/QuestRuntime.lean); strengthen to target D where tractable or record an explicit component limit."
+      "justification": "Existing proven-component model (9 claimed theorems in crates/l2-c4-spec-lean/C4Spec/QuestRuntime.lean); strengthen to target A (full functional spec) or record an explicit component limit."
     },
     "quest.bypass_event_gating": {
-      "formalizability": "data-schema",
-      "targetLevel": "D",
+      "formalizability": "state-pipeline",
+      "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d7",
-      "justification": "Existing proven-component model (9 claimed theorems in crates/l2-c4-spec-lean/C4Spec/QuestRuntime.lean); strengthen to target D where tractable or record an explicit component limit."
+      "justification": "Existing proven-component model (9 claimed theorems in crates/l2-c4-spec-lean/C4Spec/QuestRuntime.lean); strengthen to target A (full functional spec) or record an explicit component limit."
     },
     "quest.hook_dispatch": {
       "formalizability": "state-pipeline",
@@ -46,18 +46,18 @@
       "justification": "Hook dispatch eligibility predicates (started quest, actor/party range 2500/z<=400, rewarded-set opt-in, bot exclusion); full predicate spec; issue 327."
     },
     "quest.client_journal_condition": {
-      "formalizability": "data-schema",
-      "targetLevel": "D",
+      "formalizability": "state-pipeline",
+      "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d7",
-      "justification": "Existing proven-component model (3 claimed theorems in crates/l2-c4-spec-lean/C4Spec/QuestRuntime.lean); strengthen to target D where tractable or record an explicit component limit."
+      "justification": "Existing proven-component model (3 claimed theorems in crates/l2-c4-spec-lean/C4Spec/QuestRuntime.lean); strengthen to target A (full functional spec) or record an explicit component limit."
     },
     "quest.abort_cleanup": {
-      "formalizability": "data-schema",
-      "targetLevel": "D",
+      "formalizability": "state-pipeline",
+      "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d7",
-      "justification": "Existing proven-component model (8 claimed theorems in crates/l2-c4-spec-lean/C4Spec/QuestRuntime.lean); strengthen to target D where tractable or record an explicit component limit."
+      "justification": "Existing proven-component model (8 claimed theorems in crates/l2-c4-spec-lean/C4Spec/QuestRuntime.lean); strengthen to target A (full functional spec) or record an explicit component limit."
     },
     "quest.first_profession_transfer": {
       "formalizability": "state-pipeline",
@@ -67,25 +67,25 @@
       "justification": "First-profession AwardFirstProfession only on verified final hand-in; eligibility (target map + level>=20) and persistence ordering; full transition spec; issue 327."
     },
     "quest.quest_spawn_ownership": {
-      "formalizability": "data-schema",
-      "targetLevel": "D",
+      "formalizability": "state-pipeline",
+      "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d7",
-      "justification": "Existing proven-component model (4 claimed theorems in crates/l2-c4-spec-lean/C4Spec/QuestRuntime.lean); strengthen to target D where tractable or record an explicit component limit."
+      "justification": "Existing proven-component model (4 claimed theorems in crates/l2-c4-spec-lean/C4Spec/QuestRuntime.lean); strengthen to target A (full functional spec) or record an explicit component limit."
     },
     "quest.declarative_requirements": {
-      "formalizability": "data-schema",
-      "targetLevel": "D",
+      "formalizability": "state-pipeline",
+      "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d7",
-      "justification": "Existing proven-component model (6 claimed theorems in crates/l2-c4-spec-lean/C4Spec/QuestRuntime.lean); strengthen to target D where tractable or record an explicit component limit."
+      "justification": "Existing proven-component model (6 claimed theorems in crates/l2-c4-spec-lean/C4Spec/QuestRuntime.lean); strengthen to target A (full functional spec) or record an explicit component limit."
     },
     "quest.declarative_drop_rules": {
-      "formalizability": "f64-rational-rounding",
+      "formalizability": "rng-roll",
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d7",
-      "justification": "Existing proven-component model (10 claimed theorems in crates/l2-c4-spec-lean/C4Spec/QuestRuntime.lean); strengthen to target C where tractable or record an explicit component limit."
+      "justification": "Declarative drop RNG/caps/outcomes/side/transforms; target C math-model of deterministic caps and roll outcomes with vectors pinning RNG; 10 existing component theorems in crates/l2-c4-spec-lean/C4Spec/QuestRuntime.lean."
     },
     "quest.declarative_deliver_gather": {
       "formalizability": "state-pipeline",
@@ -102,18 +102,18 @@
       "justification": "Exchange/convert state machine (takes check, consume_all, factor range roll, cond advance); full transition spec with abstract bounded roll; RNG stream out of scope."
     },
     "quest.declarative_cashout_bonus": {
-      "formalizability": "data-schema",
-      "targetLevel": "D",
+      "formalizability": "state-pipeline",
+      "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d7",
-      "justification": "Existing proven-component model (15 claimed theorems in crates/l2-c4-spec-lean/C4Spec/QuestRuntime.lean); strengthen to target D where tractable or record an explicit component limit."
+      "justification": "Existing proven-component model (15 claimed theorems in crates/l2-c4-spec-lean/C4Spec/QuestRuntime.lean); strengthen to target A (full functional spec) or record an explicit component limit."
     },
     "quest.declarative_reward_choice": {
-      "formalizability": "data-schema",
-      "targetLevel": "D",
+      "formalizability": "state-pipeline",
+      "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d7",
-      "justification": "Existing proven-component model (15 claimed theorems in crates/l2-c4-spec-lean/C4Spec/QuestRuntime.lean); strengthen to target D where tractable or record an explicit component limit."
+      "justification": "Existing proven-component model (15 claimed theorems in crates/l2-c4-spec-lean/C4Spec/QuestRuntime.lean); strengthen to target A (full functional spec) or record an explicit component limit."
     },
     "quest.authored_reward_data": {
       "formalizability": "data-schema",

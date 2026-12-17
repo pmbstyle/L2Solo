@@ -165,11 +165,11 @@
       "justification": "Boolean impairment predicates (stun/sleep/paralyze/fear/root/silence/mute/immobile) and canAttack/canMove/canCast; full truth-table spec."
     },
     "effect.damage_reflection": {
-      "formalizability": "f64-rational-rounding",
+      "formalizability": "rng-roll",
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d3b",
-      "justification": "Existing proven-component model (1 claimed theorems in crates/l2-combat-lean/CombatLean/Proofs.lean); strengthen to target C where tractable or record an explicit component limit."
+      "justification": "Reflection split plus skill reflection RNG thresholds; target C math-model (split bounds proven, roll semantics modeled) with f64/RNG pinned by vectors; 1 theorem in crates/l2-combat-lean/CombatLean/Proofs.lean."
     },
     "shot.cost_modifiers": {
       "formalizability": "rng-roll",

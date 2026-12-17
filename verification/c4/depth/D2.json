@@ -123,7 +123,7 @@
       "justification": "Recipe CSV parse/census/lookup collision rule: Lean schema + parser predicate (field count, numeric columns, [id(amount)] tokens, first-row lookup) + data-audit evidence; issue 318 open."
     },
     "item.stackable_semantics": {
-      "formalizability": "data-schema",
+      "formalizability": "exact",
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d1d2d8",

@@ -11,7 +11,7 @@
       "justification": "Existing Lean evidence (18 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Rounding.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
     },
     "rng.roll_semantics": {
-      "formalizability": "f64-rational-rounding",
+      "formalizability": "rng-roll",
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d1d2d8",

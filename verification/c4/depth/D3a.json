@@ -60,11 +60,12 @@
       "justification": "Playable-vs-playable PvP channel multiplier selection (default 1); rational model of gating predicate and multiplier bounds; vectors."
     },
     "stats.base_stat_tables": {
-      "formalizability": "f64-rational-rounding",
-      "targetLevel": "C",
+      "formalizability": "exact",
+      "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d3a",
-      "justification": "Existing proven-component model (1 claimed theorems in crates/l2-c4-rules-lean/C4Lean/Proofs.lean); strengthen to target C where tractable or record an explicit component limit."
+      "justification": "Integer clamped-index/percent table model (1 theorem in crates/l2-c4-rules-lean/C4Lean/Proofs.lean); table rows stay data-audited, so the target is B unless the data is modeled as a Lean invariant.",
+      "limit": "Base-stat table values are reference data pinned by oracle vectors; Lean covers the clamped index and integer percent model."
     },
     "stats.base_stat_composition": {
       "formalizability": "f64-rational-rounding",
@@ -207,11 +208,11 @@
       "justification": "91*sqrt(boosted)*power/mDef, x4 crit and resist outcomes; abstract sqrt rational model with bounds/ordering; vectors."
     },
     "damage.reflection": {
-      "formalizability": "f64-rational-rounding",
-      "targetLevel": "C",
+      "formalizability": "exact",
+      "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d3a",
-      "justification": "Existing proven-component model (1 claimed theorems in crates/l2-combat-lean/CombatLean/Proofs.lean); strengthen to target C where tractable or record an explicit component limit."
+      "justification": "Integer melee reflection split is fully proven in crates/l2-combat-lean/CombatLean/Proofs.lean (bow none, redirect/reflected bounds, conservation); strengthen to full A for the integer core, with f64 percent conversion and runtime application pinned by vectors."
     },
     "damage.life_steal": {
       "formalizability": "f64-rational-rounding",
@@ -256,7 +257,7 @@
       "justification": "Existing Lean evidence (8 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Requirements.lean); current level defaults to B pending M5 statement-strength audit; target A unless the audit or domain owner documents a component limit or f64 math-model scope."
     },
     "weight.penalty_grade_and_effects": {
-      "formalizability": "f64-rational-rounding",
+      "formalizability": "exact",
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d3a",

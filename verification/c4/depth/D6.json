@@ -11,18 +11,18 @@
       "justification": "Creation predicate (level>=10, clanId 0, valid unique case-insensitive name, cooldown) and initial clan state; full predicate/transition spec; issue 325."
     },
     "clan.name_validation": {
-      "formalizability": "f64-rational-rounding",
-      "targetLevel": "C",
+      "formalizability": "exact",
+      "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d6",
-      "justification": "Existing proven-component model (14 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Clan.lean); strengthen to target C where tractable or record an explicit component limit."
+      "justification": "Existing proven-component model (14 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Clan.lean); strengthen to target A (full functional spec) or record an explicit component limit."
     },
     "clan.member_limit": {
-      "formalizability": "f64-rational-rounding",
-      "targetLevel": "C",
+      "formalizability": "exact",
+      "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d6",
-      "justification": "Existing proven-component model (8 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Clan.lean); strengthen to target C where tractable or record an explicit component limit."
+      "justification": "Existing proven-component model (8 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Clan.lean); strengthen to target A (full functional spec) or record an explicit component limit."
     },
     "clan.invite_conditions": {
       "formalizability": "state-pipeline",
@@ -32,11 +32,11 @@
       "justification": "Ordered invite conditions (privilege, target validity, penalty, clanless, cooldown, memberLimit) and error-code ordering; full predicate spec; issue 325."
     },
     "clan.join_cooldown": {
-      "formalizability": "f64-rational-rounding",
-      "targetLevel": "C",
+      "formalizability": "exact",
+      "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d6",
-      "justification": "Existing proven-component model (2 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Clan.lean); strengthen to target C where tractable or record an explicit component limit."
+      "justification": "Existing proven-component model (2 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Clan.lean); strengthen to target A (full functional spec) or record an explicit component limit."
     },
     "clan.invite_acceptance": {
       "formalizability": "state-pipeline",
@@ -60,11 +60,11 @@
       "justification": "Leader-only dissolve, hall/bid refusal, member state reset and name reuse; full transition spec; issue 325."
     },
     "clan.privileges": {
-      "formalizability": "f64-rational-rounding",
-      "targetLevel": "C",
+      "formalizability": "exact",
+      "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d6",
-      "justification": "Existing proven-component model (4 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Clan.lean); strengthen to target C where tractable or record an explicit component limit."
+      "justification": "Existing proven-component model (4 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Clan.lean); strengthen to target A (full functional spec) or record an explicit component limit."
     },
     "clan.title_and_crest": {
       "formalizability": "state-pipeline",
@@ -74,11 +74,11 @@
       "justification": "Title/crest validation predicates (privileges, level>=3, length<=32, bytes<=256, crest id range) and clearing on exit; model predicates/bounds; issue 325."
     },
     "clan.level_requirements": {
-      "formalizability": "f64-rational-rounding",
-      "targetLevel": "C",
+      "formalizability": "exact",
+      "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d6",
-      "justification": "Existing proven-component model (15 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Clan.lean); strengthen to target C where tractable or record an explicit component limit."
+      "justification": "Existing proven-component model (15 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Clan.lean); strengthen to target A (full functional spec) or record an explicit component limit."
     },
     "clan.level_up_cost": {
       "formalizability": "state-pipeline",
@@ -102,32 +102,32 @@
       "justification": "Authority-blocked: C4 alliance formation/invite/leave/dissolve and size cap (3/5/12 disagree across public sources) are absent from pre-cutover JS/native; model parameterized membership/management invariants with explicit authority parameter and issue 349; no invented constants."
     },
     "clan_war.declaration_requirements": {
-      "formalizability": "f64-rational-rounding",
-      "targetLevel": "C",
+      "formalizability": "state-pipeline",
+      "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d6",
-      "justification": "Existing proven-component model (13 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Clan.lean); strengthen to target C where tractable or record an explicit component limit."
+      "justification": "Existing proven-component model (13 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Clan.lean); strengthen to target A (full functional spec) or record an explicit component limit."
     },
     "clan_war.direction_and_state": {
-      "formalizability": "f64-rational-rounding",
-      "targetLevel": "C",
+      "formalizability": "state-pipeline",
+      "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d6",
-      "justification": "Existing proven-component model (16 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Clan.lean); strengthen to target C where tractable or record an explicit component limit."
+      "justification": "Existing proven-component model (16 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Clan.lean); strengthen to target A (full functional spec) or record an explicit component limit."
     },
     "clan_war.relation_bits": {
-      "formalizability": "f64-rational-rounding",
-      "targetLevel": "C",
+      "formalizability": "exact",
+      "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d6",
-      "justification": "Existing proven-component model (16 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Clan.lean); strengthen to target C where tractable or record an explicit component limit."
+      "justification": "Existing proven-component model (16 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Clan.lean); strengthen to target A (full functional spec) or record an explicit component limit."
     },
     "clan_war.quartering_input": {
-      "formalizability": "f64-rational-rounding",
-      "targetLevel": "C",
+      "formalizability": "exact",
+      "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d6",
-      "justification": "Existing proven-component model (4 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Clan.lean); strengthen to target C where tractable or record an explicit component limit."
+      "justification": "Existing proven-component model (4 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Clan.lean); strengthen to target A (full functional spec) or record an explicit component limit."
     },
     "clan_war.period_and_cooldown": {
       "formalizability": "state-pipeline",
@@ -137,25 +137,25 @@
       "justification": "Authority-blocked C4 war duration/phases/redeclaration cooldown unresolved; model parameterized temporal policy invariants (monotone phase clock, cooldown gating) with explicit parameters; bot timers are simulation policy; issue 334."
     },
     "siege.registration_eligibility": {
-      "formalizability": "f64-rational-rounding",
-      "targetLevel": "C",
+      "formalizability": "state-pipeline",
+      "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d6",
-      "justification": "Existing proven-component model (12 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Siege.lean); strengthen to target C where tractable or record an explicit component limit."
+      "justification": "Existing proven-component model (12 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Siege.lean); strengthen to target A (full functional spec) or record an explicit component limit."
     },
     "siege.side_and_participant": {
-      "formalizability": "f64-rational-rounding",
-      "targetLevel": "C",
+      "formalizability": "state-pipeline",
+      "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d6",
-      "justification": "Existing proven-component model (8 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Siege.lean); strengthen to target C where tractable or record an explicit component limit."
+      "justification": "Existing proven-component model (8 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Siege.lean); strengthen to target A (full functional spec) or record an explicit component limit."
     },
     "siege.relation_bits": {
-      "formalizability": "f64-rational-rounding",
-      "targetLevel": "C",
+      "formalizability": "exact",
+      "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d6",
-      "justification": "Existing proven-component model (9 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Siege.lean); strengthen to target C where tractable or record an explicit component limit."
+      "justification": "Existing proven-component model (9 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Siege.lean); strengthen to target A (full functional spec) or record an explicit component limit."
     },
     "siege.zone_and_territory": {
       "formalizability": "exact",
@@ -165,18 +165,18 @@
       "justification": "Zone bounds + odd-even point-in-polygon containment and territoryCastleId region-cell table lookup; exact rational geometry model + known territory cells; issue 212."
     },
     "siege.artifacts_and_capture": {
-      "formalizability": "f64-rational-rounding",
-      "targetLevel": "C",
-      "priority": "P2",
-      "owner": "spec-d6",
-      "justification": "Existing proven-component model (7 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Siege.lean); strengthen to target C where tractable or record an explicit component limit."
-    },
-    "siege.headquarters_and_siege_skills": {
-      "formalizability": "exact",
+      "formalizability": "state-pipeline",
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d6",
-      "justification": "Existing proven-component model (6 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Siege.lean); strengthen to target A where tractable or record an explicit component limit."
+      "justification": "Existing proven-component model (7 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Siege.lean); strengthen to target A (full functional spec) or record an explicit component limit."
+    },
+    "siege.headquarters_and_siege_skills": {
+      "formalizability": "state-pipeline",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d6",
+      "justification": "Existing proven-component model (6 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Siege.lean); strengthen to target A (full functional spec) or record an explicit component limit."
     },
     "siege.structures_and_guards": {
       "formalizability": "data-schema",
@@ -186,25 +186,25 @@
       "justification": "Door type/HP/group/flags and artifact/life-tower guard data invariants; Lean schema predicates + dataEvidence; capture state transitions documented; issue 212."
     },
     "siege.castle_services_and_recovery": {
-      "formalizability": "f64-rational-rounding",
-      "targetLevel": "C",
+      "formalizability": "state-pipeline",
+      "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d6",
-      "justification": "Existing proven-component model (14 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Siege.lean); strengthen to target C where tractable or record an explicit component limit."
+      "justification": "Existing proven-component model (14 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Siege.lean); strengthen to target A (full functional spec) or record an explicit component limit."
     },
     "siege.death_and_restart": {
-      "formalizability": "f64-rational-rounding",
-      "targetLevel": "C",
+      "formalizability": "state-pipeline",
+      "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d6",
-      "justification": "Existing proven-component model (4 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Siege.lean); strengthen to target C where tractable or record an explicit component limit."
+      "justification": "Existing proven-component model (4 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Siege.lean); strengthen to target A (full functional spec) or record an explicit component limit."
     },
     "clan_hall.auction_and_rent": {
-      "formalizability": "f64-rational-rounding",
-      "targetLevel": "C",
+      "formalizability": "state-pipeline",
+      "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d6",
-      "justification": "Existing proven-component model (17 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Siege.lean); strengthen to target C where tractable or record an explicit component limit."
+      "justification": "Existing proven-component model (17 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Siege.lean); strengthen to target A (full functional spec) or record an explicit component limit."
     },
     "clan_hall.functions": {
       "formalizability": "data-schema",
@@ -214,60 +214,60 @@
       "justification": "Clan-hall function fee/level tables and set/disable gating; Lean table schema + gating predicates + dataEvidence; issue 349."
     },
     "seven_signs.cycle_periods": {
-      "formalizability": "f64-rational-rounding",
-      "targetLevel": "C",
-      "priority": "P2",
-      "owner": "spec-d6",
-      "justification": "Existing proven-component model (8 claimed theorems in crates/l2-c4-spec-lean/C4Spec/SevenSigns.lean); strengthen to target C where tractable or record an explicit component limit."
-    },
-    "seven_signs.standings_and_seals": {
-      "formalizability": "f64-rational-rounding",
-      "targetLevel": "C",
-      "priority": "P2",
-      "owner": "spec-d6",
-      "justification": "Existing proven-component model (18 claimed theorems in crates/l2-c4-spec-lean/C4Spec/SevenSigns.lean); strengthen to target C where tractable or record an explicit component limit."
-    },
-    "seven_signs.faction_join": {
       "formalizability": "exact",
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d6",
-      "justification": "Existing proven-component model (15 claimed theorems in crates/l2-c4-spec-lean/C4Spec/SevenSigns.lean); strengthen to target A where tractable or record an explicit component limit."
+      "justification": "Existing proven-component model (8 claimed theorems in crates/l2-c4-spec-lean/C4Spec/SevenSigns.lean); strengthen to target A (full functional spec) or record an explicit component limit."
+    },
+    "seven_signs.standings_and_seals": {
+      "formalizability": "state-pipeline",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d6",
+      "justification": "Existing proven-component model (18 claimed theorems in crates/l2-c4-spec-lean/C4Spec/SevenSigns.lean); strengthen to target A (full functional spec) or record an explicit component limit."
+    },
+    "seven_signs.faction_join": {
+      "formalizability": "state-pipeline",
+      "targetLevel": "A",
+      "priority": "P2",
+      "owner": "spec-d6",
+      "justification": "Existing proven-component model (15 claimed theorems in crates/l2-c4-spec-lean/C4Spec/SevenSigns.lean); strengthen to target A (full functional spec) or record an explicit component limit."
     },
     "seven_signs.contribution_exchange": {
-      "formalizability": "f64-rational-rounding",
-      "targetLevel": "C",
+      "formalizability": "state-pipeline",
+      "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d6",
-      "justification": "Existing proven-component model (9 claimed theorems in crates/l2-c4-spec-lean/C4Spec/SevenSigns.lean); strengthen to target C where tractable or record an explicit component limit."
+      "justification": "Existing proven-component model (9 claimed theorems in crates/l2-c4-spec-lean/C4Spec/SevenSigns.lean); strengthen to target A (full functional spec) or record an explicit component limit."
     },
     "seven_signs.claim_and_cash": {
-      "formalizability": "f64-rational-rounding",
-      "targetLevel": "C",
+      "formalizability": "state-pipeline",
+      "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d6",
-      "justification": "Existing proven-component model (15 claimed theorems in crates/l2-c4-spec-lean/C4Spec/SevenSigns.lean); strengthen to target C where tractable or record an explicit component limit."
+      "justification": "Existing proven-component model (15 claimed theorems in crates/l2-c4-spec-lean/C4Spec/SevenSigns.lean); strengthen to target A (full functional spec) or record an explicit component limit."
     },
     "seven_signs.dungeon_access": {
-      "formalizability": "f64-rational-rounding",
-      "targetLevel": "C",
+      "formalizability": "state-pipeline",
+      "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d6",
-      "justification": "Existing proven-component model (10 claimed theorems in crates/l2-c4-spec-lean/C4Spec/SevenSigns.lean); strengthen to target C where tractable or record an explicit component limit."
+      "justification": "Existing proven-component model (10 claimed theorems in crates/l2-c4-spec-lean/C4Spec/SevenSigns.lean); strengthen to target A (full functional spec) or record an explicit component limit."
     },
     "seven_signs.festival_round": {
-      "formalizability": "f64-rational-rounding",
-      "targetLevel": "C",
+      "formalizability": "state-pipeline",
+      "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d6",
-      "justification": "Existing proven-component model (10 claimed theorems in crates/l2-c4-spec-lean/C4Spec/SevenSigns.lean); strengthen to target C where tractable or record an explicit component limit."
+      "justification": "Existing proven-component model (10 claimed theorems in crates/l2-c4-spec-lean/C4Spec/SevenSigns.lean); strengthen to target A (full functional spec) or record an explicit component limit."
     },
     "seven_signs.certificates": {
-      "formalizability": "f64-rational-rounding",
-      "targetLevel": "C",
+      "formalizability": "state-pipeline",
+      "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d6",
-      "justification": "Existing proven-component model (6 claimed theorems in crates/l2-c4-spec-lean/C4Spec/SevenSigns.lean); strengthen to target C where tractable or record an explicit component limit."
+      "justification": "Existing proven-component model (6 claimed theorems in crates/l2-c4-spec-lean/C4Spec/SevenSigns.lean); strengthen to target A (full functional spec) or record an explicit component limit."
     },
     "seven_signs.mammon_market_forge": {
       "formalizability": "data-schema",
@@ -284,11 +284,11 @@
       "justification": "Record of Seven Signs purchase state transition (500 Adena + free slot, debit/grant atomic, failure unchanged); conservation and no-partial-spend invariants; issue 333."
     },
     "seven_signs.strife_effects": {
-      "formalizability": "f64-rational-rounding",
-      "targetLevel": "C",
+      "formalizability": "state-pipeline",
+      "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d6",
-      "justification": "Existing proven-component model (3 claimed theorems in crates/l2-c4-spec-lean/C4Spec/SevenSigns.lean); strengthen to target C where tractable or record an explicit component limit."
+      "justification": "Existing proven-component model (3 claimed theorems in crates/l2-c4-spec-lean/C4Spec/SevenSigns.lean); strengthen to target A (full functional spec) or record an explicit component limit."
     },
     "seven_signs.priest_blessing": {
       "formalizability": "state-pipeline",
@@ -330,14 +330,14 @@
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d6",
-      "justification": "Existing proven-component model (14 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Manor.lean); strengthen to target C where tractable or record an explicit component limit."
+      "justification": "Chance/yield arithmetic is f64/RNG-driven; target C math-model (rational bounds/monotonicity/known values, f64 and RNG pinned by vectors) unless audio/component audit documents a tighter limit; 14 existing component theorems in crates/l2-c4-spec-lean/C4Spec/Manor.lean."
     },
     "manor.harvest_chance_and_yield": {
       "formalizability": "f64-rational-rounding",
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d6",
-      "justification": "Existing proven-component model (23 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Manor.lean); strengthen to target C where tractable or record an explicit component limit."
+      "justification": "Chance/yield arithmetic is f64/RNG-driven; target C math-model (rational bounds/monotonicity/known values, f64 and RNG pinned by vectors) unless audio/component audit documents a tighter limit; 23 existing component theorems in crates/l2-c4-spec-lean/C4Spec/Manor.lean."
     },
     "manor.order_and_trade": {
       "formalizability": "state-pipeline",
@@ -347,11 +347,11 @@
       "justification": "Manor order row state constraints (ownership, action, quantity limits, price 1..1000000, rewardType) and turnover; model bounded transition invariants; issue 348."
     },
     "fishing.rod_and_shot": {
-      "formalizability": "f64-rational-rounding",
-      "targetLevel": "C",
+      "formalizability": "state-pipeline",
+      "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d6",
-      "justification": "Existing proven-component model (10 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Manor.lean); strengthen to target C where tractable or record an explicit component limit."
+      "justification": "Existing proven-component model (10 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Manor.lean); strengthen to target A (full functional spec) or record an explicit component limit."
     },
     "fishing.extractable_catch": {
       "formalizability": "rng-roll",
@@ -368,11 +368,11 @@
       "justification": "Authority-blocked C4 fishing skill/water/cast/catch rules absent from pre-cutover JS/data; model abstract requirement/state machine with explicit gaps; issue 348."
     },
     "rift.diamond_exchange": {
-      "formalizability": "f64-rational-rounding",
-      "targetLevel": "C",
+      "formalizability": "state-pipeline",
+      "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d6",
-      "justification": "Existing proven-component model (5 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Manor.lean); strengthen to target C where tractable or record an explicit component limit."
+      "justification": "Existing proven-component model (5 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Manor.lean); strengthen to target A (full functional spec) or record an explicit component limit."
     },
     "rift.passage_access": {
       "formalizability": "state-pipeline",

@@ -46,25 +46,25 @@
       "justification": "Existing proven-component model (2 claimed theorems in crates/l2-c4-spec-lean/C4Spec/Movement.lean); strengthen to target C where tractable or record an explicit component limit."
     },
     "geodata.cell_decode": {
-      "formalizability": "f64-rational-rounding",
-      "targetLevel": "C",
+      "formalizability": "exact",
+      "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Existing proven-component model (2 claimed theorems in crates/l2-geodata-lean/GeodataLean/Proofs.lean); strengthen to target C where tractable or record an explicit component limit."
+      "justification": "Existing proven-component model (2 claimed theorems in crates/l2-geodata-lean/GeodataLean/Proofs.lean); strengthen to target A (full functional spec) or record an explicit component limit."
     },
     "geodata.cell_step_rule": {
-      "formalizability": "f64-rational-rounding",
-      "targetLevel": "C",
+      "formalizability": "exact",
+      "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Existing proven-component model (2 claimed theorems in crates/l2-geodata-lean/GeodataLean/Proofs.lean); strengthen to target C where tractable or record an explicit component limit."
+      "justification": "Existing proven-component model (2 claimed theorems in crates/l2-geodata-lean/GeodataLean/Proofs.lean); strengthen to target A (full functional spec) or record an explicit component limit."
     },
     "geodata.region_cell_index": {
-      "formalizability": "f64-rational-rounding",
-      "targetLevel": "C",
+      "formalizability": "exact",
+      "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Existing proven-component model (2 claimed theorems in crates/l2-geodata-lean/GeodataLean/Proofs.lean); strengthen to target C where tractable or record an explicit component limit."
+      "justification": "Existing proven-component model (2 claimed theorems in crates/l2-geodata-lean/GeodataLean/Proofs.lean); strengthen to target A (full functional spec) or record an explicit component limit."
     },
     "geodata.los": {
       "formalizability": "f64-rational-rounding",
@@ -130,11 +130,11 @@
       "justification": "Existing proven-component model (2 claimed theorems in crates/l2-c4-spec-lean/C4Spec/WorldRules.lean); strengthen to target A where tractable or record an explicit component limit."
     },
     "zone.siege_battlefield": {
-      "formalizability": "f64-rational-rounding",
-      "targetLevel": "C",
+      "formalizability": "exact",
+      "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Existing proven-component model (6 claimed theorems in crates/l2-c4-spec-lean/C4Spec/WorldRules.lean); strengthen to target C where tractable or record an explicit component limit."
+      "justification": "Existing proven-component model (6 claimed theorems in crates/l2-c4-spec-lean/C4Spec/WorldRules.lean); strengthen to target A (full functional spec) or record an explicit component limit."
     },
     "zone.water_underwater": {
       "formalizability": "exact",
@@ -207,11 +207,11 @@
       "justification": "Select/attack/pickup/store/merchant interaction matrix and AttackRequest decision order; model decision table and failure/queue outcomes; issue 332."
     },
     "spawn.territory_point": {
-      "formalizability": "f64-rational-rounding",
-      "targetLevel": "C",
+      "formalizability": "exact",
+      "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Existing proven-component model (1 claimed theorems in crates/l2-c4-spec-lean/C4Spec/WorldRules.lean); strengthen to target C where tractable or record an explicit component limit."
+      "justification": "Existing proven-component model (1 claimed theorems in crates/l2-c4-spec-lean/C4Spec/WorldRules.lean); strengthen to target A (full functional spec) or record an explicit component limit."
     },
     "spawn.respawn_delay": {
       "formalizability": "exact",
@@ -298,11 +298,12 @@
       "justification": "Existing proven-component model (3 claimed theorems in crates/l2-c4-spec-lean/C4Spec/WorldRules.lean); strengthen to target A where tractable or record an explicit component limit."
     },
     "prototype.geodata_model": {
-      "formalizability": "f64-rational-rounding",
-      "targetLevel": "C",
+      "formalizability": "state-pipeline",
+      "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Existing proven-component model (9 claimed theorems in crates/l2-geodata-lean/GeodataLean/Proofs.lean); strengthen to target C where tractable or record an explicit component limit."
+      "justification": "Prototype boundary rule (9 component theorems in crates/l2-geodata-lean/GeodataLean/Proofs.lean); upgrade only the modeled components, keep the DEC-17 boundary explicit.",
+      "limit": "D4 prototype boundary (DEC-17): plan/geodata prototype behaviour beyond the modeled components is tested-only; this rule records the boundary rather than a full C4 formula."
     }
   }
 }
