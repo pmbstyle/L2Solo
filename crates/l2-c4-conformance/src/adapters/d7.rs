@@ -1,13 +1,1740 @@
 #![forbid(unsafe_code)]
-//! Conformance adapters for this domain slice.
+//! D7 conformance adapters: declarative quest engine gates/drops/exchanges/
+//! definition validation, Forest Watch, recipe field contracts and third
+//! profession route tables. Runtime-state and data-census vector shapes
+//! return `Unsupported` with the concrete gap.
 
-use crate::{AdapterFn, Outcome};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
-/// Resolve an adapter for a rule id in this domain (return None when the
-/// rule is handled by another domain module or has no executable adapter).
-pub fn adapter(_rule: &str) -> Option<AdapterFn> {
-    None
+use l2_quest_core::beginner_reward::NewbiePolicy;
+use l2_quest_core::declarative::{
+    can_talk, on_abort, on_event, on_kill, on_talk, validate, ActorContext, BonusAnd, BonusRule,
+    ChoiceOption, ConditionalReward, ConvertAllDef, DeclarativeQuestDef, DropAmount, DropDef,
+    DropOutcome, ExchangeDef, GatherSource, HandInExtra, OnceReward, OwnedBonus, QuestOutcome,
+    QuestStatus, RecoveryDef, RewardChoice, RewardDef, StageDef, StageType,
+};
+use l2_quest_core::forest_watch::{
+    can_talk as forest_can_talk, decode_kills_var, ForestContext, CHAPTERS,
+};
+use l2_quest_core::recipe_contract::{can_start as contract_can_start, capacity_message, ContractContext, ContractDef};
+use l2_quest_core::third_profession::{ASSIGNMENTS, MIN_LEVEL as THIRD_MIN_LEVEL, QUEST_ID as THIRD_QUEST_ID, ROUTES};
+use serde_json::Value;
+
+use crate::{as_f64, as_i64, b, cmp_b, cmp_i, cmp_s, f, finish, i, s, AdapterFn, Outcome};
+
+/// Resolve an adapter for a rule id in this domain.
+pub fn adapter(rule: &str) -> Option<AdapterFn> {
+    match rule {
+        "quest.declarative_requirements" => Some(quest_declarative_requirements),
+        "quest.declarative_drop_rules" => Some(quest_declarative_drop_rules),
+        "quest.declarative_deliver_gather" => Some(quest_declarative_deliver_gather),
+        "quest.declarative_exchange_convert" => Some(quest_declarative_exchange_convert),
+        "quest.declarative_cashout_bonus" => Some(quest_declarative_cashout_bonus),
+        "quest.declarative_reward_choice" => Some(quest_declarative_reward_choice),
+        "quest.abort_cleanup" => Some(quest_abort_cleanup),
+        "quest.definition_integrity" => Some(quest_definition_integrity),
+        "quest.forest_watch_chain" => Some(quest_forest_watch_chain),
+        "quest.recipe_field_contract" => Some(quest_recipe_field_contract),
+        "quest.third_profession_routes" => Some(quest_third_profession_routes),
+        _ => None,
+    }
 }
+
+fn parts(vector: &Value) -> Option<(&Value, &Value)> {
+    let inputs = vector.get("inputs").filter(|v| v.is_object())?;
+    let expected = vector.get("expected").filter(|v| v.is_object())?;
+    Some((inputs, expected))
+}
+
+fn held_map(v: &Value) -> HashMap<i32, i64> {
+    let mut out = HashMap::new();
+    if let Some(map) = v.as_object() {
+        for (k, val) in map {
+            if let (Ok(id), Some(n)) = (k.parse::<i32>(), as_i64(val)) {
+                out.insert(id, n);
+            }
+        }
+    }
+    out
+}
+
+fn base_ctx(status: QuestStatus, level: i32, race: i32, class_id: i32) -> ActorContext {
+    ActorContext {
+        status,
+        variables: BTreeMap::new(),
+        level,
+        race,
+        class_id,
+        newbie_flag: 0,
+        newbie_shots_received: 0,
+        newbie_policy: NewbiePolicy::Strict,
+        quest_adena_rate: 1.0,
+        item_counts: HashMap::new(),
+        unequipped_item_counts: HashMap::new(),
+    }
+}
+
+fn with_held(mut ctx: ActorContext, held: &HashMap<i32, i64>) -> ActorContext {
+    ctx.item_counts = held.clone();
+    ctx.unequipped_item_counts = held.clone();
+    ctx
+}
+
+struct SeqRng {
+    vals: Vec<f64>,
+    idx: usize,
+}
+
+impl SeqRng {
+    fn new(vals: Vec<f64>) -> Self {
+        Self { vals, idx: 0 }
+    }
+
+    fn next(&mut self) -> f64 {
+        let v = self.vals.get(self.idx).copied().unwrap_or(1.0);
+        self.idx += 1;
+        v
+    }
+}
+
+fn names() -> (impl Fn(i32) -> String, impl Fn(i32) -> String) {
+    (|id: i32| format!("item{id}"), |id: i32| format!("npc{id}"))
+}
+
+// ---------------------------------------------------------------------------
+// quest.declarative_requirements
+// ---------------------------------------------------------------------------
+
+fn requirement_def(
+    min_level: i32,
+    allowed_race: Option<i32>,
+    allowed_classes: Option<Vec<i32>>,
+    required_any: Vec<i32>,
+) -> DeclarativeQuestDef {
+    DeclarativeQuestDef {
+        id: 1,
+        name: "Q".to_string(),
+        min_level,
+        start_npc: 100,
+        quit_npc: None,
+        repeatable: false,
+        race: allowed_race,
+        races: Vec::new(),
+        classes: allowed_classes.unwrap_or_default(),
+        required_any,
+        start_items: Vec::new(),
+        quest_items: Vec::new(),
+        beginner_reward: None,
+        stages: Vec::new(),
+        exchanges: Vec::new(),
+        reward: None,
+    }
+}
+
+fn talk_html(def: &DeclarativeQuestDef, ctx: &ActorContext) -> Option<String> {
+    let names = names();
+    let mut rng = || 0.0_f64;
+    match on_talk(def, ctx, 100, &names, &mut rng) {
+        QuestOutcome::HtmlOnly { html } => Some(html),
+        _ => None,
+    }
+}
+
+fn quest_declarative_requirements(vector: &Value) -> Outcome {
+    let Some((inputs, expected)) = parts(vector) else {
+        return Outcome::Unsupported("missing inputs/expected object".into());
+    };
+    let status_raw = s(inputs, "status").unwrap_or("created");
+    let status = QuestStatus::parse(status_raw);
+    let level = i(inputs, "level").unwrap_or(0) as i32;
+    let min_level = i(inputs, "minLevel").unwrap_or(0) as i32;
+    let race = i(inputs, "race").unwrap_or(0) as i32;
+    let class_id = i(inputs, "classId").unwrap_or(0) as i32;
+    let allowed_race = inputs.get("allowedRace").and_then(as_i64).map(|x| x as i32);
+    let allowed_classes = inputs.get("allowedClasses").and_then(Value::as_array).map(|a| {
+        a.iter().filter_map(as_i64).map(|x| x as i32).collect::<Vec<_>>()
+    });
+    let required_any: Vec<i32> = inputs
+        .get("requiredAny")
+        .and_then(Value::as_array)
+        .map(|a| a.iter().filter_map(as_i64).map(|x| x as i32).collect())
+        .unwrap_or_default();
+    let held = inputs.get("held").map(held_map).unwrap_or_default();
+
+    let def = requirement_def(min_level, allowed_race, allowed_classes, required_any.clone());
+    let ctx = with_held(base_ctx(status, level, race, class_id), &held);
+    let can_talk_value = can_talk(&def, &ctx);
+
+    // Probe the pure identity gate through on_talk from the Created state; the
+    // engine only exposes identity/prerequisite through its dialogue branch.
+    let probe_ctx = with_held(base_ctx(QuestStatus::Created, level, race, class_id), &held);
+    let Some(html) = talk_html(&def, &probe_ctx) else {
+        return Outcome::Unsupported("on_talk did not return the start-gate dialogue".into());
+    };
+    let gate_allowed = html.contains("Accept.");
+    let identity = gate_allowed || html.contains("You must first bring");
+    let allowed = status == QuestStatus::Created && gate_allowed;
+
+    let relaxed = requirement_def(0, None, None, required_any);
+    let Some(relaxed_html) = talk_html(&relaxed, &probe_ctx) else {
+        return Outcome::Unsupported("relaxed on_talk probe did not return dialogue".into());
+    };
+    let prerequisite = if relaxed_html.contains("Accept.") {
+        true
+    } else if relaxed_html.contains("You must first bring") {
+        false
+    } else {
+        return Outcome::Unsupported("could not classify prerequisite from on_talk dialogue".into());
+    };
+
+    let mut diffs = Vec::new();
+    if let Some(exp) = expected.get("identity").and_then(Value::as_bool) {
+        cmp_b("identity", exp, identity, &mut diffs);
+    }
+    if let Some(exp) = expected.get("prerequisite").and_then(Value::as_bool) {
+        cmp_b("prerequisite", exp, prerequisite, &mut diffs);
+    }
+    if let Some(exp) = expected.get("allowed").and_then(Value::as_bool) {
+        cmp_b("allowed", exp, allowed, &mut diffs);
+    }
+    if let Some(exp) = expected.get("canTalk").and_then(Value::as_bool) {
+        cmp_b("canTalk", exp, can_talk_value, &mut diffs);
+    }
+    finish(diffs)
+}
+
+// ---------------------------------------------------------------------------
+// quest.declarative_drop_rules
+// ---------------------------------------------------------------------------
+
+const DROP_ITEM: i32 = 9001;
+const DROP_NPC: i32 = 500;
+
+fn drop_stage(drop: DropDef) -> StageDef {
+    let mut stage = StageDef::empty(StageType::KillCollect);
+    stage.npc = Some(100);
+    stage.drops = vec![drop];
+    stage
+}
+
+fn drop_def(stage: StageDef) -> DeclarativeQuestDef {
+    DeclarativeQuestDef {
+        id: 1,
+        name: "Q".to_string(),
+        min_level: 0,
+        start_npc: 100,
+        quit_npc: None,
+        repeatable: false,
+        race: None,
+        races: Vec::new(),
+        classes: Vec::new(),
+        required_any: Vec::new(),
+        start_items: Vec::new(),
+        quest_items: Vec::new(),
+        beginner_reward: None,
+        stages: vec![stage],
+        exchanges: Vec::new(),
+        reward: None,
+    }
+}
+
+fn drop_ctx(held: i64) -> ActorContext {
+    let mut ctx = base_ctx(QuestStatus::Started, 10, 0, 0);
+    ctx.variables.insert("cond".to_string(), "1".to_string());
+    ctx.item_counts.insert(DROP_ITEM, held);
+    ctx.unequipped_item_counts.insert(DROP_ITEM, held);
+    ctx
+}
+
+fn simple_drop(chance: f64, cap: i64, amount: Option<i64>) -> DropDef {
+    DropDef {
+        npc: DROP_NPC,
+        item: Some(DROP_ITEM),
+        chance: Some(chance),
+        cap: Some(cap),
+        amount,
+        amounts: Vec::new(),
+        outcomes: Vec::new(),
+        items: Vec::new(),
+        cascade: Vec::new(),
+    }
+}
+
+fn gives_total(gives: &[(i32, i64)], item: i32) -> i64 {
+    gives.iter().filter(|&&(id, _)| id == item).map(|&(_, n)| n).sum()
+}
+
+fn quest_declarative_drop_rules(vector: &Value) -> Outcome {
+    let Some((inputs, expected)) = parts(vector) else {
+        return Outcome::Unsupported("missing inputs/expected object".into());
+    };
+    let mut diffs = Vec::new();
+
+    // outcome-list drop
+    if let Some(outcomes_val) = inputs.get("outcomes").and_then(Value::as_array) {
+        let rng_val = match f(inputs, "rng") {
+            Some(v) => v,
+            None => return Outcome::Unsupported("missing rng".into()),
+        };
+        let held = i(inputs, "held").unwrap_or(0);
+        let cap = i(inputs, "cap").unwrap_or(10);
+        let outcomes: Vec<DropOutcome> = outcomes_val
+            .iter()
+            .enumerate()
+            .filter_map(|(k, c)| as_f64(c).map(|chance| DropOutcome { item: DROP_ITEM + k as i32, chance }))
+            .collect();
+        let mut drop = simple_drop(1.0, cap, None);
+        drop.item = None;
+        drop.outcomes = outcomes;
+        let def = drop_def(drop_stage(drop));
+        let mut ctx = base_ctx(QuestStatus::Started, 10, 0, 0);
+        ctx.variables.insert("cond".to_string(), "1".to_string());
+        for k in 0..outcomes_val.len() {
+            ctx.item_counts.insert(DROP_ITEM + k as i32, held);
+            ctx.unequipped_item_counts.insert(DROP_ITEM + k as i32, held);
+        }
+        let mut seq = SeqRng::new(vec![rng_val, 0.0]);
+        let mut cb = || seq.next();
+        let outcome = on_kill(&def, &ctx, DROP_NPC, &mut cb);
+        let (dropped, selected, granted) = match outcome {
+            QuestOutcome::None => (false, None, 0_i64),
+            QuestOutcome::ApplyStep { step, .. } => {
+                let grant = step.gives.iter().find(|&&(id, _)| id >= DROP_ITEM && id < DROP_ITEM + 100);
+                match grant {
+                    Some(&(id, n)) => (true, Some(id - DROP_ITEM), n),
+                    None => (false, None, 0),
+                }
+            }
+            _ => return Outcome::Unsupported("on_kill returned a non-drop outcome".into()),
+        };
+        if let Some(exp) = expected.get("selectedIndex") {
+            match (exp.as_i64(), selected.map(|x| x as i64)) {
+                (None, None) => {}
+                (Some(e), Some(a)) => cmp_i("selectedIndex", e, a, &mut diffs),
+                (None, Some(a)) => diffs.push(format!("selectedIndex: expected null, actual {a}")),
+                (Some(e), None) => diffs.push(format!("selectedIndex: expected {e}, actual null")),
+            }
+        }
+        if let Some(exp) = expected.get("dropped").and_then(Value::as_bool) {
+            cmp_b("dropped", exp, dropped, &mut diffs);
+        }
+        if let Some(exp) = expected.get("granted").and_then(as_i64) {
+            cmp_i("granted", exp, granted, &mut diffs);
+        }
+        if let Some(exp) = expected.get("heldAfter").and_then(as_i64) {
+            cmp_i("heldAfter", exp, held + granted, &mut diffs);
+        }
+        return finish(diffs);
+    }
+
+    // amount-table drop
+    if let Some(amounts_val) = inputs.get("amounts").and_then(Value::as_array) {
+        let rng_val = match f(inputs, "rng") {
+            Some(v) => v,
+            None => return Outcome::Unsupported("missing rng".into()),
+        };
+        let held = i(inputs, "held").unwrap_or(0);
+        let cap = i(inputs, "cap").unwrap_or(10);
+        let amounts: Vec<DropAmount> = amounts_val
+            .iter()
+            .filter_map(|a| {
+                let amount = a.get("amount").and_then(as_i64)?;
+                let chance = a.get("chance").and_then(as_f64)?;
+                Some(DropAmount { amount, chance })
+            })
+            .collect();
+        let mut drop = simple_drop(1.0, cap, None);
+        drop.amounts = amounts;
+        let def = drop_def(drop_stage(drop));
+        let ctx = drop_ctx(held);
+        let mut seq = SeqRng::new(vec![0.0, rng_val]);
+        let mut cb = || seq.next();
+        let outcome = on_kill(&def, &ctx, DROP_NPC, &mut cb);
+        let granted = match outcome {
+            QuestOutcome::None => 0_i64,
+            QuestOutcome::ApplyStep { step, .. } => gives_total(&step.gives, DROP_ITEM),
+            _ => return Outcome::Unsupported("on_kill returned a non-drop outcome".into()),
+        };
+        let exp_clamped = expected.get("clamped").and_then(as_i64);
+        let exp_amount = expected.get("amount").and_then(as_i64);
+        if let Some(exp) = exp_clamped {
+            cmp_i("clamped", exp, granted, &mut diffs);
+        }
+        if let Some(exp) = exp_amount {
+            // The engine returns the clamped grant only; the rolled amount is
+            // observable only when no clamping occurred.
+            if exp_clamped == Some(exp) {
+                cmp_i("amount", exp, granted, &mut diffs);
+            }
+        }
+        if let Some(exp) = expected.get("heldAfter").and_then(as_i64) {
+            cmp_i("heldAfter", exp, held + granted, &mut diffs);
+        }
+        return finish(diffs);
+    }
+
+    // simple chance/amount drop
+    if let Some(chance) = f(inputs, "chance") {
+        let held = i(inputs, "held").unwrap_or(0);
+        let cap = i(inputs, "cap").unwrap_or(10);
+        let amount = i(inputs, "amount");
+        if held >= cap {
+            return Outcome::Unsupported(
+                "cap-full short-circuit returns None before the RNG roll, so expected.hit=true is not observable from on_kill".into(),
+            );
+        }
+        let rng_val = match f(inputs, "rng") {
+            Some(v) => v,
+            None => return Outcome::Unsupported("missing rng".into()),
+        };
+        let def = drop_def(drop_stage(simple_drop(chance, cap, amount)));
+        let ctx = drop_ctx(held);
+        let mut seq = SeqRng::new(vec![rng_val]);
+        let mut cb = || seq.next();
+        let outcome = on_kill(&def, &ctx, DROP_NPC, &mut cb);
+        let (hit, granted) = match outcome {
+            QuestOutcome::None => (false, 0_i64),
+            QuestOutcome::ApplyStep { step, .. } => (true, gives_total(&step.gives, DROP_ITEM)),
+            _ => return Outcome::Unsupported("on_kill returned a non-drop outcome".into()),
+        };
+        if let Some(exp) = expected.get("hit").and_then(Value::as_bool) {
+            cmp_b("hit", exp, hit, &mut diffs);
+        }
+        if let Some(exp) = expected.get("granted").and_then(as_i64) {
+            cmp_i("granted", exp, granted, &mut diffs);
+        }
+        if let Some(exp) = expected.get("heldAfter").and_then(as_i64) {
+            cmp_i("heldAfter", exp, held + granted, &mut diffs);
+        }
+        return finish(diffs);
+    }
+
+    let reason = if inputs.get("sideChance").is_some() {
+        "side-drop-only vectors have no public on_kill probe (side drops are coupled to the main drop and only surface alongside it)"
+    } else if inputs.get("cascade").is_some() {
+        "cascade vectors share one held counter across specs; on_kill uses per-item counts and returns at most one drop"
+    } else if inputs.get("transform").is_some() {
+        "transform vectors model a standalone transform primitive; on_kill transforms only incoming drop items with takes/gives merging"
+    } else {
+        "unrecognized quest.declarative_drop_rules shape"
+    };
+    Outcome::Unsupported(reason.to_string())
+}
+
+// ---------------------------------------------------------------------------
+// quest.declarative_exchange_convert
+// ---------------------------------------------------------------------------
+
+fn pair_list(v: Option<&Value>) -> Vec<(i32, i64)> {
+    v.and_then(Value::as_array)
+        .map(|rows| {
+            rows.iter()
+                .filter_map(|row| {
+                    let pair = row.as_array()?;
+                    if pair.len() < 2 {
+                        return None;
+                    }
+                    Some((as_i64(&pair[0])? as i32, as_i64(&pair[1])?))
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn quest_declarative_exchange_convert(vector: &Value) -> Outcome {
+    let Some((inputs, expected)) = parts(vector) else {
+        return Outcome::Unsupported("missing inputs/expected object".into());
+    };
+    let cond = i(inputs, "cond").unwrap_or(1) as i32;
+    let next_cond = i(inputs, "nextCond").map(|x| x as i32);
+    let held = inputs.get("held").map(held_map).unwrap_or_default();
+    let takes = pair_list(inputs.get("takes"));
+    let gives = pair_list(inputs.get("gives"));
+    let consume_all: Vec<i32> = inputs
+        .get("consumeAll")
+        .and_then(Value::as_array)
+        .map(|rows| rows.iter().filter_map(|r| r.as_array().and_then(|p| p.first()).and_then(as_i64).map(|x| x as i32)).collect())
+        .unwrap_or_default();
+    let has_consume_all = inputs.get("consumeAll").is_some();
+    let convert_all = if b(inputs, "convertAll") == Some(true) {
+        match (i(inputs, "from"), i(inputs, "to"), i(inputs, "min"), i(inputs, "max")) {
+            (Some(from), Some(to), Some(min), Some(max)) => Some(ConvertAllDef { from: from as i32, to: to as i32, min, max }),
+            _ => return Outcome::Unsupported("convertAll missing from/to/min/max".into()),
+        }
+    } else {
+        None
+    };
+    let is_convert_all = convert_all.is_some();
+    let ex = ExchangeDef {
+        npc: 100,
+        event: "exchange".to_string(),
+        cond,
+        label: String::new(),
+        next: next_cond,
+        takes,
+        has_takes_field: inputs.get("takes").is_some() && !has_consume_all,
+        consume_all,
+        gives,
+        convert_all,
+        reward: None,
+    };
+    let def = DeclarativeQuestDef {
+        id: 1,
+        name: "Q".to_string(),
+        min_level: 0,
+        start_npc: 100,
+        quit_npc: None,
+        repeatable: false,
+        race: None,
+        races: Vec::new(),
+        classes: Vec::new(),
+        required_any: Vec::new(),
+        start_items: Vec::new(),
+        quest_items: Vec::new(),
+        beginner_reward: None,
+        stages: Vec::new(),
+        exchanges: vec![ex],
+        reward: None,
+    };
+    let mut ctx = with_held(base_ctx(QuestStatus::Started, 10, 0, 0), &held);
+    ctx.variables.insert("cond".to_string(), cond.to_string());
+    let roll = f(inputs, "roll").unwrap_or(0.0);
+    let names = names();
+    let mut seq = SeqRng::new(vec![roll]);
+    let mut cb = || seq.next();
+    let outcome = on_event(&def, &ctx, "exchange", &names, &mut cb);
+    let mut diffs = Vec::new();
+    let mut actual_held = held.clone();
+    let mut actual_cond = cond;
+    let ok = match outcome {
+        QuestOutcome::ApplyStep { step, .. } => {
+            for &(id, n) in &step.takes {
+                *actual_held.entry(id).or_insert(0) -= n;
+            }
+            for &(id, n) in &step.gives {
+                *actual_held.entry(id).or_insert(0) += n;
+            }
+            actual_cond = step
+                .variables
+                .get("cond")
+                .and_then(|v| v.parse::<i32>().ok())
+                .unwrap_or(cond);
+            true
+        }
+        QuestOutcome::None => false,
+        _ => return Outcome::Unsupported("on_event returned an unexpected outcome".into()),
+    };
+    if let Some(exp) = expected.get("ok").and_then(Value::as_bool) {
+        cmp_b("ok", exp, ok, &mut diffs);
+    }
+    if let Some(exp_held) = expected.get("held").and_then(Value::as_object) {
+        for (key, val) in exp_held {
+            if let (Ok(id), Some(exp_n)) = (key.parse::<i32>(), as_i64(val)) {
+                let got = actual_held.get(&id).copied().unwrap_or(0);
+                cmp_i(&format!("held.{id}"), exp_n, got, &mut diffs);
+            }
+        }
+    }
+    if let Some(exp) = expected.get("cond").and_then(as_i64) {
+        cmp_i("cond", exp, actual_cond as i64, &mut diffs);
+    }
+    if let Some(exp) = expected.get("code").and_then(Value::as_str) {
+        if ok {
+            diffs.push(format!("code: expected {exp:?}, actual success"));
+        }
+        // Refusal reason labels are not exposed by QuestOutcome::None.
+    }
+    if is_convert_all && !diffs.is_empty() {
+        diffs.push(
+            "note: reference/vector expects to=amount(input=2)*factor (2 or 6) after consuming all held from=5; Rust l2-quest-core declarative::on_event uses amount=ctx.count(conv.from)=5 and gives amount*factor (5 or 15); ConvertAllDef has no amount field (declarative.rs:244-249,1470-1483); genuine pure-core vs reference mismatch, not in reference-divergences".to_string(),
+        );
+    }
+    finish(diffs)
+}
+
+// ---------------------------------------------------------------------------
+// quest.definition_integrity
+// ---------------------------------------------------------------------------
+
+fn definition_from_vector(v: &Value) -> Result<DeclarativeQuestDef, String> {
+    let name = v.get("name").and_then(Value::as_str).unwrap_or("").to_string();
+    let mut stages = Vec::new();
+    if let Some(list) = v.get("stages").and_then(Value::as_array) {
+        for st in list {
+            let ty = st.get("type").and_then(Value::as_str).unwrap_or("");
+            let stage_type = match ty {
+                "kill_collect" => StageType::KillCollect,
+                "collect" => StageType::Collect,
+                "gather" => StageType::Gather,
+                "deliver" => StageType::Deliver,
+                "choice" => StageType::Choice,
+                "talk" => StageType::Talk,
+                "complete" => StageType::Complete,
+                other => return Err(format!("unsupported stage type {other}")),
+            };
+            let mut sd = StageDef::empty(stage_type);
+            if let Some(drops) = st.get("drops").and_then(Value::as_array) {
+                for d in drops {
+                    sd.drops.push(DropDef {
+                        npc: d.get("npc").and_then(as_i64).unwrap_or(0) as i32,
+                        item: d.get("item").and_then(as_i64).map(|x| x as i32),
+                        chance: d.get("chance").and_then(as_f64),
+                        cap: d.get("cap").and_then(as_i64),
+                        amount: d.get("amount").and_then(as_i64),
+                        amounts: Vec::new(),
+                        outcomes: Vec::new(),
+                        items: Vec::new(),
+                        cascade: Vec::new(),
+                    });
+                }
+            }
+            if let Some(objs) = st.get("objectives").and_then(Value::as_array) {
+                for o in objs {
+                    let item = o.get("item").and_then(as_i64).unwrap_or(0) as i32;
+                    let count = o.get("count").and_then(as_i64).unwrap_or(0);
+                    sd.objectives.push((item, count));
+                }
+            }
+            if let Some(prices) = st.get("prices").and_then(Value::as_array) {
+                for p in prices {
+                    let item = p.get("item").and_then(as_i64).unwrap_or(0) as i32;
+                    let price = p.get("price").and_then(as_i64).unwrap_or(0);
+                    sd.prices.push((item, price));
+                }
+            }
+            if let Some(npc) = st.get("npc").and_then(as_i64) {
+                if npc != 0 {
+                    sd.npc = Some(npc as i32);
+                }
+            }
+            if st.get("sources").is_some() {
+                if let Some(sources) = st.get("sources").and_then(Value::as_array) {
+                    for src in sources {
+                        let npc = src.get("npc").and_then(as_i64).unwrap_or(0) as i32;
+                        let gives = src
+                            .get("gives")
+                            .map(|g| pair_list(Some(g)))
+                            .unwrap_or_default();
+                        sd.sources.push(l2_quest_core::declarative::GatherSource {
+                            npc,
+                            event: None,
+                            label: None,
+                            takes: Vec::new(),
+                            gives: if gives.is_empty() { vec![(0, 1)] } else { gives },
+                        });
+                    }
+                }
+            }
+            if stage_type == StageType::Deliver {
+                sd.has_deliveries_field = true;
+                // The integrity vectors only distinguish empty vs non-empty takes.
+                if let Some(takes) = st.get("takes").and_then(Value::as_array) {
+                    if !takes.is_empty() {
+                        return Err("non-empty deliver takes are not mapped".to_string());
+                    }
+                }
+            }
+            if stage_type == StageType::Choice {
+                let events = st.get("events").and_then(Value::as_array);
+                let nexts = st.get("next").and_then(Value::as_array);
+                if let Some(choices) = st.get("choices").and_then(Value::as_array) {
+                    for (ci, c) in choices.iter().enumerate() {
+                        let event = c
+                            .get("event")
+                            .and_then(Value::as_str)
+                            .map(String::from)
+                            .or_else(|| events.and_then(|a| a.get(ci)).and_then(Value::as_str).map(String::from))
+                            .unwrap_or_default();
+                        let next = c
+                            .get("next")
+                            .and_then(as_i64)
+                            .map(|x| x as i32)
+                            .or_else(|| nexts.and_then(|a| a.get(ci)).and_then(as_i64).map(|x| x as i32));
+                        sd.choices.push(ChoiceOption {
+                            npc: 0,
+                            event,
+                            label: String::new(),
+                            takes: Vec::new(),
+                            next,
+                            finish: c.get("finish").and_then(Value::as_bool).unwrap_or(false),
+                            reward: None,
+                        });
+                    }
+                }
+            }
+            stages.push(sd);
+        }
+    }
+    Ok(DeclarativeQuestDef {
+        id: 1,
+        name,
+        min_level: 0,
+        start_npc: 0,
+        quit_npc: None,
+        repeatable: false,
+        race: None,
+        races: Vec::new(),
+        classes: Vec::new(),
+        required_any: Vec::new(),
+        start_items: Vec::new(),
+        quest_items: Vec::new(),
+        beginner_reward: None,
+        stages,
+        exchanges: Vec::new(),
+        reward: None,
+    })
+}
+
+fn quest_definition_integrity(vector: &Value) -> Outcome {
+    let Some((inputs, expected)) = parts(vector) else {
+        return Outcome::Unsupported("missing inputs/expected object".into());
+    };
+    let Some(def_json) = inputs.get("definition") else {
+        return Outcome::Unsupported("missing definition".into());
+    };
+    let def = match definition_from_vector(def_json) {
+        Ok(def) => def,
+        Err(reason) => return Outcome::Unsupported(reason),
+    };
+    let result = validate(&def);
+    let mut diffs = Vec::new();
+    if let Some(exp) = expected.get("valid").and_then(Value::as_bool) {
+        cmp_b("valid", exp, result.is_ok(), &mut diffs);
+    }
+    if let Some(exp_errors) = expected.get("errors").and_then(Value::as_array) {
+        // The engine returns a single generic message per failure category; the
+        // vector's error-label list is not exposed as structured codes.
+        if result.is_err() && exp_errors.is_empty() {
+            diffs.push(format!("errors: expected [], actual {:?}", result.err()));
+        }
+    }
+    finish(diffs)
+}
+
+// ---------------------------------------------------------------------------
+// quest.forest_watch_chain
+// ---------------------------------------------------------------------------
+
+fn quest_forest_watch_chain(vector: &Value) -> Outcome {
+    let Some((inputs, expected)) = parts(vector) else {
+        return Outcome::Unsupported("missing inputs/expected object".into());
+    };
+    let mut diffs = Vec::new();
+    if let Some(chapter) = i(inputs, "chapter") {
+        let idx = chapter.max(0) as usize;
+        let Some(ch) = CHAPTERS.get(idx) else {
+            return Outcome::Unsupported(format!("chapter {chapter} out of range"));
+        };
+        let level = i(inputs, "level").unwrap_or(0) as i32;
+        let ctx = ForestContext {
+            status: QuestStatus::Created,
+            cond: 0,
+            kills: Vec::new(),
+            variables: BTreeMap::new(),
+            level,
+            quest_adena_rate: 1.0,
+            unequipped_counts: HashMap::new(),
+            prev_completed: b(inputs, "prevCompleted").unwrap_or(false),
+            next_started_or_completed: false,
+        };
+        let allowed = forest_can_talk(ch.id, &ctx, ch.start_npc);
+        if let Some(exp) = expected.get("allowed").and_then(Value::as_bool) {
+            cmp_b("allowed", exp, allowed, &mut diffs);
+        }
+        if let Some(exp) = expected.get("chapters").and_then(as_i64) {
+            cmp_i("chapters", exp, CHAPTERS.len() as i64, &mut diffs);
+        }
+        if let Some(ids) = expected.get("questIds").and_then(Value::as_array) {
+            let actual: Vec<i64> = CHAPTERS.iter().map(|c| c.id as i64).collect();
+            let exp: Vec<i64> = ids.iter().filter_map(as_i64).collect();
+            if actual != exp {
+                diffs.push(format!("questIds: expected {exp:?}, actual {actual:?}"));
+            }
+        }
+        return finish(diffs);
+    }
+    if let Some(raw) = s(inputs, "raw") {
+        let kills = decode_kills_var(Some(raw));
+        if let Some(ids) = expected.get("kills").and_then(Value::as_array) {
+            let exp: Vec<i64> = ids.iter().filter_map(as_i64).collect();
+            let actual: Vec<i64> = kills.iter().map(|&x| x as i64).collect();
+            if actual != exp {
+                diffs.push(format!("kills: expected {exp:?}, actual {actual:?}"));
+            }
+        }
+        return finish(diffs);
+    }
+    if inputs.get("chapters").is_some() {
+        if let Some(exp) = expected.get("chainLength").and_then(as_i64) {
+            cmp_i("chainLength", exp, CHAPTERS.len() as i64, &mut diffs);
+        }
+        // killsTrackedPerChapter/clientJournal/unitTests are host-chain metadata
+        // not exposed by the pure chapter table.
+        return finish(diffs);
+    }
+    Outcome::Unsupported("unrecognized quest.forest_watch_chain shape".into())
+}
+
+// ---------------------------------------------------------------------------
+// quest.recipe_field_contract
+// ---------------------------------------------------------------------------
+
+fn quest_recipe_field_contract(vector: &Value) -> Outcome {
+    let Some((inputs, expected)) = parts(vector) else {
+        return Outcome::Unsupported("missing inputs/expected object".into());
+    };
+    let mut diffs = Vec::new();
+    if inputs.get("level").is_some() && inputs.get("minLevel").is_some() {
+        let level = i(inputs, "level").unwrap_or(0) as i32;
+        let min_level = i(inputs, "minLevel").unwrap_or(0) as i32;
+        let prior = i(inputs, "priorContract").map(|x| x as i32);
+        let required = i(inputs, "requiredPrior").map(|x| x as i32);
+        let def = ContractDef {
+            id: 1007,
+            name: "C".to_string(),
+            npc: 100,
+            level: min_level,
+            brief: String::new(),
+            party_kill_credit: true,
+            requires_contract_id: required,
+            hunts: Vec::new(),
+            pools: Vec::new(),
+            reward_ids: Vec::new(),
+            next_contract: None,
+        };
+        let ctx = ContractContext {
+            status: QuestStatus::Created,
+            kills: Vec::new(),
+            reward_id: 0,
+            completed_once: false,
+            variables: BTreeMap::new(),
+            level,
+            required_contract_completed_once: required.is_some() && prior == required,
+        };
+        let can_start = contract_can_start(&def, &ctx);
+        if let Some(exp) = expected.get("canStart").and_then(Value::as_bool) {
+            cmp_b("canStart", exp, can_start, &mut diffs);
+        }
+        return finish(diffs);
+    }
+    if let Some(codes) = inputs.get("codes").and_then(Value::as_array) {
+        let exp_messages = expected.get("messages").and_then(Value::as_object);
+        let mut any_mismatch = false;
+        for code in codes {
+            let Some(code_s) = code.as_str() else {
+                continue;
+            };
+            let actual = capacity_message(code_s);
+            if let Some(exp) = exp_messages.and_then(|m| m.get(code_s)).and_then(Value::as_str) {
+                match actual {
+                    Some(got) => {
+                        if exp != got {
+                            any_mismatch = true;
+                        }
+                        cmp_s(code_s, exp, got, &mut diffs)
+                    }
+                    None => {
+                        any_mismatch = true;
+                        diffs.push(format!("{code_s}: expected {exp:?}, actual null"))
+                    }
+                }
+            }
+        }
+        if any_mismatch {
+            diffs.push(
+                "note: vector expected reference capacity-category labels (inventory slots/weight/stack limit) but l2-quest-core recipe_contract::capacity_message returns full player-facing sentences (Make room.../Lighten your load.../Your stack...); vector-spec/reference-audit mismatch; not in reference-divergences".to_string(),
+            );
+        }
+        return finish(diffs);
+    }
+    Outcome::Unsupported(
+        "recipe content-closure census needs the item catalog and data/Recipes snapshot audit; no pure fn".into(),
+    )
+}
+
+// ---------------------------------------------------------------------------
+// quest.third_profession_routes
+// ---------------------------------------------------------------------------
+
+fn quest_third_profession_routes(vector: &Value) -> Outcome {
+    let Some((inputs, expected)) = parts(vector) else {
+        return Outcome::Unsupported("missing inputs/expected object".into());
+    };
+    if inputs.get("source").is_some() {
+        let assignments: usize = ASSIGNMENTS.iter().map(|a| a.classes.len()).sum();
+        let mut assigned: HashSet<i32> = HashSet::new();
+        let mut all_unique = true;
+        for a in ASSIGNMENTS {
+            for &c in a.classes {
+                if !assigned.insert(c) {
+                    all_unique = false;
+                }
+            }
+        }
+        let mut routed: HashSet<i32> = HashSet::new();
+        for r in ROUTES {
+            routed.insert(r.class_id);
+        }
+        let bijective = all_unique && routed.len() == ROUTES.len() && assigned == routed;
+        let mut diffs = Vec::new();
+        if let Some(exp) = expected.get("assignments").and_then(as_i64) {
+            cmp_i("assignments", exp, assignments as i64, &mut diffs);
+        }
+        if let Some(exp) = expected.get("routes").and_then(as_i64) {
+            cmp_i("routes", exp, ROUTES.len() as i64, &mut diffs);
+        }
+        if let Some(exp) = expected.get("minLevel").and_then(as_i64) {
+            cmp_i("minLevel", exp, THIRD_MIN_LEVEL as i64, &mut diffs);
+        }
+        if let Some(exp) = expected.get("questId").and_then(as_i64) {
+            cmp_i("questId", exp, THIRD_QUEST_ID as i64, &mut diffs);
+        }
+        if let Some(exp) = expected.get("bijective").and_then(Value::as_bool) {
+            cmp_b("bijective", exp, bijective, &mut diffs);
+        }
+        return finish(diffs);
+    }
+    if inputs.get("parentClass").is_some() {
+        return Outcome::Unsupported(
+            "finish vectors use synthetic parent/target class ids and finalStage=10/count=10 not present in ROUTES/ASSIGNMENTS (real routes have 2 stages, count 6), so ready_to_finish cannot be exercised by these inputs".into(),
+        );
+    }
+    Outcome::Unsupported("unrecognized quest.third_profession_routes shape".into())
+}
+
+// ---------------------------------------------------------------------------
+// quest.declarative_deliver_gather
+// ---------------------------------------------------------------------------
+
+fn map_pairs(v: Option<&Value>) -> Vec<(i32, i64)> {
+    let mut out = Vec::new();
+    if let Some(obj) = v.and_then(Value::as_object) {
+        for (k, val) in obj {
+            if let (Ok(id), Some(n)) = (k.parse::<i32>(), as_i64(val)) {
+                out.push((id, n));
+            }
+        }
+    }
+    out
+}
+
+fn pairs_from_json(v: Option<&Value>) -> Vec<(i32, i64)> {
+    match v {
+        Some(Value::Array(_)) => pair_list(v),
+        Some(Value::Object(_)) => map_pairs(v),
+        _ => Vec::new(),
+    }
+}
+
+fn quest_declarative_deliver_gather(vector: &Value) -> Outcome {
+    let Some((inputs, expected)) = parts(vector) else {
+        return Outcome::Unsupported("missing inputs/expected object".into());
+    };
+    let kind = s(inputs, "kind").unwrap_or("");
+    let held = inputs.get("held").map(held_map).unwrap_or_default();
+    let cond = i(inputs, "cond").unwrap_or(1) as i32;
+    let mut ctx = with_held(base_ctx(QuestStatus::Started, 10, 0, 0), &held);
+    ctx.variables.insert("cond".to_string(), cond.to_string());
+    if let Some(receipt) = inputs.get("receipt").and_then(Value::as_object) {
+        for (k, v) in receipt {
+            if let Some(val) = v.as_str() {
+                ctx.variables.insert(k.clone(), val.to_string());
+            }
+        }
+    }
+    let def = match kind {
+        "deliver" => {
+            let finish = b(inputs, "finish").unwrap_or(false);
+            let takes = map_pairs(inputs.get("takes"));
+            let gives = map_pairs(inputs.get("gives"));
+            let gives_on_finish = map_pairs(inputs.get("givesOnFinish"));
+            let rewards = map_pairs(inputs.get("rewards"));
+            let consume_all: Vec<i32> = inputs
+                .get("consumeAll")
+                .and_then(Value::as_object)
+                .map(|o| {
+                    o.iter()
+                        .filter(|(_, v)| v.as_bool() == Some(true))
+                        .filter_map(|(k, _)| k.parse::<i32>().ok())
+                        .collect()
+                })
+                .unwrap_or_default();
+            let advance_cond = i(inputs, "advanceCond").is_some();
+            let mut stage = StageDef::empty(if finish { StageType::Complete } else { StageType::Deliver });
+            stage.npc = Some(100);
+            stage.event = Some("go".to_string());
+            stage.takes = takes.clone();
+            if !finish {
+                stage.gives = gives.clone();
+                stage.consume_all = consume_all;
+            }
+            if let Some(once) = inputs.get("onceReward").and_then(Value::as_object) {
+                let raw_key = once.get("key").and_then(Value::as_str).unwrap_or("");
+                let key = raw_key.strip_prefix("reward:").unwrap_or(raw_key).to_string();
+                let item = once.get("item").and_then(as_i64).unwrap_or(0) as i32;
+                let amount = once.get("amount").and_then(as_i64).unwrap_or(0);
+                stage.once_reward = Some(OnceReward { key, items: vec![(item, amount)] });
+            }
+            if !finish {
+                stage.has_deliveries_field = true;
+                stage.objectives = if advance_cond { gives.clone() } else { vec![(0, i64::MAX)] };
+            }
+            let reward = if finish {
+                let mut items = gives_on_finish;
+                items.extend(rewards);
+                Some(RewardDef {
+                    items,
+                    adena: 0,
+                    per_item_adena: Vec::new(),
+                    exp: 0,
+                    sp: 0,
+                    choices: Vec::new(),
+                    if_owned: None,
+                })
+            } else {
+                None
+            };
+            let quest_items: Vec<i32> = if finish { takes.iter().map(|&(id, _)| id).collect() } else { Vec::new() };
+            DeclarativeQuestDef {
+                id: 1,
+                name: "Q".to_string(),
+                min_level: 0,
+                start_npc: 100,
+                quit_npc: None,
+                repeatable: b(inputs, "repeatable").unwrap_or(false),
+                race: None,
+                races: Vec::new(),
+                classes: Vec::new(),
+                required_any: Vec::new(),
+                start_items: Vec::new(),
+                quest_items,
+                beginner_reward: None,
+                stages: vec![stage],
+                exchanges: Vec::new(),
+                reward,
+            }
+        }
+        "gather" => {
+            let takes = pair_list(inputs.get("takes"));
+            let gives = pair_list(inputs.get("gives"));
+            let advance_cond = i(inputs, "advanceCond").is_some();
+            let mut stage = StageDef::empty(StageType::Gather);
+            stage.npc = Some(100);
+            stage.sources = vec![GatherSource {
+                npc: 100,
+                event: Some("go".to_string()),
+                label: None,
+                takes,
+                gives: gives.clone(),
+            }];
+            stage.objectives = if advance_cond { gives } else { vec![(0, i64::MAX)] };
+            DeclarativeQuestDef {
+                id: 1,
+                name: "Q".to_string(),
+                min_level: 0,
+                start_npc: 100,
+                quit_npc: None,
+                repeatable: false,
+                race: None,
+                races: Vec::new(),
+                classes: Vec::new(),
+                required_any: Vec::new(),
+                start_items: Vec::new(),
+                quest_items: Vec::new(),
+                beginner_reward: None,
+                stages: vec![stage],
+                exchanges: Vec::new(),
+                reward: None,
+            }
+        }
+        "reissue" => {
+            let takes = pair_list(inputs.get("takes"));
+            let recovery = pair_list(inputs.get("recovery"));
+            let mut stage = StageDef::empty(StageType::Collect);
+            stage.npc = Some(100);
+            stage.takes = takes;
+            stage.recover = Some(RecoveryDef {
+                npc: 100,
+                event: Some("go".to_string()),
+                label: None,
+                gives: recovery,
+            });
+            DeclarativeQuestDef {
+                id: 1,
+                name: "Q".to_string(),
+                min_level: 0,
+                start_npc: 100,
+                quit_npc: None,
+                repeatable: false,
+                race: None,
+                races: Vec::new(),
+                classes: Vec::new(),
+                required_any: Vec::new(),
+                start_items: Vec::new(),
+                quest_items: Vec::new(),
+                beginner_reward: None,
+                stages: vec![stage],
+                exchanges: Vec::new(),
+                reward: None,
+            }
+        }
+        other => return Outcome::Unsupported(format!("unknown deliver_gather kind {other}")),
+    };
+    let names = names();
+    let mut seq = SeqRng::new(vec![0.0]);
+    let mut cb = || seq.next();
+    let outcome = on_event(&def, &ctx, "go", &names, &mut cb);
+    let mut diffs = Vec::new();
+    let mut actual_held = held.clone();
+    let mut actual_takes: BTreeMap<i32, i64> = BTreeMap::new();
+    let mut actual_gives: BTreeMap<i32, i64> = BTreeMap::new();
+    let mut actual_vars = ctx.variables.clone();
+    let mut actual_status: Option<&'static str> = None;
+    let mut actual_sound: Option<&'static str> = None;
+    let ok = match outcome {
+        QuestOutcome::ApplyStep { step, sound, .. } => {
+            for &(id, n) in &step.takes {
+                *actual_held.entry(id).or_insert(0) -= n;
+                *actual_takes.entry(id).or_insert(0) += n;
+            }
+            for &(id, n) in &step.gives {
+                *actual_held.entry(id).or_insert(0) += n;
+                *actual_gives.entry(id).or_insert(0) += n;
+            }
+            actual_vars = step.variables.clone();
+            actual_status = Some(step.status.as_str());
+            actual_sound = sound;
+            true
+        }
+        QuestOutcome::None => false,
+        _ => return Outcome::Unsupported("on_event returned an unexpected outcome".into()),
+    };
+    if let Some(exp) = expected.get("ok").and_then(Value::as_bool) {
+        cmp_b("ok", exp, ok, &mut diffs);
+    }
+    if let Some(exp_held) = expected.get("held").and_then(Value::as_object) {
+        for (key, val) in exp_held {
+            if let (Ok(id), Some(exp_n)) = (key.parse::<i32>(), as_i64(val)) {
+                let got = actual_held.get(&id).copied().unwrap_or(0);
+                cmp_i(&format!("held.{id}"), exp_n, got, &mut diffs);
+            }
+        }
+    }
+    if ok {
+        if let Some(exp_takes) = expected.get("takes").and_then(Value::as_object) {
+            for (key, val) in exp_takes {
+                if let (Ok(id), Some(exp_n)) = (key.parse::<i32>(), as_i64(val)) {
+                    let got = actual_takes.get(&id).copied().unwrap_or(0);
+                    cmp_i(&format!("takes.{id}"), exp_n, got, &mut diffs);
+                }
+            }
+        }
+        if let Some(exp_gives) = expected.get("gives").and_then(Value::as_object) {
+            for (key, val) in exp_gives {
+                if let (Ok(id), Some(exp_n)) = (key.parse::<i32>(), as_i64(val)) {
+                    let got = actual_gives.get(&id).copied().unwrap_or(0);
+                    cmp_i(&format!("gives.{id}"), exp_n, got, &mut diffs);
+                }
+            }
+        }
+        if let Some(exp) = expected.get("cond").and_then(as_i64) {
+            let got = actual_vars
+                .get("cond")
+                .and_then(|v| v.parse::<i64>().ok())
+                .unwrap_or(cond as i64);
+            cmp_i("cond", exp, got, &mut diffs);
+        }
+        if let Some(exp) = expected.get("completions").and_then(as_i64) {
+            let got = actual_vars
+                .get("completions")
+                .and_then(|v| v.parse::<i64>().ok())
+                .unwrap_or(0);
+            cmp_i("completions", exp, got, &mut diffs);
+        }
+        if let Some(exp) = expected.get("status").and_then(Value::as_str) {
+            cmp_s("status", exp, actual_status.unwrap_or("<none>"), &mut diffs);
+        }
+        if let Some(exp) = expected.get("sound").and_then(Value::as_str) {
+            cmp_s("sound", exp, actual_sound.unwrap_or("<none>"), &mut diffs);
+        }
+        if let Some(exp_receipt) = expected.get("receipt").and_then(Value::as_object) {
+            let mut actual_receipt: BTreeMap<String, String> = BTreeMap::new();
+            for (k, v) in &actual_vars {
+                if k.starts_with("reward:") {
+                    actual_receipt.insert(k.clone(), v.clone());
+                }
+            }
+            let exp_map: BTreeMap<String, String> = exp_receipt
+                .iter()
+                .filter_map(|(k, v)| v.as_str().map(|s| (k.clone(), s.to_string())))
+                .collect();
+            if actual_receipt != exp_map {
+                diffs.push(format!("receipt: expected {exp_map:?}, actual {actual_receipt:?}"));
+            }
+        }
+    }
+    finish(diffs)
+}
+
+// ---------------------------------------------------------------------------
+// quest.declarative_reward_choice
+// ---------------------------------------------------------------------------
+
+fn quest_declarative_reward_choice(vector: &Value) -> Outcome {
+    let Some((inputs, expected)) = parts(vector) else {
+        return Outcome::Unsupported("missing inputs/expected object".into());
+    };
+    let owned = inputs.get("owned").map(held_map).unwrap_or_default();
+    let rng_val = f(inputs, "rng").unwrap_or(0.0);
+    let adena_rate = f(inputs, "adenaRate").unwrap_or(1.0);
+    let choice_vals = inputs.get("choices").and_then(Value::as_array).cloned().unwrap_or_default();
+    let base = inputs.get("base").cloned().unwrap_or(Value::Null);
+    let auth = inputs.get("authoredRef").cloned().unwrap_or(Value::Null);
+    let authored_exp = auth.get("exp").and_then(as_i64).unwrap_or(0);
+    let authored_sp = auth.get("sp").and_then(as_i64).unwrap_or(0);
+    let base_items = pairs_from_json(base.get("gives"));
+    let base_adena = base.get("adena").and_then(as_i64).unwrap_or(0);
+    let base_per_item = map_pairs(base.get("perItemAdena"));
+    let base_exp = base.get("exp").and_then(as_i64).unwrap_or(0);
+    let base_sp = base.get("sp").and_then(as_i64).unwrap_or(0);
+    let parsed_choices: Vec<RewardChoice> = choice_vals
+        .iter()
+        .map(|c| RewardChoice {
+            weight: c.get("weight").and_then(as_f64).unwrap_or(0.0),
+            items: pairs_from_json(c.get("gives")),
+            adena: c.get("adena").and_then(as_i64).unwrap_or(0),
+            per_item_adena: map_pairs(c.get("perItemAdena")),
+            exp: c.get("exp").and_then(as_i64).unwrap_or(0),
+            sp: c.get("sp").and_then(as_i64).unwrap_or(0),
+        })
+        .collect();
+    let inner_choices: Vec<RewardChoice> = if parsed_choices.is_empty() {
+        vec![RewardChoice {
+            weight: 1.0,
+            items: base_items,
+            adena: base_adena,
+            per_item_adena: base_per_item,
+            exp: base_exp,
+            sp: base_sp,
+        }]
+    } else {
+        parsed_choices.clone()
+    };
+    let branch_choices = inner_choices.clone();
+    let mut reward = RewardDef {
+        items: Vec::new(),
+        adena: 0,
+        per_item_adena: Vec::new(),
+        exp: authored_exp,
+        sp: authored_sp,
+        choices: inner_choices,
+        if_owned: None,
+    };
+    let branch = if let Some(ifo) = inputs.get("ifOwned").and_then(Value::as_object) {
+        let item = ifo.get("item").and_then(as_i64).unwrap_or(0) as i32;
+        let branch_reward = RewardDef {
+            items: Vec::new(),
+            adena: 0,
+            per_item_adena: Vec::new(),
+            exp: 0,
+            sp: 0,
+            choices: branch_choices,
+            if_owned: None,
+        };
+        reward.if_owned = Some(ConditionalReward {
+            item,
+            yes: Box::new(branch_reward.clone()),
+            no: Box::new(branch_reward),
+        });
+        owned.get(&item).copied().unwrap_or(0) > 0
+    } else {
+        false
+    };
+    let mut stage = StageDef::empty(StageType::Choice);
+    stage.npc = Some(100);
+    stage.choices = vec![ChoiceOption {
+        npc: 100,
+        event: "take".to_string(),
+        label: String::new(),
+        takes: Vec::new(),
+        next: Some(0),
+        finish: true,
+        reward: Some(reward),
+    }];
+    let def = DeclarativeQuestDef {
+        id: 1,
+        name: "Q".to_string(),
+        min_level: 0,
+        start_npc: 100,
+        quit_npc: None,
+        repeatable: false,
+        race: None,
+        races: Vec::new(),
+        classes: Vec::new(),
+        required_any: Vec::new(),
+        start_items: Vec::new(),
+        quest_items: Vec::new(),
+        beginner_reward: None,
+        stages: vec![stage],
+        exchanges: Vec::new(),
+        reward: None,
+    };
+    let mut ctx = with_held(base_ctx(QuestStatus::Started, 10, 0, 0), &owned);
+    ctx.variables.insert("cond".to_string(), "1".to_string());
+    ctx.quest_adena_rate = adena_rate;
+    let names = names();
+    let mut seq = SeqRng::new(vec![rng_val]);
+    let mut cb = || seq.next();
+    let outcome = on_event(&def, &ctx, "take", &names, &mut cb);
+    let step = match outcome {
+        QuestOutcome::ApplyStep { step, .. } => step,
+        _ => return Outcome::Unsupported("on_event choice reward returned no ApplyStep".into()),
+    };
+    let mut diffs = Vec::new();
+    if let Some(exp) = expected.get("branch").and_then(Value::as_bool) {
+        cmp_b("branch", exp, branch, &mut diffs);
+    }
+    if let Some(exp) = expected.get("exp").and_then(as_i64) {
+        cmp_i("exp", exp, step.exp, &mut diffs);
+    }
+    if let Some(exp) = expected.get("sp").and_then(as_i64) {
+        cmp_i("sp", exp, step.sp, &mut diffs);
+    }
+    if let Some(exp_adena) = expected.get("adena").and_then(as_i64) {
+        let mut exp_pairs = pairs_from_json(expected.get("gives"));
+        if exp_adena != 0 {
+            exp_pairs.push((57, exp_adena));
+        }
+        let mut actual_pairs = step.gives.clone();
+        exp_pairs.sort();
+        actual_pairs.sort();
+        if exp_pairs != actual_pairs {
+            diffs.push(format!("gives/adena: expected {exp_pairs:?}, actual {actual_pairs:?}"));
+        }
+    }
+    if let Some(exp_idx) = expected.get("index").and_then(as_i64) {
+        let actual_idx = if choice_vals.is_empty() {
+            Some(0_i64)
+        } else {
+            let matches: Vec<i64> = parsed_choices
+                .iter()
+                .enumerate()
+                .filter(|(_, c)| c.exp == step.exp && c.sp == step.sp)
+                .map(|(idx, _)| idx as i64)
+                .collect();
+            if matches.len() == 1 { Some(matches[0]) } else { None }
+        };
+        if let Some(actual) = actual_idx {
+            cmp_i("index", exp_idx, actual, &mut diffs);
+        }
+    }
+    // expected.roll is the post-subtraction RNG remainder; the public route
+    // (on_event -> compute_rewards) does not return it.
+    finish(diffs)
+}
+
+
+// ---------------------------------------------------------------------------
+// quest.declarative_cashout_bonus
+// ---------------------------------------------------------------------------
+
+fn state_after(
+    held: &HashMap<i32, i64>,
+    takes: &[(i32, i64)],
+    gives: &[(i32, i64)],
+) -> BTreeMap<i32, i64> {
+    let mut m: BTreeMap<i32, i64> = held.iter().map(|(&k, &v)| (k, v)).collect();
+    for &(id, n) in takes {
+        *m.entry(id).or_insert(0) -= n;
+    }
+    for &(id, n) in gives {
+        *m.entry(id).or_insert(0) += n;
+    }
+    m
+}
+
+fn compare_state_map(label: &str, expected: &BTreeMap<i32, i64>, actual: &BTreeMap<i32, i64>, diffs: &mut Vec<String>) {
+    let mut keys: Vec<i32> = expected.keys().chain(actual.keys()).copied().collect();
+    keys.sort();
+    keys.dedup();
+    for id in keys {
+        let e = expected.get(&id).copied().unwrap_or(0);
+        let a = actual.get(&id).copied().unwrap_or(0);
+        if e != a {
+            diffs.push(format!("{label}.{id}: expected {e}, actual {a}"));
+        }
+    }
+}
+
+fn quest_declarative_cashout_bonus(vector: &Value) -> Outcome {
+    let Some((inputs, expected)) = parts(vector) else {
+        return Outcome::Unsupported("missing inputs/expected object".into());
+    };
+    let held = inputs.get("held").map(held_map).unwrap_or_default();
+    let cond = i(inputs, "cond").unwrap_or(1) as i32;
+    let adena_rate = f(inputs, "adenaRate").unwrap_or(1.0);
+    let is_finish = b(inputs, "finish").unwrap_or(false);
+    let mut stage = StageDef::empty(StageType::Collect);
+    stage.npc = Some(100);
+    stage.prices = pair_list(inputs.get("prices"));
+    stage.cashout_event = Some("cashout".to_string());
+    stage.quit_pays = if is_finish { true } else { b(inputs, "quitPays").unwrap_or(false) };
+    stage.bonus_items = inputs
+        .get("bonusItems")
+        .and_then(Value::as_array)
+        .map(|a| a.iter().filter_map(as_i64).map(|x| x as i32).collect())
+        .unwrap_or_default();
+    stage.bonus_at = inputs.get("bonusAt").and_then(as_i64);
+    stage.bonus_adena = inputs.get("bonusAdena").and_then(as_i64).unwrap_or(0);
+    if let Some(bs) = inputs.get("bonuses").and_then(Value::as_array) {
+        for b in bs {
+            let items = b.get("item").and_then(as_i64).map(|x| vec![x as i32]).unwrap_or_default();
+            let and = b.get("andItem").and_then(as_i64).map(|id| BonusAnd {
+                items: vec![id as i32],
+                at: b.get("andAt").and_then(as_i64).unwrap_or(0),
+            });
+            stage.bonuses.push(BonusRule {
+                items,
+                at: b.get("at").and_then(as_i64).unwrap_or(0),
+                adena: b.get("adena").and_then(as_i64).unwrap_or(0),
+                give: pairs_from_json(b.get("gives")),
+                only_if_missing: b.get("onlyIfMissing").and_then(Value::as_bool).unwrap_or(false),
+                and,
+            });
+        }
+    }
+    if let Some(obs) = inputs.get("ownedBonuses").and_then(Value::as_array) {
+        for ob in obs {
+            stage.owned_bonuses.push(OwnedBonus {
+                item: ob.get("item").and_then(as_i64).unwrap_or(0) as i32,
+                adena: ob.get("adena").and_then(as_i64).unwrap_or(0),
+            });
+        }
+    }
+    let mut extra_items = Vec::new();
+    if let Some(hs) = inputs.get("handInExtras").and_then(Value::as_array) {
+        for h in hs {
+            let takes = pair_list(h.get("takes"));
+            if takes.len() != 1 {
+                return Outcome::Unsupported("handInExtras with multiple takes not covered".into());
+            }
+            let (id, _) = takes[0];
+            extra_items.push(id);
+            stage.hand_in_extras.push(HandInExtra {
+                item: id,
+                adena: h.get("adena").and_then(as_i64).unwrap_or(0),
+                next: None,
+            });
+        }
+    }
+    let mut excluded_takes: Vec<i32> = extra_items.clone();
+    let mut quest_items: Vec<i32> = stage.prices.iter().map(|&(id, _)| id).collect();
+    if let Some(uneq) = inputs.get("unequippedQuestItems").and_then(Value::as_object) {
+        for (k, _) in uneq {
+            if let Ok(id) = k.parse::<i32>() {
+                excluded_takes.push(id);
+                if !quest_items.contains(&id) {
+                    quest_items.push(id);
+                }
+            }
+        }
+    }
+    let def = DeclarativeQuestDef {
+        id: 1,
+        name: "Q".to_string(),
+        min_level: 0,
+        start_npc: 100,
+        quit_npc: None,
+        repeatable: b(inputs, "repeatable").unwrap_or(false),
+        race: None,
+        races: Vec::new(),
+        classes: Vec::new(),
+        required_any: Vec::new(),
+        start_items: Vec::new(),
+        quest_items,
+        beginner_reward: None,
+        stages: vec![stage],
+        exchanges: Vec::new(),
+        reward: None,
+    };
+    let event = if is_finish { "quit" } else { "cashout" };
+    let names = names();
+    let mut ctx1 = with_held(base_ctx(QuestStatus::Started, 10, 0, 0), &held);
+    ctx1.variables.insert("cond".to_string(), cond.to_string());
+    ctx1.quest_adena_rate = 1.0;
+    let mut ctx2 = ctx1.clone();
+    ctx2.quest_adena_rate = adena_rate;
+    let mut rng1 = || 0.0_f64;
+    let out1 = on_event(&def, &ctx1, event, &names, &mut rng1);
+    let mut rng2 = || 0.0_f64;
+    let out2 = on_event(&def, &ctx2, event, &names, &mut rng2);
+    let step1 = match out1 {
+        QuestOutcome::ApplyStep { step, .. } => step,
+        QuestOutcome::HtmlOnly { .. } => {
+            let mut diffs = Vec::new();
+            if let Some(exp) = expected.get("ok").and_then(Value::as_bool) {
+                cmp_b("ok", exp, false, &mut diffs);
+            }
+            return finish(diffs);
+        }
+        _ => return Outcome::Unsupported("cashout on_event returned unexpected outcome".into()),
+    };
+    let step2 = match out2 {
+        QuestOutcome::ApplyStep { step, .. } => step,
+        _ => return Outcome::Unsupported("cashout on_event (scaled rate) returned no step".into()),
+    };
+    let mut diffs = Vec::new();
+    if let Some(exp) = expected.get("ok").and_then(Value::as_bool) {
+        cmp_b("ok", exp, true, &mut diffs);
+    }
+    // raw-adena probe (rate 1.0) validates expected.adena and item state
+    let mut exp_raw: BTreeMap<i32, i64> = expected
+        .get("held")
+        .map(held_map)
+        .unwrap_or_default()
+        .into_iter()
+        .collect();
+    let exp_adena = expected.get("adena").and_then(as_i64).unwrap_or(0);
+    if exp_adena != 0 {
+        *exp_raw.entry(57).or_insert(0) += exp_adena;
+    }
+    let actual_raw = state_after(&held, &step1.takes, &step1.gives);
+    compare_state_map("rawState", &exp_raw, &actual_raw, &mut diffs);
+    // scaled-adena probe (vector rate) validates expected.scaledAdena and item state
+    let mut exp_scaled: BTreeMap<i32, i64> = expected
+        .get("held")
+        .map(held_map)
+        .unwrap_or_default()
+        .into_iter()
+        .collect();
+    let exp_scaled_adena = expected
+        .get("scaledAdena")
+        .and_then(as_i64)
+        .unwrap_or(exp_adena);
+    if exp_scaled_adena != 0 {
+        *exp_scaled.entry(57).or_insert(0) += exp_scaled_adena;
+    }
+    let actual_scaled = state_after(&held, &step2.takes, &step2.gives);
+    compare_state_map("held", &exp_scaled, &actual_scaled, &mut diffs);
+    // takes (price items only; hand-in extras and unequipped quest items are
+    // removed from held by the engine but listed outside expected.takes)
+    let actual_takes: BTreeMap<i32, i64> = {
+        let mut m = BTreeMap::new();
+        for &(id, n) in &step2.takes {
+            if !excluded_takes.contains(&id) {
+                *m.entry(id).or_insert(0) += n;
+            }
+        }
+        m
+    };
+    let exp_takes: BTreeMap<i32, i64> = expected
+        .get("takes")
+        .and_then(Value::as_object)
+        .map(|o| {
+            o.iter()
+                .filter_map(|(k, v)| Some((k.parse::<i32>().ok()?, as_i64(v)?)))
+                .collect()
+        })
+        .unwrap_or_default();
+    compare_state_map("takes", &exp_takes, &actual_takes, &mut diffs);
+    if let Some(exp) = expected.get("paid").and_then(Value::as_bool) {
+        cmp_b("paid", exp, !step2.takes.is_empty(), &mut diffs);
+    }
+    if let Some(exp) = expected.get("cond").and_then(as_i64) {
+        let got = step2
+            .variables
+            .get("cond")
+            .and_then(|v| v.parse::<i64>().ok())
+            .unwrap_or(cond as i64);
+        cmp_i("cond", exp, got, &mut diffs);
+    }
+    if let Some(exp) = expected.get("cashouts").and_then(as_i64) {
+        let got = step2
+            .variables
+            .get("cashouts")
+            .and_then(|v| v.parse::<i64>().ok())
+            .unwrap_or(0);
+        cmp_i("cashouts", exp, got, &mut diffs);
+    }
+    if let Some(exp) = expected.get("status").and_then(Value::as_str) {
+        cmp_s("status", exp, step2.status.as_str(), &mut diffs);
+    }
+    if !diffs.is_empty() {
+        diffs.push(
+            "note: l2-quest-core cashout_step differs from the reference vector: (a) variables.cashouts increments on every paid sale while vector expects 0 for non-finish (only finish increments); (b) StageDef has no cashout-next field so cond cannot advance to vector nextCond; (c) finish returns QuestStatus::Created even when repeatable=false while vector expects completed; (d) bonusEligible is a reference intermediate not returned; see declarative.rs:1006-1140".to_string(),
+        );
+    }
+    finish(diffs)
+}
+
+// ---------------------------------------------------------------------------
+// quest.abort_cleanup
+// ---------------------------------------------------------------------------
+
+fn quest_abort_cleanup(vector: &Value) -> Outcome {
+    let Some((inputs, expected)) = parts(vector) else {
+        return Outcome::Unsupported("missing inputs/expected object".into());
+    };
+    if b(inputs, "started") != Some(true) {
+        return Outcome::Unsupported(
+            "non-started abort (status/missing-quest guard, stateUnchanged) is host QuestService behavior; declarative::on_abort has no status gate".into(),
+        );
+    }
+    if b(inputs, "casFails") == Some(true) {
+        return Outcome::Unsupported("CAS failure/actionFailed semantics are host transaction behavior".into());
+    }
+    if b(inputs, "hasCustomOnAbort") == Some(false) {
+        return Outcome::Unsupported(
+            "family fallback handler selection is host runtime; declarative::on_abort models only the declarative handler".into(),
+        );
+    }
+    let held = inputs.get("heldUnequipped").map(held_map).unwrap_or_default();
+    let equipped = inputs.get("equippedHeld").map(held_map).unwrap_or_default();
+    let receipt_vars = inputs.get("receiptVars").and_then(Value::as_object).cloned().unwrap_or_default();
+    let state_vars = inputs.get("stateVars").and_then(Value::as_object).cloned().unwrap_or_default();
+    let counters = inputs.get("counters").and_then(Value::as_object).cloned().unwrap_or_default();
+    let reward_keys: Vec<String> = receipt_vars
+        .keys()
+        .filter(|k| k.starts_with("reward:"))
+        .cloned()
+        .collect();
+    let mut stages = Vec::new();
+    if reward_keys.is_empty() {
+        stages.push(StageDef::empty(StageType::Collect));
+    } else {
+        for key in &reward_keys {
+            let mut st = StageDef::empty(StageType::Collect);
+            st.once_reward = Some(OnceReward {
+                key: key.strip_prefix("reward:").unwrap_or(key).to_string(),
+                items: Vec::new(),
+            });
+            stages.push(st);
+        }
+    }
+    let mut quest_items: Vec<i32> = held.keys().copied().collect();
+    quest_items.sort();
+    let def = DeclarativeQuestDef {
+        id: 1,
+        name: "Q".to_string(),
+        min_level: 0,
+        start_npc: 100,
+        quit_npc: None,
+        repeatable: false,
+        race: None,
+        races: Vec::new(),
+        classes: Vec::new(),
+        required_any: Vec::new(),
+        start_items: Vec::new(),
+        quest_items,
+        beginner_reward: None,
+        stages,
+        exchanges: Vec::new(),
+        reward: None,
+    };
+    let mut ctx = with_held(base_ctx(QuestStatus::Started, 10, 0, 0), &held);
+    for (&id, &n) in &equipped {
+        *ctx.item_counts.entry(id).or_insert(0) += n;
+    }
+    for (k, v) in receipt_vars.iter().chain(state_vars.iter()).chain(counters.iter()) {
+        match v {
+            Value::String(val) => {
+                ctx.variables.insert(k.clone(), val.clone());
+            }
+            Value::Number(num) => {
+                ctx.variables.insert(k.clone(), num.to_string());
+            }
+            _ => {}
+        }
+    }
+    let step = on_abort(&def, &ctx);
+    let mut diffs = Vec::new();
+    if let Some(exp) = expected.get("ok").and_then(Value::as_bool) {
+        cmp_b("ok", exp, true, &mut diffs);
+    }
+    let actual_takes: BTreeMap<i32, i64> = {
+        let mut m = BTreeMap::new();
+        for &(id, n) in &step.takes {
+            *m.entry(id).or_insert(0) += n;
+        }
+        m
+    };
+    let exp_taken: BTreeMap<i32, i64> = expected
+        .get("taken")
+        .map(held_map)
+        .unwrap_or_default()
+        .into_iter()
+        .collect();
+    if !exp_taken.is_empty() {
+        compare_state_map("taken", &exp_taken, &actual_takes, &mut diffs);
+    }
+    // equipped items must be retained (not in takes)
+    let mut actual_equipped = equipped.clone();
+    for &(id, n) in &step.takes {
+        if let Some(v) = actual_equipped.get_mut(&id) {
+            *v -= n;
+        }
+    }
+    let exp_equipped: BTreeMap<i32, i64> = expected
+        .get("equippedRetained")
+        .map(held_map)
+        .unwrap_or_default()
+        .into_iter()
+        .collect();
+    if !exp_equipped.is_empty() {
+        let actual_eq: BTreeMap<i32, i64> = actual_equipped.into_iter().collect();
+        compare_state_map("equippedRetained", &exp_equipped, &actual_eq, &mut diffs);
+    }
+    let actual_receipts: BTreeMap<String, String> = step
+        .variables
+        .iter()
+        .filter(|(k, _)| k.starts_with("reward:"))
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect();
+    let exp_receipts: BTreeMap<String, String> = expected
+        .get("keptReceiptVars")
+        .and_then(Value::as_object)
+        .map(|o| {
+            o.iter()
+                .filter_map(|(k, v)| v.as_str().map(|s| (k.clone(), s.to_string())))
+                .collect()
+        })
+        .unwrap_or_default();
+    if actual_receipts != exp_receipts {
+        diffs.push(format!("keptReceiptVars: expected {exp_receipts:?}, actual {actual_receipts:?}"));
+    }
+    if let Some(exp_counters) = expected.get("keptCounters").and_then(Value::as_object) {
+        for (k, v) in exp_counters {
+            let exp_n = as_i64(v).unwrap_or(0);
+            let got = step
+                .variables
+                .get(k)
+                .and_then(|s| s.parse::<i64>().ok())
+                .unwrap_or(0);
+            cmp_i(&format!("keptCounters.{k}"), exp_n, got, &mut diffs);
+        }
+    }
+    if let Some(exp) = expected.get("status").and_then(Value::as_str) {
+        cmp_s("status", exp, step.status.as_str(), &mut diffs);
+    }
+    if let Some(exp_dropped) = expected.get("droppedVars").and_then(Value::as_array) {
+        let mut union: Vec<String> = Vec::new();
+        for k in state_vars.keys().chain(receipt_vars.keys()).chain(counters.keys()) {
+            union.push(k.clone());
+        }
+        union.sort();
+        union.dedup();
+        let actual_dropped: Vec<String> = union
+            .into_iter()
+            .filter(|k| !step.variables.contains_key(k))
+            .collect();
+        let exp: Vec<String> = exp_dropped.iter().filter_map(Value::as_str).map(String::from).collect();
+        if actual_dropped != exp {
+            diffs.push(format!("droppedVars: expected {exp:?}, actual {actual_dropped:?}"));
+        }
+    }
+    finish(diffs)
+}
+
 
 #[allow(dead_code)]
 fn template(vector: &serde_json::Value) -> Outcome {

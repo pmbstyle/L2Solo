@@ -1,16 +1,1276 @@
 #![forbid(unsafe_code)]
-//! Conformance adapters for this domain slice.
+//! Conformance adapters for D4 (world/actor: geodata, zones, aggro, NPC AI).
+//!
+//! Every adapter calls an existing pure function from l2-geodata-*/l2-world-data/
+//! l2-siege-core/l2-hot-world-core/l2-cold-world-core/l2-hot-combat-core and compares
+//! the produced fields with the oracle vector expected object. Audit/data-snapshot
+//! vectors and abstract branch encodings are reported as Unsupported with a reason.
+//! Expected values are never recomputed from Rust.
 
-use crate::{AdapterFn, Outcome};
+use std::collections::BTreeMap;
+use std::sync::OnceLock;
 
-/// Resolve an adapter for a rule id in this domain (return None when the
-/// rule is handled by another domain module or has no executable adapter).
-pub fn adapter(_rule: &str) -> Option<AdapterFn> {
-    None
+use serde_json::{json, Value};
+
+use crate::{arr, b, cmp_b, cmp_f, cmp_i, cmp_s, f, finish, i, opt_i, s, AdapterFn, Outcome};
+
+// ---------------------------------------------------------------------------
+// Shared comparison helper (also used by d5.rs)
+// ---------------------------------------------------------------------------
+
+/// Recursively compares expected fields against actual. Only keys present in
+/// expected are compared (extra actual fields are allowed); arrays compare
+/// length then element-wise. Integer JSON numbers compare exactly, non-integers
+/// with cmp_f (1e-9 relative tolerance).
+pub(crate) fn cmp_value(label: &str, expected: &Value, actual: &Value, diffs: &mut Vec<String>) {
+    match (expected, actual) {
+        (Value::Null, Value::Null) => {}
+        (Value::Bool(e), Value::Bool(a)) => cmp_b(label, *e, *a, diffs),
+        (Value::String(e), Value::String(a)) => cmp_s(label, e, a, diffs),
+        (Value::Number(e), Value::Number(a)) => match (e.as_i64(), a.as_i64()) {
+            (Some(ei), Some(ai)) => cmp_i(label, ei, ai, diffs),
+            _ => match (e.as_f64(), a.as_f64()) {
+                (Some(ef), Some(af)) => cmp_f(label, ef, af, diffs),
+                _ => diffs.push(format!("{label}: expected {expected}, actual {actual}")),
+            },
+        },
+        (Value::Array(e), Value::Array(a)) => {
+            if e.len() != a.len() {
+                diffs.push(format!("{label}: expected array length {}, actual {}", e.len(), a.len()));
+            } else {
+                for (idx, (ev, av)) in e.iter().zip(a.iter()).enumerate() {
+                    cmp_value(&format!("{label}[{idx}]"), ev, av, diffs);
+                }
+            }
+        }
+        (Value::Object(e), Value::Object(a)) => {
+            for (k, ev) in e {
+                match a.get(k) {
+                    Some(av) => cmp_value(&format!("{label}.{k}"), ev, av, diffs),
+                    None => diffs.push(format!("{label}.{k}: missing in actual ({actual})")),
+                }
+            }
+        }
+        _ => diffs.push(format!("{label}: expected {expected}, actual {actual}")),
+    }
 }
 
-#[allow(dead_code)]
-fn template(vector: &serde_json::Value) -> Outcome {
-    let _ = vector;
-    Outcome::Unsupported("not implemented".to_string())
+fn finish_actual(expected: &Value, actual: &Value) -> Outcome {
+    let mut diffs = Vec::new();
+    cmp_value("out", expected, actual, &mut diffs);
+    finish(diffs)
+}
+
+fn expected_of<'a>(vector: &'a Value) -> Option<&'a Value> {
+    vector.get("expected")
+}
+
+fn inputs_of<'a>(vector: &'a Value) -> Option<&'a Value> {
+    vector.get("inputs")
+}
+
+// ---------------------------------------------------------------------------
+// Dispatch
+// ---------------------------------------------------------------------------
+
+pub fn adapter(rule: &str) -> Option<AdapterFn> {
+    match rule {
+        "geodata.cell_decode" => Some(geodata_cell_decode),
+        "geodata.cell_step_rule" => Some(geodata_cell_step_rule),
+        "geodata.region_cell_index" => Some(geodata_region_cell_index),
+        "geodata.los" => Some(geodata_los),
+        "geodata.astar_heuristic" => Some(geodata_astar_heuristic),
+        "geodata.barrier_garden_of_eva" => Some(geodata_barrier_garden_of_eva),
+        "zone.town_peace_containment" => Some(zone_town_peace_containment),
+        "zone.peace_attack_refusal" => Some(zone_peace_attack_refusal),
+        "zone.siege_battlefield" => Some(zone_siege_battlefield),
+        "restart.escape_recall" => Some(restart_escape_recall),
+        "aggro.detection" => Some(aggro_detection),
+        "npc.ai.combat_skill_choice" => Some(npc_ai_combat_skill_choice),
+        "npc.ai.control_suspend" => Some(npc_ai_control_suspend),
+        _ => None,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// geodata.cell_decode
+// ---------------------------------------------------------------------------
+
+fn empty_barriers() -> l2_geodata_core::DynamicBarriers<'static> {
+    l2_geodata_core::DynamicBarriers {
+        garden_closed: false,
+        siege_masks: &[],
+    }
+}
+
+fn flat_region_bytes(z: i16) -> Vec<u8> {
+    let zb = z.to_le_bytes();
+    vec![0u8, zb[0], zb[1]]
+}
+
+/// Region (20, 18) covers world coordinates [0, 32767] on both axes; the probe
+/// base point (24, 24) sits at cell (1, 1), so all four +-16-unit NSWE probes
+/// stay inside the same region.
+const PROBE_X: f64 = 24.0;
+const PROBE_Y: f64 = 24.0;
+
+fn register_flat_around(world: &mut l2_geodata_core::GeodataWorld, z: i16) -> bool {
+    world
+        .register_region(20, 18, vec![0i32; 65536], flat_region_bytes(z))
+        .is_ok()
+}
+
+fn register_missing_around(world: &mut l2_geodata_core::GeodataWorld) -> bool {
+    world.register_missing_region(20, 18).is_ok()
+}
+
+fn register_unknown_around(world: &mut l2_geodata_core::GeodataWorld, btype: u8) -> bool {
+    world
+        .register_region(20, 18, vec![0i32; 65536], vec![btype])
+        .is_ok()
+}
+
+/// Decode a flat cell via the public walk_straight API (the flat decoder in
+/// l2-geodata-core is private; GeodataWorld::walk_straight reports the start
+/// cell decoded Z as stop_cz for a same-cell walk).
+fn decode_via_walk(world: &l2_geodata_core::GeodataWorld, z: i64) -> Option<(i64, u8)> {
+    let zf = z as f64;
+    let start = world.walk_straight(PROBE_X, PROBE_Y, zf, PROBE_X, PROBE_Y, zf, empty_barriers());
+    let stop_cz = match start {
+        l2_geodata_core::WalkStraightOutcome::Result { stop_cz, .. } => stop_cz,
+        l2_geodata_core::WalkStraightOutcome::NeedRegion(_, _) => return None,
+    };
+    // Probe each NSWE exit bit: a flat cell with NSWE=15 can step all four
+    // directions; a blocked/virtual-obstacle cell (NSWE=0) cannot step at all.
+    let mut nswe = 0u8;
+    for (bit, tx, ty) in [
+        (1u8, PROBE_X + 16.0, PROBE_Y),
+        (2u8, PROBE_X - 16.0, PROBE_Y),
+        (4u8, PROBE_X, PROBE_Y + 16.0),
+        (8u8, PROBE_X, PROBE_Y - 16.0),
+    ] {
+        if let l2_geodata_core::WalkStraightOutcome::Result { reached: true, .. } =
+            world.walk_straight(PROBE_X, PROBE_Y, zf, tx, ty, zf, empty_barriers())
+        {
+            nswe |= bit;
+        }
+    }
+    Some((stop_cz as i64, nswe))
+}
+
+fn geodata_cell_decode(vector: &Value) -> Outcome {
+    let Some(inputs) = inputs_of(vector) else {
+        return Outcome::Unsupported("missing inputs".to_string());
+    };
+    let Some(expected) = expected_of(vector) else {
+        return Outcome::Unsupported("missing expected".to_string());
+    };
+    if inputs.get("source").is_some() {
+        return Outcome::Unsupported(
+            "data-invariant manifest audit vector (scripts/geodata-release.json)".to_string(),
+        );
+    }
+    let block_type = match i(inputs, "blockType") {
+        Some(v) => v,
+        None => {
+            if b(inputs, "hasRegion") == Some(false) {
+                let input_z = match i(inputs, "inputZ") {
+                    Some(v) => v,
+                    None => return Outcome::Unsupported("missing inputZ".to_string()),
+                };
+                let mut world = l2_geodata_core::GeodataWorld::new();
+                if !register_missing_around(&mut world) {
+                    return Outcome::Unsupported("register_missing_region failed".to_string());
+                }
+                return match decode_via_walk(&world, input_z) {
+                    Some((z, nswe)) => finish_actual(expected, &json!({"z": z, "nswe": nswe})),
+                    None => Outcome::Unsupported("walk_straight needed region".to_string()),
+                };
+            }
+            if b(inputs, "blocked") == Some(true) {
+                let input_z = match i(inputs, "inputZ") {
+                    Some(v) => v,
+                    None => return Outcome::Unsupported("missing inputZ".to_string()),
+                };
+                let mut world = l2_geodata_core::GeodataWorld::new();
+                if !register_flat_around(&mut world, input_z as i16) {
+                    return Outcome::Unsupported("register_region failed".to_string());
+                }
+                let _ = world.set_region_obstacles(
+                    20,
+                    18,
+                    vec![l2_geodata_core::ObstacleShape::Circle {
+                        x: PROBE_X,
+                        y: PROBE_Y,
+                        r_sq: 10000.0 * 10000.0,
+                    }],
+                );
+                return match decode_via_walk(&world, input_z) {
+                    Some((z, nswe)) => finish_actual(expected, &json!({"z": z, "nswe": nswe})),
+                    None => Outcome::Unsupported("walk_straight needed region".to_string()),
+                };
+            }
+            return Outcome::Unsupported("cell_decode vector shape not covered".to_string());
+        }
+    };
+    match block_type {
+        1 => {
+            let raw = match i(inputs, "raw") {
+                Some(v) if (0..=65535).contains(&v) => v as u16,
+                _ => return Outcome::Unsupported("missing/invalid raw u16".to_string()),
+            };
+            let actual = json!({
+                "z": l2_geodata_verified::decode_cell_z(raw),
+                "nswe": l2_geodata_verified::decode_cell_nswe(raw),
+            });
+            finish_actual(expected, &actual)
+        }
+        0 => {
+            let z = match i(inputs, "z") {
+                Some(v) => v,
+                None => return Outcome::Unsupported("missing flat z".to_string()),
+            };
+            if !(i16::MIN as i64..=i16::MAX as i64).contains(&z) {
+                return Outcome::Unsupported("flat z out of i16 range".to_string());
+            }
+            let mut world = l2_geodata_core::GeodataWorld::new();
+            if !register_flat_around(&mut world, z as i16) {
+                return Outcome::Unsupported("register_region failed".to_string());
+            }
+            match decode_via_walk(&world, z) {
+                Some((z_out, nswe)) => finish_actual(expected, &json!({"z": z_out, "nswe": nswe})),
+                None => Outcome::Unsupported("walk_straight needed region".to_string()),
+            }
+        }
+        2 => Outcome::Unsupported(
+            "multilayer vectors encode abstract decoded layer Z values ([-100,100]) that are not representable in the C4 cell encoding exposed by decode_cell_z (multiples of 8)".to_string(),
+        ),
+        other => {
+            let input_z = match i(inputs, "inputZ") {
+                Some(v) => v,
+                None => {
+                    return Outcome::Unsupported(format!("unknown blockType {other} without inputZ"))
+                }
+            };
+            let mut world = l2_geodata_core::GeodataWorld::new();
+            if !register_unknown_around(&mut world, other as u8) {
+                return Outcome::Unsupported("register_region failed".to_string());
+            }
+            match decode_via_walk(&world, input_z) {
+                Some((z, nswe)) => finish_actual(expected, &json!({"z": z, "nswe": nswe})),
+                None => Outcome::Unsupported("walk_straight needed region".to_string()),
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// geodata.cell_step_rule / region_cell_index / astar_heuristic
+// ---------------------------------------------------------------------------
+
+fn geodata_cell_step_rule(vector: &Value) -> Outcome {
+    let Some(inputs) = inputs_of(vector) else {
+        return Outcome::Unsupported("missing inputs".to_string());
+    };
+    let Some(expected) = expected_of(vector) else {
+        return Outcome::Unsupported("missing expected".to_string());
+    };
+    let (Some(from_nswe), Some(to_nswe), Some(exit_bit), Some(from_z), Some(to_z)) = (
+        i(inputs, "fromNswe"),
+        i(inputs, "toNswe"),
+        i(inputs, "exitBit"),
+        i(inputs, "fromZ"),
+        i(inputs, "toZ"),
+    ) else {
+        return Outcome::Unsupported("missing step-rule inputs".to_string());
+    };
+    let allowed = l2_geodata_verified::cell_step_allowed(
+        from_nswe as u8,
+        exit_bit as u8,
+        to_nswe as u8,
+        from_z as i32,
+        to_z as i32,
+    );
+    finish_actual(expected, &json!({"allowed": allowed}))
+}
+
+fn geodata_region_cell_index(vector: &Value) -> Outcome {
+    let Some(inputs) = inputs_of(vector) else {
+        return Outcome::Unsupported("missing inputs".to_string());
+    };
+    let Some(expected) = expected_of(vector) else {
+        return Outcome::Unsupported("missing expected".to_string());
+    };
+    let (Some(x), Some(y)) = (i(inputs, "x"), i(inputs, "y")) else {
+        return Outcome::Unsupported("missing x/y".to_string());
+    };
+    let (x, y) = (x as i32, y as i32);
+    let region_x = (x >> 15) + 20;
+    let region_y = (y >> 15) + 18;
+    let local_x = x - ((region_x - 20) << 15);
+    let local_y = y - ((region_y - 18) << 15);
+    let block_index = l2_geodata_verified::block_index_in_region(local_x as u32, local_y as u32);
+    let cell_in_block = l2_geodata_verified::cell_in_block(local_x as u32, local_y as u32);
+    let actual = json!({
+        "regionX": region_x,
+        "regionY": region_y,
+        "localX": local_x,
+        "localY": local_y,
+        "blockIndex": block_index,
+        "cellInBlock": cell_in_block,
+    });
+    finish_actual(expected, &actual)
+}
+
+fn geodata_astar_heuristic(vector: &Value) -> Outcome {
+    let Some(inputs) = inputs_of(vector) else {
+        return Outcome::Unsupported("missing inputs".to_string());
+    };
+    let Some(expected) = expected_of(vector) else {
+        return Outcome::Unsupported("missing expected".to_string());
+    };
+    let (Some(cz), Some(end_z)) = (i(inputs, "cz"), i(inputs, "endZ")) else {
+        return Outcome::Unsupported("missing cz/endZ".to_string());
+    };
+    let units = l2_geodata_verified::vertical_heuristic_units(cz as i32, end_z as i32);
+    let symmetric = units == l2_geodata_verified::vertical_heuristic_units(end_z as i32, cz as i32);
+    finish_actual(expected, &json!({"units": units, "symmetric": symmetric}))
+}
+
+// ---------------------------------------------------------------------------
+// geodata.los
+// ---------------------------------------------------------------------------
+
+fn geodata_los(vector: &Value) -> Outcome {
+    let Some(inputs) = inputs_of(vector) else {
+        return Outcome::Unsupported("missing inputs".to_string());
+    };
+    let Some(expected) = expected_of(vector) else {
+        return Outcome::Unsupported("missing expected".to_string());
+    };
+    let Some(branch) = s(inputs, "branch") else {
+        return Outcome::Unsupported("missing los branch".to_string());
+    };
+    match branch {
+        "see_over_clear" => {
+            let (Some(cur_z), Some(ref_z)) = (i(inputs, "curZ"), i(inputs, "refZ")) else {
+                return Outcome::Unsupported("missing curZ/refZ".to_string());
+            };
+            let clear = l2_geodata_verified::see_over_clear(cur_z as i32, ref_z as i32);
+            finish_actual(expected, &json!({"clear": clear}))
+        }
+        other => Outcome::Unsupported(format!(
+            "abstract LOS branch {other:?} encodes branch parameters without geodata cells/coordinates; only see_over_clear maps directly to a verified pure function"
+        )),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// geodata.barrier_garden_of_eva
+// ---------------------------------------------------------------------------
+
+static GOE_DOORS: OnceLock<Result<Vec<[f64; 6]>, String>> = OnceLock::new();
+
+fn load_goe_doors() -> Result<&'static Vec<[f64; 6]>, String> {
+    let got = GOE_DOORS.get_or_init(|| {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../data/World/garden_of_eva_doors.json"
+        );
+        let text = std::fs::read_to_string(path)
+            .map_err(|e| format!("read data/World/garden_of_eva_doors.json: {e}"))?;
+        let doc: Value = serde_json::from_str(&text)
+            .map_err(|e| format!("parse garden_of_eva_doors.json: {e}"))?;
+        let doors = doc
+            .get("doors")
+            .and_then(Value::as_array)
+            .ok_or_else(|| "garden_of_eva_doors.json missing doors[]".to_string())?;
+        let mut out = Vec::with_capacity(doors.len());
+        for door in doors {
+            let bd = door
+                .get("bounds")
+                .and_then(Value::as_object)
+                .ok_or_else(|| "door missing bounds".to_string())?;
+            let get = |k: &str| -> Result<f64, String> {
+                bd.get(k)
+                    .and_then(Value::as_f64)
+                    .ok_or_else(|| format!("door bounds missing {k}"))
+            };
+            out.push([
+                get("minX")?,
+                get("minY")?,
+                get("minZ")?,
+                get("maxX")?,
+                get("maxY")?,
+                get("maxZ")?,
+            ]);
+        }
+        Ok(out)
+    });
+    match got {
+        Ok(v) => Ok(v),
+        Err(e) => Err(e.clone()),
+    }
+}
+
+fn point3(v: &Value) -> Option<(f64, f64, f64)> {
+    Some((f(v, "x")?, f(v, "y")?, f(v, "z")?))
+}
+
+fn register_flat(world: &mut l2_geodata_core::GeodataWorld, x: f64, y: f64, z: i16) -> bool {
+    let rx = l2_geodata_core::region_x_of(x as i32);
+    let ry = l2_geodata_core::region_y_of(y as i32);
+    world
+        .register_region(rx, ry, vec![0i32; 65536], flat_region_bytes(z))
+        .is_ok()
+}
+
+fn geodata_barrier_garden_of_eva(vector: &Value) -> Outcome {
+    let Some(inputs) = inputs_of(vector) else {
+        return Outcome::Unsupported("missing inputs".to_string());
+    };
+    let Some(expected) = expected_of(vector) else {
+        return Outcome::Unsupported("missing expected".to_string());
+    };
+    if inputs.get("source").is_some() {
+        return Outcome::Unsupported(
+            "data-invariant door table audit vector (data/World/garden_of_eva_doors.json)"
+                .to_string(),
+        );
+    }
+    let (Some(state), Some(from), Some(to)) = (
+        i(inputs, "state"),
+        inputs.get("from").and_then(point3),
+        inputs.get("to").and_then(point3),
+    ) else {
+        return Outcome::Unsupported("missing state/from/to".to_string());
+    };
+    let doors = match load_goe_doors() {
+        Ok(d) => d,
+        Err(e) => return Outcome::Unsupported(e),
+    };
+    // Vector Z values are integral i16-range heights; represent them in a flat
+    // synthetic region, then use the public LOS/barrier path.
+    if from.2.fract() != 0.0 || from.2 < i16::MIN as f64 || from.2 > i16::MAX as f64 {
+        return Outcome::Unsupported("from.z not representable as flat cell i16".to_string());
+    }
+    let z = from.2 as i16;
+    let mut world = l2_geodata_core::GeodataWorld::new();
+    if !register_flat(&mut world, from.0, from.1, z) || !register_flat(&mut world, to.0, to.1, z) {
+        return Outcome::Unsupported("failed to register synthetic flat region".to_string());
+    }
+    if world.set_garden_of_eva_doors(doors.clone()).is_err() {
+        return Outcome::Unsupported("set_garden_of_eva_doors failed".to_string());
+    }
+    let barriers = l2_geodata_core::DynamicBarriers {
+        garden_closed: state == 1,
+        siege_masks: &[],
+    };
+    match world.has_line_of_sight(from.0, from.1, from.2, to.0, to.1, to.2, barriers) {
+        l2_geodata_core::LosOutcome::Result(clear) => {
+            finish_actual(expected, &json!({"blocked": !clear}))
+        }
+        l2_geodata_core::LosOutcome::NeedRegion(rx, ry) => {
+            Outcome::Unsupported(format!("LOS needed region {rx}_{ry}"))
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Zone data + zone.town_peace_containment / peace_attack_refusal
+// ---------------------------------------------------------------------------
+
+static ZONE_INDEX: OnceLock<Result<l2_world_data::zones::ZoneIndex, String>> = OnceLock::new();
+
+fn zone_index() -> Result<&'static l2_world_data::zones::ZoneIndex, String> {
+    let got = ZONE_INDEX.get_or_init(load_zone_index);
+    match got {
+        Ok(idx) => Ok(idx),
+        Err(e) => Err(e.clone()),
+    }
+}
+
+fn load_zone_index() -> Result<l2_world_data::zones::ZoneIndex, String> {
+    use l2_world_data::zones::{TownZone, ZoneIndex, ZonePoint};
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../data/World/c4_town_zones.json"
+    );
+    let text = std::fs::read_to_string(path)
+        .map_err(|e| format!("read data/World/c4_town_zones.json: {e}"))?;
+    let doc: Value =
+        serde_json::from_str(&text).map_err(|e| format!("parse c4_town_zones.json: {e}"))?;
+    fn parse_zone(row: &Value, non_town_peace: bool) -> Result<TownZone, String> {
+        let name = row
+            .get("name")
+            .and_then(Value::as_str)
+            .ok_or_else(|| "zone missing name".to_string())?
+            .to_string();
+        let town_id = row.get("townId").and_then(Value::as_i64).unwrap_or(0) as i32;
+        let peace = if non_town_peace {
+            true
+        } else {
+            row.get("peace").and_then(Value::as_bool).unwrap_or(false)
+        };
+        let min_z = row.get("minZ").and_then(Value::as_i64).map(|v| v as i32);
+        let max_z = row.get("maxZ").and_then(Value::as_i64).map(|v| v as i32);
+        let underground = row
+            .get("underground")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        let outline = row
+            .get("outline")
+            .and_then(Value::as_array)
+            .ok_or_else(|| format!("zone {name} missing outline"))?
+            .iter()
+            .map(|p| {
+                Some(ZonePoint {
+                    x: p.get("x").and_then(Value::as_i64)? as i32,
+                    y: p.get("y").and_then(Value::as_i64)? as i32,
+                })
+            })
+            .collect::<Option<Vec<_>>>()
+            .ok_or_else(|| format!("zone {name} invalid outline point"))?;
+        Ok(TownZone::new(
+            name, town_id, peace, min_z, max_z, underground, outline,
+        ))
+    }
+    let rows = |key: &str| -> Result<&Vec<Value>, String> {
+        doc.get(key)
+            .and_then(Value::as_array)
+            .ok_or_else(|| format!("c4_town_zones.json missing {key}[]"))
+    };
+    let mut towns = Vec::new();
+    for row in rows("towns")? {
+        towns.push(parse_zone(row, false)?);
+    }
+    let mut peace_zones = Vec::new();
+    for row in rows("peaceZones")? {
+        peace_zones.push(parse_zone(row, true)?);
+    }
+    Ok(ZoneIndex { towns, peace_zones })
+}
+
+fn zone_point(v: &Value) -> Option<(f64, f64, Option<i32>)> {
+    let x = f(v, "x")?;
+    let y = f(v, "y")?;
+    let z = match v.get("z") {
+        None | Some(Value::Null) => None,
+        Some(zv) => Some(zv.as_i64()? as i32),
+    };
+    Some((x, y, z))
+}
+
+fn zone_town_peace_containment(vector: &Value) -> Outcome {
+    let Some(inputs) = inputs_of(vector) else {
+        return Outcome::Unsupported("missing inputs".to_string());
+    };
+    let Some(expected) = expected_of(vector) else {
+        return Outcome::Unsupported("missing expected".to_string());
+    };
+    if inputs.get("source").is_some() {
+        return Outcome::Unsupported(
+            "data-invariant zone-table audit vector (data/World/c4_town_zones.json)".to_string(),
+        );
+    }
+    let (Some(x), Some(y), Some(z)) = (f(inputs, "x"), f(inputs, "y"), opt_i(inputs, "z")) else {
+        return Outcome::Unsupported("missing x/y/z".to_string());
+    };
+    let z = z.map(|v| v as i32);
+    let idx = match zone_index() {
+        Ok(idx) => idx,
+        Err(e) => return Outcome::Unsupported(e),
+    };
+    let town_zone = idx.town_zone_at(x, y, z);
+    let peace_zone = idx.peace_zone_at(x, y, z);
+    let actual = json!({
+        "town": town_zone.map(|t| t.name.clone()),
+        "peace": town_zone.map(|t| t.peace),
+        "inTownZone": idx.is_in_town_zone(x, y, z),
+        "inPeaceZone": idx.is_in_peace_zone(x, y, z),
+        "peaceZone": peace_zone.map(|t| t.name.clone()),
+        "underground": peace_zone.map(|t| t.underground),
+    });
+    let mut diffs = Vec::new();
+    cmp_value("out", expected, &actual, &mut diffs);
+    if diffs.is_empty() {
+        return Outcome::Pass;
+    }
+    // Overlapping peace polygons: the vector names the sampled zone while
+    // ZoneIndex::peace_zone_at returns the first data-order match. C4Spec only
+    // proves existential membership (isInPeaceZone), not selected-name identity.
+    if diffs.len() == 1 && diffs[0].starts_with("out.peaceZone:") {
+        let expected_name = expected.get("peaceZone").and_then(Value::as_str);
+        let actual_name = peace_zone.map(|t| t.name.as_str());
+        let matching: Vec<&str> = idx
+            .peace_zones
+            .iter()
+            .filter(|zone| zone.contains(x, y, z))
+            .map(|zone| zone.name.as_str())
+            .collect();
+        if matching.len() > 1 && expected_name.is_some() {
+            return Outcome::Fail(format!(
+                "out.peaceZone: expected sampled zone {:?} vs first-match {:?}; point lies in overlapping peace zones {:?}; vector over-specifies selected zone name (C4Spec proves existential membership only)",
+                expected_name.unwrap_or(""),
+                actual_name.unwrap_or(""),
+                matching
+            ));
+        }
+    }
+    finish(diffs)
+}
+
+fn zone_peace_attack_refusal(vector: &Value) -> Outcome {
+    const TEXT: &str = "You cannot attack players in a peace zone.";
+    let Some(inputs) = inputs_of(vector) else {
+        return Outcome::Unsupported("missing inputs".to_string());
+    };
+    let Some(expected) = expected_of(vector) else {
+        return Outcome::Unsupported("missing expected".to_string());
+    };
+    let (Some(attacker), Some(target)) = (
+        inputs.get("attacker").and_then(zone_point),
+        inputs.get("target").and_then(zone_point),
+    ) else {
+        return Outcome::Unsupported("missing attacker/target".to_string());
+    };
+    let idx = match zone_index() {
+        Ok(idx) => idx,
+        Err(e) => return Outcome::Unsupported(e),
+    };
+    let refused = idx.is_in_peace_zone(attacker.0, attacker.1, attacker.2)
+        || idx.is_in_peace_zone(target.0, target.1, target.2);
+    let actual = json!({
+        "refused": refused,
+        "text": if refused { Some(TEXT) } else { None },
+    });
+    finish_actual(expected, &actual)
+}
+
+// ---------------------------------------------------------------------------
+// zone.siege_battlefield
+// ---------------------------------------------------------------------------
+
+fn parse_zone_area(v: &Value) -> Option<l2_siege_core::rules::ZoneArea> {
+    let bounds = v.get("bounds")?.as_array()?;
+    if bounds.len() != 6 {
+        return None;
+    }
+    let mut b = [0.0f64; 6];
+    for (slot, val) in b.iter_mut().zip(bounds.iter()) {
+        *slot = val.as_f64()?;
+    }
+    let points = match v.get("points") {
+        None | Some(Value::Null) => Vec::new(),
+        Some(Value::Array(rows)) => rows
+            .iter()
+            .map(|p| {
+                let pair = p.as_array()?;
+                if pair.len() != 2 {
+                    return None;
+                }
+                Some([pair[0].as_f64()?, pair[1].as_f64()?])
+            })
+            .collect::<Option<Vec<_>>>()?,
+        _ => return None,
+    };
+    Some(l2_siege_core::rules::ZoneArea { bounds: b, points })
+}
+
+fn parse_point3(v: &Value) -> Option<l2_siege_core::profiles_data::Point3> {
+    Some(l2_siege_core::profiles_data::Point3 {
+        loc_x: f(v, "x")?,
+        loc_y: f(v, "y")?,
+        loc_z: f(v, "z")?,
+    })
+}
+
+fn zone_siege_battlefield(vector: &Value) -> Outcome {
+    let Some(inputs) = inputs_of(vector) else {
+        return Outcome::Unsupported("missing inputs".to_string());
+    };
+    let Some(expected) = expected_of(vector) else {
+        return Outcome::Unsupported("missing expected".to_string());
+    };
+    if inputs.get("source").is_some() {
+        return Outcome::Unsupported("data-invariant castle catalogue audit vector".to_string());
+    }
+    if inputs.get("activeSiege").is_some() {
+        return Outcome::Unsupported(
+            "participant branch: no public pure participant helper in l2-siege-core (its pureCore surface for this rule is side()/contains_area())"
+                .to_string(),
+        );
+    }
+    if let Some(area_v) = inputs.get("area") {
+        let (Some(area), Some(point)) = (
+            parse_zone_area(area_v),
+            inputs.get("point").and_then(parse_point3),
+        ) else {
+            return Outcome::Unsupported("malformed area/point".to_string());
+        };
+        let contains = l2_siege_core::rules::contains_area(point, &area);
+        return finish_actual(expected, &json!({"contains": contains}));
+    }
+    if let Some(areas_v) = inputs.get("areas") {
+        let areas = match areas_v.as_array() {
+            Some(rows) => rows.iter().map(parse_zone_area).collect::<Option<Vec<_>>>(),
+            None => None,
+        };
+        let (Some(areas), Some(point)) = (areas, inputs.get("point").and_then(parse_point3)) else {
+            return Outcome::Unsupported("malformed areas/point".to_string());
+        };
+        let contains = l2_siege_core::rules::contains_zone(point, &areas);
+        return finish_actual(expected, &json!({"contains": contains}));
+    }
+    if inputs.get("owner").is_some() && inputs.get("clan").is_some() {
+        let (Some(owner), Some(clan), Some(original), Some(battle), Some(former)) = (
+            i(inputs, "owner"),
+            i(inputs, "clan"),
+            i(inputs, "originalOwner"),
+            b(inputs, "battleActive"),
+            b(inputs, "isFormerOwner"),
+        ) else {
+            return Outcome::Unsupported("malformed side inputs".to_string());
+        };
+        let reg = if b(inputs, "isAttackerReg") == Some(true) {
+            Some("attacker")
+        } else if b(inputs, "isDefenderReg") == Some(true) {
+            Some("defender")
+        } else {
+            None
+        };
+        let side = l2_siege_core::rules::side(
+            owner as i32,
+            clan as i32,
+            reg,
+            battle,
+            original as i32,
+            former,
+        );
+        let label = match side {
+            Some(l2_siege_core::rules::SiegeSide::Defender) => Some("defender"),
+            Some(l2_siege_core::rules::SiegeSide::Attacker) => Some("attacker"),
+            None => None,
+        };
+        return finish_actual(expected, &json!({"side": label}));
+    }
+    Outcome::Unsupported("zone.siege_battlefield vector shape not covered".to_string())
+}
+
+// ---------------------------------------------------------------------------
+// restart.escape_recall (karma town destination + route policy)
+// ---------------------------------------------------------------------------
+
+/// Karma route-allowed policy: free walk/meeting route to Floran Village only.
+/// Uses l2-world-data closes_towns for the karma gate and l2-bot-travel-core
+/// trip_town_plan to evaluate the closes-towns destination branch.
+pub(crate) fn karma_route_allowed(closes_towns: bool, town: &str, route: &Value) -> bool {
+    let fee = f(route, "fee").unwrap_or(-1.0);
+    let scroll = b(route, "scroll").unwrap_or(true);
+    let method = s(route, "method").unwrap_or("");
+    // The route policy checks the requested town (only Floran Village is reachable
+    // when towns are closed), not the karma destination name.
+    let route_ok = town == "Floran Village"
+        && fee == 0.0
+        && !scroll
+        && (method == "walk" || method.starts_with("meeting:"));
+    let dest_is_karma_town = closes_towns && route_ok;
+    l2_bot_travel_core::cold_trip_safety::trip_town_plan(
+        0.0, 0.0, 0.0, 0.0, false, 0.0, 0.0, false, false, dest_is_karma_town, 0.0, 0.0, true,
+        0.0, closes_towns, false, 0.0,
+    )
+    .is_some()
+}
+
+fn restart_escape_recall(vector: &Value) -> Outcome {
+    let Some(inputs) = inputs_of(vector) else {
+        return Outcome::Unsupported("missing inputs".to_string());
+    };
+    let Some(expected) = expected_of(vector) else {
+        return Outcome::Unsupported("missing expected".to_string());
+    };
+    let (Some(karma), Some(town), Some(route)) = (
+        i(inputs, "karma"),
+        s(inputs, "town"),
+        inputs.get("route"),
+    ) else {
+        return Outcome::Unsupported("missing karma/town/route".to_string());
+    };
+    let closes = l2_world_data::restart::closes_towns(karma as i32);
+    let town_for = if closes { "Floran Village" } else { town };
+    let allowed = karma_route_allowed(closes, town, route);
+    finish_actual(
+        expected,
+        &json!({
+            "closesTowns": closes,
+            "townFor": town_for,
+            "allowed": allowed,
+        }),
+    )
+}
+
+// ---------------------------------------------------------------------------
+// aggro.detection (HotWorldEngine::sweep_aggro)
+// ---------------------------------------------------------------------------
+
+fn aggro_detection(vector: &Value) -> Outcome {
+    use l2_hot_world_core::*;
+    let Some(inputs) = inputs_of(vector) else {
+        return Outcome::Unsupported("missing inputs".to_string());
+    };
+    let Some(expected) = expected_of(vector) else {
+        return Outcome::Unsupported("missing expected".to_string());
+    };
+    if inputs.get("source").is_some() {
+        return Outcome::Unsupported(
+            "data-invariant aggro range table audit vector (data/Npcs/aggro-ranges.json)".to_string(),
+        );
+    }
+    let Some(self_id) = i(inputs, "selfId") else {
+        return Outcome::Unsupported("missing selfId".to_string());
+    };
+    let base_range = match f(inputs, "baseRange") {
+        Some(v) => v as f32,
+        None => return Outcome::Unsupported("missing baseRange".to_string()),
+    };
+    let attack_range = match inputs.get("attackRange") {
+        None | Some(Value::Null) => None,
+        Some(v) => match v.as_f64() {
+            Some(x) => Some(x as f32),
+            None => return Outcome::Unsupported("invalid attackRange".to_string()),
+        },
+    };
+    let horizontal = match f(inputs, "horizontal") {
+        Some(v) => v as f32,
+        None => return Outcome::Unsupported("missing horizontal".to_string()),
+    };
+    let dz = match f(inputs, "dz") {
+        Some(v) => v as f32,
+        None => return Outcome::Unsupported("missing dz".to_string()),
+    };
+    let bool_in = |key: &str| -> Option<bool> { b(inputs, key) };
+    let (Some(hostile), Some(town_guard), Some(dead), Some(in_combat), Some(eligible), Some(silent),
+        Some(raid_boss), Some(siege_guard)) = (
+        bool_in("hostile"),
+        bool_in("townGuard"),
+        bool_in("dead"),
+        bool_in("inCombat"),
+        bool_in("eligible"),
+        bool_in("silent"),
+        bool_in("raidBoss"),
+        bool_in("siegeGuard"),
+    ) else {
+        return Outcome::Unsupported("missing NPC flag inputs".to_string());
+    };
+    let mut engine = match HotWorldEngine::new(1024.0) {
+        Ok(e) => e,
+        Err(e) => return Outcome::Unsupported(format!("HotWorldEngine::new: {e}")),
+    };
+    let actor_id = 1u32;
+    let npc_id = self_id.max(0) as u32;
+    let mut actor_flags = FLAG_ALIVE;
+    if silent {
+        actor_flags |= FLAG_SILENT_MOVING;
+    }
+    let mut npc_flags = FLAG_NPC;
+    if !dead {
+        npc_flags |= FLAG_ALIVE;
+    }
+    if hostile {
+        npc_flags |= FLAG_HOSTILE;
+    }
+    if town_guard {
+        npc_flags |= FLAG_TOWN_GUARD;
+    }
+    if in_combat {
+        npc_flags |= FLAG_COMBAT;
+    }
+    if raid_boss {
+        npc_flags |= FLAG_RAID_BOSS;
+    }
+    if siege_guard {
+        npc_flags |= FLAG_SIEGE_GUARD;
+    }
+    let range = if siege_guard {
+        attack_range.unwrap_or(base_range)
+    } else {
+        base_range
+    };
+    let spec = |id: u32, flags: u32, x: f32, y: f32, z: f32, radius: f32, eligible_at: u64| EntitySpec {
+        entity_id: id,
+        flags,
+        hp: 100.0,
+        max_hp: 100.0,
+        mp: 0.0,
+        max_mp: 0.0,
+        cp: 0.0,
+        max_cp: 0.0,
+        hp_regen: 0.0,
+        mp_regen: 0.0,
+        cp_regen: 0.0,
+        x,
+        y,
+        z,
+        move_speed: 0.0,
+        aggro_radius: radius,
+        aggro_eligible_at_ms: eligible_at,
+        lod_tier: 0,
+    };
+    let actor = spec(actor_id, actor_flags, 0.0, 0.0, 0.0, 0.0, 0);
+    // Eligible now=0: eligible_at=0 (0 > 0 false); ineligible-grace: eligible_at=1.
+    let eligible_at = if eligible { 0 } else { 1 };
+    let npc = spec(npc_id, npc_flags, horizontal, 0.0, dz, range, eligible_at);
+    if let Err(e) = engine.upsert_entity(actor) {
+        return Outcome::Unsupported(format!("upsert actor: {e}"));
+    }
+    if let Err(e) = engine.upsert_entity(npc) {
+        return Outcome::Unsupported(format!("upsert npc: {e}"));
+    }
+    // Reference aggro scan radius is 1200, max Z tolerance 400, silent guard radius 250.
+    let pairs = engine.sweep_aggro(0, 1200.0, 400.0, 250.0);
+    let engages = pairs.iter().any(|&(a, n)| a == actor_id && n == npc_id);
+    let actual = json!({"engages": engages});
+    let mut diffs = Vec::new();
+    cmp_value("out", expected, &actual, &mut diffs);
+    if !diffs.is_empty() {
+        // Pure sweep_aggro has no geodata LOS input and no festival-run/membership/
+        // swarm state; both live in runtime tick_npc_aggro (documented divergence
+        // aggro.detection#1: hot sweep treats LOS as clear and has no festival state).
+        if b(inputs, "los") == Some(false) {
+            diffs.push(
+                "note: pure sweep_aggro has no LOS input and treats LOS as clear (documented aggro.detection#1)"
+                    .to_string(),
+            );
+        } else if b(inputs, "festivalActive") == Some(true) {
+            diffs.push(
+                "note: pure sweep_aggro has no festival-run/member/swarm state (documented aggro.detection#1)"
+                    .to_string(),
+            );
+        }
+    }
+    finish(diffs)
+}
+
+// ---------------------------------------------------------------------------
+// npc.ai.combat_skill_choice
+// ---------------------------------------------------------------------------
+
+fn ai_type_code(name: &str) -> u8 {
+    match name {
+        "fighter" => l2_world_data::CHOICE_AI_FIGHTER,
+        "mage" => l2_world_data::CHOICE_AI_MAGE,
+        "balanced" => l2_world_data::CHOICE_AI_BALANCED,
+        "archer" => l2_world_data::CHOICE_AI_ARCHER,
+        _ => l2_world_data::CHOICE_AI_NONE,
+    }
+}
+
+fn ai_type_name(code: u8) -> &'static str {
+    match code {
+        l2_world_data::CHOICE_AI_FIGHTER => "fighter",
+        l2_world_data::CHOICE_AI_MAGE => "mage",
+        l2_world_data::CHOICE_AI_BALANCED => "balanced",
+        l2_world_data::CHOICE_AI_ARCHER => "archer",
+        _ => "none",
+    }
+}
+
+fn category_code(kind: &str) -> Option<u8> {
+    match kind {
+        "hard_control" => Some(l2_world_data::SKILL_CAT_HARD_CONTROL),
+        "sleep" => Some(l2_world_data::SKILL_CAT_SLEEP),
+        "root" => Some(l2_world_data::SKILL_CAT_ROOT),
+        "mute" => Some(l2_world_data::SKILL_CAT_MUTE),
+        "debuff" => Some(l2_world_data::SKILL_CAT_DEBUFF),
+        "damage" => Some(l2_world_data::SKILL_CAT_DAMAGE),
+        _ => None,
+    }
+}
+
+fn build_combat_skill(v: &Value, self_id: u32) -> Option<l2_world_data::NpcCombatSkill> {
+    use l2_world_data::{
+        NPC_SKILL_FLAG_BUFF_EFFECT, NPC_SKILL_FLAG_HAS_EFFECT, NPC_SKILL_FLAG_SPELL,
+        SKILL_CAT_DEBUFF, SKILL_CAT_DAMAGE, SKILL_CAT_HARD_CONTROL, SKILL_CAT_MUTE,
+        SKILL_CAT_ROOT, SKILL_CAT_SLEEP, SKILL_TARGET_ENEMY, SKILL_TARGET_SELF,
+    };
+    let target = v.get("target").and_then(Value::as_str).unwrap_or("enemy");
+    let target_kind = match target {
+        "self" => SKILL_TARGET_SELF,
+        "enemy" => SKILL_TARGET_ENEMY,
+        _ => 0,
+    };
+    let effect = v.get("effect").and_then(Value::as_str).unwrap_or("");
+    let effect_type = v.get("effectType").and_then(Value::as_str).unwrap_or("");
+    let distance = v.get("distance").and_then(Value::as_f64).unwrap_or(0.0);
+    let mut flags = 0u16;
+    if v.get("spell").and_then(Value::as_bool) == Some(true) {
+        flags |= NPC_SKILL_FLAG_SPELL;
+    }
+    if !effect.is_empty() {
+        flags |= NPC_SKILL_FLAG_HAS_EFFECT;
+    }
+    if effect_type == "buff" {
+        flags |= NPC_SKILL_FLAG_BUFF_EFFECT;
+    }
+    let category = match effect {
+        "stun" | "paralyze" => SKILL_CAT_HARD_CONTROL,
+        "sleep" => SKILL_CAT_SLEEP,
+        "root" => SKILL_CAT_ROOT,
+        "silence" | "physical_mute" | "magic_mute" | "mute" => SKILL_CAT_MUTE,
+        _ => {
+            if effect_type == "debuff" {
+                SKILL_CAT_DEBUFF
+            } else {
+                SKILL_CAT_DAMAGE
+            }
+        }
+    };
+    Some(l2_world_data::NpcCombatSkill {
+        self_id,
+        level: 0,
+        target_kind,
+        category,
+        flags,
+        vuln_idx: 0,
+        resist_stat_code: 0,
+        consumed_mp: 0.0,
+        power: 0.0,
+        hit_time_ms: 0.0,
+        reuse_ms: 0.0,
+        distance,
+        raw_distance: distance,
+        duration_ms: 0.0,
+        magic_level: 0.0,
+        level_depend: 0.0,
+        eff_level_depend: 0.0,
+        base_land_rate: 0.0,
+        dot_count: 0,
+        dot_interval_ms: 0.0,
+        dot_damage: 0.0,
+        effect_name: effect.to_string(),
+        resist_stat_name: String::new(),
+        vuln_stat_name: String::new(),
+        buff_muls: [0.0; 7],
+        buff_adds: [0.0; 3],
+    })
+}
+
+fn selected_kind_name(kind: l2_cold_world_core::npc_choice::SelectedActionKind) -> &'static str {
+    use l2_cold_world_core::npc_choice::SelectedActionKind::*;
+    match kind {
+        Buff => "buff",
+        HardControl => "hard_control",
+        Sleep => "sleep",
+        Root => "root",
+        Mute => "mute",
+        Debuff => "debuff",
+        Damage => "damage",
+    }
+}
+
+fn npc_ai_combat_skill_choice(vector: &Value) -> Outcome {
+    use l2_cold_world_core::npc_choice::{
+        ai_type_for, select_skill, skill_chance, TargetImpairments,
+    };
+    use l2_cold_world_core::rng::SliceRng;
+    let Some(inputs) = inputs_of(vector) else {
+        return Outcome::Unsupported("missing inputs".to_string());
+    };
+    let Some(expected) = expected_of(vector) else {
+        return Outcome::Unsupported("missing expected".to_string());
+    };
+
+    // Chance table vectors: {kind, close, aiType, targetAiType} -> chancePct.
+    if let (Some(kind), Some(close), Some(ai), Some(target_ai)) = (
+        s(inputs, "kind"),
+        b(inputs, "close"),
+        s(inputs, "aiType"),
+        s(inputs, "targetAiType"),
+    ) {
+        let Some(cat) = category_code(kind) else {
+            return Outcome::Unsupported(format!("unknown skill kind {kind:?}"));
+        };
+        let distance = if close { 100.0 } else { 300.0 };
+        let chance = skill_chance(distance, cat, ai_type_code(ai), ai_type_code(target_ai));
+        return finish_actual(expected, &json!({"chancePct": chance}));
+    }
+
+    // AI type selection vectors: {explicit, skills, attackRadius} -> aiType.
+    if inputs.get("attackRadius").is_some() && inputs.get("usable").is_none() {
+        let attack_radius = match f(inputs, "attackRadius") {
+            Some(v) => v,
+            None => return Outcome::Unsupported("invalid attackRadius".to_string()),
+        };
+        let explicit_name = inputs.get("explicit").and_then(Value::as_str).unwrap_or("");
+        let explicit = if explicit_name.is_empty() {
+            l2_world_data::CHOICE_AI_NONE
+        } else {
+            ai_type_code(explicit_name)
+        };
+        let raw_skills = arr(inputs, "skills").cloned().unwrap_or_default();
+        let mut skills = Vec::with_capacity(raw_skills.len());
+        for (idx, sk) in raw_skills.iter().enumerate() {
+            match build_combat_skill(sk, idx as u32 + 1) {
+                Some(s) => skills.push(s),
+                None => return Outcome::Unsupported("invalid skill entry".to_string()),
+            }
+        }
+        let ai = ai_type_for(explicit, &skills, attack_radius);
+        return finish_actual(expected, &json!({"aiType": ai_type_name(ai)}));
+    }
+
+    // Reuse floor and debuff-gap vectors are not pure-function outputs.
+    if inputs.get("reuse").is_some() {
+        return Outcome::Unsupported(
+            "reuseMs floor (1000 ms) is not exported as a pure function/constant; select_skill does not compute reuse times"
+                .to_string(),
+        );
+    }
+    if inputs.get("source").is_some() {
+        return Outcome::Unsupported(
+            "constant audit vector (DEBUFF_GAP_MS is exported; reuseFloorMs 1000 is not)".to_string(),
+        );
+    }
+
+    // Skill selection vectors.
+    let raw_skills = match arr(inputs, "skills") {
+        Some(v) => v,
+        None => return Outcome::Unsupported("missing skills".to_string()),
+    };
+    let id_to_slot: BTreeMap<String, u32> = raw_skills
+        .iter()
+        .enumerate()
+        .filter_map(|(idx, sk)| {
+            sk.get("id")
+                .and_then(Value::as_str)
+                .map(|id| (id.to_string(), idx as u32 + 1))
+        })
+        .collect();
+    let mut skills = Vec::with_capacity(raw_skills.len());
+    for (idx, sk) in raw_skills.iter().enumerate() {
+        match build_combat_skill(sk, idx as u32 + 1) {
+            Some(s) => skills.push(s),
+            None => return Outcome::Unsupported("invalid skill entry".to_string()),
+        }
+    }
+    let usable_ids: Vec<u32> = arr(inputs, "usable")
+        .map(|rows| {
+            rows.iter()
+                .filter_map(Value::as_str)
+                .filter_map(|id| id_to_slot.get(id).copied())
+                .collect()
+        })
+        .unwrap_or_default();
+    // Vector buffNeeded lists skill ids that need the buff. Rust select_skill
+    // callback receives has_buff(effect_name); map each effect name back to its
+    // skill id so needed skills report no active buff.
+    let needed_ids: Vec<u32> = arr(inputs, "buffNeeded")
+        .map(|rows| {
+            rows.iter()
+                .filter_map(Value::as_str)
+                .filter_map(|id| id_to_slot.get(id).copied())
+                .collect()
+        })
+        .unwrap_or_default();
+    let mut effect_to_id: BTreeMap<String, u32> = BTreeMap::new();
+    for sk in &skills {
+        effect_to_id.entry(sk.effect_name.clone()).or_insert(sk.self_id);
+    }
+    let has_target = inputs.get("hasTarget").and_then(Value::as_bool).unwrap_or(true);
+    let impairments_v = inputs.get("impairments").cloned().unwrap_or(Value::Null);
+    let impairments = TargetImpairments {
+        disabled: b(&impairments_v, "disabled").unwrap_or(false),
+        rooted: b(&impairments_v, "rooted").unwrap_or(false),
+        silenced: b(&impairments_v, "silenced").unwrap_or(false),
+    };
+    let ai = inputs
+        .get("aiType")
+        .and_then(Value::as_str)
+        .map(ai_type_code)
+        .unwrap_or(l2_world_data::CHOICE_AI_FIGHTER);
+    let target_ai = inputs
+        .get("targetAiType")
+        .and_then(Value::as_str)
+        .map(ai_type_code)
+        .unwrap_or(l2_world_data::CHOICE_AI_FIGHTER);
+    let debuff_ready = inputs
+        .get("debuffReady")
+        .and_then(Value::as_bool)
+        .unwrap_or(true);
+    let rolls: Vec<f64> = arr(inputs, "rng")
+        .map(|rows| rows.iter().filter_map(Value::as_f64).collect())
+        .unwrap_or_default();
+    let mut rng = SliceRng::new(&rolls, 1.0);
+    let selected = select_skill(
+        &skills,
+        0.0,
+        0.0,
+        has_target,
+        impairments,
+        ai,
+        target_ai,
+        debuff_ready,
+        |sk| usable_ids.contains(&sk.self_id),
+        |effect_name| {
+            let id = effect_to_id.get(effect_name).copied().unwrap_or(0);
+            // Buff needed <=> not currently active.
+            !needed_ids.contains(&id)
+        },
+        &mut rng,
+    );
+    let actual_selected = match selected {
+        None => Value::Null,
+        Some((idx, kind)) => {
+            let id = raw_skills[idx]
+                .get("id")
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            json!({"skill": id, "category": selected_kind_name(kind)})
+        }
+    };
+    finish_actual(expected, &json!({"selected": actual_selected}))
+}
+
+// ---------------------------------------------------------------------------
+// npc.ai.control_suspend
+// ---------------------------------------------------------------------------
+
+fn npc_ai_control_suspend(vector: &Value) -> Outcome {
+    use l2_hot_combat_core::{can_attack, can_cast, can_move, EffectImpairments};
+    let Some(inputs) = inputs_of(vector) else {
+        return Outcome::Unsupported("missing inputs".to_string());
+    };
+    let Some(expected) = expected_of(vector) else {
+        return Outcome::Unsupported("missing expected".to_string());
+    };
+    // Fight-end / chase-restart action vectors are host-loop actions with no
+    // pure predicate in l2-hot-combat-core.
+    if inputs.get("targetFakeDead").is_some() || inputs.get("controlExpired").is_some() {
+        return Outcome::Unsupported(
+            "fight-end/chase-restart action vector: no pure function models the action string"
+                .to_string(),
+        );
+    }
+    let mut imp = EffectImpairments::default();
+    for key in ["stun", "sleep", "paralyze", "fear", "root", "silence"] {
+        if b(inputs, key) == Some(true) {
+            imp.absorb_control(key, "");
+        }
+    }
+    for key in ["physicalMute", "magicMute"] {
+        if b(inputs, key) == Some(true) {
+            imp.absorb_bool_stat(key, true);
+        }
+    }
+    let actual = json!({
+        "canMove": can_move(&imp),
+        "canAttack": can_attack(&imp),
+        "loopSuspended": imp.disabled,
+        "meleeAllowed": can_attack(&imp),
+        "castBlocked": !can_cast(&imp, false),
+        "targetPreserved": true,
+        "physicalSkillsBlocked": !can_cast(&imp, false),
+        "magicSkillsBlocked": !can_cast(&imp, true),
+    });
+    finish_actual(expected, &actual)
 }

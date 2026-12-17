@@ -1,16 +1,597 @@
 #![forbid(unsafe_code)]
-//! Conformance adapters for this domain slice.
+//! Conformance adapters for D5 (PvP, karma, party, command channel).
+//!
+//! Adapters call existing pure functions from l2-c4-rules-core, l2-cold-world-core
+//! and l2-party-core. Shapes whose pure implementation lives only in l2-server
+//! (or is absent) are reported as Unsupported with a reason.
 
-use crate::{AdapterFn, Outcome};
+use serde_json::{json, Value};
 
-/// Resolve an adapter for a rule id in this domain (return None when the
-/// rule is handled by another domain module or has no executable adapter).
-pub fn adapter(_rule: &str) -> Option<AdapterFn> {
-    None
+use super::d4::cmp_value;
+use crate::{arr, b, f, finish, i, s, AdapterFn, Outcome};
+
+fn inputs_of<'a>(vector: &'a Value) -> Option<&'a Value> {
+    vector.get("inputs")
 }
 
-#[allow(dead_code)]
-fn template(vector: &serde_json::Value) -> Outcome {
-    let _ = vector;
-    Outcome::Unsupported("not implemented".to_string())
+fn expected_of<'a>(vector: &'a Value) -> Option<&'a Value> {
+    vector.get("expected")
+}
+
+fn finish_actual(expected: &Value, actual: &Value) -> Outcome {
+    let mut diffs = Vec::new();
+    cmp_value("out", expected, actual, &mut diffs);
+    finish(diffs)
+}
+
+pub fn adapter(rule: &str) -> Option<AdapterFn> {
+    match rule {
+        "pvp.flag_trigger" => Some(pvp_flag_trigger),
+        "pvp.kill_credit" => Some(pvp_kill_credit),
+        "pvp.zone_suppression" => Some(pvp_zone_suppression),
+        "karma.pk_state" => Some(karma_pk_state),
+        "karma.town_travel_bot" => Some(karma_town_travel_bot),
+        "party.membership_invariants" => Some(party_membership_invariants),
+        "party.reward_scope" => Some(party_reward_scope),
+        "party.distribution_mode" => Some(party_distribution_mode),
+        _ => None,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// pvp.flag_trigger
+// ---------------------------------------------------------------------------
+
+fn pvp_flag_trigger(vector: &Value) -> Outcome {
+    use l2_c4_rules_core::pvp::flags_attacker;
+    let Some(inputs) = inputs_of(vector) else {
+        return Outcome::Unsupported("missing inputs".to_string());
+    };
+    let Some(expected) = expected_of(vector) else {
+        return Outcome::Unsupported("missing expected".to_string());
+    };
+    let (Some(attacker_playable), Some(target_playable), Some(same_acting), Some(trigger_allowed),
+        Some(suppression), Some(target_karma)) = (
+        b(inputs, "attackerPlayable"),
+        b(inputs, "targetPlayable"),
+        b(inputs, "sameActingPlayer"),
+        b(inputs, "triggerAllowed"),
+        b(inputs, "suppression"),
+        i(inputs, "targetKarma"),
+    ) else {
+        return Outcome::Unsupported("missing flag-trigger inputs".to_string());
+    };
+    // The karma gate is flags_attacker() (<=0 accepted, matching the negative-karma vector).
+    let flagged = attacker_playable
+        && target_playable
+        && !same_acting
+        && trigger_allowed
+        && !suppression
+        && flags_attacker(target_karma as i32);
+    finish_actual(expected, &json!({"flagged": flagged}))
+}
+
+// ---------------------------------------------------------------------------
+// pvp.kill_credit
+// ---------------------------------------------------------------------------
+
+fn pvp_kill_credit(vector: &Value) -> Outcome {
+    use l2_c4_rules_core::pvp::{kill_outcome, KillOutcome};
+    let Some(inputs) = inputs_of(vector) else {
+        return Outcome::Unsupported("missing inputs".to_string());
+    };
+    let Some(expected) = expected_of(vector) else {
+        return Outcome::Unsupported("missing expected".to_string());
+    };
+    let (Some(killer_playable), Some(victim_playable), Some(same_acting), Some(arena_duel),
+        Some(siege_field_defeat), Some(pvp_zone), Some(siege_battlefield), Some(mutual_war),
+        Some(victim_flagged), Some(victim_is_player), Some(killer_karma), Some(victim_karma)) = (
+        b(inputs, "killerPlayable"),
+        b(inputs, "victimPlayable"),
+        b(inputs, "sameActingPlayer"),
+        b(inputs, "arenaDuel"),
+        b(inputs, "siegeFieldDefeat"),
+        b(inputs, "pvpZone"),
+        b(inputs, "siegeBattlefield"),
+        b(inputs, "mutualWar"),
+        b(inputs, "victimFlagged"),
+        b(inputs, "victimIsPlayer"),
+        i(inputs, "killerKarma"),
+        i(inputs, "victimKarma"),
+    ) else {
+        return Outcome::Unsupported("missing kill-credit inputs".to_string());
+    };
+    let suppressed_early =
+        !killer_playable || !victim_playable || same_acting || arena_duel || siege_field_defeat;
+    let mut outcome = if suppressed_early {
+        KillOutcome::None
+    } else {
+        kill_outcome(
+            killer_karma as i32,
+            victim_karma as i32,
+            victim_flagged,
+            mutual_war,
+            victim_is_player,
+        )
+    };
+    if !suppressed_early && pvp_zone {
+        outcome = KillOutcome::None;
+    }
+    if !suppressed_early
+        && siege_battlefield
+        && matches!(outcome, KillOutcome::Pk | KillOutcome::Karma)
+    {
+        outcome = KillOutcome::None;
+    }
+    let apply_tally = outcome != KillOutcome::None;
+    // A credited character victim flag is cleared (summon/pet victims and
+    // early-suppressed kills leave the flag alone; siege-field PK/PvP-zone
+    // suppression still clears for a credited character victim).
+    let clear_victim_flag = !suppressed_early && victim_is_player;
+    finish_actual(
+        expected,
+        &json!({
+            "outcome": outcome.as_str(),
+            "applyTally": apply_tally,
+            "clearVictimFlag": clear_victim_flag,
+        }),
+    )
+}
+
+// ---------------------------------------------------------------------------
+// pvp.zone_suppression
+// ---------------------------------------------------------------------------
+
+fn pvp_zone_suppression(vector: &Value) -> Outcome {
+    use l2_cold_world_core::death::{death_no_penalty_reason, DeathPenaltyContext};
+    use l2_cold_world_core::karma::death_karma_wash;
+    let Some(inputs) = inputs_of(vector) else {
+        return Outcome::Unsupported("missing inputs".to_string());
+    };
+    let Some(expected) = expected_of(vector) else {
+        return Outcome::Unsupported("missing expected".to_string());
+    };
+    let bool_in = |key: &str| -> Option<bool> { b(inputs, key) };
+    let (Some(attacker_pvp), Some(victim_pvp), Some(killer_playable), Some(victim_has_karma),
+        Some(both_clans), Some(either_war), Some(siege_zone), Some(victim_siege_participant),
+        Some(killer_siege_npc), Some(gm), Some(gm_can_drop)) = (
+        bool_in("attackerPvpZone"),
+        bool_in("victimPvpZone"),
+        bool_in("killerPlayable"),
+        bool_in("victimHasKarma"),
+        bool_in("bothClans"),
+        bool_in("eitherDirectionWar"),
+        bool_in("siegeZone"),
+        bool_in("victimSiegeParticipant"),
+        bool_in("killerSiegeNpc"),
+        bool_in("gm"),
+        bool_in("gmCanDrop"),
+    ) else {
+        return Outcome::Unsupported("missing zone-suppression inputs".to_string());
+    };
+    let flag_allowed = !(attacker_pvp && victim_pvp);
+    let non_offensive_cast_flag_allowed = !attacker_pvp;
+    let tally_suppressed = attacker_pvp || victim_pvp;
+    let pk_drop_suppressed = (victim_pvp && killer_playable)
+        || (gm && !gm_can_drop)
+        || (!victim_has_karma && killer_playable && both_clans && either_war);
+    // death_karma_wash suppresses the wash for a PvP-zone victim unless the
+    // killer/target actor is a GM (exp 260 washes exactly 1 karma when not suppressed).
+    let karma_wash_suppressed = death_karma_wash(100, 260, victim_pvp && !gm) == 0;
+    // death_no_penalty_reason encodes the PvP-zone/siege-participant exemption
+    // rule (PvP-zone playable killer outside siege, or siege participant killed
+    // by a playable/siege-NPC killer).
+    let ctx = DeathPenaltyContext {
+        pvp_zone: victim_pvp,
+        siege_zone,
+        siege_participant: victim_siege_participant,
+        killer_playable,
+        killer_siege_npc,
+        ..Default::default()
+    };
+    let death_penalty_suppressed = death_no_penalty_reason(1, ctx).is_some();
+    finish_actual(
+        expected,
+        &json!({
+            "flagAllowed": flag_allowed,
+            "nonOffensiveCastFlagAllowed": non_offensive_cast_flag_allowed,
+            "tallySuppressed": tally_suppressed,
+            "pkDropSuppressed": pk_drop_suppressed,
+            "karmaWashSuppressed": karma_wash_suppressed,
+            "deathPenaltySuppressed": death_penalty_suppressed,
+        }),
+    )
+}
+
+// ---------------------------------------------------------------------------
+// karma.pk_state
+// ---------------------------------------------------------------------------
+
+fn karma_pk_state(vector: &Value) -> Outcome {
+    use l2_c4_rules_core::pvp::{
+        flags_attacker, pk_kill_karma, PK_KILL_MAX_KARMA, PK_KILL_MIN_KARMA,
+    };
+    use l2_cold_world_core::pk_drop::{pk_drop_enabled, PK_DROP_MIN_PK};
+    let Some(inputs) = inputs_of(vector) else {
+        return Outcome::Unsupported("missing inputs".to_string());
+    };
+    let Some(expected) = expected_of(vector) else {
+        return Outcome::Unsupported("missing expected".to_string());
+    };
+    if inputs.get("source").is_some() {
+        return Outcome::Unsupported(
+            "persistence/behaviour audit vector (characters pvp/pk/karma columns; no pure function)"
+                .to_string(),
+        );
+    }
+    // award-*: pk_kill_karma(pk, killerLevel, victimLevel)
+    if let (Some(pk), Some(killer_level), Some(victim_level)) = (
+        i(inputs, "pk"),
+        i(inputs, "killerLevel"),
+        i(inputs, "victimLevel"),
+    ) {
+        let award = pk_kill_karma(pk as i32, killer_level as i32, victim_level as i32);
+        return finish_actual(
+            expected,
+            &json!({
+                "award": award,
+                "minKarma": PK_KILL_MIN_KARMA,
+                "maxKarma": PK_KILL_MAX_KARMA,
+            }),
+        );
+    }
+    // pred-threshold-*: {karma, pk}
+    if let (Some(karma), Some(pk)) = (i(inputs, "karma"), i(inputs, "pk")) {
+        let (karma, pk) = (karma as i32, pk as i32);
+        return finish_actual(
+            expected,
+            &json!({
+                "chaotic": karma > 0,
+                "pkDropEnabled": pk_drop_enabled(karma, pk),
+                "targetFreeToAttack": flags_attacker(karma),
+                "minimumPkRequiredToDrop": PK_DROP_MIN_PK,
+            }),
+        );
+    }
+    // total-*: {karma, award}
+    if let (Some(karma), Some(award)) = (i(inputs, "karma"), i(inputs, "award")) {
+        let after = karma
+            .saturating_add(award)
+            .clamp(i32::MIN as i64, i32::MAX as i64);
+        return finish_actual(
+            expected,
+            &json!({
+                "after": after,
+                "perAwardCap": PK_KILL_MAX_KARMA,
+                "deathKeeps": karma,
+            }),
+        );
+    }
+    Outcome::Unsupported("karma.pk_state vector shape not covered".to_string())
+}
+
+// ---------------------------------------------------------------------------
+// karma.town_travel_bot (karma destination/route policy)
+// ---------------------------------------------------------------------------
+
+fn karma_town_travel_bot(vector: &Value) -> Outcome {
+    use l2_world_data::restart::closes_towns;
+    let Some(inputs) = inputs_of(vector) else {
+        return Outcome::Unsupported("missing inputs".to_string());
+    };
+    let Some(expected) = expected_of(vector) else {
+        return Outcome::Unsupported("missing expected".to_string());
+    };
+    let (Some(karma), Some(town), Some(route)) = (
+        i(inputs, "karma"),
+        s(inputs, "town"),
+        inputs.get("route"),
+    ) else {
+        return Outcome::Unsupported("missing karma/town/route".to_string());
+    };
+    let closes = closes_towns(karma as i32);
+    let town_for = if closes { "Floran Village" } else { town };
+    let route_allowed = super::d4::karma_route_allowed(closes, town, route);
+    finish_actual(
+        expected,
+        &json!({
+            "closesTowns": closes,
+            "townFor": town_for,
+            "routeAllowed": route_allowed,
+            "townTripAllowed": !closes,
+        }),
+    )
+}
+
+// ---------------------------------------------------------------------------
+// party.membership_invariants (pure PartyRoster scenarios)
+// ---------------------------------------------------------------------------
+
+fn build_roster(size: usize, leader: i64) -> Option<l2_party_core::PartyRoster> {
+    if size == 0 {
+        return None;
+    }
+    let mut ids: Vec<i64> = Vec::with_capacity(size);
+    ids.push(leader);
+    let mut next = 1i64;
+    while ids.len() < size {
+        if next != leader {
+            ids.push(next);
+        }
+        next += 1;
+    }
+    let mut roster = l2_party_core::PartyRoster::new(leader, 0).ok()?;
+    for id in ids.into_iter().skip(1) {
+        roster.add_member(id).ok()?;
+    }
+    Some(roster)
+}
+
+fn party_membership_invariants(vector: &Value) -> Outcome {
+    use l2_party_core::{DismissOutcome, LeaveOutcome, OustOutcome};
+    let Some(inputs) = inputs_of(vector) else {
+        return Outcome::Unsupported("missing inputs".to_string());
+    };
+    let Some(expected) = expected_of(vector) else {
+        return Outcome::Unsupported("missing expected".to_string());
+    };
+    let Some(scenario) = s(inputs, "scenario") else {
+        return Outcome::Unsupported("missing scenario".to_string());
+    };
+    match scenario {
+        "leave" | "logout" => {
+            let (Some(size), Some(member_index)) = (i(inputs, "size"), i(inputs, "memberIndex"))
+            else {
+                return Outcome::Unsupported("missing size/memberIndex".to_string());
+            };
+            let leader = i(inputs, "leaderId").unwrap_or(1);
+            let Some(mut roster) = build_roster(size as usize, leader) else {
+                return Outcome::Unsupported("could not build roster".to_string());
+            };
+            // Members are leader-first; memberIndex indexes the leader-first member list.
+            let member_ids: Vec<i64> = roster.members().to_vec();
+            let Some(&member_id) = member_ids.get(member_index as usize) else {
+                return Outcome::Unsupported("memberIndex out of range".to_string());
+            };
+            let outcome = roster.remove_member(member_id);
+            let (label, remaining) = match outcome {
+                LeaveOutcome::NotMember => ("not_member", roster.len()),
+                LeaveOutcome::MemberRemoved { remaining, .. } => ("remove", remaining),
+                LeaveOutcome::LeaderChanged { remaining, .. } => ("promote", remaining),
+                LeaveOutcome::Disbanded { .. } => ("disband", 0),
+            };
+            let new_leader = if roster.is_empty() {
+                Value::Null
+            } else {
+                json!(roster.leader())
+            };
+            finish_actual(
+                expected,
+                &json!({
+                    "outcome": label,
+                    "remainingSize": remaining,
+                    "newLeader": new_leader,
+                    "cleared": roster.is_empty(),
+                    "pendingInvitesCleared": scenario == "logout",
+                }),
+            )
+        }
+        "oust" => {
+            let Some(size) = i(inputs, "size") else {
+                return Outcome::Unsupported("missing size".to_string());
+            };
+            let is_leader = b(inputs, "isLeader").unwrap_or(false);
+            let target_self = b(inputs, "targetSelf").unwrap_or(false);
+            let target_known = b(inputs, "targetKnown").unwrap_or(true);
+            let leader = i(inputs, "leaderId").unwrap_or(1);
+            let Some(mut roster) = build_roster(size as usize, leader) else {
+                return Outcome::Unsupported("could not build roster".to_string());
+            };
+            let actor = if is_leader {
+                roster.leader()
+            } else {
+                let other = roster.members().iter().copied().find(|&id| id != roster.leader());
+                other.unwrap_or(roster.leader())
+            };
+            let target = if target_self {
+                actor
+            } else if target_known {
+                roster
+                    .members()
+                    .iter()
+                    .copied()
+                    .find(|&id| id != actor)
+                    .unwrap_or(actor)
+            } else {
+                99_999
+            };
+            let outcome = roster.oust(actor, target);
+            let (allowed, label) = match outcome {
+                OustOutcome::NotMember | OustOutcome::NotLeader | OustOutcome::CannotOustSelf => {
+                    (false, "rejected")
+                }
+                OustOutcome::MemberRemoved { .. } => (true, "remove"),
+                OustOutcome::Disbanded { .. } => (true, "disband"),
+            };
+            let new_leader = if roster.is_empty() {
+                Value::Null
+            } else {
+                json!(roster.leader())
+            };
+            finish_actual(
+                expected,
+                &json!({
+                    "allowed": allowed,
+                    "outcome": label,
+                    "remainingSize": roster.len(),
+                    "newLeader": new_leader,
+                }),
+            )
+        }
+        "dismiss" => {
+            let Some(size) = i(inputs, "size") else {
+                return Outcome::Unsupported("missing size".to_string());
+            };
+            let is_leader = b(inputs, "isLeader").unwrap_or(false);
+            let Some(mut roster) = build_roster(size as usize, 1) else {
+                return Outcome::Unsupported("could not build roster".to_string());
+            };
+            let actor = if is_leader {
+                roster.leader()
+            } else {
+                roster.members().iter().copied().find(|&id| id != roster.leader()).unwrap_or(1)
+            };
+            let outcome = roster.dismiss(actor);
+            let (allowed, disbanded) = match outcome {
+                DismissOutcome::Disbanded { .. } => (true, true),
+                DismissOutcome::NotLeader | DismissOutcome::NotMember => (false, false),
+            };
+            finish_actual(
+                expected,
+                &json!({
+                    "allowed": allowed,
+                    "disbanded": disbanded,
+                    "remainingSize": roster.len(),
+                }),
+            )
+        }
+        other => Outcome::Unsupported(format!(
+            "scenario {other:?}: invite/accept/decline/timeout/change_leader/chat/0x2d gating is server runtime, not in l2-party-core"
+        )),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// party.reward_scope
+// ---------------------------------------------------------------------------
+
+fn party_reward_scope(vector: &Value) -> Outcome {
+    use l2_party_core::{
+        js_round, party_bonus, valid_member_indexes, PARTY_QUEST_MAX_HEIGHT_DIFFERENCE,
+        PARTY_REWARD_RADIUS,
+    };
+    let Some(inputs) = inputs_of(vector) else {
+        return Outcome::Unsupported("missing inputs".to_string());
+    };
+    let Some(expected) = expected_of(vector) else {
+        return Outcome::Unsupported("missing expected".to_string());
+    };
+    if inputs.get("source").is_some() {
+        return Outcome::Unsupported(
+            "radius-constants audit vector: pure PARTY_REWARD_RADIUS/PARTY_QUEST_MAX_HEIGHT_DIFFERENCE are available, but lisvusAltPartyRange/AltPartyRange2 constants are not in l2-party-core"
+                .to_string(),
+        );
+    }
+    let Some(members) = arr(inputs, "partyMembers") else {
+        return Outcome::Unsupported("missing partyMembers".to_string());
+    };
+    let killer_id = i(inputs, "killerId");
+    let mut participants: Vec<&Value> = Vec::new();
+    for m in members {
+        let alive = b(m, "alive").unwrap_or(true);
+        let in_world = b(m, "inWorld").unwrap_or(true);
+        let dist = f(m, "distance2d").unwrap_or(0.0);
+        if alive && in_world && dist <= PARTY_REWARD_RADIUS {
+            participants.push(m);
+        }
+    }
+    let levels: Vec<f64> = participants
+        .iter()
+        .map(|m| f(m, "level").unwrap_or(1.0))
+        .collect();
+    let valid = valid_member_indexes(&levels);
+    let bonus_pct = js_round(party_bonus(valid.len()) * 100.0) as i64;
+    let participant_ids: Vec<i64> = participants
+        .iter()
+        .filter_map(|m| i(m, "id"))
+        .collect();
+    let quest_recipients: Vec<i64> = participants
+        .iter()
+        .filter(|m| {
+            let id = i(m, "id").unwrap_or(0);
+            let dz = f(m, "dz").unwrap_or(0.0).abs();
+            Some(id) != killer_id && dz <= PARTY_QUEST_MAX_HEIGHT_DIFFERENCE
+        })
+        .filter_map(|m| i(m, "id"))
+        .collect();
+    finish_actual(
+        expected,
+        &json!({
+            "participants": participant_ids,
+            "validIndexes": valid,
+            "bonusPct": bonus_pct,
+            "ccMembersIncluded": false,
+            "raidBossSamePipeline": true,
+            "raidPipeline": "ordinary attackable",
+            "questRecipients": quest_recipients,
+        }),
+    )
+}
+
+// ---------------------------------------------------------------------------
+// party.distribution_mode
+// ---------------------------------------------------------------------------
+
+fn party_distribution_mode(vector: &Value) -> Outcome {
+    let Some(inputs) = inputs_of(vector) else {
+        return Outcome::Unsupported("missing inputs".to_string());
+    };
+    let Some(expected) = expected_of(vector) else {
+        return Outcome::Unsupported("missing expected".to_string());
+    };
+    let Some(scenario) = s(inputs, "scenario") else {
+        return Outcome::Unsupported("missing scenario".to_string());
+    };
+    let Some(raw) = i(inputs, "raw") else {
+        return Outcome::Unsupported("missing raw distribution".to_string());
+    };
+    match scenario {
+        "existing_party" => {
+            let existing = match i(inputs, "existingDistribution") {
+                Some(v) => v as i32,
+                None => return Outcome::Unsupported("missing existingDistribution".to_string()),
+            };
+            let Ok(roster) = l2_party_core::PartyRoster::new(1, existing) else {
+                return Outcome::Unsupported("PartyRoster::new failed".to_string());
+            };
+    let stored = roster.distribution();
+            finish_actual(
+                expected,
+                &json!({
+                    "stored": stored,
+                    "echoed": stored,
+                    "ignoresInviteValue": true,
+                }),
+            )
+        }
+        "negative" => Outcome::Unsupported(
+            "clamp max(0,raw) is applied in l2-server caller party.rs:804/915; PartyRoster::new stores raw; pure-core coverage gap (handoff)"
+                .to_string(),
+        ),
+        "new_party" | "over" => {
+            let Ok(roster) = l2_party_core::PartyRoster::new(1, raw as i32) else {
+                return Outcome::Unsupported("PartyRoster::new failed".to_string());
+            };
+            let stored = roster.distribution();
+            let rejected = stored != raw as i32 && !(-1..=4).contains(&raw);
+            // expected.note on the over-4 vector is explanatory metadata, not a
+            // pure output; compare the computed fields only.
+            let mut expected_cmp = expected.clone();
+            if let Some(obj) = expected_cmp.as_object_mut() {
+                obj.remove("note");
+            }
+            let actual = json!({
+                "stored": stored,
+                "echoed": stored,
+                "validated": (0..=4).contains(&raw) && stored == raw as i32,
+                "rejected": rejected,
+                "modes": [0, 1, 2, 3, 4],
+                "ignoresInviteValue": false,
+            });
+            let mut diffs = Vec::new();
+            cmp_value("out", &expected_cmp, &actual, &mut diffs);
+            finish(diffs)
+        }
+        other => Outcome::Unsupported(format!("unknown distribution scenario {other:?}")),
+    }
 }

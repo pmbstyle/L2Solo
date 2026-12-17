@@ -6,7 +6,9 @@ publish = false
 description = "C4 reference-to-Rust conformance runner (read-only harness over oracle vectors)"
 
 [dependencies]
-serde_json = "1"
+# float_roundtrip keeps high-precision oracle-vector floats exact on parse
+# (e.g. 4503599627370495.5, 0.9999999999999999) instead of nearest-double drift.
+serde_json = { version = "1", features = ["float_roundtrip"] }
 l2-cold-world-core = { path = "../l2-cold-world-core" }
 l2-c4-rules-core = { path = "../l2-c4-rules-core" }
 l2-c4-rules-verified = { path = "../l2-c4-rules-verified" }
@@ -16,6 +18,7 @@ l2-party-core = { path = "../l2-party-core" }
 l2-economy-verified = { path = "../l2-economy-verified" }
 l2-progression-verified = { path = "../l2-progression-verified" }
 l2-stat-verified = { path = "../l2-stat-verified" }
+l2-stat-core = { path = "../l2-stat-core" }
 l2-geodata-verified = { path = "../l2-geodata-verified" }
 l2-geodata-core = { path = "../l2-geodata-core" }
 l2-hot-combat-core = { path = "../l2-hot-combat-core" }
@@ -31,5 +34,9 @@ l2-c4-protocol = { path = "../l2-c4-protocol" }
 l2-planner-verified = { path = "../l2-planner-verified" }
 l2-wish-verified = { path = "../l2-wish-verified" }
 l2-bot-ops-core = { path = "../l2-bot-ops-core" }
+l2-bot-economy-core = { path = "../l2-bot-economy-core" }
+l2-bot-travel-core = { path = "../l2-bot-travel-core" }
+l2-bot-party-core = { path = "../l2-bot-party-core" }
+l2-spatial-core = { path = "../l2-spatial-core" }
 l2-spot-eval-core = { path = "../l2-spot-eval-core" }
 l2-matchup-core = { path = "../l2-matchup-core" }

@@ -29,6 +29,15 @@ impl Default for RuleStats {
     }
 }
 
+impl RuleStats {
+    /// Vectors that produced an executable verdict (pass or fail).
+    /// `executed` counts every vector handed to an adapter (including
+    /// `Unsupported` outcomes); `supported` excludes unsupported shapes.
+    fn supported(&self) -> u64 {
+        self.pass + self.fail
+    }
+}
+
 fn main() -> ExitCode {
     let mut vectors_dir = PathBuf::from("verification/c4/oracle-vectors");
     let mut out: Option<PathBuf> = None;
@@ -156,6 +165,7 @@ fn main() -> ExitCode {
         row.insert("ruleId".into(), json!(rule));
         row.insert("vectors".into(), json!(s.vectors));
         row.insert("executed".into(), json!(s.executed));
+        row.insert("supported".into(), json!(s.supported()));
         row.insert("pass".into(), json!(s.pass));
         row.insert("fail".into(), json!(s.fail));
         row.insert("unsupported".into(), json!(s.unsupported));
@@ -171,6 +181,13 @@ fn main() -> ExitCode {
         .iter()
         .filter(|r| r.get("hasAdapter").and_then(Value::as_bool) == Some(true))
         .count();
+    let rules_with_adapter_execution = rules_json
+        .iter()
+        .filter(|r| {
+            r.get("hasAdapter").and_then(Value::as_bool) == Some(true)
+                && r.get("supported").and_then(Value::as_u64).unwrap_or(0) > 0
+        })
+        .count();
     let payload = json!({
         "schemaVersion": 1,
         "tool": "l2-c4-conformance",
@@ -179,8 +196,10 @@ fn main() -> ExitCode {
         "totals": {
             "rules": per_rule.len(),
             "rulesWithAdapter": rules_with_adapter,
+            "rulesWithAdapterExecution": rules_with_adapter_execution,
             "vectors": totals.vectors,
             "executed": totals.executed,
+            "supported": totals.supported(),
             "pass": totals.pass,
             "fail": totals.fail,
             "unsupported": totals.unsupported,
@@ -198,7 +217,16 @@ fn main() -> ExitCode {
             eprintln!("write {}: {err}", path.display());
             return ExitCode::from(2);
         }
-        println!("wrote {} ({} rules, {} vectors executed, {} pass, {} fail, {} unsupported)", path.display(), per_rule.len(), totals.executed, totals.pass, totals.fail, totals.unsupported);
+        println!(
+            "wrote {} ({} rules, {} vectors handled, {} with verdict: {} pass, {} fail, {} unsupported)",
+            path.display(),
+            per_rule.len(),
+            totals.executed,
+            totals.supported(),
+            totals.pass,
+            totals.fail,
+            totals.unsupported
+        );
     } else {
         println!("{serialized}");
     }

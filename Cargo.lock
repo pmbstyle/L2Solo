@@ -372,7 +372,10 @@ version = "0.1.0"
 name = "l2-c4-conformance"
 version = "0.1.0"
 dependencies = [
+ "l2-bot-economy-core",
  "l2-bot-ops-core",
+ "l2-bot-party-core",
+ "l2-bot-travel-core",
  "l2-c4-protocol",
  "l2-c4-rules-core",
  "l2-c4-rules-verified",
@@ -393,7 +396,9 @@ dependencies = [
  "l2-quest-core",
  "l2-siege-core",
  "l2-skills-core",
+ "l2-spatial-core",
  "l2-spot-eval-core",
+ "l2-stat-core",
  "l2-stat-verified",
  "l2-trade-core",
  "l2-wish-verified",
