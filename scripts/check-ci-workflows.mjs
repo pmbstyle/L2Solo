@@ -193,15 +193,29 @@ if (Object.keys(workflows).length > 0) {
       'uses: ./.github/actions/setup-lean',
       'uses: ./.github/actions/setup-python',
       'uses: ./.github/actions/setup-node',
-      'uses: ./.github/actions/setup-aeneas'
+      'uses: ./.github/actions/setup-aeneas',
+      // C4/Lean coverage required by the CI coverage audit.
+      'bash verification/check-proofs.sh c4-spec',
+      'bash verification/check-proofs.sh c4-refinement',
+      'node verification/c4/gen-oracle-vectors.mjs --check',
+      'node verification/c4/gen-crosscutting-catalog.mjs --check',
+      'python3 verification/c4/check-citations.py --check',
+      'python3 verification/c4/check-jsref-symbols.py --check',
+      'python3 verification/c4/check-coverage.py --check',
+      'node verification/c4/gen-depth-matrix.mjs --check',
+      'python3 verification/c4/check-depth.py --check --strict',
+      'python3 verification/c4/check-theorem-audits.py --check',
+      'node verification/c4/data-audit/check_item_inventory_integrity.mjs --check'
     ]) {
       if (!c4v.includes(needle)) fail('c4-verification.yml missing required wiring: ' + needle);
     }
+    if ((c4v.match(/uses: \.\/\.github\/actions\/setup-python/g) || []).length < 2) fail('c4-verification.yml must use setup-python in both c4-spec and c4-refinement (c4-refinement runs check-theorem-audits --list-declared)');
+    if ((c4v.match(/uses: \.\/\.github\/actions\/setup-lean/g) || []).length < 2) fail('c4-verification.yml must use setup-lean in both c4-spec and c4-refinement');
     const guardIdx = c4v.indexOf('check-reference-status.mjs --check');
     const leanIdx = c4v.indexOf('verification/check-proofs.sh c4-spec');
     if (guardIdx === -1 || leanIdx === -1 || guardIdx > leanIdx) fail('c4-verification.yml should run the stale-reference guard before the c4-spec Lean build (fail fast)');
     if (!/fetch-depth:\s*0/.test(c4v)) fail('c4-verification.yml must keep fetch-depth: 0');
-    info('c4-verification.yml: stale-reference guard (--check + --selftest) wired into c4-spec before Lean build');
+    info('c4-verification.yml: stale-reference guard (--check + --selftest) wired into c4-spec before Lean build; full C4 check list + strict depth covered');
   }
   // pr-checks issue-token guard + ci-lint.
   const pr = wf('pr-checks.yml');
@@ -221,6 +235,16 @@ if (Object.keys(workflows).length > 0) {
       if (!pr.includes(needle)) fail('pr-checks.yml missing required wiring: ' + needle.replace(/\\/g, '\\'));
     }
     if (!/if: github\.event_name == 'pull_request'/.test(pr)) fail('pr-checks.yml issue-token-guard must be gated to pull_request events');
+    for (const needle of [
+      'cargo test --workspace --locked',
+      'node scripts/check-syntax.js',
+      'node scripts/check-tables.js --strict',
+      'Live TCP EXP smoke',
+      'Live TCP party and trade smoke',
+      'Live TCP no-bots player-core smoke'
+    ]) {
+      if (!pr.includes(needle)) fail('pr-checks.yml missing required test gate: ' + needle);
+    }
     info('pr-checks.yml: issue-token guard (event payload + PR commits, pull-requests: read) + CI workflow lint wired');
   }
   // c4-conformance keeps blocking gate + rust/node composites.
@@ -228,6 +252,9 @@ if (Object.keys(workflows).length > 0) {
   if (!c4c) fail('missing c4-conformance.yml');
   else {
     if (!c4c.includes('run-conformance.mjs --check --blocking')) fail('c4-conformance.yml must keep --check --blocking gate');
+    for (const needle of ['run-conformance.mjs --advisory', 'cargo build --locked -p l2-c4-conformance']) {
+      if (!c4c.includes(needle)) fail('c4-conformance.yml missing required pipeline step: ' + needle);
+    }
     if (!c4c.includes('uses: ./.github/actions/setup-rust')) fail('c4-conformance.yml must use setup-rust composite');
     if (!c4c.includes('uses: ./.github/actions/setup-node')) fail('c4-conformance.yml must use setup-node composite');
     if (!/fetch-depth:\s*0/.test(c4c)) fail('c4-conformance.yml must keep fetch-depth: 0');
@@ -243,14 +270,22 @@ if (Object.keys(workflows).length > 0) {
       'uses: ./.github/actions/setup-rust',
       'uses: ./.github/actions/setup-aeneas',
       'uses: ./.github/actions/setup-lean',
-      'nightly: nightly-2026-11-25'
+      'nightly: nightly-2026-11-25',
+      // Lean verification coverage required by the CI coverage audit (all 8 verified pairs).
+      'bash verification/verify.sh',
+      'node verification/gen-js-vectors.mjs --check',
+      'python3 verification/c4/check-theorem-audits.py --check',
+      'Static sorry/admit scan (all 8 Lean crates)'
     ]) {
       if (!lv.includes(needle)) fail('lean-verification.yml missing required wiring: ' + needle);
     }
     const nightlyCount = (lv.match(/nightly: nightly-2026-11-25/g) || []).length;
     if (nightlyCount < 2) fail('lean-verification.yml must pass the pinned Charon nightly to both lean-proofs and promoted-lean-proofs');
+    if ((lv.match(/uses: \.\/\.github\/actions\/setup-rust/g) || []).length < 3) fail('lean-verification.yml must use setup-rust in progression-core, lean-proofs and promoted-lean-proofs');
+    if ((lv.match(/uses: \.\/\.github\/actions\/setup-aeneas/g) || []).length < 2) fail('lean-verification.yml must use setup-aeneas in lean-proofs and promoted-lean-proofs');
+    if ((lv.match(/uses: \.\/\.github\/actions\/setup-lean/g) || []).length < 2) fail('lean-verification.yml must use setup-lean in lean-proofs and promoted-lean-proofs');
     if (/rustup toolchain install stable|if ! \(rustc -vV/.test(lv)) fail('lean-verification.yml must not install floating stable Rust; use setup-rust composite');
-    info('lean-verification.yml: pinned stable + Charon nightly + Lean/Aeneas composites');
+    info('lean-verification.yml: pinned stable + Charon nightly + Lean/Aeneas composites; all 8 verified pairs (extraction drift + proofs + axiom audits + sorry scan) covered');
   }
   // launcher/release composites.
   const launcher = wf('launcher.yml');

@@ -104,8 +104,8 @@ jobs:
       - name: Lean depth matrix drift check
         run: node verification/c4/gen-depth-matrix.mjs --check
 
-      - name: Lean formalization depth taxonomy and closure check
-        run: python3 verification/c4/check-depth.py --check
+      - name: Lean formalization depth taxonomy and closure check (strict)
+        run: python3 verification/c4/check-depth.py --check --strict
 
       - name: Cross-crate theorem-audit closure check
         run: python3 verification/c4/check-theorem-audits.py --check
