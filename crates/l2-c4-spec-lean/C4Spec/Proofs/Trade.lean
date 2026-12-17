@@ -163,4 +163,78 @@ theorem stackMergeAllowed_known_values :
   unfold stackMergeAllowed maxStack
   decide
 
+theorem readyToSettle_iff (e : Escrow) :
+    readyToSettle e = true ↔ e.aConfirmed = true ∧ e.bConfirmed = true := by
+  unfold readyToSettle
+  cases e.aConfirmed <;> cases e.bConfirmed <;> decide
+
+theorem confirmA_idempotent (e : Escrow) : confirmA (confirmA e) = confirmA e := by
+  cases e with
+  | mk a b => cases a <;> simp [confirmA]
+
+theorem confirmB_idempotent (e : Escrow) : confirmB (confirmB e) = confirmB e := by
+  cases e with
+  | mk a b => cases b <;> simp [confirmB]
+
+theorem confirmA_then_B_ready (e : Escrow) :
+    readyToSettle (confirmB (confirmA e)) = true := by
+  cases e with
+  | mk a b => cases a <;> cases b <;> decide
+
+theorem cancelEscrow_not_ready (e : Escrow) :
+    readyToSettle (cancelEscrow e) = false := rfl
+
+theorem settleIfReady_none_not_ready (e : Escrow) (payload : Nat)
+    (h : readyToSettle e = false) : settleIfReady e payload = none := by
+  unfold settleIfReady
+  simp [h]
+
+theorem settleIfReady_some_ready (e : Escrow) (payload : Nat)
+    (h : readyToSettle e = true) : settleIfReady e payload = some payload := by
+  unfold settleIfReady
+  simp [h]
+
+theorem settle_total_conserved (a b : TradeBag) (offerA offerB : Offer)
+    (hA : offerHeldBy a offerA) (hB : offerHeldBy b offerB) (x : Nat) :
+    (settleSideA a b offerA offerB).count x +
+        (settleSideB a b offerA offerB).count x =
+      a.count x + b.count x := by
+  unfold settleSideA settleSideB
+  dsimp only
+  have ha : offerA x ≤ a.count x := hA x
+  have hb : offerB x ≤ b.count x := hB x
+  have h1 : a.count x - offerA x + offerA x = a.count x := Nat.sub_add_cancel ha
+  have h2 : b.count x - offerB x + offerB x = b.count x := Nat.sub_add_cancel hb
+  omega
+
+theorem settle_adena_conserved (a b : TradeBag) (offerA offerB : Offer)
+    (hA : offerHeldBy a offerA) (hB : offerHeldBy b offerB) :
+    (settleSideA a b offerA offerB).count 57 +
+        (settleSideB a b offerA offerB).count 57 =
+      a.count 57 + b.count 57 :=
+  settle_total_conserved a b offerA offerB hA hB 57
+
+theorem settle_empty_identity (a b : TradeBag) :
+    (settleSideA a b (fun _ => 0) (fun _ => 0)).count = a.count ∧
+      (settleSideB a b (fun _ => 0) (fun _ => 0)).count = b.count := by
+  constructor
+  · funext x
+    simp [settleSideA]
+  · funext x
+    simp [settleSideB]
+
+theorem settle_no_item_creation (a b : TradeBag) (offerA offerB : Offer)
+    (hA : offerHeldBy a offerA) (hB : offerHeldBy b offerB) (x : Nat) :
+    (settleSideA a b offerA offerB).count x + (settleSideB a b offerA offerB).count x =
+      a.count x + b.count x :=
+  settle_total_conserved a b offerA offerB hA hB x
+
+theorem settle_stack_cap {a b : TradeBag} {offerA offerB : Offer} {x : Nat}
+    (hdeliver : a.count x + offerB x ≤ maxStack) :
+    (settleSideA a b offerA offerB).count x ≤ maxStack := by
+  unfold settleSideA
+  dsimp only
+  have hsub : a.count x - offerA x ≤ a.count x := Nat.sub_le _ _
+  omega
+
 end C4Spec.Proofs.Trade

@@ -150,4 +150,43 @@ def distributeTax (seller : CastleFinance) (aden : Option CastleFinance)
     adenCredit := adenCredit
     adenTreasury := adenTreasuryFor adenInitial tribute }
 
+/-- NPC shop buy-list price for an integer base price and the always-1 shop
+multiplier: 0 maps to 0, otherwise the positive base is kept (max 1 is a
+no-op for integers). Non-integer base rounding and the i32 wire clamp are
+runtime f64 paths pinned by vectors. -/
+def shopPriceFromNat (base : Nat) : Nat :=
+  if base = 0 then 0 else max 1 base
+
+/-- One NPC purchase line cost (amount * unit price). -/
+def lineCost (amount unitPrice : Nat) : Nat := amount * unitPrice
+
+/-- Basket total over `(amount, unitPrice)` lines. -/
+def basketTotal (lines : List (Nat × Nat)) : Nat :=
+  lines.foldl (fun acc line => acc + line.1 * line.2) 0
+
+/-- A line is admissible when amount and price are positive, the unit price
+fits the wire cap and the line cost fits the wire cap. -/
+def lineAllowed (amount unitPrice : Nat) : Bool :=
+  decide (1 ≤ amount) && decide (1 ≤ unitPrice) &&
+    decide (unitPrice ≤ MAX_ADENA) && decide (lineCost amount unitPrice ≤ MAX_ADENA)
+
+/-- A basket total fits the signed 32-bit Adena wire cap. -/
+def buyTotalFits (total : Nat) : Bool := decide (total ≤ MAX_ADENA)
+
+/-- Buyer Adena covers the basket total. -/
+def adenaCovers (adena total : Nat) : Bool := decide (total ≤ adena)
+
+/-- Admin/free shop purchases bypass the Adena charge. -/
+def chargeFor (isAdmin : Bool) (total : Nat) : Nat :=
+  if isAdmin then 0 else total
+
+/-- Admin/free shops are always admitted; normal shops require Adena
+coverage. -/
+def buyAdmitted (isAdmin : Bool) (adena total : Nat) : Bool :=
+  if isAdmin then true else adenaCovers adena total
+
+/-- Stackable total after a purchase must stay within the wire cap. -/
+def stackWithinCap (current added : Nat) : Bool :=
+  decide (current + added ≤ MAX_ADENA)
+
 end C4Spec.Economy

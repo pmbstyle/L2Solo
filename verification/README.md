@@ -232,11 +232,11 @@ by the JS parity / regression suites and `verification/c4` oracle vectors, not b
 `crates/l2-c4-spec-lean` is a hand-written Lean 4.36 specification of the C4 progression,
 reward, D2 drop/spoil, D2 trade receiver capacity, D3a Strong Type NPC max HP, D2-1 castle
 shop tax/treasury, D3b shot stock/load/multiplier, D4 movement/restart component and D2-4 personal
-warehouse capacity/Expand Storage/ExStorage/admission rules that does **not** depend on Aeneas or
-Mathlib. It models exact integers/rationals and proves 557 properties of those models
+warehouse capacity/Expand Storage/ExStorage/admission rules, and the D2 coverage slice (inventory/items/enchant/craft/store, trade escrow/settlement and shop price/buy guards) that does **not** depend on Aeneas or
+Mathlib. It models exact integers/rationals and proves 679 properties of those models
 (`C4Spec/Progression.lean`,
 `Rewards.lean`, `Party.lean`, `DeathPenalty.lean`, `Resurrect.lean`, `Quest.lean`,
-`Karma.lean`, `Pvp.lean`, `Drops.lean`, `Npc.lean`, `Trade.lean`, `Economy.lean`, `Shots.lean`, `Movement.lean`, `Restart.lean`, `Warehouse.lean`): award conservation and clamping, level
+`Karma.lean`, `Pvp.lean`, `Drops.lean`, `Npc.lean`, `Trade.lean`, `Economy.lean`, `Shots.lean`, `Movement.lean`, `Restart.lean`, `Warehouse.lean`, `Items.lean`, `Inventory.lean`, `Enchant.lean`, `Craft.lean`, `Store.lean`): award conservation and clamping, level
 resolution/monotonicity, gap-factor bounds/antitonicity, overhit bounds, party bonus/cutoff/share
 invariants, death-loss brackets/rounding/interval and no-penalty predicates, resurrection bounds,
 quest EXP/SP and Adena floor-scaling laws, karma wash/loss bounds, PvP/PK kill-outcome and tally
@@ -246,14 +246,14 @@ maxHpMul))` half-point tie/min-1/monotonicity laws, player trade raw-row/weight 
 row-freed and MAX_STACK merge-cap laws, and castle tax quote/display/charge, quote invalidation,
 Aden tribute and per-treasury cap laws, and shot grade tables, compatibility, action selection,
 weapon cost, grade flags, charge/discharge state machine and P.Atk/M.Atk/heal/effect-land/cast-time
-multipliers, D4 fall threshold/damage/HP-floor, immobile-tolerance, underground-snap and restart karma/chaotic-index/gatekeeper-offset components, and personal warehouse C4 capacity/Expand Storage/ExStorage/admission laws. `crates/l2-c4-refinement-lean` bridges the generated
+multipliers, D4 fall threshold/damage/HP-floor, immobile-tolerance, underground-snap and restart karma/chaotic-index/gatekeeper-offset components, personal warehouse C4 capacity/Expand Storage/ExStorage/admission laws, strict/permissive stackable defaults, restricted/pet-locked item predicates, inventory slot/weight/pickup and Weight Penalty threshold/effect laws, enchant catalog/target/safe/chance/crystal and crystal/break-yield laws, craft level/learning/limit/success/station laws, private-store limit/restriction/buy-settlement laws and shop price/buy-guard integer admission laws. `crates/l2-c4-refinement-lean` bridges the generated
 Lean models to `C4Spec` and proves 9 refinement theorems for the discrete progression and
 death-penalty rules.
 
 Runtime `f64` behavior (base EXP multiplication, `powf` gap factor, overhit/party/quest/resurrection
 rounding, WIT stat lookup, drop/spoil rates, Deep Blue level gaps, Strong Type max HP base/mul
 products, target/PvP/race/undead damage-modifier products and the loaded-NPC key-domain/trait/passive census, trade receiver load projection, restart polygon/nearest-distance selection, ValidatePosition hypot arithmetic, RNG draws, castle tax SQL/observer wiring and shot
-formula/cast-time f64 evaluation) is deliberately
+formula/cast-time f64 evaluation, and the D2 coverage f64/trigonometry/RNG/SQL paths (weight/pickup load sums, shop price rounding, craft RNG/load, enchant RNG, scatter trigonometry and store capacity/weight)) is deliberately
 classified **tested-only** and pinned by independent
 oracle vectors in `verification/c4/oracle-vectors/`, generated from public C4 references and the
 pre-cutover JS reference (never from Rust). Reference divergences and fixed player-core gaps are
@@ -264,7 +264,7 @@ recorded in [`verification/c4/gap-report.md`](c4/gap-report.md) and
 domain area.
 
 ```bash
-# C4 spec build + no-sorry scan + 557-theorem axiom audit (no Aeneas needed)
+# C4 spec build + no-sorry scan + 679-theorem axiom audit (no Aeneas needed)
 bash verification/check-proofs.sh c4-spec
 # Aeneas bridge build + 9-theorem axiom audit
 bash verification/check-proofs.sh c4-refinement

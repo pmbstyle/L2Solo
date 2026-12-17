@@ -14,6 +14,11 @@ import C4Spec.Trade
 import C4Spec.Economy
 import C4Spec.Shots
 import C4Spec.Warehouse
+import C4Spec.Inventory
+import C4Spec.Items
+import C4Spec.Enchant
+import C4Spec.Craft
+import C4Spec.Store
 import C4Spec.Proofs.Progression
 import C4Spec.Proofs.Rewards
 import C4Spec.Proofs.Party
@@ -30,3 +35,8 @@ import C4Spec.Proofs.Trade
 import C4Spec.Proofs.Economy
 import C4Spec.Proofs.Shots
 import C4Spec.Proofs.Warehouse
+import C4Spec.Proofs.Inventory
+import C4Spec.Proofs.Items
+import C4Spec.Proofs.Enchant
+import C4Spec.Proofs.Craft
+import C4Spec.Proofs.Store

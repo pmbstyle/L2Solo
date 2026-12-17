@@ -1,0 +1,4352 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "enchant.valid_target",
+    "enchant.chance_and_safe",
+    "enchant.outcome_and_break",
+    "enchant.crystal_yield"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "methods": [
+      "reference_formula",
+      "reference_formula_checked_against_js",
+      "data_catalog"
+    ],
+    "citationIds": [
+      "l2solo-data-items-tree",
+      "l2solo-js-c4-enchant-rules",
+      "l2solo-js-c4-enchant-scrolls",
+      "l2solo-js-default-config",
+      "l2solo-js-economy-native",
+      "l2solo-js-enchant",
+      "l2solo-js-enchant-limits",
+      "l2solo-rust-c4-rules-verified",
+      "l2solo-rust-economy-verified",
+      "l2solo-rust-items-core-enchant"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "scroll-729",
+      "ruleId": "enchant.valid_target",
+      "arithmetic": "data_catalog",
+      "inputs": {
+        "selfId": 729
+      },
+      "expected": {
+        "spec": {
+          "grade": "A",
+          "target": "weapon",
+          "scrollType": "normal"
+        }
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-c4-enchant-scrolls",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-rust-items-core-enchant"
+        ]
+      }
+    },
+    {
+      "id": "scroll-730",
+      "ruleId": "enchant.valid_target",
+      "arithmetic": "data_catalog",
+      "inputs": {
+        "selfId": 730
+      },
+      "expected": {
+        "spec": {
+          "grade": "A",
+          "target": "armor",
+          "scrollType": "normal"
+        }
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-c4-enchant-scrolls",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-rust-items-core-enchant"
+        ]
+      }
+    },
+    {
+      "id": "scroll-731",
+      "ruleId": "enchant.valid_target",
+      "arithmetic": "data_catalog",
+      "inputs": {
+        "selfId": 731
+      },
+      "expected": {
+        "spec": {
+          "grade": "A",
+          "target": "weapon",
+          "scrollType": "crystal"
+        }
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-c4-enchant-scrolls",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-rust-items-core-enchant"
+        ]
+      }
+    },
+    {
+      "id": "scroll-732",
+      "ruleId": "enchant.valid_target",
+      "arithmetic": "data_catalog",
+      "inputs": {
+        "selfId": 732
+      },
+      "expected": {
+        "spec": {
+          "grade": "A",
+          "target": "armor",
+          "scrollType": "crystal"
+        }
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-c4-enchant-scrolls",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-rust-items-core-enchant"
+        ]
+      }
+    },
+    {
+      "id": "scroll-947",
+      "ruleId": "enchant.valid_target",
+      "arithmetic": "data_catalog",
+      "inputs": {
+        "selfId": 947
+      },
+      "expected": {
+        "spec": {
+          "grade": "B",
+          "target": "weapon",
+          "scrollType": "normal"
+        }
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-c4-enchant-scrolls",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-rust-items-core-enchant"
+        ]
+      }
+    },
+    {
+      "id": "scroll-948",
+      "ruleId": "enchant.valid_target",
+      "arithmetic": "data_catalog",
+      "inputs": {
+        "selfId": 948
+      },
+      "expected": {
+        "spec": {
+          "grade": "B",
+          "target": "armor",
+          "scrollType": "normal"
+        }
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-c4-enchant-scrolls",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-rust-items-core-enchant"
+        ]
+      }
+    },
+    {
+      "id": "scroll-949",
+      "ruleId": "enchant.valid_target",
+      "arithmetic": "data_catalog",
+      "inputs": {
+        "selfId": 949
+      },
+      "expected": {
+        "spec": {
+          "grade": "B",
+          "target": "weapon",
+          "scrollType": "crystal"
+        }
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-c4-enchant-scrolls",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-rust-items-core-enchant"
+        ]
+      }
+    },
+    {
+      "id": "scroll-950",
+      "ruleId": "enchant.valid_target",
+      "arithmetic": "data_catalog",
+      "inputs": {
+        "selfId": 950
+      },
+      "expected": {
+        "spec": {
+          "grade": "B",
+          "target": "armor",
+          "scrollType": "crystal"
+        }
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-c4-enchant-scrolls",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-rust-items-core-enchant"
+        ]
+      }
+    },
+    {
+      "id": "scroll-951",
+      "ruleId": "enchant.valid_target",
+      "arithmetic": "data_catalog",
+      "inputs": {
+        "selfId": 951
+      },
+      "expected": {
+        "spec": {
+          "grade": "C",
+          "target": "weapon",
+          "scrollType": "normal"
+        }
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-c4-enchant-scrolls",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-rust-items-core-enchant"
+        ]
+      }
+    },
+    {
+      "id": "scroll-952",
+      "ruleId": "enchant.valid_target",
+      "arithmetic": "data_catalog",
+      "inputs": {
+        "selfId": 952
+      },
+      "expected": {
+        "spec": {
+          "grade": "C",
+          "target": "armor",
+          "scrollType": "normal"
+        }
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-c4-enchant-scrolls",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-rust-items-core-enchant"
+        ]
+      }
+    },
+    {
+      "id": "scroll-953",
+      "ruleId": "enchant.valid_target",
+      "arithmetic": "data_catalog",
+      "inputs": {
+        "selfId": 953
+      },
+      "expected": {
+        "spec": {
+          "grade": "C",
+          "target": "weapon",
+          "scrollType": "crystal"
+        }
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-c4-enchant-scrolls",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-rust-items-core-enchant"
+        ]
+      }
+    },
+    {
+      "id": "scroll-954",
+      "ruleId": "enchant.valid_target",
+      "arithmetic": "data_catalog",
+      "inputs": {
+        "selfId": 954
+      },
+      "expected": {
+        "spec": {
+          "grade": "C",
+          "target": "armor",
+          "scrollType": "crystal"
+        }
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-c4-enchant-scrolls",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-rust-items-core-enchant"
+        ]
+      }
+    },
+    {
+      "id": "scroll-955",
+      "ruleId": "enchant.valid_target",
+      "arithmetic": "data_catalog",
+      "inputs": {
+        "selfId": 955
+      },
+      "expected": {
+        "spec": {
+          "grade": "D",
+          "target": "weapon",
+          "scrollType": "normal"
+        }
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-c4-enchant-scrolls",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-rust-items-core-enchant"
+        ]
+      }
+    },
+    {
+      "id": "scroll-956",
+      "ruleId": "enchant.valid_target",
+      "arithmetic": "data_catalog",
+      "inputs": {
+        "selfId": 956
+      },
+      "expected": {
+        "spec": {
+          "grade": "D",
+          "target": "armor",
+          "scrollType": "normal"
+        }
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-c4-enchant-scrolls",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-rust-items-core-enchant"
+        ]
+      }
+    },
+    {
+      "id": "scroll-957",
+      "ruleId": "enchant.valid_target",
+      "arithmetic": "data_catalog",
+      "inputs": {
+        "selfId": 957
+      },
+      "expected": {
+        "spec": {
+          "grade": "D",
+          "target": "weapon",
+          "scrollType": "crystal"
+        }
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-c4-enchant-scrolls",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-rust-items-core-enchant"
+        ]
+      }
+    },
+    {
+      "id": "scroll-958",
+      "ruleId": "enchant.valid_target",
+      "arithmetic": "data_catalog",
+      "inputs": {
+        "selfId": 958
+      },
+      "expected": {
+        "spec": {
+          "grade": "D",
+          "target": "armor",
+          "scrollType": "crystal"
+        }
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-c4-enchant-scrolls",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-rust-items-core-enchant"
+        ]
+      }
+    },
+    {
+      "id": "scroll-959",
+      "ruleId": "enchant.valid_target",
+      "arithmetic": "data_catalog",
+      "inputs": {
+        "selfId": 959
+      },
+      "expected": {
+        "spec": {
+          "grade": "S",
+          "target": "weapon",
+          "scrollType": "normal"
+        }
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-c4-enchant-scrolls",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-rust-items-core-enchant"
+        ]
+      }
+    },
+    {
+      "id": "scroll-960",
+      "ruleId": "enchant.valid_target",
+      "arithmetic": "data_catalog",
+      "inputs": {
+        "selfId": 960
+      },
+      "expected": {
+        "spec": {
+          "grade": "S",
+          "target": "armor",
+          "scrollType": "normal"
+        }
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-c4-enchant-scrolls",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-rust-items-core-enchant"
+        ]
+      }
+    },
+    {
+      "id": "scroll-961",
+      "ruleId": "enchant.valid_target",
+      "arithmetic": "data_catalog",
+      "inputs": {
+        "selfId": 961
+      },
+      "expected": {
+        "spec": {
+          "grade": "S",
+          "target": "weapon",
+          "scrollType": "crystal"
+        }
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-c4-enchant-scrolls",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-rust-items-core-enchant"
+        ]
+      }
+    },
+    {
+      "id": "scroll-962",
+      "ruleId": "enchant.valid_target",
+      "arithmetic": "data_catalog",
+      "inputs": {
+        "selfId": 962
+      },
+      "expected": {
+        "spec": {
+          "grade": "S",
+          "target": "armor",
+          "scrollType": "crystal"
+        }
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-c4-enchant-scrolls",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-rust-items-core-enchant"
+        ]
+      }
+    },
+    {
+      "id": "scroll-6569",
+      "ruleId": "enchant.valid_target",
+      "arithmetic": "data_catalog",
+      "inputs": {
+        "selfId": 6569
+      },
+      "expected": {
+        "spec": {
+          "grade": "A",
+          "target": "weapon",
+          "scrollType": "blessed"
+        }
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-c4-enchant-scrolls",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-rust-items-core-enchant"
+        ]
+      }
+    },
+    {
+      "id": "scroll-6570",
+      "ruleId": "enchant.valid_target",
+      "arithmetic": "data_catalog",
+      "inputs": {
+        "selfId": 6570
+      },
+      "expected": {
+        "spec": {
+          "grade": "A",
+          "target": "armor",
+          "scrollType": "blessed"
+        }
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-c4-enchant-scrolls",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-rust-items-core-enchant"
+        ]
+      }
+    },
+    {
+      "id": "scroll-6571",
+      "ruleId": "enchant.valid_target",
+      "arithmetic": "data_catalog",
+      "inputs": {
+        "selfId": 6571
+      },
+      "expected": {
+        "spec": {
+          "grade": "B",
+          "target": "weapon",
+          "scrollType": "blessed"
+        }
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-c4-enchant-scrolls",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-rust-items-core-enchant"
+        ]
+      }
+    },
+    {
+      "id": "scroll-6572",
+      "ruleId": "enchant.valid_target",
+      "arithmetic": "data_catalog",
+      "inputs": {
+        "selfId": 6572
+      },
+      "expected": {
+        "spec": {
+          "grade": "B",
+          "target": "armor",
+          "scrollType": "blessed"
+        }
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-c4-enchant-scrolls",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-rust-items-core-enchant"
+        ]
+      }
+    },
+    {
+      "id": "scroll-6573",
+      "ruleId": "enchant.valid_target",
+      "arithmetic": "data_catalog",
+      "inputs": {
+        "selfId": 6573
+      },
+      "expected": {
+        "spec": {
+          "grade": "C",
+          "target": "weapon",
+          "scrollType": "blessed"
+        }
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-c4-enchant-scrolls",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-rust-items-core-enchant"
+        ]
+      }
+    },
+    {
+      "id": "scroll-6574",
+      "ruleId": "enchant.valid_target",
+      "arithmetic": "data_catalog",
+      "inputs": {
+        "selfId": 6574
+      },
+      "expected": {
+        "spec": {
+          "grade": "C",
+          "target": "armor",
+          "scrollType": "blessed"
+        }
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-c4-enchant-scrolls",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-rust-items-core-enchant"
+        ]
+      }
+    },
+    {
+      "id": "scroll-6575",
+      "ruleId": "enchant.valid_target",
+      "arithmetic": "data_catalog",
+      "inputs": {
+        "selfId": 6575
+      },
+      "expected": {
+        "spec": {
+          "grade": "D",
+          "target": "weapon",
+          "scrollType": "blessed"
+        }
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-c4-enchant-scrolls",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-rust-items-core-enchant"
+        ]
+      }
+    },
+    {
+      "id": "scroll-6576",
+      "ruleId": "enchant.valid_target",
+      "arithmetic": "data_catalog",
+      "inputs": {
+        "selfId": 6576
+      },
+      "expected": {
+        "spec": {
+          "grade": "D",
+          "target": "armor",
+          "scrollType": "blessed"
+        }
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-c4-enchant-scrolls",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-rust-items-core-enchant"
+        ]
+      }
+    },
+    {
+      "id": "scroll-6577",
+      "ruleId": "enchant.valid_target",
+      "arithmetic": "data_catalog",
+      "inputs": {
+        "selfId": 6577
+      },
+      "expected": {
+        "spec": {
+          "grade": "S",
+          "target": "weapon",
+          "scrollType": "blessed"
+        }
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-c4-enchant-scrolls",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-rust-items-core-enchant"
+        ]
+      }
+    },
+    {
+      "id": "scroll-6578",
+      "ruleId": "enchant.valid_target",
+      "arithmetic": "data_catalog",
+      "inputs": {
+        "selfId": 6578
+      },
+      "expected": {
+        "spec": {
+          "grade": "S",
+          "target": "armor",
+          "scrollType": "blessed"
+        }
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-c4-enchant-scrolls",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-rust-items-core-enchant"
+        ]
+      }
+    },
+    {
+      "id": "scroll-catalog-count",
+      "ruleId": "enchant.valid_target",
+      "arithmetic": "integer",
+      "inputs": {},
+      "expected": {
+        "count": 30
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-c4-enchant-scrolls",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-rust-items-core-enchant"
+        ]
+      }
+    },
+    {
+      "id": "category-weapon-sword",
+      "ruleId": "enchant.valid_target",
+      "arithmetic": "enum",
+      "inputs": {
+        "id": "weapon-sword",
+        "kind": "Weapon.Sword",
+        "isWeapon": true,
+        "isArmor": false
+      },
+      "expected": {
+        "category": "weapon"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-c4-enchant-scrolls",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-rust-items-core-enchant"
+        ]
+      }
+    },
+    {
+      "id": "category-weapon-bow",
+      "ruleId": "enchant.valid_target",
+      "arithmetic": "enum",
+      "inputs": {
+        "id": "weapon-bow",
+        "kind": "Weapon.Bow",
+        "isWeapon": true,
+        "isArmor": false
+      },
+      "expected": {
+        "category": "weapon"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-c4-enchant-scrolls",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-rust-items-core-enchant"
+        ]
+      }
+    },
+    {
+      "id": "category-armor-chain",
+      "ruleId": "enchant.valid_target",
+      "arithmetic": "enum",
+      "inputs": {
+        "id": "armor-chain",
+        "kind": "Armor.Chain",
+        "isWeapon": false,
+        "isArmor": true
+      },
+      "expected": {
+        "category": "armor"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-c4-enchant-scrolls",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-rust-items-core-enchant"
+        ]
+      }
+    },
+    {
+      "id": "category-accessory-jewel",
+      "ruleId": "enchant.valid_target",
+      "arithmetic": "enum",
+      "inputs": {
+        "id": "accessory-jewel",
+        "kind": "Armor.Jewel",
+        "isWeapon": false,
+        "isArmor": true
+      },
+      "expected": {
+        "category": "accessory"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-c4-enchant-scrolls",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-rust-items-core-enchant"
+        ]
+      }
+    },
+    {
+      "id": "category-other-potion",
+      "ruleId": "enchant.valid_target",
+      "arithmetic": "enum",
+      "inputs": {
+        "id": "other-potion",
+        "kind": "Other.Potion",
+        "isWeapon": false,
+        "isArmor": false
+      },
+      "expected": {
+        "category": null
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-c4-enchant-scrolls",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-rust-items-core-enchant"
+        ]
+      }
+    },
+    {
+      "id": "grade-\"D\"",
+      "ruleId": "enchant.valid_target",
+      "arithmetic": "enum",
+      "inputs": {
+        "rank": "D"
+      },
+      "expected": {
+        "grade": "D"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-c4-enchant-scrolls",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-rust-items-core-enchant"
+        ]
+      }
+    },
+    {
+      "id": "grade-\"d\"",
+      "ruleId": "enchant.valid_target",
+      "arithmetic": "enum",
+      "inputs": {
+        "rank": "d"
+      },
+      "expected": {
+        "grade": "D"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-c4-enchant-scrolls",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-rust-items-core-enchant"
+        ]
+      }
+    },
+    {
+      "id": "grade-\"C\"",
+      "ruleId": "enchant.valid_target",
+      "arithmetic": "enum",
+      "inputs": {
+        "rank": "C"
+      },
+      "expected": {
+        "grade": "C"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-c4-enchant-scrolls",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-rust-items-core-enchant"
+        ]
+      }
+    },
+    {
+      "id": "grade-\"B\"",
+      "ruleId": "enchant.valid_target",
+      "arithmetic": "enum",
+      "inputs": {
+        "rank": "B"
+      },
+      "expected": {
+        "grade": "B"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-c4-enchant-scrolls",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-rust-items-core-enchant"
+        ]
+      }
+    },
+    {
+      "id": "grade-\"A\"",
+      "ruleId": "enchant.valid_target",
+      "arithmetic": "enum",
+      "inputs": {
+        "rank": "A"
+      },
+      "expected": {
+        "grade": "A"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-c4-enchant-scrolls",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-rust-items-core-enchant"
+        ]
+      }
+    },
+    {
+      "id": "grade-\"S\"",
+      "ruleId": "enchant.valid_target",
+      "arithmetic": "enum",
+      "inputs": {
+        "rank": "S"
+      },
+      "expected": {
+        "grade": "S"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-c4-enchant-scrolls",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-rust-items-core-enchant"
+        ]
+      }
+    },
+    {
+      "id": "grade-\"none\"",
+      "ruleId": "enchant.valid_target",
+      "arithmetic": "enum",
+      "inputs": {
+        "rank": "none"
+      },
+      "expected": {
+        "grade": "NONE"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-c4-enchant-scrolls",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-rust-items-core-enchant"
+        ]
+      }
+    },
+    {
+      "id": "grade-\"NONE\"",
+      "ruleId": "enchant.valid_target",
+      "arithmetic": "enum",
+      "inputs": {
+        "rank": "NONE"
+      },
+      "expected": {
+        "grade": "NONE"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-c4-enchant-scrolls",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-rust-items-core-enchant"
+        ]
+      }
+    },
+    {
+      "id": "grade-\"rankX\"",
+      "ruleId": "enchant.valid_target",
+      "arithmetic": "enum",
+      "inputs": {
+        "rank": "rankX"
+      },
+      "expected": {
+        "grade": "RANKX"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-c4-enchant-scrolls",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-rust-items-core-enchant"
+        ]
+      }
+    },
+    {
+      "id": "target-weapon-match",
+      "ruleId": "enchant.valid_target",
+      "arithmetic": "boolean",
+      "inputs": {
+        "id": "weapon-match",
+        "category": "weapon",
+        "scrollTarget": "weapon",
+        "itemGrade": "D",
+        "scrollGrade": "D",
+        "selfId": 955,
+        "amount": 1
+      },
+      "expected": {
+        "valid": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-c4-enchant-scrolls",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-rust-items-core-enchant"
+        ]
+      }
+    },
+    {
+      "id": "target-weapon-target-armor-scroll",
+      "ruleId": "enchant.valid_target",
+      "arithmetic": "boolean",
+      "inputs": {
+        "id": "weapon-target-armor-scroll",
+        "category": "weapon",
+        "scrollTarget": "armor",
+        "itemGrade": "D",
+        "scrollGrade": "D",
+        "selfId": 956,
+        "amount": 1
+      },
+      "expected": {
+        "valid": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-c4-enchant-scrolls",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-rust-items-core-enchant"
+        ]
+      }
+    },
+    {
+      "id": "target-armor-match",
+      "ruleId": "enchant.valid_target",
+      "arithmetic": "boolean",
+      "inputs": {
+        "id": "armor-match",
+        "category": "armor",
+        "scrollTarget": "armor",
+        "itemGrade": "A",
+        "scrollGrade": "A",
+        "selfId": 730,
+        "amount": 1
+      },
+      "expected": {
+        "valid": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-c4-enchant-scrolls",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-rust-items-core-enchant"
+        ]
+      }
+    },
+    {
+      "id": "target-accessory-uses-armor-scroll",
+      "ruleId": "enchant.valid_target",
+      "arithmetic": "boolean",
+      "inputs": {
+        "id": "accessory-uses-armor-scroll",
+        "category": "accessory",
+        "scrollTarget": "armor",
+        "itemGrade": "A",
+        "scrollGrade": "A",
+        "selfId": 730,
+        "amount": 1
+      },
+      "expected": {
+        "valid": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-c4-enchant-scrolls",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-rust-items-core-enchant"
+        ]
+      }
+    },
+    {
+      "id": "target-accessory-weapon-scroll",
+      "ruleId": "enchant.valid_target",
+      "arithmetic": "boolean",
+      "inputs": {
+        "id": "accessory-weapon-scroll",
+        "category": "accessory",
+        "scrollTarget": "weapon",
+        "itemGrade": "A",
+        "scrollGrade": "A",
+        "selfId": 729,
+        "amount": 1
+      },
+      "expected": {
+        "valid": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-c4-enchant-scrolls",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-rust-items-core-enchant"
+        ]
+      }
+    },
+    {
+      "id": "target-grade-mismatch",
+      "ruleId": "enchant.valid_target",
+      "arithmetic": "boolean",
+      "inputs": {
+        "id": "grade-mismatch",
+        "category": "weapon",
+        "scrollTarget": "weapon",
+        "itemGrade": "C",
+        "scrollGrade": "D",
+        "selfId": 955,
+        "amount": 1
+      },
+      "expected": {
+        "valid": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-c4-enchant-scrolls",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-rust-items-core-enchant"
+        ]
+      }
+    },
+    {
+      "id": "target-empty-rank-mismatch",
+      "ruleId": "enchant.valid_target",
+      "arithmetic": "boolean",
+      "inputs": {
+        "id": "empty-rank-mismatch",
+        "category": "armor",
+        "scrollTarget": "armor",
+        "itemGrade": "",
+        "scrollGrade": "D",
+        "selfId": 730,
+        "amount": 1
+      },
+      "expected": {
+        "valid": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-c4-enchant-scrolls",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-rust-items-core-enchant"
+        ]
+      }
+    },
+    {
+      "id": "target-fishing-rod",
+      "ruleId": "enchant.valid_target",
+      "arithmetic": "boolean",
+      "inputs": {
+        "id": "fishing-rod",
+        "category": "weapon",
+        "scrollTarget": "weapon",
+        "itemGrade": "D",
+        "scrollGrade": "D",
+        "selfId": 6529,
+        "amount": 1
+      },
+      "expected": {
+        "valid": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-c4-enchant-scrolls",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-rust-items-core-enchant"
+        ]
+      }
+    },
+    {
+      "id": "target-fishing-rod-7560",
+      "ruleId": "enchant.valid_target",
+      "arithmetic": "boolean",
+      "inputs": {
+        "id": "fishing-rod-7560",
+        "category": "weapon",
+        "scrollTarget": "weapon",
+        "itemGrade": "D",
+        "scrollGrade": "D",
+        "selfId": 7560,
+        "amount": 1
+      },
+      "expected": {
+        "valid": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-c4-enchant-scrolls",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-rust-items-core-enchant"
+        ]
+      }
+    },
+    {
+      "id": "target-hero-weapon",
+      "ruleId": "enchant.valid_target",
+      "arithmetic": "boolean",
+      "inputs": {
+        "id": "hero-weapon",
+        "category": "weapon",
+        "scrollTarget": "weapon",
+        "itemGrade": "S",
+        "scrollGrade": "S",
+        "selfId": 7816,
+        "amount": 1
+      },
+      "expected": {
+        "valid": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-c4-enchant-scrolls",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-rust-items-core-enchant"
+        ]
+      }
+    },
+    {
+      "id": "target-stacked-target",
+      "ruleId": "enchant.valid_target",
+      "arithmetic": "boolean",
+      "inputs": {
+        "id": "stacked-target",
+        "category": "weapon",
+        "scrollTarget": "weapon",
+        "itemGrade": "D",
+        "scrollGrade": "D",
+        "selfId": 955,
+        "amount": 2
+      },
+      "expected": {
+        "valid": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-c4-enchant-scrolls",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-rust-items-core-enchant"
+        ]
+      }
+    },
+    {
+      "id": "max-unset-zero",
+      "ruleId": "enchant.valid_target",
+      "arithmetic": "integer",
+      "inputs": {
+        "id": "unset-zero",
+        "configured": 0
+      },
+      "expected": {
+        "maxEnchant": 32767
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-c4-enchant-scrolls",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-rust-items-core-enchant"
+        ]
+      }
+    },
+    {
+      "id": "max-configured-20",
+      "ruleId": "enchant.valid_target",
+      "arithmetic": "integer",
+      "inputs": {
+        "id": "configured-20",
+        "configured": 20
+      },
+      "expected": {
+        "maxEnchant": 20
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-c4-enchant-scrolls",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-rust-items-core-enchant"
+        ]
+      }
+    },
+    {
+      "id": "max-configured-max",
+      "ruleId": "enchant.valid_target",
+      "arithmetic": "integer",
+      "inputs": {
+        "id": "configured-max",
+        "configured": 32767
+      },
+      "expected": {
+        "maxEnchant": 32767
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-c4-enchant-scrolls",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-rust-items-core-enchant"
+        ]
+      }
+    },
+    {
+      "id": "max-configured-over",
+      "ruleId": "enchant.valid_target",
+      "arithmetic": "integer",
+      "inputs": {
+        "id": "configured-over",
+        "configured": 40000
+      },
+      "expected": {
+        "maxEnchant": 32767
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-c4-enchant-scrolls",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-rust-items-core-enchant"
+        ]
+      }
+    },
+    {
+      "id": "max-negative",
+      "ruleId": "enchant.valid_target",
+      "arithmetic": "integer",
+      "inputs": {
+        "id": "negative",
+        "configured": -5
+      },
+      "expected": {
+        "maxEnchant": 32767
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-c4-enchant-scrolls",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-rust-items-core-enchant"
+        ]
+      }
+    },
+    {
+      "id": "level-allowed-0-20",
+      "ruleId": "enchant.valid_target",
+      "arithmetic": "boolean",
+      "inputs": {
+        "oldLevel": 0,
+        "maxLevel": 20
+      },
+      "expected": {
+        "allowed": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-c4-enchant-scrolls",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-rust-items-core-enchant"
+        ]
+      }
+    },
+    {
+      "id": "level-allowed-19-20",
+      "ruleId": "enchant.valid_target",
+      "arithmetic": "boolean",
+      "inputs": {
+        "oldLevel": 19,
+        "maxLevel": 20
+      },
+      "expected": {
+        "allowed": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-c4-enchant-scrolls",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-rust-items-core-enchant"
+        ]
+      }
+    },
+    {
+      "id": "level-allowed-20-20",
+      "ruleId": "enchant.valid_target",
+      "arithmetic": "boolean",
+      "inputs": {
+        "oldLevel": 20,
+        "maxLevel": 20
+      },
+      "expected": {
+        "allowed": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-c4-enchant-scrolls",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-rust-items-core-enchant"
+        ]
+      }
+    },
+    {
+      "id": "level-allowed-32766-32767",
+      "ruleId": "enchant.valid_target",
+      "arithmetic": "boolean",
+      "inputs": {
+        "oldLevel": 32766,
+        "maxLevel": 32767
+      },
+      "expected": {
+        "allowed": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-c4-enchant-scrolls",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-rust-items-core-enchant"
+        ]
+      }
+    },
+    {
+      "id": "level-allowed-32767-32767",
+      "ruleId": "enchant.valid_target",
+      "arithmetic": "boolean",
+      "inputs": {
+        "oldLevel": 32767,
+        "maxLevel": 32767
+      },
+      "expected": {
+        "allowed": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-c4-enchant-scrolls",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-rust-items-core-enchant"
+        ]
+      }
+    },
+    {
+      "id": "chance-weapon-normal-fighter-roll-{}",
+      "ruleId": "enchant.chance_and_safe",
+      "arithmetic": "integer_percent",
+      "inputs": {
+        "category": "weapon",
+        "magic": false,
+        "scrollType": "normal",
+        "safe": false,
+        "config": {}
+      },
+      "expected": {
+        "chance": 66
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-js-default-config",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "chance-weapon-normal-magic-roll-{}",
+      "ruleId": "enchant.chance_and_safe",
+      "arithmetic": "integer_percent",
+      "inputs": {
+        "category": "weapon",
+        "magic": true,
+        "scrollType": "normal",
+        "safe": false,
+        "config": {}
+      },
+      "expected": {
+        "chance": 40
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-js-default-config",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "chance-weapon-blessed-fighter-roll-{}",
+      "ruleId": "enchant.chance_and_safe",
+      "arithmetic": "integer_percent",
+      "inputs": {
+        "category": "weapon",
+        "magic": false,
+        "scrollType": "blessed",
+        "safe": false,
+        "config": {}
+      },
+      "expected": {
+        "chance": 66
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-js-default-config",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "chance-weapon-crystal-magic-roll-{}",
+      "ruleId": "enchant.chance_and_safe",
+      "arithmetic": "integer_percent",
+      "inputs": {
+        "category": "weapon",
+        "magic": true,
+        "scrollType": "crystal",
+        "safe": false,
+        "config": {}
+      },
+      "expected": {
+        "chance": 40
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-js-default-config",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "chance-armor-normal-fighter-roll-{}",
+      "ruleId": "enchant.chance_and_safe",
+      "arithmetic": "integer_percent",
+      "inputs": {
+        "category": "armor",
+        "magic": false,
+        "scrollType": "normal",
+        "safe": false,
+        "config": {}
+      },
+      "expected": {
+        "chance": 52
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-js-default-config",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "chance-accessory-normal-fighter-roll-{}",
+      "ruleId": "enchant.chance_and_safe",
+      "arithmetic": "integer_percent",
+      "inputs": {
+        "category": "accessory",
+        "magic": false,
+        "scrollType": "normal",
+        "safe": false,
+        "config": {}
+      },
+      "expected": {
+        "chance": 54
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-js-default-config",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "chance-weapon-normal-fighter-safe-{}",
+      "ruleId": "enchant.chance_and_safe",
+      "arithmetic": "integer_percent",
+      "inputs": {
+        "category": "weapon",
+        "magic": false,
+        "scrollType": "normal",
+        "safe": true,
+        "config": {}
+      },
+      "expected": {
+        "chance": 100
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-js-default-config",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "chance-weapon-normal-magic-safe-{}",
+      "ruleId": "enchant.chance_and_safe",
+      "arithmetic": "integer_percent",
+      "inputs": {
+        "category": "weapon",
+        "magic": true,
+        "scrollType": "normal",
+        "safe": true,
+        "config": {}
+      },
+      "expected": {
+        "chance": 100
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-js-default-config",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "chance-weapon-normal-fighter-roll-{\"weaponChance\":100}",
+      "ruleId": "enchant.chance_and_safe",
+      "arithmetic": "integer_percent",
+      "inputs": {
+        "category": "weapon",
+        "magic": false,
+        "scrollType": "normal",
+        "safe": false,
+        "config": {
+          "weaponChance": 100
+        }
+      },
+      "expected": {
+        "chance": 100
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-js-default-config",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "chance-accessory-crystal-fighter-roll-{\"crystalAccessoryChance\":75}",
+      "ruleId": "enchant.chance_and_safe",
+      "arithmetic": "integer_percent",
+      "inputs": {
+        "category": "accessory",
+        "magic": false,
+        "scrollType": "crystal",
+        "safe": false,
+        "config": {
+          "crystalAccessoryChance": 75
+        }
+      },
+      "expected": {
+        "chance": 75
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-js-default-config",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "safe-weapon-7-0-3-4",
+      "ruleId": "enchant.chance_and_safe",
+      "arithmetic": "boolean",
+      "inputs": {
+        "category": "weapon",
+        "slot": 7,
+        "level": 0,
+        "safeMax": 3,
+        "safeMaxFull": 4
+      },
+      "expected": {
+        "safe": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-js-default-config",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "safe-weapon-7-2-3-4",
+      "ruleId": "enchant.chance_and_safe",
+      "arithmetic": "boolean",
+      "inputs": {
+        "category": "weapon",
+        "slot": 7,
+        "level": 2,
+        "safeMax": 3,
+        "safeMaxFull": 4
+      },
+      "expected": {
+        "safe": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-js-default-config",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "safe-weapon-7-3-3-4",
+      "ruleId": "enchant.chance_and_safe",
+      "arithmetic": "boolean",
+      "inputs": {
+        "category": "weapon",
+        "slot": 7,
+        "level": 3,
+        "safeMax": 3,
+        "safeMaxFull": 4
+      },
+      "expected": {
+        "safe": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-js-default-config",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "safe-armor-10-3-3-4",
+      "ruleId": "enchant.chance_and_safe",
+      "arithmetic": "boolean",
+      "inputs": {
+        "category": "armor",
+        "slot": 10,
+        "level": 3,
+        "safeMax": 3,
+        "safeMaxFull": 4
+      },
+      "expected": {
+        "safe": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-js-default-config",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "safe-armor-15-3-3-4",
+      "ruleId": "enchant.chance_and_safe",
+      "arithmetic": "boolean",
+      "inputs": {
+        "category": "armor",
+        "slot": 15,
+        "level": 3,
+        "safeMax": 3,
+        "safeMaxFull": 4
+      },
+      "expected": {
+        "safe": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-js-default-config",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "safe-armor-15-4-3-4",
+      "ruleId": "enchant.chance_and_safe",
+      "arithmetic": "boolean",
+      "inputs": {
+        "category": "armor",
+        "slot": 15,
+        "level": 4,
+        "safeMax": 3,
+        "safeMaxFull": 4
+      },
+      "expected": {
+        "safe": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-js-default-config",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "safe-armor-15-3-3-0",
+      "ruleId": "enchant.chance_and_safe",
+      "arithmetic": "boolean",
+      "inputs": {
+        "category": "armor",
+        "slot": 15,
+        "level": 3,
+        "safeMax": 3,
+        "safeMaxFull": 0
+      },
+      "expected": {
+        "safe": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-js-default-config",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "safe-accessory-15-3-3-4",
+      "ruleId": "enchant.chance_and_safe",
+      "arithmetic": "boolean",
+      "inputs": {
+        "category": "accessory",
+        "slot": 15,
+        "level": 3,
+        "safeMax": 3,
+        "safeMaxFull": 4
+      },
+      "expected": {
+        "safe": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-js-default-config",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "safe-weapon-7-2-2-4",
+      "ruleId": "enchant.chance_and_safe",
+      "arithmetic": "boolean",
+      "inputs": {
+        "category": "weapon",
+        "slot": 7,
+        "level": 2,
+        "safeMax": 2,
+        "safeMaxFull": 4
+      },
+      "expected": {
+        "safe": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-js-enchant-limits",
+          "l2solo-js-default-config",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "outcome-safe-step",
+      "ruleId": "enchant.outcome_and_break",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "id": "safe-step",
+        "level": 2,
+        "safeLevel": 3,
+        "maxLevel": 0,
+        "success": false,
+        "blessed": false
+      },
+      "expected": {
+        "ok": true,
+        "level": 3,
+        "broken": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-enchant",
+          "l2solo-js-economy-native",
+          "l2solo-rust-economy-verified"
+        ]
+      }
+    },
+    {
+      "id": "outcome-normal-success",
+      "ruleId": "enchant.outcome_and_break",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "id": "normal-success",
+        "level": 3,
+        "safeLevel": 0,
+        "maxLevel": 0,
+        "success": true,
+        "blessed": false
+      },
+      "expected": {
+        "ok": true,
+        "level": 4,
+        "broken": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-enchant",
+          "l2solo-js-economy-native",
+          "l2solo-rust-economy-verified"
+        ]
+      }
+    },
+    {
+      "id": "outcome-normal-fail-break",
+      "ruleId": "enchant.outcome_and_break",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "id": "normal-fail-break",
+        "level": 3,
+        "safeLevel": 0,
+        "maxLevel": 0,
+        "success": false,
+        "blessed": false
+      },
+      "expected": {
+        "ok": true,
+        "level": 0,
+        "broken": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-enchant",
+          "l2solo-js-economy-native",
+          "l2solo-rust-economy-verified"
+        ]
+      }
+    },
+    {
+      "id": "outcome-blessed-fail",
+      "ruleId": "enchant.outcome_and_break",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "id": "blessed-fail",
+        "level": 3,
+        "safeLevel": 0,
+        "maxLevel": 0,
+        "success": false,
+        "blessed": true
+      },
+      "expected": {
+        "ok": true,
+        "level": 0,
+        "broken": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-enchant",
+          "l2solo-js-economy-native",
+          "l2solo-rust-economy-verified"
+        ]
+      }
+    },
+    {
+      "id": "outcome-max-boundary",
+      "ruleId": "enchant.outcome_and_break",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "id": "max-boundary",
+        "level": 20,
+        "safeLevel": 0,
+        "maxLevel": 20,
+        "success": true,
+        "blessed": false
+      },
+      "expected": {
+        "ok": false,
+        "level": null,
+        "broken": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-enchant",
+          "l2solo-js-economy-native",
+          "l2solo-rust-economy-verified"
+        ]
+      }
+    },
+    {
+      "id": "outcome-just-below-max",
+      "ruleId": "enchant.outcome_and_break",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "id": "just-below-max",
+        "level": 19,
+        "safeLevel": 0,
+        "maxLevel": 20,
+        "success": false,
+        "blessed": false
+      },
+      "expected": {
+        "ok": true,
+        "level": 0,
+        "broken": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-enchant",
+          "l2solo-js-economy-native",
+          "l2solo-rust-economy-verified"
+        ]
+      }
+    },
+    {
+      "id": "outcome-zero-max-unlimited",
+      "ruleId": "enchant.outcome_and_break",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "id": "zero-max-unlimited",
+        "level": 32766,
+        "safeLevel": 0,
+        "maxLevel": 0,
+        "success": true,
+        "blessed": false
+      },
+      "expected": {
+        "ok": true,
+        "level": 32767,
+        "broken": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-enchant",
+          "l2solo-js-economy-native",
+          "l2solo-rust-economy-verified"
+        ]
+      }
+    },
+    {
+      "id": "outcome-max-above-hard-limit",
+      "ruleId": "enchant.outcome_and_break",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "id": "max-above-hard-limit",
+        "level": 0,
+        "safeLevel": 0,
+        "maxLevel": 40000,
+        "success": true,
+        "blessed": false
+      },
+      "expected": {
+        "ok": false,
+        "level": null,
+        "broken": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-enchant",
+          "l2solo-js-economy-native",
+          "l2solo-rust-economy-verified"
+        ]
+      }
+    },
+    {
+      "id": "outcome-safe-level-overrides-success-flag",
+      "ruleId": "enchant.outcome_and_break",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "id": "safe-level-overrides-success-flag",
+        "level": 2,
+        "safeLevel": 3,
+        "maxLevel": 0,
+        "success": false,
+        "blessed": false
+      },
+      "expected": {
+        "ok": true,
+        "level": 3,
+        "broken": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-enchant",
+          "l2solo-js-economy-native",
+          "l2solo-rust-economy-verified"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-D-weapon-0",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "D",
+        "isWeapon": true,
+        "level": 0
+      },
+      "expected": {
+        "crystals": 100,
+        "breakYield": 50
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-D-weapon-1",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "D",
+        "isWeapon": true,
+        "level": 1
+      },
+      "expected": {
+        "crystals": 190,
+        "breakYield": 140
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-D-weapon-3",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "D",
+        "isWeapon": true,
+        "level": 3
+      },
+      "expected": {
+        "crystals": 370,
+        "breakYield": 320
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-D-weapon-4",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "D",
+        "isWeapon": true,
+        "level": 4
+      },
+      "expected": {
+        "crystals": 550,
+        "breakYield": 500
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-D-weapon-5",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "D",
+        "isWeapon": true,
+        "level": 5
+      },
+      "expected": {
+        "crystals": 730,
+        "breakYield": 680
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-D-weapon-10",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "D",
+        "isWeapon": true,
+        "level": 10
+      },
+      "expected": {
+        "crystals": 1630,
+        "breakYield": 1580
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-D-armor-0",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "D",
+        "isWeapon": false,
+        "level": 0
+      },
+      "expected": {
+        "crystals": 100,
+        "breakYield": 50
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-D-armor-1",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "D",
+        "isWeapon": false,
+        "level": 1
+      },
+      "expected": {
+        "crystals": 111,
+        "breakYield": 61
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-D-armor-3",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "D",
+        "isWeapon": false,
+        "level": 3
+      },
+      "expected": {
+        "crystals": 133,
+        "breakYield": 83
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-D-armor-4",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "D",
+        "isWeapon": false,
+        "level": 4
+      },
+      "expected": {
+        "crystals": 166,
+        "breakYield": 116
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-D-armor-5",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "D",
+        "isWeapon": false,
+        "level": 5
+      },
+      "expected": {
+        "crystals": 199,
+        "breakYield": 149
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-D-armor-10",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "D",
+        "isWeapon": false,
+        "level": 10
+      },
+      "expected": {
+        "crystals": 364,
+        "breakYield": 314
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-C-weapon-0",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "C",
+        "isWeapon": true,
+        "level": 0
+      },
+      "expected": {
+        "crystals": 100,
+        "breakYield": 50
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-C-weapon-1",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "C",
+        "isWeapon": true,
+        "level": 1
+      },
+      "expected": {
+        "crystals": 145,
+        "breakYield": 95
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-C-weapon-3",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "C",
+        "isWeapon": true,
+        "level": 3
+      },
+      "expected": {
+        "crystals": 235,
+        "breakYield": 185
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-C-weapon-4",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "C",
+        "isWeapon": true,
+        "level": 4
+      },
+      "expected": {
+        "crystals": 325,
+        "breakYield": 275
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-C-weapon-5",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "C",
+        "isWeapon": true,
+        "level": 5
+      },
+      "expected": {
+        "crystals": 415,
+        "breakYield": 365
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-C-weapon-10",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "C",
+        "isWeapon": true,
+        "level": 10
+      },
+      "expected": {
+        "crystals": 865,
+        "breakYield": 815
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-C-armor-0",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "C",
+        "isWeapon": false,
+        "level": 0
+      },
+      "expected": {
+        "crystals": 100,
+        "breakYield": 50
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-C-armor-1",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "C",
+        "isWeapon": false,
+        "level": 1
+      },
+      "expected": {
+        "crystals": 106,
+        "breakYield": 56
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-C-armor-3",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "C",
+        "isWeapon": false,
+        "level": 3
+      },
+      "expected": {
+        "crystals": 118,
+        "breakYield": 68
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-C-armor-4",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "C",
+        "isWeapon": false,
+        "level": 4
+      },
+      "expected": {
+        "crystals": 136,
+        "breakYield": 86
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-C-armor-5",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "C",
+        "isWeapon": false,
+        "level": 5
+      },
+      "expected": {
+        "crystals": 154,
+        "breakYield": 104
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-C-armor-10",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "C",
+        "isWeapon": false,
+        "level": 10
+      },
+      "expected": {
+        "crystals": 244,
+        "breakYield": 194
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-B-weapon-0",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "B",
+        "isWeapon": true,
+        "level": 0
+      },
+      "expected": {
+        "crystals": 100,
+        "breakYield": 50
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-B-weapon-1",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "B",
+        "isWeapon": true,
+        "level": 1
+      },
+      "expected": {
+        "crystals": 167,
+        "breakYield": 117
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-B-weapon-3",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "B",
+        "isWeapon": true,
+        "level": 3
+      },
+      "expected": {
+        "crystals": 301,
+        "breakYield": 251
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-B-weapon-4",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "B",
+        "isWeapon": true,
+        "level": 4
+      },
+      "expected": {
+        "crystals": 435,
+        "breakYield": 385
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-B-weapon-5",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "B",
+        "isWeapon": true,
+        "level": 5
+      },
+      "expected": {
+        "crystals": 569,
+        "breakYield": 519
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-B-weapon-10",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "B",
+        "isWeapon": true,
+        "level": 10
+      },
+      "expected": {
+        "crystals": 1239,
+        "breakYield": 1189
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-B-armor-0",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "B",
+        "isWeapon": false,
+        "level": 0
+      },
+      "expected": {
+        "crystals": 100,
+        "breakYield": 50
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-B-armor-1",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "B",
+        "isWeapon": false,
+        "level": 1
+      },
+      "expected": {
+        "crystals": 111,
+        "breakYield": 61
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-B-armor-3",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "B",
+        "isWeapon": false,
+        "level": 3
+      },
+      "expected": {
+        "crystals": 133,
+        "breakYield": 83
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-B-armor-4",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "B",
+        "isWeapon": false,
+        "level": 4
+      },
+      "expected": {
+        "crystals": 166,
+        "breakYield": 116
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-B-armor-5",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "B",
+        "isWeapon": false,
+        "level": 5
+      },
+      "expected": {
+        "crystals": 199,
+        "breakYield": 149
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-B-armor-10",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "B",
+        "isWeapon": false,
+        "level": 10
+      },
+      "expected": {
+        "crystals": 364,
+        "breakYield": 314
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-A-weapon-0",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "A",
+        "isWeapon": true,
+        "level": 0
+      },
+      "expected": {
+        "crystals": 100,
+        "breakYield": 50
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-A-weapon-1",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "A",
+        "isWeapon": true,
+        "level": 1
+      },
+      "expected": {
+        "crystals": 244,
+        "breakYield": 194
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-A-weapon-3",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "A",
+        "isWeapon": true,
+        "level": 3
+      },
+      "expected": {
+        "crystals": 532,
+        "breakYield": 482
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-A-weapon-4",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "A",
+        "isWeapon": true,
+        "level": 4
+      },
+      "expected": {
+        "crystals": 820,
+        "breakYield": 770
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-A-weapon-5",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "A",
+        "isWeapon": true,
+        "level": 5
+      },
+      "expected": {
+        "crystals": 1108,
+        "breakYield": 1058
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-A-weapon-10",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "A",
+        "isWeapon": true,
+        "level": 10
+      },
+      "expected": {
+        "crystals": 2548,
+        "breakYield": 2498
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-A-armor-0",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "A",
+        "isWeapon": false,
+        "level": 0
+      },
+      "expected": {
+        "crystals": 100,
+        "breakYield": 50
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-A-armor-1",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "A",
+        "isWeapon": false,
+        "level": 1
+      },
+      "expected": {
+        "crystals": 119,
+        "breakYield": 69
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-A-armor-3",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "A",
+        "isWeapon": false,
+        "level": 3
+      },
+      "expected": {
+        "crystals": 157,
+        "breakYield": 107
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-A-armor-4",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "A",
+        "isWeapon": false,
+        "level": 4
+      },
+      "expected": {
+        "crystals": 214,
+        "breakYield": 164
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-A-armor-5",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "A",
+        "isWeapon": false,
+        "level": 5
+      },
+      "expected": {
+        "crystals": 271,
+        "breakYield": 221
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-A-armor-10",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "A",
+        "isWeapon": false,
+        "level": 10
+      },
+      "expected": {
+        "crystals": 556,
+        "breakYield": 506
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-S-weapon-0",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "S",
+        "isWeapon": true,
+        "level": 0
+      },
+      "expected": {
+        "crystals": 100,
+        "breakYield": 50
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-S-weapon-1",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "S",
+        "isWeapon": true,
+        "level": 1
+      },
+      "expected": {
+        "crystals": 350,
+        "breakYield": 300
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-S-weapon-3",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "S",
+        "isWeapon": true,
+        "level": 3
+      },
+      "expected": {
+        "crystals": 850,
+        "breakYield": 800
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-S-weapon-4",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "S",
+        "isWeapon": true,
+        "level": 4
+      },
+      "expected": {
+        "crystals": 1350,
+        "breakYield": 1300
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-S-weapon-5",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "S",
+        "isWeapon": true,
+        "level": 5
+      },
+      "expected": {
+        "crystals": 1850,
+        "breakYield": 1800
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-S-weapon-10",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "S",
+        "isWeapon": true,
+        "level": 10
+      },
+      "expected": {
+        "crystals": 4350,
+        "breakYield": 4300
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-S-armor-0",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "S",
+        "isWeapon": false,
+        "level": 0
+      },
+      "expected": {
+        "crystals": 100,
+        "breakYield": 50
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-S-armor-1",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "S",
+        "isWeapon": false,
+        "level": 1
+      },
+      "expected": {
+        "crystals": 125,
+        "breakYield": 75
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-S-armor-3",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "S",
+        "isWeapon": false,
+        "level": 3
+      },
+      "expected": {
+        "crystals": 175,
+        "breakYield": 125
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-S-armor-4",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "S",
+        "isWeapon": false,
+        "level": 4
+      },
+      "expected": {
+        "crystals": 250,
+        "breakYield": 200
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-S-armor-5",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "S",
+        "isWeapon": false,
+        "level": 5
+      },
+      "expected": {
+        "crystals": 325,
+        "breakYield": 275
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-S-armor-10",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "S",
+        "isWeapon": false,
+        "level": 10
+      },
+      "expected": {
+        "crystals": 700,
+        "breakYield": 650
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-NONE-weapon-0",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "NONE",
+        "isWeapon": true,
+        "level": 0
+      },
+      "expected": {
+        "crystals": 100,
+        "breakYield": 50
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-NONE-weapon-1",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "NONE",
+        "isWeapon": true,
+        "level": 1
+      },
+      "expected": {
+        "crystals": 100,
+        "breakYield": 50
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-NONE-weapon-3",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "NONE",
+        "isWeapon": true,
+        "level": 3
+      },
+      "expected": {
+        "crystals": 100,
+        "breakYield": 50
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-NONE-weapon-4",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "NONE",
+        "isWeapon": true,
+        "level": 4
+      },
+      "expected": {
+        "crystals": 100,
+        "breakYield": 50
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-NONE-weapon-5",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "NONE",
+        "isWeapon": true,
+        "level": 5
+      },
+      "expected": {
+        "crystals": 100,
+        "breakYield": 50
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-NONE-weapon-10",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "NONE",
+        "isWeapon": true,
+        "level": 10
+      },
+      "expected": {
+        "crystals": 100,
+        "breakYield": 50
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-NONE-armor-0",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "NONE",
+        "isWeapon": false,
+        "level": 0
+      },
+      "expected": {
+        "crystals": 100,
+        "breakYield": 50
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-NONE-armor-1",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "NONE",
+        "isWeapon": false,
+        "level": 1
+      },
+      "expected": {
+        "crystals": 100,
+        "breakYield": 50
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-NONE-armor-3",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "NONE",
+        "isWeapon": false,
+        "level": 3
+      },
+      "expected": {
+        "crystals": 100,
+        "breakYield": 50
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-NONE-armor-4",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "NONE",
+        "isWeapon": false,
+        "level": 4
+      },
+      "expected": {
+        "crystals": 100,
+        "breakYield": 50
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-NONE-armor-5",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "NONE",
+        "isWeapon": false,
+        "level": 5
+      },
+      "expected": {
+        "crystals": 100,
+        "breakYield": 50
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-100-NONE-armor-10",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "NONE",
+        "isWeapon": false,
+        "level": 10
+      },
+      "expected": {
+        "crystals": 100,
+        "breakYield": 50
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-0-D-weapon-4",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 0,
+        "grade": "D",
+        "isWeapon": true,
+        "level": 4
+      },
+      "expected": {
+        "crystals": 0,
+        "breakYield": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-0-S-armor-0",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 0,
+        "grade": "S",
+        "isWeapon": false,
+        "level": 0
+      },
+      "expected": {
+        "crystals": 0,
+        "breakYield": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-50-A-armor-4",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 50,
+        "grade": "A",
+        "isWeapon": false,
+        "level": 4
+      },
+      "expected": {
+        "crystals": 164,
+        "breakYield": 139
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-id-D",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "grade": "D"
+      },
+      "expected": {
+        "crystalId": 1458
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-id-C",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "grade": "C"
+      },
+      "expected": {
+        "crystalId": 1459
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-id-B",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "grade": "B"
+      },
+      "expected": {
+        "crystalId": 1460
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-id-A",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "grade": "A"
+      },
+      "expected": {
+        "crystalId": 1461
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-id-S",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "grade": "S"
+      },
+      "expected": {
+        "crystalId": 1462
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "crystal-id-NONE",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "grade": "NONE"
+      },
+      "expected": {
+        "crystalId": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "break-100-D-3",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "D",
+        "isWeapon": true,
+        "level": 3
+      },
+      "expected": {
+        "breakYield": 320
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "break-100-B-4",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 100,
+        "grade": "B",
+        "isWeapon": true,
+        "level": 4
+      },
+      "expected": {
+        "breakYield": 385
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "break-50-A-4",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 50,
+        "grade": "A",
+        "isWeapon": false,
+        "level": 4
+      },
+      "expected": {
+        "breakYield": 139
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "break-0-D-0",
+      "ruleId": "enchant.crystal_yield",
+      "arithmetic": "integer",
+      "inputs": {
+        "base": 0,
+        "grade": "D",
+        "isWeapon": true,
+        "level": 0
+      },
+      "expected": {
+        "breakYield": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-enchant",
+          "l2solo-rust-items-core-enchant",
+          "l2solo-data-items-tree"
+        ]
+      }
+    }
+  ]
+}

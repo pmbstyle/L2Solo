@@ -210,4 +210,71 @@ theorem distributeTax_no_tribute_for_none_aden (seller : CastleFinance)
     (distributeTax seller none taxLimitPct tax).tribute = 0 := by
   simp [distributeTax, adenTribute]
 
+theorem shopPriceFromNat_zero : shopPriceFromNat 0 = 0 := rfl
+
+theorem shopPriceFromNat_positive {base : Nat} (h : 0 < base) :
+    shopPriceFromNat base = base := by
+  unfold shopPriceFromNat
+  have hne : base ≠ 0 := by omega
+  have hge : 1 ≤ base := h
+  rw [if_neg hne, Nat.max_eq_right hge]
+
+theorem shopPriceFromNat_ge_one {base : Nat} (h : 0 < base) :
+    1 ≤ shopPriceFromNat base := by
+  rw [shopPriceFromNat_positive h]
+  omega
+
+theorem lineAllowed_cases :
+    lineAllowed 1 1 = true ∧
+      lineAllowed 0 1 = false ∧
+      lineAllowed 1 0 = false ∧
+      lineAllowed 2147483647 2147483647 = false ∧
+      lineAllowed 2 2000000000 = false ∧
+      lineAllowed 2 100 = true := by decide
+
+theorem lineCost_le_cap {amount unitPrice : Nat}
+    (h : lineAllowed amount unitPrice = true) :
+    lineCost amount unitPrice ≤ MAX_ADENA := by
+  unfold lineAllowed at h
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+  omega
+
+theorem lineCost_positive {amount unitPrice : Nat}
+    (hamount : 0 < amount) (hprice : 0 < unitPrice) :
+    0 < lineCost amount unitPrice := by
+  unfold lineCost
+  exact Nat.mul_pos hamount hprice
+
+theorem basketTotal_known_values :
+    basketTotal [(1, 10), (2, 20)] = 50 ∧
+      basketTotal [] = 0 ∧
+      basketTotal [(3, 1000)] = 3000 := by decide
+
+theorem buyTotalFits_iff (total : Nat) :
+    buyTotalFits total = true ↔ total ≤ MAX_ADENA := by
+  unfold buyTotalFits
+  exact decide_eq_true_iff
+
+theorem adenaCovers_iff (adena total : Nat) :
+    adenaCovers adena total = true ↔ total ≤ adena := by
+  unfold adenaCovers
+  exact decide_eq_true_iff
+
+theorem chargeFor_admin (total : Nat) : chargeFor true total = 0 := rfl
+
+theorem chargeFor_normal (total : Nat) : chargeFor false total = total := rfl
+
+theorem buyAdmitted_admin (adena total : Nat) :
+    buyAdmitted true adena total = true := rfl
+
+theorem buyAdmitted_normal_iff (adena total : Nat) :
+    buyAdmitted false adena total = true ↔ total ≤ adena := by
+  unfold buyAdmitted
+  exact adenaCovers_iff adena total
+
+theorem stackWithinCap_known_values :
+    stackWithinCap 2147483646 1 = true ∧
+      stackWithinCap 2147483647 1 = false ∧
+      stackWithinCap 0 2147483647 = true := by decide
+
 end C4Spec.Proofs.Economy

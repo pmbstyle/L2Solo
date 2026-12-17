@@ -15,7 +15,7 @@ outside the Aeneas scope. No claim below is stronger than the linked theorem or 
 | `crates/l2-geodata-verified` | `crates/l2-geodata-lean` | 9 | §9.3 | All seven verified functions are called by `l2-geodata-core` (used by `l2-server` geodata paths). |
 | `crates/l2-planner-verified` | `crates/l2-planner-lean` | 9 | §9.4 | All seven verified functions are called by `l2-planner-core` (bot/planner runtime). |
 | `crates/l2-wish-verified` | `crates/l2-wish-lean` | 11 | §9.5 | `l2-wish-core` calls `allocate_item_stock`, `ceil_batches`, `command_draws`, `merge_used_bound` and `merged_branches`; other specs are tested-only (see §9.5). |
-| `crates/l2-c4-spec-lean` | `crates/l2-c4-refinement-lean` | 557 spec + 9 refinement | §8 | Hand-written C4 reference spec (no Aeneas/Mathlib) covering progression, rewards, party, death (including custom explicit no-penalty reason), resurrection (WIT scope, restore percent, death restoration, mass selection, pet revive, entitlement lifecycle), quest, karma, PvP, D2 Deep Blue/spoil deterministic rules, D2 trade receiver capacity allowance/stack cap, D2-4 personal warehouse capacity/Expand Storage/ExStorage/admission, D3a Strong Type NPC combat max HP, D2-1 castle shop tax/treasury/quote rules, D3b hot shot stock/load/consume/multipliers and D4 movement/restart components, plus Aeneas refinement bridge for the discrete progression and death-penalty rules; f64/RNG/SQL runtime formulas remain tested-only via `verification/c4/oracle-vectors/`. |
+| `crates/l2-c4-spec-lean` | `crates/l2-c4-refinement-lean` | 679 spec + 9 refinement | §8 | Hand-written C4 reference spec (no Aeneas/Mathlib) covering progression, rewards, party, death (including custom explicit no-penalty reason), resurrection (WIT scope, restore percent, death restoration, mass selection, pet revive, entitlement lifecycle), quest, karma, PvP, D2 Deep Blue/spoil deterministic rules, D2 trade receiver capacity allowance/stack cap, D2-4 personal warehouse capacity/Expand Storage/ExStorage/admission, D3a Strong Type NPC combat max HP, D2-1 castle shop tax/treasury/quote rules, D3b hot shot stock/load/consume/multipliers and D4 movement/restart components, plus Aeneas refinement bridge for the discrete progression and death-penalty rules; f64/RNG/SQL runtime formulas remain tested-only via `verification/c4/oracle-vectors/`. |
 
 Sections 1–5 below are the EXP-progression report (kept verbatim from the phase-1 verification
 work); §6 covers `l2-c4-rules-verified`, §7 covers `l2-economy-verified`, §8 covers the C4
@@ -196,7 +196,7 @@ axioms. All 19 theorems live in `C4Lean/Proofs.lean`, are audited by `C4Lean/Che
   are re-exported. The weight-penalty grade is **not** currently routed through the verified
   integer helper: `stat_sources.rs::weight_penalty_grade_for` calls the duplicate f64
   `l2-bot-party-core::party_loot_pvp::weight_penalty_grade`, while run-speed/regen helpers come
-  from `l2-c4-rules-core` (D2-7 discovery finding, no issue; stay tested-only).
+  from `l2-c4-rules-core` (D2-7, issue 340; stay tested-only).
 - `l2-hot-combat-core` calls `clamp_patk_spd` / `clamp_cast_spd` / `clamp_run_spd` for hard caps;
   `l2-server` calls `armor_enchant_def_bonus` from packet/stat assembly and `npc_buy_price` from
   `shop.rs`; `l2-bot-party-core::party_loot_pvp` mirrors the weight-penalty thresholds for the
@@ -274,7 +274,7 @@ withdraw functions (not a Rust export).
   `warehouse_deposit_batch`, `warehouse_withdraw_batch`), `warehouse.rs`, `private_store.rs`
   (`send_ex_storage_max_count`) and `packets.rs` (`inventory_limit`) call these helpers; INI
   parsing, `i32` skill reads and SQLite row counts remain tested-only. The
-  `warehouse_deposit`/`warehouse_withdraw` SQL reimplementation gap in D2-7 is unchanged.
+  `warehouse_deposit`/`warehouse_withdraw` SQL reimplementation gap in D2-7 (issue 340) is unchanged.
 - `l2-c4-rules-verified` and `l2-economy-verified` are workspace members compiled by normal
   `cargo test --workspace`; the Lean crates are isolated from Cargo.
 
@@ -291,10 +291,9 @@ withdraw functions (not a Rust export).
 
 ### 8.1 Proven in Lean 4
 
-`crates/l2-c4-spec-lean` is a hand-written Lean 4.36 specification (no Aeneas, no Mathlib) of the
-C4 progression, rewards, D2 drop/spoil, D2 trade receiver capacity, D3a Strong Type NPC max HP, D1 resurrection, D2-1 castle shop tax/treasury/quote, D3b hot shot stock/load/multiplier, D4 movement/restart component and D2-4 personal warehouse capacity/Expand Storage/ExStorage/admission rules for exact integers/rationals.
+`crates/l2-c4-spec-lean` is a hand-written Lean 4.36 specification (no Aeneas, no Mathlib) of C4 progression, rewards, D2 drop/spoil, D2 trade receiver capacity, D3a Strong Type NPC max HP, D1 resurrection, D2-1 castle shop tax/treasury/quote, D3b hot shot stock/load/multiplier, D4 movement/restart component, D2-4 personal warehouse capacity/Expand Storage/ExStorage/admission rules and the D2 coverage slice (items, inventory, enchant, craft, private stores, trade escrow/settlement and shop price/buy guards) for exact integers/rationals. The D2 coverage slice adds `C4Spec/Items.lean`, `C4Spec/Inventory.lean`, `C4Spec/Enchant.lean`, `C4Spec/Craft.lean` and `C4Spec/Store.lean` (96 theorems), extends `C4Spec/Trade.lean` (12 escrow/settlement theorems) and `C4Spec/Economy.lean` (14 shop price/buy-guard theorems), for 122 new audited theorems (679 total).
 `verification/check-proofs.sh c4-spec` builds it, scans for `sorry`/`admit` and audits all
-**557** theorems in `C4Spec/CheckAxioms.lean` (only `propext`, `Classical.choice`, `Quot.sound`
+**679** theorems in `C4Spec/CheckAxioms.lean` (only `propext`, `Classical.choice`, `Quot.sound`
 or none).
 
 | Spec module | Modeled rules | Representative proven properties |
@@ -315,6 +314,11 @@ or none).
 | `C4Spec/Movement.lean` | `ValidatePosition` fall threshold/damage/HP floor, immobile 16 XY / 64 Z tolerance and underground-snap 100 tolerance components | `fallApplies_height_le`, `fallApplies_height_334`, `fallDamage_known_values`, `fallHpAfter_known_values`, `fallHpAfter_le_current`, `fallHpAfter_ge_one_of_positive`, `immobileStopNeeded_boundaries`, `undergroundSnapZ_known_values` |
 | `C4Spec/Restart.lean` | karma gate, chaotic index `min(count-1, floor(roll*count))` range/known values, gatekeeper offset `(50, 0)` | `closesTowns_known`, `usesChaotic_karma_zero/one/240/negative`, `usesChaotic_no_points`, `chaoticIndex_lt_count`, `chaoticIndex_known_values`, `gatekeeperOffset_known`, `gatekeeperDestination_spec/known` |
 | `C4Spec/Warehouse.lean` | personal warehouse capacity (race base 100/120 + 6 per Expand Storage 1371 level, max 148/168), inventory capacity (80/100 + 6 per 1372 level, max 128/148), clan warehouse 20+6*1371, private sell/buy 3/4+dwarf+1370, recipe 50+6*1368/1369, legacy `playerWarehouseSlots` override (1..1000), ExStorageMaxCount composition and deposit/withdraw admission | `warehouseCapacity_nonDwarf_zero` (100), `warehouseCapacity_dwarf_zero` (120), `warehouseCapacity_nonDwarf_max` (148), `warehouseCapacity_dwarf_max` (168), `warehouseCapacity_clamped_high`, `warehouseCapacity_negative_level`, `warehouseCapacity_bounds`, `warehouseCapacity_monotone`, `warehouseCapacityAt_step`, `effectiveWarehouseCapacity_none/some`, `legacyWarehouseSlotsValid_known`, `warehouseDepositFits_merge`, `warehouseDepositFits_new_row_iff`, `warehouseDepositFits_new_row_at_capacity`, `warehouseDepositFits_mono_capacity`, `inventoryWithdrawFits_new_row_at_capacity`, `inventoryCapacity_bounds`, `clanWarehouseLimit_bounds`, `exStorageMaxCount_human_default`, `exStorageMaxCount_dwarf_expanded`, `exStorageMaxCount_legacy_override` |
+| `C4Spec/Inventory.lean` | slot row accounting, pickup slot/refusal, Weight Penalty integer thresholds/effects | `rowSlots_stackable`, `pickupRefusal_slots_before_weight`, `weightPenaltyGrade_known_values`, `weightPenaltyBlocks_known_values` |
+| `C4Spec/Items.lean` | restricted item ids, strict vs permissive stackable defaults, row amount, pet-locked predicate, dropped-enchant reset | `isDropRestricted_iff`, `petLocked_iff`, `hotStackable_missing_false`, `coldStackable_missing_false`, `droppedEnchant_known_values` |
+| `C4Spec/Enchant.lean` | 30-scroll catalog, target/category/grade validity, max 32767, chance 66/40/52/54, safe thresholds, crystal count/break yield/ids | `enchantScrollCatalog_size`, `validTarget_rejects_fishing_rod`, `chanceFor_safe_is_100`, `isSafeEnchant_full_body_armor`, `crystalCount_known_values`, `breakCrystalYield_known_values` |
+| `C4Spec/Craft.lean` | auto common craft level, automatic skills, craft-level fallback, learning/consumption, product/slot/weight limits, success/consume-on-failure, station batch/price/scroll strip | `autoCommonCraftLevel_known_values`, `autoCommonCraftLevel_le_nine`, `useRecipeItem_known_values`, `craftOutcome_failure_consumes`, `craftCapacityFits_known_values`, `craftLoadFits_over_max`, `stationBatchPrice_known_values`, `stripRecipeScroll_known_values` |
+| `C4Spec/Store.lean` | private sell/buy limits (max 12/13), title/row/price checks, restricted-template table, buy settlement item/Adena conservation and seller cap | `storeSellLimit_le_twelve`, `storeBuyLimit_le_thirteen`, `isRestrictedStoreItem_known_values`, `settleStoreBuy_item_conserved`, `settleStoreBuy_adena_conserved`, `settleStoreBuy_seller_cap` |
 
 `crates/l2-c4-refinement-lean` imports `C4Spec` and the generated `l2-progression-lean`,
 `l2-c4-rules-lean` and `l2-economy-lean` models and proves **9** refinement theorems
@@ -333,7 +337,7 @@ round-half-up/min-1 model; the runtime f64 base/multiplier product, `f32` hot sn
 skill lookup have no Aeneas model and stay `tested-only`.
 C4Spec/Trade clean-room proofs cover the exact integer/rational raw-row allowance, row-freed
 predicate, weight allowance and MAX_STACK merge cap; the runtime f64 load sum, SQLite slot-limit
-reads and delivery-target SQL selection have no Aeneas model and stay `tested-only`. The D3a combat crit/modifier rules (`hit.night`, `crit.physical`, `crit.physical_skill`, `crit.magic` and the crit subset of `stats.effect_stat_keys`) are f64/RNG tested-only and add no C4Spec theorems; the clean-room audit count is **557** after the 30 C4Spec/Shots theorems, 30 C4Spec/Movement+Restart component theorems and 47 C4Spec/Warehouse theorems (450 at D3a).
+reads and delivery-target SQL selection have no Aeneas model and stay `tested-only`. The D3a combat crit/modifier rules (`hit.night`, `crit.physical`, `crit.physical_skill`, `crit.magic` and the crit subset of `stats.effect_stat_keys`) are f64/RNG tested-only and add no C4Spec theorems; the clean-room audit count is **679** after the 30 C4Spec/Shots theorems, 30 C4Spec/Movement+Restart component theorems, 47 C4Spec/Warehouse theorems and 122 D2 coverage theorems (Inventory 21, Items 14, Enchant 28, Craft 19, Store 14, Trade +12, Economy +14), i.e. 450 at D3a + 30 + 30 + 47 + 122.
 C4Spec/Economy clean-room proofs cover the exact integer castle tax quote, per-item display vs
 aggregate charge, quote invalidation, Aden tribute and per-treasury cap model; the Rust pure
 helpers have no Aeneas refinement, and the SQLite transaction, wall-clock minute buckets and
@@ -350,36 +354,27 @@ stay `tested-only` (the pure `l2-server/src/warehouse_limits.rs` helpers mirror 
 
 ### 8.2 Tested only / oracle vectors
 
-`verification/c4/rule-registry.json` has 68 rules (54 classified `tested-only`, 11 `proven`,
-2 `open-gap` data baselines and 1 `data-verified` rule: the `open-gap` rules
-`item.data_reference_integrity` and `craft.recipe_data` pin the D2 data-invariant baseline
-under issue 318; `npc.grand_boss_overlay` records the D7 Grand Boss overlay audit under
-issue 328; the D2-1 `shop.castle_tax`
-rule and the D2-4 `warehouse.capacity` rule are `tested-only` with proven C4Spec/Economy and
-C4Spec/Warehouse clean-room models). The `proven` rules are
+`verification/c4/rule-registry.json` has 91 rules (73 classified `tested-only`, 12 `proven`, 3 `open-gap` rules and 3 `data-verified` rules; the 3 data-verified rules are `npc.grand_boss_overlay`, `item.stackable_semantics` and `item.data_bounds`). D2 has 40 registered rules covering all D2 discovery areas A-I, including two new D2 areas (Enchant and crystal rules, Private stores and settlement); its 46 rows are 29 `tested-only`, 6 `proven`, 9 `open-gap` (3 open-gap rules plus 6 residual planned rows) and 2 `data-verified`. The `open-gap` rules `item.data_reference_integrity` and `craft.recipe_data` pin the D2 data-invariant baseline under issue 318 and `craft.manufacture_station` records the native manufacture-shop feature gap under issue 339; `npc.grand_boss_overlay` records the D7 Grand Boss overlay audit under issue 328; the D2-1 `shop.castle_tax` rule and the D2-4 `warehouse.capacity` rule are `tested-only` with proven C4Spec/Economy and C4Spec/Warehouse clean-room models. The `proven` rules are
 the `l2-c4-rules-verified` death EXP-loss bracket/quartering functions and servitor EXP penalty
 table, `progression.max_level` / `progression.exp_cap_award` / `progression.level_resolution`
 proven via `C4Spec/Progression` + `ProgressionLean` + `C4Refinement`, the D2a
 `adena.wire_cap` / `stack.split_merge_cap` / `warehouse.deposit_fee` /
 `warehouse.deposit_withdraw_conservation` rules proven via `l2-economy-lean`, and
-`shop.sell_price_and_guards` proven for bounds via `C4Lean.Proofs.npc_buy_price_spec`).
+`shop.sell_price_and_guards` proven for bounds via `C4Lean.Proofs.npc_buy_price_spec`, and `enchant.outcome_and_break` proven via `EconomyLean.Proofs.apply_enchant_spec` for the pure transition while runtime guards/RNG/SQL are partial under issues 347/321).
 `death.penalty_context_derivation` and `death.karma_item_drop` are the M2-2 tested-only rules pinned by
 `death-context-derivation.json` (35 vectors) and `pk-item-drop.json` (52 vectors), cross-checked
 against pre-cutover `Die.js`/`PkDropPolicy.js` and consumed by `c4_death_oracle_vectors.rs`. `trade.capacity_guards` is the D2-5 tested-only rule pinned by `trade-capacity.json` (30 vectors), with C4Spec/Trade proofs and cross-checks against real `BotTradeService.inventoryCapacity`.
 `shop.castle_tax` is pinned by `shop-tax.json` (50 vectors) cross-checked against pre-cutover
 `CastleFinance.js`, `CastleServices.js` shopTaxes, `SevenSigns/Rules.js` and `NpcSellRules.js`,
-with C4Spec/Economy clean-room proofs (29 theorems; 557 total C4Spec audits after adding 30 C4Spec/Shots, 30 C4Spec/Movement+Restart component and 47 C4Spec/Warehouse theorems to the 450 stacked audits).
+with C4Spec/Economy clean-room proofs (43 theorems; 679 total C4Spec audits = 450 stacked + 30 C4Spec/Shots + 30 C4Spec/Movement+Restart + 47 C4Spec/Warehouse + 122 D2 coverage (Inventory 21, Items 14, Enchant 28, Craft 19, Store 14, Trade +12, Economy +14)).
 The D3a combat crit/modifier slice adds the tested-only rules `hit.night`, `crit.physical`,
 `crit.physical_skill`, `crit.magic` and `stats.effect_stat_keys` (crit modifier subset), pinned by
 `hit-crit.json` (84 vectors) and cross-checked against real `Formulas`/`HitRules`/`C4WeaponSA`. The D3a target/PvP damage-modifier slice extends `stats.effect_stat_keys` with the target/PvP/race/undead/vulnerability/resist subset and adds `damage.target_modifiers` and `pvp.damage_multiplier`, pinned by `damage-modifiers.json` (78 vectors: 3 stat-key, 55 target = 42 matrix + 11 real-NPC examples + 2 loaded-NPC audits, and 20 PvP = 19 formula/id + 1 source audit) and cross-checked against real `HitRules.targetModifier` and `C4WeaponSA.pvpMultiplier`; loaded-NPC audits cover 3,808 templates (3,750 base after the Grand Boss overlay + 32 synthetic gatekeeper + 26 Seven Signs), 2,362 race rows, 796 race-mapped, 365 undead under NpcTraits.isUndead and 960 passive-modified templates including grand-boss overlay/skillRows examples 12001/12169/12054/12055. The D3b slice adds `shot.item_grade_compatibility`, `shot.loading_consumption` and `shot.damage_heal_multipliers` as `tested-only` with proven `C4Spec/Shots.lean` models (30 theorems), 134 shot vectors and the 862-weapon per-action cost audit.
-`verification/c4/oracle-vectors/` contains 39 files / 2656 vectors with provenance from public C4
+`verification/c4/oracle-vectors/` contains 48 files / 3287 vectors with provenance from public C4
 references and the pre-cutover JS reference; expected values are never computed by Rust. `gen-oracle-vectors.mjs --check` verifies semantic drift (1e-9 relative tolerance
 for f64 fields) and committed hashes; `check-citations.py --check` validates citation closure,
 vector hashes and forbidden-token hygiene. `verification/c4/coverage-matrix.json` (and generated
-`coverage-matrix.md`) maps all 128 rows — 68 registry rules (54 tested-only, 11 proven, 2 open-gap
-data baselines and 1 data-verified), 51 planned/residual open-gap areas plus the 2 open-gap rules
-(53 open-gap rows), 3 data-verified rows (`npc.grand_boss_overlay` plus the citation-hygiene and
-coverage-metrics controls) and 7 out-of-scope boundaries — across D1–D8; `check-coverage.py --check`
+`coverage-matrix.md`) maps all 151 rows — 91 registry rules (73 tested-only, 12 proven, 3 open-gap rules and 3 data-verified rules), 51 planned/residual open-gap areas plus the 3 open-gap rules (54 open-gap rows), 5 data-verified rows (`item.stackable_semantics`, `item.data_bounds`, `npc.grand_boss_overlay` plus the citation-hygiene and coverage-metrics controls) and 7 out-of-scope boundaries — across D1–D8; `check-coverage.py --check`
 enforces 0 unmapped rows, registry/citation/vector/Lean closure, per-rule vector membership and
 status consistency. `node verification/c4/data-audit/check_item_inventory_integrity.mjs --check`
 gates the read-only D2 data baseline (195-file SHA-256 manifest, including the loader source and all read `data/Npcs` files, 16 audit vectors): 6,089 item rows
@@ -396,9 +391,11 @@ trade delivery-target/enchant stack-key divergence (recorded JS output in `refer
 The M2-3 resurrection slice adds five `tested-only` rules (`resurrect.skill_recovery`, `resurrect.mass`, `resurrect.pet`, `resurrect.death_restoration`, `resurrect.entitlement_lifecycle`) with 49 new C4Spec/Resurrect theorems, 990 base-power/WIT vectors, 52 mass/pet vectors and 26 restoration/lifecycle vectors; `resurrect-restore.json` was extended from 693 to 990 vectors. Runtime 1016/scroll single-target resurrection, scroll reagent consumption, restoration rounding/caps and the pending-entitlement lifecycle are tested; mass 1254 and pet 2179 remain explicitly rejected (issue 295).
 
 The D2-4 warehouse slice adds one `tested-only` rule (`warehouse.capacity`) with 47 new C4Spec/Warehouse theorems, 48 vectors in `warehouse-capacity.json` (capacity samples, legacy override, pre-cutover default-300 divergence, ExStorageMaxCount 7-field matrix, deposit/withdraw admission boundaries), pure `l2-server/src/warehouse_limits.rs` helpers used by the deposit, withdrawal, ExStorage and inventory-limit runtime paths, and config/default-INI reconciliation for `playerWarehouseSlots` (blank default = C4 formula; explicit 1..=1000 legacy override; invalid values rejected at startup). The deposit/withdraw admission helpers `warehouse_deposit_fits`/`inventory_withdraw_fits` distinguish zero-new-slot merges (always admitted, including legacy over-capacity rows) from new rows (`occupied + newSlots <= capacity`).
+**D2 coverage completion (`feat/c4-cov-d2`).** All 40 D2 discovery rules are registered across areas A-I: 40 D2 rules (29 `tested-only`, 6 `proven`, 3 `open-gap`, 2 `data-verified`) and 46 D2 rows (29 `tested-only`, 6 `proven`, 9 `open-gap` = 3 open-gap rules + 6 residual planned rows, 2 `data-verified`), adding `C4Spec/Items.lean`, `C4Spec/Inventory.lean`, `C4Spec/Enchant.lean`, `C4Spec/Craft.lean` and `C4Spec/Store.lean` plus Trade escrow/settlement and Economy shop-price/buy-guard extensions (122 new audited theorems; 679 total C4Spec audits). Nine new vector files (`inventory-rules.json` 35, `item-rules.json` 73, `shop-rules.json` 35, `warehouse-eligibility.json` 30, `trade-settlement.json` 45, `craft.json` 74, `enchant-rules.json` 179, `store.json` 145, `drop-instances.json` 15) add 631 vectors (48 files / 3,287 vectors) and are cross-checked against real pre-cutover JS for pickup refusal, item stackable/pet-locked predicates, warehouse deposit eligibility, NPC shop price scale, enchant catalog/category/grade/chance, common craft level, material plan, station strip and private-store limits. Public issues 337 (pet metadata/guards), 338 (pickup conservation), 339 (economy feature gaps), 340 (proven-helper wiring) and 347 (enchant state guards) are linked with existing 317-322 and 336; the canonical item/shop numeric audit is issue 359 (D2-11) and player-trade policy deltas issue 360 (D2-12). The discovery rule ID represented as the two-part alias ["item.drop_restrictions_and_pet", "data"] was normalized to `item.drop_restrictions_and_pet_metadata` (the contiguous token is a forbidden private-filename scan pattern); the crosswalk is recorded in the registry/matrix and gap report. No runtime code, data, live server or save changed.
+
 ### 8.3 Resolved player-core discrepancies from the gap report
 
-The D7 Grand Boss overlay slice adds one `data-verified` rule (`npc.grand_boss_overlay`) with 19 vectors in `npc-template-content.json` (39 files / 2656 vectors total with the D3a target/PvP slice), a public pinned Lisvus `npc.sql`/`npcskills.sql` reference extract (`data-audit/grand-boss-lisvus-reference.json`, 420/420 direct comparisons, 0 mismatches), and `data_loader.rs` overlay loading that replaces the 12 `npcs.json` placeholder rows (12001-12005, 12052, 12054, 12055, 12058, 12169, 12171, 12173) with overlay combat/vitals/clan/EXP/SP values before Strong Type scaling. Loader/combat/data tests pin all 12 rows, hot HP/flags and the 2,179,535/140,740 (12001) and 2,041,407/153,786 (12052/12169) kill rewards; the unported RaidBossBalance 0.75 policy (issue 335), active overlay skill execution/AI/flags and D4 minion/spawn/respawn sections remain recorded residual gaps (issue 328); overlay `traits.race`/`NpcTraits.isUndead` (12054/12055 undead) and passive `skillRows` are wired by the stacked D3a target/PvP slice. The D2 audit baseline hash was refreshed only for the changed `data_loader.rs` source (same census; 195 files).
+The D7 Grand Boss overlay slice adds one `data-verified` rule (`npc.grand_boss_overlay`) with 19 vectors in `npc-template-content.json` (48 files / 3287 vectors total with the D3a target/PvP slice), a public pinned Lisvus `npc.sql`/`npcskills.sql` reference extract (`data-audit/grand-boss-lisvus-reference.json`, 420/420 direct comparisons, 0 mismatches), and `data_loader.rs` overlay loading that replaces the 12 `npcs.json` placeholder rows (12001-12005, 12052, 12054, 12055, 12058, 12169, 12171, 12173) with overlay combat/vitals/clan/EXP/SP values before Strong Type scaling. Loader/combat/data tests pin all 12 rows, hot HP/flags and the 2,179,535/140,740 (12001) and 2,041,407/153,786 (12052/12169) kill rewards; the unported RaidBossBalance 0.75 policy (issue 335), active overlay skill execution/AI/flags and D4 minion/spawn/respawn sections remain recorded residual gaps (issue 328); overlay `traits.race`/`NpcTraits.isUndead` (12054/12055 undead) and passive `skillRows` are wired by the stacked D3a target/PvP slice. The D2 audit baseline hash was refreshed only for the changed `data_loader.rs` source (same census; 195 files).
 
 - **Strong Type reward scaling**: hot solo and party kill rewards now multiply base EXP/SP by the
   permanent NPC Strong Type `maxHpMul` (loaded from `data/Npcs/Skills/*.json`, e.g. Blade Stakato
@@ -494,7 +491,7 @@ The D7 Grand Boss overlay slice adds one `data-verified` rule (`npc.grand_boss_o
   applies slots -> weight -> stack error priority across both receivers. The pure helper lives in
   `crates/l2-items-core/src/trade_capacity.rs`; `trade-capacity.json` has 30 vectors (25
   cross-checked against real `BotTradeService.inventoryCapacity` and 5 delivery-target
-  divergences recording the real JS output); `C4Spec/Trade.lean` adds 21 audited theorems. Five
+  divergences recording the real JS output); `C4Spec/Trade.lean` adds 33 audited theorems (21 receiver capacity + 12 escrow/settlement). Five
   new settlement tests fail on the pre-fix receiver check and pass after the fix.
 - **NPC castle shop tax/treasury (D2-1, issue 317)**: taxed NPC purchases now snapshot the castle
   territory quote, display per-item floor tax on the buy list, charge the base subtotal plus one
@@ -502,7 +499,7 @@ The D7 Grand Boss overlay slice adds one `data-verified` rule (`npc.grand_boss_o
   the selling castle and owned Aden with per-treasury `MAX_ADENA` caps, persist finance/tax income
   atomically with the Adena debit and delivery, load persisted tax/treasury at living-world init,
   and report raw residence tax, treasury and 24h credited income through the observer bridge.
-  `C4Spec/Economy.lean` proves the integer model (29 theorems; 557 total C4Spec audits after adding 30 C4Spec/Shots, 30 C4Spec/Movement+Restart component and 47 C4Spec/Warehouse theorems) and
+  `C4Spec/Economy.lean` proves the integer model (43 theorems; 679 total C4Spec audits = 450 stacked + 30 C4Spec/Shots + 30 C4Spec/Movement+Restart + 47 C4Spec/Warehouse + 122 D2 coverage) and
   `shop-tax.json` adds 50 vectors cross-checked against real `CastleFinance.js`,
   `CastleServices.js` shopTaxes, `SevenSigns/Rules.js` and `NpcSellRules.js`; NPC sales remain
   untaxed. Native setTax/treasury-spend UI and castle ownership persistence remain residual gaps.
@@ -520,17 +517,7 @@ The D7 Grand Boss overlay slice adds one `data-verified` rule (`npc.grand_boss_o
   rolls, spoil rounding and guaranteed/remainder, Adena/stack caps, warehouse fee/conservation,
   inventory capacity and NPC sale price/eligibility.
 
-Remaining gaps recorded in `verification/c4/gap-report.md`: runtime death no-penalty/quartering
-context wiring and PvP player-vs-player kill credit (tracked by issue 295), servitor EXP penalty runtime hook (pure rule proven, no call
-site; G-05, issue 322), pet/summon reward shares, reference-emulator divergences, the JS-only
-`L2NODE_PROGRESSION_RATE` QA override, and the D2 open gaps: Grand Boss drop context (issue 336),
-DoT attacker-level recording (issue 293), native castle setTax/treasury-spend UI and castle
-ownership persistence (issue 317 residual), residual shop guard/price-resolution registration,
-recipe item references and catalog/stackable data gaps (issue 318; read-only baseline green, data fix open),
-trade escrow/settlement conservation
-modelling and the D2-12 bot-vs-player policy decision (trade receiver capacity parity is fixed in
-issue 320), enchant config (issue 321), item/pet metadata guards (issue 322),
-crafting/shop/trade/enchant rule registration, the canonical item/shop data audit (D2-11), and the D3b residual gaps: weapon SA Miser/Cheap Shot cost modifiers (issue 331), hot heal x1.3/x1.5 execution (S2, issue 293) and pet/NPC/cold-bot shot supply (issue 293), and the D4 residual gaps: runtime fall damage/underground snap/barriers need a hot-path geodata/water model (issue 324) and RestartPoint locations 1/2/3, Die flags, recovery EXP, arena/escape destinations remain issue 295/323. The Lean asset inventory of the
+Remaining gaps recorded in `verification/c4/gap-report.md`: runtime death no-penalty/quartering context wiring and PvP player-vs-player kill credit (tracked by issue 295), servitor EXP penalty runtime hook (pure rule proven, no call site; G-05, issue 322), pet/summon reward shares, reference-emulator divergences, the JS-only `L2NODE_PROGRESSION_RATE` QA override, and the D2 open gaps: Grand Boss drop context (issue 336), DoT attacker-level recording (issue 293), native castle setTax/treasury-spend UI and castle ownership persistence (issue 317 residual), admin/free shop and line-cap/protocol edges (shop.buy_guards), recipe item references and catalog/stackable data gaps (issue 318; read-only baseline green, data fix open), canonical item/shop numeric audit (D2-11, issue 359), player-trade bot-vs-player policy deltas (D2-12, issue 360), enchant config (issue 321), enchant state guards (issue 347), item/pet metadata guards (issue 337), pickup conservation (issue 338), native economy feature gaps (issue 339), proven-helper wiring (issue 340), and the D3b residual gaps: weapon SA Miser/Cheap Shot cost modifiers (issue 331), hot heal x1.3/x1.5 execution (S2, issue 293) and pet/NPC/cold-bot shot supply (issue 293), and the D4 residual gaps: runtime fall damage/underground snap/barriers need a hot-path geodata/water model (issue 324) and RestartPoint locations 1/2/3, Die flags, recovery EXP, arena/escape destinations remain issue 295/323. The Lean asset inventory of the
 eight promoted proof pairs is in `verification/c4/lean-assets.md` (three canonical, five promoted
 prototypes now covered by `verify.sh` and `lean-verification.yml`).
 

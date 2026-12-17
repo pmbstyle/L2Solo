@@ -1,0 +1,2047 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    "item.stackable_semantics",
+    "item.data_bounds",
+    "item.drop_restrictions_and_pet_metadata",
+    "item.pet_locked_guards"
+  ],
+  "provenance": {
+    "generator": "verification/c4/gen-oracle-vectors.mjs",
+    "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+    "dataBaseline": "verification/c4/data-audit/d2-baseline.json",
+    "methods": [
+      "reference_formula",
+      "reference_data_comparison",
+      "data_census"
+    ],
+    "citationIds": [
+      "l2solo-data-items-tree",
+      "l2solo-data-recipes-csv",
+      "l2solo-data-rewards-tree",
+      "l2solo-data-shop-buy-lists",
+      "l2solo-js-background-drop-resolver",
+      "l2solo-js-backpack",
+      "l2solo-js-bot-trade-service",
+      "l2solo-js-c4-beginner-shots",
+      "l2solo-js-castle-services",
+      "l2solo-js-drop-item",
+      "l2solo-js-item",
+      "l2solo-js-item-template-index",
+      "l2solo-js-npc-sell-rules",
+      "l2solo-js-npc-shop-buy-lists",
+      "l2solo-js-pickup-item",
+      "l2solo-js-private-store",
+      "l2solo-js-recipe-crafting",
+      "l2solo-js-warehouse-item-rules"
+    ]
+  },
+  "vectors": [
+    {
+      "id": "flag-true",
+      "ruleId": "item.stackable_semantics",
+      "arithmetic": "boolean+data_semantics",
+      "inputs": {
+        "explicitStackable": true
+      },
+      "expected": {
+        "hot": true,
+        "cold": true,
+        "permissive": true,
+        "agreesWithModel": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-item",
+          "l2solo-js-item-template-index",
+          "l2solo-js-backpack",
+          "l2solo-js-bot-trade-service",
+          "l2solo-data-items-tree",
+          "l2solo-js-background-drop-resolver"
+        ]
+      }
+    },
+    {
+      "id": "flag-false",
+      "ruleId": "item.stackable_semantics",
+      "arithmetic": "boolean+data_semantics",
+      "inputs": {
+        "explicitStackable": false
+      },
+      "expected": {
+        "hot": false,
+        "cold": false,
+        "permissive": false,
+        "agreesWithModel": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-item",
+          "l2solo-js-item-template-index",
+          "l2solo-js-backpack",
+          "l2solo-js-bot-trade-service",
+          "l2solo-data-items-tree",
+          "l2solo-js-background-drop-resolver"
+        ]
+      }
+    },
+    {
+      "id": "flag-null",
+      "ruleId": "item.stackable_semantics",
+      "arithmetic": "boolean+data_semantics",
+      "inputs": {
+        "explicitStackable": null
+      },
+      "expected": {
+        "hot": false,
+        "cold": false,
+        "permissive": true,
+        "agreesWithModel": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-item",
+          "l2solo-js-item-template-index",
+          "l2solo-js-backpack",
+          "l2solo-js-bot-trade-service",
+          "l2solo-data-items-tree",
+          "l2solo-js-background-drop-resolver"
+        ]
+      }
+    },
+    {
+      "id": "data-item-57",
+      "ruleId": "item.stackable_semantics",
+      "arithmetic": "boolean+data_semantics",
+      "inputs": {
+        "selfId": 57,
+        "file": "data/Items/Others/others.json"
+      },
+      "expected": {
+        "dataStackable": true,
+        "hot": true,
+        "cold": true,
+        "permissive": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-item",
+          "l2solo-js-item-template-index",
+          "l2solo-js-backpack",
+          "l2solo-js-bot-trade-service",
+          "l2solo-data-items-tree",
+          "l2solo-js-background-drop-resolver"
+        ]
+      }
+    },
+    {
+      "id": "data-item-1060",
+      "ruleId": "item.stackable_semantics",
+      "arithmetic": "boolean+data_semantics",
+      "inputs": {
+        "selfId": 1060,
+        "file": "data/Items/Others/others.json"
+      },
+      "expected": {
+        "dataStackable": true,
+        "hot": true,
+        "cold": true,
+        "permissive": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-item",
+          "l2solo-js-item-template-index",
+          "l2solo-js-backpack",
+          "l2solo-js-bot-trade-service",
+          "l2solo-data-items-tree",
+          "l2solo-js-background-drop-resolver"
+        ]
+      }
+    },
+    {
+      "id": "data-item-1463",
+      "ruleId": "item.stackable_semantics",
+      "arithmetic": "boolean+data_semantics",
+      "inputs": {
+        "selfId": 1463,
+        "file": "data/Items/Others/others.json"
+      },
+      "expected": {
+        "dataStackable": true,
+        "hot": true,
+        "cold": true,
+        "permissive": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-item",
+          "l2solo-js-item-template-index",
+          "l2solo-js-backpack",
+          "l2solo-js-bot-trade-service",
+          "l2solo-data-items-tree",
+          "l2solo-js-background-drop-resolver"
+        ]
+      }
+    },
+    {
+      "id": "data-item-2375",
+      "ruleId": "item.stackable_semantics",
+      "arithmetic": "boolean+data_semantics",
+      "inputs": {
+        "selfId": 2375,
+        "file": "data/Items/Others/others.json"
+      },
+      "expected": {
+        "dataStackable": false,
+        "hot": false,
+        "cold": false,
+        "permissive": false
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-item",
+          "l2solo-js-item-template-index",
+          "l2solo-js-backpack",
+          "l2solo-js-bot-trade-service",
+          "l2solo-data-items-tree",
+          "l2solo-js-background-drop-resolver"
+        ]
+      }
+    },
+    {
+      "id": "data-item-3870",
+      "ruleId": "item.stackable_semantics",
+      "arithmetic": "boolean+data_semantics",
+      "inputs": {
+        "selfId": 3870,
+        "file": "data/Items/Others/others.json"
+      },
+      "expected": {
+        "dataStackable": true,
+        "hot": true,
+        "cold": true,
+        "permissive": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-item",
+          "l2solo-js-item-template-index",
+          "l2solo-js-backpack",
+          "l2solo-js-bot-trade-service",
+          "l2solo-data-items-tree",
+          "l2solo-js-background-drop-resolver"
+        ]
+      }
+    },
+    {
+      "id": "data-item-18",
+      "ruleId": "item.stackable_semantics",
+      "arithmetic": "boolean+data_semantics",
+      "inputs": {
+        "selfId": 18,
+        "file": "data/Items/Armors/armors.json"
+      },
+      "expected": {
+        "dataStackable": "missing",
+        "hot": false,
+        "cold": false,
+        "permissive": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-item",
+          "l2solo-js-item-template-index",
+          "l2solo-js-backpack",
+          "l2solo-js-bot-trade-service",
+          "l2solo-data-items-tree",
+          "l2solo-js-background-drop-resolver"
+        ]
+      }
+    },
+    {
+      "id": "data-item-6834",
+      "ruleId": "item.stackable_semantics",
+      "arithmetic": "boolean+data_semantics",
+      "inputs": {
+        "selfId": 6834,
+        "file": "data/Items/Others/c4_castle_services.json"
+      },
+      "expected": {
+        "dataStackable": "missing",
+        "hot": false,
+        "cold": false,
+        "permissive": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-item",
+          "l2solo-js-item-template-index",
+          "l2solo-js-backpack",
+          "l2solo-js-bot-trade-service",
+          "l2solo-data-items-tree",
+          "l2solo-js-background-drop-resolver"
+        ]
+      }
+    },
+    {
+      "id": "data-item-6841",
+      "ruleId": "item.stackable_semantics",
+      "arithmetic": "boolean+data_semantics",
+      "inputs": {
+        "selfId": 6841,
+        "file": "data/Items/Others/c4_castle_services.json"
+      },
+      "expected": {
+        "dataStackable": "missing",
+        "hot": false,
+        "cold": false,
+        "permissive": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-item",
+          "l2solo-js-item-template-index",
+          "l2solo-js-backpack",
+          "l2solo-js-bot-trade-service",
+          "l2solo-data-items-tree",
+          "l2solo-js-background-drop-resolver"
+        ]
+      }
+    },
+    {
+      "id": "row-amount-true-1",
+      "ruleId": "item.stackable_semantics",
+      "arithmetic": "boolean",
+      "inputs": {
+        "stackable": true,
+        "amount": 1
+      },
+      "expected": {
+        "valid": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-item",
+          "l2solo-js-item-template-index",
+          "l2solo-js-backpack",
+          "l2solo-js-bot-trade-service",
+          "l2solo-data-items-tree",
+          "l2solo-js-background-drop-resolver"
+        ]
+      }
+    },
+    {
+      "id": "row-amount-true-0",
+      "ruleId": "item.stackable_semantics",
+      "arithmetic": "boolean",
+      "inputs": {
+        "stackable": true,
+        "amount": 0
+      },
+      "expected": {
+        "valid": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-item",
+          "l2solo-js-item-template-index",
+          "l2solo-js-backpack",
+          "l2solo-js-bot-trade-service",
+          "l2solo-data-items-tree",
+          "l2solo-js-background-drop-resolver"
+        ]
+      }
+    },
+    {
+      "id": "row-amount-true-5",
+      "ruleId": "item.stackable_semantics",
+      "arithmetic": "boolean",
+      "inputs": {
+        "stackable": true,
+        "amount": 5
+      },
+      "expected": {
+        "valid": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-item",
+          "l2solo-js-item-template-index",
+          "l2solo-js-backpack",
+          "l2solo-js-bot-trade-service",
+          "l2solo-data-items-tree",
+          "l2solo-js-background-drop-resolver"
+        ]
+      }
+    },
+    {
+      "id": "row-amount-false-1",
+      "ruleId": "item.stackable_semantics",
+      "arithmetic": "boolean",
+      "inputs": {
+        "stackable": false,
+        "amount": 1
+      },
+      "expected": {
+        "valid": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-item",
+          "l2solo-js-item-template-index",
+          "l2solo-js-backpack",
+          "l2solo-js-bot-trade-service",
+          "l2solo-data-items-tree",
+          "l2solo-js-background-drop-resolver"
+        ]
+      }
+    },
+    {
+      "id": "row-amount-false-2",
+      "ruleId": "item.stackable_semantics",
+      "arithmetic": "boolean",
+      "inputs": {
+        "stackable": false,
+        "amount": 2
+      },
+      "expected": {
+        "valid": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-item",
+          "l2solo-js-item-template-index",
+          "l2solo-js-backpack",
+          "l2solo-js-bot-trade-service",
+          "l2solo-data-items-tree",
+          "l2solo-js-background-drop-resolver"
+        ]
+      }
+    },
+    {
+      "id": "row-amount-false-0",
+      "ruleId": "item.stackable_semantics",
+      "arithmetic": "boolean",
+      "inputs": {
+        "stackable": false,
+        "amount": 0
+      },
+      "expected": {
+        "valid": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-item",
+          "l2solo-js-item-template-index",
+          "l2solo-js-backpack",
+          "l2solo-js-bot-trade-service",
+          "l2solo-data-items-tree",
+          "l2solo-js-background-drop-resolver"
+        ]
+      }
+    },
+    {
+      "id": "merge-key-0",
+      "ruleId": "item.stackable_semantics",
+      "arithmetic": "boolean",
+      "inputs": {
+        "a": {
+          "selfId": 57,
+          "enchant": 0,
+          "petMeta": null
+        },
+        "b": {
+          "selfId": 57,
+          "enchant": 0,
+          "petMeta": null
+        },
+        "expected": true
+      },
+      "expected": {
+        "compatible": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-item",
+          "l2solo-js-item-template-index",
+          "l2solo-js-backpack",
+          "l2solo-js-bot-trade-service",
+          "l2solo-data-items-tree",
+          "l2solo-js-background-drop-resolver"
+        ]
+      }
+    },
+    {
+      "id": "merge-key-1",
+      "ruleId": "item.stackable_semantics",
+      "arithmetic": "boolean",
+      "inputs": {
+        "a": {
+          "selfId": 57,
+          "enchant": 0,
+          "petMeta": null
+        },
+        "b": {
+          "selfId": 58,
+          "enchant": 0,
+          "petMeta": null
+        },
+        "expected": false
+      },
+      "expected": {
+        "compatible": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-item",
+          "l2solo-js-item-template-index",
+          "l2solo-js-backpack",
+          "l2solo-js-bot-trade-service",
+          "l2solo-data-items-tree",
+          "l2solo-js-background-drop-resolver"
+        ]
+      }
+    },
+    {
+      "id": "merge-key-2",
+      "ruleId": "item.stackable_semantics",
+      "arithmetic": "boolean",
+      "inputs": {
+        "a": {
+          "selfId": 51,
+          "enchant": 3,
+          "petMeta": null
+        },
+        "b": {
+          "selfId": 51,
+          "enchant": 0,
+          "petMeta": null
+        },
+        "expected": false
+      },
+      "expected": {
+        "compatible": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-item",
+          "l2solo-js-item-template-index",
+          "l2solo-js-backpack",
+          "l2solo-js-bot-trade-service",
+          "l2solo-data-items-tree",
+          "l2solo-js-background-drop-resolver"
+        ]
+      }
+    },
+    {
+      "id": "merge-key-3",
+      "ruleId": "item.stackable_semantics",
+      "arithmetic": "boolean",
+      "inputs": {
+        "a": {
+          "selfId": 51,
+          "enchant": 3,
+          "petMeta": null
+        },
+        "b": {
+          "selfId": 51,
+          "enchant": 3,
+          "petMeta": null
+        },
+        "expected": true
+      },
+      "expected": {
+        "compatible": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-item",
+          "l2solo-js-item-template-index",
+          "l2solo-js-backpack",
+          "l2solo-js-bot-trade-service",
+          "l2solo-data-items-tree",
+          "l2solo-js-background-drop-resolver"
+        ]
+      }
+    },
+    {
+      "id": "merge-key-4",
+      "ruleId": "item.stackable_semantics",
+      "arithmetic": "boolean",
+      "inputs": {
+        "a": {
+          "selfId": 2375,
+          "enchant": 0,
+          "petMeta": {
+            "dead": false
+          }
+        },
+        "b": {
+          "selfId": 2375,
+          "enchant": 0,
+          "petMeta": null
+        },
+        "expected": false
+      },
+      "expected": {
+        "compatible": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-item",
+          "l2solo-js-item-template-index",
+          "l2solo-js-backpack",
+          "l2solo-js-bot-trade-service",
+          "l2solo-data-items-tree",
+          "l2solo-js-background-drop-resolver"
+        ]
+      }
+    },
+    {
+      "id": "price-mass-bounds",
+      "ruleId": "item.data_bounds",
+      "arithmetic": "integer+data_census",
+      "inputs": {
+        "audit": "item_price_mass_bounds"
+      },
+      "expected": {
+        "badPrices": 0,
+        "badMasses": 0,
+        "maxPrice": {
+          "value": 48800000,
+          "selfId": 6365,
+          "file": "data/Items/Weapons/c4_raid_bosses.json"
+        },
+        "maxMass": {
+          "value": 10980,
+          "selfId": 60,
+          "file": "data/Items/Armors/armors.json"
+        }
+      },
+      "provenance": {
+        "method": "data_census_checked_against_baseline",
+        "citationIds": [
+          "l2solo-data-items-tree",
+          "l2solo-data-recipes-csv",
+          "l2solo-data-rewards-tree",
+          "l2solo-data-shop-buy-lists",
+          "l2solo-js-item-template-index",
+          "l2solo-js-npc-shop-buy-lists"
+        ]
+      }
+    },
+    {
+      "id": "stackable-flag-bounds",
+      "ruleId": "item.data_bounds",
+      "arithmetic": "integer+data_census",
+      "inputs": {
+        "audit": "item_stackable_flag_census"
+      },
+      "expected": {
+        "explicitTrue": 3763,
+        "explicitFalse": 651,
+        "missingInDataItems": 1670,
+        "badFlagValues": 0,
+        "grandBossMissing": 3,
+        "grandBossBadFlags": 0
+      },
+      "provenance": {
+        "method": "data_census_checked_against_baseline",
+        "citationIds": [
+          "l2solo-data-items-tree",
+          "l2solo-data-recipes-csv",
+          "l2solo-data-rewards-tree",
+          "l2solo-data-shop-buy-lists",
+          "l2solo-js-item-template-index",
+          "l2solo-js-npc-shop-buy-lists"
+        ]
+      }
+    },
+    {
+      "id": "reward-group-and-item-bounds",
+      "ruleId": "item.data_bounds",
+      "arithmetic": "integer+data_census",
+      "inputs": {
+        "audit": "npc_reward_bounds"
+      },
+      "expected": {
+        "badOverall": 0,
+        "badChance": 0,
+        "badMin": 0,
+        "badMax": 0,
+        "minGreaterThanMax": 0,
+        "badItemSelfIds": 0,
+        "overallOver100Groups": 11,
+        "overallOver100Max": 200
+      },
+      "provenance": {
+        "method": "data_census_checked_against_baseline",
+        "citationIds": [
+          "l2solo-data-items-tree",
+          "l2solo-data-recipes-csv",
+          "l2solo-data-rewards-tree",
+          "l2solo-data-shop-buy-lists",
+          "l2solo-js-item-template-index",
+          "l2solo-js-npc-shop-buy-lists"
+        ]
+      }
+    },
+    {
+      "id": "recipe-bounds",
+      "ruleId": "item.data_bounds",
+      "arithmetic": "integer+data_census",
+      "inputs": {
+        "audit": "recipe_bounds"
+      },
+      "expected": {
+        "malformedRows": 0,
+        "invalidTypes": 0,
+        "invalidLevels": 0,
+        "negativeMpCosts": 0,
+        "nonPositiveProductCounts": 0,
+        "invalidSuccessRates": 0,
+        "nonPositiveRecipeIds": 0,
+        "nonPositiveRecipeItemIds": 0,
+        "nonPositiveProductIds": 0,
+        "successRates": {
+          "25": 1,
+          "60": 139,
+          "70": 15,
+          "100": 627
+        },
+        "levels": {
+          "min": 1,
+          "max": 9
+        },
+        "mpCost": {
+          "min": 10,
+          "max": 900
+        },
+        "productCount": {
+          "min": 1,
+          "max": 650
+        }
+      },
+      "provenance": {
+        "method": "data_census_checked_against_baseline",
+        "citationIds": [
+          "l2solo-data-items-tree",
+          "l2solo-data-recipes-csv",
+          "l2solo-data-rewards-tree",
+          "l2solo-data-shop-buy-lists",
+          "l2solo-js-item-template-index",
+          "l2solo-js-npc-shop-buy-lists"
+        ]
+      }
+    },
+    {
+      "id": "restricted-57",
+      "ruleId": "item.drop_restrictions_and_pet_metadata",
+      "arithmetic": "boolean",
+      "inputs": {
+        "selfId": 57
+      },
+      "expected": {
+        "dropRestricted": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-backpack",
+          "l2solo-js-drop-item",
+          "l2solo-js-pickup-item",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-js-castle-services",
+          "l2solo-js-item",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "restricted-1000",
+      "ruleId": "item.drop_restrictions_and_pet_metadata",
+      "arithmetic": "boolean",
+      "inputs": {
+        "selfId": 1000
+      },
+      "expected": {
+        "dropRestricted": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-backpack",
+          "l2solo-js-drop-item",
+          "l2solo-js-pickup-item",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-js-castle-services",
+          "l2solo-js-item",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "restricted-3870",
+      "ruleId": "item.drop_restrictions_and_pet_metadata",
+      "arithmetic": "boolean",
+      "inputs": {
+        "selfId": 3870
+      },
+      "expected": {
+        "dropRestricted": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-backpack",
+          "l2solo-js-drop-item",
+          "l2solo-js-pickup-item",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-js-castle-services",
+          "l2solo-js-item",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "restricted-5789",
+      "ruleId": "item.drop_restrictions_and_pet_metadata",
+      "arithmetic": "boolean",
+      "inputs": {
+        "selfId": 5789
+      },
+      "expected": {
+        "dropRestricted": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-backpack",
+          "l2solo-js-drop-item",
+          "l2solo-js-pickup-item",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-js-castle-services",
+          "l2solo-js-item",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "restricted-5790",
+      "ruleId": "item.drop_restrictions_and_pet_metadata",
+      "arithmetic": "boolean",
+      "inputs": {
+        "selfId": 5790
+      },
+      "expected": {
+        "dropRestricted": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-backpack",
+          "l2solo-js-drop-item",
+          "l2solo-js-pickup-item",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-js-castle-services",
+          "l2solo-js-item",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "restricted-6834",
+      "ruleId": "item.drop_restrictions_and_pet_metadata",
+      "arithmetic": "boolean",
+      "inputs": {
+        "selfId": 6834
+      },
+      "expected": {
+        "dropRestricted": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-backpack",
+          "l2solo-js-drop-item",
+          "l2solo-js-pickup-item",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-js-castle-services",
+          "l2solo-js-item",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "restricted-6841",
+      "ruleId": "item.drop_restrictions_and_pet_metadata",
+      "arithmetic": "boolean",
+      "inputs": {
+        "selfId": 6841
+      },
+      "expected": {
+        "dropRestricted": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-backpack",
+          "l2solo-js-drop-item",
+          "l2solo-js-pickup-item",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-js-castle-services",
+          "l2solo-js-item",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "restricted-6842",
+      "ruleId": "item.drop_restrictions_and_pet_metadata",
+      "arithmetic": "boolean",
+      "inputs": {
+        "selfId": 6842
+      },
+      "expected": {
+        "dropRestricted": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-backpack",
+          "l2solo-js-drop-item",
+          "l2solo-js-pickup-item",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-js-castle-services",
+          "l2solo-js-item",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "restricted-6833",
+      "ruleId": "item.drop_restrictions_and_pet_metadata",
+      "arithmetic": "boolean",
+      "inputs": {
+        "selfId": 6833
+      },
+      "expected": {
+        "dropRestricted": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-backpack",
+          "l2solo-js-drop-item",
+          "l2solo-js-pickup-item",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-js-castle-services",
+          "l2solo-js-item",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "restricted-6529",
+      "ruleId": "item.drop_restrictions_and_pet_metadata",
+      "arithmetic": "boolean",
+      "inputs": {
+        "selfId": 6529
+      },
+      "expected": {
+        "dropRestricted": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-backpack",
+          "l2solo-js-drop-item",
+          "l2solo-js-pickup-item",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-js-castle-services",
+          "l2solo-js-item",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "restricted-7560",
+      "ruleId": "item.drop_restrictions_and_pet_metadata",
+      "arithmetic": "boolean",
+      "inputs": {
+        "selfId": 7560
+      },
+      "expected": {
+        "dropRestricted": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-backpack",
+          "l2solo-js-drop-item",
+          "l2solo-js-pickup-item",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-js-castle-services",
+          "l2solo-js-item",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "drop-normal-stackable",
+      "ruleId": "item.drop_restrictions_and_pet_metadata",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "id": "normal-stackable",
+        "alive": true,
+        "count": 5,
+        "owned": 10,
+        "stackable": true,
+        "dx": 0,
+        "dy": 0,
+        "dz": 0,
+        "restricted": false,
+        "blocked": false
+      },
+      "expected": {
+        "allowed": true,
+        "reason": null
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-backpack",
+          "l2solo-js-drop-item",
+          "l2solo-js-pickup-item",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-js-castle-services",
+          "l2solo-js-item",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "drop-normal-nonstackable",
+      "ruleId": "item.drop_restrictions_and_pet_metadata",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "id": "normal-nonstackable",
+        "alive": true,
+        "count": 1,
+        "owned": 1,
+        "stackable": false,
+        "dx": 0,
+        "dy": 0,
+        "dz": 0,
+        "restricted": false,
+        "blocked": false
+      },
+      "expected": {
+        "allowed": true,
+        "reason": null
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-backpack",
+          "l2solo-js-drop-item",
+          "l2solo-js-pickup-item",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-js-castle-services",
+          "l2solo-js-item",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "drop-nonstackable-count-2",
+      "ruleId": "item.drop_restrictions_and_pet_metadata",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "id": "nonstackable-count-2",
+        "alive": true,
+        "count": 2,
+        "owned": 2,
+        "stackable": false,
+        "dx": 0,
+        "dy": 0,
+        "dz": 0,
+        "restricted": false,
+        "blocked": false
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "non-stackable-count"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-backpack",
+          "l2solo-js-drop-item",
+          "l2solo-js-pickup-item",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-js-castle-services",
+          "l2solo-js-item",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "drop-count-zero",
+      "ruleId": "item.drop_restrictions_and_pet_metadata",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "id": "count-zero",
+        "alive": true,
+        "count": 0,
+        "owned": 2,
+        "stackable": true,
+        "dx": 0,
+        "dy": 0,
+        "dz": 0,
+        "restricted": false,
+        "blocked": false
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "count"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-backpack",
+          "l2solo-js-drop-item",
+          "l2solo-js-pickup-item",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-js-castle-services",
+          "l2solo-js-item",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "drop-count-over-owned",
+      "ruleId": "item.drop_restrictions_and_pet_metadata",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "id": "count-over-owned",
+        "alive": true,
+        "count": 3,
+        "owned": 2,
+        "stackable": true,
+        "dx": 0,
+        "dy": 0,
+        "dz": 0,
+        "restricted": false,
+        "blocked": false
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "owned"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-backpack",
+          "l2solo-js-drop-item",
+          "l2solo-js-pickup-item",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-js-castle-services",
+          "l2solo-js-item",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "drop-dead-actor",
+      "ruleId": "item.drop_restrictions_and_pet_metadata",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "id": "dead-actor",
+        "alive": false,
+        "count": 1,
+        "owned": 1,
+        "stackable": true,
+        "dx": 0,
+        "dy": 0,
+        "dz": 0,
+        "restricted": false,
+        "blocked": false
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "not-alive"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-backpack",
+          "l2solo-js-drop-item",
+          "l2solo-js-pickup-item",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-js-castle-services",
+          "l2solo-js-item",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "drop-range-xy-exact",
+      "ruleId": "item.drop_restrictions_and_pet_metadata",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "id": "range-xy-exact",
+        "alive": true,
+        "count": 1,
+        "owned": 1,
+        "stackable": true,
+        "dx": 150,
+        "dy": 0,
+        "dz": 0,
+        "restricted": false,
+        "blocked": false
+      },
+      "expected": {
+        "allowed": true,
+        "reason": null
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-backpack",
+          "l2solo-js-drop-item",
+          "l2solo-js-pickup-item",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-js-castle-services",
+          "l2solo-js-item",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "drop-range-xy-exceeded",
+      "ruleId": "item.drop_restrictions_and_pet_metadata",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "id": "range-xy-exceeded",
+        "alive": true,
+        "count": 1,
+        "owned": 1,
+        "stackable": true,
+        "dx": 151,
+        "dy": 0,
+        "dz": 0,
+        "restricted": false,
+        "blocked": false
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "range"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-backpack",
+          "l2solo-js-drop-item",
+          "l2solo-js-pickup-item",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-js-castle-services",
+          "l2solo-js-item",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "drop-range-xyz-exceeded",
+      "ruleId": "item.drop_restrictions_and_pet_metadata",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "id": "range-xyz-exceeded",
+        "alive": true,
+        "count": 1,
+        "owned": 1,
+        "stackable": true,
+        "dx": 100,
+        "dy": 100,
+        "dz": 0,
+        "restricted": false,
+        "blocked": false
+      },
+      "expected": {
+        "allowed": true,
+        "reason": null
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-backpack",
+          "l2solo-js-drop-item",
+          "l2solo-js-pickup-item",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-js-castle-services",
+          "l2solo-js-item",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "drop-range-z-exact",
+      "ruleId": "item.drop_restrictions_and_pet_metadata",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "id": "range-z-exact",
+        "alive": true,
+        "count": 1,
+        "owned": 1,
+        "stackable": true,
+        "dx": 0,
+        "dy": 0,
+        "dz": 50,
+        "restricted": false,
+        "blocked": false
+      },
+      "expected": {
+        "allowed": true,
+        "reason": null
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-backpack",
+          "l2solo-js-drop-item",
+          "l2solo-js-pickup-item",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-js-castle-services",
+          "l2solo-js-item",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "drop-range-z-exceeded",
+      "ruleId": "item.drop_restrictions_and_pet_metadata",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "id": "range-z-exceeded",
+        "alive": true,
+        "count": 1,
+        "owned": 1,
+        "stackable": true,
+        "dx": 0,
+        "dy": 0,
+        "dz": 51,
+        "restricted": false,
+        "blocked": false
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "range"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-backpack",
+          "l2solo-js-drop-item",
+          "l2solo-js-pickup-item",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-js-castle-services",
+          "l2solo-js-item",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "drop-restricted-seal",
+      "ruleId": "item.drop_restrictions_and_pet_metadata",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "id": "restricted-seal",
+        "alive": true,
+        "count": 1,
+        "owned": 1,
+        "stackable": true,
+        "dx": 0,
+        "dy": 0,
+        "dz": 0,
+        "restricted": true,
+        "blocked": false
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "restricted"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-backpack",
+          "l2solo-js-drop-item",
+          "l2solo-js-pickup-item",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-js-castle-services",
+          "l2solo-js-item",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "drop-blocked-trade",
+      "ruleId": "item.drop_restrictions_and_pet_metadata",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "id": "blocked-trade",
+        "alive": true,
+        "count": 1,
+        "owned": 1,
+        "stackable": true,
+        "dx": 0,
+        "dy": 0,
+        "dz": 0,
+        "restricted": false,
+        "blocked": true
+      },
+      "expected": {
+        "allowed": false,
+        "reason": "blocked"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-backpack",
+          "l2solo-js-drop-item",
+          "l2solo-js-pickup-item",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-js-castle-services",
+          "l2solo-js-item",
+          "l2solo-data-items-tree"
+        ]
+      },
+      "notes": "Pre-cutover DropItem refuses while a trade/enchant/private-store/mutation is pending; native on_drop_item omits the blocked-state guard (issue 337)."
+    },
+    {
+      "id": "spawn-true-50",
+      "ruleId": "item.drop_restrictions_and_pet_metadata",
+      "arithmetic": "integer+metadata",
+      "inputs": {
+        "stackable": true,
+        "amount": 50,
+        "enchant": 7
+      },
+      "expected": {
+        "instances": 1,
+        "instanceAmount": 50,
+        "droppedEnchant": 0,
+        "preservesPetMetadata": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-backpack",
+          "l2solo-js-drop-item",
+          "l2solo-js-pickup-item",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-js-castle-services",
+          "l2solo-js-item",
+          "l2solo-data-items-tree"
+        ]
+      },
+      "notes": "Stackable rewards spawn one ground stack with enchant reset to 0; non-stackable rewards spawn one instance per unit preserving enchant and pet metadata (native GroundItem currently has no pet metadata field, issue 337)."
+    },
+    {
+      "id": "spawn-true-1",
+      "ruleId": "item.drop_restrictions_and_pet_metadata",
+      "arithmetic": "integer+metadata",
+      "inputs": {
+        "stackable": true,
+        "amount": 1,
+        "enchant": 0
+      },
+      "expected": {
+        "instances": 1,
+        "instanceAmount": 1,
+        "droppedEnchant": 0,
+        "preservesPetMetadata": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-backpack",
+          "l2solo-js-drop-item",
+          "l2solo-js-pickup-item",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-js-castle-services",
+          "l2solo-js-item",
+          "l2solo-data-items-tree"
+        ]
+      },
+      "notes": "Stackable rewards spawn one ground stack with enchant reset to 0; non-stackable rewards spawn one instance per unit preserving enchant and pet metadata (native GroundItem currently has no pet metadata field, issue 337)."
+    },
+    {
+      "id": "spawn-false-1",
+      "ruleId": "item.drop_restrictions_and_pet_metadata",
+      "arithmetic": "integer+metadata",
+      "inputs": {
+        "stackable": false,
+        "amount": 1,
+        "enchant": 3
+      },
+      "expected": {
+        "instances": 1,
+        "instanceAmount": 1,
+        "droppedEnchant": 3,
+        "preservesPetMetadata": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-backpack",
+          "l2solo-js-drop-item",
+          "l2solo-js-pickup-item",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-js-castle-services",
+          "l2solo-js-item",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "spawn-false-3",
+      "ruleId": "item.drop_restrictions_and_pet_metadata",
+      "arithmetic": "integer+metadata",
+      "inputs": {
+        "stackable": false,
+        "amount": 3,
+        "enchant": 3
+      },
+      "expected": {
+        "instances": 3,
+        "instanceAmount": 1,
+        "droppedEnchant": 3,
+        "preservesPetMetadata": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-backpack",
+          "l2solo-js-drop-item",
+          "l2solo-js-pickup-item",
+          "l2solo-js-c4-beginner-shots",
+          "l2solo-js-castle-services",
+          "l2solo-js-item",
+          "l2solo-data-items-tree"
+        ]
+      }
+    },
+    {
+      "id": "pet-state-false-false-false",
+      "ruleId": "item.pet_locked_guards",
+      "arithmetic": "boolean",
+      "inputs": {
+        "inUse": false,
+        "dead": false,
+        "expired": false
+      },
+      "expected": {
+        "petLocked": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-item",
+          "l2solo-js-npc-sell-rules",
+          "l2solo-js-backpack",
+          "l2solo-js-warehouse-item-rules",
+          "l2solo-js-private-store",
+          "l2solo-js-bot-trade-service",
+          "l2solo-js-recipe-crafting"
+        ]
+      }
+    },
+    {
+      "id": "pet-state-true-false-false",
+      "ruleId": "item.pet_locked_guards",
+      "arithmetic": "boolean",
+      "inputs": {
+        "inUse": true,
+        "dead": false,
+        "expired": false
+      },
+      "expected": {
+        "petLocked": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-item",
+          "l2solo-js-npc-sell-rules",
+          "l2solo-js-backpack",
+          "l2solo-js-warehouse-item-rules",
+          "l2solo-js-private-store",
+          "l2solo-js-bot-trade-service",
+          "l2solo-js-recipe-crafting"
+        ]
+      }
+    },
+    {
+      "id": "pet-state-false-true-false",
+      "ruleId": "item.pet_locked_guards",
+      "arithmetic": "boolean",
+      "inputs": {
+        "inUse": false,
+        "dead": true,
+        "expired": false
+      },
+      "expected": {
+        "petLocked": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-item",
+          "l2solo-js-npc-sell-rules",
+          "l2solo-js-backpack",
+          "l2solo-js-warehouse-item-rules",
+          "l2solo-js-private-store",
+          "l2solo-js-bot-trade-service",
+          "l2solo-js-recipe-crafting"
+        ]
+      }
+    },
+    {
+      "id": "pet-state-false-false-true",
+      "ruleId": "item.pet_locked_guards",
+      "arithmetic": "boolean",
+      "inputs": {
+        "inUse": false,
+        "dead": false,
+        "expired": true
+      },
+      "expected": {
+        "petLocked": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-item",
+          "l2solo-js-npc-sell-rules",
+          "l2solo-js-backpack",
+          "l2solo-js-warehouse-item-rules",
+          "l2solo-js-private-store",
+          "l2solo-js-bot-trade-service",
+          "l2solo-js-recipe-crafting"
+        ]
+      }
+    },
+    {
+      "id": "pet-state-true-true-true",
+      "ruleId": "item.pet_locked_guards",
+      "arithmetic": "boolean",
+      "inputs": {
+        "inUse": true,
+        "dead": true,
+        "expired": true
+      },
+      "expected": {
+        "petLocked": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-item",
+          "l2solo-js-npc-sell-rules",
+          "l2solo-js-backpack",
+          "l2solo-js-warehouse-item-rules",
+          "l2solo-js-private-store",
+          "l2solo-js-bot-trade-service",
+          "l2solo-js-recipe-crafting"
+        ]
+      }
+    },
+    {
+      "id": "boundary-sell-alive",
+      "ruleId": "item.pet_locked_guards",
+      "arithmetic": "boolean",
+      "inputs": {
+        "boundary": "sell",
+        "petLocked": false,
+        "otherwiseEligible": true
+      },
+      "expected": {
+        "allowed": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-item",
+          "l2solo-js-npc-sell-rules",
+          "l2solo-js-backpack",
+          "l2solo-js-warehouse-item-rules",
+          "l2solo-js-private-store",
+          "l2solo-js-bot-trade-service",
+          "l2solo-js-recipe-crafting"
+        ]
+      },
+      "notes": "Reference boundary guard refuses pet-locked items (in use/dead/expired); native guards are inconsistent today (sell_to_npc rejects any pet metadata while trade/warehouse/store/craft accept pet-locked items, issue 337)."
+    },
+    {
+      "id": "boundary-sell-locked",
+      "ruleId": "item.pet_locked_guards",
+      "arithmetic": "boolean",
+      "inputs": {
+        "boundary": "sell",
+        "petLocked": true,
+        "otherwiseEligible": true
+      },
+      "expected": {
+        "allowed": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-item",
+          "l2solo-js-npc-sell-rules",
+          "l2solo-js-backpack",
+          "l2solo-js-warehouse-item-rules",
+          "l2solo-js-private-store",
+          "l2solo-js-bot-trade-service",
+          "l2solo-js-recipe-crafting"
+        ]
+      },
+      "notes": "Reference boundary guard refuses pet-locked items (in use/dead/expired); native guards are inconsistent today (sell_to_npc rejects any pet metadata while trade/warehouse/store/craft accept pet-locked items, issue 337)."
+    },
+    {
+      "id": "boundary-trade-alive",
+      "ruleId": "item.pet_locked_guards",
+      "arithmetic": "boolean",
+      "inputs": {
+        "boundary": "trade",
+        "petLocked": false,
+        "otherwiseEligible": true
+      },
+      "expected": {
+        "allowed": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-item",
+          "l2solo-js-npc-sell-rules",
+          "l2solo-js-backpack",
+          "l2solo-js-warehouse-item-rules",
+          "l2solo-js-private-store",
+          "l2solo-js-bot-trade-service",
+          "l2solo-js-recipe-crafting"
+        ]
+      },
+      "notes": "Reference boundary guard refuses pet-locked items (in use/dead/expired); native guards are inconsistent today (sell_to_npc rejects any pet metadata while trade/warehouse/store/craft accept pet-locked items, issue 337)."
+    },
+    {
+      "id": "boundary-trade-locked",
+      "ruleId": "item.pet_locked_guards",
+      "arithmetic": "boolean",
+      "inputs": {
+        "boundary": "trade",
+        "petLocked": true,
+        "otherwiseEligible": true
+      },
+      "expected": {
+        "allowed": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-item",
+          "l2solo-js-npc-sell-rules",
+          "l2solo-js-backpack",
+          "l2solo-js-warehouse-item-rules",
+          "l2solo-js-private-store",
+          "l2solo-js-bot-trade-service",
+          "l2solo-js-recipe-crafting"
+        ]
+      },
+      "notes": "Reference boundary guard refuses pet-locked items (in use/dead/expired); native guards are inconsistent today (sell_to_npc rejects any pet metadata while trade/warehouse/store/craft accept pet-locked items, issue 337)."
+    },
+    {
+      "id": "boundary-warehouse-deposit-alive",
+      "ruleId": "item.pet_locked_guards",
+      "arithmetic": "boolean",
+      "inputs": {
+        "boundary": "warehouse-deposit",
+        "petLocked": false,
+        "otherwiseEligible": true
+      },
+      "expected": {
+        "allowed": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-item",
+          "l2solo-js-npc-sell-rules",
+          "l2solo-js-backpack",
+          "l2solo-js-warehouse-item-rules",
+          "l2solo-js-private-store",
+          "l2solo-js-bot-trade-service",
+          "l2solo-js-recipe-crafting"
+        ]
+      },
+      "notes": "Reference boundary guard refuses pet-locked items (in use/dead/expired); native guards are inconsistent today (sell_to_npc rejects any pet metadata while trade/warehouse/store/craft accept pet-locked items, issue 337)."
+    },
+    {
+      "id": "boundary-warehouse-deposit-locked",
+      "ruleId": "item.pet_locked_guards",
+      "arithmetic": "boolean",
+      "inputs": {
+        "boundary": "warehouse-deposit",
+        "petLocked": true,
+        "otherwiseEligible": true
+      },
+      "expected": {
+        "allowed": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-item",
+          "l2solo-js-npc-sell-rules",
+          "l2solo-js-backpack",
+          "l2solo-js-warehouse-item-rules",
+          "l2solo-js-private-store",
+          "l2solo-js-bot-trade-service",
+          "l2solo-js-recipe-crafting"
+        ]
+      },
+      "notes": "Reference boundary guard refuses pet-locked items (in use/dead/expired); native guards are inconsistent today (sell_to_npc rejects any pet metadata while trade/warehouse/store/craft accept pet-locked items, issue 337)."
+    },
+    {
+      "id": "boundary-warehouse-withdraw-alive",
+      "ruleId": "item.pet_locked_guards",
+      "arithmetic": "boolean",
+      "inputs": {
+        "boundary": "warehouse-withdraw",
+        "petLocked": false,
+        "otherwiseEligible": true
+      },
+      "expected": {
+        "allowed": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-item",
+          "l2solo-js-npc-sell-rules",
+          "l2solo-js-backpack",
+          "l2solo-js-warehouse-item-rules",
+          "l2solo-js-private-store",
+          "l2solo-js-bot-trade-service",
+          "l2solo-js-recipe-crafting"
+        ]
+      },
+      "notes": "Reference boundary guard refuses pet-locked items (in use/dead/expired); native guards are inconsistent today (sell_to_npc rejects any pet metadata while trade/warehouse/store/craft accept pet-locked items, issue 337)."
+    },
+    {
+      "id": "boundary-warehouse-withdraw-locked",
+      "ruleId": "item.pet_locked_guards",
+      "arithmetic": "boolean",
+      "inputs": {
+        "boundary": "warehouse-withdraw",
+        "petLocked": true,
+        "otherwiseEligible": true
+      },
+      "expected": {
+        "allowed": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-item",
+          "l2solo-js-npc-sell-rules",
+          "l2solo-js-backpack",
+          "l2solo-js-warehouse-item-rules",
+          "l2solo-js-private-store",
+          "l2solo-js-bot-trade-service",
+          "l2solo-js-recipe-crafting"
+        ]
+      },
+      "notes": "Reference boundary guard refuses pet-locked items (in use/dead/expired); native guards are inconsistent today (sell_to_npc rejects any pet metadata while trade/warehouse/store/craft accept pet-locked items, issue 337)."
+    },
+    {
+      "id": "boundary-private-store-alive",
+      "ruleId": "item.pet_locked_guards",
+      "arithmetic": "boolean",
+      "inputs": {
+        "boundary": "private-store",
+        "petLocked": false,
+        "otherwiseEligible": true
+      },
+      "expected": {
+        "allowed": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-item",
+          "l2solo-js-npc-sell-rules",
+          "l2solo-js-backpack",
+          "l2solo-js-warehouse-item-rules",
+          "l2solo-js-private-store",
+          "l2solo-js-bot-trade-service",
+          "l2solo-js-recipe-crafting"
+        ]
+      },
+      "notes": "Reference boundary guard refuses pet-locked items (in use/dead/expired); native guards are inconsistent today (sell_to_npc rejects any pet metadata while trade/warehouse/store/craft accept pet-locked items, issue 337)."
+    },
+    {
+      "id": "boundary-private-store-locked",
+      "ruleId": "item.pet_locked_guards",
+      "arithmetic": "boolean",
+      "inputs": {
+        "boundary": "private-store",
+        "petLocked": true,
+        "otherwiseEligible": true
+      },
+      "expected": {
+        "allowed": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-item",
+          "l2solo-js-npc-sell-rules",
+          "l2solo-js-backpack",
+          "l2solo-js-warehouse-item-rules",
+          "l2solo-js-private-store",
+          "l2solo-js-bot-trade-service",
+          "l2solo-js-recipe-crafting"
+        ]
+      },
+      "notes": "Reference boundary guard refuses pet-locked items (in use/dead/expired); native guards are inconsistent today (sell_to_npc rejects any pet metadata while trade/warehouse/store/craft accept pet-locked items, issue 337)."
+    },
+    {
+      "id": "boundary-drop-alive",
+      "ruleId": "item.pet_locked_guards",
+      "arithmetic": "boolean",
+      "inputs": {
+        "boundary": "drop",
+        "petLocked": false,
+        "otherwiseEligible": true
+      },
+      "expected": {
+        "allowed": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-item",
+          "l2solo-js-npc-sell-rules",
+          "l2solo-js-backpack",
+          "l2solo-js-warehouse-item-rules",
+          "l2solo-js-private-store",
+          "l2solo-js-bot-trade-service",
+          "l2solo-js-recipe-crafting"
+        ]
+      },
+      "notes": "Reference boundary guard refuses pet-locked items (in use/dead/expired); native guards are inconsistent today (sell_to_npc rejects any pet metadata while trade/warehouse/store/craft accept pet-locked items, issue 337)."
+    },
+    {
+      "id": "boundary-drop-locked",
+      "ruleId": "item.pet_locked_guards",
+      "arithmetic": "boolean",
+      "inputs": {
+        "boundary": "drop",
+        "petLocked": true,
+        "otherwiseEligible": true
+      },
+      "expected": {
+        "allowed": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-item",
+          "l2solo-js-npc-sell-rules",
+          "l2solo-js-backpack",
+          "l2solo-js-warehouse-item-rules",
+          "l2solo-js-private-store",
+          "l2solo-js-bot-trade-service",
+          "l2solo-js-recipe-crafting"
+        ]
+      },
+      "notes": "Reference boundary guard refuses pet-locked items (in use/dead/expired); native guards are inconsistent today (sell_to_npc rejects any pet metadata while trade/warehouse/store/craft accept pet-locked items, issue 337)."
+    },
+    {
+      "id": "boundary-craft-material-alive",
+      "ruleId": "item.pet_locked_guards",
+      "arithmetic": "boolean",
+      "inputs": {
+        "boundary": "craft-material",
+        "petLocked": false,
+        "otherwiseEligible": true
+      },
+      "expected": {
+        "allowed": true
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-item",
+          "l2solo-js-npc-sell-rules",
+          "l2solo-js-backpack",
+          "l2solo-js-warehouse-item-rules",
+          "l2solo-js-private-store",
+          "l2solo-js-bot-trade-service",
+          "l2solo-js-recipe-crafting"
+        ]
+      },
+      "notes": "Reference boundary guard refuses pet-locked items (in use/dead/expired); native guards are inconsistent today (sell_to_npc rejects any pet metadata while trade/warehouse/store/craft accept pet-locked items, issue 337)."
+    },
+    {
+      "id": "boundary-craft-material-locked",
+      "ruleId": "item.pet_locked_guards",
+      "arithmetic": "boolean",
+      "inputs": {
+        "boundary": "craft-material",
+        "petLocked": true,
+        "otherwiseEligible": true
+      },
+      "expected": {
+        "allowed": false
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_js",
+        "citationIds": [
+          "l2solo-js-item",
+          "l2solo-js-npc-sell-rules",
+          "l2solo-js-backpack",
+          "l2solo-js-warehouse-item-rules",
+          "l2solo-js-private-store",
+          "l2solo-js-bot-trade-service",
+          "l2solo-js-recipe-crafting"
+        ]
+      },
+      "notes": "Reference boundary guard refuses pet-locked items (in use/dead/expired); native guards are inconsistent today (sell_to_npc rejects any pet metadata while trade/warehouse/store/craft accept pet-locked items, issue 337)."
+    }
+  ]
+}

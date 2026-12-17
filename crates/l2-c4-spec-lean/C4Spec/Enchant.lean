@@ -1,0 +1,191 @@
+import C4Spec.Items
+
+/-! # Chronicle 4 enchant scroll, target, chance, safe-zone and crystal spec
+
+Clean-room integer/Boolean model of the D2 enchant rules from the pre-cutover
+`Items/C4EnchantRules.js`, `Items/C4EnchantScrolls.js` and `Enchant.js`:
+
+* 30-scroll catalog (normal/blessed/crystal grade+target pairs);
+* target validity: category target (weapon category requires a weapon scroll;
+  armor/accessory categories require an armor scroll), matching item/scroll
+  grade, amount 1, no fishing rod or hero weapon, and old level below the
+  configured maximum (default hard limit 32767);
+* safe zone: `level < safeMax` (default 3), or full-body armor (slot 15) with
+  `level < safeMaxFull` (default 4); a safe enchant has chance 100 and never
+  breaks (the outcome transition is proved in `l2-economy-lean` as
+  `apply_enchant_spec`);
+* default chances: fighter weapon 66, magic weapon 40, armor 52, accessory 54;
+* crystal yield: base item crystals plus grade/level bonus with the
+  over-enchant step (weapon 2*level-3 above +3; armor 3*level-6 above +3) and
+  break yield `max 1 (crystalCount - floor((base+1)/2))`.
+
+Runtime config overrides (`[Enchant]` INI keys), RNG rolls and SQLite
+persistence are tested-only; the deterministic rules are proved here and
+pinned by `oracle-vectors/enchant-rules.json`. -/
+
+namespace C4Spec.Enchant
+
+open C4Spec.Items
+
+/-- Enchant target category. -/
+inductive EnchantCategory where
+  | weapon
+  | armor
+  | accessory
+  deriving Repr, DecidableEq
+
+/-- Enchant scroll family. -/
+inductive ScrollType where
+  | normal
+  | blessed
+  | crystal
+  deriving Repr, DecidableEq
+
+/-- C4 item/scroll grade. -/
+inductive EnchantGrade where
+  | none
+  | d
+  | c
+  | b
+  | a
+  | s
+  deriving Repr, DecidableEq
+
+/-- One scroll catalog row. -/
+structure EnchantScrollSpec where
+  grade : EnchantGrade
+  target : EnchantCategory
+  scrollType : ScrollType
+  deriving Repr, DecidableEq
+
+/-- The 30-entry C4 enchant scroll catalog sorted by self id (matches
+`l2-items-core::ENCHANT_SCROLLS` and pre-cutover `C4EnchantScrolls.js`). -/
+def enchantScrolls : List (Nat × EnchantScrollSpec) :=
+  [ (729,  { grade := .a, target := .weapon, scrollType := .normal }),
+    (730,  { grade := .a, target := .armor,  scrollType := .normal }),
+    (731,  { grade := .a, target := .weapon, scrollType := .crystal }),
+    (732,  { grade := .a, target := .armor,  scrollType := .crystal }),
+    (947,  { grade := .b, target := .weapon, scrollType := .normal }),
+    (948,  { grade := .b, target := .armor,  scrollType := .normal }),
+    (949,  { grade := .b, target := .weapon, scrollType := .crystal }),
+    (950,  { grade := .b, target := .armor,  scrollType := .crystal }),
+    (951,  { grade := .c, target := .weapon, scrollType := .normal }),
+    (952,  { grade := .c, target := .armor,  scrollType := .normal }),
+    (953,  { grade := .c, target := .weapon, scrollType := .crystal }),
+    (954,  { grade := .c, target := .armor,  scrollType := .crystal }),
+    (955,  { grade := .d, target := .weapon, scrollType := .normal }),
+    (956,  { grade := .d, target := .armor,  scrollType := .normal }),
+    (957,  { grade := .d, target := .weapon, scrollType := .crystal }),
+    (958,  { grade := .d, target := .armor,  scrollType := .crystal }),
+    (959,  { grade := .s, target := .weapon, scrollType := .normal }),
+    (960,  { grade := .s, target := .armor,  scrollType := .normal }),
+    (961,  { grade := .s, target := .weapon, scrollType := .crystal }),
+    (962,  { grade := .s, target := .armor,  scrollType := .crystal }),
+    (6569, { grade := .a, target := .weapon, scrollType := .blessed }),
+    (6570, { grade := .a, target := .armor,  scrollType := .blessed }),
+    (6571, { grade := .b, target := .weapon, scrollType := .blessed }),
+    (6572, { grade := .b, target := .armor,  scrollType := .blessed }),
+    (6573, { grade := .c, target := .weapon, scrollType := .blessed }),
+    (6574, { grade := .c, target := .armor,  scrollType := .blessed }),
+    (6575, { grade := .d, target := .weapon, scrollType := .blessed }),
+    (6576, { grade := .d, target := .armor,  scrollType := .blessed }),
+    (6577, { grade := .s, target := .weapon, scrollType := .blessed }),
+    (6578, { grade := .s, target := .armor,  scrollType := .blessed }) ]
+
+/-- Resolve an enchant scroll by item self id. -/
+def resolveEnchantScroll (selfId : Nat) : Option EnchantScrollSpec :=
+  (enchantScrolls.find? (fun entry => entry.1 = selfId)).map (fun entry => entry.2)
+
+/-- Default safe-max threshold for regular item slots. -/
+def safeMaxDefault : Nat := 3
+
+/-- Default safe-max threshold for full-body armor (slot 15). -/
+def safeMaxFullDefault : Nat := 4
+
+/-- Hard enchant level limit shared with `apply_enchant`. -/
+def maxEnchantHardLimit : Nat := 32767
+
+/-- Effective max enchant level: unset/non-positive config means the hard
+limit; otherwise the configured value clamped to the hard limit. -/
+def maxEnchantFor (configured : Nat) : Nat :=
+  if configured = 0 then maxEnchantHardLimit else min configured maxEnchantHardLimit
+
+/-- An enchant attempt is allowed when the target's current level is below
+the effective maximum. -/
+def enchantLevelAllowed (oldLevel maxLevel : Nat) : Bool :=
+  decide (oldLevel < maxLevel)
+
+/-- Scroll target match for a target category: weapon target requires a weapon
+scroll; armor and accessory targets require an armor scroll. -/
+def scrollTargetMatches (targetCat scrollTarget : EnchantCategory) : Bool :=
+  if targetCat = EnchantCategory.weapon then scrollTarget = EnchantCategory.weapon
+  else scrollTarget = EnchantCategory.armor
+
+/-- Pre-cutover `C4EnchantRules.validTarget` predicate. -/
+def validTarget (targetCat scrollTarget : EnchantCategory)
+    (targetGrade scrollGrade : EnchantGrade) (selfId amount : Nat) : Bool :=
+  scrollTargetMatches targetCat scrollTarget &&
+    targetGrade = scrollGrade &&
+    !isFishingRod selfId && !isHeroWeapon selfId && amount = 1
+
+/-- Safe-zone predicate: below `safeMax`, or full-body armor (slot 15) below
+`safeMaxFull`. -/
+def isSafeEnchant (cat : EnchantCategory) (slot level safeMax safeMaxFull : Nat) : Bool :=
+  decide (level < safeMax) ||
+    (cat = EnchantCategory.armor ∧ slot = 15 ∧ decide (level < safeMaxFull))
+
+/-- Default non-safe success chance percentage by category and magic flag
+(fighter weapon 66, magic weapon 40, armor 52, accessory 54). -/
+def baseChance (cat : EnchantCategory) (magicWeapon : Bool) : Nat :=
+  match cat with
+  | EnchantCategory.weapon => if magicWeapon then 40 else 66
+  | EnchantCategory.armor => 52
+  | EnchantCategory.accessory => 54
+
+/-- Effective chance: safe attempts always succeed (100), otherwise the
+category/magic default. Config overrides are runtime-tested. -/
+def chanceFor (cat : EnchantCategory) (magicWeapon safe : Bool) : Nat :=
+  if safe then 100 else baseChance cat magicWeapon
+
+/-- Crystal item id for a grade (D=1458, C=1459, B=1460, A=1461, S=1462). -/
+def crystalIdForGrade (grade : EnchantGrade) : Option Nat :=
+  match grade with
+  | .d => some 1458
+  | .c => some 1459
+  | .b => some 1460
+  | .a => some 1461
+  | .s => some 1462
+  | .none => none
+
+/-- (armor bonus, weapon bonus) crystal counts per grade. -/
+def crystalBonus (grade : EnchantGrade) : Option (Nat × Nat) :=
+  match grade with
+  | .d => some (11, 90)
+  | .c => some (6, 45)
+  | .b => some (11, 67)
+  | .a => some (19, 144)
+  | .s => some (25, 250)
+  | .none => none
+
+/-- C4 crystal count for a base crystal amount, grade, weapon flag and
+non-negative enchant level. -/
+def crystalCount (base : Nat) (grade : EnchantGrade) (isWeapon : Bool)
+    (level : Nat) : Nat :=
+  if base = 0 then 0
+  else
+    match crystalBonus grade with
+    | none => base
+    | some (armorBonus, weaponBonus) =>
+        if level = 0 then base
+        else if isWeapon then
+          base + weaponBonus * (if 3 < level then 2 * level - 3 else level)
+        else
+          base + armorBonus * (if 3 < level then 3 * level - 6 else level)
+
+/-- Crystal yield on a break: total crystals minus `floor((base + 1) / 2)`
+penalty, floored at 1. -/
+def breakCrystalYield (base : Nat) (grade : EnchantGrade) (isWeapon : Bool)
+    (level : Nat) : Nat :=
+  max 1 (crystalCount base grade isWeapon level - (base + 1) / 2)
+
+end C4Spec.Enchant

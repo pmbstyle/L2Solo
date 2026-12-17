@@ -14,6 +14,11 @@ import C4Spec.Proofs.Trade
 import C4Spec.Proofs.Economy
 import C4Spec.Proofs.Shots
 import C4Spec.Proofs.Warehouse
+import C4Spec.Proofs.Inventory
+import C4Spec.Proofs.Items
+import C4Spec.Proofs.Enchant
+import C4Spec.Proofs.Craft
+import C4Spec.Proofs.Store
 
 /-! Machine-checked axiom audit for every public theorem in the clean-room
     C4 specification. Each theorem must depend only on Lean's standard axioms
@@ -579,3 +584,149 @@ import C4Spec.Proofs.Warehouse
 #print axioms C4Spec.Proofs.Warehouse.exStorageMaxCount_human_default
 #print axioms C4Spec.Proofs.Warehouse.exStorageMaxCount_dwarf_expanded
 #print axioms C4Spec.Proofs.Warehouse.exStorageMaxCount_legacy_override
+
+/-! D2 inventory slot accounting, pickup capacity and weight penalty -/
+
+/-! D2 inventory slot accounting, pickup capacity and weight penalty -/
+
+/-! D2 Inventory model -/
+
+/-! D2 Items model -/
+
+/-! D2 Enchant model -/
+
+/-! D2 Craft model -/
+
+/-! D2 Store model -/
+#print axioms C4Spec.Proofs.Trade.readyToSettle_iff
+#print axioms C4Spec.Proofs.Trade.confirmA_idempotent
+#print axioms C4Spec.Proofs.Trade.confirmB_idempotent
+#print axioms C4Spec.Proofs.Trade.confirmA_then_B_ready
+#print axioms C4Spec.Proofs.Trade.cancelEscrow_not_ready
+#print axioms C4Spec.Proofs.Trade.settleIfReady_none_not_ready
+#print axioms C4Spec.Proofs.Trade.settleIfReady_some_ready
+#print axioms C4Spec.Proofs.Trade.settle_total_conserved
+#print axioms C4Spec.Proofs.Trade.settle_adena_conserved
+#print axioms C4Spec.Proofs.Trade.settle_empty_identity
+#print axioms C4Spec.Proofs.Trade.settle_no_item_creation
+#print axioms C4Spec.Proofs.Trade.settle_stack_cap
+#print axioms C4Spec.Proofs.Economy.shopPriceFromNat_zero
+#print axioms C4Spec.Proofs.Economy.shopPriceFromNat_positive
+#print axioms C4Spec.Proofs.Economy.shopPriceFromNat_ge_one
+#print axioms C4Spec.Proofs.Economy.lineAllowed_cases
+#print axioms C4Spec.Proofs.Economy.lineCost_le_cap
+#print axioms C4Spec.Proofs.Economy.lineCost_positive
+#print axioms C4Spec.Proofs.Economy.basketTotal_known_values
+#print axioms C4Spec.Proofs.Economy.buyTotalFits_iff
+#print axioms C4Spec.Proofs.Economy.adenaCovers_iff
+#print axioms C4Spec.Proofs.Economy.chargeFor_admin
+#print axioms C4Spec.Proofs.Economy.chargeFor_normal
+#print axioms C4Spec.Proofs.Economy.buyAdmitted_admin
+#print axioms C4Spec.Proofs.Economy.buyAdmitted_normal_iff
+#print axioms C4Spec.Proofs.Economy.stackWithinCap_known_values
+
+/-! D2 Inventory model -/
+#print axioms C4Spec.Proofs.Inventory.rowSlots_stackable
+#print axioms C4Spec.Proofs.Inventory.rowSlots_nonstackable
+#print axioms C4Spec.Proofs.Inventory.pickupAddedSlots_held_stack
+#print axioms C4Spec.Proofs.Inventory.pickupAddedSlots_new_stack
+#print axioms C4Spec.Proofs.Inventory.pickupAddedSlots_nonstackable
+#print axioms C4Spec.Proofs.Inventory.pickupSlots_held_stack
+#print axioms C4Spec.Proofs.Inventory.pickupSlots_nonstackable
+#print axioms C4Spec.Proofs.Inventory.pickupRefusal_full_bag_new_stack
+#print axioms C4Spec.Proofs.Inventory.pickupRefusal_held_stack_weightless
+#print axioms C4Spec.Proofs.Inventory.pickupRefusal_weight
+#print axioms C4Spec.Proofs.Inventory.pickupRefusal_weightless_allowed
+#print axioms C4Spec.Proofs.Inventory.pickupRefusal_slots_before_weight
+#print axioms C4Spec.Proofs.Inventory.weightPenaltyGrade_zero_max
+#print axioms C4Spec.Proofs.Inventory.weightPenaltyGrade_zero_load
+#print axioms C4Spec.Proofs.Inventory.weightPenaltyGrade_at_least_four
+#print axioms C4Spec.Proofs.Inventory.weightPenaltyGrade_known_values
+#print axioms C4Spec.Proofs.Inventory.weightPenaltyGrade_le_four
+#print axioms C4Spec.Proofs.Inventory.weightPenaltyRegenPct_known_values
+#print axioms C4Spec.Proofs.Inventory.weightPenaltyRegenPct_le_hundred
+#print axioms C4Spec.Proofs.Inventory.weightPenaltyWireRunSpdPct_known_values
+#print axioms C4Spec.Proofs.Inventory.weightPenaltyBlocks_known_values
+
+/-! D2 Items model -/
+#print axioms C4Spec.Proofs.Items.isDropRestricted_beginner_shots
+#print axioms C4Spec.Proofs.Items.isDropRestricted_seal_and_regalia
+#print axioms C4Spec.Proofs.Items.isDropRestricted_known_allowed
+#print axioms C4Spec.Proofs.Items.isDropRestricted_iff
+#print axioms C4Spec.Proofs.Items.adena_not_drop_restricted
+#print axioms C4Spec.Proofs.Items.isFishingRod_known_values
+#print axioms C4Spec.Proofs.Items.isHeroWeapon_known_values
+#print axioms C4Spec.Proofs.Items.petLocked_iff
+#print axioms C4Spec.Proofs.Items.petLocked_false_iff
+#print axioms C4Spec.Proofs.Items.hotStackable_missing_false
+#print axioms C4Spec.Proofs.Items.coldStackable_missing_false
+#print axioms C4Spec.Proofs.Items.hotStackable_coldStackable_missing
+#print axioms C4Spec.Proofs.Items.rowAmountValid_known_values
+#print axioms C4Spec.Proofs.Items.droppedEnchant_known_values
+
+/-! D2 Enchant model -/
+#print axioms C4Spec.Proofs.Enchant.enchantScrollCatalog_size
+#print axioms C4Spec.Proofs.Enchant.resolveEnchantScroll_known_values
+#print axioms C4Spec.Proofs.Enchant.scrollTargetMatches_known_values
+#print axioms C4Spec.Proofs.Enchant.validTarget_weapon_requires_weapon_scroll
+#print axioms C4Spec.Proofs.Enchant.validTarget_armor_requires_armor_scroll
+#print axioms C4Spec.Proofs.Enchant.validTarget_accepts_matching
+#print axioms C4Spec.Proofs.Enchant.validTarget_rejects_grade_mismatch
+#print axioms C4Spec.Proofs.Enchant.validTarget_rejects_fishing_rod
+#print axioms C4Spec.Proofs.Enchant.validTarget_rejects_hero_weapon
+#print axioms C4Spec.Proofs.Enchant.validTarget_rejects_stacked_target
+#print axioms C4Spec.Proofs.Enchant.isSafeEnchant_default_below_three
+#print axioms C4Spec.Proofs.Enchant.isSafeEnchant_full_body_armor
+#print axioms C4Spec.Proofs.Enchant.isSafeEnchant_full_body_disabled
+#print axioms C4Spec.Proofs.Enchant.baseChance_known_values
+#print axioms C4Spec.Proofs.Enchant.chanceFor_safe_is_100
+#print axioms C4Spec.Proofs.Enchant.chanceFor_non_safe_known_values
+#print axioms C4Spec.Proofs.Enchant.baseChance_le_hundred
+#print axioms C4Spec.Proofs.Enchant.chanceFor_le_hundred
+#print axioms C4Spec.Proofs.Enchant.maxEnchantFor_known_values
+#print axioms C4Spec.Proofs.Enchant.maxEnchantFor_le_hard_limit
+#print axioms C4Spec.Proofs.Enchant.enchantLevelAllowed_known_values
+#print axioms C4Spec.Proofs.Enchant.crystalIdForGrade_known_values
+#print axioms C4Spec.Proofs.Enchant.crystalCount_base_zero
+#print axioms C4Spec.Proofs.Enchant.crystalCount_known_values
+#print axioms C4Spec.Proofs.Enchant.crystalCount_ge_base
+#print axioms C4Spec.Proofs.Enchant.breakCrystalYield_ge_one
+#print axioms C4Spec.Proofs.Enchant.breakCrystalYield_le_crystalCount
+#print axioms C4Spec.Proofs.Enchant.breakCrystalYield_known_values
+
+/-! D2 Craft model -/
+#print axioms C4Spec.Proofs.Craft.autoCommonCraftLevel_known_values
+#print axioms C4Spec.Proofs.Craft.autoCommonCraftLevel_le_nine
+#print axioms C4Spec.Proofs.Craft.automaticCommonSkills_known_values
+#print axioms C4Spec.Proofs.Craft.dwarvenCraftLevel_known_values
+#print axioms C4Spec.Proofs.Craft.commonCraftLevel_known_values
+#print axioms C4Spec.Proofs.Craft.canLearnRecipe_known_values
+#print axioms C4Spec.Proofs.Craft.useRecipeItem_known_values
+#print axioms C4Spec.Proofs.Craft.craftSuccess_known_values
+#print axioms C4Spec.Proofs.Craft.craftOutcome_failure_consumes
+#print axioms C4Spec.Proofs.Craft.craftOutcome_success_produces
+#print axioms C4Spec.Proofs.Craft.productStackAllowed_known_values
+#print axioms C4Spec.Proofs.Craft.neededProductSlots_known_values
+#print axioms C4Spec.Proofs.Craft.craftCapacityFits_known_values
+#print axioms C4Spec.Proofs.Craft.craftLoadFits_consumed_offsets
+#print axioms C4Spec.Proofs.Craft.craftLoadFits_under_max
+#print axioms C4Spec.Proofs.Craft.craftLoadFits_over_max
+#print axioms C4Spec.Proofs.Craft.stationBatchAllowed_known_values
+#print axioms C4Spec.Proofs.Craft.stationBatchPrice_known_values
+#print axioms C4Spec.Proofs.Craft.stripRecipeScroll_known_values
+
+/-! D2 Store model -/
+#print axioms C4Spec.Proofs.Store.storeSellLimit_known_values
+#print axioms C4Spec.Proofs.Store.storeBuyLimit_known_values
+#print axioms C4Spec.Proofs.Store.storeSellLimit_le_twelve
+#print axioms C4Spec.Proofs.Store.storeBuyLimit_le_thirteen
+#print axioms C4Spec.Proofs.Store.storeTitleValid_known_values
+#print axioms C4Spec.Proofs.Store.storeRowCountAllowed_known_values
+#print axioms C4Spec.Proofs.Store.buyStorePriceValid_known_values
+#print axioms C4Spec.Proofs.Store.isRestrictedStoreItem_known_values
+#print axioms C4Spec.Proofs.Store.settleStoreBuy_item_conserved
+#print axioms C4Spec.Proofs.Store.settleStoreBuy_adena_conserved
+#print axioms C4Spec.Proofs.Store.settleStoreBuy_buyer_debit
+#print axioms C4Spec.Proofs.Store.settleStoreBuy_seller_cap
+#print axioms C4Spec.Proofs.Store.canSettleStoreBuy_underfunded
+#print axioms C4Spec.Proofs.Store.canSettleStoreBuy_zero_price

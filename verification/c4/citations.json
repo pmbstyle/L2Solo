@@ -1006,17 +1006,17 @@
       "notes": "Pre-cutover Rust declarative quest context and reward computation; Adena is floor(authoredAdena * questAdenaRate)."
     },
     "l2solo-rust-cold-world-core-rewards": {
-      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/crates/l2-cold-world-core/src/rewards.rs",
+      "url": "https://github.com/TON14/L2Solo/blob/ecc75441a9cdf84b8c7d94a70227aaf276ca1678/crates/l2-cold-world-core/src/rewards.rs",
       "kind": "public_l2solo_reference",
       "repository": "https://github.com/TON14/L2Solo",
-      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "commit": "ecc75441a9cdf84b8c7d94a70227aaf276ca1678",
       "path": "crates/l2-cold-world-core/src/rewards.rs",
       "symbols": [
         "progression_preset_multiplier",
         "quest_rates"
       ],
-      "contentSha256": "02971e54a7f49e6cd682ea063883268d5df31ef540c34b7ef340756b1092f25b",
-      "notes": "Pre-cutover Rust pure reward rate helpers; progression_preset_multiplier accepts any positive xN preset."
+      "contentSha256": "77a36a181cdb28de27a1893af5f205efabe3f34ac8e468949d155e3c980caced",
+      "notes": "Native cold-world-core reward rate helpers at develop commit ecc75441a; progression_preset_multiplier is at rewards.rs:510-520 and quest_rates at 639. The pre-cutover b7df commit did not yet contain these helpers (they were added later in 106a1d81c), so this citation is anchored to develop rather than b7df."
     },
     "lisvus-rates-properties": {
       "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/config/Rates.properties",
@@ -2539,9 +2539,394 @@
       ],
       "contentSha256": "7e21581251c6f2e3c6aea2a6d3e5589b8085c82657e1896e49027012e8c94c64",
       "notes": "Pre-cutover NPC data: Barion 10044 has race undead with traits.undead false, so NpcTraits.isUndead marks it undead by race."
+    },
+    "l2solo-js-pickup-capacity": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Inventory/PickupCapacity.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Inventory/PickupCapacity.js",
+      "symbols": [
+        "check",
+        "refusal",
+        "reserve"
+      ],
+      "contentSha256": "0e6c797e4316edfd2e401946f77302add2e7b9a24d5510b2a8b7888b3da377c8",
+      "notes": "Pre-cutover JS pickup capacity refusal: slots then weight, weightless drops allowed over an existing overload, held-stack detection and pending reservations."
+    },
+    "l2solo-js-c4-enchant-rules": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Items/C4EnchantRules.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Items/C4EnchantRules.js",
+      "symbols": [
+        "DEFAULTS",
+        "CRYSTAL_IDS",
+        "CRYSTAL_BONUS",
+        "categoryOf",
+        "chanceFor",
+        "isSafe",
+        "validTarget",
+        "maxFor",
+        "crystalCount"
+      ],
+      "contentSha256": "818aabbd5cbbd17df961713723751b3480d31098a2fa1eaa1bdd7985e382b3b5",
+      "notes": "Pre-cutover JS enchant rules: chances, safe thresholds, target/grade checks, crystal ids/bonuses and crystal count."
+    },
+    "l2solo-js-c4-enchant-scrolls": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Items/C4EnchantScrolls.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Items/C4EnchantScrolls.js",
+      "symbols": [
+        "ENCHANT_SCROLLS",
+        "resolve"
+      ],
+      "contentSha256": "8fe7b841c7c69bf79015fb5cf47a475c59e7c51cae447152cb23a2b3a5072836",
+      "notes": "Pre-cutover JS 30-entry enchant scroll catalog (normal/blessed/crystal grade+target)."
+    },
+    "l2solo-js-common-craft-skills": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Crafting/CommonCraftSkills.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Crafting/CommonCraftSkills.js",
+      "symbols": [
+        "REQUIRED_LEVELS",
+        "levelForCharacter",
+        "automaticSkills"
+      ],
+      "contentSha256": "1addc12041095b5b74c2340405cdf50a166d1aa85031cdc8a2a2d9e0f3221a22",
+      "notes": "Pre-cutover JS automatic common craft level thresholds [5,20,28,36,43,49,55,62,70] and automatic skills 1322/1320."
+    },
+    "l2solo-js-recipe-crafting": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Crafting/RecipeCrafting.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Crafting/RecipeCrafting.js",
+      "symbols": [
+        "craftSelf",
+        "checkCraftLimits",
+        "consumedValid",
+        "canHumanCraft",
+        "applyCommittedCraft"
+      ],
+      "contentSha256": "9b36b29c88ebcb28459e6eee011120e52882ae69f33c3d44807000c7da192b65",
+      "notes": "Pre-cutover JS recipe crafting: guards, material/limit checks, success roll and consume-on-failure semantics."
+    },
+    "l2solo-js-craft-materials": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Crafting/CraftMaterials.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Crafting/CraftMaterials.js",
+      "symbols": [
+        "materialPlan"
+      ],
+      "contentSha256": "e0fcd859e2adf3ee11c9db39c5d282326edbb412109f1f18aadfe03b39402e7e",
+      "notes": "Pre-cutover JS material plan: aggregate required amounts per selfId and consume non-equipped backpack rows in order."
+    },
+    "l2solo-js-manufacture-shop": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Crafting/ManufactureShop.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Crafting/ManufactureShop.js",
+      "symbols": [
+        "open",
+        "publish",
+        "makeInfo",
+        "craft"
+      ],
+      "contentSha256": "9e9d9f2e17f8ed890fe340fa92ea2896788d68f000e2d57918dfe26c7668dca4",
+      "notes": "Pre-cutover JS manufacture/recipe shop: publish recipes, batch orders, price and success semantics (no native domain)."
+    },
+    "l2solo-js-station-recipe": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Crafting/StationRecipe.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Crafting/StationRecipe.js",
+      "symbols": [
+        "forStation"
+      ],
+      "contentSha256": "0ab93b2e214a4d0326dbe689ec4648fd42d58a8235a2d0deb47b9dbb4fcc03df",
+      "notes": "Pre-cutover JS public-station material preparation: strips the recipe scroll from required materials."
+    },
+    "l2solo-js-private-store": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/PrivateStore.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/PrivateStore.js",
+      "symbols": [
+        "isRestrictedTemplate",
+        "checkRowCount",
+        "publishSell",
+        "publishBuy"
+      ],
+      "contentSha256": "f220b4785c3a2257e29b5b086b47d141f82928cf247a4605325bb8d272be6731",
+      "notes": "Pre-cutover JS private store: restricted templates, row-count limits and sell/buy listing validation."
+    },
+    "l2solo-js-warehouse-item-rules": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Warehouse/WarehouseItemRules.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Warehouse/WarehouseItemRules.js",
+      "symbols": [
+        "canDeposit"
+      ],
+      "contentSha256": "8244765b5e5b19ea78d72524c581d5a5608e37128e87d23a41b0ceb89861066e",
+      "notes": "Pre-cutover JS warehouse deposit eligibility: not equipped, not pet-locked, not regalia, not quest and class2 != 3."
+    },
+    "l2solo-js-personal-warehouse": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Warehouse/PersonalWarehouse.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Warehouse/PersonalWarehouse.js",
+      "symbols": [
+        "playerTransfer",
+        "hasBlockedState",
+        "isWarehouseNpc",
+        "validateLines"
+      ],
+      "contentSha256": "b43381ca3efc93a1abd59837b9c291420a7f0e3810eb1a0dd8ed1d1a09430a65",
+      "notes": "Pre-cutover JS personal warehouse: transfer flow, blocked states, NPC checks and line validation."
+    },
+    "l2solo-js-npc-shop-price-scale": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/World/Generics/NpcShopPriceScale.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/World/Generics/NpcShopPriceScale.js",
+      "symbols": [
+        "multiplier",
+        "price"
+      ],
+      "contentSha256": "fc2a03a69ca7625e8d5fdf575b47dc999fe8ee8d444c610a911d073483066ad8",
+      "notes": "Pre-cutover JS NPC shop price scale: multiplier is 1 at every preset; 0 stays 0, otherwise max(1, round(base))."
+    },
+    "l2solo-js-speck-math": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/SpeckMath.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/SpeckMath.js",
+      "symbols": [
+        "Circle"
+      ],
+      "contentSha256": "a14668462b2da9558760a36cdd6bf59812d587871fec7f97aab374905c7bf2a0",
+      "notes": "Pre-cutover JS scatter geometry: Circle.createPointWithin draws radius sqrt random then angle."
+    },
+    "l2solo-js-drop-item": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Network/Request/DropItem.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Network/Request/DropItem.js",
+      "symbols": [
+        "dropItem"
+      ],
+      "contentSha256": "855dbb0e1b15ed82738d7dd75d1c99f91046d9cd012cc144054b1bf66a5a5765",
+      "notes": "Pre-cutover JS drop request eligibility/blocked-state handling."
+    },
+    "l2solo-js-pickup-item": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/World/Generics/PickupItem.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/World/Generics/PickupItem.js",
+      "symbols": [
+        "pickup"
+      ],
+      "contentSha256": "74b852a28f3797821ff8bb78e5c2d8cd11ba9f6b1ae376aa436e5c114db1bebe",
+      "notes": "Pre-cutover JS pickup claim/award ordering."
+    },
+    "l2solo-js-trade-request": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Network/Request/TradeRequest.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Network/Request/TradeRequest.js",
+      "symbols": [
+        "tradeRequest"
+      ],
+      "contentSha256": "638d4a2043688a93103e32746516f7e702d6815d1eef9963ff0baf5e8eb02eca",
+      "notes": "Pre-cutover JS player trade request handler."
+    },
+    "l2solo-js-add-trade-item": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Network/Request/AddTradeItem.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Network/Request/AddTradeItem.js",
+      "symbols": [
+        "addTradeItem"
+      ],
+      "contentSha256": "0591cfee35bef1655ad6818d6fd0a2a6df09fb21b64833662da5b71b3df04e66",
+      "notes": "Pre-cutover JS player trade add-item handler."
+    },
+    "l2solo-js-trade-done": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Network/Request/TradeDone.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Network/Request/TradeDone.js",
+      "symbols": [
+        "tradeDone"
+      ],
+      "contentSha256": "f6c2ec4031409365df50cf6a2b6c33fa79c44472f9adb13fe959b1d9d9b114c9",
+      "notes": "Pre-cutover JS player trade confirmation/settlement handler."
+    },
+    "l2hub-c4-skill-1370-expand-trade": {
+      "url": "https://l2hub.info/c4/skills/1370-expand-trade",
+      "kind": "public_c4_database",
+      "symbols": [
+        "trade"
+      ],
+      "notes": "Public C4 skill database entry used for the related D2 rule."
+    },
+    "l2hub-c4-skill-1371-expand-storage": {
+      "url": "https://l2hub.info/c4/skills/1371-expand-storage",
+      "kind": "public_c4_database",
+      "symbols": [
+        "storage"
+      ],
+      "notes": "Public C4 skill database entry used for the related D2 rule."
+    },
+    "l2hub-c4-skill-1372-expand-inventory": {
+      "url": "https://l2hub.info/c4/skills/1372-expand-inventory",
+      "kind": "public_c4_database",
+      "symbols": [
+        "inventory"
+      ],
+      "notes": "Public C4 skill database entry used for the related D2 rule."
+    },
+    "l2hub-c4-skill-172-create-item": {
+      "url": "https://l2hub.info/c4/skills/172-create-item",
+      "kind": "public_c4_database",
+      "symbols": [
+        "item"
+      ],
+      "notes": "Public C4 skill database entry used for the related D2 rule."
+    },
+    "l2hub-c4-skill-1320-create-common-item": {
+      "url": "https://l2hub.info/c4/skills/1320-create-common-item",
+      "kind": "public_c4_database",
+      "symbols": [
+        "item"
+      ],
+      "notes": "Public C4 skill database entry used for the related D2 rule."
+    },
+    "l2hub-c4-skill-1322-create-common-item": {
+      "url": "https://l2hub.info/c4/skills/1322-create-common-item",
+      "kind": "public_c4_database",
+      "symbols": [
+        "item"
+      ],
+      "notes": "Public C4 skill database entry used for the related D2 rule."
+    },
+    "l2hub-c4-skill-4270-weight-penalty": {
+      "url": "https://l2hub.info/c4/skills/4270-weight-penalty",
+      "kind": "public_c4_database",
+      "symbols": [
+        "penalty"
+      ],
+      "notes": "Public C4 skill database entry used for the related D2 rule."
+    },
+    "l2solo-js-enchant": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Enchant.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Enchant.js",
+      "symbols": [
+        "runEnchant",
+        "configFor",
+        "crystalAmount"
+      ],
+      "contentSha256": "aa0a42e6b1c4f5d614656cf935f1f96e97480b747467e9e141dcbacc9db8ce86",
+      "notes": "Pre-cutover JS enchant flow: config merge, safe chance 100, roll, break/degrade and crystal yield."
+    },
+    "l2solo-js-enchant-limits": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/EnchantLimits.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/EnchantLimits.js",
+      "symbols": [
+        "maxFor"
+      ],
+      "contentSha256": "95e1373ed458d0a0b328028b4e84eb9bf75358d1ba3ae2664fc9152643afeb92",
+      "notes": "Pre-cutover JS enchant max level/config limit helper."
+    },
+    "l2solo-rust-items-core-enchant": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/crates/l2-items-core/src/enchant_rules.rs",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "crates/l2-items-core/src/enchant_rules.rs",
+      "symbols": [
+        "ENCHANT_SCROLLS",
+        "resolve_enchant_scroll",
+        "crystal_id_for_grade",
+        "enchant_category",
+        "max_enchant_for",
+        "enchant_chance",
+        "valid_enchant_target",
+        "is_safe_enchant",
+        "crystal_count",
+        "break_crystal_yield"
+      ],
+      "contentSha256": "cf4d6dfbdfb180fc12ba9788cf92ce2bfbad711e1f7f3b0388cc243cf72f16e3",
+      "notes": "Native pure enchant rule helpers: scroll catalog, category/grade, target/safe predicates and crystal yield."
+    },
+    "l2solo-js-background-drop-resolver": {
+      "url": "https://github.com/TON14/L2Solo/blob/b7df731ac2c00d773611f4e354ed4615398aa414/src/GameServer/Bot/Population/BackgroundDropResolver.js",
+      "kind": "public_l2solo_reference",
+      "repository": "https://github.com/TON14/L2Solo",
+      "commit": "b7df731ac2c00d773611f4e354ed4615398aa414",
+      "path": "src/GameServer/Bot/Population/BackgroundDropResolver.js",
+      "symbols": [
+        "packRates",
+        "rollRewardsForFight",
+        "rollSpoilForFight",
+        "rewardDataForSpot",
+        "rollAdenaForFight",
+        "progressionForFight"
+      ],
+      "contentSha256": "7c30f6662f94e9411bb49c0ab529a335e8f812c3f159ae6ba989504776f84fcc",
+      "notes": "Pre-cutover cold background drop resolver: item snapshots use strict etc.stackable === true (missing flag is non-stackable) and rewards use single-killer Deep Blue context; symbols verified at the cited commit (no itemSnapshot or rollDropForFight export)."
     }
   },
   "oracleVectorFiles": {
+    "oracle-vectors/craft.json": {
+      "sha256": "425257306a3d0ff1d529d1228312a5669c1786ae6529569be58227d6472d29fc",
+      "rules": [
+        "craft.craft_level_and_learning",
+        "craft.material_and_limits",
+        "craft.manufacture_station"
+      ],
+      "citationIds": [
+        "l2hub-c4-skill-1320-create-common-item",
+        "l2hub-c4-skill-1322-create-common-item",
+        "l2hub-c4-skill-172-create-item",
+        "l2solo-js-backpack",
+        "l2solo-js-c4-recipe-items",
+        "l2solo-js-common-craft-skills",
+        "l2solo-js-craft-materials",
+        "l2solo-js-inventory-limits",
+        "l2solo-js-manufacture-shop",
+        "l2solo-js-recipe-crafting",
+        "l2solo-js-station-recipe",
+        "l2solo-js-weight-penalty"
+      ]
+    },
     "oracle-vectors/damage-modifiers.json": {
       "sha256": "c4020585bbb679f67cf09504ee99a313dc771ed6f04dbdaedf94ad1cc4b71abc",
       "rules": [
@@ -2621,6 +3006,19 @@
         "mobius-player"
       ]
     },
+    "oracle-vectors/drop-instances.json": {
+      "sha256": "6ce4b9db3f39205c836719455bcc44f4f60b1a0c66f3f6a38205975a4851f1c8",
+      "rules": [
+        "drop.ground_scatter_and_instances"
+      ],
+      "citationIds": [
+        "l2solo-js-npc-died",
+        "l2solo-js-npc-rewards",
+        "l2solo-js-speck-math",
+        "l2solo-js-spoil-sweep",
+        "l2solo-rust-cold-world-core-rewards"
+      ]
+    },
     "oracle-vectors/drops-deep-blue.json": {
       "sha256": "1076c5eeda8641dbb1b9a804d443f6b6e09555b2b29d75327785a30039de1c3c",
       "rules": [
@@ -2657,6 +3055,27 @@
         "l2solo-js-database-player-warehouse",
         "l2solo-js-economy-native",
         "l2solo-rust-economy-verified"
+      ]
+    },
+    "oracle-vectors/enchant-rules.json": {
+      "sha256": "cbac5d231403c2a4d9e0f2b3b06313c7ac0ee02d4c3a3359ed7c10a080c7d6de",
+      "rules": [
+        "enchant.valid_target",
+        "enchant.chance_and_safe",
+        "enchant.outcome_and_break",
+        "enchant.crystal_yield"
+      ],
+      "citationIds": [
+        "l2solo-data-items-tree",
+        "l2solo-js-c4-enchant-rules",
+        "l2solo-js-c4-enchant-scrolls",
+        "l2solo-js-default-config",
+        "l2solo-js-economy-native",
+        "l2solo-js-enchant",
+        "l2solo-js-enchant-limits",
+        "l2solo-rust-c4-rules-verified",
+        "l2solo-rust-economy-verified",
+        "l2solo-rust-items-core-enchant"
       ]
     },
     "oracle-vectors/exp-acquired.json": {
@@ -2769,6 +3188,25 @@
         "l2solo-js-inventory-limits"
       ]
     },
+    "oracle-vectors/inventory-rules.json": {
+      "sha256": "187ab0a5f74cea5997c34017e66d643b14126104af227a7e98c30eb2b6bf2845",
+      "rules": [
+        "inventory.slot_accounting",
+        "inventory.weight_limit_and_penalty",
+        "inventory.pickup_capacity"
+      ],
+      "citationIds": [
+        "l2hub-c4-skill-4270-weight-penalty",
+        "l2solo-js-bot-trade-service",
+        "l2solo-js-inventory-limits",
+        "l2solo-js-personal-warehouse",
+        "l2solo-js-pickup-capacity",
+        "l2solo-js-warehouse-item-rules",
+        "l2solo-js-weight-penalty",
+        "l2solo-rust-c4-rules-verified",
+        "l2solo-rust-economy-verified"
+      ]
+    },
     "oracle-vectors/item-data-invariants.json": {
       "sha256": "b77c94c8e89d218e8c3916993310ba90f3c8d432835f2f6bd6c5fd8ee2e1b565",
       "rules": [
@@ -2791,6 +3229,35 @@
         "l2solo-js-npc-shop-buy-lists",
         "l2solo-js-quest-npcs-data",
         "l2solo-rust-data-loader"
+      ]
+    },
+    "oracle-vectors/item-rules.json": {
+      "sha256": "aa8c7fd0ba7acc9098b3b305ff6e33f649b5be07bd5274d62ac3643626571742",
+      "rules": [
+        "item.stackable_semantics",
+        "item.data_bounds",
+        "item.drop_restrictions_and_pet_metadata",
+        "item.pet_locked_guards"
+      ],
+      "citationIds": [
+        "l2solo-data-items-tree",
+        "l2solo-data-recipes-csv",
+        "l2solo-data-rewards-tree",
+        "l2solo-data-shop-buy-lists",
+        "l2solo-js-background-drop-resolver",
+        "l2solo-js-backpack",
+        "l2solo-js-bot-trade-service",
+        "l2solo-js-c4-beginner-shots",
+        "l2solo-js-castle-services",
+        "l2solo-js-drop-item",
+        "l2solo-js-item",
+        "l2solo-js-item-template-index",
+        "l2solo-js-npc-sell-rules",
+        "l2solo-js-npc-shop-buy-lists",
+        "l2solo-js-pickup-item",
+        "l2solo-js-private-store",
+        "l2solo-js-recipe-crafting",
+        "l2solo-js-warehouse-item-rules"
       ]
     },
     "oracle-vectors/karma-exp-wash.json": {
@@ -3062,6 +3529,22 @@
         "lisvus-summon-instance"
       ]
     },
+    "oracle-vectors/shop-rules.json": {
+      "sha256": "9dc7f66d9d5449ab584a940ba0fb47ba61b8a8ce2844ff6195fc03ff71314d02",
+      "rules": [
+        "shop.price_resolution",
+        "shop.buy_guards"
+      ],
+      "citationIds": [
+        "l2solo-js-buy-shop",
+        "l2solo-js-inventory-limits",
+        "l2solo-js-npc-shop-buy-lists",
+        "l2solo-js-npc-shop-price-scale",
+        "l2solo-js-purchase",
+        "l2solo-js-weight-penalty",
+        "l2solo-rust-data-loader"
+      ]
+    },
     "oracle-vectors/shop-sell.json": {
       "sha256": "05262631f9a290df90328e3b2f5da45335f060b2eb1f550840ed502f341fef61",
       "rules": [
@@ -3122,6 +3605,22 @@
         "lisvus-attackable"
       ]
     },
+    "oracle-vectors/store.json": {
+      "sha256": "0366058ad5d0b759509ea323a86c0ce12acc73187a55f44bea7f52c13d511f32",
+      "rules": [
+        "store.limits_and_restrictions",
+        "store.settlement_conservation"
+      ],
+      "citationIds": [
+        "l2hub-c4-skill-1370-expand-trade",
+        "l2solo-js-bot-trade-service",
+        "l2solo-js-castle-finance",
+        "l2solo-js-economy-native",
+        "l2solo-js-private-store",
+        "l2solo-js-private-store-limits",
+        "l2solo-js-response-index"
+      ]
+    },
     "oracle-vectors/trade-capacity.json": {
       "sha256": "3e482163d112e7f7241c324047f0b44bd010cda447d04f0201db49a2c913467c",
       "rules": [
@@ -3130,6 +3629,24 @@
       "citationIds": [
         "l2solo-js-bot-trade-service",
         "l2solo-js-inventory-limits",
+        "l2solo-rust-economy-verified"
+      ]
+    },
+    "oracle-vectors/trade-settlement.json": {
+      "sha256": "12c3771a75ee6caa814918fc61e22eb1df9ae43f74119bd516f170a6d75237f0",
+      "rules": [
+        "trade.item_eligibility",
+        "trade.escrow_lifecycle",
+        "trade.settlement_conservation"
+      ],
+      "citationIds": [
+        "l2solo-js-add-trade-item",
+        "l2solo-js-bot-trade-service",
+        "l2solo-js-c4-beginner-shots",
+        "l2solo-js-item",
+        "l2solo-js-private-store",
+        "l2solo-js-trade-done",
+        "l2solo-js-trade-request",
         "l2solo-rust-economy-verified"
       ]
     },
@@ -3148,6 +3665,21 @@
         "lisvus-pc-warehouse",
         "lisvus-pc-warehouse-limit",
         "lisvus-skills-xml-1300-1399"
+      ]
+    },
+    "oracle-vectors/warehouse-eligibility.json": {
+      "sha256": "040b3d614fb94db30bdf92e9b01f1c80538ba3b4214e0abb904caa11163d0de1",
+      "rules": [
+        "warehouse.item_eligibility"
+      ],
+      "citationIds": [
+        "l2solo-js-c4-beginner-shots",
+        "l2solo-js-castle-services",
+        "l2solo-js-item",
+        "l2solo-js-personal-warehouse",
+        "l2solo-js-personal-warehouse-limits",
+        "l2solo-js-warehouse-item-rules",
+        "l2solo-rust-data-loader"
       ]
     },
     "oracle-vectors/warehouse.json": {
