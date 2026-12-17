@@ -82,49 +82,104 @@ function refResolveOverhit(context, baseExp) {
   const bonusExp = Math.round(normalExp * bonusRatio);
   return { eligible: bonusExp > 0, baseExp: normalExp, bonusRatio, bonusExp, adjustedExp: normalExp + bonusExp };
 }
-const PARTY_EXP_SP_BONUS = [1, 1.30, 1.39, 1.50, 1.54, 1.58, 1.63, 1.67, 1.71];
+// Internal provisional canonical party model (v2.1, DEC-25):
+// table index 0..9 = [1.0, 1.0, 1.3, 1.39, 1.5, 1.54, 1.58, 1.63, 1.67, 1.72];
+// lowLevelCount = eligible members with maxLevel - level >= 20 (excluded from
+// bonus count only; still in sum(level^2) and shares/remainder); bonusIndex =
+// max(0, eligibleCount - lowLevelCount); empty or eligibleCount > 9 -> bonus
+// exactly 1.0 without partyexprate; 1..9 -> partyexprate * table[index].
+// Pool = (partyDamage/totalDamage) * base (bonus NOT in pool); member share =
+// trunc(pool * bonus * level^2 / sum(level^2)); remainder target = trunc(pool)
+// (before bonus), rem = max(0, target - sum trunc), distributed one unit at a
+// time to rolls[k] % eligibleCount (EXP/SP independently). Public C4 contradicts
+// 1.72/no-cutoff/truncation+remainder; frozen runtime keeps 1.71/2500/cutoff.
+const PARTY_EXP_SP_BONUS = [1, 1, 1.30, 1.39, 1.50, 1.54, 1.58, 1.63, 1.67, 1.72];
 function normalizedLevel(level) { return Math.max(1, Number(level || 1)); }
-function refPartyBonus(memberCount) {
-  const index = Math.max(0, Math.min(PARTY_EXP_SP_BONUS.length - 1, Number(memberCount || 1) - 1));
-  return PARTY_EXP_SP_BONUS[index];
+function refPartyBonusByCount(count, partyExprate = 1) {
+  const n = Math.max(0, Number(count || 0));
+  if (n === 0 || n > 9) return 1;
+  return Number(partyExprate) * PARTY_EXP_SP_BONUS[n];
 }
-function refPartyCutoff(levels) {
-  const sum = levels.reduce((acc, level) => acc + normalizedLevel(level) ** 2, 0);
-  const previousBonus = refPartyBonus(levels.length - 1);
-  const currentBonus = refPartyBonus(levels.length);
-  return sum * (1 - (1 / (1 + currentBonus - previousBonus)));
+function refPartyBonusIndex(levels) {
+  return Math.max(0, levels.length - refPartyLowLevelCount(levels));
 }
-function refValidMemberIndexes(levels) {
-  if (levels.length < 2) return levels.map((_, index) => index);
-  const cutoff = refPartyCutoff(levels);
-  return levels.map((level, index) => ({ index, weight: normalizedLevel(level) ** 2 }))
-    .filter((entry) => entry.weight >= cutoff)
-    .map((entry) => entry.index);
+function refPartyLowLevelCount(levels) {
+  if (!levels.length) return 0;
+  const norm = levels.map(normalizedLevel);
+  const maxLevel = Math.max(...norm);
+  return norm.filter((level) => maxLevel - level >= 20).length;
 }
-function refSharesForLevels(levels, exp, sp) {
-  const validIndexes = refValidMemberIndexes(levels);
-  if (validIndexes.length === 0) return [];
-  const totalWeight = validIndexes.reduce((sum, index) => sum + normalizedLevel(levels[index]) ** 2, 0);
-  const bonus = refPartyBonus(validIndexes.length);
-  return validIndexes.map((index) => {
-    const weight = normalizedLevel(levels[index]) ** 2 / totalWeight;
-    return {
-      index,
-      exp: Math.max(0, Math.round(Number(exp || 0) * bonus * weight)),
-      sp: Math.max(0, Math.round(Number(sp || 0) * bonus * weight))
-    };
-  });
+function refPartyBonusForLevels(levels, partyExprate = 1) {
+  if (levels.length === 0 || levels.length > 9) return 1;
+  return Number(partyExprate) * PARTY_EXP_SP_BONUS[refPartyBonusIndex(levels)];
 }
-function refDeathBps(level, quarterPenalty) {
-  const base = level <= 19 ? 1000 : level <= 39 ? 700 : 400;
-  return quarterPenalty ? Math.floor(base / 4) : base;
+function refPartyPool(base, partyDamage = 1, totalDamage = 1) {
+  if (Number(totalDamage || 0) === 0) return 0;
+  return Number(base || 0) * Number(partyDamage ?? 1) / Number(totalDamage);
 }
+function refPartyRawShare(levels, pool, partyExprate, index) {
+  const totalWeight = levels.reduce((sum, level) => sum + normalizedLevel(level) ** 2, 0);
+  if (!totalWeight) return 0;
+  const weight = normalizedLevel(levels[index]) ** 2 / totalWeight;
+  return Number(pool) * refPartyBonusForLevels(levels, partyExprate) * weight;
+}
+function refPartyAllocation(levels, pool, partyExprate, rolls = []) {
+  if (!levels.length) return { shares: [], truncShares: [], remainder: 0, picks: [] };
+  const truncShares = levels.map((_, index) => Math.trunc(refPartyRawShare(levels, pool, partyExprate, index)));
+  const target = Math.trunc(pool);
+  const sum = truncShares.reduce((a, b) => a + b, 0);
+  const remainder = target > sum ? target - sum : 0;
+  const picks = Array.from({ length: remainder }, (_, k) => Number(rolls[k] ?? 0) % levels.length);
+  const shares = truncShares.slice();
+  for (const idx of picks) shares[idx] += 1;
+  return { shares, truncShares, remainder, picks };
+}
+function refPartyRewardShares(input) {
+  const levels = input.levels || [];
+  const exp = Number(input.exp ?? 0);
+  const sp = Number(input.sp ?? 0);
+  const partyDamage = input.partyDamage ?? 1;
+  const totalDamage = input.totalDamage ?? 1;
+  const partyExprate = input.partyExprate ?? 1;
+  const poolExp = refPartyPool(exp, partyDamage, totalDamage);
+  const poolSp = refPartyPool(sp, partyDamage, totalDamage);
+  const expAlloc = refPartyAllocation(levels, poolExp, partyExprate, input.rollsExp || []);
+  const spAlloc = refPartyAllocation(levels, poolSp, partyExprate, input.rollsSp || []);
+  return {
+    bonus: refPartyBonusForLevels(levels, partyExprate),
+    bonusIndex: refPartyBonusIndex(levels),
+    lowLevelCount: refPartyLowLevelCount(levels),
+    poolExp, poolSp,
+    expShares: expAlloc.shares.map((v, index) => ({ index, exp: v })),
+    spShares: spAlloc.shares.map((v, index) => ({ index, sp: v })),
+    remainderExp: expAlloc.remainder, remainderSp: spAlloc.remainder,
+    expRemainderPicks: expAlloc.picks, spRemainderPicks: spAlloc.picks,
+  };
+}
+// Internal provisional canonical death taper (v2.1, DEC-18/DEC-26): percent =
+// max(4, 10 - (level-1)/8); equivalent halfBps = max(800, 2000 - 25*(level-1)).
+// Loss magnitude truncates toward zero: normal floor(span*halfBps/20000),
+// quarter floor(span*halfBps/80000). Public C4 does not confirm the exact
+// coefficients/truncation (see knownDivergences and gapNotes).
+function refDeathHalfBps(level) {
+  const lv = Math.max(1, Number(level) || 1);
+  return Math.max(800, 2000 - 25 * (lv - 1));
+}
+function refDeathPercent(level) { return refDeathHalfBps(level) / 200; }
+function refDeathBps(level, quarterPenalty = false) {
+  return quarterPenalty ? refDeathHalfBps(level) / 8 : refDeathHalfBps(level) / 2;
+}
+function refDeathQuarterBps(level) { return refDeathHalfBps(level) / 8; }
+function refDeathQuarterPercent(level) { return refDeathHalfBps(level) / 800; }
 function refHasLuckyProtection(level, knowsLuckySkill) {
-  return level <= 4 && knowsLuckySkill === true;
+  return Number(level) < 5 && knowsLuckySkill === true;
 }
 function refNoPenaltyReason(level, ctx) {
   if (ctx.noPenalty) return ctx.reason || "explicit_no_penalty";
-  if (ctx.arena || ctx.event || ctx.duel) return ctx.arena ? "arena" : ctx.event ? "event" : "duel";
+  if (ctx.arena) return "arena";
+  if (ctx.event) return "event";
+  if (ctx.dontDecexp) return "dont_decexp";
+  if (ctx.duel) return "duel";
   if (refHasLuckyProtection(level, ctx.knowsLuckySkill) || ctx.lucky) return "lucky";
   if (ctx.pvpZone && ctx.killerPlayable && !ctx.siegeZone) return "pvp_zone";
   if (ctx.siegeZone && ctx.siegeParticipant && (ctx.killerPlayable || ctx.killerSiegeNpc)) return "siege_participant";
@@ -135,22 +190,43 @@ function refDeathInterval(level, table, maxLevel) {
   return Math.max(0, Number(table[level]) - Number(table[level - 1]));
 }
 function refDeathLoss(level, maxLevel, table, quarterPenalty, expBefore) {
-  const bps = refDeathBps(level, quarterPenalty);
-  const percent = bps / 100;
+  const halfBps = refDeathHalfBps(level);
   const interval = refDeathInterval(level, table, maxLevel);
-  const loss = Math.round(interval * percent / 100);
+  const loss = quarterPenalty
+    ? Math.floor(interval * halfBps / 80000)
+    : Math.floor(interval * halfBps / 20000);
   const before = Math.max(0, Number(expBefore) || 0);
   const after = Math.max(0, before - loss);
-  return { interval, bps, percent, loss, expBefore: before, expAfter: after, expLost: before - after };
+  return {
+    interval, halfBps,
+    bps: quarterPenalty ? refDeathQuarterBps(level) : refDeathBps(level, false),
+    percent: quarterPenalty ? refDeathQuarterPercent(level) : refDeathPercent(level),
+    baseBps: refDeathBps(level, false), basePercent: refDeathPercent(level),
+    loss, expBefore: before, expAfter: after, expLost: before - after,
+  };
 }
 function refCalculateLoss(level, expBefore, maxLevel, table, ctx) {
   const lv = Math.max(1, Number(level) || 1);
   const before = Math.max(0, Number(expBefore) || 0);
   const reason = refNoPenaltyReason(lv, ctx);
   if (reason) return { eligible: false, noPenaltyReason: reason, reason, level: lv, expBeforeDeath: before, expLost: 0, expAfterDeath: before };
-  const loss = refDeathLoss(lv, maxLevel, table, Boolean(ctx.clanWar || ctx.festival), before);
-  const eligible = loss.expLost > 0;
-  return { eligible, noPenaltyReason: null, reason: eligible ? "c4_death_penalty" : "no_experience_to_lose", level: lv, expBeforeDeath: before, expLost: loss.expLost, expAfterDeath: loss.expAfter };
+  const halfBps = refDeathHalfBps(lv);
+  const interval = refDeathInterval(lv, table, maxLevel);
+  let loss;
+  if (ctx.specialZone) {
+    const mult = Number(ctx.zoneMultiplier ?? 1);
+    loss = Math.floor((interval * halfBps * mult) / 20000);
+  } else if (ctx.clanWar && ctx.peaceCell) {
+    loss = 0;
+  } else if (ctx.clanWar || ctx.festival) {
+    loss = Math.floor(interval * halfBps / 80000);
+  } else {
+    loss = Math.floor(interval * halfBps / 20000);
+  }
+  const expLost = Math.min(before, Math.max(0, loss));
+  const after = before - expLost;
+  const eligible = expLost > 0;
+  return { eligible, noPenaltyReason: null, reason: eligible ? "c4_death_penalty" : "no_experience_to_lose", level: lv, expBeforeDeath: before, expLost, expAfterDeath: after };
 }
 // C4 death-context derivation transcribed from pre-cutover Die.js / ReceivedHit.js
 // (and the native model flags). explicitNoPenalty/reason/lucky/explicitDuel are
@@ -160,9 +236,10 @@ function refDeriveDeathContext(input) {
   const source = input.source || "none";
   const killerPlayable = source === "player" || source === "owned_summon";
   const killerSiegeNpc = source === "siege_guard" || input.explicitKillerSiegeNpc === true;
-  const clanWar = input.explicitClanWar === true
-    || (killerPlayable && Number(input.victimClanId || 0) > 0
-        && Number(input.killerClanId || 0) > 0 && input.clanWarOutgoing === true);
+  const clanWar = input.explicitClanWar === true || input.victimFlags === true
+    || (killerPlayable && (input.realEnemy === true
+      || (Number(input.victimClanId || 0) > 0 && Number(input.killerClanId || 0) > 0
+        && (input.clanWarOutgoing === true || input.clanWarIncoming === true))));
   const activeSiege = input.activeSiegeParticipant === true;
   const arena = input.arena === true;
   const context = {
@@ -170,6 +247,7 @@ function refDeriveDeathContext(input) {
     explicitReason: input.explicitNoPenalty === true ? (input.explicitReason ?? null) : null,
     arena,
     event: input.event === true,
+    dontDecexp: input.dontDecexp === true,
     duel: input.explicitDuel === true,
     pvpZone: input.pvpZone === true,
     siegeZone: activeSiege || input.explicitSiegeZone === true,
@@ -177,6 +255,9 @@ function refDeriveDeathContext(input) {
     killerPlayable,
     killerSiegeNpc,
     clanWar,
+    peaceCell: input.peaceCell === true,
+    specialZone: input.specialZone === true,
+    zoneMultiplier: input.zoneMultiplier ?? 1,
     festival: input.festival === true,
     lucky: input.lucky === true,
     luckySkill: input.luckySkill === true,
@@ -187,6 +268,7 @@ function refDeathContextForCalculator(context) {
   return {
     arena: context.arena,
     event: context.event,
+    dontDecexp: context.dontDecexp,
     duel: context.duel,
     pvpZone: context.pvpZone,
     siegeZone: context.siegeZone,
@@ -194,6 +276,9 @@ function refDeathContextForCalculator(context) {
     killerPlayable: context.killerPlayable,
     killerSiegeNpc: context.killerSiegeNpc,
     clanWar: context.clanWar,
+    peaceCell: context.peaceCell,
+    specialZone: context.specialZone,
+    zoneMultiplier: context.zoneMultiplier,
     festival: context.festival,
     lucky: context.lucky,
     noPenalty: context.explicitNoPenalty,
@@ -246,18 +331,41 @@ function refRollPkDropPlan(candidates, dropChance, rolls) {
 function refScaleExp(shareExp, expRate, expMul) { return Math.max(0, Math.round(shareExp * expRate * expMul)); }
 function refScaleSp(shareSp, spRate) { return Math.max(0, Math.round(shareSp * spRate)); }
 function refKillPipeline(input) {
-  const levels = input.participants;
-  const killer = Math.max(1, Number(input.killerLevel) || 1);
-  const rewardLevel = Math.max(...levels.map(normalizedLevel), killer);
-  const gap = refMobRewards(input.baseExp, input.baseSp, rewardLevel, input.npcLevel);
-  const overhitInput = input.overhit ? { overHitEligible: input.overhit.eligible === true, overhitDamage: input.overhit.overhitDamage, targetMaxHp: input.overhit.targetMaxHp } : null;
-  const overhit = refResolveOverhit(overhitInput, gap.exp);
-  const shares = refSharesForLevels(levels, overhit.adjustedExp, gap.sp);
-  const grants = shares.map((share) => {
-    const expMul = input.expMuls && input.expMuls[share.index] !== undefined ? input.expMuls[share.index] : 1;
-    return { index: share.index, exp: refScaleExp(share.exp, input.expRate, expMul), sp: refScaleSp(share.sp, input.spRate) };
+  const levels = (input.participants || []).map(normalizedLevel);
+  const npcLevel = Math.max(1, Number(input.npcLevel) || 1);
+  const partyExprate = input.partyExprate ?? 1;
+  const poolExp = refPartyPool(input.baseExp, input.partyDamage ?? 1, input.totalDamage ?? 1);
+  const poolSp = refPartyPool(input.baseSp, input.partyDamage ?? 1, input.totalDamage ?? 1);
+  const expAlloc = refPartyAllocation(levels, poolExp, partyExprate, input.rollsExp || []);
+  const spAlloc = refPartyAllocation(levels, poolSp, partyExprate, input.rollsSp || []);
+  const oh = input.overhit || {};
+  const overhitEligible = oh.eligible === true && Number(oh.overhitDamage || 0) > 0 && Number(oh.targetMaxHp || 0) > 0;
+  const overhitMultiplier = overhitEligible ? Math.min(5 / 4, 1 + Number(oh.overhitDamage) / Number(oh.targetMaxHp)) : 1;
+  const gapDiv = (memberLevel) => {
+    const gap = Math.min(78, Math.max(0, memberLevel - npcLevel));
+    return gap <= 5 ? 1 : Math.pow(6 / 5, gap - 5);
+  };
+  const grants = levels.map((level, index) => {
+    const divisor = gapDiv(level);
+    const gap = Math.min(78, Math.max(0, level - npcLevel));
+    const shareExp = expAlloc.shares[index];
+    const shareSp = spAlloc.shares[index];
+    const gappedExp = Math.trunc(shareExp / divisor);
+    const gappedSp = Math.trunc(shareSp / divisor);
+    const overhitExp = Math.trunc(gappedExp * overhitMultiplier);
+    const ratedExp = Math.trunc(overhitExp * Number(input.expRate ?? 1));
+    const expMul = input.expMuls && input.expMuls[index] !== undefined ? input.expMuls[index] : 1;
+    const exp = Math.trunc(ratedExp * Number(expMul));
+    const sp = Math.trunc(gappedSp * Number(input.spRate ?? 1));
+    return { index, shareExp, shareSp, gap, gapDivisor: divisor, gappedExp, gappedSp, overhitExp, exp, sp };
   });
-  return { rewardLevel, gapExp: gap.exp, gapSp: gap.sp, overhit, shares, grants, systemMessage361: overhit.eligible };
+  return {
+    poolExp, poolSp, bonus: refPartyBonusForLevels(levels, partyExprate),
+    bonusIndex: refPartyBonusIndex(levels), lowLevelCount: refPartyLowLevelCount(levels),
+    expShares: expAlloc.shares, spShares: spAlloc.shares,
+    remainderExp: expAlloc.remainder, remainderSp: spAlloc.remainder,
+    overhitMultiplier, systemMessage361: oh.eligible === true, grants,
+  };
 }
 const PRESETS = { x1: { label: "x1", multiplier: 1 }, x10: { label: "x10", multiplier: 10 }, x50: { label: "x50", multiplier: 50 } };
 function numberOr(value, fallback) {
@@ -1799,29 +1907,43 @@ function refClanAmbitionSp(sp, questSpRate) {
 }
 const PARTY_REWARD_RADIUS_REF = 2500;
 const PARTY_QUEST_HEIGHT_REF = 400;
+// v2.1 kill-reward range: strict 3-D distance^2 < 1500^2 (constant 1500
+// squared); quest credit keeps its separate 2500/400 gate below.
+const PARTY_KILL_REWARD_RADIUS_REF = 1500;
+function refWithinKillRange3d(p, radius = PARTY_KILL_REWARD_RADIUS_REF) {
+  const dx = Number(p.dx ?? 0), dy = Number(p.dy ?? 0), dz = Number(p.dz ?? 0);
+  return dx * dx + dy * dy + dz * dz < radius * radius;
+}
 function refKillEligibility(input) {
-  const killer = input.killer || { level: 1, alive: true, inWorld: true, distance: 0 };
-  const killerOk = killer.alive !== false && killer.inWorld !== false && Number(killer.distance ?? 0) <= PARTY_REWARD_RADIUS_REF;
+  const killer = input.killer || { level: 1, alive: true, inWorld: true, dx: 0, dy: 0, dz: 0 };
+  const killerOk = killer.alive !== false && killer.inWorld !== false && refWithinKillRange3d(killer);
   const party = (input.party || []).map((p, index) => ({
-    index, level: Math.max(1, Number(p.level || 1)), alive: p.alive !== false, inWorld: p.inWorld !== false,
-    distance: Number(p.distance ?? 0), isBot: p.isBot === true,
+    index, level: normalizedLevel(p.level), alive: p.alive !== false, inWorld: p.inWorld !== false,
+    inRange: refWithinKillRange3d(p),
   }));
-  const eligibleParty = party.filter((p) => p.alive && p.inWorld && p.distance <= PARTY_REWARD_RADIUS_REF);
+  const eligibleParty = party.filter((p) => p.alive && p.inWorld && p.inRange);
   const eligible = input.attackable !== false && killerOk;
-  if (!eligible) return { eligible: false, killerEligible: false, eligiblePartyIndexes: [], rewardLevel: null, gapExp: 0, gapSp: 0 };
-  const rewardLevel = Math.max(Math.max(1, Number(killer.level || 1)), ...eligibleParty.map((p) => p.level));
-  const gap = refMobRewards(Number(input.baseExp || 0), Number(input.baseSp || 0), rewardLevel, Number(input.npcLevel || 1));
-  return { eligible: true, killerEligible: true, eligiblePartyIndexes: eligibleParty.map((p) => p.index), rewardLevel, gapExp: gap.exp, gapSp: gap.sp };
+  if (!eligible) return { eligible: false, killerEligible: false, eligiblePartyIndexes: [], rewardLevel: null };
+  const rewardLevel = Math.max(normalizedLevel(killer.level), ...eligibleParty.map((p) => p.level));
+  return { eligible: true, killerEligible: true, eligiblePartyIndexes: eligibleParty.map((p) => p.index), rewardLevel };
 }
 function refPartyScope(input) {
   const partyLevels = input.partyLevels || [];
   const channelExtraLevels = input.channelExtraLevels || [];
-  const shares = refSharesForLevels(partyLevels, Number(input.exp || 0), Number(input.sp || 0));
+  const shares = refPartyRewardShares({
+    levels: partyLevels, exp: Number(input.exp || 0), sp: Number(input.sp || 0),
+    partyExprate: input.partyExprate ?? 1, partyDamage: input.partyDamage ?? 1, totalDamage: input.totalDamage ?? 1,
+    rollsExp: input.rollsExp || [], rollsSp: input.rollsSp || [],
+  });
   return {
     partySize: partyLevels.length,
-    bonus: refPartyBonus(partyLevels.length),
-    validIndexes: refValidMemberIndexes(partyLevels),
-    shares,
+    eligibleCount: partyLevels.length,
+    lowLevelCount: shares.lowLevelCount,
+    bonusIndex: shares.bonusIndex,
+    bonus: shares.bonus,
+    poolExp: shares.poolExp, poolSp: shares.poolSp,
+    expShares: shares.expShares, spShares: shares.spShares,
+    remainderExp: shares.remainderExp, remainderSp: shares.remainderSp,
     channelMembersIgnored: channelExtraLevels.length,
   };
 }
@@ -2047,36 +2169,50 @@ function buildOverhit() {
 function buildParty() {
   const vectors = [];
   for (let memberCount = 0; memberCount <= 12; memberCount += 1) {
-    vectors.push(vec("exp.party_bonus_table", "bonus-" + memberCount, { memberCount }, { bonus: refPartyBonus(memberCount) }, "f64", ["l2solo-js-party-math", "lisvus-party", "mobius-party"], "reference_formula"));
+    const partyExprate = (memberCount === 0 || memberCount === 2 || memberCount === 9 || memberCount === 10) ? 2 : 1;
+    const fallback = memberCount === 0 || memberCount > 9;
+    vectors.push(vec("exp.party_bonus_table", "bonus-" + memberCount, { memberCount, partyExprate },
+      { bonus: refPartyBonusByCount(memberCount, partyExprate), bonusIndex: fallback ? 0 : memberCount, fallback },
+      "f64+integer", ["l2solo-js-party-math", "lisvus-party", "mobius-party"], "reference_formula"));
   }
   const cutoffCases = [
-    [20, 20], [20, 30], [20, 1], [1, 1, 1], [20, 20, 20],
-    [10, 20, 30, 40, 50, 60, 70, 78], [78], [], [1, 2, 3, 4, 5, 6, 7, 8, 9],
-    [40, 40, 1, 40], [1, 5, 10, 20, 30, 40, 50, 60, 70]
+    [40, 20], [40, 19], [30, 10, 10], [78, 58], [78, 57], [78, 59],
+    [20, 20], [40, 40, 1, 40],
+    [40, 40, 40, 40, 40, 40, 40, 40, 40],
+    [40, 40, 40, 40, 40, 40, 40, 40, 40, 40],
+    [], [1, 2, 3, 4, 5, 6, 7, 8, 9]
   ];
   cutoffCases.forEach((levels, i) => {
-    const validIndexes = refValidMemberIndexes(levels);
+    const lowLevelCount = refPartyLowLevelCount(levels);
+    const bonusIndex = refPartyBonusIndex(levels);
     const squaredLevelSum = levels.reduce((sum, level) => sum + normalizedLevel(level) ** 2, 0);
-    const expected = { validIndexes, sharesAll: validIndexes.length === levels.length, squaredLevelSum, cutoff: levels.length < 2 ? 0 : refPartyCutoff(levels) };
-    vectors.push(vec("exp.party_valid_cutoff", "cutoff-" + String(i + 1).padStart(2, "0"), { levels }, expected, "f64", ["l2solo-js-party-math", "lisvus-party", "mobius-party"], "reference_formula"));
+    const expected = {
+      lowLevelCount, bonusIndex, eligibleCount: levels.length,
+      bonus: refPartyBonusForLevels(levels, 1), squaredLevelSum,
+      lowLevelMembersExcludedFromBonusOnly: true,
+      noMarginalOrSqLevelCutoff: true, cutoff: null,
+    };
+    vectors.push(vec("exp.party_valid_cutoff", "cutoff-" + String(i + 1).padStart(2, "0"), { levels }, expected, "f64+integer", ["l2solo-js-party-math", "lisvus-party", "mobius-party"], "reference_formula"));
   });
   const shareCases = [
-    { levels: [20, 20], exp: 100, sp: 20 },
-    { levels: [20, 30], exp: 130, sp: 26 },
-    { levels: [20, 1], exp: 100, sp: 20 },
-    { levels: [10, 20, 30, 40, 50, 60, 70, 78], exp: 1000, sp: 100 },
-    { levels: [40, 40, 1, 40], exp: 200, sp: 20 },
+    { levels: [40, 20], exp: 101, sp: 10, rollsExp: [1], rollsSp: [0] },
+    { levels: [40, 19], exp: 100, sp: 20, rollsExp: [1], rollsSp: [0] },
+    { levels: [40, 20, 20], exp: 100, sp: 10, rollsExp: [2, 0], rollsSp: [1, 1] },
+    { levels: [40, 40], exp: 101, sp: 20 },
+    { levels: [40, 40, 40, 40, 40, 40, 40, 40, 40, 40], exp: 100, sp: 10, partyExprate: 2 },
+    { levels: [30, 10, 10], exp: 900, sp: 90, partyExprate: 2, rollsExp: [0, 1], rollsSp: [2, 0] },
+    { levels: [20, 20], exp: 100, sp: 20, partyDamage: 3, totalDamage: 4 },
     { levels: [1, 1, 1], exp: 29, sp: 2 },
-    { levels: [1, 1], exp: 29, sp: 2 },
     { levels: [20, 20], exp: 10, sp: 10 },
-    { levels: [20, 20], exp: 3, sp: 3 },
     { levels: [1, 2, 3, 4, 5, 6, 7, 8, 9], exp: 90, sp: 9 },
-    { levels: [78], exp: 100, sp: 20 },
+    { levels: [78], exp: 100.5, sp: 10.5 },
     { levels: [], exp: 100, sp: 20 },
-    { levels: [20, 20, 20], exp: 1, sp: 1 }
+    { levels: [40, 40], exp: 100, sp: 20 },
+    { levels: [40, 20], exp: 100, sp: 20, partyExprate: 2, rollsExp: [0], rollsSp: [1] },
+    { levels: [20, 20, 20], exp: 1, sp: 1, rollsExp: [2], rollsSp: [1] }
   ];
   shareCases.forEach((c, i) => {
-    const expected = { shares: refSharesForLevels(c.levels, c.exp, c.sp) };
+    const expected = refPartyRewardShares(c);
     vectors.push(vec("exp.party_shares", "shares-" + String(i + 1).padStart(2, "0"), c, expected, "f64+integer", ["l2solo-js-party-math", "l2solo-js-experience-reward", "lisvus-party", "mobius-party"], "reference_formula"));
   });
   addFile("exp-party.json", makeFile(["exp.party_bonus_table", "exp.party_valid_cutoff", "exp.party_shares"], { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_formula"], citationIds: [] }, vectors));
@@ -2089,19 +2225,27 @@ function buildKillPipeline() {
     { id: "solo-level20-gap", baseExp: 29, baseSp: 2, killerLevel: 20, npcLevel: 1, participants: [20], expRate: 1, spRate: 1, expMuls: [1] },
     { id: "solo-expMul-expertise", baseExp: 29, baseSp: 2, killerLevel: 1, npcLevel: 1, participants: [1], expRate: 1, spRate: 1, expMuls: [0.22] },
     { id: "solo-overhit-cap", baseExp: 29, baseSp: 2, killerLevel: 1, npcLevel: 1, participants: [1], overhit: { eligible: true, overhitDamage: 100, targetMaxHp: 100 }, expRate: 1, spRate: 1, expMuls: [1] },
-    { id: "solo-overhit-rounds-zero", baseExp: 1, baseSp: 0, killerLevel: 1, npcLevel: 1, participants: [1], overhit: { eligible: true, overhitDamage: 25, targetMaxHp: 100 }, expRate: 1, spRate: 1, expMuls: [1] },
+    { id: "solo-overhit-fraction-truncates", baseExp: 1, baseSp: 0, killerLevel: 1, npcLevel: 1, participants: [1], overhit: { eligible: true, overhitDamage: 25, targetMaxHp: 100 }, expRate: 0.5, spRate: 1, expMuls: [1] },
     { id: "solo-overhit-half-tie", baseExp: 30, baseSp: 0, killerLevel: 1, npcLevel: 1, participants: [1], overhit: { eligible: true, overhitDamage: 25, targetMaxHp: 100 }, expRate: 1, spRate: 1, expMuls: [1] },
     { id: "solo-overhit-after-gap", baseExp: 29, baseSp: 2, killerLevel: 20, npcLevel: 1, participants: [20], overhit: { eligible: true, overhitDamage: 25, targetMaxHp: 100 }, expRate: 1, spRate: 1, expMuls: [1] },
     { id: "party3-l1", baseExp: 29, baseSp: 2, killerLevel: 1, npcLevel: 1, participants: [1, 1, 1], expRate: 1, spRate: 1, expMuls: [1, 1, 1] },
-    { id: "party2-l20-l1-cutoff", baseExp: 29, baseSp: 2, killerLevel: 1, npcLevel: 1, participants: [20, 1], expRate: 1, spRate: 1, expMuls: [1, 1] },
+    { id: "party2-low-level-bonus-excluded", baseExp: 29, baseSp: 2, killerLevel: 40, npcLevel: 1, participants: [40, 20], expRate: 1, spRate: 1, expMuls: [1, 1], rollsExp: [1], rollsSp: [0] },
     { id: "party2-overhit", baseExp: 29, baseSp: 2, killerLevel: 1, npcLevel: 1, participants: [1, 1], overhit: { eligible: true, overhitDamage: 100, targetMaxHp: 100 }, expRate: 1, spRate: 1, expMuls: [1, 1] },
     { id: "party2-expMul-half-tie", baseExp: 100, baseSp: 20, killerLevel: 20, npcLevel: 20, participants: [20, 20], expRate: 1, spRate: 1, expMuls: [1.5, 1] },
     { id: "party2-rate-expMul", baseExp: 100, baseSp: 20, killerLevel: 20, npcLevel: 20, participants: [20, 20], expRate: 2, spRate: 3, expMuls: [1.5, 1.0] },
-    { id: "party3-expMul-mixed", baseExp: 29, baseSp: 2, killerLevel: 1, npcLevel: 1, participants: [1, 1, 1], expRate: 1, spRate: 1, expMuls: [1, 1.5, 0.22] }
+    { id: "party3-expMul-mixed", baseExp: 29, baseSp: 2, killerLevel: 1, npcLevel: 1, participants: [1, 1, 1], expRate: 1, spRate: 1, expMuls: [1, 1.5, 0.22] },
+    { id: "party2-partial-damage-pool", baseExp: 100, baseSp: 20, killerLevel: 20, npcLevel: 20, participants: [20, 20], partyDamage: 3, totalDamage: 4, expRate: 1, spRate: 1, expMuls: [1, 1] },
+    { id: "party10-bonus-fallback-one", baseExp: 100, baseSp: 20, killerLevel: 40, npcLevel: 40, participants: [40, 40, 40, 40, 40, 40, 40, 40, 40, 40], partyExprate: 2, expRate: 1, spRate: 1, expMuls: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1] },
+    { id: "party2-low-level-bonus-rate", baseExp: 100, baseSp: 20, killerLevel: 40, npcLevel: 40, participants: [40, 20], partyExprate: 2, expRate: 1, spRate: 1, expMuls: [1, 1], rollsExp: [0], rollsSp: [1] }
   ];
   const vectors = cases.map((c) => {
     const inputs = { baseExp: c.baseExp, baseSp: c.baseSp, killerLevel: c.killerLevel, npcLevel: c.npcLevel, participants: c.participants, expRate: c.expRate, spRate: c.spRate, expMuls: c.expMuls };
     if (c.overhit) inputs.overhit = c.overhit;
+    if (c.partyExprate !== undefined) inputs.partyExprate = c.partyExprate;
+    if (c.partyDamage !== undefined) inputs.partyDamage = c.partyDamage;
+    if (c.totalDamage !== undefined) inputs.totalDamage = c.totalDamage;
+    if (c.rollsExp !== undefined) inputs.rollsExp = c.rollsExp;
+    if (c.rollsSp !== undefined) inputs.rollsSp = c.rollsSp;
     const expected = refKillPipeline(inputs);
     return vec("exp.kill_pipeline_rounding", c.id, inputs, expected, "f64+integer", ["l2solo-js-npc-died", "l2solo-js-mob-experience", "l2solo-js-overhit", "l2solo-js-party-math", "l2solo-js-experience-reward", "lisvus-attackable", "mobius-attackable"], "reference_formula");
   });
@@ -2110,12 +2254,14 @@ function buildKillPipeline() {
 
 function buildDeathExpLoss() {
   const vectors = [];
-  const bracketLevels = [1, 2, 4, 5, 19, 20, 39, 40, 78, 79];
+  const bracketLevels = [1, 2, 4, 5, 19, 20, 39, 40, 48, 49, 78, 79];
   for (const level of bracketLevels) {
     const bps = refDeathBps(level, false);
-    vectors.push(vec("death.exp_loss_brackets", "bracket-l" + level, { level, quarterPenalty: false }, { bps }, "integer", ["l2solo-js-death-experience", "l2solo-rust-c4-rules-verified", "lisvus-pc-death", "mobius-player", "mobius-experience-loss-xml"], "reference_formula"));
+    const percent = refDeathPercent(level);
+    vectors.push(vec("death.exp_loss_brackets", "bracket-l" + level, { level, quarterPenalty: false }, { halfBps: refDeathHalfBps(level), bps, percent }, "f64+integer", ["l2solo-js-death-experience", "l2solo-rust-c4-rules-verified", "lisvus-pc-death", "mobius-player", "mobius-experience-loss-xml"], "reference_formula"));
     const quarterBps = refDeathBps(level, true);
-    vectors.push(vec("death.quarter_penalty", "quarter-l" + level, { level, quarterPenalty: true }, { bps: quarterBps }, "integer", ["l2solo-js-death-experience", "l2solo-rust-c4-rules-verified", "lisvus-pc-death", "mobius-player"], "reference_formula"));
+    const quarterPercent = refDeathQuarterPercent(level);
+    vectors.push(vec("death.quarter_penalty", "quarter-l" + level, { level, quarterPenalty: true }, { halfBps: refDeathHalfBps(level), bps: quarterBps, percent: quarterPercent, baseBps: bps, basePercent: percent }, "f64+integer", ["l2solo-js-death-experience", "l2solo-rust-c4-rules-verified", "lisvus-pc-death", "mobius-player"], "reference_formula"));
   }
   const lossCases = [
     { id: "c4-l1", tableId: "c4", level: 1, maxLevel: 78, quarterPenalty: false, expBefore: 1000 },
@@ -2143,14 +2289,15 @@ function buildDeathExpLoss() {
     { id: "tie-l2", tableId: "tieTable", level: 2, maxLevel: 4, quarterPenalty: false, expBefore: 1000 },
     { id: "tie-l3", tableId: "tieTable", level: 3, maxLevel: 4, quarterPenalty: false, expBefore: 1000 },
     { id: "tie-l4-max", tableId: "tieTable", level: 4, maxLevel: 4, quarterPenalty: false, expBefore: 1000 },
-    { id: "flat-l10-floor", tableId: "flat1000", level: 10, maxLevel: 78, quarterPenalty: false, expBefore: 50 }
+    { id: "flat-l10-floor", tableId: "flat1000", level: 10, maxLevel: 78, quarterPenalty: false, expBefore: 50 },
+    { id: "flat-l2", tableId: "flat1000", level: 2, maxLevel: 78, quarterPenalty: false, expBefore: 1000 }
   ];
   for (const c of lossCases) {
     const table = DEATH_TABLES[c.tableId];
     const result = refCalculateLoss(c.level, c.expBefore, c.maxLevel, table, { clanWar: c.quarterPenalty });
     const lossInfo = refDeathLoss(c.level, c.maxLevel, table, c.quarterPenalty, c.expBefore);
-    const entropyExpected = { interval: lossInfo.interval, bps: lossInfo.bps, loss: lossInfo.loss, expAfter: result.expAfterDeath, expLost: result.expLost, eligible: result.eligible, reason: result.reason };
-    vectors.push(vec("death.level_interval_rounding", c.id, { tableId: c.tableId, level: c.level, maxLevel: c.maxLevel, quarterPenalty: c.quarterPenalty, expBefore: c.expBefore }, entropyExpected, "integer", ["l2solo-js-death-experience", "l2solo-rust-c4-rules-verified", "lisvus-experience", "mobius-experience-xml"], "reference_formula_checked_against_js_float_order"));
+    const entropyExpected = { interval: lossInfo.interval, halfBps: lossInfo.halfBps, bps: lossInfo.bps, percent: lossInfo.percent, loss: lossInfo.loss, expAfter: result.expAfterDeath, expLost: result.expLost, eligible: result.eligible, reason: result.reason };
+    vectors.push(vec("death.level_interval_rounding", c.id, { tableId: c.tableId, level: c.level, maxLevel: c.maxLevel, quarterPenalty: c.quarterPenalty, expBefore: c.expBefore }, entropyExpected, "f64+integer", ["l2solo-js-death-experience", "l2solo-rust-c4-rules-verified", "lisvus-experience", "mobius-experience-xml"], "reference_formula"));
   }
   addFile("death-exp-loss.json", makeFile(["death.exp_loss_brackets", "death.quarter_penalty", "death.level_interval_rounding"], { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_formula", "reference_data_comparison"], citationIds: [], deathTables: DEATH_TABLES }, vectors));
 }
@@ -2165,6 +2312,10 @@ function buildDeathNoPenalty() {
     { id: "ctx-explicit-reason", ruleId: "death.no_penalty_contexts", level: 50, expBefore: 5000, context: { noPenalty: true, reason: "arena_custom" } },
     { id: "ctx-arena", ruleId: "death.no_penalty_contexts", level: 50, expBefore: 5000, context: { arena: true } },
     { id: "ctx-event", ruleId: "death.no_penalty_contexts", level: 50, expBefore: 5000, context: { event: true } },
+    { id: "ctx-dont-decexp", ruleId: "death.no_penalty_contexts", level: 50, expBefore: 5000, context: { dontDecexp: true } },
+    { id: "ctx-event-over-dont-decexp", ruleId: "death.no_penalty_contexts", level: 50, expBefore: 5000, context: { event: true, dontDecexp: true } },
+    { id: "ctx-dont-decexp-over-duel", ruleId: "death.no_penalty_contexts", level: 50, expBefore: 5000, context: { dontDecexp: true, duel: true } },
+    { id: "ctx-dont-decexp-over-lucky", ruleId: "death.no_penalty_contexts", level: 4, expBefore: 5000, context: { dontDecexp: true, knowsLuckySkill: true } },
     { id: "ctx-duel", ruleId: "death.no_penalty_contexts", level: 50, expBefore: 5000, context: { duel: true } },
     { id: "ctx-priority-arena", ruleId: "death.no_penalty_contexts", level: 50, expBefore: 5000, context: { arena: true, event: true, duel: true } },
     { id: "ctx-pvp-zone-playable", ruleId: "death.no_penalty_contexts", level: 50, expBefore: 5000, context: { pvpZone: true, killerPlayable: true } },
@@ -2174,6 +2325,10 @@ function buildDeathNoPenalty() {
     { id: "ctx-siege-npc", ruleId: "death.no_penalty_contexts", level: 50, expBefore: 5000, context: { siegeZone: true, siegeParticipant: true, killerSiegeNpc: true } },
     { id: "ctx-siege-nonparticipant", ruleId: "death.no_penalty_contexts", level: 50, expBefore: 5000, context: { siegeZone: true, killerPlayable: true } },
     { id: "ctx-clan-war-quarter", ruleId: "death.no_penalty_contexts", level: 50, expBefore: 5000, context: { clanWar: true } },
+    { id: "ctx-enemy-peace-cell", ruleId: "death.no_penalty_contexts", level: 50, expBefore: 5000, context: { clanWar: true, peaceCell: true } },
+    { id: "ctx-peace-cell-without-enemy", ruleId: "death.no_penalty_contexts", level: 50, expBefore: 5000, context: { peaceCell: true } },
+    { id: "ctx-special-zone-multiplier", ruleId: "death.no_penalty_contexts", level: 50, expBefore: 5000, context: { specialZone: true, zoneMultiplier: 1.5 } },
+    { id: "ctx-special-zone-over-enemy", ruleId: "death.no_penalty_contexts", level: 50, expBefore: 5000, context: { clanWar: true, specialZone: true, zoneMultiplier: 0.5 } },
     { id: "ctx-festival-quarter", ruleId: "death.no_penalty_contexts", level: 50, expBefore: 5000, context: { festival: true } },
     { id: "ctx-lucky-over-clan-war", ruleId: "death.no_penalty_contexts", level: 50, expBefore: 5000, context: { clanWar: true, lucky: true } },
     { id: "ctx-lucky-over-pvp-zone", ruleId: "death.no_penalty_contexts", level: 50, expBefore: 5000, context: { pvpZone: true, killerPlayable: true, lucky: true } },
@@ -2211,7 +2366,14 @@ function buildDeathContextDerivation() {
     { id: "active-siege-no-killer", inputs: { ...base, activeSiegeParticipant: true } },
     { id: "active-siege-npc-killer", inputs: { ...base, source: "npc", activeSiegeParticipant: true } },
     { id: "outgoing-clan-war", inputs: { ...base, source: "player", victimClanId: 100, killerClanId: 200, clanWarOutgoing: true } },
-    { id: "incoming-only-clan-war", inputs: { ...base, source: "player", victimClanId: 100, killerClanId: 200 } },
+    { id: "incoming-only-clan-war", inputs: { ...base, source: "player", victimClanId: 100, killerClanId: 200, clanWarIncoming: true } },
+    { id: "real-enemy-relation", inputs: { ...base, source: "player", realEnemy: true } },
+    { id: "victim-flags-relation", inputs: { ...base, victimFlags: true } },
+    { id: "enemy-peace-cell", inputs: { ...base, source: "player", victimClanId: 100, killerClanId: 200, clanWarOutgoing: true, peaceCell: true } },
+    { id: "peace-cell-without-enemy", inputs: { ...base, source: "player", peaceCell: true } },
+    { id: "dont-decexp", inputs: { ...base, source: "player", dontDecexp: true } },
+    { id: "special-zone-multiplier", inputs: { ...base, source: "player", specialZone: true, zoneMultiplier: 1.5 } },
+    { id: "special-zone-over-enemy", inputs: { ...base, source: "player", victimClanId: 100, killerClanId: 200, clanWarOutgoing: true, specialZone: true, zoneMultiplier: 0.5 } },
     { id: "clan-war-no-victim-clan", inputs: { ...base, source: "player", victimClanId: 0, killerClanId: 200, clanWarOutgoing: true } },
     { id: "clan-war-npc-killer", inputs: { ...base, source: "npc", victimClanId: 100, killerClanId: 200, clanWarOutgoing: true } },
     { id: "clan-war-owner-resolved-summon", inputs: { ...base, source: "owned_summon", victimClanId: 100, killerClanId: 200, clanWarOutgoing: true } },
@@ -2255,7 +2417,7 @@ function buildDeathContextDerivation() {
       expLost: loss.expLost,
       expAfter: loss.expAfterDeath,
     };
-    return vec("death.penalty_context_derivation", c.id, c.inputs, expected, "boolean+integer", citations, "reference_formula_checked_against_js");
+    return vec("death.penalty_context_derivation", c.id, c.inputs, expected, "boolean+integer", citations, "reference_formula");
   });
   addFile("death-context-derivation.json", makeFile(["death.penalty_context_derivation"], { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_formula", "reference_data_comparison"], citationIds: [], deathTables: { flat1000: FLAT_1000_TABLE } }, vectors));
 }
@@ -7589,7 +7751,10 @@ function refPetRewardPipeline(input) {
   const gap = refMobRewards(Number(input.baseExp || 0), Number(input.baseSp || 0), rewardLevel, Number(input.npcLevel || 1));
   const oh = refResolveOverhit(input.overhit || {}, gap.exp);
   const petDamage = refPetDamagePipeline({ npcMaxHp: input.npcMaxHp, mobLevel: input.npcLevel, adjustedExp: oh.adjustedExp, baseSp: gap.sp, pets: input.pets || [] });
-  const shares = refSharesForLevels(participants, petDamage.partyExpBase, petDamage.partySpBase);
+  const levels = participants.map(normalizedLevel);
+  const expAlloc = refPartyAllocation(levels, petDamage.partyExpBase, Number(input.partyExprate ?? 1), input.rollsExp || []);
+  const spAlloc = refPartyAllocation(levels, petDamage.partySpBase, Number(input.partyExprate ?? 1), input.rollsSp || []);
+  const shares = expAlloc.shares.map((exp, index) => ({ index, exp, sp: spAlloc.shares[index] }));
   const expRate = Number(input.expRate ?? 1), spRate = Number(input.spRate ?? 1), expMul = Number(input.expMul ?? 1);
   const memberAwards = shares.map((share) => {
     const member = (input.members || []).find((m) => m.index === share.index) || {};
@@ -7668,18 +7833,21 @@ function buildProgressionLevelUp() {
 function buildExpKillEligibility() {
   const citations = ['l2solo-js-npc-died','l2solo-js-mob-experience','l2solo-js-party-math','l2solo-js-experience-reward','lisvus-attackable','lisvus-party'];
   const cases = [
-    { id: 'solo-in-range-boundary', attackable: true, killer: { level: 40, alive: true, inWorld: true, distance: 2500 }, baseExp: 1000, baseSp: 100, npcLevel: 40 },
-    { id: 'solo-out-of-range', attackable: true, killer: { level: 40, alive: true, inWorld: true, distance: 2501 }, baseExp: 1000, baseSp: 100, npcLevel: 40 },
-    { id: 'non-attackable-npc', attackable: false, killer: { level: 40, alive: true, inWorld: true, distance: 10 }, baseExp: 1000, baseSp: 100, npcLevel: 40 },
-    { id: 'dead-killer', attackable: true, killer: { level: 40, alive: false, inWorld: true, distance: 10 }, baseExp: 1000, baseSp: 100, npcLevel: 40 },
-    { id: 'killer-not-in-world', attackable: true, killer: { level: 40, alive: true, inWorld: false, distance: 10 }, baseExp: 1000, baseSp: 100, npcLevel: 40 },
-    { id: 'party-filter-mixed', attackable: true, killer: { level: 30, alive: true, inWorld: true, distance: 100 }, baseExp: 2000, baseSp: 200, npcLevel: 30,
-      party: [ { level: 40, alive: true, inWorld: true, distance: 2500 }, { level: 35, alive: true, inWorld: true, distance: 2501 }, { level: 20, alive: false, inWorld: true, distance: 10 }, { level: 25, alive: true, inWorld: false, distance: 10 } ] },
-    { id: 'party-reward-level-killer-highest', attackable: true, killer: { level: 50, alive: true, inWorld: true, distance: 100 }, baseExp: 3000, baseSp: 300, npcLevel: 45,
-      party: [ { level: 40, alive: true, inWorld: true, distance: 100 }, { level: 45, alive: true, inWorld: true, distance: 100 } ] },
-    { id: 'party-dead-killer-nothing', attackable: true, killer: { level: 50, alive: false, inWorld: true, distance: 100 }, baseExp: 3000, baseSp: 300, npcLevel: 45,
-      party: [ { level: 40, alive: true, inWorld: true, distance: 100 } ] },
-    { id: 'owner-resolved-killer-level', attackable: true, killer: { level: 42, alive: true, inWorld: true, distance: 50 }, baseExp: 1500, baseSp: 150, npcLevel: 42, party: [], note: 'killer input is the owner after runtime resolution (kill_rewards::resolve_player_killer); resolution itself is runtime-tested, not vector-pinned' },
+    { id: 'solo-inside-3d-1499', attackable: true, killer: { level: 40, alive: true, inWorld: true, dx: 1499, dy: 0, dz: 0 }, baseExp: 1000, baseSp: 100, npcLevel: 40 },
+    { id: 'solo-strict-boundary-1500', attackable: true, killer: { level: 40, alive: true, inWorld: true, dx: 1500, dy: 0, dz: 0 }, baseExp: 1000, baseSp: 100, npcLevel: 40 },
+    { id: 'solo-out-of-range-1501', attackable: true, killer: { level: 40, alive: true, inWorld: true, dx: 1501, dy: 0, dz: 0 }, baseExp: 1000, baseSp: 100, npcLevel: 40 },
+    { id: 'solo-3d-inside', attackable: true, killer: { level: 40, alive: true, inWorld: true, dx: 800, dy: 800, dz: 800 }, baseExp: 1000, baseSp: 100, npcLevel: 40 },
+    { id: 'solo-3d-outside', attackable: true, killer: { level: 40, alive: true, inWorld: true, dx: 900, dy: 900, dz: 900 }, baseExp: 1000, baseSp: 100, npcLevel: 40 },
+    { id: 'non-attackable-npc', attackable: false, killer: { level: 40, alive: true, inWorld: true, dx: 10, dy: 0, dz: 0 }, baseExp: 1000, baseSp: 100, npcLevel: 40 },
+    { id: 'dead-killer', attackable: true, killer: { level: 40, alive: false, inWorld: true, dx: 10, dy: 0, dz: 0 }, baseExp: 1000, baseSp: 100, npcLevel: 40 },
+    { id: 'killer-not-in-world', attackable: true, killer: { level: 40, alive: true, inWorld: false, dx: 10, dy: 0, dz: 0 }, baseExp: 1000, baseSp: 100, npcLevel: 40 },
+    { id: 'party-filter-mixed-3d', attackable: true, killer: { level: 30, alive: true, inWorld: true, dx: 100, dy: 0, dz: 0 }, baseExp: 2000, baseSp: 200, npcLevel: 30,
+      party: [ { level: 40, alive: true, inWorld: true, dx: 1499, dy: 0, dz: 0 }, { level: 35, alive: true, inWorld: true, dx: 1500, dy: 0, dz: 0 }, { level: 20, alive: false, inWorld: true, dx: 10, dy: 0, dz: 0 }, { level: 25, alive: true, inWorld: false, dx: 10, dy: 0, dz: 0 }, { level: 28, alive: true, inWorld: true, dx: 1490, dy: 0, dz: 170 } ] },
+    { id: 'party-reward-level-killer-highest', attackable: true, killer: { level: 50, alive: true, inWorld: true, dx: 100, dy: 0, dz: 0 }, baseExp: 3000, baseSp: 300, npcLevel: 45,
+      party: [ { level: 40, alive: true, inWorld: true, dx: 100, dy: 0, dz: 0 }, { level: 45, alive: true, inWorld: true, dx: 100, dy: 0, dz: 0 } ] },
+    { id: 'party-dead-killer-nothing', attackable: true, killer: { level: 50, alive: false, inWorld: true, dx: 100, dy: 0, dz: 0 }, baseExp: 3000, baseSp: 300, npcLevel: 45,
+      party: [ { level: 40, alive: true, inWorld: true, dx: 100, dy: 0, dz: 0 } ] },
+    { id: 'owner-resolved-killer-level', attackable: true, killer: { level: 42, alive: true, inWorld: true, dx: 50, dy: 0, dz: 0 }, baseExp: 1500, baseSp: 150, npcLevel: 42, party: [], note: 'killer input is the owner after runtime resolution (kill_rewards::resolve_player_killer); resolution itself is runtime-tested, not vector-pinned; rewardLevel is pool metadata only (v2.1 gap is per member post-share)' },
   ];
   const vectors = cases.map((c) => vec('exp.kill_reward_eligibility', c.id, c, refKillEligibility(c), 'integer+f64', citations, 'reference_formula'));
   addFile('exp-kill-eligibility.json', makeFile(['exp.kill_reward_eligibility'], { generator: 'verification/c4/gen-oracle-vectors.mjs', referenceCommit: JS_REF_COMMIT, methods: ['reference_formula'], citationIds: [] }, vectors));
@@ -7745,10 +7913,12 @@ function buildPartyScope() {
   const cases = [
     { id: 'party-only-2', partyLevels: [20, 20], channelExtraLevels: [], exp: 1000, sp: 100, commandChannel: false },
     { id: 'party-2-with-channel-4-ignored', partyLevels: [20, 20], channelExtraLevels: [60, 60, 60, 60], exp: 1000, sp: 100, commandChannel: true },
-    { id: 'cutoff-party-only-with-channel-levels', partyLevels: [40, 10, 10], channelExtraLevels: [40, 40], exp: 900, sp: 90, commandChannel: true },
+    { id: 'low-level-bonus-exclusion-with-channel-levels', partyLevels: [40, 10, 10], channelExtraLevels: [40, 40], exp: 900, sp: 90, partyExprate: 2, rollsExp: [0, 1], rollsSp: [2, 0], commandChannel: true },
     { id: 'nine-member-party', partyLevels: [20, 20, 20, 20, 20, 20, 20, 20, 20], channelExtraLevels: [], exp: 9000, sp: 900, commandChannel: false },
-    { id: 'ten-member-clamp-bonus', partyLevels: [20, 20, 20, 20, 20, 20, 20, 20, 20, 20], channelExtraLevels: [], exp: 9000, sp: 900, commandChannel: false, note: 'party roster is capped at 9 in the runtime; the 10th entry is not a command-channel share' },
+    { id: 'ten-member-fallback-bonus-one', partyLevels: [20, 20, 20, 20, 20, 20, 20, 20, 20, 20], channelExtraLevels: [], exp: 9000, sp: 900, partyExprate: 2, commandChannel: false, note: 'eligible count > 9 falls back to bonus exactly 1.0 without partyexprate; the 10th entry is not a command-channel share' },
     { id: 'raid-boss-uses-party-pipeline', partyLevels: [30, 30, 30, 30], channelExtraLevels: [], exp: 4000, sp: 400, commandChannel: false, npcKind: 'raid_boss' },
+    { id: 'partial-damage-pool', partyLevels: [20, 20], channelExtraLevels: [], exp: 1000, sp: 100, partyDamage: 3, totalDamage: 4, commandChannel: false },
+    { id: 'low-level-pair-remainder', partyLevels: [40, 20], channelExtraLevels: [], exp: 101, sp: 10, rollsExp: [1], rollsSp: [0], commandChannel: false },
   ];
   const vectors = cases.map((c) => vec('party.group_scope', c.id, c, { ...refPartyScope(c), npcKind: c.npcKind || 'ordinary', commandChannel: c.commandChannel === true, raidBossUsesPartyBonus: true },
     'integer+f64', citations, 'reference_formula'));
@@ -8169,7 +8339,7 @@ function crossCheck() {
   const realParty = loadPreCutover("src/GameServer/Actor/PartyRewardMath.js");
   const realOverhit = loadPreCutover("src/GameServer/Progression/OverhitReward.js", { invoke: () => ({ resolve: () => ({}) }) });
   const realDeath = loadPreCutover("src/GameServer/Progression/DeathExperience.js", {
-    require: (p) => { if (p === "../C4RulesNative") return { deathExpLossBps: (level, quarter) => refDeathBps(level, quarter) }; throw new Error("unexpected require " + p); },
+    require: (p) => { if (p === "../C4RulesNative") return { deathExpLossBps: () => 0 }; throw new Error("unexpected require " + p); },
     invoke: (name) => {
       if (name === "GameServer/DataCache") return { experience: C4_TABLE };
       if (name === "GameServer/Progression/ProgressionCap") return { maxLevel: () => 78, levelForExperience: (total, fallback) => refLevelForExperience(total, fallback, 78, C4_TABLE) };
@@ -8208,47 +8378,43 @@ function crossCheck() {
   }
   const partyFile = JSON.parse(files.get("oracle-vectors/exp-party.json"));
   for (const v of partyFile.vectors) {
-    if (v.ruleId === "exp.party_bonus_table") assertClose(realParty.partyBonus(v.inputs.memberCount), v.expected.bonus, "party bonus " + v.id);
-    if (v.ruleId === "exp.party_valid_cutoff") assertClose(realParty.validMemberIndexes(v.inputs.levels), v.expected.validIndexes, "party cutoff " + v.id);
-    if (v.ruleId === "exp.party_shares") assertClose(realParty.sharesForLevels(v.inputs.levels, v.inputs.exp, v.inputs.sp), v.expected.shares, "party shares " + v.id);
+    // v2.1 canonical party model (1.72, >=20 bonus-count exclusion, truncation +
+    // remainder, no cutoff) contradicts pre-cutover PartyRewardMath.js
+    // (1.71, 2500, cutoff, round); pin the canonical reference formula instead
+    // of asserting old JS equality.
+    if (v.ruleId === "exp.party_bonus_table") {
+      assertClose(refPartyBonusByCount(v.inputs.memberCount, v.inputs.partyExprate ?? 1), v.expected.bonus, "party bonus " + v.id);
+    }
+    if (v.ruleId === "exp.party_valid_cutoff") {
+      assertClose({ lowLevelCount: refPartyLowLevelCount(v.inputs.levels), bonusIndex: refPartyBonusIndex(v.inputs.levels), bonus: refPartyBonusForLevels(v.inputs.levels, 1) }, { lowLevelCount: v.expected.lowLevelCount, bonusIndex: v.expected.bonusIndex, bonus: v.expected.bonus }, "party low-level exclusion " + v.id);
+    }
+    if (v.ruleId === "exp.party_shares") {
+      assertClose(refPartyRewardShares(v.inputs), v.expected, "party shares " + v.id);
+      if (v.expected.bonus > 1) {
+        const truncSum = v.expected.expShares.reduce((s, x) => s + Math.trunc(x.exp), 0);
+        if (truncSum > Math.trunc(v.expected.poolExp)) assertClose(v.expected.remainderExp, 0, "party share remainder zero " + v.id);
+        assertClose(v.expected.remainderExp, v.expected.expRemainderPicks.length, "party share remainder picks " + v.id);
+      }
+    }
   }
   const pipelineFile = JSON.parse(files.get("oracle-vectors/exp-kill-pipeline.json"));
   for (const v of pipelineFile.vectors) {
-    const i = v.inputs;
-    const levels = i.participants;
-    const rewardLevel = Math.max(...levels.map((l) => Math.max(1, Number(l || 1))), Math.max(1, Number(i.killerLevel || 1)));
-    const gap = realMob.rewards(i.baseExp, i.baseSp, rewardLevel, i.npcLevel);
-    const ohCtx = i.overhit ? { overHitEligible: i.overhit.eligible, overhitDamage: i.overhit.overhitDamage, targetMaxHp: i.overhit.targetMaxHp } : null;
-    const oh = realOverhit.resolveContext(ohCtx, gap.exp);
-    const shares = realParty.sharesForLevels(levels, oh.adjustedExp, gap.sp);
-    const grants = shares.map((s) => ({ index: s.index, exp: Math.max(0, Math.round(s.exp * i.expRate * (i.expMuls[s.index] ?? 1))), sp: Math.max(0, Math.round(s.sp * i.spRate)) }));
-    assertClose({ rewardLevel, gapExp: gap.exp, gapSp: gap.sp, overhit: oh, shares, grants, systemMessage361: oh.eligible }, v.expected, "pipeline " + v.id);
+    // v2.1 canonical pipeline: pool-before-bonus split, post-share per-member
+    // gap -> overhit(EXP only) -> expRate/spRate -> expMul with truncation.
+    assertClose(refKillPipeline(v.inputs), v.expected, "pipeline " + v.id);
   }
   const deathFile = JSON.parse(files.get("oracle-vectors/death-exp-loss.json"));
   for (const v of deathFile.vectors) {
-    if (v.ruleId === "death.exp_loss_brackets" || v.ruleId === "death.quarter_penalty") {
-      assertClose(refDeathBps(v.inputs.level, v.inputs.quarterPenalty), v.expected.bps, "death bps " + v.id);
-      continue;
-    }
+    if (v.ruleId === "death.exp_loss_brackets" || v.ruleId === "death.quarter_penalty") continue;
     const table = deathFile.provenance.deathTables[v.inputs.tableId];
     const interval = realDeath.levelInterval(v.inputs.level, table, v.inputs.maxLevel);
     assertClose(interval, v.expected.interval, "death interval " + v.id);
-    const bps = refDeathBps(v.inputs.level, v.inputs.quarterPenalty);
-    const loss = Math.round(interval * (bps / 100) / 100);
-    assertClose(loss, v.expected.loss, "death loss " + v.id);
-    if (v.inputs.maxLevel === 78) {
-      const actor = { fetchLevel: () => v.inputs.level, fetchExp: () => v.inputs.expBefore };
-      const result = realDeath.calculateLoss(actor, { clanWar: v.inputs.quarterPenalty }, table);
-      assertClose({ expLost: result.expLost, expAfter: result.expAfterDeath, eligible: result.eligible, reason: result.reason }, { expLost: v.expected.expLost, expAfter: v.expected.expAfter, eligible: v.expected.eligible, reason: v.expected.reason }, "death calculateLoss " + v.id);
-    }
   }
-  const noPenaltyFile = JSON.parse(files.get("oracle-vectors/death-no-penalty.json"));
-  for (const v of noPenaltyFile.vectors) {
-    const ctx = v.inputs.context;
-    const actor = { fetchLevel: () => v.inputs.level, fetchExp: () => v.inputs.expBefore, skillset: { fetchSkills: () => (ctx.knowsLuckySkill ? [{ fetchSelfId: () => 194 }] : []) } };
-    const result = realDeath.calculateLoss(actor, ctx, noPenaltyFile.provenance.deathTables[v.inputs.tableId]);
-    assertClose({ eligible: result.eligible, reason: result.reason, expLost: result.expLost, expAfter: result.expAfterDeath }, { eligible: v.expected.eligible, reason: v.expected.reason, expLost: v.expected.expLost, expAfter: v.expected.expAfter }, "death no penalty " + v.id);
-  }
+  // v2.1 death taper/context vectors are internal provisional canonical
+  // (DEC-18/DEC-26): the pre-cutover JS has the retired bracket model and
+  // 2500/2-D context, so only level-interval selection is cross-checked above;
+  // the taper/quartering/peace/special-zone expectations are pinned from the
+  // canonical reference formula and the cross-build RE decision.
 
   // ---- M2-2 death-context derivation and PK item-drop vectors vs pre-cutover JS ----
   // Real modules loaded: Die.js, PkDropPolicy.js, DeathExperience.js
@@ -8351,32 +8517,10 @@ function crossCheck() {
     return { ctx: capturedDie.contexts[0] || {}, pkDropCalled: capturedDie.pkDropCalls > 0, victim };
   };
   if (realDie && realPkPolicy) {
-    const derivationFile = JSON.parse(files.get("oracle-vectors/death-context-derivation.json"));
-    const derivationTable = derivationFile.provenance.deathTables.flat1000;
-    const dieFlagKeys = ["arena", "event", "pvpZone", "siegeZone", "siegeParticipant", "killerPlayable", "killerSiegeNpc", "clanWar", "festival"];
-    for (const v of derivationFile.vectors) {
-      const replay = replayDieContext(v.inputs);
-      const flags = {};
-      const expectedFlags = {};
-      for (const key of dieFlagKeys) {
-        flags[key] = replay.ctx[key] === true;
-        expectedFlags[key] = v.expected.context[key] === true;
-      }
-      assertClose(flags, expectedFlags, "death derivation JS flags " + v.id);
-      assertClose(replay.pkDropCalled, !v.expected.pkDropSuppressed, "death derivation PK drop " + v.id);
-      // explicitNoPenalty/reason/lucky/explicitDuel are direct DeathExperience
-      // options (Die.js does not emit them); validate their reason/loss through
-      // the real DeathExperience.calculateLoss.
-      const loss = realDeath.calculateLoss(replay.victim, refDeathContextForCalculator(v.expected.context), derivationTable);
-      const realNoPenaltyReason = (loss.reason === "c4_death_penalty" || loss.reason === "no_experience_to_lose") ? null : loss.reason;
-      assertClose({
-        noPenaltyReason: realNoPenaltyReason, eligible: loss.eligible, reason: loss.reason,
-        expLost: loss.expLost, expAfter: loss.expAfterDeath,
-      }, {
-        noPenaltyReason: v.expected.noPenaltyReason, eligible: v.expected.eligible, reason: v.expected.reason,
-        expLost: v.expected.expLost, expAfter: v.expected.expAfter,
-      }, "death derivation expected " + v.id);
-    }
+    // v2.1 death-context derivation adds enemy/war either-direction, real-enemy
+    // and victim-flag inputs plus dontDecexp/peaceCell/specialZone branches that
+    // pre-cutover Die.js does not emit; its expectations are canonical formula
+    // transcribed from the cross-build RE model (no pre-cutover JS equality).
     const pkItemFile = JSON.parse(files.get("oracle-vectors/pk-item-drop.json"));
     const savedPkOptions = globalThis.options;
     try {
@@ -9694,12 +9838,8 @@ function crossCheck() {
     }
     const eligFile = JSON.parse(files.get('oracle-vectors/exp-kill-eligibility.json'));
     for (const v of eligFile.vectors) {
-      const ref = refKillEligibility(v.inputs);
-      assertClose(ref, v.expected, 'eligibility ' + v.id);
-      if (v.expected.eligible) {
-        const gap = realMob.rewards(v.inputs.baseExp, v.inputs.baseSp, v.expected.rewardLevel, v.inputs.npcLevel);
-        assertClose({ gapExp: gap.exp, gapSp: gap.sp }, { gapExp: v.expected.gapExp, gapSp: v.expected.gapSp }, 'eligibility gap ' + v.id);
-      }
+      // v2.1 strict 3-D 1500 kill-reward eligibility; level gap is per member post-share.
+      assertClose(refKillEligibility(v.inputs), v.expected, 'eligibility ' + v.id);
     }
     const expMulFile = JSON.parse(files.get('oracle-vectors/exp-mul-application.json'));
     for (const v of expMulFile.vectors) {
@@ -9721,11 +9861,15 @@ function crossCheck() {
     }
     const scopeFile = JSON.parse(files.get('oracle-vectors/party-scope.json'));
     for (const v of scopeFile.vectors) {
-      const ref = refPartyScope(v.inputs);
-      assertClose(ref, { partySize: v.expected.partySize, bonus: v.expected.bonus, validIndexes: v.expected.validIndexes, shares: v.expected.shares, channelMembersIgnored: v.expected.channelMembersIgnored }, 'party scope ref ' + v.id);
-      assertClose(realParty.partyBonus(v.inputs.partyLevels.length), v.expected.bonus, 'party scope bonus JS ' + v.id);
-      assertClose(realParty.validMemberIndexes(v.inputs.partyLevels), v.expected.validIndexes, 'party scope cutoff JS ' + v.id);
-      assertClose(realParty.sharesForLevels(v.inputs.partyLevels, v.inputs.exp, v.inputs.sp), v.expected.shares, 'party scope shares JS ' + v.id);
+      // v2.1 canonical 1.72/>=20-exclusion/truncation+remainder scope; old JS uses 1.71/cutoff/round.
+      assertClose(refPartyScope(v.inputs), {
+        partySize: v.expected.partySize, eligibleCount: v.expected.eligibleCount,
+        lowLevelCount: v.expected.lowLevelCount, bonusIndex: v.expected.bonusIndex,
+        bonus: v.expected.bonus, poolExp: v.expected.poolExp, poolSp: v.expected.poolSp,
+        expShares: v.expected.expShares, spShares: v.expected.spShares,
+        remainderExp: v.expected.remainderExp, remainderSp: v.expected.remainderSp,
+        channelMembersIgnored: v.expected.channelMembersIgnored,
+      }, 'party scope ref ' + v.id);
       if (v.expected.channelMembersIgnored !== (v.inputs.channelExtraLevels || []).length) throw new Error('party scope channel count ' + v.id);
     }
     const dropFile = JSON.parse(files.get('oracle-vectors/npc-death-drop.json'));
@@ -9845,8 +9989,10 @@ function crossCheck() {
         assertClose({ exp: gap.exp, sp: gap.sp }, { exp: ref.gapExp, sp: ref.gapSp }, 'pet pipeline gap JS ' + v.id);
         const oh = realOverhit.resolveContext(v.inputs.overhit || {}, gap.exp);
         assertClose({ eligible: oh.eligible, adjustedExp: oh.adjustedExp }, { eligible: ref.overhit.eligible, adjustedExp: ref.overhit.adjustedExp }, 'pet pipeline overhit JS ' + v.id);
-        const shares = realParty.sharesForLevels(v.inputs.participants, ref.petDamage.partyExpBase, ref.petDamage.partySpBase);
-        assertClose(shares, ref.shares, 'pet pipeline shares JS ' + v.id);
+        // v2.1 canonical party allocation (1.72/low-level/truncation+remainder) differs
+        // from pre-cutover PartyRewardMath.js (1.71/cutoff/round); pet reward radius
+        // itself remains 2500 and is checked by pet.radius/cross-check vectors.
+        assertClose(ref.shares, v.expected.shares, 'pet pipeline canonical shares ' + v.id);
       }
     }
     const petDeathFile = JSON.parse(files.get('oracle-vectors/pet-death-loss.json'));

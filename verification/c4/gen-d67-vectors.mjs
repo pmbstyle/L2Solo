@@ -330,12 +330,13 @@ function buildD67Clan(ctx) {
   for (const [id, i] of [
     ['outgoing-one-sided-kill', { killerClanId: 1, victimClanId: 2, outgoing: true, incoming: false, killerIsSummon: false, victimLevel: 40, quarterPenalty: true }],
     ['mutual-kill', { killerClanId: 1, victimClanId: 2, outgoing: true, incoming: true, killerIsSummon: false, victimLevel: 40, quarterPenalty: true }],
-    ['incoming-only-victim-kill', { killerClanId: 1, victimClanId: 2, outgoing: false, incoming: true, killerIsSummon: false, victimLevel: 40, quarterPenalty: false }],
+    ['incoming-only-victim-kill', { killerClanId: 1, victimClanId: 2, outgoing: false, incoming: true, killerIsSummon: false, victimLevel: 40, quarterPenalty: true }],
     ['summon-owner-outgoing', { killerClanId: 1, victimClanId: 2, outgoing: true, incoming: false, killerIsSummon: true, victimLevel: 50, quarterPenalty: true }],
     ['neutral-kill', { killerClanId: 1, victimClanId: 3, outgoing: false, incoming: false, killerIsSummon: false, victimLevel: 40, quarterPenalty: false }],
   ]) {
-    const quarter = i.outgoing; const bps = ctx.refDeathBps ? ctx.refDeathBps(i.victimLevel, quarter) : null;
-    pushW('clan_war.quartering_input', 'quarter-' + id, i, { outgoing: quarter, quarterPenalty: quarter, bps }, 'boolean+integer', ['l2solo-js-clan-wars-doc', 'l2solo-js-clan-war-runtime', 'l2solo-js-death-experience', 'l2solo-js-die', 'l2solo-rust-c4-rules-verified']);
+    const quarter = i.outgoing || i.incoming;
+    const bps = ctx.refDeathBps ? ctx.refDeathBps(i.victimLevel, quarter) : null;
+    pushW('clan_war.quartering_input', 'quarter-' + id, i, { outgoing: i.outgoing, incoming: i.incoming, enemyWar: quarter, quarterPenalty: quarter, bps, percent: bps / 100 }, 'boolean+integer', ['l2solo-js-clan-wars-doc', 'l2solo-js-clan-war-runtime', 'l2solo-js-death-experience', 'l2solo-js-die', 'l2solo-rust-c4-rules-verified']);
   }
   pushW('clan_war.period_and_cooldown', 'policy-timers', { config: { redeclareCooldownMs: 6 * 60 * 60 * 1000, quietWithdrawMs: 60 * 60 * 1000, operationMs: 15 * 60 * 1000 } }, { c4AutoExpiry: false, redeclareCooldownMs: 6 * 60 * 60 * 1000, quietWithdrawMs: 60 * 60 * 1000, operationMs: 15 * 60 * 1000, authority: 'unresolved' }, 'data+policy', ['l2solo-js-clan-war-config', 'l2solo-js-clan-war-policy', 'l2solo-js-clan-war-director', 'l2solo-js-clan-war-combat']);
   for (const [id, i] of [

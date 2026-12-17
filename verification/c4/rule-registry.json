@@ -9,17 +9,16 @@
       "nodel2Lineage": "17b88fa8a5fc0e50ef5f8801976b42499abcd28c"
     },
     "generated": "2026-12-17",
-    "scope": "C4 reference model state at ec1b426e348d698a262b8e57b9d325269859eb8d plus the M5 documentation pass: D1 progression/rewards/death/resurrection, D2 economy/inventory/drop/warehouse/trade/shop, D3a/D3b combat/skills/shots, D4 world/actor (geodata/movement/zones/aggro/spawn/restart/NPC-AI), D5 PvP/karma/arena/party/command-channel, D6 social/events, D7 quests/NPC/content, D8 cross-cutting areas, plus out-of-scope implementation boundaries. Depth closure: 316/316 rules at target (0 not-modeled, 0 below-target; current = targets A 83 / B 116 / C 89 / D 28 / E 0). Lean audits: 4869 C4Spec clean-room theorems + 62 Aeneas refinement theorems across 9 modules (21 bridged rules: 18 proven, 3 partial; 12 rules classified refined); kernel counts Progression 13, C4Lean 20, Economy 9, Combat 7, Stat 7, Geodata 9, Planner 9, Wish 11. P2 closure: jsRef 2536/2536, 102 oracle-vector files / 7,211 vectors, 514 citations, 403 reference divergences across 220 rules and 29 decisions, 14 table schemas / 5 audits, catalog 298/298 proposed IDs, 377 coverage rows / 316 rules. Model/verification only; no runtime, data or live-save changes.",
+    "scope": "C4 reference model state at ec1b426e348d698a262b8e57b9d325269859eb8d plus the M5 documentation pass: D1 progression/rewards/death/resurrection, D2 economy/inventory/drop/warehouse/trade/shop, D3a/D3b combat/skills/shots, D4 world/actor (geodata/movement/zones/aggro/spawn/restart/NPC-AI), D5 PvP/karma/arena/party/command-channel, D6 social/events, D7 quests/NPC/content, D8 cross-cutting areas, plus out-of-scope implementation boundaries. Depth closure: 316/316 rules at target (0 not-modeled, 0 below-target; current = targets A 83 / B 116 / C 89 / D 28 / E 0). Lean audits: 4868 C4Spec clean-room theorems + 60 Aeneas refinement theorems across 8 modules (18 bridged rules: 16 proven, 2 partial; 10 rules classified refined); kernel counts Progression 13, C4Lean 20, Economy 9, Combat 7, Stat 7, Geodata 9, Planner 9, Wish 11. P2 closure: jsRef 2536/2536, 102 oracle-vector files / 7,243 vectors, 524 citations, 403 reference divergences across 220 rules and 29 decisions, 14 table schemas / 5 audits, catalog 298/298 proposed IDs, 377 coverage rows / 316 rules. Model/verification only; no runtime, data or live-save changes.",
     "leanVerification": {
       "specCrate": "crates/l2-c4-spec-lean",
       "specRoot": "C4Spec.lean",
       "specAudit": "C4Spec/CheckAxioms.lean",
-      "specTheoremAudits": 4869,
+      "specTheoremAudits": 4868,
       "refinementCrate": "crates/l2-c4-refinement-lean",
       "refinementAudit": "C4Refinement/CheckAxioms.lean",
-      "refinementTheoremAudits": 62,
+      "refinementTheoremAudits": 60,
       "refinementModules": [
-        "C4Refinement/DeathPenalty.lean",
         "C4Refinement/Economy.lean",
         "C4Refinement/Enchant.lean",
         "C4Refinement/Geodata.lean",
@@ -34,7 +33,7 @@
         "Classical.choice",
         "Quot.sound"
       ],
-      "notes": "C4 reference model state at ec1b426e348d698a262b8e57b9d325269859eb8d plus the M5 documentation pass: C4Spec 4869 theorem audits (clean-room, no Aeneas/Mathlib; proof-module decomposition in COVERAGE.md section 8.5); C4Refinement 62 theorem audits across 9 modules (DeathPenalty, Economy, Enchant, Geodata, Progression, ShopPrice, Siege, Warehouse, WeightPenalty) bridging 21 rules (18 proven, 3 partial; 12 rules classified refined); kernel theorem counts Progression 13, C4Lean 20, Economy 9, Combat 7, Stat 7, Geodata 9, Planner 9, Wish 11. Depth closure: 316/316 rules at target (0 not-modeled, 0 below-target; current = targets A 83 / B 116 / C 89 / D 28 / E 0); D-rule data inventory 28 rules target D (D2 3, D5 1, D6 5, D7 18, D8 1), 28 with dataEvidence and 28 with dataAudit. P2 closure: jsRef 2536/2536, 102 files / 7,211 vectors, 514 citations, 403 divergences across 220 rules and 29 decisions, 14 tables / 5 audits, catalog 298/298, 377 rows / 316 rules. All declared/claimed theorems are audited in CheckAxioms with standard axioms only and no sorry/admit; 4,529 rule theorem claims across 6 projects are bound to their claimed module crate; no runtime, data or live-save change."
+      "notes": "C4 reference model state at ec1b426e348d698a262b8e57b9d325269859eb8d plus the M5 documentation pass: C4Spec 4868 theorem audits (clean-room, no Aeneas/Mathlib; proof-module decomposition in COVERAGE.md section 8.5); C4Refinement 60 theorem audits across 8 modules (Economy, Enchant, Geodata, Progression, ShopPrice, Siege, Warehouse, WeightPenalty) bridging 18 rules (16 proven, 2 partial; 10 rules classified refined); kernel theorem counts Progression 13, C4Lean 20, Economy 9, Combat 7, Stat 7, Geodata 9, Planner 9, Wish 11. Depth closure: 316/316 rules at target (0 not-modeled, 0 below-target; current = targets A 83 / B 116 / C 89 / D 28 / E 0); D-rule data inventory 28 rules target D (D2 3, D5 1, D6 5, D7 18, D8 1), 28 with dataEvidence and 28 with dataAudit. P2 closure: jsRef 2536/2536, 102 files / 7,243 vectors, 524 citations, 403 divergences across 220 rules and 29 decisions, 14 tables / 5 audits, catalog 298/298, 377 rows / 316 rules. All declared/claimed theorems are audited in CheckAxioms with standard axioms only and no sorry/admit; 4,562 rule theorem claims across 6 projects are bound to their claimed module crate; no runtime, data or live-save change."
     }
   },
   "authorityOrder": [
@@ -718,10 +717,10 @@
     },
     {
       "id": "exp.kill_pipeline_rounding",
-      "title": "Kill reward ordering and per-member rate/expMul rounding",
-      "description": "Kill rewards apply the level-gap factor, then the overhit bonus on gap-adjusted EXP, then party/solo shares (squared-level weights and party bonus, each share rounded with Math.round), then per-member rates and expMul: exp = max(0, Math.round(share * expRate * expMul)), sp = max(0, Math.round(share * spRate)). SystemMessage 361 is emitted for the killer when the overhit bonus is eligible.",
-      "formula": "gap -> overhit -> sharesForLevels(gapAdjusted) -> per member round(share * expRate * expMul) and round(share * spRate); 361 iff overhit.eligible",
-      "authority": "C4 client/public C4 > public C4 reference emulators > pre-cutover L2Solo JS reference",
+      "title": "Kill reward ordering and post-share nested truncations",
+      "description": "Internal provisional canonical (DEC-25; internal reference review, not a public citation, with four-build cross-check): kill rewards are split first and adjusted per member AFTER the split. poolExp/poolSP = (partyDamage/totalDamage)*baseExp/baseSP; party bonus applies per member inside the share; shares use v2.1 party allocation (trunc + remainder). Then each member grant is computed with nested truncation: gap divisor = 1.2^(clamp(memberLevel-killedLevel,0,78)-5) for gaps >5 (else 1), EXP and SP; overhit multiplier = min(1.25, 1+overkill/maxHp) applied to EXP only; then expRate on EXP and spRate on SP; then per-member expMul on EXP. SystemMessage 361 is emitted when overhit is eligible. Public JS applies gap/overhit before the split and rounds; frozen runtime keeps the old order/rounding (clean-core follow-up).",
+      "formula": "poolExp=(partyDamage/totalDamage)*baseExp; poolSp=(partyDamage/totalDamage)*baseSp; shares=partyAllocation(levels,pool,partyExprate,rolls); per member: gapped=trunc(share/gapDivisor(level,npcLevel)); overhit=trunc(gapped*overhitMult(eligible,overkill,maxHp)); exp=trunc(trunc(overhit*expRate)*expMul); sp=trunc(gapped*spRate); systemMessage361 = overhit.eligible.",
+      "authority": "Internal provisional canonical (internal reference review; not a public citation; four-build cross-check) > public C4/pre-cutover JS (gap/overhit before split, round-half-up; contradict canonical)",
       "referenceSources": [
         {
           "citationId": "l2solo-js-npc-died",
@@ -839,27 +838,33 @@
       "classification": "tested-only",
       "leanSpec": {
         "crate": "crates/l2-c4-spec-lean",
-        "module": "C4Spec/Rewards.lean",
+        "module": "C4Spec/Party.lean",
         "definitions": [
-          "C4Spec.Rewards.soloPipelineExp",
-          "C4Spec.Rewards.soloPipelineSp",
-          "C4Spec.Rewards.soloPipelineFromShare"
+          "C4Spec.Party.gapDivisor",
+          "C4Spec.Party.overhitMultiplier",
+          "C4Spec.Party.postShareExp",
+          "C4Spec.Party.postShareSp",
+          "C4Spec.Party.rewardPool",
+          "C4Spec.Party.allocateShares"
         ],
         "theorems": [
-          "C4Spec.Proofs.Rewards.roundHalfUpClamped_spec_of_nonneg",
-          "C4Spec.Proofs.Rewards.killPipelineExp_eq",
-          "C4Spec.Proofs.Rewards.killPipelineExp_zero_rate",
-          "C4Spec.Proofs.Rewards.killPipelineExp_zero_mul",
-          "C4Spec.Proofs.Rewards.soloPipeline_order_matters"
+          "C4Spec.Proofs.Party.gapDivisor_le_five",
+          "C4Spec.Proofs.Party.gapDivisor_known",
+          "C4Spec.Proofs.Party.overhitMultiplier_false",
+          "C4Spec.Proofs.Party.overhitMultiplier_known",
+          "C4Spec.Proofs.Party.postShareExp_basic",
+          "C4Spec.Proofs.Party.postShareSp_basic",
+          "C4Spec.Proofs.Party.postShareExp_gap_then_truncate",
+          "C4Spec.Proofs.Party.postShareExp_overhit_exp_only"
         ],
         "status": "math-model",
-        "notes": "M5 evidence + L4 review fix: killPipelineExp composes gap-adjusted EXP -> overhit adjustment (applyOverhitRatio) -> round-before-rate final EXP (soloPipelineFromShare), with exact equality and zero-rate/zero-mul identities; the composition is a definition-unfold plus zero laws, and ordering sensitivity is witnessed by the claimed soloPipeline_order_matters theorem and exp-kill-pipeline vectors. Runtime f64 ordering and the per-member share loop remain oracle-vector pinned."
+        "notes": "v2.1 per-member post-share order proved: gap divisor, EXP-only overhit, expRate/spRate, expMul nested truncations; known values and overhit-exclusive-to-EXP. Vectors pin full pipeline; runtime frozen old order/rounding (clean-core follow-up)."
       },
       "knownDivergences": [
         {
           "classification": "runtime_gap",
           "severity": "medium",
-          "summary": "Pre-cutover JS NpcDied also applies PetRuntime.rewardDamage before shares and pet ownerShare plus the servitor EXP penalty before ExperienceReward. The native l2-server reward pipeline has no pet/servitor counterpart; servitor_exp_penalty_pct exists in l2-c4-rules-verified but is unused by runtime. The native server has no pet attack domain yet, so this is a compatibility gap rather than a wrong active pet calculation.",
+          "summary": "Pre-cutover JS NpcDied applies the level-gap factor and overhit before party shares and uses Math.round at each stage; the v2.1 canonical model applies pool-before-bonus shares first and then per-member gap/overhit/exprate/expMul with nested truncations. Pet damage shares and servitor penalty remain separate stages/rules; frozen runtime still uses the old order/rounding (DEC-25; clean-core follow-up).",
           "citations": [
             "l2solo-js-npc-died",
             "l2solo-rust-c4-rules-verified"
@@ -868,7 +873,7 @@
         {
           "classification": "runtime_gap",
           "severity": "low",
-          "summary": "JS consumes an overhit context and can emit SystemMessage 361 even when the participant list is empty; the Rust party path returns before consuming overhit when there are no eligible participants, which can leave a stale context. This is an edge path only.",
+          "summary": "Pre-cutover JS consumes overhit and can emit SystemMessage 361 even when the participant list is empty; the canonical model keeps systemMessage361 = overhit.eligible for context while shares/grants are empty when eligible levels are empty. Frozen runtime divergence.",
           "citations": [
             "l2solo-js-npc-died"
           ]
@@ -894,7 +899,7 @@
       "inScope": true,
       "semanticOwner": "l2-cold-world-core (rewards) + l2-server progression/party_rewards",
       "c4Authority": "C4 client/public C4 > public C4 reference emulators > pre-cutover L2Solo JS reference",
-      "model": "C4Spec.Rewards.killPipelineExp composition of gap/overhit-adjusted EXP with round-before-rate final EXP; C4Spec.Party share/rounding models; runtime f64 per-member ordering pinned by vectors.",
+      "model": "C4Spec.Party.gapDivisor (clamp 0..78, 1.2^(gap-5) divisor), overhitMultiplier (min(1.25,1+overkill/maxHp), EXP-only), postShareExp (gap -> overhit -> expRate -> expMul nested truncations) and postShareSp (gap -> spRate); 8 claimed theorem audits; vectors pin solo/party, partial damage, low-level bonus exclusion, bonus fallback, remainder cases and nested truncation values.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-cold-world-core/src/rewards.rs::kill_base_rewards",
@@ -920,26 +925,26 @@
         ]
       },
       "dataAudit": "No dedicated table; representative party and pipeline rows pinned in exp-kill-pipeline.json and exp-party.json.",
-      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Rewards.lean",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Party.lean",
       "leanStatus": "math-model",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Pipeline composition and zero identities proven (definition-unfold of applyOverhitRatio + soloPipelineExp plus zero laws); ordering sensitivity cited via soloPipeline_order_matters; multi-member share fan-out order and runtime f64 rounding remain tested-only (issue 322).",
+      "gapNotes": "Internal provisional canonical v2.1 (DEC-25; internal reference review, not a public citation): share split first, then per-member gap -> EXP-only overhit -> expRate/spRate -> expMul nested truncations; overhit multiplier min(1.25,1+overkill/maxHp). Public JS uses gap/overhit before split and round; frozen runtime unchanged. Overhit rounding/halving order remains open per DEC-27 (vectors pin truncation in this pipeline while exp.overhit_bonus keeps its provisional round model).",
       "owner": "lead",
       "issue": "https://github.com/TON14/L2Solo/issues/322",
       "relatedIssues": [
         361
       ],
-      "plan": "Track the missing pet/servitor reward pipeline (G-05) under issue 322, with the G-06 overhit context edge under issue 361 (relatedIssues); once the pipeline exists, pin the gap -> overhit -> shares -> rate/expMul rounding order with pipeline vectors including pet/servitor paths."
+      "plan": "Clean-core follow-up: update runtime kill pipeline ordering to pool-before-bonus split, per-member gap/overhit/exprate and nested truncations; update runtime tests/fixtures."
     },
     {
       "id": "exp.party_bonus_table",
-      "title": "Party EXP/SP bonus table for 1..9 members",
-      "description": "Pending model correction (DEC-12/DEC-25): internal reference review adopts the 9-member party bonus table ending at 1.72 (1.0, 1.30, 1.39, 1.50, 1.54, 1.58, 1.63, 1.67, 1.72); Lisvus/pre-cutover JS end at 1.71 and Mobius has 8 entries ending 1.67. The current Lean/vector model still encodes 1.71 until the separate model-correction PR lands.",
-      "formula": "pending model correction (DEC-25): partyBonus(memberCount) = table[clamp(memberCount, 1, 9) - 1] with table = [1.0, 1.30, 1.39, 1.50, 1.54, 1.58, 1.63, 1.67, 1.72]; current model/vectors still encode 1.71",
-      "authority": "C4 client/public C4 > public C4 reference emulators > pre-cutover L2Solo JS reference",
+      "title": "Party EXP/SP bonus table (10 entries; 1.72 ninth-member row; empty/>9 fallback)",
+      "description": "Internal provisional canonical (DEC-25; internal reference review, not a public citation, with four-build cross-check): bonus table index 0..9 = [1.0, 1.0, 1.3, 1.39, 1.5, 1.54, 1.58, 1.63, 1.67, 1.72]; index = max(0, eligibleCount - lowLevelCount). Eligible counts 1..9 use bonus = partyexprate * table[index]; an empty eligible list or eligibleCount > 9 falls back to exactly 1.0 with NO partyexprate factor (distinct from lowCount=n, which yields table[0]*partyexprate = partyexprate). Public emulators/JS contradict the 9th row 1.72 (Lisvus/pre-cutover JS end at 1.71; Mobius has 8 entries ending 1.67); the frozen runtime keeps 1.71 until the clean-core follow-up.",
+      "formula": "bonus = 1 if eligibleCount=0 or eligibleCount>9; else partyexprate * table[max(0, eligibleCount-lowLevelCount)], table=[1.0,1.0,1.30,1.39,1.50,1.54,1.58,1.63,1.67,1.72]; count-based vectors use lowLevelCount=0.",
+      "authority": "Internal provisional canonical (internal reference review; not a public citation; four-build cross-check) > public C4 reference emulators/pre-cutover JS (contradict 1.72); frozen runtime keeps 1.71",
       "referenceSources": [
         {
           "citationId": "l2solo-js-party-math",
@@ -1003,34 +1008,28 @@
         "crate": "crates/l2-c4-spec-lean",
         "module": "C4Spec/Party.lean",
         "definitions": [
-          "C4Spec.Party.partyBonus",
           "C4Spec.Party.partyBonusPct",
-          "C4Spec.Party.clampPartyCount"
+          "C4Spec.Party.partyBonus",
+          "C4Spec.Party.partyBonusWithRate"
         ],
         "theorems": [
-          "C4Spec.Proofs.Party.partyBonus_nine",
+          "C4Spec.Proofs.Party.partyBonusPct_known",
+          "C4Spec.Proofs.Party.partyBonus_known",
           "C4Spec.Proofs.Party.partyBonus_of_gt_nine",
-          "C4Spec.Proofs.Party.partyBonus_monotone",
-          "C4Spec.Proofs.Party.partyBonus_bounds",
-          "C4Spec.Proofs.Party.partyBonus_zero",
-          "C4Spec.Proofs.Party.partyBonus_one",
-          "C4Spec.Proofs.Party.partyBonus_two",
-          "C4Spec.Proofs.Party.partyBonus_three",
-          "C4Spec.Proofs.Party.partyBonus_four",
-          "C4Spec.Proofs.Party.partyBonus_five",
-          "C4Spec.Proofs.Party.partyBonus_six",
-          "C4Spec.Proofs.Party.partyBonus_seven",
-          "C4Spec.Proofs.Party.partyBonus_eight",
-          "C4Spec.Proofs.Party.clampPartyCount_of_gt_nine"
+          "C4Spec.Proofs.Party.partyBonusWithRate_empty",
+          "C4Spec.Proofs.Party.partyBonusWithRate_of_gt_nine",
+          "C4Spec.Proofs.Party.partyBonusWithRate_of_valid",
+          "C4Spec.Proofs.Party.partyBonusWithRate_two",
+          "C4Spec.Proofs.Party.partyBonusWithRate_nine"
         ],
         "status": "proven",
-        "notes": "M5 evidence fix: claimed set now includes the full 0..9 party bonus table entries (partyBonus_zero..nine), >9 clamp and monotonicity/bounds; full functional table spec."
+        "notes": "v2.1 10-entry table and empty/>9 no-partyexprate fallback proved; known values; vectors pin counts 0..12 with partyexprate 1/2."
       },
       "knownDivergences": [
         {
           "classification": "reference_divergence",
           "severity": "low",
-          "summary": "Public emulators/JS disagree: Mobius C4 has 8 entries ending 1.67; Lisvus and pre-cutover JS use 9 entries ending 1.71. Internal reference review (not a public citation) adopts 9 entries ending 1.72; pending model correction (DEC-25) while oracle vectors currently encode 1.71.",
+          "summary": "Public emulators and pre-cutover JS disagree with the internal canonical table: Mobius C4 has 8 entries ending 1.67; Lisvus and pre-cutover JS use 9 entries ending 1.71. Internal reference review (not a public citation; four-build cross-check) adopts the 10-entry table ending at 1.72 (goodwill/retail data), with empty/>9 fallback to exactly 1.0 (no partyexprate). Frozen runtime still uses 1.71; clean-core follow-up (DEC-25).",
           "citations": [
             "lisvus-party",
             "mobius-party",
@@ -1047,7 +1046,7 @@
       "inScope": true,
       "semanticOwner": "l2-party-core (shares)",
       "c4Authority": "C4 client/public C4 > public C4 reference emulators > pre-cutover L2Solo JS reference",
-      "model": "C4Spec.Party.partyBonus 9-entry rational table and clampPartyCount model.",
+      "model": "C4Spec.Party.partyBonusPct (10-entry table), partyBonus (count-based fallback), partyBonusWithRate (partition: 1..9 applies partyexprate, empty/>9 returns exactly 1.0) with known-value/fallback proofs.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-party-core/src/shares.rs::party_bonus"
@@ -1073,17 +1072,17 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Pending model correction (DEC-25): internal reference review adopts 9th bonus 1.72; public emulators/JS disagree (Lisvus/JS 1.71, Mobius 8 entries 1.67); current model/vectors encode 1.71 until model PR.",
+      "gapNotes": "Internal provisional canonical v2.1 (DEC-25; internal reference review, not a public citation): 10-entry table ending at 1.72, empty/>9 fallback exactly 1.0 without partyexprate. Public emulators/JS end at 1.71 or 1.67; frozen runtime keeps 1.71 (clean-core follow-up). Vectors pin counts 0..12 and partyexprate 2 on fallback/single/low cases.",
       "owner": "lead",
       "issue": null,
-      "plan": "Model correction PR (v2.1): update C4Spec.Party bonus table to 1.72, party oracle vectors/registry/depth; keep share rounding/remainder open per DEC-25."
+      "plan": "Clean-core follow-up: update runtime PartyRewardMath to the 10-entry table/fallback and regenerate runtime fixtures/tests."
     },
     {
       "id": "exp.party_valid_cutoff",
-      "title": "Party level-cutoff eligibility via marginal bonus",
-      "description": "Pending model correction (DEC-25): internal reference review adopts party reward range 1500 (strict 3-D), no Mobius marginal/sqLevel cutoff, exclusion of members >= 20 levels below the highest-level member from the bonus count, and level^2 shares. Lisvus/JS marginal-bonus AUTO and Mobius sqLevel AUTO are non-canonical; the current Lean/vector model still encodes the marginal cutoff until the model-correction PR lands.",
-      "formula": "pending model correction (DEC-25): eligible members are within strict 3-D range 1500; no marginal/sqLevel cutoff; bonus count excludes members >= 20 levels below the highest member; shares proportional to level^2; current model/vectors still encode marginal cutoff",
-      "authority": "C4 client/public C4 > public C4 reference emulators > pre-cutover L2Solo JS reference",
+      "title": "Party >=20 low-level exclusion from bonus count only (no marginal/sqLevel cutoff)",
+      "description": "Internal provisional canonical (DEC-25; internal reference review, not a public citation, with four-build cross-check): there is no marginal bonus or sqLevel cutoff. Eligible members with maxLevel - memberLevel >= 20 are counted in lowLevelCount and excluded from the bonus table index only; they remain in sum(level^2) and still receive shares and remainder units. bonusIndex = max(0, eligibleCount - lowLevelCount). Public references disagree (Lisvus/JS marginal cutoff, Mobius sqLevel formula); the frozen runtime keeps the old cutoff until the clean-core follow-up.",
+      "formula": "lowLevelCount = |{eligible m : maxLevel - level(m) >= 20}|; bonusIndex = max(0, eligibleCount - lowLevelCount); no marginal/sqLevel cutoff; all eligible members remain in weightTotal = sum(level^2) and receive shares/remainder.",
+      "authority": "Internal provisional canonical (internal reference review; not a public citation; four-build cross-check) > public C4 emulators (Lisvus/JS marginal cutoff, Mobius sqLevel; contradict canonical)",
       "referenceSources": [
         {
           "citationId": "l2solo-js-party-math",
@@ -1146,24 +1145,31 @@
         "crate": "crates/l2-c4-spec-lean",
         "module": "C4Spec/Party.lean",
         "definitions": [
-          "C4Spec.Party.cutoffFactor",
-          "C4Spec.Party.validCutoff",
-          "C4Spec.Party.validMemberIndexes",
-          "C4Spec.Party.validCount"
+          "C4Spec.Party.lowLevelCount",
+          "C4Spec.Party.bonusIndex",
+          "C4Spec.Party.partyBonusForLevels",
+          "C4Spec.Party.weightTotal"
         ],
         "theorems": [
-          "C4Spec.Proofs.Party.validMemberIndexes_mem_iff",
-          "C4Spec.Proofs.Party.validCutoff_eq",
-          "C4Spec.Proofs.Party.validMemberIndexes_length_le"
+          "C4Spec.Proofs.Party.lowLevelCount_known",
+          "C4Spec.Proofs.Party.bonusIndex_known",
+          "C4Spec.Proofs.Party.lowLevelCount_single",
+          "C4Spec.Proofs.Party.lowLevelCount_empty",
+          "C4Spec.Proofs.Party.weightTotal_known",
+          "C4Spec.Proofs.Party.lowLevel_still_in_weightTotal",
+          "C4Spec.Proofs.Party.partyBonusForLevels_empty",
+          "C4Spec.Proofs.Party.partyBonusForLevels_gt_nine",
+          "C4Spec.Proofs.Party.partyBonusForLevels_single",
+          "C4Spec.Proofs.Party.partyBonusForLevels_known"
         ],
         "status": "math-model",
-        "notes": "M5 evidence fix: validMemberIndexes_mem_iff fully characterizes membership (index < length and either party size <2 or level^2 >= cutoff) and validCutoff_eq exposes cutoff = totalWeight * cutoffFactor; runtime f64 marginal-bonus cutoff remains oracle-vector pinned."
+        "notes": "v2.1 >=20 bonus-count exclusion and no cutoff proved for known rosters and single-member/empty cases; low-level members retained in weightTotal; vectors pin boundary 19/20 and low-level share/remainder inclusion."
       },
       "knownDivergences": [
         {
           "classification": "reference_divergence",
           "severity": "medium",
-          "summary": "Public references disagree: Mobius C4 AUTO uses sqLevel >= sqLevelSum/(listSize^2); Lisvus ships PartyXpCutoffMethod=auto in Other.properties (Config.java fallback percentage 3.0) and its AUTO branch uses the marginal-bonus cutoff; pre-cutover JS uses the marginal cutoff; Mobius default is level 20. Internal reference review (not a public citation) adopts strict 3-D range 1500 with no marginal/sqLevel cutoff and excludes members >= 20 levels below the highest from the bonus count; pending model correction (DEC-25).",
+          "summary": "Public references disagree with the internal canonical rule: Mobius C4 AUTO uses sqLevel >= sqLevelSum/(listSize^2); Lisvus ships PartyXpCutoffMethod=auto (percentage 3.0 fallback) and pre-cutover JS applies a marginal cutoff. Internal reference review (not a public citation; four-build cross-check) finds no cutoff and only a >=20-level exclusion from the bonus count (low-level members remain in sum(level^2) and shares). Frozen runtime keeps the old cutoff (DEC-25; clean-core follow-up).",
           "citations": [
             "mobius-party",
             "mobius-player-ini",
@@ -1185,7 +1191,7 @@
       "inScope": true,
       "semanticOwner": "l2-party-core (shares)",
       "c4Authority": "C4 client/public C4 > public C4 reference emulators > pre-cutover L2Solo JS reference",
-      "model": "C4Spec.Party.cutoffFactor/validCutoff/validMemberIndexes model; runtime f64 marginal-bonus cutoff.",
+      "model": "C4Spec.Party.lowLevelCount, bonusIndex, partyBonusForLevels and weightTotal: >=20 exclusion from bonus index only; low-level members remain in weightTotal/denominator; no marginal/sqLevel cutoff. 10 claimed theorem audits.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-party-core/src/shares.rs::valid_member_indexes"
@@ -1204,24 +1210,24 @@
           "validMemberIndexes"
         ]
       },
-      "dataAudit": "Config defaults audited: pinned Lisvus Other.properties ships PartyXpCutoffMethod=auto (Config.java code fallback percentage 3.0); Mobius default is level 20; formula-only. Pending model correction (DEC-25): internal reference review adopts range 1500 3-D with no marginal/sqLevel cutoff and >=20-level exclusion from bonus count.",
+      "dataAudit": "Config defaults audited: pinned Lisvus Other.properties ships PartyXpCutoffMethod=auto (Config.java code fallback percentage 3.0); Mobius default is level 20; formula-only. v2.1 internal reference review (not a public citation; four-build cross-check): canonical strict 3-D range 1500, no marginal/sqLevel cutoff, >=20-level bonus-count-only exclusion; frozen runtime keeps 2500 2-D/cutoff.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Party.lean",
       "leanStatus": "math-model",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Pending model correction (DEC-25): internal reference review adopts range 1500 3-D, >=20-level exclusion from bonus count and no marginal/sqLevel cutoff; Lisvus/JS marginal and Mobius sqLevel models are non-canonical; current model/vectors still encode marginal cutoff.",
+      "gapNotes": "Internal provisional canonical v2.1 (DEC-25; internal reference review, not a public citation): no marginal/sqLevel cutoff; >=20 members excluded from bonus count only and kept in weight/denominator/shares/remainder. Public Lisvus/JS marginal and Mobius sqLevel models are non-canonical; frozen runtime keeps cutoff (clean-core follow-up).",
       "owner": "lead",
       "issue": null,
-      "plan": "Model correction PR (v2.1): replace marginal cutoff in C4Spec.Rewards/Party, party oracle vectors/registry/depth; keep range/table/rounding changes together under DEC-25."
+      "plan": "Clean-core follow-up: replace runtime cutoff with >=20 bonus-count exclusion while keeping low-level members in shares/remainder; update runtime tests/fixtures."
     },
     {
       "id": "exp.party_shares",
-      "title": "Party shares by squared level with Math.round",
-      "description": "Eligible members share the bonus-multiplied base reward in proportion to normalizedLevel^2 / sum(valid normalizedLevel^2). Pending model correction (DEC-25): internal reference review observed per-member truncation plus random remainder distribution, while pre-cutover JS uses Math.round/roundHalfUp; share rounding/remainder remains open and the current model/vectors encode Math.round.",
-      "formula": "pending model correction/decision (DEC-25): weight = level^2 / sum(level^2); rounding/remainder open (internal reference review: truncate per member + distribute remainder randomly; JS: Math.round); current model/vectors encode max(0, Math.round(base * partyBonus(validCount) * weight))",
-      "authority": "C4 client/public C4 > public C4 reference emulators > pre-cutover L2Solo JS reference",
+      "title": "Party shares: pool before bonus, truncation and random remainder units",
+      "description": "Internal provisional canonical (DEC-25; internal reference review, not a public citation, with four-build cross-check): poolExp = (partyDamage/totalDamage) * baseExp and poolSP = (partyDamage/totalDamage) * baseSP (bonus NOT in pool). raw member share = pool * bonus * (level_i^2 / sum(level_j^2)) where the denominator includes all eligible members (including >=20 low-level members); member share = trunc(raw). Remainder target = trunc(pool) BEFORE bonus; remainder = max(0, target - sum(trunc shares)); remainder units are distributed one at a time to rand()%eligibleCount (EXP and SP independently; vectors pin deterministic rolls). With bonus > 1 truncated shares can exceed the target, so remainder is 0; with bonus == 1 remainder fills toward trunc(pool). Public emulators use round-half-up and no remainder; frozen runtime keeps 1.71/cutoff/round.",
+      "formula": "pool = (partyDamage/totalDamage)*base; raw_i = pool*bonus*(level_i^2/sum(level_j^2)); trunc_i = trunc(raw_i); target=trunc(pool); rem=max(0,target-sum(trunc_i)); allocate one unit per rem to rolls[k]%eligibleCount (EXP/SP independently); bonus>1 can make sum(trunc_i)>target so rem=0.",
+      "authority": "Internal provisional canonical (internal reference review; not a public citation; four-build cross-check) > public C4 emulators/pre-cutover JS (round-half-up, no remainder; contradict canonical)",
       "referenceSources": [
         {
           "citationId": "l2solo-js-party-math",
@@ -1294,17 +1300,33 @@
         "crate": "crates/l2-c4-spec-lean",
         "module": "C4Spec/Party.lean",
         "definitions": [
-          "C4Spec.Party.shareWeight",
+          "C4Spec.Party.rewardPool",
           "C4Spec.Party.rawShare",
-          "C4Spec.Party.roundedShare"
+          "C4Spec.Party.truncShares",
+          "C4Spec.Party.remainderCount",
+          "C4Spec.Party.distributeRemainder",
+          "C4Spec.Party.allocateShares",
+          "C4Spec.Party.truncRat"
         ],
         "theorems": [
-          "C4Spec.Proofs.Party.shares_weights_sum_to_one",
-          "C4Spec.Proofs.Party.roundedShare_spec",
-          "C4Spec.Proofs.Party.roundedShare_nonneg"
+          "C4Spec.Proofs.Party.truncRat_natCast",
+          "C4Spec.Proofs.Party.truncRat_zero",
+          "C4Spec.Proofs.Party.truncRat_nonneg",
+          "C4Spec.Proofs.Party.truncRat_of_bounds",
+          "C4Spec.Proofs.Party.truncRat_div_one",
+          "C4Spec.Proofs.Party.truncRat_mul_one",
+          "C4Spec.Proofs.Party.rewardPool_zero_den",
+          "C4Spec.Proofs.Party.rewardPool_one",
+          "C4Spec.Proofs.Party.truncShares_length",
+          "C4Spec.Proofs.Party.remainderCount_eq_of_ge",
+          "C4Spec.Proofs.Party.remainderCount_eq_of_pos",
+          "C4Spec.Proofs.Party.remainderCount_le_target",
+          "C4Spec.Proofs.Party.allocateShares_length",
+          "C4Spec.Proofs.Party.distributeRemainder_zero",
+          "C4Spec.Proofs.Party.distributeRemainder_length"
         ],
         "status": "math-model",
-        "notes": "C4Spec/Party.lean share weights/rounding proofs build/audit clean; Rust f64 weights and Math.round remain tested-only (no generated Aeneas implementation for Party)."
+        "notes": "v2.1 pool-before-bonus/truncated shares/remainder model with truncation, remainder-bound and length proofs; vectors pin bonus==1 positive remainders with distinct rolls, bonus>1 remainder=0/total>pool, low-level members receiving remainder units, empty roster and partial damage pool."
       },
       "knownDivergences": [
         {
@@ -1315,7 +1337,7 @@
         {
           "classification": "unresolved_authority",
           "severity": "medium",
-          "summary": "Internal reference review (not a public citation) observed per-member truncation followed by random distribution of remainder units, while pre-cutover JS uses roundHalfUp/Math.round; rounding/remainder policy is left explicitly open under DEC-25 and current vectors encode Math.round.",
+          "summary": "Internal provisional canonical uses per-member truncation plus random one-unit remainder distribution from trunc(pool) before bonus; pre-cutover JS/Lisvus use round-half-up and Mobius uses its own share rounding; public evidence does not establish truncation+remainder. With bonus > 1 truncated shares can exceed pool (remainder 0). Frozen runtime keeps round/cutoff/1.71 (DEC-25; clean-core follow-up).",
           "citations": [
             "l2solo-js-party-math"
           ]
@@ -1331,7 +1353,7 @@
       "inScope": true,
       "semanticOwner": "l2-party-core (shares)",
       "c4Authority": "C4 client/public C4 > public C4 reference emulators > pre-cutover L2Solo JS reference",
-      "model": "C4Spec.Party.shareWeight/rawShare/roundedShare rational model; runtime f64 weights and Math.round.",
+      "model": "C4Spec.Party.rewardPool (pool before bonus), truncShares, remainderCount (target - sum), distributeRemainder/allocateShares (deterministic picks), truncRat floor proofs and length/remainder bounds; 15 claimed theorem audits. Runtime f64 ordering and random RNG stream remain tested-only (vectors pin explicit rolls).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-party-core/src/shares.rs::shares_for_levels",
@@ -1359,17 +1381,17 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Pending model correction (DEC-25): share rounding/remainder left open; internal reference review observed truncation + random remainder vs JS Math.round/roundHalfUp; model/vector decision pending.",
+      "gapNotes": "Internal provisional canonical v2.1 (DEC-25; internal reference review, not a public citation): pool before bonus; trunc per member; remainder target trunc(pool), one-unit steps to rand()%eligibleCount (EXP/SP separately, explicit deterministic rolls). Bonus>1 can make total>pool with remainder 0; bonus==1 remainder fills toward target. Public emulators round/no remainder; frozen runtime unchanged (clean-core follow-up).",
       "owner": "lead",
       "issue": null,
-      "plan": "Model correction PR (v2.1): decide share rounding/remainder policy (truncation + random remainder vs roundHalfUp) and update C4Spec.Party/Party vectors/depth."
+      "plan": "Clean-core follow-up: implement pool-before-bonus truncation and random remainder distribution in runtime; update runtime tests/fixtures and RNG stream tests."
     },
     {
       "id": "death.exp_loss_brackets",
-      "title": "Death EXP loss brackets 10% / 7% / 4%",
-      "description": "Pending model correction (DEC-18/DEC-26): internal reference review adopts the linear death EXP-loss taper max(4%, 10% - 0.125% * (level - 1)) of the current level EXP span; same-clan/alliance non-peace kills apply 25% of that loss, same-clan peace cells apply 0, special-zone multipliers apply, the event death-EXP penalty setting disables the penalty, and Lucky protects levels <= 4. The retired 10/7/4 bracket values have no public citation and remain in the current Lean/vector model only until the separate model-correction PR lands.",
-      "formula": "pending model correction (DEC-18/DEC-26): percent = max(4, 10 - 0.125 * (level - 1)); baseLoss = span(currentLevel) * percent / 100; sameClanNonPeace = baseLoss * 0.25; sameClanPeace = 0; specialZoneMultiplier applies; the event death-EXP penalty setting disables; Lucky suppresses for level <= 4; 10/7/4 brackets retired as unsupported",
-      "authority": "Internal reference review (not public proof) decision pending model correction (DEC-18/DEC-26) > public C4 client/emulator references; the retired 10/7/4 bracket approximation is replaced by the internal linear taper in the model-correction PR",
+      "title": "Death EXP loss linear taper (4%..10%)",
+      "description": "Internal provisional canonical (DEC-18/DEC-26; internal reference review (not a public citation; four-build cross-check), medium-high): percent = max(4, 10 - (level - 1)/8) of the current-level EXP span; equivalent halfBps = max(800, 2000 - 25*(level - 1)), bps = halfBps/2 (fractional doubles allowed) and percent = halfBps/200. Loss magnitude truncates toward zero: normal floor(span*halfBps/20000), quarter floor(span*halfBps/80000). Public C4 only supports the linear-taper family (Lisvus differs in constants), enemy/war quartering and Lucky <= 4; the exact coefficients and truncation are internal-only and not public consensus. The retired 10/7/4 brackets remain in the frozen runtime kernels (l2-c4-rules-verified, l2-cold-world-core) and pre-cutover JS until the clean-core follow-up.",
+      "formula": "percent = max(4, 10 - (level - 1)/8); halfBps = max(800, 2000 - 25*(level - 1)); bps = halfBps/2, percent = halfBps/200; normal loss = floor(span(currentLevel) * halfBps / 20000) = trunc(-span * percent / 100); quarter loss = floor(span * halfBps / 80000) = trunc(-span * percent / 100 * 0.25); 10/7/4 brackets retired.",
+      "authority": "Internal provisional canonical internal reference review (not a public citation; four-build cross-check) decision (DEC-18/DEC-26; internal reference review (not a public citation; four-build cross-check), medium-high) > public C4 references (taper family only; exact coefficients/truncation are internal-only, not public proof); frozen runtime brackets are a recorded divergence.",
       "referenceSources": [
         {
           "citationId": "l2solo-js-death-experience",
@@ -1450,32 +1472,32 @@
         "oracle-vectors/death-exp-loss.json"
       ],
       "arithmetic": "integer basis points",
-      "classification": "refined",
+      "classification": "tested-only",
       "leanSpec": {
-        "crate": "crates/l2-c4-rules-lean",
-        "module": "C4Lean/Proofs.lean",
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/DeathPenalty.lean",
         "definitions": [
-          "l2_c4_rules_verified.death_exp_loss_bps"
+          "C4Spec.DeathPenalty.deathHalfBps",
+          "C4Spec.DeathPenalty.deathPercent",
+          "C4Spec.DeathPenalty.deathBps"
         ],
         "theorems": [
-          "C4Lean.Proofs.death_exp_loss_bps_spec"
+          "C4Spec.Proofs.DeathPenalty.deathHalfBps_bounds",
+          "C4Spec.Proofs.DeathPenalty.deathHalfBps_known",
+          "C4Spec.Proofs.DeathPenalty.deathHalfBps_floor",
+          "C4Spec.Proofs.DeathPenalty.deathHalfBps_pos",
+          "C4Spec.Proofs.DeathPenalty.deathHalfBps_le_two_thousand",
+          "C4Spec.Proofs.DeathPenalty.deathBps_known",
+          "C4Spec.Proofs.DeathPenalty.deathPercent_known"
         ],
         "status": "proven",
-        "notes": "Existing l2-c4-rules-lean proof and C4Spec/DeathPenalty.lean clean-room proof (C4Spec.Proofs.DeathPenalty.deathExpLossBps_low/mid/high/quarter) build/audit clean. C4Refinement/DeathPenalty.lean theorem death_exp_loss_bps_refines links the extracted Rust function to the C4Spec model (9 refinement audits). provenScope full: exact bracket and quartered values are proved.",
-        "refinement": {
-          "crate": "crates/l2-c4-refinement-lean",
-          "module": "C4Refinement/DeathPenalty.lean",
-          "theorems": [
-            "C4Refinement.DeathPenalty.death_exp_loss_bps_refines"
-          ],
-          "status": "proven"
-        }
+        "notes": "v2.1 exact taper model (halfBps = max(800, 2000 - 25*(level-1)), percent/bps rational) with bounds/floor/known-value proofs; no Aeneas refinement (retired with the legacy bracket Rust kernel); canonical values pinned by death-exp-loss.json."
       },
       "knownDivergences": [
         {
           "classification": "unresolved_authority",
           "severity": "medium",
-          "summary": "Public evidence gap remains: 10/7/4 brackets have no public citation and pinned public emulators disagree (Lisvus linear taper -0.07*level+6.5; Mobius per-level gradient 10% falling 0.125%/level to 4%, levels 76-78 2.5/2/1.5). Internal reference review (not a public citation) adopts the linear taper max(4%, 10% - 0.125%*(level-1)) of the current-level EXP span with same-clan/alliance non-peace 25%, same-clan peace 0, special-zone multiplier, the event death-EXP penalty setting disable and Lucky <= 4; 10/7/4 is retired as unsupported and the model/vectors are pending model correction (DEC-18/DEC-26).",
+          "summary": "Public evidence gap remains for the exact taper coefficients and truncation: public C4/emulators only support the linear-taper family (Lisvus linear taper -0.07*level+6.5 with different constants; Mobius per-level gradient 10% falling 0.125%/level to 4% and levels 76-78 2.5/2/1.5), while the internal reference review (not a public citation; four-build cross-check) establishes the internal provisional canonical percent = max(4, 10 - (level-1)/8) with integer truncation. The retired 10/7/4 brackets remain in frozen runtime kernels and pre-cutover JS until the clean-core follow-up (DEC-18/DEC-26).",
           "citations": [
             "lisvus-pc-death",
             "mobius-player",
@@ -1488,7 +1510,7 @@
         {
           "classification": "reference_divergence",
           "severity": "low",
-          "summary": "Lisvus applies a karma EXP loss rate multiplier and Mobius applies per-killer-type reduction stats; those modifiers are policy/config layers outside this rule's bracket/taper model (pending model correction DEC-18/DEC-26)."
+          "summary": "Lisvus applies a karma EXP loss rate multiplier and Mobius applies per-killer-type reduction stats; those modifiers are policy/config layers outside this rule's taper model. Frozen runtime and pre-cutover JS still use the retired 10/7/4 bracket model, a recorded clean-core divergence."
         }
       ],
       "citationIds": [
@@ -1504,8 +1526,8 @@
       "domain": "D1",
       "inScope": true,
       "semanticOwner": "l2-c4-rules-verified (death)",
-      "c4Authority": "Internal reference review (not public proof) decision pending model correction (DEC-18/DEC-26) > public C4 client/emulator references; the retired 10/7/4 bracket approximation is replaced by the internal linear taper in the model-correction PR",
-      "model": "C4Lean.Proofs death_exp_loss_bps integer basis-point bracket model (exact 1000/700/400 and quartered 250/175/100 values at the 19/39 boundaries), also in C4Spec.DeathPenalty and refined by C4Refinement.DeathPenalty; provenScope full covers the pure bracket/quarter model.",
+      "c4Authority": "Internal provisional canonical (internal reference review; not a public citation; four-build cross-check) for the v2.1 linear taper/enemy-war/zone context (DEC-18/DEC-26) > public C4 client/emulator references (taper family only; exact coefficients/truncation are internal-only); frozen runtime brackets are a recorded divergence",
+      "model": "C4Spec.DeathPenalty exact Nat/Rat taper model: deathHalfBps, deathPercent, deathBps, deathExpLossRate/deathExpLoss with truncation and overflow guard; proofs cover bounds, floor, known values, monotonicity and rounding. The frozen runtime kernels still implement the retired 10/7/4 brackets (clean-core follow-up).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-c4-rules-verified/src/lib.rs::death_exp_loss_bps"
@@ -1526,27 +1548,24 @@
           "deathExpLossBps"
         ]
       },
-      "dataAudit": "Pending model correction (DEC-18/DEC-26): current 10/7/4 bracket values (1000/700/400 bps) are retained only in the current model/audit until the separate model PR replaces them with the internal linear taper max(4%, 10% - 0.125%*(level-1)) of the current-level EXP span; Lisvus/Mobius per-level death tables remain public reference divergences.",
-      "leanSpecModule": "crates/l2-c4-rules-lean/C4Lean/Proofs.lean",
+      "dataAudit": "v2.1 internal reference review (not a public citation; four-build cross-check): C4Spec/audit use the internal linear taper max(4%, 10% - 0.125%*(level-1)) of the current-level EXP span with enemy/war either-direction quartering, gated enemy peaceCell zero, special-zone rational multiplier, [event] dontDecexp skip and Lucky <5 when known (counter caveat); retired 10/7/4 bracket values remain only in the frozen runtime/pre-cutover JS (clean-core follow-up); Lisvus/Mobius per-level death tables remain public reference divergences.",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/DeathPenalty.lean",
       "leanStatus": "proven",
-      "refinementStatus": "proven",
-      "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/DeathPenalty.lean",
-      "refinementTheorems": [
-        "C4Refinement.DeathPenalty.death_exp_loss_bps_refines"
-      ],
+      "refinementStatus": "none",
+      "refinementModule": null,
+      "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Pending model correction: internal reference review (not a public citation) adopts the linear taper; 10/7/4 brackets are retired as unsupported; public evidence gap remains; current Lean/vector model still encodes 10/7/4 until the model-correction PR (DEC-18/DEC-26).",
+      "gapNotes": "Internal provisional canonical v2.1 (DEC-18/DEC-26): linear taper and integer truncation applied in C4Spec and death oracle vectors; exact coefficients/truncation are internal-only (not a public citation); runtime l2-c4-rules-verified/l2-cold-world-core remain frozen on the retired 10/7/4 brackets and pre-cutover JS (clean-core follow-up); death context wiring remains issue 295.",
       "owner": "lead",
       "issue": null,
-      "provenScope": "full",
-      "plan": "Model correction PR (v2.1) after this evidence PR: replace 10/7/4 bps model with linear taper in C4Spec.DeathPenalty/Proofs, death oracle vectors, registry/depth/refinement; re-audit counts; runtime clean-core follows later."
+      "plan": "Clean-core follow-up: update l2-c4-rules-verified/l2-cold-world-core and runtime callers to the v2.1 taper/context model, regenerate runtime fixtures and tests; no runtime change in this PR."
     },
     {
       "id": "death.quarter_penalty",
-      "title": "Clan war / festival death EXP loss quartering",
-      "description": "Pending model correction (DEC-18/DEC-26): A death in clan war or Seven Signs festival quarters the bracket loss rate: bps becomes floor(baseBps / 4), giving 250 / 175 / 100 bps. The 25% quartering basis will follow the internal linear taper in the model-correction PR; current 250/175/100 bps values reflect the retired bracket model until that PR lands.",
-      "formula": "pending model correction (DEC-18/DEC-26): bps = floor(deathExpLossBps(level, false) / 4) when clanWar || festival (current bracket-based 250/175/100 bps values retained only until the model-correction PR)",
-      "authority": "C4 client/public C4 rule set > public C4 reference emulators > pre-cutover L2Solo JS reference",
+      "title": "Enemy/war and festival death EXP loss quartering (25%)",
+      "description": "Internal provisional canonical (DEC-18/DEC-26): an enemy/war relation (either war direction, real-enemy relation, or victim-flag override) or a Seven Signs festival death quarters the linear-taper rate: quartered percent = percent/4, bps = bps/4, loss magnitude = floor(span*halfBps/80000). Same pledge/alliance is friendly and does NOT quarter (corrects the earlier inverted same-clan/alliance wording). A gated peace-cell zero applies only when enemy relation and an explicit peaceCell flag hold; the victim-flag exact meaning remains open. Festival is retained as a reference/public policy extension. Frozen runtime kernels still use the retired bracket quartering.",
+      "formula": "quarter when enemy/war relation (outgoing || incoming || realEnemy/victim flags) or festival: percentQ = percent/4, bpsQ = bps/4, loss = floor(span*halfBps/80000); enemy && peaceCell -> 0; same pledge/alliance friendship does not quarter.",
+      "authority": "Internal provisional canonical internal reference review (not a public citation; four-build cross-check) decision (DEC-18/DEC-26; internal reference review (not a public citation; four-build cross-check), medium-high); public C4 supports enemy/war quartering (1/4 EXP loss) and the linear-taper family; frozen runtime and pre-cutover JS retain the retired bracket quartering.",
       "referenceSources": [
         {
           "citationId": "l2solo-js-death-experience",
@@ -1616,32 +1635,28 @@
         "oracle-vectors/death-exp-loss.json"
       ],
       "arithmetic": "integer basis points",
-      "classification": "refined",
+      "classification": "tested-only",
       "leanSpec": {
-        "crate": "crates/l2-c4-rules-lean",
-        "module": "C4Lean/Proofs.lean",
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/DeathPenalty.lean",
         "definitions": [
-          "l2_c4_rules_verified.death_exp_loss_bps"
+          "C4Spec.DeathPenalty.DeathPenaltyContext.quarterPenalty",
+          "C4Spec.DeathPenalty.deathQuarterBps",
+          "C4Spec.DeathPenalty.deathQuarterPercent"
         ],
         "theorems": [
-          "C4Lean.Proofs.death_exp_loss_bps_spec"
+          "C4Spec.Proofs.DeathPenalty.deathQuarterBps_known",
+          "C4Spec.Proofs.DeathPenalty.deathQuarterPercent_known",
+          "C4Spec.Proofs.DeathPenalty.quarterPenalty_iff"
         ],
         "status": "proven",
-        "notes": "Quartering is covered by the proven death_exp_loss_bps_spec and by C4Spec.Proofs.DeathPenalty.deathExpLossBps_quarter; C4Refinement.DeathPenalty.death_exp_loss_bps_refines covers the quarter Bool parameter (9 refinement audits). The live runtime context wiring gap (G-03) remains. provenScope full.",
-        "refinement": {
-          "crate": "crates/l2-c4-refinement-lean",
-          "module": "C4Refinement/DeathPenalty.lean",
-          "theorems": [
-            "C4Refinement.DeathPenalty.death_exp_loss_bps_refines"
-          ],
-          "status": "proven"
-        }
+        "notes": "v2.1 25% quarter rate (bps/percent) and enemy/war||festival selector proved; gated peace-cell zero and special-zone precedence proved on the loss row; quarter-penalty vectors pin known values."
       },
       "knownDivergences": [
         {
           "classification": "runtime_gap",
           "severity": "medium",
-          "summary": "This slice wires clan_war via the live SimClan.at_war_with outgoing relation, so an outgoing war quarters player deaths when such a declaration exists (with owner resolution for summon/pet killers) plus synthetic tests. Reachability is limited: SimClan is rebuilt only from bot-led clans and player RequestStartPledgeWar/StopPledgeWar requests are rejected (on_clan_war_request), so player-initiated wars do not produce this relation yet. Festival remains unwired because Seven Signs has no festival-participant model; arena/event/duel/PvP-zone contexts also remain unwired (G-03 partial, issue 295).",
+          "summary": "Runtime/context gap: the native runtime still derives only the outgoing clan-war relation and uses the retired 10/7/4 bracket quartering; the v2.1 canonical model treats enemy/war relation in either direction (outgoing || incoming || real-enemy/victim flags) and quarters the linear taper (25%). Runtime update is a clean-core follow-up; victim-flag exact meaning remains open.",
           "citations": [
             "l2solo-js-death-experience",
             "l2solo-js-die",
@@ -1651,20 +1666,21 @@
         {
           "classification": "reference_divergence",
           "severity": "low",
-          "summary": "Lisvus divides the linear percent by 4 before rounding; Mobius rounds then floors /4; both diverge from the retired bracket-based canonical model independently of quartering (pending model correction DEC-18/DEC-26)."
+          "summary": "Lisvus divides the linear percent by 4 before rounding; Mobius rounds then floors /4; pre-cutover JS and frozen runtime use the retired bracket-based quartering. The v2.1 canonical model applies exact 25% to the taper and truncates; recorded clean-core divergence (DEC-18/DEC-26)."
         }
       ],
       "citationIds": [
         "l2solo-js-death-experience",
         "l2solo-rust-c4-rules-verified",
         "lisvus-pc-death",
-        "mobius-player"
+        "mobius-player",
+        "lineage2-c4-clan-guide"
       ],
       "domain": "D1",
       "inScope": true,
       "semanticOwner": "l2-c4-rules-verified (death)",
       "c4Authority": "C4 client/public C4 rule set > public C4 reference emulators > pre-cutover L2Solo JS reference",
-      "model": "Integer basis-point model with quarter Bool: C4Lean.Proofs death_exp_loss_bps_spec, C4Spec.Proofs.DeathPenalty.deathExpLossBps_quarter and C4Refinement.DeathPenalty.death_exp_loss_bps_refines; the theorem proves the exact bracketed quarter values (250/175/100), not just membership (provenScope full).",
+      "model": "C4Spec.DeathPenalty quartering model: quarterPenalty = enemy/war relation || festival; quarterBps = halfBps/8, quarterPercent = halfBps/800, loss = floor(span*halfBps/80000); peaceZero = enemy relation && peaceCell. No Aeneas refinement (retired with the legacy bracket Rust kernel).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-c4-rules-verified/src/lib.rs::death_exp_loss_bps"
@@ -1684,26 +1700,23 @@
         ]
       },
       "dataAudit": "No data table; quartering factor applied to bracket basis points.",
-      "leanSpecModule": "crates/l2-c4-rules-lean/C4Lean/Proofs.lean",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/DeathPenalty.lean",
       "leanStatus": "proven",
-      "refinementStatus": "proven",
-      "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/DeathPenalty.lean",
-      "refinementTheorems": [
-        "C4Refinement.DeathPenalty.death_exp_loss_bps_refines"
-      ],
+      "refinementStatus": "none",
+      "refinementModule": null,
+      "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "provenScope full: the quartering formula floor(base/4) and its exact bracket values are proved. G-03 partial: clan_war is wired from outgoing SimClan war declarations (outgoing-only; runtime tests) and quarters death EXP loss; SimClan holds only bot-led clans and player RequestStartPledgeWar/StopPledgeWar requests are rejected (on_clan_war_request), so live quartering is reachable only from autonomous/bot SimClan declarations (plus synthetic tests) until player clan wars exist; festival has no participant model and remains unwired (issue 295). Pending model correction (DEC-18/DEC-26): current quartered bracket values are retained only until the model-correction PR replaces the 10/7/4 model with the internal linear taper.",
+      "gapNotes": "v2.1 canonical quartering applied in C4Spec/DeathPenalty and death-exp-loss/death-no-penalty/clan-war vectors (enemy/war either direction, gated peaceCell zero, festival extension). Runtime still uses outgoing-only clan war and retired bracket quartering; victim-flag exact meaning and runtime clean-core wiring remain open (issue 295).",
       "owner": "lead",
       "issue": "https://github.com/TON14/L2Solo/issues/295",
-      "provenScope": "full",
-      "plan": "Model correction PR (v2.1): replace bracket-based quartering floor(250/175/100 bps) with 25% of the internal linear-taper loss under DEC-18/DEC-26; update C4Spec/DeathPenalty, refinement, oracle vectors and depth."
+      "plan": "Clean-core follow-up: change runtime derivation/quartering to enemy/war either-direction and the v2.1 taper; verify victim-flag/geo-cell conditions before wiring peaceCell; update runtime tests/fixtures."
     },
     {
       "id": "death.level_interval_rounding",
-      "title": "Death EXP loss interval selection and Math.round",
-      "description": "The loss is computed from the victim's level EXP interval: for level < maxLevel the interval is threshold[level] - threshold[level-1]; at or above maxLevel it is threshold[maxLevel-1] - threshold[maxLevel-2]. Loss = Math.round(interval * (bps/100) / 100), equal to the verified integer round-half-up formula floor((2*interval*bps + 10000)/20000).",
-      "formula": "interval = level >= maxLevel ? table[maxLevel-1]-table[maxLevel-2] : table[level]-table[level-1]; loss = Math.round(interval * (bps/100) / 100)",
-      "authority": "C4 client/public C4 rule set > public C4 reference emulators > pre-cutover L2Solo JS reference",
+      "title": "Death EXP interval selection, truncation and context loss",
+      "description": "Exact interval selection and integer loss magnitude for the v2.1 death model: normal floor(span*halfBps/20000), quartered floor(span*halfBps/80000), special-zone floor(span*halfBps*zoneMultiplier/20000) (exact rational multiplier; f64 exactness open), gated enemy peace-cell zero, skip flags first. The interval uses thresholds below the cap and the final interval at/above the cap; expLost = min(expBefore, loss). Context derivation and exact outputs are pinned by oracle vectors; the frozen runtime still uses the retired round-half-up bracket model.",
+      "formula": "span = deathLevelInterval(level,maxLevel,thresholds); halfBps = max(800,2000-25*(level-1)); loss = specialZone ? floor(span*halfBps*zoneMultiplier/20000) : (enemy && peaceCell) ? 0 : (enemy || festival) ? floor(span*halfBps/80000) : floor(span*halfBps/20000); expLost = min(expBefore, loss); noPenalty -> 0.",
+      "authority": "Internal provisional canonical internal reference review (not a public citation; four-build cross-check) decision (DEC-18/DEC-26; internal reference review (not a public citation; four-build cross-check), medium-high) > public C4/emulator interval and taper-family references; exact truncation/special-zone f64 exactness are internal-only/open.",
       "referenceSources": [
         {
           "citationId": "l2solo-js-death-experience",
@@ -1794,33 +1807,38 @@
         "module": "C4Spec/DeathPenalty.lean",
         "definitions": [
           "C4Spec.DeathPenalty.deathLevelInterval",
+          "C4Spec.DeathPenalty.deathHalfBps",
           "C4Spec.DeathPenalty.deathExpLossRate",
           "C4Spec.DeathPenalty.deathExpLoss",
-          "C4Spec.DeathPenalty.deathPenaltyLoss"
+          "C4Spec.DeathPenalty.deathPenaltyLoss",
+          "C4Spec.DeathPenalty.floorMag"
         ],
         "theorems": [
           "C4Spec.Proofs.DeathPenalty.deathExpLossRate_spec",
+          "C4Spec.Proofs.DeathPenalty.deathExpLossRate_le_interval",
+          "C4Spec.Proofs.DeathPenalty.deathExpLossRate_mono_interval",
+          "C4Spec.Proofs.DeathPenalty.deathExpLossRate_mono_halfBps",
           "C4Spec.Proofs.DeathPenalty.deathExpLoss_eq_some",
+          "C4Spec.Proofs.DeathPenalty.deathExpLoss_none_of_halfBps_gt",
+          "C4Spec.Proofs.DeathPenalty.deathExpLoss_none_of_interval_gt",
+          "C4Spec.Proofs.DeathPenalty.deathExpLoss_getD_le_interval",
           "C4Spec.Proofs.DeathPenalty.deathLevelInterval_of_below_cap",
           "C4Spec.Proofs.DeathPenalty.deathLevelInterval_at_isMaxLevel",
-          "C4Spec.Proofs.DeathPenalty.deathPenaltyLoss_le_interval"
+          "C4Spec.Proofs.DeathPenalty.deathPenaltyLoss_le_interval",
+          "C4Spec.Proofs.DeathPenalty.deathPenaltyLoss_normal_known",
+          "C4Spec.Proofs.DeathPenalty.deathPenaltyLoss_quarter_known",
+          "C4Spec.Proofs.DeathPenalty.deathPenaltyLoss_peace_gated_known",
+          "C4Spec.Proofs.DeathPenalty.floorMag_cast",
+          "C4Spec.Proofs.DeathPenalty.deathPenaltyLoss_special_zone_known"
         ],
         "status": "proven",
-        "notes": "C4Spec/DeathPenalty.lean models interval selection, the guarded rounding formula and deathPenaltyLoss, with proofs build/audit clean. C4Refinement.DeathPenalty.death_exp_loss_refines refines the extracted l2-c4-rules-verified rounding function. The l2-cold-world-core death_level_interval helper has no refinement proof yet, so this rule stays classified tested-only.",
-        "refinement": {
-          "crate": "crates/l2-c4-refinement-lean",
-          "module": "C4Refinement/DeathPenalty.lean",
-          "theorems": [
-            "C4Refinement.DeathPenalty.death_exp_loss_refines"
-          ],
-          "status": "proven"
-        }
+        "notes": "v2.1 interval/truncation/special-zone/peace-gating proofs (16 claims) with known values; truncation replaces round-half-up; no Aeneas bridge; vectors pin C4 levels and special-zone multipliers; runtime frozen old model."
       },
       "knownDivergences": [
         {
           "classification": "f64_tested_only",
           "severity": "low",
-          "summary": "The JS expression computes bps/100 as f64 and divides by 100; the generator cross-checks the exact integer formula against the JS float order for all 78 C4 levels and both quartering modes. Edge config tables that make JS throw or yield NaN (for example maxLevel=1) are not player-real."
+          "summary": "The frozen runtime and pre-cutover JS still compute round-half-up loss from the retired 10/7/4 brackets; the v2.1 canonical model truncates the linear-taper magnitude (floor) and adds the special-zone rational multiplier and gated peace-cell zero. Exact f64 special-zone multiplier exactness remains open (model uses exact rationals); clean-core follow-up required."
         }
       ],
       "citationIds": [
@@ -1834,7 +1852,7 @@
       "inScope": true,
       "semanticOwner": "l2-c4-rules-verified (death) + l2-cold-world-core (death)",
       "c4Authority": "C4 client/public C4 rule set > public C4 reference emulators > pre-cutover L2Solo JS reference",
-      "model": "C4Spec.DeathPenalty interval/rate/loss model plus C4Refinement.DeathPenalty.death_exp_loss_refines for the l2-c4-rules-verified rounding function; the l2-cold-world-core death_level_interval helper is not refined.",
+      "model": "C4Spec.DeathPenalty exact interval/loss model (deathLevelInterval, deathHalfBps, deathExpLossRate, deathPenaltyLoss, floorMag, specialZone rational multiplier and gated peace zero); 16 claimed theorem audits. Frozen runtime keeps the retired round-half-up bps model; no Aeneas refinement.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-cold-world-core/src/death.rs::death_level_interval",
@@ -1861,22 +1879,21 @@
       "dataAudit": "Experience thresholds 1..78 and death-interval fixtures audited in death-exp-loss.json; 156/156 JS float-order cross-check for levels 1..78 normal and quartered.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/DeathPenalty.lean",
       "leanStatus": "proven",
-      "refinementStatus": "partial",
-      "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/DeathPenalty.lean",
-      "refinementTheorems": [
-        "C4Refinement.DeathPenalty.death_exp_loss_refines"
-      ],
+      "refinementStatus": "none",
+      "refinementModule": null,
+      "refinementTheorems": [],
       "gapStatus": "closed",
-      "gapNotes": "C4 levels 1..78 normal and quartered 156/156 match exact integer rounding; non-C4 maxLevel=1 edge documented in knownDivergences. C4Refinement.DeathPenalty.death_exp_loss_refines covers the extracted rounding kernel for all inputs; the l2-cold-world-core death_level_interval interval-selection helper and death_penalty context/subtraction pipeline have no Aeneas extraction, so refinement remains partial (C4Spec.Proofs.DeathPenalty.deathLevelInterval_of_below_cap/at_isMaxLevel match the runtime code on valid tables).",
+      "gapNotes": "v2.1 canonical interval/truncation/loss applied in C4Spec and death-exp-loss/death-no-penalty/death-context-derivation vectors; special-zone multiplier modeled as exact rational (zoneInfo+0x1b0 f64 exactness open); runtime remains frozen on old round-half-up model (issues 295/clean-core follow-up).",
       "owner": "lead",
-      "issue": null
+      "issue": null,
+      "plan": "Clean-core follow-up: update runtime loss/interval/context to v2.1 truncation and special-zone/peace rules; pin f64 zone-multiplier parity in vectors when runtime lands."
     },
     {
       "id": "death.lucky_protection",
-      "title": "Lucky skill 194 prevents death EXP loss at low levels",
-      "description": "A victim with the Lucky skill (id 194) is protected at low levels; the pre-cutover JS and current Rust check level <= 4 and skill presence. A context lucky override also suppresses the penalty at any level.",
-      "formula": "hasLuckyProtection(level, skill194) = level <= 4 && skill194; reason = 'lucky'",
-      "authority": "C4 client/public C4 > pre-cutover L2Solo JS reference",
+      "title": "Lucky skill 194 skips death EXP loss at levels below 5",
+      "description": "Lucky protection: level < 5 AND knows the Lucky passive (skill 194) skips the death EXP penalty; a direct lucky context flag also skips. The binary additionally checks a user-info counter (info+0x1cc == 0) whose meaning remains open and is not invented in the model. Public C4 tutorial supports no penalty up to level 4; Mobius <= 9 is a non-C4/later variant. The frozen runtime keeps the level <= 4 predicate and has no counter input.",
+      "formula": "luckySkip = (level < 5 && knowsLuckySkill) || context.lucky; skip precedence: explicit > arena > event > dontDecexp > duel > lucky > pvpZone > siegeParticipant.",
+      "authority": "C4 client/public C4 (Lucky <= 4 tutorial; skill 194) + internal provisional canonical (internal reference review; not a public citation; four-build cross-check) decision (internal reference review (not a public citation; four-build cross-check); DEC-18/DEC-26) > pre-cutover L2Solo JS reference",
       "referenceSources": [
         {
           "citationId": "l2solo-js-death-experience",
@@ -1950,23 +1967,22 @@
         "crate": "crates/l2-c4-spec-lean",
         "module": "C4Spec/DeathPenalty.lean",
         "definitions": [
-          "C4Spec.DeathPenalty.hasLuckyProtection",
-          "C4Spec.DeathPenalty.deathNoPenaltyReason"
+          "C4Spec.DeathPenalty.hasLuckyProtection"
         ],
         "theorems": [
           "C4Spec.Proofs.DeathPenalty.hasLuckyProtection_true_iff",
           "C4Spec.Proofs.DeathPenalty.hasLuckyProtection_false_of_gt_four",
-          "C4Spec.Proofs.DeathPenalty.deathNoPenaltyReason_lucky_skill",
-          "C4Spec.Proofs.DeathPenalty.deathNoPenaltyReason_lucky_flag"
+          "C4Spec.Proofs.DeathPenalty.deathNoPenaltyReason_lucky_flag",
+          "C4Spec.Proofs.DeathPenalty.deathNoPenaltyReason_lucky_skill"
         ],
         "status": "proven",
-        "notes": "C4Spec/DeathPenalty.lean hasLuckyProtection/deathNoPenaltyReason proofs build/audit clean; the runtime predicate wiring (G-03) is still incomplete and the Rust helper is oracle-tested (no Aeneas refinement for DeathPenalty predicates)."
+        "notes": "Lucky level<5 predicate and lucky skip-reason theorems; user-info counter caveat open; runtime frozen old model."
       },
       "knownDivergences": [
         {
           "classification": "reference_divergence",
           "severity": "medium",
-          "summary": "Lucky protection is level <= 4: public C4 skill 194 states Level 4 and under (later CT1 states level 9 or lower); Mobius C4 level <= 9 matches the later chronicle, while Lisvus implements the guard in L2PcInstance.onDie rather than inside deathPenalty. Internal reference review supports <= 4 and no ambiguity remains (DEC-18/DEC-22).",
+          "summary": "Lucky protection is level < 5 when the skill is known: public C4 skill 194 and tutorial support no penalty up to level 4; Mobius C4 uses level <= 9 (later-chronicle). The binary checked in the four-build cross-check also requires a second user-info counter (info+0x1cc == 0) whose meaning is open and not invented here; the frozen runtime and pre-cutover JS keep the level <= 4 skill-only predicate (clean-core follow-up).",
           "citations": [
             "mobius-player",
             "lisvus-pc-death",
@@ -1984,7 +2000,7 @@
       "inScope": true,
       "semanticOwner": "l2-cold-world-core (death)",
       "c4Authority": "C4 client/public C4 > pre-cutover L2Solo JS reference",
-      "model": "C4Spec.DeathPenalty hasLuckyProtection/deathNoPenaltyReason boolean model (level <= 4, Lucky skill 194 or context lucky flag).",
+      "model": "C4Spec.DeathPenalty.hasLuckyProtection (level < 5 && knows) and skip-reason proofs; second user-info counter requirement is an open caveat recorded in gapNotes/knownDivergences.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-cold-world-core/src/death.rs::has_lucky_protection",
@@ -2012,16 +2028,16 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "closed",
-      "gapNotes": "Lucky 194 protection, the lucky context override and explicit no-penalty (including a custom reason) are implemented in the pure context and proved/vector-pinned; explicit no-penalty has no runtime caller yet. Mobius level <= 9 divergence recorded.",
+      "gapNotes": "v2.1 canonical Lucky rule level < 5 && knowsLuckySkill; direct lucky context flag retained; second user-info counter (info+0x1cc == 0) open caveat; frozen runtime/pre-cutover JS keep level <= 4 skill-only predicate (no counter); clean-core follow-up.",
       "owner": "lead",
       "issue": null
     },
     {
       "id": "death.no_penalty_contexts",
-      "title": "Death EXP no-penalty contexts and priority order",
-      "description": "No-penalty reasons are checked in order: explicit noPenalty (optional custom reason, JS context.reason || explicit_no_penalty), arena/event/duel, Lucky/lucky context, PvP zone with a playable killer outside a siege zone, and siege participant in a siege zone with a playable or siege NPC killer. Clan war and festival do not exempt the death; they quarter the loss.",
-      "formula": "priority: custom explicit reason (if non-empty) or explicit_no_penalty > arena/event/duel > lucky > pvp_zone > siege_participant",
-      "authority": "C4 client/public C4 > pre-cutover L2Solo JS reference",
+      "title": "Death EXP skip contexts and priority order",
+      "description": "Skip flags and context precedence for the v2.1 death model: explicit reason > arena > event > dontDecexp > duel > lucky > pvp-zone suppression (playable killer, non-siege) > siege-participant (playable or siege NPC). dontDecexp models the global [event] dontdecexp switch and yields reason dont_decexp; special-zone multiplier, enemy/war quartering and gated enemy peace-cell zero follow skip flags. Explicit/arena/event/duel/pvp-zone/siege/festival/lucky flags remain reference/public policy extensions; the frozen runtime has no dontDecexp/peaceCell/specialZone inputs (issue 295/clean-core follow-up).",
+      "formula": "skip = explicitNoPenalty ? explicitReason : arena ? \"arena\" : event ? \"event\" : dontDecexp ? \"dont_decexp\" : duel ? \"duel\" : (lucky || (level<5 && luckySkill)) ? \"lucky\" : (pvpZone && killerPlayable && !siegeZone) ? \"pvp_zone\" : (siegeZone && siegeParticipant && (killerPlayable || killerSiegeNpc)) ? \"siege_participant\" : none; loss=0 when skip; else specialZone/peace/quarter/normal.",
+      "authority": "Internal provisional canonical internal reference review (not a public citation; four-build cross-check) decision (DEC-18/DEC-26; internal reference review (not a public citation; four-build cross-check)) plus retained reference/public policy extensions (arena/event/duel/pvpZone/siege/festival/lucky/explicit) > pre-cutover L2Solo JS reference",
       "referenceSources": [
         {
           "citationId": "l2solo-js-death-experience",
@@ -2079,37 +2095,38 @@
         "crate": "crates/l2-c4-spec-lean",
         "module": "C4Spec/DeathPenalty.lean",
         "definitions": [
-          "C4Spec.DeathPenalty.DeathPenaltyContext",
-          "C4Spec.DeathPenalty.explicitNoPenaltyReason",
           "C4Spec.DeathPenalty.deathNoPenaltyReason",
-          "C4Spec.DeathPenalty.noDeathPenalty"
+          "C4Spec.DeathPenalty.deathPenaltyLoss",
+          "C4Spec.DeathPenalty.DeathPenaltyContext.peaceZero"
         ],
         "theorems": [
           "C4Spec.Proofs.DeathPenalty.deathNoPenaltyReason_explicit",
           "C4Spec.Proofs.DeathPenalty.deathNoPenaltyReason_explicit_custom",
           "C4Spec.Proofs.DeathPenalty.deathNoPenaltyReason_explicit_empty",
           "C4Spec.Proofs.DeathPenalty.deathNoPenaltyReason_arena",
+          "C4Spec.Proofs.DeathPenalty.deathNoPenaltyReason_event",
+          "C4Spec.Proofs.DeathPenalty.deathNoPenaltyReason_dontDecexp",
+          "C4Spec.Proofs.DeathPenalty.deathNoPenaltyReason_dontDecexp_over_duel",
+          "C4Spec.Proofs.DeathPenalty.deathNoPenaltyReason_duel",
+          "C4Spec.Proofs.DeathPenalty.deathNoPenaltyReason_event_priority",
           "C4Spec.Proofs.DeathPenalty.deathNoPenaltyReason_lucky_flag",
           "C4Spec.Proofs.DeathPenalty.deathNoPenaltyReason_lucky_skill",
           "C4Spec.Proofs.DeathPenalty.deathNoPenaltyReason_pvp_zone",
           "C4Spec.Proofs.DeathPenalty.deathNoPenaltyReason_siege",
           "C4Spec.Proofs.DeathPenalty.deathNoPenaltyReason_none_of_clear",
-          "C4Spec.Proofs.DeathPenalty.deathNoPenaltyReason_event",
-          "C4Spec.Proofs.DeathPenalty.deathNoPenaltyReason_duel",
-          "C4Spec.Proofs.DeathPenalty.deathNoPenaltyReason_event_priority",
           "C4Spec.Proofs.DeathPenalty.not_noDeathPenalty_of_clear",
           "C4Spec.Proofs.DeathPenalty.deathPenaltyLoss_eq_zero_of_noPenalty",
           "C4Spec.Proofs.DeathPenalty.deathPenaltyLoss_le_expBefore",
-          "C4Spec.Proofs.DeathPenalty.deathPenaltyLoss_le_interval"
+          "C4Spec.Proofs.DeathPenalty.peaceZero_iff"
         ],
         "status": "proven",
-        "notes": "M5 evidence fix: event and duel branches added (event priority over duel), and unclaimed clear/loss-bound lemmas claimed; full priority order explicit>arena>event>duel>lucky>pvp_zone>siege covered."
+        "notes": "v2.1 skip-priority model with dontDecexp reason, gated peaceCell zero and retained reference contexts; 18 claims; vectors pin all skip/peace/special-zone cases; frozen runtime lacks new inputs."
       },
       "knownDivergences": [
         {
           "classification": "runtime_gap",
           "severity": "medium",
-          "summary": "The live runtime now derives killer_playable (owner-resolved), siege_zone/siege_participant (active castle siege participant), clan_war (outgoing SimClan war; bot-sim only, player war requests rejected) and lucky_skill. Arena, event, duel, pvp_zone, killer_siege_npc, festival, context lucky and explicit no-penalty have no native model/caller and remain at defaults (G-03 partial, issue 295).",
+          "summary": "Runtime/context gap: the frozen native runtime derives killer_playable (owner-resolved), siege_zone/siege_participant, outgoing clan_war and lucky_skill only; it lacks dontDecexp, peaceCell, specialZone/zoneMultiplier and the either-direction/real-enemy/victim-flag enemy relation, and still uses the retired 10/7/4 bracket loss. Clean-core follow-up; victim-flag and geo-cell/zone-lookup details remain open.",
           "citations": [
             "l2solo-js-death-experience",
             "l2solo-js-die"
@@ -2118,7 +2135,7 @@
         {
           "classification": "reference_divergence",
           "severity": "low",
-          "summary": "Pre-cutover Die.js maps arena/duel participation to the arena flag and never emits context.duel; direct DeathExperience callers may still pass duel. The pure derivation carries explicit_duel as a pass-through and maps arena/duel membership to arena."
+          "summary": "Pre-cutover Die.js maps arena/duel participation to the arena flag and never emits context.duel or the new dontDecexp/peaceCell/specialZone inputs; the canonical model keeps explicit/duel as pass-through reference flags and models the new skip/zone branches explicitly. Recorded divergence; runtime clean-core follow-up."
         }
       ],
       "citationIds": [
@@ -2131,7 +2148,7 @@
       "inScope": true,
       "semanticOwner": "l2-cold-world-core (death)",
       "c4Authority": "C4 client/public C4 > pre-cutover L2Solo JS reference",
-      "model": "C4Spec.DeathPenalty DeathPenaltyContext/deathNoPenaltyReason priority model (explicit, arena, event, duel, lucky, pvp zone, siege, clan war, festival).",
+      "model": "C4Spec.DeathPenalty.deathNoPenaltyReason and deathPenaltyLoss skip/priority model: explicit, arena, event, dontDecexp, duel, lucky, pvp-zone, siege-participant; loss zero on skip, special-zone and gated enemy peace-cell rules carried by the loss proofs.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-cold-world-core/src/death.rs::death_no_penalty_reason"
@@ -2156,16 +2173,17 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "G-04 fixed: DeathPenaltyContext models a custom explicit reason and C4Spec proves the fallback/custom cases. G-03 partial: runtime wires killer_playable (owner-resolved, summons/pets included), siege_zone/siege_participant (active castle siege participant), clan_war (outgoing SimClan declaration; bot-sim only, player war requests rejected) and lucky_skill; arena/duel, pvp_zone, event, festival, killer_siege_npc, context lucky and explicit no-penalty callers remain unwired (issue 295).",
+      "gapNotes": "v2.1 canonical skip precedence explicitly > arena > event > dontDecexp > duel > lucky > pvp_zone > siege_participant; gated peaceCell zero and special-zone branch modeled in deathPenaltyLoss. Runtime lacks the new inputs and uses the old loss (issue 295 / clean-core follow-up); reference contexts retained.",
       "owner": "lead",
-      "issue": "https://github.com/TON14/L2Solo/issues/295"
+      "issue": "https://github.com/TON14/L2Solo/issues/295",
+      "plan": "Clean-core follow-up: plumb dontDecexp, special-zone lookup/multiplier, peace geo-cell, enemy relation and Lucky counter into runtime death derivation/loss; update runtime tests."
     },
     {
       "id": "death.penalty_context_derivation",
-      "title": "Death penalty context derivation from runtime state",
-      "description": "Pre-cutover Die.js/ReceivedHit.js derivation of the DeathPenaltyContext passed to DeathExperience.applyDeathPenalty: the damage source is resolved to its acting player (summon/pet -> owner, NPC -> not playable, self/unknown -> not playable), killer_playable and killer_siege_npc come from the source, clan_war is true for an explicit context flag or an outgoing war declaration from the playable killer's clan against the victim's clan, siege_zone/siege_participant are true when the victim is an active siege participant (Siege.Runtime.restartOptions) or explicitly set, arena comes from the victim's arena/duel session, and event/festival/pvpZone/explicit flags pass through. The same state decides the Die.js PK-drop skip (active siege or arena/duel participant).",
-      "formula": "killer_playable = source in {player, owned_summon}; killer_siege_npc = source = siege_guard or explicit; clan_war = explicit || (killer_playable && victimClan > 0 && killerClan > 0 && outgoing); siegeZone = activeSiegeParticipant || explicitSiegeZone; siegeParticipant = activeSiegeParticipant || explicitSiegeParticipant; arena = victim arena/duel state; pkDropSuppressed = activeSiegeParticipant || arena",
-      "authority": "C4/Lisvus death guards (L2PcInstance.deathPenalty/doDie/onDieDropItem) > pre-cutover L2Solo JS (Die.js, ReceivedHit.js, BotPvpThreats.js, Siege/Runtime.js, CastleSiege.js, ClanWarRuntime.js, ClanWarRules.js, ArenaDuelService.js, DeathExperience.js)",
+      "title": "Death penalty context derivation from runtime state (v2.1 enemy/war and zone context)",
+      "description": "Derivation of DeathPenaltyContext from source/clan/war/siege/arena/event/zone state: summon/pet sources resolve to a playable owner; enemy/war relation = outgoing || incoming (both clans present for war declarations) || real-enemy relation, plus victim-flag override; same pledge/alliance is friendly and does not quarter; peaceCell, specialZone and zoneMultiplier pass through; dontDecexp is carried as a mandatory skip; explicit flags, arena/duel/event/PvP/siege state and PK-drop suppression follow the retained reference policy. Victim-flag exact meaning, geo-cell byte and zone lookup (key 0xb, zoneInfo+0x1b0/0x1b8) remain open where noted; runtime update is a clean-core follow-up.",
+      "formula": "killerPlayable = source in {playable, owned_summon}; killerSiegeNpc = source==siege_guard || explicitKillerSiegeNpc; clanWar = explicitClanWar || victimFlags || (killerPlayable && (realEnemy || (victimClanId>0 && killerClanId>0 && (clanWarOutgoing || clanWarIncoming)))); siegeZone = activeSiegeParticipant || explicitSiegeZone; siegeParticipant = activeSiegeParticipant || explicitSiegeParticipant; peaceCell/specialZone/zoneMultiplier/dontDecexp pass through; pkDropSuppressed = activeSiegeParticipant || arena.",
+      "authority": "Internal provisional canonical internal reference review (not a public citation; four-build cross-check) decision (DEC-18/DEC-26; internal reference review (not a public citation; four-build cross-check)) + retained reference/public policy extensions (arena/duel/event/PvP/siege/explicit) > pre-cutover L2Solo JS derivation reference",
       "referenceSources": [
         {
           "citationId": "l2solo-js-die",
@@ -2324,18 +2342,18 @@
       "leanSpec": {
         "status": "proven",
         "definitions": [
-          "C4Spec.DeathPenalty.DeathSourceKind",
           "C4Spec.DeathPenalty.DeathContextInputs",
           "C4Spec.DeathPenalty.DerivedDeathContext",
-          "C4Spec.DeathPenalty.deriveDeathPenaltyContext",
-          "C4Spec.DeathPenalty.DeathPenaltyContext",
-          "C4Spec.DeathPenalty.deathNoPenaltyReason",
-          "C4Spec.DeathPenalty.deathPenaltyLoss"
+          "C4Spec.DeathPenalty.deriveDeathPenaltyContext"
         ],
         "theorems": [
           "C4Spec.Proofs.DeathPenalty.derive_killerPlayable_eq",
           "C4Spec.Proofs.DeathPenalty.derive_killerSiegeNpc_eq",
           "C4Spec.Proofs.DeathPenalty.derive_clanWar_eq",
+          "C4Spec.Proofs.DeathPenalty.derive_dontDecexp_eq",
+          "C4Spec.Proofs.DeathPenalty.derive_peaceCell_eq",
+          "C4Spec.Proofs.DeathPenalty.derive_specialZone_eq",
+          "C4Spec.Proofs.DeathPenalty.derive_zoneMultiplier_eq",
           "C4Spec.Proofs.DeathPenalty.derive_siegeZone_eq",
           "C4Spec.Proofs.DeathPenalty.derive_siegeParticipant_eq",
           "C4Spec.Proofs.DeathPenalty.derive_pkDropSuppressed_eq",
@@ -2347,7 +2365,7 @@
           "C4Spec.Proofs.DeathPenalty.deriveDeathPenaltyContext_known_values",
           "C4Spec.Proofs.DeathPenalty.deriveDeathPenaltyLoss_known_values"
         ],
-        "notes": "A-level full functional spec: every context field has a derivation equality/iff, the source and clan-war guards are fully characterized, and end-to-end no-penalty reasons/EXP losses are pinned by known-value theorems; runtime wiring remains tracked by issue 295.",
+        "notes": "v2.1 context derivation proofs (17 claims): enemy/war either-direction, realEnemy/victimFlags, dontDecexp/peaceCell/specialZone pass-through, plus known-value loss outcomes; runtime frozen old derivation.",
         "crate": "crates/l2-c4-spec-lean",
         "module": "C4Spec/DeathPenalty.lean"
       },
@@ -2355,7 +2373,7 @@
         {
           "classification": "runtime_gap",
           "severity": "medium",
-          "summary": "Runtime wires killer_playable (owner-resolved for summons/pets), active siege participant -> siege_zone+siege_participant, outgoing clan war, and lucky_skill. The clan_war input reads SimClan.at_war_with, which only holds bot-led simulated clans, and player RequestStartPledgeWar/StopPledgeWar requests are rejected (on_clan_war_request), so live clan-war quartering is reachable only from autonomous/bot SimClan declarations (plus synthetic tests) until player clan wars exist. Arena/duel, event, festival, PvP-zone, killer-siege-NPC and explicit no-penalty have no native model/caller and stay false/None (G-03 partial, issue 295). Player-vs-player death combat is not implemented natively; the player-killer/clan paths are tested with synthetic online sessions.",
+          "summary": "Runtime gap: native runtime derivation only carries outgoing SimClan clan_war, arena/duel/siege/PvP/lucky flags and the old 10/7/4 loss; it does not derive incoming war, real-enemy, victim flags, dontDecexp, peaceCell or special-zone multiplier fields. v2.1 canonical model covers them in C4Spec and context vectors; clean-core follow-up (issue 295).",
           "citations": [
             "l2solo-js-die",
             "l2solo-js-received-hit",
@@ -2401,7 +2419,7 @@
       "inScope": true,
       "semanticOwner": "l2-cold-world-core (death) + l2-server death runtime",
       "c4Authority": "C4/Lisvus death guards (L2PcInstance.deathPenalty/doDie/onDieDropItem) > pre-cutover L2Solo JS (Die.js/ReceivedHit.js and helpers)",
-      "model": "C4Spec.DeathPenalty.deriveDeathPenaltyContext exact source/clan/war/siege/arena derivation to DeathPenaltyContext plus pkDropSuppressed; end-to-end no-penalty/loss outcomes via existing deathNoPenaltyReason/deathPenaltyLoss.",
+      "model": "C4Spec.DeathPenalty context derivation (DeathContextInputs, deriveDeathPenaltyContext, DerivedDeathContext): source/siege/arena/duel/event/dontDecexp flags, enemy/war either direction + realEnemy + victimFlags, peaceCell/specialZone/zoneMultiplier pass-through, pk-drop suppression; 17 claimed theorem audits including known values.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-cold-world-core/src/death.rs::DeathSourceKind",
@@ -2448,9 +2466,10 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Mapping and end-to-end context/loss outcomes modeled in C4Spec/DeathPenalty.lean (deriveDeathPenaltyContext); native runtime wiring of pvp-zone/clan-war/arena state (G-03) remains tracked in issue 295.",
+      "gapNotes": "v2.1 derivation modeled in C4Spec/DeathPenalty (enemy/war either direction, real-enemy, victim flags, dontDecexp, peaceCell, specialZone/zoneMultiplier, PK-drop suppression); 17 theorem audits; runtime frozen old derivation (issue 295/clean-core follow-up). Open: victim-flag exact flags, geo-cell byte +0x140009, zone lookup key 0xb with zoneInfo+0x1b0 multiplier/0x1b8 flag, Lucky user-info counter info+0x1cc; no invented names.",
       "owner": "m2-2",
-      "issue": "https://github.com/TON14/L2Solo/issues/295"
+      "issue": "https://github.com/TON14/L2Solo/issues/295",
+      "plan": "Clean-core follow-up: implement incoming/real-enemy/victim-flag relation, dontDecexp, peace geo-cell, special-zone lookup/multiplier and Lucky counter in runtime derivation/loss; update runtime tests and fixtures."
     },
     {
       "id": "death.karma_item_drop",
@@ -22796,10 +22815,10 @@
     },
     {
       "id": "clan_war.quartering_input",
-      "title": "Outgoing clan-war declaration as the death-penalty quartering input",
-      "description": "Outgoing clan-war declaration as the death-penalty quartering input. A death is quartered when the killer clan has an outgoing declaration against the victim clan (mutual war not required), and/or the death is a Seven Signs festival death; summons/pets use their owner; this outgoing predicate is D6 input to D1 DeathPenaltyContext (clanWar/festival) and quartering.",
-      "formula": "A death is quartered when the killer clan has an outgoing declaration against the victim clan (mutual war not required), and/or the death is a Seven Signs festival death; summons/pets use their owner; this outgoing predicate is D6 input to D1 DeathPenaltyContext (clanWar/festival) and quartering.",
-      "authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
+      "title": "Enemy/war relation as the death-penalty quartering input",
+      "description": "D6->D1 quartering input: a death is quartered when killer and victim clans are at war in either direction (outgoing || incoming), or on a Seven Signs festival death; same-clan/alliance friendship is not war. A one-sided outgoing or incoming declaration both quarter; real-enemy relation and victim-flag overrides are supplied by the D1 death context. The 5-day public re-declaration rule remains a reference note with enforcement open (DEC-15); the frozen runtime still wires only outgoing SimClan declarations and the retired bracket quartering.",
+      "formula": "quarteringInput = outgoing || incoming || festival; quarteringForDeath uses the resolved killer clan (summon owner) and warDeclActive in either direction; deathPenaltyContextOf sets clanWar = outgoing || incoming and festival = festival.",
+      "authority": "Internal provisional canonical internal reference review (not a public citation; four-build cross-check) decision (DEC-18/DEC-26; internal reference review (not a public citation; four-build cross-check)): enemy/war relation in either direction quarters; same pledge/alliance is friendly; public C4 supports enemy/war quartering (1/4 EXP loss)",
       "referenceSources": [
         {
           "citationId": "l2solo-js-clan-wars-doc",
@@ -22892,7 +22911,7 @@
           "C4Spec.Proofs.Clan.resolveKillerClan_isKiller",
           "C4Spec.Proofs.Clan.quarteringForDeath_iff",
           "C4Spec.Proofs.Clan.quarteringForDeath_outgoing_only",
-          "C4Spec.Proofs.Clan.quarteringForDeath_incoming_only_false",
+          "C4Spec.Proofs.Clan.quarteringForDeath_incoming_only",
           "C4Spec.Proofs.Clan.quarteringForDeath_mutual_not_required",
           "C4Spec.Proofs.Clan.quarteringForDeath_festival_only",
           "C4Spec.Proofs.Clan.quarteringForDeath_summon_uses_owner",
@@ -22901,7 +22920,7 @@
           "C4Spec.Proofs.Clan.deathPenaltyContextOf_clanWar"
         ],
         "status": "proven",
-        "notes": "Clean-room C4Spec model; 16 audited theorems; no Aeneas refinement. Limit: D1 owns the quartering formula/no-penalty priority; onDie handler and f64 war_relation runtime are vector-tested.",
+        "notes": "D6 enemy/war either-direction quartering input, owner resolution and D1 handoff; 16 theorem audits; vectors pin outgoing/incoming/mutual/neutral/summon and new quarter rates.",
         "refinement": null
       },
       "knownDivergences": [],
@@ -22916,7 +22935,7 @@
       "inScope": true,
       "semanticOwner": "l2-clan-core clan_rules_ext war kernels and l2-server client_requests/clan relation paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "Clean-room C4Spec D6 quartering input: outgoing declaration OR Seven Signs festival, incoming-only rejected, mutual not required, summon/pet owner clan resolution, and the DeathPenaltyContext (clanWar/festival) handoff to D1; 16 audited theorems.",
+      "model": "C4Spec.Clan.quarteringInput (outgoing incoming festival), quarteringForDeath (either-direction war + festival, owner resolution) and deathPenaltyContextOf handoff (clanWar = outgoing || incoming); 14 claimed theorem audits.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-clan-core/src/clan_rules_ext.rs::war_relation",
@@ -22946,10 +22965,10 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "D1 owns the penalty formula and derivation (issue 295); M2-2 wires outgoing SimClan declarations for quartering, but there is no player war state (issue 334) and festival has no participant model (issue 333).",
+      "gapNotes": "v2.1 canonical enemy/war either-direction relation quarters (incoming-only now quarters; same-alliance friendship does not); 16 theorem audits and clan-war quartering vectors updated. Runtime still wires outgoing SimClan declarations only and retired bracket quartering; no player war state (issue 334), festival participant model open (issue 333); 5-day public cooldown enforcement open (DEC-15).",
       "owner": "cov-d67",
       "issue": "https://github.com/TON14/L2Solo/issues/295",
-      "plan": "Wire D6 outgoing predicate into D1 derivation once player war state and festival participation exist; add cross-check vectors with D1 quartering.",
+      "plan": "Clean-core follow-up: runtime relation checks both directions plus real-enemy/victim flags and uses the v2.1 taper quarter magnitude; player war/festival runtime gaps remain on issues #333/#334.",
       "crossDomains": [
         "D1",
         "D5"
@@ -34787,10 +34806,10 @@
     },
     {
       "id": "exp.kill_reward_eligibility",
-      "title": "Kill reward participant eligibility, reward level and attackable/dead guards",
-      "description": "Only attackable NPCs grant kill EXP/SP. The killer must be living, online/in-world and within the 2-D party reward radius 2500 of the corpse (solo kill path uses the same radius); party members are alive, online/in-world and within 2500. Dead or out-of-range members are excluded before party cutoff/shares. rewardLevel = max(eligible participant levels, killer/owner level). A dead killer earns nothing (no EXP/SP, drops/quest order unchanged). A summon/pet killer is resolved to its owner by the runtime (kill_rewards::resolve_player_killer / party_rewards::resolve_killer); this rule's vectors model the killer after owner resolution.",
-      "formula": "eligible = attackable && killerAlive && killerInWorld && killerDistance <= 2500; eligibleParty = [p : p.alive && p.inWorld && p.distance <= 2500]; rewardLevel = max(killerLevel, max(eligibleParty levels)); dead killer or non-attackable -> no reward",
-      "authority": "C4/Lisvus L2Attackable.calculateRewards party range/dead-skip > pre-cutover L2Solo NpcDied.rewardParticipants and MobExperience.rewards at commit b7df731ac",
+      "title": "Kill reward participant eligibility: strict 3-D 1500 range, attackable/dead guards",
+      "description": "Only attackable NPCs grant kill EXP/SP. The killer must be living, in-world and within the v2.1 strict 3-D reward range dx^2+dy^2+dz^2 < 1500^2 of the corpse (solo kill uses the same range); party members are eligible when alive, in-world and within the same strict 3-D range. rewardLevel = max(killer/owner level, eligible party levels) remains pool metadata only; v2.1 level-gap factors apply per member after the share split. Public C4/Lisvus and the frozen runtime use a 2500 (2-D) radius; quest kill-credit keeps its separate 2-D 2500 radius and 400 height gate.",
+      "formula": "eligible = attackable && killerAlive && killerInWorld && (dx_k^2+dy_k^2+dz_k^2 < 1500^2); eligibleParty = [p : p.alive && p.inWorld && (dx_p^2+dy_p^2+dz_p^2 < 1500^2)]; rewardLevel = max(killerLevel, max(eligibleParty levels)) (metadata only; no pre-split gap).",
+      "authority": "Internal provisional canonical (internal reference review; not a public citation; four-build cross-check) for 1500 strict 3-D > public C4/Lisvus references and frozen L2Solo JS/runtime 2500 (recorded divergence); quest credit 2500/400 is separate and unchanged",
       "referenceSources": [
         {
           "citationId": "l2solo-js-npc-died",
@@ -34876,9 +34895,9 @@
         "crate": "crates/l2-c4-spec-lean",
         "module": "C4Spec/Eligibility.lean",
         "definitions": [
-          "C4Spec.Eligibility.partyRewardRadius",
           "C4Spec.Eligibility.killRewardEligible",
           "C4Spec.Eligibility.withinKillRange",
+          "C4Spec.Eligibility.partyRewardRadius",
           "C4Spec.Eligibility.rewardLevel"
         ],
         "theorems": [
@@ -34887,24 +34906,27 @@
           "C4Spec.Proofs.Eligibility.killRewardEligible_false_of_dead",
           "C4Spec.Proofs.Eligibility.killRewardEligible_false_of_out_of_range",
           "C4Spec.Proofs.Eligibility.withinKillRange_at_radius",
+          "C4Spec.Proofs.Eligibility.withinKillRange_inside_radius",
           "C4Spec.Proofs.Eligibility.withinKillRange_beyond_radius",
           "C4Spec.Proofs.Eligibility.withinKillRange_pythagorean_boundary",
-          "C4Spec.Proofs.Eligibility.withinKillRange_pythagorean_beyond",
+          "C4Spec.Proofs.Eligibility.withinKillRange_pythagorean_inside",
           "C4Spec.Proofs.Eligibility.withinKillRange_negative_symmetric",
+          "C4Spec.Proofs.Eligibility.withinKillRange_3d_inside",
+          "C4Spec.Proofs.Eligibility.withinKillRange_3d_outside",
+          "C4Spec.Proofs.Eligibility.withinKillRange_iff",
           "C4Spec.Proofs.Eligibility.rewardLevel_nil",
           "C4Spec.Proofs.Eligibility.rewardLevel_ge_killer",
           "C4Spec.Proofs.Eligibility.rewardLevel_ge_member",
-          "C4Spec.Proofs.Eligibility.rewardLevel_known_values",
-          "C4Spec.Proofs.Eligibility.withinKillRange_iff"
+          "C4Spec.Proofs.Eligibility.rewardLevel_known_values"
         ],
         "status": "proven",
-        "notes": "M5 evidence fix: general withinKillRange iff (dx^2+dy^2 <= radius^2) added, completing killRewardEligible_iff full characterization."
+        "notes": "v2.1 strict 3-D 1500 kill-reward eligibility proved: strict boundary 1500 excluded, 1499/3D inside, Pythagorean/negative/3D outside; rewardLevel metadata; vectors pin all guards and 3D boundaries. Separate quest range 2500/400 unchanged."
       },
       "knownDivergences": [
         {
           "classification": "reference_divergence",
           "severity": "low",
-          "summary": "Pre-cutover JS and native use a fixed 2500 reward radius; Lisvus ALT_PARTY_RANGE is configurable and its reward model distributes over total damage rather than granting the full template reward.",
+          "summary": "v2.1 canonical kill-reward range is strict 3-D dx^2+dy^2+dz^2 < 1500^2; public C4/Lisvus AltPartyRange (1600/1400) and the frozen runtime/pre-cutover JS use 2500 (2-D). Recorded internal canonical vs public/runtime divergence (DEC-25; clean-core follow-up). Quest kill-credit keeps its separate 2-D 2500 radius and 400 height gate.",
           "citations": [
             "l2solo-js-npc-died",
             "lisvus-attackable",
@@ -34924,7 +34946,7 @@
       "inScope": true,
       "semanticOwner": "l2-party-core shares + l2-server party/solo kill reward paths",
       "c4Authority": "C4/Lisvus kill reward eligibility and party range (L2Attackable/L2Party) > pre-cutover L2Solo JS NpcDied.rewardParticipants/MobExperience at commit b7df731ac",
-      "model": "C4Spec/Eligibility.lean killRewardEligible/withinKillRange/rewardLevel predicates; vectors cross-check the gap factor through real MobExperience.rewards; the owner-resolved killer-level case treats the input as the resolved owner (resolution itself is runtime-tested) and runtime distance checks remain tested-only.",
+      "model": "C4Spec.Eligibility.killRewardEligible (attackable/alive/inWorld/inRange) and withinKillRange strict 3-D < 1500^2; rewardLevel metadata max; 17 claimed theorem audits including 3D boundary/Pythagorean/negative/axis cases and separate 2-D quest-range boundary.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-party-core/src/shares.rs::PARTY_REWARD_RADIUS",
@@ -34958,14 +34980,14 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Native party/solo eligibility matches the pre-cutover 2500 radius and dead-killer early return; summon hits resolve to the owner in kill_rewards::resolve_player_killer and party_rewards::resolve_killer. Residual differences: pre-cutover JS/native use fixed 2500 while Lisvus ALT_PARTY_RANGE is configurable (reference divergence); native lacks bot-companion party semantics (issue 291); full-template reward vs Lisvus damage-over-total-HP distribution is an architecture divergence (gap-report item 8).",
+      "gapNotes": "Internal provisional canonical v2.1 (DEC-25; internal reference review, not a public citation): strict 3-D 1500 kill-reward range for killer and party members; rewardLevel is metadata only (gap is per-member post-share). Frozen runtime/pre-cutover JS use 2500 2-D; quest credit 2500/400 kept separate; clean-core follow-up.",
       "owner": "cov-d1d8",
       "issue": "https://github.com/TON14/L2Solo/issues/291",
       "crossDomains": [
         "D5",
         "D3"
       ],
-      "plan": "Track bot-companion party eligibility in issue 291; decide whether to make the reward radius configurable and whether to adopt damage-over-total-HP distribution in a future reward-model slice; keep the 2500 boundary vectors unless the canonical choice changes."
+      "plan": "Clean-core follow-up: change runtime party/solo reward eligibility to strict 3-D 1500 while leaving quest kill-credit at 2500/400; update runtime tests/fixtures."
     },
     {
       "id": "exp.exp_mul_application",
@@ -35320,9 +35342,9 @@
     {
       "id": "party.group_scope",
       "title": "Party-only reward sharing scope (no command-channel or raid-group share)",
-      "description": "C4 EXP/SP reward sharing scope is the attacker party only: party bonus table up to 9 members, squared-level cutoff and shares (exp.party_* rules). Command channels exist for chat/activation only and add no EXP/SP bonus, share weight or cutoff change; raid-boss kills are ordinary attackable kills through the same party pipeline, with no raid-group share rule. The runtime party roster is capped at 9; there is no command-channel or raid-group model. This is a negative/scope rule pinning that additional channel members never enter shares or cutoff.",
-      "formula": "rewardScope = attacker party roster only (max 9); commandChannelMembers contribute 0 to bonus, cutoff weights and shares; raidBoss uses the ordinary party pipeline",
-      "authority": "C4/Lisvus L2Attackable/L2Party attacker-party reward scope > pre-cutover L2Solo NpcDied/PartyRewardMath at commit b7df731ac (no command-channel implementation)",
+      "description": "C4 v2.1 EXP/SP reward sharing scope is the attacker party only: the 10-entry bonus table with low-level bonus-count exclusion, pool-before-bonus split, truncated shares + random remainder and raid-boss/ordinary same pipeline (exp.party_* rules). Command channels exist for chat/activation only and add no bonus, low-level count, weight or shares. Vectors pin full shares with deterministic rolls for ordinary/raid-boss/partial-damage/ten-member-fallback/low-level cases.",
+      "formula": "rewardScopeLevels = partyLevels only; channel members contribute 0 to bonus/lowLevelCount/weightTotal/shares; scope share allocation = Party.allocateShares(partyLevels, pool, partyExprate, rolls); raidBoss uses ordinary party pipeline.",
+      "authority": "Internal provisional canonical (internal reference review; not a public citation; four-build cross-check) for the scope/party pipeline > public C4 emulators/frozen runtime (1.71, 2500, cutoff, round; recorded divergence)",
       "referenceSources": [
         {
           "citationId": "l2solo-js-npc-died",
@@ -35408,38 +35430,26 @@
         "status": "proven-component",
         "definitions": [
           "C4Spec.Party.rewardScopeLevels",
-          "C4Spec.Party.scopeValidMemberIndexes",
-          "C4Spec.Party.scopeValidCount",
-          "C4Spec.Party.scopeValidBonus",
-          "C4Spec.Party.scopeValidWeightTotal",
+          "C4Spec.Party.scopeBonus",
+          "C4Spec.Party.scopeLowLevelCount",
+          "C4Spec.Party.scopeBonusIndex",
+          "C4Spec.Party.scopeWeightTotal",
           "C4Spec.Party.scopeRawShare",
-          "C4Spec.Party.scopeRoundedShare",
-          "C4Spec.Party.RewardNpcKind",
+          "C4Spec.Party.scopeAllocateShares",
           "C4Spec.Party.rewardPipelineLevels",
           "C4Spec.Party.commandChannelWeight"
         ],
         "theorems": [
           "C4Spec.Proofs.Party.rewardScopeLevels_eq",
-          "C4Spec.Proofs.Party.scope_validMemberIndexes_eq",
-          "C4Spec.Proofs.Party.scope_validCount_eq",
-          "C4Spec.Proofs.Party.scope_validBonus_eq",
-          "C4Spec.Proofs.Party.scope_validWeightTotal_eq",
-          "C4Spec.Proofs.Party.scope_rawShare_eq",
-          "C4Spec.Proofs.Party.scope_roundedShare_eq",
           "C4Spec.Proofs.Party.scope_channel_independent",
+          "C4Spec.Proofs.Party.scope_lowLevel_channel_independent",
+          "C4Spec.Proofs.Party.scope_weight_channel_independent",
           "C4Spec.Proofs.Party.commandChannelWeight_zero",
-          "C4Spec.Proofs.Party.validCount_le_length",
-          "C4Spec.Proofs.Party.scopeValidCount_le_partyLength",
-          "C4Spec.Proofs.Party.scopeValidCount_le_nine",
-          "C4Spec.Proofs.Party.clampPartyCount_le_nine",
-          "C4Spec.Proofs.Party.partyBonus_le_cap",
-          "C4Spec.Proofs.Party.scopeValidBonus_le_cap",
-          "C4Spec.Proofs.Party.scopeValidBonus_eq_of_nine",
-          "C4Spec.Proofs.Party.partyBonus_ten_clamped",
+          "C4Spec.Proofs.Party.rewardPipelineLevels_eq",
           "C4Spec.Proofs.Party.raidBoss_uses_party_pipeline",
-          "C4Spec.Proofs.Party.scope_sum_rawShares_eq"
+          "C4Spec.Proofs.Party.scope_allocateShares_length"
         ],
-        "notes": "M2 review fix: downgraded to B + limit (component). scope_*_eq/scope_channel_independent/raidBoss_uses_party_pipeline are definitional restatements; removed the unrelated commandChannelWeight_length claim; channel-zero/raid-boss scope pinned by party-scope.json vectors.",
+        "notes": "v2.1 party-only scope: channel independence (bonus/low-level/weight/shares) and raid-boss ordinary pipeline equality; scope allocation length; vectors pin full shares with rolls for ordinary/raid-boss/partial-damage/ten-member-fallback/low-level cases.",
         "crate": "crates/l2-c4-spec-lean",
         "module": "C4Spec/Party.lean"
       },
@@ -35447,7 +35457,7 @@
         {
           "classification": "scope_negative",
           "severity": "low",
-          "summary": "No command-channel or raid-group share/cutoff/bonus exists in the C4 references or native runtime; command-channel reward semantics are documented as party-only scope rather than a feature.",
+          "summary": "No command-channel or raid-group share/bonus/low-level weight exists in C4 references or native runtime; command-channel reward semantics remain party-only. The internal v2.1 party pipeline (1.72, >=20 bonus-count exclusion, truncation+remainder) diverges from public emulators/JS (1.71/1.67, cutoff, round) and the frozen runtime; recorded clean-core follow-up.",
           "citations": [
             "l2solo-js-npc-died",
             "lisvus-attackable",
@@ -35465,7 +35475,7 @@
       "inScope": true,
       "semanticOwner": "l2-party-core shares + l2-server party reward paths",
       "c4Authority": "C4/Lisvus party-only reward scope (L2Attackable/L2Party) > pre-cutover L2Solo JS NpcDied/PartyRewardMath at commit b7df731ac",
-      "model": "Reward scope component: rewardScopeLevels/scope* wrappers over the party-only pipeline (channel entries are discarded / contribute zero by construction), equality with the party-only pipeline and the reused party invariants (9-member cap, 1.71 bonus bound, raw-share sum, valid-member count); channel-zero and raid-boss scope are pinned by party-scope.json vectors; no non-definitional channel candidate/weight derivation is proven.",
+      "model": "C4Spec.Party.rewardScopeLevels, scopeBonus, scopeLowLevelCount, scopeBonusIndex, scopeWeightTotal, scopeRawShare, scopeAllocateShares, rewardPipelineLevels, commandChannelWeight; channel independence is definitional and raid-boss/ordinary pipeline equality is proved; 8 claimed theorem audits.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-party-core/src/shares.rs::party_bonus",
@@ -35499,12 +35509,13 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "closed",
-      "gapNotes": "Component scope model: scope wrappers are definitional over the party-only pipeline (rewardScopeLevels discards channel entries by construction); channel-zero and raid-boss-pipeline scope are pinned by party-scope.json vectors, not derived from a non-definitional candidate/weight model. Reused party invariants (count cap/1.71 bound/share sum) back exp.party_bonus_table/exp.party_shares/exp.party_valid_cutoff; runtime roster has no command-channel module.",
+      "gapNotes": "Component scope model: scope wrappers are definitional over the party-only v2.1 pipeline; channel-zero and raid-boss-pipeline scope are proved/vector-pinned. Scope vectors use deterministic 3-D eligible rosters and explicit remainder rolls; runtime remains on 1.71/2500/cutoff (clean-core follow-up).",
       "owner": "cov-d1d8",
       "issue": null,
       "crossDomains": [
         "D5"
-      ]
+      ],
+      "plan": "Clean-core follow-up: apply the v2.1 party pipeline to runtime party/raid-boss rewards and keep command channels reward-neutral; update runtime tests."
     },
     {
       "id": "death.npc_kill_item_drop",
@@ -36050,8 +36061,8 @@
     {
       "id": "quest.kill_credit",
       "title": "Quest kill-credit delivery, height/range eligibility and partyKillCredit rewarded-set filter",
-      "description": "On NPC death, quest-spawned NPCs (ownerId > 0) credit an eligible owner participant on the same floor (|z - npc.z| <= 400, not leaving), otherwise only the killer when the killer is the owner and alive/not leaving; ordinary kills credit the killer plus eligible party members: living, online/in-world, not leaving, within 2500 of the corpse and |z - npc.z| <= 400, excluding bot sessions from party credit. The rewarded set is eligible party members (alive, in-world, not leaving, not bot, within 2500/400) with exp > 0 or sp > 0 after shares: a rewarded member receives all applicable quests; a non-rewarded member receives only quests without partyKillCredit. Party-flagged quests also receive onPartyKill; onAttack/onSkillSee/onSummonDeath dispatch per quest hooks; clan hooks run for the killer only. Kill credit is independent of EXP amount otherwise.",
-      "formula": "recipient: ownerId=0 -> killer; owner participant eligible (same floor) -> owner; else killer==owner alive -> owner; else none. party member eligible iff alive && inWorld && !leaving && !isBot(party credit) && distance <= 2500 && |z - npc.z| <= 400. delivery: rewarded = eligible && (exp>0 || sp>0); member receives quest iff rewarded || !quest.partyKillCredit",
+      "description": "On NPC death, quest-spawned NPCs (ownerId > 0) credit an eligible owner participant on the same floor (|z - npc.z| <= 400, not leaving), otherwise only the killer when the killer is the owner and alive/not leaving; ordinary kills credit the killer. Party quest-credit eligibility keeps the separate 2-D 2500 radius and 400 height gate (NOT the v2.1 1500 3-D EXP/SP reward range): alive, in-world, not leaving, not bot-session, within 2500 and |z| <= 400. The rewarded set (exp>0 || sp>0) gates quests declaring partyKillCredit: non-rewarded party members receive only quests without that flag.",
+      "formula": "recipient: ownerId=0 -> killer; owner participant eligible (same floor) -> owner; else killer==owner alive -> owner; else none. party member eligible iff alive && inWorld && !leaving && !isBot && 2-D distance <= 2500 && |actorZ-npcZ| <= 400. Rewarded-set delivery: rewarded || !questRequiresPartyCredit.",
       "authority": "Pre-cutover L2Solo NpcDied.questRecipient/rewarded set and QuestService.onKill/onPartyKill at commit b7df731ac > native kill_rewards/party_rewards/quests",
       "referenceSources": [
         {
@@ -36147,11 +36158,12 @@
         "crate": "crates/l2-c4-spec-lean",
         "module": "C4Spec/Eligibility.lean",
         "definitions": [
-          "C4Spec.Eligibility.partyQuestHeight",
-          "C4Spec.Eligibility.withinQuestHeight",
+          "C4Spec.Eligibility.questSpawnRecipient",
           "C4Spec.Eligibility.partyQuestEligible",
           "C4Spec.Eligibility.partyKillCreditRecipient",
-          "C4Spec.Eligibility.questSpawnRecipient"
+          "C4Spec.Eligibility.withinQuestHeight",
+          "C4Spec.Eligibility.withinQuestRange",
+          "C4Spec.Eligibility.questCreditRadius"
         ],
         "theorems": [
           "C4Spec.Proofs.Eligibility.withinQuestHeight_at_limit",
@@ -36169,10 +36181,13 @@
           "C4Spec.Proofs.Eligibility.questSpawnRecipient_ordinary_kill",
           "C4Spec.Proofs.Eligibility.questSpawnRecipient_owner_participant",
           "C4Spec.Proofs.Eligibility.questSpawnRecipient_killer_owner",
-          "C4Spec.Proofs.Eligibility.questSpawnRecipient_none_unowned_absent"
+          "C4Spec.Proofs.Eligibility.questSpawnRecipient_none_unowned_absent",
+          "C4Spec.Proofs.Eligibility.withinQuestRange_at_radius",
+          "C4Spec.Proofs.Eligibility.withinQuestRange_beyond_radius",
+          "C4Spec.Proofs.Eligibility.withinQuestRange_iff"
         ],
         "status": "proven",
-        "notes": "Pure predicates and recipient selection; the runtime rewarded-set/partyKillCredit filter and quest-spawn owner wiring are tracked gaps (#298)."
+        "notes": "quest kill-credit 2-D 2500 radius and 400 height gate kept separate from the v2.1 1500 3-D kill-reward range; rewarded-set/partyKillCredit filter and quest-spawn recipient proofs; quest vectors unchanged."
       },
       "knownDivergences": [
         {
@@ -36187,7 +36202,7 @@
         {
           "classification": "reference_divergence",
           "severity": "low",
-          "summary": "Native party quest credit uses fixed 2500/400 checks; Lisvus party range configurable.",
+          "summary": "Native party quest credit uses fixed 2500/400 checks; Lisvus party range configurable. v2.1 changed only the EXP/SP kill-reward pipeline to strict 3-D 1500; quest kill-credit/hook keeps 2500/400 unchanged.",
           "citations": [
             "lisvus-attackable"
           ]
@@ -36205,7 +36220,7 @@
       "inScope": true,
       "semanticOwner": "l2-server kill_rewards/party_rewards/quests quest-credit paths + l2-quest-core quest definitions",
       "c4Authority": "Pre-cutover L2Solo JS NpcDied/QuestService kill-credit semantics at commit b7df731ac > native kill_rewards/party_rewards/quests",
-      "model": "C4Spec/Eligibility.lean partyQuestEligible/withinQuestHeight/partyKillCreditRecipient/questSpawnRecipient predicates with proofs; vectors pin height 400/401, range 2500/2501, bot exclusion and the eligible-only rewarded set delivery (rewardedIds contains only eligible members with exp > 0 or sp > 0) and zero-rate kills.",
+      "model": "C4Spec.Eligibility.questSpawnRecipient, partyQuestEligible (2-D 2500 range + 400 height), partyKillCreditRecipient and separate withinQuestRange 2500 proofs; kill-reward 1500 3-D range lives on exp.kill_reward_eligibility and is not used by quest credit.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-party-core/src/shares.rs::PARTY_REWARD_RADIUS",
@@ -36241,7 +36256,7 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Native delivers party quest credit through party_quest_recipients (alive, in-world, within 2500 and |z| <= 400) and on_npc_kill; it does not implement the rewarded-set/partyKillCredit filter (#298), questSpawn owner precedence, bot-session exclusion or onPartyKill; party-flagged quests also get onKill. Quest runtime breadth is #327/#292.",
+      "gapNotes": "Native delivers party quest credit through party_quest_recipients (alive, in-world, within 2-D 2500 and |z| <= 400) and on_npc_kill; it does not implement the rewarded-set/partyKillCredit filter (#298), questSpawn owner precedence, bot-session exclusion or onPartyKill hook wiring. v2.1 kept quest kill-credit/hook range 2500/400 separate from the 1500 3-D EXP/SP reward range.",
       "owner": "cov-d1d8",
       "issue": "https://github.com/TON14/L2Solo/issues/298",
       "crossDomains": [
@@ -37538,8 +37553,8 @@
     {
       "id": "pet.reward_pipeline",
       "title": "Kill reward ordering with pet damage shares, owner shares and servitor penalty",
-      "description": "Kill EXP/SP order with pets: (1) template rewards * Strong Type -> level-gap factor; (2) overhit bonus on gap-adjusted EXP; (3) pet damage shares (rewardDamage) on gap-adjusted EXP/SP produce remainingShare, and the party base becomes adjustedExp * remainingShare and base.sp * remainingShare; (4) party shares use the cutoff/bonus on that base; (5) per member: an ownerShare pet gets pet award (share.exp * share, share.sp * share), while the owner gets share.exp * (1 - share) * (1 - servitorPenalty) and share.sp * (1 - share); (6) player experienceReward applies expRate * expMul / spRate, progression cap, level-up and karma wash; pet awards apply pet rates/caps separately and do not consume the player EXP cap.",
-      "formula": "gap = MobExperience.rewards(baseExp, baseSp, rewardLevel, npcLevel); overhit = resolveOverhit(context, gap.exp); petDamage = rewardDamage(overhit.adjustedExp, gap.sp); shares = sharesForLevels(participants, overhit.adjustedExp * remaining, gap.sp * remaining); owner: (exp*(1-share)*(1-servitorPenalty), sp*(1-share)) -> experienceReward; pet: (exp*share, sp*share) -> pet award",
+      "description": "Kill EXP/SP order with pets: (1) template rewards * Strong Type -> level-gap factor; (2) overhit bonus on gap-adjusted EXP; (3) pet damage shares (rewardDamage) on gap-adjusted EXP/SP produce remainingShare, and the party base becomes remainingShare; (4) shares of the party base use the v2.1 party allocation (pool before bonus, 10-entry table, >=20 bonus-only exclusion, truncation + deterministic remainder rolls); (5) pet owner shares / servitor penalty / player awards. Pet reward eligibility radius remains the separate 2500 L2Solo pet policy; this rule does not change pet radius.",
+      "formula": "gap = MobExperience.rewards(baseExp, baseSp, rewardLevel, npcLevel); overhit = resolveOverhit(context, gap.exp); petDamage = rewardDamage(overhit.adjustedExp, gap.sp); shares = Party.allocateShares(participants, petDamage.partyExpBase/partySpBase, partyExprate, rolls); ownerShare/servitorPenalty then playerExp/Sp and petExp/Sp gains. Pet radius stays 2500 separate from the 1500 3-D party reward range.",
       "authority": "Pre-cutover L2Solo JS PetRules/PetRuntime/NpcDied at commit b7df731ac > native l2-cold-world-core rewards/party queues (no hot pet/summon reward domain yet); C4/Lisvus L2PetInstance/PcStat owner-share and death rules are reference cross-checks",
       "referenceSources": [
         {
@@ -37676,7 +37691,7 @@
         {
           "classification": "reference_divergence",
           "severity": "medium",
-          "summary": "L2Solo applies the servitor EXP penalty to EXP only and uses per-pet damage shares; both Lisvus and Mobius apply the penalty to EXP only in solo paths but to both EXP and SP in party paths. Keep as L2Solo policy (DEC-7); runtime gap #322.",
+          "summary": "L2Solo applies the servitor EXP penalty to EXP only and uses per-pet damage shares; both Lisvus and Mobius apply the penalty to EXP only in solo paths but to both EXP and SP in party paths. Member shares now follow the v2.1 canonical party allocation (truncation + random remainder vs public/JS round/cutoff) while pet reward eligibility radius stays 2500 (separate policy).",
           "citations": [
             "l2solo-js-npc-died",
             "lisvus-party",
@@ -37697,7 +37712,7 @@
       "inScope": true,
       "semanticOwner": "D1 owns pet/servitor reward formulas; missing hot pet/summon domain is D3 / issue #322",
       "c4Authority": "Pre-cutover L2Solo JS PetRules/PetRuntime/NpcDied at commit b7df731ac > native l2-cold-world-core rewards/party queues (no hot pet/summon reward domain yet); C4/Lisvus L2PetInstance/PcStat owner-share and death rules are reference cross-checks",
-      "model": "C4Spec/Pet.lean composition of owner-share split, damage-share remaining factor and party base factors with the existing Rewards/Party models; end-to-end pipeline vectors cross-check gap/overhit/shares against real MobExperience/OverhitReward/PartyRewardMath.",
+      "model": "C4Spec.Pet owner-share/damage-share models + C4Spec.Party v2.1 allocation for member shares; vectors pin end-to-end pipeline with deterministic remainder rolls; pet reward radius remains 2500.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-cold-world-core/src/rewards.rs::kill_base_rewards",
@@ -37731,7 +37746,7 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "open",
-      "gapNotes": "Pipeline composition is definition-unfold over ownerAwardExpBase/partyBaseExp (petRewardPipelineOwnerBase_eq/PetBase_eq); damage-share/remaining/party-base factors are proven separately; end-to-end gap -> overhit -> awards f64 ordering remains vector-pinned and runtime pet/servitor stages are absent (G-05, issue #322).",
+      "gapNotes": "Pipeline composition is definition-unfold over ownerAwardExpBase/partyBaseExp; damage-share/remaining/party-base factors are proven separately; end-to-end gap -> overhit -> pet damage -> v2.1 party shares -> awards is vector-pinned (7 pipeline vectors with explicit remainder rolls). Pet reward radius stays 2500 (separate from the v2.1 1500 3-D party range); runtime pet milestone remains issue #322/clean-core follow-up.",
       "owner": "cov-d1d8",
       "issue": "https://github.com/TON14/L2Solo/issues/322",
       "plan": "Implement the pet/servitor stages as a pure pipeline function with the C4Spec model/vectors before wiring: record/reward pet damage, split owner share, apply servitor EXP penalty, award pet rates/caps, then feed remaining shares into the existing player pipeline; coordinate D3 hot pet/summon domain (#322, #293).",
@@ -47290,8 +47305,8 @@
     {
       "id": "pvp.config_defaults",
       "title": "C4/Lisvus PvP, karma, party and request config defaults audit",
-      "description": "C4/Lisvus defaults parameterizing D5 rules: PVP.properties MinKarma=240, MaxKarma=10000, XPDivider=260, BaseKarmaLost=0, AwardPKKillPVPPoint=True, PvPVsNormalTime=40000, PvPVsPvPTime=20000, MinimumPKRequiredToDrop=5; Rates.properties KarmaDropLimit=10, KarmaRateDrop=70, KarmaRateDropItem=50, KarmaRateDropEquip=40, KarmaRateDropEquipWeapon=10; AltSettings AltPartyRange=1600, AltPartyRange2=1400, AltChannelActivationCount=5, AltKarma* six keys; Other.properties PartyXpCutoffMethod=auto, PartyXpCutoffPercent=3.0, PartyXpCutoffLevel=30; L2Request.REQUEST_TIMEOUT=15 s. Native exposes only [General] pkDeathDropChance=0.7; flag time, karma caps/threshold, party radii, invite timeout and channel activation are hard-coded. Deliberate divergences: 15000 ms flag, 2500 party reward radius, cutoff default wording corrected to auto.",
-      "formula": "data/config table (see description); nativeVsReference: flagMs 15000 vs 40000; partyRewardRadius 2500 vs 1600; hard-coded settings vs Lisvus properties",
+      "description": "C4/Lisvus defaults parameterizing D5 rules: PVP.properties MinKarma=240, MaxKarma=10000, XPDivider=260, BaseKarmaLost=0, AwardPKKillPVPPoint=True, PvPVsNormalTime=40000, PvPVsPvPTime=20000, MinimumPKRequiredToDrop=5; Rates.properties KarmaDropLimit=10, KarmaRateDrop=70, KarmaRateDropItem=50, KarmaRateDropEquip=40, KarmaRateDropEquipWeapon=10; AltSettings AltPartyRange=1600, AltPartyRange2=1400, AltChannelActivationCount=5, AltKarma flags; Other PartyXpCutoff defaults; request timeout 15 s. Native overrides: flag 15000 ms, party reward radius 2500 (frozen), PK drop chance 0.7; v2.1 canonical party reward radius is strict 3-D 1500 (Config canonicalPartyRewardRadius=1500), recorded as a native-vs-canonical divergence.",
+      "formula": "data/config table (see description); nativeVsReference: flagMs 15000 vs 40000; partyRewardRadius native 2500 / canonical 1500 / reference 1600 (strict 3-D); canonicalPartyRewardRadius < AltPartyRange <= nativePartyRewardRadius; AltPartyRange2 1400; hard-coded settings vs Lisvus properties.",
       "authority": "Lisvus PVP.properties/Rates.properties/AltSettings.properties/Other.properties/L2Request.java at fdc7e33a > pre-cutover L2Solo constants",
       "referenceSources": [
         {
@@ -47417,7 +47432,7 @@
         {
           "classification": "documented_exception",
           "severity": "low",
-          "summary": "Native exposes only pkDeathDropChance; flag duration, karma caps/threshold, party ranges, invite timeout and channel activation are hard-coded. L2Solo uses 15 s flag and 2500 party radius vs Lisvus 40/20 s and 1600/1400.",
+          "summary": "Native exposes only pkDeathDropChance; flag duration, karma caps/threshold, party ranges, invite timeout and channel activation are hard-coded. L2Solo uses 15 s flag and frozen 2500 party radius; v2.1 canonical party reward radius is strict 3-D 1500 (internal reference review, not a public citation; four-build cross-check) and reference AltPartyRange is 1600/1400; canonical 1500 < reference 1600 and frozen native 2500 are recorded relations.",
           "citations": [
             "lisvus-pvp-properties",
             "lisvus-alt-settings",
@@ -47439,7 +47454,7 @@
       "inScope": true,
       "semanticOwner": "D5/D8 data audit (config defaults) + D1 rates/PK-drop config",
       "c4Authority": "Lisvus PVP.properties/Rates.properties/AltSettings.properties/Other.properties/L2Request.java at fdc7e33a > pre-cutover L2Solo constants",
-      "model": "Config data-invariant model in C4Spec/Config.lean: defaultPvpConfig fields, integrity predicate, agreement with Karma and PvpParty constants, rate ranges, AltKarma flags, cutoff/timeout and PK-drop chance fraction; data audit of every PVP/Rates/AltSettings/Other/L2Request value against pinned public config vectors.",
+      "model": "C4Spec.Config PvpConfig record/integrity predicate: karma defaults, rates, party ranges, native overrides and canonicalPartyRewardRadius=1500 with native 2500/reference 1600 divergence; data-audit vector pvp-flags.json includes nativeVsReference partyRewardRadius canonical 1500/strict3d and the frozen native 2500.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-c4-rules-core/src/pvp.rs::PVP_FLAG_MS",
@@ -47477,7 +47492,7 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Partial: native hard-codes most C4 tunables and exposes only pkDeathDropChance; deliberate divergences (15 s flag, 2500 party radius) are documented; no single test fails if a hard-coded constant drifts from the public default. PartyXpCutoffMethod default wording corrected to auto (D1 registry/gap report follow-up). Depth round: target D achieved as data-invariant model with full theorem coverage of the config record; runtime config loading/environment override remains server-owned.",
+      "gapNotes": "Partial: native hard-codes most C4 tunables and exposes only pkDeathDropChance; deliberate divergences (15 s flag, native party radius 2500) are documented; no single test fails if a hard-coded constant drifts from the public default. v2.1 Config adds canonicalPartyRewardRadius=1500 (strict 3-D canonical) with native-vs-canonical divergence recorded; pvp-flags config audit vector pins native 2500/canonical 1500/reference 1600. PartyXpCutoffMethod default wording corrected.",
       "owner": "m5-coverage",
       "issue": "https://github.com/TON14/L2Solo/issues/332",
       "crossDomains": [
@@ -48800,10 +48815,10 @@
     },
     {
       "id": "party.reward_scope",
-      "title": "Party reward scope: attacker party only, command channel adds nothing, radius/height eligibility",
-      "description": "Pending model correction (DEC-13/DEC-25): internal reference review adopts party reward range 1500 (strict 3-D). Lisvus 1600 attackable and 1400 loot (3-D with collision radii) and 1600 quest (3-D without collision radii via isInsideRadius) plus Mobius 1500 3-D are public reference points; L2Solo 2500 2-D + 400 height is an extension/non-canonical. The current model/vectors still encode 2500 2-D until the model-correction PR lands.",
-      "formula": "pending model correction (DEC-13/DEC-25): participants = living && inWorld && strict 3-D distance <= 1500 party members; L2Solo 2500 2-D + quest height 400 is an extension; current model/vectors still encode 2500 2-D",
-      "authority": "C4/Lisvus L2Attackable.calculateRewards/L2Party.distributeXpAndSp + L2CommandChannel no-reward > pre-cutover NpcDied/PartyRewardMath; D1 owns reward math/cutoff",
+      "title": "Party reward scope: attacker party only, strict 3-D 1500 reward range, separate quest credit",
+      "description": "The C4 v2.1 party reward scope is the attacker party only: command-channel members add no bonus, low-level bonus count or shares; ordinary and raid-boss kills use the same party pipeline. Reward eligibility uses the strict 3-D range dx^2+dy^2+dz^2 < 1500^2 (boundary excluded); low-level >=20 members are excluded from bonus count only. Party quest kill-credit eligibility keeps its separate 2-D 2500 radius and |z-npc.z| <= 400 height gate. Public C4/Lisvus use configurable 1600/1400 ranges and the frozen runtime keeps 2500 2-D and the old cutoff; these are recorded divergences.",
+      "formula": "rewardMembers = partyMembers (cc ignored); rewardEligible = alive && inWorld && strict 3-D < 1500^2 (via Eligibility.withinKillRange in vectors); questRecipientEligible = |z-npc.z| <= 400 (separate 2-D 2500 quest range); raid boss uses ordinary party pipeline.",
+      "authority": "Internal provisional canonical (internal reference review; not a public citation; four-build cross-check) for strict 3-D 1500 and party-only scope > public C4/Lisvus 1600/1400 and frozen runtime 2500; quest credit 2500/400 unchanged",
       "referenceSources": [
         {
           "citationId": "lisvus-attackable",
@@ -48924,13 +48939,21 @@
           "C4Spec.Proofs.PvpParty.commandChannel_rewards_unaffected"
         ],
         "status": "proven-component",
-        "notes": "C4Spec depth-round model in C4Spec/PvpParty.lean: 11 public theorem(s) resolving to namespace C4Spec.Proofs.PvpParty; all proofs audited via CheckAxioms (standard axioms only)."
+        "notes": "party-only scope and component definitions; partyRewardRadius=1500 canonical; quest height 400 unchanged; strict 3D range proved in Eligibility; vectors pin 3-D boundary/quest-height/cc/raid-boss scope. Frozen runtime uses 2500 2-D.",
+        "definitions": [
+          "C4Spec.PvpParty.rewardMembers",
+          "C4Spec.PvpParty.rewardEligible",
+          "C4Spec.PvpParty.partyRewardRadius",
+          "C4Spec.PvpParty.partyQuestMaxHeightDiff",
+          "C4Spec.PvpParty.rewardParticipantIds",
+          "C4Spec.PvpParty.questRecipientEligible"
+        ]
       },
       "knownDivergences": [
         {
           "classification": "policy_decision",
           "severity": "medium",
-          "summary": "Internal reference review (not a public citation) adopts strict 3-D party reward range 1500 (DEC-13/DEC-25); Lisvus uses 1600 attackable and 1400 loot (3-D with collision radii) plus 1600 quest (3-D without collision radii), and Mobius 1500 3-D; L2Solo 2500 2-D + 400 height is an extension/non-canonical; pending model correction while current vectors encode 2500 2-D.",
+          "summary": "Internal reference review (not a public citation; four-build cross-check) adopts strict 3-D party reward range 1500 (DEC-13/DEC-25); public Lisvus uses 1600 attackable and 1400 loot (3-D with collision radii) plus 1600 quest range; the frozen runtime and pre-cutover JS use 2500 (2-D) and the old cutoff/shares. Canonical party award also uses the 10-entry table (1.72)/>=20 bonus-only exclusion/truncation+remainder (exp.party_* rules). Party quest kill credit keeps its separate 2-D 2500/400 gate. Recorded divergence; clean-core follow-up.",
           "citations": [
             "l2solo-js-party-math",
             "lisvus-alt-settings",
@@ -48956,7 +48979,7 @@
       "inScope": true,
       "semanticOwner": "l2-party-core shares.rs + l2-server party_rewards.rs + D1 exp.party_* math",
       "c4Authority": "C4/Lisvus L2Attackable.calculateRewards/L2Party.distributeXpAndSp + L2CommandChannel no-reward > pre-cutover NpcDied/PartyRewardMath; D1 owns reward math/cutoff",
-      "model": "Reward scope: member/participant filtering membership and none-case proofs, 400-unit quest-recipient height eligibility iff/boundary, reward eligibility iff and command-channel reward exclusion; runtime party-share wiring is the boundary.",
+      "model": "C4Spec.PvpParty.rewardMembers (cc ignored), rewardEligible, partyRewardRadius = 1500 and partyQuestMaxHeightDiff = 400; C4Spec.Eligibility strict 3-D withinKillRange and separate 2-D withinQuestRange; Config records native 2500 vs canonical 1500.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-party-core/src/shares.rs::PARTY_REWARD_RADIUS",
@@ -48992,7 +49015,7 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Pending model correction (DEC-13/DEC-25): internal reference review adopts range 1500 3-D; Lisvus 1600/1400 and L2Solo 2500 2-D recorded; runtime/model row ownership open under issue #291/#363.",
+      "gapNotes": "Internal provisional canonical v2.1 (DEC-25; internal reference review, not a public citation): party-only reward scope; strict 3-D 1500 reward range; >=20 bonus-count exclusion; 10-entry table ending 1.72; truncation+remainder; quest credit 2-D 2500/400 kept separate. Frozen runtime keeps 2500 2-D, 1.71 and marginal cutoff (issue #291/#363 clean-core follow-up).",
       "owner": "m5-coverage",
       "issue": "https://github.com/TON14/L2Solo/issues/291",
       "crossDomains": [
@@ -49003,7 +49026,7 @@
       "relatedIssues": [
         363
       ],
-      "plan": "Model correction PR (v2.1): update range in party/reward model and vectors; resolve D1/D5 ownership; keep extension decision documented."
+      "plan": "Clean-core follow-up: implement strict 3-D 1500 reward range and v2.1 party pipeline in runtime while keeping quest credit 2500/400; update runtime tests/fixtures."
     },
     {
       "id": "party.distribution_mode",
@@ -60908,7 +60931,7 @@
       ]
     },
     "oracle-vectors/clan-war.json": {
-      "sha256": "3d34714f008b203ad15846fe23c2dc4612d819ae74c0ffcfab049a54f2afe2dd",
+      "sha256": "74c0df27185237f632d29e505106c2b7f6ce4408dfc3d86088e92b398df52b25",
       "rules": [
         "clan_war.declaration_requirements",
         "clan_war.direction_and_state",
@@ -61060,7 +61083,7 @@
       ]
     },
     "oracle-vectors/death-context-derivation.json": {
-      "sha256": "d2cddb123faaa303baa1ef4c1a7dc53e6e5d2ee1153f0f51d826d1e274704410",
+      "sha256": "c2285a5a3aad1e6e57bcb81e2bb9eeef5251584da93b236481c3de04fdc6b71e",
       "rules": [
         "death.penalty_context_derivation"
       ],
@@ -61079,7 +61102,7 @@
       ]
     },
     "oracle-vectors/death-exp-loss.json": {
-      "sha256": "df00c6136138456d1d7ab079564411221aca6a9cbe0b4b11fa40ba1b4523d73c",
+      "sha256": "9d21e243dffadac00c7700a5310c5ff0487d0d986c1713010a8db1bd20b8b7b8",
       "rules": [
         "death.exp_loss_brackets",
         "death.quarter_penalty",
@@ -61096,7 +61119,7 @@
       ]
     },
     "oracle-vectors/death-no-penalty.json": {
-      "sha256": "8fc5fe307182bd901ff38369321b355f5c36634a1064555efd95470c2c17de97",
+      "sha256": "26d34029a64920da128f2229cfd6b0abb481ff6c3b84c8dca1b0183cfc0d5a06",
       "rules": [
         "death.lucky_protection",
         "death.no_penalty_contexts"
@@ -61232,7 +61255,7 @@
       ]
     },
     "oracle-vectors/exp-kill-eligibility.json": {
-      "sha256": "c5ffbd9d3113e0c1e9209578bd00fc1b1f741ab24095dc37eea425f6515128de",
+      "sha256": "7f89ed34c783827f5e400afa506935a05d26ba77438556416dec9d3a41840a36",
       "rules": [
         "exp.kill_reward_eligibility"
       ],
@@ -61246,7 +61269,7 @@
       ]
     },
     "oracle-vectors/exp-kill-pipeline.json": {
-      "sha256": "8fe1da0b96c78da6ae5534c19dcc2bb9ec156a344ff79989376a8fd2b5c1493b",
+      "sha256": "ae1e520abe10183e1c31ebbcb0424fc9491d1a74f6f9cebabffa2287d658279b",
       "rules": [
         "exp.kill_pipeline_rounding"
       ],
@@ -61295,7 +61318,7 @@
       ]
     },
     "oracle-vectors/exp-party.json": {
-      "sha256": "1c1e298d9c0a0d76bf50d35e232b0c0f4aa0fabb201c85a2de71a9aaf36472a0",
+      "sha256": "111c5d32cdb45298b3c4ea740d977493543810c9afdbbc13c7110e28888ef582",
       "rules": [
         "exp.party_bonus_table",
         "exp.party_valid_cutoff",
@@ -61751,7 +61774,7 @@
       ]
     },
     "oracle-vectors/party-scope.json": {
-      "sha256": "0bff7f1b4a5c24530eba1593a7e9bc5ffa25b2ed98f56d2729375f3e78c786e8",
+      "sha256": "1463434cd274fcc8bcbb8d12f6c3869122e2dfcd504c406e87eca85488b3bbeb",
       "rules": [
         "party.group_scope"
       ],
@@ -61763,7 +61786,7 @@
       ]
     },
     "oracle-vectors/party-state.json": {
-      "sha256": "628f3e0de8c70ce3162b9a9fe22e52dc78952984d6124d96b9ab5ff6eb8f7cea",
+      "sha256": "bd4f1e2c846728a7c0663bff1e58c4ad7233a12eb698abf6c1f9442a62b85d7b",
       "rules": [
         "party.membership_invariants",
         "party.non_hostility",
@@ -61874,7 +61897,7 @@
       ]
     },
     "oracle-vectors/pvp-flags.json": {
-      "sha256": "a1b726c641d20304908e0cf00420d5d42c0959deecea08dcf96f860063533be3",
+      "sha256": "9f93dc3200cbeb204700afbd212a2bbd04f4f14611f8ac1c857d82b2c8c8376c",
       "rules": [
         "pvp.flag_state",
         "pvp.flag_trigger",

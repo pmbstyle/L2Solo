@@ -679,10 +679,12 @@ def warStateRelation (store : WarState) (viewer other : Nat) : String :=
 def warStateRevision (store : WarState) (viewer other : Nat) : Nat :=
   warRevision (pairRevision store viewer other) (pairRevision store other viewer)
 
-/-- D6 quartering contribution: a death is quartered when the killer's clan has an
-outgoing declaration against the victim's clan, or on a Seven Signs festival death;
-mutual war is not required. -/
-def quarteringInput (outgoing festival : Bool) : Bool := outgoing || festival
+/-- D6 quartering contribution: a death is quartered when the killer and victim
+clans are at war in either direction (enemy/war relation), or on a Seven Signs
+festival death. Same-clan/alliance friendship is not war; the directive check
+is intentionally either-direction (outgoing || incoming). -/
+def quarteringInput (outgoing incoming festival : Bool) : Bool :=
+  outgoing || incoming || festival
 
 /-- Authority-blocked clan-war timing policy (R-D6-3). No canonical C4 numbers are
 asserted here: `autoExpiry`, `durationMs` and `redeclareCooldownMs` are caller
@@ -746,13 +748,16 @@ def validateName (units : List Nat) : Except String (List Nat) :=
 def resolveKillerClan (isSummon : Bool) (killerClan summonerClan : Nat) : Nat :=
   if isSummon then summonerClan else killerClan
 
-/-- D6 quartering predicate: the resolved killer clan has an outgoing declaration against
-the victim clan, or the death is a Seven Signs festival death. Mutual war is not required
-and an incoming-only declaration does not quarter the death. -/
+/-- D6 quartering predicate: the resolved killer clan and the victim clan are at
+war in either direction (enemy/war relation), or the death is a Seven Signs
+festival death. A one-sided outgoing or incoming declaration both quarter; the
+other threat tests (real-enemy relation or victim flags) are supplied by the D1
+death context. -/
 def quarteringForDeath (isSummon : Bool) (killerClan summonerClan victimClan : Nat)
     (festival : Bool) (store : WarState) : Bool :=
   let killer := resolveKillerClan isSummon killerClan summonerClan
-  quarteringInput (warDeclActive store killer victimClan) festival
+  quarteringInput (warDeclActive store killer victimClan)
+    (warDeclActive store victimClan killer) festival
 
 /-- D6 -> D1 handoff: the `clanWar`/`festival` fields of `DeathPenaltyContext`.
 `DeathPenaltyContext.quarterPenalty` is `clanWar || festival` (D1 owns the penalty
@@ -760,7 +765,8 @@ formula and no-penalty priority). -/
 def deathPenaltyContextOf (isSummon : Bool) (killerClan summonerClan victimClan : Nat)
     (festival : Bool) (store : WarState) : C4Spec.DeathPenalty.DeathPenaltyContext :=
   let killer := resolveKillerClan isSummon killerClan summonerClan
-  { clanWar := warDeclActive store killer victimClan, festival := festival }
+  { clanWar := warDeclActive store killer victimClan || warDeclActive store victimClan killer,
+    festival := festival }
 
 /-- ASCII lower-case mapping used for case-insensitive clan-name uniqueness. -/
 def asciiLower (c : Nat) : Nat := if 65 ≤ c && c ≤ 90 then c + 32 else c

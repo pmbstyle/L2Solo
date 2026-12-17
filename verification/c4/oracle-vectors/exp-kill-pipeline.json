@@ -39,31 +39,35 @@
         ]
       },
       "expected": {
-        "rewardLevel": 1,
-        "gapExp": 29,
-        "gapSp": 2,
-        "overhit": {
-          "eligible": false,
-          "baseExp": 29,
-          "bonusRatio": 0,
-          "bonusExp": 0,
-          "adjustedExp": 29
-        },
-        "shares": [
-          {
-            "index": 0,
-            "exp": 29,
-            "sp": 2
-          }
+        "poolExp": 29,
+        "poolSp": 2,
+        "bonus": 1,
+        "bonusIndex": 1,
+        "lowLevelCount": 0,
+        "expShares": [
+          29
         ],
+        "spShares": [
+          2
+        ],
+        "remainderExp": 0,
+        "remainderSp": 0,
+        "overhitMultiplier": 1,
+        "systemMessage361": false,
         "grants": [
           {
             "index": 0,
+            "shareExp": 29,
+            "shareSp": 2,
+            "gap": 0,
+            "gapDivisor": 1,
+            "gappedExp": 29,
+            "gappedSp": 2,
+            "overhitExp": 29,
             "exp": 29,
             "sp": 2
           }
-        ],
-        "systemMessage361": false
+        ]
       },
       "provenance": {
         "method": "reference_formula",
@@ -97,31 +101,35 @@
         ]
       },
       "expected": {
-        "rewardLevel": 1,
-        "gapExp": 29,
-        "gapSp": 2,
-        "overhit": {
-          "eligible": false,
-          "baseExp": 29,
-          "bonusRatio": 0,
-          "bonusExp": 0,
-          "adjustedExp": 29
-        },
-        "shares": [
-          {
-            "index": 0,
-            "exp": 29,
-            "sp": 2
-          }
+        "poolExp": 29,
+        "poolSp": 2,
+        "bonus": 1,
+        "bonusIndex": 1,
+        "lowLevelCount": 0,
+        "expShares": [
+          29
         ],
+        "spShares": [
+          2
+        ],
+        "remainderExp": 0,
+        "remainderSp": 0,
+        "overhitMultiplier": 1,
+        "systemMessage361": false,
         "grants": [
           {
             "index": 0,
+            "shareExp": 29,
+            "shareSp": 2,
+            "gap": 0,
+            "gapDivisor": 1,
+            "gappedExp": 29,
+            "gappedSp": 2,
+            "overhitExp": 29,
             "exp": 2900,
             "sp": 200
           }
-        ],
-        "systemMessage361": false
+        ]
       },
       "provenance": {
         "method": "reference_formula",
@@ -155,31 +163,35 @@
         ]
       },
       "expected": {
-        "rewardLevel": 20,
-        "gapExp": 2.258710408856833,
-        "gapSp": 0.15577313164529882,
-        "overhit": {
-          "eligible": false,
-          "baseExp": 2.258710408856833,
-          "bonusRatio": 0,
-          "bonusExp": 0,
-          "adjustedExp": 2.258710408856833
-        },
-        "shares": [
-          {
-            "index": 0,
-            "exp": 2,
-            "sp": 0
-          }
+        "poolExp": 29,
+        "poolSp": 2,
+        "bonus": 1,
+        "bonusIndex": 1,
+        "lowLevelCount": 0,
+        "expShares": [
+          29
         ],
+        "spShares": [
+          2
+        ],
+        "remainderExp": 0,
+        "remainderSp": 0,
+        "overhitMultiplier": 1,
+        "systemMessage361": false,
         "grants": [
           {
             "index": 0,
+            "shareExp": 29,
+            "shareSp": 2,
+            "gap": 19,
+            "gapDivisor": 12.839184645488633,
+            "gappedExp": 2,
+            "gappedSp": 0,
+            "overhitExp": 2,
             "exp": 2,
             "sp": 0
           }
-        ],
-        "systemMessage361": false
+        ]
       },
       "provenance": {
         "method": "reference_formula",
@@ -213,31 +225,35 @@
         ]
       },
       "expected": {
-        "rewardLevel": 1,
-        "gapExp": 29,
-        "gapSp": 2,
-        "overhit": {
-          "eligible": false,
-          "baseExp": 29,
-          "bonusRatio": 0,
-          "bonusExp": 0,
-          "adjustedExp": 29
-        },
-        "shares": [
-          {
-            "index": 0,
-            "exp": 29,
-            "sp": 2
-          }
+        "poolExp": 29,
+        "poolSp": 2,
+        "bonus": 1,
+        "bonusIndex": 1,
+        "lowLevelCount": 0,
+        "expShares": [
+          29
         ],
+        "spShares": [
+          2
+        ],
+        "remainderExp": 0,
+        "remainderSp": 0,
+        "overhitMultiplier": 1,
+        "systemMessage361": false,
         "grants": [
           {
             "index": 0,
+            "shareExp": 29,
+            "shareSp": 2,
+            "gap": 0,
+            "gapDivisor": 1,
+            "gappedExp": 29,
+            "gappedSp": 2,
+            "overhitExp": 29,
             "exp": 6,
             "sp": 2
           }
-        ],
-        "systemMessage361": false
+        ]
       },
       "provenance": {
         "method": "reference_formula",
@@ -276,31 +292,35 @@
         }
       },
       "expected": {
-        "rewardLevel": 1,
-        "gapExp": 29,
-        "gapSp": 2,
-        "overhit": {
-          "eligible": true,
-          "baseExp": 29,
-          "bonusRatio": 0.25,
-          "bonusExp": 7,
-          "adjustedExp": 36
-        },
-        "shares": [
-          {
-            "index": 0,
-            "exp": 36,
-            "sp": 2
-          }
+        "poolExp": 29,
+        "poolSp": 2,
+        "bonus": 1,
+        "bonusIndex": 1,
+        "lowLevelCount": 0,
+        "expShares": [
+          29
         ],
+        "spShares": [
+          2
+        ],
+        "remainderExp": 0,
+        "remainderSp": 0,
+        "overhitMultiplier": 1.25,
+        "systemMessage361": true,
         "grants": [
           {
             "index": 0,
+            "shareExp": 29,
+            "shareSp": 2,
+            "gap": 0,
+            "gapDivisor": 1,
+            "gappedExp": 29,
+            "gappedSp": 2,
+            "overhitExp": 36,
             "exp": 36,
             "sp": 2
           }
-        ],
-        "systemMessage361": true
+        ]
       },
       "provenance": {
         "method": "reference_formula",
@@ -316,7 +336,7 @@
       }
     },
     {
-      "id": "solo-overhit-rounds-zero",
+      "id": "solo-overhit-fraction-truncates",
       "ruleId": "exp.kill_pipeline_rounding",
       "arithmetic": "f64+integer",
       "inputs": {
@@ -327,7 +347,7 @@
         "participants": [
           1
         ],
-        "expRate": 1,
+        "expRate": 0.5,
         "spRate": 1,
         "expMuls": [
           1
@@ -339,31 +359,35 @@
         }
       },
       "expected": {
-        "rewardLevel": 1,
-        "gapExp": 1,
-        "gapSp": 0,
-        "overhit": {
-          "eligible": false,
-          "baseExp": 1,
-          "bonusRatio": 0.25,
-          "bonusExp": 0,
-          "adjustedExp": 1
-        },
-        "shares": [
-          {
-            "index": 0,
-            "exp": 1,
-            "sp": 0
-          }
+        "poolExp": 1,
+        "poolSp": 0,
+        "bonus": 1,
+        "bonusIndex": 1,
+        "lowLevelCount": 0,
+        "expShares": [
+          1
         ],
+        "spShares": [
+          0
+        ],
+        "remainderExp": 0,
+        "remainderSp": 0,
+        "overhitMultiplier": 1.25,
+        "systemMessage361": true,
         "grants": [
           {
             "index": 0,
-            "exp": 1,
+            "shareExp": 1,
+            "shareSp": 0,
+            "gap": 0,
+            "gapDivisor": 1,
+            "gappedExp": 1,
+            "gappedSp": 0,
+            "overhitExp": 1,
+            "exp": 0,
             "sp": 0
           }
-        ],
-        "systemMessage361": false
+        ]
       },
       "provenance": {
         "method": "reference_formula",
@@ -402,31 +426,35 @@
         }
       },
       "expected": {
-        "rewardLevel": 1,
-        "gapExp": 30,
-        "gapSp": 0,
-        "overhit": {
-          "eligible": true,
-          "baseExp": 30,
-          "bonusRatio": 0.25,
-          "bonusExp": 8,
-          "adjustedExp": 38
-        },
-        "shares": [
-          {
-            "index": 0,
-            "exp": 38,
-            "sp": 0
-          }
+        "poolExp": 30,
+        "poolSp": 0,
+        "bonus": 1,
+        "bonusIndex": 1,
+        "lowLevelCount": 0,
+        "expShares": [
+          30
         ],
+        "spShares": [
+          0
+        ],
+        "remainderExp": 0,
+        "remainderSp": 0,
+        "overhitMultiplier": 1.25,
+        "systemMessage361": true,
         "grants": [
           {
             "index": 0,
-            "exp": 38,
+            "shareExp": 30,
+            "shareSp": 0,
+            "gap": 0,
+            "gapDivisor": 1,
+            "gappedExp": 30,
+            "gappedSp": 0,
+            "overhitExp": 37,
+            "exp": 37,
             "sp": 0
           }
-        ],
-        "systemMessage361": true
+        ]
       },
       "provenance": {
         "method": "reference_formula",
@@ -465,31 +493,35 @@
         }
       },
       "expected": {
-        "rewardLevel": 20,
-        "gapExp": 2.258710408856833,
-        "gapSp": 0.15577313164529882,
-        "overhit": {
-          "eligible": true,
-          "baseExp": 2.258710408856833,
-          "bonusRatio": 0.25,
-          "bonusExp": 1,
-          "adjustedExp": 3.258710408856833
-        },
-        "shares": [
-          {
-            "index": 0,
-            "exp": 3,
-            "sp": 0
-          }
+        "poolExp": 29,
+        "poolSp": 2,
+        "bonus": 1,
+        "bonusIndex": 1,
+        "lowLevelCount": 0,
+        "expShares": [
+          29
         ],
+        "spShares": [
+          2
+        ],
+        "remainderExp": 0,
+        "remainderSp": 0,
+        "overhitMultiplier": 1.25,
+        "systemMessage361": true,
         "grants": [
           {
             "index": 0,
-            "exp": 3,
+            "shareExp": 29,
+            "shareSp": 2,
+            "gap": 19,
+            "gapDivisor": 12.839184645488633,
+            "gappedExp": 2,
+            "gappedSp": 0,
+            "overhitExp": 2,
+            "exp": 2,
             "sp": 0
           }
-        ],
-        "systemMessage361": true
+        ]
       },
       "provenance": {
         "method": "reference_formula",
@@ -527,51 +559,63 @@
         ]
       },
       "expected": {
-        "rewardLevel": 1,
-        "gapExp": 29,
-        "gapSp": 2,
-        "overhit": {
-          "eligible": false,
-          "baseExp": 29,
-          "bonusRatio": 0,
-          "bonusExp": 0,
-          "adjustedExp": 29
-        },
-        "shares": [
-          {
-            "index": 0,
-            "exp": 13,
-            "sp": 1
-          },
-          {
-            "index": 1,
-            "exp": 13,
-            "sp": 1
-          },
-          {
-            "index": 2,
-            "exp": 13,
-            "sp": 1
-          }
+        "poolExp": 29,
+        "poolSp": 2,
+        "bonus": 1.39,
+        "bonusIndex": 3,
+        "lowLevelCount": 0,
+        "expShares": [
+          13,
+          13,
+          13
         ],
+        "spShares": [
+          2,
+          0,
+          0
+        ],
+        "remainderExp": 0,
+        "remainderSp": 2,
+        "overhitMultiplier": 1,
+        "systemMessage361": false,
         "grants": [
           {
             "index": 0,
+            "shareExp": 13,
+            "shareSp": 2,
+            "gap": 0,
+            "gapDivisor": 1,
+            "gappedExp": 13,
+            "gappedSp": 2,
+            "overhitExp": 13,
             "exp": 13,
-            "sp": 1
+            "sp": 2
           },
           {
             "index": 1,
+            "shareExp": 13,
+            "shareSp": 0,
+            "gap": 0,
+            "gapDivisor": 1,
+            "gappedExp": 13,
+            "gappedSp": 0,
+            "overhitExp": 13,
             "exp": 13,
-            "sp": 1
+            "sp": 0
           },
           {
             "index": 2,
+            "shareExp": 13,
+            "shareSp": 0,
+            "gap": 0,
+            "gapDivisor": 1,
+            "gappedExp": 13,
+            "gappedSp": 0,
+            "overhitExp": 13,
             "exp": 13,
-            "sp": 1
+            "sp": 0
           }
-        ],
-        "systemMessage361": false
+        ]
       },
       "provenance": {
         "method": "reference_formula",
@@ -587,51 +631,75 @@
       }
     },
     {
-      "id": "party2-l20-l1-cutoff",
+      "id": "party2-low-level-bonus-excluded",
       "ruleId": "exp.kill_pipeline_rounding",
       "arithmetic": "f64+integer",
       "inputs": {
         "baseExp": 29,
         "baseSp": 2,
-        "killerLevel": 1,
+        "killerLevel": 40,
         "npcLevel": 1,
         "participants": [
-          20,
-          1
+          40,
+          20
         ],
         "expRate": 1,
         "spRate": 1,
         "expMuls": [
           1,
           1
+        ],
+        "rollsExp": [
+          1
+        ],
+        "rollsSp": [
+          0
         ]
       },
       "expected": {
-        "rewardLevel": 20,
-        "gapExp": 2.258710408856833,
-        "gapSp": 0.15577313164529882,
-        "overhit": {
-          "eligible": false,
-          "baseExp": 2.258710408856833,
-          "bonusRatio": 0,
-          "bonusExp": 0,
-          "adjustedExp": 2.258710408856833
-        },
-        "shares": [
-          {
-            "index": 0,
-            "exp": 2,
-            "sp": 0
-          }
+        "poolExp": 29,
+        "poolSp": 2,
+        "bonus": 1,
+        "bonusIndex": 1,
+        "lowLevelCount": 1,
+        "expShares": [
+          23,
+          6
         ],
+        "spShares": [
+          2,
+          0
+        ],
+        "remainderExp": 1,
+        "remainderSp": 1,
+        "overhitMultiplier": 1,
+        "systemMessage361": false,
         "grants": [
           {
             "index": 0,
-            "exp": 2,
+            "shareExp": 23,
+            "shareSp": 2,
+            "gap": 39,
+            "gapDivisor": 492.223524295202,
+            "gappedExp": 0,
+            "gappedSp": 0,
+            "overhitExp": 0,
+            "exp": 0,
+            "sp": 0
+          },
+          {
+            "index": 1,
+            "shareExp": 6,
+            "shareSp": 0,
+            "gap": 19,
+            "gapDivisor": 12.839184645488633,
+            "gappedExp": 0,
+            "gappedSp": 0,
+            "overhitExp": 0,
+            "exp": 0,
             "sp": 0
           }
-        ],
-        "systemMessage361": false
+        ]
       },
       "provenance": {
         "method": "reference_formula",
@@ -672,41 +740,49 @@
         }
       },
       "expected": {
-        "rewardLevel": 1,
-        "gapExp": 29,
-        "gapSp": 2,
-        "overhit": {
-          "eligible": true,
-          "baseExp": 29,
-          "bonusRatio": 0.25,
-          "bonusExp": 7,
-          "adjustedExp": 36
-        },
-        "shares": [
-          {
-            "index": 0,
-            "exp": 23,
-            "sp": 1
-          },
-          {
-            "index": 1,
-            "exp": 23,
-            "sp": 1
-          }
+        "poolExp": 29,
+        "poolSp": 2,
+        "bonus": 1.3,
+        "bonusIndex": 2,
+        "lowLevelCount": 0,
+        "expShares": [
+          18,
+          18
         ],
+        "spShares": [
+          1,
+          1
+        ],
+        "remainderExp": 0,
+        "remainderSp": 0,
+        "overhitMultiplier": 1.25,
+        "systemMessage361": true,
         "grants": [
           {
             "index": 0,
-            "exp": 23,
+            "shareExp": 18,
+            "shareSp": 1,
+            "gap": 0,
+            "gapDivisor": 1,
+            "gappedExp": 18,
+            "gappedSp": 1,
+            "overhitExp": 22,
+            "exp": 22,
             "sp": 1
           },
           {
             "index": 1,
-            "exp": 23,
+            "shareExp": 18,
+            "shareSp": 1,
+            "gap": 0,
+            "gapDivisor": 1,
+            "gappedExp": 18,
+            "gappedSp": 1,
+            "overhitExp": 22,
+            "exp": 22,
             "sp": 1
           }
-        ],
-        "systemMessage361": true
+        ]
       },
       "provenance": {
         "method": "reference_formula",
@@ -742,41 +818,49 @@
         ]
       },
       "expected": {
-        "rewardLevel": 20,
-        "gapExp": 100,
-        "gapSp": 20,
-        "overhit": {
-          "eligible": false,
-          "baseExp": 100,
-          "bonusRatio": 0,
-          "bonusExp": 0,
-          "adjustedExp": 100
-        },
-        "shares": [
-          {
-            "index": 0,
-            "exp": 65,
-            "sp": 13
-          },
-          {
-            "index": 1,
-            "exp": 65,
-            "sp": 13
-          }
+        "poolExp": 100,
+        "poolSp": 20,
+        "bonus": 1.3,
+        "bonusIndex": 2,
+        "lowLevelCount": 0,
+        "expShares": [
+          65,
+          65
         ],
+        "spShares": [
+          13,
+          13
+        ],
+        "remainderExp": 0,
+        "remainderSp": 0,
+        "overhitMultiplier": 1,
+        "systemMessage361": false,
         "grants": [
           {
             "index": 0,
-            "exp": 98,
+            "shareExp": 65,
+            "shareSp": 13,
+            "gap": 0,
+            "gapDivisor": 1,
+            "gappedExp": 65,
+            "gappedSp": 13,
+            "overhitExp": 65,
+            "exp": 97,
             "sp": 13
           },
           {
             "index": 1,
+            "shareExp": 65,
+            "shareSp": 13,
+            "gap": 0,
+            "gapDivisor": 1,
+            "gappedExp": 65,
+            "gappedSp": 13,
+            "overhitExp": 65,
             "exp": 65,
             "sp": 13
           }
-        ],
-        "systemMessage361": false
+        ]
       },
       "provenance": {
         "method": "reference_formula",
@@ -812,41 +896,49 @@
         ]
       },
       "expected": {
-        "rewardLevel": 20,
-        "gapExp": 100,
-        "gapSp": 20,
-        "overhit": {
-          "eligible": false,
-          "baseExp": 100,
-          "bonusRatio": 0,
-          "bonusExp": 0,
-          "adjustedExp": 100
-        },
-        "shares": [
-          {
-            "index": 0,
-            "exp": 65,
-            "sp": 13
-          },
-          {
-            "index": 1,
-            "exp": 65,
-            "sp": 13
-          }
+        "poolExp": 100,
+        "poolSp": 20,
+        "bonus": 1.3,
+        "bonusIndex": 2,
+        "lowLevelCount": 0,
+        "expShares": [
+          65,
+          65
         ],
+        "spShares": [
+          13,
+          13
+        ],
+        "remainderExp": 0,
+        "remainderSp": 0,
+        "overhitMultiplier": 1,
+        "systemMessage361": false,
         "grants": [
           {
             "index": 0,
+            "shareExp": 65,
+            "shareSp": 13,
+            "gap": 0,
+            "gapDivisor": 1,
+            "gappedExp": 65,
+            "gappedSp": 13,
+            "overhitExp": 65,
             "exp": 195,
             "sp": 39
           },
           {
             "index": 1,
+            "shareExp": 65,
+            "shareSp": 13,
+            "gap": 0,
+            "gapDivisor": 1,
+            "gappedExp": 65,
+            "gappedSp": 13,
+            "overhitExp": 65,
             "exp": 130,
             "sp": 39
           }
-        ],
-        "systemMessage361": false
+        ]
       },
       "provenance": {
         "method": "reference_formula",
@@ -884,51 +976,435 @@
         ]
       },
       "expected": {
-        "rewardLevel": 1,
-        "gapExp": 29,
-        "gapSp": 2,
-        "overhit": {
-          "eligible": false,
-          "baseExp": 29,
-          "bonusRatio": 0,
-          "bonusExp": 0,
-          "adjustedExp": 29
-        },
-        "shares": [
-          {
-            "index": 0,
-            "exp": 13,
-            "sp": 1
-          },
-          {
-            "index": 1,
-            "exp": 13,
-            "sp": 1
-          },
-          {
-            "index": 2,
-            "exp": 13,
-            "sp": 1
-          }
+        "poolExp": 29,
+        "poolSp": 2,
+        "bonus": 1.39,
+        "bonusIndex": 3,
+        "lowLevelCount": 0,
+        "expShares": [
+          13,
+          13,
+          13
         ],
+        "spShares": [
+          2,
+          0,
+          0
+        ],
+        "remainderExp": 0,
+        "remainderSp": 2,
+        "overhitMultiplier": 1,
+        "systemMessage361": false,
         "grants": [
           {
             "index": 0,
+            "shareExp": 13,
+            "shareSp": 2,
+            "gap": 0,
+            "gapDivisor": 1,
+            "gappedExp": 13,
+            "gappedSp": 2,
+            "overhitExp": 13,
             "exp": 13,
-            "sp": 1
+            "sp": 2
           },
           {
             "index": 1,
-            "exp": 20,
-            "sp": 1
+            "shareExp": 13,
+            "shareSp": 0,
+            "gap": 0,
+            "gapDivisor": 1,
+            "gappedExp": 13,
+            "gappedSp": 0,
+            "overhitExp": 13,
+            "exp": 19,
+            "sp": 0
           },
           {
             "index": 2,
-            "exp": 3,
-            "sp": 1
+            "shareExp": 13,
+            "shareSp": 0,
+            "gap": 0,
+            "gapDivisor": 1,
+            "gappedExp": 13,
+            "gappedSp": 0,
+            "overhitExp": 13,
+            "exp": 2,
+            "sp": 0
           }
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-died",
+          "l2solo-js-mob-experience",
+          "l2solo-js-overhit",
+          "l2solo-js-party-math",
+          "l2solo-js-experience-reward",
+          "lisvus-attackable",
+          "mobius-attackable"
+        ]
+      }
+    },
+    {
+      "id": "party2-partial-damage-pool",
+      "ruleId": "exp.kill_pipeline_rounding",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "baseExp": 100,
+        "baseSp": 20,
+        "killerLevel": 20,
+        "npcLevel": 20,
+        "participants": [
+          20,
+          20
         ],
-        "systemMessage361": false
+        "expRate": 1,
+        "spRate": 1,
+        "expMuls": [
+          1,
+          1
+        ],
+        "partyDamage": 3,
+        "totalDamage": 4
+      },
+      "expected": {
+        "poolExp": 75,
+        "poolSp": 15,
+        "bonus": 1.3,
+        "bonusIndex": 2,
+        "lowLevelCount": 0,
+        "expShares": [
+          48,
+          48
+        ],
+        "spShares": [
+          9,
+          9
+        ],
+        "remainderExp": 0,
+        "remainderSp": 0,
+        "overhitMultiplier": 1,
+        "systemMessage361": false,
+        "grants": [
+          {
+            "index": 0,
+            "shareExp": 48,
+            "shareSp": 9,
+            "gap": 0,
+            "gapDivisor": 1,
+            "gappedExp": 48,
+            "gappedSp": 9,
+            "overhitExp": 48,
+            "exp": 48,
+            "sp": 9
+          },
+          {
+            "index": 1,
+            "shareExp": 48,
+            "shareSp": 9,
+            "gap": 0,
+            "gapDivisor": 1,
+            "gappedExp": 48,
+            "gappedSp": 9,
+            "overhitExp": 48,
+            "exp": 48,
+            "sp": 9
+          }
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-died",
+          "l2solo-js-mob-experience",
+          "l2solo-js-overhit",
+          "l2solo-js-party-math",
+          "l2solo-js-experience-reward",
+          "lisvus-attackable",
+          "mobius-attackable"
+        ]
+      }
+    },
+    {
+      "id": "party10-bonus-fallback-one",
+      "ruleId": "exp.kill_pipeline_rounding",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "baseExp": 100,
+        "baseSp": 20,
+        "killerLevel": 40,
+        "npcLevel": 40,
+        "participants": [
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40
+        ],
+        "expRate": 1,
+        "spRate": 1,
+        "expMuls": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "partyExprate": 2
+      },
+      "expected": {
+        "poolExp": 100,
+        "poolSp": 20,
+        "bonus": 1,
+        "bonusIndex": 10,
+        "lowLevelCount": 0,
+        "expShares": [
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10
+        ],
+        "spShares": [
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2
+        ],
+        "remainderExp": 0,
+        "remainderSp": 0,
+        "overhitMultiplier": 1,
+        "systemMessage361": false,
+        "grants": [
+          {
+            "index": 0,
+            "shareExp": 10,
+            "shareSp": 2,
+            "gap": 0,
+            "gapDivisor": 1,
+            "gappedExp": 10,
+            "gappedSp": 2,
+            "overhitExp": 10,
+            "exp": 10,
+            "sp": 2
+          },
+          {
+            "index": 1,
+            "shareExp": 10,
+            "shareSp": 2,
+            "gap": 0,
+            "gapDivisor": 1,
+            "gappedExp": 10,
+            "gappedSp": 2,
+            "overhitExp": 10,
+            "exp": 10,
+            "sp": 2
+          },
+          {
+            "index": 2,
+            "shareExp": 10,
+            "shareSp": 2,
+            "gap": 0,
+            "gapDivisor": 1,
+            "gappedExp": 10,
+            "gappedSp": 2,
+            "overhitExp": 10,
+            "exp": 10,
+            "sp": 2
+          },
+          {
+            "index": 3,
+            "shareExp": 10,
+            "shareSp": 2,
+            "gap": 0,
+            "gapDivisor": 1,
+            "gappedExp": 10,
+            "gappedSp": 2,
+            "overhitExp": 10,
+            "exp": 10,
+            "sp": 2
+          },
+          {
+            "index": 4,
+            "shareExp": 10,
+            "shareSp": 2,
+            "gap": 0,
+            "gapDivisor": 1,
+            "gappedExp": 10,
+            "gappedSp": 2,
+            "overhitExp": 10,
+            "exp": 10,
+            "sp": 2
+          },
+          {
+            "index": 5,
+            "shareExp": 10,
+            "shareSp": 2,
+            "gap": 0,
+            "gapDivisor": 1,
+            "gappedExp": 10,
+            "gappedSp": 2,
+            "overhitExp": 10,
+            "exp": 10,
+            "sp": 2
+          },
+          {
+            "index": 6,
+            "shareExp": 10,
+            "shareSp": 2,
+            "gap": 0,
+            "gapDivisor": 1,
+            "gappedExp": 10,
+            "gappedSp": 2,
+            "overhitExp": 10,
+            "exp": 10,
+            "sp": 2
+          },
+          {
+            "index": 7,
+            "shareExp": 10,
+            "shareSp": 2,
+            "gap": 0,
+            "gapDivisor": 1,
+            "gappedExp": 10,
+            "gappedSp": 2,
+            "overhitExp": 10,
+            "exp": 10,
+            "sp": 2
+          },
+          {
+            "index": 8,
+            "shareExp": 10,
+            "shareSp": 2,
+            "gap": 0,
+            "gapDivisor": 1,
+            "gappedExp": 10,
+            "gappedSp": 2,
+            "overhitExp": 10,
+            "exp": 10,
+            "sp": 2
+          },
+          {
+            "index": 9,
+            "shareExp": 10,
+            "shareSp": 2,
+            "gap": 0,
+            "gapDivisor": 1,
+            "gappedExp": 10,
+            "gappedSp": 2,
+            "overhitExp": 10,
+            "exp": 10,
+            "sp": 2
+          }
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-npc-died",
+          "l2solo-js-mob-experience",
+          "l2solo-js-overhit",
+          "l2solo-js-party-math",
+          "l2solo-js-experience-reward",
+          "lisvus-attackable",
+          "mobius-attackable"
+        ]
+      }
+    },
+    {
+      "id": "party2-low-level-bonus-rate",
+      "ruleId": "exp.kill_pipeline_rounding",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "baseExp": 100,
+        "baseSp": 20,
+        "killerLevel": 40,
+        "npcLevel": 40,
+        "participants": [
+          40,
+          20
+        ],
+        "expRate": 1,
+        "spRate": 1,
+        "expMuls": [
+          1,
+          1
+        ],
+        "partyExprate": 2,
+        "rollsExp": [
+          0
+        ],
+        "rollsSp": [
+          1
+        ]
+      },
+      "expected": {
+        "poolExp": 100,
+        "poolSp": 20,
+        "bonus": 2,
+        "bonusIndex": 1,
+        "lowLevelCount": 1,
+        "expShares": [
+          160,
+          40
+        ],
+        "spShares": [
+          32,
+          8
+        ],
+        "remainderExp": 0,
+        "remainderSp": 0,
+        "overhitMultiplier": 1,
+        "systemMessage361": false,
+        "grants": [
+          {
+            "index": 0,
+            "shareExp": 160,
+            "shareSp": 32,
+            "gap": 0,
+            "gapDivisor": 1,
+            "gappedExp": 160,
+            "gappedSp": 32,
+            "overhitExp": 160,
+            "exp": 160,
+            "sp": 32
+          },
+          {
+            "index": 1,
+            "shareExp": 40,
+            "shareSp": 8,
+            "gap": 0,
+            "gapDivisor": 1,
+            "gappedExp": 40,
+            "gappedSp": 8,
+            "overhitExp": 40,
+            "exp": 40,
+            "sp": 8
+          }
+        ]
       },
       "provenance": {
         "method": "reference_formula",

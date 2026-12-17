@@ -4,7 +4,6 @@ import C4Lean.L2C4RulesVerified
 import EconomyLean.L2EconomyVerified
 import GeodataLean.L2GeodataVerified
 import C4Refinement.Progression
-import C4Refinement.DeathPenalty
 import C4Refinement.Geodata
 import C4Refinement.WeightPenalty
 import C4Refinement.Economy
@@ -20,8 +19,9 @@ models that back the runtime rules:
 
 * `ProgressionLean.L2ProgressionVerified` (effective level cap, level clamp,
   maximum allowed experience, award accounting, level resolution);
-* `C4Lean.L2C4RulesVerified` (death EXP loss brackets and exact interval
-  rounding, Weight Penalty kernels, NPC liquidation price, servitor penalty,
+* `C4Lean.L2C4RulesVerified` (legacy frozen death EXP loss brackets and exact
+  interval rounding kernels retained for driver/parity tests, Weight Penalty
+  kernels, NPC liquidation price, servitor penalty,
   default weapon enchant chance, base-stat clamps and enchant scaling);
 * `EconomyLean.L2EconomyVerified` (wallet transfer, stack split/merge, warehouse
   fee and deposit/withdraw transitions, enchant outcome, siege teleporter delay);
@@ -38,7 +38,10 @@ Proven refinement theorems (all audited in `C4Refinement/CheckAxioms.lean`):
 * Progression: `effective_level_cap_refines`, `clamp_level_refines`,
   `maximum_allowed_experience_refines`, `apply_exp_award_refines`,
   `level_for_experience_refines`;
-* Death penalty: `death_exp_loss_bps_refines`, `death_exp_loss_refines`;
+* (Death penalty refinement is retired: v2.1 replaces the 10/7/4 bracket model
+  with the internal linear taper and the frozen Rust kernels still implement
+  the legacy brackets; D-01 is therefore tested-only against canonical C4Spec
+  and oracle vectors until the clean-core follow-up.)
 * Geodata: `block_index_in_region_refines`, `cell_in_block_refines`,
   `decode_cell_z_refines`, `decode_cell_nswe_refines`,
   `cell_step_allowed_refines`, `see_over_clear_refines`,
@@ -59,9 +62,10 @@ Remaining bridge scope: the reward/party/quest/resurrect specifications are
 floating-point or runtime-pipeline rules with no Aeneas-extracted Lean model in
 these crates (`f64` `powf`/rounding and WIT base-stat lookup are outside the
 Aeneas subset), so they are characterized by the spec and exercised by oracle
-vectors rather than by an impl-vs-spec Lean theorem. `death.level_interval_rounding`
-stays partial: `death_exp_loss` is refined, but the interval selection in
-`l2-cold-world-core/src/death.rs` has no Aeneas extraction. Enchant stat scaling
+vectors rather than by an impl-vs-spec Lean theorem. The v2.1 death linear
+taper and party model also have no Aeneas bridge (the frozen Rust kernels keep
+the legacy death brackets and 1.71/2500 model); their C4Spec proofs and oracle
+vectors carry the reference truth until the clean-core follow-up. Enchant stat scaling
 bonuses, servitor exact table, stats hard caps, combat clamps/reflection and the
 requirements bitmask bridge remain follow-up work. No placeholder proofs and no
 non-standard axioms are used. -/

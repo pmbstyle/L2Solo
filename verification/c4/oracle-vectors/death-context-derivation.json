@@ -124,6 +124,7 @@
           "explicitReason": null,
           "arena": false,
           "event": false,
+          "dontDecexp": false,
           "duel": false,
           "pvpZone": false,
           "siegeZone": false,
@@ -131,6 +132,9 @@
           "killerPlayable": false,
           "killerSiegeNpc": false,
           "clanWar": false,
+          "peaceCell": false,
+          "specialZone": false,
+          "zoneMultiplier": 1,
           "festival": false,
           "lucky": false,
           "luckySkill": false
@@ -143,7 +147,7 @@
         "expAfter": 4960
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-die",
           "l2solo-js-received-hit",
@@ -174,6 +178,7 @@
           "explicitReason": null,
           "arena": false,
           "event": false,
+          "dontDecexp": false,
           "duel": false,
           "pvpZone": false,
           "siegeZone": false,
@@ -181,6 +186,9 @@
           "killerPlayable": false,
           "killerSiegeNpc": false,
           "clanWar": false,
+          "peaceCell": false,
+          "specialZone": false,
+          "zoneMultiplier": 1,
           "festival": false,
           "lucky": false,
           "luckySkill": false
@@ -193,7 +201,7 @@
         "expAfter": 4960
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-die",
           "l2solo-js-received-hit",
@@ -224,6 +232,7 @@
           "explicitReason": null,
           "arena": false,
           "event": false,
+          "dontDecexp": false,
           "duel": false,
           "pvpZone": false,
           "siegeZone": false,
@@ -231,6 +240,9 @@
           "killerPlayable": true,
           "killerSiegeNpc": false,
           "clanWar": false,
+          "peaceCell": false,
+          "specialZone": false,
+          "zoneMultiplier": 1,
           "festival": false,
           "lucky": false,
           "luckySkill": false
@@ -243,7 +255,7 @@
         "expAfter": 4960
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-die",
           "l2solo-js-received-hit",
@@ -275,6 +287,7 @@
           "explicitReason": null,
           "arena": false,
           "event": false,
+          "dontDecexp": false,
           "duel": false,
           "pvpZone": false,
           "siegeZone": false,
@@ -282,6 +295,9 @@
           "killerPlayable": true,
           "killerSiegeNpc": false,
           "clanWar": false,
+          "peaceCell": false,
+          "specialZone": false,
+          "zoneMultiplier": 1,
           "festival": false,
           "lucky": false,
           "luckySkill": false
@@ -294,7 +310,7 @@
         "expAfter": 4960
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-die",
           "l2solo-js-received-hit",
@@ -325,6 +341,7 @@
           "explicitReason": null,
           "arena": false,
           "event": false,
+          "dontDecexp": false,
           "duel": false,
           "pvpZone": false,
           "siegeZone": false,
@@ -332,6 +349,9 @@
           "killerPlayable": false,
           "killerSiegeNpc": false,
           "clanWar": false,
+          "peaceCell": false,
+          "specialZone": false,
+          "zoneMultiplier": 1,
           "festival": false,
           "lucky": false,
           "luckySkill": false
@@ -344,7 +364,7 @@
         "expAfter": 4960
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-die",
           "l2solo-js-received-hit",
@@ -376,6 +396,7 @@
           "explicitReason": null,
           "arena": false,
           "event": false,
+          "dontDecexp": false,
           "duel": false,
           "pvpZone": false,
           "siegeZone": true,
@@ -383,6 +404,9 @@
           "killerPlayable": false,
           "killerSiegeNpc": true,
           "clanWar": false,
+          "peaceCell": false,
+          "specialZone": false,
+          "zoneMultiplier": 1,
           "festival": false,
           "lucky": false,
           "luckySkill": false
@@ -395,7 +419,7 @@
         "expAfter": 5000
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-die",
           "l2solo-js-received-hit",
@@ -427,6 +451,7 @@
           "explicitReason": null,
           "arena": false,
           "event": false,
+          "dontDecexp": false,
           "duel": false,
           "pvpZone": false,
           "siegeZone": true,
@@ -434,6 +459,9 @@
           "killerPlayable": true,
           "killerSiegeNpc": false,
           "clanWar": false,
+          "peaceCell": false,
+          "specialZone": false,
+          "zoneMultiplier": 1,
           "festival": false,
           "lucky": false,
           "luckySkill": false
@@ -446,7 +474,7 @@
         "expAfter": 5000
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-die",
           "l2solo-js-received-hit",
@@ -477,6 +505,7 @@
           "explicitReason": null,
           "arena": false,
           "event": false,
+          "dontDecexp": false,
           "duel": false,
           "pvpZone": false,
           "siegeZone": true,
@@ -484,6 +513,9 @@
           "killerPlayable": false,
           "killerSiegeNpc": false,
           "clanWar": false,
+          "peaceCell": false,
+          "specialZone": false,
+          "zoneMultiplier": 1,
           "festival": false,
           "lucky": false,
           "luckySkill": false
@@ -496,7 +528,7 @@
         "expAfter": 4960
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-die",
           "l2solo-js-received-hit",
@@ -528,6 +560,7 @@
           "explicitReason": null,
           "arena": false,
           "event": false,
+          "dontDecexp": false,
           "duel": false,
           "pvpZone": false,
           "siegeZone": true,
@@ -535,6 +568,9 @@
           "killerPlayable": false,
           "killerSiegeNpc": false,
           "clanWar": false,
+          "peaceCell": false,
+          "specialZone": false,
+          "zoneMultiplier": 1,
           "festival": false,
           "lucky": false,
           "luckySkill": false
@@ -547,7 +583,7 @@
         "expAfter": 4960
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-die",
           "l2solo-js-received-hit",
@@ -581,6 +617,7 @@
           "explicitReason": null,
           "arena": false,
           "event": false,
+          "dontDecexp": false,
           "duel": false,
           "pvpZone": false,
           "siegeZone": false,
@@ -588,6 +625,9 @@
           "killerPlayable": true,
           "killerSiegeNpc": false,
           "clanWar": true,
+          "peaceCell": false,
+          "specialZone": false,
+          "zoneMultiplier": 1,
           "festival": false,
           "lucky": false,
           "luckySkill": false
@@ -600,7 +640,7 @@
         "expAfter": 4990
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-die",
           "l2solo-js-received-hit",
@@ -625,7 +665,8 @@
         "expBefore": 5000,
         "source": "player",
         "victimClanId": 100,
-        "killerClanId": 200
+        "killerClanId": 200,
+        "clanWarIncoming": true
       },
       "expected": {
         "context": {
@@ -633,6 +674,229 @@
           "explicitReason": null,
           "arena": false,
           "event": false,
+          "dontDecexp": false,
+          "duel": false,
+          "pvpZone": false,
+          "siegeZone": false,
+          "siegeParticipant": false,
+          "killerPlayable": true,
+          "killerSiegeNpc": false,
+          "clanWar": true,
+          "peaceCell": false,
+          "specialZone": false,
+          "zoneMultiplier": 1,
+          "festival": false,
+          "lucky": false,
+          "luckySkill": false
+        },
+        "pkDropSuppressed": false,
+        "noPenaltyReason": null,
+        "eligible": true,
+        "reason": "c4_death_penalty",
+        "expLost": 10,
+        "expAfter": 4990
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-die",
+          "l2solo-js-received-hit",
+          "l2solo-js-bot-pvp-threats",
+          "l2solo-js-death-experience",
+          "l2solo-js-siege-runtime",
+          "l2solo-js-castle-siege",
+          "l2solo-js-clan-war-runtime",
+          "l2solo-js-clan-war-rules",
+          "l2solo-js-arena-duel-service",
+          "lisvus-pc-death",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "real-enemy-relation",
+      "ruleId": "death.penalty_context_derivation",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "level": 50,
+        "expBefore": 5000,
+        "source": "player",
+        "realEnemy": true
+      },
+      "expected": {
+        "context": {
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "arena": false,
+          "event": false,
+          "dontDecexp": false,
+          "duel": false,
+          "pvpZone": false,
+          "siegeZone": false,
+          "siegeParticipant": false,
+          "killerPlayable": true,
+          "killerSiegeNpc": false,
+          "clanWar": true,
+          "peaceCell": false,
+          "specialZone": false,
+          "zoneMultiplier": 1,
+          "festival": false,
+          "lucky": false,
+          "luckySkill": false
+        },
+        "pkDropSuppressed": false,
+        "noPenaltyReason": null,
+        "eligible": true,
+        "reason": "c4_death_penalty",
+        "expLost": 10,
+        "expAfter": 4990
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-die",
+          "l2solo-js-received-hit",
+          "l2solo-js-bot-pvp-threats",
+          "l2solo-js-death-experience",
+          "l2solo-js-siege-runtime",
+          "l2solo-js-castle-siege",
+          "l2solo-js-clan-war-runtime",
+          "l2solo-js-clan-war-rules",
+          "l2solo-js-arena-duel-service",
+          "lisvus-pc-death",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "victim-flags-relation",
+      "ruleId": "death.penalty_context_derivation",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "level": 50,
+        "expBefore": 5000,
+        "victimFlags": true
+      },
+      "expected": {
+        "context": {
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "arena": false,
+          "event": false,
+          "dontDecexp": false,
+          "duel": false,
+          "pvpZone": false,
+          "siegeZone": false,
+          "siegeParticipant": false,
+          "killerPlayable": false,
+          "killerSiegeNpc": false,
+          "clanWar": true,
+          "peaceCell": false,
+          "specialZone": false,
+          "zoneMultiplier": 1,
+          "festival": false,
+          "lucky": false,
+          "luckySkill": false
+        },
+        "pkDropSuppressed": false,
+        "noPenaltyReason": null,
+        "eligible": true,
+        "reason": "c4_death_penalty",
+        "expLost": 10,
+        "expAfter": 4990
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-die",
+          "l2solo-js-received-hit",
+          "l2solo-js-bot-pvp-threats",
+          "l2solo-js-death-experience",
+          "l2solo-js-siege-runtime",
+          "l2solo-js-castle-siege",
+          "l2solo-js-clan-war-runtime",
+          "l2solo-js-clan-war-rules",
+          "l2solo-js-arena-duel-service",
+          "lisvus-pc-death",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "enemy-peace-cell",
+      "ruleId": "death.penalty_context_derivation",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "level": 50,
+        "expBefore": 5000,
+        "source": "player",
+        "victimClanId": 100,
+        "killerClanId": 200,
+        "clanWarOutgoing": true,
+        "peaceCell": true
+      },
+      "expected": {
+        "context": {
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "arena": false,
+          "event": false,
+          "dontDecexp": false,
+          "duel": false,
+          "pvpZone": false,
+          "siegeZone": false,
+          "siegeParticipant": false,
+          "killerPlayable": true,
+          "killerSiegeNpc": false,
+          "clanWar": true,
+          "peaceCell": true,
+          "specialZone": false,
+          "zoneMultiplier": 1,
+          "festival": false,
+          "lucky": false,
+          "luckySkill": false
+        },
+        "pkDropSuppressed": false,
+        "noPenaltyReason": null,
+        "eligible": false,
+        "reason": "no_experience_to_lose",
+        "expLost": 0,
+        "expAfter": 5000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-die",
+          "l2solo-js-received-hit",
+          "l2solo-js-bot-pvp-threats",
+          "l2solo-js-death-experience",
+          "l2solo-js-siege-runtime",
+          "l2solo-js-castle-siege",
+          "l2solo-js-clan-war-runtime",
+          "l2solo-js-clan-war-rules",
+          "l2solo-js-arena-duel-service",
+          "lisvus-pc-death",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "peace-cell-without-enemy",
+      "ruleId": "death.penalty_context_derivation",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "level": 50,
+        "expBefore": 5000,
+        "source": "player",
+        "peaceCell": true
+      },
+      "expected": {
+        "context": {
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "arena": false,
+          "event": false,
+          "dontDecexp": false,
           "duel": false,
           "pvpZone": false,
           "siegeZone": false,
@@ -640,6 +904,9 @@
           "killerPlayable": true,
           "killerSiegeNpc": false,
           "clanWar": false,
+          "peaceCell": true,
+          "specialZone": false,
+          "zoneMultiplier": 1,
           "festival": false,
           "lucky": false,
           "luckySkill": false
@@ -652,7 +919,177 @@
         "expAfter": 4960
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-die",
+          "l2solo-js-received-hit",
+          "l2solo-js-bot-pvp-threats",
+          "l2solo-js-death-experience",
+          "l2solo-js-siege-runtime",
+          "l2solo-js-castle-siege",
+          "l2solo-js-clan-war-runtime",
+          "l2solo-js-clan-war-rules",
+          "l2solo-js-arena-duel-service",
+          "lisvus-pc-death",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "dont-decexp",
+      "ruleId": "death.penalty_context_derivation",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "level": 50,
+        "expBefore": 5000,
+        "source": "player",
+        "dontDecexp": true
+      },
+      "expected": {
+        "context": {
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "arena": false,
+          "event": false,
+          "dontDecexp": true,
+          "duel": false,
+          "pvpZone": false,
+          "siegeZone": false,
+          "siegeParticipant": false,
+          "killerPlayable": true,
+          "killerSiegeNpc": false,
+          "clanWar": false,
+          "peaceCell": false,
+          "specialZone": false,
+          "zoneMultiplier": 1,
+          "festival": false,
+          "lucky": false,
+          "luckySkill": false
+        },
+        "pkDropSuppressed": false,
+        "noPenaltyReason": "dont_decexp",
+        "eligible": false,
+        "reason": "dont_decexp",
+        "expLost": 0,
+        "expAfter": 5000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-die",
+          "l2solo-js-received-hit",
+          "l2solo-js-bot-pvp-threats",
+          "l2solo-js-death-experience",
+          "l2solo-js-siege-runtime",
+          "l2solo-js-castle-siege",
+          "l2solo-js-clan-war-runtime",
+          "l2solo-js-clan-war-rules",
+          "l2solo-js-arena-duel-service",
+          "lisvus-pc-death",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "special-zone-multiplier",
+      "ruleId": "death.penalty_context_derivation",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "level": 50,
+        "expBefore": 5000,
+        "source": "player",
+        "specialZone": true,
+        "zoneMultiplier": 1.5
+      },
+      "expected": {
+        "context": {
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "arena": false,
+          "event": false,
+          "dontDecexp": false,
+          "duel": false,
+          "pvpZone": false,
+          "siegeZone": false,
+          "siegeParticipant": false,
+          "killerPlayable": true,
+          "killerSiegeNpc": false,
+          "clanWar": false,
+          "peaceCell": false,
+          "specialZone": true,
+          "zoneMultiplier": 1.5,
+          "festival": false,
+          "lucky": false,
+          "luckySkill": false
+        },
+        "pkDropSuppressed": false,
+        "noPenaltyReason": null,
+        "eligible": true,
+        "reason": "c4_death_penalty",
+        "expLost": 60,
+        "expAfter": 4940
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-die",
+          "l2solo-js-received-hit",
+          "l2solo-js-bot-pvp-threats",
+          "l2solo-js-death-experience",
+          "l2solo-js-siege-runtime",
+          "l2solo-js-castle-siege",
+          "l2solo-js-clan-war-runtime",
+          "l2solo-js-clan-war-rules",
+          "l2solo-js-arena-duel-service",
+          "lisvus-pc-death",
+          "mobius-player"
+        ]
+      }
+    },
+    {
+      "id": "special-zone-over-enemy",
+      "ruleId": "death.penalty_context_derivation",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "level": 50,
+        "expBefore": 5000,
+        "source": "player",
+        "victimClanId": 100,
+        "killerClanId": 200,
+        "clanWarOutgoing": true,
+        "specialZone": true,
+        "zoneMultiplier": 0.5
+      },
+      "expected": {
+        "context": {
+          "explicitNoPenalty": false,
+          "explicitReason": null,
+          "arena": false,
+          "event": false,
+          "dontDecexp": false,
+          "duel": false,
+          "pvpZone": false,
+          "siegeZone": false,
+          "siegeParticipant": false,
+          "killerPlayable": true,
+          "killerSiegeNpc": false,
+          "clanWar": true,
+          "peaceCell": false,
+          "specialZone": true,
+          "zoneMultiplier": 0.5,
+          "festival": false,
+          "lucky": false,
+          "luckySkill": false
+        },
+        "pkDropSuppressed": false,
+        "noPenaltyReason": null,
+        "eligible": true,
+        "reason": "c4_death_penalty",
+        "expLost": 20,
+        "expAfter": 4980
+      },
+      "provenance": {
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-die",
           "l2solo-js-received-hit",
@@ -686,6 +1123,7 @@
           "explicitReason": null,
           "arena": false,
           "event": false,
+          "dontDecexp": false,
           "duel": false,
           "pvpZone": false,
           "siegeZone": false,
@@ -693,6 +1131,9 @@
           "killerPlayable": true,
           "killerSiegeNpc": false,
           "clanWar": false,
+          "peaceCell": false,
+          "specialZone": false,
+          "zoneMultiplier": 1,
           "festival": false,
           "lucky": false,
           "luckySkill": false
@@ -705,7 +1146,7 @@
         "expAfter": 4960
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-die",
           "l2solo-js-received-hit",
@@ -739,6 +1180,7 @@
           "explicitReason": null,
           "arena": false,
           "event": false,
+          "dontDecexp": false,
           "duel": false,
           "pvpZone": false,
           "siegeZone": false,
@@ -746,6 +1188,9 @@
           "killerPlayable": false,
           "killerSiegeNpc": false,
           "clanWar": false,
+          "peaceCell": false,
+          "specialZone": false,
+          "zoneMultiplier": 1,
           "festival": false,
           "lucky": false,
           "luckySkill": false
@@ -758,7 +1203,7 @@
         "expAfter": 4960
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-die",
           "l2solo-js-received-hit",
@@ -792,6 +1237,7 @@
           "explicitReason": null,
           "arena": false,
           "event": false,
+          "dontDecexp": false,
           "duel": false,
           "pvpZone": false,
           "siegeZone": false,
@@ -799,6 +1245,9 @@
           "killerPlayable": true,
           "killerSiegeNpc": false,
           "clanWar": true,
+          "peaceCell": false,
+          "specialZone": false,
+          "zoneMultiplier": 1,
           "festival": false,
           "lucky": false,
           "luckySkill": false
@@ -811,7 +1260,7 @@
         "expAfter": 4990
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-die",
           "l2solo-js-received-hit",
@@ -842,6 +1291,7 @@
           "explicitReason": null,
           "arena": true,
           "event": false,
+          "dontDecexp": false,
           "duel": false,
           "pvpZone": false,
           "siegeZone": false,
@@ -849,6 +1299,9 @@
           "killerPlayable": false,
           "killerSiegeNpc": false,
           "clanWar": false,
+          "peaceCell": false,
+          "specialZone": false,
+          "zoneMultiplier": 1,
           "festival": false,
           "lucky": false,
           "luckySkill": false
@@ -861,7 +1314,7 @@
         "expAfter": 5000
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-die",
           "l2solo-js-received-hit",
@@ -893,6 +1346,7 @@
           "explicitReason": null,
           "arena": true,
           "event": false,
+          "dontDecexp": false,
           "duel": false,
           "pvpZone": false,
           "siegeZone": false,
@@ -900,6 +1354,9 @@
           "killerPlayable": true,
           "killerSiegeNpc": false,
           "clanWar": false,
+          "peaceCell": false,
+          "specialZone": false,
+          "zoneMultiplier": 1,
           "festival": false,
           "lucky": false,
           "luckySkill": false
@@ -912,7 +1369,7 @@
         "expAfter": 5000
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-die",
           "l2solo-js-received-hit",
@@ -943,6 +1400,7 @@
           "explicitReason": null,
           "arena": false,
           "event": false,
+          "dontDecexp": false,
           "duel": true,
           "pvpZone": false,
           "siegeZone": false,
@@ -950,6 +1408,9 @@
           "killerPlayable": false,
           "killerSiegeNpc": false,
           "clanWar": false,
+          "peaceCell": false,
+          "specialZone": false,
+          "zoneMultiplier": 1,
           "festival": false,
           "lucky": false,
           "luckySkill": false
@@ -962,7 +1423,7 @@
         "expAfter": 5000
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-die",
           "l2solo-js-received-hit",
@@ -995,6 +1456,7 @@
           "explicitReason": null,
           "arena": true,
           "event": true,
+          "dontDecexp": false,
           "duel": false,
           "pvpZone": false,
           "siegeZone": false,
@@ -1002,6 +1464,9 @@
           "killerPlayable": true,
           "killerSiegeNpc": false,
           "clanWar": false,
+          "peaceCell": false,
+          "specialZone": false,
+          "zoneMultiplier": 1,
           "festival": false,
           "lucky": false,
           "luckySkill": false
@@ -1014,7 +1479,7 @@
         "expAfter": 5000
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-die",
           "l2solo-js-received-hit",
@@ -1046,6 +1511,7 @@
           "explicitReason": null,
           "arena": false,
           "event": false,
+          "dontDecexp": false,
           "duel": false,
           "pvpZone": true,
           "siegeZone": false,
@@ -1053,6 +1519,9 @@
           "killerPlayable": true,
           "killerSiegeNpc": false,
           "clanWar": false,
+          "peaceCell": false,
+          "specialZone": false,
+          "zoneMultiplier": 1,
           "festival": false,
           "lucky": false,
           "luckySkill": false
@@ -1065,7 +1534,7 @@
         "expAfter": 5000
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-die",
           "l2solo-js-received-hit",
@@ -1097,6 +1566,7 @@
           "explicitReason": null,
           "arena": false,
           "event": false,
+          "dontDecexp": false,
           "duel": false,
           "pvpZone": true,
           "siegeZone": false,
@@ -1104,6 +1574,9 @@
           "killerPlayable": false,
           "killerSiegeNpc": false,
           "clanWar": false,
+          "peaceCell": false,
+          "specialZone": false,
+          "zoneMultiplier": 1,
           "festival": false,
           "lucky": false,
           "luckySkill": false
@@ -1116,7 +1589,7 @@
         "expAfter": 4960
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-die",
           "l2solo-js-received-hit",
@@ -1149,6 +1622,7 @@
           "explicitReason": null,
           "arena": false,
           "event": false,
+          "dontDecexp": false,
           "duel": false,
           "pvpZone": true,
           "siegeZone": true,
@@ -1156,6 +1630,9 @@
           "killerPlayable": true,
           "killerSiegeNpc": false,
           "clanWar": false,
+          "peaceCell": false,
+          "specialZone": false,
+          "zoneMultiplier": 1,
           "festival": false,
           "lucky": false,
           "luckySkill": false
@@ -1168,7 +1645,7 @@
         "expAfter": 4960
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-die",
           "l2solo-js-received-hit",
@@ -1201,6 +1678,7 @@
           "explicitReason": null,
           "arena": false,
           "event": false,
+          "dontDecexp": false,
           "duel": false,
           "pvpZone": false,
           "siegeZone": true,
@@ -1208,6 +1686,9 @@
           "killerPlayable": true,
           "killerSiegeNpc": false,
           "clanWar": false,
+          "peaceCell": false,
+          "specialZone": false,
+          "zoneMultiplier": 1,
           "festival": false,
           "lucky": false,
           "luckySkill": false
@@ -1220,7 +1701,7 @@
         "expAfter": 5000
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-die",
           "l2solo-js-received-hit",
@@ -1254,6 +1735,7 @@
           "explicitReason": null,
           "arena": false,
           "event": false,
+          "dontDecexp": false,
           "duel": false,
           "pvpZone": false,
           "siegeZone": true,
@@ -1261,6 +1743,9 @@
           "killerPlayable": false,
           "killerSiegeNpc": true,
           "clanWar": false,
+          "peaceCell": false,
+          "specialZone": false,
+          "zoneMultiplier": 1,
           "festival": false,
           "lucky": false,
           "luckySkill": false
@@ -1273,7 +1758,7 @@
         "expAfter": 5000
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-die",
           "l2solo-js-received-hit",
@@ -1305,6 +1790,7 @@
           "explicitReason": null,
           "arena": false,
           "event": false,
+          "dontDecexp": false,
           "duel": false,
           "pvpZone": false,
           "siegeZone": true,
@@ -1312,6 +1798,9 @@
           "killerPlayable": false,
           "killerSiegeNpc": false,
           "clanWar": false,
+          "peaceCell": false,
+          "specialZone": false,
+          "zoneMultiplier": 1,
           "festival": false,
           "lucky": false,
           "luckySkill": false
@@ -1324,7 +1813,7 @@
         "expAfter": 4960
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-die",
           "l2solo-js-received-hit",
@@ -1356,6 +1845,7 @@
           "explicitReason": null,
           "arena": false,
           "event": false,
+          "dontDecexp": false,
           "duel": false,
           "pvpZone": false,
           "siegeZone": false,
@@ -1363,6 +1853,9 @@
           "killerPlayable": false,
           "killerSiegeNpc": false,
           "clanWar": true,
+          "peaceCell": false,
+          "specialZone": false,
+          "zoneMultiplier": 1,
           "festival": true,
           "lucky": false,
           "luckySkill": false
@@ -1375,7 +1868,7 @@
         "expAfter": 4990
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-die",
           "l2solo-js-received-hit",
@@ -1407,6 +1900,7 @@
           "explicitReason": "arena_custom",
           "arena": false,
           "event": false,
+          "dontDecexp": false,
           "duel": false,
           "pvpZone": false,
           "siegeZone": false,
@@ -1414,6 +1908,9 @@
           "killerPlayable": false,
           "killerSiegeNpc": false,
           "clanWar": false,
+          "peaceCell": false,
+          "specialZone": false,
+          "zoneMultiplier": 1,
           "festival": false,
           "lucky": false,
           "luckySkill": false
@@ -1426,7 +1923,7 @@
         "expAfter": 5000
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-die",
           "l2solo-js-received-hit",
@@ -1457,6 +1954,7 @@
           "explicitReason": null,
           "arena": false,
           "event": false,
+          "dontDecexp": false,
           "duel": false,
           "pvpZone": false,
           "siegeZone": false,
@@ -1464,6 +1962,9 @@
           "killerPlayable": false,
           "killerSiegeNpc": false,
           "clanWar": false,
+          "peaceCell": false,
+          "specialZone": false,
+          "zoneMultiplier": 1,
           "festival": false,
           "lucky": false,
           "luckySkill": false
@@ -1476,7 +1977,7 @@
         "expAfter": 5000
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-die",
           "l2solo-js-received-hit",
@@ -1508,6 +2009,7 @@
           "explicitReason": "",
           "arena": false,
           "event": false,
+          "dontDecexp": false,
           "duel": false,
           "pvpZone": false,
           "siegeZone": false,
@@ -1515,6 +2017,9 @@
           "killerPlayable": false,
           "killerSiegeNpc": false,
           "clanWar": false,
+          "peaceCell": false,
+          "specialZone": false,
+          "zoneMultiplier": 1,
           "festival": false,
           "lucky": false,
           "luckySkill": false
@@ -1527,7 +2032,7 @@
         "expAfter": 5000
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-die",
           "l2solo-js-received-hit",
@@ -1558,6 +2063,7 @@
           "explicitReason": null,
           "arena": false,
           "event": false,
+          "dontDecexp": false,
           "duel": false,
           "pvpZone": false,
           "siegeZone": false,
@@ -1565,6 +2071,9 @@
           "killerPlayable": false,
           "killerSiegeNpc": false,
           "clanWar": false,
+          "peaceCell": false,
+          "specialZone": false,
+          "zoneMultiplier": 1,
           "festival": false,
           "lucky": false,
           "luckySkill": false
@@ -1577,7 +2086,7 @@
         "expAfter": 4960
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-die",
           "l2solo-js-received-hit",
@@ -1611,6 +2120,7 @@
           "explicitReason": "war_holiday",
           "arena": false,
           "event": false,
+          "dontDecexp": false,
           "duel": false,
           "pvpZone": false,
           "siegeZone": false,
@@ -1618,6 +2128,9 @@
           "killerPlayable": false,
           "killerSiegeNpc": false,
           "clanWar": true,
+          "peaceCell": false,
+          "specialZone": false,
+          "zoneMultiplier": 1,
           "festival": true,
           "lucky": false,
           "luckySkill": false
@@ -1630,7 +2143,7 @@
         "expAfter": 5000
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-die",
           "l2solo-js-received-hit",
@@ -1661,6 +2174,7 @@
           "explicitReason": null,
           "arena": false,
           "event": false,
+          "dontDecexp": false,
           "duel": false,
           "pvpZone": false,
           "siegeZone": false,
@@ -1668,6 +2182,9 @@
           "killerPlayable": false,
           "killerSiegeNpc": false,
           "clanWar": false,
+          "peaceCell": false,
+          "specialZone": false,
+          "zoneMultiplier": 1,
           "festival": false,
           "lucky": false,
           "luckySkill": true
@@ -1680,7 +2197,7 @@
         "expAfter": 5000
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-die",
           "l2solo-js-received-hit",
@@ -1711,6 +2228,7 @@
           "explicitReason": null,
           "arena": false,
           "event": false,
+          "dontDecexp": false,
           "duel": false,
           "pvpZone": false,
           "siegeZone": false,
@@ -1718,6 +2236,9 @@
           "killerPlayable": false,
           "killerSiegeNpc": false,
           "clanWar": false,
+          "peaceCell": false,
+          "specialZone": false,
+          "zoneMultiplier": 1,
           "festival": false,
           "lucky": false,
           "luckySkill": true
@@ -1726,11 +2247,11 @@
         "noPenaltyReason": null,
         "eligible": true,
         "reason": "c4_death_penalty",
-        "expLost": 100,
-        "expAfter": 4900
+        "expLost": 95,
+        "expAfter": 4905
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-die",
           "l2solo-js-received-hit",
@@ -1762,6 +2283,7 @@
           "explicitReason": null,
           "arena": false,
           "event": false,
+          "dontDecexp": false,
           "duel": false,
           "pvpZone": false,
           "siegeZone": false,
@@ -1769,6 +2291,9 @@
           "killerPlayable": false,
           "killerSiegeNpc": false,
           "clanWar": true,
+          "peaceCell": false,
+          "specialZone": false,
+          "zoneMultiplier": 1,
           "festival": false,
           "lucky": true,
           "luckySkill": false
@@ -1781,7 +2306,7 @@
         "expAfter": 5000
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-die",
           "l2solo-js-received-hit",
@@ -1814,6 +2339,7 @@
           "explicitReason": null,
           "arena": true,
           "event": false,
+          "dontDecexp": false,
           "duel": false,
           "pvpZone": false,
           "siegeZone": true,
@@ -1821,6 +2347,9 @@
           "killerPlayable": true,
           "killerSiegeNpc": false,
           "clanWar": false,
+          "peaceCell": false,
+          "specialZone": false,
+          "zoneMultiplier": 1,
           "festival": false,
           "lucky": false,
           "luckySkill": false
@@ -1833,7 +2362,7 @@
         "expAfter": 5000
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-die",
           "l2solo-js-received-hit",
@@ -1866,6 +2395,7 @@
           "explicitReason": null,
           "arena": false,
           "event": false,
+          "dontDecexp": false,
           "duel": false,
           "pvpZone": false,
           "siegeZone": true,
@@ -1873,6 +2403,9 @@
           "killerPlayable": true,
           "killerSiegeNpc": false,
           "clanWar": false,
+          "peaceCell": false,
+          "specialZone": false,
+          "zoneMultiplier": 1,
           "festival": false,
           "lucky": false,
           "luckySkill": false
@@ -1885,7 +2418,7 @@
         "expAfter": 5000
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-die",
           "l2solo-js-received-hit",

@@ -47,6 +47,7 @@ structure PvpConfig where
   requestTimeoutSeconds : Nat
   nativeFlagMs : Nat
   nativePartyRewardRadius : Nat
+  canonicalPartyRewardRadius : Nat
   nativePkDeathDropChanceTenths : Nat
   deriving DecidableEq, Repr
 
@@ -65,6 +66,7 @@ def defaultPvpConfig : PvpConfig :=
     partyXpCutoffMethod := "auto", partyXpCutoffPercent := 3, partyXpCutoffLevel := 30,
     requestTimeoutSeconds := 15,
     nativeFlagMs := 15000, nativePartyRewardRadius := 2500,
+    canonicalPartyRewardRadius := 1500,
     nativePkDeathDropChanceTenths := 7 }
 
 /-- Schema / integrity predicate for the default table: karma thresholds and
@@ -88,6 +90,8 @@ def pvpConfigIntegrity (c : PvpConfig) : Bool :=
     (1 ≤ c.partyXpCutoffLevel) ∧
     (0 < c.requestTimeoutSeconds) ∧
     (c.nativeFlagMs < c.pvpVsNormalMs ∧ c.nativeFlagMs < c.pvpVsPvpMs) ∧
+    (c.canonicalPartyRewardRadius = partyRewardRadius) ∧
+    (c.canonicalPartyRewardRadius < c.altPartyRange) ∧
     (c.altPartyRange ≤ c.nativePartyRewardRadius) ∧
     (0 < c.nativePkDeathDropChanceTenths ∧ c.nativePkDeathDropChanceTenths ≤ 10) ∧
     (c.altKarmaPlayerCanBeKilledInPeaceZone = false) ∧

@@ -42,6 +42,7 @@ theorem defaultPvpConfig_fields :
       defaultPvpConfig.requestTimeoutSeconds = 15 ∧
       defaultPvpConfig.nativeFlagMs = 15000 ∧
       defaultPvpConfig.nativePartyRewardRadius = 2500 ∧
+      defaultPvpConfig.canonicalPartyRewardRadius = 1500 ∧
       defaultPvpConfig.nativePkDeathDropChanceTenths = 7 := by
   decide
 
@@ -55,7 +56,9 @@ theorem config_matches_pvp_party_constants :
     defaultPvpConfig.pvpVsNormalMs = c4NormalFlagMs ∧
       defaultPvpConfig.pvpVsPvpMs = c4PvpFlagMs ∧
       defaultPvpConfig.nativeFlagMs = l2soloFlagMs ∧
-      defaultPvpConfig.nativePartyRewardRadius = partyRewardRadius ∧
+      defaultPvpConfig.canonicalPartyRewardRadius = partyRewardRadius ∧
+      partyRewardRadius = 1500 ∧
+      defaultPvpConfig.nativePartyRewardRadius = 2500 ∧
       defaultPvpConfig.altChannelActivationCount = defaultChannelActivation ∧
       effectiveActivation defaultPvpConfig.altChannelActivationCount = 5 := by
   decide
@@ -71,7 +74,10 @@ theorem defaultPvpConfig_divergence_relations :
       defaultPvpConfig.nativeFlagMs < defaultPvpConfig.pvpVsPvpMs ∧
       defaultPvpConfig.altPartyRange ≤ defaultPvpConfig.nativePartyRewardRadius ∧
       defaultPvpConfig.altPartyRange2 ≤ defaultPvpConfig.altPartyRange ∧
-      defaultPvpConfig.altPartyRange2 < defaultPvpConfig.nativePartyRewardRadius := by
+      defaultPvpConfig.altPartyRange2 < defaultPvpConfig.nativePartyRewardRadius ∧
+      defaultPvpConfig.canonicalPartyRewardRadius = partyRewardRadius ∧
+      defaultPvpConfig.canonicalPartyRewardRadius < defaultPvpConfig.altPartyRange ∧
+      defaultPvpConfig.nativePartyRewardRadius = 2500 := by
   decide
 
 theorem defaultPvpConfig_rates_in_range :

@@ -1,5 +1,4 @@
 import C4Refinement.Progression
-import C4Refinement.DeathPenalty
 import C4Refinement.Geodata
 import C4Refinement.WeightPenalty
 import C4Refinement.Economy
@@ -19,8 +18,6 @@ import C4Refinement.Siege
 #print axioms C4Refinement.Progression.maximum_allowed_experience_refines
 #print axioms C4Refinement.Progression.apply_exp_award_refines
 #print axioms C4Refinement.Progression.level_for_experience_refines
-#print axioms C4Refinement.DeathPenalty.death_exp_loss_bps_refines
-#print axioms C4Refinement.DeathPenalty.death_exp_loss_refines
 #print axioms C4Refinement.Geodata.localX_toNat
 #print axioms C4Refinement.Geodata.localY_toNat
 #print axioms C4Refinement.Geodata.mod_32768_div_128_mod_256

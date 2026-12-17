@@ -24,29 +24,56 @@ theorem killRewardEligible_false_of_out_of_range (attackable alive inWorld : Boo
     killRewardEligible attackable alive inWorld false = false := by
   simp [killRewardEligible]
 
-theorem withinKillRange_at_radius : withinKillRange 2500 0 = true := by
-  unfold withinKillRange partyRewardRadius
-  rw [decide_eq_true_iff]
-  grind
-
-theorem withinKillRange_beyond_radius : withinKillRange 2501 0 = false := by
+-- v2.1 strict 3-D kill-reward range: < 1500^2 (exact boundary excluded).
+theorem withinKillRange_at_radius : withinKillRange 1500 0 0 = false := by
   unfold withinKillRange partyRewardRadius
   rw [decide_eq_false_iff_not]
   grind
 
-theorem withinKillRange_pythagorean_boundary : withinKillRange 1500 2000 = true := by
+theorem withinKillRange_inside_radius : withinKillRange 1499 0 0 = true := by
   unfold withinKillRange partyRewardRadius
   rw [decide_eq_true_iff]
   grind
 
-theorem withinKillRange_pythagorean_beyond : withinKillRange 1501 2000 = false := by
+theorem withinKillRange_beyond_radius : withinKillRange 1501 0 0 = false := by
   unfold withinKillRange partyRewardRadius
   rw [decide_eq_false_iff_not]
   grind
 
-theorem withinKillRange_negative_symmetric : withinKillRange (-2500) 0 = true := by
+theorem withinKillRange_pythagorean_boundary : withinKillRange 900 1200 0 = false := by
+  unfold withinKillRange partyRewardRadius
+  rw [decide_eq_false_iff_not]
+  grind
+
+theorem withinKillRange_pythagorean_inside : withinKillRange 899 1200 0 = true := by
   unfold withinKillRange partyRewardRadius
   rw [decide_eq_true_iff]
+  grind
+
+theorem withinKillRange_negative_symmetric : withinKillRange (-1499) 0 0 = true := by
+  unfold withinKillRange partyRewardRadius
+  rw [decide_eq_true_iff]
+  grind
+
+theorem withinKillRange_3d_inside : withinKillRange 800 800 800 = true := by
+  unfold withinKillRange partyRewardRadius
+  rw [decide_eq_true_iff]
+  grind
+
+theorem withinKillRange_3d_outside : withinKillRange 900 900 900 = false := by
+  unfold withinKillRange partyRewardRadius
+  rw [decide_eq_false_iff_not]
+  grind
+
+-- Separate 2-D quest-credit radius stays 2500 (quest vectors unchanged).
+theorem withinQuestRange_at_radius : withinQuestRange 2500 0 = true := by
+  unfold withinQuestRange questCreditRadius
+  rw [decide_eq_true_iff]
+  grind
+
+theorem withinQuestRange_beyond_radius : withinQuestRange 2501 0 = false := by
+  unfold withinQuestRange questCreditRadius
+  rw [decide_eq_false_iff_not]
   grind
 
 theorem rewardLevel_nil (killerLevel : Nat) : rewardLevel [] killerLevel = killerLevel := rfl
@@ -135,11 +162,17 @@ theorem questSpawnRecipient_none_unowned_absent (ownerId killerId : Nat)
     questSpawnRecipient ownerId killerId false false = none := by
   simp [questSpawnRecipient, hne]
 
--- General kill-range characterization (audit M5 fix for exp.kill_reward_eligibility)
-theorem withinKillRange_iff (dx dy : Rat) :
-    withinKillRange dx dy = true ↔
-      dx * dx + dy * dy ≤ partyRewardRadius * partyRewardRadius := by
+-- General strict 3-D kill-range characterization (v2.1 canonical).
+theorem withinKillRange_iff (dx dy dz : Rat) :
+    withinKillRange dx dy dz = true ↔
+      dx * dx + dy * dy + dz * dz < partyRewardRadius * partyRewardRadius := by
   unfold withinKillRange
+  simp [decide_eq_true_eq]
+
+theorem withinQuestRange_iff (dx dy : Rat) :
+    withinQuestRange dx dy = true ↔
+      dx * dx + dy * dy ≤ questCreditRadius * questCreditRadius := by
+  unfold withinQuestRange
   simp [decide_eq_true_eq]
 
 end C4Spec.Proofs.Eligibility

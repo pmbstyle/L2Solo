@@ -969,8 +969,11 @@
       },
       "expected": {
         "outgoing": true,
+        "incoming": false,
+        "enemyWar": true,
         "quarterPenalty": true,
-        "bps": 100
+        "bps": 128.125,
+        "percent": 1.28125
       },
       "provenance": {
         "method": "reference_formula",
@@ -998,8 +1001,11 @@
       },
       "expected": {
         "outgoing": true,
+        "incoming": true,
+        "enemyWar": true,
         "quarterPenalty": true,
-        "bps": 100
+        "bps": 128.125,
+        "percent": 1.28125
       },
       "provenance": {
         "method": "reference_formula",
@@ -1023,12 +1029,15 @@
         "incoming": true,
         "killerIsSummon": false,
         "victimLevel": 40,
-        "quarterPenalty": false
+        "quarterPenalty": true
       },
       "expected": {
         "outgoing": false,
-        "quarterPenalty": false,
-        "bps": 400
+        "incoming": true,
+        "enemyWar": true,
+        "quarterPenalty": true,
+        "bps": 128.125,
+        "percent": 1.28125
       },
       "provenance": {
         "method": "reference_formula",
@@ -1056,8 +1065,11 @@
       },
       "expected": {
         "outgoing": true,
+        "incoming": false,
+        "enemyWar": true,
         "quarterPenalty": true,
-        "bps": 100
+        "bps": 100,
+        "percent": 1
       },
       "provenance": {
         "method": "reference_formula",
@@ -1085,8 +1097,11 @@
       },
       "expected": {
         "outgoing": false,
+        "incoming": false,
+        "enemyWar": false,
         "quarterPenalty": false,
-        "bps": 400
+        "bps": 512.5,
+        "percent": 5.125
       },
       "provenance": {
         "method": "reference_formula",

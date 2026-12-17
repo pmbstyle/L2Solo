@@ -149,9 +149,9 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d6",
-      "justification": "B with explicit limit: the D6 input predicate, owner resolution and D1 DeathPenaltyContext handoff are proven; D1 owns the quartering formula and no-penalty priority, and the onDie handler/f64 war_relation runtime remains vector-tested (issue 295).",
       "currentLevel": "B",
-      "limit": "D1 owns the quartering formula/no-penalty priority; onDie handler and f64 war_relation runtime are vector-tested."
+      "justification": "B with explicit limit: the D6 input predicate (outgoing || incoming || festival), owner resolution and D1 DeathPenaltyContext handoff are proved; D1 owns the quartering formula/no-penalty priority, real-enemy/victim-flag inputs arrive from D1, and the onDie handler/runtime remains vector-tested with frozen outgoing-only runtime (issue 295).",
+      "limit": "D1 owns the quartering formula/no-penalty priority and real-enemy/victim-flag inputs; onDie handler and runtime war_relation remain vector-tested (frozen outgoing-only runtime)."
     },
     "clan_war.period_and_cooldown": {
       "formalizability": "state-pipeline",

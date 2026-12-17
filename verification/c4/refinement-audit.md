@@ -1,3 +1,5 @@
+> **Historical M5 refinement audit (pre-v2.1).** In PR-B the C4Refinement death module (`C4Refinement/DeathPenalty.lean`, two theorems) was retired with the v2.1 death-model correction: C4Refinement is now 60 theorems across 8 modules, 18 bridged rules (16 proven, 2 partial), 10 rules classified refined. The `death.*` rows below are historical and are not part of the current refinement bridge; see `lean-assets.md` and `rule-registry.json` for current state.
+
 # C4 refinement bridge audit (M4)
 
 Audit of the Aeneas implementation-to-specification (Impl=Spec) bridge in
