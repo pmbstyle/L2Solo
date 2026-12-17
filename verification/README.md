@@ -240,7 +240,7 @@ Mathlib. It models exact integers/rationals and proves 4,868 audited properties 
 `Rewards.lean`, `Party.lean`, `DeathPenalty.lean`, `Resurrect.lean`, `Quest.lean`,
 `Karma.lean`, `Pvp.lean`, `Drops.lean`, `Npc.lean`, `Trade.lean`, `Economy.lean`, `Shots.lean`, `Movement.lean`, `Restart.lean`, `Warehouse.lean`, `Items.lean`, `Inventory.lean`, `Enchant.lean`, `Requirements.lean`, `Craft.lean`, `Store.lean`, `LevelUp.lean`, `Eligibility.lean`, `ExpMul.lean`, `Sp.lean`, `QuestState.lean`, `Pet.lean`, `Rounding.lean`, `Rng.lean`): award conservation and clamping, level
 resolution/monotonicity, gap-factor bounds/antitonicity, overhit bounds, party bonus/cutoff/share
-invariants, death-loss brackets/rounding/interval and no-penalty predicates, resurrection bounds,
+invariants, death v2.1 linear taper/truncation/interval, enemy/war either-direction quartering, gated peace cell, special-zone multiplier, dontDecexp and lucky/no-penalty predicates, resurrection bounds,
 quest EXP/SP and Adena floor-scaling laws, karma wash/loss bounds, PvP/PK kill-outcome and tally
 transitions, Deep Blue gap/penalty/Adena-normalization laws and spoil 4-decimal round-half-up,
 guaranteed/remainder split and yield bounds, Strong Type NPC max HP `max(1, roundHalfUp(base *

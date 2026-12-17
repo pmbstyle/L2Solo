@@ -94,7 +94,7 @@ Totals for these adapters: **31** registered adapters, **585** vectors, all Unsu
 
 Source: `verification/c4/conformance/model-corrections.json` (11 decisions, 26 rules). Public-safe summaries; authoritative decision wording lives in the reference-arbitration/DEC register.
 
-> **Pending model correction (D-01 Death penalty loss model, D-08 Party rewards): do not treat the current model or oracle vectors as final for the rules listed below.** The current models and their oracle vectors are provisional until the model-correction PR lands.
+> **Pending model correction (D-01 Death penalty loss model, D-08 Party rewards): do not treat the current model or oracle vectors as final for the rules listed below.** The current models and oracle vectors are provisional until pending status is flipped and the refresh is regenerated; pending state is data-driven from model-corrections.json.
 
 Pending-model-correction rules (12): `death.exp_loss_brackets`, `death.karma_item_drop`, `death.level_interval_rounding`, `death.lucky_protection`, `death.no_penalty_contexts`, `death.penalty_context_derivation`, `death.quarter_penalty`, `exp.party_bonus_table`, `exp.party_shares`, `exp.party_valid_cutoff`, `party.group_scope`, `party.reward_scope`.
 
@@ -128,7 +128,7 @@ After the reference-arbitration and model-correction changes land, regenerate ma
 
 Totals: P0=15, P1=43, P2=3 (uncovered=30).
 
-Rules in `totals.modelCorrections.pendingModelCorrection` (`death.exp_loss_brackets`, `death.karma_item_drop`, `death.level_interval_rounding`, `death.lucky_protection`, `death.no_penalty_contexts`, `death.penalty_context_derivation`, `death.quarter_penalty`, `exp.party_bonus_table`, `exp.party_shares`, `exp.party_valid_cutoff`, `party.group_scope`, `party.reward_scope`) are provisional: their conformance/handoff results are not final until the model-correction PR lands.
+Rules in `totals.modelCorrections.pendingModelCorrection` (`death.exp_loss_brackets`, `death.karma_item_drop`, `death.level_interval_rounding`, `death.lucky_protection`, `death.no_penalty_contexts`, `death.penalty_context_derivation`, `death.quarter_penalty`, `exp.party_bonus_table`, `exp.party_shares`, `exp.party_valid_cutoff`, `party.group_scope`, `party.reward_scope`) are provisional: their conformance/handoff results are not final until pending status is flipped and the refresh is regenerated.
 
 ### P0 (15)
 

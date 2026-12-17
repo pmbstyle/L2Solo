@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "source": "Lead decisions 2026-12-17 (public summary; authoritative wording lives in verification/c4/reference-arbitration.md, rule-registry/divergences and the DEC register).",
-  "baselineNote": "Snapshot refreshed after the Stage-0 public-resolution update (2026-12-17) on develop 279ae05ba: D-03/D-04/D-10/D-11 statuses updated and manor.sow_chance promoted to blocking (82 rules). A separate model-correction PR (v2.1) will update C4Spec/vectors/depth for D-01 and D-08; after it lands, rebase and regenerate mapping/report and reclassify affected rules.",
-  "doNotTreatAsFinalNote": "Rules marked pending model correction MUST NOT be treated as final canonical models in conformance/clean-core decisions until the model-correction PR lands.",
+  "baselineNote": "Baseline: PR-B v2.1 model correction on develop ec09f0d59 (post-PR #480/#481): D-01/D-08 C4Spec/vectors/registry/depth applied in PR-B; D-01/D-08 remain pending until the PR-C conformance refresh flips status/flags and re-triages mismatches.",
+  "doNotTreatAsFinalNote": "Rules marked pending model correction are provisional: v2.1 model/vectors are applied in PR-B, but D-01/D-08 stay pending until the PR-C conformance refresh flips them and regenerates mapping/report/handoff.",
   "decisions": [
     {
       "id": "D-01",

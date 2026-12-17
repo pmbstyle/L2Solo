@@ -8414,7 +8414,7 @@ function crossCheck() {
   // (DEC-18/DEC-26): the pre-cutover JS has the retired bracket model and
   // 2500/2-D context, so only level-interval selection is cross-checked above;
   // the taper/quartering/peace/special-zone expectations are pinned from the
-  // canonical reference formula and the cross-build RE decision.
+  // canonical reference formula and the internal reference review (not a public citation; four-build cross-check) decision.
 
   // ---- M2-2 death-context derivation and PK item-drop vectors vs pre-cutover JS ----
   // Real modules loaded: Die.js, PkDropPolicy.js, DeathExperience.js
@@ -8520,7 +8520,7 @@ function crossCheck() {
     // v2.1 death-context derivation adds enemy/war either-direction, real-enemy
     // and victim-flag inputs plus dontDecexp/peaceCell/specialZone branches that
     // pre-cutover Die.js does not emit; its expectations are canonical formula
-    // transcribed from the cross-build RE model (no pre-cutover JS equality).
+    // transcribed from the internal reference review (not a public citation; four-build cross-check) model (no pre-cutover JS equality).
     const pkItemFile = JSON.parse(files.get("oracle-vectors/pk-item-drop.json"));
     const savedPkOptions = globalThis.options;
     try {

@@ -23,20 +23,20 @@
         "bytes": 4141
       },
       "handoff-notes.md": {
-        "sha256": "f9863010901439c25cb538f5cbef5c921eac39dc58104cd2861373e76c5f41e1",
-        "bytes": 20417
+        "sha256": "d9b7cf63cc80d5edc22ac042ddb9a4f72d59454d96b133ecc3c1b7f3de863a0d",
+        "bytes": 20687
       },
       "verification/c4/reference-divergences.json": {
         "sha256": "af8655561390de8924e23149b89371a43572b77c6b748f86eb667ff103ec6bdb",
         "bytes": 354459
       },
       "divergence-crosswalk.json": {
-        "sha256": "c15c11e54a76d15fee8dc503de90cc46f52d22606fa79b550e443811af39515e",
-        "bytes": 6581
+        "sha256": "05849d2971e4c79027697c4ba4342d16b1083fbbfdfe499b40bac13c21308bab",
+        "bytes": 10662
       },
       "model-corrections.json": {
-        "sha256": "0a5c4c0c9b48a47f688dfac4434d879db468228b0a77b6e0c3817510a31b2d28",
-        "bytes": 14216
+        "sha256": "a17b81499d1a82f40127490b948889388db83afd641284a9126e3ad74317eb6a",
+        "bytes": 14147
       }
     }
   },
@@ -102,7 +102,7 @@
         "combinedLowerBoundPct": 53.86,
         "combinedUpperBoundPct": 53.86
       },
-      "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (102 files, 7207 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
+      "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (102 files, 7243 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
     },
     "existingTests": {
       "binaries": 6,
@@ -938,7 +938,7 @@
       "combinedLowerBoundPct": 53.86,
       "combinedUpperBoundPct": 53.86
     },
-    "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (102 files, 7207 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
+    "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (102 files, 7243 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
   },
   "existingTests": {
     "binaries": [
@@ -1109,13 +1109,13 @@
       },
       "actual": null,
       "matchingDivergenceIds": [
-        "death.exp_loss_brackets#1",
-        "death.exp_loss_brackets#2"
+        "death.exp_loss_brackets#2",
+        "death.exp_loss_brackets#1"
       ],
-      "trackingIssue": null,
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): death.exp_loss_brackets#1, death.exp_loss_brackets#2; confirm they explain these mismatches (not new)."
+      "divergenceNote": "v2.1 canonical death model applied in C4Spec/vectors/registry (linear taper truncation, enemy/war either-direction quartering, gated enemy peaceCell zero, special-zone rational multiplier, [event] dontDecexp, Lucky<5 counter caveat); frozen runtime keeps the legacy 10/7/4 bracket/rounding model (death.exp_loss_brackets#2 and #1). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
       "ruleId": "death.exp_loss_brackets",
@@ -1129,13 +1129,13 @@
       },
       "actual": null,
       "matchingDivergenceIds": [
-        "death.exp_loss_brackets#1",
-        "death.exp_loss_brackets#2"
+        "death.exp_loss_brackets#2",
+        "death.exp_loss_brackets#1"
       ],
-      "trackingIssue": null,
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): death.exp_loss_brackets#1, death.exp_loss_brackets#2; confirm they explain these mismatches (not new)."
+      "divergenceNote": "v2.1 canonical death model applied in C4Spec/vectors/registry (linear taper truncation, enemy/war either-direction quartering, gated enemy peaceCell zero, special-zone rational multiplier, [event] dontDecexp, Lucky<5 counter caveat); frozen runtime keeps the legacy 10/7/4 bracket/rounding model (death.exp_loss_brackets#2 and #1). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
       "ruleId": "death.exp_loss_brackets",
@@ -1149,13 +1149,13 @@
       },
       "actual": null,
       "matchingDivergenceIds": [
-        "death.exp_loss_brackets#1",
-        "death.exp_loss_brackets#2"
+        "death.exp_loss_brackets#2",
+        "death.exp_loss_brackets#1"
       ],
-      "trackingIssue": null,
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): death.exp_loss_brackets#1, death.exp_loss_brackets#2; confirm they explain these mismatches (not new)."
+      "divergenceNote": "v2.1 canonical death model applied in C4Spec/vectors/registry (linear taper truncation, enemy/war either-direction quartering, gated enemy peaceCell zero, special-zone rational multiplier, [event] dontDecexp, Lucky<5 counter caveat); frozen runtime keeps the legacy 10/7/4 bracket/rounding model (death.exp_loss_brackets#2 and #1). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
       "ruleId": "death.level_interval_rounding",
@@ -1177,10 +1177,10 @@
       "matchingDivergenceIds": [
         "death.level_interval_rounding#1"
       ],
-      "trackingIssue": null,
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): death.level_interval_rounding#1; confirm they explain these mismatches (not new)."
+      "divergenceNote": "v2.1 canonical interval selection and linear-taper truncation (normal /20000, quarter /80000, special-zone rational multiplier, gated peaceCell zero) applied in C4Spec/vectors; frozen runtime keeps legacy round-half-up bracket loss (death.level_interval_rounding#1). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
       "ruleId": "death.level_interval_rounding",
@@ -1202,10 +1202,10 @@
       "matchingDivergenceIds": [
         "death.level_interval_rounding#1"
       ],
-      "trackingIssue": null,
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): death.level_interval_rounding#1; confirm they explain these mismatches (not new)."
+      "divergenceNote": "v2.1 canonical interval selection and linear-taper truncation (normal /20000, quarter /80000, special-zone rational multiplier, gated peaceCell zero) applied in C4Spec/vectors; frozen runtime keeps legacy round-half-up bracket loss (death.level_interval_rounding#1). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
       "ruleId": "death.level_interval_rounding",
@@ -1227,10 +1227,10 @@
       "matchingDivergenceIds": [
         "death.level_interval_rounding#1"
       ],
-      "trackingIssue": null,
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): death.level_interval_rounding#1; confirm they explain these mismatches (not new)."
+      "divergenceNote": "v2.1 canonical interval selection and linear-taper truncation (normal /20000, quarter /80000, special-zone rational multiplier, gated peaceCell zero) applied in C4Spec/vectors; frozen runtime keeps legacy round-half-up bracket loss (death.level_interval_rounding#1). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
       "ruleId": "death.level_interval_rounding",
@@ -1252,10 +1252,10 @@
       "matchingDivergenceIds": [
         "death.level_interval_rounding#1"
       ],
-      "trackingIssue": null,
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): death.level_interval_rounding#1; confirm they explain these mismatches (not new)."
+      "divergenceNote": "v2.1 canonical interval selection and linear-taper truncation (normal /20000, quarter /80000, special-zone rational multiplier, gated peaceCell zero) applied in C4Spec/vectors; frozen runtime keeps legacy round-half-up bracket loss (death.level_interval_rounding#1). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
       "ruleId": "death.level_interval_rounding",
@@ -1277,10 +1277,10 @@
       "matchingDivergenceIds": [
         "death.level_interval_rounding#1"
       ],
-      "trackingIssue": null,
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): death.level_interval_rounding#1; confirm they explain these mismatches (not new)."
+      "divergenceNote": "v2.1 canonical interval selection and linear-taper truncation (normal /20000, quarter /80000, special-zone rational multiplier, gated peaceCell zero) applied in C4Spec/vectors; frozen runtime keeps legacy round-half-up bracket loss (death.level_interval_rounding#1). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
       "ruleId": "death.lucky_protection",
@@ -1296,12 +1296,13 @@
       },
       "actual": null,
       "matchingDivergenceIds": [
+        "death.exp_loss_brackets#2",
         "death.lucky_protection#1"
       ],
-      "trackingIssue": null,
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): death.lucky_protection#1; confirm they explain these mismatches (not new)."
+      "divergenceNote": "v2.1 Lucky <5 && knowsLuckySkill (second user-info counter meaning open) and taper applied in C4Spec/vectors; frozen runtime keeps legacy level<=4 skill-only predicate and 10/7/4 loss (death.exp_loss_brackets#2 + death.lucky_protection#1). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
       "ruleId": "death.lucky_protection",
@@ -1317,12 +1318,13 @@
       },
       "actual": null,
       "matchingDivergenceIds": [
+        "death.exp_loss_brackets#2",
         "death.lucky_protection#1"
       ],
-      "trackingIssue": null,
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): death.lucky_protection#1; confirm they explain these mismatches (not new)."
+      "divergenceNote": "v2.1 Lucky <5 && knowsLuckySkill (second user-info counter meaning open) and taper applied in C4Spec/vectors; frozen runtime keeps legacy level<=4 skill-only predicate and 10/7/4 loss (death.exp_loss_brackets#2 + death.lucky_protection#1). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
       "ruleId": "death.no_penalty_contexts",
@@ -1341,10 +1343,10 @@
         "death.no_penalty_contexts#1",
         "death.no_penalty_contexts#2"
       ],
-      "trackingIssue": null,
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): death.no_penalty_contexts#1, death.no_penalty_contexts#2; confirm they explain these mismatches (not new)."
+      "divergenceNote": "v2.1 skip priority adds [event] dontDecexp plus gated enemy peaceCell zero and special-zone branch; frozen runtime lacks the new inputs and keeps legacy loss/context (death.no_penalty_contexts#1, #2). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
       "ruleId": "death.no_penalty_contexts",
@@ -1363,10 +1365,10 @@
         "death.no_penalty_contexts#1",
         "death.no_penalty_contexts#2"
       ],
-      "trackingIssue": null,
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): death.no_penalty_contexts#1, death.no_penalty_contexts#2; confirm they explain these mismatches (not new)."
+      "divergenceNote": "v2.1 skip priority adds [event] dontDecexp plus gated enemy peaceCell zero and special-zone branch; frozen runtime lacks the new inputs and keeps legacy loss/context (death.no_penalty_contexts#1, #2). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
       "ruleId": "death.no_penalty_contexts",
@@ -1385,10 +1387,10 @@
         "death.no_penalty_contexts#1",
         "death.no_penalty_contexts#2"
       ],
-      "trackingIssue": null,
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): death.no_penalty_contexts#1, death.no_penalty_contexts#2; confirm they explain these mismatches (not new)."
+      "divergenceNote": "v2.1 skip priority adds [event] dontDecexp plus gated enemy peaceCell zero and special-zone branch; frozen runtime lacks the new inputs and keeps legacy loss/context (death.no_penalty_contexts#1, #2). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
       "ruleId": "death.no_penalty_contexts",
@@ -1407,10 +1409,10 @@
         "death.no_penalty_contexts#1",
         "death.no_penalty_contexts#2"
       ],
-      "trackingIssue": null,
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): death.no_penalty_contexts#1, death.no_penalty_contexts#2; confirm they explain these mismatches (not new)."
+      "divergenceNote": "v2.1 skip priority adds [event] dontDecexp plus gated enemy peaceCell zero and special-zone branch; frozen runtime lacks the new inputs and keeps legacy loss/context (death.no_penalty_contexts#1, #2). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
       "ruleId": "death.no_penalty_contexts",
@@ -1429,10 +1431,10 @@
         "death.no_penalty_contexts#1",
         "death.no_penalty_contexts#2"
       ],
-      "trackingIssue": null,
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): death.no_penalty_contexts#1, death.no_penalty_contexts#2; confirm they explain these mismatches (not new)."
+      "divergenceNote": "v2.1 skip priority adds [event] dontDecexp plus gated enemy peaceCell zero and special-zone branch; frozen runtime lacks the new inputs and keeps legacy loss/context (death.no_penalty_contexts#1, #2). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
       "ruleId": "death.no_penalty_contexts",
@@ -1451,10 +1453,10 @@
         "death.no_penalty_contexts#1",
         "death.no_penalty_contexts#2"
       ],
-      "trackingIssue": null,
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): death.no_penalty_contexts#1, death.no_penalty_contexts#2; confirm they explain these mismatches (not new)."
+      "divergenceNote": "v2.1 skip priority adds [event] dontDecexp plus gated enemy peaceCell zero and special-zone branch; frozen runtime lacks the new inputs and keeps legacy loss/context (death.no_penalty_contexts#1, #2). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
       "ruleId": "death.penalty_context_derivation",
@@ -1495,10 +1497,10 @@
         "death.penalty_context_derivation#2",
         "death.penalty_context_derivation#3"
       ],
-      "trackingIssue": null,
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): death.penalty_context_derivation#1, death.penalty_context_derivation#2, death.penalty_context_derivation#3; confirm they explain these mismatches (not new)."
+      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
       "ruleId": "death.penalty_context_derivation",
@@ -1539,10 +1541,10 @@
         "death.penalty_context_derivation#2",
         "death.penalty_context_derivation#3"
       ],
-      "trackingIssue": null,
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): death.penalty_context_derivation#1, death.penalty_context_derivation#2, death.penalty_context_derivation#3; confirm they explain these mismatches (not new)."
+      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
       "ruleId": "death.penalty_context_derivation",
@@ -1583,10 +1585,10 @@
         "death.penalty_context_derivation#2",
         "death.penalty_context_derivation#3"
       ],
-      "trackingIssue": null,
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): death.penalty_context_derivation#1, death.penalty_context_derivation#2, death.penalty_context_derivation#3; confirm they explain these mismatches (not new)."
+      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
       "ruleId": "death.penalty_context_derivation",
@@ -1627,10 +1629,10 @@
         "death.penalty_context_derivation#2",
         "death.penalty_context_derivation#3"
       ],
-      "trackingIssue": null,
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): death.penalty_context_derivation#1, death.penalty_context_derivation#2, death.penalty_context_derivation#3; confirm they explain these mismatches (not new)."
+      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
       "ruleId": "death.penalty_context_derivation",
@@ -1671,10 +1673,10 @@
         "death.penalty_context_derivation#2",
         "death.penalty_context_derivation#3"
       ],
-      "trackingIssue": null,
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): death.penalty_context_derivation#1, death.penalty_context_derivation#2, death.penalty_context_derivation#3; confirm they explain these mismatches (not new)."
+      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
       "ruleId": "death.penalty_context_derivation",
@@ -1715,10 +1717,10 @@
         "death.penalty_context_derivation#2",
         "death.penalty_context_derivation#3"
       ],
-      "trackingIssue": null,
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): death.penalty_context_derivation#1, death.penalty_context_derivation#2, death.penalty_context_derivation#3; confirm they explain these mismatches (not new)."
+      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
       "ruleId": "death.penalty_context_derivation",
@@ -1759,10 +1761,10 @@
         "death.penalty_context_derivation#2",
         "death.penalty_context_derivation#3"
       ],
-      "trackingIssue": null,
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): death.penalty_context_derivation#1, death.penalty_context_derivation#2, death.penalty_context_derivation#3; confirm they explain these mismatches (not new)."
+      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
       "ruleId": "death.penalty_context_derivation",
@@ -1803,10 +1805,10 @@
         "death.penalty_context_derivation#2",
         "death.penalty_context_derivation#3"
       ],
-      "trackingIssue": null,
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): death.penalty_context_derivation#1, death.penalty_context_derivation#2, death.penalty_context_derivation#3; confirm they explain these mismatches (not new)."
+      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
       "ruleId": "death.penalty_context_derivation",
@@ -1847,10 +1849,10 @@
         "death.penalty_context_derivation#2",
         "death.penalty_context_derivation#3"
       ],
-      "trackingIssue": null,
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): death.penalty_context_derivation#1, death.penalty_context_derivation#2, death.penalty_context_derivation#3; confirm they explain these mismatches (not new)."
+      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
       "ruleId": "death.penalty_context_derivation",
@@ -1891,10 +1893,10 @@
         "death.penalty_context_derivation#2",
         "death.penalty_context_derivation#3"
       ],
-      "trackingIssue": null,
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): death.penalty_context_derivation#1, death.penalty_context_derivation#2, death.penalty_context_derivation#3; confirm they explain these mismatches (not new)."
+      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
       "ruleId": "death.penalty_context_derivation",
@@ -1935,10 +1937,10 @@
         "death.penalty_context_derivation#2",
         "death.penalty_context_derivation#3"
       ],
-      "trackingIssue": null,
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): death.penalty_context_derivation#1, death.penalty_context_derivation#2, death.penalty_context_derivation#3; confirm they explain these mismatches (not new)."
+      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
       "ruleId": "death.penalty_context_derivation",
@@ -1979,10 +1981,10 @@
         "death.penalty_context_derivation#2",
         "death.penalty_context_derivation#3"
       ],
-      "trackingIssue": null,
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): death.penalty_context_derivation#1, death.penalty_context_derivation#2, death.penalty_context_derivation#3; confirm they explain these mismatches (not new)."
+      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
       "ruleId": "death.penalty_context_derivation",
@@ -2023,10 +2025,10 @@
         "death.penalty_context_derivation#2",
         "death.penalty_context_derivation#3"
       ],
-      "trackingIssue": null,
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): death.penalty_context_derivation#1, death.penalty_context_derivation#2, death.penalty_context_derivation#3; confirm they explain these mismatches (not new)."
+      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
       "ruleId": "death.penalty_context_derivation",
@@ -2067,10 +2069,10 @@
         "death.penalty_context_derivation#2",
         "death.penalty_context_derivation#3"
       ],
-      "trackingIssue": null,
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): death.penalty_context_derivation#1, death.penalty_context_derivation#2, death.penalty_context_derivation#3; confirm they explain these mismatches (not new)."
+      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
       "ruleId": "death.penalty_context_derivation",
@@ -2111,10 +2113,10 @@
         "death.penalty_context_derivation#2",
         "death.penalty_context_derivation#3"
       ],
-      "trackingIssue": null,
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): death.penalty_context_derivation#1, death.penalty_context_derivation#2, death.penalty_context_derivation#3; confirm they explain these mismatches (not new)."
+      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
       "ruleId": "death.penalty_context_derivation",
@@ -2155,10 +2157,10 @@
         "death.penalty_context_derivation#2",
         "death.penalty_context_derivation#3"
       ],
-      "trackingIssue": null,
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): death.penalty_context_derivation#1, death.penalty_context_derivation#2, death.penalty_context_derivation#3; confirm they explain these mismatches (not new)."
+      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
       "ruleId": "death.penalty_context_derivation",
@@ -2199,10 +2201,10 @@
         "death.penalty_context_derivation#2",
         "death.penalty_context_derivation#3"
       ],
-      "trackingIssue": null,
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): death.penalty_context_derivation#1, death.penalty_context_derivation#2, death.penalty_context_derivation#3; confirm they explain these mismatches (not new)."
+      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
       "ruleId": "death.penalty_context_derivation",
@@ -2243,10 +2245,10 @@
         "death.penalty_context_derivation#2",
         "death.penalty_context_derivation#3"
       ],
-      "trackingIssue": null,
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): death.penalty_context_derivation#1, death.penalty_context_derivation#2, death.penalty_context_derivation#3; confirm they explain these mismatches (not new)."
+      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
       "ruleId": "death.penalty_context_derivation",
@@ -2287,10 +2289,10 @@
         "death.penalty_context_derivation#2",
         "death.penalty_context_derivation#3"
       ],
-      "trackingIssue": null,
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): death.penalty_context_derivation#1, death.penalty_context_derivation#2, death.penalty_context_derivation#3; confirm they explain these mismatches (not new)."
+      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
       "ruleId": "death.penalty_context_derivation",
@@ -2331,10 +2333,10 @@
         "death.penalty_context_derivation#2",
         "death.penalty_context_derivation#3"
       ],
-      "trackingIssue": null,
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): death.penalty_context_derivation#1, death.penalty_context_derivation#2, death.penalty_context_derivation#3; confirm they explain these mismatches (not new)."
+      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
       "ruleId": "death.penalty_context_derivation",
@@ -2375,10 +2377,10 @@
         "death.penalty_context_derivation#2",
         "death.penalty_context_derivation#3"
       ],
-      "trackingIssue": null,
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): death.penalty_context_derivation#1, death.penalty_context_derivation#2, death.penalty_context_derivation#3; confirm they explain these mismatches (not new)."
+      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
       "ruleId": "death.penalty_context_derivation",
@@ -2419,10 +2421,10 @@
         "death.penalty_context_derivation#2",
         "death.penalty_context_derivation#3"
       ],
-      "trackingIssue": null,
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): death.penalty_context_derivation#1, death.penalty_context_derivation#2, death.penalty_context_derivation#3; confirm they explain these mismatches (not new)."
+      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
       "ruleId": "death.penalty_context_derivation",
@@ -2463,10 +2465,10 @@
         "death.penalty_context_derivation#2",
         "death.penalty_context_derivation#3"
       ],
-      "trackingIssue": null,
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): death.penalty_context_derivation#1, death.penalty_context_derivation#2, death.penalty_context_derivation#3; confirm they explain these mismatches (not new)."
+      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
       "ruleId": "death.penalty_context_derivation",
@@ -2507,10 +2509,10 @@
         "death.penalty_context_derivation#2",
         "death.penalty_context_derivation#3"
       ],
-      "trackingIssue": null,
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): death.penalty_context_derivation#1, death.penalty_context_derivation#2, death.penalty_context_derivation#3; confirm they explain these mismatches (not new)."
+      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
       "ruleId": "death.penalty_context_derivation",
@@ -2551,10 +2553,10 @@
         "death.penalty_context_derivation#2",
         "death.penalty_context_derivation#3"
       ],
-      "trackingIssue": null,
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): death.penalty_context_derivation#1, death.penalty_context_derivation#2, death.penalty_context_derivation#3; confirm they explain these mismatches (not new)."
+      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
       "ruleId": "death.penalty_context_derivation",
@@ -2595,10 +2597,10 @@
         "death.penalty_context_derivation#2",
         "death.penalty_context_derivation#3"
       ],
-      "trackingIssue": null,
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): death.penalty_context_derivation#1, death.penalty_context_derivation#2, death.penalty_context_derivation#3; confirm they explain these mismatches (not new)."
+      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
       "ruleId": "death.penalty_context_derivation",
@@ -2639,10 +2641,10 @@
         "death.penalty_context_derivation#2",
         "death.penalty_context_derivation#3"
       ],
-      "trackingIssue": null,
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): death.penalty_context_derivation#1, death.penalty_context_derivation#2, death.penalty_context_derivation#3; confirm they explain these mismatches (not new)."
+      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
       "ruleId": "death.penalty_context_derivation",
@@ -2683,10 +2685,10 @@
         "death.penalty_context_derivation#2",
         "death.penalty_context_derivation#3"
       ],
-      "trackingIssue": null,
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): death.penalty_context_derivation#1, death.penalty_context_derivation#2, death.penalty_context_derivation#3; confirm they explain these mismatches (not new)."
+      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
       "ruleId": "death.penalty_context_derivation",
@@ -2727,10 +2729,10 @@
         "death.penalty_context_derivation#2",
         "death.penalty_context_derivation#3"
       ],
-      "trackingIssue": null,
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): death.penalty_context_derivation#1, death.penalty_context_derivation#2, death.penalty_context_derivation#3; confirm they explain these mismatches (not new)."
+      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
       "ruleId": "death.penalty_context_derivation",
@@ -2771,10 +2773,10 @@
         "death.penalty_context_derivation#2",
         "death.penalty_context_derivation#3"
       ],
-      "trackingIssue": null,
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): death.penalty_context_derivation#1, death.penalty_context_derivation#2, death.penalty_context_derivation#3; confirm they explain these mismatches (not new)."
+      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
       "ruleId": "death.penalty_context_derivation",
@@ -2815,10 +2817,10 @@
         "death.penalty_context_derivation#2",
         "death.penalty_context_derivation#3"
       ],
-      "trackingIssue": null,
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): death.penalty_context_derivation#1, death.penalty_context_derivation#2, death.penalty_context_derivation#3; confirm they explain these mismatches (not new)."
+      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
       "ruleId": "death.penalty_context_derivation",
@@ -2859,10 +2861,10 @@
         "death.penalty_context_derivation#2",
         "death.penalty_context_derivation#3"
       ],
-      "trackingIssue": null,
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): death.penalty_context_derivation#1, death.penalty_context_derivation#2, death.penalty_context_derivation#3; confirm they explain these mismatches (not new)."
+      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
       "ruleId": "death.penalty_context_derivation",
@@ -2903,10 +2905,10 @@
         "death.penalty_context_derivation#2",
         "death.penalty_context_derivation#3"
       ],
-      "trackingIssue": null,
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): death.penalty_context_derivation#1, death.penalty_context_derivation#2, death.penalty_context_derivation#3; confirm they explain these mismatches (not new)."
+      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
       "ruleId": "death.penalty_context_derivation",
@@ -2947,10 +2949,10 @@
         "death.penalty_context_derivation#2",
         "death.penalty_context_derivation#3"
       ],
-      "trackingIssue": null,
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): death.penalty_context_derivation#1, death.penalty_context_derivation#2, death.penalty_context_derivation#3; confirm they explain these mismatches (not new)."
+      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
       "ruleId": "death.penalty_context_derivation",
@@ -2991,10 +2993,10 @@
         "death.penalty_context_derivation#2",
         "death.penalty_context_derivation#3"
       ],
-      "trackingIssue": null,
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): death.penalty_context_derivation#1, death.penalty_context_derivation#2, death.penalty_context_derivation#3; confirm they explain these mismatches (not new)."
+      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
       "ruleId": "death.penalty_context_derivation",
@@ -3035,10 +3037,10 @@
         "death.penalty_context_derivation#2",
         "death.penalty_context_derivation#3"
       ],
-      "trackingIssue": null,
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): death.penalty_context_derivation#1, death.penalty_context_derivation#2, death.penalty_context_derivation#3; confirm they explain these mismatches (not new)."
+      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
       "ruleId": "death.penalty_context_derivation",
@@ -3079,10 +3081,10 @@
         "death.penalty_context_derivation#2",
         "death.penalty_context_derivation#3"
       ],
-      "trackingIssue": null,
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): death.penalty_context_derivation#1, death.penalty_context_derivation#2, death.penalty_context_derivation#3; confirm they explain these mismatches (not new)."
+      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
       "ruleId": "death.penalty_context_derivation",
@@ -3123,10 +3125,10 @@
         "death.penalty_context_derivation#2",
         "death.penalty_context_derivation#3"
       ],
-      "trackingIssue": null,
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): death.penalty_context_derivation#1, death.penalty_context_derivation#2, death.penalty_context_derivation#3; confirm they explain these mismatches (not new)."
+      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
       "ruleId": "death.penalty_context_derivation",
@@ -3167,10 +3169,10 @@
         "death.penalty_context_derivation#2",
         "death.penalty_context_derivation#3"
       ],
-      "trackingIssue": null,
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): death.penalty_context_derivation#1, death.penalty_context_derivation#2, death.penalty_context_derivation#3; confirm they explain these mismatches (not new)."
+      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
       "ruleId": "death.penalty_context_derivation",
@@ -3211,10 +3213,10 @@
         "death.penalty_context_derivation#2",
         "death.penalty_context_derivation#3"
       ],
-      "trackingIssue": null,
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): death.penalty_context_derivation#1, death.penalty_context_derivation#2, death.penalty_context_derivation#3; confirm they explain these mismatches (not new)."
+      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
       "ruleId": "death.penalty_context_derivation",
@@ -3255,10 +3257,10 @@
         "death.penalty_context_derivation#2",
         "death.penalty_context_derivation#3"
       ],
-      "trackingIssue": null,
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): death.penalty_context_derivation#1, death.penalty_context_derivation#2, death.penalty_context_derivation#3; confirm they explain these mismatches (not new)."
+      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
       "ruleId": "death.penalty_context_derivation",
@@ -3299,10 +3301,10 @@
         "death.penalty_context_derivation#2",
         "death.penalty_context_derivation#3"
       ],
-      "trackingIssue": null,
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): death.penalty_context_derivation#1, death.penalty_context_derivation#2, death.penalty_context_derivation#3; confirm they explain these mismatches (not new)."
+      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
       "ruleId": "effect.impairment_gates",
@@ -3450,10 +3452,10 @@
       "matchingDivergenceIds": [
         "exp.party_bonus_table#1"
       ],
-      "trackingIssue": null,
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/291",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): exp.party_bonus_table#1; confirm they explain these mismatches (not new)."
+      "divergenceNote": "v2.1 canonical 10-entry table 1.0..1.72 with empty/>9 no-partyexprate fallback applied in C4Spec/vectors; frozen runtime keeps 1.71 (exp.party_bonus_table#1). Clean-core follow-up TON14/L2Solo#291 / TON14/L2Solo#363 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
       "ruleId": "exp.party_bonus_table",
@@ -3469,10 +3471,10 @@
       "matchingDivergenceIds": [
         "exp.party_bonus_table#1"
       ],
-      "trackingIssue": null,
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/291",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): exp.party_bonus_table#1; confirm they explain these mismatches (not new)."
+      "divergenceNote": "v2.1 canonical 10-entry table 1.0..1.72 with empty/>9 no-partyexprate fallback applied in C4Spec/vectors; frozen runtime keeps 1.71 (exp.party_bonus_table#1). Clean-core follow-up TON14/L2Solo#291 / TON14/L2Solo#363 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
       "ruleId": "exp.party_bonus_table",
@@ -3488,10 +3490,10 @@
       "matchingDivergenceIds": [
         "exp.party_bonus_table#1"
       ],
-      "trackingIssue": null,
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/291",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): exp.party_bonus_table#1; confirm they explain these mismatches (not new)."
+      "divergenceNote": "v2.1 canonical 10-entry table 1.0..1.72 with empty/>9 no-partyexprate fallback applied in C4Spec/vectors; frozen runtime keeps 1.71 (exp.party_bonus_table#1). Clean-core follow-up TON14/L2Solo#291 / TON14/L2Solo#363 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
       "ruleId": "exp.party_bonus_table",
@@ -3507,10 +3509,10 @@
       "matchingDivergenceIds": [
         "exp.party_bonus_table#1"
       ],
-      "trackingIssue": null,
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/291",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): exp.party_bonus_table#1; confirm they explain these mismatches (not new)."
+      "divergenceNote": "v2.1 canonical 10-entry table 1.0..1.72 with empty/>9 no-partyexprate fallback applied in C4Spec/vectors; frozen runtime keeps 1.71 (exp.party_bonus_table#1). Clean-core follow-up TON14/L2Solo#291 / TON14/L2Solo#363 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
       "ruleId": "exp.party_bonus_table",
@@ -3526,10 +3528,10 @@
       "matchingDivergenceIds": [
         "exp.party_bonus_table#1"
       ],
-      "trackingIssue": null,
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/291",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): exp.party_bonus_table#1; confirm they explain these mismatches (not new)."
+      "divergenceNote": "v2.1 canonical 10-entry table 1.0..1.72 with empty/>9 no-partyexprate fallback applied in C4Spec/vectors; frozen runtime keeps 1.71 (exp.party_bonus_table#1). Clean-core follow-up TON14/L2Solo#291 / TON14/L2Solo#363 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
       "ruleId": "karma.exp_wash",
@@ -3577,10 +3579,10 @@
       "matchingDivergenceIds": [
         "party.reward_scope#1"
       ],
-      "trackingIssue": null,
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/291",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): party.reward_scope#1; confirm they explain these mismatches (not new)."
+      "divergenceNote": "v2.1 canonical strict 3-D 1500 reward range and 10-entry/>=20/truncation+remainder party pipeline applied in C4Spec/vectors; frozen runtime keeps 2500 2-D and legacy party pipeline (party.reward_scope#1). Quest credit 2500/400 and pet radius 2500 remain separate. Clean-core follow-up TON14/L2Solo#291 / TON14/L2Solo#363 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
       "ruleId": "party.reward_scope",
@@ -3605,10 +3607,10 @@
       "matchingDivergenceIds": [
         "party.reward_scope#1"
       ],
-      "trackingIssue": null,
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/291",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): party.reward_scope#1; confirm they explain these mismatches (not new)."
+      "divergenceNote": "v2.1 canonical strict 3-D 1500 reward range and 10-entry/>=20/truncation+remainder party pipeline applied in C4Spec/vectors; frozen runtime keeps 2500 2-D and legacy party pipeline (party.reward_scope#1). Quest credit 2500/400 and pet radius 2500 remain separate. Clean-core follow-up TON14/L2Solo#291 / TON14/L2Solo#363 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
       "ruleId": "party.reward_scope",
@@ -3635,10 +3637,10 @@
       "matchingDivergenceIds": [
         "party.reward_scope#1"
       ],
-      "trackingIssue": null,
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/291",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): party.reward_scope#1; confirm they explain these mismatches (not new)."
+      "divergenceNote": "v2.1 canonical strict 3-D 1500 reward range and 10-entry/>=20/truncation+remainder party pipeline applied in C4Spec/vectors; frozen runtime keeps 2500 2-D and legacy party pipeline (party.reward_scope#1). Quest credit 2500/400 and pet radius 2500 remain separate. Clean-core follow-up TON14/L2Solo#291 / TON14/L2Solo#363 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
       "ruleId": "party.reward_scope",
@@ -3677,10 +3679,10 @@
       "matchingDivergenceIds": [
         "party.reward_scope#1"
       ],
-      "trackingIssue": null,
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/291",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): party.reward_scope#1; confirm they explain these mismatches (not new)."
+      "divergenceNote": "v2.1 canonical strict 3-D 1500 reward range and 10-entry/>=20/truncation+remainder party pipeline applied in C4Spec/vectors; frozen runtime keeps 2500 2-D and legacy party pipeline (party.reward_scope#1). Quest credit 2500/400 and pet radius 2500 remain separate. Clean-core follow-up TON14/L2Solo#291 / TON14/L2Solo#363 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
       "ruleId": "party.reward_scope",
@@ -3706,10 +3708,10 @@
       "matchingDivergenceIds": [
         "party.reward_scope#1"
       ],
-      "trackingIssue": null,
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/291",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): party.reward_scope#1; confirm they explain these mismatches (not new)."
+      "divergenceNote": "v2.1 canonical strict 3-D 1500 reward range and 10-entry/>=20/truncation+remainder party pipeline applied in C4Spec/vectors; frozen runtime keeps 2500 2-D and legacy party pipeline (party.reward_scope#1). Quest credit 2500/400 and pet radius 2500 remain separate. Clean-core follow-up TON14/L2Solo#291 / TON14/L2Solo#363 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
       "ruleId": "party.reward_scope",
@@ -3732,10 +3734,10 @@
       "matchingDivergenceIds": [
         "party.reward_scope#1"
       ],
-      "trackingIssue": null,
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/291",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): party.reward_scope#1; confirm they explain these mismatches (not new)."
+      "divergenceNote": "v2.1 canonical strict 3-D 1500 reward range and 10-entry/>=20/truncation+remainder party pipeline applied in C4Spec/vectors; frozen runtime keeps 2500 2-D and legacy party pipeline (party.reward_scope#1). Quest credit 2500/400 and pet radius 2500 remain separate. Clean-core follow-up TON14/L2Solo#291 / TON14/L2Solo#363 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
       "ruleId": "quest.declarative_cashout_bonus",
@@ -4547,8 +4549,8 @@
           "bracket-l5"
         ],
         "matchingDivergenceIds": [
-          "death.exp_loss_brackets#1",
-          "death.exp_loss_brackets#2"
+          "death.exp_loss_brackets#2",
+          "death.exp_loss_brackets#1"
         ],
         "divergences": [
           {
@@ -4569,10 +4571,10 @@
         "assessment": {
           "verdict": "documented",
           "label": "documented divergence (confirm; not new)",
-          "crosswalkApplied": false,
-          "note": "rule has matching divergence id(s): death.exp_loss_brackets#1, death.exp_loss_brackets#2; confirm they explain these mismatches (not new)."
+          "crosswalkApplied": true,
+          "note": "v2.1 canonical death model applied in C4Spec/vectors/registry (linear taper truncation, enemy/war either-direction quartering, gated enemy peaceCell zero, special-zone rational multiplier, [event] dontDecexp, Lucky<5 counter caveat); frozen runtime keeps the legacy 10/7/4 bracket/rounding model (death.exp_loss_brackets#2 and #1). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
         },
-        "trackingIssue": null,
+        "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
         "rustImpl": {
           "pureCore": [
             "crates/l2-c4-rules-verified/src/lib.rs::death_exp_loss_bps"
@@ -4621,10 +4623,10 @@
         "assessment": {
           "verdict": "documented",
           "label": "documented divergence (confirm; not new)",
-          "crosswalkApplied": false,
-          "note": "rule has matching divergence id(s): death.level_interval_rounding#1; confirm they explain these mismatches (not new)."
+          "crosswalkApplied": true,
+          "note": "v2.1 canonical interval selection and linear-taper truncation (normal /20000, quarter /80000, special-zone rational multiplier, gated peaceCell zero) applied in C4Spec/vectors; frozen runtime keeps legacy round-half-up bracket loss (death.level_interval_rounding#1). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
         },
-        "trackingIssue": null,
+        "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
         "rustImpl": {
           "pureCore": [
             "crates/l2-cold-world-core/src/death.rs::death_level_interval",
@@ -4658,6 +4660,7 @@
           "lucky-l5-known"
         ],
         "matchingDivergenceIds": [
+          "death.exp_loss_brackets#2",
           "death.lucky_protection#1"
         ],
         "divergences": [
@@ -4672,10 +4675,10 @@
         "assessment": {
           "verdict": "documented",
           "label": "documented divergence (confirm; not new)",
-          "crosswalkApplied": false,
-          "note": "rule has matching divergence id(s): death.lucky_protection#1; confirm they explain these mismatches (not new)."
+          "crosswalkApplied": true,
+          "note": "v2.1 Lucky <5 && knowsLuckySkill (second user-info counter meaning open) and taper applied in C4Spec/vectors; frozen runtime keeps legacy level<=4 skill-only predicate and 10/7/4 loss (death.exp_loss_brackets#2 + death.lucky_protection#1). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
         },
-        "trackingIssue": null,
+        "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
         "rustImpl": {
           "pureCore": [
             "crates/l2-cold-world-core/src/death.rs::has_lucky_protection",
@@ -4734,10 +4737,10 @@
         "assessment": {
           "verdict": "documented",
           "label": "documented divergence (confirm; not new)",
-          "crosswalkApplied": false,
-          "note": "rule has matching divergence id(s): death.no_penalty_contexts#1, death.no_penalty_contexts#2; confirm they explain these mismatches (not new)."
+          "crosswalkApplied": true,
+          "note": "v2.1 skip priority adds [event] dontDecexp plus gated enemy peaceCell zero and special-zone branch; frozen runtime lacks the new inputs and keeps legacy loss/context (death.no_penalty_contexts#1, #2). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
         },
-        "trackingIssue": null,
+        "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
         "rustImpl": {
           "pureCore": [
             "crates/l2-cold-world-core/src/death.rs::death_no_penalty_reason"
@@ -4838,10 +4841,10 @@
         "assessment": {
           "verdict": "documented",
           "label": "documented divergence (confirm; not new)",
-          "crosswalkApplied": false,
-          "note": "rule has matching divergence id(s): death.penalty_context_derivation#1, death.penalty_context_derivation#2, death.penalty_context_derivation#3; confirm they explain these mismatches (not new)."
+          "crosswalkApplied": true,
+          "note": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
         },
-        "trackingIssue": null,
+        "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
         "rustImpl": {
           "pureCore": [
             "crates/l2-cold-world-core/src/death.rs::DeathSourceKind",
@@ -4895,10 +4898,10 @@
         "assessment": {
           "verdict": "documented",
           "label": "documented divergence (confirm; not new)",
-          "crosswalkApplied": false,
-          "note": "rule has matching divergence id(s): exp.party_bonus_table#1; confirm they explain these mismatches (not new)."
+          "crosswalkApplied": true,
+          "note": "v2.1 canonical 10-entry table 1.0..1.72 with empty/>9 no-partyexprate fallback applied in C4Spec/vectors; frozen runtime keeps 1.71 (exp.party_bonus_table#1). Clean-core follow-up TON14/L2Solo#291 / TON14/L2Solo#363 (overall TON14/L2Solo#375); not an adapter bug."
         },
-        "trackingIssue": null,
+        "trackingIssue": "https://github.com/TON14/L2Solo/issues/291",
         "rustImpl": {
           "pureCore": [
             "crates/l2-party-core/src/shares.rs::party_bonus"
@@ -5227,10 +5230,10 @@
         "assessment": {
           "verdict": "documented",
           "label": "documented divergence (confirm; not new)",
-          "crosswalkApplied": false,
-          "note": "rule has matching divergence id(s): party.reward_scope#1; confirm they explain these mismatches (not new)."
+          "crosswalkApplied": true,
+          "note": "v2.1 canonical strict 3-D 1500 reward range and 10-entry/>=20/truncation+remainder party pipeline applied in C4Spec/vectors; frozen runtime keeps 2500 2-D and legacy party pipeline (party.reward_scope#1). Quest credit 2500/400 and pet radius 2500 remain separate. Clean-core follow-up TON14/L2Solo#291 / TON14/L2Solo#363 (overall TON14/L2Solo#375); not an adapter bug."
         },
-        "trackingIssue": null,
+        "trackingIssue": "https://github.com/TON14/L2Solo/issues/291",
         "rustImpl": {
           "pureCore": [
             "crates/l2-party-core/src/shares.rs::PARTY_REWARD_RADIUS",
@@ -5587,6 +5590,56 @@
         "note": "aggro.detection#1 (implementation_gap: LOS treated clear, no festival-run state) explains the current out.engages mismatches (festival member/nonmember, no-los)."
       },
       {
+        "ruleId": "death.exp_loss_brackets",
+        "verdict": "explained",
+        "divergenceIds": [
+          "death.exp_loss_brackets#2",
+          "death.exp_loss_brackets#1"
+        ],
+        "applied": true,
+        "note": "v2.1 canonical death model applied in C4Spec/vectors/registry (linear taper truncation, enemy/war either-direction quartering, gated enemy peaceCell zero, special-zone rational multiplier, [event] dontDecexp, Lucky<5 counter caveat); frozen runtime keeps the legacy 10/7/4 bracket/rounding model (death.exp_loss_brackets#2 and #1). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
+      },
+      {
+        "ruleId": "death.level_interval_rounding",
+        "verdict": "explained",
+        "divergenceIds": [
+          "death.level_interval_rounding#1"
+        ],
+        "applied": true,
+        "note": "v2.1 canonical interval selection and linear-taper truncation (normal /20000, quarter /80000, special-zone rational multiplier, gated peaceCell zero) applied in C4Spec/vectors; frozen runtime keeps legacy round-half-up bracket loss (death.level_interval_rounding#1). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
+      },
+      {
+        "ruleId": "death.lucky_protection",
+        "verdict": "explained",
+        "divergenceIds": [
+          "death.exp_loss_brackets#2",
+          "death.lucky_protection#1"
+        ],
+        "applied": true,
+        "note": "v2.1 Lucky <5 && knowsLuckySkill (second user-info counter meaning open) and taper applied in C4Spec/vectors; frozen runtime keeps legacy level<=4 skill-only predicate and 10/7/4 loss (death.exp_loss_brackets#2 + death.lucky_protection#1). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
+      },
+      {
+        "ruleId": "death.no_penalty_contexts",
+        "verdict": "explained",
+        "divergenceIds": [
+          "death.no_penalty_contexts#1",
+          "death.no_penalty_contexts#2"
+        ],
+        "applied": true,
+        "note": "v2.1 skip priority adds [event] dontDecexp plus gated enemy peaceCell zero and special-zone branch; frozen runtime lacks the new inputs and keeps legacy loss/context (death.no_penalty_contexts#1, #2). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
+      },
+      {
+        "ruleId": "death.penalty_context_derivation",
+        "verdict": "explained",
+        "divergenceIds": [
+          "death.penalty_context_derivation#1",
+          "death.penalty_context_derivation#2",
+          "death.penalty_context_derivation#3"
+        ],
+        "applied": true,
+        "note": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
+      },
+      {
         "ruleId": "effect.impairment_gates",
         "verdict": "new-finding",
         "divergenceIds": [
@@ -5601,6 +5654,15 @@
         "divergenceIds": [],
         "applied": true,
         "note": "No entry in reference-divergences.json; level-0/multi-key stack-displacement mismatch is a new conformance finding (issue TON14/L2Solo#367)."
+      },
+      {
+        "ruleId": "exp.party_bonus_table",
+        "verdict": "explained",
+        "divergenceIds": [
+          "exp.party_bonus_table#1"
+        ],
+        "applied": true,
+        "note": "v2.1 canonical 10-entry table 1.0..1.72 with empty/>9 no-partyexprate fallback applied in C4Spec/vectors; frozen runtime keeps 1.71 (exp.party_bonus_table#1). Clean-core follow-up TON14/L2Solo#291 / TON14/L2Solo#363 (overall TON14/L2Solo#375); not an adapter bug."
       },
       {
         "ruleId": "karma.exp_wash",
@@ -5619,6 +5681,15 @@
         ],
         "applied": true,
         "note": "negative-clamp vector unsupported: max(0, raw) clamp is not in l2-party-core (runtime clamps before the call); adapter returns Unsupported; related documented divergence party.distribution_mode#1 (implementation_edge: neither side rejects distribution >4)."
+      },
+      {
+        "ruleId": "party.reward_scope",
+        "verdict": "explained",
+        "divergenceIds": [
+          "party.reward_scope#1"
+        ],
+        "applied": true,
+        "note": "v2.1 canonical strict 3-D 1500 reward range and 10-entry/>=20/truncation+remainder party pipeline applied in C4Spec/vectors; frozen runtime keeps 2500 2-D and legacy party pipeline (party.reward_scope#1). Quest credit 2500/400 and pet radius 2500 remain separate. Clean-core follow-up TON14/L2Solo#291 / TON14/L2Solo#363 (overall TON14/L2Solo#375); not an adapter bug."
       },
       {
         "ruleId": "quest.declarative_cashout_bonus",
@@ -5699,8 +5770,8 @@
   "modelCorrections": {
     "source": "model-corrections.json",
     "present": true,
-    "baselineNote": "Snapshot refreshed after the Stage-0 public-resolution update (2026-12-17) on develop 279ae05ba: D-03/D-04/D-10/D-11 statuses updated and manor.sow_chance promoted to blocking (82 rules). A separate model-correction PR (v2.1) will update C4Spec/vectors/depth for D-01 and D-08; after it lands, rebase and regenerate mapping/report and reclassify affected rules.",
-    "doNotTreatAsFinalNote": "Rules marked pending model correction MUST NOT be treated as final canonical models in conformance/clean-core decisions until the model-correction PR lands.",
+    "baselineNote": "Baseline: PR-B v2.1 model correction on develop ec09f0d59 (post-PR #480/#481): D-01/D-08 C4Spec/vectors/registry/depth applied in PR-B; D-01/D-08 remain pending until the PR-C conformance refresh flips status/flags and re-triages mismatches.",
+    "doNotTreatAsFinalNote": "Rules marked pending model correction are provisional: v2.1 model/vectors are applied in PR-B, but D-01/D-08 stay pending until the PR-C conformance refresh flips them and regenerates mapping/report/handoff.",
     "decisions": [
       {
         "id": "D-01",
@@ -6251,7 +6322,7 @@
         "assessment": {
           "verdict": "unsupported",
           "label": "adapter limitation (not a mismatch)",
-          "crosswalkApplied": false,
+          "crosswalkApplied": true,
           "note": "adapter limitation (not a mismatch); related documented divergence(s): death.level_interval_rounding#1"
         }
       },
@@ -7427,8 +7498,8 @@
           "expected bps missing"
         ],
         "matchingDivergenceIds": [
-          "death.exp_loss_brackets#1",
-          "death.exp_loss_brackets#2"
+          "death.exp_loss_brackets#2",
+          "death.exp_loss_brackets#1"
         ],
         "divergences": [
           {
@@ -7451,8 +7522,8 @@
         "assessment": {
           "verdict": "unsupported",
           "label": "adapter limitation (not a mismatch)",
-          "crosswalkApplied": false,
-          "note": "adapter limitation (not a mismatch); related documented divergence(s): death.exp_loss_brackets#1, death.exp_loss_brackets#2"
+          "crosswalkApplied": true,
+          "note": "adapter limitation (not a mismatch); related documented divergence(s): death.exp_loss_brackets#2, death.exp_loss_brackets#1"
         }
       },
       {
@@ -8095,7 +8166,7 @@
         "assessment": {
           "verdict": "unsupported",
           "label": "adapter limitation (not a mismatch)",
-          "crosswalkApplied": false,
+          "crosswalkApplied": true,
           "note": "adapter limitation (not a mismatch); related documented divergence(s): party.reward_scope#1"
         }
       },
@@ -18981,12 +19052,12 @@
         "verdict": "documented",
         "label": "documented divergence (confirm; not new)",
         "matchingDivergenceIds": [
-          "death.exp_loss_brackets#1",
-          "death.exp_loss_brackets#2"
+          "death.exp_loss_brackets#2",
+          "death.exp_loss_brackets#1"
         ],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "rule has matching divergence id(s): death.exp_loss_brackets#1, death.exp_loss_brackets#2; confirm they explain these mismatches (not new).",
+        "crosswalkApplied": true,
+        "issue": "https://github.com/TON14/L2Solo/issues/295",
+        "note": "v2.1 canonical death model applied in C4Spec/vectors/registry (linear taper truncation, enemy/war either-direction quartering, gated enemy peaceCell zero, special-zone rational multiplier, [event] dontDecexp, Lucky<5 counter caveat); frozen runtime keeps the legacy 10/7/4 bracket/rounding model (death.exp_loss_brackets#2 and #1). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug.",
         "divergences": [
           {
             "id": "death.exp_loss_brackets#1",
@@ -19211,9 +19282,9 @@
         "matchingDivergenceIds": [
           "death.level_interval_rounding#1"
         ],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "rule has matching divergence id(s): death.level_interval_rounding#1; confirm they explain these mismatches (not new).",
+        "crosswalkApplied": true,
+        "issue": "https://github.com/TON14/L2Solo/issues/295",
+        "note": "v2.1 canonical interval selection and linear-taper truncation (normal /20000, quarter /80000, special-zone rational multiplier, gated peaceCell zero) applied in C4Spec/vectors; frozen runtime keeps legacy round-half-up bracket loss (death.level_interval_rounding#1). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug.",
         "divergences": [
           {
             "id": "death.level_interval_rounding#1",
@@ -19316,11 +19387,12 @@
         "verdict": "documented",
         "label": "documented divergence (confirm; not new)",
         "matchingDivergenceIds": [
+          "death.exp_loss_brackets#2",
           "death.lucky_protection#1"
         ],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "rule has matching divergence id(s): death.lucky_protection#1; confirm they explain these mismatches (not new).",
+        "crosswalkApplied": true,
+        "issue": "https://github.com/TON14/L2Solo/issues/295",
+        "note": "v2.1 Lucky <5 && knowsLuckySkill (second user-info counter meaning open) and taper applied in C4Spec/vectors; frozen runtime keeps legacy level<=4 skill-only predicate and 10/7/4 loss (death.exp_loss_brackets#2 + death.lucky_protection#1). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug.",
         "divergences": [
           {
             "id": "death.lucky_protection#1",
@@ -19419,9 +19491,9 @@
           "death.no_penalty_contexts#1",
           "death.no_penalty_contexts#2"
         ],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "rule has matching divergence id(s): death.no_penalty_contexts#1, death.no_penalty_contexts#2; confirm they explain these mismatches (not new).",
+        "crosswalkApplied": true,
+        "issue": "https://github.com/TON14/L2Solo/issues/295",
+        "note": "v2.1 skip priority adds [event] dontDecexp plus gated enemy peaceCell zero and special-zone branch; frozen runtime lacks the new inputs and keeps legacy loss/context (death.no_penalty_contexts#1, #2). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug.",
         "divergences": [
           {
             "id": "death.no_penalty_contexts#1",
@@ -19630,9 +19702,9 @@
           "death.penalty_context_derivation#2",
           "death.penalty_context_derivation#3"
         ],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "rule has matching divergence id(s): death.penalty_context_derivation#1, death.penalty_context_derivation#2, death.penalty_context_derivation#3; confirm they explain these mismatches (not new).",
+        "crosswalkApplied": true,
+        "issue": "https://github.com/TON14/L2Solo/issues/295",
+        "note": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug.",
         "divergences": [
           {
             "id": "death.penalty_context_derivation#1",
@@ -20612,9 +20684,9 @@
         "matchingDivergenceIds": [
           "exp.party_bonus_table#1"
         ],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "rule has matching divergence id(s): exp.party_bonus_table#1; confirm they explain these mismatches (not new).",
+        "crosswalkApplied": true,
+        "issue": "https://github.com/TON14/L2Solo/issues/291",
+        "note": "v2.1 canonical 10-entry table 1.0..1.72 with empty/>9 no-partyexprate fallback applied in C4Spec/vectors; frozen runtime keeps 1.71 (exp.party_bonus_table#1). Clean-core follow-up TON14/L2Solo#291 / TON14/L2Solo#363 (overall TON14/L2Solo#375); not an adapter bug.",
         "divergences": [
           {
             "id": "exp.party_bonus_table#1",
@@ -37334,9 +37406,9 @@
         "matchingDivergenceIds": [
           "party.reward_scope#1"
         ],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "rule has matching divergence id(s): party.reward_scope#1; confirm they explain these mismatches (not new).",
+        "crosswalkApplied": true,
+        "issue": "https://github.com/TON14/L2Solo/issues/291",
+        "note": "v2.1 canonical strict 3-D 1500 reward range and 10-entry/>=20/truncation+remainder party pipeline applied in C4Spec/vectors; frozen runtime keeps 2500 2-D and legacy party pipeline (party.reward_scope#1). Quest credit 2500/400 and pet radius 2500 remain separate. Clean-core follow-up TON14/L2Solo#291 / TON14/L2Solo#363 (overall TON14/L2Solo#375); not an adapter bug.",
         "divergences": [
           {
             "id": "party.reward_scope#1",
