@@ -7,8 +7,8 @@
     "timestamps": false,
     "inputs": {
       "mapping.json": {
-        "sha256": "65edb53cb4376be1d2b0cb92ba5e3db7765726394c8e513ca334525c60d9ad82",
-        "bytes": 628072
+        "sha256": "b5e41cc349b6840a24404bd6713a0cd756d7538cf3d486f866bdf37b8a17e3df",
+        "bytes": 628544
       },
       "adapter-results.json": {
         "sha256": "7662fb5b752548819a4199e74d39c8d51d4e198145c5c280f5d53a5f527ba253",
@@ -23,20 +23,20 @@
         "bytes": 3365
       },
       "handoff-notes.md": {
-        "sha256": "c7455d5c59103206c65882fd54095b365d3a337fd11cc9c2b3d3724dc0f1a1ff",
-        "bytes": 7810
+        "sha256": "60f4314070d77dd71a52583bf66e78170a0cb1cf8509ac49dcd5ee5aa1ee4b96",
+        "bytes": 8911
       },
       "verification/c4/reference-divergences.json": {
-        "sha256": "764ecf52886b7433d33686ef95f016253b9ec0bd7827f936ed6a897ea13ec32e",
-        "bytes": 328550
+        "sha256": "252a88f4677834a11c0b3b7de162701f9cb2a4660084e10703ba69b977fcef7c",
+        "bytes": 342247
       },
       "divergence-crosswalk.json": {
-        "sha256": "8c8e0a603f27a30b3adcba82044b9e6f28e7c9b9d0f09f25c1f20de209649852",
-        "bytes": 6049
+        "sha256": "f9362c864ffd45292c1b7b040a9c8901c8b50361a56a463d599c404712754332",
+        "bytes": 6141
       },
       "model-corrections.json": {
-        "sha256": "0abf6a6f13268cce3801f6f82ad27651652a51c6fbb48167ed304db5df52b933",
-        "bytes": 11014
+        "sha256": "bd40aff3e29137c2aa983c43970d8836ec1eb0ebe5095e0b982645911d825cba",
+        "bytes": 11194
       }
     }
   },
@@ -1616,7 +1616,7 @@
       "trackingIssue": null,
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rates.preset_normalization#1 (G-07 intentional: native accepts any positive finite xN while pre-cutover normalizePreset accepts only x1/x10/x50) is the documented divergence covering this mismatch; confirm (not new)."
+      "divergenceNote": "rates.preset_normalization#1 (documented_exception, G-07 intentional: native accepts any positive finite xN while pre-cutover normalizePreset accepts only x1/x10/x50) is the documented divergence covering this mismatch; confirm (not new)."
     },
     {
       "ruleId": "rates.preset_normalization",
@@ -1634,7 +1634,7 @@
       "trackingIssue": null,
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rates.preset_normalization#1 (G-07 intentional: native accepts any positive finite xN while pre-cutover normalizePreset accepts only x1/x10/x50) is the documented divergence covering this mismatch; confirm (not new)."
+      "divergenceNote": "rates.preset_normalization#1 (documented_exception, G-07 intentional: native accepts any positive finite xN while pre-cutover normalizePreset accepts only x1/x10/x50) is the documented divergence covering this mismatch; confirm (not new)."
     },
     {
       "ruleId": "rates.preset_normalization",
@@ -1652,7 +1652,7 @@
       "trackingIssue": null,
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rates.preset_normalization#1 (G-07 intentional: native accepts any positive finite xN while pre-cutover normalizePreset accepts only x1/x10/x50) is the documented divergence covering this mismatch; confirm (not new)."
+      "divergenceNote": "rates.preset_normalization#1 (documented_exception, G-07 intentional: native accepts any positive finite xN while pre-cutover normalizePreset accepts only x1/x10/x50) is the documented divergence covering this mismatch; confirm (not new)."
     },
     {
       "ruleId": "rates.preset_normalization",
@@ -1670,7 +1670,7 @@
       "trackingIssue": null,
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rates.preset_normalization#1 (G-07 intentional: native accepts any positive finite xN while pre-cutover normalizePreset accepts only x1/x10/x50) is the documented divergence covering this mismatch; confirm (not new)."
+      "divergenceNote": "rates.preset_normalization#1 (documented_exception, G-07 intentional: native accepts any positive finite xN while pre-cutover normalizePreset accepts only x1/x10/x50) is the documented divergence covering this mismatch; confirm (not new)."
     },
     {
       "ruleId": "rates.preset_normalization",
@@ -1688,7 +1688,7 @@
       "trackingIssue": null,
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rates.preset_normalization#1 (G-07 intentional: native accepts any positive finite xN while pre-cutover normalizePreset accepts only x1/x10/x50) is the documented divergence covering this mismatch; confirm (not new)."
+      "divergenceNote": "rates.preset_normalization#1 (documented_exception, G-07 intentional: native accepts any positive finite xN while pre-cutover normalizePreset accepts only x1/x10/x50) is the documented divergence covering this mismatch; confirm (not new)."
     },
     {
       "ruleId": "rates.progression_profile",
@@ -1717,7 +1717,7 @@
       "trackingIssue": null,
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rates.progression_profile#3 (reference_divergence: L2NODE_PROGRESSION_RATE QA override read only by the pre-cutover JS profile) is the documented divergence covering this mismatch; confirm (not new)."
+      "divergenceNote": "rates.progression_profile#3 (documented_exception: L2NODE_PROGRESSION_RATE QA override read only by the pre-cutover JS profile) is the documented divergence covering this mismatch; confirm (not new)."
     },
     {
       "ruleId": "siege.zone_and_territory",
@@ -1758,7 +1758,7 @@
       "trackingIssue": "https://github.com/TON14/L2Solo/issues/365",
       "divergenceVerdict": "new-finding",
       "divergenceLabel": "not explained by documented divergence(s) -> new handoff/issue candidate",
-      "divergenceNote": "zone.town_peace_containment#1 is a town-zone data-revision reference_gap; it does not cover the current overlap-selection (peaceZone) mismatches. New conformance finding tracked in issue TON14/L2Solo#365 (mapping issue 215 is the data-revision issue, not this finding)."
+      "divergenceNote": "zone.town_peace_containment#1 (documented_behavior: townZones.xml revision citations resolve to byte-identical content; #215 data coverage remains) does not cover the current overlap-selection (peaceZone) mismatches. New conformance finding tracked in issue TON14/L2Solo#365; mapping issue 215 is the data-coverage issue, not this finding."
     },
     {
       "ruleId": "zone.town_peace_containment",
@@ -1777,7 +1777,7 @@
       "trackingIssue": "https://github.com/TON14/L2Solo/issues/365",
       "divergenceVerdict": "new-finding",
       "divergenceLabel": "not explained by documented divergence(s) -> new handoff/issue candidate",
-      "divergenceNote": "zone.town_peace_containment#1 is a town-zone data-revision reference_gap; it does not cover the current overlap-selection (peaceZone) mismatches. New conformance finding tracked in issue TON14/L2Solo#365 (mapping issue 215 is the data-revision issue, not this finding)."
+      "divergenceNote": "zone.town_peace_containment#1 (documented_behavior: townZones.xml revision citations resolve to byte-identical content; #215 data coverage remains) does not cover the current overlap-selection (peaceZone) mismatches. New conformance finding tracked in issue TON14/L2Solo#365; mapping issue 215 is the data-coverage issue, not this finding."
     },
     {
       "ruleId": "zone.town_peace_containment",
@@ -1796,7 +1796,7 @@
       "trackingIssue": "https://github.com/TON14/L2Solo/issues/365",
       "divergenceVerdict": "new-finding",
       "divergenceLabel": "not explained by documented divergence(s) -> new handoff/issue candidate",
-      "divergenceNote": "zone.town_peace_containment#1 is a town-zone data-revision reference_gap; it does not cover the current overlap-selection (peaceZone) mismatches. New conformance finding tracked in issue TON14/L2Solo#365 (mapping issue 215 is the data-revision issue, not this finding)."
+      "divergenceNote": "zone.town_peace_containment#1 (documented_behavior: townZones.xml revision citations resolve to byte-identical content; #215 data coverage remains) does not cover the current overlap-selection (peaceZone) mismatches. New conformance finding tracked in issue TON14/L2Solo#365; mapping issue 215 is the data-coverage issue, not this finding."
     },
     {
       "ruleId": "zone.town_peace_containment",
@@ -1815,7 +1815,7 @@
       "trackingIssue": "https://github.com/TON14/L2Solo/issues/365",
       "divergenceVerdict": "new-finding",
       "divergenceLabel": "not explained by documented divergence(s) -> new handoff/issue candidate",
-      "divergenceNote": "zone.town_peace_containment#1 is a town-zone data-revision reference_gap; it does not cover the current overlap-selection (peaceZone) mismatches. New conformance finding tracked in issue TON14/L2Solo#365 (mapping issue 215 is the data-revision issue, not this finding)."
+      "divergenceNote": "zone.town_peace_containment#1 (documented_behavior: townZones.xml revision citations resolve to byte-identical content; #215 data coverage remains) does not cover the current overlap-selection (peaceZone) mismatches. New conformance finding tracked in issue TON14/L2Solo#365; mapping issue 215 is the data-coverage issue, not this finding."
     },
     {
       "ruleId": "zone.town_peace_containment",
@@ -1834,7 +1834,7 @@
       "trackingIssue": "https://github.com/TON14/L2Solo/issues/365",
       "divergenceVerdict": "new-finding",
       "divergenceLabel": "not explained by documented divergence(s) -> new handoff/issue candidate",
-      "divergenceNote": "zone.town_peace_containment#1 is a town-zone data-revision reference_gap; it does not cover the current overlap-selection (peaceZone) mismatches. New conformance finding tracked in issue TON14/L2Solo#365 (mapping issue 215 is the data-revision issue, not this finding)."
+      "divergenceNote": "zone.town_peace_containment#1 (documented_behavior: townZones.xml revision citations resolve to byte-identical content; #215 data coverage remains) does not cover the current overlap-selection (peaceZone) mismatches. New conformance finding tracked in issue TON14/L2Solo#365; mapping issue 215 is the data-coverage issue, not this finding."
     },
     {
       "ruleId": "zone.town_peace_containment",
@@ -1853,7 +1853,7 @@
       "trackingIssue": "https://github.com/TON14/L2Solo/issues/365",
       "divergenceVerdict": "new-finding",
       "divergenceLabel": "not explained by documented divergence(s) -> new handoff/issue candidate",
-      "divergenceNote": "zone.town_peace_containment#1 is a town-zone data-revision reference_gap; it does not cover the current overlap-selection (peaceZone) mismatches. New conformance finding tracked in issue TON14/L2Solo#365 (mapping issue 215 is the data-revision issue, not this finding)."
+      "divergenceNote": "zone.town_peace_containment#1 (documented_behavior: townZones.xml revision citations resolve to byte-identical content; #215 data coverage remains) does not cover the current overlap-selection (peaceZone) mismatches. New conformance finding tracked in issue TON14/L2Solo#365; mapping issue 215 is the data-coverage issue, not this finding."
     },
     {
       "ruleId": "zone.town_peace_containment",
@@ -1872,7 +1872,7 @@
       "trackingIssue": "https://github.com/TON14/L2Solo/issues/365",
       "divergenceVerdict": "new-finding",
       "divergenceLabel": "not explained by documented divergence(s) -> new handoff/issue candidate",
-      "divergenceNote": "zone.town_peace_containment#1 is a town-zone data-revision reference_gap; it does not cover the current overlap-selection (peaceZone) mismatches. New conformance finding tracked in issue TON14/L2Solo#365 (mapping issue 215 is the data-revision issue, not this finding)."
+      "divergenceNote": "zone.town_peace_containment#1 (documented_behavior: townZones.xml revision citations resolve to byte-identical content; #215 data coverage remains) does not cover the current overlap-selection (peaceZone) mismatches. New conformance finding tracked in issue TON14/L2Solo#365; mapping issue 215 is the data-coverage issue, not this finding."
     },
     {
       "ruleId": "zone.town_peace_containment",
@@ -1891,7 +1891,7 @@
       "trackingIssue": "https://github.com/TON14/L2Solo/issues/365",
       "divergenceVerdict": "new-finding",
       "divergenceLabel": "not explained by documented divergence(s) -> new handoff/issue candidate",
-      "divergenceNote": "zone.town_peace_containment#1 is a town-zone data-revision reference_gap; it does not cover the current overlap-selection (peaceZone) mismatches. New conformance finding tracked in issue TON14/L2Solo#365 (mapping issue 215 is the data-revision issue, not this finding)."
+      "divergenceNote": "zone.town_peace_containment#1 (documented_behavior: townZones.xml revision citations resolve to byte-identical content; #215 data coverage remains) does not cover the current overlap-selection (peaceZone) mismatches. New conformance finding tracked in issue TON14/L2Solo#365; mapping issue 215 is the data-coverage issue, not this finding."
     },
     {
       "ruleId": "zone.town_peace_containment",
@@ -1910,7 +1910,7 @@
       "trackingIssue": "https://github.com/TON14/L2Solo/issues/365",
       "divergenceVerdict": "new-finding",
       "divergenceLabel": "not explained by documented divergence(s) -> new handoff/issue candidate",
-      "divergenceNote": "zone.town_peace_containment#1 is a town-zone data-revision reference_gap; it does not cover the current overlap-selection (peaceZone) mismatches. New conformance finding tracked in issue TON14/L2Solo#365 (mapping issue 215 is the data-revision issue, not this finding)."
+      "divergenceNote": "zone.town_peace_containment#1 (documented_behavior: townZones.xml revision citations resolve to byte-identical content; #215 data coverage remains) does not cover the current overlap-selection (peaceZone) mismatches. New conformance finding tracked in issue TON14/L2Solo#365; mapping issue 215 is the data-coverage issue, not this finding."
     },
     {
       "ruleId": "zone.town_peace_containment",
@@ -1929,7 +1929,7 @@
       "trackingIssue": "https://github.com/TON14/L2Solo/issues/365",
       "divergenceVerdict": "new-finding",
       "divergenceLabel": "not explained by documented divergence(s) -> new handoff/issue candidate",
-      "divergenceNote": "zone.town_peace_containment#1 is a town-zone data-revision reference_gap; it does not cover the current overlap-selection (peaceZone) mismatches. New conformance finding tracked in issue TON14/L2Solo#365 (mapping issue 215 is the data-revision issue, not this finding)."
+      "divergenceNote": "zone.town_peace_containment#1 (documented_behavior: townZones.xml revision citations resolve to byte-identical content; #215 data coverage remains) does not cover the current overlap-selection (peaceZone) mismatches. New conformance finding tracked in issue TON14/L2Solo#365; mapping issue 215 is the data-coverage issue, not this finding."
     },
     {
       "ruleId": "zone.town_peace_containment",
@@ -1948,7 +1948,7 @@
       "trackingIssue": "https://github.com/TON14/L2Solo/issues/365",
       "divergenceVerdict": "new-finding",
       "divergenceLabel": "not explained by documented divergence(s) -> new handoff/issue candidate",
-      "divergenceNote": "zone.town_peace_containment#1 is a town-zone data-revision reference_gap; it does not cover the current overlap-selection (peaceZone) mismatches. New conformance finding tracked in issue TON14/L2Solo#365 (mapping issue 215 is the data-revision issue, not this finding)."
+      "divergenceNote": "zone.town_peace_containment#1 (documented_behavior: townZones.xml revision citations resolve to byte-identical content; #215 data coverage remains) does not cover the current overlap-selection (peaceZone) mismatches. New conformance finding tracked in issue TON14/L2Solo#365; mapping issue 215 is the data-coverage issue, not this finding."
     },
     {
       "ruleId": "zone.town_peace_containment",
@@ -1967,7 +1967,7 @@
       "trackingIssue": "https://github.com/TON14/L2Solo/issues/365",
       "divergenceVerdict": "new-finding",
       "divergenceLabel": "not explained by documented divergence(s) -> new handoff/issue candidate",
-      "divergenceNote": "zone.town_peace_containment#1 is a town-zone data-revision reference_gap; it does not cover the current overlap-selection (peaceZone) mismatches. New conformance finding tracked in issue TON14/L2Solo#365 (mapping issue 215 is the data-revision issue, not this finding)."
+      "divergenceNote": "zone.town_peace_containment#1 (documented_behavior: townZones.xml revision citations resolve to byte-identical content; #215 data coverage remains) does not cover the current overlap-selection (peaceZone) mismatches. New conformance finding tracked in issue TON14/L2Solo#365; mapping issue 215 is the data-coverage issue, not this finding."
     },
     {
       "ruleId": "zone.town_peace_containment",
@@ -1986,7 +1986,7 @@
       "trackingIssue": "https://github.com/TON14/L2Solo/issues/365",
       "divergenceVerdict": "new-finding",
       "divergenceLabel": "not explained by documented divergence(s) -> new handoff/issue candidate",
-      "divergenceNote": "zone.town_peace_containment#1 is a town-zone data-revision reference_gap; it does not cover the current overlap-selection (peaceZone) mismatches. New conformance finding tracked in issue TON14/L2Solo#365 (mapping issue 215 is the data-revision issue, not this finding)."
+      "divergenceNote": "zone.town_peace_containment#1 (documented_behavior: townZones.xml revision citations resolve to byte-identical content; #215 data coverage remains) does not cover the current overlap-selection (peaceZone) mismatches. New conformance finding tracked in issue TON14/L2Solo#365; mapping issue 215 is the data-coverage issue, not this finding."
     },
     {
       "ruleId": "zone.town_peace_containment",
@@ -2005,7 +2005,7 @@
       "trackingIssue": "https://github.com/TON14/L2Solo/issues/365",
       "divergenceVerdict": "new-finding",
       "divergenceLabel": "not explained by documented divergence(s) -> new handoff/issue candidate",
-      "divergenceNote": "zone.town_peace_containment#1 is a town-zone data-revision reference_gap; it does not cover the current overlap-selection (peaceZone) mismatches. New conformance finding tracked in issue TON14/L2Solo#365 (mapping issue 215 is the data-revision issue, not this finding)."
+      "divergenceNote": "zone.town_peace_containment#1 (documented_behavior: townZones.xml revision citations resolve to byte-identical content; #215 data coverage remains) does not cover the current overlap-selection (peaceZone) mismatches. New conformance finding tracked in issue TON14/L2Solo#365; mapping issue 215 is the data-coverage issue, not this finding."
     }
   ],
   "mismatchAnalysis": {
@@ -2102,9 +2102,9 @@
         "divergences": [
           {
             "id": "rates.preset_normalization#1",
-            "classification": "reference_divergence",
+            "classification": "documented_exception",
             "severity": "low",
-            "summary": "G-07 (intentional): native progression_preset_multiplier accepts any positive finite xN (for example x2 = 2, x5 = 5, x1e1 = 10) while pre-cutover normalizePreset accepts only x1/x10/x50 and falls back to x1. Normal presets are identical; parser change was intentionally deferred pending a product decision.",
+            "summary": "Intentional documented L2Solo QA extension (DEC-2): native accepts any positive finite xN preset while pre-cutover JS accepts x1/x10/x50 only; no C4/Lisvus/Mobius preset concept exists. Standard presets identical.",
             "issue": null
           }
         ],
@@ -2112,7 +2112,7 @@
           "verdict": "documented",
           "label": "documented divergence (confirm; not new)",
           "crosswalkApplied": true,
-          "note": "rates.preset_normalization#1 (G-07 intentional: native accepts any positive finite xN while pre-cutover normalizePreset accepts only x1/x10/x50) is the documented divergence covering this mismatch; confirm (not new)."
+          "note": "rates.preset_normalization#1 (documented_exception, G-07 intentional: native accepts any positive finite xN while pre-cutover normalizePreset accepts only x1/x10/x50) is the documented divergence covering this mismatch; confirm (not new)."
         },
         "trackingIssue": null,
         "rustImpl": {
@@ -2157,16 +2157,16 @@
           },
           {
             "id": "rates.progression_profile#2",
-            "classification": "reference_divergence",
+            "classification": "documented_exception",
             "severity": "low",
-            "summary": "G-07: pre-cutover normalizePreset accepts only x1/x10/x50 and falls back to x1; native progression_preset_multiplier accepts any positive finite xN for QA tooling. Standard presets produce identical profiles; see rates.preset_normalization.",
+            "summary": "Duplicate of rates.preset_normalization#1 (same G-07 DEC-2 divergence); merge/cross-reference rather than track twice. Standard presets identical; no C4 authority.",
             "issue": null
           },
           {
             "id": "rates.progression_profile#3",
-            "classification": "reference_divergence",
+            "classification": "documented_exception",
             "severity": "low",
-            "summary": "L2NODE_PROGRESSION_RATE is a pre-cutover JS QA override read by ProgressionRates.profile(); native ServerConfig reads only [General] progressionPreset and launcher/main/controller.cjs strips L2NODE_PROGRESSION_RATE from the child environment. The env-overrides-preset vector therefore records the JS x50 reference profile with currentL2SoloBehavior preset x10 (configured progressionPreset); normal server configs do not set this variable.",
+            "summary": "L2NODE_PROGRESSION_RATE is a pre-cutover JS QA override stripped by the launcher; native reads only progressionPreset. No C4 authority; documented QA-only exception (DEC-2).",
             "issue": null
           }
         ],
@@ -2174,7 +2174,7 @@
           "verdict": "documented",
           "label": "documented divergence (confirm; not new)",
           "crosswalkApplied": true,
-          "note": "rates.progression_profile#3 (reference_divergence: L2NODE_PROGRESSION_RATE QA override read only by the pre-cutover JS profile) is the documented divergence covering this mismatch; confirm (not new)."
+          "note": "rates.progression_profile#3 (documented_exception: L2NODE_PROGRESSION_RATE QA override read only by the pre-cutover JS profile) is the documented divergence covering this mismatch; confirm (not new)."
         },
         "trackingIssue": null,
         "rustImpl": {
@@ -2375,9 +2375,9 @@
         "divergences": [
           {
             "id": "zone.town_peace_containment#1",
-            "classification": "reference_gap",
+            "classification": "documented_behavior",
             "severity": "low",
-            "summary": "Town-zone data cites Lisvus commit 9b63d685 (townZones.xml) while other C4 zone data is pinned to fdc7e33a; revision difference not resolved in this coverage pass.",
+            "summary": "Revision mismatch resolved: Lisvus townZones.xml is byte-identical (same sha256) at 9b63d685 and fdc7e33a, so the data citation labels the same content; remaining #215 town/peace coverage items stay open.",
             "issue": "https://github.com/TON14/L2Solo/issues/215"
           }
         ],
@@ -2385,7 +2385,7 @@
           "verdict": "new-finding",
           "label": "not explained by documented divergence(s) -> new handoff/issue candidate",
           "crosswalkApplied": true,
-          "note": "zone.town_peace_containment#1 is a town-zone data-revision reference_gap; it does not cover the current overlap-selection (peaceZone) mismatches. New conformance finding tracked in issue TON14/L2Solo#365 (mapping issue 215 is the data-revision issue, not this finding)."
+          "note": "zone.town_peace_containment#1 (documented_behavior: townZones.xml revision citations resolve to byte-identical content; #215 data coverage remains) does not cover the current overlap-selection (peaceZone) mismatches. New conformance finding tracked in issue TON14/L2Solo#365; mapping issue 215 is the data-coverage issue, not this finding."
         },
         "trackingIssue": "https://github.com/TON14/L2Solo/issues/365",
         "rustImpl": {
@@ -2644,7 +2644,7 @@
           "rates.preset_normalization#1"
         ],
         "applied": true,
-        "note": "rates.preset_normalization#1 (G-07 intentional: native accepts any positive finite xN while pre-cutover normalizePreset accepts only x1/x10/x50) is the documented divergence covering this mismatch; confirm (not new)."
+        "note": "rates.preset_normalization#1 (documented_exception, G-07 intentional: native accepts any positive finite xN while pre-cutover normalizePreset accepts only x1/x10/x50) is the documented divergence covering this mismatch; confirm (not new)."
       },
       {
         "ruleId": "rates.progression_profile",
@@ -2653,7 +2653,7 @@
           "rates.progression_profile#3"
         ],
         "applied": true,
-        "note": "rates.progression_profile#3 (reference_divergence: L2NODE_PROGRESSION_RATE QA override read only by the pre-cutover JS profile) is the documented divergence covering this mismatch; confirm (not new)."
+        "note": "rates.progression_profile#3 (documented_exception: L2NODE_PROGRESSION_RATE QA override read only by the pre-cutover JS profile) is the documented divergence covering this mismatch; confirm (not new)."
       },
       {
         "ruleId": "siege.zone_and_territory",
@@ -2678,7 +2678,7 @@
           "zone.town_peace_containment#1"
         ],
         "applied": true,
-        "note": "zone.town_peace_containment#1 is a town-zone data-revision reference_gap; it does not cover the current overlap-selection (peaceZone) mismatches. New conformance finding tracked in issue TON14/L2Solo#365 (mapping issue 215 is the data-revision issue, not this finding)."
+        "note": "zone.town_peace_containment#1 (documented_behavior: townZones.xml revision citations resolve to byte-identical content; #215 data coverage remains) does not cover the current overlap-selection (peaceZone) mismatches. New conformance finding tracked in issue TON14/L2Solo#365; mapping issue 215 is the data-coverage issue, not this finding."
       }
     ],
     "unappliedRuleIds": []
@@ -2686,7 +2686,7 @@
   "modelCorrections": {
     "source": "model-corrections.json",
     "present": true,
-    "baselineNote": "Baseline conformance snapshot at develop d4990d031 (+ this conformance branch). PR #473 updates reference-arbitration/registry/divergences; a separate model-correction PR (v2.1) will update C4Spec/vectors/depth for D-01 and D-08. After each lands, rebase and regenerate mapping/report and reclassify affected rules.",
+    "baselineNote": "Baseline conformance snapshot regenerated on post-PR #473 develop e19297e4f (PR #474 conformance bridge merged as e1864eb95; PR #473 reference arbitration merged as e19297e4f). A separate model-correction PR (v2.1) will update C4Spec/vectors/depth for D-01 and D-08; after it lands, rebase and regenerate mapping/report and reclassify affected rules.",
     "doNotTreatAsFinalNote": "Rules marked pending model correction MUST NOT be treated as final canonical models in conformance/clean-core decisions until the model-correction PR lands.",
     "decisions": [
       {
@@ -2704,7 +2704,7 @@
           "death.karma_item_drop"
         ],
         "ruleCount": 7,
-        "summary": "Death penalty loss model is under correction: current 10/7/4 basis-point model and related death oracle vectors are provisional (replacement linear-taper family; same-clan/alliance 25% non-peace, peace cell 0, special-zone multiplier, event no-death-exp flag, Lucky<=4). pending model correction - do not treat current model as final. D-06 keeps Lucky protection at level<=4 unchanged."
+        "summary": "Death penalty loss model is under correction: current 10/7/4 basis-point model and related death oracle vectors are provisional (replacement linear-taper family; same-clan/alliance 25% non-peace, peace cell 0, special-zone multiplier, event no-death-exp flag, Lucky<=4). PR #473 marks death.exp_loss_brackets and death.quarter_penalty pending model correction; the whole death-exp family is flagged here. pending model correction - do not treat current model as final. D-06 keeps Lucky protection at level<=4 unchanged."
       },
       {
         "id": "D-02",
@@ -2940,9 +2940,9 @@
         "divergences": [
           {
             "id": "pet.death_loss#1",
-            "classification": "reference_divergence",
+            "classification": "unresolved_authority",
             "severity": "medium",
-            "summary": "R9: pre-cutover JS PetRuntime.die applies pet death EXP loss unconditionally; C4/Lisvus L2PetInstance.doDie applies it only outside PvP and Siege zones (and with ALT_GAME_DELEVEL). Canonical vectors encode the C4 zone exemption and annotate the JS divergence.",
+            "summary": "Zone exemption confirmed for Lisvus (pet death EXP loss only outside PvP and Siege zones); Mobius C4 uses (!PVP || SIEGE) and a 30% pet death penalty factor, while Lisvus marks its own linear pet penalty TODO. Formula authority remains explicitly open under DEC-4/DEC-22 and issue #322.",
             "issue": "https://github.com/TON14/L2Solo/issues/322"
           },
           {
@@ -3067,9 +3067,9 @@
           },
           {
             "id": "pet.owner_share#2",
-            "classification": "reference_divergence",
+            "classification": "unresolved_authority",
             "severity": "low",
-            "summary": "Lisvus PcStat.addExpAndSp gives the pet addToExp * ownerExpTaken and addToSp * ownerExpTaken and reduces the owner by min(ratio, 1); L2Solo pre-cutover share table (0.1/1) is an emulator-level pet policy not independently established as retail C4.",
+            "summary": "Reference data pinned but emulator models differ and the adoption decision remains open (DEC-22): Lisvus pets_stats owner_exp_taken gives 0.1 general, baby pets 0.3 at L1-19 then 0.1 at L20+, Sin Eater 1.0; Mobius per-level get_exp_type; pre-cutover JS flat 0.1 babies + 1.0 Sin Eater plus damage share is a third model; issue #322.",
             "issue": "https://github.com/TON14/L2Solo/issues/322"
           }
         ],
@@ -3104,7 +3104,7 @@
             "id": "death.npc_kill_item_drop#2",
             "classification": "reference_divergence",
             "severity": "low",
-            "summary": "C4 non-droppable item list is larger than pre-cutover JS/native fixed exclusions; the plan models candidate eligibility as an input flag and leaves item taxonomy (shadow/hero/newbie/pet-locked) as a D2 cross-link.",
+            "summary": "Reference lists pinned: Lisvus PVP.properties non-droppable/pet item lists, L2PcInstance.onDieDropItem guards and item XML is_dropable=false (2,785 ids). Current fixed exclusions narrower; item taxonomy cross-link remains D2/DEC-10 and runtime gap #342.",
             "issue": "https://github.com/TON14/L2Solo/issues/342"
           }
         ],
@@ -3226,9 +3226,9 @@
           },
           {
             "id": "event.seven_signs_festival_kill#2",
-            "classification": "reference_divergence",
+            "classification": "documented_exception",
             "severity": "low",
-            "summary": "Festival offerings/room gating are L2Solo Seven Signs event data (Primary 1, Secondary 2, Chest 5; distance 1300); tagged ineligible kills still consume the tag (counted + respawn) before eligibility checks, matching pre-cutover Festival.kill.",
+            "summary": "Offering tiers 1/2/5 match Lisvus setOfferingBonus/default; festival room gating, distance 1300 and tag-consumption order are L2Solo event design. Runtime festival gap remains #333.",
             "issue": "https://github.com/TON14/L2Solo/issues/333"
           }
         ],
@@ -3263,7 +3263,7 @@
             "id": "pet.xp_rates_and_caps#2",
             "classification": "reference_divergence",
             "severity": "low",
-            "summary": "Lisvus PetXpRate/SinEaterXpRate and pet max level come from Rates/PlayableStat; L2Solo applies profile exp/sp rates to pet awards and caps SP at 2,147,483,647.",
+            "summary": "Lisvus/Mobius PetXpRate/SinEaterXpRate (default 1) apply to EXP only; PET_MAX_LEVEL=81 sentinel yields reachable level 80 (matches L2Solo max level 80); L2Solo profile exp+sp rates and SP cap 2^31-1 are policy. Mobius pet data extends to level 87 (lower authority); runtime gap #322.",
             "issue": "https://github.com/TON14/L2Solo/issues/322"
           }
         ],
@@ -3375,7 +3375,7 @@
             "id": "pet.level_penalty#1",
             "classification": "reference_divergence",
             "severity": "medium",
-            "summary": "The diff>5/diff>8 pet level-penalty table is an L2Solo approximation; Lisvus/C4 applies a level-gap factor to attacker level and EXP in calculateExpAndSp, not this pet table. Vectors follow L2Solo.",
+            "summary": "The diff>5/diff>8 pet level-penalty table is an L2Solo approximation; both Lisvus and Mobius use the generic (5/6)^(diff-5) level-gap factor for gap > 5. Keep as L2Solo policy (DEC-7); runtime gap #322.",
             "issue": "https://github.com/TON14/L2Solo/issues/322"
           },
           {
@@ -3496,7 +3496,7 @@
             "id": "pet.damage_share#2",
             "classification": "reference_divergence",
             "severity": "medium",
-            "summary": "Pre-cutover L2Solo uses per-pet damage/npcMaxHp shares multiplied into party base; Lisvus distributes rewards over total damage/HP without this pet share stage. Vectors follow the L2Solo reference policy.",
+            "summary": "Pre-cutover L2Solo uses per-pet damage/npcMaxHp shares multiplied into the party base; Lisvus/Mobius distribute rewards over total damage/HP and attribute owner-share pet damage to the owner without this additional per-pet share stage. Keep as L2Solo policy (DEC-7); runtime gap #322.",
             "issue": "https://github.com/TON14/L2Solo/issues/322"
           }
         ],
@@ -3558,7 +3558,7 @@
             "id": "pet.reward_pipeline#2",
             "classification": "reference_divergence",
             "severity": "medium",
-            "summary": "L2Solo applies the servitor EXP penalty to EXP only (SP unaffected) and uses per-pet damage shares; Lisvus L2Party applies the servitor penalty to both EXP and SP and distributes over total damage/HP. Vectors follow pre-cutover L2Solo.",
+            "summary": "L2Solo applies the servitor EXP penalty to EXP only and uses per-pet damage shares; both Lisvus and Mobius apply the penalty to EXP only in solo paths but to both EXP and SP in party paths. Keep as L2Solo policy (DEC-7); runtime gap #322.",
             "issue": "https://github.com/TON14/L2Solo/issues/322"
           }
         ],
@@ -4088,9 +4088,9 @@
         "divergences": [
           {
             "id": "clan_war.declaration_requirements#1",
-            "classification": "unresolved_authority",
+            "classification": "reference_divergence",
             "severity": "medium",
-            "summary": "Public C4-era guides require 15 members for manual declarations while L2Solo manual declarations exempt the member minimum; pinned emulator authority is needed (R-D6-2).",
+            "summary": "Public C4 patch notes, client string 1564 and both pinned emulators require clan level >= 3 and >= 15 members for manual and normal declarations; the target threshold is waived only when the target already declared war on the declarer (return declaration; Mobius and internal reference review; Lisvus requires both sides); max 30 outgoing wars; admin switch can disable the member-count check. The L2Solo manual member exemption is non-C4 (DEC-14).",
             "issue": "https://github.com/TON14/L2Solo/issues/334"
           }
         ],
@@ -4307,9 +4307,9 @@
         "divergences": [
           {
             "id": "party.reward_scope#1",
-            "classification": "reference_gap",
+            "classification": "policy_decision",
             "severity": "medium",
-            "summary": "L2Solo/pre-cutover JS uses a 2500 2-D party reward radius; Lisvus uses AltPartyRange 1600 for attackable rewards and AltPartyRange2 1400 for loot/quest range (3-D). D1 owns the canonical decision.",
+            "summary": "Internal reference review (not a public citation) adopts strict 3-D party reward range 1500 (DEC-13/DEC-25); Lisvus uses 1600 attackable and 1400 loot (3-D with collision radii) plus 1600 quest (3-D without collision radii), and Mobius 1500 3-D; L2Solo 2500 2-D + 400 height is an extension/non-canonical; pending model correction while current vectors encode 2500 2-D.",
             "issue": "https://github.com/TON14/L2Solo/issues/291"
           }
         ],
@@ -4385,9 +4385,9 @@
           },
           {
             "id": "quest.clan_sp_reward#2",
-            "classification": "reference_divergence",
+            "classification": "implementation_detail",
             "severity": "low",
-            "summary": "Q501 applies floor(120000*questSpRate) additively through ClanAllianceRepository, Q503 applies round(250000*questSpRate) additively through the service; vectors model each separately rather than a single shared formula.",
+            "summary": "Both Lisvus and Mobius use addExpAndSp(0, 120000/250000) with shared rate multiplication and integer truncation; pre-cutover JS Q503 round is a JS-only inconsistency. Reference authority resolved; runtime handlers remain #292.",
             "issue": "https://github.com/TON14/L2Solo/issues/292"
           }
         ],
@@ -4508,9 +4508,9 @@
         "divergences": [
           {
             "id": "zone.town_peace_containment#1",
-            "classification": "reference_gap",
+            "classification": "documented_behavior",
             "severity": "low",
-            "summary": "Town-zone data cites Lisvus commit 9b63d685 (townZones.xml) while other C4 zone data is pinned to fdc7e33a; revision difference not resolved in this coverage pass.",
+            "summary": "Revision mismatch resolved: Lisvus townZones.xml is byte-identical (same sha256) at 9b63d685 and fdc7e33a, so the data citation labels the same content; remaining #215 town/peace coverage items stay open.",
             "issue": "https://github.com/TON14/L2Solo/issues/215"
           }
         ],
@@ -14549,7 +14549,7 @@
       "leanStatus": "math-model",
       "issue": "https://github.com/TON14/L2Solo/issues/342",
       "knownDivergences": 2,
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) reference_divergence, runtime_gap (reference_divergence/implementation_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable; adapter registered but all 19 vectors are Unsupported (shape/runtime limitation); falls back to known-divergence.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) reference_divergence, runtime_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable; adapter registered but all 19 vectors are Unsupported (shape/runtime limitation); falls back to known-divergence.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -14601,7 +14601,7 @@
             "id": "death.npc_kill_item_drop#2",
             "classification": "reference_divergence",
             "severity": "low",
-            "summary": "C4 non-droppable item list is larger than pre-cutover JS/native fixed exclusions; the plan models candidate eligibility as an input flag and leaves item taxonomy (shadow/hero/newbie/pet-locked) as a D2 cross-link.",
+            "summary": "Reference lists pinned: Lisvus PVP.properties non-droppable/pet item lists, L2PcInstance.onDieDropItem guards and item XML is_dropable=false (2,785 ids). Current fixed exclusions narrower; item taxonomy cross-link remains D2/DEC-10 and runtime gap #342.",
             "issue": "https://github.com/TON14/L2Solo/issues/342"
           }
         ]
@@ -14833,7 +14833,7 @@
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/333",
       "knownDivergences": 2,
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) reference_divergence, runtime_gap (reference_divergence/implementation_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable; adapter registered but all 13 vectors are Unsupported (shape/runtime limitation); falls back to known-divergence.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) documented_exception, runtime_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable; adapter registered but all 13 vectors are Unsupported (shape/runtime limitation); falls back to known-divergence.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -14885,9 +14885,9 @@
           },
           {
             "id": "event.seven_signs_festival_kill#2",
-            "classification": "reference_divergence",
+            "classification": "documented_exception",
             "severity": "low",
-            "summary": "Festival offerings/room gating are L2Solo Seven Signs event data (Primary 1, Secondary 2, Chest 5; distance 1300); tagged ineligible kills still consume the tag (counted + respawn) before eligibility checks, matching pre-cutover Festival.kill.",
+            "summary": "Offering tiers 1/2/5 match Lisvus setOfferingBonus/default; festival room gating, distance 1300 and tag-consumption order are L2Solo event design. Runtime festival gap remains #333.",
             "issue": "https://github.com/TON14/L2Solo/issues/333"
           }
         ]
@@ -15442,7 +15442,7 @@
       "classification": "tested-only",
       "leanStatus": "math-model",
       "issue": "https://github.com/TON14/L2Solo/issues/361",
-      "knownDivergences": 1,
+      "knownDivergences": 2,
       "reason": "vector-executable: existing fixture-corpus test(s) exp_overhit_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/10 oracle vectors executed); l2-c4-conformance adapter supported 10/10 vectors (pass 10, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
@@ -15474,7 +15474,8 @@
         "oracle-vectors/exp-overhit.json"
       ],
       "referenceDivergenceIds": [
-        "exp.overhit_bonus#1"
+        "exp.overhit_bonus#1",
+        "exp.overhit_bonus#2"
       ],
       "divergenceAssessment": null,
       "modelCorrection": {
@@ -15605,7 +15606,7 @@
       "classification": "tested-only",
       "leanStatus": "math-model",
       "issue": null,
-      "knownDivergences": 1,
+      "knownDivergences": 2,
       "reason": "vector-executable: existing fixture-corpus test(s) exp_party_bonus_and_shares_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/13 oracle vectors executed); l2-c4-conformance adapter supported 13/13 vectors (pass 13, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
@@ -15636,7 +15637,8 @@
         "oracle-vectors/exp-party.json"
       ],
       "referenceDivergenceIds": [
-        "exp.party_shares#1"
+        "exp.party_shares#1",
+        "exp.party_shares#2"
       ],
       "divergenceAssessment": null,
       "modelCorrection": {
@@ -16082,7 +16084,7 @@
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/322",
       "knownDivergences": 2,
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) reference_divergence, runtime_gap (reference_divergence/implementation_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable; adapter registered but all 8 vectors are Unsupported (shape/runtime limitation); falls back to known-divergence.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) reference_divergence, runtime_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable; adapter registered but all 8 vectors are Unsupported (shape/runtime limitation); falls back to known-divergence.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -16134,7 +16136,7 @@
             "id": "pet.damage_share#2",
             "classification": "reference_divergence",
             "severity": "medium",
-            "summary": "Pre-cutover L2Solo uses per-pet damage/npcMaxHp shares multiplied into party base; Lisvus distributes rewards over total damage/HP without this pet share stage. Vectors follow the L2Solo reference policy.",
+            "summary": "Pre-cutover L2Solo uses per-pet damage/npcMaxHp shares multiplied into the party base; Lisvus/Mobius distribute rewards over total damage/HP and attribute owner-share pet damage to the owner without this additional per-pet share stage. Keep as L2Solo policy (DEC-7); runtime gap #322.",
             "issue": "https://github.com/TON14/L2Solo/issues/322"
           }
         ]
@@ -16177,7 +16179,7 @@
       "leanStatus": "math-model",
       "issue": "https://github.com/TON14/L2Solo/issues/322",
       "knownDivergences": 2,
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) reference_divergence, runtime_gap (reference_divergence/implementation_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable; adapter registered but all 101 vectors are Unsupported (shape/runtime limitation); falls back to known-divergence.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) runtime_gap, unresolved_authority (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable; adapter registered but all 101 vectors are Unsupported (shape/runtime limitation); falls back to known-divergence.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -16220,9 +16222,9 @@
         "divergences": [
           {
             "id": "pet.death_loss#1",
-            "classification": "reference_divergence",
+            "classification": "unresolved_authority",
             "severity": "medium",
-            "summary": "R9: pre-cutover JS PetRuntime.die applies pet death EXP loss unconditionally; C4/Lisvus L2PetInstance.doDie applies it only outside PvP and Siege zones (and with ALT_GAME_DELEVEL). Canonical vectors encode the C4 zone exemption and annotate the JS divergence.",
+            "summary": "Zone exemption confirmed for Lisvus (pet death EXP loss only outside PvP and Siege zones); Mobius C4 uses (!PVP || SIEGE) and a 30% pet death penalty factor, while Lisvus marks its own linear pet penalty TODO. Formula authority remains explicitly open under DEC-4/DEC-22 and issue #322.",
             "issue": "https://github.com/TON14/L2Solo/issues/322"
           },
           {
@@ -16274,7 +16276,7 @@
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/322",
       "knownDivergences": 2,
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) reference_divergence, runtime_gap (reference_divergence/implementation_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable; adapter registered but all 9 vectors are Unsupported (shape/runtime limitation); falls back to known-divergence.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) reference_divergence, runtime_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable; adapter registered but all 9 vectors are Unsupported (shape/runtime limitation); falls back to known-divergence.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -16319,7 +16321,7 @@
             "id": "pet.level_penalty#1",
             "classification": "reference_divergence",
             "severity": "medium",
-            "summary": "The diff>5/diff>8 pet level-penalty table is an L2Solo approximation; Lisvus/C4 applies a level-gap factor to attacker level and EXP in calculateExpAndSp, not this pet table. Vectors follow L2Solo.",
+            "summary": "The diff>5/diff>8 pet level-penalty table is an L2Solo approximation; both Lisvus and Mobius use the generic (5/6)^(diff-5) level-gap factor for gap > 5. Keep as L2Solo policy (DEC-7); runtime gap #322.",
             "issue": "https://github.com/TON14/L2Solo/issues/322"
           },
           {
@@ -16369,7 +16371,7 @@
       "leanStatus": "math-model",
       "issue": "https://github.com/TON14/L2Solo/issues/322",
       "knownDivergences": 2,
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) reference_divergence, runtime_gap (reference_divergence/implementation_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable; adapter registered but all 20 vectors are Unsupported (shape/runtime limitation); falls back to known-divergence.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) runtime_gap, unresolved_authority (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable; adapter registered but all 20 vectors are Unsupported (shape/runtime limitation); falls back to known-divergence.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -16419,9 +16421,9 @@
           },
           {
             "id": "pet.owner_share#2",
-            "classification": "reference_divergence",
+            "classification": "unresolved_authority",
             "severity": "low",
-            "summary": "Lisvus PcStat.addExpAndSp gives the pet addToExp * ownerExpTaken and addToSp * ownerExpTaken and reduces the owner by min(ratio, 1); L2Solo pre-cutover share table (0.1/1) is an emulator-level pet policy not independently established as retail C4.",
+            "summary": "Reference data pinned but emulator models differ and the adoption decision remains open (DEC-22): Lisvus pets_stats owner_exp_taken gives 0.1 general, baby pets 0.3 at L1-19 then 0.1 at L20+, Sin Eater 1.0; Mobius per-level get_exp_type; pre-cutover JS flat 0.1 babies + 1.0 Sin Eater plus damage share is a third model; issue #322.",
             "issue": "https://github.com/TON14/L2Solo/issues/322"
           }
         ]
@@ -16521,7 +16523,7 @@
             "id": "pet.reward_pipeline#2",
             "classification": "reference_divergence",
             "severity": "medium",
-            "summary": "L2Solo applies the servitor EXP penalty to EXP only (SP unaffected) and uses per-pet damage shares; Lisvus L2Party applies the servitor penalty to both EXP and SP and distributes over total damage/HP. Vectors follow pre-cutover L2Solo.",
+            "summary": "L2Solo applies the servitor EXP penalty to EXP only and uses per-pet damage shares; both Lisvus and Mobius apply the penalty to EXP only in solo paths but to both EXP and SP in party paths. Keep as L2Solo policy (DEC-7); runtime gap #322.",
             "issue": "https://github.com/TON14/L2Solo/issues/322"
           }
         ]
@@ -16564,7 +16566,7 @@
       "leanStatus": "math-model",
       "issue": "https://github.com/TON14/L2Solo/issues/322",
       "knownDivergences": 2,
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) reference_divergence, runtime_gap (reference_divergence/implementation_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable; adapter registered but all 13 vectors are Unsupported (shape/runtime limitation); falls back to known-divergence.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) reference_divergence, runtime_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable; adapter registered but all 13 vectors are Unsupported (shape/runtime limitation); falls back to known-divergence.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -16616,7 +16618,7 @@
             "id": "pet.xp_rates_and_caps#2",
             "classification": "reference_divergence",
             "severity": "low",
-            "summary": "Lisvus PetXpRate/SinEaterXpRate and pet max level come from Rates/PlayableStat; L2Solo applies profile exp/sp rates to pet awards and caps SP at 2,147,483,647.",
+            "summary": "Lisvus/Mobius PetXpRate/SinEaterXpRate (default 1) apply to EXP only; PET_MAX_LEVEL=81 sentinel yields reachable level 80 (matches L2Solo max level 80); L2Solo profile exp+sp rates and SP cap 2^31-1 are policy. Mobius pet data extends to level 87 (lower authority); runtime gap #322.",
             "issue": "https://github.com/TON14/L2Solo/issues/322"
           }
         ]
@@ -17390,9 +17392,9 @@
           },
           {
             "id": "quest.clan_sp_reward#2",
-            "classification": "reference_divergence",
+            "classification": "implementation_detail",
             "severity": "low",
-            "summary": "Q501 applies floor(120000*questSpRate) additively through ClanAllianceRepository, Q503 applies round(250000*questSpRate) additively through the service; vectors model each separately rather than a single shared formula.",
+            "summary": "Both Lisvus and Mobius use addExpAndSp(0, 120000/250000) with shared rate multiplication and integer truncation; pre-cutover JS Q503 round is a JS-only inconsistency. Reference authority resolved; runtime handlers remain #292.",
             "issue": "https://github.com/TON14/L2Solo/issues/292"
           }
         ]
@@ -17813,13 +17815,13 @@
         ],
         "crosswalkApplied": true,
         "issue": null,
-        "note": "rates.preset_normalization#1 (G-07 intentional: native accepts any positive finite xN while pre-cutover normalizePreset accepts only x1/x10/x50) is the documented divergence covering this mismatch; confirm (not new).",
+        "note": "rates.preset_normalization#1 (documented_exception, G-07 intentional: native accepts any positive finite xN while pre-cutover normalizePreset accepts only x1/x10/x50) is the documented divergence covering this mismatch; confirm (not new).",
         "divergences": [
           {
             "id": "rates.preset_normalization#1",
-            "classification": "reference_divergence",
+            "classification": "documented_exception",
             "severity": "low",
-            "summary": "G-07 (intentional): native progression_preset_multiplier accepts any positive finite xN (for example x2 = 2, x5 = 5, x1e1 = 10) while pre-cutover normalizePreset accepts only x1/x10/x50 and falls back to x1. Normal presets are identical; parser change was intentionally deferred pending a product decision.",
+            "summary": "Intentional documented L2Solo QA extension (DEC-2): native accepts any positive finite xN preset while pre-cutover JS accepts x1/x10/x50 only; no C4/Lisvus/Mobius preset concept exists. Standard presets identical.",
             "issue": null
           }
         ]
@@ -17923,7 +17925,7 @@
         ],
         "crosswalkApplied": true,
         "issue": null,
-        "note": "rates.progression_profile#3 (reference_divergence: L2NODE_PROGRESSION_RATE QA override read only by the pre-cutover JS profile) is the documented divergence covering this mismatch; confirm (not new).",
+        "note": "rates.progression_profile#3 (documented_exception: L2NODE_PROGRESSION_RATE QA override read only by the pre-cutover JS profile) is the documented divergence covering this mismatch; confirm (not new).",
         "divergences": [
           {
             "id": "rates.progression_profile#1",
@@ -17934,16 +17936,16 @@
           },
           {
             "id": "rates.progression_profile#2",
-            "classification": "reference_divergence",
+            "classification": "documented_exception",
             "severity": "low",
-            "summary": "G-07: pre-cutover normalizePreset accepts only x1/x10/x50 and falls back to x1; native progression_preset_multiplier accepts any positive finite xN for QA tooling. Standard presets produce identical profiles; see rates.preset_normalization.",
+            "summary": "Duplicate of rates.preset_normalization#1 (same G-07 DEC-2 divergence); merge/cross-reference rather than track twice. Standard presets identical; no C4 authority.",
             "issue": null
           },
           {
             "id": "rates.progression_profile#3",
-            "classification": "reference_divergence",
+            "classification": "documented_exception",
             "severity": "low",
-            "summary": "L2NODE_PROGRESSION_RATE is a pre-cutover JS QA override read by ProgressionRates.profile(); native ServerConfig reads only [General] progressionPreset and launcher/main/controller.cjs strips L2NODE_PROGRESSION_RATE from the child environment. The env-overrides-preset vector therefore records the JS x50 reference profile with currentL2SoloBehavior preset x10 (configured progressionPreset); normal server configs do not set this variable.",
+            "summary": "L2NODE_PROGRESSION_RATE is a pre-cutover JS QA override stripped by the launcher; native reads only progressionPreset. No C4 authority; documented QA-only exception (DEC-2).",
             "issue": null
           }
         ]
@@ -19207,7 +19209,7 @@
       "leanStatus": "math-model",
       "issue": null,
       "knownDivergences": 3,
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) memory_policy, reference_divergence, simplification (reference_divergence/implementation_gap present); gapStatus=closed; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) memory_policy, reference_divergence, simplification (reference_divergence/implementation_gap/runtime_gap present); gapStatus=closed; conformance is intentionally divergence-recorded rather than executable.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -21295,7 +21297,7 @@
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/337",
       "knownDivergences": 2,
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap, policy_decision (reference_divergence/implementation_gap present); gapStatus=partial; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap, policy_decision (reference_divergence/implementation_gap/runtime_gap present); gapStatus=partial; conformance is intentionally divergence-recorded rather than executable.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -21696,7 +21698,7 @@
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/337",
       "knownDivergences": 2,
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_edge, implementation_gap (reference_divergence/implementation_gap present); gapStatus=partial; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_edge, implementation_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=partial; conformance is intentionally divergence-recorded rather than executable.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -23003,7 +23005,7 @@
       "leanStatus": "proven-component",
       "issue": "https://github.com/TON14/L2Solo/issues/293",
       "knownDivergences": 1,
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap present); gapStatus=partial; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=partial; conformance is intentionally divergence-recorded rather than executable.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -23600,7 +23602,7 @@
       "leanStatus": "math-model",
       "issue": "https://github.com/TON14/L2Solo/issues/345",
       "knownDivergences": 2,
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap, simplification (reference_divergence/implementation_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap, simplification (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
       "rustImpl": {
         "pureCore": [],
         "runtime": []
@@ -24843,7 +24845,7 @@
       "leanStatus": "math-model",
       "issue": "https://github.com/TON14/L2Solo/issues/329",
       "knownDivergences": 1,
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
       "rustImpl": {
         "pureCore": [],
         "runtime": []
@@ -24981,7 +24983,7 @@
       "leanStatus": "math-model",
       "issue": "https://github.com/TON14/L2Solo/issues/329",
       "knownDivergences": 2,
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap, reference_divergence (reference_divergence/implementation_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap, unresolved_authority (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -25134,7 +25136,7 @@
       "leanStatus": "math-model",
       "issue": "https://github.com/TON14/L2Solo/issues/329",
       "knownDivergences": 1,
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -25840,7 +25842,7 @@
       "leanStatus": "math-model",
       "issue": "https://github.com/TON14/L2Solo/issues/331",
       "knownDivergences": 1,
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
       "rustImpl": {
         "pureCore": [],
         "runtime": []
@@ -26243,7 +26245,7 @@
       "leanStatus": "math-model",
       "issue": "https://github.com/TON14/L2Solo/issues/331",
       "knownDivergences": 1,
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
       "rustImpl": {
         "pureCore": [],
         "runtime": []
@@ -26308,7 +26310,7 @@
       "leanStatus": "proven-component",
       "issue": "https://github.com/TON14/L2Solo/issues/343",
       "knownDivergences": 2,
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -26378,7 +26380,7 @@
       "leanStatus": "proven-component",
       "issue": "https://github.com/TON14/L2Solo/issues/331",
       "knownDivergences": 1,
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
       "rustImpl": {
         "pureCore": [],
         "runtime": []
@@ -27404,7 +27406,7 @@
       "leanStatus": "proven-component",
       "issue": "https://github.com/TON14/L2Solo/issues/344",
       "knownDivergences": 1,
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -27731,7 +27733,7 @@
       "leanStatus": "proven-component",
       "issue": "https://github.com/TON14/L2Solo/issues/333",
       "knownDivergences": 1,
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -27867,7 +27869,7 @@
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/296",
       "knownDivergences": 1,
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap present); gapStatus=partial; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=partial; conformance is intentionally divergence-recorded rather than executable.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -28003,7 +28005,7 @@
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/352",
       "knownDivergences": 1,
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap present); gapStatus=partial; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=partial; conformance is intentionally divergence-recorded rather than executable.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -28071,7 +28073,7 @@
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/296",
       "knownDivergences": 1,
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap present); gapStatus=partial; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=partial; conformance is intentionally divergence-recorded rather than executable.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -28864,7 +28866,7 @@
       "leanStatus": "math-model",
       "issue": "https://github.com/TON14/L2Solo/issues/357",
       "knownDivergences": 1,
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -29194,7 +29196,7 @@
       "leanStatus": "proven-component",
       "issue": "https://github.com/TON14/L2Solo/issues/352",
       "knownDivergences": 1,
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap present); gapStatus=partial; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=partial; conformance is intentionally divergence-recorded rather than executable.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -29443,7 +29445,7 @@
       "leanStatus": "proven-component",
       "issue": "https://github.com/TON14/L2Solo/issues/352",
       "knownDivergences": 1,
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
       "rustImpl": {
         "pureCore": [],
         "runtime": []
@@ -29581,7 +29583,7 @@
       "leanStatus": "proven-component",
       "issue": "https://github.com/TON14/L2Solo/issues/295",
       "knownDivergences": 1,
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
       "rustImpl": {
         "pureCore": [],
         "runtime": []
@@ -30206,7 +30208,7 @@
       "leanStatus": "proven-component",
       "issue": "https://github.com/TON14/L2Solo/issues/354",
       "knownDivergences": 1,
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -30275,7 +30277,7 @@
       "leanStatus": "proven-component",
       "issue": "https://github.com/TON14/L2Solo/issues/355",
       "knownDivergences": 1,
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -30410,7 +30412,7 @@
       "leanStatus": "proven-component",
       "issue": "https://github.com/TON14/L2Solo/issues/197",
       "knownDivergences": 2,
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) documented_exception, implementation_gap (reference_divergence/implementation_gap present); gapStatus=partial; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) documented_exception, implementation_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=partial; conformance is intentionally divergence-recorded rather than executable.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -30480,7 +30482,7 @@
       "leanStatus": "proven-component",
       "issue": "https://github.com/TON14/L2Solo/issues/332",
       "knownDivergences": 1,
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap present); gapStatus=partial; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=partial; conformance is intentionally divergence-recorded rather than executable.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -30819,13 +30821,13 @@
         ],
         "crosswalkApplied": true,
         "issue": "https://github.com/TON14/L2Solo/issues/365",
-        "note": "zone.town_peace_containment#1 is a town-zone data-revision reference_gap; it does not cover the current overlap-selection (peaceZone) mismatches. New conformance finding tracked in issue TON14/L2Solo#365 (mapping issue 215 is the data-revision issue, not this finding).",
+        "note": "zone.town_peace_containment#1 (documented_behavior: townZones.xml revision citations resolve to byte-identical content; #215 data coverage remains) does not cover the current overlap-selection (peaceZone) mismatches. New conformance finding tracked in issue TON14/L2Solo#365; mapping issue 215 is the data-coverage issue, not this finding.",
         "divergences": [
           {
             "id": "zone.town_peace_containment#1",
-            "classification": "reference_gap",
+            "classification": "documented_behavior",
             "severity": "low",
-            "summary": "Town-zone data cites Lisvus commit 9b63d685 (townZones.xml) while other C4 zone data is pinned to fdc7e33a; revision difference not resolved in this coverage pass.",
+            "summary": "Revision mismatch resolved: Lisvus townZones.xml is byte-identical (same sha256) at 9b63d685 and fdc7e33a, so the data citation labels the same content; remaining #215 town/peace coverage items stay open.",
             "issue": "https://github.com/TON14/L2Solo/issues/215"
           }
         ]
@@ -30868,7 +30870,7 @@
       "leanStatus": "proven-component",
       "issue": "https://github.com/TON14/L2Solo/issues/356",
       "knownDivergences": 1,
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
       "rustImpl": {
         "pureCore": [],
         "runtime": []
@@ -31193,7 +31195,7 @@
       "leanStatus": "proven-component",
       "issue": "https://github.com/TON14/L2Solo/issues/332",
       "knownDivergences": 1,
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
       "rustImpl": {
         "pureCore": [],
         "runtime": []
@@ -31326,7 +31328,7 @@
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/296",
       "knownDivergences": 1,
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap present); gapStatus=partial; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=partial; conformance is intentionally divergence-recorded rather than executable.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -31653,7 +31655,7 @@
       "leanStatus": "proven-component",
       "issue": "https://github.com/TON14/L2Solo/issues/298",
       "knownDivergences": 1,
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
       "rustImpl": {
         "pureCore": [],
         "runtime": []
@@ -31822,7 +31824,7 @@
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/332",
       "knownDivergences": 1,
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap present); gapStatus=partial; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=partial; conformance is intentionally divergence-recorded rather than executable.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -31935,9 +31937,9 @@
         "divergences": [
           {
             "id": "party.reward_scope#1",
-            "classification": "reference_gap",
+            "classification": "policy_decision",
             "severity": "medium",
-            "summary": "L2Solo/pre-cutover JS uses a 2500 2-D party reward radius; Lisvus uses AltPartyRange 1600 for attackable rewards and AltPartyRange2 1400 for loot/quest range (3-D). D1 owns the canonical decision.",
+            "summary": "Internal reference review (not a public citation) adopts strict 3-D party reward range 1500 (DEC-13/DEC-25); Lisvus uses 1600 attackable and 1400 loot (3-D with collision radii) plus 1600 quest (3-D without collision radii), and Mobius 1500 3-D; L2Solo 2500 2-D + 400 height is an extension/non-canonical; pending model correction while current vectors encode 2500 2-D.",
             "issue": "https://github.com/TON14/L2Solo/issues/291"
           }
         ]
@@ -33523,9 +33525,9 @@
         "divergences": [
           {
             "id": "clan_war.declaration_requirements#1",
-            "classification": "unresolved_authority",
+            "classification": "reference_divergence",
             "severity": "medium",
-            "summary": "Public C4-era guides require 15 members for manual declarations while L2Solo manual declarations exempt the member minimum; pinned emulator authority is needed (R-D6-2).",
+            "summary": "Public C4 patch notes, client string 1564 and both pinned emulators require clan level >= 3 and >= 15 members for manual and normal declarations; the target threshold is waived only when the target already declared war on the declarer (return declaration; Mobius and internal reference review; Lisvus requires both sides); max 30 outgoing wars; admin switch can disable the member-count check. The L2Solo manual member exemption is non-C4 (DEC-14).",
             "issue": "https://github.com/TON14/L2Solo/issues/334"
           }
         ]
@@ -36390,7 +36392,7 @@
       "leanStatus": "data-invariant",
       "issue": "https://github.com/TON14/L2Solo/issues/328",
       "knownDivergences": 6,
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) documented_exception, implementation_bug, implementation_gap, reference_divergence (reference_divergence/implementation_gap present); gapStatus=partial; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) documented_exception, implementation_bug, implementation_gap, reference_divergence (reference_divergence/implementation_gap/runtime_gap present); gapStatus=partial; conformance is intentionally divergence-recorded rather than executable.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -37070,7 +37072,7 @@
       "leanStatus": "data-invariant",
       "issue": "https://github.com/TON14/L2Solo/issues/218",
       "knownDivergences": 1,
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) reference_divergence (reference_divergence/implementation_gap present); gapStatus=partial; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) reference_divergence (reference_divergence/implementation_gap/runtime_gap present); gapStatus=partial; conformance is intentionally divergence-recorded rather than executable.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
