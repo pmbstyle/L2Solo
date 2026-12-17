@@ -28,16 +28,19 @@
   },
   "vectors": [
     {
-      "id": "owner-share-npc-12780",
+      "id": "owner-share-npc-12077-l1",
       "ruleId": "pet.owner_share",
-      "arithmetic": "f64",
+      "arithmetic": "integer+f64",
       "inputs": {
-        "npcId": 12780,
-        "controlItemId": 6648
+        "npcId": 12077,
+        "level": 1,
+        "controlItemId": 2375
       },
       "expected": {
-        "ownerShare": 0.1,
-        "controlItemId": 6648
+        "getExpTypePct": null,
+        "ownerSharePct": 1,
+        "petSharePct": 0,
+        "controlItemId": 2375
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -53,16 +56,19 @@
       }
     },
     {
-      "id": "owner-share-npc-12782",
+      "id": "owner-share-npc-12077-l20",
       "ruleId": "pet.owner_share",
-      "arithmetic": "f64",
+      "arithmetic": "integer+f64",
       "inputs": {
-        "npcId": 12782,
-        "controlItemId": 6649
+        "npcId": 12077,
+        "level": 20,
+        "controlItemId": 2375
       },
       "expected": {
-        "ownerShare": 0.1,
-        "controlItemId": 6649
+        "getExpTypePct": null,
+        "ownerSharePct": 1,
+        "petSharePct": 0,
+        "controlItemId": 2375
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -78,16 +84,19 @@
       }
     },
     {
-      "id": "owner-share-npc-12781",
+      "id": "owner-share-npc-12311-l1",
       "ruleId": "pet.owner_share",
-      "arithmetic": "f64",
+      "arithmetic": "integer+f64",
       "inputs": {
-        "npcId": 12781,
-        "controlItemId": 6650
+        "npcId": 12311,
+        "level": 1,
+        "controlItemId": 3500
       },
       "expected": {
-        "ownerShare": 0.1,
-        "controlItemId": 6650
+        "getExpTypePct": null,
+        "ownerSharePct": 1,
+        "petSharePct": 0,
+        "controlItemId": 3500
       },
       "provenance": {
         "method": "reference_data_comparison",
@@ -103,19 +112,988 @@
       }
     },
     {
-      "id": "owner-share-npc-12564",
+      "id": "owner-share-npc-12311-l20",
       "ruleId": "pet.owner_share",
-      "arithmetic": "f64",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "npcId": 12311,
+        "level": 20,
+        "controlItemId": 3500
+      },
+      "expected": {
+        "getExpTypePct": null,
+        "ownerSharePct": 1,
+        "petSharePct": 0,
+        "controlItemId": 3500
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "owner-share-npc-12312-l1",
+      "ruleId": "pet.owner_share",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "npcId": 12312,
+        "level": 1,
+        "controlItemId": 3501
+      },
+      "expected": {
+        "getExpTypePct": null,
+        "ownerSharePct": 1,
+        "petSharePct": 0,
+        "controlItemId": 3501
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "owner-share-npc-12312-l20",
+      "ruleId": "pet.owner_share",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "npcId": 12312,
+        "level": 20,
+        "controlItemId": 3501
+      },
+      "expected": {
+        "getExpTypePct": null,
+        "ownerSharePct": 1,
+        "petSharePct": 0,
+        "controlItemId": 3501
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "owner-share-npc-12313-l1",
+      "ruleId": "pet.owner_share",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "npcId": 12313,
+        "level": 1,
+        "controlItemId": 3502
+      },
+      "expected": {
+        "getExpTypePct": null,
+        "ownerSharePct": 1,
+        "petSharePct": 0,
+        "controlItemId": 3502
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "owner-share-npc-12313-l20",
+      "ruleId": "pet.owner_share",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "npcId": 12313,
+        "level": 20,
+        "controlItemId": 3502
+      },
+      "expected": {
+        "getExpTypePct": null,
+        "ownerSharePct": 1,
+        "petSharePct": 0,
+        "controlItemId": 3502
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "owner-share-npc-12526-l1",
+      "ruleId": "pet.owner_share",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "npcId": 12526,
+        "level": 1,
+        "controlItemId": 4422
+      },
+      "expected": {
+        "getExpTypePct": null,
+        "ownerSharePct": 1,
+        "petSharePct": 0,
+        "controlItemId": 4422
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "owner-share-npc-12526-l20",
+      "ruleId": "pet.owner_share",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "npcId": 12526,
+        "level": 20,
+        "controlItemId": 4422
+      },
+      "expected": {
+        "getExpTypePct": null,
+        "ownerSharePct": 1,
+        "petSharePct": 0,
+        "controlItemId": 4422
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "owner-share-npc-12527-l1",
+      "ruleId": "pet.owner_share",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "npcId": 12527,
+        "level": 1,
+        "controlItemId": 4423
+      },
+      "expected": {
+        "getExpTypePct": null,
+        "ownerSharePct": 1,
+        "petSharePct": 0,
+        "controlItemId": 4423
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "owner-share-npc-12527-l20",
+      "ruleId": "pet.owner_share",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "npcId": 12527,
+        "level": 20,
+        "controlItemId": 4423
+      },
+      "expected": {
+        "getExpTypePct": null,
+        "ownerSharePct": 1,
+        "petSharePct": 0,
+        "controlItemId": 4423
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "owner-share-npc-12528-l1",
+      "ruleId": "pet.owner_share",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "npcId": 12528,
+        "level": 1,
+        "controlItemId": 4424
+      },
+      "expected": {
+        "getExpTypePct": null,
+        "ownerSharePct": 1,
+        "petSharePct": 0,
+        "controlItemId": 4424
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "owner-share-npc-12528-l20",
+      "ruleId": "pet.owner_share",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "npcId": 12528,
+        "level": 20,
+        "controlItemId": 4424
+      },
+      "expected": {
+        "getExpTypePct": null,
+        "ownerSharePct": 1,
+        "petSharePct": 0,
+        "controlItemId": 4424
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "owner-share-npc-12564-l1",
+      "ruleId": "pet.owner_share",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12564,
+        "level": 1,
         "controlItemId": 4425
+      },
+      "expected": {
+        "getExpTypePct": 0,
+        "ownerSharePct": 0,
+        "petSharePct": 1,
+        "controlItemId": 4425
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "owner-share-npc-12564-l20",
+      "ruleId": "pet.owner_share",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "npcId": 12564,
+        "level": 20,
+        "controlItemId": 4425
+      },
+      "expected": {
+        "getExpTypePct": 0,
+        "ownerSharePct": 0,
+        "petSharePct": 1,
+        "controlItemId": 4425
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "owner-share-npc-12621-l1",
+      "ruleId": "pet.owner_share",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "npcId": 12621,
+        "level": 1,
+        "controlItemId": null
+      },
+      "expected": {
+        "getExpTypePct": null,
+        "ownerSharePct": 1,
+        "petSharePct": 0,
+        "controlItemId": null
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "owner-share-npc-12621-l20",
+      "ruleId": "pet.owner_share",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "npcId": 12621,
+        "level": 20,
+        "controlItemId": null
+      },
+      "expected": {
+        "getExpTypePct": null,
+        "ownerSharePct": 1,
+        "petSharePct": 0,
+        "controlItemId": null
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "owner-share-npc-12780-l1",
+      "ruleId": "pet.owner_share",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "npcId": 12780,
+        "level": 1,
+        "controlItemId": 6648
+      },
+      "expected": {
+        "getExpTypePct": 70,
+        "ownerSharePct": 0.7,
+        "petSharePct": 0.30000000000000004,
+        "controlItemId": 6648
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "owner-share-npc-12780-l20",
+      "ruleId": "pet.owner_share",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "npcId": 12780,
+        "level": 20,
+        "controlItemId": 6648
+      },
+      "expected": {
+        "getExpTypePct": 90,
+        "ownerSharePct": 0.9,
+        "petSharePct": 0.09999999999999998,
+        "controlItemId": 6648
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "owner-share-npc-12781-l1",
+      "ruleId": "pet.owner_share",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "npcId": 12781,
+        "level": 1,
+        "controlItemId": 6650
+      },
+      "expected": {
+        "getExpTypePct": 70,
+        "ownerSharePct": 0.7,
+        "petSharePct": 0.30000000000000004,
+        "controlItemId": 6650
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "owner-share-npc-12781-l20",
+      "ruleId": "pet.owner_share",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "npcId": 12781,
+        "level": 20,
+        "controlItemId": 6650
+      },
+      "expected": {
+        "getExpTypePct": 90,
+        "ownerSharePct": 0.9,
+        "petSharePct": 0.09999999999999998,
+        "controlItemId": 6650
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "owner-share-npc-12782-l1",
+      "ruleId": "pet.owner_share",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "npcId": 12782,
+        "level": 1,
+        "controlItemId": 6649
+      },
+      "expected": {
+        "getExpTypePct": 70,
+        "ownerSharePct": 0.7,
+        "petSharePct": 0.30000000000000004,
+        "controlItemId": 6649
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "owner-share-npc-12782-l20",
+      "ruleId": "pet.owner_share",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "npcId": 12782,
+        "level": 20,
+        "controlItemId": 6649
+      },
+      "expected": {
+        "getExpTypePct": 90,
+        "ownerSharePct": 0.9,
+        "petSharePct": 0.09999999999999998,
+        "controlItemId": 6649
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "owner-share-npc-12780-l19",
+      "ruleId": "pet.owner_share",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "npcId": 12780,
+        "level": 19,
+        "controlItemId": 6648
+      },
+      "expected": {
+        "getExpTypePct": 70,
+        "ownerSharePct": 0.7,
+        "petSharePct": 0.30000000000000004,
+        "controlItemId": 6648
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "owner-share-npc-12782-l19",
+      "ruleId": "pet.owner_share",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "npcId": 12782,
+        "level": 19,
+        "controlItemId": 6649
+      },
+      "expected": {
+        "getExpTypePct": 70,
+        "ownerSharePct": 0.7,
+        "petSharePct": 0.30000000000000004,
+        "controlItemId": 6649
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "owner-share-npc-12781-l19",
+      "ruleId": "pet.owner_share",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "npcId": 12781,
+        "level": 19,
+        "controlItemId": 6650
+      },
+      "expected": {
+        "getExpTypePct": 70,
+        "ownerSharePct": 0.7,
+        "petSharePct": 0.30000000000000004,
+        "controlItemId": 6650
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "owner-share-npc-12780-l80",
+      "ruleId": "pet.owner_share",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "npcId": 12780,
+        "level": 80,
+        "controlItemId": 6648
+      },
+      "expected": {
+        "getExpTypePct": 90,
+        "ownerSharePct": 0.9,
+        "petSharePct": 0.09999999999999998,
+        "controlItemId": 6648
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "owner-share-npc-12782-l80",
+      "ruleId": "pet.owner_share",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "npcId": 12782,
+        "level": 80,
+        "controlItemId": 6649
+      },
+      "expected": {
+        "getExpTypePct": 90,
+        "ownerSharePct": 0.9,
+        "petSharePct": 0.09999999999999998,
+        "controlItemId": 6649
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "owner-share-npc-12781-l80",
+      "ruleId": "pet.owner_share",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "npcId": 12781,
+        "level": 80,
+        "controlItemId": 6650
+      },
+      "expected": {
+        "getExpTypePct": 90,
+        "ownerSharePct": 0.9,
+        "petSharePct": 0.09999999999999998,
+        "controlItemId": 6650
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "owner-share-npc-12077-l80",
+      "ruleId": "pet.owner_share",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "npcId": 12077,
+        "level": 80,
+        "controlItemId": 2375
+      },
+      "expected": {
+        "getExpTypePct": null,
+        "ownerSharePct": 1,
+        "petSharePct": 0,
+        "controlItemId": 2375
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "owner-share-npc-12564-l80",
+      "ruleId": "pet.owner_share",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "npcId": 12564,
+        "level": 80,
+        "controlItemId": 4425
+      },
+      "expected": {
+        "getExpTypePct": 0,
+        "ownerSharePct": 0,
+        "petSharePct": 1,
+        "controlItemId": 4425
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "party-share-party-baby-l1-owner-70",
+      "ruleId": "pet.owner_share",
+      "arithmetic": "f64",
+      "inputs": {
+        "getExpType": 70,
+        "petDamage": 0,
+        "avgMemberDamage": 100
+      },
+      "expected": {
+        "ownerShare": 0.7,
+        "petShare": 0.30000000000000004
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "party-share-party-baby-l20-owner-90",
+      "ruleId": "pet.owner_share",
+      "arithmetic": "f64",
+      "inputs": {
+        "getExpType": 90,
+        "petDamage": 0,
+        "avgMemberDamage": 100
+      },
+      "expected": {
+        "ownerShare": 0.9,
+        "petShare": 0.09999999999999998
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "party-share-party-sin-eater-owner-0",
+      "ruleId": "pet.owner_share",
+      "arithmetic": "f64",
+      "inputs": {
+        "getExpType": 0,
+        "petDamage": 0,
+        "avgMemberDamage": 100
+      },
+      "expected": {
+        "ownerShare": 0,
+        "petShare": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "party-share-party-normal-pet-25pct-damage",
+      "ruleId": "pet.owner_share",
+      "arithmetic": "f64",
+      "inputs": {
+        "getExpType": null,
+        "petDamage": 25,
+        "avgMemberDamage": 100
+      },
+      "expected": {
+        "ownerShare": 0.75,
+        "petShare": 0.25
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "party-share-party-normal-pet-half-damage",
+      "ruleId": "pet.owner_share",
+      "arithmetic": "f64",
+      "inputs": {
+        "getExpType": null,
+        "petDamage": 50,
+        "avgMemberDamage": 100
+      },
+      "expected": {
+        "ownerShare": 0.5,
+        "petShare": 0.5
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "party-share-party-normal-pet-cap-one",
+      "ruleId": "pet.owner_share",
+      "arithmetic": "f64",
+      "inputs": {
+        "getExpType": null,
+        "petDamage": 300,
+        "avgMemberDamage": 100
+      },
+      "expected": {
+        "ownerShare": 0,
+        "petShare": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "party-share-party-normal-pet-zero-damage",
+      "ruleId": "pet.owner_share",
+      "arithmetic": "f64",
+      "inputs": {
+        "getExpType": null,
+        "petDamage": 0,
+        "avgMemberDamage": 100
       },
       "expected": {
         "ownerShare": 1,
-        "controlItemId": 4425
+        "petShare": 0
       },
       "provenance": {
-        "method": "reference_data_comparison",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-pet-rules",
           "l2solo-js-pet-runtime",
@@ -128,225 +1106,24 @@
       }
     },
     {
-      "id": "owner-share-npc-12077",
+      "id": "split-baby-l20-owner-90",
       "ruleId": "pet.owner_share",
       "arithmetic": "f64",
       "inputs": {
-        "npcId": 12077,
-        "controlItemId": 2375
-      },
-      "expected": {
-        "ownerShare": 0,
-        "controlItemId": 2375
-      },
-      "provenance": {
-        "method": "reference_data_comparison",
-        "citationIds": [
-          "l2solo-js-pet-rules",
-          "l2solo-js-pet-runtime",
-          "l2solo-js-pet-stats-data",
-          "l2solo-js-npc-died",
-          "l2solo-js-c4-rules-native",
-          "lisvus-pet-instance",
-          "lisvus-pcstat"
-        ]
-      }
-    },
-    {
-      "id": "owner-share-npc-12311",
-      "ruleId": "pet.owner_share",
-      "arithmetic": "f64",
-      "inputs": {
-        "npcId": 12311,
-        "controlItemId": 3500
-      },
-      "expected": {
-        "ownerShare": 0,
-        "controlItemId": 3500
-      },
-      "provenance": {
-        "method": "reference_data_comparison",
-        "citationIds": [
-          "l2solo-js-pet-rules",
-          "l2solo-js-pet-runtime",
-          "l2solo-js-pet-stats-data",
-          "l2solo-js-npc-died",
-          "l2solo-js-c4-rules-native",
-          "lisvus-pet-instance",
-          "lisvus-pcstat"
-        ]
-      }
-    },
-    {
-      "id": "owner-share-npc-12312",
-      "ruleId": "pet.owner_share",
-      "arithmetic": "f64",
-      "inputs": {
-        "npcId": 12312,
-        "controlItemId": 3501
-      },
-      "expected": {
-        "ownerShare": 0,
-        "controlItemId": 3501
-      },
-      "provenance": {
-        "method": "reference_data_comparison",
-        "citationIds": [
-          "l2solo-js-pet-rules",
-          "l2solo-js-pet-runtime",
-          "l2solo-js-pet-stats-data",
-          "l2solo-js-npc-died",
-          "l2solo-js-c4-rules-native",
-          "lisvus-pet-instance",
-          "lisvus-pcstat"
-        ]
-      }
-    },
-    {
-      "id": "owner-share-npc-12313",
-      "ruleId": "pet.owner_share",
-      "arithmetic": "f64",
-      "inputs": {
-        "npcId": 12313,
-        "controlItemId": 3502
-      },
-      "expected": {
-        "ownerShare": 0,
-        "controlItemId": 3502
-      },
-      "provenance": {
-        "method": "reference_data_comparison",
-        "citationIds": [
-          "l2solo-js-pet-rules",
-          "l2solo-js-pet-runtime",
-          "l2solo-js-pet-stats-data",
-          "l2solo-js-npc-died",
-          "l2solo-js-c4-rules-native",
-          "lisvus-pet-instance",
-          "lisvus-pcstat"
-        ]
-      }
-    },
-    {
-      "id": "owner-share-npc-12526",
-      "ruleId": "pet.owner_share",
-      "arithmetic": "f64",
-      "inputs": {
-        "npcId": 12526,
-        "controlItemId": 4422
-      },
-      "expected": {
-        "ownerShare": 0,
-        "controlItemId": 4422
-      },
-      "provenance": {
-        "method": "reference_data_comparison",
-        "citationIds": [
-          "l2solo-js-pet-rules",
-          "l2solo-js-pet-runtime",
-          "l2solo-js-pet-stats-data",
-          "l2solo-js-npc-died",
-          "l2solo-js-c4-rules-native",
-          "lisvus-pet-instance",
-          "lisvus-pcstat"
-        ]
-      }
-    },
-    {
-      "id": "owner-share-npc-12527",
-      "ruleId": "pet.owner_share",
-      "arithmetic": "f64",
-      "inputs": {
-        "npcId": 12527,
-        "controlItemId": 4423
-      },
-      "expected": {
-        "ownerShare": 0,
-        "controlItemId": 4423
-      },
-      "provenance": {
-        "method": "reference_data_comparison",
-        "citationIds": [
-          "l2solo-js-pet-rules",
-          "l2solo-js-pet-runtime",
-          "l2solo-js-pet-stats-data",
-          "l2solo-js-npc-died",
-          "l2solo-js-c4-rules-native",
-          "lisvus-pet-instance",
-          "lisvus-pcstat"
-        ]
-      }
-    },
-    {
-      "id": "owner-share-npc-12528",
-      "ruleId": "pet.owner_share",
-      "arithmetic": "f64",
-      "inputs": {
-        "npcId": 12528,
-        "controlItemId": 4424
-      },
-      "expected": {
-        "ownerShare": 0,
-        "controlItemId": 4424
-      },
-      "provenance": {
-        "method": "reference_data_comparison",
-        "citationIds": [
-          "l2solo-js-pet-rules",
-          "l2solo-js-pet-runtime",
-          "l2solo-js-pet-stats-data",
-          "l2solo-js-npc-died",
-          "l2solo-js-c4-rules-native",
-          "lisvus-pet-instance",
-          "lisvus-pcstat"
-        ]
-      }
-    },
-    {
-      "id": "owner-share-npc-12621",
-      "ruleId": "pet.owner_share",
-      "arithmetic": "f64",
-      "inputs": {
-        "npcId": 12621,
-        "controlItemId": null
-      },
-      "expected": {
-        "ownerShare": 0,
-        "controlItemId": null
-      },
-      "provenance": {
-        "method": "reference_data_comparison",
-        "citationIds": [
-          "l2solo-js-pet-rules",
-          "l2solo-js-pet-runtime",
-          "l2solo-js-pet-stats-data",
-          "l2solo-js-npc-died",
-          "l2solo-js-c4-rules-native",
-          "lisvus-pet-instance",
-          "lisvus-pcstat"
-        ]
-      }
-    },
-    {
-      "id": "split-baby-owner-share-01",
-      "ruleId": "pet.owner_share",
-      "arithmetic": "f64",
-      "inputs": {
-        "id": "baby-owner-share-01",
+        "id": "baby-l20-owner-90",
         "exp": 1000,
         "sp": 100,
-        "share": 0.1,
+        "ownerShare": 0.9,
         "servitorPenalty": 0,
-        "petAlive": true,
-        "petExpired": false,
-        "ownerMounted": false
+        "petPresent": true
       },
       "expected": {
-        "effectiveShare": 0.1,
-        "petExpBase": 100,
-        "petSpBase": 10,
+        "effectiveOwnerShare": 0.9,
+        "effectivePetShare": 0.09999999999999998,
         "ownerExpBase": 900,
-        "ownerSpBase": 90
+        "ownerSpBase": 90,
+        "petExpBase": 99.99999999999997,
+        "petSpBase": 9.999999999999998
       },
       "provenance": {
         "method": "reference_formula",
@@ -362,25 +1139,57 @@
       }
     },
     {
-      "id": "split-sin-eater-share-1",
+      "id": "split-baby-l1-owner-70",
       "ruleId": "pet.owner_share",
       "arithmetic": "f64",
       "inputs": {
-        "id": "sin-eater-share-1",
+        "id": "baby-l1-owner-70",
         "exp": 1000,
         "sp": 100,
-        "share": 1,
+        "ownerShare": 0.7,
         "servitorPenalty": 0,
-        "petAlive": true,
-        "petExpired": false,
-        "ownerMounted": false
+        "petPresent": true
       },
       "expected": {
-        "effectiveShare": 1,
-        "petExpBase": 1000,
-        "petSpBase": 100,
+        "effectiveOwnerShare": 0.7,
+        "effectivePetShare": 0.30000000000000004,
+        "ownerExpBase": 700,
+        "ownerSpBase": 70,
+        "petExpBase": 300.00000000000006,
+        "petSpBase": 30.000000000000004
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "split-sin-eater-owner-0",
+      "ruleId": "pet.owner_share",
+      "arithmetic": "f64",
+      "inputs": {
+        "id": "sin-eater-owner-0",
+        "exp": 1000,
+        "sp": 100,
+        "ownerShare": 0,
+        "servitorPenalty": 0,
+        "petPresent": true
+      },
+      "expected": {
+        "effectiveOwnerShare": 0,
+        "effectivePetShare": 1,
         "ownerExpBase": 0,
-        "ownerSpBase": 0
+        "ownerSpBase": 0,
+        "petExpBase": 1000,
+        "petSpBase": 100
       },
       "provenance": {
         "method": "reference_formula",
@@ -396,25 +1205,24 @@
       }
     },
     {
-      "id": "split-share-0-owner-full",
+      "id": "split-normal-pet-solo-no-split",
       "ruleId": "pet.owner_share",
       "arithmetic": "f64",
       "inputs": {
-        "id": "share-0-owner-full",
+        "id": "normal-pet-solo-no-split",
         "exp": 1000,
         "sp": 100,
-        "share": 0,
+        "ownerShare": 1,
         "servitorPenalty": 0,
-        "petAlive": true,
-        "petExpired": false,
-        "ownerMounted": false
+        "petPresent": true
       },
       "expected": {
-        "effectiveShare": 0,
-        "petExpBase": 0,
-        "petSpBase": 0,
+        "effectiveOwnerShare": 1,
+        "effectivePetShare": 0,
         "ownerExpBase": 1000,
-        "ownerSpBase": 100
+        "ownerSpBase": 100,
+        "petExpBase": 0,
+        "petSpBase": 0
       },
       "provenance": {
         "method": "reference_formula",
@@ -430,93 +1238,24 @@
       }
     },
     {
-      "id": "split-dead-pet-share-0",
+      "id": "split-no-pet-present-owner-full",
       "ruleId": "pet.owner_share",
       "arithmetic": "f64",
       "inputs": {
-        "id": "dead-pet-share-0",
+        "id": "no-pet-present-owner-full",
         "exp": 1000,
         "sp": 100,
-        "share": 0.1,
+        "ownerShare": 0.9,
         "servitorPenalty": 0,
-        "petAlive": false,
-        "petExpired": false,
-        "ownerMounted": false
+        "petPresent": false
       },
       "expected": {
-        "effectiveShare": 0,
-        "petExpBase": 0,
-        "petSpBase": 0,
+        "effectiveOwnerShare": 1,
+        "effectivePetShare": 0,
         "ownerExpBase": 1000,
-        "ownerSpBase": 100
-      },
-      "provenance": {
-        "method": "reference_formula",
-        "citationIds": [
-          "l2solo-js-pet-rules",
-          "l2solo-js-pet-runtime",
-          "l2solo-js-pet-stats-data",
-          "l2solo-js-npc-died",
-          "l2solo-js-c4-rules-native",
-          "lisvus-pet-instance",
-          "lisvus-pcstat"
-        ]
-      }
-    },
-    {
-      "id": "split-expired-pet-share-0",
-      "ruleId": "pet.owner_share",
-      "arithmetic": "f64",
-      "inputs": {
-        "id": "expired-pet-share-0",
-        "exp": 1000,
-        "sp": 100,
-        "share": 0.1,
-        "servitorPenalty": 0,
-        "petAlive": true,
-        "petExpired": true,
-        "ownerMounted": false
-      },
-      "expected": {
-        "effectiveShare": 0,
+        "ownerSpBase": 100,
         "petExpBase": 0,
-        "petSpBase": 0,
-        "ownerExpBase": 1000,
-        "ownerSpBase": 100
-      },
-      "provenance": {
-        "method": "reference_formula",
-        "citationIds": [
-          "l2solo-js-pet-rules",
-          "l2solo-js-pet-runtime",
-          "l2solo-js-pet-stats-data",
-          "l2solo-js-npc-died",
-          "l2solo-js-c4-rules-native",
-          "lisvus-pet-instance",
-          "lisvus-pcstat"
-        ]
-      }
-    },
-    {
-      "id": "split-mounted-owner-share-0",
-      "ruleId": "pet.owner_share",
-      "arithmetic": "f64",
-      "inputs": {
-        "id": "mounted-owner-share-0",
-        "exp": 1000,
-        "sp": 100,
-        "share": 0.1,
-        "servitorPenalty": 0,
-        "petAlive": true,
-        "petExpired": false,
-        "ownerMounted": true
-      },
-      "expected": {
-        "effectiveShare": 0,
-        "petExpBase": 0,
-        "petSpBase": 0,
-        "ownerExpBase": 1000,
-        "ownerSpBase": 100
+        "petSpBase": 0
       },
       "provenance": {
         "method": "reference_formula",
@@ -539,18 +1278,17 @@
         "id": "baby-with-servitor-penalty",
         "exp": 1000,
         "sp": 100,
-        "share": 0.1,
+        "ownerShare": 0.7,
         "servitorPenalty": 0.15,
-        "petAlive": true,
-        "petExpired": false,
-        "ownerMounted": false
+        "petPresent": true
       },
       "expected": {
-        "effectiveShare": 0.1,
-        "petExpBase": 100,
-        "petSpBase": 10,
-        "ownerExpBase": 765,
-        "ownerSpBase": 90
+        "effectiveOwnerShare": 0.7,
+        "effectivePetShare": 0.30000000000000004,
+        "ownerExpBase": 595,
+        "ownerSpBase": 70,
+        "petExpBase": 300.00000000000006,
+        "petSpBase": 30.000000000000004
       },
       "provenance": {
         "method": "reference_formula",
@@ -573,18 +1311,49 @@
         "id": "rounding-odd-values",
         "exp": 33,
         "sp": 11,
-        "share": 0.1,
+        "ownerShare": 0.7,
         "servitorPenalty": 0,
-        "petAlive": true,
-        "petExpired": false,
-        "ownerMounted": false
+        "petPresent": true
       },
       "expected": {
-        "effectiveShare": 0.1,
-        "petExpBase": 3.3000000000000003,
-        "petSpBase": 1.1,
-        "ownerExpBase": 29.7,
-        "ownerSpBase": 9.9
+        "effectiveOwnerShare": 0.7,
+        "effectivePetShare": 0.30000000000000004,
+        "ownerExpBase": 23.099999999999998,
+        "ownerSpBase": 7.699999999999999,
+        "petExpBase": 9.900000000000002,
+        "petSpBase": 3.3000000000000007
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "l2solo-js-npc-died",
+          "l2solo-js-c4-rules-native",
+          "lisvus-pet-instance",
+          "lisvus-pcstat"
+        ]
+      }
+    },
+    {
+      "id": "split-c4-truncation-order",
+      "ruleId": "pet.owner_share",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "exp": 33,
+        "sp": 11,
+        "ownerShare": 0.7,
+        "servitorPenalty": 0,
+        "petPresent": true,
+        "expRate": 3,
+        "spRate": 3
+      },
+      "expected": {
+        "ownerExp": 69,
+        "petExp": 29,
+        "ownerSp": 23,
+        "petSp": 9
       },
       "provenance": {
         "method": "reference_formula",
@@ -1894,7 +2663,7 @@
         "members": [
           {
             "index": 0,
-            "ownerShare": 0.1,
+            "ownerShare": 0.3,
             "servitorPenalty": 0
           }
         ],
@@ -1937,12 +2706,12 @@
             "index": 0,
             "shareExp": 1000,
             "shareSp": 100,
-            "ownerShare": 0.1,
+            "ownerShare": 0.3,
             "servitorPenalty": 0,
-            "playerExp": 900,
-            "playerSp": 90,
-            "petExpGain": 100,
-            "petSpGain": 10
+            "playerExp": 700,
+            "playerSp": 70,
+            "petExpGain": 300,
+            "petSpGain": 30
           }
         ]
       },
@@ -2078,7 +2847,7 @@
         "members": [
           {
             "index": 0,
-            "ownerShare": 0,
+            "petShare": 0,
             "servitorPenalty": 0.3
           }
         ],

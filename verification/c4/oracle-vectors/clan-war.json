@@ -17,6 +17,7 @@
       "pre_cutover_js_transcribed"
     ],
     "citationIds": [
+      "gamechosis-c4-clan-wars",
       "l2solo-js-castle-siege",
       "l2solo-js-clan-alliance-rules",
       "l2solo-js-clan-service",
@@ -32,11 +33,12 @@
       "l2solo-js-pledge-helpers",
       "l2solo-js-response-index",
       "l2solo-js-seven-signs-dialog",
-      "l2solo-rust-c4-rules-verified"
+      "l2solo-rust-c4-rules-verified",
+      "mobius-system-messages"
     ]
   },
   "references": {
-    "note": "C4/L2Solo clan-war rules: level 3+, 30 outgoing cap, 0x10000 declaration + 0x08000 mutual; manual declarations exempt the autonomous 15-member minimum (R-D6-2 authority note); automatic duration/cooldown unresolved (R-D6-3)."
+    "note": "Canonical C4 clan-war rules (internal provisional canonical DEC-14/DEC-15; four-build cross-check + public C4): both clans level 3+ and 15+ members (target waived only for a return declaration), admin switch can disable the member-count check, 30 outgoing cap, 0x10000 declaration + 0x08000 mutual; observed war timeout 24h with no server-enforced 5-day cooldown while public/client intends a 5-day re-declaration cooldown (recorded divergence); pre-cutover JS has no auto-expiry and bot timers are simulation policy."
   },
   "vectors": [
     {
@@ -60,6 +62,7 @@
         "outgoingCount": 0,
         "manual": true,
         "replying": false,
+        "memberCountEnabled": true,
         "hasWarPrivilege": true
       },
       "expected": {
@@ -101,6 +104,7 @@
         "outgoingCount": 0,
         "manual": true,
         "replying": false,
+        "memberCountEnabled": true,
         "hasWarPrivilege": true
       },
       "expected": {
@@ -135,6 +139,7 @@
         "outgoingCount": 0,
         "manual": true,
         "replying": false,
+        "memberCountEnabled": true,
         "hasWarPrivilege": true
       },
       "expected": {
@@ -169,6 +174,7 @@
         "outgoingCount": 0,
         "manual": true,
         "replying": false,
+        "memberCountEnabled": true,
         "hasWarPrivilege": true
       },
       "expected": {
@@ -203,6 +209,7 @@
         "outgoingCount": 0,
         "manual": true,
         "replying": false,
+        "memberCountEnabled": true,
         "hasWarPrivilege": true
       },
       "expected": {
@@ -237,6 +244,7 @@
         "outgoingCount": 0,
         "manual": true,
         "replying": false,
+        "memberCountEnabled": true,
         "hasWarPrivilege": true
       },
       "expected": {
@@ -278,6 +286,7 @@
         "outgoingCount": 0,
         "manual": true,
         "replying": false,
+        "memberCountEnabled": true,
         "hasWarPrivilege": true
       },
       "expected": {
@@ -312,6 +321,7 @@
         "outgoingCount": 0,
         "manual": true,
         "replying": false,
+        "memberCountEnabled": true,
         "hasWarPrivilege": true
       },
       "expected": {
@@ -346,6 +356,7 @@
         "outgoingCount": 0,
         "manual": true,
         "replying": false,
+        "memberCountEnabled": true,
         "hasWarPrivilege": true
       },
       "expected": {
@@ -380,6 +391,7 @@
         "outgoingCount": 0,
         "manual": true,
         "replying": false,
+        "memberCountEnabled": true,
         "hasWarPrivilege": true
       },
       "expected": {
@@ -394,7 +406,7 @@
       }
     },
     {
-      "id": "declare-manual-members-14-exempt",
+      "id": "declare-manual-members-14-rejected",
       "ruleId": "clan_war.declaration_requirements",
       "arithmetic": "boolean+integer",
       "inputs": {
@@ -414,17 +426,46 @@
         "outgoingCount": 0,
         "manual": true,
         "replying": false,
+        "memberCountEnabled": true,
         "hasWarPrivilege": true
       },
       "expected": {
-        "reason": null,
-        "accepted": true,
-        "declaration": {
-          "from": 1,
-          "to": 2,
-          "active": 1,
-          "revision": 1
-        }
+        "reason": "clan_members"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-wars-doc",
+          "l2solo-js-clan-war-rules"
+        ]
+      }
+    },
+    {
+      "id": "declare-manual-target-members-14-rejected",
+      "ruleId": "clan_war.declaration_requirements",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "clanExists": true,
+        "targetExists": true,
+        "sameClan": false,
+        "clanId": 1,
+        "targetId": 2,
+        "allyId": 0,
+        "targetAllyId": 0,
+        "clanDissolving": 0,
+        "targetDissolving": 0,
+        "clanLevel": 3,
+        "targetLevel": 3,
+        "clanMembers": 15,
+        "targetMembers": 14,
+        "outgoingCount": 0,
+        "manual": true,
+        "replying": false,
+        "memberCountEnabled": true,
+        "hasWarPrivilege": true
+      },
+      "expected": {
+        "reason": "clan_members"
       },
       "provenance": {
         "method": "reference_formula",
@@ -455,6 +496,7 @@
         "outgoingCount": 0,
         "manual": false,
         "replying": false,
+        "memberCountEnabled": true,
         "hasWarPrivilege": true
       },
       "expected": {
@@ -489,6 +531,7 @@
         "outgoingCount": 0,
         "manual": false,
         "replying": false,
+        "memberCountEnabled": true,
         "hasWarPrivilege": true
       },
       "expected": {
@@ -523,6 +566,7 @@
         "outgoingCount": 0,
         "manual": false,
         "replying": false,
+        "memberCountEnabled": true,
         "hasWarPrivilege": true
       },
       "expected": {
@@ -564,6 +608,84 @@
         "outgoingCount": 0,
         "manual": true,
         "replying": true,
+        "memberCountEnabled": true,
+        "hasWarPrivilege": true
+      },
+      "expected": {
+        "reason": null,
+        "accepted": true,
+        "declaration": {
+          "from": 1,
+          "to": 2,
+          "active": 1,
+          "revision": 1
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-wars-doc",
+          "l2solo-js-clan-war-rules"
+        ]
+      }
+    },
+    {
+      "id": "declare-reply-declarer-members-14",
+      "ruleId": "clan_war.declaration_requirements",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "clanExists": true,
+        "targetExists": true,
+        "sameClan": false,
+        "clanId": 1,
+        "targetId": 2,
+        "allyId": 0,
+        "targetAllyId": 0,
+        "clanDissolving": 0,
+        "targetDissolving": 0,
+        "clanLevel": 3,
+        "targetLevel": 3,
+        "clanMembers": 14,
+        "targetMembers": 15,
+        "outgoingCount": 0,
+        "manual": true,
+        "replying": true,
+        "memberCountEnabled": true,
+        "hasWarPrivilege": true
+      },
+      "expected": {
+        "reason": "clan_members"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-wars-doc",
+          "l2solo-js-clan-war-rules"
+        ]
+      }
+    },
+    {
+      "id": "declare-admin-member-count-disabled",
+      "ruleId": "clan_war.declaration_requirements",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "clanExists": true,
+        "targetExists": true,
+        "sameClan": false,
+        "clanId": 1,
+        "targetId": 2,
+        "allyId": 0,
+        "targetAllyId": 0,
+        "clanDissolving": 0,
+        "targetDissolving": 0,
+        "clanLevel": 3,
+        "targetLevel": 3,
+        "clanMembers": 1,
+        "targetMembers": 1,
+        "outgoingCount": 0,
+        "manual": true,
+        "replying": false,
+        "memberCountEnabled": false,
         "hasWarPrivilege": true
       },
       "expected": {
@@ -605,6 +727,7 @@
         "outgoingCount": 29,
         "manual": true,
         "replying": false,
+        "memberCountEnabled": true,
         "hasWarPrivilege": true
       },
       "expected": {
@@ -646,6 +769,7 @@
         "outgoingCount": 30,
         "manual": true,
         "replying": false,
+        "memberCountEnabled": true,
         "hasWarPrivilege": true
       },
       "expected": {
@@ -680,6 +804,7 @@
         "outgoingCount": 0,
         "manual": true,
         "replying": false,
+        "memberCountEnabled": true,
         "hasWarPrivilege": false
       },
       "expected": {
@@ -1126,11 +1251,16 @@
         }
       },
       "expected": {
-        "c4AutoExpiry": false,
+        "c4WarTimeoutSec": 86400,
+        "c4WarTimeoutMs": 86400000,
+        "c4ServerRedeclareCooldownCheck": false,
+        "publicIntendedRedeclareCooldownSec": 432000,
+        "publicIntendedRedeclareDays": 5,
+        "preCutoverJsAutoExpiry": false,
         "redeclareCooldownMs": 21600000,
         "quietWithdrawMs": 3600000,
         "operationMs": 900000,
-        "authority": "unresolved"
+        "authority": "internal-provisional-canonical-with-public-divergence"
       },
       "provenance": {
         "method": "reference_formula",
@@ -1138,7 +1268,9 @@
           "l2solo-js-clan-war-config",
           "l2solo-js-clan-war-policy",
           "l2solo-js-clan-war-director",
-          "l2solo-js-clan-war-combat"
+          "l2solo-js-clan-war-combat",
+          "gamechosis-c4-clan-wars",
+          "mobius-system-messages"
         ]
       }
     },

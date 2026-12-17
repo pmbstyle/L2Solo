@@ -151,6 +151,13 @@ function dataZoneContains(zone, x, y, z) {
   return inside;
 }
 
+// Global.js peaceZoneAt and ZoneIndex::peace_zone_at return the first containing
+// peace zone in data order; overlapping peace polygons are therefore resolved by
+// order, not by which polygon was sampled.
+function firstPeaceZoneAt(tz, x, y, z) {
+  return tz.peaceZones.find((zone) => dataZoneContains(zone, x, y, z)) || null;
+}
+
 function findInterior(zone) {
   const xs = zone.outline.map((p) => p.x), ys = zone.outline.map((p) => p.y);
   const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
@@ -546,9 +553,14 @@ function buildZonesWater(ctx) {
   for (const zone of tz.peaceZones) {
     const p = findInterior(zone);
     const inside = dataZoneContains(zone, p.x, p.y, p.z);
+    const selected = firstPeaceZoneAt(tz, p.x, p.y, p.z);
+    const overlap = selected && selected.name !== zone.name;
     push("zone.town_peace_containment", "peace-" + zone.name, { x: p.x, y: p.y, z: p.z }, {
-      peaceZone: zone.name, inPeaceZone: inside, underground: !!zone.underground,
-    }, "boolean+integer", "reference_data_comparison");
+      peaceZone: selected ? selected.name : null, inPeaceZone: inside,
+      underground: selected ? !!selected.underground : !!zone.underground,
+    }, "boolean+integer", "reference_data_comparison", overlap ? {
+      note: "Sampled point lies in overlapping peace polygons; Global.js peaceZoneAt / ZoneIndex::peace_zone_at select the first containing zone in data order.",
+    } : {});
   }
   const underground = tz.peaceZones.find((z) => z.underground);
   if (underground) {
@@ -562,10 +574,11 @@ function buildZonesWater(ctx) {
   const floranPoint = findInterior(floran);
   const peaceZone = tz.peaceZones.find((z) => !z.underground);
   const peacePoint = findInterior(peaceZone);
+  const peaceZoneNull = firstPeaceZoneAt(tz, peacePoint.x, peacePoint.y, null);
   const outside = { x: 400000, y: 400000, z: 0 };
   push("zone.town_peace_containment", "z-outside-town-range", { x: giranPoint.x, y: giranPoint.y, z: giranTown.maxZ + 1 }, { inTownZone: false, inPeaceZone: false }, "boolean+integer");
   push("zone.town_peace_containment", "non-underground-missing-z-skips-range", { x: giranPoint.x, y: giranPoint.y, z: null }, { town: "Giran Castle Town", inTownZone: true, inPeaceZone: true }, "boolean+integer", "reference_formula", { note: "Global.js zoneContains skips the Z range when !underground && !zKnown." });
-  push("zone.town_peace_containment", "non-underground-peace-missing-z-skips-range", { x: peacePoint.x, y: peacePoint.y, z: null }, { peaceZone: peaceZone.name, inPeaceZone: true }, "boolean+integer", "reference_formula", { note: "Global.js zoneContains skips the Z range when !underground && !zKnown." });
+  push("zone.town_peace_containment", "non-underground-peace-missing-z-skips-range", { x: peacePoint.x, y: peacePoint.y, z: null }, { peaceZone: peaceZoneNull ? peaceZoneNull.name : null, inPeaceZone: !!peaceZoneNull }, "boolean+integer", "reference_formula", { note: "Global.js zoneContains skips the Z range when !underground && !zKnown; peaceZoneAt selects the first containing non-underground peace zone in data order." });
   push("zone.town_peace_containment", "z-null-underground-zone", { x: outside.x, y: outside.y, z: null }, { inTownZone: false, inPeaceZone: false }, "boolean+integer");
   push("zone.town_peace_containment", "floran-not-peace", { x: floranPoint.x, y: floranPoint.y, z: floranPoint.z }, { town: "Floran Village", peace: false, inTownZone: true, inPeaceZone: false }, "boolean+integer");
   push("zone.town_peace_containment", "zone-table-audit", { source: "data/World/c4_town_zones.json" }, {

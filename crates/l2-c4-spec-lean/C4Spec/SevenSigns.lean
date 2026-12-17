@@ -237,7 +237,7 @@ def carryPlayer (p : SsPlayer) : Option SsPlayer :=
 
 /-- VALIDATE -> PREPARE transition: increment cycle, clear winner and seal owners, carry
 eligible players and clear records/certificates. -/
-def advanceToPrepare (cycle winner : Nat) (owners : List Nat) (players : List SsPlayer) :
+def advanceToPrepare (cycle _winner : Nat) (owners : List Nat) (players : List SsPlayer) :
     Nat × Nat × List Nat × List SsPlayer :=
   (cycle + 1, NONE, owners.map (fun _ => 0), players.filterMap carryPlayer)
 

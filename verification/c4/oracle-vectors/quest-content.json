@@ -1513,9 +1513,9 @@
       },
       "expected": {
         "messages": {
-          "quest_reward_slots": "inventory slots",
-          "quest_reward_weight": "weight",
-          "quest_reward_stack": "stack limit"
+          "quest_reward_slots": "Make room in your inventory to collect the recipe.",
+          "quest_reward_weight": "Lighten your load to collect the recipe.",
+          "quest_reward_stack": "Your stack of this recipe is full. Clear room in the stack to collect it."
         },
         "capacityChecked": true
       },

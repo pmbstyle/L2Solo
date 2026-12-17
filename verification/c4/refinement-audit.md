@@ -1,4 +1,4 @@
-> **Historical M5 refinement audit (pre-v2.1).** In the v2.1 model update the C4Refinement death module (`C4Refinement/DeathPenalty.lean`, two theorems) was retired with the v2.1 death-model correction: C4Refinement is now 60 theorems across 8 modules, 18 bridged rules (16 proven, 2 partial), 10 rules classified refined. The `death.*` rows below are historical and are not part of the current refinement bridge; see `lean-assets.md` and `rule-registry.json` for current state.
+> **Historical M5 refinement audit (pre-v2.1).** In the v2.1 model update the C4Refinement death module (`C4Refinement/DeathPenalty.lean`, two theorems) was retired with the v2.1 death-model correction. Current bridge state: C4Refinement is 62 theorems across 8 modules, 17 bridged rules (15 proven, 2 partial; both partials have explicit ceilings in sections 3.5/3.7), 9 rules classified refined. The `death.*` rows below are historical and are not part of the current refinement bridge; see `lean-assets.md` and `rule-registry.json` for current state.
 
 # C4 refinement bridge audit (M4)
 
@@ -8,12 +8,20 @@ geodata/weight/economy/warehouse/enchant/shop/siege refinements, the 42
 `nativeRef` Rust mappings and the Aeneas-verified pure-core kernels. Runtime and
 data are untouched; this is a model-only artifact.
 
+> **Current lean-hardening update.** C4Refinement audits 62 theorems across 8
+> modules, with 17 bridged rules (15 `proven`, 2 `partial`) and 9 rules
+> classified `refined`. The two partial rules
+> (`enchant.chance_and_safe`, `siege.castle_services_and_recovery`) are closed to
+> explicit ceilings in §3.5 and §3.7: every available Aeneas-extracted kernel is
+> bridged, and the remaining components are unextracted runtime code or absent
+> runtime state. No fake refinement is claimed.
+
 ## 1. Baseline and result
 
 * Baseline (`develop` b68725835, D7 + theorem-audit governance merged; the refinement baseline is unchanged
   from M0): 9 refinement theorems, 6 rules with `refinementStatus: proven` and
   1 with `partial`.
-* **Historical M5 result (pre-v2.1; current v2.1 bridge is 60 audits across 8 modules, 18 bridged rules: 16 proven / 2 partial, 10 classified refined):** after this round: **62 refinement theorems** (all audited in
+* **Historical M5 result (pre-v2.1; current bridge is 62 audits across 8 modules, 17 bridged rules: 15 proven / 2 partial, 9 classified refined - the count matches M4 coincidentally because the retired death module's two theorems were replaced by two enchant default-chance constant refinements; see §3.5):** after this round: **62 refinement theorems** (all audited in
   `C4Refinement/CheckAxioms.lean`, standard axioms only: `propext`,
   `Classical.choice`, `Quot.sound`) and **21 rules with a non-`none` bridge**:
   18 `proven` (12 of them `classification: refined`) and 3 `partial`.
@@ -83,8 +91,10 @@ shared modules:
 
 * `C4Refinement.Geodata` bridges the four `geodata.*` rules (each rule claims
   only its own kernel theorems; helper lemmas are shared).
-* `C4Refinement.WeightPenalty` bridges both `weight.penalty_grade_and_effects`
-  and `inventory.weight_limit_and_penalty` with the same five theorems.
+* `C4Refinement.WeightPenalty` bridges `inventory.weight_limit_and_penalty`
+  (frozen-runtime parity) with five theorems; `weight.penalty_grade_and_effects`
+  moved to the canonical C4Spec.Stats clean-room model with the refinement
+  ceiling recorded in registry/DEC-23 (D-11).
 * `C4Refinement.Economy` bridges `adena.wire_cap` (`transfer_adena_refines`) and
   `stack.split_merge_cap` (`split_stack_refines`, `merge_stacks_refines`).
 * `C4Refinement.Warehouse` bridges `warehouse.deposit_fee`
@@ -93,7 +103,8 @@ shared modules:
   `warehouse_withdraw_refines`); `warehouse_deposit_refines` is shared.
 * `C4Refinement.Enchant` bridges `enchant.outcome_and_break`
   (`apply_enchant_refines`) and `enchant.chance_and_safe`
-  (`default_weapon_enchant_chance_refines`).
+  (`default_weapon_enchant_chance_refines`, `armor_enchant_chance_refines`,
+  `accessory_enchant_chance_refines`).
 * `C4Spec.BridgeKernels` definitions are shared by several rules:
   `weightPenaltyRunSpdPct` (weight/inventory), `transferAdena`,
   `splitStack`/`mergeStacks`, `warehouseDepositFee`/`warehouseDeposit`/
@@ -156,6 +167,19 @@ in `l2-bot-party-core` remain tested-only, issue 340).
 exception and the f64 duplicate remain tested-only/open; its pure verified
 kernels are now refined.
 
+**D-11 canonical split (weight):** the five `C4Refinement.WeightPenalty`
+theorems now belong only to `inventory.weight_limit_and_penalty` and cover the
+frozen-runtime parity model (`C4Spec.Inventory`/`BridgeKernels` vs extracted
+kernels: 2/3 cut, regen 100/50/50/10/10, Lv3 combat mute, Lv4 wire run speed 50).
+The advisory `weight.penalty_grade_and_effects` rule adopts the four-build
+cross-check canonical model in `C4Spec.Stats` (inclusive 50 / 66.6 exact / 80 /
+100 thresholds, speed 100/100/50/50/0, HP/MP regen 100/50/50/50/10, no
+grade-gated combat mute, Lv4 speed 0; `p_weight_penalty` bonus reduction and
+`p_weight_limit` max-load scaling noted) as `classification: proven`,
+`refinementStatus: none`. This is an explicit refinement ceiling: no extracted
+kernel matches the canonical parameters; re-refinement is a clean-core
+follow-up (#331/#340).
+
 ### 3.3 `C4Refinement.Economy.lean` (6 theorems; rules `adena.wire_cap`, `stack.split_merge_cap`)
 
 * `transfer_adena_refines`: exact `Option` result for all `u64` inputs: `none`
@@ -188,7 +212,7 @@ cites `warehouse_deposit_spec`, `warehouse_withdraw_spec`,
 Batch-level Adena preconditions, SQL persistence (issue 340), legacy
 non-stackable slot counting and the round-trip caller remain tested-only.
 
-### 3.5 `C4Refinement.Enchant.lean` (5 audited theorems: 2 refinement theorems plus 3 bridge helpers; rules `enchant.outcome_and_break`, `enchant.chance_and_safe`)
+### 3.5 `C4Refinement.Enchant.lean` (7 audited theorems: 4 refinement theorems plus 3 bridge helpers; rules `enchant.outcome_and_break`, `enchant.chance_and_safe`)
 
 * `apply_enchant_refines`: exact `Option` outcome for all `u16` level,
   `safe_level`, `max_level` and both `success`/`blessed` flags: `none` iff the
@@ -202,13 +226,26 @@ non-stackable slot counting and the round-trip caller remain tested-only.
   `default_weapon_enchant_chance_pct` kernel directly;
   `C4Lean.Proofs.default_weapon_enchant_chance_spec` remains audited in the
   C4Lean crate but is not cited as rule evidence.
+* `armor_enchant_chance_refines`: extracted `ARMOR_ENCHANT_CHANCE_PCT` (52)
+  matches `C4Spec.Enchant.baseChance .armor` for both `Bool` magic flags; the
+  proof unfolds the extracted constant directly.
+* `accessory_enchant_chance_refines`: extracted `ACCESSORY_ENCHANT_CHANCE_PCT`
+  (54) matches `C4Spec.Enchant.baseChance .accessory` for both `Bool` magic
+  flags; the proof unfolds the extracted constant directly.
 
 `enchant.outcome_and_break` becomes `classification: refined`
 (`provenScope: full` for the pure transition; caller `safeLevel` derivation,
 runtime guards (issue 347), config overrides (issue 321), RNG and SQL remain
-tested-only). `enchant.chance_and_safe` gets `refinementStatus: partial`:
-`enchant_chance`/`is_safe_enchant` live in unverified `l2-items-core` code and
-are not Aeneas-extracted.
+tested-only). `enchant.chance_and_safe` keeps `refinementStatus: partial` with an
+**explicit ceiling**: all extracted default-chance kernels are bridged (weapon
+function 40/66 plus armor/accessory constants 52/54), while the config/scroll-type
+override (`enchant_chance`), safe predicate (`is_safe_enchant`),
+`max_enchant_for`, the `safe=100` branch and the RNG roll live in unverified
+`l2-items-core`/server code and are not Aeneas-extracted (no `l2-items-verified`
+crate; extracting or adding one is a Rust change, frozen). Bridging them purely
+in Lean is therefore not feasible without fake refinement; they stay
+C4Spec-model + vector tested-only, and the ceiling is recorded in
+`rule-registry.json`, the `lean-depth-matrix` limit and `lean-assets.md` §8.3.
 
 ### 3.6 `C4Refinement.ShopPrice.lean` (2 audited theorems: 1 refinement theorem plus the WP helper; rule `shop.sell_price_and_guards`)
 
@@ -226,9 +263,16 @@ are not Aeneas-extracted.
   matching `C4Spec.Siege.massTeleporterDelay`. The proof unfolds the extracted
   delay kernel directly; `EconomyLean.Proofs.siege_mass_teleporter_delay_spec`
   remains audited in the economy crate but is not cited as rule evidence. The
-  rule's refinement stays `partial`: auto-renew/service-disable/regalia/mercenary
-  rows remain C4Spec-only component proofs and castle service/treasury/recovery
-  runtime state is absent (issues 212/297/334).
+  rule's refinement stays `partial` with an **explicit ceiling**: only the
+  extracted `siege_mass_teleporter_delay_ms` kernel exists in the
+  Aeneas-verified crates and is bridged; auto-renew/service-disable, fee
+  tables/periods, recovery scope, regalia/mercenary gates, support-buff tiers and
+  treasury state have no Aeneas-extracted Rust kernel - runtime castle
+  service/treasury/recovery state is absent (issues 212/297/334) and any bridge
+  would require new or newly extracted Rust kernel code (Rust changes frozen).
+  Those components remain C4Spec-only component proofs plus vector/test-pinned
+  data; the ceiling is recorded in `rule-registry.json`, the
+  `lean-depth-matrix` limit and `lean-assets.md` §8.3.
 
 ## 4. `nativeRef` (42 Rust mappings) and pure-core kernel audit
 
@@ -299,10 +343,12 @@ the table below, not in the ledger.
    B where only part of the rule is covered or runtime classes are still
    unverified: `death.level_interval_rounding` (partial; target A),
    `enchant.chance_and_safe` (leanStatus `proven` on `C4Spec/Enchant`, target A,
-   but refinement `partial` and `enchant_chance`/`is_safe_enchant` remain
-   unverified `l2-items-core` code), `servitor.exp_penalty` (target A; exact
+   refinement `partial` with the §3.5 explicit ceiling: all extracted
+   default-chance kernels bridged, `enchant_chance`/`is_safe_enchant` remain
+   unverified `l2-items-core`/server code), `servitor.exp_penalty` (target A; exact
    table bridge pending) and `siege.castle_services_and_recovery` (target A;
-   partial refinement). The four `geodata.*` rules have target A except
+   partial refinement with the §3.7 explicit ceiling: only the mass-delay kernel
+   is extracted and bridged). The four `geodata.*` rules have target A except
    `geodata.astar_heuristic`, whose target is C (implementation-invariant f64
    heuristic model); because their `leanStatus` is `proven-component`, their
    currentLevel stays B until a `proven` claim is added to the claimed module.

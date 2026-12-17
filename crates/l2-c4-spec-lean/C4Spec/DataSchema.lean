@@ -449,11 +449,14 @@ def recipeCanStart (level minLevel : Nat) (prior requiredPrior : Option Nat) : B
       | none => true
       | some r => decide (prior = some r))
 
-/-- Player-facing capacity message for each capacity failure code. -/
+/-- Player-facing capacity message for each capacity failure code (pre-cutover
+l2-quest-core recipe_contract::capacity_message; full sentences, not category
+labels). -/
 def capacityMessage : String → Option String
-  | "quest_reward_slots" => some "inventory slots"
-  | "quest_reward_weight" => some "weight"
-  | "quest_reward_stack" => some "stack limit"
+  | "quest_reward_slots" => some "Make room in your inventory to collect the recipe."
+  | "quest_reward_weight" => some "Lighten your load to collect the recipe."
+  | "quest_reward_stack" =>
+      some "Your stack of this recipe is full. Clear room in the stack to collect it."
   | _ => none
 
 end C4Spec.DataSchema

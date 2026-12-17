@@ -17,19 +17,52 @@ theorem corpseMs_eq : corpseMs = 1200000 := rfl
 
 theorem rewardRadius_eq : rewardRadius = 2500 := rfl
 
-theorem ownerShare_buffalo : ownerSharePct 12780 = 1 / 10 := by simp [ownerSharePct]
+theorem getExpType_buffalo_l1 : getExpTypePct 12780 1 = some 70 := by simp [getExpTypePct]
 
-theorem ownerShare_cougar : ownerSharePct 12782 = 1 / 10 := by simp [ownerSharePct]
+theorem getExpType_buffalo_l19 : getExpTypePct 12780 19 = some 70 := by simp [getExpTypePct]
 
-theorem ownerShare_kookaburra : ownerSharePct 12781 = 1 / 10 := by simp [ownerSharePct]
+theorem getExpType_buffalo_l20 : getExpTypePct 12780 20 = some 90 := by simp [getExpTypePct]
 
-theorem ownerShare_sin_eater : ownerSharePct 12564 = 1 := by simp [ownerSharePct]
+theorem getExpType_buffalo_l80 : getExpTypePct 12780 80 = some 90 := by simp [getExpTypePct]
 
-theorem ownerShare_other : ownerSharePct 12077 = 0 := by simp [ownerSharePct]
+theorem getExpType_cougar_l1 : getExpTypePct 12782 1 = some 70 := by simp [getExpTypePct]
 
-theorem ownerShare_ten_percent_bounds : 0 ≤ (1 / 10 : Rat) ∧ (1 / 10 : Rat) ≤ 1 := by grind
+theorem getExpType_kookaburra_l20 : getExpTypePct 12781 20 = some 90 := by simp [getExpTypePct]
 
-theorem ownerShare_sin_eater_bounds : 0 ≤ (1 : Rat) ∧ (1 : Rat) ≤ 1 := by grind
+theorem getExpType_sin_eater : getExpTypePct 12564 1 = some 0 := by simp [getExpTypePct]
+
+theorem getExpType_normal : getExpTypePct 12077 1 = none := by simp [getExpTypePct]
+
+theorem ownerShare_buffalo_l1 : ownerSharePct 12780 1 = 7 / 10 := by simp [ownerSharePct, getExpTypePct]; grind
+
+theorem ownerShare_buffalo_l20 : ownerSharePct 12780 20 = 9 / 10 := by simp [ownerSharePct, getExpTypePct]; grind
+
+theorem ownerShare_cougar_l1 : ownerSharePct 12782 1 = 7 / 10 := by simp [ownerSharePct, getExpTypePct]; grind
+
+theorem ownerShare_kookaburra_l20 : ownerSharePct 12781 20 = 9 / 10 := by simp [ownerSharePct, getExpTypePct]; grind
+
+theorem ownerShare_sin_eater : ownerSharePct 12564 1 = 0 := by simp [ownerSharePct, getExpTypePct]; grind
+
+theorem ownerShare_normal_solo : ownerSharePct 12077 1 = 1 := by simp [ownerSharePct, getExpTypePct]
+
+theorem petShare_buffalo_l1 : petSharePct 12780 1 = 3 / 10 := by simp [petSharePct, ownerSharePct, getExpTypePct]; grind
+
+theorem petShare_sin_eater : petSharePct 12564 40 = 1 := by simp [petSharePct, ownerSharePct, getExpTypePct]; grind
+
+theorem petShare_normal_solo : petSharePct 12077 40 = 0 := by simp [petSharePct, ownerSharePct, getExpTypePct]; grind
+
+theorem partyOwnerShare_baby : partyOwnerShare (some 90) 0 100 = 9 / 10 := by
+  unfold partyOwnerShare; simp; grind
+
+theorem partyOwnerShare_normal : partyOwnerShare none 25 100 = 3 / 4 := by
+  unfold partyOwnerShare; simp; grind
+
+theorem partyOwnerShare_normal_cap : partyOwnerShare none 300 100 = 0 := by
+  unfold partyOwnerShare; simp; grind
+
+theorem ownerShare_bounds_known : 0 ≤ ownerSharePct 12780 1 ∧ ownerSharePct 12780 1 ≤ 1 ∧
+    0 ≤ petSharePct 12780 1 ∧ petSharePct 12780 1 ≤ 1 := by
+  simp [ownerSharePct, getExpTypePct, petSharePct]; grind
 
 theorem petOwnerAwardExpBase_zero (exp : Nat) : petOwnerAwardExpBase exp 0 = 0 := by
   unfold petOwnerAwardExpBase; grind
@@ -46,22 +79,22 @@ theorem petOwnerAwardSpBase_one (sp : Nat) :
   unfold petOwnerAwardSpBase; grind
 
 theorem ownerAwardExpBase_zero_share (exp : Nat) (penalty : Rat) :
-    ownerAwardExpBase exp 0 penalty = (exp : Rat) * (1 - penalty) := by
+    ownerAwardExpBase exp 0 penalty = 0 := by
   unfold ownerAwardExpBase; grind
 
 theorem ownerAwardExpBase_full_share (exp : Nat) (penalty : Rat) :
-    ownerAwardExpBase exp 1 penalty = 0 := by
+    ownerAwardExpBase exp 1 penalty = (exp : Rat) * (1 - penalty) := by
   unfold ownerAwardExpBase; grind
 
 theorem ownerAwardExpBase_no_penalty (exp : Nat) (share : Rat) :
-    ownerAwardExpBase exp share 0 = (exp : Rat) * (1 - share) := by
+    ownerAwardExpBase exp share 0 = (exp : Rat) * share := by
   unfold ownerAwardExpBase; grind
 
 theorem ownerAwardSpBase_zero_share (sp : Nat) :
-    ownerAwardSpBase sp 0 = (sp : Rat) := by
+    ownerAwardSpBase sp 0 = 0 := by
   unfold ownerAwardSpBase; grind
 
-theorem ownerAwardSpBase_full_share (sp : Nat) : ownerAwardSpBase sp 1 = 0 := by
+theorem ownerAwardSpBase_full_share (sp : Nat) : ownerAwardSpBase sp 1 = (sp : Rat) := by
   unfold ownerAwardSpBase; grind
 
 theorem ownerAwardExpBase_nonneg {exp : Nat} {share penalty : Rat}
@@ -197,21 +230,38 @@ theorem petAwardSp_le_cap (sp : Nat) (spRate : Rat) :
   exact Nat.min_le_left _ _
 
 theorem deathLoss_zero_delta (level : Nat) : deathLoss level 0 = 0 := by
-  unfold deathLoss
-  have h : ((0 : Nat) : Rat) * (13 / 2 - (7 / 100) * (level : Rat)) / 100 = 0 := by grind
-  rw [h]
-  exact roundHalfUpClamped_zero
+  unfold deathLoss; simp
 
-theorem deathLoss_level1_636 : deathLoss 1 636 = 41 := by
-  unfold deathLoss
-  have hx : ((636 : Nat) : Rat) * (13 / 2 - (7 / 100) * ((1 : Nat) : Rat)) / 100 =
-      204474 / 5000 := by grind
+theorem doubledDeathPercentBps_level1 : doubledDeathPercentBps 1 = 2000 := by decide
+
+theorem doubledDeathPercentBps_level49 : doubledDeathPercentBps 49 = 800 := by decide
+
+theorem doubledDeathPercentBps_level50 : doubledDeathPercentBps 50 = 800 := by decide
+
+theorem deathLoss_level1_636 : deathLoss 1 636 = 127 := by decide
+
+theorem deathLoss_level2_950 : deathLoss 2 950 = 187 := by decide
+
+theorem deathLoss_level49_1000 : deathLoss 49 1000 = 80 := by decide
+
+theorem deathLoss_quarter_level1_636 : deathLossQuartered 1 636 = 31 := by decide
+
+theorem deathLossForZone_peace : deathLossForZone 1 636 true false false = 0 := by decide
+
+theorem deathLossForZone_pvp : deathLossForZone 1 636 false true false = 31 := by decide
+
+theorem deathLossForZone_pvp_safe : deathLossForZone 1 636 false true true = 0 := by decide
+
+theorem deathLossForZone_normal : deathLossForZone 1 636 false false false = 127 := by decide
+
+theorem reviveRestored_200 : reviveRestored 100 200 = 100 := by
+  unfold reviveRestored
+  have h1 : ¬ ((200 : Rat) < 0) := by grind
+  have h2 : (100 : Rat) < 200 := by grind
+  rw [if_neg h1, if_pos h2]
+  have hx : ((100 : Nat) : Rat) * 100 / 100 = (100 : Rat) := by grind
   rw [hx]
-  unfold roundHalfUpClamped
-  have hb := roundHalfUp_eq_of_bounds (x := (204474 / 5000 : Rat)) (n := 41)
-    (by grind) (by grind)
-  rw [hb]
-  decide
+  exact roundHalfUpClamped_natCast 100
 
 theorem expAfterDeathLoss_zero_when_lost_ge (exp lost : Nat) (h : exp ≤ lost) :
     expAfterDeathLoss exp lost = 0 := by
@@ -255,11 +305,11 @@ theorem reviveRestored_zero_lost (recovery : Rat) : reviveRestored 0 recovery = 
 -- Pet reward pipeline composition and non-tautological cap/gain spec
 theorem petRewardPipelineOwnerBase_eq (adjustedExp remaining ownerShare servitorPenalty : Rat) :
     petRewardPipelineOwnerBase adjustedExp remaining ownerShare servitorPenalty =
-      adjustedExp * remaining * (1 - ownerShare) * (1 - servitorPenalty) := rfl
+      adjustedExp * remaining * ownerShare * (1 - servitorPenalty) := rfl
 
-theorem petRewardPipelinePetBase_eq (adjustedExp remaining ownerShare : Rat) :
-    petRewardPipelinePetBase adjustedExp remaining ownerShare =
-      adjustedExp * remaining * ownerShare := rfl
+theorem petRewardPipelinePetBase_eq (adjustedExp remaining petShare : Rat) :
+    petRewardPipelinePetBase adjustedExp remaining petShare =
+      adjustedExp * remaining * petShare := rfl
 
 theorem petAwardExpGain_eq (exp : Nat) (expRate : Rat) :
     petAwardExpGain exp expRate = roundHalfUpClamped ((exp : Rat) * expRate) := rfl

@@ -34,22 +34,6 @@
       "note": "aggro.detection#1 (implementation_gap: LOS treated clear, no festival-run state) explains the current out.engages mismatches (festival member/nonmember, no-los).",
       "issue": null
     },
-    "effect.impairment_gates": {
-      "verdict": "new-finding",
-      "divergenceIds": [
-        "effect.impairment_gates#1"
-      ],
-      "note": "effect.impairment_gates#1 (simplification: active-effect immobile in canMove) does not cover the current canAttack/canCast/slowed mismatches; new conformance finding tracked in issue TON14/L2Solo#366.",
-      "issue": "https://github.com/TON14/L2Solo/issues/366"
-    },
-    "zone.town_peace_containment": {
-      "verdict": "new-finding",
-      "divergenceIds": [
-        "zone.town_peace_containment#1"
-      ],
-      "note": "zone.town_peace_containment#1 (documented_behavior: townZones.xml revision citations resolve to byte-identical content; #215 data coverage remains) does not cover the current overlap-selection (peaceZone) mismatches. New conformance finding tracked in issue TON14/L2Solo#365; mapping issue 215 is the data-coverage issue, not this finding.",
-      "issue": "https://github.com/TON14/L2Solo/issues/365"
-    },
     "skill.lethal_strike": {
       "verdict": "unsupported",
       "divergenceIds": [
@@ -65,36 +49,6 @@
       ],
       "note": "negative-clamp vector unsupported: max(0, raw) clamp is not in l2-party-core (runtime clamps before the call); adapter returns Unsupported; related documented divergence party.distribution_mode#1 (implementation_edge: neither side rejects distribution >4).",
       "issue": null
-    },
-    "effect.stack_displacement": {
-      "verdict": "new-finding",
-      "divergenceIds": [],
-      "issue": "https://github.com/TON14/L2Solo/issues/367",
-      "note": "No entry in reference-divergences.json; level-0/multi-key stack-displacement mismatch is a new conformance finding (issue TON14/L2Solo#367)."
-    },
-    "siege.zone_and_territory": {
-      "verdict": "new-finding",
-      "divergenceIds": [],
-      "issue": "https://github.com/TON14/L2Solo/issues/368",
-      "note": "No entry in reference-divergences.json; castle census mismatch is a new conformance finding (issue TON14/L2Solo#368). Pure catalog instance counts are 8 artifacts / 80 doors / 35 towers / 37 NPC templates; vector hardcodes 9/81/36/38 (off by one each, matching naive counts that include struct-definition lines); GUARD_SKILLS is 82 rows / 37 distinct NPCs / 4 distinct skill ids, not 7. Adapter aggregates GLUDIO_DEF + CASTLE_DEFS + SIEGE_NPC_TEMPLATES correctly."
-    },
-    "quest.declarative_exchange_convert": {
-      "verdict": "new-finding",
-      "divergenceIds": [],
-      "issue": "https://github.com/TON14/L2Solo/issues/369",
-      "note": "No entry in reference-divergences.json; declarative convert-all amount semantics mismatch is a new conformance finding (issue TON14/L2Solo#369)."
-    },
-    "quest.recipe_field_contract": {
-      "verdict": "new-finding",
-      "divergenceIds": [],
-      "issue": "https://github.com/TON14/L2Solo/issues/370",
-      "note": "No entry in reference-divergences.json; recipe capacity/messages label mismatch is a new conformance finding (issue TON14/L2Solo#370)."
-    },
-    "quest.declarative_cashout_bonus": {
-      "verdict": "new-finding",
-      "divergenceIds": [],
-      "issue": "https://github.com/TON14/L2Solo/issues/371",
-      "note": "No entry in reference-divergences.json; all 10 cashout vectors mismatch on state fields (cashouts increments per paid sale vs finish-only; cashout nextCond not represented in StageDef; finish returns Created vs completed for non-repeatable; bonusEligible unreturned); adena/takes/held match. New conformance finding tracked in issue TON14/L2Solo#371."
     },
     "sa.weapon_passives": {
       "verdict": "explained",
@@ -163,6 +117,30 @@
       ],
       "issue": "https://github.com/TON14/L2Solo/issues/291",
       "note": "v2.1 canonical strict 3-D 1500 reward range and 10-entry/>=20/truncation+remainder party pipeline applied in C4Spec/vectors; frozen runtime keeps 2500 2-D and legacy party pipeline (party.reward_scope#1). Quest credit 2500/400 and pet radius 2500 remain separate. Clean-core follow-up TON14/L2Solo#291 / TON14/L2Solo#363 (overall TON14/L2Solo#375); not an adapter bug."
+    },
+    "exp.overhit_bonus": {
+      "verdict": "explained",
+      "divergenceIds": [
+        "exp.overhit_bonus#2"
+      ],
+      "note": "D-09 canonical overhit is double+truncate (four-build cross-check; decrees DEC-27); exp.overhit_bonus#2 documents the internal-canonical vs public/runtime round-half-up divergence, now reflected in the half-tie/fractional exp-overhit vectors. Frozen runtime keeps Math.round; clean-core follow-up TON14/L2Solo#361.",
+      "issue": "https://github.com/TON14/L2Solo/issues/361"
+    },
+    "exp.exp_mul_application": {
+      "verdict": "explained",
+      "divergenceIds": [
+        "exp.exp_mul_application#1"
+      ],
+      "note": "D-07/DEC-19 canonical shared EXP/EXPSP multiplier applies to both EXP and SP; exp.exp_mul_application#1 records the frozen-runtime EXP-only parity divergence. Vectors now pin canonical EXP+SP (kill/party/quest); runtime clean-core follow-up TON14/L2Solo#387.",
+      "issue": "https://github.com/TON14/L2Solo/issues/387"
+    },
+    "clan_war.declaration_requirements": {
+      "verdict": "explained",
+      "divergenceIds": [
+        "clan_war.declaration_requirements#1"
+      ],
+      "note": "D-02/DEC-14 canonical declaration requires level>=3 and 15+ members on both sides, waiving the target member minimum only for a return declaration, with the admin member-count switch; clan_war.declaration_requirements#1 documents the frozen-runtime manual/target exemption lag. Clean-core follow-up TON14/L2Solo#364/#334.",
+      "issue": "https://github.com/TON14/L2Solo/issues/364"
     }
   }
 }

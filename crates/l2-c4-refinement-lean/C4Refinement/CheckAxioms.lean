@@ -64,6 +64,8 @@ import C4Refinement.Siege
 #print axioms C4Refinement.Warehouse.warehouse_withdraw_wp
 #print axioms C4Refinement.Warehouse.warehouse_withdraw_refines
 #print axioms C4Refinement.Enchant.default_weapon_enchant_chance_refines
+#print axioms C4Refinement.Enchant.armor_enchant_chance_refines
+#print axioms C4Refinement.Enchant.accessory_enchant_chance_refines
 #print axioms C4Refinement.Enchant.hardLimit_val
 #print axioms C4Refinement.Enchant.hardLimit_c4
 #print axioms C4Refinement.Enchant.apply_enchant_wp

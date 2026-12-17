@@ -165,7 +165,7 @@
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Target C (math-model) reached: C4Spec.Resurrect petReviveRestoredExp = roundHalfUpClamped(lostExp * clamp(recovery,0,100) / 100); pet level scan and data table are tested-only. The f64/RNG evaluation and rounding boundary remains oracle-vector pinned (no double-exactness claim); limit: Bit-exact f64 recovery/rounding and pet level table scan remain runtime/table-pinned; oracle vectors pin; C4Spec rational model proves clamp/rounding/identity cases. Gap: issue 295.",
+      "justification": "Target C (math-model) reached: C4Spec.Resurrect petReviveRestoredExp = roundHalfUpClamped(lostExp * clamp(recovery,0,100) / 100); pet level scan and data table are tested-only. The f64/RNG evaluation and rounding boundary remains oracle-vector pinned (no double-exactness claim); limit: Bit-exact f64 recovery/rounding and pet level table scan remain runtime/table-pinned; oracle vectors pin; C4Spec rational model proves clamp/rounding/identity cases. Gap: issue 295. D-11: C4 skill 2179 effect param 200 vs emulator/data power 100 both clamp to 100% effective; binary clamp for 200 open; blocking vectors unchanged.",
       "limit": "Bit-exact f64 recovery/rounding and pet level table scan remain runtime/table-pinned; oracle vectors pin; C4Spec rational model proves clamp/rounding/identity cases."
     },
     "resurrect.death_restoration": {
@@ -222,7 +222,7 @@
       "targetLevel": "B",
       "priority": "P1",
       "owner": "spec-d1d2d8",
-      "justification": "Overlay totalExp=max(current,clampedTotal), level=max(current,resolved) over C4Spec Progression primitives; 12 theorems prove totalExp/level equations, ge-current/award/resolved bounds, conservation, zero-request identity, under-cap agreement, over-cap level/EXP preservation and JS reference comparison (DEC-1 policy; target B because L2Solo extension).",
+      "justification": "Overlay totalExp=max(current,clampedTotal), level=max(current,resolved) over C4Spec Progression primitives; 12 theorems prove totalExp/level equations, ge-current/award/resolved bounds, conservation, zero-request identity, under-cap agreement, over-cap level/EXP preservation and JS reference comparison (DEC-1 policy; target B because L2Solo extension). D-11 final policy: DEC-1 documented L2Solo extension (C4 has no contentCap); resurrection level-resolution inconsistency remains clean-core #295.",
       "limit": "L2Solo staged-progression extension (DEC-1), not C4 retail; oracle vectors pin JS reference and Rust tests pin native overlay; runtime SQLite/quest award paths tested-only."
     },
     "rates.progression_profile": {
@@ -270,7 +270,7 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Target B reached: C4Lean.Proofs.servitor_exp_penalty_spec over the Aeneas-extracted pure table proves only the <=90% bound and value-set membership {0,5,10,15,30,90} (provenScope component); the exact skill-id table mapping is defined by the extracted function and pinned by oracle-vectors/servitor-exp-penalty.json plus the Lisvus expPenalty audit. Owner EXP multiplier/SP semantics are documented as an unwired runtime pipeline. Component/data scope limit: C4Lean servitor_exp_penalty_spec proves pct<=90 and the allowed set {0,5,10,15,30,90}; the exact skill-id -> penalty table is not proven, so B is the ceiling. Tracked gap: issue 322.",
+      "justification": "Target B reached: C4Lean.Proofs.servitor_exp_penalty_spec over the Aeneas-extracted pure table proves only the <=90% bound and value-set membership {0,5,10,15,30,90} (provenScope component); the exact skill-id table mapping is defined by the extracted function and pinned by oracle-vectors/servitor-exp-penalty.json plus the Lisvus expPenalty audit. Owner EXP multiplier/SP semantics are documented as an unwired runtime pipeline. Component/data scope limit: C4Lean servitor_exp_penalty_spec proves pct<=90 and the allowed set {0,5,10,15,30,90}; the exact skill-id -> penalty table is not proven, so B is the ceiling. Tracked gap: issue 322. D-11 final policy: canonical clean-core semantics = EXP-only solo, EXP+SP party (both public emulators); frozen blocking vectors stay EXP-only (unchanged); internal reference binary review scope not traced.",
       "limit": "C4Lean servitor_exp_penalty_spec proves pct<=90 and the allowed set {0,5,10,15,30,90}; the exact skill-id -> penalty table is not proven, so B is the ceiling."
     },
     "progression.level_up_skills": {
@@ -319,7 +319,7 @@
       "targetLevel": "C",
       "priority": "P1",
       "owner": "spec-d1d2d8",
-      "justification": "NPC-killer guard cases plus per-candidate 70/25/5% rolls and 3-item limit; exact guard and roll-branch model; RNG draw order pinned by vectors (issue 342 open).",
+      "justification": "NPC-killer guard cases plus per-candidate 70/25/5% rolls and 3-item limit; exact guard and roll-branch model; RNG draw order pinned by vectors (issue 342 open). D-11: reference model accepted as canonical C4/Lisvus branch; runtime deliberately deferred (clean-core #342); item exclusion taxonomy remains #342/DEC-10.",
       "limit": "The RNG stream and draw order remain runtime-tested; C4Spec models branch selection, guards, strict 5% global roll, 70/25/5% classes, ineligible skip and 3-drop limit; native non-karma branch is deferred/unimplemented (issue 342)."
     },
     "quest.state_machine": {
@@ -368,8 +368,8 @@
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Target C (math-model) reached: C4Spec/Pet.lean ownerSharePct/owner-share split bases (zero/one/ten-percent/Sin-Eater, dead/expired/mounted, servitor penalty) with exact-rational proofs; data share table and f64 award rounding pinned by vectors. The f64/RNG evaluation and rounding boundary remains oracle-vector pinned (no double-exactness claim); limit: Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim). Gap: issue 322.",
-      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
+      "justification": "Target C (math-model) reached: C4Spec/Pet.lean getExpTypePct/ownerSharePct/petSharePct/partyOwnerShare and owner-share split bases (Sin Eater 0, baby 70 L1-19 -> 90 L20-81, normal -1 solo/party semantics, pet presence, servitor penalty, truncation ordering) with exact-rational proofs; data table and f64 truncation pinned by pet-rewards.json vectors. D-11: four-build cross-check canonical model; public emulator divergences recorded; frozen runtime/data handoff #322.",
+      "limit": "Bit-exact f64 evaluation and truncation ordering remain pinned by oracle vectors; the Lean model proves exact-rational/abstract values and known cases over the stated domain (no double-exactness claim); dead/expired/owner-mounted full edge behavior and runtime adoption remain clean-core #322."
     },
     "pet.damage_share": {
       "formalizability": "exact",
@@ -400,8 +400,8 @@
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Target C (math-model) reached: C4Spec/Pet.lean deathLoss/expAfterDeathLoss/reviveRestored model with proofs for zero delta, level-1 delta 636 -> 41, loss >= current EXP clamp, zero recovery, recovery 100 identity and zero lost EXP; 80-level audit for 12077 plus 12780/12564 samples and C4 zone exemption pinned by vectors; corpseMs=1200000 is a model constant (expiry timer not vector-pinned). The f64/RNG evaluation and rounding boundary remains oracle-vector pinned (no double-exactness claim); limit: Bit-exact f64 death-loss arithmetic and recovery clamp remain runtime; oracle vectors pin; C4Spec rational model proves zero-delta, level-1 636->41, clamp and revive identities. Gap: issue 322.",
-      "limit": "Bit-exact f64 death-loss arithmetic and recovery clamp remain runtime; oracle vectors pin; C4Spec rational model proves zero-delta, level-1 636->41, clamp and revive identities."
+      "justification": "Target C (math-model) reached: C4Spec/Pet.lean doubledDeathPercentBps/deathLoss/deathLossQuartered/deathLossForZone/expAfterDeathLoss/reviveRestored with proofs for zero delta, level-1 636 -> 127, level-2 950 -> 187, level-49 1000 -> 80, quarter 127 -> 31, peace-zone zero, PvP quarter, safe-cell zero, normal full, loss clamp and revive identities (including 200 -> 100%); 80-level audit plus 12780/12564 samples and zone cases pinned by pet-death-loss.json vectors; D-11 four-build cross-check canonical (2x linear taper, peace-zone zero, PvP/war quarter, safe-cell zero, no PvP/Siege exemption).",
+      "limit": "Bit-exact f64 death-loss arithmetic and recovery clamp remain runtime; oracle vectors pin; C4Spec integer/rational model proves the canonical formula/zone cases and revive identities; restore-200 binary clamp and frozen runtime/data adoption remain clean-core #322/#295."
     },
     "pet.reward_pipeline": {
       "formalizability": "f64-rational-rounding",

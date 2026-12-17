@@ -148,6 +148,20 @@ theorem magicProcExtra_nonneg (root power mDef : Rat) (hr : 0 ≤ root) (hp : 0 
 theorem magicProcExtra_zero_power (root mDef : Rat) : magicProcExtra root 0 mDef = 0 := by
   unfold magicProcExtra; grind
 
+theorem magicParalyze_data_known :
+    magicParalyzeAbnormalTimeMs = 120000 ∧ magicParalyzeActivateRate = 20 ∧
+      magicParalyzeLvBonusRate = 1 ∧
+      magicParalyzeSkillLevels 3075 = some [(1, 64), (2, 67)] ∧
+      magicParalyzeSkillLevels 3079 =
+        some [(1, 46), (2, 49), (3, 52), (4, 55), (5, 28), (6, 61)] ∧
+      magicParalyzeSkillLevels 4270 = none := by decide
+
+theorem magicParalyze_bindings_known :
+    magicParalyzeItemBindings 5639 = some (3075, 1, 5) ∧
+      magicParalyzeItemBindings 6315 = some (3079, 3, 5) ∧
+      magicParalyzeItemBindings 7718 = some (3079, 3, 5) ∧
+      magicParalyzeItemBindings 9999 = none := by decide
+
 /-! ### Armor set bonuses -/
 
 theorem armorSet_skills : armorSets.map (fun s => s.skillId) = [3500, 3501, 3502, 3503, 3504, 3505, 3506, 3507] := by

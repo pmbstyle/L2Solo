@@ -150,7 +150,7 @@
       "owner": "spec-d4d5",
       "justification": "Target B reached: general predicate/transition components proved in Geodata.lean (leanStatus proven-component, currentLevel B) with an explicit component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: zone Z gate, bbox/polygon containment and peace/town membership.",
       "currentLevel": "B",
-      "limit": "General containment predicates and zone-membership semantics are proved; zone polygon/table data (121 zones), ZoneIndex runtime data and wiring are data/runtime owned and vector-pinned."
+      "limit": "General containment predicates and zone-membership semantics are proved; zone polygon/table data (121 zones), first-data-order selected peace-zone name, ZoneIndex runtime data and wiring are data/runtime owned and vector-pinned."
     },
     "zone.peace_attack_refusal": {
       "formalizability": "exact",

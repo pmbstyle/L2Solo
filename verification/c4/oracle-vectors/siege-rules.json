@@ -1401,11 +1401,11 @@
         "castles": 7,
         "taxRegions": 87,
         "supportTiers": 4,
-        "artifacts": 9,
-        "doors": 81,
-        "towers": 36,
-        "npcTemplates": 38,
-        "guardSkills": 7
+        "artifacts": 8,
+        "doors": 80,
+        "towers": 35,
+        "npcTemplates": 37,
+        "guardSkills": 4
       },
       "provenance": {
         "method": "reference_formula",
@@ -2305,11 +2305,13 @@
           "nonGludioServiceDoorsFrom158250": 0
         },
         "counts": {
-          "doors": 81,
-          "towers": 36,
-          "lifeTowers": 36,
-          "npcTemplates": 38,
-          "guardSkills": 7
+          "doors": 80,
+          "towers": 35,
+          "lifeTowers": 35,
+          "npcTemplates": 37,
+          "guardSkills": 4,
+          "guardSkillRows": 82,
+          "guardSkillNpcs": 37
         }
       },
       "expected": {

@@ -83,11 +83,11 @@ abbrev Offer := Nat → Nat
 def offerHeldBy (bag : TradeBag) (offer : Offer) : Prop := forall x, offer x ≤ bag.count x
 
 /-- Receiver A after settlement: keeps own unoffered items plus B's offer. -/
-def settleSideA (a b : TradeBag) (offerA offerB : Offer) : TradeBag :=
+def settleSideA (a _b : TradeBag) (offerA offerB : Offer) : TradeBag :=
   { count := fun x => a.count x - offerA x + offerB x }
 
 /-- Receiver B after settlement: keeps own unoffered items plus A's offer. -/
-def settleSideB (a b : TradeBag) (offerA offerB : Offer) : TradeBag :=
+def settleSideB (_a b : TradeBag) (offerA offerB : Offer) : TradeBag :=
   { count := fun x => b.count x - offerB x + offerA x }
 
 -- ## Player trade item eligibility and offer admission

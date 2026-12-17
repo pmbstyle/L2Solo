@@ -15,10 +15,14 @@ JS reference (`ClanRules.js`, `ClanService.js`, `ClanWarRules.js`, `CLAN_WARS.md
 * `warBits` is the viewer-relative clan-war contribution to `RelationChanged`:
   `0x10000` for a declaration from the viewer's perspective, plus `0x08000` for a
   mutual war; `0x04000` is never set by the war contribution.
-* `warDeclarationAllowed` is the directed declaration predicate (leader/privilege,
-  level 3+, not self/ally/dissolving, fewer than 30 outgoing declarations);
-  `warCanWage` is the autonomous 15-member minimum; manual player declarations
-  have no member minimum in the L2Solo reference (recorded authority question).
+* `warDeclarationAllowed` is the shared directed declaration predicate (leader/
+  privilege, level 3+, not self/ally/dissolving, fewer than 30 outgoing
+  declarations; member-count checks live in `warRefusalCheck`);
+  `warCanWage` is the 15-member minimum. Internal provisional canonical
+  (DEC-14, four-build cross-check): both declarer and target require level 3+
+  and 15+ members; the target member minimum is waived only for a return
+  declaration (the target already declared war on the declarer); the admin
+  member-count switch can disable the 15-member check.
 * `outgoingDeclarationQuarters` exposes the D6 input to the proven D1 quartering
   rule: only an outgoing declaration from the killer's clan is required.
 
@@ -119,13 +123,14 @@ def warRevision (outRev inRev : Nat) : Nat := max outRev inRev
 def sameAlliance (allyA allyB : Nat) : Bool := 0 < allyA && allyA = allyB
 
 /-- C4 clan-war declaration predicate for the shared (non-member) checks. The
-member minimum is a separate autonomous-only check (`warCanWage`). -/
+15-member minimum is applied by `warRefusalCheck` (admin-switch gated) for both
+clans, with only a return-declaration target waiver. -/
 def warDeclarationAllowed (sameClan sameAllied dissolving hasPrivilege : Bool)
     (declarerLevel targetLevel outgoingCount : Nat) : Bool :=
   !sameClan && !sameAllied && !dissolving && hasPrivilege &&
   (3 ≤ declarerLevel && 3 ≤ targetLevel) && outgoingCount < 30
 
-/-- Autonomous declaration reply/roster minimum: at least 15 members. -/
+/-- Declaration roster minimum: at least 15 members (both sides by default). -/
 def warCanWage (members : Nat) : Bool := 15 ≤ members
 
 /-- D6 quartering input: a death is quartered on an outgoing declaration from the
@@ -588,40 +593,45 @@ inductive WarCode
   deriving DecidableEq, Repr
 
 /-- Per-clan refusal conditions shared by the declarer, the target and `canWage`:
-dissolving, level < 3, and (autonomous only) fewer than 15 members. -/
+dissolving, level < 3, and (when the member-count condition is enabled) fewer
+than 15 members. -/
 def warRefusalCheck (clan : WarClanRef) (requireMembers : Bool) : Option WarCode :=
   if clan.dissolving then some .clanDissolving
   else if clan.level < warMinLevel then some .clanLevel
   else if requireMembers && clan.members < warMinMembers then some .clanMembers
   else none
 
-/-- Ordered war-declaration kernel matching the pinned Rust kernel: existence,
-self, same non-zero alliance, declarer refusal, target refusal (target member
-minimum skipped for manual declarations and for an autonomous reply), then the
-30-outgoing-declaration limit. -/
+/-- Ordered war-declaration kernel under the internal provisional C4 canon
+(DEC-14): existence, self, same non-zero alliance, declarer refusal (level < 3,
+or members < 15 when the member-count condition is enabled), target refusal
+(level < 3, or members < 15 when the member-count condition is enabled and the
+target is not replying to a declaration from the declarer), then the
+30-outgoing-declaration limit. `memberCountEnabled` models the admin switch
+(default enabled); `replying` is the return-declaration exception and waives
+only the target member minimum. -/
 def warDeclarationCheck (clan target : Option WarClanRef) (outgoingCount : Nat)
-    (manual replying : Bool) : WarCode :=
+    (memberCountEnabled replying : Bool) : WarCode :=
   match clan, target with
   | none, _ => .clanNotFound
   | _, none => .clanNotFound
   | some c, some t =>
     if c.id = t.id then .ownClan
     else if sameAlliance c.allyId t.allyId then .sameAlliance
-    else match warRefusalCheck c (!manual) with
+    else match warRefusalCheck c memberCountEnabled with
       | some code => code
-      | none => match warRefusalCheck t (!manual && !replying) with
+      | none => match warRefusalCheck t (memberCountEnabled && !replying) with
         | some code => code
         | none => if outgoingCount < warMaxDeclarations then .ok else .warLimit
 
 /-- Boolean form of the war-declaration kernel predicate corresponding to
 `warDeclarationCheck = .ok`. -/
 def warDeclarationAllowedState (clan target : Option WarClanRef) (outgoingCount : Nat)
-    (manual replying : Bool) : Bool :=
+    (memberCountEnabled replying : Bool) : Bool :=
   match clan, target with
   | some c, some t =>
     c.id ≠ t.id && !sameAlliance c.allyId t.allyId &&
-    (warRefusalCheck c (!manual)).isNone &&
-    (warRefusalCheck t (!manual && !replying)).isNone &&
+    (warRefusalCheck c memberCountEnabled).isNone &&
+    (warRefusalCheck t (memberCountEnabled && !replying)).isNone &&
     outgoingCount < warMaxDeclarations
   | _, _ => false
 
@@ -629,11 +639,13 @@ def warDeclarationAllowedState (clan target : Option WarClanRef) (outgoingCount 
 def warPrivilegeOk (isLeader : Bool) (privileges : Nat) : Bool :=
   isLeader || bitSet privileges warClanWarPrivilege
 
-/-- Full manual/autonomous declaration permission: privilege plus kernel `ok`. -/
+/-- Full declaration permission (DEC-14 canon): privilege plus kernel `ok`;
+`memberCountEnabled` models the admin member-count switch (default true) and
+`replying` is the return-declaration target member waiver. -/
 def warDeclarePermitted (clan target : Option WarClanRef) (outgoingCount : Nat)
-    (isLeader : Bool) (privileges : Nat) (manual replying : Bool) : Bool :=
+    (isLeader : Bool) (privileges : Nat) (memberCountEnabled replying : Bool) : Bool :=
   warPrivilegeOk isLeader privileges &&
-  warDeclarationCheck clan target outgoingCount manual replying = .ok
+  warDeclarationCheck clan target outgoingCount memberCountEnabled replying = .ok
 
 /-- Directed declaration state: per directed pair `(from, to)` an optional active
 revision, plus the append-only declaration history. A `none` entry is neutral; a
@@ -686,15 +698,30 @@ is intentionally either-direction (outgoing || incoming). -/
 def quarteringInput (outgoing incoming festival : Bool) : Bool :=
   outgoing || incoming || festival
 
-/-- Authority-blocked clan-war timing policy (R-D6-3). No canonical C4 numbers are
-asserted here: `autoExpiry`, `durationMs` and `redeclareCooldownMs` are caller
-parameters (pre-cutover JS never expires declarations; bot timers are simulation
-policy; public C4-era descriptions of finite phases vary). -/
+/-- Auto-sale/clan-war timing policy carrier for the parameterized expiry and
+redeclaration predicates. Internal provisional canonical (DEC-15, four-build
+cross-check): the observed server war timer is 24h (`warTimeoutSec` = 86400 s;
+reference DB timeout-end status with 24h comment) with no 5-day server-enforced cooldown;
+public C4 client strings 245/247/628 and guides intend a 5-day re-declaration
+cooldown (`publicRedeclareCooldownSec` = 432000 s), recorded as a public
+divergence. `autoExpiry`, `durationMs` and `redeclareCooldownMs` remain caller
+parameters for policy; pre-cutover JS never expires declarations and bot timers
+are simulation policy. -/
 structure WarTiming where
   autoExpiry : Bool
   durationMs : Nat
   redeclareCooldownMs : Nat
   deriving DecidableEq, Repr
+
+/-- Internal provisional canonical observed war timeout: 24 hours in seconds. -/
+def warTimeoutSec : Nat := 86400
+
+/-- Observed war timeout in milliseconds (24h). -/
+def warTimeoutMs : Nat := warTimeoutSec * 1000
+
+/-- Public/client-intended re-declaration cooldown: 5 days in seconds
+(client strings 245/247/628 and guides; recorded public divergence). -/
+def publicRedeclareCooldownSec : Nat := 432000
 
 /-- A finite war started at `start` has expired at `now` only when automatic expiry
 is enabled and `start + durationMs <= now`; with `autoExpiry = false` declarations

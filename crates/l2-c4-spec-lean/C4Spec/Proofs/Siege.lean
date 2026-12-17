@@ -290,8 +290,8 @@ theorem guardRowValid_iff (g : GuardRow) :
   unfold guardRowValid; simp
 theorem structureDataValid_iff (s : SiegeStructureData) :
     structureDataValid s = true ↔
-      s.doors.length = 81 ∧ s.towers.length = 36 ∧ s.npcTemplates = 38 ∧
-      s.guardSkills = 7 ∧ (∀ d ∈ s.doors, doorRowValid d = true) ∧
+      s.doors.length = 80 ∧ s.towers.length = 35 ∧ s.npcTemplates = 37 ∧
+      s.guardSkills = 4 ∧ (∀ d ∈ s.doors, doorRowValid d = true) ∧
       (∀ t ∈ s.towers, towerRowValid t = true) ∧
       (∀ g ∈ s.guards, guardRowValid g = true) := by
   unfold structureDataValid
@@ -305,8 +305,8 @@ theorem structureDataValid_iff (s : SiegeStructureData) :
     exact ⟨⟨⟨⟨⟨⟨ha, hb⟩, hc⟩, hd⟩, he⟩, hf⟩, hg⟩
 theorem structureDataValid_implies_counts {s : SiegeStructureData}
     (h : structureDataValid s = true) :
-    s.doors.length = 81 ∧ s.towers.length = 36 ∧ s.npcTemplates = 38 ∧
-      s.guardSkills = 7 := by
+    s.doors.length = 80 ∧ s.towers.length = 35 ∧ s.npcTemplates = 37 ∧
+      s.guardSkills = 4 := by
   rcases (structureDataValid_iff s).mp h with ⟨h1, h2, h3, h4, _⟩
   exact ⟨h1, h2, h3, h4⟩
 
@@ -955,6 +955,45 @@ theorem hallRepossessState_functions (st : HallState) :
     (hallRepossessState st).functions = [] := rfl
 theorem hallRepossessState_doors (st : HallState) :
     (hallRepossessState st).doorsOpen = false := rfl
+
+-- Canonical reference auction/rent edge rules (DEC-20/D-04)
+
+theorem hallAuctionEnd_eq (now nDay : Nat) :
+    hallAuctionEnd now nDay = now + nDay * 86400 := rfl
+
+theorem hallAutoSellDay_eq : hallAutoSellDay = 7 := rfl
+theorem hallSaleTaxPct_eq : hallSaleTaxPct = 10 := rfl
+theorem hallBidCancelTaxPct_eq : hallBidCancelTaxPct = 10 := rfl
+theorem hallCancelLockoutSec_eq : hallCancelLockoutSec = 604800 := rfl
+theorem hallRentFailLimit_eq : hallRentFailLimit = 8 := rfl
+
+theorem hallNextCostActive_known :
+    hallNextCostActive 0 = true ∧ hallNextCostActive 7 = true ∧
+      hallNextCostActive 8 = false := by decide
+
+theorem hallDepositOutcome_returned :
+    hallDepositOutcome true false = .returned := rfl
+theorem hallDepositOutcome_forfeited :
+    hallDepositOutcome true true = .forfeited ∧
+      hallDepositOutcome false false = .forfeited ∧
+      hallDepositOutcome false true = .forfeited := by decide
+
+theorem hallSettleWinnerPts_some_owner (st : HallState) (bid : HallBid) (now : Nat) :
+    (hallSettleWinnerPts st (some bid) now).owner = bid.clanId := rfl
+theorem hallSettleWinnerPts_some_round (st : HallState) (bid : HallBid) (now : Nat) :
+    (hallSettleWinnerPts st (some bid) now).round = st.round := rfl
+theorem hallSettleWinnerPts_none (st : HallState) (now : Nat) :
+    hallSettleWinnerPts st (none : Option HallBid) now = st := rfl
+theorem hallSettleWinnerPts_none_owner (st : HallState) (now : Nat) :
+    (hallSettleWinnerPts st (none : Option HallBid) now).owner = st.owner := rfl
+theorem hallSettleWinnerPts_none_round (st : HallState) (now : Nat) :
+    (hallSettleWinnerPts st (none : Option HallBid) now).round = st.round := rfl
+
+theorem hallAutoSellTriggered_known :
+    hallAutoSellTriggered 0 1 false 0 0 = true ∧
+      hallAutoSellTriggered 0 4 true 1000 1000 = true ∧
+      hallAutoSellTriggered 0 4 true 1000 999 = false ∧
+      hallAutoSellTriggered 5 1 false 0 0 = false := by decide
 
 /-! ## Clan-hall functions data, gating and reserve -/
 

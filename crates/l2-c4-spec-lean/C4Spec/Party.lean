@@ -22,7 +22,8 @@ party EXP/SP rules established by the internal reference review (not a public ci
   quest kill-credit 2500/400 and pet reward radius remain separate policy;
 * post-share per-member order: gap divisor 1.2^(clamp(memberLevel-killedLevel,
   0,78)-5) for gaps > 5, overhit multiplier min(1.25, 1+overkill/maxHp)
-  EXP-only, exprate on EXP and SP, nested truncations.
+  EXP-only, expRate/spRate and the shared EXP/EXPSP expMul on EXP and SP,
+  nested truncations (overhit never applies to SP).
 
 Public C4 supports the 1500 range, level^2 shares and the >=20 exclusion
 concept; 1.72/no-cutoff/truncation+random-remainder are internal-only and
@@ -161,10 +162,12 @@ def postShareExp (share : Nat) (memberLevel killedLevel : Nat) (overhitEligible 
   let rated := truncRat ((overhit : Rat) * expRate)
   truncRat ((rated : Rat) * expMul)
 
-/-- Nested-truncation post-share SP: gap divisor, no overhit, spRate. -/
-def postShareSp (share : Nat) (memberLevel killedLevel : Nat) (spRate : Rat) : Nat :=
+/-- Nested-truncation post-share SP: gap divisor, no overhit, spRate, then the
+shared EXP/EXPSP expMul (canonical EXP+SP; overhit never applies to SP). -/
+def postShareSp (share : Nat) (memberLevel killedLevel : Nat) (spRate expMul : Rat) : Nat :=
   let gapped := truncRat ((share : Rat) / gapDivisor memberLevel killedLevel)
-  truncRat ((gapped : Rat) * spRate)
+  let rated := truncRat ((gapped : Rat) * spRate)
+  truncRat ((rated : Rat) * expMul)
 
 -- ## Party reward scope (`party.group_scope`)
 

@@ -55,8 +55,8 @@ theorem clamp_base_stat_index_spec (stat_val : Std.I32) :
       (1 < stat_val.val → stat_val.val < 99 → idx.val = stat_val.val.toNat) ⦄ := by
   unfold clamp_base_stat_index
   split_ifs with h1 h2
-  · step* <;> scalar_tac
-  · step* <;> scalar_tac
+  · step*
+  · step*
   · step*
     have h := IScalar.hcast_inBounds_spec UScalarTy.Usize stat_val (by constructor <;> scalar_tac)
     simp only [lift, WP.spec_ok] at h

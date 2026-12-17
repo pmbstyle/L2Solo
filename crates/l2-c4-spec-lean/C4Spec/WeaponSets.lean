@@ -117,6 +117,34 @@ def magicProcChance (weaponId : Nat) : Nat :=
 def magicProcExtra (root power mDef : Rat) : Rat :=
   91 * root * power / mDef
 
+/-! ## Special Ability: Magic Paralyze (skills 3075 / 3079) -/
+
+/- C4 skill data abnormal_time for 3075/3079: 120 seconds (unit-calibrated
+   against 1068/1257 abnormal_time 1200 = 20 min and 1201 = 30 s). -/
+def magicParalyzeAbnormalTimeMs : Nat := 120000
+
+/- C4 skill data activate_rate for 3075/3079. -/
+def magicParalyzeActivateRate : Nat := 20
+
+/- C4 skill data lv_bonus_rate for 3075/3079. -/
+def magicParalyzeLvBonusRate : Nat := 1
+
+/- Skill levels and magic levels: 3075 L1-2 (ML 64/67); 3079 L1-6
+   (ML 46/49/52/55/28/61). 4270 has no Magic Paralyze entry. -/
+def magicParalyzeSkillLevels : Nat → Option (List (Nat × Nat))
+  | 3075 => some [(1, 64), (2, 67)]
+  | 3079 => some [(1, 46), (2, 49), (3, 52), (4, 55), (5, 28), (6, 61)]
+  | _ => none
+
+/- C4 item data (and public Mobius C4 item XML) proc bindings:
+   itemId -> (skillId, level, chance%). Elemental Sword 5639 -> 3075-1 5%;
+   Homunkulus's Sword 6315 and Inferno Staff 7718 -> 3079-3 5%. -/
+def magicParalyzeItemBindings : Nat → Option (Nat × Nat × Nat)
+  | 5639 => some (3075, 1, 5)
+  | 6315 => some (3079, 3, 5)
+  | 7718 => some (3079, 3, 5)
+  | _ => none
+
 /-! ## Armor set bonuses -/
 
 structure ArmorSet where

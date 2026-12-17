@@ -9,11 +9,14 @@ Clean-room exact model of the D3b effect rules from the pre-cutover
 `l2-hot-combat-core` effect engine:
 
 * impairment flags folded from active debuffs (control keys, boolean stats) and
-  the action gates `canAttack` / `canMove` / `canCast` / `canUseBasicAction`,
-  plus the C4 abnormal-visual mask bits;
+  the action gates `canAttack` / `canMove` / `canCast` (physical/magic skill
+  split per approved TON14/L2Solo#193) / `canUseBasicAction`, plus the C4
+  abnormal-visual mask bits; `physicalMute` blocks physical skill casts only
+  (not normal auto-attacks) and `slow` has no runtime impairment flag;
 * `displacedBy`: the CancelLesserEffect stack rule (same stack family higher
   order blocks; equal-order debuff blocks; otherwise all same-family members
-  are displaced; without a family only the same key competes by level) and
+  are displaced; without a family only the first same-key entry competes by
+  level, with levels normalized >= 1 before displacement) and
   `resolveStackOrder` (HP_REGEN_UP -> regHp, explicit order, family stat,
   level fallback) with HP_REGEN_UP skill ids {1044, 2139, 4326};
 * the 20-buff / 10-reserved-debuff slot limits, the counted-buff classification
@@ -48,7 +51,8 @@ structure Effect where
   deriving DecidableEq, Repr
 
 /-- Control/impairment flags derived from active debuffs
-(EffectStore.impairments / EffectImpairments); includes slowed. -/
+(EffectStore.impairments / EffectImpairments); slow is a movement-speed effect
+with no impairment flag and no gate. -/
 structure Impairments where
   disabled : Bool := false
   afraid : Bool := false
@@ -57,7 +61,6 @@ structure Impairments where
   silenced : Bool := false
   physicalMuted : Bool := false
   magicMuted : Bool := false
-  slowed : Bool := false
   deriving DecidableEq, Repr
 
 def defaultImpairments : Impairments := {}
@@ -82,8 +85,7 @@ def impairmentOf (e : Effect) : Impairments :=
     rooted := isControl e "root"
     silenced := isControl e "silence"
     physicalMuted := boolStat e "physicalMute"
-    magicMuted := boolStat e "magicMute"
-    slowed := isControl e "slow" }
+    magicMuted := boolStat e "magicMute" }
 
 /-- Componentwise OR of two impairment flag sets (order-independent merge). -/
 def mergeImpairments (a b : Impairments) : Impairments :=
@@ -93,8 +95,7 @@ def mergeImpairments (a b : Impairments) : Impairments :=
     rooted := a.rooted || b.rooted
     silenced := a.silenced || b.silenced
     physicalMuted := a.physicalMuted || b.physicalMuted
-    magicMuted := a.magicMuted || b.magicMuted
-    slowed := a.slowed || b.slowed }
+    magicMuted := a.magicMuted || b.magicMuted }
 
 /-- Fold one effect into an accumulated impairment set. -/
 def absorb (a : Impairments) (e : Effect) : Impairments :=
@@ -112,10 +113,11 @@ def activeDebuffs (es : List Effect) : List Effect :=
 def activeImmobile (es : List Effect) : Bool :=
   es.any (fun e => boolStat e "immobile")
 
-/-- Attack permission (EffectRestrictions.canAttack): fake-death, control and
-physical mute block; magic mute, silence and root do not. -/
+/-- Attack permission (EffectRestrictions.canAttack after TON14/L2Solo#193):
+fake-death and control block normal auto-attacks; physicalMute, magicMute,
+silence and root do not. -/
 def canAttack (fakeDeath : Bool) (i : Impairments) : Bool :=
-  !fakeDeath && !(i.disabled || i.physicalMuted)
+  !fakeDeath && !i.disabled
 
 /-- Movement permission (EffectRestrictions.canMove): fake-death, any active
 effect with boolean immobile, control and root block. Numeric immobile does not
@@ -123,10 +125,12 @@ block in the reference. -/
 def canMove (fakeDeath : Bool) (es : List Effect) (i : Impairments) : Bool :=
   !fakeDeath && !(activeImmobile es) && !(i.disabled || i.rooted)
 
-/-- Skill cast permission (EffectRestrictions.canCast): fake-death, control,
-silence and magic mute block every skill (physical mute does not block casts). -/
-def canCast (fakeDeath : Bool) (i : Impairments) : Bool :=
-  !fakeDeath && !(i.disabled || i.silenced || i.magicMuted)
+/-- Skill cast permission (EffectRestrictions.canCast + TON14/L2Solo#193
+physical/magic split): fake-death, control and silence block every skill;
+physicalMute blocks physical skill casts only and magicMute blocks magic skill
+casts only. -/
+def canCast (fakeDeath : Bool) (magicSkill : Bool) (i : Impairments) : Bool :=
+  !fakeDeath && !(i.disabled || i.silenced || (if magicSkill then i.magicMuted else i.physicalMuted))
 
 /-- Basic social/pickup action permission (EffectRestrictions.canUseBasicAction). -/
 def canBasic (fakeDeath : Bool) (i : Impairments) : Bool :=
@@ -146,8 +150,8 @@ def gatesOf (fakeDeath : Bool) (es : List Effect) : Gates :=
   let i := impairmentsOf (activeDebuffs es)
   { canAttack := canAttack fakeDeath i
     canMove := canMove fakeDeath es i
-    canCastPhysical := canCast fakeDeath i
-    canCastMagic := canCast fakeDeath i
+    canCastPhysical := canCast fakeDeath false i
+    canCastMagic := canCast fakeDeath true i
     canBasic := canBasic fakeDeath i }
 
 /-! ## Abnormal visual masks -/
@@ -181,9 +185,11 @@ def abnormalMask (es : List Effect) : Nat :=
 /-! ## Stack displacement and stack-order resolution -/
 
 /-- Stack metadata of one effect for the CancelLesserEffect rule.
-    order is the raw explicit stack order (absent falls back to level); level
-    defaults to 0 for existing effects, while the incoming level fallback uses
-    DEFAULT_EFFECT_LEVEL = 1 in the no-family branch. -/
+    order is the raw explicit stack order; absent family order falls back to the
+    normalized level (level 0 -> 1). Stored and incoming effects are normalized
+    to level >= 1 (EffectStore.normalize / build_effect_from_semantic
+    `level.max(1)`); raw level-0 vectors are synthetic and compare as level 0 in
+    the no-family branch. -/
 structure StackEffect where
   key : String
   family : Option String := none
@@ -192,15 +198,16 @@ structure StackEffect where
   level : Int := 0
   deriving DecidableEq, Repr
 
+/-- Runtime level fallback: `Number(level || 1)` treats level 0 as 1. -/
+def fallbackLevel (level : Int) : Int :=
+  if level = 0 then 1 else level
+
 /-- Stack order used by family comparison: explicit order if present, otherwise
-raw level (order ?? level || 0). -/
+normalized level fallback (level || 1, matching resolveStackOrder). -/
 def resolvedOrder (e : StackEffect) : Int :=
   match e.order with
   | some o => o
-  | none => e.level
-
-/-- DEFAULT_EFFECT_LEVEL from EffectStore (incoming no-family level fallback). -/
-def defaultEffectLevel : Int := 1
+  | none => fallbackLevel e.level
 
 /-- displacedBy family branch: same-family higher order blocks; equal-order
 debuff blocks; otherwise all same-family members are displaced. -/
@@ -212,30 +219,22 @@ def displacedByFamily (existing : List StackEffect) (next : StackEffect) (fam : 
       (fun e => e.debuff && decide (resolvedOrder e = resolvedOrder next)) then none
   else some (existing.filter (fun e => decide (e.family = some fam)))
 
-/-- Maximum raw level of a non-empty same-key list (Math.max over level || 0). -/
-def maxLevelOf (es : List StackEffect) (d : Int) : Int :=
-  es.foldl (fun acc e => max acc e.level) d
-
-/-- Incoming no-family level: Number(level || DEFAULT_EFFECT_LEVEL) (0 -> 1). -/
-def incomingLevel (level : Int) : Int :=
-  if level = 0 then defaultEffectLevel else level
-
-/-- displacedBy no-family branch: only same-key effects compete. Existing level
-is level || 0; incoming level falls back to DEFAULT_EFFECT_LEVEL. A debuff is
-blocked when the highest existing level >= incoming level; a buff is blocked
-when the highest existing level > incoming level; otherwise all same-key entries
-are replaced. -/
+/-- displacedBy no-family branch: only the first same-key entry competes
+(reference EffectStore.displacedBy `list.find(e => e.key === next.key)` and
+l2-hot-combat-core check_effect_displacement). A debuff is blocked when the
+existing entry level >= incoming level; a buff is blocked when the existing
+entry level > incoming level; otherwise only the first same-key entry is
+replaced. Raw levels are compared directly: real stored/incoming effects are
+normalized to level >= 1 before displacement, so the level-0 equal-debuff case
+is synthetic and blocks. -/
 def displacedByNoFamily (existing : List StackEffect) (next : StackEffect) :
     Option (List StackEffect) :=
-  let same := existing.filter (fun e => decide (e.key = next.key))
-  match same with
+  match existing.filter (fun e => decide (e.key = next.key)) with
   | [] => some []
   | first :: _ =>
-      let maxL := maxLevelOf same first.level
-      let nextL := incomingLevel next.level
-      if next.debuff && decide (maxL ≥ nextL) then none
-      else if !next.debuff && decide (maxL > nextL) then none
-      else some same
+      if next.debuff && decide (first.level ≥ next.level) then none
+      else if !next.debuff && decide (first.level > next.level) then none
+      else some [first]
 
 def displacedBy (existing : List StackEffect) (next : StackEffect) : Option (List StackEffect) :=
   match next.family with
@@ -249,6 +248,16 @@ structure StackOutcome where
   keptKeys : List String
   deriving DecidableEq, Repr
 
+/-- Remove the first occurrence of `target` from a list (occurrence-based so
+duplicate keys keep the surviving entries). -/
+def removeOne (target : StackEffect) : List StackEffect → List StackEffect
+  | [] => []
+  | x :: xs => if x = target then xs else x :: removeOne target xs
+
+/-- Remove each displaced entry once (multiset difference by full StackEffect). -/
+def removeEach (targets : List StackEffect) (existing : List StackEffect) : List StackEffect :=
+  targets.foldl (fun acc t => removeOne t acc) existing
+
 def stackOutcome (existing : List StackEffect) (next : StackEffect) : StackOutcome :=
   match displacedBy existing next with
   | none =>
@@ -256,7 +265,7 @@ def stackOutcome (existing : List StackEffect) (next : StackEffect) : StackOutco
   | some removed =>
       { blocked := false
         removedKeys := removed.map (fun e => e.key)
-        keptKeys := (existing.filter (fun e => !(removed.any (fun d => d.key == e.key)))).map (fun e => e.key) }
+        keptKeys := (removeEach removed existing).map (fun e => e.key) }
 
 /-- Last value of a named statistic in the stat list (first match for the
 clean-room model; runtime stats are unique keys). -/
@@ -265,12 +274,8 @@ def findStat (stats : List (String × Int)) (name : String) : Int :=
   | some p => p.2
   | none => 0
 
-/-- Runtime level fallback: `Number(level || 1)` treats level 0 as 1. -/
-def fallbackLevel (level : Int) : Int :=
-  if level = 0 then 1 else level
-
 /-- `resolveStackOrder`: HP_REGEN_UP uses `regHp`; otherwise explicit order,
-then the family stat, then the level fallback. -/
+then the family stat, then the level fallback (level || 1). -/
 def stackOrderFor (family : Option String) (explicit : Option Int)
     (stats : List (String × Int)) (level : Int) : Int :=
   match family with

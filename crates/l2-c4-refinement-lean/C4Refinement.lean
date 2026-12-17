@@ -54,6 +54,7 @@ Proven refinement theorems (all audited in `C4Refinement/CheckAxioms.lean`):
 * Warehouse: `warehouse_deposit_fee_refines`, `warehouse_deposit_refines`,
   `warehouse_withdraw_refines`;
 * Enchant: `default_weapon_enchant_chance_refines`,
+  `armor_enchant_chance_refines`, `accessory_enchant_chance_refines`,
   `apply_enchant_refines`;
 * Shop price: `npc_buy_price_refines`;
 * Siege: `siege_mass_teleporter_delay_refines`.
@@ -67,5 +68,12 @@ taper and party model also have no Aeneas bridge (the frozen Rust kernels keep
 the legacy death brackets and 1.71/2500 model); their C4Spec proofs and oracle
 vectors carry the reference truth until the clean-core follow-up. Enchant stat scaling
 bonuses, servitor exact table, stats hard caps, combat clamps/reflection and the
-requirements bitmask bridge remain follow-up work. No placeholder proofs and no
-non-standard axioms are used. -/
+requirements bitmask bridge remain follow-up work. Explicit refinement ceilings:
+`enchant.chance_and_safe` bridges every extracted default-chance kernel (weapon
+function plus armor/accessory constants) but its override/safe predicate/roll live
+in unverified `l2-items-core`/server code; `siege.castle_services_and_recovery`
+bridges the only extracted siege kernel (mass-teleporter delay) while service,
+renewal and treasury state are absent from the frozen runtime (issue 334). Both
+rules therefore keep `refinementStatus: partial` and are documented in
+`verification/c4/lean-assets.md` and `verification/c4/refinement-audit.md`. No
+placeholder proofs and no non-standard axioms are used. -/

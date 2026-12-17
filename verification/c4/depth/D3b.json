@@ -152,7 +152,7 @@
       "targetLevel": "A",
       "priority": "P1",
       "owner": "spec-d3b",
-      "justification": "Reference-aligned family/no-family stack model with resolved-order fallback, existing level||0 and incoming level||DEFAULT_EFFECT_LEVEL, no-family debuff/buff block branches, max-level over same-key and 16 vectors.",
+      "justification": "Reference-aligned family/no-family stack model with resolved-order fallback (order ?? level||1), first same-key entry with raw level comparison (stored/incoming normalized >=1; synthetic level-0 equal debuff blocks), no-family debuff/buff block branches, occurrence-based keptKeys and 16 vectors.",
       "currentLevel": "A"
     },
     "effect.buff_slot_limits": {
@@ -184,7 +184,7 @@
       "targetLevel": "A",
       "priority": "P1",
       "owner": "spec-d3b",
-      "justification": "Reference-aligned gate model (debuff-only flags incl. slowed, fake-death guards, physicalMute attack-only, silence/magicMute all casts, all-effect boolean immobile, numeric immobile/stunned ignored) with 16 vectors and iff/monotonicity proofs.",
+      "justification": "Reference-aligned gate model under the approved TON14/L2Solo#193 physical/magic-mute split (debuff-only flags, no slowed field, fake-death guards, canAttack=!disabled, physicalMute blocks physical casts only, magicMute blocks magic casts only, silence blocks both casts, all-effect boolean immobile, numeric immobile/stunned stat ignored) with 16 vectors and iff/monotonicity proofs.",
       "currentLevel": "A"
     },
     "effect.damage_reflection": {
@@ -232,8 +232,8 @@
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d3b",
-      "justification": "RNG-roll model with threshold/caps/guards and known values; runtime stream/catalog pinned by vectors, absent native procs (#329).",
-      "limit": "Math-model scope: strict RNG threshold, capped heals/drains and anger arithmetic with abstract sqrt root; RNG stream, sqrt f64 and the 36-proc catalog are oracle-pinned; native proc runners are absent (#329)."
+      "justification": "RNG-roll model with threshold/caps/guards and known values; runtime stream/catalog pinned by vectors, absent native procs (#329). D-11: C4Spec/WeaponSets magicParalyze definitions/proofs added (abnormal_time 120000 ms, activate_rate 20, lv_bonus_rate 1, skill-level table, item bindings 5639 -> 3075-1 5%, 6315/7718 -> 3079-3 5%); vectors pin the C4 data canonical values against the frozen 15 s catalog policy.",
+      "limit": "Math-model scope: strict RNG threshold, capped heals/drains and anger arithmetic with abstract sqrt root; RNG stream, sqrt f64 and the 36-proc catalog are oracle-pinned; native proc runners are absent (#329). Magic Paralyze constants/bindings are exact data-model proofs; adoption in frozen data/runtime remains clean-core #329 (activate_rate roll order and emulator -50% speed modifiers open)."
     },
     "sa.attack_angle": {
       "formalizability": "f64-rational-rounding",

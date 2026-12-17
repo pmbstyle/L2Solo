@@ -514,7 +514,7 @@
       }
     },
     {
-      "id": "stack-no-family-level-zero-fallback",
+      "id": "stack-no-family-level-zero-equal-blocks",
       "ruleId": "effect.stack_displacement",
       "arithmetic": "boolean+integer",
       "inputs": {
@@ -534,11 +534,11 @@
         }
       },
       "expected": {
-        "blocked": false,
-        "removedKeys": [
+        "blocked": true,
+        "removedKeys": [],
+        "keptKeys": [
           "k"
-        ],
-        "keptKeys": []
+        ]
       },
       "provenance": {
         "method": "reference_formula",
@@ -582,10 +582,11 @@
         }
       },
       "expected": {
-        "blocked": true,
-        "removedKeys": [],
+        "blocked": false,
+        "removedKeys": [
+          "k"
+        ],
         "keptKeys": [
-          "k",
           "k"
         ]
       },
@@ -3472,8 +3473,7 @@
           "rooted": false,
           "silenced": false,
           "physicalMuted": false,
-          "magicMuted": false,
-          "slowed": false
+          "magicMuted": false
         },
         "canAttack": false,
         "canMove": false,
@@ -3515,8 +3515,7 @@
           "rooted": false,
           "silenced": false,
           "physicalMuted": false,
-          "magicMuted": false,
-          "slowed": false
+          "magicMuted": false
         },
         "canAttack": false,
         "canMove": false,
@@ -3558,8 +3557,7 @@
           "rooted": false,
           "silenced": false,
           "physicalMuted": false,
-          "magicMuted": false,
-          "slowed": false
+          "magicMuted": false
         },
         "canAttack": false,
         "canMove": false,
@@ -3601,8 +3599,7 @@
           "rooted": false,
           "silenced": false,
           "physicalMuted": false,
-          "magicMuted": false,
-          "slowed": false
+          "magicMuted": false
         },
         "canAttack": false,
         "canMove": false,
@@ -3644,8 +3641,7 @@
           "rooted": true,
           "silenced": false,
           "physicalMuted": false,
-          "magicMuted": false,
-          "slowed": false
+          "magicMuted": false
         },
         "canAttack": true,
         "canMove": false,
@@ -3687,8 +3683,7 @@
           "rooted": false,
           "silenced": true,
           "physicalMuted": false,
-          "magicMuted": false,
-          "slowed": false
+          "magicMuted": false
         },
         "canAttack": true,
         "canMove": true,
@@ -3730,8 +3725,7 @@
           "rooted": false,
           "silenced": false,
           "physicalMuted": false,
-          "magicMuted": false,
-          "slowed": false
+          "magicMuted": false
         },
         "canAttack": true,
         "canMove": true,
@@ -3776,12 +3770,11 @@
           "rooted": false,
           "silenced": false,
           "physicalMuted": true,
-          "magicMuted": false,
-          "slowed": false
+          "magicMuted": false
         },
-        "canAttack": false,
+        "canAttack": true,
         "canMove": true,
-        "canCastPhysical": true,
+        "canCastPhysical": false,
         "canCastMagic": true,
         "canBasic": true
       },
@@ -3822,12 +3815,11 @@
           "rooted": false,
           "silenced": false,
           "physicalMuted": false,
-          "magicMuted": true,
-          "slowed": false
+          "magicMuted": true
         },
         "canAttack": true,
         "canMove": true,
-        "canCastPhysical": false,
+        "canCastPhysical": true,
         "canCastMagic": false,
         "canBasic": true
       },
@@ -3868,8 +3860,7 @@
           "rooted": false,
           "silenced": false,
           "physicalMuted": false,
-          "magicMuted": false,
-          "slowed": false
+          "magicMuted": false
         },
         "canAttack": true,
         "canMove": true,
@@ -3915,8 +3906,7 @@
           "rooted": false,
           "silenced": false,
           "physicalMuted": false,
-          "magicMuted": false,
-          "slowed": false
+          "magicMuted": false
         },
         "canAttack": true,
         "canMove": false,
@@ -3958,8 +3948,7 @@
           "rooted": false,
           "silenced": false,
           "physicalMuted": false,
-          "magicMuted": false,
-          "slowed": true
+          "magicMuted": false
         },
         "canAttack": true,
         "canMove": true,
@@ -4002,8 +3991,7 @@
           "rooted": false,
           "silenced": false,
           "physicalMuted": false,
-          "magicMuted": false,
-          "slowed": false
+          "magicMuted": false
         },
         "canAttack": true,
         "canMove": true,
@@ -4048,8 +4036,7 @@
           "rooted": true,
           "silenced": false,
           "physicalMuted": false,
-          "magicMuted": false,
-          "slowed": false
+          "magicMuted": false
         },
         "canAttack": false,
         "canMove": false,
@@ -4092,8 +4079,7 @@
           "rooted": false,
           "silenced": false,
           "physicalMuted": false,
-          "magicMuted": false,
-          "slowed": false
+          "magicMuted": false
         },
         "canAttack": false,
         "canMove": false,
@@ -4132,8 +4118,7 @@
           "rooted": false,
           "silenced": false,
           "physicalMuted": false,
-          "magicMuted": false,
-          "slowed": false
+          "magicMuted": false
         },
         "canAttack": false,
         "canMove": false,

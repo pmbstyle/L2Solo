@@ -166,7 +166,7 @@ theorem warDeclarationAllowed_implies_privilege {sameClan sameAllied dissolving 
   unfold warDeclarationAllowed at h
   simp at h
   exact h.1.1.2
-theorem warDeclarationAllowed_manual_no_member_min :
+theorem warDeclarationAllowed_core_ok :
     warDeclarationAllowed false false false true 3 3 0 = true := by decide
 
 theorem warCanWage_iff (members : Nat) : warCanWage members = true ↔ 15 ≤ members := by
@@ -1016,9 +1016,9 @@ theorem warRefusalCheck_some_ne_ok {clan : WarClanRef} {requireMembers : Bool} {
       · simp at h
 
 theorem warDeclarationCheck_ok_iff (clan target : Option WarClanRef) (outgoingCount : Nat)
-    (manual replying : Bool) :
-    warDeclarationCheck clan target outgoingCount manual replying = .ok ↔
-    warDeclarationAllowedState clan target outgoingCount manual replying = true := by
+    (memberCountEnabled replying : Bool) :
+    warDeclarationCheck clan target outgoingCount memberCountEnabled replying = .ok ↔
+    warDeclarationAllowedState clan target outgoingCount memberCountEnabled replying = true := by
   unfold warDeclarationCheck warDeclarationAllowedState
   cases clan with
   | none => simp
@@ -1030,10 +1030,10 @@ theorem warDeclarationCheck_ok_iff (clan target : Option WarClanRef) (outgoingCo
       · simp [hid]
       · have hne : c.id ≠ t.id := hid
         cases hally : sameAlliance c.allyId t.allyId
-        · cases hrc : warRefusalCheck c (!manual) with
+        · cases hrc : warRefusalCheck c memberCountEnabled with
           | some code => simp [hid, hally, hrc, warRefusalCheck_some_ne_ok hrc]
           | none =>
-            cases hrt : warRefusalCheck t (!manual && !replying) with
+            cases hrt : warRefusalCheck t (memberCountEnabled && !replying) with
             | some code => simp [hid, hally, hrc, hrt, hne, warRefusalCheck_some_ne_ok hrt]
             | none =>
               by_cases hlim : outgoingCount < warMaxDeclarations
@@ -1043,83 +1043,93 @@ theorem warDeclarationCheck_ok_iff (clan target : Option WarClanRef) (outgoingCo
         · simp [hid, hally, hne]
 
 theorem warDeclarationCheck_not_found :
-    warDeclarationCheck none none 0 false false = .clanNotFound := by decide
+    warDeclarationCheck none none 0 true false = .clanNotFound := by decide
 theorem warDeclarationCheck_own_clan :
     warDeclarationCheck
       (some { id := 1, level := 3, members := 15, allyId := 0, dissolving := false })
       (some { id := 1, level := 3, members := 15, allyId := 0, dissolving := false })
-      0 false false = .ownClan := by decide
+      0 true false = .ownClan := by decide
 theorem warDeclarationCheck_same_alliance :
     warDeclarationCheck
       (some { id := 1, level := 3, members := 15, allyId := 4, dissolving := false })
       (some { id := 2, level := 3, members := 15, allyId := 4, dissolving := false })
-      0 false false = .sameAlliance := by decide
+      0 true false = .sameAlliance := by decide
 theorem warDeclarationCheck_different_alliance_ok :
     warDeclarationCheck
       (some { id := 1, level := 3, members := 15, allyId := 4, dissolving := false })
       (some { id := 2, level := 3, members := 15, allyId := 5, dissolving := false })
-      0 false false = .ok := by decide
+      0 true false = .ok := by decide
 theorem warDeclarationCheck_zero_alliance_not_same :
     warDeclarationCheck
       (some { id := 1, level := 3, members := 15, allyId := 0, dissolving := false })
       (some { id := 2, level := 3, members := 15, allyId := 0, dissolving := false })
-      0 false false = .ok := by decide
-theorem warDeclarationCheck_manual_no_member_min :
+      0 true false = .ok := by decide
+theorem warDeclarationCheck_manual_requires_members :
     warDeclarationCheck
       (some { id := 1, level := 3, members := 1, allyId := 0, dissolving := false })
       (some { id := 2, level := 3, members := 1, allyId := 0, dissolving := false })
-      0 true false = .ok := by decide
-theorem warDeclarationCheck_autonomous_requires_members :
+      0 true false = .clanMembers := by decide
+theorem warDeclarationCheck_declarer_requires_members :
     warDeclarationCheck
       (some { id := 1, level := 3, members := 14, allyId := 0, dissolving := false })
       (some { id := 2, level := 3, members := 15, allyId := 0, dissolving := false })
-      0 false false = .clanMembers := by decide
+      0 true false = .clanMembers := by decide
+theorem warDeclarationCheck_target_requires_members :
+    warDeclarationCheck
+      (some { id := 1, level := 3, members := 15, allyId := 0, dissolving := false })
+      (some { id := 2, level := 3, members := 14, allyId := 0, dissolving := false })
+      0 true false = .clanMembers := by decide
 theorem warDeclarationCheck_replying_target_small :
     warDeclarationCheck
       (some { id := 1, level := 3, members := 15, allyId := 0, dissolving := false })
       (some { id := 2, level := 3, members := 5, allyId := 0, dissolving := false })
-      0 false true = .ok := by decide
-theorem warDeclarationCheck_autonomous_reply_still_checks_declarer :
+      0 true true = .ok := by decide
+theorem warDeclarationCheck_reply_still_checks_declarer :
     warDeclarationCheck
       (some { id := 1, level := 3, members := 14, allyId := 0, dissolving := false })
       (some { id := 2, level := 3, members := 5, allyId := 0, dissolving := false })
-      0 false true = .clanMembers := by decide
+      0 true true = .clanMembers := by decide
+theorem warDeclarationCheck_admin_switch_disables_members :
+    warDeclarationCheck
+      (some { id := 1, level := 3, members := 1, allyId := 0, dissolving := false })
+      (some { id := 2, level := 3, members := 1, allyId := 0, dissolving := false })
+      0 false false = .ok := by decide
 theorem warDeclarationCheck_limit_boundary :
     warDeclarationCheck
       (some { id := 1, level := 3, members := 15, allyId := 0, dissolving := false })
       (some { id := 2, level := 3, members := 15, allyId := 0, dissolving := false })
-      29 false false = .ok ∧
+      29 true false = .ok ∧
     warDeclarationCheck
       (some { id := 1, level := 3, members := 15, allyId := 0, dissolving := false })
       (some { id := 2, level := 3, members := 15, allyId := 0, dissolving := false })
-      30 false false = .warLimit := by decide
+      30 true false = .warLimit := by decide
 theorem warDeclarationCheck_dissolving_and_level :
     warDeclarationCheck
       (some { id := 1, level := 3, members := 15, allyId := 0, dissolving := true })
       (some { id := 2, level := 3, members := 15, allyId := 0, dissolving := false })
-      0 false false = .clanDissolving ∧
+      0 true false = .clanDissolving ∧
     warDeclarationCheck
       (some { id := 1, level := 2, members := 15, allyId := 0, dissolving := false })
       (some { id := 2, level := 3, members := 15, allyId := 0, dissolving := false })
-      0 false false = .clanLevel ∧
+      0 true false = .clanLevel ∧
     warDeclarationCheck
       (some { id := 1, level := 3, members := 15, allyId := 0, dissolving := false })
       (some { id := 2, level := 2, members := 15, allyId := 0, dissolving := false })
-      0 false false = .clanLevel := by decide
+      0 true false = .clanLevel := by decide
 
 theorem warPrivilegeOk_known :
     warPrivilegeOk true 0 = true ∧ warPrivilegeOk false 1024 = true ∧
     warPrivilegeOk false 0 = false ∧ warPrivilegeOk false 1 = false := by decide
 
 theorem warDeclarePermitted_iff (clan target : Option WarClanRef) (outgoingCount : Nat)
-    (isLeader : Bool) (privileges : Nat) (manual replying : Bool) :
-    warDeclarePermitted clan target outgoingCount isLeader privileges manual replying = true ↔
+    (isLeader : Bool) (privileges : Nat) (memberCountEnabled replying : Bool) :
+    warDeclarePermitted clan target outgoingCount isLeader privileges memberCountEnabled replying = true ↔
     warPrivilegeOk isLeader privileges = true ∧
-    warDeclarationAllowedState clan target outgoingCount manual replying = true := by
+    warDeclarationAllowedState clan target outgoingCount memberCountEnabled replying = true := by
   unfold warDeclarePermitted
   by_cases hp : warPrivilegeOk isLeader privileges = true
   · simp only [hp, Bool.true_and, decide_eq_true_eq]
-    simpa using (warDeclarationCheck_ok_iff clan target outgoingCount manual replying)
+    simpa using (warDeclarationCheck_ok_iff clan target outgoingCount memberCountEnabled replying)
   · have hp' : warPrivilegeOk isLeader privileges = false := by
       cases h : warPrivilegeOk isLeader privileges with
       | false => rfl
@@ -1130,15 +1140,15 @@ theorem warDeclarePermitted_known :
     warDeclarePermitted
       (some { id := 1, level := 3, members := 15, allyId := 0, dissolving := false })
       (some { id := 2, level := 3, members := 15, allyId := 0, dissolving := false })
-      0 true 0 false false = true ∧
+      0 true 0 true false = true ∧
     warDeclarePermitted
       (some { id := 1, level := 3, members := 15, allyId := 0, dissolving := false })
       (some { id := 2, level := 3, members := 15, allyId := 0, dissolving := false })
-      0 false 1024 false false = true ∧
+      0 false 1024 true false = true ∧
     warDeclarePermitted
       (some { id := 1, level := 3, members := 15, allyId := 0, dissolving := false })
       (some { id := 2, level := 3, members := 15, allyId := 0, dissolving := false })
-      0 false 0 false false = false := by decide
+      0 false 0 true false = false := by decide
 
 /-! ## Directed clan-war state, relation and history -/
 
@@ -1249,6 +1259,12 @@ theorem quarteringInput_festival_only : quarteringInput false false true = true 
 theorem quarteringInput_mutual_not_required :
     quarteringInput (warDeclActive (warDeclare emptyWarState 1 2) 1 2) false false = true ∧
     warDeclActive (warDeclare emptyWarState 1 2) 2 1 = false := by decide
+
+theorem warTimeoutSec_eq : warTimeoutSec = 86400 := rfl
+theorem warTimeoutSec_hours : warTimeoutSec = 24 * 60 * 60 := by decide
+theorem warTimeoutMs_eq : warTimeoutMs = 86400000 := by decide
+theorem publicRedeclareCooldownSec_eq : publicRedeclareCooldownSec = 432000 := rfl
+theorem publicRedeclareCooldownSec_days : publicRedeclareCooldownSec = 5 * 86400 := by decide
 
 theorem warExpired_false_without_auto (timing : WarTiming) (h : timing.autoExpiry = false)
     (start now : Nat) : warExpired timing start now = false := by

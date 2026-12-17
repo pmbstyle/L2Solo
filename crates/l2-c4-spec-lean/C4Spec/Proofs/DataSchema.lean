@@ -865,9 +865,12 @@ theorem recipeCanStart_needsPrior :
 theorem recipeCanStart_levelTooLow : recipeCanStart 59 60 none none = false := by decide
 
 theorem capacity_messages_known :
-    capacityMessage "quest_reward_slots" = some "inventory slots" ∧
-      capacityMessage "quest_reward_weight" = some "weight" ∧
-      capacityMessage "quest_reward_stack" = some "stack limit" ∧
+    capacityMessage "quest_reward_slots" =
+        some "Make room in your inventory to collect the recipe." ∧
+      capacityMessage "quest_reward_weight" =
+        some "Lighten your load to collect the recipe." ∧
+      capacityMessage "quest_reward_stack" =
+        some "Your stack of this recipe is full. Clear room in the stack to collect it." ∧
       capacityMessage "other" = none := by decide
 
 end C4Spec.Proofs.DataSchema

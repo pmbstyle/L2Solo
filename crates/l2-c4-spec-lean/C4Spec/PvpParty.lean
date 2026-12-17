@@ -465,7 +465,7 @@ def oustOutcome (isLeader targetIsSelf targetKnown : Bool) (beforeSize : Nat) : 
 def dismissAllowed (isLeader : Bool) : Bool := isLeader
 
 /-- Logout clears pending invitations. -/
-def logoutClearsPending (pending : List Nat) : List Nat := []
+def logoutClearsPending (_pending : List Nat) : List Nat := []
 
 /-- Party reward participant ids: living, in-world, in-radius members of the
 attacker party only (the command-channel list contributes nothing). -/
@@ -480,7 +480,7 @@ def questRecipientEligible (dz : Int) (isKiller : Bool) : Bool :=
 /-- New-party distribution stores the clamped invite value; an existing party
 keeps its stored value and ignores the invite value. -/
 def newPartyDistribution (raw : Int) : Int := distributionClamp raw
-def existingPartyDistribution (stored raw : Int) : Int := stored
+def existingPartyDistribution (stored _raw : Int) : Int := stored
 
 /-- Loot cursor advance: +1 in the two round-robin order modes, unchanged in
 the looter/random modes. -/

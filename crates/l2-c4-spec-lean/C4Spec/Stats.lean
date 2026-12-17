@@ -136,7 +136,7 @@ def weightGrade (load maxLoad : Rat) : Nat :=
   if maxLoad = 0 ∨ load = 0 then 0
   else if maxLoad ≤ load then 4
   else if 4 * maxLoad ≤ 5 * load then 3
-  else if 2 * maxLoad ≤ 3 * load then 2
+  else if 333 * maxLoad ≤ 500 * load then 2
   else if maxLoad ≤ 2 * load then 1
   else 0
 
@@ -149,24 +149,33 @@ def weightRunSpdPct (grade : Nat) : Nat :=
   | 3 => 50
   | _ => 0
 
-/-- Wire run-speed percent actually applied: grade 4 still multiplies by 0.5
-and is separately blocked by blocksMove (R-D3b-2). -/
+/-- Wire run-speed percent actually applied by the canonical model: the
+four-build cross-check applies the same [100,100,50,50,0] speed multiplier to
+movement (Lv4 = 0). The frozen pre-cutover parity keeps 50 at Lv4 with a
+separate movement block; that parity model lives in C4Spec.Inventory. -/
 def weightWireRunSpdPct (grade : Nat) : Nat :=
   match grade with
   | 0 => 100
   | 1 => 100
   | 2 => 50
   | 3 => 50
-  | _ => 50
+  | _ => 0
 
+/-- HP/MP regeneration percent by grade (four-build cross-check:
+100/50/50/50/10; Lv4 is 10%, not the frozen 10% at Lv3-4). -/
 def weightRegenPct (grade : Nat) : Nat :=
   match grade with
   | 0 => 100
   | 1 => 50
   | 2 => 50
+  | 3 => 50
   | _ => 10
 
-def weightBlocksCombat (grade : Nat) : Bool := decide (3 ≤ grade)
+/-- No weight-grade-gated combat mute in the four-build cross-check
+(the weight-penalty grade field is only consumed for speed/regen and ETC status). -/
+def weightBlocksCombat (_grade : Nat) : Bool := false
+
+/-- Lv4 speed is 0 in the canonical model, so movement is blocked at Lv4. -/
 def weightBlocksMove (grade : Nat) : Bool := decide (4 ≤ grade)
 
 /-! ## Gear, condition and active requirement gating -/

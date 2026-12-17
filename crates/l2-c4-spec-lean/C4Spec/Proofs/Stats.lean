@@ -771,7 +771,7 @@ theorem weightGrade_spec (load maxLoad : Rat) :
       if maxLoad = 0 ∨ load = 0 then 0
       else if maxLoad ≤ load then 4
       else if 4 * maxLoad ≤ 5 * load then 3
-      else if 2 * maxLoad ≤ 3 * load then 2
+      else if 333 * maxLoad ≤ 500 * load then 2
       else if maxLoad ≤ 2 * load then 1
       else 0 := rfl
 
@@ -789,7 +789,7 @@ theorem weightGrade_le_four (load maxLoad : Rat) : weightGrade load maxLoad ≤ 
     · simp [hz, h1]
     · by_cases h2 : 4 * maxLoad ≤ 5 * load
       · simp [hz, h1, h2]
-      · by_cases h3 : 2 * maxLoad ≤ 3 * load
+      · by_cases h3 : 333 * maxLoad ≤ 500 * load
         · simp [hz, h1, h2, h3]
         · by_cases h4 : maxLoad ≤ 2 * load
           · simp [hz, h1, h2, h3, h4]
@@ -810,7 +810,7 @@ theorem weightGrade_eq_three_of {load maxLoad : Rat} (hm : 0 < maxLoad)
   simp [hz, hn4, h1]
 
 theorem weightGrade_eq_two_of {load maxLoad : Rat} (hm : 0 < maxLoad)
-    (h1 : 2 * maxLoad ≤ 3 * load) (h2 : 5 * load < 4 * maxLoad) :
+    (h1 : 333 * maxLoad ≤ 500 * load) (h2 : 5 * load < 4 * maxLoad) :
     weightGrade load maxLoad = 2 := by
   unfold weightGrade
   have hz : ¬ (maxLoad = 0 ∨ load = 0) := by rintro (h0 | h0) <;> grind
@@ -819,13 +819,13 @@ theorem weightGrade_eq_two_of {load maxLoad : Rat} (hm : 0 < maxLoad)
   simp [hz, hn4, hn3, h1]
 
 theorem weightGrade_eq_one_of {load maxLoad : Rat} (hm : 0 < maxLoad)
-    (h1 : maxLoad ≤ 2 * load) (h2 : 3 * load < 2 * maxLoad) :
+    (h1 : maxLoad ≤ 2 * load) (h2 : 500 * load < 333 * maxLoad) :
     weightGrade load maxLoad = 1 := by
   unfold weightGrade
   have hz : ¬ (maxLoad = 0 ∨ load = 0) := by rintro (h0 | h0) <;> grind
   have hn4 : ¬ (maxLoad ≤ load) := by grind
   have hn3 : ¬ (4 * maxLoad ≤ 5 * load) := by grind
-  have hn2 : ¬ (2 * maxLoad ≤ 3 * load) := by grind
+  have hn2 : ¬ (333 * maxLoad ≤ 500 * load) := by grind
   simp [hz, hn4, hn3, hn2, h1]
 
 theorem weightGrade_eq_zero_of_lt {load maxLoad : Rat} (hm : 0 < maxLoad)
@@ -835,7 +835,7 @@ theorem weightGrade_eq_zero_of_lt {load maxLoad : Rat} (hm : 0 < maxLoad)
   · simp [hz]
   · have hn4 : ¬ (maxLoad ≤ load) := by grind
     have hn3 : ¬ (4 * maxLoad ≤ 5 * load) := by grind
-    have hn2 : ¬ (2 * maxLoad ≤ 3 * load) := by grind
+    have hn2 : ¬ (333 * maxLoad ≤ 500 * load) := by grind
     have hn1 : ¬ (maxLoad ≤ 2 * load) := by grind
     simp [hz, hn4, hn3, hn2, hn1]
 
@@ -849,7 +849,7 @@ theorem weightGrade_eq_four_iff {load maxLoad : Rat} (hm : 0 < maxLoad) :
     · simp [hz, h1]
     · by_cases h2 : 4 * maxLoad ≤ 5 * load
       · simp [hz, h1, h2]
-      · by_cases h3 : 2 * maxLoad ≤ 3 * load
+      · by_cases h3 : 333 * maxLoad ≤ 500 * load
         · simp [hz, h1, h2, h3]
         · by_cases h4 : maxLoad ≤ 2 * load
           · simp [hz, h1, h2, h3, h4]
@@ -868,18 +868,18 @@ theorem weightGrade_eq_three_iff {load maxLoad : Rat} (hm : 0 < maxLoad) :
     · by_cases h2 : 4 * maxLoad ≤ 5 * load
       · have hlt : load < maxLoad := by grind
         simp [hz, h1, h2, hlt]
-      · by_cases h3 : 2 * maxLoad ≤ 3 * load
+      · by_cases h3 : 333 * maxLoad ≤ 500 * load
         · simp [hz, h1, h2, h3]
         · by_cases h4 : maxLoad ≤ 2 * load
           · simp [hz, h1, h2, h3, h4]
           · simp [hz, h1, h2, h3, h4]
 
 theorem weightGrade_eq_two_iff {load maxLoad : Rat} (hm : 0 < maxLoad) :
-    weightGrade load maxLoad = 2 ↔ 2 * maxLoad ≤ 3 * load ∧ 5 * load < 4 * maxLoad := by
+    weightGrade load maxLoad = 2 ↔ 333 * maxLoad ≤ 500 * load ∧ 5 * load < 4 * maxLoad := by
   unfold weightGrade
   by_cases hz : maxLoad = 0 ∨ load = 0
   · have hzr : load = 0 := by rcases hz with h0 | h0 <;> grind
-    have hno : ¬ (2 * maxLoad ≤ 3 * load ∧ 5 * load < 4 * maxLoad) := by grind
+    have hno : ¬ (333 * maxLoad ≤ 500 * load ∧ 5 * load < 4 * maxLoad) := by grind
     simp [hz, hno]
   · by_cases h1 : maxLoad ≤ load
     · have hno : ¬ (5 * load < 4 * maxLoad) := by grind
@@ -887,7 +887,7 @@ theorem weightGrade_eq_two_iff {load maxLoad : Rat} (hm : 0 < maxLoad) :
     · by_cases h2 : 4 * maxLoad ≤ 5 * load
       · have hno : ¬ (5 * load < 4 * maxLoad) := by grind
         simp [hz, h1, h2, hno]
-      · by_cases h3 : 2 * maxLoad ≤ 3 * load
+      · by_cases h3 : 333 * maxLoad ≤ 500 * load
         · have hlt : 5 * load < 4 * maxLoad := by grind
           simp [hz, h1, h2, h3, hlt]
         · by_cases h4 : maxLoad ≤ 2 * load
@@ -895,23 +895,23 @@ theorem weightGrade_eq_two_iff {load maxLoad : Rat} (hm : 0 < maxLoad) :
           · simp [hz, h1, h2, h3, h4]
 
 theorem weightGrade_eq_one_iff {load maxLoad : Rat} (hm : 0 < maxLoad) :
-    weightGrade load maxLoad = 1 ↔ maxLoad ≤ 2 * load ∧ 3 * load < 2 * maxLoad := by
+    weightGrade load maxLoad = 1 ↔ maxLoad ≤ 2 * load ∧ 500 * load < 333 * maxLoad := by
   unfold weightGrade
   by_cases hz : maxLoad = 0 ∨ load = 0
   · have hzr : load = 0 := by rcases hz with h0 | h0 <;> grind
-    have hno : ¬ (maxLoad ≤ 2 * load ∧ 3 * load < 2 * maxLoad) := by grind
+    have hno : ¬ (maxLoad ≤ 2 * load ∧ 500 * load < 333 * maxLoad) := by grind
     simp [hz, hno]
   · by_cases h1 : maxLoad ≤ load
-    · have hno : ¬ (3 * load < 2 * maxLoad) := by grind
+    · have hno : ¬ (500 * load < 333 * maxLoad) := by grind
       simp [hz, h1, hno]
     · by_cases h2 : 4 * maxLoad ≤ 5 * load
-      · have hno : ¬ (3 * load < 2 * maxLoad) := by grind
+      · have hno : ¬ (500 * load < 333 * maxLoad) := by grind
         simp [hz, h1, h2, hno]
-      · by_cases h3 : 2 * maxLoad ≤ 3 * load
-        · have hno : ¬ (3 * load < 2 * maxLoad) := by grind
+      · by_cases h3 : 333 * maxLoad ≤ 500 * load
+        · have hno : ¬ (500 * load < 333 * maxLoad) := by grind
           simp [hz, h1, h2, h3, hno]
         · by_cases h4 : maxLoad ≤ 2 * load
-          · have hlt : 3 * load < 2 * maxLoad := by grind
+          · have hlt : 500 * load < 333 * maxLoad := by grind
             simp [hz, h1, h2, h3, h4, hlt]
           · simp [hz, h1, h2, h3, h4]
 
@@ -927,7 +927,7 @@ theorem weightGrade_eq_zero_iff {load maxLoad : Rat} (hm : 0 < maxLoad) :
     · by_cases h2 : 4 * maxLoad ≤ 5 * load
       · have hno : ¬ (2 * load < maxLoad) := by grind
         simp [hz, h1, h2, hno]
-      · by_cases h3 : 2 * maxLoad ≤ 3 * load
+      · by_cases h3 : 333 * maxLoad ≤ 500 * load
         · have hno : ¬ (2 * load < maxLoad) := by grind
           simp [hz, h1, h2, h3, hno]
         · by_cases h4 : maxLoad ≤ 2 * load
@@ -980,18 +980,24 @@ theorem weightRunSpdPct_known_values :
 theorem weightWireRunSpdPct_known_values :
     weightWireRunSpdPct 0 = 100 ∧ weightWireRunSpdPct 1 = 100 ∧
       weightWireRunSpdPct 2 = 50 ∧ weightWireRunSpdPct 3 = 50 ∧
-      weightWireRunSpdPct 4 = 50 := by decide
+      weightWireRunSpdPct 4 = 0 := by decide
 
 theorem weightRegenPct_known_values :
     weightRegenPct 0 = 100 ∧ weightRegenPct 1 = 50 ∧ weightRegenPct 2 = 50 ∧
-      weightRegenPct 3 = 10 ∧ weightRegenPct 4 = 10 := by decide
+      weightRegenPct 3 = 50 ∧ weightRegenPct 4 = 10 := by decide
 
 theorem weightBlocks_known_values :
     weightBlocksCombat 0 = false ∧ weightBlocksCombat 1 = false ∧
-      weightBlocksCombat 2 = false ∧ weightBlocksCombat 3 = true ∧
-      weightBlocksCombat 4 = true ∧ weightBlocksMove 0 = false ∧
+      weightBlocksCombat 2 = false ∧ weightBlocksCombat 3 = false ∧
+      weightBlocksCombat 4 = false ∧ weightBlocksMove 0 = false ∧
       weightBlocksMove 1 = false ∧ weightBlocksMove 2 = false ∧
       weightBlocksMove 3 = false ∧ weightBlocksMove 4 = true := by decide
+
+theorem weightGrade_666_boundary :
+    weightGrade (333 / 5) 100 = 2 ∧ weightGrade (665 / 10) 100 = 1 := by
+  constructor
+  · exact weightGrade_eq_two_of (by grind) (by grind) (by grind)
+  · exact weightGrade_eq_one_of (by grind) (by grind) (by grind)
 
 theorem weightGrade_known_values :
     weightGrade 0 100 = 0 ∧ weightGrade 49 100 = 0 ∧ weightGrade 50 100 = 1 ∧

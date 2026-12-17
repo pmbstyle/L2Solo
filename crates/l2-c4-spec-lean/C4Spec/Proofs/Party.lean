@@ -61,7 +61,7 @@ theorem partyBonus_known :
 theorem partyBonus_of_gt_nine {count : Nat} (h : 9 < count) : partyBonus count = 1 := by
   unfold partyBonus
   have hc : count = 0 ∨ 9 < count := Or.inr h
-  rw [if_pos hc]
+  rw [ite_eq_left hc]
 
 theorem partyBonusWithRate_empty (r : Rat) : partyBonusWithRate 0 r = 1 := by
   unfold partyBonusWithRate; simp
@@ -70,13 +70,13 @@ theorem partyBonusWithRate_of_gt_nine {count : Nat} (h : 9 < count) (r : Rat) :
     partyBonusWithRate count r = 1 := by
   unfold partyBonusWithRate
   have hc : count = 0 ∨ 9 < count := Or.inr h
-  rw [if_pos hc]
+  rw [ite_eq_left hc]
 
 theorem partyBonusWithRate_of_valid {count : Nat} (h1 : 1 ≤ count) (h9 : count ≤ 9)
     (r : Rat) : partyBonusWithRate count r = r * ((partyBonusPct count : Rat) / 100) := by
   unfold partyBonusWithRate
   have hc : ¬ (count = 0 ∨ 9 < count) := by omega
-  rw [if_neg hc]
+  rw [ite_eq_right hc]
 
 theorem partyBonusWithRate_two (r : Rat) : partyBonusWithRate 2 r = r * (13 / 10) := by
   rw [partyBonusWithRate_of_valid (by decide) (by decide)]
@@ -117,7 +117,7 @@ theorem partyBonusForLevels_gt_nine {levels : List Nat} (h : 9 < levels.length) 
     partyBonusForLevels levels r = 1 := by
   unfold partyBonusForLevels
   have hc : levels.length = 0 ∨ 9 < levels.length := Or.inr h
-  rw [if_pos hc]
+  rw [ite_eq_left hc]
 
 theorem partyBonusForLevels_single (level : Nat) (r : Rat) :
     partyBonusForLevels [level] r = r := by
@@ -125,7 +125,7 @@ theorem partyBonusForLevels_single (level : Nat) (r : Rat) :
   have hidx : bonusIndex [level] = 1 := by unfold bonusIndex; rw [hll]; rfl
   unfold partyBonusForLevels
   have hc : ¬ ([level].length = 0 ∨ 9 < [level].length) := by simp
-  rw [if_neg hc, hidx]
+  rw [ite_eq_right hc, hidx]
   unfold partyBonusPct; grind
 
 theorem partyBonusForLevels_known (r : Rat) :
@@ -146,12 +146,12 @@ theorem partyBonusForLevels_known (r : Rat) :
   have i4 : bonusIndex [30, 10, 10] = 1 := by unfold bonusIndex; rw [h4]; rfl
   have i5 : bonusIndex [40, 40, 40, 40, 40, 40, 40, 40, 40] = 9 := by unfold bonusIndex; rw [h5]; rfl
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
-  · unfold partyBonusForLevels; rw [if_neg (by decide), i1]; unfold partyBonusPct; grind
-  · unfold partyBonusForLevels; rw [if_neg (by decide), i2]; unfold partyBonusPct; grind
-  · unfold partyBonusForLevels; rw [if_neg (by decide), i3]; unfold partyBonusPct; grind
-  · unfold partyBonusForLevels; rw [if_neg (by decide), i4]; unfold partyBonusPct; grind
-  · unfold partyBonusForLevels; rw [if_neg (by decide), i5]; unfold partyBonusPct; grind
-  · unfold partyBonusForLevels; rw [if_pos (by decide)]
+  · unfold partyBonusForLevels; rw [ite_eq_right (by decide), i1]; unfold partyBonusPct; grind
+  · unfold partyBonusForLevels; rw [ite_eq_right (by decide), i2]; unfold partyBonusPct; grind
+  · unfold partyBonusForLevels; rw [ite_eq_right (by decide), i3]; unfold partyBonusPct; grind
+  · unfold partyBonusForLevels; rw [ite_eq_right (by decide), i4]; unfold partyBonusPct; grind
+  · unfold partyBonusForLevels; rw [ite_eq_right (by decide), i5]; unfold partyBonusPct; grind
+  · unfold partyBonusForLevels; rw [ite_eq_left (by decide)]
 
 -- ## Pool, truncated shares, remainder
 
@@ -169,12 +169,12 @@ theorem remainderCount_eq_of_ge {pool : Rat} {shares : List Nat}
     (h : shares.sum ≥ truncRat pool) : remainderCount pool shares = 0 := by
   unfold remainderCount
   have hle : ¬ truncRat pool > shares.sum := by omega
-  rw [if_neg hle]
+  rw [ite_eq_right hle]
 
 theorem remainderCount_eq_of_pos {pool : Rat} {shares : List Nat}
     (h : shares.sum < truncRat pool) : remainderCount pool shares = truncRat pool - shares.sum := by
   unfold remainderCount
-  rw [if_pos h]
+  rw [ite_eq_left h]
 
 theorem remainderCount_le_target (pool : Rat) (shares : List Nat) :
     remainderCount pool shares ≤ truncRat pool := by
@@ -226,9 +226,9 @@ theorem gapDivisor_le_five {member killed : Nat} (h : member ≤ killed + 5) :
     gapDivisor member killed = 1 := by
   have hgap : Nat.min 78 (if killed ≤ member then member - killed else 0) ≤ 5 := by
     by_cases hk : killed ≤ member
-    · rw [if_pos hk]
+    · rw [ite_eq_left hk]
       exact Nat.le_trans (Nat.min_le_right _ _) (by omega)
-    · rw [if_neg hk]
+    · rw [ite_eq_right hk]
       exact Nat.le_trans (Nat.min_le_right _ _) (Nat.zero_le 5)
   unfold gapDivisor
   simp [hgap]
@@ -260,7 +260,7 @@ theorem postShareExp_basic : postShareExp 100 40 40 false 0 1 1 1 = 100 := by
   rw [gapDivisor_known.2.2, overhitMultiplier_false]
   simp only [truncRat_div_one, truncRat_mul_one]
 
-theorem postShareSp_basic : postShareSp 100 40 40 1 = 100 := by
+theorem postShareSp_basic : postShareSp 100 40 40 1 1 = 100 := by
   unfold postShareSp
   dsimp only
   rw [gapDivisor_known.2.2]
@@ -280,7 +280,7 @@ theorem postShareExp_gap_then_truncate : postShareExp 120 46 40 false 0 1 1 1 = 
 
 theorem postShareExp_overhit_exp_only :
     postShareExp 100 40 40 true 10 100 1 1 = 110 ∧
-      postShareSp 100 40 40 1 = 100 := by
+      postShareSp 100 40 40 1 1 = 100 := by
   constructor
   · have hg : gapDivisor 40 40 = 1 := gapDivisor_known.2.2
     have hm : overhitMultiplier true 10 100 = 11 / 10 := overhitMultiplier_known.1
@@ -292,6 +292,17 @@ theorem postShareExp_overhit_exp_only :
       rw [h]
       exact truncRat_natCast 110
     simp only [truncRat_div_one, h2, truncRat_mul_one]
+  · exact postShareSp_basic
+
+theorem postShareSp_expMul_applies :
+    postShareSp 100 40 40 1 (1 / 2) = 50 ∧
+      postShareSp 100 40 40 1 1 = 100 := by
+  constructor
+  · unfold postShareSp
+    dsimp only
+    rw [gapDivisor_known.2.2]
+    have h : ((100 : Nat) : Rat) * (1 / 2) = ((50 : Nat) : Rat) := by grind
+    simp only [truncRat_div_one, truncRat_mul_one, h, truncRat_natCast]
   · exact postShareSp_basic
 
 -- ## Party scope

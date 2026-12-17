@@ -632,6 +632,39 @@
         "z": -3159
       },
       "expected": {
+        "peaceZone": "mage_start_peace_2",
+        "inPeaceZone": true,
+        "underground": false
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-data-town-zones",
+          "l2solo-data-water-zones",
+          "l2solo-data-castle-services",
+          "l2solo-js-underwater-check",
+          "l2solo-js-giran-arena",
+          "lisvus-peace-zone",
+          "lisvus-arena-zones",
+          "lisvus-arena-zone",
+          "l2solo-js-attack-exec",
+          "l2solo-rust-world-data-rules",
+          "l2solo-rust-siege-catalog",
+          "l2solo-rust-server-siege"
+        ]
+      },
+      "note": "Sampled point lies in overlapping peace polygons; Global.js peaceZoneAt / ZoneIndex::peace_zone_at select the first containing zone in data order."
+    },
+    {
+      "id": "peace-mage_start_peace_4",
+      "ruleId": "zone.town_peace_containment",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "x": -89283,
+        "y": 249746,
+        "z": -3159
+      },
+      "expected": {
         "peaceZone": "mage_start_peace_3",
         "inPeaceZone": true,
         "underground": false
@@ -652,39 +685,8 @@
           "l2solo-rust-siege-catalog",
           "l2solo-rust-server-siege"
         ]
-      }
-    },
-    {
-      "id": "peace-mage_start_peace_4",
-      "ruleId": "zone.town_peace_containment",
-      "arithmetic": "boolean+integer",
-      "inputs": {
-        "x": -89283,
-        "y": 249746,
-        "z": -3159
       },
-      "expected": {
-        "peaceZone": "mage_start_peace_4",
-        "inPeaceZone": true,
-        "underground": false
-      },
-      "provenance": {
-        "method": "reference_data_comparison",
-        "citationIds": [
-          "l2solo-data-town-zones",
-          "l2solo-data-water-zones",
-          "l2solo-data-castle-services",
-          "l2solo-js-underwater-check",
-          "l2solo-js-giran-arena",
-          "lisvus-peace-zone",
-          "lisvus-arena-zones",
-          "lisvus-arena-zone",
-          "l2solo-js-attack-exec",
-          "l2solo-rust-world-data-rules",
-          "l2solo-rust-siege-catalog",
-          "l2solo-rust-server-siege"
-        ]
-      }
+      "note": "Sampled point lies in overlapping peace polygons; Global.js peaceZoneAt / ZoneIndex::peace_zone_at select the first containing zone in data order."
     },
     {
       "id": "peace-mage_start_peace_5",
@@ -696,7 +698,7 @@
         "z": -3159
       },
       "expected": {
-        "peaceZone": "mage_start_peace_5",
+        "peaceZone": "mage_start_peace_3",
         "inPeaceZone": true,
         "underground": false
       },
@@ -716,7 +718,8 @@
           "l2solo-rust-siege-catalog",
           "l2solo-rust-server-siege"
         ]
-      }
+      },
+      "note": "Sampled point lies in overlapping peace polygons; Global.js peaceZoneAt / ZoneIndex::peace_zone_at select the first containing zone in data order."
     },
     {
       "id": "peace-fighter_start_peace_1",
@@ -760,7 +763,7 @@
         "z": -2772
       },
       "expected": {
-        "peaceZone": "fighter_start_peace_2",
+        "peaceZone": "fighter_start_peace_1",
         "inPeaceZone": true,
         "underground": false
       },
@@ -780,7 +783,8 @@
           "l2solo-rust-siege-catalog",
           "l2solo-rust-server-siege"
         ]
-      }
+      },
+      "note": "Sampled point lies in overlapping peace polygons; Global.js peaceZoneAt / ZoneIndex::peace_zone_at select the first containing zone in data order."
     },
     {
       "id": "peace-fighter_start_peace_3",
@@ -792,7 +796,7 @@
         "z": -2772
       },
       "expected": {
-        "peaceZone": "fighter_start_peace_3",
+        "peaceZone": "fighter_start_peace_1",
         "inPeaceZone": true,
         "underground": false
       },
@@ -812,7 +816,8 @@
           "l2solo-rust-siege-catalog",
           "l2solo-rust-server-siege"
         ]
-      }
+      },
+      "note": "Sampled point lies in overlapping peace polygons; Global.js peaceZoneAt / ZoneIndex::peace_zone_at select the first containing zone in data order."
     },
     {
       "id": "peace-fighter_start_peace_4",
@@ -888,7 +893,7 @@
         "z": -3338
       },
       "expected": {
-        "peaceZone": "darkelf_start_peace_2",
+        "peaceZone": "darkelf_start_peace_1",
         "inPeaceZone": true,
         "underground": false
       },
@@ -908,7 +913,8 @@
           "l2solo-rust-siege-catalog",
           "l2solo-rust-server-siege"
         ]
-      }
+      },
+      "note": "Sampled point lies in overlapping peace polygons; Global.js peaceZoneAt / ZoneIndex::peace_zone_at select the first containing zone in data order."
     },
     {
       "id": "peace-elf_start_peace1",
@@ -984,7 +990,7 @@
         "z": -3332
       },
       "expected": {
-        "peaceZone": "elf_start_peace3",
+        "peaceZone": "elf_start_peace1",
         "inPeaceZone": true,
         "underground": false
       },
@@ -1004,7 +1010,8 @@
           "l2solo-rust-siege-catalog",
           "l2solo-rust-server-siege"
         ]
-      }
+      },
+      "note": "Sampled point lies in overlapping peace polygons; Global.js peaceZoneAt / ZoneIndex::peace_zone_at select the first containing zone in data order."
     },
     {
       "id": "peace-orc_start_peace",
@@ -1048,7 +1055,7 @@
         "z": 40
       },
       "expected": {
-        "peaceZone": "orc_town_peace2",
+        "peaceZone": "orc_start_peace",
         "inPeaceZone": true,
         "underground": false
       },
@@ -1068,7 +1075,8 @@
           "l2solo-rust-siege-catalog",
           "l2solo-rust-server-siege"
         ]
-      }
+      },
+      "note": "Sampled point lies in overlapping peace polygons; Global.js peaceZoneAt / ZoneIndex::peace_zone_at select the first containing zone in data order."
     },
     {
       "id": "peace-dwarf_start",
@@ -1304,7 +1312,7 @@
         "z": -3579
       },
       "expected": {
-        "peaceZone": "speaking_port_peace5",
+        "peaceZone": "speaking_port_peace3",
         "inPeaceZone": true,
         "underground": false
       },
@@ -1324,7 +1332,8 @@
           "l2solo-rust-siege-catalog",
           "l2solo-rust-server-siege"
         ]
-      }
+      },
+      "note": "Sampled point lies in overlapping peace polygons; Global.js peaceZoneAt / ZoneIndex::peace_zone_at select the first containing zone in data order."
     },
     {
       "id": "peace-speaking_port_peace6",
@@ -1688,7 +1697,7 @@
         "z": -3508
       },
       "expected": {
-        "peaceZone": "dion_monster_race3",
+        "peaceZone": "dion_monster_race1",
         "inPeaceZone": true,
         "underground": false
       },
@@ -1708,7 +1717,8 @@
           "l2solo-rust-siege-catalog",
           "l2solo-rust-server-siege"
         ]
-      }
+      },
+      "note": "Sampled point lies in overlapping peace polygons; Global.js peaceZoneAt / ZoneIndex::peace_zone_at select the first containing zone in data order."
     },
     {
       "id": "peace-dion_monster_race4",
@@ -1720,7 +1730,7 @@
         "z": -3512
       },
       "expected": {
-        "peaceZone": "dion_monster_race4",
+        "peaceZone": "dion_monster_race1",
         "inPeaceZone": true,
         "underground": false
       },
@@ -1740,7 +1750,8 @@
           "l2solo-rust-siege-catalog",
           "l2solo-rust-server-siege"
         ]
-      }
+      },
+      "note": "Sampled point lies in overlapping peace polygons; Global.js peaceZoneAt / ZoneIndex::peace_zone_at select the first containing zone in data order."
     },
     {
       "id": "peace-dion_monster_race5",
@@ -2008,7 +2019,7 @@
         "z": -3473
       },
       "expected": {
-        "peaceZone": "gludin_pvp_peace_3",
+        "peaceZone": "gludin_pvp_peace_2",
         "inPeaceZone": true,
         "underground": false
       },
@@ -2028,7 +2039,8 @@
           "l2solo-rust-siege-catalog",
           "l2solo-rust-server-siege"
         ]
-      }
+      },
+      "note": "Sampled point lies in overlapping peace polygons; Global.js peaceZoneAt / ZoneIndex::peace_zone_at select the first containing zone in data order."
     },
     {
       "id": "peace-gludin_pvp_peace_4",
@@ -2040,7 +2052,7 @@
         "z": -3482
       },
       "expected": {
-        "peaceZone": "gludin_pvp_peace_4",
+        "peaceZone": "gludin_pvp_peace_1",
         "inPeaceZone": true,
         "underground": false
       },
@@ -2060,7 +2072,8 @@
           "l2solo-rust-siege-catalog",
           "l2solo-rust-server-siege"
         ]
-      }
+      },
+      "note": "Sampled point lies in overlapping peace polygons; Global.js peaceZoneAt / ZoneIndex::peace_zone_at select the first containing zone in data order."
     },
     {
       "id": "peace-giran_pvp_peace1",
@@ -2168,7 +2181,7 @@
         "z": -3606
       },
       "expected": {
-        "peaceZone": "giran_pvp_peace4",
+        "peaceZone": "giran_pvp_peace3",
         "inPeaceZone": true,
         "underground": false
       },
@@ -2188,7 +2201,8 @@
           "l2solo-rust-siege-catalog",
           "l2solo-rust-server-siege"
         ]
-      }
+      },
+      "note": "Sampled point lies in overlapping peace polygons; Global.js peaceZoneAt / ZoneIndex::peace_zone_at select the first containing zone in data order."
     },
     {
       "id": "peace-colosseum_peace1",
@@ -2664,7 +2678,7 @@
           "l2solo-rust-server-siege"
         ]
       },
-      "note": "Global.js zoneContains skips the Z range when !underground && !zKnown."
+      "note": "Global.js zoneContains skips the Z range when !underground && !zKnown; peaceZoneAt selects the first containing non-underground peace zone in data order."
     },
     {
       "id": "z-null-underground-zone",
