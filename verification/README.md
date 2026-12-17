@@ -7,8 +7,8 @@ path-filtered `lean-verification.yml` workflow.
 
 | Verified crate | Lean crate | Theorems | Domain |
 |---|---|---|---|
-| `crates/l2-progression-verified` | `crates/l2-progression-lean` | 10 | EXP cap/award/level progression |
-| `crates/l2-c4-rules-verified` | `crates/l2-c4-rules-lean` | 19 | hard stat caps, base-stat index, death EXP brackets + interval/rounding, weight penalty, enchant chances, servitor/henna/raid-curse, NPC sell floor |
+| `crates/l2-progression-verified` | `crates/l2-progression-lean` | 13 | EXP cap/award/level progression |
+| `crates/l2-c4-rules-verified` | `crates/l2-c4-rules-lean` | 20 | hard stat caps, base-stat index, death EXP brackets + interval/rounding, weight penalty, enchant chances, servitor/henna/raid-curse, NPC sell floor |
 | `crates/l2-economy-verified` | `crates/l2-economy-lean` | 9 (8 functions + 1 composition) | Adena/stack/warehouse/enchant conservation, siege gatekeeper delay |
 | `crates/l2-combat-verified` | `crates/l2-combat-lean` | 7 | pull-size normalization, hit/magic chance bounds, melee reflection conservation, owner hate cap, pack factor, spot penalty |
 | `crates/l2-stat-verified` | `crates/l2-stat-lean` | 7 | effective base-stat / positive / non-negative clamps, vital table index, magic-crit cap, requirement bitmask claims |
@@ -51,12 +51,12 @@ version and Aeneas rejects its LLBC with "Incompatible version of charon".
 | `crates/l2-progression-verified/testdata/js_progression_vectors.tsv` | 20,471 golden rows generated from the pinned pre-cutover `ProgressionCap.js` on the C4 experience table. |
 | `crates/l2-progression-verified/tests/js_parity.rs` | Cargo integration tests: JS parity, C4 table invariants, award/level property sweep. |
 | `crates/l2-progression-lean/ProgressionLean/L2ProgressionVerified.lean` | Aeneas-generated Lean model (checked in, drift-checked). |
-| `crates/l2-progression-lean/ProgressionLean/Proofs.lean` | 10 Lean theorems and loop invariant proof. |
-| `crates/l2-progression-lean/ProgressionLean/CheckAxioms.lean` | `#print axioms` audit for all 10 theorems. |
+| `crates/l2-progression-lean/ProgressionLean/Proofs.lean` | 13 Lean theorems and loop invariant proof. |
+| `crates/l2-progression-lean/ProgressionLean/CheckAxioms.lean` | `#print axioms` audit for all 13 theorems. |
 | `crates/l2-c4-rules-verified/` | Pure safe Rust C4 integer rules (stat caps, base-stat index, enchant scaling/chances, death EXP bps, weight penalty, servitor/henna/raid-curse, NPC buy price). |
 | `crates/l2-c4-rules-lean/C4Lean/L2C4RulesVerified.lean` | Aeneas-generated Lean model (checked in, drift-checked). |
-| `crates/l2-c4-rules-lean/C4Lean/Proofs.lean` | 19 Lean theorems covering the C4 rule functions and death EXP interval/rounding (see `COVERAGE.md` §6). |
-| `crates/l2-c4-rules-lean/C4Lean/CheckAxioms.lean` | `#print axioms` audit for all 19 C4-rule theorems. |
+| `crates/l2-c4-rules-lean/C4Lean/Proofs.lean` | 20 Lean theorems covering the C4 rule functions and death EXP interval/rounding (see `COVERAGE.md` §6). |
+| `crates/l2-c4-rules-lean/C4Lean/CheckAxioms.lean` | `#print axioms` audit for all 20 C4-rule theorems. |
 | `crates/l2-economy-verified/` | Pure safe Rust C4 economy/inventory/warehouse/enchant/siege-delay conservation core. |
 | `crates/l2-economy-lean/EconomyLean/L2EconomyVerified.lean` | Aeneas-generated Lean model (checked in, drift-checked). |
 | `crates/l2-economy-lean/EconomyLean/Proofs.lean` | 9 Lean theorems: 8 for the public economy functions plus 1 deposit→withdraw composition theorem over a Lean-defined helper (not a Rust export); see `COVERAGE.md` §7. |

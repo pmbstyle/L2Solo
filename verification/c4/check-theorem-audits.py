@@ -278,7 +278,11 @@ def main():
             continue
         rule_id = rule.get('id', '<missing>')
         lean_spec = rule.get('leanSpec') if isinstance(rule.get('leanSpec'), dict) else {}
-        for name in lean_spec.get('theorems') or []:
+        lean_claims = lean_spec.get('theorems') or []
+        module_proj = project_for_module(rule.get('leanSpecModule'))
+        if lean_claims and module_proj is None:
+            errors.append(f'rule {rule_id}: non-empty leanSpec.theorems requires leanSpecModule under a known Lean project crate (got {rule.get("leanSpecModule")!r})')
+        for name in lean_claims:
             if not isinstance(name, str):
                 errors.append(f'rule {rule_id}: non-string theorem claim in leanSpec.theorems')
                 continue
@@ -290,11 +294,13 @@ def main():
             by_project[proj['name']] = by_project.get(proj['name'], 0) + 1
             if name not in audited[proj['name']]:
                 errors.append(f'rule {rule_id}: claimed theorem {name} is not in {proj["axioms"]} (unaudited axiom dependency)')
-            module_proj = project_for_module(rule.get('leanSpecModule'))
             if module_proj is not None and module_proj['name'] != proj['name']:
                 errors.append(f'rule {rule_id}: claimed theorem {name} belongs to {proj["name"]} but leanSpecModule is in {module_proj["name"]}')
         ref_module_proj = project_for_module(rule.get('refinementModule'))
-        for name in rule.get('refinementTheorems') or []:
+        ref_claims = rule.get('refinementTheorems') or []
+        if ref_claims and ref_module_proj is None:
+            errors.append(f'rule {rule_id}: non-empty refinementTheorems requires refinementModule under a known Lean project crate (got {rule.get("refinementModule")!r})')
+        for name in ref_claims:
             if not isinstance(name, str):
                 errors.append(f'rule {rule_id}: non-string theorem claim in refinementTheorems')
                 continue

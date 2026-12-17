@@ -15,7 +15,7 @@ outside the Aeneas scope. No claim below is stronger than the linked theorem or 
 | `crates/l2-geodata-verified` | `crates/l2-geodata-lean` | 9 | §9.3 | All seven verified functions are called by `l2-geodata-core` (used by `l2-server` geodata paths). |
 | `crates/l2-planner-verified` | `crates/l2-planner-lean` | 9 | §9.4 | All seven verified functions are called by `l2-planner-core` (bot/planner runtime). |
 | `crates/l2-wish-verified` | `crates/l2-wish-lean` | 11 | §9.5 | `l2-wish-core` calls `allocate_item_stock`, `ceil_batches`, `command_draws`, `merge_used_bound` and `merged_branches`; other specs are tested-only (see §9.5). |
-| `crates/l2-c4-spec-lean` | `crates/l2-c4-refinement-lean` | 1554 spec + 9 refinement | §8 | Hand-written C4 reference spec (no Aeneas/Mathlib) covering progression, rewards, party, death (including custom explicit no-penalty reason), resurrection (WIT scope, restore percent, death restoration, mass selection, pet revive, entitlement lifecycle), quest, karma, PvP, D2 Deep Blue/spoil deterministic rules, D2 trade receiver capacity allowance/stack cap, D2-4 personal warehouse capacity/Expand Storage/ExStorage/admission, D3a Strong Type NPC combat max HP, D2-1 castle shop tax/treasury/quote rules, D3b hot shot stock/load/consume/multipliers, D4 movement/restart components, D4 world/actor components, D5 PvP/party components, D3 requirement bitmask/condition/weapon-mask and enchant stat-scaling components, D1 level-up/eligibility/expMul/SP/quest-state/items/kill-credit/beginner-policy/clan-SP/pet models and D8 JS rounding/RNG rule semantics, plus Aeneas refinement bridge for the discrete progression and death-penalty rules; f64/RNG/SQL runtime formulas remain tested-only via `verification/c4/oracle-vectors/`. |
+| `crates/l2-c4-spec-lean` | `crates/l2-c4-refinement-lean` | 1560 spec + 9 refinement | §8 | Hand-written C4 reference spec (no Aeneas/Mathlib) covering progression, rewards, party, death (including custom explicit no-penalty reason), resurrection (WIT scope, restore percent, death restoration, mass selection, pet revive, entitlement lifecycle), quest, karma, PvP, D2 Deep Blue/spoil deterministic rules, D2 trade receiver capacity allowance/stack cap, D2-4 personal warehouse capacity/Expand Storage/ExStorage/admission, D3a Strong Type NPC combat max HP, D2-1 castle shop tax/treasury/quote rules, D3b hot shot stock/load/consume/multipliers, D4 movement/restart components, D4 world/actor components, D5 PvP/party components, D3 requirement bitmask/condition/weapon-mask and enchant stat-scaling components, D1 level-up/eligibility/expMul/SP/quest-state/items/kill-credit/beginner-policy/clan-SP/pet models and D8 JS rounding/RNG rule semantics, plus Aeneas refinement bridge for the discrete progression and death-penalty rules; f64/RNG/SQL runtime formulas remain tested-only via `verification/c4/oracle-vectors/`. |
 
 Sections 1–5 below are the EXP-progression report (kept verbatim from the phase-1 verification
 work); §6 covers `l2-c4-rules-verified`, §7 covers `l2-economy-verified`, §8 covers the C4
@@ -31,7 +31,7 @@ The C4 brackets are canonical (see §6.2).
 
 ## 1. Proven in Lean 4 (Aeneas-extracted from `crates/l2-progression-verified/src/lib.rs`)
 
-All 10 theorems are in `crates/l2-progression-lean/ProgressionLean/Proofs.lean`, build with Lean
+All 13 theorems are in `crates/l2-progression-lean/ProgressionLean/Proofs.lean`, build with Lean
 4.36.0, contain no `sorry`/`admit`, and depend only on the standard axioms `propext`,
 `Classical.choice`, `Quot.sound` (audited by `ProgressionLean/CheckAxioms.lean` and
 `verification/check-proofs.sh`).
@@ -156,7 +156,7 @@ are planned).
 The Lean 4 model `crates/l2-c4-rules-lean/C4Lean/L2C4RulesVerified.lean` is Aeneas-extracted from
 `crates/l2-c4-rules-verified/src/lib.rs` and drift-checked byte-for-byte by
 `verification/extract-lean.sh c4-rules --check`. It contains no `sorry`/`admit` and no non-standard
-axioms. All 19 theorems live in `C4Lean/Proofs.lean`, are audited by `C4Lean/CheckAxioms.lean`
+axioms. All 20 theorems live in `C4Lean/Proofs.lean`, are audited by `C4Lean/CheckAxioms.lean`
 (`verification/check-proofs.sh c4-rules`), and depend only on `propext`, `Classical.choice`,
 `Quot.sound`.
 
