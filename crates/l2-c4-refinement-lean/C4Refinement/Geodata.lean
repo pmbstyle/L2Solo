@@ -1,0 +1,227 @@
+import Aeneas
+import C4Spec
+import GeodataLean.L2GeodataVerified
+import GeodataLean.Proofs
+
+open Aeneas Aeneas.Std Result
+
+set_option linter.unusedVariables false
+set_option linter.deprecated false
+set_option linter.unusedSimpArgs false
+
+namespace C4Refinement.Geodata
+
+/-! ## Geodata Impl=Spec bridge
+
+The extracted `l2_geodata_verified` primitives refine the clean-room
+`C4Spec.WorldRules` geodata model: block/cell indexing for all `u32` inputs,
+the exact 12-bit Z and NSWE decoders for all `u16` cell words, the step rule
+for the four C4 exit bits (E=1, W=2, S=4, N=8), the LOS clearance and the
+vertical A* heuristic. -/
+
+theorem localX_toNat (x : Std.U32) :
+    (C4Spec.WorldRules.localX x.val).toNat = x.val % 32768 := by
+  unfold C4Spec.WorldRules.localX
+  change ((x.val : Int) % (32768 : Int)).toNat = x.val % 32768
+  rw [Int.toNat_emod (by omega) (by decide : (0 : Int) ≤ 32768)]
+  simp [Int.toNat_natCast]
+
+theorem localY_toNat (x : Std.U32) :
+    (C4Spec.WorldRules.localY x.val).toNat = x.val % 32768 := by
+  unfold C4Spec.WorldRules.localY
+  change ((x.val : Int) % (32768 : Int)).toNat = x.val % 32768
+  rw [Int.toNat_emod (by omega) (by decide : (0 : Int) ≤ 32768)]
+  simp [Int.toNat_natCast]
+
+theorem mod_32768_div_128_mod_256 (x : Nat) :
+    (x % 32768) / 128 % 256 = x / 128 % 256 := by
+  have h32768 : (32768 : Nat) = 128 * 256 := by decide
+  rw [h32768, Nat.mod_mul_right_div_self]
+  exact Nat.mod_mod _ _
+
+theorem mod_32768_div_16_mod_8 (x : Nat) :
+    (x % 32768) / 16 % 8 = x / 16 % 8 := by
+  have h32768 : (32768 : Nat) = 16 * 2048 := by decide
+  rw [h32768, Nat.mod_mul_right_div_self]
+  omega
+
+theorem nat_bne_eq_decide_ne (a b : Nat) : (a != b) = decide (a ≠ b) := by
+  by_cases h : a = b
+  · subst h
+    have : (a != a) = false := by
+      cases hh : (a != a) with
+      | false => rfl
+      | true => exact absurd rfl (bne_iff_ne.mp hh)
+    rw [this]; simp
+  · have : (a != b) = true := bne_iff_ne.mpr h
+    rw [this]; simp [h]
+
+theorem hasExitBit_eq_bitwise (nswe : Nat) {bit : Nat}
+    (h : bit = 1 ∨ bit = 2 ∨ bit = 4 ∨ bit = 8) :
+    C4Spec.WorldRules.hasExitBit nswe bit = decide ((nswe &&& bit) ≠ 0) := by
+  have hb_le : bit ≤ 8 := by rcases h with rfl | rfl | rfl | rfl <;> decide
+  have hbit : bit < 16 := by omega
+  have hand : (nswe &&& bit) = (nswe % 16) &&& bit := by
+    have hmod : (nswe &&& bit) % 16 = (nswe % 16) &&& (bit % 16) := by
+      have := Nat.and_mod_two_pow (a := nswe) (b := bit) (n := 4)
+      simpa using this
+    rw [Nat.mod_eq_of_lt hbit] at hmod
+    have hle : nswe &&& bit ≤ 15 := by
+      have := Nat.and_le_right (n := nswe) (m := bit); omega
+    rw [← hmod, Nat.mod_eq_of_lt (by omega)]
+  have hmod2 : (nswe / bit) % 2 = ((nswe % 16) / bit) % 2 := by
+    rcases h with rfl | rfl | rfl | rfl <;> omega
+  have hfin : ∀ r : Fin 16, C4Spec.WorldRules.hasExitBit r.val bit = decide ((r.val &&& bit) ≠ 0) := by
+    rcases h with rfl | rfl | rfl | rfl <;> decide
+  unfold C4Spec.WorldRules.hasExitBit
+  rw [hmod2, hand]
+  exact hfin ⟨nswe % 16, Nat.mod_lt _ (by decide)⟩
+
+theorem block_index_in_region_wp (lx ly : Std.U32) :
+    l2_geodata_verified.block_index_in_region lx ly ⦃ r =>
+      r.val = C4Spec.WorldRules.blockIndex lx.val ly.val ⦄ := by
+  unfold l2_geodata_verified.block_index_in_region C4Spec.WorldRules.blockIndex
+  step*
+  rw [localX_toNat lx, localY_toNat ly]
+  rw [mod_32768_div_128_mod_256, mod_32768_div_128_mod_256]
+  omega
+
+theorem block_index_in_region_refines (lx ly : Std.U32) :
+    ∀ r, l2_geodata_verified.block_index_in_region lx ly = ok r →
+      r.val = C4Spec.WorldRules.blockIndex lx.val ly.val := by
+  intro r hr
+  have h := block_index_in_region_wp lx ly
+  rw [hr] at h
+  simpa [WP.spec_ok] using h
+
+theorem cell_in_block_wp (lx ly : Std.U32) :
+    l2_geodata_verified.cell_in_block lx ly ⦃ r =>
+      r.val = C4Spec.WorldRules.cellInBlock lx.val ly.val ⦄ := by
+  unfold l2_geodata_verified.cell_in_block C4Spec.WorldRules.cellInBlock
+  step*
+  rw [localX_toNat lx, localY_toNat ly]
+  rw [mod_32768_div_16_mod_8, mod_32768_div_16_mod_8]
+  omega
+
+theorem cell_in_block_refines (lx ly : Std.U32) :
+    ∀ r, l2_geodata_verified.cell_in_block lx ly = ok r →
+      r.val = C4Spec.WorldRules.cellInBlock lx.val ly.val := by
+  intro r hr
+  have h := cell_in_block_wp lx ly
+  rw [hr] at h
+  simpa [WP.spec_ok] using h
+
+theorem see_over_clear_refines (cur ref : Std.I32) :
+    ∀ r, l2_geodata_verified.see_over_clear cur ref = ok r →
+      r = C4Spec.WorldRules.seeOverClear cur.val ref.val := by
+  intro r hr
+  have s := GeodataLean.Proofs.see_over_clear_spec cur ref
+  rw [hr] at s
+  simp only [WP.spec_ok] at s
+  cases r with
+  | false =>
+      have hnp : ¬ (cur.val - ref.val ≤ 64) := by simpa using s
+      simp [C4Spec.WorldRules.seeOverClear, hnp]
+  | true =>
+      have hp : cur.val - ref.val ≤ 64 := by simpa using s
+      simp [C4Spec.WorldRules.seeOverClear, hp]
+
+theorem cell_step_allowed_refines (from_nswe exit_bit to_nswe : Std.U8)
+    (from_z to_z : Std.I32)
+    (hexit : exit_bit.val = 1 ∨ exit_bit.val = 2 ∨ exit_bit.val = 4 ∨ exit_bit.val = 8) :
+    ∀ r, l2_geodata_verified.cell_step_allowed from_nswe exit_bit to_nswe from_z to_z = ok r →
+      r = C4Spec.WorldRules.cellStepAllowed from_nswe.val to_nswe.val exit_bit.val
+        from_z.val to_z.val := by
+  intro r hr
+  have s := GeodataLean.Proofs.cell_step_allowed_spec from_nswe exit_bit to_nswe from_z to_z
+  rw [hr] at s
+  simp only [WP.spec_ok] at s
+  have hA : ((from_nswe &&& exit_bit) ≠ 0#u8) ↔ (from_nswe.val &&& exit_bit.val) ≠ 0 := by
+    constructor
+    · intro h hv
+      apply h
+      apply UScalar.eq_of_val_eq
+      simp [UScalar.val_and, hv]
+    · intro h hv
+      apply h
+      have := congrArg UScalar.val hv
+      simpa [UScalar.val_and] using this
+  have hB : (to_nswe ≠ 0#u8) ↔ to_nswe.val ≠ 0 := by
+    simp [Ne, UScalar.eq_equiv]
+  have hs : r = true ↔
+      ((from_nswe.val &&& exit_bit.val) ≠ 0 ∧ to_nswe.val ≠ 0 ∧ to_z.val - from_z.val ≤ 64) :=
+    by simpa [hA, hB] using s
+  unfold C4Spec.WorldRules.cellStepAllowed
+  rw [hasExitBit_eq_bitwise from_nswe.val hexit]
+  have hR : (decide ((from_nswe.val &&& exit_bit.val) ≠ 0) && (to_nswe.val != 0) &&
+      decide (to_z.val - from_z.val ≤ 64)) =
+      decide ((from_nswe.val &&& exit_bit.val) ≠ 0 ∧ to_nswe.val ≠ 0 ∧
+        to_z.val - from_z.val ≤ 64) := by
+    rw [nat_bne_eq_decide_ne, Bool.and_assoc]
+    simp [Bool.and_eq_true, decide_eq_true_eq]
+  rw [hR]
+  cases r <;> simp_all [hs]
+
+theorem natCast_ediv_mul_eq (D : Int) (hD : 0 ≤ D) :
+    (((D.natAbs + 63) / 64) * 16 : Int) = ((D + 63) / 64) * 16 := by
+  change ((((D.natAbs + 63) / 64) * 16 : Nat) : Int) = ((D + 63) / 64) * 16
+  rw [Int.natCast_mul, Int.natCast_ediv, Int.natCast_add, Int.natAbs_of_nonneg hD]
+  norm_num
+
+theorem vertical_heuristic_units_refines (cz end_z : Std.I32) :
+    ∀ r, l2_geodata_verified.vertical_heuristic_units cz end_z = ok r →
+      r.val = C4Spec.WorldRules.verticalHeuristic cz.val end_z.val := by
+  intro r hr
+  have s := GeodataLean.Proofs.vertical_heuristic_units_spec cz end_z
+  rw [hr] at s
+  simp only [WP.spec_ok] at s
+  obtain ⟨hmod, hzero, hle, hgt⟩ := s
+  unfold C4Spec.WorldRules.verticalHeuristic
+  by_cases h : cz.val ≤ end_z.val
+  · have h1 := hle h
+    have hD : 0 ≤ (end_z.val - cz.val : Int) := by omega
+    have hDnat : (end_z.val - cz.val : Int).natAbs = (end_z.val - cz.val : Int).toNat := by
+      have h1 := Int.natAbs_of_nonneg hD
+      have h2 := Int.toNat_of_nonneg hD
+      omega
+    rw [hDnat]
+    have hcast : (((end_z.val - cz.val : Int).toNat + 63) / 64 * 16 : Int) =
+        (end_z.val - cz.val + 63) / 64 * 16 := by
+      have := natCast_ediv_mul_eq (end_z.val - cz.val) hD
+      rw [show (end_z.val - cz.val : Int).natAbs = (end_z.val - cz.val : Int).toNat from hDnat] at this
+      exact this
+    rw [← hcast] at h1
+    exact_mod_cast h1
+  · have h1 := hgt (by omega)
+    have hD : 0 ≤ (cz.val - end_z.val : Int) := by omega
+    have hnat : Int.natAbs (end_z.val - cz.val) = (cz.val - end_z.val).toNat := by
+      have heq : end_z.val - cz.val = -(cz.val - end_z.val) := by omega
+      rw [heq, Int.natAbs_neg]
+      have h1 := Int.natAbs_of_nonneg hD
+      have h2 := Int.toNat_of_nonneg hD
+      omega
+    rw [hnat]
+    have hcast : (((cz.val - end_z.val : Int).toNat + 63) / 64 * 16 : Int) =
+        (cz.val - end_z.val + 63) / 64 * 16 := by
+      have hDnat : (cz.val - end_z.val : Int).natAbs = (cz.val - end_z.val : Int).toNat := by
+        have h1 := Int.natAbs_of_nonneg hD
+        have h2 := Int.toNat_of_nonneg hD
+        omega
+      have := natCast_ediv_mul_eq (cz.val - end_z.val) hD
+      rw [hDnat] at this
+      exact this
+    rw [← hcast] at h1
+    exact_mod_cast h1
+
+theorem vertical_heuristic_symmetric_refines (a b : Std.I32) :
+    ∀ p, (do
+      let h1 ← l2_geodata_verified.vertical_heuristic_units a b
+      let h2 ← l2_geodata_verified.vertical_heuristic_units b a
+      ok (h1, h2)) = ok p → p.1 = p.2 := by
+  intro p hp
+  have s := GeodataLean.Proofs.vertical_heuristic_symmetric a b
+  rw [hp] at s
+  simp only [WP.spec_ok] at s
+  exact s
+
+end C4Refinement.Geodata

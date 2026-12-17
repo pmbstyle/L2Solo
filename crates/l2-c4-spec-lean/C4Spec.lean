@@ -78,3 +78,5 @@ import C4Spec.WorldRules
 import C4Spec.PvpParty
 import C4Spec.Proofs.WorldRules
 import C4Spec.Proofs.PvpParty
+import C4Spec.BridgeKernels
+import C4Spec.Proofs.BridgeKernels

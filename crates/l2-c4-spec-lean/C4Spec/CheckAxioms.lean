@@ -38,6 +38,7 @@ import C4Spec.Proofs.Rounding
 import C4Spec.Proofs.Rng
 import C4Spec.Proofs.QuestState
 import C4Spec.Proofs.Pet
+import C4Spec.Proofs.BridgeKernels
 
 /-! Machine-checked axiom audit for every public theorem in the clean-room
     C4 specification. Each theorem must depend only on Lean's standard axioms
@@ -2149,3 +2150,50 @@ import C4Spec.Proofs.Pet
 #print axioms C4Spec.Proofs.Movement.rat_floor_zero
 #print axioms C4Spec.Proofs.Restart.rat_floor_eq_of_bounds
 #print axioms C4Spec.Proofs.Restart.chaoticIndex_eq_of_floor_nat
+
+#print axioms C4Spec.Proofs.BridgeKernels.maxEnchantHardLimit_eq
+#print axioms C4Spec.Proofs.BridgeKernels.weightPenaltyRunSpdPct_known_values
+#print axioms C4Spec.Proofs.BridgeKernels.weightPenaltyRunSpdPct_le_hundred
+#print axioms C4Spec.Proofs.BridgeKernels.weightPenaltyRunSpdPct_eq_wire_of_le_three
+#print axioms C4Spec.Proofs.BridgeKernels.weightPenaltyRunSpdPct_at_four
+#print axioms C4Spec.Proofs.BridgeKernels.npcSellPrice_nonpos
+#print axioms C4Spec.Proofs.BridgeKernels.npcSellPrice_pos_bounds
+#print axioms C4Spec.Proofs.BridgeKernels.npcSellPrice_known_values
+#print axioms C4Spec.Proofs.BridgeKernels.transferAdena_some_spec
+#print axioms C4Spec.Proofs.BridgeKernels.transferAdena_none_iff
+#print axioms C4Spec.Proofs.BridgeKernels.transferAdena_some_iff
+#print axioms C4Spec.Proofs.BridgeKernels.transferAdena_some_conservation
+#print axioms C4Spec.Proofs.BridgeKernels.splitStack_some_spec
+#print axioms C4Spec.Proofs.BridgeKernels.splitStack_none_iff
+#print axioms C4Spec.Proofs.BridgeKernels.splitStack_some_iff
+#print axioms C4Spec.Proofs.BridgeKernels.splitStack_conservation
+#print axioms C4Spec.Proofs.BridgeKernels.splitStack_known_values
+#print axioms C4Spec.Proofs.BridgeKernels.mergeStacks_some_spec
+#print axioms C4Spec.Proofs.BridgeKernels.mergeStacks_none_iff
+#print axioms C4Spec.Proofs.BridgeKernels.mergeStacks_some_iff
+#print axioms C4Spec.Proofs.BridgeKernels.mergeStacks_conservation
+#print axioms C4Spec.Proofs.BridgeKernels.mergeStacks_known_values
+#print axioms C4Spec.Proofs.BridgeKernels.warehouseDepositFee_some_spec
+#print axioms C4Spec.Proofs.BridgeKernels.warehouseDepositFee_none_iff
+#print axioms C4Spec.Proofs.BridgeKernels.warehouseDepositFee_known_values
+#print axioms C4Spec.Proofs.BridgeKernels.warehouseDeposit_some_spec
+#print axioms C4Spec.Proofs.BridgeKernels.warehouseDeposit_none_iff
+#print axioms C4Spec.Proofs.BridgeKernels.warehouseDeposit_conservation
+#print axioms C4Spec.Proofs.BridgeKernels.warehouseDeposit_known_values
+#print axioms C4Spec.Proofs.BridgeKernels.warehouseWithdraw_some_spec
+#print axioms C4Spec.Proofs.BridgeKernels.warehouseWithdraw_none_iff
+#print axioms C4Spec.Proofs.BridgeKernels.warehouseWithdraw_conservation
+#print axioms C4Spec.Proofs.BridgeKernels.warehouseWithdraw_known_values
+#print axioms C4Spec.Proofs.BridgeKernels.warehouseDepositThenWithdraw_deposit_spec
+#print axioms C4Spec.Proofs.BridgeKernels.warehouseDepositThenWithdraw_conservation
+#print axioms C4Spec.Proofs.BridgeKernels.effectiveEnchantMax_le_hard_of_not_gt
+#print axioms C4Spec.Proofs.BridgeKernels.enchantOutcome_none_iff
+#print axioms C4Spec.Proofs.BridgeKernels.enchantOutcome_safe
+#print axioms C4Spec.Proofs.BridgeKernels.enchantOutcome_success
+#print axioms C4Spec.Proofs.BridgeKernels.enchantOutcome_level_le_hard
+#print axioms C4Spec.Proofs.BridgeKernels.enchantOutcome_blessed_never_breaks
+#print axioms C4Spec.Proofs.BridgeKernels.enchantOutcome_broken_resets
+#print axioms C4Spec.Proofs.BridgeKernels.enchantOutcome_known_values
+#print axioms C4Spec.Proofs.BridgeKernels.servitorExpPenaltyPct_le_ninety
+#print axioms C4Spec.Proofs.BridgeKernels.servitorExpPenaltyPct_in_table
+#print axioms C4Spec.Proofs.BridgeKernels.servitorExpPenaltyPct_known_values
