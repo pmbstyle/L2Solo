@@ -7,24 +7,24 @@
     "timestamps": false,
     "inputs": {
       "mapping.json": {
-        "sha256": "9824c5cffc521f835897820059dca9ff7a3ee2f40a97ba6ead12e5d6f4035886",
-        "bytes": 630039
+        "sha256": "d16b55a46b55e570645c5eb12363c4bf1a4e2b291136d82cde5a42c25a20151f",
+        "bytes": 630879
       },
       "adapter-results.json": {
         "sha256": "df34ea759daa7ffff439d333db4fef6e66ccef0150ced17446829010262ab87f",
         "bytes": 370776
       },
       "existing-test-results.json": {
-        "sha256": "4ddca6eb170b10460dfcaf8834abf76e410b0fb48b1afb34737c2b7a084c276b",
-        "bytes": 5827
+        "sha256": "b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6",
+        "bytes": 6341
       },
       "blocking-rules.json": {
         "sha256": "d7fb9ce3c8f793a4e8a4ea5f443a90d17765471caa02c6faa30b752bca6e4fea",
         "bytes": 3365
       },
       "handoff-notes.md": {
-        "sha256": "7413db84c8b926924a269f3d558ce70ef63018d2970c6b17e989d830bb0c4b8f",
-        "bytes": 11689
+        "sha256": "8488a8ede1b8a29e8225af59bda3362e780c7cfd8e566dccb20aebab64a9ed79",
+        "bytes": 13594
       },
       "verification/c4/reference-divergences.json": {
         "sha256": "252a88f4677834a11c0b3b7de162701f9cb2a4660084e10703ba69b977fcef7c",
@@ -43,18 +43,18 @@
   "summary": {
     "rules": {
       "total": 316,
-      "executed": 208,
-      "notExecuted": 108,
+      "executed": 210,
+      "notExecuted": 106,
       "byStatus": {
-        "pass": 128,
+        "pass": 130,
         "fail": 12,
         "unsupported": 68,
-        "not-executed": 108
+        "not-executed": 106
       },
       "byConformanceClass": {
-        "vector-executable": 183,
+        "vector-executable": 185,
         "known-divergence": 39,
-        "uncovered": 30,
+        "uncovered": 28,
         "runtime-path": 31,
         "data-only": 17,
         "model-only": 16
@@ -78,9 +78,9 @@
       "adapterPass": 3430,
       "adapterFail": 44,
       "adapterUnsupported": 745,
-      "executableByExistingOracleTests": 508,
-      "fileLevelByExistingOracleTests": 508,
-      "executedByExistingOracleTests": 494,
+      "executableByExistingOracleTests": 692,
+      "fileLevelByExistingOracleTests": 692,
+      "executedByExistingOracleTests": 615,
       "overlap": {
         "rules": 5,
         "ruleIds": [
@@ -94,23 +94,23 @@
         "vectorsUpperBound": 120
       },
       "union": {
-        "lowerBound": 3848,
-        "upperBound": 3848,
+        "lowerBound": 3969,
+        "upperBound": 3969,
         "exact": true
       },
       "coverage": {
         "adapterVerdictPct": 48.2,
         "adapterHandledPct": 58.54,
-        "existingOracleTestsPct": 6.85,
-        "combinedLowerBoundPct": 53.39,
-        "combinedUpperBoundPct": 53.39
+        "existingOracleTestsPct": 8.53,
+        "combinedLowerBoundPct": 55.07,
+        "combinedUpperBoundPct": 55.07
       },
       "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (102 files, 7207 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
     },
     "existingTests": {
-      "binaries": 5,
-      "tests": 38,
-      "pass": 38,
+      "binaries": 6,
+      "tests": 40,
+      "pass": 40,
       "fail": 0,
       "ignored": 0,
       "complete": true
@@ -159,15 +159,15 @@
       "allUnsupportedVectors": 521
     },
     "uncovered": {
-      "rules": 30,
-      "noExecutorRules": 108,
-      "mappingTotal": 30
+      "rules": 28,
+      "noExecutorRules": 106,
+      "mappingTotal": 28
     },
     "handoff": {
       "P0": 15,
-      "P1": 44,
+      "P1": 42,
       "P2": 2,
-      "none": 255,
+      "none": 257,
       "total": 316
     },
     "blocking": {
@@ -184,7 +184,7 @@
       "ruleCount": 237
     },
     "blocking": {
-      "description": "Blocking gate: the five existing C4 Rust conformance test binaries (always blocking and also exercised by pr-checks.yml) plus every rule id listed in blocking-rules.json. A blocking run fails when any existing test fails or the run is incomplete, or when any listed rule has a failing/unsupported vector or no passing executor result.",
+      "description": "Blocking gate: the six existing C4 Rust conformance test binaries (always blocking and also exercised by pr-checks.yml) plus every rule id listed in blocking-rules.json. A blocking run fails when any existing test fails or the run is incomplete, or when any listed rule has a failing/unsupported vector or no passing executor result.",
       "ruleCount": 79,
       "rules": [
         "adena.wire_cap",
@@ -272,32 +272,33 @@
         "tests/c4_reference_vectors.rs",
         "tests/c4_death_oracle_vectors.rs",
         "tests/c4_damage_modifier_oracle_vectors.rs",
-        "tests/c4_world_oracle_vectors.rs"
+        "tests/c4_world_oracle_vectors.rs",
+        "tests/c4_conformance_server_pure.rs"
       ]
     }
   },
   "byConformanceClass": {
     "vector-executable": {
-      "rules": 183,
-      "executed": 183,
+      "rules": 185,
+      "executed": 185,
       "notExecuted": 0,
-      "passing": 128,
+      "passing": 130,
       "failing": 12,
       "unsupported": 43,
       "byStatus": {
-        "pass": 128,
+        "pass": 130,
         "fail": 12,
         "unsupported": 43,
         "not-executed": 0
       },
       "oracleVectors": {
-        "total": 5475,
-        "executableByExistingOracleTests": 508,
-        "executedByExistingOracleTests": 494,
+        "total": 5659,
+        "executableByExistingOracleTests": 692,
+        "executedByExistingOracleTests": 615,
         "adapterHandled": 3776,
         "adapterSupported": 3474,
-        "unionLowerBound": 3848,
-        "unionUpperBound": 3848
+        "unionLowerBound": 3969,
+        "unionUpperBound": 3969
       },
       "adapter": {
         "rulesWithAdapter": 153,
@@ -310,14 +311,14 @@
         "allUnsupportedRules": 1
       },
       "existingTests": {
-        "rulesWithExistingTests": 66,
-        "rulesWithExecutedExistingTests": 66,
-        "linkedTests": 92,
-        "passedTests": 92,
+        "rulesWithExistingTests": 68,
+        "rulesWithExecutedExistingTests": 68,
+        "linkedTests": 94,
+        "passedTests": 94,
         "failedTests": 0,
         "missingTestRefs": 0
       },
-      "percentOfRules": 57.91
+      "percentOfRules": 58.54
     },
     "known-divergence": {
       "rules": 39,
@@ -362,9 +363,9 @@
       "percentOfRules": 12.34
     },
     "uncovered": {
-      "rules": 30,
+      "rules": 28,
       "executed": 17,
-      "notExecuted": 13,
+      "notExecuted": 11,
       "passing": 0,
       "failing": 0,
       "unsupported": 17,
@@ -372,10 +373,10 @@
         "pass": 0,
         "fail": 0,
         "unsupported": 17,
-        "not-executed": 13
+        "not-executed": 11
       },
       "oracleVectors": {
-        "total": 621,
+        "total": 437,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 238,
@@ -401,7 +402,7 @@
         "failedTests": 0,
         "missingTestRefs": 0
       },
-      "percentOfRules": 9.49
+      "percentOfRules": 8.86
     },
     "runtime-path": {
       "rules": 31,
@@ -580,25 +581,25 @@
     },
     "D2": {
       "rules": 40,
-      "executed": 28,
-      "notExecuted": 12,
-      "passing": 22,
+      "executed": 30,
+      "notExecuted": 10,
+      "passing": 24,
       "failing": 0,
       "unsupported": 6,
       "byStatus": {
-        "pass": 22,
+        "pass": 24,
         "fail": 0,
         "unsupported": 6,
-        "not-executed": 12
+        "not-executed": 10
       },
       "oracleVectors": {
         "total": 1044,
-        "executableByExistingOracleTests": 0,
-        "executedByExistingOracleTests": 0,
+        "executableByExistingOracleTests": 184,
+        "executedByExistingOracleTests": 121,
         "adapterHandled": 663,
         "adapterSupported": 596,
-        "unionLowerBound": 596,
-        "unionUpperBound": 596
+        "unionLowerBound": 717,
+        "unionUpperBound": 717
       },
       "adapter": {
         "rulesWithAdapter": 28,
@@ -611,17 +612,17 @@
         "allUnsupportedRules": 3
       },
       "existingTests": {
-        "rulesWithExistingTests": 11,
-        "rulesWithExecutedExistingTests": 11,
-        "linkedTests": 13,
-        "passedTests": 13,
+        "rulesWithExistingTests": 13,
+        "rulesWithExecutedExistingTests": 13,
+        "linkedTests": 15,
+        "passedTests": 15,
         "failedTests": 0,
         "missingTestRefs": 0
       },
       "byClass": {
-        "vector-executable": 25,
+        "vector-executable": 27,
         "known-divergence": 3,
-        "uncovered": 10,
+        "uncovered": 8,
         "runtime-path": 2
       }
     },
@@ -916,9 +917,9 @@
     "adapterPass": 3430,
     "adapterFail": 44,
     "adapterUnsupported": 745,
-    "executableByExistingOracleTests": 508,
-    "fileLevelByExistingOracleTests": 508,
-    "executedByExistingOracleTests": 494,
+    "executableByExistingOracleTests": 692,
+    "fileLevelByExistingOracleTests": 692,
+    "executedByExistingOracleTests": 615,
     "overlap": {
       "rules": 5,
       "ruleIds": [
@@ -932,21 +933,29 @@
       "vectorsUpperBound": 120
     },
     "union": {
-      "lowerBound": 3848,
-      "upperBound": 3848,
+      "lowerBound": 3969,
+      "upperBound": 3969,
       "exact": true
     },
     "coverage": {
       "adapterVerdictPct": 48.2,
       "adapterHandledPct": 58.54,
-      "existingOracleTestsPct": 6.85,
-      "combinedLowerBoundPct": 53.39,
-      "combinedUpperBoundPct": 53.39
+      "existingOracleTestsPct": 8.53,
+      "combinedLowerBoundPct": 55.07,
+      "combinedUpperBoundPct": 55.07
     },
     "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (102 files, 7207 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
   },
   "existingTests": {
     "binaries": [
+      {
+        "binary": "c4_conformance_server_pure",
+        "target": "tests/c4_conformance_server_pure.rs",
+        "testCount": 2,
+        "pass": 2,
+        "fail": 0,
+        "ignored": 0
+      },
       {
         "binary": "c4_damage_modifier_oracle_vectors",
         "target": "tests/c4_damage_modifier_oracle_vectors.rs",
@@ -989,9 +998,9 @@
       }
     ],
     "totals": {
-      "binaries": 5,
-      "tests": 38,
-      "pass": 38,
+      "binaries": 6,
+      "tests": 40,
+      "pass": 40,
       "fail": 0,
       "ignored": 0
     },
@@ -1001,12 +1010,13 @@
       "tests/c4_reference_vectors.rs",
       "tests/c4_death_oracle_vectors.rs",
       "tests/c4_damage_modifier_oracle_vectors.rs",
-      "tests/c4_world_oracle_vectors.rs"
+      "tests/c4_world_oracle_vectors.rs",
+      "tests/c4_conformance_server_pure.rs"
     ],
     "missingTargets": [],
     "failed": [],
     "failedCount": 0,
-    "mappedTests": 38,
+    "mappedTests": 40,
     "missingMappedTests": [],
     "unmappedResultTests": [],
     "corpus": {
@@ -1016,13 +1026,13 @@
         "files": 2
       },
       "oracle": {
-        "tests": 14,
-        "vectors": 494,
-        "files": 7
+        "tests": 16,
+        "vectors": 615,
+        "files": 9
       }
     },
-    "oracleVectorsExecutableByExistingOracleTests": 508,
-    "oracleVectorsExecutedByExistingOracleTests": 494
+    "oracleVectorsExecutableByExistingOracleTests": 692,
+    "oracleVectorsExecutedByExistingOracleTests": 615
   },
   "adapters": {
     "rules": 316,
@@ -9649,8 +9659,8 @@
     ]
   },
   "uncovered": {
-    "count": 30,
-    "mappingTotal": 30,
+    "count": 28,
+    "mappingTotal": 28,
     "rules": [
       {
         "ruleId": "quest.state_machine",
@@ -10041,63 +10051,6 @@
         }
       },
       {
-        "ruleId": "store.limits_and_restrictions",
-        "domain": "D2",
-        "title": "Private store limits, title/row guards, listing restrictions and buy-store gap",
-        "conformanceClass": "uncovered",
-        "handoffPriority": "P1",
-        "reason": "uncovered: pure-core implementation exists (2 symbol(s)) and 136 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial.",
-        "issue": "https://github.com/TON14/L2Solo/issues/339",
-        "status": "not-executed",
-        "executed": false,
-        "oracleVectors": {
-          "total": 136,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 0,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/store.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": false,
-          "hasAdapter": false,
-          "executed": 0,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 0
-        },
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-server/src/warehouse_limits.rs::private_sell_limit",
-            "crates/l2-server/src/warehouse_limits.rs::private_buy_limit"
-          ],
-          "runtime": [
-            "crates/l2-server/src/game_server/private_store.rs::sell_limit",
-            "crates/l2-server/src/game_server/private_store.rs::send_ex_storage_max_count",
-            "crates/l2-server/src/game_server/private_store.rs::is_restricted_store_item",
-            "crates/l2-server/src/game_server/private_store.rs::on_private_store_list_sell",
-            "crates/l2-server/src/game_server/private_store.rs::on_private_store_title"
-          ]
-        },
-        "knownDivergences": 3,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
         "ruleId": "store.settlement_conservation",
         "domain": "D2",
         "title": "Buy-from-sell-store settlement conservation and atomicity",
@@ -10201,74 +10154,6 @@
           ]
         },
         "knownDivergences": 2,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "warehouse.capacity",
-        "domain": "D2",
-        "title": "Personal warehouse capacity and ExStorageMaxCount (C4 race base + Expand Storage 1371)",
-        "conformanceClass": "uncovered",
-        "handoffPriority": "P1",
-        "reason": "uncovered: pure-core implementation exists (11 symbol(s)) and 48 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial.",
-        "issue": "https://github.com/TON14/L2Solo/issues/319",
-        "status": "not-executed",
-        "executed": false,
-        "oracleVectors": {
-          "total": 48,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 0,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/warehouse-capacity.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": false,
-          "hasAdapter": false,
-          "executed": 0,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 0
-        },
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-server/src/warehouse_limits.rs::personal_warehouse_capacity",
-            "crates/l2-server/src/warehouse_limits.rs::effective_personal_warehouse_capacity",
-            "crates/l2-server/src/warehouse_limits.rs::legacy_player_warehouse_slots_valid",
-            "crates/l2-server/src/warehouse_limits.rs::warehouse_deposit_fits",
-            "crates/l2-server/src/warehouse_limits.rs::inventory_withdraw_fits",
-            "crates/l2-server/src/warehouse_limits.rs::inventory_capacity",
-            "crates/l2-server/src/warehouse_limits.rs::clan_warehouse_limit",
-            "crates/l2-server/src/warehouse_limits.rs::private_sell_limit",
-            "crates/l2-server/src/warehouse_limits.rs::private_buy_limit",
-            "crates/l2-server/src/warehouse_limits.rs::recipe_limit",
-            "crates/l2-server/src/warehouse_limits.rs::ex_storage_max_count"
-          ],
-          "runtime": [
-            "crates/l2-server/src/persistence.rs::tx_inventory_slot_limit",
-            "crates/l2-server/src/persistence.rs::warehouse_deposit_batch",
-            "crates/l2-server/src/persistence.rs::warehouse_withdraw_batch",
-            "crates/l2-server/src/game_server/warehouse.rs::on_warehouse_deposit",
-            "crates/l2-server/src/game_server/warehouse.rs::on_warehouse_withdraw",
-            "crates/l2-server/src/game_server/private_store.rs::send_ex_storage_max_count",
-            "crates/l2-server/src/config.rs::build_server_config"
-          ]
-        },
-        "knownDivergences": 4,
         "modelCorrection": {
           "level": null,
           "label": null,
@@ -11286,7 +11171,7 @@
         }
       }
     ],
-    "noExecutorCount": 108,
+    "noExecutorCount": 106,
     "noExecutorRules": [
       "aggro.festival_swarm",
       "aggro.social_assist",
@@ -11387,12 +11272,10 @@
       "spawn.managed_spawns",
       "spawn.respawn_delay",
       "spawn.territory_point",
-      "store.limits_and_restrictions",
       "summon.pet_cubic",
       "targeting.player_select_attack",
       "trade.escrow_lifecycle",
       "trade.item_eligibility",
-      "warehouse.capacity",
       "warehouse.item_eligibility",
       "zone.arena_giran",
       "zone.water_underwater"
@@ -11401,16 +11284,16 @@
   "handoff": {
     "counts": {
       "P0": 15,
-      "P1": 44,
+      "P1": 42,
       "P2": 2,
-      "none": 255,
+      "none": 257,
       "total": 316
     },
     "mappingTotals": {
       "handoffP0": 15,
-      "handoffP1": 44,
+      "handoffP1": 42,
       "handoffP2": 2,
-      "uncovered": 30
+      "uncovered": 28
     },
     "P0": [
       {
@@ -12519,63 +12402,6 @@
         }
       },
       {
-        "ruleId": "store.limits_and_restrictions",
-        "domain": "D2",
-        "title": "Private store limits, title/row guards, listing restrictions and buy-store gap",
-        "conformanceClass": "uncovered",
-        "handoffPriority": "P1",
-        "reason": "uncovered: pure-core implementation exists (2 symbol(s)) and 136 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial.",
-        "issue": "https://github.com/TON14/L2Solo/issues/339",
-        "status": "not-executed",
-        "executed": false,
-        "oracleVectors": {
-          "total": 136,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 0,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/store.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": false,
-          "hasAdapter": false,
-          "executed": 0,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 0
-        },
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-server/src/warehouse_limits.rs::private_sell_limit",
-            "crates/l2-server/src/warehouse_limits.rs::private_buy_limit"
-          ],
-          "runtime": [
-            "crates/l2-server/src/game_server/private_store.rs::sell_limit",
-            "crates/l2-server/src/game_server/private_store.rs::send_ex_storage_max_count",
-            "crates/l2-server/src/game_server/private_store.rs::is_restricted_store_item",
-            "crates/l2-server/src/game_server/private_store.rs::on_private_store_list_sell",
-            "crates/l2-server/src/game_server/private_store.rs::on_private_store_title"
-          ]
-        },
-        "knownDivergences": 3,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
         "ruleId": "store.settlement_conservation",
         "domain": "D2",
         "title": "Buy-from-sell-store settlement conservation and atomicity",
@@ -12733,74 +12559,6 @@
           ]
         },
         "knownDivergences": 2,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "warehouse.capacity",
-        "domain": "D2",
-        "title": "Personal warehouse capacity and ExStorageMaxCount (C4 race base + Expand Storage 1371)",
-        "conformanceClass": "uncovered",
-        "handoffPriority": "P1",
-        "reason": "uncovered: pure-core implementation exists (11 symbol(s)) and 48 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial.",
-        "issue": "https://github.com/TON14/L2Solo/issues/319",
-        "status": "not-executed",
-        "executed": false,
-        "oracleVectors": {
-          "total": 48,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 0,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/warehouse-capacity.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": false,
-          "hasAdapter": false,
-          "executed": 0,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 0
-        },
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-server/src/warehouse_limits.rs::personal_warehouse_capacity",
-            "crates/l2-server/src/warehouse_limits.rs::effective_personal_warehouse_capacity",
-            "crates/l2-server/src/warehouse_limits.rs::legacy_player_warehouse_slots_valid",
-            "crates/l2-server/src/warehouse_limits.rs::warehouse_deposit_fits",
-            "crates/l2-server/src/warehouse_limits.rs::inventory_withdraw_fits",
-            "crates/l2-server/src/warehouse_limits.rs::inventory_capacity",
-            "crates/l2-server/src/warehouse_limits.rs::clan_warehouse_limit",
-            "crates/l2-server/src/warehouse_limits.rs::private_sell_limit",
-            "crates/l2-server/src/warehouse_limits.rs::private_buy_limit",
-            "crates/l2-server/src/warehouse_limits.rs::recipe_limit",
-            "crates/l2-server/src/warehouse_limits.rs::ex_storage_max_count"
-          ],
-          "runtime": [
-            "crates/l2-server/src/persistence.rs::tx_inventory_slot_limit",
-            "crates/l2-server/src/persistence.rs::warehouse_deposit_batch",
-            "crates/l2-server/src/persistence.rs::warehouse_withdraw_batch",
-            "crates/l2-server/src/game_server/warehouse.rs::on_warehouse_deposit",
-            "crates/l2-server/src/game_server/warehouse.rs::on_warehouse_withdraw",
-            "crates/l2-server/src/game_server/private_store.rs::send_ex_storage_max_count",
-            "crates/l2-server/src/config.rs::build_server_config"
-          ]
-        },
-        "knownDivergences": 4,
         "modelCorrection": {
           "level": null,
           "label": null,
@@ -15135,9 +14893,11 @@
         "tests/c4_reference_vectors.rs",
         "tests/c4_death_oracle_vectors.rs",
         "tests/c4_damage_modifier_oracle_vectors.rs",
-        "tests/c4_world_oracle_vectors.rs"
+        "tests/c4_world_oracle_vectors.rs",
+        "tests/c4_conformance_server_pure.rs"
       ],
       "ranBinaries": [
+        "tests/c4_conformance_server_pure.rs",
         "tests/c4_damage_modifier_oracle_vectors.rs",
         "tests/c4_death_oracle_vectors.rs",
         "tests/c4_parity_vectors.rs",
@@ -22091,13 +21851,13 @@
       "ruleId": "store.limits_and_restrictions",
       "domain": "D2",
       "title": "Private store limits, title/row guards, listing restrictions and buy-store gap",
-      "conformanceClass": "uncovered",
-      "handoffPriority": "P1",
+      "conformanceClass": "vector-executable",
+      "handoffPriority": "none",
       "classification": "tested-only",
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/339",
       "knownDivergences": 3,
-      "reason": "uncovered: pure-core implementation exists (2 symbol(s)) and 136 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial.",
+      "reason": "vector-executable: existing oracle-corpus test(s) store_limit_vectors_match_server_pure_limits execute 73/136 oracle vectors (136 vectors are in linked oracle files; the test filters or audits a subset).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-server/src/warehouse_limits.rs::private_sell_limit",
@@ -22112,19 +21872,19 @@
         ]
       },
       "blocking": false,
-      "executed": false,
-      "status": "not-executed",
+      "executed": true,
+      "status": "pass",
       "reasons": [
-        "no executor mapped (no existing test and no adapter)"
+        "existing tests: 1 passed"
       ],
       "oracleVectors": {
         "total": 136,
-        "executableByExistingOracleTests": 0,
-        "executedByExistingOracleTests": 0,
+        "executableByExistingOracleTests": 136,
+        "executedByExistingOracleTests": 73,
         "adapterHandled": 0,
         "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "unionLowerBound": 73,
+        "unionUpperBound": 73
       },
       "oracleFiles": [
         "oracle-vectors/store.json"
@@ -22153,14 +21913,29 @@
         "allUnsupported": false
       },
       "existingTests": {
-        "referenced": [],
-        "resolved": [],
-        "pass": 0,
+        "referenced": [
+          "store_limit_vectors_match_server_pure_limits"
+        ],
+        "resolved": [
+          {
+            "binary": "c4_conformance_server_pure",
+            "name": "store_limit_vectors_match_server_pure_limits",
+            "status": "ok"
+          }
+        ],
+        "pass": 1,
         "fail": 0,
         "ignored": 0,
         "missing": [],
-        "oracleTests": [],
-        "oracleVectorsExecuted": 0
+        "oracleTests": [
+          {
+            "binary": "c4_conformance_server_pure",
+            "test": "store_limit_vectors_match_server_pure_limits",
+            "ran": true,
+            "failed": false
+          }
+        ],
+        "oracleVectorsExecuted": 73
       }
     },
     {
@@ -22593,13 +22368,13 @@
       "ruleId": "warehouse.capacity",
       "domain": "D2",
       "title": "Personal warehouse capacity and ExStorageMaxCount (C4 race base + Expand Storage 1371)",
-      "conformanceClass": "uncovered",
-      "handoffPriority": "P1",
+      "conformanceClass": "vector-executable",
+      "handoffPriority": "none",
       "classification": "tested-only",
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/319",
       "knownDivergences": 4,
-      "reason": "uncovered: pure-core implementation exists (11 symbol(s)) and 48 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial.",
+      "reason": "vector-executable: existing oracle-corpus test(s) warehouse_capacity_vectors_match_server_pure_limits execute 48/48 oracle vectors.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-server/src/warehouse_limits.rs::personal_warehouse_capacity",
@@ -22625,19 +22400,19 @@
         ]
       },
       "blocking": false,
-      "executed": false,
-      "status": "not-executed",
+      "executed": true,
+      "status": "pass",
       "reasons": [
-        "no executor mapped (no existing test and no adapter)"
+        "existing tests: 1 passed"
       ],
       "oracleVectors": {
         "total": 48,
-        "executableByExistingOracleTests": 0,
-        "executedByExistingOracleTests": 0,
+        "executableByExistingOracleTests": 48,
+        "executedByExistingOracleTests": 48,
         "adapterHandled": 0,
         "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "unionLowerBound": 48,
+        "unionUpperBound": 48
       },
       "oracleFiles": [
         "oracle-vectors/warehouse-capacity.json"
@@ -22667,14 +22442,29 @@
         "allUnsupported": false
       },
       "existingTests": {
-        "referenced": [],
-        "resolved": [],
-        "pass": 0,
+        "referenced": [
+          "warehouse_capacity_vectors_match_server_pure_limits"
+        ],
+        "resolved": [
+          {
+            "binary": "c4_conformance_server_pure",
+            "name": "warehouse_capacity_vectors_match_server_pure_limits",
+            "status": "ok"
+          }
+        ],
+        "pass": 1,
         "fail": 0,
         "ignored": 0,
         "missing": [],
-        "oracleTests": [],
-        "oracleVectorsExecuted": 0
+        "oracleTests": [
+          {
+            "binary": "c4_conformance_server_pure",
+            "test": "warehouse_capacity_vectors_match_server_pure_limits",
+            "ran": true,
+            "failed": false
+          }
+        ],
+        "oracleVectorsExecuted": 48
       }
     },
     {

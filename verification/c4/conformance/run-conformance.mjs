@@ -55,12 +55,14 @@ const PATHS = {
 };
 
 // Existing C4 Rust integration tests (blocking group; also run by pr-checks.yml).
+// `c4_conformance_server_pure` exercises public l2-server pure helpers (warehouse_limits).
 const EXISTING_TEST_TARGETS = [
   'c4_parity_vectors',
   'c4_reference_vectors',
   'c4_death_oracle_vectors',
   'c4_damage_modifier_oracle_vectors',
   'c4_world_oracle_vectors',
+  'c4_conformance_server_pure',
 ];
 
 // Local worktree convenience: reuse the sibling main checkout's cargo cache

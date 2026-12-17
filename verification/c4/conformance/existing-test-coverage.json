@@ -22,6 +22,10 @@
       {
         "binary": "c4_world_oracle_vectors",
         "source": "crates/l2-server/tests/c4_world_oracle_vectors.rs"
+      },
+      {
+        "binary": "c4_conformance_server_pure",
+        "source": "crates/l2-server/tests/c4_conformance_server_pure.rs"
       }
     ],
     "fixtureFiles": [
@@ -588,6 +592,36 @@
       ],
       "oracleFiles": [],
       "vectorsByRule": {}
+    },
+    {
+      "binary": "c4_conformance_server_pure",
+      "test": "warehouse_capacity_vectors_match_server_pure_limits",
+      "corpus": "oracle",
+      "vectors": 48,
+      "rules": [
+        "warehouse.capacity"
+      ],
+      "oracleFiles": [
+        "oracle-vectors/warehouse-capacity.json"
+      ],
+      "vectorsByRule": {
+        "warehouse.capacity": 48
+      }
+    },
+    {
+      "binary": "c4_conformance_server_pure",
+      "test": "store_limit_vectors_match_server_pure_limits",
+      "corpus": "oracle",
+      "vectors": 73,
+      "rules": [
+        "store.limits_and_restrictions"
+      ],
+      "oracleFiles": [
+        "oracle-vectors/store.json"
+      ],
+      "vectorsByRule": {
+        "store.limits_and_restrictions": 73
+      }
     }
   ],
   "ruleCoverage": {
@@ -804,6 +838,12 @@
     ],
     "stats.hard_caps": [
       "caps_and_c4_rule_vectors_match_rust"
+    ],
+    "store.limits_and_restrictions": [
+      "store_limit_vectors_match_server_pure_limits"
+    ],
+    "warehouse.capacity": [
+      "warehouse_capacity_vectors_match_server_pure_limits"
     ],
     "warehouse.deposit_fee": [
       "economy_inventory_and_enchant_vectors_match_c4_reference"

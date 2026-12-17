@@ -17,16 +17,36 @@
     "--test",
     "c4_damage_modifier_oracle_vectors",
     "--test",
-    "c4_world_oracle_vectors"
+    "c4_world_oracle_vectors",
+    "--test",
+    "c4_conformance_server_pure"
   ],
   "targets": [
     "tests/c4_parity_vectors.rs",
     "tests/c4_reference_vectors.rs",
     "tests/c4_death_oracle_vectors.rs",
     "tests/c4_damage_modifier_oracle_vectors.rs",
-    "tests/c4_world_oracle_vectors.rs"
+    "tests/c4_world_oracle_vectors.rs",
+    "tests/c4_conformance_server_pure.rs"
   ],
   "binaries": [
+    {
+      "binary": "c4_conformance_server_pure",
+      "target": "tests/c4_conformance_server_pure.rs",
+      "tests": [
+        {
+          "name": "store_limit_vectors_match_server_pure_limits",
+          "status": "ok"
+        },
+        {
+          "name": "warehouse_capacity_vectors_match_server_pure_limits",
+          "status": "ok"
+        }
+      ],
+      "pass": 2,
+      "fail": 0,
+      "ignored": 0
+    },
     {
       "binary": "c4_damage_modifier_oracle_vectors",
       "target": "tests/c4_damage_modifier_oracle_vectors.rs",
@@ -226,9 +246,9 @@
     }
   ],
   "totals": {
-    "binaries": 5,
-    "tests": 38,
-    "pass": 38,
+    "binaries": 6,
+    "tests": 40,
+    "pass": 40,
     "fail": 0,
     "ignored": 0
   },
