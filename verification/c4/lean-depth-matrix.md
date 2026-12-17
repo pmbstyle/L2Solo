@@ -2,7 +2,7 @@
 
 > Generated from `rule-registry.json` plus `verification/c4/depth/*.json` by `verification/c4/gen-depth-matrix.mjs --write`. Do not hand-edit; `--check` fails when this file or `lean-depth-matrix.json` is out of sync.
 
-Schema version: 1 - Generated: 2026-12-17 - Registry: `rule-registry.json` - Coverage matrix: `coverage-matrix.json` - Baseline commit: `3513a83b7f37917aa89710a9e68d69fa02c81992`
+Schema version: 1 - Generated: 2026-12-17 - Registry: `rule-registry.json` - Coverage matrix: `coverage-matrix.json` - Baseline commit: `ec1b426e348d698a262b8e57b9d325269859eb8d`
 
 ## Depth taxonomy (A-E)
 

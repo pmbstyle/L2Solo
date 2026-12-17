@@ -177,6 +177,37 @@ See the full update log on our Discord server.
 <img src="https://github.com/user-attachments/assets/99695c45-80e8-4300-afa6-cada58ccd3bd" />
 </p>
 
+## C4 proof scope and depth
+
+The C4 reference model is a hand-written Lean 4 specification (`crates/l2-c4-spec-lean`, no Aeneas or Mathlib) plus a separate Aeneas refinement bridge (`crates/l2-c4-refinement-lean`). It proves exact integer, rational and abstract-model properties; bit-exact f64/RNG evaluation, data rows, SQLite/packet/transaction behavior and runtime wiring remain oracle-vector or runtime tested. This is the final M5 state on develop `ec1b426e3`; per-rule evidence, provenance and limits are in [`verification/c4/README.md`](verification/c4/README.md), [`verification/COVERAGE.md`](verification/COVERAGE.md) §8 and [`verification/c4/gap-report.md`](verification/c4/gap-report.md).
+
+**Lean formalization depth (316 rules).** Every registry rule has an explicit A–E level and target; the taxonomy, target mapping and `check-depth.py --strict` completion gate were introduced by M0, and current levels equal targets: A 83 / B 116 / C 89 / D 28 / E 0. **Not modeled: 0. Below target: 0.**
+
+| Domain | Rules | A cur/tgt | B cur/tgt | C cur/tgt | D cur/tgt | E cur/tgt | Not modeled | Below target |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| D1 | 51 | 15/15 | 13/13 | 23/23 | 0/0 | 0/0 | 0 | 0 |
+| D2 | 40 | 12/12 | 17/17 | 8/8 | 3/3 | 0/0 | 0 | 0 |
+| D3a | 38 | 7/7 | 3/3 | 28/28 | 0/0 | 0/0 | 0 | 0 |
+| D3b | 33 | 3/3 | 18/18 | 12/12 | 0/0 | 0/0 | 0 | 0 |
+| D4 | 43 | 11/11 | 20/20 | 12/12 | 0/0 | 0/0 | 0 | 0 |
+| D5 | 20 | 10/10 | 9/9 | 0/0 | 1/1 | 0/0 | 0 | 0 |
+| D6 | 54 | 23/23 | 23/23 | 3/3 | 5/5 | 0/0 | 0 | 0 |
+| D7 | 34 | 2/2 | 13/13 | 1/1 | 18/18 | 0/0 | 0 | 0 |
+| D8 | 3 | 0/0 | 0/0 | 2/2 | 1/1 | 0/0 | 0 | 0 |
+| **Total** | **316** | **83/83** | **116/116** | **89/89** | **28/28** | **0/0** | **0** | **0** |
+
+**C4Spec clean-room spec.** 4,866 audited theorems in `C4Spec/CheckAxioms.lean` (standard axioms only; no `sorry`/`admit`). Final module inventory by pass: D1 progression/rewards/death/resurrection: DeathPenalty, Drops, Eligibility, ExpMul, Karma, LevelUp, Party, Pet, Progression, Pvp, Quest, QuestState, Rates, Resurrect, Rewards, SevenSigns, Sp; D2 economy/inventory/drop/warehouse/trade/shop: Craft, Drops, Economy, Enchant, Inventory, ItemSchema, Items, Store, Trade, Warehouse; D3a combat/stats/timing/modifiers: Combat, Modifiers, Npc, Stats, Timing; D3b effects/skills/shots: Effects, Enchant, Reflection, Regen, Shots, SkillReq, SkillTargets, Skills, Summons, WeaponAbilities, WeaponSets; D4 world/actor: Aggro, Geodata, Movement, PvpParty, Restart, WorldRules; D5 PvP/party/command-channel: Config, PvpParty, WorldRules; D6 social/events: Clan, Events, Manor, SevenSigns, Siege, Social; D7 quests/NPC/content: Content, DataSchema, QuestFlow, QuestRuntime; D8 rounding/RNG/data: ItemSchema, Rng, Rounding; Shared/support modules (no direct rule model claims): BridgeKernels, Requirements.
+
+Final classification: 160 `tested-only`, 23 `proven`, 12 `refined`, 51 `modeled-invariant`, 25 `data-verified`, 45 `open-gap`; 35 proven/refined rules carry `provenScope` (32 full, 3 component: servitor.exp_penalty, warehouse.deposit_fee, shop.sell_price_and_guards); rows: 377 = 160 tested-only, 23 proven, 12 refined, 51 modeled-invariant, 28 data-verified, 91 open-gap, 12 out-of-scope.
+
+**Aeneas refinement bridge.** 62 audited theorems in 9 modules (DeathPenalty, Economy, Enchant, Geodata, Progression, ShopPrice, Siege, Warehouse, WeightPenalty); 21 bridged rules (18 `proven`, 3 `partial`); 12 rules classified `refined`; `C4Spec/BridgeKernels.lean` adds 46 bridge-kernel theorems. Refined rules are the discrete progression, death-penalty, economy, enchant, geodata, shop-price, siege-delay, warehouse and weight-penalty kernels; all other modeled rules are clean-room proofs only, and runtime wiring stays tracked by the open issues.
+
+**Verified Rust kernels.** Progression 13, C4Lean 20, Economy 9, Combat 7, Stat 7, Geodata 9, Planner 9, Wish 11. `check-theorem-audits.py --check` (governance pass) closes the declared/claimed theorem audit chain across all 10 Lean projects; C4Spec grew from 2,060 at the governance baseline (`b68725835`) to 4,866 (0 unlisted, 0 unaudited); 4,526 rule theorem claims across 6 projects are bound to their claimed module crate.
+
+**P2 closure.** jsRef 2536/2536 claims resolve; 102 oracle-vector files / 7,207 vectors with matching hashes; 434 citations; 401 reference divergences across 220 rules and 17 decisions (401 with public citations); 14 table schemas / 5 linked audits; coverage matrix 377 rows / 316 rules with the discovery catalog at 298/298 proposed IDs (0 unmapped); D2 data baseline 195 files matches. The roster of checks and final counts is in [`verification/c4/gap-report.md`](verification/c4/gap-report.md) §13.
+
+**Key limits.** Proofs cover the stated integer/rational/abstract domains only. Bit-exact f64 rounding (`Math.pow`, division, floor/ceil boundaries), RNG streams, CSV/data rows, SQLite transactions, packet ordering and runtime handlers remain vector- or runtime-tested; f64/RNG rules target depth C and data rules target D with those boundaries recorded per rule. No runtime crate, data file or live save changed in the M5 depth pass; open runtime gaps remain issue-linked in the registry and gap report. The clean-room spec and refinement crates have no Aeneas/Mathlib dependency; the eight kernel pairs are Aeneas-extracted and audited separately. M5 includes the baseline statement-strength audit (`tmp/c4-depth-audit-baseline.md`) and an independent final audit on integrated develop (`tmp/c4-depth-audit-final.md`, task-12). Recorded residual/divergence examples: D4/D5 runtime f64 vs C4Spec rational `respawn_hp` (36 mismatches in `maxHp` 1..2000; oracle vectors restricted to agreeing values, `restart.revive_state#4`), weight-penalty regen grade>4 (`weight.penalty_grade_and_effects#3`), D3b modifier-family/abnormalMask/relogin gaps, and the D7 legacy `validate-deliver-no-takes` vector outlier (`quest.definition_integrity#1`); all are registered in `reference-divergences.json` and section 13 of the gap report.
+
 ## 🎮 Download L2Solo launcher
 
 👉 **[Download the latest release](https://github.com/pmbstyle/L2Solo/releases/latest)**

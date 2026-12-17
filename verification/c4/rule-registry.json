@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "baseline": {
-    "worktreeCommit": "3513a83b7f37917aa89710a9e68d69fa02c81992",
+    "worktreeCommit": "ec1b426e348d698a262b8e57b9d325269859eb8d",
     "preCutoverJsCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
     "referenceCommits": {
       "lisvus": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
@@ -9,25 +9,32 @@
       "nodel2Lineage": "17b88fa8a5fc0e50ef5f8801976b42499abcd28c"
     },
     "generated": "2026-12-17",
-    "scope": "C4 reference model on the D2/D6/D7/D1/D8 coverage stack 0267a8382 plus the D4 world/actor and D5 PvP/karma/arena/party/command-channel coverage pass: D1 progression/rewards/death/resurrection, D2 economy/inventory/drop/warehouse/trade/shop, D3a/D3b combat/skills/shots, D4 world/actor (geodata/movement/zones/aggro/spawn/restart/NPC-AI), D5 PvP/karma/arena/party/command-channel, D6 social/events, D7 quests/NPC/content, D8 cross-cutting areas, plus out-of-scope implementation boundaries.; the D3 full-coverage pass (71 D3 rules including the existing D3a/D3b rules, 11 refreshed D3 area rows, 11 new oracle-vector files, C4Spec/Requirements and D3 C4Spec/Enchant stat-scaling proofs) is stacked on the D4/D5 coverage head 3513a83b7f37917aa89710a9e68d69fa02c81992 (the parent base recorded in baseline.worktreeCommit and matrixCommitBase; the stacked D3 tree head is d22ea2202)",
+    "scope": "C4 reference model state at ec1b426e348d698a262b8e57b9d325269859eb8d plus the M5 documentation pass: D1 progression/rewards/death/resurrection, D2 economy/inventory/drop/warehouse/trade/shop, D3a/D3b combat/skills/shots, D4 world/actor (geodata/movement/zones/aggro/spawn/restart/NPC-AI), D5 PvP/karma/arena/party/command-channel, D6 social/events, D7 quests/NPC/content, D8 cross-cutting areas, plus out-of-scope implementation boundaries. Depth closure: 316/316 rules at target (0 not-modeled, 0 below-target; current = targets A 83 / B 116 / C 89 / D 28 / E 0). Lean audits: 4866 C4Spec clean-room theorems + 62 Aeneas refinement theorems across 9 modules (21 bridged rules: 18 proven, 3 partial; 12 rules classified refined); kernel counts Progression 13, C4Lean 20, Economy 9, Combat 7, Stat 7, Geodata 9, Planner 9, Wish 11. P2 closure: jsRef 2536/2536, 102 oracle-vector files / 7,207 vectors, 434 citations, 401 reference divergences across 220 rules and 17 decisions, 14 table schemas / 5 audits, catalog 298/298 proposed IDs, 377 coverage rows / 316 rules. Model/verification only; no runtime, data or live-save changes.",
     "leanVerification": {
       "specCrate": "crates/l2-c4-spec-lean",
       "specRoot": "C4Spec.lean",
       "specAudit": "C4Spec/CheckAxioms.lean",
-      "specTheoremAudits": 1560,
+      "specTheoremAudits": 4866,
       "refinementCrate": "crates/l2-c4-refinement-lean",
       "refinementAudit": "C4Refinement/CheckAxioms.lean",
-      "refinementTheoremAudits": 9,
+      "refinementTheoremAudits": 62,
       "refinementModules": [
+        "C4Refinement/DeathPenalty.lean",
+        "C4Refinement/Economy.lean",
+        "C4Refinement/Enchant.lean",
+        "C4Refinement/Geodata.lean",
         "C4Refinement/Progression.lean",
-        "C4Refinement/DeathPenalty.lean"
+        "C4Refinement/ShopPrice.lean",
+        "C4Refinement/Siege.lean",
+        "C4Refinement/Warehouse.lean",
+        "C4Refinement/WeightPenalty.lean"
       ],
       "axiomsUsed": [
         "propext",
         "Classical.choice",
         "Quot.sound"
       ],
-      "notes": "Both crates are build/audit clean with no sorry/admit; the clean-room spec crate (1510 theorem audits on this stack: 557 base + 122 D2 modules + 362 D6/D7 + 238 D1/D8 = 1279 on the D1+D8 stack, plus 109 C4Spec/WorldRules and 122 C4Spec/PvpParty from the D4/D5 coverage pass) has no Aeneas/Mathlib dependency. Refinement covers Progression and DeathPenalty only. Rewards, Party, Resurrect, Quest, Karma, Pvp, Drops, Npc, Trade, Economy, Shots, Movement, Restart, Warehouse, Inventory, Items, Enchant, Craft, Store, LevelUp, Eligibility, ExpMul, Sp, Rounding, Rng, QuestState, Pet, Clan, SevenSigns, Siege, Manor, QuestRuntime, WorldRules and PvpParty have clean-room rational/integer spec proofs but no generated Aeneas implementation, so their runtime behaviour is oracle-tested or tested-only. The D3 coverage pass adds C4Spec/Requirements (26 theorem audits) and 18 C4Spec/Enchant stat-scaling audits on top of the 1510 stack audits (44 new; 1554 total at the D3 pass). The theorem-audit governance pass additionally audits the 5 formerly private helper lemmas (Manor/Movement/Restart) and the C4Spec/Rounding model theorem -> 1,560 C4Spec audits, plus C4Lean.i32_saturating_add_eq (20/20) and 3 ProgressionLean theorems (13/13); Requirements and the D3 Enchant scaling proofs have no Aeneas/Rust consumer yet."
+      "notes": "C4 reference model state at ec1b426e348d698a262b8e57b9d325269859eb8d plus the M5 documentation pass: C4Spec 4866 theorem audits (clean-room, no Aeneas/Mathlib; proof-module decomposition in COVERAGE.md section 8.5); C4Refinement 62 theorem audits across 9 modules (DeathPenalty, Economy, Enchant, Geodata, Progression, ShopPrice, Siege, Warehouse, WeightPenalty) bridging 21 rules (18 proven, 3 partial; 12 rules classified refined); kernel theorem counts Progression 13, C4Lean 20, Economy 9, Combat 7, Stat 7, Geodata 9, Planner 9, Wish 11. Depth closure: 316/316 rules at target (0 not-modeled, 0 below-target; current = targets A 83 / B 116 / C 89 / D 28 / E 0); D-rule data inventory 28 rules target D (D2 3, D5 1, D6 5, D7 18, D8 1), 28 with dataEvidence and 28 with dataAudit. P2 closure: jsRef 2536/2536, 102 files / 7,207 vectors, 434 citations, 401 divergences across 220 rules and 17 decisions, 14 tables / 5 audits, catalog 298/298, 377 rows / 316 rules. All declared/claimed theorems are audited in CheckAxioms with standard axioms only and no sorry/admit; 4,526 rule theorem claims across 6 projects are bound to their claimed module crate; no runtime, data or live-save change."
     }
   },
   "authorityOrder": [
