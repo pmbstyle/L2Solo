@@ -131,4 +131,90 @@ def nextPeriod (period : Nat) : Nat :=
 
 def potShare (pot members : Nat) : Nat := if members = 0 then 0 else pot / members
 
+-- ## Seven Signs Festival kill override (`event.seven_signs_festival_kill`)
+
+/-- Festival run NPC category and its offering value (Primary 1, Secondary 2,
+Chest 5). -/
+inductive FestivalNpcKind where
+  | primary
+  | secondary
+  | chest
+  deriving Repr, DecidableEq
+
+def festivalOffering : FestivalNpcKind → Nat
+  | .primary => 1
+  | .secondary => 2
+  | .chest => 5
+
+/-- A festival-run NPC tag (`festivalRun`): one death is counted once, and the
+respawn time is set before eligibility checks. -/
+structure FestivalTag where
+  key : Nat := 0
+  start : Nat := 0
+  delay : Nat := 0
+  offerings : Nat := 0
+  counted : Bool := false
+  respawn : Option Nat := none
+  deriving Repr, DecidableEq
+
+/-- One festival round: admission flag, start/end window, member ids and score. -/
+structure FestivalRound where
+  admitted : Bool := false
+  start : Nat := 0
+  endTime : Nat := 0
+  members : List Nat := []
+  score : Nat := 0
+  deriving Repr, DecidableEq
+
+/-- Result of a kill: whether the Festival override handled it (no normal
+EXP/SP/drops), whether normal rewards apply, offerings added, tag counted
+state, respawn time and score afterwards. -/
+structure FestivalOutcome where
+  handledByFestival : Bool
+  normalRewards : Bool
+  offeringsAdded : Nat
+  counted : Bool
+  respawnMs : Option Nat
+  scoreAfter : Option Nat
+  deriving Repr, DecidableEq
+
+/-- Eligibility of one tagged kill: round admitted, tag/round start match, `now`
+before round end, actor is a round member, and 2-D distance at most 1300. -/
+def festivalEligible (t : FestivalTag) (r : FestivalRound) (actorId now distance : Nat) :
+    Bool :=
+  r.admitted && decide (t.start = r.start) && decide (now < r.endTime) &&
+    decide (actorId ∈ r.members) && decide (distance ≤ 1300)
+
+/-- `Festival.kill` override: untagged NPCs use normal rewards. A tagged NPC is
+handled by the festival (`normalRewards = false`); it early-returns without
+mutation when there is no active run, the tag is already counted, or the
+session has no actor. Otherwise the tag is marked counted and its respawn set
+to `now + delay` BEFORE eligibility; the round is credited only when admitted,
+the tag/round starts match, `now < round.end`, the actor is a round member and
+the 2-D distance is at most 1300. Ineligible tagged kills still consume the tag. -/
+def festivalKill (tag : Option FestivalTag) (round : Option FestivalRound)
+    (actorPresent : Bool) (actorId now distance : Nat) : FestivalOutcome :=
+  match tag with
+  | none =>
+      { handledByFestival := false, normalRewards := true, offeringsAdded := 0,
+        counted := false, respawnMs := none, scoreAfter := none }
+  | some t =>
+      match round with
+      | none =>
+          { handledByFestival := true, normalRewards := false, offeringsAdded := 0,
+            counted := t.counted, respawnMs := t.respawn, scoreAfter := none }
+      | some r =>
+          if t.counted then
+            { handledByFestival := true, normalRewards := false, offeringsAdded := 0,
+              counted := true, respawnMs := t.respawn, scoreAfter := some r.score }
+          else if !actorPresent then
+            { handledByFestival := true, normalRewards := false, offeringsAdded := 0,
+              counted := false, respawnMs := t.respawn, scoreAfter := some r.score }
+          else
+            let added := if festivalEligible t r actorId now distance then t.offerings else 0
+            { handledByFestival := true, normalRewards := false,
+              offeringsAdded := added, counted := true,
+              respawnMs := some (now + t.delay),
+              scoreAfter := some (r.score + added) }
+
 end C4Spec.SevenSigns

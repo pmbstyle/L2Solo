@@ -1,4 +1,5 @@
 import C4Spec.Inventory
+import C4Spec.Proofs.Warehouse
 
 set_option linter.unusedVariables false
 set_option linter.deprecated false
@@ -6,7 +7,7 @@ set_option linter.unusedSimpArgs false
 
 namespace C4Spec.Proofs.Inventory
 
-open C4Spec.Inventory
+open C4Spec.Inventory C4Spec.Warehouse C4Spec.Proofs.Warehouse
 
 /-! Clean-room proofs for the D2 inventory slot, pickup and weight-penalty
     rules. Every theorem is audited in `C4Spec/CheckAxioms.lean`. -/
@@ -138,5 +139,125 @@ theorem weightPenaltyBlocks_known_values :
       weightPenaltyBlocksCombat 4 = true ∧
       weightPenaltyBlocksMove 3 = false ∧
       weightPenaltyBlocksMove 4 = true := by decide
+
+-- ## Inventory capacity (`inventory.capacity`)
+
+theorem inventoryCapacityAt_eq_warehouse (isDwarf : Bool) (level : Nat) :
+    inventoryCapacityAt isDwarf level = inventoryCapacity isDwarf level := by
+  unfold inventoryCapacityAt inventoryCapacity expandStorageMaxLevel
+  rfl
+
+theorem inventoryCapacityFor_eq_warehouse (race : Nat) (level : Int) :
+    inventoryCapacityFor race level =
+      inventoryCapacity (decide (race = 4)) (clampExpandLevel level) := by
+  unfold inventoryCapacityFor
+  rw [inventoryCapacityAt_eq_warehouse]
+
+theorem inventoryCapacityFor_known_values :
+    inventoryCapacityFor 0 0 = 80 ∧ inventoryCapacityFor 1 0 = 80 ∧
+    inventoryCapacityFor 2 0 = 80 ∧ inventoryCapacityFor 3 0 = 80 ∧
+    inventoryCapacityFor 4 0 = 100 ∧ inventoryCapacityFor 5 0 = 80 ∧
+    inventoryCapacityFor 7 0 = 80 ∧ inventoryCapacityFor 0 (-1) = 80 ∧
+    inventoryCapacityFor 0 1 = 86 ∧ inventoryCapacityFor 0 2 = 92 ∧
+    inventoryCapacityFor 0 4 = 104 ∧ inventoryCapacityFor 0 8 = 128 ∧
+    inventoryCapacityFor 0 9 = 128 ∧ inventoryCapacityFor 4 1 = 106 ∧
+    inventoryCapacityFor 4 4 = 124 ∧ inventoryCapacityFor 4 8 = 148 ∧
+    inventoryCapacityFor 4 9 = 148 ∧ inventoryMaxCapacity = 148 := by
+  decide
+
+theorem inventoryCapacityFor_nonDwarf_bounds (race : Nat) (level : Int)
+    (h : race ≠ 4) :
+    80 ≤ inventoryCapacityFor race level ∧ inventoryCapacityFor race level ≤ 128 := by
+  rw [inventoryCapacityFor_eq_warehouse]
+  have hd : decide (race = 4) = false := by
+    simp [h]
+  rw [hd]
+  unfold inventoryCapacity expandStorageMaxLevel
+  have hle := clampExpandLevel_le_eight level
+  have hmul : clampExpandLevel level * 6 ≤ 48 := by
+    have := Nat.mul_le_mul_right 6 hle
+    omega
+  simp <;> omega
+
+theorem inventoryCapacityFor_dwarf_bounds (race : Nat) (level : Int)
+    (h : race = 4) :
+    100 ≤ inventoryCapacityFor race level ∧ inventoryCapacityFor race level ≤ 148 := by
+  rw [inventoryCapacityFor_eq_warehouse]
+  have hd : decide (race = 4) = true := by simp [h]
+  rw [hd]
+  unfold inventoryCapacity expandStorageMaxLevel
+  have hle := clampExpandLevel_le_eight level
+  have hmul : clampExpandLevel level * 6 ≤ 48 := by
+    have := Nat.mul_le_mul_right 6 hle
+    omega
+  simp <;> omega
+
+theorem inventoryCapacityFor_le_max (race : Nat) (level : Int) :
+    inventoryCapacityFor race level ≤ inventoryMaxCapacity := by
+  rw [inventoryCapacityFor_eq_warehouse]
+  by_cases h : race = 4
+  · have hd : decide (race = 4) = true := by simp [h]
+    rw [hd]
+    have := inventoryCapacity_bounds true (clampExpandLevel level)
+    unfold inventoryMaxCapacity; omega
+  · have hd : decide (race = 4) = false := by simp [h]
+    rw [hd]
+    have := inventoryCapacity_bounds false (clampExpandLevel level)
+    unfold inventoryMaxCapacity; omega
+
+theorem inventoryCapacityFor_mono_level (race : Nat) {a b : Int} (h : a ≤ b) :
+    inventoryCapacityFor race a ≤ inventoryCapacityFor race b := by
+  rw [inventoryCapacityFor_eq_warehouse, inventoryCapacityFor_eq_warehouse]
+  unfold inventoryCapacity expandStorageMaxLevel
+  have hc := clampExpandLevel_mono h
+  have hmin : min (clampExpandLevel a) 8 ≤ min (clampExpandLevel b) 8 := by
+    by_cases ha : clampExpandLevel a ≤ 8
+    · by_cases hb : clampExpandLevel b ≤ 8
+      · rw [Nat.min_eq_left ha, Nat.min_eq_left hb]; exact hc
+      · rw [Nat.min_eq_left ha, Nat.min_eq_right (by omega : 8 ≤ clampExpandLevel b)]
+        omega
+    · have ha' : 8 < clampExpandLevel a := by omega
+      have hb : 8 ≤ clampExpandLevel b := by omega
+      rw [Nat.min_eq_right (by omega : 8 ≤ clampExpandLevel a), Nat.min_eq_right hb]
+      omega
+  have hmul : min (clampExpandLevel a) 8 * 6 ≤ min (clampExpandLevel b) 8 * 6 :=
+    Nat.mul_le_mul_right 6 hmin
+  cases decide (race = 4) <;> simp <;> omega
+
+theorem inventoryCapacityFor_step (race : Nat) (level : Int)
+    (h0 : 0 ≤ level) (h8 : level < 8) :
+    inventoryCapacityFor race (level + 1) = inventoryCapacityFor race level + 6 := by
+  rw [inventoryCapacityFor_eq_warehouse, inventoryCapacityFor_eq_warehouse]
+  unfold inventoryCapacity expandStorageMaxLevel
+  have hclamp : clampExpandLevel level = level.toNat := by
+    unfold clampExpandLevel
+    have h0' : ¬ level < 0 := by omega
+    have h8' : ¬ 8 < level := by omega
+    simp [h0', h8']
+  have hclamp1 : clampExpandLevel (level + 1) = level.toNat + 1 := by
+    unfold clampExpandLevel
+    have hlt : ¬ (level + 1 < 0) := by omega
+    have hle : ¬ 8 < level + 1 := by omega
+    simp [hlt, hle]
+    omega
+  have hlt : level.toNat < 8 := by omega
+  rw [hclamp, hclamp1]
+  have hmin : min (level.toNat + 1) 8 = level.toNat + 1 := Nat.min_eq_left (by omega)
+  rw [hmin, Nat.min_eq_left (by omega : level.toNat ≤ 8)]
+  have : (level.toNat + 1) * 6 = level.toNat * 6 + 6 := by omega
+  rw [this]
+  cases decide (race = 4) <;> simp <;> omega
+
+theorem inventoryCapacityFor_at_cap (race : Nat) {level : Int} (h : 8 ≤ level) :
+    inventoryCapacityFor race level = inventoryCapacity (decide (race = 4)) 8 := by
+  rw [inventoryCapacityFor_eq_warehouse]
+  have hclamp : clampExpandLevel level = 8 := by
+    unfold clampExpandLevel
+    have h0 : ¬ level < 0 := by omega
+    by_cases h8 : 8 < level
+    · simp [h0, h8]
+    · have hle : level = 8 := by omega
+      rw [hle]; decide
+  rw [hclamp]
 
 end C4Spec.Proofs.Inventory

@@ -69,7 +69,7 @@ theorem clampPartyCount_bounds (count : Nat) :
   by_cases h0 : count = 0
   · simp [h0]
   · by_cases h9 : count ≤ 9
-    · simp [h0, h9]; omega
+    · simp [h0, h9] <;> omega
     · simp [h0, h9]
 
 theorem partyBonusPct_step (n : Nat) (h1 : 1 ≤ n) (h8 : n ≤ 8) :
@@ -506,5 +506,142 @@ theorem roundedShare_spec {levels : List Nat} {baseExp : Rat} {index : Nat}
   unfold roundedShare
   have hs := roundHalfUpClamped_spec_of_nonneg hraw
   constructor <;> grind
+
+-- ## Party reward scope (`party.group_scope`)
+
+theorem rewardScopeLevels_eq (party channel : List Nat) :
+    rewardScopeLevels party channel = party := rfl
+
+theorem scope_validMemberIndexes_eq (party channel : List Nat) :
+    scopeValidMemberIndexes party channel = validMemberIndexes party := rfl
+
+theorem scope_validCount_eq (party channel : List Nat) :
+    scopeValidCount party channel = validCount party := rfl
+
+theorem scope_validBonus_eq (party channel : List Nat) :
+    scopeValidBonus party channel = validBonus party := rfl
+
+theorem scope_validWeightTotal_eq (party channel : List Nat) :
+    scopeValidWeightTotal party channel = validWeightTotal party := rfl
+
+theorem scope_rawShare_eq (party channel : List Nat) (baseExp : Rat) (index : Nat) :
+    scopeRawShare party channel baseExp index = rawShare party baseExp index := rfl
+
+theorem scope_roundedShare_eq (party channel : List Nat) (baseExp : Rat) (index : Nat) :
+    scopeRoundedShare party channel baseExp index = roundedShare party baseExp index := rfl
+
+/-- Command-channel members are ignored: any two channel rosters over the same
+party produce identical scope indexes, bonus, weights and shares. -/
+theorem scope_channel_independent (party channel₁ channel₂ : List Nat) (baseExp : Rat)
+    (index : Nat) :
+    scopeValidMemberIndexes party channel₁ = scopeValidMemberIndexes party channel₂ ∧
+    scopeValidBonus party channel₁ = scopeValidBonus party channel₂ ∧
+    scopeValidWeightTotal party channel₁ = scopeValidWeightTotal party channel₂ ∧
+    scopeRawShare party channel₁ baseExp index = scopeRawShare party channel₂ baseExp index ∧
+    scopeRoundedShare party channel₁ baseExp index = scopeRoundedShare party channel₂ baseExp index :=
+  ⟨rfl, rfl, rfl, rfl, rfl⟩
+
+/-- Command-channel entries contribute zero cutoff weight. -/
+theorem commandChannelWeight_zero (channel : List Nat) :
+    commandChannelWeight channel = 0 := by
+  induction channel with
+  | nil => rfl
+  | cons c rest ih =>
+      have h : commandChannelWeight (c :: rest) = 0 + commandChannelWeight rest := rfl
+      rw [h, ih]
+
+theorem commandChannelWeight_length (channel : List Nat) :
+    (channel.map (fun _ => 0)).length = channel.length := by
+  simp
+
+/-- The reward scope never exceeds the attacker party roster: eligible members
+are a subset of party positions. -/
+theorem validCount_le_length (levels : List Nat) : validCount levels ≤ levels.length := by
+  unfold validCount validMemberIndexes
+  by_cases h : levels.length < 2
+  · simp [h]
+  · simp only [h, if_false]
+    have h1 := List.length_filter_le (fun i => decide (validCutoff levels ≤ (levelWeightAt levels i : Rat)))
+      (List.range levels.length)
+    have h2 : (List.range levels.length).length = levels.length := by simp
+    omega
+
+theorem scopeValidCount_le_partyLength (party channel : List Nat) :
+    scopeValidCount party channel ≤ party.length := by
+  rw [scope_validCount_eq]
+  exact validCount_le_length party
+
+theorem scopeValidCount_le_nine {party channel : List Nat} (h : party.length ≤ 9) :
+    scopeValidCount party channel ≤ 9 := by
+  have := scopeValidCount_le_partyLength party channel
+  omega
+
+theorem clampPartyCount_le_nine (count : Nat) : clampPartyCount count ≤ 9 := by
+  unfold clampPartyCount
+  by_cases h0 : count = 0
+  · simp [h0]
+  · by_cases h9 : count ≤ 9
+    · simp [h0, h9] <;> omega
+    · simp [h0, h9]
+
+theorem clampPartyCount_pos (count : Nat) : 1 ≤ clampPartyCount count := by
+  unfold clampPartyCount
+  by_cases h0 : count = 0
+  · simp [h0]
+  · by_cases h9 : count ≤ 9
+    · simp [h0, h9]; omega
+    · simp [h0, h9]
+
+/-- The party bonus is capped at the nine-member value `1.71`. -/
+theorem partyBonus_le_cap (count : Nat) : partyBonus count ≤ 171 / 100 := by
+  unfold partyBonus
+  have h1 : partyBonusPct (clampPartyCount count) ≤ partyBonusPct 9 :=
+    partyBonusPct_monotone (clampPartyCount_pos count) (clampPartyCount_le_nine count) (by decide)
+  have h2 : partyBonusPct 9 = 171 := rfl
+  rw [h2] at h1
+  have h3 : (partyBonusPct (clampPartyCount count) : Rat) ≤ 171 := by
+    exact_mod_cast h1
+  grind
+
+theorem scopeValidBonus_le_cap (party channel : List Nat) :
+    scopeValidBonus party channel ≤ 171 / 100 := by
+  unfold scopeValidBonus validBonus
+  exact partyBonus_le_cap _
+
+/-- Nine eligible members produce the full `1.71` bonus; additional roster
+entries clamp to the same value. -/
+theorem scopeValidBonus_eq_of_nine {party channel : List Nat}
+    (h : scopeValidCount party channel = 9) :
+    scopeValidBonus party channel = 171 / 100 := by
+  change partyBonus (scopeValidCount party channel) = 171 / 100
+  rw [h]
+  exact partyBonus_nine
+
+theorem partyBonus_ten_clamped : partyBonus 10 = 171 / 100 := by
+  unfold partyBonus clampPartyCount partyBonusPct
+  rfl
+
+/-- Raid-boss kills use the ordinary attackable-kill party pipeline: the
+pipeline inputs are identical for both NPC kinds. -/
+theorem raidBoss_uses_party_pipeline (party channel : List Nat) (baseExp : Rat)
+    (index : Nat) :
+    rewardPipelineLevels .raidBoss party channel =
+      rewardPipelineLevels .ordinary party channel ∧
+    roundedShare (rewardPipelineLevels .raidBoss party channel) baseExp index =
+      scopeRoundedShare party channel baseExp index := by
+  exact ⟨rfl, rfl⟩
+
+/-- Raw scope shares conserve the distributed reward: they sum to
+`baseExp * bonus` for a non-empty party. -/
+theorem scope_sum_rawShares_eq {party channel : List Nat} (hne : party ≠ [])
+    (baseExp : Rat) :
+    ((scopeValidMemberIndexes party channel).map
+      (fun i => scopeRawShare party channel baseExp i)).sum =
+      baseExp * scopeValidBonus party channel := by
+  rw [scope_validBonus_eq]
+  have hne' : rewardScopeLevels party channel ≠ [] := by
+    simpa [rewardScopeLevels] using hne
+  have := sum_rawShares_eq_of_nonempty hne' baseExp
+  simpa [scopeRawShare, scopeValidMemberIndexes, rewardScopeLevels] using this
 
 end C4Spec.Proofs.Party

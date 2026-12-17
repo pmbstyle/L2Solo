@@ -293,4 +293,158 @@ theorem deathPenaltyLoss_le_interval (expBefore level maxLevel : Nat)
       (bps := deathExpLossBps level ctx.quarterPenalty) hbps
     exact Nat.le_trans (Nat.min_le_right _ _) hget
 
+-- ## Death penalty context derivation (`death.penalty_context_derivation`)
+
+theorem derive_killerPlayable_eq (i : DeathContextInputs) :
+    (deriveDeathPenaltyContext i).context.killerPlayable = i.source.killerPlayable := rfl
+
+theorem derive_killerSiegeNpc_eq (i : DeathContextInputs) :
+    (deriveDeathPenaltyContext i).context.killerSiegeNpc =
+      (i.source.killerSiegeNpc || i.explicitKillerSiegeNpc) := rfl
+
+theorem derive_clanWar_eq (i : DeathContextInputs) :
+    (deriveDeathPenaltyContext i).context.clanWar =
+      (i.explicitClanWar ||
+        (i.source.killerPlayable && decide (0 < i.victimClanId) &&
+          decide (0 < i.killerClanId) && i.clanWarOutgoing)) := rfl
+
+theorem derive_siegeZone_eq (i : DeathContextInputs) :
+    (deriveDeathPenaltyContext i).context.siegeZone =
+      (i.activeSiegeParticipant || i.explicitSiegeZone) := rfl
+
+theorem derive_siegeParticipant_eq (i : DeathContextInputs) :
+    (deriveDeathPenaltyContext i).context.siegeParticipant =
+      (i.activeSiegeParticipant || i.explicitSiegeParticipant) := rfl
+
+theorem derive_pkDropSuppressed_eq (i : DeathContextInputs) :
+    (deriveDeathPenaltyContext i).pkDropSuppressed =
+      (i.activeSiegeParticipant || i.arena) := rfl
+
+/-- The explicit custom reason is dropped unless the explicit no-penalty flag
+is set (the context leaves it as `none`). -/
+theorem derive_explicitReason_eq (i : DeathContextInputs) :
+    (deriveDeathPenaltyContext i).context.explicitReason =
+      (if i.explicitNoPenalty then i.explicitReason else none) := rfl
+
+/-- Source classification: only a playable character or an owner-resolved
+summon/pet is a playable killer. -/
+theorem derive_source_iff (i : DeathContextInputs) :
+    (deriveDeathPenaltyContext i).context.killerPlayable = true ↔
+      i.source = .playable ∨ i.source = .ownedSummon := by
+  cases hs : i.source <;>
+    simp [hs, deriveDeathPenaltyContext, DeathSourceKind.killerPlayable]
+
+/-- A siege guard source sets `killerSiegeNpc`; NPC/self/none sources do not
+unless the explicit override is set. -/
+theorem derive_siegeNpc_iff (i : DeathContextInputs) :
+    (deriveDeathPenaltyContext i).context.killerSiegeNpc = true ↔
+      i.source = .siegeGuard ∨ i.explicitKillerSiegeNpc = true := by
+  cases hs : i.source <;>
+    simp [hs, deriveDeathPenaltyContext, DeathSourceKind.killerSiegeNpc]
+
+/-- Outgoing clan war quarters the penalty only for a playable killer when
+both the victim and killer have a clan and the declaration is outgoing. -/
+theorem derive_clanWar_iff (i : DeathContextInputs) :
+    (deriveDeathPenaltyContext i).context.clanWar = true ↔
+      i.explicitClanWar = true ∨
+        (i.source = .playable ∨ i.source = .ownedSummon) ∧ 0 < i.victimClanId ∧
+        0 < i.killerClanId ∧ i.clanWarOutgoing = true := by
+  cases hs : i.source <;>
+    simp [hs, deriveDeathPenaltyContext, DeathSourceKind.killerPlayable,
+      Bool.and_eq_true, decide_eq_true_eq, or_assoc] <;>
+    grind
+
+-- Named context inputs mirroring the oracle-vector cases.
+def ctxEmpty : DeathContextInputs := {}
+def ctxCustomReason : DeathContextInputs :=
+  { explicitNoPenalty := true, explicitReason := some "arena_custom" }
+def ctxNoPenaltyOnly : DeathContextInputs := { explicitNoPenalty := true }
+def ctxReasonOnly : DeathContextInputs := { explicitReason := some "arena_custom" }
+def ctxPlayer : DeathContextInputs := { source := .playable }
+def ctxSummon : DeathContextInputs := { source := .ownedSummon }
+def ctxNpc : DeathContextInputs := { source := .npc }
+def ctxSelf : DeathContextInputs := { source := .selfSource }
+def ctxSiegeGuard : DeathContextInputs := { source := .siegeGuard, activeSiegeParticipant := true }
+def ctxActiveSiege : DeathContextInputs := { activeSiegeParticipant := true }
+def ctxArena : DeathContextInputs := { arena := true }
+def ctxDuel : DeathContextInputs := { explicitDuel := true }
+def ctxPvpPlayer : DeathContextInputs := { source := .playable, pvpZone := true }
+def ctxOutgoingWar : DeathContextInputs :=
+  { source := .playable, victimClanId := 100, killerClanId := 200, clanWarOutgoing := true }
+def ctxIncomingWar : DeathContextInputs :=
+  { source := .playable, victimClanId := 100, killerClanId := 200 }
+def ctxNoVictimClan : DeathContextInputs :=
+  { source := .playable, victimClanId := 0, killerClanId := 200, clanWarOutgoing := true }
+def ctxNpcWar : DeathContextInputs :=
+  { source := .npc, victimClanId := 100, killerClanId := 200, clanWarOutgoing := true }
+def ctxSummonWar : DeathContextInputs :=
+  { source := .ownedSummon, victimClanId := 100, killerClanId := 200, clanWarOutgoing := true }
+def ctxExplicitSiegeNpc : DeathContextInputs :=
+  { source := .npc, explicitSiegeZone := true, explicitSiegeParticipant := true,
+    explicitKillerSiegeNpc := true }
+def ctxExplicitSiegeParticipant : DeathContextInputs :=
+  { explicitSiegeParticipant := true }
+def ctxWarFestival : DeathContextInputs :=
+  { festival := true, explicitClanWar := true }
+def ctxExplicitNoPenalty : DeathContextInputs :=
+  { explicitNoPenalty := true, explicitReason := some "war_holiday",
+    festival := true, explicitClanWar := true }
+
+/-- An explicit no-penalty flag with a custom reason reaches the context; an
+explicit reason without the flag is discarded. -/
+theorem derive_explicitReason_known :
+    (deriveDeathPenaltyContext ctxCustomReason).context.explicitReason = some "arena_custom" ∧
+    (deriveDeathPenaltyContext ctxNoPenaltyOnly).context.explicitReason = none ∧
+    (deriveDeathPenaltyContext ctxReasonOnly).context.explicitReason = none := by
+  decide
+
+/-- Known-value matrix of the context derivation (from the oracle vectors):
+source resolution, siege participation, arena/duel/event/PvP-zone flags, clan
+war quartering and PK-drop suppression. -/
+theorem deriveDeathPenaltyContext_known_values :
+    (deriveDeathPenaltyContext ctxEmpty).context.killerPlayable = false ∧
+    (deriveDeathPenaltyContext ctxEmpty).context.killerSiegeNpc = false ∧
+    (deriveDeathPenaltyContext ctxEmpty).context.clanWar = false ∧
+    (deriveDeathPenaltyContext ctxEmpty).pkDropSuppressed = false ∧
+    (deriveDeathPenaltyContext ctxPlayer).context.killerPlayable = true ∧
+    (deriveDeathPenaltyContext ctxSummon).context.killerPlayable = true ∧
+    (deriveDeathPenaltyContext ctxNpc).context.killerPlayable = false ∧
+    (deriveDeathPenaltyContext ctxSelf).context.killerPlayable = false ∧
+    (deriveDeathPenaltyContext ctxSiegeGuard).context.killerSiegeNpc = true ∧
+    (deriveDeathPenaltyContext ctxActiveSiege).context.siegeZone = true ∧
+    (deriveDeathPenaltyContext ctxActiveSiege).context.siegeParticipant = true ∧
+    (deriveDeathPenaltyContext ctxActiveSiege).pkDropSuppressed = true ∧
+    (deriveDeathPenaltyContext ctxArena).context.arena = true ∧
+    (deriveDeathPenaltyContext ctxArena).pkDropSuppressed = true ∧
+    (deriveDeathPenaltyContext ctxDuel).context.duel = true ∧
+    (deriveDeathPenaltyContext ctxDuel).pkDropSuppressed = false ∧
+    (deriveDeathPenaltyContext ctxPvpPlayer).context.pvpZone = true ∧
+    (deriveDeathPenaltyContext ctxOutgoingWar).context.clanWar = true ∧
+    (deriveDeathPenaltyContext ctxIncomingWar).context.clanWar = false ∧
+    (deriveDeathPenaltyContext ctxNoVictimClan).context.clanWar = false ∧
+    (deriveDeathPenaltyContext ctxNpcWar).context.clanWar = false ∧
+    (deriveDeathPenaltyContext ctxSummonWar).context.clanWar = true ∧
+    (deriveDeathPenaltyContext ctxExplicitSiegeNpc).context.killerSiegeNpc = true ∧
+    (deriveDeathPenaltyContext ctxExplicitSiegeParticipant).pkDropSuppressed = false ∧
+    (deriveDeathPenaltyContext ctxWarFestival).context.quarterPenalty = true := by
+  decide
+
+/-- End-to-end no-penalty outcomes of the derived contexts (flat 1000 EXP per
+level table, `expBefore = 5000`, level 50): arena/siege/PvP-zone and explicit
+no-penalty zero the loss; an outgoing clan war quarters it to 10%. -/
+theorem deriveDeathPenaltyLoss_known_values :
+    deathPenaltyLoss 5000 50 78 (fun n => 1000 * n)
+      (deriveDeathPenaltyContext ctxEmpty).context = 40 ∧
+    deathPenaltyLoss 5000 50 78 (fun n => 1000 * n)
+      (deriveDeathPenaltyContext ctxOutgoingWar).context = 10 ∧
+    deathPenaltyLoss 5000 50 78 (fun n => 1000 * n)
+      (deriveDeathPenaltyContext ctxSiegeGuard).context = 0 ∧
+    deathPenaltyLoss 5000 50 78 (fun n => 1000 * n)
+      (deriveDeathPenaltyContext ctxArena).context = 0 ∧
+    deathPenaltyLoss 5000 50 78 (fun n => 1000 * n)
+      (deriveDeathPenaltyContext ctxPvpPlayer).context = 0 ∧
+    deathPenaltyLoss 5000 50 78 (fun n => 1000 * n)
+      (deriveDeathPenaltyContext ctxExplicitNoPenalty).context = 0 := by
+  decide
+
 end C4Spec.Proofs.DeathPenalty

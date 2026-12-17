@@ -100,4 +100,36 @@ actor-specific bot handling is runtime-tested and not modeled here. -/
 def weightPenaltyBlocksMove (grade : Nat) : Bool :=
   decide (4 ≤ grade)
 
+-- ## Inventory slot capacity (`inventory.capacity`)
+
+/-- C4 non-dwarf inventory base slots. -/
+def inventoryBaseNoDwarf : Nat := 80
+
+/-- C4 dwarf inventory base slots. -/
+def inventoryBaseDwarf : Nat := 100
+
+/-- Slots granted per Expand Inventory (skill 1372) level. -/
+def inventorySlotsPerLevel : Nat := 6
+
+/-- Maximum Expand Inventory level contributing to the capacity. -/
+def inventoryExpandMaxLevel : Nat := 8
+
+/-- C4 inventory slot capacity: base 80 (non-dwarf) / 100 (dwarf race 4) plus
+6 per Expand Inventory level clamped to `0..=8` (maxima 128 / 148). -/
+def inventoryCapacityAt (isDwarf : Bool) (level : Nat) : Nat :=
+  (if isDwarf then inventoryBaseDwarf else inventoryBaseNoDwarf)
+    + min level inventoryExpandMaxLevel * inventorySlotsPerLevel
+
+/-- `InventoryLimits.capacity`: clamp the Expand Inventory level to `0..=8`
+(negative levels contribute 0) and apply the race-4 dwarf base. -/
+def inventoryCapacityFor (race : Nat) (level : Int) : Nat :=
+  inventoryCapacityAt (decide (race = 4)) (C4Spec.Warehouse.clampExpandLevel level)
+
+/-- `InventoryLimits.MAX_CAPACITY`: `capacity(4, 8) = 148`, also bounding item
+request batches. -/
+def inventoryMaxCapacity : Nat := 148
+
+theorem inventoryMaxCapacity_eq_capacity :
+    inventoryMaxCapacity = inventoryCapacityAt true 8 := by decide
+
 end C4Spec.Inventory

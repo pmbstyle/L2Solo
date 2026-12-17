@@ -81,3 +81,5 @@ import C4Spec.Proofs.PvpParty
 
 import C4Spec.Rates
 import C4Spec.Proofs.Rates
+import C4Spec.DataSchema
+import C4Spec.Proofs.DataSchema

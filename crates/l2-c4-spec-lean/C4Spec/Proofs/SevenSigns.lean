@@ -151,4 +151,172 @@ theorem potShare_remainder (pot members : Nat) :
   · omega
   · exact Nat.div_mul_le_self pot members
 
+-- ## Seven Signs Festival kill override (`event.seven_signs_festival_kill`)
+
+theorem festivalOffering_known_values :
+    festivalOffering .primary = 1 ∧ festivalOffering .secondary = 2 ∧
+    festivalOffering .chest = 5 := by decide
+
+theorem festivalOffering_le_five (kind : FestivalNpcKind) :
+    festivalOffering kind ≤ 5 := by
+  cases kind <;> decide
+
+theorem festivalOffering_pos (kind : FestivalNpcKind) :
+    1 ≤ festivalOffering kind := by
+  cases kind <;> decide
+
+/-- Untagged NPCs keep normal rewards and are not handled by the Festival. -/
+theorem festivalKill_untagged (round : Option FestivalRound) (actorPresent : Bool)
+    (actorId now distance : Nat) :
+    (festivalKill none round actorPresent actorId now distance).handledByFestival = false ∧
+    (festivalKill none round actorPresent actorId now distance).normalRewards = true ∧
+    (festivalKill none round actorPresent actorId now distance).offeringsAdded = 0 ∧
+    (festivalKill none round actorPresent actorId now distance).counted = false ∧
+    (festivalKill none round actorPresent actorId now distance).respawnMs = none ∧
+    (festivalKill none round actorPresent actorId now distance).scoreAfter = none := by
+  simp [festivalKill]
+
+/-- Tagged NPCs are always handled by the Festival and never receive normal rewards. -/
+theorem festivalKill_tagged_no_normal (t : FestivalTag) (round : Option FestivalRound)
+    (actorPresent : Bool) (actorId now distance : Nat) :
+    (festivalKill (some t) round actorPresent actorId now distance).handledByFestival = true ∧
+    (festivalKill (some t) round actorPresent actorId now distance).normalRewards = false := by
+  cases round with
+  | none => simp [festivalKill]
+  | some r =>
+      unfold festivalKill
+      dsimp only
+      split
+      · simp
+      · split <;> simp
+
+/-- No active run: handled by the Festival, but the tag and score are untouched. -/
+theorem festivalKill_no_run (t : FestivalTag) (actorPresent : Bool) (actorId now distance : Nat) :
+    (festivalKill (some t) none actorPresent actorId now distance) =
+      { handledByFestival := true, normalRewards := false, offeringsAdded := 0,
+        counted := t.counted, respawnMs := t.respawn, scoreAfter := none } := rfl
+
+/-- Already-counted tags never add offerings or score again. -/
+theorem festivalKill_already_counted (t : FestivalTag) (r : FestivalRound)
+    (actorPresent : Bool) (actorId now distance : Nat) (h : t.counted = true) :
+    (festivalKill (some t) (some r) actorPresent actorId now distance).offeringsAdded = 0 ∧
+    (festivalKill (some t) (some r) actorPresent actorId now distance).counted = true ∧
+    (festivalKill (some t) (some r) actorPresent actorId now distance).respawnMs = t.respawn ∧
+    (festivalKill (some t) (some r) actorPresent actorId now distance).scoreAfter = some r.score := by
+  simp [festivalKill, h]
+
+/-- A kill with no session actor leaves the tag and score unchanged. -/
+theorem festivalKill_no_actor (t : FestivalTag) (r : FestivalRound) (actorId now distance : Nat)
+    (hcounted : t.counted = false) :
+    (festivalKill (some t) (some r) false actorId now distance).offeringsAdded = 0 ∧
+    (festivalKill (some t) (some r) false actorId now distance).counted = false ∧
+    (festivalKill (some t) (some r) false actorId now distance).respawnMs = t.respawn ∧
+    (festivalKill (some t) (some r) false actorId now distance).scoreAfter = some r.score := by
+  simp [festivalKill, hcounted]
+
+theorem festivalEligible_iff (t : FestivalTag) (r : FestivalRound)
+    (actorId now distance : Nat) :
+    festivalEligible t r actorId now distance = true ↔
+      r.admitted = true ∧ t.start = r.start ∧ now < r.endTime ∧
+      actorId ∈ r.members ∧ distance ≤ 1300 := by
+  unfold festivalEligible
+  simp [Bool.and_eq_true, decide_eq_true_eq, and_assoc]
+
+/-- Uncounted tag with a live actor: the tag is consumed (counted, respawn
+`now + delay`) and the offerings/score are added only when eligible. -/
+theorem festivalKill_uncounted_eq (t : FestivalTag) (r : FestivalRound)
+    (actorId now distance : Nat) (hcounted : t.counted = false) :
+    festivalKill (some t) (some r) true actorId now distance =
+      { handledByFestival := true, normalRewards := false,
+        offeringsAdded := if festivalEligible t r actorId now distance then t.offerings else 0,
+        counted := true, respawnMs := some (now + t.delay),
+        scoreAfter := some (r.score +
+          (if festivalEligible t r actorId now distance then t.offerings else 0)) } := by
+  simp [festivalKill, hcounted]
+
+theorem festivalKill_eligible_adds (t : FestivalTag) (r : FestivalRound)
+    (actorId now distance : Nat) (hcounted : t.counted = false)
+    (helig : r.admitted = true ∧ t.start = r.start ∧ now < r.endTime ∧
+      actorId ∈ r.members ∧ distance ≤ 1300) :
+    (festivalKill (some t) (some r) true actorId now distance).offeringsAdded = t.offerings ∧
+    (festivalKill (some t) (some r) true actorId now distance).counted = true ∧
+    (festivalKill (some t) (some r) true actorId now distance).respawnMs = some (now + t.delay) ∧
+    (festivalKill (some t) (some r) true actorId now distance).scoreAfter =
+      some (r.score + t.offerings) := by
+  have he : festivalEligible t r actorId now distance = true :=
+    (festivalEligible_iff t r actorId now distance).mpr helig
+  rw [festivalKill_uncounted_eq t r actorId now distance hcounted, he]
+  simp
+
+/-- An ineligible tagged kill still consumes the tag: counted becomes true and
+the respawn time is `now + delay`, but no offerings/score are added. -/
+theorem festivalKill_ineligible_consumes_tag (t : FestivalTag) (r : FestivalRound)
+    (actorId now distance : Nat) (hcounted : t.counted = false)
+    (hinelig : ¬(r.admitted = true ∧ t.start = r.start ∧ now < r.endTime ∧
+      actorId ∈ r.members ∧ distance ≤ 1300)) :
+    (festivalKill (some t) (some r) true actorId now distance).offeringsAdded = 0 ∧
+    (festivalKill (some t) (some r) true actorId now distance).counted = true ∧
+    (festivalKill (some t) (some r) true actorId now distance).respawnMs = some (now + t.delay) ∧
+    (festivalKill (some t) (some r) true actorId now distance).scoreAfter = some r.score := by
+  have he : festivalEligible t r actorId now distance = false := by
+    cases h : festivalEligible t r actorId now distance with
+    | false => rfl
+    | true => exact absurd ((festivalEligible_iff t r actorId now distance).mp h) hinelig
+  rw [festivalKill_uncounted_eq t r actorId now distance hcounted, he]
+  simp
+
+/-- The Festival never double-counts a tag: an already-counted tag adds nothing. -/
+theorem festivalKill_no_double_count (tag : Option FestivalTag) (round : Option FestivalRound)
+    (actorPresent : Bool) (actorId now distance : Nat) (h : ∃ t, tag = some t ∧ t.counted = true) :
+    (festivalKill tag round actorPresent actorId now distance).offeringsAdded = 0 := by
+  rcases h with ⟨t, rfl, ht⟩
+  cases round with
+  | none => simp [festivalKill]
+  | some r => simp [festivalKill, ht]
+
+theorem festivalKill_score_mono (t : FestivalTag) (r : FestivalRound) (actorPresent : Bool)
+    (actorId now distance : Nat) :
+    (festivalKill (some t) (some r) actorPresent actorId now distance).scoreAfter = none ∨
+    r.score ≤ (festivalKill (some t) (some r) actorPresent actorId now distance).scoreAfter.getD 0 := by
+  by_cases hcounted : t.counted = true
+  · right; simp [festivalKill, hcounted]
+  · by_cases hact : actorPresent = true
+    · have hfc : t.counted = false := by cases h : t.counted <;> simp_all
+      rw [hact, festivalKill_uncounted_eq t r actorId now distance hfc]
+      right
+      split <;> simp
+    · have hf : actorPresent = false := by cases actorPresent <;> simp_all
+      right; simp [festivalKill, hcounted, hf]
+
+-- Named Festival fixtures mirroring the oracle-vector cases.
+def festTag (offerings : Nat) : FestivalTag :=
+  { key := 1, start := 1000, delay := 60000, offerings := offerings, counted := false }
+def festRound : FestivalRound :=
+  { admitted := true, start := 1000, endTime := 2000, members := [7, 8], score := 3 }
+
+/-- Known-value matrix of the Festival kill override (13 oracle-vector cases):
+offerings 1/2/5, eligibility gates, counted/respawn timing, score updates and
+distance 1300 allowed vs 1301 rejected. -/
+theorem festivalKill_known_values :
+    (festivalKill none none true 7 1500 10).normalRewards = true ∧
+    (festivalKill (some (festTag 1)) (some festRound) true 7 1500 10).offeringsAdded = 1 ∧
+    (festivalKill (some (festTag 1)) (some festRound) true 7 1500 10).scoreAfter = some 4 ∧
+    (festivalKill (some (festTag 1)) (some festRound) true 7 1500 10).respawnMs = some 61500 ∧
+    (festivalKill (some (festTag 2)) (some festRound) true 7 1500 10).offeringsAdded = 2 ∧
+    (festivalKill (some (festTag 5)) (some festRound) true 7 1500 10).offeringsAdded = 5 ∧
+    (festivalKill (some { festTag 1 with counted := true, respawn := some 5000 })
+        (some festRound) true 7 1500 10).offeringsAdded = 0 ∧
+    (festivalKill (some (festTag 1)) none true 7 1500 10).counted = false ∧
+    (festivalKill (some (festTag 1)) (some festRound) false 7 1500 10).counted = false ∧
+    (festivalKill (some (festTag 1)) (some { festRound with admitted := false }) true 7 1500 10).counted = true ∧
+    (festivalKill (some (festTag 1)) (some { festRound with start := 999 }) true 7 1500 10).offeringsAdded = 0 ∧
+    (festivalKill (some (festTag 1)) (some festRound) true 7 2000 10).offeringsAdded = 0 ∧
+    (festivalKill (some (festTag 1)) (some festRound) true 7 2000 10).respawnMs = some 62000 ∧
+    (festivalKill (some (festTag 1)) (some festRound) true 9 1500 10).offeringsAdded = 0 ∧
+    (festivalKill (some (festTag 1)) (some festRound) true 9 1500 10).counted = true ∧
+    (festivalKill (some (festTag 1)) (some festRound) true 7 1500 1300).offeringsAdded = 1 ∧
+    (festivalKill (some (festTag 1)) (some festRound) true 7 1500 1301).offeringsAdded = 0 ∧
+    (festivalKill (some (festTag 1)) (some festRound) true 7 1500 1301).counted = true := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> decide
+
 end C4Spec.Proofs.SevenSigns

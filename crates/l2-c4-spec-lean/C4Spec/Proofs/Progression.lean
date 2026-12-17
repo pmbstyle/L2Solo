@@ -469,4 +469,139 @@ theorem levelForExperience_monotone (thresholds : Nat → Nat)
       simp only [if_pos h0, if_pos h0']
       exact scanFrom_mono_value thresholds _ _ hv n 1 1 1 (Nat.le_refl 1) (Nat.le_refl 1) (Nat.le_refl 1)
 
+-- ## Staged-progression over-cap overlay (`progression.overcap_policy`)
+
+theorem overcapAward_totalExp_eq (currentLevel currentExp requestedExp capLevel : Nat)
+    (thresholds : Nat → Nat) :
+    (overcapAward currentLevel currentExp requestedExp capLevel thresholds).totalExp =
+      Nat.max currentExp
+        (applyAward currentExp requestedExp
+          (maximumAllowedExperience capLevel thresholds)).totalExp := rfl
+
+theorem overcapAward_level_eq (currentLevel currentExp requestedExp capLevel : Nat)
+    (thresholds : Nat → Nat) :
+    (overcapAward currentLevel currentExp requestedExp capLevel thresholds).level =
+      Nat.max currentLevel
+        (levelForExperience
+          (applyAward currentExp requestedExp
+            (maximumAllowedExperience capLevel thresholds)).totalExp
+          currentLevel capLevel thresholds) := rfl
+
+theorem overcapAward_totalExp_ge_current (currentLevel currentExp requestedExp
+    capLevel : Nat) (thresholds : Nat → Nat) :
+    currentExp ≤
+      (overcapAward currentLevel currentExp requestedExp capLevel thresholds).totalExp :=
+  Nat.le_max_left _ _
+
+theorem overcapAward_totalExp_ge_award (currentLevel currentExp requestedExp
+    capLevel : Nat) (thresholds : Nat → Nat) :
+    (applyAward currentExp requestedExp
+        (maximumAllowedExperience capLevel thresholds)).totalExp ≤
+      (overcapAward currentLevel currentExp requestedExp capLevel thresholds).totalExp :=
+  Nat.le_max_right _ _
+
+theorem overcapAward_level_ge_current (currentLevel currentExp requestedExp
+    capLevel : Nat) (thresholds : Nat → Nat) :
+    currentLevel ≤
+      (overcapAward currentLevel currentExp requestedExp capLevel thresholds).level :=
+  Nat.le_max_left _ _
+
+theorem overcapAward_level_ge_resolved (currentLevel currentExp requestedExp
+    capLevel : Nat) (thresholds : Nat → Nat) :
+    (levelForExperience
+        (applyAward currentExp requestedExp
+          (maximumAllowedExperience capLevel thresholds)).totalExp
+        currentLevel capLevel thresholds) ≤
+      (overcapAward currentLevel currentExp requestedExp capLevel thresholds).level :=
+  Nat.le_max_right _ _
+
+theorem overcapAward_conservation (currentLevel currentExp requestedExp capLevel : Nat)
+    (thresholds : Nat → Nat) :
+    (overcapAward currentLevel currentExp requestedExp capLevel thresholds).acceptedExp +
+      (overcapAward currentLevel currentExp requestedExp capLevel thresholds).discardedExp =
+        requestedExp :=
+  applyAward_conservation _ _ _
+
+/-- With a zero request the overlay leaves `totalExp` untouched (it can never
+decrease an existing total, even above the cap). -/
+theorem overcapAward_zero_request (currentLevel currentExp capLevel : Nat)
+    (thresholds : Nat → Nat) :
+    (overcapAward currentLevel currentExp 0 capLevel thresholds).totalExp = currentExp := by
+  unfold overcapAward
+  dsimp only
+  have h : (applyAward currentExp 0
+      (maximumAllowedExperience capLevel thresholds)).totalExp ≤ currentExp := by
+    rw [applyAward_total_eq_min]; exact Nat.min_le_left _ _
+  exact Nat.max_eq_left h
+
+/-- When the current EXP is at or below the cap bound, the overlay accepts the
+same clamped total as the ordinary award. -/
+theorem overcapAward_totalExp_eq_award_of_le (currentLevel currentExp requestedExp
+    capLevel : Nat) (thresholds : Nat → Nat)
+    (h : currentExp ≤ maximumAllowedExperience capLevel thresholds) :
+    (overcapAward currentLevel currentExp requestedExp capLevel thresholds).totalExp =
+      (applyAward currentExp requestedExp
+        (maximumAllowedExperience capLevel thresholds)).totalExp := by
+  unfold overcapAward
+  dsimp only
+  have hle : currentExp ≤ (applyAward currentExp requestedExp
+      (maximumAllowedExperience capLevel thresholds)).totalExp := by
+    rw [applyAward_total_eq_min]
+    have h1 : currentExp ≤ currentExp + requestedExp := Nat.le_add_right _ _
+    exact Nat.le_min.mpr ⟨h1, h⟩
+  exact Nat.max_eq_right hle
+
+/-- For an over-cap character the native overlay keeps the existing level; the
+pre-cutover JS kill reference resolves through `levelForExperience` and lowers
+it to at most the effective cap. -/
+theorem overcapAward_preserves_over_cap_level {currentLevel currentExp requestedExp
+    capLevel : Nat} (thresholds : Nat → Nat) (hcap : 1 ≤ capLevel)
+    (hover : capLevel ≤ currentLevel) :
+    (overcapAward currentLevel currentExp requestedExp capLevel thresholds).level =
+      currentLevel ∧
+    (jsKillAward currentLevel currentExp requestedExp capLevel thresholds).level ≤
+      capLevel := by
+  constructor
+  · unfold overcapAward
+    dsimp only
+    have hres : levelForExperience
+        (applyAward currentExp requestedExp
+          (maximumAllowedExperience capLevel thresholds)).totalExp
+        currentLevel capLevel thresholds ≤ capLevel :=
+      (levelForExperience_bounds thresholds _ currentLevel capLevel hcap).2
+    have hle : levelForExperience
+        (applyAward currentExp requestedExp
+          (maximumAllowedExperience capLevel thresholds)).totalExp
+        currentLevel capLevel thresholds ≤ currentLevel := by omega
+    exact Nat.max_eq_left hle
+  · unfold jsKillAward
+    dsimp only
+    exact (levelForExperience_bounds thresholds _ currentLevel capLevel hcap).2
+
+/-- The overlay never lowers EXP below the clamped award; the JS quest
+reference clamps EXP but keeps the existing level. -/
+theorem overcapAward_js_reference_comparison (currentLevel currentExp requestedExp
+    capLevel : Nat) (thresholds : Nat → Nat) :
+    (jsQuestAward currentLevel currentExp requestedExp capLevel thresholds).level =
+      currentLevel ∧
+    (jsQuestAward currentLevel currentExp requestedExp capLevel thresholds).totalExp =
+      (applyAward currentExp requestedExp
+        (maximumAllowedExperience capLevel thresholds)).totalExp ∧
+    (jsKillAward currentLevel currentExp requestedExp capLevel thresholds).totalExp =
+      (applyAward currentExp requestedExp
+        (maximumAllowedExperience capLevel thresholds)).totalExp := by
+  exact ⟨rfl, rfl, rfl⟩
+
+/-- Native over-cap preservation: when the existing total is already above the
+clamped award, the overlay keeps the existing total instead of lowering it. -/
+theorem overcapAward_preserves_over_cap_exp (currentLevel currentExp requestedExp
+    capLevel : Nat) (thresholds : Nat → Nat)
+    (h : (applyAward currentExp requestedExp
+        (maximumAllowedExperience capLevel thresholds)).totalExp ≤ currentExp) :
+    (overcapAward currentLevel currentExp requestedExp capLevel thresholds).totalExp =
+      currentExp := by
+  unfold overcapAward
+  dsimp only
+  exact Nat.max_eq_left h
+
 end C4Spec.Proofs.Progression

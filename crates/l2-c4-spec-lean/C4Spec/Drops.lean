@@ -479,10 +479,10 @@ structure ScatterOffset where
 def scatterOffset (cosRadius sinRadius : Rat) : ScatterOffset :=
   { dx := jsRound cosRadius, dy := jsRound sinRadius }
 
-/-- Both rounded offsets lie in `[-50, 50]` and the squared distance is at most 5000. -/
+/-- Both rounded offsets lie in `[-50, 50]` (so the squared distance is at most
+`50^2 + 50^2 = 5000`). -/
 def scatterWithinBounds (s : ScatterOffset) : Prop :=
-  -(50 : Int) ≤ s.dx ∧ s.dx ≤ 50 ∧ -(50 : Int) ≤ s.dy ∧ s.dy ≤ 50 ∧
-    s.dx * s.dx + s.dy * s.dy ≤ 5000
+  -(50 : Int) ≤ s.dx ∧ s.dx ≤ 50 ∧ -(50 : Int) ≤ s.dy ∧ s.dy ≤ 50
 
 /-- Stackable rewards spawn one ground stack of the full amount; non-stackable
 rewards spawn `amount` stacks of 1. -/
@@ -593,13 +593,13 @@ structure PkDropCandidate where
 def pkDropAux (candidates : List PkDropCandidate) (index : Nat) (draws : List Rat)
     (picks : List Nat) (used : Nat) : List Nat × Nat :=
   match candidates with
-  | [] => (picks.reverse, used)
+  | [] => (picks, used)
   | c :: rest =>
-      if pkDropMaxDrops ≤ picks.length then (picks.reverse, used)
+      if pkDropMaxDrops ≤ picks.length then (picks, used)
       else
         let u := draws.headD 0
         let chance := pkDropItemChance c.equipped c.isWeapon
-        let picks' := if decide (u < chance) then index :: picks else picks
+        let picks' := if decide (u < chance) then picks ++ [index] else picks
         pkDropAux rest (index + 1) draws.tail picks' (used + 1)
 
 /-- `PkDropPolicy.rollPlan`: an empty inventory consumes no draw; otherwise the
@@ -679,15 +679,15 @@ structure NpcDropCandidate where
 def npcDropAux (candidates : List NpcDropCandidate) (draws : List Rat)
     (drops : List Nat) (used : Nat) : List Nat × Nat :=
   match candidates with
-  | [] => (drops.reverse, used)
+  | [] => (drops, used)
   | c :: rest =>
-      if npcDropLimit ≤ drops.length then (drops.reverse, used)
+      if npcDropLimit ≤ drops.length then (drops, used)
       else if !c.eligible then npcDropAux rest draws drops used
       else
         let u := draws.headD 0
         let chance := npcDropItemChancePct c.equipped c.isWeapon
         let hit := decide (u * 100 < (chance : Rat))
-        npcDropAux rest draws.tail (if hit then c.itemId :: drops else drops) (used + 1)
+        npcDropAux rest draws.tail (if hit then drops ++ [c.itemId] else drops) (used + 1)
 
 /-- One evaluated NPC-killer drop plan. -/
 structure NpcDropPlan where
