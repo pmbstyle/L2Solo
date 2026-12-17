@@ -343,19 +343,19 @@
       ],
       "openCount": 11,
       "followUp": [
-        "clan_war.declaration_requirements",
         "exp.exp_mul_application",
         "exp.overhit_bonus"
       ],
-      "followUpCount": 3,
+      "followUpCount": 2,
       "noChange": [
+        "clan_war.declaration_requirements",
         "manor.order_and_trade"
       ],
-      "noChangeCount": 1,
+      "noChangeCount": 2,
       "byStatus": {
         "no change / open limitation": 2,
         "no model change": 2,
-        "no model change (reference wording only)": 1,
+        "no model change (reference note only)": 1,
         "no model change / rent open": 1,
         "open (no silent resolution)": 8,
         "open question / no model change": 1,
@@ -13321,7 +13321,7 @@
           "D-02"
         ],
         "statuses": [
-          "no model change (reference wording only)"
+          "no model change (reference note only)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-02: clan_war.declaration_requirements"

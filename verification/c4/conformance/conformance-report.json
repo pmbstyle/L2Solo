@@ -7,8 +7,8 @@
     "timestamps": false,
     "inputs": {
       "mapping.json": {
-        "sha256": "d16b55a46b55e570645c5eb12363c4bf1a4e2b291136d82cde5a42c25a20151f",
-        "bytes": 630879
+        "sha256": "d2c31a73b63cfc77d66e8c9d89d7dcbf4f039601d252ed095c128ae0744768d8",
+        "bytes": 630873
       },
       "adapter-results.json": {
         "sha256": "df34ea759daa7ffff439d333db4fef6e66ccef0150ced17446829010262ab87f",
@@ -23,8 +23,8 @@
         "bytes": 3618
       },
       "handoff-notes.md": {
-        "sha256": "62f64b1209a9bcb549263a506b10220d51b669e1098f746acaa0a48816ba7c4c",
-        "bytes": 14662
+        "sha256": "8b2e7734c334202f0f46a26000ba7a41769d7d7a31ea1a459a3dfcfc3d3db42e",
+        "bytes": 16386
       },
       "verification/c4/reference-divergences.json": {
         "sha256": "252a88f4677834a11c0b3b7de162701f9cb2a4660084e10703ba69b977fcef7c",
@@ -35,8 +35,8 @@
         "bytes": 6581
       },
       "model-corrections.json": {
-        "sha256": "bd40aff3e29137c2aa983c43970d8836ec1eb0ebe5095e0b982645911d825cba",
-        "bytes": 11194
+        "sha256": "5d7a0747b6db55b01546b5ff5c515c767e5d64b9d804f75c17dae50e0e4461bc",
+        "bytes": 11188
       }
     }
   },
@@ -2805,7 +2805,7 @@
       {
         "id": "D-02",
         "topic": "clan_war.declaration_requirements",
-        "status": "no model change (reference wording only)",
+        "status": "no model change (reference note only)",
         "doNotTreatAsFinal": false,
         "rules": [
           "clan_war.declaration_requirements"
@@ -34728,8 +34728,8 @@
         ]
       },
       "modelCorrection": {
-        "level": "follow-up",
-        "label": "follow-up / model wording check",
+        "level": null,
+        "label": null,
         "decisionIds": [
           "D-02"
         ],
