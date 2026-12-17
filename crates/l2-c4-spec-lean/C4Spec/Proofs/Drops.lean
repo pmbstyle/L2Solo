@@ -1,5 +1,6 @@
 import C4Spec.Drops
 import C4Spec.Proofs.Rewards
+import C4Spec.Proofs.Rounding
 
 set_option linter.unusedVariables false
 set_option linter.deprecated false
@@ -7,7 +8,8 @@ set_option linter.unusedSimpArgs false
 
 namespace C4Spec.Proofs.Drops
 
-open C4Spec.Drops C4Spec.Rewards C4Spec.Proofs.Rewards
+open C4Spec.Drops C4Spec.Rates C4Spec.Rounding C4Spec.Rng C4Spec.Items
+open C4Spec.Rewards C4Spec.Proofs.Rewards C4Spec.Proofs.Rounding
 
 /-! Clean-room proofs for the deterministic Deep Blue and spoil rounding rules.
     Every theorem is audited in `C4Spec/CheckAxioms.lean`. -/
@@ -565,5 +567,594 @@ theorem spoilYieldMin_le_max (itemMin itemMax scaledUnits : Nat)
     exact Nat.le_trans hmul1 hmul2
   · rw [if_neg hg]
     exact Nat.zero_le _
+
+-- ## Drop group classification, roll, selection, amount, scatter, PK/NPC drops
+
+/-- C4 default profile (all rates 1, preset x1). -/
+def profileX1 : RateProfile := RateProfile.c4Default
+
+/-- Profile for preset x10 with default per-path rates. -/
+def profileX10 : RateProfile :=
+  { preset := "x10", multiplier := 10, exp := 10, sp := 10, adena := 10, drop := 10,
+    epicDrop := 1, spoil := 10, questDrop := 1, questReward := 10, questAdena := 10,
+    questExp := 10, questSp := 10 }
+
+def profileSpoil7 : RateProfile :=
+  { profileX10 with drop := 50, spoil := 70 }
+
+def profileDrop5 : RateProfile :=
+  { profileX10 with drop := 50, spoil := 50 }
+
+def profileEpic25 : RateProfile := { profileX10 with epicDrop := 5 / 2 }
+
+def profileZero : RateProfile :=
+  { RateProfile.c4Default with adena := 0, drop := 0, epicDrop := 0, spoil := 0 }
+
+def profileCustom : RateProfile :=
+  { RateProfile.c4Default with adena := 4, drop := 5, epicDrop := 5 / 2, spoil := 7 }
+
+def mkItem (selfId : Nat) (chance : Option Rat := some 100) : DropItem :=
+  { selfId := selfId, chance := chance }
+
+def mkGroup (overall : Rat) (epic : Bool) (items : List DropItem := []) : DropGroup :=
+  { overall := overall, epic := epic, items := items }
+
+theorem groupRate_known_values :
+    groupRateOf .drop (mkGroup 100 false [mkItem 1060]) profileX1 = 1 ∧
+    groupRateOf .drop (mkGroup 100 false [mkItem 57]) profileX1 = 1 ∧
+    groupRateOf .spoil (mkGroup 100 false [mkItem 57]) profileX1 = 1 ∧
+    groupRateOf .drop (mkGroup 100 false [mkItem 1060]) profileX10 = 10 ∧
+    groupRateOf .spoil (mkGroup 100 false [mkItem 1060]) profileX10 = 10 ∧
+    groupRateOf .spoil (mkGroup 100 false [mkItem 1060]) profileSpoil7 = 70 ∧
+    groupRateOf .spoil (mkGroup 100 false [mkItem 1060]) profileDrop5 = 50 ∧
+    groupRateOf .drop (mkGroup 100 true [mkItem 6660]) profileX10 = 1 ∧
+    groupRateOf .drop (mkGroup 100 true [mkItem 6660]) profileEpic25 = 5 / 2 ∧
+    groupRateOf .spoil (mkGroup 100 true [mkItem 6660]) profileX10 = 10 ∧
+    groupRateOf .drop (mkGroup 100 true [mkItem 57]) profileEpic25 = 5 / 2 ∧
+    groupRateOf .spoil (mkGroup 100 true [mkItem 57]) profileX10 = 10 ∧
+    groupRateOf .drop (mkGroup 100 false [mkItem 1060]) profileZero = 0 ∧
+    groupRateOf .drop (mkGroup 100 false [mkItem 57]) profileZero = 0 ∧
+    groupRateOf .spoil (mkGroup 100 false [mkItem 1060]) profileCustom = 7 ∧
+    groupRateOf .spoil (mkGroup 100 false [mkItem 57]) profileCustom = 4 ∧
+    groupRateOf .drop (mkGroup 100 false [mkItem 1060, mkItem 57]) profileCustom = 4 := by
+  simp +decide [groupRateOf, groupRate, DropGroup.shape, hasAdenaId, mkItem, mkGroup, profileX1,
+    profileX10, profileSpoil7, profileDrop5, profileEpic25, profileZero, profileCustom]
+
+/-- `hasAdenaId` detects item 57 anywhere in the group row list. -/
+theorem hasAdenaId_iff (ids : List Nat) :
+    hasAdenaId ids = true ↔ 57 ∈ ids := by
+  unfold hasAdenaId
+  simp [List.any_eq_true]
+
+theorem groupRate_selector (kind : DropKind) (group : DropGroupShape) (profile : RateProfile) :
+    groupRate kind group profile = profile.epicDrop ∨
+    groupRate kind group profile = profile.adena ∨
+    groupRate kind group profile = profile.spoil ∨
+    groupRate kind group profile = profile.drop := by
+  by_cases h1 : kind = .drop ∧ group.epic = true
+  · left; simp [groupRate, h1]
+  · by_cases h2 : group.hasAdena = true
+    · right; left; simp [groupRate, h1, h2]
+    · by_cases h3 : kind = .spoil
+      · right; right; left; simp [groupRate, h1, h2, h3]
+      · right; right; right; simp [groupRate, h1, h2, h3]
+
+/-- Epic rate takes precedence over Adena for drop groups and is ignored for
+spoil groups (even when Adena is present). -/
+theorem groupRate_epic_precedence (profile : RateProfile) :
+    groupRate .drop { epic := true, hasAdena := true } profile = profile.epicDrop ∧
+    groupRate .spoil { epic := true, hasAdena := true } profile = profile.adena ∧
+    groupRate .spoil { epic := true, hasAdena := false } profile = profile.spoil := by
+  simp [groupRate]
+
+-- Drop chance roll.
+
+theorem rewardGroupRoll_hit_iff (kind : DropKind) (group : DropGroup)
+    (profile : RateProfile) (npcLevel killerLevel : Nat)
+    (attackerLevels : List Nat) (u : Rat) :
+    (rewardGroupRoll kind group profile npcLevel killerLevel attackerLevels u).hit = true ↔
+      0 < (rewardGroupRoll kind group profile npcLevel killerLevel attackerLevels u).chance ∧
+      u * 100 ≤ (rewardGroupRoll kind group profile npcLevel killerLevel attackerLevels u).chance := by
+  simp [rewardGroupRoll, Bool.and_eq_true, decide_eq_true_eq]
+
+theorem rewardGroupRoll_chance_le_100 (kind : DropKind) (group : DropGroup)
+    (profile : RateProfile) (npcLevel killerLevel : Nat)
+    (attackerLevels : List Nat) (u : Rat) :
+    (rewardGroupRoll kind group profile npcLevel killerLevel attackerLevels u).chance ≤ 100 :=
+  groupChance_le_100 _ _ _
+
+theorem rewardGroupRoll_chance_ge_minimum (kind : DropKind) (group : DropGroup)
+    (profile : RateProfile) (npcLevel killerLevel : Nat)
+    (attackerLevels : List Nat) (u : Rat) :
+    (rewardGroupRoll kind group profile npcLevel killerLevel attackerLevels u).rule.minimumChance ≤
+      (rewardGroupRoll kind group profile npcLevel killerLevel attackerLevels u).chance := by
+  apply groupChance_ge_minimum
+  change deepBlueMinimumChanceOn _ _ ≤ 100
+  unfold deepBlueMinimumChanceOn
+  split
+  · unfold minDeepBlueChance; grind
+  · grind
+
+theorem rewardGroupRoll_tie_hit (kind : DropKind) (group : DropGroup)
+    (profile : RateProfile) (npcLevel killerLevel : Nat)
+    (attackerLevels : List Nat) (u : Rat)
+    (hpos : 0 < (rewardGroupRoll kind group profile npcLevel killerLevel attackerLevels u).chance)
+    (htie : u * 100 =
+      (rewardGroupRoll kind group profile npcLevel killerLevel attackerLevels u).chance) :
+    (rewardGroupRoll kind group profile npcLevel killerLevel attackerLevels u).hit = true := by
+  rw [rewardGroupRoll_hit_iff]
+  have hle : u * 100 ≤
+      (rewardGroupRoll kind group profile npcLevel killerLevel attackerLevels u).chance := by
+    grind
+  exact ⟨hpos, hle⟩
+
+theorem rewardGroupRoll_miss_above (kind : DropKind) (group : DropGroup)
+    (profile : RateProfile) (npcLevel killerLevel : Nat)
+    (attackerLevels : List Nat) (u : Rat)
+    (habove : (rewardGroupRoll kind group profile npcLevel killerLevel attackerLevels u).chance <
+      u * 100) :
+    (rewardGroupRoll kind group profile npcLevel killerLevel attackerLevels u).hit = false := by
+  by_cases h : (rewardGroupRoll kind group profile npcLevel killerLevel attackerLevels u).hit = true
+  · rw [rewardGroupRoll_hit_iff] at h
+    have hfalse : False := by grind
+    exact hfalse.elim
+  · cases hb : (rewardGroupRoll kind group profile npcLevel killerLevel attackerLevels u).hit <;> simp_all
+
+/-- Inactive rules leave the chance unpenalized: overall 0 misses with chance 0. -/
+theorem chance_overall0_inactive_miss :
+    (rewardGroupRoll .drop (mkGroup 0 false [mkItem 1060]) profileX1 10 10 [] 0).chance = 0 ∧
+    (rewardGroupRoll .drop (mkGroup 0 false [mkItem 1060]) profileX1 10 10 [] 0).hit = false ∧
+    (rewardGroupRoll .drop (mkGroup 0 false [mkItem 1060]) profileX1 10 10 [] 0).amountMultiplier = 1 ∧
+    (rewardGroupRoll .drop (mkGroup 0 false [mkItem 1060]) profileX1 10 10 [] 0).itemRate = 1 := by
+  simp +decide [rewardGroupRoll, adjustedGroupRate, groupRate, DropGroup.shape, hasAdenaId,
+    deepBlueRule, highestAttackerLevel, deepBlueActiveOn, deepBlueLevelGapOf, deepBlueLevelGap,
+    deepBluePenaltyPercent, deepBluePenaltyPerLevel, deepBlueChanceMultiplier,
+    deepBlueChanceDivisor, deepBlueMinimumChanceOn, minDeepBlueChance, groupChance,
+    amountMultiplier, Rat.max_def, Rat.min_def, mkGroup, mkItem, profileX1, profileX10,
+    RateProfile.c4Default]
+  try grind
+
+/-- While Deep Blue is active the `0.0001%` minimum chance lets an overall-0
+group land on a zero roll (npc 10, killer 20: gap 10, penalty 18%, multiplier 82/300). -/
+theorem chance_deep_blue_min_chance_hit :
+    (rewardGroupRoll .drop (mkGroup 0 false [mkItem 1060]) profileX1 10 20 [] 0).chance = 1 / 10000 ∧
+    (rewardGroupRoll .drop (mkGroup 0 false [mkItem 1060]) profileX1 10 20 [] 0).hit = true ∧
+    (rewardGroupRoll .drop (mkGroup 0 false [mkItem 1060]) profileX1 10 20 [] 0).rule.active = true ∧
+    (rewardGroupRoll .drop (mkGroup 0 false [mkItem 1060]) profileX1 10 20 [] 0).rule.penaltyPercent = 18 ∧
+    (rewardGroupRoll .drop (mkGroup 0 false [mkItem 1060]) profileX1 10 20 [] 0).rule.chanceMultiplier = 82 / 300 ∧
+    (rewardGroupRoll .drop (mkGroup 0 false [mkItem 1060]) profileX1 10 20 [] 0).amountMultiplier = 1 ∧
+    (rewardGroupRoll .drop (mkGroup 0 false [mkItem 1060]) profileX1 10 20 [] 0).itemRate = 1 := by
+  simp +decide [rewardGroupRoll, adjustedGroupRate, groupRate, DropGroup.shape, hasAdenaId,
+    deepBlueRule, highestAttackerLevel, deepBlueActiveOn, deepBlueLevelGapOf, deepBlueLevelGap,
+    deepBluePenaltyPercent, deepBluePenaltyPerLevel, deepBlueChanceMultiplier,
+    deepBlueChanceDivisor, deepBlueMinimumChanceOn, minDeepBlueChance, groupChance,
+    amountMultiplier, Rat.max_def, Rat.min_def, mkGroup, mkItem, profileX1, profileX10,
+    RateProfile.c4Default]
+  try grind
+
+theorem chance_overall1_tie_hit :
+    (rewardGroupRoll .drop (mkGroup 1 false [mkItem 1060]) profileX1 10 10 [] (1 / 100)).hit = true ∧
+    (rewardGroupRoll .drop (mkGroup 1 false [mkItem 1060]) profileX1 10 10 [] (1 / 100)).chance = 1 := by
+  simp +decide [rewardGroupRoll, adjustedGroupRate, groupRate, DropGroup.shape, hasAdenaId,
+    deepBlueRule, highestAttackerLevel, deepBlueActiveOn, deepBlueLevelGapOf, deepBlueLevelGap,
+    deepBluePenaltyPercent, deepBluePenaltyPerLevel, deepBlueChanceMultiplier,
+    deepBlueChanceDivisor, deepBlueMinimumChanceOn, minDeepBlueChance, groupChance,
+    amountMultiplier, Rat.max_def, Rat.min_def, mkGroup, mkItem, profileX1, profileX10,
+    RateProfile.c4Default]
+  try grind
+
+theorem chance_overall1_just_above_miss :
+    (rewardGroupRoll .drop (mkGroup 1 false [mkItem 1060]) profileX1 10 10 [] (10001 / 1000000)).hit = false ∧
+    (rewardGroupRoll .drop (mkGroup 1 false [mkItem 1060]) profileX1 10 10 [] (10001 / 1000000)).chance = 1 := by
+  simp +decide [rewardGroupRoll, adjustedGroupRate, groupRate, DropGroup.shape, hasAdenaId,
+    deepBlueRule, highestAttackerLevel, deepBlueActiveOn, deepBlueLevelGapOf, deepBlueLevelGap,
+    deepBluePenaltyPercent, deepBluePenaltyPerLevel, deepBlueChanceMultiplier,
+    deepBlueChanceDivisor, deepBlueMinimumChanceOn, minDeepBlueChance, groupChance,
+    amountMultiplier, Rat.max_def, Rat.min_def, mkGroup, mkItem, profileX1, profileX10,
+    RateProfile.c4Default]
+  try grind
+
+theorem chance_overall50_tie_and_miss :
+    (rewardGroupRoll .drop (mkGroup 50 false [mkItem 1060]) profileX1 10 10 [] (1 / 2)).hit = true ∧
+    (rewardGroupRoll .drop (mkGroup 50 false [mkItem 1060]) profileX1 10 10 [] (1 / 2)).chance = 50 ∧
+    (rewardGroupRoll .drop (mkGroup 50 false [mkItem 1060]) profileX1 10 10 [] (500001 / 1000000)).hit = false := by
+  simp +decide [rewardGroupRoll, adjustedGroupRate, groupRate, DropGroup.shape, hasAdenaId,
+    deepBlueRule, highestAttackerLevel, deepBlueActiveOn, deepBlueLevelGapOf, deepBlueLevelGap,
+    deepBluePenaltyPercent, deepBluePenaltyPerLevel, deepBlueChanceMultiplier,
+    deepBlueChanceDivisor, deepBlueMinimumChanceOn, minDeepBlueChance, groupChance,
+    amountMultiplier, Rat.max_def, Rat.min_def, mkGroup, mkItem, profileX1, profileX10,
+    RateProfile.c4Default]
+  try grind
+
+theorem chance_overall100_max_roll_hit :
+    (rewardGroupRoll .drop (mkGroup 100 false [mkItem 1060]) profileX1 10 10 [] (999999 / 1000000)).hit = true ∧
+    (rewardGroupRoll .drop (mkGroup 100 false [mkItem 1060]) profileX1 10 10 [] (999999 / 1000000)).chance = 100 := by
+  simp +decide [rewardGroupRoll, adjustedGroupRate, groupRate, DropGroup.shape, hasAdenaId,
+    deepBlueRule, highestAttackerLevel, deepBlueActiveOn, deepBlueLevelGapOf, deepBlueLevelGap,
+    deepBluePenaltyPercent, deepBluePenaltyPerLevel, deepBlueChanceMultiplier,
+    deepBlueChanceDivisor, deepBlueMinimumChanceOn, minDeepBlueChance, groupChance,
+    amountMultiplier, Rat.max_def, Rat.min_def, mkGroup, mkItem, profileX1, profileX10,
+    RateProfile.c4Default]
+  try grind
+
+theorem chance_overall200_yield_chance100 :
+    (rewardGroupRoll .drop (mkGroup 200 false [mkItem 1060]) profileX1 10 10 [] (999 / 1000)).chance = 100 ∧
+    (rewardGroupRoll .drop (mkGroup 200 false [mkItem 1060]) profileX1 10 10 [] (999 / 1000)).hit = true ∧
+    (rewardGroupRoll .drop (mkGroup 200 false [mkItem 1060]) profileX1 10 10 [] (999 / 1000)).amountMultiplier = 2 ∧
+    (rewardGroupRoll .drop (mkGroup 200 false [mkItem 1060]) profileX1 10 10 [] (999 / 1000)).itemRate = 1 := by
+  simp +decide [rewardGroupRoll, adjustedGroupRate, groupRate, DropGroup.shape, hasAdenaId,
+    deepBlueRule, highestAttackerLevel, deepBlueActiveOn, deepBlueLevelGapOf, deepBlueLevelGap,
+    deepBluePenaltyPercent, deepBluePenaltyPerLevel, deepBlueChanceMultiplier,
+    deepBlueChanceDivisor, deepBlueMinimumChanceOn, minDeepBlueChance, groupChance,
+    amountMultiplier, Rat.max_def, Rat.min_def, mkGroup, mkItem, profileX1, profileX10,
+    RateProfile.c4Default]
+  try grind
+
+theorem chance_overall150_yield_chance100 :
+    (rewardGroupRoll .drop (mkGroup 150 false [mkItem 1060]) profileX1 10 10 [] (999 / 1000)).chance = 100 ∧
+    (rewardGroupRoll .drop (mkGroup 150 false [mkItem 1060]) profileX1 10 10 [] (999 / 1000)).amountMultiplier = 3 / 2 := by
+  simp +decide [rewardGroupRoll, adjustedGroupRate, groupRate, DropGroup.shape, hasAdenaId,
+    deepBlueRule, highestAttackerLevel, deepBlueActiveOn, deepBlueLevelGapOf, deepBlueLevelGap,
+    deepBluePenaltyPercent, deepBluePenaltyPerLevel, deepBlueChanceMultiplier,
+    deepBlueChanceDivisor, deepBlueMinimumChanceOn, minDeepBlueChance, groupChance,
+    amountMultiplier, Rat.max_def, Rat.min_def, mkGroup, mkItem, profileX1, profileX10,
+    RateProfile.c4Default]
+  try grind
+
+/-- Preset x10 on a 50% group: chance is clamped to 100, the amount multiplier is
+5 and items still use the base rate 10. -/
+theorem chance_overall50_x10_clamped :
+    (rewardGroupRoll .drop (mkGroup 50 false [mkItem 1060]) profileX10 10 10 [] (999 / 1000)).chance = 100 ∧
+    (rewardGroupRoll .drop (mkGroup 50 false [mkItem 1060]) profileX10 10 10 [] (999 / 1000)).hit = true ∧
+    (rewardGroupRoll .drop (mkGroup 50 false [mkItem 1060]) profileX10 10 10 [] (999 / 1000)).amountMultiplier = 5 ∧
+    (rewardGroupRoll .drop (mkGroup 50 false [mkItem 1060]) profileX10 10 10 [] (999 / 1000)).itemRate = 10 := by
+  simp +decide [rewardGroupRoll, adjustedGroupRate, groupRate, DropGroup.shape, hasAdenaId,
+    deepBlueRule, highestAttackerLevel, deepBlueActiveOn, deepBlueLevelGapOf, deepBlueLevelGap,
+    deepBluePenaltyPercent, deepBluePenaltyPerLevel, deepBlueChanceMultiplier,
+    deepBlueChanceDivisor, deepBlueMinimumChanceOn, minDeepBlueChance, groupChance,
+    amountMultiplier, Rat.max_def, Rat.min_def, mkGroup, mkItem, profileX1, profileX10,
+    RateProfile.c4Default]
+  try grind
+
+/-- Epic groups ignore the preset (`epicDropChanceRate = 2`): chance 100,
+amount multiplier 2 and item rate 2, not scaled by x10. -/
+theorem chance_epic_x10_rate2_clamped :
+    (rewardGroupRoll .drop (mkGroup 100 true [mkItem 6660]) ({ profileX10 with epicDrop := 2 }) 10 10 [] (999 / 1000)).chance = 100 ∧
+    (rewardGroupRoll .drop (mkGroup 100 true [mkItem 6660]) ({ profileX10 with epicDrop := 2 }) 10 10 [] (999 / 1000)).hit = true ∧
+    (rewardGroupRoll .drop (mkGroup 100 true [mkItem 6660]) ({ profileX10 with epicDrop := 2 }) 10 10 [] (999 / 1000)).amountMultiplier = 2 ∧
+    (rewardGroupRoll .drop (mkGroup 100 true [mkItem 6660]) ({ profileX10 with epicDrop := 2 }) 10 10 [] (999 / 1000)).itemRate = 2 := by
+  simp +decide [rewardGroupRoll, adjustedGroupRate, groupRate, DropGroup.shape, hasAdenaId,
+    deepBlueRule, highestAttackerLevel, deepBlueActiveOn, deepBlueLevelGapOf, deepBlueLevelGap,
+    deepBluePenaltyPercent, deepBluePenaltyPerLevel, deepBlueChanceMultiplier,
+    deepBlueChanceDivisor, deepBlueMinimumChanceOn, minDeepBlueChance, groupChance,
+    amountMultiplier, Rat.max_def, Rat.min_def, mkGroup, mkItem, profileX1, profileX10,
+    RateProfile.c4Default]
+  try grind
+
+/-- Deep Blue Adena normalization: with preset x10 and gap 10, Adena chance is
+`100 * (10 * 82/300) / 10 = 82/3`; the amount multiplier stays 10 and the item
+rate is the base Adena rate 10. The 0.273333 roll is a hit and 0.2734 misses. -/
+theorem chance_adena_x10_gap10 :
+    (rewardGroupRoll .drop (mkGroup 100 false [mkItem 57]) profileX10 10 20 [] (273333 / 1000000)).chance = 82 / 3 ∧
+    (rewardGroupRoll .drop (mkGroup 100 false [mkItem 57]) profileX10 10 20 [] (273333 / 1000000)).hit = true ∧
+    (rewardGroupRoll .drop (mkGroup 100 false [mkItem 57]) profileX10 10 20 [] (273333 / 1000000)).amountMultiplier = 10 ∧
+    (rewardGroupRoll .drop (mkGroup 100 false [mkItem 57]) profileX10 10 20 [] (273333 / 1000000)).itemRate = 10 ∧
+    (rewardGroupRoll .drop (mkGroup 100 false [mkItem 57]) profileX10 10 20 [] (2734 / 10000)).hit = false := by
+  simp +decide [rewardGroupRoll, adjustedGroupRate, groupRate, DropGroup.shape, hasAdenaId,
+    deepBlueRule, highestAttackerLevel, deepBlueActiveOn, deepBlueLevelGapOf, deepBlueLevelGap,
+    deepBluePenaltyPercent, deepBluePenaltyPerLevel, deepBlueChanceMultiplier,
+    deepBlueChanceDivisor, deepBlueMinimumChanceOn, minDeepBlueChance, groupChance,
+    amountMultiplier, Rat.max_def, Rat.min_def, mkGroup, mkItem, profileX1, profileX10,
+    RateProfile.c4Default]
+  try grind
+
+/-- Non-Adena drop groups with preset x10 and gap 10: the item rate stays the
+base rate 10, chance is clamped to 100 and the amount multiplier stays 10; the
+x1 case has chance 82/3, amount multiplier 1 and item rate 1. -/
+theorem chance_item_x10_gap10 :
+    (rewardGroupRoll .drop (mkGroup 100 false [mkItem 1060]) profileX10 10 20 [] (999 / 1000)).chance = 100 ∧
+    (rewardGroupRoll .drop (mkGroup 100 false [mkItem 1060]) profileX10 10 20 [] (999 / 1000)).hit = true ∧
+    (rewardGroupRoll .drop (mkGroup 100 false [mkItem 1060]) profileX10 10 20 [] (999 / 1000)).amountMultiplier = 10 ∧
+    (rewardGroupRoll .drop (mkGroup 100 false [mkItem 1060]) profileX10 10 20 [] (999 / 1000)).itemRate = 10 := by
+  simp +decide [rewardGroupRoll, adjustedGroupRate, groupRate, DropGroup.shape, hasAdenaId,
+    deepBlueRule, highestAttackerLevel, deepBlueActiveOn, deepBlueLevelGapOf, deepBlueLevelGap,
+    deepBluePenaltyPercent, deepBluePenaltyPerLevel, deepBlueChanceMultiplier,
+    deepBlueChanceDivisor, deepBlueMinimumChanceOn, minDeepBlueChance, groupChance,
+    amountMultiplier, Rat.max_def, Rat.min_def, mkGroup, mkItem, profileX1, profileX10,
+    RateProfile.c4Default]
+  try grind
+
+theorem chance_item_x1_gap10 :
+    (rewardGroupRoll .drop (mkGroup 100 false [mkItem 1060]) profileX1 10 20 [] (2733 / 10000)).chance = 82 / 3 ∧
+    (rewardGroupRoll .drop (mkGroup 100 false [mkItem 1060]) profileX1 10 20 [] (2733 / 10000)).hit = true ∧
+    (rewardGroupRoll .drop (mkGroup 100 false [mkItem 1060]) profileX1 10 20 [] (2733 / 10000)).amountMultiplier = 1 ∧
+    (rewardGroupRoll .drop (mkGroup 100 false [mkItem 1060]) profileX1 10 20 [] (2733 / 10000)).itemRate = 1 ∧
+    (rewardGroupRoll .drop (mkGroup 100 false [mkItem 1060]) profileX1 10 20 [] (2734 / 10000)).hit = false := by
+  simp +decide [rewardGroupRoll, adjustedGroupRate, groupRate, DropGroup.shape, hasAdenaId,
+    deepBlueRule, highestAttackerLevel, deepBlueActiveOn, deepBlueLevelGapOf, deepBlueLevelGap,
+    deepBluePenaltyPercent, deepBluePenaltyPerLevel, deepBlueChanceMultiplier,
+    deepBlueChanceDivisor, deepBlueMinimumChanceOn, minDeepBlueChance, groupChance,
+    amountMultiplier, Rat.max_def, Rat.min_def, mkGroup, mkItem, profileX1, profileX10,
+    RateProfile.c4Default]
+  try grind
+
+/-- A higher-level non-last-hit attacker still drives the Deep Blue gap: the
+chance and miss at killer 10 / attacker 20 equal the killer-20 case. -/
+theorem chance_multi_attacker_gap10 :
+    rewardGroupRoll .drop (mkGroup 100 false [mkItem 1060]) profileX1 10 10 [20] (2734 / 10000) =
+      rewardGroupRoll .drop (mkGroup 100 false [mkItem 1060]) profileX1 10 20 [] (2734 / 10000) ∧
+    (rewardGroupRoll .drop (mkGroup 100 false [mkItem 1060]) profileX1 10 10 [20] (2734 / 10000)).chance = 82 / 3 ∧
+    (rewardGroupRoll .drop (mkGroup 100 false [mkItem 1060]) profileX1 10 10 [20] (2734 / 10000)).hit = false := by
+  simp +decide [rewardGroupRoll, adjustedGroupRate, groupRate, DropGroup.shape, hasAdenaId,
+    deepBlueRule, highestAttackerLevel, deepBlueActiveOn, deepBlueLevelGapOf, deepBlueLevelGap,
+    deepBluePenaltyPercent, deepBluePenaltyPerLevel, deepBlueChanceMultiplier,
+    deepBlueChanceDivisor, deepBlueMinimumChanceOn, minDeepBlueChance, groupChance,
+    amountMultiplier, Rat.max_def, Rat.min_def, mkGroup, mkItem, profileX1, profileX10,
+    RateProfile.c4Default]
+  try grind
+
+-- ## Item selection (`drop.item_selection`)
+
+theorem nonNegOr_nonneg (value fallback : Rat) (hf : 0 ≤ fallback) :
+    0 ≤ nonNegOr value fallback := by
+  unfold nonNegOr
+  split <;> assumption
+
+theorem itemBaseChance_nonneg (overall : Rat) (chance : Option Rat) :
+    0 ≤ itemBaseChance overall chance := by
+  cases chance with
+  | none =>
+      unfold itemBaseChance
+      simp
+  | some c =>
+      unfold itemBaseChance
+      have h1 : (0 : Rat) ≤ max 0 overall := by grind
+      have h2 : (0 : Rat) ≤ max 0 c := by grind
+      have hprod : (0 : Rat) ≤ max 0 overall * max 0 c := Rat.mul_nonneg h1 h2
+      have hdiv : (0 : Rat) ≤ (100 : Rat)⁻¹ := by grind
+      rw [Rat.div_def]
+      exact Rat.mul_nonneg hprod hdiv
+
+theorem selectionWeight_bounds (overall : Rat) (chance : Option Rat) (itemRate : Rat) :
+    0 ≤ selectionWeight overall chance itemRate ∧
+      selectionWeight overall chance itemRate ≤ 100 := by
+  unfold selectionWeight
+  have hb : (0 : Rat) ≤ itemBaseChance overall chance := itemBaseChance_nonneg overall chance
+  have hr : (0 : Rat) ≤ nonNegOr itemRate 1 := nonNegOr_nonneg itemRate 1 (by decide)
+  have hp : (0 : Rat) ≤ itemBaseChance overall chance * nonNegOr itemRate 1 :=
+    Rat.mul_nonneg hb hr
+  constructor <;> grind
+
+theorem weightedPairsAux_sum (items : List DropItem) (overall rate : Rat) (i : Nat) :
+    ((weightedPairsAux overall rate items i).map Prod.snd).sum =
+      (items.map (fun item => selectionWeight overall item.chance rate)).sum := by
+  induction items generalizing i with
+  | nil => rfl
+  | cons item rest ih =>
+      simp [weightedPairsAux, ih]
+
+theorem selectDropItem_total_eq_sum (group : DropGroup) (itemRate u : Rat) :
+    (selectDropItem group itemRate u).total = (groupWeights group itemRate).sum := by
+  unfold selectDropItem weightedPairs groupWeights
+  dsimp only
+  rw [weightedPairsAux_sum]
+  split <;> rfl
+
+/-- A non-positive total weight selects nothing and consumes no selection draw. -/
+theorem selectDropItem_no_draw_of_nonpos (group : DropGroup) (itemRate u : Rat)
+    (h : (selectDropItem group itemRate u).total ≤ 0) :
+    (selectDropItem group itemRate u).selectedIndex = none ∧
+      (selectDropItem group itemRate u).rngDraws = 0 := by
+  unfold selectDropItem at h ⊢
+  dsimp only at h ⊢
+  by_cases hp : 0 < ((weightedPairs group itemRate).map Prod.snd).sum
+  · exfalso; grind
+  · rw [if_neg hp]
+    exact ⟨rfl, rfl⟩
+
+/-- A positive total weight consumes exactly one selection draw. -/
+theorem selectDropItem_draw_of_pos (group : DropGroup) (itemRate u : Rat)
+    (h : 0 < (selectDropItem group itemRate u).total) :
+    (selectDropItem group itemRate u).rngDraws = 1 := by
+  unfold selectDropItem at h ⊢
+  dsimp only at h ⊢
+  by_cases hp : 0 < (weightedPairs group itemRate).map Prod.snd |>.sum
+  · rw [if_pos hp]; rfl
+  · exfalso; grind
+
+theorem selection_known_values :
+    (selectDropItem (mkGroup 100 false [mkItem 1060 (some 50), mkItem 1061 (some 50)]) 1 0).selectedIndex = some 0 ∧
+    (selectDropItem (mkGroup 100 false [mkItem 1060 (some 50), mkItem 1061 (some 50)]) 1 (1/4)).selectedIndex = some 0 ∧
+    (selectDropItem (mkGroup 100 false [mkItem 1060 (some 50), mkItem 1061 (some 50)]) 1 (1/2)).selectedIndex = some 1 ∧
+    (selectDropItem (mkGroup 100 false [mkItem 1060 (some 50), mkItem 1061 (some 50)]) 1 (999/1000)).selectedIndex = some 1 ∧
+    (selectDropItem (mkGroup 100 false [mkItem 1060 (some 10), mkItem 1061 (some 20), mkItem 1062 (some 70)]) 1 (1/20)).selectedIndex = some 0 ∧
+    (selectDropItem (mkGroup 100 false [mkItem 1060 (some 10), mkItem 1061 (some 20), mkItem 1062 (some 70)]) 1 (3/10)).selectedIndex = some 2 ∧
+    (selectDropItem (mkGroup 100 false [mkItem 1060 (some 10), mkItem 1061 (some 20), mkItem 1062 (some 70)]) 1 (999/1000)).selectedIndex = some 2 := by
+  simp +decide [selectDropItem, weightedPairs, weightedPairsAux, selectionWeight, itemBaseChance,
+    nonNegOr, groupWeights, weightedPick, weightedPickAux, lastPositiveIndex, mkGroup, mkItem,
+    Rat.max_def, Rat.min_def]
+  grind
+
+theorem selection_caps_and_zero_weight :
+    (selectDropItem (mkGroup 200 false [mkItem 1060 (some 50), mkItem 1061 (some 100)]) 1 (499/1000)).selectedIndex = some 0 ∧
+    (selectDropItem (mkGroup 200 false [mkItem 1060 (some 50), mkItem 1061 (some 100)]) 1 (1/2)).selectedIndex = some 1 ∧
+    (selectDropItem (mkGroup 100 false [mkItem 1060 (some 100), mkItem 1061 (some 100)]) 2 (3/4)).selectedIndex = some 1 ∧
+    (selectDropItem (mkGroup 100 false [mkItem 1060 (some 0), mkItem 1061 (some 50), mkItem 1062 (some 50)]) 1 0).selectedIndex = some 1 ∧
+    (selectDropItem (mkGroup 100 false [mkItem 1060 (some 0), mkItem 1061 (some 50), mkItem 1062 (some 50)]) 1 (999/1000)).selectedIndex = some 2 := by
+  simp +decide [selectDropItem, weightedPairs, weightedPairsAux, selectionWeight, itemBaseChance,
+    nonNegOr, groupWeights, weightedPick, weightedPickAux, lastPositiveIndex, mkGroup, mkItem,
+    Rat.max_def, Rat.min_def]
+  grind
+
+theorem selection_zero_and_duplicate_cases :
+    (selectDropItem (mkGroup 100 false [mkItem 1060 (some 0), mkItem 1061 (some 0)]) 1 (1/2)).selectedIndex = none ∧
+    (selectDropItem (mkGroup 100 false [mkItem 1060 (some 0), mkItem 1061 (some 0)]) 1 (1/2)).rngDraws = 0 ∧
+    (selectDropItem (mkGroup 0 false [mkItem 1060 (some 100)]) 1 (1/2)).selectedIndex = none ∧
+    (selectDropItem (mkGroup 0 false [mkItem 1060 (some 100)]) 1 (1/2)).rngDraws = 0 ∧
+    (selectDropItem (mkGroup 100 false [mkItem 1060 (some 100)]) 0 (1/2)).selectedIndex = none ∧
+    (selectDropItem (mkGroup 100 false [mkItem 1060 (some 100)]) 0 (1/2)).rngDraws = 0 ∧
+    (selectDropItem (mkGroup 100 false [mkItem 1060 (some 50), mkItem 1060 (some 50)]) 1 (1/4)).selectedIndex = some 0 ∧
+    (selectDropItem (mkGroup 100 false [mkItem 1060 (some 50), mkItem 1060 (some 50)]) 1 (3/4)).selectedIndex = some 1 ∧
+    (selectDropItem (mkGroup 100 false [mkItem 1060 (some 100)]) 1 (999/1000)).selectedIndex = some 0 := by
+  simp +decide [selectDropItem, weightedPairs, weightedPairsAux, selectionWeight, itemBaseChance,
+    nonNegOr, groupWeights, weightedPick, weightedPickAux, lastPositiveIndex, mkGroup, mkItem,
+    Rat.max_def, Rat.min_def]
+  grind
+
+theorem selection_fractional_and_base_cap :
+    (selectDropItem (mkGroup 50 false [mkItem 1060 (some 33), mkItem 1061 (some 67)]) 1 (33/100)).selectedIndex = some 1 ∧
+    (selectDropItem (mkGroup 50 false [mkItem 1060 (some 33), mkItem 1061 (some 67)]) 1 (329/1000)).selectedIndex = some 0 ∧
+    (selectDropItem (mkGroup 150 false [mkItem 1060 (some 100), mkItem 1061 (some 50)]) 1 (1/2)).selectedIndex = some 0 ∧
+    (selectDropItem (mkGroup 150 false [mkItem 1060 (some 100), mkItem 1061 (some 50)]) 1 (1/2)).total = 175 ∧
+    (selectDropItem (mkGroup 100 false [mkItem 1060 (some 50), mkItem 1061 (some 50)]) 1 0).weights = [50, 50] ∧
+    (selectDropItem (mkGroup 100 false [mkItem 1060 (some 50), mkItem 1061 (some 50)]) 1 0).total = 100 := by
+  simp +decide [selectDropItem, weightedPairs, weightedPairsAux, selectionWeight, itemBaseChance,
+    nonNegOr, groupWeights, weightedPick, weightedPickAux, lastPositiveIndex, mkGroup, mkItem,
+    Rat.max_def, Rat.min_def]
+  grind
+
+-- ## Drop amount roll (`drop.amount_roll`)
+
+/-- When the scaled chance `max(100, baseChance * rate)` is exactly 100, the plan
+has one guaranteed repeat and zero remainder. -/
+theorem dropAmountPlan_le_hundred (overall : Rat) (chance : Option Rat) (itemRate : Rat)
+    (rawMin rawMax : Rat)
+    (h : itemBaseChance overall chance * nonNegOr itemRate 1 ≤ 100) :
+    dropAmountPlan overall chance itemRate rawMin rawMax =
+      { min := dropItemMin rawMin, max := dropItemMax rawMin rawMax,
+        guaranteed := 1, remainder := 0 } := by
+  dsimp only [dropAmountPlan]
+  have hs : max 100 (itemBaseChance overall chance * nonNegOr itemRate 1) = 100 := by grind
+  have hf : max 0 (jsFloor ((100 : Rat) / 100)) = 1 := by
+    unfold jsFloor
+    have h100 : (100 : Rat) / 100 = 1 := by grind
+    rw [h100]
+    decide
+  have hf2 : (max 0 (jsFloor ((100 : Rat) / 100))).toNat = 1 := by
+    rw [hf]; rfl
+  have hr : (100 : Rat) - ((1 : Nat) : Rat) * 100 = 0 := by push_cast; grind
+  rw [hs, hf2, hr]
+
+theorem jsFloor_eq_of_bounds {x : Rat} {n : Int} (h1 : (n : Rat) ≤ x)
+    (h2 : x < (n : Rat) + 1) : jsFloor x = n := by
+  unfold jsFloor
+  have ha : n ≤ x.floor := by rw [Rat.le_floor_iff]; exact h1
+  have hb : x.floor < n + 1 := by rw [Rat.floor_lt_iff]; simpa using h2
+  omega
+
+@[simp] theorem jsFloor_299_100 : jsFloor (299 / 100 : Rat) = 2 :=
+  jsFloor_eq_of_bounds (by grind) (by grind)
+
+@[simp] theorem jsFloor_59_10 : jsFloor (59 / 10 : Rat) = 5 :=
+  jsFloor_eq_of_bounds (by grind) (by grind)
+
+theorem dropRepeats_floor_plan (lo hi : Nat) (r : Rat) (hr : 0 ≤ r) :
+    dropRepeats { min := lo, max := hi, guaranteed := 1, remainder := 0 } r = 1 := by
+  unfold dropRepeats
+  have h : ¬ r * 100 < 0 := by grind
+  simp [h]
+
+theorem dropAmountDraws_floor_plan (lo hi : Nat) (r : Rat) (hr : 0 ≤ r) :
+    dropAmountDraws { min := lo, max := hi, guaranteed := 1, remainder := 0 } r =
+      1 + (if lo = hi then 0 else 1) := by
+  unfold dropAmountDraws
+  rw [dropRepeats_floor_plan lo hi r hr]
+
+theorem rollDropAmount_floor_plan (lo hi : Nat) (r : Rat) (hr : 0 ≤ r) (rng : Nat → Rat) :
+    rollDropAmount { min := lo, max := hi, guaranteed := 1, remainder := 0 } r rng =
+      max 1 (if lo = hi then lo else rangeDraw lo hi (rng 0)) := by
+  unfold rollDropAmount dropAmountBase
+  rw [dropRepeats_floor_plan lo hi r hr]
+  rw [show List.range 1 = [0] from rfl]
+  simp [List.map, List.sum]
+
+@[simp] theorem rangeDraw_3_5_half : rangeDraw 3 5 (1 / 2) = 4 := by
+  unfold rangeDraw
+  have hm : (1 / 2 : Rat) * ((5 - 3 + 1 : Nat) : Rat) = 3 / 2 := by push_cast; grind
+  have hf : jsFloor ((1 / 2 : Rat) * ((5 - 3 + 1 : Nat) : Rat)) = 1 := by
+    rw [hm]
+    exact jsFloor_eq_of_bounds (by grind) (by grind)
+  rw [hf]
+  decide
+
+@[simp] theorem rangeDraw_1_3_endpoint : rangeDraw 1 3 (999 / 1000) = 3 := by
+  unfold rangeDraw
+  have hm : (999 / 1000 : Rat) * ((3 - 1 + 1 : Nat) : Rat) = 2997 / 1000 := by push_cast; grind
+  have hf : jsFloor ((999 / 1000 : Rat) * ((3 - 1 + 1 : Nat) : Rat)) = 2 := by
+    rw [hm]
+    exact jsFloor_eq_of_bounds (by grind) (by grind)
+  rw [hf]
+  decide
+
+@[simp] theorem rangeDraw_2_5_three_quarters : rangeDraw 2 5 (3 / 4) = 5 := by
+  unfold rangeDraw
+  have hm : (3 / 4 : Rat) * ((5 - 2 + 1 : Nat) : Rat) = 3 := by push_cast; grind
+  have hf : jsFloor ((3 / 4 : Rat) * ((5 - 2 + 1 : Nat) : Rat)) = 3 := by
+    rw [hm]
+    exact jsFloor_eq_of_bounds (by grind) (by grind)
+  rw [hf]
+  decide
+
+@[simp] theorem rangeDraw_0_2_half : rangeDraw 0 2 (1 / 2) = 1 := by
+  unfold rangeDraw
+  have hm : (1 / 2 : Rat) * ((2 - 0 + 1 : Nat) : Rat) = 3 / 2 := by push_cast; grind
+  have hf : jsFloor ((1 / 2 : Rat) * ((2 - 0 + 1 : Nat) : Rat)) = 1 := by
+    rw [hm]
+    exact jsFloor_eq_of_bounds (by grind) (by grind)
+  rw [hf]
+  decide
+
+theorem amount_known_floor_plans :
+    rollDropAmountWith (dropAmountPlan 100 none 1 7 7) [1/2] = (7, 1) ∧
+    rollDropAmountWith (dropAmountPlan 100 none 2 7 7) [1/2] = (7, 1) ∧
+    rollDropAmountWith (dropAmountPlan 100 none 50 1 1) [1/2] = (1, 1) ∧
+    rollDropAmountWith (dropAmountPlan 100 none 1 5 5) [1/2] = (5, 1) ∧
+    rollDropAmountWith (dropAmountPlan 100 none 1 0 0) [1/2] = (1, 1) ∧
+    rollDropAmountWith (dropAmountPlan 100 none 1 0 2) [1/2, 1/2] = (1, 2) ∧
+    rollDropAmountWith (dropAmountPlan 100 (some 33) 1 5 5) [1/2] = (5, 1) ∧
+    rollDropAmountWith (dropAmountPlan 100 (some 50) 2 3 5) [1/2, 1/2] = (4, 2) ∧
+    rollDropAmountWith (dropAmountPlan 100 none 1 (299 / 100) (59 / 10)) [1/2, 3/4] = (5, 2) ∧
+    rollDropAmountWith (dropAmountPlan 100 none 1 1 3) [1/2, 999/1000] = (3, 2) := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · have hp : dropAmountPlan 100 none 1 7 7 = { min := 7, max := 7, guaranteed := 1, remainder := 0 } := by
+      rw [dropAmountPlan_le_hundred 100 none 1 7 7 (by unfold itemBaseChance nonNegOr; grind)]
+      simp [dropItemMin, dropItemMax, dropAmountFloor, jsFloor]; decide
+    rw [hp]; simp [rollDropAmountWith, rollDropAmount, dropAmountBase, dropRepeats, dropAmountDraws, listHeadD0, listNthD0, jsFloor]; grind
+  · have hp : dropAmountPlan 100 none 2 7 7 = { min := 7, max := 7, guaranteed := 1, remainder := 0 } := by
+      rw [dropAmountPlan_le_hundred 100 none 2 7 7 (by unfold itemBaseChance nonNegOr; grind)]
+      simp [dropItemMin, dropItemMax, dropAmountFloor, jsFloor]; decide
+    rw [hp]; simp [rollDropAmountWith, rollDropAmount, dropAmountBase, dropRepeats, dropAmountDraws, listHeadD0, listNthD0, jsFloor]; grind
+  · have hp : dropAmountPlan 100 none 50 1 1 = { min := 1, max := 1, guaranteed := 1, remainder := 0 } := by
+      rw [dropAmountPlan_le_hundred 100 none 50 1 1 (by unfold itemBaseChance nonNegOr; grind)]
+      simp [dropItemMin, dropItemMax, dropAmountFloor, jsFloor]; decide
+    rw [hp]; simp [rollDropAmountWith, rollDropAmount, dropAmountBase, dropRepeats, dropAmountDraws, listHeadD0, listNthD0, jsFloor]; grind
+  · have hp : dropAmountPlan 100 none 1 5 5 = { min := 5, max := 5, guaranteed := 1, remainder := 0 } := by
+      rw [dropAmountPlan_le_hundred 100 none 1 5 5 (by unfold itemBaseChance nonNegOr; grind)]
+      simp [dropItemMin, dropItemMax, dropAmountFloor, jsFloor]; decide
+    rw [hp]; simp [rollDropAmountWith, rollDropAmount, dropAmountBase, dropRepeats, dropAmountDraws, listHeadD0, listNthD0, jsFloor]; grind
+  · have hp : dropAmountPlan 100 none 1 0 0 = { min := 0, max := 0, guaranteed := 1, remainder := 0 } := by
+      rw [dropAmountPlan_le_hundred 100 none 1 0 0 (by unfold itemBaseChance nonNegOr; grind)]
+      simp [dropItemMin, dropItemMax, dropAmountFloor, jsFloor]; decide
+    rw [hp]; simp [rollDropAmountWith, rollDropAmount, dropAmountBase, dropRepeats, dropAmountDraws, listHeadD0, listNthD0, jsFloor]; grind
+  · have hp : dropAmountPlan 100 none 1 0 2 = { min := 0, max := 2, guaranteed := 1, remainder := 0 } := by
+      rw [dropAmountPlan_le_hundred 100 none 1 0 2 (by unfold itemBaseChance nonNegOr; grind)]
+      simp [dropItemMin, dropItemMax, dropAmountFloor, jsFloor]; decide
+    rw [hp]; simp [rollDropAmountWith, rollDropAmount, dropAmountBase, dropRepeats, dropAmountDraws, listHeadD0, listNthD0, jsFloor]; grind
+  · have hp : dropAmountPlan 100 (some 33) 1 5 5 = { min := 5, max := 5, guaranteed := 1, remainder := 0 } := by
+      rw [dropAmountPlan_le_hundred 100 (some 33) 1 5 5 (by unfold itemBaseChance nonNegOr; grind)]
+      simp [dropItemMin, dropItemMax, dropAmountFloor, jsFloor]; decide
+    rw [hp]; simp [rollDropAmountWith, rollDropAmount, dropAmountBase, dropRepeats, dropAmountDraws, listHeadD0, listNthD0, jsFloor]; grind
+  · have hp : dropAmountPlan 100 (some 50) 2 3 5 = { min := 3, max := 5, guaranteed := 1, remainder := 0 } := by
+      rw [dropAmountPlan_le_hundred 100 (some 50) 2 3 5 (by unfold itemBaseChance nonNegOr; grind)]
+      simp [dropItemMin, dropItemMax, dropAmountFloor, jsFloor]; decide
+    rw [hp]; simp [rollDropAmountWith, rollDropAmount, dropAmountBase, dropRepeats, dropAmountDraws, listHeadD0, listNthD0, jsFloor]; grind
+  · have hp : dropAmountPlan 100 none 1 299/100 59/10 = { min := 2, max := 5, guaranteed := 1, remainder := 0 } := by
+      rw [dropAmountPlan_le_hundred 100 none 1 (299 / 100) (59 / 10) (by unfold itemBaseChance nonNegOr; grind)]
+      simp [dropItemMin, dropItemMax, dropAmountFloor, jsFloor]; decide
+    rw [hp]; simp [rollDropAmountWith, rollDropAmount, dropAmountBase, dropRepeats, dropAmountDraws, listHeadD0, listNthD0, jsFloor]; grind
+  · have hp : dropAmountPlan 100 none 1 1 3 = { min := 1, max := 3, guaranteed := 1, remainder := 0 } := by
+      rw [dropAmountPlan_le_hundred 100 none 1 1 3 (by unfold itemBaseChance nonNegOr; grind)]
+      simp [dropItemMin, dropItemMax, dropAmountFloor, jsFloor]; decide
+    rw [hp]; simp [rollDropAmountWith, rollDropAmount, dropAmountBase, dropRepeats, dropAmountDraws, listHeadD0, listNthD0, jsFloor]; grind
 
 end C4Spec.Proofs.Drops
