@@ -12265,7 +12265,16 @@
           "C4Spec.Proofs.Shots.magicMAtkMul_known",
           "C4Spec.Proofs.Shots.healPowerMul_known",
           "C4Spec.Proofs.Shots.effectLandModifier_known",
-          "C4Spec.Proofs.Shots.castTimeMul_known"
+          "C4Spec.Proofs.Shots.castTimeMul_known",
+          "C4Spec.Proofs.Shots.meleePAtkMul_bounds",
+          "C4Spec.Proofs.Shots.meleePAtkMul_ordering",
+          "C4Spec.Proofs.Shots.magicMAtkMul_bounds",
+          "C4Spec.Proofs.Shots.magicMAtkMul_ordering",
+          "C4Spec.Proofs.Shots.healPowerMul_bounds",
+          "C4Spec.Proofs.Shots.healPowerMul_ordering",
+          "C4Spec.Proofs.Shots.effectLandModifier_bounds",
+          "C4Spec.Proofs.Shots.castTimeMul_bounds",
+          "C4Spec.Proofs.Shots.castTimeMul_ordering"
         ],
         "status": "math-model",
         "notes": "Exact rational P.Atk/M.Atk/heal/effect-land/cast multipliers are proved as known values; no general multiplier theorem/iff exists (audit FLAG), some input combinations are unpinned, and hitTime/coolTime/effect-land runtime branches are f64/vector-pinned (cast timeline is owned by skill.cast_timeline). Hot heal execution remains absent (#293 item 1)."
@@ -12309,7 +12318,7 @@
       "inScope": true,
       "semanticOwner": "l2-hot-combat-core shot multipliers + l2-server melee/blow/skill/effect-land call sites (C4Spec model)",
       "c4Authority": "C4/Lisvus Formulas and HitRules shot multipliers > pre-cutover L2Solo JS Formulas.js/Attack.js/HitRules.js/Response index",
-      "model": "C4Spec/Shots.lean exact-rational multiplier model: P.Atk x2, M.Atk x2/x4, heal x13/10 or x3/2, effect-land 150/200, cast-time x7/10; 23 vectors pin f64 evaluation, sqrt/floor boundaries and cooldown.",
+      "model": "C4Spec/Shots.lean exact-rational shot multipliers: P.Atk x2, M.Atk x1/x2/x4, heal x1/x13/10/x3/2, effect-land 100/150/200, cast-time x7/10/x1; general bounds/ordering and known values proved; 23 vectors pin f64 evaluation, sqrt/floor boundaries and cooldown.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-hot-combat-core/src/shots.rs::melee_p_atk_multiplier",
@@ -12365,7 +12374,7 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Exact rational P.Atk/M.Atk/heal/effect-land/cast multipliers are proved as known values; no general multiplier theorem/iff exists (audit FLAG), some input combinations are unpinned, and hitTime/coolTime/effect-land runtime branches are f64/vector-pinned (cast timeline is owned by skill.cast_timeline). Hot heal execution remains absent (#293 item 1).",
+      "gapNotes": "General multiplier bounds/ordering (P.Atk in [1,2], M.Atk in [1,4], heal in [1,3/2], effect-land in [100,200], cast-time in [7/10,1]) and known values are proved. No general functional equivalence to f64 evaluation (sqrt/floor/effect-land roll/cooldown) is claimed; hitTime/coolTime formulas are owned by skill.cast_timeline and effect-land runtime branches remain f64/vector-pinned; hot heal execution absent (#293 item 1).",
       "owner": "d3b-shots",
       "issue": "https://github.com/TON14/L2Solo/issues/331"
     },
@@ -51369,7 +51378,34 @@
       ],
       "arithmetic": "geometric distance/angle + integer target sets; tested-only predicate, runtime absent",
       "classification": "open-gap",
-      "leanSpec": null,
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/SkillTargets.lean",
+        "definitions": [
+          "C4Spec.SkillTargets.AreaSource",
+          "C4Spec.SkillTargets.Actor",
+          "C4Spec.SkillTargets.Caster",
+          "C4Spec.SkillTargets.distSq",
+          "C4Spec.SkillTargets.withinRadius",
+          "C4Spec.SkillTargets.inFront",
+          "C4Spec.SkillTargets.resolveTargets"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.SkillTargets.hitsArea_known",
+          "C4Spec.Proofs.SkillTargets.targets_known",
+          "C4Spec.Proofs.SkillTargets.insertNat_mem",
+          "C4Spec.Proofs.SkillTargets.sortNats_mem",
+          "C4Spec.Proofs.SkillTargets.mem_resolveTargets",
+          "C4Spec.Proofs.SkillTargets.resolveTargets_subset_actors",
+          "C4Spec.Proofs.SkillTargets.withinRadius_mono",
+          "C4Spec.Proofs.SkillTargets.front_area_subset_area",
+          "C4Spec.Proofs.SkillTargets.area_targets_enemy_only",
+          "C4Spec.Proofs.SkillTargets.party_targets_party_only",
+          "C4Spec.Proofs.SkillTargets.party_zero_radius_all_alive"
+        ],
+        "status": "math-model",
+        "notes": "Source-target classification, radius membership, cone membership, 6 target vectors, subset/radius-monotonicity, enemy-only/party-only filters and radius-0 party rule are proved. Heading is an integer direction vector (f64 atan2/heading quantization and radius math pinned by vectors); party/ally-clan list ownership, corpse centers, dedupe beyond unique actor ids and hot fanout absence remain runtime/open (#331)."
+      },
       "knownDivergences": [
         {
           "classification": "implementation_gap",
@@ -51393,7 +51429,7 @@
       "inScope": true,
       "semanticOwner": "l2-skills-core hits_area + planned l2-server cast target list; currently hot collapses self-centered skills to the caster and applies to one target",
       "c4Authority": "C4 skill target/area rules > pre-cutover L2Solo JS Attack.resolveSkillTargets and C4SkillRules.hitsArea",
-      "model": "Geometric target-resolution rules pinned by vectors; no Lean model for spatial sets; runtime fanout absent.",
+      "model": "C4Spec/SkillTargets.lean exact integer/rational geometry: sourceTarget area/front_area/aura classification, radius membership (party/ally radius 0 = unlimited, spatial dist^2 <= r^2), front 120-degree cone via dot/cos60 integer test, enemy-only/party-only filters and sorted target ids; 15 vectors matched.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-skills-core/src/skill_rules.rs::hits_area",
@@ -51421,13 +51457,13 @@
         ]
       },
       "dataAudit": "oracle-vectors/skill-targets-summon.json area/party predicate and representative data vectors: hits_area truth table for area/front_area/aura/self/party/ally; target-set examples and radius/facing boundaries; discovery census: area 37, front_area 3, aura 52, party 51, ally 13 entries in the embedded rule table (e.g., Sonic Storm 7, Sonic Buster 9, Whirlwind 36, Corpse Burst 1155, Song of Earth 264, Dance of Warrior 271).",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/SkillTargets.lean",
+      "leanStatus": "math-model",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "open",
-      "gapNotes": "Confirmed gap (D3b-4): hot is_self_centered_skill collapses self/party/ally/corpse_ally/aura to the player and effects.rs applies to one target; radius/effect_range/source_target are not consumed by hot cast execution; hits_area is used only by the bot skill selector. Party heals/buffs and enemy AoE currently hit only caster/primary. Tracked in issue 331 (area/party fanout) and cross-linked D4/D5.",
+      "gapNotes": "Source-target classification, radius membership, cone membership, 6 target vectors, subset/radius-monotonicity, enemy-only/party-only filters and radius-0 party rule are proved. Heading is an integer direction vector (f64 atan2/heading quantization and radius math pinned by vectors); party/ally-clan list ownership, corpse centers, dedupe beyond unique actor ids and hot fanout absence remain runtime/open (#331).",
       "owner": "cov-d3",
       "issue": "https://github.com/TON14/L2Solo/issues/331",
       "plan": "Introduce a CastTargets list in PlayerActiveCast; implement enemy area/front_area/aura fanout first (Sonic Storm 7, Sonic Buster 9, Whirlwind 36, Corpse Burst 1155), then party/ally/clan resolution after D5 party runtime; add target-selection vectors (hits_area, facing, radius, party/ally/corpse cases) and runtime tests with 2+ mobs and party members; cross-link issue 296/D4/D5."
@@ -52153,7 +52189,30 @@
       ],
       "arithmetic": "integer ids/counts + f64 skill formulas; tested-only",
       "classification": "open-gap",
-      "leanSpec": null,
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/SkillTargets.lean",
+        "definitions": [
+          "C4Spec.SkillTargets.ItemSkillDef",
+          "C4Spec.SkillTargets.itemSkillCatalog",
+          "C4Spec.SkillTargets.lookupItemSkill",
+          "C4Spec.SkillTargets.itemConsume",
+          "C4Spec.SkillTargets.hotPotionTotal"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.SkillTargets.itemSkill_lookup_known",
+          "C4Spec.Proofs.SkillTargets.itemSkill_catalog_ids_unique",
+          "C4Spec.Proofs.SkillTargets.itemSkill_catalog_consume_all",
+          "C4Spec.Proofs.SkillTargets.itemConsume_known",
+          "C4Spec.Proofs.SkillTargets.itemConsume_conservation",
+          "C4Spec.Proofs.SkillTargets.itemConsume_fail_preserves",
+          "C4Spec.Proofs.SkillTargets.itemConsume_at_most_one",
+          "C4Spec.Proofs.SkillTargets.hotPotion_known",
+          "C4Spec.Proofs.SkillTargets.hotPotionTotal_mono_ticks"
+        ],
+        "status": "proven-component",
+        "notes": "Catalog lookup/ids/consume flags, consume conservation/failure preservation, at-most-one consumption and hot potion 2031 total are proved. Full 431-row catalog, item counts/handlers, dispatch execution order, packets and the absent hot item-skill caller remain vector/runtime-pinned (#331, #293 item 1)."
+      },
       "knownDivergences": [
         {
           "classification": "implementation_gap",
@@ -52178,7 +52237,7 @@
       "inScope": true,
       "semanticOwner": "l2-items-core item_skills catalog + l2-server items on_use_item dispatch (currently only wearables, shots, recipe, enchant scrolls)",
       "c4Authority": "pre-cutover L2Solo JS Backpack.useItem/useSkillItem and C4ItemSkills.resolve > C4 item-skill behavior",
-      "model": "Catalog mapping and handler semantics pinned by vectors; no Lean theorem and no runtime dispatch for consumable item skills.",
+      "model": "C4Spec/SkillTargets.lean item-skill model: sampled catalog rows (full 431 rows vector-pinned), lookup/consume defaults, consume-one-on-success/reject-no-consume conservation and potion 2031 hot total (7 ticks x 16 every 2000 ms); 16 vectors matched.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-items-core/src/item_skills.rs::resolve"
@@ -52203,13 +52262,13 @@
         ]
       },
       "dataAudit": "oracle-vectors/skill-restore.json item-skill vectors: catalog lookups across representative selfIds (potions 2001/2002/2003/2031/2032/2037, escape scrolls 2013/2036/2040/2041/2099, SP scroll 2167, resurrection items 2014/2049/2062, recipe/enchant/utility), missing-item null, teleport/consume/handler fields; plus potion outcome vectors. Data census: 431 item-skill entries in item_skills.rs; items.rs negative-control test confirms potion UseItem ActionFailed today.",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/SkillTargets.lean",
+      "leanStatus": "proven-component",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "open",
-      "gapNotes": "Confirmed gap (D3b-2): the 431-entry item-skill catalog has zero runtime callers; on_use_item handles wearables, shots (manual load wired by the D3b shot slice), recipe, enchant scroll and record items, and rejects potions/scrolls with ActionFailed (potion negative-control test). Tracked in issue 331, cross-link issue 293 item 1 and D1 giveSp/issue 192. Item eligibility/count/consumption rules remain D2-owned.",
+      "gapNotes": "Catalog lookup/ids/consume flags, consume conservation/failure preservation, at-most-one consumption and hot potion 2031 total are proved. Full 431-row catalog, item counts/handlers, dispatch execution order, packets and the absent hot item-skill caller remain vector/runtime-pinned (#331, #293 item 1).",
       "owner": "cov-d3",
       "issue": "https://github.com/TON14/L2Solo/issues/331",
       "plan": "Implement the item-skill path in on_use_item starting with potions (2001/2002/2003/2031/2032/2037), escape scrolls (2013/2036/2040/2041/2099), SP scroll (2167, D1), then pet/utility items; tests for consume-on-success, no-consume-on-failure, stack counts and refresh packets; vectors for catalog mappings and potion heal/HoT outcomes; update item_skills.rs test; cross-link D2/D1.",
@@ -52477,7 +52536,32 @@
       ],
       "arithmetic": "integer/f64 hate formula + RNG; tested-only",
       "classification": "open-gap",
-      "leanSpec": null,
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/SkillTargets.lean",
+        "definitions": [
+          "C4Spec.SkillTargets.aggroHate",
+          "C4Spec.SkillTargets.aggroDamageHate",
+          "C4Spec.SkillTargets.aggroReduce",
+          "C4Spec.SkillTargets.provokesNpc"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.SkillTargets.aggroHate_known",
+          "C4Spec.Proofs.SkillTargets.aggroHate_zero_points",
+          "C4Spec.Proofs.SkillTargets.aggroHate_mono_points",
+          "C4Spec.Proofs.SkillTargets.aggroHate_le_scaled",
+          "C4Spec.Proofs.SkillTargets.aggroDamageHate_known",
+          "C4Spec.Proofs.SkillTargets.aggroDamageHate_nonneg",
+          "C4Spec.Proofs.SkillTargets.aggroReduce_known",
+          "C4Spec.Proofs.SkillTargets.aggroReduce_zero_clears",
+          "C4Spec.Proofs.SkillTargets.aggroReduce_saturates",
+          "C4Spec.Proofs.SkillTargets.aggroReduce_le",
+          "C4Spec.Proofs.SkillTargets.provokesNpc_known",
+          "C4Spec.Proofs.SkillTargets.provokesNpc_iff"
+        ],
+        "status": "proven-component",
+        "notes": "Hate formula known/monotone/zero/bound, aggroDamage nonneg, aggroReduce known/zero-clears/saturation/le, provokesNpc known/iff are proved. D4 owns the hate table/target selection; all 18 hot aggro branches, land rolls, resist reflect, turnBack and NpcAttacked application are runtime-absent (#331, D4 #296)."
+      },
       "knownDivergences": [
         {
           "classification": "implementation_gap",
@@ -52496,7 +52580,7 @@
       "inScope": true,
       "semanticOwner": "l2-skills-core provokes_npc (pure) + planned l2-server aggro skill branches; D4 owns NPC hate/targeting model",
       "c4Authority": "C4/Lisvus aggro/hate skill handlers > pre-cutover L2Solo JS C4SkillEffects aggro branches and HitRules.provokesNpc",
-      "model": "Hate formula and skill classification pinned by vectors; no Lean model and no hot hate model, which is D4-owned.",
+      "model": "C4Spec/SkillTargets.lean aggro model: hate = floor(150*points/(npcLevel+7)), aggroDamage max(0,power), aggroReduce saturating with 0 clearing all, and provokesNpc enemy/target/effect classification; 15 vectors matched.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-skills-core/src/skill_rules.rs::provokes_npc"
@@ -52520,13 +52604,13 @@
         ]
       },
       "dataAudit": "oracle-vectors/skill-targets-summon.json aggro vectors: hate formula for points 10/100/150/500 and NPC levels 1/20/43/78, integer floor boundaries (e.g., 150*150/(level+7)); aggro damage/remove/reduce semantics; provokesNpc truth table by target/sourceTarget/skillType. Data census: 18 aggro* rule entries at discovery; NPC hate list absent on hot.",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/SkillTargets.lean",
+      "leanStatus": "proven-component",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "open",
-      "gapNotes": "Confirmed gap (D3b-2/D3b-12): all aggro skill types (18 rule entries) and aggroPoints application are absent; hot NPCs keep no hate list (combat.rs comment), so even with branches there is no target-selection model to consume them. provokes_npc has no runtime caller. Primarily D4 scope; D3b owns the skill-side classification/formula. Tracked in issue 331 and cross-link issue 296/D4.",
+      "gapNotes": "Hate formula known/monotone/zero/bound, aggroDamage nonneg, aggroReduce known/zero-clears/saturation/le, provokesNpc known/iff are proved. D4 owns the hate table/target selection; all 18 hot aggro branches, land rolls, resist reflect, turnBack and NpcAttacked application are runtime-absent (#331, D4 #296).",
       "owner": "cov-d3",
       "issue": "https://github.com/TON14/L2Solo/issues/331",
       "plan": "Coordinate with D4 when a hate list lands; implement aggro skill branches and use provokes_npc; add vectors for hate = floor(150*points/(level+7)) and class/selection cases; tests for Aggression/Provoke/Veil/Trick/Bluff; cross-link issue 296. Do not create a rival aggro model in D3b."
@@ -52598,7 +52682,26 @@
       ],
       "arithmetic": "integer destination/flag rules; tested-only",
       "classification": "open-gap",
-      "leanSpec": null,
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/SkillTargets.lean",
+        "definitions": [
+          "C4Spec.SkillTargets.RecallState",
+          "C4Spec.SkillTargets.RecallOutcome",
+          "C4Spec.SkillTargets.recallOutcome"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.SkillTargets.recall_known",
+          "C4Spec.Proofs.SkillTargets.recall_gates_known",
+          "C4Spec.Proofs.SkillTargets.recall_no_session_first",
+          "C4Spec.Proofs.SkillTargets.recall_dead_gate",
+          "C4Spec.Proofs.SkillTargets.recall_private_store_gate",
+          "C4Spec.Proofs.SkillTargets.recall_olympiad_gate",
+          "C4Spec.Proofs.SkillTargets.recall_town_karma"
+        ],
+        "status": "proven-component",
+        "notes": "All 11 gate/destination vectors, gate order lemmas (no_session first, dead/store/olympiad) and town karma routing are proved. Teleport coordinate tables and region/PK-point destinations are D4/D6; followCompanions, shot clearing, scroll consumption and the absent hot recall branch remain runtime/open (#331)."
+      },
       "knownDivergences": [
         {
           "classification": "implementation_gap",
@@ -52617,7 +52720,7 @@
       "inScope": true,
       "semanticOwner": "No hot recall branch; planned eskill/item-skill dispatch to D4 teleport destinations; destination tables are D4-owned",
       "c4Authority": "C4/Lisvus MapRegionTable/TeleportToLocation > pre-cutover L2Solo JS C4SkillEffects.applyRecall and Backpack teleport item skills; D4 owns destination tables",
-      "model": "Destination/gate rules pinned by vectors; no Lean model and no runtime recall branch; teleport coordinate tables are D4-owned.",
+      "model": "C4Spec/SkillTargets.lean recall model: ordered gates (no_session, dead, private_store, olympiad, teleport_where) and destination selection (ClanHall/Castle fallbacks to town, Town karma -> pk_point); 11 vectors matched.",
       "rustImpl": {
         "pureCore": [],
         "runtime": []
@@ -52638,13 +52741,13 @@
         ]
       },
       "dataAudit": "oracle-vectors/skill-targets-summon.json recall/escape vectors: teleportWhereType Town/ClanHall/Castle selection, blocked-state gates (dead/private store/olympiad), karma PK-point destination selection, scroll item->teleport mapping examples; data census: 11 recall rule entries and 9+ escape scroll item-skill entries.",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/SkillTargets.lean",
+      "leanStatus": "proven-component",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "open",
-      "gapNotes": "Confirmed gap (D3b-2/D3b-12 for recall): hot has no recall branch (is_effect_skill_type excludes recall) and escape scrolls are rejected by on_use_item; destination selection is D4 scope. Teleport destinations for town/restart exist under D4 rules, but clan-hall/castle destinations are D6/D4. Tracked in issue 331, cross-link D4/D2.",
+      "gapNotes": "All 11 gate/destination vectors, gate order lemmas (no_session first, dead/store/olympiad) and town karma routing are proved. Teleport coordinate tables and region/PK-point destinations are D4/D6; followCompanions, shot clearing, scroll consumption and the absent hot recall branch remain runtime/open (#331).",
       "owner": "cov-d3",
       "issue": "https://github.com/TON14/L2Solo/issues/331",
       "plan": "Wire escape scrolls through skill.item_skill_use to D4 town/restart destination; then implement skills 1050/1255 (party recall requires D5 party); tests for Town/ClanHall/Castle selection, karma PK point, blocked states and item consumption; vectors for destination selection; cross-link D4 and D2."
@@ -52726,7 +52829,29 @@
       ],
       "arithmetic": "f64 chance/RNG + integer HP/CP caps; tested-only",
       "classification": "open-gap",
-      "leanSpec": null,
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/SkillTargets.lean",
+        "definitions": [
+          "C4Spec.SkillTargets.LethalInput",
+          "C4Spec.SkillTargets.LethalResult",
+          "C4Spec.SkillTargets.lethalChance",
+          "C4Spec.SkillTargets.lethalStrike"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.SkillTargets.lethalChance_known",
+          "C4Spec.Proofs.SkillTargets.lethal_strike_lethal_known",
+          "C4Spec.Proofs.SkillTargets.lethal_strike_miss_known",
+          "C4Spec.Proofs.SkillTargets.lethal_strike_guarded_known",
+          "C4Spec.Proofs.SkillTargets.lethal_strike_hp1_known",
+          "C4Spec.Proofs.SkillTargets.lethal_strike_kill_known",
+          "C4Spec.Proofs.SkillTargets.lethal_strike_half_known",
+          "C4Spec.Proofs.SkillTargets.lethal_no_proc_keeps_state",
+          "C4Spec.Proofs.SkillTargets.lethal_guarded_no_proc"
+        ],
+        "status": "proven-component",
+        "notes": "Chance values, all 7 application vectors, no-proc at 1 HP, guarded no-proc, CP handling for kill/half and floor(maxHp/2) are proved. D3a hit.lethal_strike owns the full chance formula (magic delta/trunc branches), guards and cold helper; damage adjustment so the blow lands on the strike HP and hot consumer wiring remain absent (#293 item 5)."
+      },
       "knownDivergences": [
         {
           "classification": "implementation_gap",
@@ -52745,7 +52870,7 @@
       "inScope": true,
       "semanticOwner": "l2-server blow_skills/skills hot landing (currently absent) + l2-cold-world-core lethal helper/fight loop; D3a hit.lethal_strike owns chance formula",
       "c4Authority": "pre-cutover L2Solo JS HitRules.lethalStrike, C4SkillEffects.applyLethal and Attack.forceLethalVitals > cold hit_rules lethal_strike",
-      "model": "Application outcomes pinned by vectors; no Lean model for the lethal application branch and no hot consumer.",
+      "model": "C4Spec/SkillTargets.lean lethal application model: maxHp<=1/hp<=1 and guarded exclusions, source-formula chance (2*atk/tgt magic 0/60 cases; delta branches), killChance/halfKillChance inclusive rolls, HP=1/CP=1 lethal, HP=1 kill, floor(maxHp/2) half; 7 vectors matched.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-cold-world-core/src/hit_rules.rs::lethal_strike"
@@ -52770,13 +52895,13 @@
         ]
       },
       "dataAudit": "oracle-vectors/skill-restore.json lethal-application vectors: Lethal Blow/Shot sourceFormula outcomes to 1 HP/1 CP, guarded target no-proc, maxHp<=1/hp<=1 guards, killChance -> 1 HP, halfKillChance -> floor(maxHp/2) (odd/even maxHp), damage adjustment examples; source data: LethalDef entries for skills 343/344 in the embedded rule table and active.json; 8 QA lethalStrikeChance cases remain chance-only under hit.lethal_strike.",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/SkillTargets.lean",
+      "leanStatus": "proven-component",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "open",
-      "gapNotes": "Confirmed gap (D3b-8, issue 293 item 5): hot blow/skill landing never reads semantic.lethal; cold hit_rules::lethal_strike and fight_loop implement the outcome, and cold has no production hot caller. Guarded target classification (raid/boss/door/siege flag), 1 HP/1 CP force and damage adjustment need hot tests. Tracked in issue 293 and cross-link issue 330.",
+      "gapNotes": "Chance values, all 7 application vectors, no-proc at 1 HP, guarded no-proc, CP handling for kill/half and floor(maxHp/2) are proved. D3a hit.lethal_strike owns the full chance formula (magic delta/trunc branches), guards and cold helper; damage adjustment so the blow lands on the strike HP and hot consumer wiring remain absent (#293 item 5).",
       "owner": "cov-d3",
       "issue": "https://github.com/TON14/L2Solo/issues/293",
       "plan": "Wire semantic.lethal into hot blow/damage landing using a shared lethal_strike helper; add guarded-target and 1 HP/1 CP outcome vectors and runtime tests for Lethal Blow 344 and Lethal Shot 343; cross-link D3a hit.lethal_strike and D5 PvP context."
@@ -53070,7 +53195,25 @@
       ],
       "arithmetic": "f64 skill formulas and data-driven cast scheduling; tested-only, runtime absent",
       "classification": "open-gap",
-      "leanSpec": null,
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/SkillTargets.lean",
+        "definitions": [
+          "C4Spec.SkillTargets.NpcSkillKind",
+          "C4Spec.SkillTargets.npcSkillKind",
+          "C4Spec.SkillTargets.NpcCastStage",
+          "C4Spec.SkillTargets.npcStageAdvance"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.SkillTargets.npcSkillKind_known",
+          "C4Spec.Proofs.SkillTargets.npcStage_index_bounds",
+          "C4Spec.Proofs.SkillTargets.npcStage_advance_order",
+          "C4Spec.Proofs.SkillTargets.npcStage_abort_before_land",
+          "C4Spec.Proofs.SkillTargets.npcStage_applied_final"
+        ],
+        "status": "proven-component",
+        "notes": "Stage ordering/abort-before-land/finality and skill-kind classification are proved. D4 owns target selection/timing; effect-land f64 formula (mAtk/mDef^0.2, level/resist) and 74 NPC skill files / 51 skill defs are vector-pinned; passive Strong Type max HP is npc.strong_type_max_hp; no hot NPC active-skill runner exists (#343)."
+      },
       "knownDivergences": [
         {
           "classification": "implementation_gap",
@@ -53093,7 +53236,7 @@
       "inScope": true,
       "semanticOwner": "No hot NPC active-skill runner; D3b owns skill-side dispatch/effect landing; D4 owns AI selection/targeting; passive NPC multipliers feed stats/max HP",
       "c4Authority": "pre-cutover L2Solo JS NpcSkills combat/passive selection and C4SkillEffects shared dispatch > C4 NPC skill data; D4 owns AI scheduling",
-      "model": "NPC skill dispatch rules pinned by vectors/data; no Lean model and no hot NPC active-skill runner.",
+      "model": "C4Spec/SkillTargets.lean NPC cast pipeline contract: skill-type classification (attack/effect/damageEffect/heal/hot/buff/passive/other), ordered cast stages idle->selected->targeted->timed->dispatched->landed->applied with abort before landing and applied final; 2 vectors (data audit + caster land example) pinned.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -53118,13 +53261,13 @@
         ]
       },
       "dataAudit": "oracle-vectors/skill-targets-summon.json NPC-caster vectors: NPC skill data audit list (representative combat/passive bindings from data/Npcs/Skills), caster/target stat inputs for a poison/stun land example, and expected land result with fixed stats; discovery census notes 584+ NPC Strong Type bindings and 109 RequiresDef/other skill data; full NPC combat-skill data audit remains D7/D3b work.",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/SkillTargets.lean",
+      "leanStatus": "proven-component",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "open",
-      "gapNotes": "Confirmed gap (D3b-12): hot NPCs cannot cast active skills; combat.rs NPC retaliation is melee only. caster_land_stats resolves players only (an NPC/summon caster would auto-land), effective NPC target M.Def is not used, and bot target stats are fixed. Strong Type passive max HP is handled by npc.strong_type_max_hp. Tracked in issue 343, cross-link issue 316 (closed out-of-scope note), issue 191 (Cursed Man), issue 192 (Master Recharge), issue 331 and D4.",
+      "gapNotes": "Stage ordering/abort-before-land/finality and skill-kind classification are proved. D4 owns target selection/timing; effect-land f64 formula (mAtk/mDef^0.2, level/resist) and 74 NPC skill files / 51 skill defs are vector-pinned; passive Strong Type max HP is npc.strong_type_max_hp; no hot NPC active-skill runner exists (#343).",
       "owner": "cov-d3",
       "issue": "https://github.com/TON14/L2Solo/issues/343",
       "plan": "Coordinate with D4 AI scheduling; extend effect-land caster/target stat resolution to NPC/summon casters and effective target stats; start with one mob effect family (poison/stun) and add deterministic effect-land/damage tests and vectors before raid skills; cross-link NPC skill data audits and issue 343.",
@@ -53234,7 +53377,46 @@
       ],
       "arithmetic": "integer lifetimes/counts/timers + f64 stats; tested-only",
       "classification": "tested-only",
-      "leanSpec": null,
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Summons.lean",
+        "definitions": [
+          "C4Spec.Summons.SummonDef",
+          "C4Spec.Summons.summonDefs",
+          "C4Spec.Summons.lookupSummon",
+          "C4Spec.Summons.validateSummon",
+          "C4Spec.Summons.controlOpcodes",
+          "C4Spec.Summons.ServitorPhase",
+          "C4Spec.Summons.applyAction"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.Summons.summon_lookup_1111",
+          "C4Spec.Proofs.Summons.summon_lookup_1129",
+          "C4Spec.Proofs.Summons.summon_lookup_1276",
+          "C4Spec.Proofs.Summons.summon_lookup_1277",
+          "C4Spec.Proofs.Summons.summon_lookup_1278",
+          "C4Spec.Proofs.Summons.summon_lookup_1334",
+          "C4Spec.Proofs.Summons.summon_lookup_missing",
+          "C4Spec.Proofs.Summons.summon_catalog_ids",
+          "C4Spec.Proofs.Summons.summon_catalog_costs_positive",
+          "C4Spec.Proofs.Summons.control_opcodes_known",
+          "C4Spec.Proofs.Summons.control_opcodes_disjoint",
+          "C4Spec.Proofs.Summons.validateSummon_known",
+          "C4Spec.Proofs.Summons.validateSummon_iff",
+          "C4Spec.Proofs.Summons.cubic_rejected",
+          "C4Spec.Proofs.Summons.follow_from_active",
+          "C4Spec.Proofs.Summons.stop_from_active",
+          "C4Spec.Proofs.Summons.unsummon_clears",
+          "C4Spec.Proofs.Summons.absent_ignores_action",
+          "C4Spec.Proofs.Summons.move_preserves_phase",
+          "C4Spec.Proofs.Summons.follow_idempotent",
+          "C4Spec.Proofs.Summons.control_absent_disabled",
+          "C4Spec.Proofs.Summons.control_active_follow",
+          "C4Spec.Proofs.Summons.control_unknown_disabled"
+        ],
+        "status": "proven-component",
+        "notes": "Sampled summon costs/names, validation iff/cubic rejection, opcode map/disjointness and phase transitions/control availability are proved. Full 35-id summon catalog, item consumption on landing, placement/follow/lifetime timers, PetInfo packets, summon-skill action port and Attack mode remain vector/runtime-pinned (#344, #331)."
+      },
       "knownDivergences": [
         {
           "classification": "implementation_gap",
@@ -53253,7 +53435,7 @@
       "inScope": true,
       "semanticOwner": "l2-server summon.rs validate/place/action/tick lifecycle + skills summon cast path; D4 owns AI, D1 owns pet reward shares and EXP penalty",
       "c4Authority": "pre-cutover L2Solo JS SummonControl and C4SkillEffects applySummon/placeSummon > C4 summon skill data",
-      "model": "Lifecycle state/timeline pinned by vectors and golden packet tests; no Lean model for the summon state machine (C4Lean servitor_exp_penalty_spec is D1's reward rule).",
+      "model": "C4Spec/Summons.lean servitor model: sampled summon rows (mp/item cost), validation gates (template/no active/item/cubic rejected), control opcode map (follow/stop/move/unsummon/attack range), phase transitions and control availability; 8 vectors matched.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-c4-rules-verified/src/lib.rs::servitor_exp_penalty_pct"
@@ -53284,13 +53466,13 @@
         ]
       },
       "dataAudit": "oracle-vectors/skill-targets-summon.json servitor vectors: summon skill data audit (template npcId, item cost, lifetime/consume fields for representative summon skills), follow/expiry timeline examples and action-code mapping; data source data/Skills/Active/active.json and NPC templates; discovery census of summon skill entries 25/283/1129/1334 etc. and D1 servitor EXP penalty table.",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Summons.lean",
+      "leanStatus": "proven-component",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Servitor validation, item consumption on landing, placement, follow/move/unsummon, lifetime expiry and PetInfo/PetStatus packets are implemented with golden/TCP tests. Residuals: Attack mode is never set; SummonSkillActions (0x20-0x30, 1000-1017) are not ported; cubics rejected (summon.pet_cubic); pet feeding/revive absent; D1 servitor_exp_penalty_pct is proven but not wired into kill rewards (issue 322); periodic item consumption schedule and lifetime/item-cost vectors are missing or only partially covered. Tracked in issue 344 and cross-link issue 322/D1.",
+      "gapNotes": "Sampled summon costs/names, validation iff/cubic rejection, opcode map/disjointness and phase transitions/control availability are proved. Full 35-id summon catalog, item consumption on landing, placement/follow/lifetime timers, PetInfo packets, summon-skill action port and Attack mode remain vector/runtime-pinned (#344, #331).",
       "owner": "cov-d3",
       "issue": "https://github.com/TON14/L2Solo/issues/344",
       "plan": "Keep the implemented follow/move/unsummon lifecycle stable; add Attack mode, summon skill actions, lifetime/consume-schedule tests and vectors for summon data (lifetimes, item costs, actions); wire servitor EXP penalty in kill rewards with D1 (issue 322); cross-link pet/cubic split."
@@ -53377,7 +53559,30 @@
       ],
       "arithmetic": "integer timers/slots + f64 combat stats; tested-only data, runtime absent",
       "classification": "open-gap",
-      "leanSpec": null,
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/Summons.lean",
+        "definitions": [
+          "C4Spec.Summons.cubicSlots",
+          "C4Spec.Summons.cubicSkillIds",
+          "C4Spec.Summons.cubicSkillsFor",
+          "C4Spec.Summons.cubicBuffMs",
+          "C4Spec.Summons.petItemSkill"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.Summons.cubicSlots_eq",
+          "C4Spec.Proofs.Summons.cubicSlots_known",
+          "C4Spec.Proofs.Summons.cubicSlots_ge_one",
+          "C4Spec.Proofs.Summons.cubicSlots_mono",
+          "C4Spec.Proofs.Summons.cubicSkills_known",
+          "C4Spec.Proofs.Summons.cubicTypes_complete",
+          "C4Spec.Proofs.Summons.cubicBuff_known",
+          "C4Spec.Proofs.Summons.petItemSkill_none",
+          "C4Spec.Proofs.Summons.petItemSkillIds_known"
+        ],
+        "status": "proven-component",
+        "notes": "Slot formula/known/ge-one/monotonicity, cubic skill ids/type completeness, buff durations and pet item mapping are proved. 972-row pet stats table, full cubic skill power arrays/timers, pet/cubic lifecycle and packets remain vector-pinned; no native pet/cubic implementation exists (#344)."
+      },
       "knownDivergences": [
         {
           "classification": "implementation_gap",
@@ -53397,7 +53602,7 @@
       "inScope": true,
       "semanticOwner": "No native pet/cubic domain; D3b owns entity/skill lifecycle, D1 owns pet reward shares, D2 owns pet items/locked guards",
       "c4Authority": "pre-cutover L2Solo JS CubicControl, SummonControl and PetRuntime > C4 pet/cubic skill and item data",
-      "model": "Data/lifecycle rules pinned by vectors; no Lean model and no native pet/cubic implementation.",
+      "model": "C4Spec/Summons.lean pet/cubic model: cubic slots max(1, mastery+1), cubic skill ids 4049-4055/4164-4166 by type 1..8, buff durations 30/120/120/15/9 s, pet item-skill mapping none for 8 audited pet items; 15 vectors matched.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -53423,13 +53628,13 @@
         ]
       },
       "dataAudit": "oracle-vectors/skill-targets-summon.json pet/cubic vectors: cubic slot count from mastery 143 levels 0..5, CubicSkills table entries 1..8, action timer 10-15s and expiry, pet stats rows from data/Pets/c4-stats.json, pet item ids and feed item mapping (2048/2063/2101/2102/2180/2188/2189); source pre-cutover CubicControl/SummonControl/PetRuntime and data/Pets.",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Summons.lean",
+      "leanStatus": "proven-component",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "open",
-      "gapNotes": "Confirmed feature gap (A17): native has no pet domain; cubic summoning is rejected by validate_summon_use; pet attack/use/deposit/withdraw/rename requests are absent; PetInfo cubic fields are always empty. Pet reward shares/servitor penalty are D1 (issue 322); bot companions are #291; Kat/Unicorn templates are #192. Tracked in issue 344, cross-link issue 322 and D1/D2.",
+      "gapNotes": "Slot formula/known/ge-one/monotonicity, cubic skill ids/type completeness, buff durations and pet item mapping are proved. 972-row pet stats table, full cubic skill power arrays/timers, pet/cubic lifecycle and packets remain vector-pinned; no native pet/cubic implementation exists (#344).",
       "owner": "cov-d3",
       "issue": "https://github.com/TON14/L2Solo/issues/344",
       "plan": "Decide M4/M5 scope; if in scope, begin with cubic summoning/slot count/action table (small state machine, data from CubicControl), then pet feed/revive after D1 pet rules; else keep explicit feature-gap rows/issue; add data vectors for cubic slots/skills/action timers and pet stats; no speculative fixes.",
@@ -55537,7 +55742,39 @@
       ],
       "arithmetic": "data lookup + f64 stat accumulation; tested-only",
       "classification": "tested-only",
-      "leanSpec": null,
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/WeaponSets.lean",
+        "definitions": [
+          "C4Spec.WeaponSets.saNames",
+          "C4Spec.WeaponSets.hpDrainCorrection",
+          "C4Spec.WeaponSets.effectiveAbsorbDam",
+          "C4Spec.WeaponSets.saPvpMul",
+          "C4Spec.WeaponSets.saPassiveSkill",
+          "C4Spec.WeaponSets.saConditionalAdd",
+          "C4Spec.WeaponSets.mergeStats"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.WeaponSets.sa_catalog_ids",
+          "C4Spec.Proofs.WeaponSets.sa_name_6584",
+          "C4Spec.Proofs.WeaponSets.sa_name_6591",
+          "C4Spec.Proofs.WeaponSets.sa_name_6598",
+          "C4Spec.Proofs.WeaponSets.sa_name_4681",
+          "C4Spec.Proofs.WeaponSets.sa_name_5606",
+          "C4Spec.Proofs.WeaponSets.sa_name_2554",
+          "C4Spec.Proofs.WeaponSets.sa_name_missing",
+          "C4Spec.Proofs.WeaponSets.hpDrain_known",
+          "C4Spec.Proofs.WeaponSets.effectiveAbsorbDam_known",
+          "C4Spec.Proofs.WeaponSets.saPvpMul_known",
+          "C4Spec.Proofs.WeaponSets.saPassiveSkill_known",
+          "C4Spec.Proofs.WeaponSets.saConditional_known",
+          "C4Spec.Proofs.WeaponSets.mergeStats_inline_mem",
+          "C4Spec.Proofs.WeaponSets.mergeStats_passive_mem",
+          "C4Spec.Proofs.WeaponSets.mergeStats_known"
+        ],
+        "status": "proven-component",
+        "notes": "Name/catalog, HP_DRAIN correction/effective absorbDam, PvP multiplier, passive skills, conditional gate and inline-over-passive merge membership are proved. Full 443-row catalog, 77 conditionals and f64 stat merge into EffectStatModifiers remain vector/runtime-pinned; absorbDam/absorbDamMul and other dropped keys (#330), behind-target conditionals and the missing 6584 correction in runtime remain gaps (#329)."
+      },
       "knownDivergences": [
         {
           "classification": "implementation_gap",
@@ -55557,7 +55794,7 @@
       "inScope": true,
       "semanticOwner": "l2-server data_loader load_weapon_sa/WeaponSaDef + stat_sources apply_weapon_sa/apply_equipment_item_skills + l2-items-core equipment_skills",
       "c4Authority": "data/Items/weapon_sa.json and WEAPON_SA.md > pre-cutover L2Solo JS C4WeaponSA/equipment-item-skill stat model",
-      "model": "Data-driven stat accumulation pinned by vectors; no Lean model for SA catalogs.",
+      "model": "C4Spec/WeaponSets.lean SA passive model: sampled names, HP_DRAIN correction (6584 adds absorbDam 3; 6591/6598 inline 3), PvP +5% weapons, passive skill passthrough (3026/1, 3023/2, 3552/1), minEnchantLevel conditional gate (id 2554: 4 -> +2) and inline-over-passive stat merge; 10 vectors matched.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-items-core/src/equipment_skills.rs::situational_stats_for_items",
@@ -55586,13 +55823,13 @@
         ]
       },
       "dataAudit": "oracle-vectors/sa-sets-enchant.json SA-passive vectors: representative weapons (e.g., 4681 Critical Anger, 4688 Critical Damage, 6584/6591/6598 HP Drain absorbDam 3, Rsk. 60% thresholds, 5604/5606, dual-sword +4), passive/inline merge override, conditional HP/enchant gating, hasRisk name match and unknown/unarmed null; data census: 443 weapons, 215 passive links, 62 inline stats, 77 conditionalStats, 2 weapon-SA absorbDam entries (+HP_DRAIN ids), 16 pCritDamageAdd weapons; source data/Items/weapon_sa.json.",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/WeaponSets.lean",
+      "leanStatus": "proven-component",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Passive SA stats, inline stats, conditional HP/enchant blocks and equipment-item-skill merging are implemented and tested; vectors pin representative entries and the data census. Residuals: HP Drain correction for 6584 (adds absorbDam 3) is missing; absorbDam/absorbDamMul and other dropped stat keys do not reach EffectStatModifiers (issue 330); behind-target conditional entries never match (stats.situational_stat_multipliers, issue 330); attackAngle/proc fields are ignored (sa.weapon_procs/attack_angle, issue 329); full 443-row public data audit remains.",
+      "gapNotes": "Name/catalog, HP_DRAIN correction/effective absorbDam, PvP multiplier, passive skills, conditional gate and inline-over-passive merge membership are proved. Full 443-row catalog, 77 conditionals and f64 stat merge into EffectStatModifiers remain vector/runtime-pinned; absorbDam/absorbDamMul and other dropped keys (#330), behind-target conditionals and the missing 6584 correction in runtime remain gaps (#329).",
       "owner": "cov-d3",
       "issue": "https://github.com/TON14/L2Solo/issues/329",
       "plan": "Add the HP Drain 6584 absorbDam correction; ensure absorbDam and other keys reach the hot stat engine (issue 330); audit all 443 weapon_sa rows against public data; add vectors for representative SA passives and equip/unequip/HP-crossing tests; cross-link sa.weapon_procs and sets.armor_set_bonus."
@@ -55688,7 +55925,37 @@
       ],
       "arithmetic": "f64 chance/damage + integer HP/cost caps; data-driven proc chunks; tested-only formula/data, runtime absent",
       "classification": "open-gap",
-      "leanSpec": null,
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/WeaponSets.lean",
+        "definitions": [
+          "C4Spec.WeaponSets.procTriggers",
+          "C4Spec.WeaponSets.criticalDrainHeal",
+          "C4Spec.WeaponSets.hpDrain3Pct",
+          "C4Spec.WeaponSets.criticalAngerAdd",
+          "C4Spec.WeaponSets.criticalAngerCost",
+          "C4Spec.WeaponSets.magicProcChance",
+          "C4Spec.WeaponSets.magicProcExtra"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.WeaponSets.procTriggers_iff",
+          "C4Spec.Proofs.WeaponSets.proc_chance_known",
+          "C4Spec.Proofs.WeaponSets.criticalDrainHeal_known",
+          "C4Spec.Proofs.WeaponSets.criticalDrainHeal_le_damage",
+          "C4Spec.Proofs.WeaponSets.criticalDrainHeal_le_crit",
+          "C4Spec.Proofs.WeaponSets.criticalDrainHeal_le_missing",
+          "C4Spec.Proofs.WeaponSets.hpDrain3Pct_known",
+          "C4Spec.Proofs.WeaponSets.hpDrain3Pct_le",
+          "C4Spec.Proofs.WeaponSets.criticalAnger_known",
+          "C4Spec.Proofs.WeaponSets.criticalAnger_preserves_one",
+          "C4Spec.Proofs.WeaponSets.magicProcChance_known",
+          "C4Spec.Proofs.WeaponSets.magicProcExtra_known",
+          "C4Spec.Proofs.WeaponSets.magicProcExtra_nonneg",
+          "C4Spec.Proofs.WeaponSets.magicProcExtra_zero_power"
+        ],
+        "status": "math-model",
+        "notes": "Chance threshold iff/known/boundary, Critical Drain caps/known, HP-drain floor/known/bound, Critical Anger add/cost/min-1/known, Mother Tree chance/extra known/nonneg/zero are proved. sqrt(mAtk) f64 root and full 36-proc catalog/proc samples are vector-pinned; all native proc callers (oncrit/oncast/hp-drain) remain absent (#329)."
+      },
       "knownDivergences": [
         {
           "classification": "implementation_gap",
@@ -55713,7 +55980,7 @@
       "inScope": true,
       "semanticOwner": "No native proc runner; planned l2-server data_loader WeaponSaDef proc fields + combat/skills hooks; damage/PvP hooks owned by D3a",
       "c4Authority": "data/Items/weapon_sa.json and WEAPON_SA.md > pre-cutover L2Solo JS C4WeaponSA onCritical/onCast/runProc and Attack integration; C4 item/SA pages",
-      "model": "Data/proc outcomes pinned by vectors; no Lean model and no native proc runner.",
+      "model": "C4Spec/WeaponSets.lean rng-roll proc model: strict roll*100<chance, Critical Drain heal cap min(damage,drain,missing HP), 3% HP drain floor, Critical Anger +248/12 HP above 12 HP preserving min 1, Branch of Mother Tree 30% and extra magic damage 91*sqrt(mAtk)*power/mDef (root pinned by vectors); 13 vectors matched.",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -55742,13 +56009,13 @@
         ]
       },
       "dataAudit": "oracle-vectors/sa-sets-enchant.json proc vectors: data audit of 36 procs, 49 oncrit, 55 oncast, Critical Drain map 8 entries, HP Drain ids {6584,6591,6598} absorbDam 3, Critical Anger 4681 hp 12/13 cost/add, 5606 30% power-8 damage example, 3075/3079 15s compatibility, chance boundaries; source data/Items/weapon_sa.json and WEAPON_SA.md.",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/WeaponSets.lean",
+      "leanStatus": "math-model",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "open",
-      "gapNotes": "Confirmed high-parity-loss gap (D3b-3, issue 329): data_loader::WeaponSaDef/load_weapon_sa keeps only passive stats/conditional blocks; no Rust code reads procs/oncrit/oncast/HP drain/Critical Drain/Critical Anger; WEAPON_SA.md still documents combat behavior; JS test_weapon_sa.js is the spec. Note some sub-parts are already wired: passive Critical Anger +248 is applied in hot melee (crit.physical) and passive absorbDam stat keys are partially handled, but active procs and drains are absent. Tracked in issue 329; cross-link damage.life_steal/pvp.damage_multiplier/damage.reflection and D5.",
+      "gapNotes": "Chance threshold iff/known/boundary, Critical Drain caps/known, HP-drain floor/known/bound, Critical Anger add/cost/min-1/known, Mother Tree chance/extra known/nonneg/zero are proved. sqrt(mAtk) f64 root and full 36-proc catalog/proc samples are vector-pinned; all native proc callers (oncrit/oncast/hp-drain) remain absent (#329).",
       "owner": "cov-d3",
       "issue": "https://github.com/TON14/L2Solo/issues/329",
       "plan": "Extend WeaponSaDef/loader with procs/oncrit/oncast/HP and critical drain maps and Critical Anger; build a small proc runner around the existing effect/skill engines and D3a damage application; hook melee crit impact and magic cast completion; implement HP Drain/Critical Drain/Critical Anger HP floors and no-revive; tests for each proc family, chance boundaries, no-shot/no-MP/no-recursion, switch-weapon guard, 5606 fixed case and 3075/3079 compatibility; vectors for proc data and fixed cases; update WEAPON_SA.md; cross-link D3a/D5."
@@ -55841,7 +56108,9 @@
           "C4Spec.Proofs.WeaponAbilities.fanoutEligible_eq",
           "C4Spec.Proofs.WeaponAbilities.fanoutEligible_hitMainTarget",
           "C4Spec.Proofs.WeaponAbilities.fanoutEligible_nonPolearm",
-          "C4Spec.Proofs.WeaponAbilities.fanoutEligible_polearm"
+          "C4Spec.Proofs.WeaponAbilities.fanoutEligible_polearm",
+          "C4Spec.Proofs.WeaponAbilities.inCone_true_implies_half",
+          "C4Spec.Proofs.WeaponAbilities.inCone_false_iff"
         ],
         "status": "math-model",
         "notes": "Circular-difference bound, cone known/360/same-direction/monotonicity, attack angle known/default/positive, target cap known/ge-one/nonneg-add and fanout eligibility gates are proved. The 180-side vector carries a stale expectedFacing label; the model follows the computed facing:false (100 deg beyond the 90 deg half-angle). Runtime f64 trig/heading quantization, attackAngle loading and melee fanout remain unimplemented (#329)."
@@ -55863,7 +56132,7 @@
       "inScope": true,
       "semanticOwner": "No native attackAngle/fanout; planned sa.attack_angle loader + D3a/D4 melee multi-target resolution",
       "c4Authority": "pre-cutover L2Solo JS C4WeaponSA.attackAngle and Attack.resolveMeleeTargets > data/Items/weapon_sa.json attackAngle entries",
-      "model": "C4Spec/WeaponAbilities.lean rational/integer angle model: attackAngle||120, circular degree difference bounded 180, cone half-angle with 360-always-facing and monotone cone, maxTargets=max(1,4+add), fanout eligibility; 5 vectors pinned.",
+      "model": "C4Spec/WeaponAbilities.lean rational/integer angle model: attackAngle||120, circular degree difference bounded 180, cone half-angle with 360-always-facing, 2*circDiff <= angle necessary condition, false iff angle < 2*circDiff for angle<360, monotone cone, maxTargets=max(1,4+add), fanout eligibility; 5 vectors pinned.",
       "rustImpl": {
         "pureCore": [],
         "runtime": []
@@ -55889,7 +56158,7 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "open",
-      "gapNotes": "Circular-difference bound, cone known/360/same-direction/monotonicity, attack angle known/default/positive, target cap known/ge-one/nonneg-add and fanout eligibility gates are proved. The 180-side vector carries a stale expectedFacing label; the model follows the computed facing:false (100 deg beyond the 90 deg half-angle). Runtime f64 trig/heading quantization, attackAngle loading and melee fanout remain unimplemented (#329).",
+      "gapNotes": "Circular-difference bound, cone known/360/same-direction/monotonicity, general necessary bound (2*circDiff <= angle), false-iff for angle<360, attack angle known/default/positive, target cap known/ge-one/nonneg-add and fanout eligibility gates are proved. The angle-180-side vector carries a stale expectedFacing=true label; the model follows the computed facing:false (100 deg beyond the 90 deg half-angle). Runtime f64 trig/heading quantization, attackAngle loading and melee fanout remain unimplemented (#329).",
       "owner": "cov-d3",
       "issue": "https://github.com/TON14/L2Solo/issues/329",
       "plan": "Include attackAngle in the SA loader; use it in polearm secondary-target facing when melee fanout lands (coordinate D3a/D4); add vectors for 180/120 and a 2-target polearm fanout test; cross-link D3a melee multi-target and skill.area_and_party_targets."
@@ -55993,7 +56262,36 @@
       ],
       "arithmetic": "integer ids/data + f64 stats; tested-only",
       "classification": "tested-only",
-      "leanSpec": null,
+      "leanSpec": {
+        "crate": "crates/l2-c4-spec-lean",
+        "module": "C4Spec/WeaponSets.lean",
+        "definitions": [
+          "C4Spec.WeaponSets.ArmorSet",
+          "C4Spec.WeaponSets.armorSets",
+          "C4Spec.WeaponSets.setActive",
+          "C4Spec.WeaponSets.activeSets",
+          "C4Spec.WeaponSets.shieldRequired",
+          "C4Spec.WeaponSets.shieldSkillSelected"
+        ],
+        "theorems": [
+          "C4Spec.Proofs.WeaponSets.armorSet_skills",
+          "C4Spec.Proofs.WeaponSets.armorSet_names",
+          "C4Spec.Proofs.WeaponSets.armorSet_lookup_known",
+          "C4Spec.Proofs.WeaponSets.setActive_iff",
+          "C4Spec.Proofs.WeaponSets.setActive_mono",
+          "C4Spec.Proofs.WeaponSets.setActive_known",
+          "C4Spec.Proofs.WeaponSets.armorSets_active_on_parts",
+          "C4Spec.Proofs.WeaponSets.armorSets_missing_head_inactive",
+          "C4Spec.Proofs.WeaponSets.activeSets_mem_iff",
+          "C4Spec.Proofs.WeaponSets.activeSets_subset",
+          "C4Spec.Proofs.WeaponSets.shield_known",
+          "C4Spec.Proofs.WeaponSets.shieldRequired_mem",
+          "C4Spec.Proofs.WeaponSets.set_stats_known",
+          "C4Spec.Proofs.WeaponSets.setWeaponConditional_known"
+        ],
+        "status": "proven-component",
+        "notes": "Set names/skills/parts, activation iff/monotonicity/known, all set active on own parts, missing-head inactive, activeSets membership/subset, shield selection and stats/conditional markers are proved. Full 45-set/55-skill catalog is hardcoded vector-pinned; absorbDam/pvp/vuln dropped keys (#330), weapon-kind conditional runtime matching and conditional set HP thresholds remain gaps (#329)."
+      },
       "knownDivergences": [],
       "citationIds": [
         "l2solo-js-c4-armor-sets",
@@ -56006,7 +56304,7 @@
       "inScope": true,
       "semanticOwner": "l2-items-core armor_sets active_set_indices/resolve_skill + l2-server stat_sources apply_armor_sets/apply_armor_skill/worn_set_kind + skills_list armor-set skill ids",
       "c4Authority": "embedded C4 armor set catalog and pre-cutover L2Solo JS C4ArmorSets/SkillRequirements worn-set-kind > public C4 armor set data",
-      "model": "Data/catalog activation and stat application pinned by vectors; no Lean model.",
+      "model": "C4Spec/WeaponSets.lean armor-set model: sampled 8 sets (chest/legs/head + skill), activation predicate all required parts equipped, activeSets selection, optional shield piece selecting shieldRequired/shieldSkillId (628/3543, 2493/3544), reflectDam 3551=5, absorbDam 3538=3 and bow conditional marker; 14 vectors matched.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-items-core/src/armor_sets.rs::active_set_indices",
@@ -56038,13 +56336,13 @@
         ]
       },
       "dataAudit": "oracle-vectors/sa-sets-enchant.json armor-set vectors: all-part activation, missing-part inactive, shield-piece bonus, weapon-kind conditional bow bonus, worn-set-kind full-body vs chest+legs match/mismatch, set maxHp affecting HP% threshold, representative set stats (3551 reflectDam 5, 3538 absorbDam 3), passive skill id in SkillsList; data census 45 sets / 55 set skills from l2-items-core/src/armor_sets.rs; public data audit pending.",
-      "leanSpecModule": null,
-      "leanStatus": "not-modeled",
+      "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/WeaponSets.lean",
+      "leanStatus": "proven-component",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Armor set activation, shield-piece bonus, conditional weapon-kind stats, worn_set_kind and SkillsList passive ids are implemented and tested; vectors pin activation and conditional cases. Residuals: catalog is hardcoded in Rust (no external data file) so a full 45-set/55-skill public C4 audit is still required; absorbDam/pvp/vuln keys dropped by EffectStatModifiers affect some set stats (issue 330); no Lean model; conditional set HP thresholds feed HP% condition evaluation (tested). Tracked under issue 330 for dropped set stat keys and issue 288 for the catalog/parity audit expansion.",
+      "gapNotes": "Set names/skills/parts, activation iff/monotonicity/known, all set active on own parts, missing-head inactive, activeSets membership/subset, shield selection and stats/conditional markers are proved. Full 45-set/55-skill catalog is hardcoded vector-pinned; absorbDam/pvp/vuln dropped keys (#330), weapon-kind conditional runtime matching and conditional set HP thresholds remain gaps (#329).",
       "owner": "cov-d3",
       "issue": "https://github.com/TON14/L2Solo/issues/330",
       "plan": "Audit the 45 sets/55 skills against public C4 armor-set data (parts, stats, shield skills, conditional weapon kinds); add vectors for all 45 activations/shield pairing; ensure absorbDam/pvp/vuln set stats reach the hot stat engine (issue 330); cross-link D2 item taxonomy.",
