@@ -3,7 +3,7 @@
 //
 // Inputs (all repo-root relative):
 //   verification/c4/rule-registry.json                 registry rules (id/domain/title/.../gapStatus/issue)
-//   verification/c4/oracle-vectors/*.json              oracle vectors (counts derived from disk/registry; current baseline 102 files / 7,243 vectors)
+//   verification/c4/oracle-vectors/*.json              oracle vectors (counts derived from disk/registry; current baseline 102 files / 7,287 vectors)
 //   verification/c4/conformance/existing-test-coverage.json   curated Rust test -> rule mapping
 //   verification/c4/conformance/model-corrections.json       lead decisions D-01..D-11 + ruleIndex
 //   adapter list (see resolution below; adapter-results shape carries per-rule counts used for

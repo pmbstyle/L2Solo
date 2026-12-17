@@ -79,7 +79,10 @@ function refResolveOverhit(context, baseExp) {
     return { eligible: false, baseExp: normalExp, bonusRatio: 0, bonusExp: 0, adjustedExp: normalExp };
   }
   const bonusRatio = Math.min(0.25, overhitDamage / targetMaxHp);
-  const bonusExp = Math.round(normalExp * bonusRatio);
+  // Internal provisional canonical (DEC-27, four-build cross-check): the stored
+  // double multiplier 1 + ratio is applied to the double base and truncated
+  // toward zero. Pre-cutover JS Math.round is a recorded public/runtime divergence.
+  const bonusExp = Math.trunc(normalExp * bonusRatio);
   return { eligible: bonusExp > 0, baseExp: normalExp, bonusRatio, bonusExp, adjustedExp: normalExp + bonusExp };
 }
 // Internal provisional canonical party model (v2.1, DEC-25):
@@ -356,7 +359,10 @@ function refKillPipeline(input) {
     const ratedExp = Math.trunc(overhitExp * Number(input.expRate ?? 1));
     const expMul = input.expMuls && input.expMuls[index] !== undefined ? input.expMuls[index] : 1;
     const exp = Math.trunc(ratedExp * Number(expMul));
-    const sp = Math.trunc(gappedSp * Number(input.spRate ?? 1));
+    // Canonical C4 EXP/EXPSP multiplier applies to SP too (DEC-19); overhit
+    // remains EXP-only.
+    const ratedSp = Math.trunc(gappedSp * Number(input.spRate ?? 1));
+    const sp = Math.trunc(ratedSp * Number(expMul));
     return { index, shareExp, shareSp, gap, gapDivisor: divisor, gappedExp, gappedSp, overhitExp, exp, sp };
   });
   return {
@@ -392,6 +398,9 @@ function refQuestScale(stepExp, stepSp, rates, expMul) {
     questSpRate: rates.questSpRate,
     rewardRequested: requested,
     grantedExp: requested ? Math.max(0, Math.round(stepExp * rates.questExpRate * expMul)) : 0,
+    // Blocking quest.reward_scaling stays on the frozen runtime parity model:
+    // quest SP uses questSpRate only. Canonical D-07 EXP+SP quest SP is covered
+    // by exp.exp_mul_application / C4Spec.ExpMul and recorded as a divergence.
     grantedSp: requested ? Math.max(0, Math.round(stepSp * rates.questSpRate)) : 0
   };
 }
@@ -1891,6 +1900,10 @@ function refKillExp(shareExp, expRate, expMul) { return Math.max(0, Math.round(s
 function refKillSp(shareSp, spRate) { return Math.max(0, Math.round(shareSp * spRate)); }
 function refQuestExp(stepExp, questExpRate, expMul) { return Math.max(0, Math.round(stepExp * questExpRate * expMul)); }
 function refQuestSp(stepSp, questSpRate) { return Math.max(0, Math.round(stepSp * questSpRate)); }
+// Canonical C4 EXP/EXPSP multiplier applies to SP too (DEC-19; four-build
+// cross-check). Pre-cutover JS/runtime EXP-only SP is a recorded divergence.
+function refKillSpCanonical(shareSp, spRate, expMul) { return Math.max(0, Math.round(shareSp * spRate * expMul)); }
+function refQuestSpCanonical(stepSp, questSpRate, expMul) { return Math.max(0, Math.round(stepSp * questSpRate * expMul)); }
 const CLAN_ALLIANCE_SP_REWARD = 120000;
 const CLAN_AMBITION_SP_REWARD = 250000;
 function refGiveSp(sp, power) {
@@ -1991,27 +2004,45 @@ function petTypeRow(npcId) {
     return npc === Number(npcId);
   })?.[1];
 }
-const PET_OWNER_SHARE = { 12780: 0.1, 12782: 0.1, 12781: 0.1, 12564: 1 };
-function refPetOwnerShare(npcId) { return PET_OWNER_SHARE[Number(npcId)] || 0; }
+const PET_BABY_IDS = [12780, 12782, 12781];
+function refPetGetExpType(npcId, level) {
+  const id = Number(npcId), lvl = Number(level ?? 1);
+  if (id === 12564) return 0;
+  if (PET_BABY_IDS.includes(id)) return lvl <= 19 ? 70 : 90;
+  return null;
+}
+function refPetOwnerShare(npcId, level) { const g = refPetGetExpType(npcId, level); return g === null ? 1 : g / 100; }
+function refPetPetShare(npcId, level) { return 1 - refPetOwnerShare(npcId, level); }
+function refPetPartyOwnerShare(getExpType, petDamage, avgMemberDamage) {
+  if (getExpType !== null && getExpType !== undefined) return Number(getExpType) / 100;
+  const avg = Number(avgMemberDamage || 0);
+  if (!(avg > 0)) return 1;
+  return 1 - Math.min(1, Number(petDamage || 0) / avg);
+}
 function refPetLevelPenalty(petLevel, mobLevel) {
   const diff = Number(petLevel) - Number(mobLevel);
   return diff > 8 ? 0 : diff > 5 ? 1 - diff / 10 : 1;
 }
 function refPetStats(npcId, level) { return PET_STATS.rows.find((row) => row.npcId === Number(npcId) && row.level === Number(level)); }
 function refPetDeathLoss(npcId, level) {
-  return Math.round((refPetStats(npcId, level + 1).exp - refPetStats(npcId, level).exp) * (6.5 - 0.07 * level) / 100);
+  const lvl = Number(level);
+  const delta = refPetStats(npcId, lvl + 1).exp - refPetStats(npcId, lvl).exp;
+  const bps = lvl === 0 ? 2000 : Math.max(800, 2000 - 25 * (lvl - 1));
+  return Math.floor((delta * bps) / 10000);
 }
 function refPetOwnerSplit(input) {
   const exp = Number(input.exp || 0), sp = Number(input.sp || 0);
-  const share = Number(input.share || 0), penalty = Number(input.servitorPenalty || 0);
-  const petAwardable = input.petAlive !== false && input.petExpired !== true && input.ownerMounted !== true;
-  const effectiveShare = petAwardable ? share : 0;
+  const ownerShare = Number(input.ownerShare ?? 0), penalty = Number(input.servitorPenalty || 0);
+  const present = input.petPresent !== false;
+  const effectiveOwnerShare = present ? ownerShare : 1;
+  const effectivePetShare = 1 - effectiveOwnerShare;
   return {
-    effectiveShare,
-    petExpBase: exp * effectiveShare,
-    petSpBase: sp * effectiveShare,
-    ownerExpBase: exp * (1 - effectiveShare) * (1 - penalty),
-    ownerSpBase: sp * (1 - effectiveShare),
+    effectiveOwnerShare,
+    effectivePetShare,
+    ownerExpBase: exp * effectiveOwnerShare * (1 - penalty),
+    ownerSpBase: sp * effectiveOwnerShare,
+    petExpBase: exp * effectivePetShare,
+    petSpBase: sp * effectivePetShare,
   };
 }
 function refPetDamagePipeline(input) {
@@ -2024,8 +2055,8 @@ function refPetDamagePipeline(input) {
     const rawShare = maxHp > 0 ? damage / maxHp : 0;
     const share = Math.min(1 - used, rawShare);
     used += share;
-    const ownerShare = refPetOwnerShare(entry.npcId);
-    const skipped = Number(entry.distance ?? 0) > 2500 || ownerShare > 0;
+    const petShare = refPetPetShare(entry.npcId, entry.petLevel);
+    const skipped = Number(entry.distance ?? 0) > 2500 || petShare > 0;
     if (skipped) { awards.push({ npcId: entry.npcId, share, consumed: true, awarded: false, exp: 0, sp: 0 }); continue; }
     const penalty = refPetLevelPenalty(entry.petLevel, input.mobLevel);
     const petExpBase = adjustedExp * share * penalty;
@@ -2156,11 +2187,12 @@ function buildOverhit() {
     { baseExp: 29, eligible: true, overhitDamage: 100, targetMaxHp: 0 },
     { baseExp: 29, eligible: true, overhitDamage: 100, targetMaxHp: 50 },
     { baseExp: 29, eligible: true, overhitDamage: 49, targetMaxHp: 200 },
-    { baseExp: 29, eligible: true, overhitDamage: 50, targetMaxHp: 200 }
+    { baseExp: 29, eligible: true, overhitDamage: 50, targetMaxHp: 200 },
+    { baseExp: 2, eligible: true, overhitDamage: 100, targetMaxHp: 400 }
   ];
   const vectors = cases.map((c, i) => {
     const ctx = { overHitEligible: c.eligible, overhitDamage: c.overhitDamage, targetMaxHp: c.targetMaxHp };
-    const expected = refResolveOverhit(ctx, c.baseExp);
+    const expected = { ...refResolveOverhit(ctx, c.baseExp), rounding: 'double_truncate' };
     return vec("exp.overhit_bonus", "overhit-" + String(i + 1).padStart(2, "0"), c, expected, "f64+integer", ["l2solo-js-overhit", "lisvus-attackable", "mobius-attackable"], "reference_formula");
   });
   addFile("exp-overhit.json", makeFile(["exp.overhit_bonus"], { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_formula"], citationIds: [] }, vectors));
@@ -7735,15 +7767,19 @@ function refPetXpAward(input) {
 function refPetDeath(input) {
   const npcId = Number(input.npcId);
   const level = Number(input.level);
-  const zoneExempt = input.pvpZone === true || input.siegeZone === true;
-  const loss = zoneExempt ? 0 : refPetDeathLoss(npcId, level);
+  const peaceZone = input.peaceZone === true;
+  const pvpFlag = input.pvpFlag === true;
+  const safeCell = input.safeCell === true;
+  const baseLoss = refPetDeathLoss(npcId, level);
+  const quarterApplied = !peaceZone && pvpFlag && !safeCell;
+  const loss = peaceZone ? 0 : pvpFlag ? (safeCell ? 0 : Math.floor(baseLoss / 4)) : baseLoss;
   const lostExp = Math.min(Number(input.expBefore), loss);
   const expAfter = Number(input.expBefore) - lostExp;
   const levelAfter = refPetLevelFor(npcId, expAfter);
   const recovery = Math.max(0, Math.min(100, Number(input.recovery ?? 0)));
   const restored = Math.round(lostExp * recovery / 100);
   const expAfterRevive = expAfter + restored;
-  return { zoneExempt, deathLoss: loss, lostExp, expAfter, levelAfter, recovery, restored, expAfterRevive, levelAfterRevive: refPetLevelFor(npcId, expAfterRevive) };
+  return { peaceExempt: peaceZone, quarterApplied, baseLoss, deathLoss: loss, lostExp, expAfter, levelAfter, recovery, restored, expAfterRevive, levelAfterRevive: refPetLevelFor(npcId, expAfterRevive) };
 }
 function refPetRewardPipeline(input) {
   const participants = input.participants || [];
@@ -7856,18 +7892,22 @@ function buildExpMulApplication() {
   const citations = ['l2solo-js-experience-reward','l2solo-js-quest-step','l2solo-js-effect-stats','lisvus-attackable'];
   const vectors = [];
   const pushKill = (id, i) => {
+    const sp = refKillSpCanonical(i.shareSp, i.spRate, i.expMul);
+    const spWithAlt = refKillSpCanonical(i.shareSp, i.spRate, i.expMulAlt);
     const expected = {
-      exp: refKillExp(i.shareExp, i.expRate, i.expMul), sp: refKillSp(i.shareSp, i.spRate),
-      expWithAlt: refKillExp(i.shareExp, i.expRate, i.expMulAlt), spWithAlt: refKillSp(i.shareSp, i.spRate),
-      spUnaffectedByExpMul: true,
+      exp: refKillExp(i.shareExp, i.expRate, i.expMul), sp,
+      expWithAlt: refKillExp(i.shareExp, i.expRate, i.expMulAlt), spWithAlt,
+      spUnaffectedByExpMul: sp === spWithAlt,
     };
     vectors.push(vec('exp.exp_mul_application', id, { mode: 'kill', ...i }, expected, 'f64+integer', citations, 'reference_formula'));
   };
   const pushQuest = (id, i) => {
+    const sp = refQuestSpCanonical(i.stepSp, i.questSpRate, i.expMul);
+    const spWithAlt = refQuestSpCanonical(i.stepSp, i.questSpRate, i.expMulAlt);
     const expected = {
-      exp: refQuestExp(i.stepExp, i.questExpRate, i.expMul), sp: refQuestSp(i.stepSp, i.questSpRate),
-      expWithAlt: refQuestExp(i.stepExp, i.questExpRate, i.expMulAlt), spWithAlt: refQuestSp(i.stepSp, i.questSpRate),
-      spUnaffectedByExpMul: true,
+      exp: refQuestExp(i.stepExp, i.questExpRate, i.expMul), sp,
+      expWithAlt: refQuestExp(i.stepExp, i.questExpRate, i.expMulAlt), spWithAlt,
+      spUnaffectedByExpMul: sp === spWithAlt,
     };
     vectors.push(vec('exp.exp_mul_application', id, { mode: 'quest', ...i }, expected, 'f64+integer', citations, 'reference_formula'));
   };
@@ -8103,21 +8143,42 @@ function buildPetRewards() {
   const citations = ['l2solo-js-pet-rules','l2solo-js-pet-runtime','l2solo-js-pet-stats-data','l2solo-js-npc-died','l2solo-js-c4-rules-native','lisvus-pet-instance','lisvus-pcstat'];
   const vectors = [];
   const control = { 12077: 2375, 12311: 3500, 12312: 3501, 12313: 3502, 12526: 4422, 12527: 4423, 12528: 4424, 12780: 6648, 12782: 6649, 12781: 6650, 12564: 4425, 12621: null };
-  for (const npcId of [12780, 12782, 12781, 12564, 12077, 12311, 12312, 12313, 12526, 12527, 12528, 12621]) {
-    vectors.push(vec('pet.owner_share', 'owner-share-npc-' + npcId, { npcId, controlItemId: control[npcId] },
-      { ownerShare: refPetOwnerShare(npcId), controlItemId: control[npcId] }, 'f64', citations, 'reference_data_comparison'));
+  const ownerShareCases = [
+    ...Object.keys(control).map(Number).flatMap((npcId) => [[npcId, 1], [npcId, 20]]),
+    [12780, 19], [12782, 19], [12781, 19], [12780, 80], [12782, 80], [12781, 80], [12077, 80], [12564, 80],
+  ];
+  const seenOwner = new Set();
+  for (const [npcId, level] of ownerShareCases) {
+    const key = npcId + '-' + level;
+    if (seenOwner.has(key)) continue; seenOwner.add(key);
+    vectors.push(vec('pet.owner_share', 'owner-share-npc-' + npcId + '-l' + level, { npcId, level, controlItemId: control[npcId] ?? null },
+      { getExpTypePct: refPetGetExpType(npcId, level), ownerSharePct: refPetOwnerShare(npcId, level), petSharePct: refPetPetShare(npcId, level), controlItemId: control[npcId] ?? null }, 'integer+f64', citations, 'reference_data_comparison'));
+  }
+  for (const c of [
+    { id: 'party-baby-l1-owner-70', getExpType: 70, petDamage: 0, avgMemberDamage: 100 },
+    { id: 'party-baby-l20-owner-90', getExpType: 90, petDamage: 0, avgMemberDamage: 100 },
+    { id: 'party-sin-eater-owner-0', getExpType: 0, petDamage: 0, avgMemberDamage: 100 },
+    { id: 'party-normal-pet-25pct-damage', getExpType: null, petDamage: 25, avgMemberDamage: 100 },
+    { id: 'party-normal-pet-half-damage', getExpType: null, petDamage: 50, avgMemberDamage: 100 },
+    { id: 'party-normal-pet-cap-one', getExpType: null, petDamage: 300, avgMemberDamage: 100 },
+    { id: 'party-normal-pet-zero-damage', getExpType: null, petDamage: 0, avgMemberDamage: 100 },
+  ]) {
+    const ownerShare = refPetPartyOwnerShare(c.getExpType, c.petDamage, c.avgMemberDamage);
+    vectors.push(vec('pet.owner_share', 'party-share-' + c.id, { getExpType: c.getExpType, petDamage: c.petDamage, avgMemberDamage: c.avgMemberDamage },
+      { ownerShare, petShare: 1 - ownerShare }, 'f64', citations, 'reference_formula'));
   }
   const splitCases = [
-    { id: 'baby-owner-share-01', exp: 1000, sp: 100, share: 0.1, servitorPenalty: 0, petAlive: true, petExpired: false, ownerMounted: false },
-    { id: 'sin-eater-share-1', exp: 1000, sp: 100, share: 1, servitorPenalty: 0, petAlive: true, petExpired: false, ownerMounted: false },
-    { id: 'share-0-owner-full', exp: 1000, sp: 100, share: 0, servitorPenalty: 0, petAlive: true, petExpired: false, ownerMounted: false },
-    { id: 'dead-pet-share-0', exp: 1000, sp: 100, share: 0.1, servitorPenalty: 0, petAlive: false, petExpired: false, ownerMounted: false },
-    { id: 'expired-pet-share-0', exp: 1000, sp: 100, share: 0.1, servitorPenalty: 0, petAlive: true, petExpired: true, ownerMounted: false },
-    { id: 'mounted-owner-share-0', exp: 1000, sp: 100, share: 0.1, servitorPenalty: 0, petAlive: true, petExpired: false, ownerMounted: true },
-    { id: 'baby-with-servitor-penalty', exp: 1000, sp: 100, share: 0.1, servitorPenalty: 0.15, petAlive: true, petExpired: false, ownerMounted: false },
-    { id: 'rounding-odd-values', exp: 33, sp: 11, share: 0.1, servitorPenalty: 0, petAlive: true, petExpired: false, ownerMounted: false },
+    { id: 'baby-l20-owner-90', exp: 1000, sp: 100, ownerShare: 0.9, servitorPenalty: 0, petPresent: true },
+    { id: 'baby-l1-owner-70', exp: 1000, sp: 100, ownerShare: 0.7, servitorPenalty: 0, petPresent: true },
+    { id: 'sin-eater-owner-0', exp: 1000, sp: 100, ownerShare: 0, servitorPenalty: 0, petPresent: true },
+    { id: 'normal-pet-solo-no-split', exp: 1000, sp: 100, ownerShare: 1, servitorPenalty: 0, petPresent: true },
+    { id: 'no-pet-present-owner-full', exp: 1000, sp: 100, ownerShare: 0.9, servitorPenalty: 0, petPresent: false },
+    { id: 'baby-with-servitor-penalty', exp: 1000, sp: 100, ownerShare: 0.7, servitorPenalty: 0.15, petPresent: true },
+    { id: 'rounding-odd-values', exp: 33, sp: 11, ownerShare: 0.7, servitorPenalty: 0, petPresent: true },
   ];
   for (const c of splitCases) vectors.push(vec('pet.owner_share', 'split-' + c.id, c, refPetOwnerSplit(c), 'f64', citations, 'reference_formula'));
+  vectors.push(vec('pet.owner_share', 'split-c4-truncation-order', { exp: 33, sp: 11, ownerShare: 0.7, servitorPenalty: 0, petPresent: true, expRate: 3, spRate: 3 },
+    { ownerExp: Math.trunc(0.7 * 33 * 3), petExp: Math.trunc(0.3 * 33 * 3), ownerSp: Math.trunc(0.7 * 11 * 3), petSp: Math.trunc(0.3 * 11 * 3) }, 'integer+f64', citations, 'reference_formula'));
   const damageCases = [
     { id: 'single-pet-10pct', npcMaxHp: 1000, mobLevel: 40, adjustedExp: 1000, baseSp: 100, pets: [{ npcId: 12077, petLevel: 40, damage: 100, distance: 100 }] },
     { id: 'two-pets-cap-used-at-1', npcMaxHp: 1000, mobLevel: 40, adjustedExp: 1000, baseSp: 100, pets: [{ npcId: 12077, petLevel: 40, damage: 600, distance: 100 }, { npcId: 12077, petLevel: 40, damage: 600, distance: 100 }] },
@@ -8151,9 +8212,9 @@ function buildPetRewards() {
   const pipelineCases = [
     { id: 'solo-no-pets', npcLevel: 40, baseExp: 1000, baseSp: 100, killerLevel: 40, participants: [40], members: [{ index: 0, ownerShare: 0, servitorPenalty: 0 }], npcMaxHp: 1000, pets: [], overhit: { overHitEligible: false }, expRate: 1, spRate: 1, expMul: 1 },
     { id: 'solo-damage-pet', npcLevel: 40, baseExp: 1000, baseSp: 100, killerLevel: 40, participants: [40], members: [{ index: 0, ownerShare: 0, servitorPenalty: 0 }], npcMaxHp: 1000, pets: [{ npcId: 12077, petLevel: 40, damage: 100, distance: 100 }], overhit: { overHitEligible: false }, expRate: 1, spRate: 1, expMul: 1 },
-    { id: 'solo-owner-share-baby', npcLevel: 40, baseExp: 1000, baseSp: 100, killerLevel: 40, participants: [40], members: [{ index: 0, ownerShare: 0.1, servitorPenalty: 0 }], npcMaxHp: 1000, pets: [], overhit: { overHitEligible: false }, expRate: 1, spRate: 1, expMul: 1 },
+    { id: 'solo-owner-share-baby', npcLevel: 40, baseExp: 1000, baseSp: 100, killerLevel: 40, participants: [40], members: [{ index: 0, ownerShare: 0.3, servitorPenalty: 0 }], npcMaxHp: 1000, pets: [], overhit: { overHitEligible: false }, expRate: 1, spRate: 1, expMul: 1 },
     { id: 'party2-one-owner-share', npcLevel: 40, baseExp: 2000, baseSp: 200, killerLevel: 40, participants: [40, 40], members: [{ index: 0, ownerShare: 0.1, servitorPenalty: 0 }, { index: 1, ownerShare: 0, servitorPenalty: 0 }], npcMaxHp: 1000, pets: [], overhit: { overHitEligible: false }, expRate: 1, spRate: 1, expMul: 1 },
-    { id: 'solo-servitor-penalty', npcLevel: 40, baseExp: 1000, baseSp: 100, killerLevel: 40, participants: [40], members: [{ index: 0, ownerShare: 0, servitorPenalty: 0.3 }], npcMaxHp: 1000, pets: [], overhit: { overHitEligible: false }, expRate: 1, spRate: 1, expMul: 1 },
+    { id: 'solo-servitor-penalty', npcLevel: 40, baseExp: 1000, baseSp: 100, killerLevel: 40, participants: [40], members: [{ index: 0, petShare: 0, servitorPenalty: 0.3 }], npcMaxHp: 1000, pets: [], overhit: { overHitEligible: false }, expRate: 1, spRate: 1, expMul: 1 },
     { id: 'solo-overhit-damage-pet', npcLevel: 40, baseExp: 1000, baseSp: 100, killerLevel: 40, participants: [40], members: [{ index: 0, ownerShare: 0, servitorPenalty: 0 }], npcMaxHp: 1000, pets: [{ npcId: 12077, petLevel: 40, damage: 100, distance: 100 }], overhit: { overHitEligible: true, overhitDamage: 250, targetMaxHp: 1000 }, expRate: 1, spRate: 1, expMul: 1 },
     { id: 'solo-rates-and-expmul', npcLevel: 40, baseExp: 1000, baseSp: 100, killerLevel: 40, participants: [40], members: [{ index: 0, ownerShare: 0.1, servitorPenalty: 0 }], npcMaxHp: 1000, pets: [], overhit: { overHitEligible: false }, expRate: 3, spRate: 2, expMul: 0.22 },
   ];
@@ -8161,29 +8222,31 @@ function buildPetRewards() {
   addFile('pet-rewards.json', makeFile(['pet.owner_share','pet.damage_share','pet.level_penalty','pet.xp_rates_and_caps','pet.reward_pipeline'], { generator: 'verification/c4/gen-oracle-vectors.mjs', referenceCommit: JS_REF_COMMIT, methods: ['reference_formula','reference_formula_checked_against_js','reference_formula_checked_against_data','pre_cutover_js_transcribed'], citationIds: [] }, vectors));
 }
 function buildPetDeathLoss() {
-  const citations = ['l2solo-js-pet-rules','l2solo-js-pet-runtime','l2solo-js-pet-stats-data','lisvus-pet-instance','l2solo-js-c4-skill-effects'];
+  const citations = ['l2solo-js-pet-rules','l2solo-js-pet-runtime','l2solo-js-pet-stats-data','lisvus-pet-instance','lineage2wiki-c4-skill-2179-pet-resurrect'];
   const vectors = [];
   for (let level = 1; level <= 80; level += 1) {
     const expBefore = refPetStats(12077, level).exp + 5000;
-    const c = { npcId: 12077, level, expBefore, recovery: 100, pvpZone: false, siegeZone: false };
-    vectors.push(vec('pet.death_loss', 'audit-12077-level-' + level, c, refPetDeath(c), 'f64+integer', citations, 'reference_formula_checked_against_data'));
+    const c = { npcId: 12077, level, expBefore, recovery: 100, peaceZone: false, pvpFlag: false, safeCell: false };
+    vectors.push(vec('pet.death_loss', 'audit-12077-level-' + level, c, refPetDeath(c), 'integer+f64', citations, 'reference_formula_checked_against_data'));
   }
   for (const npcId of [12780, 12564]) for (const level of [1, 2, 20, 40, 79, 80]) {
-    const c = { npcId, level, expBefore: refPetStats(npcId, level).exp + 5000, recovery: 50, pvpZone: false, siegeZone: false };
-    vectors.push(vec('pet.death_loss', 'sample-' + npcId + '-level-' + level, c, refPetDeath(c), 'f64+integer', citations, 'reference_formula_checked_against_data'));
+    const c = { npcId, level, expBefore: refPetStats(npcId, level).exp + 5000, recovery: 50, peaceZone: false, pvpFlag: false, safeCell: false };
+    vectors.push(vec('pet.death_loss', 'sample-' + npcId + '-level-' + level, c, refPetDeath(c), 'integer+f64', citations, 'reference_formula_checked_against_data'));
   }
   const specialCases = [
-    { id: 'loss-exceeds-current-exp', npcId: 12077, level: 2, expBefore: 10, recovery: 50, pvpZone: false, siegeZone: false },
-    { id: 'revive-0', npcId: 12077, level: 20, expBefore: refPetStats(12077, 20).exp + 5000, recovery: 0, pvpZone: false, siegeZone: false },
-    { id: 'revive-50', npcId: 12077, level: 20, expBefore: refPetStats(12077, 20).exp + 5000, recovery: 50, pvpZone: false, siegeZone: false },
-    { id: 'revive-100', npcId: 12077, level: 20, expBefore: refPetStats(12077, 20).exp + 5000, recovery: 100, pvpZone: false, siegeZone: false },
-    { id: 'revive-negative-clamped', npcId: 12077, level: 20, expBefore: refPetStats(12077, 20).exp + 5000, recovery: -10, pvpZone: false, siegeZone: false },
-    { id: 'revive-over-100-clamped', npcId: 12077, level: 20, expBefore: refPetStats(12077, 20).exp + 5000, recovery: 150, pvpZone: false, siegeZone: false },
-    { id: 'revive-fractional', npcId: 12077, level: 20, expBefore: refPetStats(12077, 20).exp + 5000, recovery: 33.3, pvpZone: false, siegeZone: false },
-    { id: 'c4-pvp-zone-exempt', npcId: 12077, level: 20, expBefore: refPetStats(12077, 20).exp + 5000, recovery: 100, pvpZone: true, siegeZone: false },
-    { id: 'c4-siege-zone-exempt', npcId: 12077, level: 20, expBefore: refPetStats(12077, 20).exp + 5000, recovery: 100, pvpZone: false, siegeZone: true },
+    { id: 'loss-exceeds-current-exp', npcId: 12077, level: 2, expBefore: 10, recovery: 50, peaceZone: false, pvpFlag: false, safeCell: false },
+    { id: 'peace-zone-exempt', npcId: 12077, level: 20, expBefore: refPetStats(12077, 20).exp + 5000, recovery: 100, peaceZone: true, pvpFlag: false, safeCell: false },
+    { id: 'pvp-war-quarter', npcId: 12077, level: 20, expBefore: refPetStats(12077, 20).exp + 5000, recovery: 100, peaceZone: false, pvpFlag: true, safeCell: false },
+    { id: 'pvp-war-safe-cell-zero', npcId: 12077, level: 20, expBefore: refPetStats(12077, 20).exp + 5000, recovery: 100, peaceZone: false, pvpFlag: true, safeCell: true },
+    { id: 'peace-zone-overrides-pvp', npcId: 12077, level: 20, expBefore: refPetStats(12077, 20).exp + 5000, recovery: 100, peaceZone: true, pvpFlag: true, safeCell: false },
+    { id: 'revive-0', npcId: 12077, level: 20, expBefore: refPetStats(12077, 20).exp + 5000, recovery: 0, peaceZone: false, pvpFlag: false, safeCell: false },
+    { id: 'revive-50', npcId: 12077, level: 20, expBefore: refPetStats(12077, 20).exp + 5000, recovery: 50, peaceZone: false, pvpFlag: false, safeCell: false },
+    { id: 'revive-100', npcId: 12077, level: 20, expBefore: refPetStats(12077, 20).exp + 5000, recovery: 100, peaceZone: false, pvpFlag: false, safeCell: false },
+    { id: 'revive-negative-clamped', npcId: 12077, level: 20, expBefore: refPetStats(12077, 20).exp + 5000, recovery: -10, peaceZone: false, pvpFlag: false, safeCell: false },
+    { id: 'revive-c4-param-200-clamped', npcId: 12077, level: 20, expBefore: refPetStats(12077, 20).exp + 5000, recovery: 200, peaceZone: false, pvpFlag: false, safeCell: false },
+    { id: 'revive-fractional', npcId: 12077, level: 20, expBefore: refPetStats(12077, 20).exp + 5000, recovery: 33.3, peaceZone: false, pvpFlag: false, safeCell: false },
   ];
-  for (const c of specialCases) vectors.push(vec('pet.death_loss', c.id, c, { ...refPetDeath(c), referenceDivergence: 'pre-cutover JS applies pet death loss unconditionally; canonical C4/Lisvus vector exempts PvP/Siege zones' }, 'f64+integer', citations, 'reference_formula_checked_against_data'));
+  for (const c of specialCases) vectors.push(vec('pet.death_loss', c.id, c, { ...refPetDeath(c), referenceDivergence: 'four-build cross-check: 2x linear taper, peace-zone zero, PvP/war quarter, safe-cell zero; public emulators differ (Mobius 30%-of-linear !PVP||SIEGE; Lisvus un-scaled TODO; pre-cutover JS unconditional); C4 skill 2179 param 200 clamps to 100% effective (emulator/data power 100)' }, 'integer+f64', citations, 'reference_formula_checked_against_data'));
   addFile('pet-death-loss.json', makeFile(['pet.death_loss'], { generator: 'verification/c4/gen-oracle-vectors.mjs', referenceCommit: JS_REF_COMMIT, methods: ['reference_formula','reference_formula_checked_against_data'], citationIds: [] }, vectors));
 }
 function buildEventFestival() {
@@ -8374,7 +8437,16 @@ function crossCheck() {
   const overhitFile = JSON.parse(files.get("oracle-vectors/exp-overhit.json"));
   for (const v of overhitFile.vectors) {
     const ctx = { overHitEligible: v.inputs.eligible, overhitDamage: v.inputs.overhitDamage, targetMaxHp: v.inputs.targetMaxHp };
-    assertClose(realOverhit.resolveContext(ctx, v.inputs.baseExp), v.expected, "overhit " + v.id);
+    // v2.2 canonical overhit is double+truncate; pre-cutover JS Math.round is a
+    // recorded divergence. Pin canonical from the reference formula and assert
+    // the real JS half-up result separately (eligibility included).
+    const { rounding: _rounding, ...canonical } = v.expected;
+    assertClose(refResolveOverhit(ctx, v.inputs.baseExp), canonical, "overhit " + v.id);
+    const jsBonus = Math.round(v.inputs.baseExp * v.expected.bonusRatio);
+    assertClose(realOverhit.resolveContext(ctx, v.inputs.baseExp), {
+      eligible: jsBonus > 0, baseExp: v.inputs.baseExp, bonusRatio: v.expected.bonusRatio,
+      bonusExp: jsBonus, adjustedExp: v.inputs.baseExp + jsBonus,
+    }, "overhit JS divergence " + v.id);
   }
   const partyFile = JSON.parse(files.get("oracle-vectors/exp-party.json"));
   for (const v of partyFile.vectors) {
@@ -9844,11 +9916,17 @@ function crossCheck() {
     const expMulFile = JSON.parse(files.get('oracle-vectors/exp-mul-application.json'));
     for (const v of expMulFile.vectors) {
       const i = v.inputs;
+      // Canonical EXP+SP expMul (DEC-19); frozen runtime applies expMul to EXP
+      // only (recorded parity divergence, #295/#383).
+      const killSp = refKillSpCanonical(i.shareSp, i.spRate, i.expMul);
+      const killSpAlt = refKillSpCanonical(i.shareSp, i.spRate, i.expMulAlt);
+      const questSp = refQuestSpCanonical(i.stepSp, i.questSpRate, i.expMul);
+      const questSpAlt = refQuestSpCanonical(i.stepSp, i.questSpRate, i.expMulAlt);
       const expected = i.mode === 'kill'
-        ? { exp: refKillExp(i.shareExp, i.expRate, i.expMul), sp: refKillSp(i.shareSp, i.spRate), expWithAlt: refKillExp(i.shareExp, i.expRate, i.expMulAlt), spWithAlt: refKillSp(i.shareSp, i.spRate), spUnaffectedByExpMul: true }
-        : { exp: refQuestExp(i.stepExp, i.questExpRate, i.expMul), sp: refQuestSp(i.stepSp, i.questSpRate), expWithAlt: refQuestExp(i.stepExp, i.questExpRate, i.expMulAlt), spWithAlt: refQuestSp(i.stepSp, i.questSpRate), spUnaffectedByExpMul: true };
+        ? { exp: refKillExp(i.shareExp, i.expRate, i.expMul), sp: killSp, expWithAlt: refKillExp(i.shareExp, i.expRate, i.expMulAlt), spWithAlt: killSpAlt, spUnaffectedByExpMul: killSp === killSpAlt }
+        : { exp: refQuestExp(i.stepExp, i.questExpRate, i.expMul), sp: questSp, expWithAlt: refQuestExp(i.stepExp, i.questExpRate, i.expMulAlt), spWithAlt: questSpAlt, spUnaffectedByExpMul: questSp === questSpAlt };
       assertClose(expected, v.expected, 'expMul ' + v.id);
-      if (v.expected.sp !== v.expected.spWithAlt) throw new Error('expMul SP must not change: ' + v.id);
+      if (v.expected.spUnaffectedByExpMul !== (v.expected.sp === v.expected.spWithAlt)) throw new Error('expMul SP flag mismatch: ' + v.id);
     }
     const spFile = JSON.parse(files.get('oracle-vectors/sp-give-sp.json'));
     for (const v of spFile.vectors) {
@@ -9966,12 +10044,15 @@ function crossCheck() {
       else if (v.inputs.questId === 503) { const out = refClanAmbitionSp(v.inputs.spBefore, v.inputs.questSpRate); assertClose({ reward: out.reward, spAfter: out.spAfter, expGranted: 0, expMulApplied: false }, v.expected, 'q503 sp ' + v.id); }
     }
     const petRewardsFile = JSON.parse(files.get('oracle-vectors/pet-rewards.json'));
-    const ownerShareByControl = { 2375: 0, 3500: 0, 3501: 0, 3502: 0, 4422: 0, 4423: 0, 4424: 0, 6648: 0.1, 6649: 0.1, 6650: 0.1, 4425: 1 };
     for (const v of petRewardsFile.vectors) {
       if (v.ruleId === 'pet.owner_share' && v.id.startsWith('owner-share-')) {
-        const expectedShare = v.inputs.controlItemId === null ? 0 : (realPetRules.TYPES[v.inputs.controlItemId]?.ownerShare || 0);
-        assertClose(expectedShare, v.expected.ownerShare, 'pet owner share JS ' + v.id);
-        if (v.inputs.controlItemId !== null) assertClose(ownerShareByControl[v.inputs.controlItemId], v.expected.ownerShare, 'pet owner share control map ' + v.id);
+        const g = refPetGetExpType(v.inputs.npcId, v.inputs.level);
+        assertClose({ getExpTypePct: g, ownerSharePct: refPetOwnerShare(v.inputs.npcId, v.inputs.level), petSharePct: refPetPetShare(v.inputs.npcId, v.inputs.level), controlItemId: v.inputs.controlItemId ?? null }, v.expected, 'pet owner share ref ' + v.id);
+      } else if (v.ruleId === 'pet.owner_share' && v.id.startsWith('party-share-')) {
+        const ownerShare = refPetPartyOwnerShare(v.inputs.getExpType, v.inputs.petDamage, v.inputs.avgMemberDamage);
+        assertClose({ ownerShare, petShare: 1 - ownerShare }, v.expected, 'pet party share ref ' + v.id);
+      } else if (v.ruleId === 'pet.owner_share' && v.id === 'split-c4-truncation-order') {
+        assertClose({ ownerExp: Math.trunc(v.inputs.ownerShare * v.inputs.exp * v.inputs.expRate), petExp: Math.trunc((1 - v.inputs.ownerShare) * v.inputs.exp * v.inputs.expRate), ownerSp: Math.trunc(v.inputs.ownerShare * v.inputs.sp * v.inputs.spRate), petSp: Math.trunc((1 - v.inputs.ownerShare) * v.inputs.sp * v.inputs.spRate) }, v.expected, 'pet split truncation order ' + v.id);
       } else if (v.ruleId === 'pet.owner_share') {
         assertClose(refPetOwnerSplit(v.inputs), v.expected, 'pet owner split ' + v.id);
       } else if (v.ruleId === 'pet.damage_share') {
@@ -9989,18 +10070,16 @@ function crossCheck() {
         assertClose({ exp: gap.exp, sp: gap.sp }, { exp: ref.gapExp, sp: ref.gapSp }, 'pet pipeline gap JS ' + v.id);
         const oh = realOverhit.resolveContext(v.inputs.overhit || {}, gap.exp);
         assertClose({ eligible: oh.eligible, adjustedExp: oh.adjustedExp }, { eligible: ref.overhit.eligible, adjustedExp: ref.overhit.adjustedExp }, 'pet pipeline overhit JS ' + v.id);
-        // v2.1 canonical party allocation (1.72/low-level/truncation+remainder) differs
-        // from pre-cutover PartyRewardMath.js (1.71/cutoff/round); pet reward radius
-        // itself remains 2500 and is checked by pet.radius/cross-check vectors.
         assertClose(ref.shares, v.expected.shares, 'pet pipeline canonical shares ' + v.id);
       }
     }
     const petDeathFile = JSON.parse(files.get('oracle-vectors/pet-death-loss.json'));
     for (const v of petDeathFile.vectors) {
       const ref = refPetDeath(v.inputs);
-      assertClose(ref, { zoneExempt: v.expected.zoneExempt, deathLoss: v.expected.deathLoss, lostExp: v.expected.lostExp, expAfter: v.expected.expAfter, levelAfter: v.expected.levelAfter, recovery: v.expected.recovery, restored: v.expected.restored, expAfterRevive: v.expected.expAfterRevive, levelAfterRevive: v.expected.levelAfterRevive }, 'pet death ref ' + v.id);
-      const jsLoss = v.expected.zoneExempt ? 0 : realPetRules.deathLoss(v.inputs.npcId, v.inputs.level);
-      assertClose(jsLoss, v.expected.deathLoss, 'pet death loss JS ' + v.id);
+      const keys = ['peaceExempt','quarterApplied','baseLoss','deathLoss','lostExp','expAfter','levelAfter','recovery','restored','expAfterRevive','levelAfterRevive'];
+      const expected = {};
+      for (const k of keys) expected[k] = v.expected[k];
+      assertClose(ref, expected, 'pet death ref ' + v.id);
       assertClose(realPetRules.levelFor(v.inputs.npcId, v.expected.expAfter), v.expected.levelAfter, 'pet death levelAfter JS ' + v.id);
       assertClose(realPetRules.levelFor(v.inputs.npcId, v.expected.expAfterRevive), v.expected.levelAfterRevive, 'pet death revive level JS ' + v.id);
     }
@@ -12149,22 +12228,31 @@ function d3StackDisplace(existing, incoming) {
   const incFamily = incoming.family || null;
   const incOrder = incoming.order !== undefined && incoming.order !== null ? Number(incoming.order) : Number(incoming.level || 0);
   let blocked = false;
-  let removedKeys = [];
+  let removedIndices = [];
   if (incFamily) {
-    const same = existing.filter((e) => (e.family || null) === incFamily);
-    if (same.some((e) => (e.order !== undefined && e.order !== null ? Number(e.order) : Number(e.level || 0)) > incOrder)) blocked = true;
-    if (!blocked && incoming.debuff && same.some((e) => e.debuff && (e.order !== undefined && e.order !== null ? Number(e.order) : Number(e.level || 0)) === incOrder)) blocked = true;
-    if (!blocked) removedKeys = same.map((e) => e.key);
+    const same = existing.map((e, i) => [e, i]).filter(([e]) => (e.family || null) === incFamily);
+    const orderOf = (e) => (e.order !== undefined && e.order !== null ? Number(e.order) : Number(e.level || 0));
+    if (same.some(([e]) => orderOf(e) > incOrder)) blocked = true;
+    if (!blocked && incoming.debuff && same.some(([e]) => e.debuff && orderOf(e) === incOrder)) blocked = true;
+    if (!blocked) removedIndices = same.map(([, i]) => i);
   } else {
-    const same = existing.filter((e) => e.key === incoming.key);
-    if (same.length) {
-      const maxLevel = Math.max(...same.map((e) => Number(e.level || 0)));
-      const incLevel = Number(incoming.level || 1);
-      if (incoming.debuff ? maxLevel >= incLevel : maxLevel > incLevel) blocked = true;
-      else removedKeys = same.map((e) => e.key);
+    // Reference EffectStore.displacedBy (and l2-hot-combat-core
+    // check_effect_displacement): only the first same-key entry competes;
+    // stored/incoming levels are normalized >= 1 before displacement, while raw
+    // level-0 synthetic input compares as 0.
+    const idx = existing.findIndex((e) => e.key === incoming.key);
+    if (idx >= 0) {
+      const existingLevel = Number(existing[idx].level || 0);
+      const incLevel = Number(incoming.level || 0);
+      if (incoming.debuff ? existingLevel >= incLevel : existingLevel > incLevel) blocked = true;
+      else removedIndices = [idx];
     }
   }
-  return { blocked, removedKeys: blocked ? [] : removedKeys, keptKeys: existing.filter((e) => !removedKeys.includes(e.key)).map((e) => e.key) };
+  return {
+    blocked,
+    removedKeys: blocked ? [] : removedIndices.map((i) => existing[i].key),
+    keptKeys: blocked ? existing.map((e) => e.key) : existing.filter((_, i) => !removedIndices.includes(i)).map((e) => e.key),
+  };
 }
 function d3SlotLimit(effects) {
   const debuffs = effects.filter((e) => e.debuff).length;
@@ -12191,7 +12279,7 @@ function d3DotTick(hp, damage, kills) {
 const D3_ABNORMAL_MASKS = { bleed: 0x1, poison: 0x2, stun: 0x40, sleep: 0x80, silence: 0x100, root: 0x200, paralyze: 0x400, petrification: 0x800 };
 function d3AbnormalMask(key) { return D3_ABNORMAL_MASKS[key] || 0; }
 function d3Impairments(effects) {
-  const imp = { disabled: false, afraid: false, confused: false, rooted: false, silenced: false, physicalMuted: false, magicMuted: false, slowed: false };
+  const imp = { disabled: false, afraid: false, confused: false, rooted: false, silenced: false, physicalMuted: false, magicMuted: false };
   for (const e of effects || []) {
     if (e.debuff === false) continue;
     const key = String(e.key || "").trim();
@@ -12202,19 +12290,20 @@ function d3Impairments(effects) {
     if (is("confusion")) imp.confused = true;
     if (is("root")) imp.rooted = true;
     if (is("silence")) imp.silenced = true;
-    if (is("slow")) imp.slowed = true;
     if (e.boolStats && e.boolStats.physicalMute === true) imp.physicalMuted = true;
     if (e.boolStats && e.boolStats.magicMute === true) imp.magicMuted = true;
   }
   return imp;
 }
-function d3CanAttack(imp, fakeDeath = false) { return !fakeDeath && !(imp.disabled || imp.physicalMuted); }
+// Approved L2Solo#193 split: physicalMute blocks physical skill casts only and
+// never normal auto-attacks / monster AI; magicMute blocks magic skill casts.
+function d3CanAttack(imp, fakeDeath = false) { return !fakeDeath && !imp.disabled; }
 function d3CanMove(imp, effects, fakeDeath = false) {
   if (fakeDeath) return false;
   if ((effects || []).some((e) => (e.boolStats && e.boolStats.immobile === true) || (e.stats && e.stats.immobile === true))) return false;
   return !(imp.disabled || imp.rooted);
 }
-function d3CanCast(imp, fakeDeath = false) { return !fakeDeath && !(imp.disabled || imp.silenced || imp.magicMuted); }
+function d3CanCast(imp, magicSkill, fakeDeath = false) { return !fakeDeath && !(imp.disabled || imp.silenced || (magicSkill ? imp.magicMuted : imp.physicalMuted)); }
 function d3CanBasic(imp, fakeDeath = false) { return !fakeDeath && !imp.disabled; }
 function d3RefReflectsSkill(chance, roll) { return Number(chance) > roll * 100; }
 function d3RevAt(kind, level) {
@@ -12238,17 +12327,18 @@ function d3RegenTick(level, effCon, effMen, reg = {}) {
 }
 function d3PostureMul(seated, moving) { return seated ? 1.5 : moving ? 0.7 : 1.1; }
 function d3WeightGrade(load, maxLoad) {
+  // Canonical four-build cross-check thresholds: inclusive 50% / 66.6% exact / 80% / 100%.
   const l = Number(load) || 0, m = Number(maxLoad) || 0;
   if (m === 0 || l === 0) return 0;
   if (l >= m) return 4;
   if (5 * l >= 4 * m) return 3;
-  if (3 * l >= 2 * m) return 2;
+  if (500 * l >= 333 * m) return 2;
   if (2 * l >= m) return 1;
   return 0;
 }
 const D3_WEIGHT_RUN = [100, 100, 50, 50, 0];
-const D3_WEIGHT_WIRE_RUN = [100, 100, 50, 50, 50];
-const D3_WEIGHT_REGEN = [100, 50, 50, 10, 10];
+const D3_WEIGHT_WIRE_RUN = [100, 100, 50, 50, 0];
+const D3_WEIGHT_REGEN = [100, 50, 50, 50, 10];
 function d3ArmorSetActive(set, equippedIds) {
   const eq = new Set((equippedIds || []).map(Number));
   if (!set.chest || !eq.has(Number(set.chest))) return false;
@@ -12302,7 +12392,7 @@ function buildEffects() {
     ["no-family-debuff-higher-blocks", [{ key: "k", family: null, order: 2, debuff: true, level: 3 }], { key: "k", family: null, order: 2, debuff: true, level: 2 }],
     ["no-family-buff-higher-blocks", [{ key: "k", family: null, order: 2, debuff: false, level: 3 }], { key: "k", family: null, order: 2, debuff: false, level: 2 }],
     ["no-family-buff-equal-replaces", [{ key: "k", family: null, order: 2, debuff: false, level: 2 }], { key: "k", family: null, order: 2, debuff: false, level: 2 }],
-    ["no-family-level-zero-fallback", [{ key: "k", family: null, debuff: true, level: 0 }], { key: "k", family: null, debuff: true, level: 0 }],
+    ["no-family-level-zero-equal-blocks", [{ key: "k", family: null, debuff: true, level: 0 }], { key: "k", family: null, debuff: true, level: 0 }],
     ["no-family-multiple-same-key", [{ key: "k", family: null, debuff: true, level: 1 }, { key: "k", family: null, debuff: true, level: 3 }], { key: "k", family: null, debuff: true, level: 3 }],
     ["family-level-fallback-blocks", [{ key: "a", family: "atk", debuff: false, level: 5 }], { key: "b", family: "atk", debuff: false, level: 3 }],
     ["family-order-overrides-level", [{ key: "a", family: "atk", order: 3, debuff: false, level: 9 }], { key: "b", family: "atk", order: 5, debuff: false, level: 1 }],
@@ -12385,7 +12475,7 @@ function buildEffects() {
     vectors.push(vec(
       "effect.impairment_gates", "impairment-" + id,
       input,
-      { impairments: imp, canAttack: d3CanAttack(imp, !!fakeDeath), canMove: d3CanMove(imp, effects, !!fakeDeath), canCastPhysical: d3CanCast(imp, !!fakeDeath), canCastMagic: d3CanCast(imp, !!fakeDeath), canBasic: d3CanBasic(imp, !!fakeDeath) },
+      { impairments: imp, canAttack: d3CanAttack(imp, !!fakeDeath), canMove: d3CanMove(imp, effects, !!fakeDeath), canCastPhysical: d3CanCast(imp, false, !!fakeDeath), canCastMagic: d3CanCast(imp, true, !!fakeDeath), canBasic: d3CanBasic(imp, !!fakeDeath) },
       "boolean", citations, "reference_formula",
     ));
   }
@@ -12443,28 +12533,41 @@ function buildRegen() {
 function buildWeightPenalty() {
   const citations = ["l2solo-js-weight-penalty", "l2solo-js-inventory-limits", "l2solo-js-cold-combat-profile", "l2solo-js-formulas", "l2solo-rust-c4-rules-verified"];
   const vectors = [];
-  for (const c of refFixtureParity().caps.weightPenalty) {
-    const grade = d3WeightGrade(c.load, c.maxLoad);
-    if (grade !== c.expectedGrade) throw new Error("weight grade mismatch " + JSON.stringify(c));
-    const expected = {
+  const cases = [
+    ["zero-load", 0, 100], ["zero-maxload", 50, 0], ["both-zero", 0, 0],
+    ["below-half", 49, 100], ["half-threshold", 50, 100], ["two-thirds-rounded", 66, 100],
+    ["just-below-666", 665, 1000], ["at-666-exact", 666, 1000], ["just-above-666", 667, 1000],
+    ["two-thirds-legacy", 66.6667, 100],
+    ["eighty-percent", 80, 100], ["full", 100, 100], ["over", 150, 100],
+    ["fractional-below", 2180, 5759], ["fractional-above", 3839.4, 5759],
+  ];
+  for (const [id, load, maxLoad] of cases) {
+    const grade = d3WeightGrade(load, maxLoad);
+    vectors.push(vec("weight.penalty_grade_and_effects", "weight-" + id, { load, maxLoad }, {
       grade,
       runSpdPct: D3_WEIGHT_RUN[grade],
       wireRunSpdPct: D3_WEIGHT_WIRE_RUN[grade],
       regenPct: D3_WEIGHT_REGEN[grade],
-      blocksCombat: grade >= 3,
+      blocksCombat: false,
       blocksMove: grade === 4,
-    };
-    if (expected.runSpdPct !== c.expectedRunSpdPct || expected.regenPct !== c.expectedRegenPct || expected.blocksCombat !== c.expectedBlocksCombat || expected.blocksMove !== c.expectedBlocksMove) throw new Error("weight effect mismatch " + JSON.stringify(c));
-    vectors.push(vec("weight.penalty_grade_and_effects", "weight-qa-" + c.load + "-" + c.maxLoad, { load: c.load, maxLoad: c.maxLoad }, expected, "integer+boolean", citations, "reference_data_comparison"));
+      wireRunSpdMul: D3_WEIGHT_WIRE_RUN[grade] / 100,
+    }, "integer+boolean", citations, "reference_formula"));
   }
-  for (const [id, load, maxLoad] of [
-    ["zero-load", 0, 100], ["zero-maxload", 50, 0], ["both-zero", 0, 0], ["half-threshold", 50, 100], ["two-thirds", 66.6667, 100],
-    ["eighty-percent", 80, 100], ["full", 100, 100], ["over", 150, 100], ["fractional-below", 2180, 5759], ["fractional-above", 3839.4, 5759],
-  ]) {
-    const grade = d3WeightGrade(load, maxLoad);
-    vectors.push(vec("weight.penalty_grade_and_effects", "weight-" + id, { load, maxLoad }, { grade, runSpdPct: D3_WEIGHT_RUN[grade], wireRunSpdPct: D3_WEIGHT_WIRE_RUN[grade], regenPct: D3_WEIGHT_REGEN[grade], blocksCombat: grade >= 3, blocksMove: grade === 4, wireRunSpdMul: grade >= 2 ? 0.5 : 1 }, "integer+boolean", citations, "reference_formula"));
-  }
-  vectors.push(vec("weight.penalty_grade_and_effects", "weight-effect-table", { audit: "grade effects" }, { runSpdPct: D3_WEIGHT_RUN, wireRunSpdPct: D3_WEIGHT_WIRE_RUN, regenPct: D3_WEIGHT_REGEN, wireRunSpdMul: [1, 1, 0.5, 0.5, 0.5], provenRunSpdPct: D3_WEIGHT_RUN, blocksCombat: [false, false, false, true, true], blocksMove: [false, false, false, false, true] }, "integer+boolean", citations, "reference_data_comparison"));
+  vectors.push(vec("weight.penalty_grade_and_effects", "weight-effect-table", { audit: "grade effects" }, {
+    canonicalSource: "four-build cross-check weight penalty (654+656)",
+    runSpdPct: D3_WEIGHT_RUN,
+    wireRunSpdPct: D3_WEIGHT_WIRE_RUN,
+    regenPct: D3_WEIGHT_REGEN,
+    hpRegenPct: D3_WEIGHT_REGEN,
+    mpRegenPct: D3_WEIGHT_REGEN,
+    wireRunSpdMul: [1, 1, 0.5, 0.5, 0],
+    provenRunSpdPct: D3_WEIGHT_RUN,
+    blocksCombat: [false, false, false, false, false],
+    blocksMove: [false, false, false, false, true],
+    questSuspensionServerGate: null,
+    pWeightBonusReduction: true,
+    pWeightLimitMaxLoadScale: true,
+  }, "integer+boolean", citations, "reference_data_comparison"));
   addFile("weight-penalty.json", makeFile(
     ["weight.penalty_grade_and_effects"],
     { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_formula", "reference_data_comparison"], citationIds: [] },
@@ -12535,6 +12638,17 @@ function buildSaSetsEnchant() {
   vectors.push(vec("sa.weapon_procs", "proc-critical-anger", { weaponId: 4681, hp: 13 }, { add: 248, hpCost: 12, hpAfter: 1 }, "integer", citations, "reference_formula"));
   vectors.push(vec("sa.weapon_procs", "proc-critical-anger-hp12", { weaponId: 4681, hp: 12 }, { add: 0, hpCost: 0, hpAfter: 12 }, "integer", citations, "reference_formula"));
   vectors.push(vec("sa.weapon_procs", "proc-5606", { weaponId: 5606, mAtk: 100, power: 8, mDef: 50 }, { chance: 30, extraDamage: d3MagicDamage(100, 8, 50, {}).raw }, "f64", citations, "reference_formula"));
+  // Special Ability: Magic Paralyze (C4 data canonical; data/Items frozen policy differs).
+  const saParalyzeCitations = [...citations, "lineage2wiki-c4-skill-3075-magic-paralyze", "lineage2wiki-c4-skill-3079-magic-paralyze", "l2hub-c4-skill-3075-magic-paralyze", "l2hub-c4-skill-3079-magic-paralyze", "lineage2wiki-c4-skill-1068-might", "lineage2wiki-c4-skill-1257-decrease-weight", "lineage2wiki-c4-skill-1201-dryad-root", "mobius-c4-item-5639", "mobius-c4-item-6315", "mobius-c4-item-7718"];
+  vectors.push(vec("sa.weapon_procs", "proc-magic-paralyze-data", { audit: "C4 data 3075/3079" }, {
+    abnormalTimeMs: 120000, activateRate: 20, lvBonusRate: 1, effect: "p_block_act", abnormalType: "paralyze",
+    basicProperty: "wit", attribute: "attr_paralyze", targetType: "enemy_only", affectScope: "single", effectPoint: -100,
+    skillLevels: { "3075": [[1, 64], [2, 67]], "3079": [[1, 46], [2, 49], [3, 52], [4, 55], [5, 28], [6, 61]] },
+  }, "integer+data", saParalyzeCitations, "reference_data_comparison"));
+  vectors.push(vec("sa.weapon_procs", "proc-magic-paralyze-bindings", { audit: "C4 item bindings 5639/6315/7718" }, {
+    c4Bindings: { "5639": { skillId: 3075, level: 1, chance: 5 }, "6315": { skillId: 3079, level: 3, chance: 5 }, "7718": { skillId: 3079, level: 3, chance: 5 } },
+    frozenCatalogPolicy: { durationMs: 15000, bindings: { "5639": { skillId: 3075, level: 1, chance: 10 }, "6315": { skillId: 3079, level: 1, chance: 5 }, "7718": { skillId: 3079, level: 1, chance: 5 } }, has3079Level3: false },
+  }, "integer+data", saParalyzeCitations, "reference_data_comparison"));
   // sa.attack_angle
   vectors.push(vec(
     "sa.attack_angle", "attack-angle-audit",

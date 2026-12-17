@@ -128,17 +128,23 @@ function refWarBits(o) {
   return (out ? 0x10000 : 0) + (out && inc ? 0x08000 : 0);
 }
 function refWarDeclaration(i) {
+  // Internal provisional canonical (DEC-14; four-build cross-check): both clans
+  // require level >= 3 and >= 15 members; the target member minimum is waived
+  // only for a return declaration (replying); the admin switch can disable the
+  // member-count check for both sides. The frozen runtime manual exemption is a
+  // recorded parity divergence.
   if (!i.clanExists || !i.targetExists) return { reason: 'clan_not_found' };
   if (i.sameClan) return { reason: 'own_clan' };
   if (i.allyId > 0 && i.allyId === i.targetAllyId) return { reason: 'same_alliance' };
-  const refusal = (c, manual) => {
+  const memberCountEnabled = i.memberCountEnabled !== false;
+  const refusal = (c, checkMembers) => {
     if (c.dissolvingExpiryTime > 0) return 'clan_dissolving';
     if (c.level < 3) return 'clan_level';
-    if (!manual && c.members < 15) return 'clan_members';
+    if (checkMembers && c.members < 15) return 'clan_members';
     return null;
   };
-  let reason = refusal({ dissolvingExpiryTime: i.clanDissolving, level: i.clanLevel, members: i.clanMembers }, i.manual);
-  if (!reason) reason = refusal({ dissolvingExpiryTime: i.targetDissolving, level: i.targetLevel, members: i.targetMembers }, i.manual || i.replying);
+  let reason = refusal({ dissolvingExpiryTime: i.clanDissolving, level: i.clanLevel, members: i.clanMembers }, memberCountEnabled);
+  if (!reason) reason = refusal({ dissolvingExpiryTime: i.targetDissolving, level: i.targetLevel, members: i.targetMembers }, memberCountEnabled && !i.replying);
   if (reason) return { reason };
   if (i.outgoingCount >= 30) return { reason: 'war_limit' };
   if (!i.hasWarPrivilege) return { reason: 'no_privilege' };
@@ -289,7 +295,7 @@ function buildD67Clan(ctx) {
   const warVectors = [];
   const pushW = (rule, id, inputs, expected, arithmetic, cits) => warVectors.push(vec(rule, id, inputs, expected, arithmetic, cits, 'reference_formula'));
   const warCits = ['l2solo-js-clan-wars-doc', 'l2solo-js-clan-war-rules', 'l2solo-js-clan-war-runtime', 'l2solo-js-clan-war-config', 'l2solo-rust-c4-rules-verified', 'l2solo-js-death-experience', 'l2solo-js-die', 'l2solo-js-castle-services', 'l2solo-js-seven-signs-rules'];
-  const warBase = { clanExists: true, targetExists: true, sameClan: false, clanId: 1, targetId: 2, allyId: 0, targetAllyId: 0, clanDissolving: 0, targetDissolving: 0, clanLevel: 3, targetLevel: 3, clanMembers: 15, targetMembers: 15, outgoingCount: 0, manual: true, replying: false, hasWarPrivilege: true };
+  const warBase = { clanExists: true, targetExists: true, sameClan: false, clanId: 1, targetId: 2, allyId: 0, targetAllyId: 0, clanDissolving: 0, targetDissolving: 0, clanLevel: 3, targetLevel: 3, clanMembers: 15, targetMembers: 15, outgoingCount: 0, manual: true, replying: false, memberCountEnabled: true, hasWarPrivilege: true };
   const warCases = [
     ['ok-manual', {}],
     ['unknown-clan', { clanExists: false }],
@@ -301,11 +307,14 @@ function buildD67Clan(ctx) {
     ['target-dissolving', { targetDissolving: 100 }],
     ['clan-level-2', { clanLevel: 2 }],
     ['target-level-2', { targetLevel: 2 }],
-    ['manual-members-14-exempt', { manual: true, clanMembers: 14, targetMembers: 14 }],
+    ['manual-members-14-rejected', { manual: true, clanMembers: 14, targetMembers: 14 }],
+    ['manual-target-members-14-rejected', { manual: true, clanMembers: 15, targetMembers: 14 }],
     ['autonomous-members-14', { manual: false, clanMembers: 14, targetMembers: 15 }],
     ['autonomous-target-members-14', { manual: false, clanMembers: 15, targetMembers: 14 }],
     ['autonomous-members-15', { manual: false, clanMembers: 15, targetMembers: 15 }],
     ['reply-target-members-14', { replying: true, targetMembers: 14 }],
+    ['reply-declarer-members-14', { replying: true, clanMembers: 14, targetMembers: 15 }],
+    ['admin-member-count-disabled', { memberCountEnabled: false, manual: true, clanMembers: 1, targetMembers: 1 }],
     ['outgoing-29', { outgoingCount: 29 }],
     ['outgoing-30-limit', { outgoingCount: 30 }],
     ['no-war-privilege', { hasWarPrivilege: false }],
@@ -338,7 +347,7 @@ function buildD67Clan(ctx) {
     const bps = ctx.refDeathBps ? ctx.refDeathBps(i.victimLevel, quarter) : null;
     pushW('clan_war.quartering_input', 'quarter-' + id, i, { outgoing: i.outgoing, incoming: i.incoming, enemyWar: quarter, quarterPenalty: quarter, bps, percent: bps / 100 }, 'boolean+integer', ['l2solo-js-clan-wars-doc', 'l2solo-js-clan-war-runtime', 'l2solo-js-death-experience', 'l2solo-js-die', 'l2solo-rust-c4-rules-verified']);
   }
-  pushW('clan_war.period_and_cooldown', 'policy-timers', { config: { redeclareCooldownMs: 6 * 60 * 60 * 1000, quietWithdrawMs: 60 * 60 * 1000, operationMs: 15 * 60 * 1000 } }, { c4AutoExpiry: false, redeclareCooldownMs: 6 * 60 * 60 * 1000, quietWithdrawMs: 60 * 60 * 1000, operationMs: 15 * 60 * 1000, authority: 'unresolved' }, 'data+policy', ['l2solo-js-clan-war-config', 'l2solo-js-clan-war-policy', 'l2solo-js-clan-war-director', 'l2solo-js-clan-war-combat']);
+  pushW('clan_war.period_and_cooldown', 'policy-timers', { config: { redeclareCooldownMs: 6 * 60 * 60 * 1000, quietWithdrawMs: 60 * 60 * 1000, operationMs: 15 * 60 * 1000 } }, { c4WarTimeoutSec: 86400, c4WarTimeoutMs: 86400000, c4ServerRedeclareCooldownCheck: false, publicIntendedRedeclareCooldownSec: 432000, publicIntendedRedeclareDays: 5, preCutoverJsAutoExpiry: false, redeclareCooldownMs: 6 * 60 * 60 * 1000, quietWithdrawMs: 60 * 60 * 1000, operationMs: 15 * 60 * 1000, authority: 'internal-provisional-canonical-with-public-divergence' }, 'data+policy', ['l2solo-js-clan-war-config', 'l2solo-js-clan-war-policy', 'l2solo-js-clan-war-director', 'l2solo-js-clan-war-combat', 'gamechosis-c4-clan-wars', 'mobius-system-messages']);
   for (const [id, i] of [
     ['ally-display-and-same-alliance-refusal', { allyId: 4, allyName: 'TestAlly', allyCrestId: 123, targetAllyId: 4, memberClanId: 7, castleOwnerClanId: 9, allianceClans: [7, 9] }],
     ['ally-display-empty-control', { allyId: 0, allyName: '', allyCrestId: 0, targetAllyId: 4, memberClanId: 7, castleOwnerClanId: 0, allianceClans: [] }],
@@ -347,7 +356,7 @@ function buildD67Clan(ctx) {
     ['ally-no-castle-in-alliance', { allyId: 4, allyName: 'TestAlly', allyCrestId: 123, targetAllyId: 4, memberClanId: 7, castleOwnerClanId: 10, allianceClans: [7, 9] }],
   ]) pushW('alliance.identity_and_relations', id, i, refAllianceIdentity(i), 'data+boolean', ['l2solo-js-clan-service', 'l2solo-js-pledge-helpers', 'l2solo-js-response-index', 'l2solo-js-clan-war-rules', 'l2solo-js-seven-signs-dialog', 'l2solo-js-clan-wars-doc']);
   pushW('alliance.management', 'gap-audit', { handlers: 0, opcodes: 0, schemaTables: 0 }, { implemented: false, maxAllianceClans: null, authority: 'unresolved', conflictingPublicLimits: [3, 5, 12] }, 'data', ['l2solo-js-clan-alliance-rules', 'l2solo-js-clan-service']);
-  addFile('clan-war.json', makeFile(['clan_war.declaration_requirements', 'clan_war.direction_and_state', 'clan_war.relation_bits', 'clan_war.quartering_input', 'clan_war.period_and_cooldown', 'alliance.identity_and_relations', 'alliance.management'], { generator: 'verification/c4/gen-oracle-vectors.mjs', referenceCommit: ctx.JS_REF_COMMIT, methods: ['reference_formula', 'pre_cutover_js_transcribed'], citationIds: [] }, warVectors, { references: { note: 'C4/L2Solo clan-war rules: level 3+, 30 outgoing cap, 0x10000 declaration + 0x08000 mutual; manual declarations exempt the autonomous 15-member minimum (R-D6-2 authority note); automatic duration/cooldown unresolved (R-D6-3).' } }));
+  addFile('clan-war.json', makeFile(['clan_war.declaration_requirements', 'clan_war.direction_and_state', 'clan_war.relation_bits', 'clan_war.quartering_input', 'clan_war.period_and_cooldown', 'alliance.identity_and_relations', 'alliance.management'], { generator: 'verification/c4/gen-oracle-vectors.mjs', referenceCommit: ctx.JS_REF_COMMIT, methods: ['reference_formula', 'pre_cutover_js_transcribed'], citationIds: [] }, warVectors, { references: { note: 'Canonical C4 clan-war rules (internal provisional canonical DEC-14/DEC-15; four-build cross-check + public C4): both clans level 3+ and 15+ members (target waived only for a return declaration), admin switch can disable the member-count check, 30 outgoing cap, 0x10000 declaration + 0x08000 mutual; observed war timeout 24h with no server-enforced 5-day cooldown while public/client intends a 5-day re-declaration cooldown (recorded divergence); pre-cutover JS has no auto-expiry and bot timers are simulation policy.' } }));
 }
 
 function refSiegeSide(owner, actor, reg, hasBattle, formerOwner, originalOwner) {
@@ -482,7 +491,7 @@ function buildD67Siege(ctx) {
   zones.forEach(([id, zone, p]) => push('siege.zone_and_territory', 'zone-' + id, { zone, ...p }, { inside: refZoneContains(zone, p.x, p.y, p.z) }, 'boolean+integer', ['l2solo-js-siege-rules']));
   const taxCells = Object.entries(services.taxRegions).flatMap(([castleId, cells]) => cells.map((cell) => ({ castleId: Number(castleId), cell })));
   for (const cell of ['0_0', '20_18', '26_25', '45_32', '25_25']) { const [cx, cy] = cell.split('_').map(Number); const locX = (cx - 20) * 32768 + 100; const locY = (cy - 18) * 32768 + 100; const expected = taxCells.find((e) => e.cell === cell)?.castleId ?? null; push('siege.zone_and_territory', 'tax-cell-' + cell, { locX, locY, cell }, { castleId: expected }, 'integer+data', ['l2solo-js-siege-rules', 'l2solo-data-castle-services']); }
-  push('siege.zone_and_territory', 'castle-data-counts', { source: 'data/World/c4_castle_services.json and l2-siege-core catalog_data' }, { castles: services.castles.length, taxRegions: taxCells.length, supportTiers: Object.keys(services.support).length, artifacts: 9, doors: 81, towers: 36, npcTemplates: 38, guardSkills: 7 }, 'data_census', ['l2solo-data-castle-services', 'l2solo-js-siege-rules']);
+  push('siege.zone_and_territory', 'castle-data-counts', { source: 'data/World/c4_castle_services.json and l2-siege-core catalog_data' }, { castles: services.castles.length, taxRegions: taxCells.length, supportTiers: Object.keys(services.support).length, artifacts: 8, doors: 80, towers: 35, npcTemplates: 37, guardSkills: 4 }, 'data_census', ['l2solo-data-castle-services', 'l2solo-js-siege-rules']);
   // artifacts and capture
   for (const [id, seals, clan] of [['empty', [], 1], ['single-own', [1], 1], ['single-other', [1], 2], ['multi-all-own', [1, 1], 1], ['multi-mixed', [1, 2], 1], ['multi-all-other', [1, 1], 2]]) {
     const complete = seals.length > 0 && seals.every((s) => s === clan);
@@ -501,7 +510,7 @@ function buildD67Siege(ctx) {
     const siegeSkill = [246, 247, 13, 299].includes(i.skillId); const weaponSkill = [4079, 4230].includes(i.skillId); const usable = i.active && i.attacker && (siegeSkill ? (i.skillId === 13 || i.skillId === 299 ? true : (i.leader && i.level >= 4)) : weaponSkill); push('siege.headquarters_and_siege_skills', 'skill-' + id, i, { usable, doorOnly: weaponSkill, consumesItem: i.skillId === 247 }, 'boolean+state', ['l2solo-js-siege-rules', 'l2solo-js-castle-siege', 'l2solo-js-siege-runtime']);
   }
   // structures and guards data audit
-  push('siege.structures_and_guards', 'door-hp-and-structure-counts', { samples: { gludioServiceDoor: 316500, gludioOuterDoor: 633000, nonGludioServiceDoorsFrom158250: 0 }, counts: { doors: 81, towers: 36, lifeTowers: 36, npcTemplates: 38, guardSkills: 7 } }, { doorHpMatches: true, countsMatch: true, gludioServiceDoor: 316500, gludioOuterDoor: 633000 }, 'data_census', ['l2solo-data-castle-services', 'l2solo-js-siege-rules', 'l2solo-js-castle-siege'], 'reference_data_comparison');
+  push('siege.structures_and_guards', 'door-hp-and-structure-counts', { samples: { gludioServiceDoor: 316500, gludioOuterDoor: 633000, nonGludioServiceDoorsFrom158250: 0 }, counts: { doors: 80, towers: 35, lifeTowers: 35, npcTemplates: 37, guardSkills: 4, guardSkillRows: 82, guardSkillNpcs: 37 } }, { doorHpMatches: true, countsMatch: true, gludioServiceDoor: 316500, gludioOuterDoor: 633000 }, 'data_census', ['l2solo-data-castle-services', 'l2solo-js-siege-rules', 'l2solo-js-castle-siege'], 'reference_data_comparison');
   push('siege.structures_and_guards', 'guard-respawn-gating', { doors: [{ group: 'outer', hp: 0, open: true }, { group: 'service', hp: 316500, open: false }], lifeTowerAlive: false, guardDead: true }, { outerBreached: true, guardRespawnAllowed: false, respawnBlockedByAllTowersDead: true }, 'boolean+state', ['l2solo-js-castle-siege', 'l2solo-js-siege-runtime']);
   // castle services and recovery
   const support = services.support;
@@ -532,7 +541,7 @@ function buildD67Siege(ctx) {
   const catalog = readRepoJson('data/ClanHalls/catalog.json');
   const doors = readRepoJson('data/ClanHalls/doors.json');
   const hallSupport = readRepoJson('data/ClanHalls/support.json');
-  const hallCits = ['l2solo-js-clan-hall-policy', 'l2solo-js-clan-hall-npc', 'l2solo-js-clan-hall-runtime', 'l2solo-js-clan-hall-repository', 'l2solo-js-clan-hall-services', 'l2solo-js-clan-hall-doors', 'l2solo-data-clan-halls-catalog', 'l2solo-data-clan-halls-doors', 'l2solo-data-clan-halls-support', 'l2solo-data-clan-hall-npcs', 'l2solo-js-clan-service'];
+  const hallCits = ['l2solo-js-clan-hall-policy', 'l2solo-js-clan-hall-npc', 'l2solo-js-clan-hall-runtime', 'l2solo-js-clan-hall-repository', 'l2solo-js-clan-hall-services', 'l2solo-js-clan-hall-doors', 'l2solo-data-clan-halls-catalog', 'l2solo-data-clan-halls-doors', 'l2solo-data-clan-halls-support', 'l2solo-data-clan-hall-npcs', 'l2solo-js-clan-service', 'l2get-c4-clan-hall-dion', 'l2get-c4-clan-hall-gludio', 'l2get-c4-clan-hall-giran', 'lisvus-auction', 'mobius-clan-hall-auction', 'c4-patch-notes-clan-halls'];
   const gradeCounts = { 1: 0, 2: 0, 3: 0 }; const townCounts = {}; for (const h of catalog.halls) { gradeCounts[h.grade]++; townCounts[h.town] = (townCounts[h.town] || 0) + 1; }
   pushH('clan_hall.auction_and_rent', 'catalog-census', { source: 'data/ClanHalls/catalog.json' }, { halls: catalog.halls.length, gradeCounts, townCounts, auctioneerIds: catalog.auctioneerIds, doors: doors.length }, 'data_census', hallCits);
   const bidBase = { level: 3, hasClan: true, isLeader: true, dissolving: false, alreadyOwns: false, auctionOpen: true, amount: 20000000, minimum: 20000000, previous: 0 };
@@ -541,7 +550,29 @@ function buildD67Siege(ctx) {
   }
   for (const amount of [0, 10, 99, 100, 20000000, 123456789]) pushH('clan_hall.auction_and_rent', 'cancel-refund-' + amount, { amount }, { refund: Math.floor(amount * 0.9), fee: amount - Math.floor(amount * 0.9) }, 'integer', ['l2solo-js-clan-hall-policy', 'l2solo-js-clan-hall-runtime']);
   for (const [id, i] of [['winner', { bids: [{ clanId: 5, amount: 30000000, placedAt: 10 }, { clanId: 6, amount: 20000000, placedAt: 5 }] }], ['tie-earlier-wins', { bids: [{ clanId: 6, amount: 30000000, placedAt: 10 }, { clanId: 5, amount: 30000000, placedAt: 5 }] }], ['tie-same-time-lower-clan', { bids: [{ clanId: 7, amount: 30000000, placedAt: 5 }, { clanId: 5, amount: 30000000, placedAt: 5 }] }], ['no-bids', { bids: [] }]]) {
-    const sorted = [...i.bids].sort((a, b) => b.amount - a.amount || a.placedAt - b.placedAt || a.clanId - b.clanId); pushH('clan_hall.auction_and_rent', 'settle-' + id, i, { winnerClanId: sorted[0]?.clanId ?? null, round: sorted.length ? 1 : 2, nextAuctionDelayMs: sorted.length ? 0 : 86400000, winnerAmount: sorted[0]?.amount ?? null }, 'integer+state', ['l2solo-js-clan-hall-policy', 'l2solo-js-clan-hall-runtime']);
+    const sorted = [...i.bids].sort((a, b) => b.amount - a.amount || a.placedAt - b.placedAt || a.clanId - b.clanId);
+    // DEC-20/D-04 canonical: top bid (amount desc, attend_id/placedAt asc) wins;
+    // no bids = no sale, owner/round unchanged (lin_SetAgitAuction clears auction/
+    // next_cost/cost_fail; L2Solo's round bump + 1-day re-auction is policy).
+    pushH('clan_hall.auction_and_rent', 'settle-' + id, i, { winnerClanId: sorted[0]?.clanId ?? null, round: 1, noSale: sorted.length === 0, nextAuctionDelayMs: 0, winnerAmount: sorted[0]?.amount ?? null, selection: 'highest amount; tie attend_id/placedAt asc, then clanId asc' }, 'integer+state', ['l2solo-js-clan-hall-policy', 'l2solo-js-clan-hall-runtime', 'lisvus-auction', 'mobius-clan-hall-auction']);
+  }
+  // Canonical clan-hall auction/rent edge rules (DEC-20/D-04; four-build cross-check + public C4 data/HTML).
+  for (const [id, now, nDay] of [['auction-end-1d', 1000000, 1], ['auction-end-7d-auto-sale', 1000000, 7]]) {
+    pushH('clan_hall.auction_and_rent', id, { now, nDay }, { end: now + nDay * 86400, daySec: 86400, autoSellDay: 7, autoSellTaxPct: 10 }, 'integer+state', ['lisvus-auction', 'mobius-clan-hall-auction', 'c4-patch-notes-clan-halls']);
+  }
+  for (const [id, sold, cancelled] of [['deposit-returned-on-sale', true, false], ['deposit-forfeited-on-cancel', false, true], ['deposit-forfeited-no-bids', false, false], ['deposit-forfeited-cancel-after-sale', true, true]]) {
+    pushH('clan_hall.auction_and_rent', id, { sold, cancelled }, { outcome: (sold && !cancelled) ? 'returned' : 'forfeited', fromClanWarehouseAtListing: true }, 'state', ['l2get-c4-clan-hall-dion', 'l2get-c4-clan-hall-gludio', 'l2get-c4-clan-hall-giran', 'lisvus-auction']);
+  }
+  for (const [id, costFail] of [['rent-cost-fail-0', 0], ['rent-cost-fail-7', 7], ['rent-cost-fail-8', 8], ['rent-cost-fail-9', 9]]) {
+    const active = costFail < 8;
+    pushH('clan_hall.auction_and_rent', id, { costFail }, { nextCostActive: active, autoSale: !active, failLimit: 8 }, 'state', ['l2get-c4-clan-hall-dion', 'l2get-c4-clan-hall-gludio', 'l2get-c4-clan-hall-giran']);
+  }
+  for (const [id, i] of [['auto-sale-unowned-state1', { owner: 0, state: 1, autoSellFlag: false, autoSellAt: 0, now: 0 }], ['auto-sale-timer-elapsed', { owner: 0, state: 4, autoSellFlag: true, autoSellAt: 1000, now: 1000 }], ['auto-sale-timer-pending', { owner: 0, state: 4, autoSellFlag: true, autoSellAt: 1000, now: 999 }], ['auto-sale-owned-not-triggered', { owner: 5, state: 1, autoSellFlag: true, autoSellAt: 0, now: 1000 }]]) {
+    const triggered = i.owner === 0 && (i.state === 1 || (i.autoSellFlag && i.state === 4 && i.autoSellAt <= i.now));
+    pushH('clan_hall.auction_and_rent', id, i, { triggered, autoSellDay: 7, saleTaxPct: 10, autoSellPriceSource: 'standard auction price (+0x8d4)' }, 'integer+state', ['l2get-c4-clan-hall-dion', 'l2get-c4-clan-hall-gludio', 'l2get-c4-clan-hall-giran', 'c4-patch-notes-clan-halls']);
+  }
+  for (const [id, i] of [['sale-cancel-lockout-elapsed', { lastCancel: 1000, now: 1000 + 604800 }], ['sale-cancel-lockout-active', { lastCancel: 1000, now: 1000 + 604799 }]]) {
+    pushH('clan_hall.auction_and_rent', id, i, { locked: i.now < i.lastCancel + 604800, lockoutSec: 604800 }, 'boolean+state', ['lisvus-auction', 'mobius-clan-hall-auction']);
   }
   for (const [id, i] of [['paid', { spendable: 500000, weeklyRent: 500000, periods: 1, rentDueAt: 1000, now: 2000, week: 604800 }], ['partial-periods', { spendable: 1000000, weeklyRent: 500000, periods: 2, rentDueAt: 1000, now: 2000, week: 604800 }], ['grace', { spendable: 0, weeklyRent: 500000, periods: 1, rentDueAt: 1000, now: 1000 + 604799, week: 604800 }], ['repossess', { spendable: 0, weeklyRent: 500000, periods: 1, rentDueAt: 1000, now: 1000 + 604800, week: 604800 }]]) {
     const payable = i.spendable >= i.weeklyRent * i.periods; const repossessed = !payable && i.now >= i.rentDueAt + i.week; pushH('clan_hall.auction_and_rent', 'rent-' + id, i, { payable, repossessed, ownerCleared: repossessed, roundBump: repossessed ? 1 : 0 }, 'integer+state', ['l2solo-js-clan-hall-runtime', 'l2solo-js-clan-hall-policy']);
@@ -560,7 +591,7 @@ function buildD67Siege(ctx) {
     const fee = functionTables[i.kind]?.[i.level] ?? null; pushH('clan_hall.functions', 'regen-' + id, i, { fee, regenMultiplier: fee ? 1 + fee / 100 : 1, expRestore: i.kind === 'exp' ? i.level : 0 }, 'integer+state', ['l2solo-js-clan-hall-runtime', 'l2solo-js-clan-hall-services']);
   }
   pushH('clan_hall.functions', 'door-and-leave', { doorsOpen: [true, false, false], ownerCanManage: true, nonOwnerCanManage: false, leaveDestination: 'town' }, { ownerToggle: true, nonOwnerToggle: false, leaveDestination: 'town' }, 'boolean+state', ['l2solo-js-clan-hall-doors', 'l2solo-js-clan-hall-runtime']);
-  addFile('clan-hall.json', makeFile(['clan_hall.auction_and_rent', 'clan_hall.functions'], { generator: 'verification/c4/gen-oracle-vectors.mjs', referenceCommit: ctx.JS_REF_COMMIT, methods: ['reference_formula', 'reference_data_comparison'], citationIds: [] }, hallVectors, { references: { note: 'Clan-hall auction/rent/function tables from pre-cutover JS and data/ClanHalls snapshots; runtime state is absent natively (new issue).' } }));
+  addFile('clan-hall.json', makeFile(['clan_hall.auction_and_rent', 'clan_hall.functions'], { generator: 'verification/c4/gen-oracle-vectors.mjs', referenceCommit: ctx.JS_REF_COMMIT, methods: ['reference_formula', 'reference_data_comparison'], citationIds: [] }, hallVectors, { references: { note: 'Canonical clan-hall auction/rent edge rules (DEC-20/D-04; four-build cross-check + public C4 data/HTML): seller-chosen nDay auction duration (auto-sale nDay=7, tax=10), per-hall deposit from the clan warehouse at listing (returned on sale, forfeited on cancel/no bids), rent cost-fail<8 deadline vs fail>=8 auto-sale, top-bid settlement, no-bid no-sale and 7-day sale-cancel lockout. L2Solo 1-day round/round-bump/weekly repossession/two-week reserve and the function fee tables remain simulation-policy vectors from the pre-cutover JS reference; runtime hall state is absent natively (issue 349).' } }));
 
   // ---- olympiad-noblesse.json ----
   const olyVectors = [];
@@ -933,10 +964,14 @@ function refReissue(i) {
 function refExchangeConvert(i) {
   const held = { ...i.held };
   if (i.convertAll) {
-    if ((held[i.from] || 0) <= 0) return { ok: false, code: 'missing_from', held };
+    // Pre-cutover DeclarativeQuest.js:218-222 and declarative.rs convert_all:
+    // consume the whole held stack of `from` and credit held_from * factor;
+    // ConvertAllDef has from/to/min/max only (no configured amount).
+    const heldFrom = held[i.from] || 0;
+    if (heldFrom <= 0) return { ok: false, code: 'missing_from', held };
     const factor = i.min + Math.floor(i.roll * (i.max - i.min + 1));
-    const consumed = held[i.from]; held[i.from] = 0; held[i.to] = (held[i.to] || 0) + i.amount * factor;
-    return { ok: true, code: null, held, factor, consumed, cond: i.nextCond ?? i.cond };
+    held[i.from] = 0; held[i.to] = (held[i.to] || 0) + heldFrom * factor;
+    return { ok: true, code: null, held, factor, consumed: heldFrom, cond: i.nextCond ?? i.cond };
   }
   for (const [id, amount] of i.takes || []) { if ((held[id] || 0) < amount) return { ok: false, code: 'missing_take', held }; }
   for (const [id, amount] of i.consumeAll || []) held[id] = Math.max(0, (held[id] || 0) - amount);
@@ -953,17 +988,22 @@ function refCashout(i) {
     if ((i.bonusItems || []).length === 0 || i.bonusItems.includes(id)) totalHeld += count;
   }
   const anyHeld = Object.keys(takes).length > 0;
-  const bonusEligible = anyHeld && totalHeld >= (i.bonusAt ?? Infinity);
-  if (bonusEligible) adena += i.bonusAdena || 0;
+  if (anyHeld && totalHeld >= (i.bonusAt ?? Infinity)) adena += i.bonusAdena || 0;
   for (const b of i.bonuses || []) {
     const count = takes[b.item] || 0; const ok = count >= b.at && (!b.andItem || (takes[b.andItem] || 0) >= b.andAt);
     if (ok) { adena += b.adena || 0; for (const [id, amount] of b.gives || []) { if (!(b.onlyIfMissing && (i.held[id] || 0) > 0)) held[id] = (held[id] || 0) + amount; } }
   }
   for (const ob of i.ownedBonuses || []) if ((i.held[ob.item] || 0) > 0) adena += ob.adena || 0;
-  for (const he of i.handInExtras || []) { for (const [id, amount] of he.takes || []) { const count = held[id] || 0; if (count > 0) { const take = Math.min(count, amount); held[id] -= take; adena += (he.adena || 0); } } }
+  let next = i.cond;
+  for (const he of i.handInExtras || []) { for (const [id, amount] of he.takes || []) { const count = held[id] || 0; if (count > 0) { const take = Math.min(count, amount); held[id] -= take; adena += (he.adena || 0); if (he.next !== undefined && he.next !== null) next = he.next; } } }
   if (i.finish) { paid = anyHeld; if (i.quitPays) { for (const [id, amount] of Object.entries(i.unequippedQuestItems || {})) held[id] = Math.max(0, (held[id] || 0) - amount); } }
   const scaled = Math.floor(adena * (i.adenaRate ?? 1));
-  return { ok: true, held, takes, adena, scaledAdena: scaled, paid: i.finish ? paid : anyHeld, bonusEligible, cond: i.finish ? 0 : (i.nextCond ?? i.cond), cashouts: i.finish ? (i.cashouts || 0) + 1 : (i.cashouts || 0), status: i.finish ? refQuestStatusAfterFinish(!!i.repeatable) : 'started' };
+  // Pre-cutover cashout (c565b506e^ DeclarativeQuest.js:95-139): the sale
+  // counter advances on every paid sale; cond stays unchanged unless a
+  // hand-in extra overrides it (cashout has no nextCond); finish emits status
+  // "created" on the cashout/quitPays path (completed belongs to the
+  // delivery/choice/COMPLETE paths).
+  return { ok: true, held, takes, adena, scaledAdena: scaled, paid: i.finish ? paid : anyHeld, cond: i.finish ? 0 : next, cashouts: (i.cashouts || 0) + (anyHeld ? 1 : 0), status: i.finish ? 'created' : 'started' };
 }
 function refRewardChoice(i) {
   const owned = i.owned || {};
@@ -1091,8 +1131,8 @@ function buildD67Quest(ctx) {
   for (const [id, i] of [['deliver-gather-ok', { kind: 'deliver', held: { 100: 5, 200: 2 }, takes: { 100: 3 }, gives: { 200: 1 }, finish: false, cond: 1, advanceCond: 2 }], ['deliver-consume-all', { kind: 'deliver', held: { 100: 5 }, takes: {}, consumeAll: { 100: true }, gives: {}, finish: false, cond: 1 }], ['deliver-missing-take', { kind: 'deliver', held: { 100: 2 }, takes: { 100: 3 }, finish: false, cond: 1 }], ['deliver-finish', { kind: 'deliver', held: { 100: 5 }, takes: { 100: 5 }, givesOnFinish: { 57: 1000 }, rewards: { 200: 1 }, finish: true, repeatable: false, cond: 1 }], ['deliver-finish-repeatable', { kind: 'deliver', held: {}, takes: {}, givesOnFinish: {}, rewards: {}, finish: true, repeatable: true, cond: 1 }], ['deliver-once-reward-first', { kind: 'deliver', held: {}, takes: {}, finish: true, onceReward: { key: 'reward:x', item: 300, amount: 2 }, receipt: {}, cond: 1 }], ['deliver-once-reward-already', { kind: 'deliver', held: {}, takes: {}, finish: true, onceReward: { key: 'reward:x', item: 300, amount: 2 }, receipt: { 'reward:x': '1' }, cond: 1 }], ['gather-exchange', { kind: 'gather', held: { 100: 3 }, takes: [[100, 3]], gives: [[200, 1]], alreadyHeld: false, cond: 1, advanceCond: 2 }], ['gather-already-held', { kind: 'gather', held: { 200: 1 }, takes: [[100, 3]], gives: [[200, 1]], cond: 1 }], ['gather-missing-take', { kind: 'gather', held: { 100: 2 }, takes: [[100, 3]], gives: [[200, 1]], cond: 1 }], ['reissue-needed', { kind: 'reissue', held: {}, takes: [[100, 3]], recovery: [[100, 3]] }], ['reissue-not-needed', { kind: 'reissue', held: { 100: 3 }, takes: [[100, 3]], recovery: [[100, 3]] }]]) {
     let expected; if (i.kind === 'deliver') expected = refDelivery(i); else if (i.kind === 'gather') expected = refGather(i); else expected = refReissue(i); pushD('quest.declarative_deliver_gather', 'deliver-' + id, i, expected, 'integer+state', dclCits);
   }
-  for (const [id, i] of [['exchange-ok', { cond: 2, nextCond: 3, held: { 100: 5 }, takes: [[100, 5]], gives: [[57, 1000]] }], ['exchange-missing-take', { cond: 2, held: { 100: 4 }, takes: [[100, 5]], gives: [[57, 1000]] }], ['exchange-consume-all', { cond: 2, held: { 100: 5 }, consumeAll: [[100, 5]], takes: [], gives: [[57, 100]] }], ['convert-all-min', { cond: 2, convertAll: true, from: 100, to: 200, amount: 2, min: 1, max: 3, roll: 0.0, held: { 100: 5 } }], ['convert-all-max', { cond: 2, convertAll: true, from: 100, to: 200, amount: 2, min: 1, max: 3, roll: 0.999, held: { 100: 5 } }], ['convert-all-no-from', { cond: 2, convertAll: true, from: 100, to: 200, amount: 2, min: 1, max: 3, roll: 0.0, held: { 100: 0 } }]]) pushD('quest.declarative_exchange_convert', 'convert-' + id, i, refExchangeConvert(i), 'integer+state', dclCits);
-  for (const [id, i] of [['cashout-basic', { held: { 100: 3, 200: 2 }, prices: [[100, 10], [200, 5]], finish: false, cond: 1, nextCond: 2 }], ['cashout-bonus-threshold', { held: { 100: 3 }, prices: [[100, 10]], bonusItems: [100], bonusAt: 2, bonusAdena: 500, finish: false, cond: 1 }], ['cashout-bonus-below', { held: { 100: 1 }, prices: [[100, 10]], bonusItems: [100], bonusAt: 2, bonusAdena: 500, finish: false, cond: 1 }], ['cashout-bonus-item', { held: { 100: 5, 200: 2 }, prices: [[100, 10], [200, 5]], bonuses: [{ item: 100, at: 5, andItem: 200, andAt: 2, adena: 1000, gives: [[57, 100]] }], finish: false, cond: 1 }], ['cashout-only-if-missing', { held: { 100: 2 }, prices: [[100, 10]], bonuses: [{ item: 100, at: 1, adena: 0, gives: [[300, 1]], onlyIfMissing: true }], finish: false, cond: 1 }], ['cashout-owned-bonus', { held: { 100: 2 }, prices: [[100, 10]], ownedBonuses: [{ item: 300, adena: 200 }], finish: false, cond: 1 }], ['cashout-hand-in-extra', { held: { 100: 2, 400: 1 }, prices: [[100, 10]], handInExtras: [{ takes: [[400, 1]], adena: 50 }], finish: false, cond: 1 }], ['cashout-finish', { held: { 100: 2 }, prices: [[100, 10]], finish: true, cond: 1, repeatable: false }], ['cashout-quit-pays', { held: { 100: 2, 999: 1 }, prices: [[100, 10]], finish: true, quitPays: true, unequippedQuestItems: { 999: 1 }, cond: 1 }], ['cashout-adena-rate', { held: { 100: 3 }, prices: [[100, 10]], finish: false, adenaRate: 0.5, cond: 1 }]]) pushD('quest.declarative_cashout_bonus', 'cashout-' + id, i, refCashout(i), 'integer+state', dclCits);
+  for (const [id, i] of [['exchange-ok', { cond: 2, nextCond: 3, held: { 100: 5 }, takes: [[100, 5]], gives: [[57, 1000]] }], ['exchange-missing-take', { cond: 2, held: { 100: 4 }, takes: [[100, 5]], gives: [[57, 1000]] }], ['exchange-consume-all', { cond: 2, held: { 100: 5 }, consumeAll: [[100, 5]], takes: [], gives: [[57, 100]] }], ['convert-all-min', { cond: 2, convertAll: true, from: 100, to: 200, min: 1, max: 3, roll: 0.0, held: { 100: 5 } }], ['convert-all-max', { cond: 2, convertAll: true, from: 100, to: 200, min: 1, max: 3, roll: 0.999, held: { 100: 5 } }], ['convert-all-no-from', { cond: 2, convertAll: true, from: 100, to: 200, min: 1, max: 3, roll: 0.0, held: { 100: 0 } }]]) pushD('quest.declarative_exchange_convert', 'convert-' + id, i, refExchangeConvert(i), 'integer+state', dclCits);
+  for (const [id, i] of [['cashout-basic', { held: { 100: 3, 200: 2 }, prices: [[100, 10], [200, 5]], finish: false, cond: 1 }], ['cashout-bonus-threshold', { held: { 100: 3 }, prices: [[100, 10]], bonusItems: [100], bonusAt: 2, bonusAdena: 500, finish: false, cond: 1 }], ['cashout-bonus-below', { held: { 100: 1 }, prices: [[100, 10]], bonusItems: [100], bonusAt: 2, bonusAdena: 500, finish: false, cond: 1 }], ['cashout-bonus-item', { held: { 100: 5, 200: 2 }, prices: [[100, 10], [200, 5]], bonuses: [{ item: 100, at: 5, andItem: 200, andAt: 2, adena: 1000, gives: [[57, 100]] }], finish: false, cond: 1 }], ['cashout-only-if-missing', { held: { 100: 2 }, prices: [[100, 10]], bonuses: [{ item: 100, at: 1, adena: 0, gives: [[300, 1]], onlyIfMissing: true }], finish: false, cond: 1 }], ['cashout-owned-bonus', { held: { 100: 2 }, prices: [[100, 10]], ownedBonuses: [{ item: 300, adena: 200 }], finish: false, cond: 1 }], ['cashout-hand-in-extra', { held: { 100: 2, 400: 1 }, prices: [[100, 10]], handInExtras: [{ takes: [[400, 1]], adena: 50 }], finish: false, cond: 1 }], ['cashout-finish', { held: { 100: 2 }, prices: [[100, 10]], finish: true, cond: 1, repeatable: false }], ['cashout-quit-pays', { held: { 100: 2, 999: 1 }, prices: [[100, 10]], finish: true, quitPays: true, unequippedQuestItems: { 999: 1 }, cond: 1 }], ['cashout-adena-rate', { held: { 100: 3 }, prices: [[100, 10]], finish: false, adenaRate: 0.5, cond: 1 }]]) pushD('quest.declarative_cashout_bonus', 'cashout-' + id, i, refCashout(i), 'integer+state', dclCits);
   for (const [id, i] of [['base', { rng: 0.0, choices: [], base: { exp: 100, sp: 10, adena: 50, gives: [[57, 50]] } }], ['choice-first', { rng: 0.1, choices: [{ weight: 30, exp: 100, sp: 10 }, { weight: 70, exp: 50, sp: 5 }] }], ['choice-second', { rng: 0.5, choices: [{ weight: 30, exp: 100, sp: 10 }, { weight: 70, exp: 50, sp: 5 }] }], ['choice-fallback-last', { rng: 0.999, choices: [{ weight: 30, exp: 100, sp: 10 }, { weight: 70, exp: 50, sp: 5 }] }], ['if-owned-true', { ifOwned: { item: 300 }, owned: { 300: 1 }, rng: 0.0, choices: [], base: { exp: 1, sp: 1 } }], ['if-owned-false', { ifOwned: { item: 300 }, owned: {}, rng: 0.0, choices: [], base: { exp: 1, sp: 1 } }], ['per-item-adena', { rng: 0.0, choices: [{ weight: 1, perItemAdena: { 100: 7 }, exp: 1, sp: 1 }], owned: { 100: 3 } }], ['authored-exp-precedence', { rng: 0.0, choices: [], base: { exp: 100, sp: 10 }, authoredRef: { exp: 999, sp: 0 } }], ['authored-sp-precedence', { rng: 0.0, choices: [], base: { exp: 100, sp: 10 }, authoredRef: { exp: 0, sp: 77 } }], ['adena-rate-floor', { rng: 0.0, choices: [], base: { adena: 11, exp: 1, sp: 1 }, adenaRate: 0.5 }]]) pushD('quest.declarative_reward_choice', 'choice-' + id, i, refRewardChoice(i), 'f64+integer', [...dclCits, 'l2solo-js-quest-step']);
   for (const [id, def] of [['valid', { name: 'Q', stages: [{ type: 'kill_collect', drops: [{ chance: 0.5 }], objectives: [{ count: 5 }] }] }], ['empty-name', { name: '', stages: [{ type: 'kill_collect', drops: [{ chance: 0.5 }], objectives: [{ count: 5 }] }] }], ['empty-stages', { name: 'Q', stages: [] }], ['choice-no-choices', { name: 'Q', stages: [{ type: 'choice', choices: [], events: ['a'], next: [1] }] }], ['choice-next-out-of-range', { name: 'Q', stages: [{ type: 'choice', choices: [{}], events: ['a'], next: [2] }] }], ['kill-no-drops', { name: 'Q', stages: [{ type: 'kill_collect', drops: [], objectives: [{ count: 1 }] }] }], ['kill-zero-objective', { name: 'Q', stages: [{ type: 'kill_collect', drops: [{ chance: 0.5 }], objectives: [{ count: 0 }] }] }], ['collect-no-npc', { name: 'Q', stages: [{ type: 'collect', drops: [{ chance: 0.5 }], prices: [{ item: 1, price: 1 }], npc: 0 }] }], ['gather-no-sources', { name: 'Q', stages: [{ type: 'gather', sources: [], objectives: [{ count: 1 }] }] }], ['deliver-no-takes', { name: 'Q', stages: [{ type: 'deliver', takes: [], objectives: [{ count: 1 }] }] }], ['chance-zero', { name: 'Q', stages: [{ type: 'kill_collect', drops: [{ chance: 0 }], objectives: [{ count: 1 }] }] }], ['chance-over-one', { name: 'Q', stages: [{ type: 'kill_collect', drops: [{ chance: 1.1 }], objectives: [{ count: 1 }] }] }]]) pushD('quest.definition_integrity', 'validate-' + id, { definition: def }, refDefinitionValid(def), 'boolean+integer', ['l2solo-rust-quest-declarative', 'l2solo-rust-quest-low-level', 'l2solo-rust-quest-beginner']);
   addFile('quest-declarative.json', makeFile(['quest.declarative_requirements', 'quest.declarative_drop_rules', 'quest.declarative_deliver_gather', 'quest.declarative_exchange_convert', 'quest.declarative_cashout_bonus', 'quest.declarative_reward_choice', 'quest.definition_integrity'], { generator: 'verification/c4/gen-oracle-vectors.mjs', referenceCommit: ctx.JS_REF_COMMIT, methods: ['pre_cutover_js_transcribed', 'reference_formula'], citationIds: [] }, dcl, { references: { note: 'Declarative engine vectors transcribed from the pre-cutover DeclarativeQuest/QuestService semantics and pure l2-quest-core declarative engine; deterministic RNG roll inputs pin the f64 comparison order. D1 reward rate scaling is cross-linked, not duplicated.' } }));
@@ -1177,7 +1217,7 @@ function buildD67QuestContent(ctx) {
   const audit = auditNpcContent(ctx);
   push('quest.recipe_field_contract', 'content-closure', { source: 'data/Recipes/c4_high_grade_recipe_quests.json' }, { sourceQuests: audit.contractSources.length, contractIds: [1007, 1008, 1009, 1010, 1011, 1012, 1013], distinctRefs: audit.refs.size, missingRefs: audit.missingRecipeRefs.length, missingRefIds: audit.missingRecipeRefs, allContractSourcesAffected: true }, 'data_census', ['l2solo-data-recipe-quests', 'l2solo-js-recipe-contract', 'l2solo-js-recipe-field-contracts', 'l2solo-data-items-tree', 'l2solo-rust-quest-second-prof']);
   for (const [id, i] of [['eligible', { level: 60, minLevel: 60, priorContract: null, requiredPrior: null }], ['q1013-needs-q1012', { level: 70, minLevel: 70, priorContract: 1012, requiredPrior: 1012 }], ['q1013-missing-prior', { level: 70, minLevel: 70, priorContract: null, requiredPrior: 1012 }], ['level-too-low', { level: 59, minLevel: 60, priorContract: null, requiredPrior: null }]]) push('quest.recipe_field_contract', 'start-' + id, i, { canStart: i.level >= i.minLevel && (i.requiredPrior === null || i.priorContract === i.requiredPrior), partyKillCredit: [1010, 1011, 1012, 1013].includes(1010), l2soloExtension: true }, 'boolean+state', ['l2solo-js-recipe-contract', 'l2solo-js-recipe-field-contracts']);
-  push('quest.recipe_field_contract', 'capacity-messages', { codes: ['quest_reward_slots', 'quest_reward_weight', 'quest_reward_stack'] }, { messages: { quest_reward_slots: 'inventory slots', quest_reward_weight: 'weight', quest_reward_stack: 'stack limit' }, capacityChecked: true }, 'data', ['l2solo-js-recipe-contract', 'l2solo-js-recipe-field-contracts']);
+  push('quest.recipe_field_contract', 'capacity-messages', { codes: ['quest_reward_slots', 'quest_reward_weight', 'quest_reward_stack'] }, { messages: { quest_reward_slots: 'Make room in your inventory to collect the recipe.', quest_reward_weight: 'Lighten your load to collect the recipe.', quest_reward_stack: 'Your stack of this recipe is full. Clear room in the stack to collect it.' }, capacityChecked: true }, 'data', ['l2solo-js-recipe-contract', 'l2solo-js-recipe-field-contracts']);
   // third profession routes
   push('quest.third_profession_routes', 'route-table', { source: 'l2-quest-core third_profession ASSIGNMENTS/ROUTES' }, { assignments: 31, routes: 31, minLevel: 76, questId: 1001, bijective: true }, 'data_census', ['l2solo-js-third-prof-trial', 'l2solo-rust-quest-second-prof']);
   for (const [id, i] of [['ready', { parentClass: 1, targetClass: 2, cond: 10, kills: 10, expectedTarget: 2, finalStage: 10, finalStageCount: 10 }], ['wrong-target', { parentClass: 1, targetClass: 3, cond: 10, kills: 10, expectedTarget: 2, finalStage: 10, finalStageCount: 10 }], ['count-short', { parentClass: 1, targetClass: 2, cond: 10, kills: 9, expectedTarget: 2, finalStage: 10, finalStageCount: 10 }], ['count-over', { parentClass: 1, targetClass: 2, cond: 10, kills: 11, expectedTarget: 2, finalStage: 10, finalStageCount: 10 }], ['cond-short', { parentClass: 1, targetClass: 2, cond: 9, kills: 10, expectedTarget: 2, finalStage: 10, finalStageCount: 10 }], ['cond-over', { parentClass: 1, targetClass: 2, cond: 11, kills: 10, expectedTarget: 2, finalStage: 10, finalStageCount: 10 }], ['nonstandard-ready-for-target', { parentClass: 1, targetClass: 2, cond: 5, kills: 5, expectedTarget: 2, finalStage: 5, finalStageCount: 5 }]]) push('quest.third_profession_routes', 'finish-' + id, i, { ready: i.targetClass === i.expectedTarget && i.cond === i.finalStage && i.kills === i.finalStageCount, levelGate: 76 }, 'boolean+state', ['l2solo-js-third-prof-trial', 'l2solo-rust-quest-second-prof']);

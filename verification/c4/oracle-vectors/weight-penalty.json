@@ -20,330 +20,6 @@
   },
   "vectors": [
     {
-      "id": "weight-qa-0-100",
-      "ruleId": "weight.penalty_grade_and_effects",
-      "arithmetic": "integer+boolean",
-      "inputs": {
-        "load": 0,
-        "maxLoad": 100
-      },
-      "expected": {
-        "grade": 0,
-        "runSpdPct": 100,
-        "wireRunSpdPct": 100,
-        "regenPct": 100,
-        "blocksCombat": false,
-        "blocksMove": false
-      },
-      "provenance": {
-        "method": "reference_data_comparison",
-        "citationIds": [
-          "l2solo-js-weight-penalty",
-          "l2solo-js-inventory-limits",
-          "l2solo-js-cold-combat-profile",
-          "l2solo-js-formulas",
-          "l2solo-rust-c4-rules-verified"
-        ]
-      }
-    },
-    {
-      "id": "weight-qa-49-100",
-      "ruleId": "weight.penalty_grade_and_effects",
-      "arithmetic": "integer+boolean",
-      "inputs": {
-        "load": 49,
-        "maxLoad": 100
-      },
-      "expected": {
-        "grade": 0,
-        "runSpdPct": 100,
-        "wireRunSpdPct": 100,
-        "regenPct": 100,
-        "blocksCombat": false,
-        "blocksMove": false
-      },
-      "provenance": {
-        "method": "reference_data_comparison",
-        "citationIds": [
-          "l2solo-js-weight-penalty",
-          "l2solo-js-inventory-limits",
-          "l2solo-js-cold-combat-profile",
-          "l2solo-js-formulas",
-          "l2solo-rust-c4-rules-verified"
-        ]
-      }
-    },
-    {
-      "id": "weight-qa-50-100",
-      "ruleId": "weight.penalty_grade_and_effects",
-      "arithmetic": "integer+boolean",
-      "inputs": {
-        "load": 50,
-        "maxLoad": 100
-      },
-      "expected": {
-        "grade": 1,
-        "runSpdPct": 100,
-        "wireRunSpdPct": 100,
-        "regenPct": 50,
-        "blocksCombat": false,
-        "blocksMove": false
-      },
-      "provenance": {
-        "method": "reference_data_comparison",
-        "citationIds": [
-          "l2solo-js-weight-penalty",
-          "l2solo-js-inventory-limits",
-          "l2solo-js-cold-combat-profile",
-          "l2solo-js-formulas",
-          "l2solo-rust-c4-rules-verified"
-        ]
-      }
-    },
-    {
-      "id": "weight-qa-66-100",
-      "ruleId": "weight.penalty_grade_and_effects",
-      "arithmetic": "integer+boolean",
-      "inputs": {
-        "load": 66,
-        "maxLoad": 100
-      },
-      "expected": {
-        "grade": 1,
-        "runSpdPct": 100,
-        "wireRunSpdPct": 100,
-        "regenPct": 50,
-        "blocksCombat": false,
-        "blocksMove": false
-      },
-      "provenance": {
-        "method": "reference_data_comparison",
-        "citationIds": [
-          "l2solo-js-weight-penalty",
-          "l2solo-js-inventory-limits",
-          "l2solo-js-cold-combat-profile",
-          "l2solo-js-formulas",
-          "l2solo-rust-c4-rules-verified"
-        ]
-      }
-    },
-    {
-      "id": "weight-qa-67-100",
-      "ruleId": "weight.penalty_grade_and_effects",
-      "arithmetic": "integer+boolean",
-      "inputs": {
-        "load": 67,
-        "maxLoad": 100
-      },
-      "expected": {
-        "grade": 2,
-        "runSpdPct": 50,
-        "wireRunSpdPct": 50,
-        "regenPct": 50,
-        "blocksCombat": false,
-        "blocksMove": false
-      },
-      "provenance": {
-        "method": "reference_data_comparison",
-        "citationIds": [
-          "l2solo-js-weight-penalty",
-          "l2solo-js-inventory-limits",
-          "l2solo-js-cold-combat-profile",
-          "l2solo-js-formulas",
-          "l2solo-rust-c4-rules-verified"
-        ]
-      }
-    },
-    {
-      "id": "weight-qa-79-100",
-      "ruleId": "weight.penalty_grade_and_effects",
-      "arithmetic": "integer+boolean",
-      "inputs": {
-        "load": 79,
-        "maxLoad": 100
-      },
-      "expected": {
-        "grade": 2,
-        "runSpdPct": 50,
-        "wireRunSpdPct": 50,
-        "regenPct": 50,
-        "blocksCombat": false,
-        "blocksMove": false
-      },
-      "provenance": {
-        "method": "reference_data_comparison",
-        "citationIds": [
-          "l2solo-js-weight-penalty",
-          "l2solo-js-inventory-limits",
-          "l2solo-js-cold-combat-profile",
-          "l2solo-js-formulas",
-          "l2solo-rust-c4-rules-verified"
-        ]
-      }
-    },
-    {
-      "id": "weight-qa-80-100",
-      "ruleId": "weight.penalty_grade_and_effects",
-      "arithmetic": "integer+boolean",
-      "inputs": {
-        "load": 80,
-        "maxLoad": 100
-      },
-      "expected": {
-        "grade": 3,
-        "runSpdPct": 50,
-        "wireRunSpdPct": 50,
-        "regenPct": 10,
-        "blocksCombat": true,
-        "blocksMove": false
-      },
-      "provenance": {
-        "method": "reference_data_comparison",
-        "citationIds": [
-          "l2solo-js-weight-penalty",
-          "l2solo-js-inventory-limits",
-          "l2solo-js-cold-combat-profile",
-          "l2solo-js-formulas",
-          "l2solo-rust-c4-rules-verified"
-        ]
-      }
-    },
-    {
-      "id": "weight-qa-99-100",
-      "ruleId": "weight.penalty_grade_and_effects",
-      "arithmetic": "integer+boolean",
-      "inputs": {
-        "load": 99,
-        "maxLoad": 100
-      },
-      "expected": {
-        "grade": 3,
-        "runSpdPct": 50,
-        "wireRunSpdPct": 50,
-        "regenPct": 10,
-        "blocksCombat": true,
-        "blocksMove": false
-      },
-      "provenance": {
-        "method": "reference_data_comparison",
-        "citationIds": [
-          "l2solo-js-weight-penalty",
-          "l2solo-js-inventory-limits",
-          "l2solo-js-cold-combat-profile",
-          "l2solo-js-formulas",
-          "l2solo-rust-c4-rules-verified"
-        ]
-      }
-    },
-    {
-      "id": "weight-qa-100-100",
-      "ruleId": "weight.penalty_grade_and_effects",
-      "arithmetic": "integer+boolean",
-      "inputs": {
-        "load": 100,
-        "maxLoad": 100
-      },
-      "expected": {
-        "grade": 4,
-        "runSpdPct": 0,
-        "wireRunSpdPct": 50,
-        "regenPct": 10,
-        "blocksCombat": true,
-        "blocksMove": true
-      },
-      "provenance": {
-        "method": "reference_data_comparison",
-        "citationIds": [
-          "l2solo-js-weight-penalty",
-          "l2solo-js-inventory-limits",
-          "l2solo-js-cold-combat-profile",
-          "l2solo-js-formulas",
-          "l2solo-rust-c4-rules-verified"
-        ]
-      }
-    },
-    {
-      "id": "weight-qa-150-100",
-      "ruleId": "weight.penalty_grade_and_effects",
-      "arithmetic": "integer+boolean",
-      "inputs": {
-        "load": 150,
-        "maxLoad": 100
-      },
-      "expected": {
-        "grade": 4,
-        "runSpdPct": 0,
-        "wireRunSpdPct": 50,
-        "regenPct": 10,
-        "blocksCombat": true,
-        "blocksMove": true
-      },
-      "provenance": {
-        "method": "reference_data_comparison",
-        "citationIds": [
-          "l2solo-js-weight-penalty",
-          "l2solo-js-inventory-limits",
-          "l2solo-js-cold-combat-profile",
-          "l2solo-js-formulas",
-          "l2solo-rust-c4-rules-verified"
-        ]
-      }
-    },
-    {
-      "id": "weight-qa-10-0",
-      "ruleId": "weight.penalty_grade_and_effects",
-      "arithmetic": "integer+boolean",
-      "inputs": {
-        "load": 10,
-        "maxLoad": 0
-      },
-      "expected": {
-        "grade": 0,
-        "runSpdPct": 100,
-        "wireRunSpdPct": 100,
-        "regenPct": 100,
-        "blocksCombat": false,
-        "blocksMove": false
-      },
-      "provenance": {
-        "method": "reference_data_comparison",
-        "citationIds": [
-          "l2solo-js-weight-penalty",
-          "l2solo-js-inventory-limits",
-          "l2solo-js-cold-combat-profile",
-          "l2solo-js-formulas",
-          "l2solo-rust-c4-rules-verified"
-        ]
-      }
-    },
-    {
-      "id": "weight-qa-0-0",
-      "ruleId": "weight.penalty_grade_and_effects",
-      "arithmetic": "integer+boolean",
-      "inputs": {
-        "load": 0,
-        "maxLoad": 0
-      },
-      "expected": {
-        "grade": 0,
-        "runSpdPct": 100,
-        "wireRunSpdPct": 100,
-        "regenPct": 100,
-        "blocksCombat": false,
-        "blocksMove": false
-      },
-      "provenance": {
-        "method": "reference_data_comparison",
-        "citationIds": [
-          "l2solo-js-weight-penalty",
-          "l2solo-js-inventory-limits",
-          "l2solo-js-cold-combat-profile",
-          "l2solo-js-formulas",
-          "l2solo-rust-c4-rules-verified"
-        ]
-      }
-    },
-    {
       "id": "weight-zero-load",
       "ruleId": "weight.penalty_grade_and_effects",
       "arithmetic": "integer+boolean",
@@ -428,6 +104,34 @@
       }
     },
     {
+      "id": "weight-below-half",
+      "ruleId": "weight.penalty_grade_and_effects",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "load": 49,
+        "maxLoad": 100
+      },
+      "expected": {
+        "grade": 0,
+        "runSpdPct": 100,
+        "wireRunSpdPct": 100,
+        "regenPct": 100,
+        "blocksCombat": false,
+        "blocksMove": false,
+        "wireRunSpdMul": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weight-penalty",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-cold-combat-profile",
+          "l2solo-js-formulas",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
       "id": "weight-half-threshold",
       "ruleId": "weight.penalty_grade_and_effects",
       "arithmetic": "integer+boolean",
@@ -456,7 +160,119 @@
       }
     },
     {
-      "id": "weight-two-thirds",
+      "id": "weight-two-thirds-rounded",
+      "ruleId": "weight.penalty_grade_and_effects",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "load": 66,
+        "maxLoad": 100
+      },
+      "expected": {
+        "grade": 1,
+        "runSpdPct": 100,
+        "wireRunSpdPct": 100,
+        "regenPct": 50,
+        "blocksCombat": false,
+        "blocksMove": false,
+        "wireRunSpdMul": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weight-penalty",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-cold-combat-profile",
+          "l2solo-js-formulas",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "weight-just-below-666",
+      "ruleId": "weight.penalty_grade_and_effects",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "load": 665,
+        "maxLoad": 1000
+      },
+      "expected": {
+        "grade": 1,
+        "runSpdPct": 100,
+        "wireRunSpdPct": 100,
+        "regenPct": 50,
+        "blocksCombat": false,
+        "blocksMove": false,
+        "wireRunSpdMul": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weight-penalty",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-cold-combat-profile",
+          "l2solo-js-formulas",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "weight-at-666-exact",
+      "ruleId": "weight.penalty_grade_and_effects",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "load": 666,
+        "maxLoad": 1000
+      },
+      "expected": {
+        "grade": 2,
+        "runSpdPct": 50,
+        "wireRunSpdPct": 50,
+        "regenPct": 50,
+        "blocksCombat": false,
+        "blocksMove": false,
+        "wireRunSpdMul": 0.5
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weight-penalty",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-cold-combat-profile",
+          "l2solo-js-formulas",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "weight-just-above-666",
+      "ruleId": "weight.penalty_grade_and_effects",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "load": 667,
+        "maxLoad": 1000
+      },
+      "expected": {
+        "grade": 2,
+        "runSpdPct": 50,
+        "wireRunSpdPct": 50,
+        "regenPct": 50,
+        "blocksCombat": false,
+        "blocksMove": false,
+        "wireRunSpdMul": 0.5
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-weight-penalty",
+          "l2solo-js-inventory-limits",
+          "l2solo-js-cold-combat-profile",
+          "l2solo-js-formulas",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "weight-two-thirds-legacy",
       "ruleId": "weight.penalty_grade_and_effects",
       "arithmetic": "integer+boolean",
       "inputs": {
@@ -495,8 +311,8 @@
         "grade": 3,
         "runSpdPct": 50,
         "wireRunSpdPct": 50,
-        "regenPct": 10,
-        "blocksCombat": true,
+        "regenPct": 50,
+        "blocksCombat": false,
         "blocksMove": false,
         "wireRunSpdMul": 0.5
       },
@@ -522,11 +338,11 @@
       "expected": {
         "grade": 4,
         "runSpdPct": 0,
-        "wireRunSpdPct": 50,
+        "wireRunSpdPct": 0,
         "regenPct": 10,
-        "blocksCombat": true,
+        "blocksCombat": false,
         "blocksMove": true,
-        "wireRunSpdMul": 0.5
+        "wireRunSpdMul": 0
       },
       "provenance": {
         "method": "reference_formula",
@@ -550,11 +366,11 @@
       "expected": {
         "grade": 4,
         "runSpdPct": 0,
-        "wireRunSpdPct": 50,
+        "wireRunSpdPct": 0,
         "regenPct": 10,
-        "blocksCombat": true,
+        "blocksCombat": false,
         "blocksMove": true,
-        "wireRunSpdMul": 0.5
+        "wireRunSpdMul": 0
       },
       "provenance": {
         "method": "reference_formula",
@@ -631,6 +447,7 @@
         "audit": "grade effects"
       },
       "expected": {
+        "canonicalSource": "four-build cross-check weight penalty (654+656)",
         "runSpdPct": [
           100,
           100,
@@ -643,13 +460,27 @@
           100,
           50,
           50,
-          50
+          0
         ],
         "regenPct": [
           100,
           50,
           50,
-          10,
+          50,
+          10
+        ],
+        "hpRegenPct": [
+          100,
+          50,
+          50,
+          50,
+          10
+        ],
+        "mpRegenPct": [
+          100,
+          50,
+          50,
+          50,
           10
         ],
         "wireRunSpdMul": [
@@ -657,7 +488,7 @@
           1,
           0.5,
           0.5,
-          0.5
+          0
         ],
         "provenRunSpdPct": [
           100,
@@ -670,8 +501,8 @@
           false,
           false,
           false,
-          true,
-          true
+          false,
+          false
         ],
         "blocksMove": [
           false,
@@ -679,7 +510,10 @@
           false,
           false,
           true
-        ]
+        ],
+        "questSuspensionServerGate": null,
+        "pWeightBonusReduction": true,
+        "pWeightLimitMaxLoadScale": true
       },
       "provenance": {
         "method": "reference_data_comparison",

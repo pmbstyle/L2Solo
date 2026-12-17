@@ -7169,12 +7169,16 @@
       ]
     },
     "oracle-vectors/clan-hall.json": {
-      "sha256": "6ecc5e4ed1b1b419ed86ef384c8d9a5e39c600853341123a6cfab297c89dfc37",
+      "sha256": "c574c8a9c3e990cf4193ebfd2966d90b5a6e109a8af5bcf7625bfa66d3b0e154",
       "rules": [
         "clan_hall.auction_and_rent",
         "clan_hall.functions"
       ],
       "citationIds": [
+        "c4-patch-notes-clan-halls",
+        "l2get-c4-clan-hall-dion",
+        "l2get-c4-clan-hall-giran",
+        "l2get-c4-clan-hall-gludio",
         "l2solo-data-clan-hall-npcs",
         "l2solo-data-clan-halls-catalog",
         "l2solo-data-clan-halls-doors",
@@ -7185,7 +7189,9 @@
         "l2solo-js-clan-hall-repository",
         "l2solo-js-clan-hall-runtime",
         "l2solo-js-clan-hall-services",
-        "l2solo-js-clan-service"
+        "l2solo-js-clan-service",
+        "lisvus-auction",
+        "mobius-clan-hall-auction"
       ]
     },
     "oracle-vectors/clan-level.json": {
@@ -7235,7 +7241,7 @@
       ]
     },
     "oracle-vectors/clan-war.json": {
-      "sha256": "74c0df27185237f632d29e505106c2b7f6ce4408dfc3d86088e92b398df52b25",
+      "sha256": "beca3392350da3b290298a404a4931e9d0e3b14e5025586d17e42deea6afd188",
       "rules": [
         "clan_war.declaration_requirements",
         "clan_war.direction_and_state",
@@ -7246,6 +7252,7 @@
         "alliance.management"
       ],
       "citationIds": [
+        "gamechosis-c4-clan-wars",
         "l2solo-js-castle-siege",
         "l2solo-js-clan-alliance-rules",
         "l2solo-js-clan-service",
@@ -7261,7 +7268,8 @@
         "l2solo-js-pledge-helpers",
         "l2solo-js-response-index",
         "l2solo-js-seven-signs-dialog",
-        "l2solo-rust-c4-rules-verified"
+        "l2solo-rust-c4-rules-verified",
+        "mobius-system-messages"
       ]
     },
     "oracle-vectors/content-audit.json": {
@@ -7487,7 +7495,7 @@
       ]
     },
     "oracle-vectors/effects.json": {
-      "sha256": "651520ea124930652f40f1e132f3cd003d49a2269e1a089bcc9a6c5ff2e251b3",
+      "sha256": "8f8ffb6c931936702585d454061228b0f027bfaf7987290eb81ff01715806265",
       "rules": [
         "effect.stack_displacement",
         "effect.buff_slot_limits",
@@ -7573,7 +7581,7 @@
       ]
     },
     "oracle-vectors/exp-kill-pipeline.json": {
-      "sha256": "ae1e520abe10183e1c31ebbcb0424fc9491d1a74f6f9cebabffa2287d658279b",
+      "sha256": "c8fb87b61176ee315281b309161817530a2c3c7dcfb4aed79334c394785c523f",
       "rules": [
         "exp.kill_pipeline_rounding"
       ],
@@ -7599,7 +7607,7 @@
       ]
     },
     "oracle-vectors/exp-mul-application.json": {
-      "sha256": "37510f5b6aab02d7818ef2512570d0b52846e9eb61cea0848f0310854960bc99",
+      "sha256": "3b92db0443c98aa04659e646114b7a3775b8490022aef2eb23cebcd6ee019b44",
       "rules": [
         "exp.exp_mul_application"
       ],
@@ -7611,7 +7619,7 @@
       ]
     },
     "oracle-vectors/exp-overhit.json": {
-      "sha256": "87980f848d91aa66bdcee707a1f653a0bc364c0ad8959f327bf6d45d58c77b23",
+      "sha256": "daa8ea08b2f5a20b9f26016d89f1ece10f873de102327b864f0f217d988520f4",
       "rules": [
         "exp.overhit_bonus"
       ],
@@ -8122,20 +8130,20 @@
       ]
     },
     "oracle-vectors/pet-death-loss.json": {
-      "sha256": "71330df84dc5039ba330653a0a14f50536949599427e87f3fdd14ce037f81941",
+      "sha256": "3d62afbca099a8e6a4b78009e90e694666c7729a7f6deb94d23344fcb9adf106",
       "rules": [
         "pet.death_loss"
       ],
       "citationIds": [
-        "l2solo-js-c4-skill-effects",
         "l2solo-js-pet-rules",
         "l2solo-js-pet-runtime",
         "l2solo-js-pet-stats-data",
+        "lineage2wiki-c4-skill-2179-pet-resurrect",
         "lisvus-pet-instance"
       ]
     },
     "oracle-vectors/pet-rewards.json": {
-      "sha256": "73d8c4053c32bfdf23c67a302d588a142822e587dc358969d6245f400c00896c",
+      "sha256": "054d685767ab62d57badff3c4de2662f77d8bbb7dcdced59ef5ad29ec8af0e4f",
       "rules": [
         "pet.owner_share",
         "pet.damage_share",
@@ -8292,7 +8300,7 @@
       ]
     },
     "oracle-vectors/quest-content.json": {
-      "sha256": "e56424f895e2f8d5f385943481d2b764376409500d61ed12c00eaabf930670aa",
+      "sha256": "f49b9659941825aa6a387cc0dd4b333cf7db531eb5347cc228f649dabfd3e827",
       "rules": [
         "quest.authored_reward_data",
         "quest.forest_watch_chain",
@@ -8332,7 +8340,7 @@
       ]
     },
     "oracle-vectors/quest-declarative.json": {
-      "sha256": "2c7c813eeb124e1dfc448cb0b4f7cb2aa80271a2259f5178659b3b0269113ee6",
+      "sha256": "68bf68788f3c5c44bc6fee9f632b429293e79c04222c419a863272bb902981b8",
       "rules": [
         "quest.declarative_requirements",
         "quest.declarative_drop_rules",
@@ -8580,7 +8588,7 @@
       ]
     },
     "oracle-vectors/sa-sets-enchant.json": {
-      "sha256": "42362c170c4ea73e64540bb3f83aeca5d598dede2173ca909e2d35204607436e",
+      "sha256": "cd1ab1777bacc28b60e838ec33330b5c91530e2b20440a22e553d0d00ad15cf8",
       "rules": [
         "sa.weapon_passives",
         "sa.weapon_procs",
@@ -8589,6 +8597,8 @@
         "enchant.stat_scaling"
       ],
       "citationIds": [
+        "l2hub-c4-skill-3075-magic-paralyze",
+        "l2hub-c4-skill-3079-magic-paralyze",
         "l2solo-js-armor-sets-data",
         "l2solo-js-c4-armor-sets",
         "l2solo-js-c4-enchant-rules",
@@ -8596,7 +8606,15 @@
         "l2solo-js-effect-stats",
         "l2solo-js-equipment-skills-data",
         "l2solo-js-formulas",
-        "l2solo-js-weapon-sa-data"
+        "l2solo-js-weapon-sa-data",
+        "lineage2wiki-c4-skill-1068-might",
+        "lineage2wiki-c4-skill-1201-dryad-root",
+        "lineage2wiki-c4-skill-1257-decrease-weight",
+        "lineage2wiki-c4-skill-3075-magic-paralyze",
+        "lineage2wiki-c4-skill-3079-magic-paralyze",
+        "mobius-c4-item-5639",
+        "mobius-c4-item-6315",
+        "mobius-c4-item-7718"
       ]
     },
     "oracle-vectors/servitor-exp-penalty.json": {
@@ -8725,7 +8743,7 @@
       ]
     },
     "oracle-vectors/siege-rules.json": {
-      "sha256": "ba3c2b03681477b39324a4538d84946db2c6273b585231849e9c67922e0604f2",
+      "sha256": "9fbf935161a2e0c8efb0c99d5aa970f41972f2ec92b5e45ba30a15b5ba16dbb2",
       "rules": [
         "siege.registration_eligibility",
         "siege.side_and_participant",
@@ -8981,7 +8999,7 @@
       ]
     },
     "oracle-vectors/weight-penalty.json": {
-      "sha256": "2280a1f448ed6adccc08d8c85da9cc186dcb1233ceef8bb998c65eef7867bba3",
+      "sha256": "519bad9495faa1850d5f0fe244b43c640672948d7b4065d5da6fd04b9c5ee807",
       "rules": [
         "weight.penalty_grade_and_effects"
       ],
@@ -8994,7 +9012,7 @@
       ]
     },
     "oracle-vectors/zones-water.json": {
-      "sha256": "24c8086d83d51a7bcaf00fdc66b882fd6341da76c8da3d7a7ddcd57dc72cf52f",
+      "sha256": "e6bd2fcac1423d07529dc29b53b57c544de2a3af05f6e3bd285af8ad029a40ca",
       "rules": [
         "zone.town_peace_containment",
         "zone.peace_attack_refusal",

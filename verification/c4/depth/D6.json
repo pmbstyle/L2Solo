@@ -191,7 +191,7 @@
       "targetLevel": "B",
       "priority": "P1",
       "owner": "spec-d6",
-      "justification": "B with explicit limit: bounds, exact integer/rational odd-even polygon, cell-index formula, 87-cell table membership and vector cells are proven; the JS/Rust reference evaluates the ray intersection in f64 (`ax + (bx-ax)*(y-ay)/(by-ay)`) and catalog counts (7 castles/9 artifacts/81 doors/36 towers/38 NPC templates/7 guard skills) are data-audited under siege.structures_and_guards, so f64 bit-exactness and catalog data are not claimed here. Target set to B (audit target A assumed exact geometry; f64 ray evaluation makes A an overclaim).",
+      "justification": "B with explicit limit: bounds, exact integer/rational odd-even polygon, cell-index formula, 87-cell table membership and vector cells are proven; the JS/Rust reference evaluates the ray intersection in f64 (`ax + (bx-ax)*(y-ay)/(by-ay)`) and catalog counts (7 castles/8 artifacts/80 doors/35 towers/37 NPC templates/4 distinct guard skill ids from 82 rows/37 NPCs) are data-audited under siege.structures_and_guards, so f64 bit-exactness and catalog data are not claimed here. Target set to B (audit target A assumed exact geometry; f64 ray evaluation makes A an overclaim).",
       "currentLevel": "B",
       "limit": "Exact geometry/grid/table proven; f64 ray evaluation and catalog counts remain vector/data-pinned."
     },
@@ -226,9 +226,9 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d6",
-      "justification": "B with explicit limit: fee tables/periods, renewal math, auto-renew/disable boundaries, recovery scope, regalia/mercenary gates and mass-teleporter delay are proven; support-buff tier MP rows and recovery multiplier magnitudes are data/descoped (docs/testing) and remain vector/test-pinned; runtime castle-service state is absent (issue 334).",
+      "justification": "B with explicit ceiling: fee tables/periods, renewal math, auto-renew/disable boundaries, recovery scope, regalia/mercenary gates and mass-teleporter delay are proven; the extracted mass-teleporter delay kernel is bridged; the other components have no Aeneas-extracted Rust kernel (runtime castle-service state absent, issue 334) and support-buff tier MP rows/recovery multiplier magnitudes are data/descoped (docs/testing), so B is the ceiling.",
       "currentLevel": "B",
-      "limit": "Support-buff tier rows, recovery multiplier magnitudes and runtime service state are vector/test-pinned."
+      "limit": "Only the extracted siege_mass_teleporter_delay_ms kernel is bridged; auto-renew/service-disable, fee tables, recovery scope, regalia/mercenary gates, support-buff tiers and treasury state remain C4Spec-only and vector/test-pinned; runtime castle-service state is absent (issue 334) and Rust is frozen."
     },
     "siege.death_and_restart": {
       "formalizability": "state-pipeline",

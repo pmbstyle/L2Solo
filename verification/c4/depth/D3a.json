@@ -327,8 +327,9 @@
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d3a",
-      "justification": "C4Spec.Stats exact weight-penalty model: full 0..4 grade iff characterization over rational load/maxLoad (zero cases, 50/66.7/80/100% thresholds), grade monotonicity in load, blocks general, and effect tables exhaustive as known values on grades 0..4 (grade>4 unreachable via weightGrade_le_four): runSpdPct [100,100,50,50,0], wireRunSpdPct [100,100,50,50,50], regenPct [100,50,50,10,10], blocksCombat grade>=3, blocksMove grade==4; all 23 oracle vectors. Legacy C4Lean extracted proofs remain in the legacy crate but are not claimed here.",
-      "currentLevel": "A"
+      "justification": "Canonical D-11 four-build cross-check C4Spec.Stats weight-penalty model: full 0..4 grade iff characterization over rational load/maxLoad (zero cases, inclusive 50% / 66.6% exact (333/500) / 80% / 100% thresholds, 66.5 vs 66.6 boundary), grade monotonicity in load, blocks general, and effect tables exhaustive as known values on grades 0..4 (grade>4 unreachable): runSpdPct [100,100,50,50,0], wireRunSpdPct [100,100,50,50,0], regenPct [100,50,50,50,10], blocksCombat false, blocksMove grade==4; 16 weight-penalty.json vectors. p_weight_penalty bonus reduction and p_weight_limit max-load scaling are runtime pointer inputs; grade-2-4 binary int threshold truncation is a recorded edge. C4Refinement.WeightPenalty remains attached only to inventory.weight_limit_and_penalty (frozen-runtime parity), an explicit refinement ceiling for this canonical model.",
+      "currentLevel": "A",
+      "limit": "Canonical model is clean-room proven in C4Spec.Stats (no Aeneas refinement; C4Refinement.WeightPenalty covers frozen-parity C4Spec.Inventory/BridgeKernels only). Runtime frozen at legacy parity parameters; p_weight_penalty bonus reduction / p_weight_limit scaling and binary int threshold truncation are runtime-tested; server quest gating absent in binary (client text/emulators differ); clean-core handoff #331/#340."
     },
     "skillreq.weapon_mask_and_weapons_allowed": {
       "formalizability": "exact",

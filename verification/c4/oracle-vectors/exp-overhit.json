@@ -31,7 +31,8 @@
         "baseExp": 29,
         "bonusRatio": 0.25,
         "bonusExp": 7,
-        "adjustedExp": 36
+        "adjustedExp": 36,
+        "rounding": "double_truncate"
       },
       "provenance": {
         "method": "reference_formula",
@@ -56,8 +57,9 @@
         "eligible": true,
         "baseExp": 29,
         "bonusRatio": 0.125,
-        "bonusExp": 4,
-        "adjustedExp": 33
+        "bonusExp": 3,
+        "adjustedExp": 32,
+        "rounding": "double_truncate"
       },
       "provenance": {
         "method": "reference_formula",
@@ -82,8 +84,9 @@
         "eligible": true,
         "baseExp": 30,
         "bonusRatio": 0.25,
-        "bonusExp": 8,
-        "adjustedExp": 38
+        "bonusExp": 7,
+        "adjustedExp": 37,
+        "rounding": "double_truncate"
       },
       "provenance": {
         "method": "reference_formula",
@@ -109,7 +112,8 @@
         "baseExp": 1,
         "bonusRatio": 0.25,
         "bonusExp": 0,
-        "adjustedExp": 1
+        "adjustedExp": 1,
+        "rounding": "double_truncate"
       },
       "provenance": {
         "method": "reference_formula",
@@ -135,7 +139,8 @@
         "baseExp": 29,
         "bonusRatio": 0,
         "bonusExp": 0,
-        "adjustedExp": 29
+        "adjustedExp": 29,
+        "rounding": "double_truncate"
       },
       "provenance": {
         "method": "reference_formula",
@@ -161,7 +166,8 @@
         "baseExp": 29,
         "bonusRatio": 0,
         "bonusExp": 0,
-        "adjustedExp": 29
+        "adjustedExp": 29,
+        "rounding": "double_truncate"
       },
       "provenance": {
         "method": "reference_formula",
@@ -187,7 +193,8 @@
         "baseExp": 29,
         "bonusRatio": 0,
         "bonusExp": 0,
-        "adjustedExp": 29
+        "adjustedExp": 29,
+        "rounding": "double_truncate"
       },
       "provenance": {
         "method": "reference_formula",
@@ -213,7 +220,8 @@
         "baseExp": 29,
         "bonusRatio": 0.25,
         "bonusExp": 7,
-        "adjustedExp": 36
+        "adjustedExp": 36,
+        "rounding": "double_truncate"
       },
       "provenance": {
         "method": "reference_formula",
@@ -239,7 +247,8 @@
         "baseExp": 29,
         "bonusRatio": 0.245,
         "bonusExp": 7,
-        "adjustedExp": 36
+        "adjustedExp": 36,
+        "rounding": "double_truncate"
       },
       "provenance": {
         "method": "reference_formula",
@@ -265,7 +274,35 @@
         "baseExp": 29,
         "bonusRatio": 0.25,
         "bonusExp": 7,
-        "adjustedExp": 36
+        "adjustedExp": 36,
+        "rounding": "double_truncate"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-overhit",
+          "lisvus-attackable",
+          "mobius-attackable"
+        ]
+      }
+    },
+    {
+      "id": "overhit-11",
+      "ruleId": "exp.overhit_bonus",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "baseExp": 2,
+        "eligible": true,
+        "overhitDamage": 100,
+        "targetMaxHp": 400
+      },
+      "expected": {
+        "eligible": false,
+        "baseExp": 2,
+        "bonusRatio": 0.25,
+        "bonusExp": 0,
+        "adjustedExp": 2,
+        "rounding": "double_truncate"
       },
       "provenance": {
         "method": "reference_formula",

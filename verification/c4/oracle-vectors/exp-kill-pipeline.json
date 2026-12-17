@@ -251,7 +251,7 @@
             "gappedSp": 2,
             "overhitExp": 29,
             "exp": 6,
-            "sp": 2
+            "sp": 0
           }
         ]
       },
@@ -846,7 +846,7 @@
             "gappedSp": 13,
             "overhitExp": 65,
             "exp": 97,
-            "sp": 13
+            "sp": 19
           },
           {
             "index": 1,
@@ -924,7 +924,7 @@
             "gappedSp": 13,
             "overhitExp": 65,
             "exp": 195,
-            "sp": 39
+            "sp": 58
           },
           {
             "index": 1,

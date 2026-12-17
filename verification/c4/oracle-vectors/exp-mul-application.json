@@ -35,8 +35,8 @@
         "exp": 100,
         "sp": 64,
         "expWithAlt": 22,
-        "spWithAlt": 64,
-        "spUnaffectedByExpMul": true
+        "spWithAlt": 14,
+        "spUnaffectedByExpMul": false
       },
       "provenance": {
         "method": "reference_formula",
@@ -63,10 +63,10 @@
       },
       "expected": {
         "exp": 22,
-        "sp": 64,
+        "sp": 14,
         "expWithAlt": 100,
         "spWithAlt": 64,
-        "spUnaffectedByExpMul": true
+        "spUnaffectedByExpMul": false
       },
       "provenance": {
         "method": "reference_formula",
@@ -93,10 +93,10 @@
       },
       "expected": {
         "exp": 1,
-        "sp": 5,
+        "sp": 1,
         "expWithAlt": 5,
         "spWithAlt": 5,
-        "spUnaffectedByExpMul": true
+        "spUnaffectedByExpMul": false
       },
       "provenance": {
         "method": "reference_formula",
@@ -123,10 +123,10 @@
       },
       "expected": {
         "exp": 3,
-        "sp": 5,
+        "sp": 3,
         "expWithAlt": 6,
         "spWithAlt": 5,
-        "spUnaffectedByExpMul": true
+        "spUnaffectedByExpMul": false
       },
       "provenance": {
         "method": "reference_formula",
@@ -153,10 +153,10 @@
       },
       "expected": {
         "exp": 0,
-        "sp": 64,
+        "sp": 0,
         "expWithAlt": 100,
         "spWithAlt": 64,
-        "spUnaffectedByExpMul": true
+        "spUnaffectedByExpMul": false
       },
       "provenance": {
         "method": "reference_formula",
@@ -213,10 +213,10 @@
       },
       "expected": {
         "exp": 11,
-        "sp": 54,
+        "sp": 12,
         "expWithAlt": 50,
         "spWithAlt": 54,
-        "spUnaffectedByExpMul": true
+        "spUnaffectedByExpMul": false
       },
       "provenance": {
         "method": "reference_formula",
@@ -243,10 +243,10 @@
       },
       "expected": {
         "exp": 66,
-        "sp": 320,
+        "sp": 70,
         "expWithAlt": 300,
         "spWithAlt": 320,
-        "spUnaffectedByExpMul": true
+        "spUnaffectedByExpMul": false
       },
       "provenance": {
         "method": "reference_formula",
@@ -273,10 +273,10 @@
       },
       "expected": {
         "exp": 660,
-        "sp": 1500,
+        "sp": 330,
         "expWithAlt": 3000,
         "spWithAlt": 1500,
-        "spUnaffectedByExpMul": true
+        "spUnaffectedByExpMul": false
       },
       "provenance": {
         "method": "reference_formula",
@@ -303,10 +303,10 @@
       },
       "expected": {
         "exp": 0,
-        "sp": 1500,
+        "sp": 0,
         "expWithAlt": 3000,
         "spWithAlt": 1500,
-        "spUnaffectedByExpMul": true
+        "spUnaffectedByExpMul": false
       },
       "provenance": {
         "method": "reference_formula",
@@ -335,8 +335,8 @@
         "exp": 1,
         "sp": 1,
         "expWithAlt": 0,
-        "spWithAlt": 1,
-        "spUnaffectedByExpMul": true
+        "spWithAlt": 0,
+        "spUnaffectedByExpMul": false
       },
       "provenance": {
         "method": "reference_formula",
@@ -363,10 +363,10 @@
       },
       "expected": {
         "exp": 74,
-        "sp": 54,
+        "sp": 81,
         "expWithAlt": 50,
         "spWithAlt": 54,
-        "spUnaffectedByExpMul": true
+        "spUnaffectedByExpMul": false
       },
       "provenance": {
         "method": "reference_formula",

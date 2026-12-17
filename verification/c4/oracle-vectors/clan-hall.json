@@ -12,6 +12,10 @@
       "reference_data_comparison"
     ],
     "citationIds": [
+      "c4-patch-notes-clan-halls",
+      "l2get-c4-clan-hall-dion",
+      "l2get-c4-clan-hall-giran",
+      "l2get-c4-clan-hall-gludio",
       "l2solo-data-clan-hall-npcs",
       "l2solo-data-clan-halls-catalog",
       "l2solo-data-clan-halls-doors",
@@ -22,11 +26,13 @@
       "l2solo-js-clan-hall-repository",
       "l2solo-js-clan-hall-runtime",
       "l2solo-js-clan-hall-services",
-      "l2solo-js-clan-service"
+      "l2solo-js-clan-service",
+      "lisvus-auction",
+      "mobius-clan-hall-auction"
     ]
   },
   "references": {
-    "note": "Clan-hall auction/rent/function tables from pre-cutover JS and data/ClanHalls snapshots; runtime state is absent natively (new issue)."
+    "note": "Canonical clan-hall auction/rent edge rules (DEC-20/D-04; four-build cross-check + public C4 data/HTML): seller-chosen nDay auction duration (auto-sale nDay=7, tax=10), per-hall deposit from the clan warehouse at listing (returned on sale, forfeited on cancel/no bids), rent cost-fail<8 deadline vs fail>=8 auto-sale, top-bid settlement, no-bid no-sale and 7-day sale-cancel lockout. L2Solo 1-day round/round-bump/weekly repossession/two-week reserve and the function fee tables remain simulation-policy vectors from the pre-cutover JS reference; runtime hall state is absent natively (issue 349)."
   },
   "vectors": [
     {
@@ -73,7 +79,13 @@
           "l2solo-data-clan-halls-doors",
           "l2solo-data-clan-halls-support",
           "l2solo-data-clan-hall-npcs",
-          "l2solo-js-clan-service"
+          "l2solo-js-clan-service",
+          "l2get-c4-clan-hall-dion",
+          "l2get-c4-clan-hall-gludio",
+          "l2get-c4-clan-hall-giran",
+          "lisvus-auction",
+          "mobius-clan-hall-auction",
+          "c4-patch-notes-clan-halls"
         ]
       }
     },
@@ -446,14 +458,18 @@
       "expected": {
         "winnerClanId": 5,
         "round": 1,
+        "noSale": false,
         "nextAuctionDelayMs": 0,
-        "winnerAmount": 30000000
+        "winnerAmount": 30000000,
+        "selection": "highest amount; tie attend_id/placedAt asc, then clanId asc"
       },
       "provenance": {
         "method": "reference_formula",
         "citationIds": [
           "l2solo-js-clan-hall-policy",
-          "l2solo-js-clan-hall-runtime"
+          "l2solo-js-clan-hall-runtime",
+          "lisvus-auction",
+          "mobius-clan-hall-auction"
         ]
       }
     },
@@ -478,14 +494,18 @@
       "expected": {
         "winnerClanId": 5,
         "round": 1,
+        "noSale": false,
         "nextAuctionDelayMs": 0,
-        "winnerAmount": 30000000
+        "winnerAmount": 30000000,
+        "selection": "highest amount; tie attend_id/placedAt asc, then clanId asc"
       },
       "provenance": {
         "method": "reference_formula",
         "citationIds": [
           "l2solo-js-clan-hall-policy",
-          "l2solo-js-clan-hall-runtime"
+          "l2solo-js-clan-hall-runtime",
+          "lisvus-auction",
+          "mobius-clan-hall-auction"
         ]
       }
     },
@@ -510,14 +530,18 @@
       "expected": {
         "winnerClanId": 5,
         "round": 1,
+        "noSale": false,
         "nextAuctionDelayMs": 0,
-        "winnerAmount": 30000000
+        "winnerAmount": 30000000,
+        "selection": "highest amount; tie attend_id/placedAt asc, then clanId asc"
       },
       "provenance": {
         "method": "reference_formula",
         "citationIds": [
           "l2solo-js-clan-hall-policy",
-          "l2solo-js-clan-hall-runtime"
+          "l2solo-js-clan-hall-runtime",
+          "lisvus-auction",
+          "mobius-clan-hall-auction"
         ]
       }
     },
@@ -530,15 +554,385 @@
       },
       "expected": {
         "winnerClanId": null,
-        "round": 2,
-        "nextAuctionDelayMs": 86400000,
-        "winnerAmount": null
+        "round": 1,
+        "noSale": true,
+        "nextAuctionDelayMs": 0,
+        "winnerAmount": null,
+        "selection": "highest amount; tie attend_id/placedAt asc, then clanId asc"
       },
       "provenance": {
         "method": "reference_formula",
         "citationIds": [
           "l2solo-js-clan-hall-policy",
-          "l2solo-js-clan-hall-runtime"
+          "l2solo-js-clan-hall-runtime",
+          "lisvus-auction",
+          "mobius-clan-hall-auction"
+        ]
+      }
+    },
+    {
+      "id": "auction-end-1d",
+      "ruleId": "clan_hall.auction_and_rent",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "now": 1000000,
+        "nDay": 1
+      },
+      "expected": {
+        "end": 1086400,
+        "daySec": 86400,
+        "autoSellDay": 7,
+        "autoSellTaxPct": 10
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-auction",
+          "mobius-clan-hall-auction",
+          "c4-patch-notes-clan-halls"
+        ]
+      }
+    },
+    {
+      "id": "auction-end-7d-auto-sale",
+      "ruleId": "clan_hall.auction_and_rent",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "now": 1000000,
+        "nDay": 7
+      },
+      "expected": {
+        "end": 1604800,
+        "daySec": 86400,
+        "autoSellDay": 7,
+        "autoSellTaxPct": 10
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-auction",
+          "mobius-clan-hall-auction",
+          "c4-patch-notes-clan-halls"
+        ]
+      }
+    },
+    {
+      "id": "deposit-returned-on-sale",
+      "ruleId": "clan_hall.auction_and_rent",
+      "arithmetic": "state",
+      "inputs": {
+        "sold": true,
+        "cancelled": false
+      },
+      "expected": {
+        "outcome": "returned",
+        "fromClanWarehouseAtListing": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2get-c4-clan-hall-dion",
+          "l2get-c4-clan-hall-gludio",
+          "l2get-c4-clan-hall-giran",
+          "lisvus-auction"
+        ]
+      }
+    },
+    {
+      "id": "deposit-forfeited-on-cancel",
+      "ruleId": "clan_hall.auction_and_rent",
+      "arithmetic": "state",
+      "inputs": {
+        "sold": false,
+        "cancelled": true
+      },
+      "expected": {
+        "outcome": "forfeited",
+        "fromClanWarehouseAtListing": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2get-c4-clan-hall-dion",
+          "l2get-c4-clan-hall-gludio",
+          "l2get-c4-clan-hall-giran",
+          "lisvus-auction"
+        ]
+      }
+    },
+    {
+      "id": "deposit-forfeited-no-bids",
+      "ruleId": "clan_hall.auction_and_rent",
+      "arithmetic": "state",
+      "inputs": {
+        "sold": false,
+        "cancelled": false
+      },
+      "expected": {
+        "outcome": "forfeited",
+        "fromClanWarehouseAtListing": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2get-c4-clan-hall-dion",
+          "l2get-c4-clan-hall-gludio",
+          "l2get-c4-clan-hall-giran",
+          "lisvus-auction"
+        ]
+      }
+    },
+    {
+      "id": "deposit-forfeited-cancel-after-sale",
+      "ruleId": "clan_hall.auction_and_rent",
+      "arithmetic": "state",
+      "inputs": {
+        "sold": true,
+        "cancelled": true
+      },
+      "expected": {
+        "outcome": "forfeited",
+        "fromClanWarehouseAtListing": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2get-c4-clan-hall-dion",
+          "l2get-c4-clan-hall-gludio",
+          "l2get-c4-clan-hall-giran",
+          "lisvus-auction"
+        ]
+      }
+    },
+    {
+      "id": "rent-cost-fail-0",
+      "ruleId": "clan_hall.auction_and_rent",
+      "arithmetic": "state",
+      "inputs": {
+        "costFail": 0
+      },
+      "expected": {
+        "nextCostActive": true,
+        "autoSale": false,
+        "failLimit": 8
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2get-c4-clan-hall-dion",
+          "l2get-c4-clan-hall-gludio",
+          "l2get-c4-clan-hall-giran"
+        ]
+      }
+    },
+    {
+      "id": "rent-cost-fail-7",
+      "ruleId": "clan_hall.auction_and_rent",
+      "arithmetic": "state",
+      "inputs": {
+        "costFail": 7
+      },
+      "expected": {
+        "nextCostActive": true,
+        "autoSale": false,
+        "failLimit": 8
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2get-c4-clan-hall-dion",
+          "l2get-c4-clan-hall-gludio",
+          "l2get-c4-clan-hall-giran"
+        ]
+      }
+    },
+    {
+      "id": "rent-cost-fail-8",
+      "ruleId": "clan_hall.auction_and_rent",
+      "arithmetic": "state",
+      "inputs": {
+        "costFail": 8
+      },
+      "expected": {
+        "nextCostActive": false,
+        "autoSale": true,
+        "failLimit": 8
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2get-c4-clan-hall-dion",
+          "l2get-c4-clan-hall-gludio",
+          "l2get-c4-clan-hall-giran"
+        ]
+      }
+    },
+    {
+      "id": "rent-cost-fail-9",
+      "ruleId": "clan_hall.auction_and_rent",
+      "arithmetic": "state",
+      "inputs": {
+        "costFail": 9
+      },
+      "expected": {
+        "nextCostActive": false,
+        "autoSale": true,
+        "failLimit": 8
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2get-c4-clan-hall-dion",
+          "l2get-c4-clan-hall-gludio",
+          "l2get-c4-clan-hall-giran"
+        ]
+      }
+    },
+    {
+      "id": "auto-sale-unowned-state1",
+      "ruleId": "clan_hall.auction_and_rent",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "owner": 0,
+        "state": 1,
+        "autoSellFlag": false,
+        "autoSellAt": 0,
+        "now": 0
+      },
+      "expected": {
+        "triggered": true,
+        "autoSellDay": 7,
+        "saleTaxPct": 10,
+        "autoSellPriceSource": "standard auction price (+0x8d4)"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2get-c4-clan-hall-dion",
+          "l2get-c4-clan-hall-gludio",
+          "l2get-c4-clan-hall-giran",
+          "c4-patch-notes-clan-halls"
+        ]
+      }
+    },
+    {
+      "id": "auto-sale-timer-elapsed",
+      "ruleId": "clan_hall.auction_and_rent",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "owner": 0,
+        "state": 4,
+        "autoSellFlag": true,
+        "autoSellAt": 1000,
+        "now": 1000
+      },
+      "expected": {
+        "triggered": true,
+        "autoSellDay": 7,
+        "saleTaxPct": 10,
+        "autoSellPriceSource": "standard auction price (+0x8d4)"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2get-c4-clan-hall-dion",
+          "l2get-c4-clan-hall-gludio",
+          "l2get-c4-clan-hall-giran",
+          "c4-patch-notes-clan-halls"
+        ]
+      }
+    },
+    {
+      "id": "auto-sale-timer-pending",
+      "ruleId": "clan_hall.auction_and_rent",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "owner": 0,
+        "state": 4,
+        "autoSellFlag": true,
+        "autoSellAt": 1000,
+        "now": 999
+      },
+      "expected": {
+        "triggered": false,
+        "autoSellDay": 7,
+        "saleTaxPct": 10,
+        "autoSellPriceSource": "standard auction price (+0x8d4)"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2get-c4-clan-hall-dion",
+          "l2get-c4-clan-hall-gludio",
+          "l2get-c4-clan-hall-giran",
+          "c4-patch-notes-clan-halls"
+        ]
+      }
+    },
+    {
+      "id": "auto-sale-owned-not-triggered",
+      "ruleId": "clan_hall.auction_and_rent",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "owner": 5,
+        "state": 1,
+        "autoSellFlag": true,
+        "autoSellAt": 0,
+        "now": 1000
+      },
+      "expected": {
+        "triggered": false,
+        "autoSellDay": 7,
+        "saleTaxPct": 10,
+        "autoSellPriceSource": "standard auction price (+0x8d4)"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2get-c4-clan-hall-dion",
+          "l2get-c4-clan-hall-gludio",
+          "l2get-c4-clan-hall-giran",
+          "c4-patch-notes-clan-halls"
+        ]
+      }
+    },
+    {
+      "id": "sale-cancel-lockout-elapsed",
+      "ruleId": "clan_hall.auction_and_rent",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "lastCancel": 1000,
+        "now": 605800
+      },
+      "expected": {
+        "locked": false,
+        "lockoutSec": 604800
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-auction",
+          "mobius-clan-hall-auction"
+        ]
+      }
+    },
+    {
+      "id": "sale-cancel-lockout-active",
+      "ruleId": "clan_hall.auction_and_rent",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "lastCancel": 1000,
+        "now": 605799
+      },
+      "expected": {
+        "locked": true,
+        "lockoutSec": 604800
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-auction",
+          "mobius-clan-hall-auction"
         ]
       }
     },

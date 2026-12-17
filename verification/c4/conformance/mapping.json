@@ -197,11 +197,11 @@
     "rules": 316,
     "byClass": {
       "vector-executable": 183,
-      "known-divergence": 39,
+      "known-divergence": 41,
       "uncovered": 30,
       "runtime-path": 31,
       "data-only": 17,
-      "model-only": 16
+      "model-only": 14
     },
     "byDomain": {
       "D1": {
@@ -263,11 +263,11 @@
         "rules": 54,
         "byClass": {
           "vector-executable": 16,
-          "known-divergence": 0,
+          "known-divergence": 2,
           "uncovered": 10,
           "runtime-path": 14,
           "data-only": 3,
-          "model-only": 11
+          "model-only": 9
         }
       },
       "D7": {
@@ -294,16 +294,16 @@
       }
     },
     "oracleFiles": 102,
-    "oracleVectors": 7243,
+    "oracleVectors": 7287,
     "existingTestRules": 68,
     "adapterRules": 178,
     "adapterRulesWithExecution": 147,
     "adapterRulesAllUnsupported": 31,
-    "adapterSupportedVectors": 3406,
-    "adapterUnsupportedVectors": 845,
-    "adapterPass": 3293,
-    "adapterFail": 113,
-    "adapterHandledVectors": 4251,
+    "adapterSupportedVectors": 3410,
+    "adapterUnsupportedVectors": 874,
+    "adapterPass": 3313,
+    "adapterFail": 97,
+    "adapterHandledVectors": 4284,
     "uncovered": 30,
     "handoffP0": 15,
     "handoffP1": 43,
@@ -312,54 +312,66 @@
     "existingOracleFileLevelVectors": 626,
     "modelCorrections": {
       "decisions": 11,
-      "rulesWithDecision": 26,
+      "rulesWithDecision": 41,
       "pendingModelCorrection": [],
       "pendingModelCorrectionCount": 0,
-      "open": [
-        "clan_hall.auction_and_rent",
-        "clan_war.period_and_cooldown",
-        "drop.amount_roll",
-        "pet.death_loss",
-        "pet.owner_share",
-        "sa.weapon_procs",
-        "shop.castle_tax",
-        "warehouse.deposit_fee"
-      ],
-      "openCount": 8,
-      "followUp": [
-        "exp.exp_mul_application",
-        "exp.overhit_bonus"
-      ],
-      "followUpCount": 2,
+      "open": [],
+      "openCount": 0,
+      "followUp": [],
+      "followUpCount": 0,
       "noChange": [
+        "clan_hall.auction_and_rent",
         "clan_war.declaration_requirements",
+        "clan_war.period_and_cooldown",
         "death.exp_loss_brackets",
         "death.karma_item_drop",
         "death.level_interval_rounding",
         "death.lucky_protection",
         "death.no_penalty_contexts",
+        "death.npc_kill_item_drop",
         "death.penalty_context_derivation",
         "death.quarter_penalty",
+        "drop.amount_roll",
+        "drop.deep_blue",
+        "exp.exp_mul_application",
+        "exp.overhit_bonus",
         "exp.party_bonus_table",
         "exp.party_shares",
         "exp.party_valid_cutoff",
         "exp.strong_type_reward",
+        "inventory.pickup_capacity",
+        "inventory.weight_limit_and_penalty",
+        "item.data_reference_integrity",
         "manor.order_and_trade",
         "npc.strong_type_max_hp",
         "party.group_scope",
-        "party.reward_scope"
+        "party.reward_scope",
+        "pet.damage_share",
+        "pet.death_loss",
+        "pet.level_penalty",
+        "pet.owner_share",
+        "pet.reward_pipeline",
+        "pet.xp_rates_and_caps",
+        "progression.overcap_policy",
+        "regen.tick_formula",
+        "resurrect.pet",
+        "sa.weapon_procs",
+        "servitor.exp_penalty",
+        "shop.castle_tax",
+        "spoil.chance_and_amount",
+        "warehouse.deposit_fee",
+        "weight.penalty_grade_and_effects"
       ],
-      "noChangeCount": 16,
+      "noChangeCount": 41,
       "byStatus": {
-        "model correction applied - final (internal provisional canonical; runtime clean-core update tracked separately)": 12,
+        "model correction applied - final (canonical clan-hall auction/rent edges; L2Solo policy documented; runtime gap TON14/L2Solo#349)": 1,
+        "model correction applied - final (internal provisional canonical EXP+SP; runtime clean-core update tracked separately)": 1,
+        "model correction applied - final (internal provisional canonical double+truncate; runtime clean-core update tracked separately)": 1,
+        "model correction applied - final (internal provisional canonical; public 5-day intended divergence recorded; enforcement layer pending; runtime clean-core update tracked separately)": 1,
+        "model correction applied - final (internal provisional canonical; runtime clean-core update tracked separately)": 13,
         "no change (publicly resolved; model retained)": 2,
         "no model change": 2,
-        "no model change (5-day public C4 rule; enforcement open)": 1,
-        "no model change (reference note only)": 1,
-        "no model change (rent schedule resolved at data level; edge details open)": 1,
-        "parity follow-up / model wording check": 1,
-        "partially resolved (public); remaining items open": 7,
-        "verify model/vector consistency (rounding/order open)": 1
+        "resolved (reference/policy final; frozen runtime/data handoffs and residual probes recorded)": 22
       },
       "byDecision": {
         "D-01": 7,
@@ -372,7 +384,7 @@
         "D-08": 5,
         "D-09": 1,
         "D-10": 2,
-        "D-11": 7
+        "D-11": 22
       }
     }
   },
@@ -692,10 +704,14 @@
       "knownDivergences": 2,
       "handoffPriority": "none",
       "modelCorrection": {
-        "decisionIds": [],
-        "statuses": [],
+        "decisionIds": [
+          "D-11"
+        ],
+        "statuses": [
+          "resolved (reference/policy final; frozen runtime/data handoffs and residual probes recorded)"
+        ],
         "doNotTreatAsFinal": false,
-        "summary": "no lead decision recorded"
+        "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
       },
       "rustImpl": {
         "pureCore": [],
@@ -955,13 +971,13 @@
     {
       "ruleId": "exp.exp_mul_application",
       "domain": "D1",
-      "title": "EXP-only expMul application (Expertise grade penalty and EXP buffs)",
+      "title": "EXP/EXPSP multiplier (expMul) application to EXP and SP",
       "classification": "tested-only",
       "leanStatus": "math-model",
-      "gapStatus": "closed",
-      "issue": null,
+      "gapStatus": "partial",
+      "issue": "https://github.com/TON14/L2Solo/issues/295",
       "conformanceClass": "vector-executable",
-      "reason": "vector-executable: existing fixture-corpus test(s) exp_overhit_vectors_match_rust, exp_solo_kill_rate_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/12 oracle vectors executed); l2-c4-conformance adapter supported 12/12 vectors (pass 12, fail 0, unsupported 0).",
+      "reason": "vector-executable: existing fixture-corpus test(s) exp_overhit_vectors_match_rust, exp_solo_kill_rate_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/12 oracle vectors executed); l2-c4-conformance adapter supported 12/12 vectors (pass 1, fail 11, unsupported 0).",
       "knownDivergences": 2,
       "handoffPriority": "none",
       "modelCorrection": {
@@ -969,10 +985,10 @@
           "D-07"
         ],
         "statuses": [
-          "parity follow-up / model wording check"
+          "model correction applied - final (internal provisional canonical EXP+SP; runtime clean-core update tracked separately)"
         ],
         "doNotTreatAsFinal": false,
-        "summary": "D-07: exp.exp_mul_application (EXP-rate applies to EXP and SP)"
+        "summary": "D-07: exp.exp_mul_application (EXP/EXPSP multiplier applies to EXP and SP)"
       },
       "rustImpl": {
         "pureCore": [
@@ -1001,8 +1017,8 @@
         "adapterVectors": 12,
         "adapterHandled": 12,
         "adapterSupported": 12,
-        "adapterPass": 12,
-        "adapterFail": 0,
+        "adapterPass": 1,
+        "adapterFail": 11,
         "adapterUnsupported": 0,
         "oracleVectors": 12,
         "oracleVectorsExecutable": 0,
@@ -1235,13 +1251,13 @@
     {
       "ruleId": "exp.overhit_bonus",
       "domain": "D1",
-      "title": "Overhit bonus ratio capped at 25% and Math.round bonus",
+      "title": "Overhit bonus ratio capped at 25% and double+truncate bonus",
       "classification": "tested-only",
       "leanStatus": "math-model",
       "gapStatus": "partial",
       "issue": "https://github.com/TON14/L2Solo/issues/361",
       "conformanceClass": "vector-executable",
-      "reason": "vector-executable: existing fixture-corpus test(s) exp_overhit_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/10 oracle vectors executed); l2-c4-conformance adapter supported 10/10 vectors (pass 10, fail 0, unsupported 0).",
+      "reason": "vector-executable: existing fixture-corpus test(s) exp_overhit_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/11 oracle vectors executed); l2-c4-conformance adapter supported 11/11 vectors (pass 8, fail 3, unsupported 0).",
       "knownDivergences": 2,
       "handoffPriority": "none",
       "modelCorrection": {
@@ -1249,7 +1265,7 @@
           "D-09"
         ],
         "statuses": [
-          "verify model/vector consistency (rounding/order open)"
+          "model correction applied - final (internal provisional canonical double+truncate; runtime clean-core update tracked separately)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-09: exp.overhit_bonus"
@@ -1267,7 +1283,7 @@
       "oracleFiles": [
         "oracle-vectors/exp-overhit.json"
       ],
-      "oracleVectors": 10,
+      "oracleVectors": 11,
       "oracleVectorsExecutable": 0,
       "oracleVectorsFileLevel": 0,
       "executor": {
@@ -1276,13 +1292,13 @@
         ],
         "adapter": true,
         "adapterRegistered": true,
-        "adapterVectors": 10,
-        "adapterHandled": 10,
-        "adapterSupported": 10,
-        "adapterPass": 10,
-        "adapterFail": 0,
+        "adapterVectors": 11,
+        "adapterHandled": 11,
+        "adapterSupported": 11,
+        "adapterPass": 8,
+        "adapterFail": 3,
         "adapterUnsupported": 0,
-        "oracleVectors": 10,
+        "oracleVectors": 11,
         "oracleVectorsExecutable": 0,
         "oracleVectorsFileLevel": 0,
         "oracleFiles": [
@@ -1649,10 +1665,14 @@
       "knownDivergences": 2,
       "handoffPriority": "none",
       "modelCorrection": {
-        "decisionIds": [],
-        "statuses": [],
+        "decisionIds": [
+          "D-11"
+        ],
+        "statuses": [
+          "resolved (reference/policy final; frozen runtime/data handoffs and residual probes recorded)"
+        ],
         "doNotTreatAsFinal": false,
-        "summary": "no lead decision recorded"
+        "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
       },
       "rustImpl": {
         "pureCore": [],
@@ -1693,7 +1713,7 @@
       "gapStatus": "open",
       "issue": "https://github.com/TON14/L2Solo/issues/322",
       "conformanceClass": "known-divergence",
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) runtime_gap, unresolved_authority (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable; adapter registered but all 101 vectors are Unsupported (shape/runtime limitation); falls back to known-divergence.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) reference_divergence, runtime_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable; adapter registered but all 103 vectors are Unsupported (shape/runtime limitation); falls back to known-divergence.",
       "knownDivergences": 2,
       "handoffPriority": "none",
       "modelCorrection": {
@@ -1701,10 +1721,10 @@
           "D-11"
         ],
         "statuses": [
-          "partially resolved (public); remaining items open"
+          "resolved (reference/policy final; frozen runtime/data handoffs and residual probes recorded)"
         ],
         "doNotTreatAsFinal": false,
-        "summary": "D-11: Remaining explicitly open items (after public resolutions)"
+        "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
       },
       "rustImpl": {
         "pureCore": [],
@@ -1715,20 +1735,20 @@
       "oracleFiles": [
         "oracle-vectors/pet-death-loss.json"
       ],
-      "oracleVectors": 101,
+      "oracleVectors": 103,
       "oracleVectorsExecutable": 0,
       "oracleVectorsFileLevel": 0,
       "executor": {
         "existingTests": [],
         "adapter": true,
         "adapterRegistered": true,
-        "adapterVectors": 101,
-        "adapterHandled": 101,
+        "adapterVectors": 103,
+        "adapterHandled": 103,
         "adapterSupported": 0,
         "adapterPass": 0,
         "adapterFail": 0,
-        "adapterUnsupported": 101,
-        "oracleVectors": 101,
+        "adapterUnsupported": 103,
+        "oracleVectors": 103,
         "oracleVectorsExecutable": 0,
         "oracleVectorsFileLevel": 0,
         "oracleFiles": [
@@ -1749,10 +1769,14 @@
       "knownDivergences": 2,
       "handoffPriority": "none",
       "modelCorrection": {
-        "decisionIds": [],
-        "statuses": [],
+        "decisionIds": [
+          "D-11"
+        ],
+        "statuses": [
+          "resolved (reference/policy final; frozen runtime/data handoffs and residual probes recorded)"
+        ],
         "doNotTreatAsFinal": false,
-        "summary": "no lead decision recorded"
+        "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
       },
       "rustImpl": {
         "pureCore": [],
@@ -1793,7 +1817,7 @@
       "gapStatus": "open",
       "issue": "https://github.com/TON14/L2Solo/issues/322",
       "conformanceClass": "known-divergence",
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) runtime_gap, unresolved_authority (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable; adapter registered but all 20 vectors are Unsupported (shape/runtime limitation); falls back to known-divergence.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) reference_divergence, runtime_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable; adapter registered but all 47 vectors are Unsupported (shape/runtime limitation); falls back to known-divergence.",
       "knownDivergences": 2,
       "handoffPriority": "none",
       "modelCorrection": {
@@ -1801,10 +1825,10 @@
           "D-11"
         ],
         "statuses": [
-          "partially resolved (public); remaining items open"
+          "resolved (reference/policy final; frozen runtime/data handoffs and residual probes recorded)"
         ],
         "doNotTreatAsFinal": false,
-        "summary": "D-11: Remaining explicitly open items (after public resolutions)"
+        "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
       },
       "rustImpl": {
         "pureCore": [],
@@ -1815,20 +1839,20 @@
       "oracleFiles": [
         "oracle-vectors/pet-rewards.json"
       ],
-      "oracleVectors": 20,
+      "oracleVectors": 47,
       "oracleVectorsExecutable": 0,
       "oracleVectorsFileLevel": 0,
       "executor": {
         "existingTests": [],
         "adapter": true,
         "adapterRegistered": true,
-        "adapterVectors": 20,
-        "adapterHandled": 20,
+        "adapterVectors": 47,
+        "adapterHandled": 47,
         "adapterSupported": 0,
         "adapterPass": 0,
         "adapterFail": 0,
-        "adapterUnsupported": 20,
-        "oracleVectors": 20,
+        "adapterUnsupported": 47,
+        "oracleVectors": 47,
         "oracleVectorsExecutable": 0,
         "oracleVectorsFileLevel": 0,
         "oracleFiles": [
@@ -1849,10 +1873,14 @@
       "knownDivergences": 2,
       "handoffPriority": "none",
       "modelCorrection": {
-        "decisionIds": [],
-        "statuses": [],
+        "decisionIds": [
+          "D-11"
+        ],
+        "statuses": [
+          "resolved (reference/policy final; frozen runtime/data handoffs and residual probes recorded)"
+        ],
         "doNotTreatAsFinal": false,
-        "summary": "no lead decision recorded"
+        "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
       },
       "rustImpl": {
         "pureCore": [
@@ -1900,10 +1928,14 @@
       "knownDivergences": 2,
       "handoffPriority": "none",
       "modelCorrection": {
-        "decisionIds": [],
-        "statuses": [],
+        "decisionIds": [
+          "D-11"
+        ],
+        "statuses": [
+          "resolved (reference/policy final; frozen runtime/data handoffs and residual probes recorded)"
+        ],
         "doNotTreatAsFinal": false,
-        "summary": "no lead decision recorded"
+        "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
       },
       "rustImpl": {
         "pureCore": [],
@@ -2165,10 +2197,14 @@
       "knownDivergences": 2,
       "handoffPriority": "none",
       "modelCorrection": {
-        "decisionIds": [],
-        "statuses": [],
+        "decisionIds": [
+          "D-11"
+        ],
+        "statuses": [
+          "resolved (reference/policy final; frozen runtime/data handoffs and residual probes recorded)"
+        ],
         "doNotTreatAsFinal": false,
-        "summary": "no lead decision recorded"
+        "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
       },
       "rustImpl": {
         "pureCore": [],
@@ -2536,7 +2572,7 @@
       "issue": null,
       "conformanceClass": "vector-executable",
       "reason": "vector-executable: existing fixture-corpus test(s) exp_quest_reward_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/22 oracle vectors executed); l2-c4-conformance adapter supported 22/22 vectors (pass 22, fail 0, unsupported 0).",
-      "knownDivergences": 2,
+      "knownDivergences": 3,
       "handoffPriority": "none",
       "modelCorrection": {
         "decisionIds": [],
@@ -2928,10 +2964,14 @@
       "knownDivergences": 2,
       "handoffPriority": "none",
       "modelCorrection": {
-        "decisionIds": [],
-        "statuses": [],
+        "decisionIds": [
+          "D-11"
+        ],
+        "statuses": [
+          "resolved (reference/policy final; frozen runtime/data handoffs and residual probes recorded)"
+        ],
         "doNotTreatAsFinal": false,
-        "summary": "no lead decision recorded"
+        "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
       },
       "rustImpl": {
         "pureCore": [
@@ -3089,10 +3129,14 @@
       "knownDivergences": 3,
       "handoffPriority": "none",
       "modelCorrection": {
-        "decisionIds": [],
-        "statuses": [],
+        "decisionIds": [
+          "D-11"
+        ],
+        "statuses": [
+          "resolved (reference/policy final; frozen runtime/data handoffs and residual probes recorded)"
+        ],
         "doNotTreatAsFinal": false,
-        "summary": "no lead decision recorded"
+        "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
       },
       "rustImpl": {
         "pureCore": [
@@ -3468,10 +3512,10 @@
           "D-11"
         ],
         "statuses": [
-          "partially resolved (public); remaining items open"
+          "resolved (reference/policy final; frozen runtime/data handoffs and residual probes recorded)"
         ],
         "doNotTreatAsFinal": false,
-        "summary": "D-11: Remaining explicitly open items (after public resolutions)"
+        "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
       },
       "rustImpl": {
         "pureCore": [
@@ -3575,10 +3619,14 @@
       "knownDivergences": 6,
       "handoffPriority": "none",
       "modelCorrection": {
-        "decisionIds": [],
-        "statuses": [],
+        "decisionIds": [
+          "D-11"
+        ],
+        "statuses": [
+          "resolved (reference/policy final; frozen runtime/data handoffs and residual probes recorded)"
+        ],
         "doNotTreatAsFinal": false,
-        "summary": "no lead decision recorded"
+        "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
       },
       "rustImpl": {
         "pureCore": [
@@ -4065,10 +4113,14 @@
       "knownDivergences": 2,
       "handoffPriority": "none",
       "modelCorrection": {
-        "decisionIds": [],
-        "statuses": [],
+        "decisionIds": [
+          "D-11"
+        ],
+        "statuses": [
+          "resolved (reference/policy final; frozen runtime/data handoffs and residual probes recorded)"
+        ],
         "doNotTreatAsFinal": false,
-        "summary": "no lead decision recorded"
+        "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
       },
       "rustImpl": {
         "pureCore": [
@@ -4172,10 +4224,14 @@
       "knownDivergences": 3,
       "handoffPriority": "none",
       "modelCorrection": {
-        "decisionIds": [],
-        "statuses": [],
+        "decisionIds": [
+          "D-11"
+        ],
+        "statuses": [
+          "resolved (reference/policy final; frozen runtime/data handoffs and residual probes recorded)"
+        ],
         "doNotTreatAsFinal": false,
-        "summary": "no lead decision recorded"
+        "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
       },
       "rustImpl": {
         "pureCore": [
@@ -4284,10 +4340,14 @@
       "knownDivergences": 7,
       "handoffPriority": "none",
       "modelCorrection": {
-        "decisionIds": [],
-        "statuses": [],
+        "decisionIds": [
+          "D-11"
+        ],
+        "statuses": [
+          "resolved (reference/policy final; frozen runtime/data handoffs and residual probes recorded)"
+        ],
         "doNotTreatAsFinal": false,
-        "summary": "no lead decision recorded"
+        "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
       },
       "rustImpl": {
         "pureCore": [
@@ -4554,17 +4614,17 @@
       "issue": "https://github.com/TON14/L2Solo/issues/317",
       "conformanceClass": "vector-executable",
       "reason": "vector-executable: l2-c4-conformance adapter supported 50/50 vectors (pass 50, fail 0, unsupported 0).",
-      "knownDivergences": 9,
+      "knownDivergences": 10,
       "handoffPriority": "none",
       "modelCorrection": {
         "decisionIds": [
           "D-11"
         ],
         "statuses": [
-          "partially resolved (public); remaining items open"
+          "resolved (reference/policy final; frozen runtime/data handoffs and residual probes recorded)"
         ],
         "doNotTreatAsFinal": false,
-        "summary": "D-11: Remaining explicitly open items (after public resolutions)"
+        "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
       },
       "rustImpl": {
         "pureCore": [
@@ -4732,10 +4792,14 @@
       "knownDivergences": 3,
       "handoffPriority": "none",
       "modelCorrection": {
-        "decisionIds": [],
-        "statuses": [],
+        "decisionIds": [
+          "D-11"
+        ],
+        "statuses": [
+          "resolved (reference/policy final; frozen runtime/data handoffs and residual probes recorded)"
+        ],
         "doNotTreatAsFinal": false,
-        "summary": "no lead decision recorded"
+        "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
       },
       "rustImpl": {
         "pureCore": [
@@ -5236,10 +5300,10 @@
           "D-11"
         ],
         "statuses": [
-          "partially resolved (public); remaining items open"
+          "resolved (reference/policy final; frozen runtime/data handoffs and residual probes recorded)"
         ],
         "doNotTreatAsFinal": false,
-        "summary": "D-11: Remaining explicitly open items (after public resolutions)"
+        "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
       },
       "rustImpl": {
         "pureCore": [
@@ -6250,7 +6314,7 @@
       "gapStatus": "partial",
       "issue": "https://github.com/TON14/L2Solo/issues/293",
       "conformanceClass": "vector-executable",
-      "reason": "vector-executable: l2-c4-conformance adapter supported 14/16 vectors (pass 11, fail 3, unsupported 2).",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 14/16 vectors (pass 14, fail 0, unsupported 2).",
       "knownDivergences": 1,
       "handoffPriority": "none",
       "modelCorrection": {
@@ -6292,8 +6356,8 @@
         "adapterVectors": 16,
         "adapterHandled": 16,
         "adapterSupported": 14,
-        "adapterPass": 11,
-        "adapterFail": 3,
+        "adapterPass": 14,
+        "adapterFail": 0,
         "adapterUnsupported": 2,
         "oracleVectors": 16,
         "oracleVectorsExecutable": 0,
@@ -6368,7 +6432,7 @@
       "gapStatus": "partial",
       "issue": "https://github.com/TON14/L2Solo/issues/287",
       "conformanceClass": "vector-executable",
-      "reason": "vector-executable: l2-c4-conformance adapter supported 15/16 vectors (pass 13, fail 2, unsupported 1).",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 15/16 vectors (pass 15, fail 0, unsupported 1).",
       "knownDivergences": 0,
       "handoffPriority": "none",
       "modelCorrection": {
@@ -6400,8 +6464,8 @@
         "adapterVectors": 16,
         "adapterHandled": 16,
         "adapterSupported": 15,
-        "adapterPass": 13,
-        "adapterFail": 2,
+        "adapterPass": 15,
+        "adapterFail": 0,
         "adapterUnsupported": 1,
         "oracleVectors": 16,
         "oracleVectorsExecutable": 0,
@@ -7214,13 +7278,17 @@
       "issue": "https://github.com/TON14/L2Solo/issues/297",
       "conformanceClass": "vector-executable",
       "reason": "vector-executable: l2-c4-conformance adapter supported 14/14 vectors (pass 14, fail 0, unsupported 0).",
-      "knownDivergences": 1,
+      "knownDivergences": 2,
       "handoffPriority": "none",
       "modelCorrection": {
-        "decisionIds": [],
-        "statuses": [],
+        "decisionIds": [
+          "D-11"
+        ],
+        "statuses": [
+          "resolved (reference/policy final; frozen runtime/data handoffs and residual probes recorded)"
+        ],
         "doNotTreatAsFinal": false,
-        "summary": "no lead decision recorded"
+        "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
       },
       "rustImpl": {
         "pureCore": [
@@ -7531,10 +7599,10 @@
           "D-11"
         ],
         "statuses": [
-          "partially resolved (public); remaining items open"
+          "resolved (reference/policy final; frozen runtime/data handoffs and residual probes recorded)"
         ],
         "doNotTreatAsFinal": false,
-        "summary": "D-11: Remaining explicitly open items (after public resolutions)"
+        "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
       },
       "rustImpl": {
         "pureCore": [],
@@ -7547,7 +7615,7 @@
       "oracleFiles": [
         "oracle-vectors/sa-sets-enchant.json"
       ],
-      "oracleVectors": 13,
+      "oracleVectors": 15,
       "oracleVectorsExecutable": 0,
       "oracleVectorsFileLevel": 0,
       "executor": {
@@ -7560,7 +7628,7 @@
         "adapterPass": 0,
         "adapterFail": 0,
         "adapterUnsupported": 0,
-        "oracleVectors": 13,
+        "oracleVectors": 15,
         "oracleVectorsExecutable": 0,
         "oracleVectorsFileLevel": 0,
         "oracleFiles": [
@@ -9255,19 +9323,23 @@
       "ruleId": "weight.penalty_grade_and_effects",
       "domain": "D3",
       "title": "Weight Penalty (4270) load thresholds, grade effects and action blocks",
-      "classification": "refined",
+      "classification": "proven",
       "leanStatus": "proven",
       "gapStatus": "partial",
       "issue": "https://github.com/TON14/L2Solo/issues/331",
       "conformanceClass": "vector-executable",
-      "reason": "vector-executable: existing fixture-corpus test(s) caps_and_c4_rule_vectors_match_rust, weight_penalty_vectors_match_c4_reference exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/23 oracle vectors executed).",
+      "reason": "vector-executable: existing fixture-corpus test(s) caps_and_c4_rule_vectors_match_rust, weight_penalty_vectors_match_c4_reference exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/16 oracle vectors executed).",
       "knownDivergences": 3,
       "handoffPriority": "none",
       "modelCorrection": {
-        "decisionIds": [],
-        "statuses": [],
+        "decisionIds": [
+          "D-11"
+        ],
+        "statuses": [
+          "resolved (reference/policy final; frozen runtime/data handoffs and residual probes recorded)"
+        ],
         "doNotTreatAsFinal": false,
-        "summary": "no lead decision recorded"
+        "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
       },
       "rustImpl": {
         "pureCore": [
@@ -9290,7 +9362,7 @@
       "oracleFiles": [
         "oracle-vectors/weight-penalty.json"
       ],
-      "oracleVectors": 23,
+      "oracleVectors": 16,
       "oracleVectorsExecutable": 0,
       "oracleVectorsFileLevel": 0,
       "executor": {
@@ -9306,7 +9378,7 @@
         "adapterPass": 0,
         "adapterFail": 0,
         "adapterUnsupported": 0,
-        "oracleVectors": 23,
+        "oracleVectors": 16,
         "oracleVectorsExecutable": 0,
         "oracleVectorsFileLevel": 0,
         "oracleFiles": [
@@ -11411,7 +11483,7 @@
       "gapStatus": "partial",
       "issue": "https://github.com/TON14/L2Solo/issues/215",
       "conformanceClass": "vector-executable",
-      "reason": "vector-executable: l2-c4-conformance adapter supported 84/85 vectors (pass 70, fail 14, unsupported 1).",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 84/85 vectors (pass 84, fail 0, unsupported 1).",
       "knownDivergences": 1,
       "handoffPriority": "none",
       "modelCorrection": {
@@ -11444,8 +11516,8 @@
         "adapterVectors": 85,
         "adapterHandled": 85,
         "adapterSupported": 84,
-        "adapterPass": 70,
-        "adapterFail": 14,
+        "adapterPass": 84,
+        "adapterFail": 0,
         "adapterUnsupported": 1,
         "oracleVectors": 85,
         "oracleVectorsExecutable": 0,
@@ -13212,9 +13284,9 @@
       "leanStatus": "proven",
       "gapStatus": "open",
       "issue": "https://github.com/TON14/L2Solo/issues/349",
-      "conformanceClass": "model-only",
-      "reason": "model-only: no Rust implementation (rustImpl.pureCore and runtime are empty) and not a data-audit rule; 24 model/oracle vector(s) only (leanStatus=proven).",
-      "knownDivergences": 1,
+      "conformanceClass": "known-divergence",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) reference_divergence, unresolved_authority (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
+      "knownDivergences": 2,
       "handoffPriority": "none",
       "modelCorrection": {
         "decisionIds": [
@@ -13222,11 +13294,11 @@
           "D-11"
         ],
         "statuses": [
-          "no model change (rent schedule resolved at data level; edge details open)",
-          "partially resolved (public); remaining items open"
+          "model correction applied - final (canonical clan-hall auction/rent edges; L2Solo policy documented; runtime gap TON14/L2Solo#349)",
+          "resolved (reference/policy final; frozen runtime/data handoffs and residual probes recorded)"
         ],
         "doNotTreatAsFinal": false,
-        "summary": "D-04: clan_hall.auction_and_rent; D-11: Remaining explicitly open items (after public resolutions)"
+        "summary": "D-04: clan_hall.auction_and_rent; D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
       },
       "rustImpl": {
         "pureCore": [],
@@ -13235,7 +13307,7 @@
       "oracleFiles": [
         "oracle-vectors/clan-hall.json"
       ],
-      "oracleVectors": 24,
+      "oracleVectors": 40,
       "oracleVectorsExecutable": 0,
       "oracleVectorsFileLevel": 0,
       "executor": {
@@ -13248,7 +13320,7 @@
         "adapterPass": 0,
         "adapterFail": 0,
         "adapterUnsupported": 0,
-        "oracleVectors": 24,
+        "oracleVectors": 40,
         "oracleVectorsExecutable": 0,
         "oracleVectorsFileLevel": 0,
         "oracleFiles": [
@@ -13305,13 +13377,13 @@
     {
       "ruleId": "clan_war.declaration_requirements",
       "domain": "D6",
-      "title": "Clan-war declaration predicate and refusal order",
+      "title": "Clan-war declaration predicate and refusal order (level 3+, 15+ members; return-declaration target waiver)",
       "classification": "modeled-invariant",
       "leanStatus": "proven",
       "gapStatus": "partial",
       "issue": "https://github.com/TON14/L2Solo/issues/334",
       "conformanceClass": "vector-executable",
-      "reason": "vector-executable: l2-c4-conformance adapter supported 17/18 vectors (pass 17, fail 0, unsupported 1).",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 20/21 vectors (pass 17, fail 3, unsupported 1).",
       "knownDivergences": 1,
       "handoffPriority": "none",
       "modelCorrection": {
@@ -13319,7 +13391,7 @@
           "D-02"
         ],
         "statuses": [
-          "no model change (reference note only)"
+          "model correction applied - final (internal provisional canonical; runtime clean-core update tracked separately)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-02: clan_war.declaration_requirements"
@@ -13337,20 +13409,20 @@
       "oracleFiles": [
         "oracle-vectors/clan-war.json"
       ],
-      "oracleVectors": 18,
+      "oracleVectors": 21,
       "oracleVectorsExecutable": 0,
       "oracleVectorsFileLevel": 0,
       "executor": {
         "existingTests": [],
         "adapter": true,
         "adapterRegistered": true,
-        "adapterVectors": 18,
-        "adapterHandled": 18,
-        "adapterSupported": 17,
+        "adapterVectors": 21,
+        "adapterHandled": 21,
+        "adapterSupported": 20,
         "adapterPass": 17,
-        "adapterFail": 0,
+        "adapterFail": 3,
         "adapterUnsupported": 1,
-        "oracleVectors": 18,
+        "oracleVectors": 21,
         "oracleVectorsExecutable": 0,
         "oracleVectorsFileLevel": 0,
         "oracleFiles": [
@@ -13413,13 +13485,13 @@
     {
       "ruleId": "clan_war.period_and_cooldown",
       "domain": "D6",
-      "title": "Clan-war duration, phases and redeclaration cooldown (5-day public C4 rule; enforcement open)",
+      "title": "Clan-war duration, phases and redeclaration cooldown (observed 24h timeout; public 5-day intended; enforcement open)",
       "classification": "modeled-invariant",
       "leanStatus": "proven-component",
       "gapStatus": "open",
       "issue": "https://github.com/TON14/L2Solo/issues/334",
-      "conformanceClass": "model-only",
-      "reason": "model-only: no Rust implementation (rustImpl.pureCore and runtime are empty) and not a data-audit rule; 1 model/oracle vector(s) only (leanStatus=proven-component).",
+      "conformanceClass": "known-divergence",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) reference_divergence (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
       "knownDivergences": 1,
       "handoffPriority": "none",
       "modelCorrection": {
@@ -13427,7 +13499,7 @@
           "D-03"
         ],
         "statuses": [
-          "no model change (5-day public C4 rule; enforcement open)"
+          "model correction applied - final (internal provisional canonical; public 5-day intended divergence recorded; enforcement layer pending; runtime clean-core update tracked separately)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-03: clan_war.period_and_cooldown"
@@ -15125,7 +15197,7 @@
       "gapStatus": "partial",
       "issue": "https://github.com/TON14/L2Solo/issues/212",
       "conformanceClass": "vector-executable",
-      "reason": "vector-executable: l2-c4-conformance adapter supported 13/13 vectors (pass 12, fail 1, unsupported 0).",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 13/13 vectors (pass 13, fail 0, unsupported 0).",
       "knownDivergences": 0,
       "handoffPriority": "none",
       "modelCorrection": {
@@ -15158,8 +15230,8 @@
         "adapterVectors": 13,
         "adapterHandled": 13,
         "adapterSupported": 13,
-        "adapterPass": 12,
-        "adapterFail": 1,
+        "adapterPass": 13,
+        "adapterFail": 0,
         "adapterUnsupported": 0,
         "oracleVectors": 13,
         "oracleVectorsExecutable": 0,
@@ -16055,7 +16127,7 @@
       "gapStatus": "closed",
       "issue": null,
       "conformanceClass": "vector-executable",
-      "reason": "vector-executable: l2-c4-conformance adapter supported 10/10 vectors (pass 0, fail 10, unsupported 0).",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 10/10 vectors (pass 10, fail 0, unsupported 0).",
       "knownDivergences": 0,
       "handoffPriority": "none",
       "modelCorrection": {
@@ -16088,8 +16160,8 @@
         "adapterVectors": 10,
         "adapterHandled": 10,
         "adapterSupported": 10,
-        "adapterPass": 0,
-        "adapterFail": 10,
+        "adapterPass": 10,
+        "adapterFail": 0,
         "adapterUnsupported": 0,
         "oracleVectors": 10,
         "oracleVectorsExecutable": 0,
@@ -16210,7 +16282,7 @@
       "gapStatus": "closed",
       "issue": null,
       "conformanceClass": "vector-executable",
-      "reason": "vector-executable: l2-c4-conformance adapter supported 6/6 vectors (pass 4, fail 2, unsupported 0).",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 6/6 vectors (pass 6, fail 0, unsupported 0).",
       "knownDivergences": 0,
       "handoffPriority": "none",
       "modelCorrection": {
@@ -16241,8 +16313,8 @@
         "adapterVectors": 6,
         "adapterHandled": 6,
         "adapterSupported": 6,
-        "adapterPass": 4,
-        "adapterFail": 2,
+        "adapterPass": 6,
+        "adapterFail": 0,
         "adapterUnsupported": 0,
         "oracleVectors": 6,
         "oracleVectorsExecutable": 0,
@@ -16659,7 +16731,7 @@
       "gapStatus": "open",
       "issue": "https://github.com/TON14/L2Solo/issues/327",
       "conformanceClass": "vector-executable",
-      "reason": "vector-executable: l2-c4-conformance adapter supported 5/6 vectors (pass 4, fail 1, unsupported 1).",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 5/6 vectors (pass 5, fail 0, unsupported 1).",
       "knownDivergences": 0,
       "handoffPriority": "none",
       "modelCorrection": {
@@ -16691,8 +16763,8 @@
         "adapterVectors": 6,
         "adapterHandled": 6,
         "adapterSupported": 5,
-        "adapterPass": 4,
-        "adapterFail": 1,
+        "adapterPass": 5,
+        "adapterFail": 0,
         "adapterUnsupported": 1,
         "oracleVectors": 6,
         "oracleVectorsExecutable": 0,

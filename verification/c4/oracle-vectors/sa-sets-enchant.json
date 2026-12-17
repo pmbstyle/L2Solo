@@ -16,6 +16,8 @@
       "data_scan"
     ],
     "citationIds": [
+      "l2hub-c4-skill-3075-magic-paralyze",
+      "l2hub-c4-skill-3079-magic-paralyze",
       "l2solo-js-armor-sets-data",
       "l2solo-js-c4-armor-sets",
       "l2solo-js-c4-enchant-rules",
@@ -23,7 +25,15 @@
       "l2solo-js-effect-stats",
       "l2solo-js-equipment-skills-data",
       "l2solo-js-formulas",
-      "l2solo-js-weapon-sa-data"
+      "l2solo-js-weapon-sa-data",
+      "lineage2wiki-c4-skill-1068-might",
+      "lineage2wiki-c4-skill-1201-dryad-root",
+      "lineage2wiki-c4-skill-1257-decrease-weight",
+      "lineage2wiki-c4-skill-3075-magic-paralyze",
+      "lineage2wiki-c4-skill-3079-magic-paralyze",
+      "mobius-c4-item-5639",
+      "mobius-c4-item-6315",
+      "mobius-c4-item-7718"
     ]
   },
   "vectors": [
@@ -794,6 +804,158 @@
           "l2solo-js-equipment-skills-data",
           "l2solo-js-effect-stats",
           "l2solo-js-formulas"
+        ]
+      }
+    },
+    {
+      "id": "proc-magic-paralyze-data",
+      "ruleId": "sa.weapon_procs",
+      "arithmetic": "integer+data",
+      "inputs": {
+        "audit": "C4 data 3075/3079"
+      },
+      "expected": {
+        "abnormalTimeMs": 120000,
+        "activateRate": 20,
+        "lvBonusRate": 1,
+        "effect": "p_block_act",
+        "abnormalType": "paralyze",
+        "basicProperty": "wit",
+        "attribute": "attr_paralyze",
+        "targetType": "enemy_only",
+        "affectScope": "single",
+        "effectPoint": -100,
+        "skillLevels": {
+          "3075": [
+            [
+              1,
+              64
+            ],
+            [
+              2,
+              67
+            ]
+          ],
+          "3079": [
+            [
+              1,
+              46
+            ],
+            [
+              2,
+              49
+            ],
+            [
+              3,
+              52
+            ],
+            [
+              4,
+              55
+            ],
+            [
+              5,
+              28
+            ],
+            [
+              6,
+              61
+            ]
+          ]
+        }
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-js-c4-armor-sets",
+          "l2solo-js-armor-sets-data",
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-effect-stats",
+          "l2solo-js-formulas",
+          "lineage2wiki-c4-skill-3075-magic-paralyze",
+          "lineage2wiki-c4-skill-3079-magic-paralyze",
+          "l2hub-c4-skill-3075-magic-paralyze",
+          "l2hub-c4-skill-3079-magic-paralyze",
+          "lineage2wiki-c4-skill-1068-might",
+          "lineage2wiki-c4-skill-1257-decrease-weight",
+          "lineage2wiki-c4-skill-1201-dryad-root",
+          "mobius-c4-item-5639",
+          "mobius-c4-item-6315",
+          "mobius-c4-item-7718"
+        ]
+      }
+    },
+    {
+      "id": "proc-magic-paralyze-bindings",
+      "ruleId": "sa.weapon_procs",
+      "arithmetic": "integer+data",
+      "inputs": {
+        "audit": "C4 item bindings 5639/6315/7718"
+      },
+      "expected": {
+        "c4Bindings": {
+          "5639": {
+            "skillId": 3075,
+            "level": 1,
+            "chance": 5
+          },
+          "6315": {
+            "skillId": 3079,
+            "level": 3,
+            "chance": 5
+          },
+          "7718": {
+            "skillId": 3079,
+            "level": 3,
+            "chance": 5
+          }
+        },
+        "frozenCatalogPolicy": {
+          "durationMs": 15000,
+          "bindings": {
+            "5639": {
+              "skillId": 3075,
+              "level": 1,
+              "chance": 10
+            },
+            "6315": {
+              "skillId": 3079,
+              "level": 1,
+              "chance": 5
+            },
+            "7718": {
+              "skillId": 3079,
+              "level": 1,
+              "chance": 5
+            }
+          },
+          "has3079Level3": false
+        }
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-js-c4-armor-sets",
+          "l2solo-js-armor-sets-data",
+          "l2solo-js-c4-enchant-rules",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-effect-stats",
+          "l2solo-js-formulas",
+          "lineage2wiki-c4-skill-3075-magic-paralyze",
+          "lineage2wiki-c4-skill-3079-magic-paralyze",
+          "l2hub-c4-skill-3075-magic-paralyze",
+          "l2hub-c4-skill-3079-magic-paralyze",
+          "lineage2wiki-c4-skill-1068-might",
+          "lineage2wiki-c4-skill-1257-decrease-weight",
+          "lineage2wiki-c4-skill-1201-dryad-root",
+          "mobius-c4-item-5639",
+          "mobius-c4-item-6315",
+          "mobius-c4-item-7718"
         ]
       }
     },

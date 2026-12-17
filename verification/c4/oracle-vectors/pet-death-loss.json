@@ -11,10 +11,10 @@
       "reference_formula_checked_against_data"
     ],
     "citationIds": [
-      "l2solo-js-c4-skill-effects",
       "l2solo-js-pet-rules",
       "l2solo-js-pet-runtime",
       "l2solo-js-pet-stats-data",
+      "lineage2wiki-c4-skill-2179-pet-resurrect",
       "lisvus-pet-instance"
     ]
   },
@@ -22,23 +22,26 @@
     {
       "id": "audit-12077-level-1",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 1,
         "expBefore": 5000,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 41,
-        "lostExp": 41,
-        "expAfter": 4959,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 127,
+        "deathLoss": 127,
+        "lostExp": 127,
+        "expAfter": 4873,
         "levelAfter": 6,
         "recovery": 100,
-        "restored": 41,
+        "restored": 127,
         "expAfterRevive": 5000,
         "levelAfterRevive": 6
       },
@@ -49,30 +52,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-2",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 2,
         "expBefore": 5636,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 10,
-        "lostExp": 10,
-        "expAfter": 5626,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 31,
+        "deathLoss": 31,
+        "lostExp": 31,
+        "expAfter": 5605,
         "levelAfter": 6,
         "recovery": 100,
-        "restored": 10,
+        "restored": 31,
         "expAfterRevive": 5636,
         "levelAfterRevive": 6
       },
@@ -83,30 +89,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-3",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 3,
         "expBefore": 5798,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 28,
-        "lostExp": 28,
-        "expAfter": 5770,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 85,
+        "deathLoss": 85,
+        "lostExp": 85,
+        "expAfter": 5713,
         "levelAfter": 6,
         "recovery": 100,
-        "restored": 28,
+        "restored": 85,
         "expAfterRevive": 5798,
         "levelAfterRevive": 6
       },
@@ -117,30 +126,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-4",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 4,
         "expBefore": 6236,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 57,
-        "lostExp": 57,
-        "expAfter": 6179,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 177,
+        "deathLoss": 177,
+        "lostExp": 177,
+        "expAfter": 6059,
         "levelAfter": 6,
         "recovery": 100,
-        "restored": 57,
+        "restored": 177,
         "expAfterRevive": 6236,
         "levelAfterRevive": 6
       },
@@ -151,30 +163,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-5",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 5,
         "expBefore": 7158,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 103,
-        "lostExp": 103,
-        "expAfter": 7055,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 318,
+        "deathLoss": 318,
+        "lostExp": 318,
+        "expAfter": 6840,
         "levelAfter": 7,
         "recovery": 100,
-        "restored": 103,
+        "restored": 318,
         "expAfterRevive": 7158,
         "levelAfterRevive": 7
       },
@@ -185,30 +200,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-6",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 6,
         "expBefore": 8836,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 168,
-        "lostExp": 168,
-        "expAfter": 8668,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 517,
+        "deathLoss": 517,
+        "lostExp": 517,
+        "expAfter": 8319,
         "levelAfter": 7,
         "recovery": 100,
-        "restored": 168,
+        "restored": 517,
         "expAfterRevive": 8836,
         "levelAfterRevive": 7
       },
@@ -219,30 +237,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-7",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 7,
         "expBefore": 11598,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 255,
-        "lostExp": 255,
-        "expAfter": 11343,
-        "levelAfter": 8,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 784,
+        "deathLoss": 784,
+        "lostExp": 784,
+        "expAfter": 10814,
+        "levelAfter": 7,
         "recovery": 100,
-        "restored": 255,
+        "restored": 784,
         "expAfterRevive": 11598,
         "levelAfterRevive": 8
       },
@@ -253,30 +274,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-8",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 8,
         "expBefore": 15836,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 366,
-        "lostExp": 366,
-        "expAfter": 15470,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 1124,
+        "deathLoss": 1124,
+        "lostExp": 1124,
+        "expAfter": 14712,
         "levelAfter": 8,
         "recovery": 100,
-        "restored": 366,
+        "restored": 1124,
         "expAfterRevive": 15836,
         "levelAfterRevive": 8
       },
@@ -287,30 +311,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-9",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 9,
         "expBefore": 21998,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 505,
-        "lostExp": 505,
-        "expAfter": 21493,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 1547,
+        "deathLoss": 1547,
+        "lostExp": 1547,
+        "expAfter": 20451,
         "levelAfter": 9,
         "recovery": 100,
-        "restored": 505,
+        "restored": 1547,
         "expAfterRevive": 21998,
         "levelAfterRevive": 9
       },
@@ -321,30 +348,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-10",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 10,
         "expBefore": 30596,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 673,
-        "lostExp": 673,
-        "expAfter": 29923,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 2059,
+        "deathLoss": 2059,
+        "lostExp": 2059,
+        "expAfter": 28537,
         "levelAfter": 10,
         "recovery": 100,
-        "restored": 673,
+        "restored": 2059,
         "expAfterRevive": 30596,
         "levelAfterRevive": 10
       },
@@ -355,30 +385,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-11",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 11,
         "expBefore": 42198,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 873,
-        "lostExp": 873,
-        "expAfter": 41325,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 2666,
+        "deathLoss": 2666,
+        "lostExp": 2666,
+        "expAfter": 39532,
         "levelAfter": 11,
         "recovery": 100,
-        "restored": 873,
+        "restored": 2666,
         "expAfterRevive": 42198,
         "levelAfterRevive": 11
       },
@@ -389,30 +422,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-12",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 12,
         "expBefore": 57436,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 1107,
-        "lostExp": 1107,
-        "expAfter": 56329,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 3374,
+        "deathLoss": 3374,
+        "lostExp": 3374,
+        "expAfter": 54062,
         "levelAfter": 12,
         "recovery": 100,
-        "restored": 1107,
+        "restored": 3374,
         "expAfterRevive": 57436,
         "levelAfterRevive": 12
       },
@@ -423,30 +459,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-13",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 13,
         "expBefore": 76998,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 1377,
-        "lostExp": 1377,
-        "expAfter": 75621,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 4188,
+        "deathLoss": 4188,
+        "lostExp": 4188,
+        "expAfter": 72810,
         "levelAfter": 13,
         "recovery": 100,
-        "restored": 1377,
+        "restored": 4188,
         "expAfterRevive": 76998,
         "levelAfterRevive": 13
       },
@@ -457,30 +496,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-14",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 14,
         "expBefore": 101636,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 1685,
-        "lostExp": 1685,
-        "expAfter": 99951,
-        "levelAfter": 14,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 5112,
+        "deathLoss": 5112,
+        "lostExp": 5112,
+        "expAfter": 96524,
+        "levelAfter": 13,
         "recovery": 100,
-        "restored": 1685,
+        "restored": 5112,
         "expAfterRevive": 101636,
         "levelAfterRevive": 14
       },
@@ -491,30 +533,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-15",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 15,
         "expBefore": 132158,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 2032,
-        "lostExp": 2032,
-        "expAfter": 130126,
-        "levelAfter": 15,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 6150,
+        "deathLoss": 6150,
+        "lostExp": 6150,
+        "expAfter": 126008,
+        "levelAfter": 14,
         "recovery": 100,
-        "restored": 2032,
+        "restored": 6150,
         "expAfterRevive": 132158,
         "levelAfterRevive": 15
       },
@@ -525,30 +570,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-16",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 16,
         "expBefore": 169436,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 2419,
-        "lostExp": 2419,
-        "expAfter": 167017,
-        "levelAfter": 16,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 7306,
+        "deathLoss": 7306,
+        "lostExp": 7306,
+        "expAfter": 162130,
+        "levelAfter": 15,
         "recovery": 100,
-        "restored": 2419,
+        "restored": 7306,
         "expAfterRevive": 169436,
         "levelAfterRevive": 16
       },
@@ -559,30 +607,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-17",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 17,
         "expBefore": 214398,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 2848,
-        "lostExp": 2848,
-        "expAfter": 211550,
-        "levelAfter": 17,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 8582,
+        "deathLoss": 8582,
+        "lostExp": 8582,
+        "expAfter": 205816,
+        "levelAfter": 16,
         "recovery": 100,
-        "restored": 2848,
+        "restored": 8582,
         "expAfterRevive": 214398,
         "levelAfterRevive": 17
       },
@@ -593,30 +644,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-18",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 18,
         "expBefore": 268036,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 3320,
-        "lostExp": 3320,
-        "expAfter": 264716,
-        "levelAfter": 18,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 9979,
+        "deathLoss": 9979,
+        "lostExp": 9979,
+        "expAfter": 258057,
+        "levelAfter": 17,
         "recovery": 100,
-        "restored": 3320,
+        "restored": 9979,
         "expAfterRevive": 268036,
         "levelAfterRevive": 18
       },
@@ -627,30 +681,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-19",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 19,
         "expBefore": 331398,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 3836,
-        "lostExp": 3836,
-        "expAfter": 327562,
-        "levelAfter": 19,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 11500,
+        "deathLoss": 11500,
+        "lostExp": 11500,
+        "expAfter": 319898,
+        "levelAfter": 18,
         "recovery": 100,
-        "restored": 3836,
+        "restored": 11500,
         "expAfterRevive": 331398,
         "levelAfterRevive": 19
       },
@@ -661,30 +718,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-20",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 20,
         "expBefore": 405596,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 4396,
-        "lostExp": 4396,
-        "expAfter": 401200,
-        "levelAfter": 20,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 13145,
+        "deathLoss": 13145,
+        "lostExp": 13145,
+        "expAfter": 392451,
+        "levelAfter": 19,
         "recovery": 100,
-        "restored": 4396,
+        "restored": 13145,
         "expAfterRevive": 405596,
         "levelAfterRevive": 20
       },
@@ -695,30 +755,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-21",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 21,
         "expBefore": 491798,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 5002,
-        "lostExp": 5002,
-        "expAfter": 486796,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 14915,
+        "deathLoss": 14915,
+        "lostExp": 14915,
+        "expAfter": 476883,
         "levelAfter": 20,
         "recovery": 100,
-        "restored": 5002,
+        "restored": 14915,
         "expAfterRevive": 491798,
         "levelAfterRevive": 21
       },
@@ -729,30 +792,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-22",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 22,
         "expBefore": 591236,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 5653,
-        "lostExp": 5653,
-        "expAfter": 585583,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 16809,
+        "deathLoss": 16809,
+        "lostExp": 16809,
+        "expAfter": 574427,
         "levelAfter": 21,
         "recovery": 100,
-        "restored": 5653,
+        "restored": 16809,
         "expAfterRevive": 591236,
         "levelAfterRevive": 22
       },
@@ -763,30 +829,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-23",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 23,
         "expBefore": 705198,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 6349,
-        "lostExp": 6349,
-        "expAfter": 698849,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 18826,
+        "deathLoss": 18826,
+        "lostExp": 18826,
+        "expAfter": 686372,
         "levelAfter": 22,
         "recovery": 100,
-        "restored": 6349,
+        "restored": 18826,
         "expAfterRevive": 705198,
         "levelAfterRevive": 23
       },
@@ -797,30 +866,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-24",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 24,
         "expBefore": 835036,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 7091,
-        "lostExp": 7091,
-        "expAfter": 827945,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 20964,
+        "deathLoss": 20964,
+        "lostExp": 20964,
+        "expAfter": 814072,
         "levelAfter": 23,
         "recovery": 100,
-        "restored": 7091,
+        "restored": 20964,
         "expAfterRevive": 835036,
         "levelAfterRevive": 24
       },
@@ -831,30 +903,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-25",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 25,
         "expBefore": 982158,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 7879,
-        "lostExp": 7879,
-        "expAfter": 974279,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 23222,
+        "deathLoss": 23222,
+        "lostExp": 23222,
+        "expAfter": 958936,
         "levelAfter": 24,
         "recovery": 100,
-        "restored": 7879,
+        "restored": 23222,
         "expAfterRevive": 982158,
         "levelAfterRevive": 25
       },
@@ -865,30 +940,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-26",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 26,
         "expBefore": 1148036,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 8712,
-        "lostExp": 8712,
-        "expAfter": 1139324,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 25597,
+        "deathLoss": 25597,
+        "lostExp": 25597,
+        "expAfter": 1122439,
         "levelAfter": 25,
         "recovery": 100,
-        "restored": 8712,
+        "restored": 25597,
         "expAfterRevive": 1148036,
         "levelAfterRevive": 26
       },
@@ -899,30 +977,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-27",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 27,
         "expBefore": 1334198,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 9591,
-        "lostExp": 9591,
-        "expAfter": 1324607,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 28085,
+        "deathLoss": 28085,
+        "lostExp": 28085,
+        "expAfter": 1306113,
         "levelAfter": 26,
         "recovery": 100,
-        "restored": 9591,
+        "restored": 28085,
         "expAfterRevive": 1334198,
         "levelAfterRevive": 27
       },
@@ -933,30 +1014,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-28",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 28,
         "expBefore": 1542236,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 10513,
-        "lostExp": 10513,
-        "expAfter": 1531723,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 30681,
+        "deathLoss": 30681,
+        "lostExp": 30681,
+        "expAfter": 1511555,
         "levelAfter": 27,
         "recovery": 100,
-        "restored": 10513,
+        "restored": 30681,
         "expAfterRevive": 1542236,
         "levelAfterRevive": 28
       },
@@ -967,30 +1051,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-29",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 29,
         "expBefore": 1773798,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 11479,
-        "lostExp": 11479,
-        "expAfter": 1762319,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 33383,
+        "deathLoss": 33383,
+        "lostExp": 33383,
+        "expAfter": 1740415,
         "levelAfter": 28,
         "recovery": 100,
-        "restored": 11479,
+        "restored": 33383,
         "expAfterRevive": 1773798,
         "levelAfterRevive": 29
       },
@@ -1001,30 +1088,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-30",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 30,
         "expBefore": 2030596,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 12487,
-        "lostExp": 12487,
-        "expAfter": 2018109,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 36184,
+        "deathLoss": 36184,
+        "lostExp": 36184,
+        "expAfter": 1994412,
         "levelAfter": 29,
         "recovery": 100,
-        "restored": 12487,
+        "restored": 36184,
         "expAfterRevive": 2030596,
         "levelAfterRevive": 30
       },
@@ -1035,30 +1125,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-31",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 31,
         "expBefore": 2314398,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 13537,
-        "lostExp": 13537,
-        "expAfter": 2300861,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 39079,
+        "deathLoss": 39079,
+        "lostExp": 39079,
+        "expAfter": 2275319,
         "levelAfter": 30,
         "recovery": 100,
-        "restored": 13537,
+        "restored": 39079,
         "expAfterRevive": 2314398,
         "levelAfterRevive": 31
       },
@@ -1069,30 +1162,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-32",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 32,
         "expBefore": 2627036,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 14627,
-        "lostExp": 14627,
-        "expAfter": 2612409,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 42061,
+        "deathLoss": 42061,
+        "lostExp": 42061,
+        "expAfter": 2584975,
         "levelAfter": 31,
         "recovery": 100,
-        "restored": 14627,
+        "restored": 42061,
         "expAfterRevive": 2627036,
         "levelAfterRevive": 32
       },
@@ -1103,30 +1199,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-33",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 33,
         "expBefore": 2970398,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 15756,
-        "lostExp": 15756,
-        "expAfter": 2954642,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 45124,
+        "deathLoss": 45124,
+        "lostExp": 45124,
+        "expAfter": 2925274,
         "levelAfter": 32,
         "recovery": 100,
-        "restored": 15756,
+        "restored": 45124,
         "expAfterRevive": 2970398,
         "levelAfterRevive": 33
       },
@@ -1137,30 +1236,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-34",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 34,
         "expBefore": 3346436,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 16922,
-        "lostExp": 16922,
-        "expAfter": 3329514,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 48259,
+        "deathLoss": 48259,
+        "lostExp": 48259,
+        "expAfter": 3298177,
         "levelAfter": 33,
         "recovery": 100,
-        "restored": 16922,
+        "restored": 48259,
         "expAfterRevive": 3346436,
         "levelAfterRevive": 34
       },
@@ -1171,30 +1273,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-35",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 35,
         "expBefore": 3757158,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 18123,
-        "lostExp": 18123,
-        "expAfter": 3739035,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 51459,
+        "deathLoss": 51459,
+        "lostExp": 51459,
+        "expAfter": 3705699,
         "levelAfter": 34,
         "recovery": 100,
-        "restored": 18123,
+        "restored": 51459,
         "expAfterRevive": 3757158,
         "levelAfterRevive": 35
       },
@@ -1205,30 +1310,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-36",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 36,
         "expBefore": 4204636,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 19357,
-        "lostExp": 19357,
-        "expAfter": 4185279,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 54715,
+        "deathLoss": 54715,
+        "lostExp": 54715,
+        "expAfter": 4149921,
         "levelAfter": 35,
         "recovery": 100,
-        "restored": 19357,
+        "restored": 54715,
         "expAfterRevive": 4204636,
         "levelAfterRevive": 36
       },
@@ -1239,30 +1347,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-37",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 37,
         "expBefore": 4690998,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 20623,
-        "lostExp": 20623,
-        "expAfter": 4670375,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 58018,
+        "deathLoss": 58018,
+        "lostExp": 58018,
+        "expAfter": 4632980,
         "levelAfter": 36,
         "recovery": 100,
-        "restored": 20623,
+        "restored": 58018,
         "expAfterRevive": 4690998,
         "levelAfterRevive": 37
       },
@@ -1273,30 +1384,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-38",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 38,
         "expBefore": 5218436,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 21917,
-        "lostExp": 21917,
-        "expAfter": 5196519,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 61356,
+        "deathLoss": 61356,
+        "lostExp": 61356,
+        "expAfter": 5157080,
         "levelAfter": 37,
         "recovery": 100,
-        "restored": 21917,
+        "restored": 61356,
         "expAfterRevive": 5218436,
         "levelAfterRevive": 38
       },
@@ -1307,30 +1421,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-39",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 39,
         "expBefore": 5789198,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 23238,
-        "lostExp": 23238,
-        "expAfter": 5765960,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 64721,
+        "deathLoss": 64721,
+        "lostExp": 64721,
+        "expAfter": 5724477,
         "levelAfter": 38,
         "recovery": 100,
-        "restored": 23238,
+        "restored": 64721,
         "expAfterRevive": 5789198,
         "levelAfterRevive": 39
       },
@@ -1341,30 +1458,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-40",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 40,
         "expBefore": 6405596,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 24583,
-        "lostExp": 24583,
-        "expAfter": 6381013,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 68101,
+        "deathLoss": 68101,
+        "lostExp": 68101,
+        "expAfter": 6337495,
         "levelAfter": 39,
         "recovery": 100,
-        "restored": 24583,
+        "restored": 68101,
         "expAfterRevive": 6405596,
         "levelAfterRevive": 40
       },
@@ -1375,30 +1495,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-41",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 41,
         "expBefore": 7069998,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 25949,
-        "lostExp": 25949,
-        "expAfter": 7044049,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 71483,
+        "deathLoss": 71483,
+        "lostExp": 71483,
+        "expAfter": 6998515,
         "levelAfter": 40,
         "recovery": 100,
-        "restored": 25949,
+        "restored": 71483,
         "expAfterRevive": 7069998,
         "levelAfterRevive": 41
       },
@@ -1409,30 +1532,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-42",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 42,
         "expBefore": 7784836,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 27332,
-        "lostExp": 27332,
-        "expAfter": 7757504,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 74856,
+        "deathLoss": 74856,
+        "lostExp": 74856,
+        "expAfter": 7709980,
         "levelAfter": 41,
         "recovery": 100,
-        "restored": 27332,
+        "restored": 74856,
         "expAfterRevive": 7784836,
         "levelAfterRevive": 42
       },
@@ -1443,30 +1569,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-43",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 43,
         "expBefore": 8552598,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 28731,
-        "lostExp": 28731,
-        "expAfter": 8523867,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 78207,
+        "deathLoss": 78207,
+        "lostExp": 78207,
+        "expAfter": 8474391,
         "levelAfter": 42,
         "recovery": 100,
-        "restored": 28731,
+        "restored": 78207,
         "expAfterRevive": 8552598,
         "levelAfterRevive": 43
       },
@@ -1477,30 +1606,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-44",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 44,
         "expBefore": 9375836,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 30141,
-        "lostExp": 30141,
-        "expAfter": 9345695,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 81522,
+        "deathLoss": 81522,
+        "lostExp": 81522,
+        "expAfter": 9294314,
         "levelAfter": 43,
         "recovery": 100,
-        "restored": 30141,
+        "restored": 81522,
         "expAfterRevive": 9375836,
         "levelAfterRevive": 44
       },
@@ -1511,30 +1643,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-45",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 45,
         "expBefore": 10257158,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 31560,
-        "lostExp": 31560,
-        "expAfter": 10225598,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 84787,
+        "deathLoss": 84787,
+        "lostExp": 84787,
+        "expAfter": 10172371,
         "levelAfter": 44,
         "recovery": 100,
-        "restored": 31560,
+        "restored": 84787,
         "expAfterRevive": 10257158,
         "levelAfterRevive": 45
       },
@@ -1545,30 +1680,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-46",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 46,
         "expBefore": 11199236,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 32982,
-        "lostExp": 32982,
-        "expAfter": 11166254,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 87986,
+        "deathLoss": 87986,
+        "lostExp": 87986,
+        "expAfter": 11111250,
         "levelAfter": 45,
         "recovery": 100,
-        "restored": 32982,
+        "restored": 87986,
         "expAfterRevive": 11199236,
         "levelAfterRevive": 46
       },
@@ -1579,30 +1717,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-47",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 47,
         "expBefore": 12204798,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 34406,
-        "lostExp": 34406,
-        "expAfter": 12170392,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 91106,
+        "deathLoss": 91106,
+        "lostExp": 91106,
+        "expAfter": 12113692,
         "levelAfter": 46,
         "recovery": 100,
-        "restored": 34406,
+        "restored": 91106,
         "expAfterRevive": 12204798,
         "levelAfterRevive": 47
       },
@@ -1613,30 +1754,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-48",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 48,
         "expBefore": 13276636,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 35826,
-        "lostExp": 35826,
-        "expAfter": 13240810,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 94129,
+        "deathLoss": 94129,
+        "lostExp": 94129,
+        "expAfter": 13182507,
         "levelAfter": 47,
         "recovery": 100,
-        "restored": 35826,
+        "restored": 94129,
         "expAfterRevive": 13276636,
         "levelAfterRevive": 48
       },
@@ -1647,30 +1791,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-49",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 49,
         "expBefore": 14417598,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 37239,
-        "lostExp": 37239,
-        "expAfter": 14380359,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 97039,
+        "deathLoss": 97039,
+        "lostExp": 97039,
+        "expAfter": 14320559,
         "levelAfter": 48,
         "recovery": 100,
-        "restored": 37239,
+        "restored": 97039,
         "expAfterRevive": 14417598,
         "levelAfterRevive": 49
       },
@@ -1681,30 +1828,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-50",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 50,
         "expBefore": 15630596,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 57960,
-        "lostExp": 57960,
-        "expAfter": 15572636,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 154560,
+        "deathLoss": 154560,
+        "lostExp": 154560,
+        "expAfter": 15476036,
         "levelAfter": 49,
         "recovery": 100,
-        "restored": 57960,
+        "restored": 154560,
         "expAfterRevive": 15630596,
         "levelAfterRevive": 50
       },
@@ -1715,30 +1865,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-51",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 51,
         "expBefore": 17562599,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 60037,
-        "lostExp": 60037,
-        "expAfter": 17502562,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 163924,
+        "deathLoss": 163924,
+        "lostExp": 163924,
+        "expAfter": 17398675,
         "levelAfter": 50,
         "recovery": 100,
-        "restored": 60037,
+        "restored": 163924,
         "expAfterRevive": 17562599,
         "levelAfterRevive": 51
       },
@@ -1749,30 +1902,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-52",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 52,
         "expBefore": 19611656,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 62083,
-        "lostExp": 62083,
-        "expAfter": 19549573,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 173659,
+        "deathLoss": 173659,
+        "lostExp": 173659,
+        "expAfter": 19437997,
         "levelAfter": 51,
         "recovery": 100,
-        "restored": 62083,
+        "restored": 173659,
         "expAfterRevive": 19611656,
         "levelAfterRevive": 52
       },
@@ -1783,30 +1939,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-53",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 53,
         "expBefore": 21782399,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 64091,
-        "lostExp": 64091,
-        "expAfter": 21718308,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 183772,
+        "deathLoss": 183772,
+        "lostExp": 183772,
+        "expAfter": 21598627,
         "levelAfter": 52,
         "recovery": 100,
-        "restored": 64091,
+        "restored": 183772,
         "expAfterRevive": 21782399,
         "levelAfterRevive": 53
       },
@@ -1817,30 +1976,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-54",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 54,
         "expBefore": 24079556,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 66052,
-        "lostExp": 66052,
-        "expAfter": 24013504,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 194270,
+        "deathLoss": 194270,
+        "lostExp": 194270,
+        "expAfter": 23885286,
         "levelAfter": 53,
         "recovery": 100,
-        "restored": 66052,
+        "restored": 194270,
         "expAfterRevive": 24079556,
         "levelAfterRevive": 54
       },
@@ -1851,30 +2013,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-55",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 55,
         "expBefore": 26507939,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 90613,
-        "lostExp": 90613,
-        "expAfter": 26417326,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 273548,
+        "deathLoss": 273548,
+        "lostExp": 273548,
+        "expAfter": 26234391,
         "levelAfter": 54,
         "recovery": 100,
-        "restored": 90613,
+        "restored": 273548,
         "expAfterRevive": 26507939,
         "levelAfterRevive": 55
       },
@@ -1885,30 +2050,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-56",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 56,
         "expBefore": 29927294,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 93074,
-        "lostExp": 93074,
-        "expAfter": 29834220,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 288602,
+        "deathLoss": 288602,
+        "lostExp": 288602,
+        "expAfter": 29638692,
         "levelAfter": 55,
         "recovery": 100,
-        "restored": 93074,
+        "restored": 288602,
         "expAfterRevive": 29927294,
         "levelAfterRevive": 56
       },
@@ -1919,30 +2087,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-57",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 57,
         "expBefore": 33534819,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 95442,
-        "lostExp": 95442,
-        "expAfter": 33439377,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 304198,
+        "deathLoss": 304198,
+        "lostExp": 304198,
+        "expAfter": 33230621,
         "levelAfter": 56,
         "recovery": 100,
-        "restored": 95442,
+        "restored": 304198,
         "expAfterRevive": 33534819,
         "levelAfterRevive": 57
       },
@@ -1953,30 +2124,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-58",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 58,
         "expBefore": 37337294,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 97706,
-        "lostExp": 97706,
-        "expAfter": 37239588,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 320346,
+        "deathLoss": 320346,
+        "lostExp": 320346,
+        "expAfter": 37016948,
         "levelAfter": 57,
         "recovery": 100,
-        "restored": 97706,
+        "restored": 320346,
         "expAfterRevive": 37337294,
         "levelAfterRevive": 58
       },
@@ -1987,30 +2161,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-59",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 59,
         "expBefore": 41341619,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 99853,
-        "lostExp": 99853,
-        "expAfter": 41241766,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 337055,
+        "deathLoss": 337055,
+        "lostExp": 337055,
+        "expAfter": 41004564,
         "levelAfter": 58,
         "recovery": 100,
-        "restored": 99853,
+        "restored": 337055,
         "expAfterRevive": 41341619,
         "levelAfterRevive": 59
       },
@@ -2021,30 +2198,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-60",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 60,
         "expBefore": 45554814,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 152808,
-        "lostExp": 152808,
-        "expAfter": 45402006,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 531504,
+        "deathLoss": 531504,
+        "lostExp": 531504,
+        "expAfter": 45023310,
         "levelAfter": 59,
         "recovery": 100,
-        "restored": 152808,
+        "restored": 531504,
         "expAfterRevive": 45554814,
         "levelAfterRevive": 60
       },
@@ -2055,30 +2235,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-61",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 61,
         "expBefore": 52198622,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 155625,
-        "lostExp": 155625,
-        "expAfter": 52042997,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 558296,
+        "deathLoss": 558296,
+        "lostExp": 558296,
+        "expAfter": 51640326,
         "levelAfter": 60,
         "recovery": 100,
-        "restored": 155625,
+        "restored": 558296,
         "expAfterRevive": 52198622,
         "levelAfterRevive": 61
       },
@@ -2089,30 +2272,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-62",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 62,
         "expBefore": 59177334,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 158213,
-        "lostExp": 158213,
-        "expAfter": 59019121,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 585975,
+        "deathLoss": 585975,
+        "lostExp": 585975,
+        "expAfter": 58591359,
         "levelAfter": 61,
         "recovery": 100,
-        "restored": 158213,
+        "restored": 585975,
         "expAfterRevive": 59177334,
         "levelAfterRevive": 62
       },
@@ -2123,30 +2309,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-63",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 63,
         "expBefore": 66502022,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 160552,
-        "lostExp": 160552,
-        "expAfter": 66341470,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 614552,
+        "deathLoss": 614552,
+        "lostExp": 614552,
+        "expAfter": 65887470,
         "levelAfter": 62,
         "recovery": 100,
-        "restored": 160552,
+        "restored": 614552,
         "expAfterRevive": 66502022,
         "levelAfterRevive": 63
       },
@@ -2157,30 +2346,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-64",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 64,
         "expBefore": 74183934,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 162621,
-        "lostExp": 162621,
-        "expAfter": 74021313,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 644045,
+        "deathLoss": 644045,
+        "lostExp": 644045,
+        "expAfter": 73539889,
         "levelAfter": 63,
         "recovery": 100,
-        "restored": 162621,
+        "restored": 644045,
         "expAfterRevive": 74183934,
         "levelAfterRevive": 64
       },
@@ -2191,30 +2383,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-65",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 65,
         "expBefore": 82234502,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 219202,
-        "lostExp": 219202,
-        "expAfter": 82015300,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 899288,
+        "deathLoss": 899288,
+        "lostExp": 899288,
+        "expAfter": 81335214,
         "levelAfter": 64,
         "recovery": 100,
-        "restored": 219202,
+        "restored": 899288,
         "expAfterRevive": 82234502,
         "levelAfterRevive": 65
       },
@@ -2225,30 +2420,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-66",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 66,
         "expBefore": 93475612,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 221160,
-        "lostExp": 221160,
-        "expAfter": 93254452,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 941108,
+        "deathLoss": 941108,
+        "lostExp": 941108,
+        "expAfter": 92534504,
         "levelAfter": 65,
         "recovery": 100,
-        "restored": 221160,
+        "restored": 941108,
         "expAfterRevive": 93475612,
         "levelAfterRevive": 66
       },
@@ -2259,30 +2457,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-67",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 67,
         "expBefore": 105239462,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 222676,
-        "lostExp": 222676,
-        "expAfter": 105016786,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 984204,
+        "deathLoss": 984204,
+        "lostExp": 984204,
+        "expAfter": 104255258,
         "levelAfter": 66,
         "recovery": 100,
-        "restored": 222676,
+        "restored": 984204,
         "expAfterRevive": 105239462,
         "levelAfterRevive": 67
       },
@@ -2293,30 +2494,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-68",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 68,
         "expBefore": 117542012,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 223720,
-        "lostExp": 223720,
-        "expAfter": 117318292,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 1028596,
+        "deathLoss": 1028596,
+        "lostExp": 1028596,
+        "expAfter": 116513416,
         "levelAfter": 67,
         "recovery": 100,
-        "restored": 223720,
+        "restored": 1028596,
         "expAfterRevive": 117542012,
         "levelAfterRevive": 68
       },
@@ -2327,30 +2531,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-69",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 69,
         "expBefore": 130399462,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 224261,
-        "lostExp": 224261,
-        "expAfter": 130175201,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 1074303,
+        "deathLoss": 1074303,
+        "lostExp": 1074303,
+        "expAfter": 129325159,
         "levelAfter": 68,
         "recovery": 100,
-        "restored": 224261,
+        "restored": 1074303,
         "expAfterRevive": 130399462,
         "levelAfterRevive": 69
       },
@@ -2361,30 +2568,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-70",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 70,
         "expBefore": 143828252,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 224269,
-        "lostExp": 224269,
-        "expAfter": 143603983,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 1121344,
+        "deathLoss": 1121344,
+        "lostExp": 1121344,
+        "expAfter": 142706908,
         "levelAfter": 69,
         "recovery": 100,
-        "restored": 224269,
+        "restored": 1121344,
         "expAfterRevive": 143828252,
         "levelAfterRevive": 70
       },
@@ -2395,30 +2605,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-71",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 71,
         "expBefore": 157845062,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 279641,
-        "lostExp": 279641,
-        "expAfter": 157565421,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 1462174,
+        "deathLoss": 1462174,
+        "lostExp": 1462174,
+        "expAfter": 156382888,
         "levelAfter": 70,
         "recovery": 100,
-        "restored": 279641,
+        "restored": 1462174,
         "expAfterRevive": 157845062,
         "levelAfterRevive": 71
       },
@@ -2429,30 +2642,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-72",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 72,
         "expBefore": 176122249,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 333840,
-        "lostExp": 333840,
-        "expAfter": 175788409,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 1829262,
+        "deathLoss": 1829262,
+        "lostExp": 1829262,
+        "expAfter": 174292987,
         "levelAfter": 71,
         "recovery": 100,
-        "restored": 333840,
+        "restored": 1829262,
         "expAfterRevive": 176122249,
         "levelAfterRevive": 72
       },
@@ -2463,30 +2679,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-73",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 73,
         "expBefore": 198988024,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 386362,
-        "lostExp": 386362,
-        "expAfter": 198601662,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 2223669,
+        "deathLoss": 2223669,
+        "lostExp": 2223669,
+        "expAfter": 196764355,
         "levelAfter": 72,
         "recovery": 100,
-        "restored": 386362,
+        "restored": 2223669,
         "expAfterRevive": 198988024,
         "levelAfterRevive": 73
       },
@@ -2497,30 +2716,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-74",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 74,
         "expBefore": 226783887,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 436669,
-        "lostExp": 436669,
-        "expAfter": 226347218,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 2646478,
+        "deathLoss": 2646478,
+        "lostExp": 2646478,
+        "expAfter": 224137409,
         "levelAfter": 73,
         "recovery": 100,
-        "restored": 436669,
+        "restored": 2646478,
         "expAfterRevive": 226783887,
         "levelAfterRevive": 74
       },
@@ -2531,30 +2753,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-75",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 75,
         "expBefore": 259864867,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 484186,
-        "lostExp": 484186,
-        "expAfter": 259380681,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 3098791,
+        "deathLoss": 3098791,
+        "lostExp": 3098791,
+        "expAfter": 256766076,
         "levelAfter": 74,
         "recovery": 100,
-        "restored": 484186,
+        "restored": 3098791,
         "expAfterRevive": 259864867,
         "levelAfterRevive": 75
       },
@@ -2565,30 +2790,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-76",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 76,
         "expBefore": 298599764,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 633966,
-        "lostExp": 633966,
-        "expAfter": 297965798,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 4298076,
+        "deathLoss": 4298076,
+        "lostExp": 4298076,
+        "expAfter": 294301688,
         "levelAfter": 75,
         "recovery": 100,
-        "restored": 633966,
+        "restored": 4298076,
         "expAfterRevive": 298599764,
         "levelAfterRevive": 76
       },
@@ -2599,30 +2827,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-77",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 77,
         "expBefore": 352325714,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 671722,
-        "lostExp": 671722,
-        "expAfter": 351653992,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 4841239,
+        "deathLoss": 4841239,
+        "lostExp": 4841239,
+        "expAfter": 347484475,
         "levelAfter": 76,
         "recovery": 100,
-        "restored": 671722,
+        "restored": 4841239,
         "expAfterRevive": 352325714,
         "levelAfterRevive": 77
       },
@@ -2633,30 +2864,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-78",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 78,
         "expBefore": 412841202,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 704349,
-        "lostExp": 704349,
-        "expAfter": 412136853,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 5418070,
+        "deathLoss": 5418070,
+        "lostExp": 5418070,
+        "expAfter": 407423132,
         "levelAfter": 77,
         "recovery": 100,
-        "restored": 704349,
+        "restored": 5418070,
         "expAfterRevive": 412841202,
         "levelAfterRevive": 78
       },
@@ -2667,30 +2901,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-79",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 79,
         "expBefore": 480567077,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 731108,
-        "lostExp": 731108,
-        "expAfter": 479835969,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 6029756,
+        "deathLoss": 6029756,
+        "lostExp": 6029756,
+        "expAfter": 474537321,
         "levelAfter": 78,
         "recovery": 100,
-        "restored": 731108,
+        "restored": 6029756,
         "expAfterRevive": 480567077,
         "levelAfterRevive": 79
       },
@@ -2701,30 +2938,33 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "audit-12077-level-80",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12077,
         "level": 80,
         "expBefore": 555939039,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 751220,
-        "lostExp": 751220,
-        "expAfter": 555187819,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 6677507,
+        "deathLoss": 6677507,
+        "lostExp": 6677507,
+        "expAfter": 549261532,
         "levelAfter": 79,
         "recovery": 100,
-        "restored": 751220,
+        "restored": 6677507,
         "expAfterRevive": 555939039,
         "levelAfterRevive": 80
       },
@@ -2735,25 +2975,28 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "sample-12780-level-1",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12780,
         "level": 1,
         "expBefore": 5001,
         "recovery": 50,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 8038,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 25000,
+        "deathLoss": 25000,
         "lostExp": 5001,
         "expAfter": 0,
         "levelAfter": 1,
@@ -2769,201 +3012,34 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "sample-12780-level-2",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "npcId": 12780,
         "level": 2,
         "expBefore": 130001,
         "recovery": 50,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 7950,
-        "lostExp": 7950,
-        "expAfter": 122051,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 24687,
+        "deathLoss": 24687,
+        "lostExp": 24687,
+        "expAfter": 105314,
         "levelAfter": 1,
         "recovery": 50,
-        "restored": 3975,
-        "expAfterRevive": 126026,
-        "levelAfterRevive": 2
-      },
-      "provenance": {
-        "method": "reference_formula_checked_against_data",
-        "citationIds": [
-          "l2solo-js-pet-rules",
-          "l2solo-js-pet-runtime",
-          "l2solo-js-pet-stats-data",
-          "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
-        ]
-      }
-    },
-    {
-      "id": "sample-12780-level-20",
-      "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
-      "inputs": {
-        "npcId": 12780,
-        "level": 20,
-        "expBefore": 2380001,
-        "recovery": 50,
-        "pvpZone": false,
-        "siegeZone": false
-      },
-      "expected": {
-        "zoneExempt": false,
-        "deathLoss": 6375,
-        "lostExp": 6375,
-        "expAfter": 2373626,
-        "levelAfter": 19,
-        "recovery": 50,
-        "restored": 3188,
-        "expAfterRevive": 2376814,
-        "levelAfterRevive": 20
-      },
-      "provenance": {
-        "method": "reference_formula_checked_against_data",
-        "citationIds": [
-          "l2solo-js-pet-rules",
-          "l2solo-js-pet-runtime",
-          "l2solo-js-pet-stats-data",
-          "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
-        ]
-      }
-    },
-    {
-      "id": "sample-12780-level-40",
-      "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
-      "inputs": {
-        "npcId": 12780,
-        "level": 40,
-        "expBefore": 4880001,
-        "recovery": 50,
-        "pvpZone": false,
-        "siegeZone": false
-      },
-      "expected": {
-        "zoneExempt": false,
-        "deathLoss": 4625,
-        "lostExp": 4625,
-        "expAfter": 4875376,
-        "levelAfter": 40,
-        "recovery": 50,
-        "restored": 2313,
-        "expAfterRevive": 4877689,
-        "levelAfterRevive": 40
-      },
-      "provenance": {
-        "method": "reference_formula_checked_against_data",
-        "citationIds": [
-          "l2solo-js-pet-rules",
-          "l2solo-js-pet-runtime",
-          "l2solo-js-pet-stats-data",
-          "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
-        ]
-      }
-    },
-    {
-      "id": "sample-12780-level-79",
-      "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
-      "inputs": {
-        "npcId": 12780,
-        "level": 79,
-        "expBefore": 9755001,
-        "recovery": 50,
-        "pvpZone": false,
-        "siegeZone": false
-      },
-      "expected": {
-        "zoneExempt": false,
-        "deathLoss": 1212,
-        "lostExp": 1212,
-        "expAfter": 9753789,
-        "levelAfter": 79,
-        "recovery": 50,
-        "restored": 606,
-        "expAfterRevive": 9754395,
-        "levelAfterRevive": 79
-      },
-      "provenance": {
-        "method": "reference_formula_checked_against_data",
-        "citationIds": [
-          "l2solo-js-pet-rules",
-          "l2solo-js-pet-runtime",
-          "l2solo-js-pet-stats-data",
-          "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
-        ]
-      }
-    },
-    {
-      "id": "sample-12780-level-80",
-      "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
-      "inputs": {
-        "npcId": 12780,
-        "level": 80,
-        "expBefore": 9880001,
-        "recovery": 50,
-        "pvpZone": false,
-        "siegeZone": false
-      },
-      "expected": {
-        "zoneExempt": false,
-        "deathLoss": 1125,
-        "lostExp": 1125,
-        "expAfter": 9878876,
-        "levelAfter": 80,
-        "recovery": 50,
-        "restored": 563,
-        "expAfterRevive": 9879439,
-        "levelAfterRevive": 80
-      },
-      "provenance": {
-        "method": "reference_formula_checked_against_data",
-        "citationIds": [
-          "l2solo-js-pet-rules",
-          "l2solo-js-pet-runtime",
-          "l2solo-js-pet-stats-data",
-          "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
-        ]
-      }
-    },
-    {
-      "id": "sample-12564-level-1",
-      "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
-      "inputs": {
-        "npcId": 12564,
-        "level": 1,
-        "expBefore": 60101,
-        "recovery": 50,
-        "pvpZone": false,
-        "siegeZone": false
-      },
-      "expected": {
-        "zoneExempt": false,
-        "deathLoss": 3696,
-        "lostExp": 3696,
-        "expAfter": 56405,
-        "levelAfter": 1,
-        "recovery": 50,
-        "restored": 1848,
-        "expAfterRevive": 58253,
+        "restored": 12344,
+        "expAfterRevive": 117658,
         "levelAfterRevive": 1
       },
       "provenance": {
@@ -2973,66 +3049,35 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
-      "id": "sample-12564-level-2",
+      "id": "sample-12780-level-20",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
-        "npcId": 12564,
-        "level": 2,
-        "expBefore": 117582,
-        "recovery": 50,
-        "pvpZone": false,
-        "siegeZone": false
-      },
-      "expected": {
-        "zoneExempt": false,
-        "deathLoss": 3809,
-        "lostExp": 3809,
-        "expAfter": 113773,
-        "levelAfter": 2,
-        "recovery": 50,
-        "restored": 1905,
-        "expAfterRevive": 115678,
-        "levelAfterRevive": 2
-      },
-      "provenance": {
-        "method": "reference_formula_checked_against_data",
-        "citationIds": [
-          "l2solo-js-pet-rules",
-          "l2solo-js-pet-runtime",
-          "l2solo-js-pet-stats-data",
-          "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
-        ]
-      }
-    },
-    {
-      "id": "sample-12564-level-20",
-      "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
-      "inputs": {
-        "npcId": 12564,
+        "npcId": 12780,
         "level": 20,
-        "expBefore": 1797908,
+        "expBefore": 2380001,
         "recovery": 50,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 8410,
-        "lostExp": 8410,
-        "expAfter": 1789498,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 19062,
+        "deathLoss": 19062,
+        "lostExp": 19062,
+        "expAfter": 2360939,
         "levelAfter": 19,
         "recovery": 50,
-        "restored": 4205,
-        "expAfterRevive": 1793703,
-        "levelAfterRevive": 20
+        "restored": 9531,
+        "expAfterRevive": 2370470,
+        "levelAfterRevive": 19
       },
       "provenance": {
         "method": "reference_formula_checked_against_data",
@@ -3041,31 +3086,34 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
-      "id": "sample-12564-level-40",
+      "id": "sample-12780-level-40",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
-        "npcId": 12564,
+        "npcId": 12780,
         "level": 40,
-        "expBefore": 7048983,
+        "expBefore": 4880001,
         "recovery": 50,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 16462,
-        "lostExp": 16462,
-        "expAfter": 7032521,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 12812,
+        "deathLoss": 12812,
+        "lostExp": 12812,
+        "expAfter": 4867189,
         "levelAfter": 39,
         "recovery": 50,
-        "restored": 8231,
-        "expAfterRevive": 7040752,
+        "restored": 6406,
+        "expAfterRevive": 4873595,
         "levelAfterRevive": 39
       },
       "provenance": {
@@ -3075,65 +3123,34 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
-      "id": "sample-12564-level-79",
+      "id": "sample-12780-level-79",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
-        "npcId": 12564,
+        "npcId": 12780,
         "level": 79,
-        "expBefore": 41580826,
+        "expBefore": 9755001,
         "recovery": 50,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 14561,
-        "lostExp": 14561,
-        "expAfter": 41566265,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 10000,
+        "deathLoss": 10000,
+        "lostExp": 10000,
+        "expAfter": 9745001,
         "levelAfter": 78,
         "recovery": 50,
-        "restored": 7281,
-        "expAfterRevive": 41573546,
-        "levelAfterRevive": 78
-      },
-      "provenance": {
-        "method": "reference_formula_checked_against_data",
-        "citationIds": [
-          "l2solo-js-pet-rules",
-          "l2solo-js-pet-runtime",
-          "l2solo-js-pet-stats-data",
-          "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
-        ]
-      }
-    },
-    {
-      "id": "sample-12564-level-80",
-      "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
-      "inputs": {
-        "npcId": 12564,
-        "level": 80,
-        "expBefore": 43081915,
-        "recovery": 50,
-        "pvpZone": false,
-        "siegeZone": false
-      },
-      "expected": {
-        "zoneExempt": false,
-        "deathLoss": 13818,
-        "lostExp": 13818,
-        "expAfter": 43068097,
-        "levelAfter": 79,
-        "recovery": 50,
-        "restored": 6909,
-        "expAfterRevive": 43075006,
+        "restored": 5000,
+        "expAfterRevive": 9750001,
         "levelAfterRevive": 79
       },
       "provenance": {
@@ -3143,26 +3160,288 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
+        ]
+      }
+    },
+    {
+      "id": "sample-12780-level-80",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "npcId": 12780,
+        "level": 80,
+        "expBefore": 9880001,
+        "recovery": 50,
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
+      },
+      "expected": {
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 10000,
+        "deathLoss": 10000,
+        "lostExp": 10000,
+        "expAfter": 9870001,
+        "levelAfter": 79,
+        "recovery": 50,
+        "restored": 5000,
+        "expAfterRevive": 9875001,
+        "levelAfterRevive": 80
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
+        ]
+      }
+    },
+    {
+      "id": "sample-12564-level-1",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "npcId": 12564,
+        "level": 1,
+        "expBefore": 60101,
+        "recovery": 50,
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
+      },
+      "expected": {
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 11496,
+        "deathLoss": 11496,
+        "lostExp": 11496,
+        "expAfter": 48605,
+        "levelAfter": 1,
+        "recovery": 50,
+        "restored": 5748,
+        "expAfterRevive": 54353,
+        "levelAfterRevive": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
+        ]
+      }
+    },
+    {
+      "id": "sample-12564-level-2",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "npcId": 12564,
+        "level": 2,
+        "expBefore": 117582,
+        "recovery": 50,
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
+      },
+      "expected": {
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 11828,
+        "deathLoss": 11828,
+        "lostExp": 11828,
+        "expAfter": 105754,
+        "levelAfter": 1,
+        "recovery": 50,
+        "restored": 5914,
+        "expAfterRevive": 111668,
+        "levelAfterRevive": 1
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
+        ]
+      }
+    },
+    {
+      "id": "sample-12564-level-20",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "npcId": 12564,
+        "level": 20,
+        "expBefore": 1797908,
+        "recovery": 50,
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
+      },
+      "expected": {
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 25146,
+        "deathLoss": 25146,
+        "lostExp": 25146,
+        "expAfter": 1772762,
+        "levelAfter": 19,
+        "recovery": 50,
+        "restored": 12573,
+        "expAfterRevive": 1785335,
+        "levelAfterRevive": 19
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
+        ]
+      }
+    },
+    {
+      "id": "sample-12564-level-40",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "npcId": 12564,
+        "level": 40,
+        "expBefore": 7048983,
+        "recovery": 50,
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
+      },
+      "expected": {
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 45605,
+        "deathLoss": 45605,
+        "lostExp": 45605,
+        "expAfter": 7003378,
+        "levelAfter": 39,
+        "recovery": 50,
+        "restored": 22803,
+        "expAfterRevive": 7026181,
+        "levelAfterRevive": 39
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
+        ]
+      }
+    },
+    {
+      "id": "sample-12564-level-79",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "npcId": 12564,
+        "level": 79,
+        "expBefore": 41580826,
+        "recovery": 50,
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
+      },
+      "expected": {
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 120087,
+        "deathLoss": 120087,
+        "lostExp": 120087,
+        "expAfter": 41460739,
+        "levelAfter": 78,
+        "recovery": 50,
+        "restored": 60044,
+        "expAfterRevive": 41520783,
+        "levelAfterRevive": 78
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
+        ]
+      }
+    },
+    {
+      "id": "sample-12564-level-80",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "npcId": 12564,
+        "level": 80,
+        "expBefore": 43081915,
+        "recovery": 50,
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
+      },
+      "expected": {
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 122828,
+        "deathLoss": 122828,
+        "lostExp": 122828,
+        "expAfter": 42959087,
+        "levelAfter": 79,
+        "recovery": 50,
+        "restored": 61414,
+        "expAfterRevive": 43020501,
+        "levelAfterRevive": 79
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "loss-exceeds-current-exp",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "id": "loss-exceeds-current-exp",
         "npcId": 12077,
         "level": 2,
         "expBefore": 10,
         "recovery": 50,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 10,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 31,
+        "deathLoss": 31,
         "lostExp": 10,
         "expAfter": 0,
         "levelAfter": 1,
@@ -3170,7 +3449,7 @@
         "restored": 5,
         "expAfterRevive": 5,
         "levelAfterRevive": 1,
-        "referenceDivergence": "pre-cutover JS applies pet death loss unconditionally; canonical C4/Lisvus vector exempts PvP/Siege zones"
+        "referenceDivergence": "four-build cross-check: 2x linear taper, peace-zone zero, PvP/war quarter, safe-cell zero; public emulators differ (Mobius 30%-of-linear !PVP||SIEGE; Lisvus un-scaled TODO; pre-cutover JS unconditional); C4 skill 2179 param 200 clamps to 100% effective (emulator/data power 100)"
       },
       "provenance": {
         "method": "reference_formula_checked_against_data",
@@ -3179,34 +3458,193 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
+        ]
+      }
+    },
+    {
+      "id": "peace-zone-exempt",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "id": "peace-zone-exempt",
+        "npcId": 12077,
+        "level": 20,
+        "expBefore": 405596,
+        "recovery": 100,
+        "peaceZone": true,
+        "pvpFlag": false,
+        "safeCell": false
+      },
+      "expected": {
+        "peaceExempt": true,
+        "quarterApplied": false,
+        "baseLoss": 13145,
+        "deathLoss": 0,
+        "lostExp": 0,
+        "expAfter": 405596,
+        "levelAfter": 20,
+        "recovery": 100,
+        "restored": 0,
+        "expAfterRevive": 405596,
+        "levelAfterRevive": 20,
+        "referenceDivergence": "four-build cross-check: 2x linear taper, peace-zone zero, PvP/war quarter, safe-cell zero; public emulators differ (Mobius 30%-of-linear !PVP||SIEGE; Lisvus un-scaled TODO; pre-cutover JS unconditional); C4 skill 2179 param 200 clamps to 100% effective (emulator/data power 100)"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
+        ]
+      }
+    },
+    {
+      "id": "pvp-war-quarter",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "id": "pvp-war-quarter",
+        "npcId": 12077,
+        "level": 20,
+        "expBefore": 405596,
+        "recovery": 100,
+        "peaceZone": false,
+        "pvpFlag": true,
+        "safeCell": false
+      },
+      "expected": {
+        "peaceExempt": false,
+        "quarterApplied": true,
+        "baseLoss": 13145,
+        "deathLoss": 3286,
+        "lostExp": 3286,
+        "expAfter": 402310,
+        "levelAfter": 20,
+        "recovery": 100,
+        "restored": 3286,
+        "expAfterRevive": 405596,
+        "levelAfterRevive": 20,
+        "referenceDivergence": "four-build cross-check: 2x linear taper, peace-zone zero, PvP/war quarter, safe-cell zero; public emulators differ (Mobius 30%-of-linear !PVP||SIEGE; Lisvus un-scaled TODO; pre-cutover JS unconditional); C4 skill 2179 param 200 clamps to 100% effective (emulator/data power 100)"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
+        ]
+      }
+    },
+    {
+      "id": "pvp-war-safe-cell-zero",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "id": "pvp-war-safe-cell-zero",
+        "npcId": 12077,
+        "level": 20,
+        "expBefore": 405596,
+        "recovery": 100,
+        "peaceZone": false,
+        "pvpFlag": true,
+        "safeCell": true
+      },
+      "expected": {
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 13145,
+        "deathLoss": 0,
+        "lostExp": 0,
+        "expAfter": 405596,
+        "levelAfter": 20,
+        "recovery": 100,
+        "restored": 0,
+        "expAfterRevive": 405596,
+        "levelAfterRevive": 20,
+        "referenceDivergence": "four-build cross-check: 2x linear taper, peace-zone zero, PvP/war quarter, safe-cell zero; public emulators differ (Mobius 30%-of-linear !PVP||SIEGE; Lisvus un-scaled TODO; pre-cutover JS unconditional); C4 skill 2179 param 200 clamps to 100% effective (emulator/data power 100)"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
+        ]
+      }
+    },
+    {
+      "id": "peace-zone-overrides-pvp",
+      "ruleId": "pet.death_loss",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "id": "peace-zone-overrides-pvp",
+        "npcId": 12077,
+        "level": 20,
+        "expBefore": 405596,
+        "recovery": 100,
+        "peaceZone": true,
+        "pvpFlag": true,
+        "safeCell": false
+      },
+      "expected": {
+        "peaceExempt": true,
+        "quarterApplied": false,
+        "baseLoss": 13145,
+        "deathLoss": 0,
+        "lostExp": 0,
+        "expAfter": 405596,
+        "levelAfter": 20,
+        "recovery": 100,
+        "restored": 0,
+        "expAfterRevive": 405596,
+        "levelAfterRevive": 20,
+        "referenceDivergence": "four-build cross-check: 2x linear taper, peace-zone zero, PvP/war quarter, safe-cell zero; public emulators differ (Mobius 30%-of-linear !PVP||SIEGE; Lisvus un-scaled TODO; pre-cutover JS unconditional); C4 skill 2179 param 200 clamps to 100% effective (emulator/data power 100)"
+      },
+      "provenance": {
+        "method": "reference_formula_checked_against_data",
+        "citationIds": [
+          "l2solo-js-pet-rules",
+          "l2solo-js-pet-runtime",
+          "l2solo-js-pet-stats-data",
+          "lisvus-pet-instance",
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "revive-0",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "id": "revive-0",
         "npcId": 12077,
         "level": 20,
         "expBefore": 405596,
         "recovery": 0,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 4396,
-        "lostExp": 4396,
-        "expAfter": 401200,
-        "levelAfter": 20,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 13145,
+        "deathLoss": 13145,
+        "lostExp": 13145,
+        "expAfter": 392451,
+        "levelAfter": 19,
         "recovery": 0,
         "restored": 0,
-        "expAfterRevive": 401200,
-        "levelAfterRevive": 20,
-        "referenceDivergence": "pre-cutover JS applies pet death loss unconditionally; canonical C4/Lisvus vector exempts PvP/Siege zones"
+        "expAfterRevive": 392451,
+        "levelAfterRevive": 19,
+        "referenceDivergence": "four-build cross-check: 2x linear taper, peace-zone zero, PvP/war quarter, safe-cell zero; public emulators differ (Mobius 30%-of-linear !PVP||SIEGE; Lisvus un-scaled TODO; pre-cutover JS unconditional); C4 skill 2179 param 200 clamps to 100% effective (emulator/data power 100)"
       },
       "provenance": {
         "method": "reference_formula_checked_against_data",
@@ -3215,34 +3653,37 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "revive-50",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "id": "revive-50",
         "npcId": 12077,
         "level": 20,
         "expBefore": 405596,
         "recovery": 50,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 4396,
-        "lostExp": 4396,
-        "expAfter": 401200,
-        "levelAfter": 20,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 13145,
+        "deathLoss": 13145,
+        "lostExp": 13145,
+        "expAfter": 392451,
+        "levelAfter": 19,
         "recovery": 50,
-        "restored": 2198,
-        "expAfterRevive": 403398,
-        "levelAfterRevive": 20,
-        "referenceDivergence": "pre-cutover JS applies pet death loss unconditionally; canonical C4/Lisvus vector exempts PvP/Siege zones"
+        "restored": 6573,
+        "expAfterRevive": 399024,
+        "levelAfterRevive": 19,
+        "referenceDivergence": "four-build cross-check: 2x linear taper, peace-zone zero, PvP/war quarter, safe-cell zero; public emulators differ (Mobius 30%-of-linear !PVP||SIEGE; Lisvus un-scaled TODO; pre-cutover JS unconditional); C4 skill 2179 param 200 clamps to 100% effective (emulator/data power 100)"
       },
       "provenance": {
         "method": "reference_formula_checked_against_data",
@@ -3251,34 +3692,37 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "revive-100",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "id": "revive-100",
         "npcId": 12077,
         "level": 20,
         "expBefore": 405596,
         "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 4396,
-        "lostExp": 4396,
-        "expAfter": 401200,
-        "levelAfter": 20,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 13145,
+        "deathLoss": 13145,
+        "lostExp": 13145,
+        "expAfter": 392451,
+        "levelAfter": 19,
         "recovery": 100,
-        "restored": 4396,
+        "restored": 13145,
         "expAfterRevive": 405596,
         "levelAfterRevive": 20,
-        "referenceDivergence": "pre-cutover JS applies pet death loss unconditionally; canonical C4/Lisvus vector exempts PvP/Siege zones"
+        "referenceDivergence": "four-build cross-check: 2x linear taper, peace-zone zero, PvP/war quarter, safe-cell zero; public emulators differ (Mobius 30%-of-linear !PVP||SIEGE; Lisvus un-scaled TODO; pre-cutover JS unconditional); C4 skill 2179 param 200 clamps to 100% effective (emulator/data power 100)"
       },
       "provenance": {
         "method": "reference_formula_checked_against_data",
@@ -3287,34 +3731,37 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "revive-negative-clamped",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "id": "revive-negative-clamped",
         "npcId": 12077,
         "level": 20,
         "expBefore": 405596,
         "recovery": -10,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 4396,
-        "lostExp": 4396,
-        "expAfter": 401200,
-        "levelAfter": 20,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 13145,
+        "deathLoss": 13145,
+        "lostExp": 13145,
+        "expAfter": 392451,
+        "levelAfter": 19,
         "recovery": 0,
         "restored": 0,
-        "expAfterRevive": 401200,
-        "levelAfterRevive": 20,
-        "referenceDivergence": "pre-cutover JS applies pet death loss unconditionally; canonical C4/Lisvus vector exempts PvP/Siege zones"
+        "expAfterRevive": 392451,
+        "levelAfterRevive": 19,
+        "referenceDivergence": "four-build cross-check: 2x linear taper, peace-zone zero, PvP/war quarter, safe-cell zero; public emulators differ (Mobius 30%-of-linear !PVP||SIEGE; Lisvus un-scaled TODO; pre-cutover JS unconditional); C4 skill 2179 param 200 clamps to 100% effective (emulator/data power 100)"
       },
       "provenance": {
         "method": "reference_formula_checked_against_data",
@@ -3323,34 +3770,37 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
-      "id": "revive-over-100-clamped",
+      "id": "revive-c4-param-200-clamped",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
-        "id": "revive-over-100-clamped",
+        "id": "revive-c4-param-200-clamped",
         "npcId": 12077,
         "level": 20,
         "expBefore": 405596,
-        "recovery": 150,
-        "pvpZone": false,
-        "siegeZone": false
+        "recovery": 200,
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 4396,
-        "lostExp": 4396,
-        "expAfter": 401200,
-        "levelAfter": 20,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 13145,
+        "deathLoss": 13145,
+        "lostExp": 13145,
+        "expAfter": 392451,
+        "levelAfter": 19,
         "recovery": 100,
-        "restored": 4396,
+        "restored": 13145,
         "expAfterRevive": 405596,
         "levelAfterRevive": 20,
-        "referenceDivergence": "pre-cutover JS applies pet death loss unconditionally; canonical C4/Lisvus vector exempts PvP/Siege zones"
+        "referenceDivergence": "four-build cross-check: 2x linear taper, peace-zone zero, PvP/war quarter, safe-cell zero; public emulators differ (Mobius 30%-of-linear !PVP||SIEGE; Lisvus un-scaled TODO; pre-cutover JS unconditional); C4 skill 2179 param 200 clamps to 100% effective (emulator/data power 100)"
       },
       "provenance": {
         "method": "reference_formula_checked_against_data",
@@ -3359,34 +3809,37 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     },
     {
       "id": "revive-fractional",
       "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
+      "arithmetic": "integer+f64",
       "inputs": {
         "id": "revive-fractional",
         "npcId": 12077,
         "level": 20,
         "expBefore": 405596,
         "recovery": 33.3,
-        "pvpZone": false,
-        "siegeZone": false
+        "peaceZone": false,
+        "pvpFlag": false,
+        "safeCell": false
       },
       "expected": {
-        "zoneExempt": false,
-        "deathLoss": 4396,
-        "lostExp": 4396,
-        "expAfter": 401200,
-        "levelAfter": 20,
+        "peaceExempt": false,
+        "quarterApplied": false,
+        "baseLoss": 13145,
+        "deathLoss": 13145,
+        "lostExp": 13145,
+        "expAfter": 392451,
+        "levelAfter": 19,
         "recovery": 33.3,
-        "restored": 1464,
-        "expAfterRevive": 402664,
-        "levelAfterRevive": 20,
-        "referenceDivergence": "pre-cutover JS applies pet death loss unconditionally; canonical C4/Lisvus vector exempts PvP/Siege zones"
+        "restored": 4377,
+        "expAfterRevive": 396828,
+        "levelAfterRevive": 19,
+        "referenceDivergence": "four-build cross-check: 2x linear taper, peace-zone zero, PvP/war quarter, safe-cell zero; public emulators differ (Mobius 30%-of-linear !PVP||SIEGE; Lisvus un-scaled TODO; pre-cutover JS unconditional); C4 skill 2179 param 200 clamps to 100% effective (emulator/data power 100)"
       },
       "provenance": {
         "method": "reference_formula_checked_against_data",
@@ -3395,79 +3848,7 @@
           "l2solo-js-pet-runtime",
           "l2solo-js-pet-stats-data",
           "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
-        ]
-      }
-    },
-    {
-      "id": "c4-pvp-zone-exempt",
-      "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
-      "inputs": {
-        "id": "c4-pvp-zone-exempt",
-        "npcId": 12077,
-        "level": 20,
-        "expBefore": 405596,
-        "recovery": 100,
-        "pvpZone": true,
-        "siegeZone": false
-      },
-      "expected": {
-        "zoneExempt": true,
-        "deathLoss": 0,
-        "lostExp": 0,
-        "expAfter": 405596,
-        "levelAfter": 20,
-        "recovery": 100,
-        "restored": 0,
-        "expAfterRevive": 405596,
-        "levelAfterRevive": 20,
-        "referenceDivergence": "pre-cutover JS applies pet death loss unconditionally; canonical C4/Lisvus vector exempts PvP/Siege zones"
-      },
-      "provenance": {
-        "method": "reference_formula_checked_against_data",
-        "citationIds": [
-          "l2solo-js-pet-rules",
-          "l2solo-js-pet-runtime",
-          "l2solo-js-pet-stats-data",
-          "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
-        ]
-      }
-    },
-    {
-      "id": "c4-siege-zone-exempt",
-      "ruleId": "pet.death_loss",
-      "arithmetic": "f64+integer",
-      "inputs": {
-        "id": "c4-siege-zone-exempt",
-        "npcId": 12077,
-        "level": 20,
-        "expBefore": 405596,
-        "recovery": 100,
-        "pvpZone": false,
-        "siegeZone": true
-      },
-      "expected": {
-        "zoneExempt": true,
-        "deathLoss": 0,
-        "lostExp": 0,
-        "expAfter": 405596,
-        "levelAfter": 20,
-        "recovery": 100,
-        "restored": 0,
-        "expAfterRevive": 405596,
-        "levelAfterRevive": 20,
-        "referenceDivergence": "pre-cutover JS applies pet death loss unconditionally; canonical C4/Lisvus vector exempts PvP/Siege zones"
-      },
-      "provenance": {
-        "method": "reference_formula_checked_against_data",
-        "citationIds": [
-          "l2solo-js-pet-rules",
-          "l2solo-js-pet-runtime",
-          "l2solo-js-pet-stats-data",
-          "lisvus-pet-instance",
-          "l2solo-js-c4-skill-effects"
+          "lineage2wiki-c4-skill-2179-pet-resurrect"
         ]
       }
     }
