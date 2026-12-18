@@ -11,8 +11,8 @@
 | existing-test-results.json | `b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6` | 6,341 |
 | blocking-rules.json | `7dee3d19237ce58eb3f564f1373521a5d51194a9ce0fbd06e031f7e133b9357d` | 5,058 |
 | handoff-notes.md | `6afb53a6d5cbf0aa46f322cb058538575b637bc8156d7e39e384743c04e0cfa1` | 62,649 |
-| verification/c4/reference-divergences.json | `e2a752b2bccf8a2a12af835a64bd39c174193f6f52b9f6017e5cd8d0cc485b64` | 688,673 |
-| divergence-crosswalk.json | `383b8169a8aa3d3cd98ee2dde1233c209a9201ca0230f7095a427ab27ee40eb1` | 14,393 |
+| verification/c4/reference-divergences.json | `71a7c353910bccd4871ddf318b6800ef88b6860947f9b7642c2cfe6d1d210023` | 688,691 |
+| divergence-crosswalk.json | `4c4845d03bc8e54c84ecfccbc576c35a6dcbe6fcdacac7822f281c3e3272ca01` | 14,393 |
 | model-corrections.json | `4663b05b38150469bd98eee739223e13715b886ee09519484c015bf6fca9f3dd` | 23,526 |
 
 ## Overall summary

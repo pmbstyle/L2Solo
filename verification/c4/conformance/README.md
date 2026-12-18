@@ -5,7 +5,7 @@ This directory is the read-only **conformance bridge** that executes the committ
 It answers four questions:
 
 1. Which of the 316 `rule-registry.json` rules have an executable executor today (existing C4 Rust tests and/or conformance adapters)?
-2. How many of the 102 committed oracle-vector files / 7385 vectors are actually executed, and with what outcome?
+2. How many of the 103 committed oracle-vector files / 7,428 vectors are actually executed, and with what outcome?
 3. Where does Rust disagree with the oracle vectors, and which rules still need a clean-core executor or a runtime harness?
 4. Which stable passing rule groups are enforced as blocking in CI, while everything else stays advisory?
 
@@ -13,7 +13,7 @@ It answers four questions:
 
 The conformance bridge stays read-only. Goal v13 closes reference perfection for all 316 rules and A1–A11 (`status: reference-perfect`, `readyForRuntime: true`, `readyForGoalV14: true`; lead-decided sign-off 3/3 `policy-boundary`/`A7`/`A10`, no user sign-off; all nine readiness zero fields 0) and separates the final reference target from runtime-only lag. Authority labels: `C4-public` 257 / `C4-internal-canonical` 43 / `L2Solo-policy` 16; target classes: `C4-canonical-public` 257 / `C4-canonical-internal` 43 / `L2Solo-policy` 15 / `configurable` 1; statuses resolved 51 / runtime-handoff 265 / data-handoff 0; confidence high 79 / medium-high 237 / medium 0. The Goal v13 target summary (A6/SA/pet final targets, shop tax, Noblesse/Olympiad/Hero, policy defaults, D2-11 data closure, formal closure, divergence ledger v2) is in `verification/c4/README.md` and `verification/COVERAGE.md` §8.9; the frozen conformance adapter is unchanged and read-only.
 
-**Conformance under Goal v13 (final run).** Oracle vectors: 7,428 across 103 files (+43 vs 7,385; 14 data reconciliation vectors in `d2-reconciliation.json` under non-blocking `shop.price_resolution`); citations 549; blocking 75 rules PASS (`hit.blow_land`, `resurrect.mass` and `resurrect.pet` demoted with crosswalk entries; `magic.success_rate` demoted per blocking note (frozen adapter reports a vacuous legacy-field pass; divergence magic.success_rate#1) alongside advisory `magic.resist_outcome`; data reconciliation vectors split to `d2-reconciliation.json` under non-blocking `shop.price_resolution`); crosswalk 22 entries / 20 explained / 15 explained runtime-lag / 2 unsupported / 0 unapplied; mismatch 18 rules / 129 vectors / 0 new-finding; conformance pass 113 / fail 18 / unsupported 79 / not-executed 106; adapter 4,306 handled / 3,392 supported = 3,263 pass / 129 fail / 914 unsupported; union 3,887/7,428 (52.33%); existing C4 tests 40/40. The updated four-build target vectors fail the frozen adapter; no new semantic findings.
+**Conformance under Goal v13 (final run).** Oracle vectors: 7,428 across 103 files (+43 vs 7,385; 14 data reconciliation vectors in `d2-reconciliation.json` under non-blocking `shop.price_resolution`); citations 549; blocking 75 rules PASS (`hit.blow_land`, `resurrect.mass` and `resurrect.pet` demoted with crosswalk entries; `magic.success_rate` demoted per blocking note (frozen adapter reports a vacuous legacy-field pass; divergence magic.success_rate#1) alongside advisory `magic.resist_outcome`; data reconciliation vectors split to `d2-reconciliation.json` under non-blocking `shop.price_resolution`); crosswalk 22 entries / 20 explained / 15 explained runtime-lag / 2 unsupported / 0 unapplied; mismatch 18 rules / 129 vectors / 0 new-finding; conformance pass 113 / fail 18 / unsupported 79 / not-executed 106; adapter 4,306 handled / 3,392 supported = 3,263 pass / 129 fail / 914 unsupported; union 3,887/7,428 (52.33%); existing C4 tests 40/40. The updated four-build target vectors fail the frozen adapter; no new semantic findings. The 10 RTO groups cover 273 rule ids (all 265 runtime-handoff rules + 8 resolved rules with residual runtime-equivalence components).
 
 **Handoff.** The frozen adapter/runtime still implements prior behavior; its mismatch set is runtime-only lag, not reference findings. Goal v14 clean-core runtime implements the final target and the R-D3a-2 magic branch. Goal v13 makes no Rust runtime, data or live/save change.
 
@@ -38,7 +38,7 @@ The conformance bridge stays read-only. Goal v12 finalizes every reference targe
 ## Architecture
 
 ```text
-verification/c4/rule-registry.json  (316 rules)        verification/c4/oracle-vectors/*.json (102 files, 7385 vectors)
+verification/c4/rule-registry.json  (316 rules)        verification/c4/oracle-vectors/*.json (103 files, 7,428 vectors)
         |                                                          |
         v                                                          v
 gen-conformance-mapping.mjs                              crates/l2-c4-conformance (Rust adapters)
@@ -75,9 +75,9 @@ gen-conformance-mapping.mjs                              crates/l2-c4-conformanc
 | `crates/l2-c4-conformance/` | Rust harness: `--list-supported` and oracle-vector runner. Each adapter is `fn(&Value) -> Outcome` over one oracle vector. |
 | `run-conformance.mjs` | Orchestrator: runs the existing C4 Rust tests, runs the adapter runner, invokes the mapping generator, invokes the report generator and enforces the blocking gate. |
 | `gen-conformance-report.mjs` | Deterministic report/dashboard/handoff generator; `--write` / `--check`. |
-| `blocking-rules.json` | Hand-maintained stable pass-group list (`rules` array) for the blocking gate. Ships with the 79-rule stable pass group (the 82-rule Stage-0 list minus three rules demoted by the v2.1 model correction, plus death.karma_item_drop promoted in the conformance refresh, minus magic.resist_outcome demoted by the Goal v11 model sync when its target vectors acquired 4 expected frozen-adapter mismatches; see policy below); promote only via the documented policy. |
+| `blocking-rules.json` | Hand-maintained stable pass-group list (`rules` array) for the blocking gate. Ships with the 75-rule stable pass group (the Goal v12 79-rule list minus `hit.blow_land`, `resurrect.mass` and `resurrect.pet` demoted with crosswalk entries, and `magic.success_rate` demoted per blocking note for a vacuous legacy-adapter pass; data reconciliation vectors are split to `d2-reconciliation.json` under non-blocking `shop.price_resolution`; see policy below); promote only via the documented policy. |
 | `divergence-crosswalk.json` | Hand-maintained triage crosswalk: maps a rule to `explained` (documented divergence explains current mismatches), `new-finding` (divergence does not explain them / not in reference-divergences) or `unsupported` (adapter limitation), with divergence ids, optional tracking `issue` URL and a note. Triage only; never edits reference entries. |
-| `model-corrections.json` | Lead decisions D-01..D-11 status table + `ruleIndex` (pending model correction / follow-up / open limitation). Reports mark pending rules **pending model correction — do not treat current model as final** and block their promotion; in the current baseline no pending/follow-up/open decisions remain (D-01..D-10 final/resolved/no-change; D-11 resolved). Hashed in provenance. |
+| `model-corrections.json` | Lead decisions D-01..D-11 status table + `ruleIndex` (pending model correction / follow-up / open state). Reports mark pending rules **pending model correction — do not treat current model as final** and block their promotion; in the current baseline no pending/follow-up/open decisions remain (D-01..D-10 final/resolved/no-change; D-11 resolved). Hashed in provenance. |
 | `handoff-notes.md` | Hand-editable lead notes (present as baseline snapshot); embedded verbatim in `handoff.md` under Lead notes without breaking drift checks. Not auto-created by `--write`. |
 | `mapping.json`, `mapping.md` | Generated mapping artifacts: per-rule `conformanceClass`, executor, vectors, files, handoff priority; class/domain totals. |
 | `adapter-results.json` | Generated adapter execution result (from the Rust runner). Tracked, deterministic; do not hand-edit. |
@@ -116,7 +116,7 @@ gen-conformance-mapping.mjs                              crates/l2-c4-conformanc
 
 ### Oracle-vector coverage vocabulary
 
-Oracle vectors are the 7,343 committed vectors in 102 files under `verification/c4/oracle-vectors/`. The runner distinguishes three different things; do not conflate them:
+Oracle vectors are the 7,428 committed vectors in 103 files under `verification/c4/oracle-vectors/`. The runner distinguishes three different things; do not conflate them:
 
 | Term | Runner field | Meaning |
 | --- | --- | --- |
@@ -127,7 +127,7 @@ Oracle vectors are the 7,343 committed vectors in 102 files under `verification/
 
 - Coverage percentages use **adapter supported / total** (e.g. 3,392 / 7,428 = 45.67%) and **existing oracle executed / total** (e.g. 549 / 7,428 = 7.39%; file-level linked vectors 626) separately; percentages never use adapter-handled (4,306 / 7,428 = 57.97% handled, including Unsupported outcomes).
 - **Overlap is explicit.** Rules can have both adapter-supported and existing-oracle-covered vectors (in the baseline: 2 rules / 54 vectors). Adapter supported + existing executed is therefore **not** treated as additive when overlap rules exist.
-- **Combined union bounds.** Per rule: `lower = max(adapter supported, existing oracle executed)` and `upper = min(total, adapter supported + existing executed)`. Summing per rule gives `union.lowerBound` and `union.upperBound`; they are exact when no rule mixes partial existing coverage with adapter verdicts (baseline: 3,887..3,887 = 52.33%, exact at rule level; 3,392 + 549 - 54 overlap = 3,887). Report/search text states at least '>=46.52% of oracle vectors have an adapter verdict; existing tests additionally execute 549 oracle vectors at vector level (7.48%; 626 file-level)'.
+- **Combined union bounds.** Per rule: `lower = max(adapter supported, existing oracle executed)` and `upper = min(total, adapter supported + existing executed)`. Summing per rule gives `union.lowerBound` and `union.upperBound`; they are exact when no rule mixes partial existing coverage with adapter verdicts (baseline: 3,887..3,887 = 52.33%, exact at rule level; 3,392 + 549 - 54 overlap = 3,887). Report/search text states at least '>=45.67% of oracle vectors have an adapter verdict; existing tests additionally execute 549 oracle vectors at vector level (7.39%; 626 file-level)'.
 - `notExecuted` rules and unsupported-only rules are not counted as adapter-supported coverage.
 - **All-unsupported adapter rules** (33 in the current baseline; 643 vectors) produced no pass/fail verdict: they are adapter-shape limitations and are never adapter-executable or blocking candidates. Mapping reclassifies them away from `vector-executable` unless an existing Rust test covers the rule: in the current baseline 29 fall through to known-divergence/uncovered/runtime-path, while `exp.experience_table`, `exp.kill_pipeline_rounding`, `exp.party_shares` and `exp.party_valid_cutoff` stay `vector-executable` only through their existing fixture tests (their adapters are all-Unsupported). All 31 stay visible under Unsupported vectors in report/handoff, split into existing-test-executable vs not-executable-by-current-harness.
 

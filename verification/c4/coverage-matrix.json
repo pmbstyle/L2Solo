@@ -3825,7 +3825,7 @@
       "gapStatus": "partial",
       "owner": "cov-d2",
       "issue": "https://github.com/TON14/L2Solo/issues/338",
-      "plan": "Decide and implement aggregate wallet cap or document per-row enforcement; fix pickup stack-overflow/restore conservation (issue 338); resolve item data gaps under issue 318 and run the canonical D2-11 audit; keep stack split/merge proofs unchanged.",
+      "plan": "Decide and implement aggregate wallet cap or document per-row enforcement; fix pickup stack-overflow/restore conservation (issue 338); resolve item data reconciliation under issue 318 and run the canonical D2-11 audit; keep stack split/merge proofs unchanged.",
       "crossDomains": [
         "D8",
         "D3"
@@ -12034,7 +12034,7 @@
       "gapStatus": "open",
       "owner": "m5-coverage",
       "issue": "https://github.com/TON14/L2Solo/issues/332",
-      "plan": "Signed-off A10-06 final L2Solo-policy ruling: Giran Arena/duel is a non-C4 L2Solo extension (runtime-handoff #332), not part of the C4 target or Goal v13 runtime; keep extension reference and optional separately scoped implementation; no C4 formal duel authority exists. Cross D1/D3/D4.",
+      "plan": "Signed-off A10-06 final L2Solo-policy ruling: Giran Arena/duel is a non-C4 L2Solo extension (Goal 14 clean-core runtime handoff #332); keep extension reference and optional separately scoped implementation; no C4 formal duel authority exists. Cross D1/D3/D4.",
       "crossDomains": [
         "D1",
         "D3",
@@ -13045,7 +13045,7 @@
       "gapStatus": "open",
       "owner": "m5-coverage",
       "issue": "https://github.com/TON14/L2Solo/issues/332",
-      "plan": "Signed-off A10-14 (A10-command-channel) scope ruling: no command-channel rewards (party-only canonical); membership/list/invite runtime deferred to issue 332; no Goal v13 runtime commitment in this slice; keep the C4Spec model and vectors, cross-link D1 command-channel-rewards, and keep bot-companion hub/protocol as L2Solo simulation policy (#291).",
+      "plan": "Signed-off A10-14 (A10-command-channel) scope ruling: no command-channel rewards (party-only canonical); membership/list/invite runtime deferred to issue 332; Goal 14 clean-core runtime handoff (no runtime in this slice); keep the C4Spec model and vectors, cross-link D1 command-channel-rewards, and keep bot-companion hub/protocol as L2Solo simulation policy (#291).",
       "crossDomains": [
         "D1",
         "D6",
@@ -13929,7 +13929,7 @@
       "vectorRationale": "Not applicable: checker/process evidence, no oracle vectors.",
       "rustImpl": "Not applicable: verification tooling (Python checkers).",
       "jsRef": "Not applicable: verification tooling.",
-      "dataAudit": "Verified by verification/c4/check-citations.py --check (citation closure, public https URLs, hash metadata, 547 citations, 2,536 jsRef claims, forbidden-token scan across verification/c4 including reference-divergences.json, table-schema-inventory.json, coverage-requirements.json and gen-crosscutting-catalog.mjs) and verification/c4/check-coverage.py --check (forbidden-token scan of the matrix, coverage-requirements catalog and coverage-requirements doc).",
+      "dataAudit": "Verified by verification/c4/check-citations.py --check (citation closure, public https URLs, hash metadata, 549 citations, 2,536 jsRef claims, forbidden-token scan across verification/c4 including reference-divergences.json, table-schema-inventory.json, coverage-requirements.json and gen-crosscutting-catalog.mjs) and verification/c4/check-coverage.py --check (forbidden-token scan of the matrix, coverage-requirements catalog and coverage-requirements doc).",
       "dataEvidence": [
         "verification/c4/check-citations.py",
         "verification/c4/check-coverage.py",
@@ -13964,7 +13964,7 @@
       "vectorRationale": "Not applicable: checker/process evidence, no oracle vectors.",
       "rustImpl": "Not applicable: verification tooling (Python checkers).",
       "jsRef": "Not applicable: verification tooling.",
-      "dataAudit": "Verified by verification/c4/check-coverage.py --check: 377 rows (316 registry rules, 91 open-gap rows, 28 data-verified rows, 12 non-rule coverage-boundary rows, 51 modeled-invariant rows), 8 domains, 0 unmapped, 313 rows and 266 rules cite 61 distinct primary issues (61 open; 16 rules/19 rows carry relatedIssues), registry/citation/vector/Lean closure, requirements catalog closure (298/298 proposed IDs: 284 exact + 12 alias + 2 out-of-scope; merge headings 2/2; extras 20; D8 requirements 8/8; out-of-scope boundaries 12/12; rules 316/316 accounted), hardening-convention validation (`provenScope` 33 rules/33 rows, `nativeRef` 27 rules/45 entries: 42 rust + 3 conceptual, `relatedIssues` 16 rules/19 rows, `relatedRules` 6 rules, `dataEvidence` 40 rules/40 rows, 29 decision entries), 102 vector files / 7,385 vectors, 547 citations, 2,536 jsRef claims, status consistency and MD sync; current counts are rendered in coverage-matrix.md and README.md.",
+      "dataAudit": "Verified by verification/c4/check-coverage.py --check: 377 rows (316 registry rules, 88 open-gap rows, 30 data-verified rows, 12 non-rule coverage-boundary rows, 49 modeled-invariant rows), 8 domains, 0 unmapped, 313 rows and 266 rules cite 61 distinct primary issues, registry/citation/vector/Lean closure, requirements catalog closure (298/298 proposed IDs: 284 exact + 12 alias + 2 out-of-scope; merge headings 2/2; extras 20; D8 requirements 8/8; out-of-scope boundaries 12/12; rules 316/316 accounted), hardening-convention validation (provenScope 33 rules/33 rows, nativeRef 27 rules/45 entries: 42 rust + 3 conceptual, relatedIssues 16 rules/19 rows, relatedRules 6 rules, dataEvidence 40 rules/43 rows, 29 decision entries), 103 vector files / 7,428 vectors, 549 citations, 2,536 jsRef claims, status consistency and MD sync; current counts are rendered in coverage-matrix.md and README.md.",
       "dataEvidence": [
         "verification/c4/check-coverage.py",
         "verification/c4/coverage-matrix.json",
@@ -18081,7 +18081,7 @@
           "C4Spec.Proofs.Enchant.isSafeEnchant_full_body_disabled"
         ],
         "status": "proven",
-        "notes": "C4Spec/Enchant.lean proves chance defaults (66/40/52/54), safe chance 100, bounds and the safe-zone thresholds (below 3; full-body armor slot 15 below 4); C4Refinement.Enchant bridges all three extracted default-chance kernels to C4Spec.Enchant.baseChance: default_weapon_enchant_chance_pct (40/66), ARMOR_ENCHANT_CHANCE_PCT (52) and ACCESSORY_ENCHANT_CHANCE_PCT (54). C4Lean.Proofs.default_weapon_enchant_chance_spec remains audited in the C4Lean crate but is not cited as rule evidence. Post-runtime formal proof debt: enchant_chance (config/scroll-type override), the safe predicate is_safe_enchant and max_enchant_for live in unverified l2-items-core code, and the safe=100 branch and RNG roll live in unverified server code; none are Aeneas-extracted (no l2-items-verified crate; adding one is a Rust change, frozen), so the rule stays partial and those paths are tested-only. Reference proof is final (C4Spec.Enchant + bridged default-chance kernels); remaining config/guard/RNG wiring is a Goal v14 runtime-equivalence obligation (#321/#347).",
+        "notes": "C4Spec/Enchant.lean proves chance defaults (66/40/52/54), safe chance 100, bounds and the safe-zone thresholds (below 3; full-body armor slot 15 below 4); C4Refinement.EnchantScaling bridges weapon matk, armor def and weapon patk bonus kernels to C4Spec.Enchant; C4Refinement.Enchant bridges all three extracted default-chance kernels to C4Spec.Enchant.baseChance (40/66, 52, 54). C4Lean.Proofs.default_weapon_enchant_chance_spec remains audited in the C4Lean crate but is not cited as rule evidence. Goal v14 clean-core runtime-equivalence: enchant_chance (config/scroll-type override), the safe predicate is_safe_enchant and max_enchant_for live in unverified l2-items-core code, and the safe=100 branch and RNG roll live in unverified server code; none are Aeneas-extracted (no l2-items-verified crate; adding one is a Rust change, frozen); these paths are tested-only and remain Goal v14 runtime-equivalence (#321/#347). Reference proof is final (C4Spec.Enchant + bridged kernels).",
         "refinement": {
           "crate": "crates/l2-c4-refinement-lean",
           "module": "C4Refinement/Enchant.lean",
@@ -20593,7 +20593,7 @@
           "C4Spec.Proofs.Social.c4Alliance_invite_at_cap_none"
         ],
         "status": "proven-component",
-        "notes": "Clean-room C4Spec model; 44 claimed theorem audits; no Aeneas refinement. Canonical C4 cap 12 / creation level 5 / 10-day / 24-hour rules pinned in C4Spec.Social and vectors; later chronicles remain parameterized; runtime handler absent (recorded retail limitation).",
+        "notes": "Clean-room C4Spec model; 44 claimed theorem audits; no Aeneas refinement. Canonical C4 cap 12 / creation level 5 / 10-day / 24-hour rules pinned in C4Spec.Social and vectors; later chronicles remain parameterized; runtime handler absent (recorded public divergence).",
         "refinement": null
       }
     },
@@ -24424,7 +24424,7 @@
       "inScope": true,
       "title": "Grand Olympiad competition",
       "formula": "period = calendar month anchored day 1 00:00 local; points(day) = 18 + 3 * min(day/7, 4) (weekly bonuses at days 7/14/21/28); window: 20:00 <= minuteOfDay < 24:00 local; eligibility: requiresNoblesse && requiresThirdClass && requiresMainClass && 0 < points && 0 < level && 76 <= level; transfer delta = min(floor(p1/3), floor(p2/3)); winner' = winner + delta, loser' = loser - delta; exchange: 40 < points -> min(points,2000) * 1000 Gate Passes (public >50 recorded divergence); non-classed bonus 50; cap 2000; hero/standby bonus 100; classless bonus 50; 22 arenas; prep 45 s; match 180 s; heroCountPerClass 1.",
-      "model": "C4Spec.Social parameterized Olympiad competition model: OlympiadParams/olympiadDefaultParams (minLevel 76; Noblesse/third-class/main-class/positive-point gates; 18 initial + 3 weekly points for four weeks; transfer divisor 3; hero count 1 per main class; 20:00-24:00 local window; 45 s preparation; 180 s match), OlympiadEntry, olympiadEligible, olympiadWeeklyBonusDays, olympiadPointsAtDay, olympiadPointTransfer/olympiadApplyPointTransfer, olympiadWindowOpen, olympiadCanExchange/olympiadGatePassesFor, constants (22 arenas, 30 s pre-notice, exchange >50 at 1000/point, non-classed bonus 50); 23 claimed theorem audits for the competition group (61 total Olympiad/Hero/Noblesse claims across the three Social rules).",
+      "model": "C4Spec.Social parameterized Olympiad competition model: OlympiadParams/olympiadDefaultParams (minLevel 76; Noblesse/third-class/main-class/positive-point gates; 18 initial + 3 weekly points for four weeks; transfer divisor 3; hero count 1 per main class; 20:00-24:00 local window; 45 s preparation; 180 s match), OlympiadEntry, olympiadEligible, olympiadWeeklyBonusDays, olympiadPointsAtDay, olympiadPointTransfer/olympiadApplyPointTransfer, olympiadWindowOpen, olympiadCanExchange/olympiadGatePassesFor, constants (22 arenas, 30 s pre-notice, exchange >40 at 1000/point (public >50 recorded divergence); cap 2000; hero/standby +100; classless 50, non-classed bonus 50); 23 claimed theorem audits for the competition group (61 total Olympiad/Hero/Noblesse claims across the three Social rules).",
       "c4Authority": "public C4 patch notes + public C4 reference emulators + internal four-build reference cross-check",
       "semanticOwner": "l2-server event/character status paths and NPC data (Noblesse/Olympiad; not implemented)",
       "classification": "modeled-invariant",
@@ -25753,7 +25753,7 @@
           "C4Spec.Proofs.Events.fishingCatchAllowed_requires_water"
         ],
         "status": "proven-component",
-        "notes": "Clean-room C4Spec model; 14 audited theorems; no Aeneas refinement. Limit: public C4 fishing thresholds/tables and minigame/cast runtime are Goal v13 data/runtime handoff #348/#211/#220.",
+        "notes": "Clean-room C4Spec model; 14 audited theorems; no Aeneas refinement. Public C4 fishing thresholds/tables and minigame/cast runtime are Goal v14 clean-core runtime handoff #348/#211/#220.",
         "refinement": null
       }
     },
@@ -33735,7 +33735,7 @@
           "C4Spec.Proofs.Combat.shieldChances_pts_known_values"
         ],
         "status": "math-model",
-        "notes": "C4Spec.Combat shield model synced to the block-first conditional-perfect target (MSD-02): block roll first, conditional perfect roll after a successful block (default conditionalRate 4/100, parameterizable via shieldChancesWith), perfect damage 1 and no crit, succeed adds shield P.Def; DEX_mod table value is passed as rational and pinned by vectors; RNG boundary and exact factor/rate mapping are recorded limitations; f64/RNG pinned by vectors."
+        "notes": "C4Spec.Combat shield model synced to the block-first conditional-perfect target (MSD-02): block roll first, conditional perfect roll after a successful block (default conditionalRate 4/100, parameterizable via shieldChancesWith), perfect damage 1 and no crit, succeed adds shield P.Def; DEX_mod table value is passed as rational and pinned by vectors; RNG boundary and factor/rate mapping are final target inputs; f64/RNG pinned by vectors and Goal v14 runtime handoff #293."
       }
     },
     {
@@ -34096,7 +34096,7 @@
           "C4Spec.Proofs.Combat.magicOutcome_pts_known_values"
         ],
         "status": "math-model",
-        "notes": "C4Spec.Combat model synced to the R-D3a-2 target (MSD-03): magicOutcome is crit-independent; magicOutcomeBaseRaw scales full/half/resisted to base, base/2, 1; magicOutcomeDamage applies magic crit x4 to the outcome-scaled base before rounding in every branch; 7 outcome + 7 damage target vectors; diff 0/5/9/10 chance values reused from magic.success_rate; exact success-probability helper and RNG mapping are recorded limitations; f64/RNG pinned by vectors."
+        "notes": "C4Spec.Combat model synced to the R-D3a-2 target (MSD-03): magicOutcome is crit-independent; magicOutcomeBaseRaw scales full/half/resisted to base, base/2, 1; magicOutcomeDamage applies magic crit x4 to the outcome-scaled base before rounding in every branch; 7 outcome + 7 damage target vectors; diff 0/5/9/10 chance values reused from magic.success_rate; two-stage helper and RNG mapping are final target inputs; f64/RNG pinned by vectors and Goal v14 runtime handoff #293."
       }
     },
     {
@@ -36832,7 +36832,7 @@
           "C4Spec.Proofs.Skills.toggleCanActivate_insufficient_mp"
         ],
         "status": "proven-component",
-        "notes": "Drain known values, stop-condition known/general lemmas, activation known/insufficient-MP are proved. Full activate/deactivate/Fake Death/equipment-sync transition state machine, periodic tick state and packet flow remain runtime-tested; is_relaxing consumer (#297) and Fake Death/CP routing (#293 items 9/10) remain recorded limitations."
+        "notes": "Drain known values, stop-condition known/general lemmas, activation known/insufficient-MP are proved. Full activate/deactivate/Fake Death/equipment-sync transition state machine, periodic tick state and packet flow remain runtime-tested; is_relaxing consumer (#297) and Fake Death/CP routing (#293 items 9/10) are Goal v14 clean-core runtime handoff #293/#297."
       }
     },
     {
@@ -37621,7 +37621,7 @@
           "C4Spec.Proofs.Effects.prune_expiry_boundary"
         ],
         "status": "proven-component",
-        "notes": "Active/persist/prune/restore characterizations, schema field preservation, expired-boundary exclusion and restore-after-persist completeness are proved. Restore stack re-application ordering, periodic slots None, packet refresh triggers and SQLite/JSON parse remain runtime-tested; debuff/toggle/periodic tick persistence gaps remain runtime-tested; debuff/toggle/periodic tick persistence gaps are tracked under Goal v13 handoff #293 (items 3/4/10)/#331."
+        "notes": "Active/persist/prune/restore characterizations, schema field preservation, expired-boundary exclusion and restore-after-persist completeness are proved for the buffs-only persistence kernel. Restore stack re-application ordering, periodic slots None, packet refresh triggers and SQLite/JSON parse remain runtime-tested; debuffs, toggles and periodic tick state (final persist-all policy) are Goal v14 clean-core runtime handoff #293/#331; persist-all is not claimed formally proven."
       }
     },
     {

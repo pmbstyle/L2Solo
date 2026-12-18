@@ -15639,7 +15639,7 @@
         "classifications": [
           "documented_exception"
         ],
-        "summary": "No C4 divergence for the prototype boundary; A* heuristic is L2Solo implementation policy; functional geodata gaps are recorded under handoffs 296 and 357."
+        "summary": "No C4 divergence for the prototype boundary; A* heuristic is L2Solo implementation policy; Goal 14 clean-core runtime geodata work are recorded under handoffs 296 and 357."
       },
       "formalStatus": {
         "classification": "modeled-invariant",
@@ -15656,7 +15656,7 @@
         "gapStatus": "partial",
         "handoffPriority": "P1"
       },
-      "runtimeExpectation": "Goal v14 clean-core runtime: keep the C4 geodata rules aligned; use the prototype as implementation guidance only; track functional geodata gaps under issues 296 and 357.",
+      "runtimeExpectation": "Goal v14 clean-core runtime: keep the C4 geodata rules aligned; use the prototype as implementation guidance only; track Goal 14 clean-core runtime geodata work under issues 296 and 357.",
       "handoffIssue": null,
       "openIssue": null,
       "issueRefs": [

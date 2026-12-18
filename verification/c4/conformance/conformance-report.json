@@ -27,11 +27,11 @@
         "bytes": 62649
       },
       "verification/c4/reference-divergences.json": {
-        "sha256": "e2a752b2bccf8a2a12af835a64bd39c174193f6f52b9f6017e5cd8d0cc485b64",
-        "bytes": 688673
+        "sha256": "71a7c353910bccd4871ddf318b6800ef88b6860947f9b7642c2cfe6d1d210023",
+        "bytes": 688691
       },
       "divergence-crosswalk.json": {
-        "sha256": "383b8169a8aa3d3cd98ee2dde1233c209a9201ca0230f7095a427ab27ee40eb1",
+        "sha256": "4c4845d03bc8e54c84ecfccbc576c35a6dcbe6fcdacac7822f281c3e3272ca01",
         "bytes": 14393
       },
       "model-corrections.json": {
@@ -4512,7 +4512,7 @@
       "trackingIssue": "https://github.com/TON14/L2Solo/issues/292",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "Goal v9 DEC-11 canonical Q501/Q503 floor/truncation (public emulator consensus + four-build cross-check) vs the frozen conformance adapter still hardcoding pre-cutover JS Q503 round; the fractional vector q503-rate0.000006-sp0 (expected 1 vs adapter round 2) is a documented frozen-JS/runtime-lag divergence, not a new finding. Clean-core runtime handoff TON14/L2Solo#292; blocking 79 unaffected."
+      "divergenceNote": "Goal v9 DEC-11 canonical Q501/Q503 floor/truncation (public emulator consensus + four-build cross-check) vs the frozen conformance adapter still hardcoding pre-cutover JS Q503 round; the fractional vector q503-rate0.000006-sp0 (expected 1 vs adapter round 2) is a documented frozen-JS/runtime-lag divergence, not a new finding. Clean-core runtime handoff TON14/L2Solo#292; blocking 75 unaffected."
     },
     {
       "ruleId": "rates.preset_normalization",
@@ -5278,7 +5278,7 @@
           "verdict": "documented",
           "label": "documented divergence (confirm; not new)",
           "crosswalkApplied": true,
-          "note": "Goal v9 DEC-11 canonical Q501/Q503 floor/truncation (public emulator consensus + four-build cross-check) vs the frozen conformance adapter still hardcoding pre-cutover JS Q503 round; the fractional vector q503-rate0.000006-sp0 (expected 1 vs adapter round 2) is a documented frozen-JS/runtime-lag divergence, not a new finding. Clean-core runtime handoff TON14/L2Solo#292; blocking 79 unaffected."
+          "note": "Goal v9 DEC-11 canonical Q501/Q503 floor/truncation (public emulator consensus + four-build cross-check) vs the frozen conformance adapter still hardcoding pre-cutover JS Q503 round; the fractional vector q503-rate0.000006-sp0 (expected 1 vs adapter round 2) is a documented frozen-JS/runtime-lag divergence, not a new finding. Clean-core runtime handoff TON14/L2Solo#292; blocking 75 unaffected."
         },
         "trackingIssue": "https://github.com/TON14/L2Solo/issues/292",
         "rustImpl": {
@@ -5898,7 +5898,7 @@
           "quest.clan_sp_reward#2"
         ],
         "applied": true,
-        "note": "Goal v9 DEC-11 canonical Q501/Q503 floor/truncation (public emulator consensus + four-build cross-check) vs the frozen conformance adapter still hardcoding pre-cutover JS Q503 round; the fractional vector q503-rate0.000006-sp0 (expected 1 vs adapter round 2) is a documented frozen-JS/runtime-lag divergence, not a new finding. Clean-core runtime handoff TON14/L2Solo#292; blocking 79 unaffected."
+        "note": "Goal v9 DEC-11 canonical Q501/Q503 floor/truncation (public emulator consensus + four-build cross-check) vs the frozen conformance adapter still hardcoding pre-cutover JS Q503 round; the fractional vector q503-rate0.000006-sp0 (expected 1 vs adapter round 2) is a documented frozen-JS/runtime-lag divergence, not a new finding. Clean-core runtime handoff TON14/L2Solo#292; blocking 75 unaffected."
       },
       {
         "ruleId": "rates.preset_normalization",
@@ -23665,7 +23665,7 @@
         ],
         "crosswalkApplied": true,
         "issue": "https://github.com/TON14/L2Solo/issues/292",
-        "note": "Goal v9 DEC-11 canonical Q501/Q503 floor/truncation (public emulator consensus + four-build cross-check) vs the frozen conformance adapter still hardcoding pre-cutover JS Q503 round; the fractional vector q503-rate0.000006-sp0 (expected 1 vs adapter round 2) is a documented frozen-JS/runtime-lag divergence, not a new finding. Clean-core runtime handoff TON14/L2Solo#292; blocking 79 unaffected.",
+        "note": "Goal v9 DEC-11 canonical Q501/Q503 floor/truncation (public emulator consensus + four-build cross-check) vs the frozen conformance adapter still hardcoding pre-cutover JS Q503 round; the fractional vector q503-rate0.000006-sp0 (expected 1 vs adapter round 2) is a documented frozen-JS/runtime-lag divergence, not a new finding. Clean-core runtime handoff TON14/L2Solo#292; blocking 75 unaffected.",
         "divergences": [
           {
             "id": "quest.clan_sp_reward#1",

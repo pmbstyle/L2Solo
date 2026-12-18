@@ -2948,8 +2948,8 @@
         "https://github.com/TON14/L2Solo/issues/357"
       ],
       "canonicalRuleOrDefault": "Final geodata prototype boundary: the promoted geodata prototype covers C4-derivable integer primitives (cell decode, cell step, region index, LOS component, A* heuristic) used by the C4 geodata rules; the A* heuristic itself is L2Solo-policy implementation guidance; block-type dispatch/nearest-layer fallback, full LOS sampling, walk/A* chains, loading/barriers and planner/wish/bot prototypes are implementation boundaries carried by the geodata.los and geodata.barriers rules; no separate C4 target is claimed beyond the geodata rules.",
-      "runtimeExpectation": "Goal v14 clean-core runtime: keep the C4 geodata rules aligned; use the prototype as implementation guidance only; track functional geodata gaps under issues 296 and 357.",
-      "publicDivergenceSummary": "No C4 divergence for the prototype boundary; A* heuristic is L2Solo implementation policy; functional geodata gaps are recorded under handoffs 296 and 357."
+      "runtimeExpectation": "Goal v14 clean-core runtime: keep the C4 geodata rules aligned; use the prototype as implementation guidance only; track Goal 14 clean-core runtime geodata work under issues 296 and 357.",
+      "publicDivergenceSummary": "No C4 divergence for the prototype boundary; A* heuristic is L2Solo implementation policy; Goal 14 clean-core runtime geodata work are recorded under handoffs 296 and 357."
     },
     "enchant.chance_and_safe": {
       "reason": "Goal 14 clean-core runtime final target: defaults/safe/roll/INI overrides final; extracted kernels proven; remaining config/RNG wiring Goal v14 runtime-equivalence #321/#347.",

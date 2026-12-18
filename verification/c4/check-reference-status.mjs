@@ -185,8 +185,10 @@ function runCheck(root) {
         errors.push(decId + ' status must name the Goal v14 clean-core runtime handoff (Goal v13 is reference-perfect)');
       }
     }
+    const DEC_BAD = [/blocking 79|79-rule/i, /exchange > ?50|above 50 exchange/i, /Goal v13 runtime|Goal v13 data\/runtime|Goal v13 clean-core/i, /\blimitations?\b|data-handoff|proof[- ]debt/i];
     for (const entry of decisions) {
       if (!GOAL_V14_RE.test(entry.status || '')) errors.push((entry.id || 'DEC') + ' status must name the Goal v14 clean-core runtime handoff');
+      for (const re of DEC_BAD) { if (re.test((entry.status || '') + ' ' + (entry.topic || ''))) { errors.push((entry.id || 'DEC') + ' status/topic contains stale/forbidden current wording (' + re + ')'); break; } }
     }
     if (divergences.counts) {
       if (divergences.counts.decisions !== undefined && divergences.counts.decisions !== decisions.length) {
@@ -284,22 +286,37 @@ function runCheck(root) {
   }
 
   // 4. blocking-rules.json + conformance-report.json consistency.
-  // Current per-rule registry wording scan.
+  const REG_BAD = [/\blimitations?\b/i, /\bdata[- ]gaps?\b/i, /\bproof[- ]debt\b/i, /\bformalProofDebt\b/i, /blocking 79|79-rule/i, /above 50 exchange|exchange > ?50/i, /not asserted as a documented divergence/i, /recorded (?:as a )?(?:provenance |metadata |implementation |retail )?limitation/i, /recorded limitations/i, /\bunconfirmed\b/i, /\bopen[- ]divergences?\b/i, /\bGoal (?:v)?1[23]\b/i, /Goal v13 runtime|Goal v13 data\/runtime/i, /not part of[^.]{0,70}Goal v13|no Goal v13/i];
+  const collectStrings = (value, prefix, out) => {
+    if (typeof value === 'string') { out.push([prefix, value]); return; }
+    if (Array.isArray(value)) { value.forEach((v, i) => collectStrings(v, prefix + '[' + i + ']', out)); return; }
+    if (value && typeof value === 'object') for (const [k, v] of Object.entries(value)) collectStrings(v, prefix ? prefix + '.' + k : k, out);
+  };
+  const scanStrings = (label, strings, patterns) => {
+    for (const [where, text] of strings) {
+      for (const re of patterns) { if (re.test(text)) { errors.push(label + ' ' + where + ' contains stale/forbidden current wording (' + re + ')'); break; } }
+    }
+  };
   const registryPath = path.join(root, 'verification/c4/rule-registry.json');
   if (fs.existsSync(registryPath)) {
     const reg = readJson(root, 'verification/c4/rule-registry.json', errors);
     if (reg && Array.isArray(reg.rules)) {
-      const REG_BAD = [/\blimitations?\b/i, /\bdata[- ]gaps?\b/i, /\bproof[- ]debt\b/i, /\bformalProofDebt\b/i, /blocking 79|79-rule/i, /above 50 exchange/i, /not asserted as a documented divergence/i, /recorded (?:provenance |metadata |implementation )?limitation/i, /\bunconfirmed\b/i, /\bopen[- ]divergences?\b/i, /\bGoal (?:v)?1[23]\b/i];
       for (const rule of reg.rules) {
-        for (const field of ['description', 'formula', 'gapNotes', 'plan', 'dataAudit', 'reason', 'notes']) {
-          const text = rule[field];
-          if (typeof text !== 'string') continue;
-          for (const re of REG_BAD) { if (re.test(text)) { errors.push('rule-registry.json ' + rule.id + '.' + field + ' contains stale/forbidden current wording (' + re + ')'); break; } }
-        }
-        for (const kd of rule.knownDivergences || []) {
-          const text = typeof kd.summary === 'string' ? kd.summary : '';
-          for (const re of REG_BAD) { if (re.test(text)) { errors.push('rule-registry.json ' + rule.id + '.knownDivergences summary contains stale/forbidden current wording (' + re + ')'); break; } }
-        }
+        const strings = [];
+        collectStrings(rule, rule.id || 'rule', strings);
+        scanStrings('rule-registry.json', strings, REG_BAD);
+      }
+    }
+  }
+  const coveragePath = path.join(root, 'verification/c4/coverage-matrix.json');
+  if (fs.existsSync(coveragePath)) {
+    const cov = readJson(root, 'verification/c4/coverage-matrix.json', errors);
+    if (cov && Array.isArray(cov.rows)) {
+      const COV_STALE = [/\b547 citations\b/i, /\b91 open-gap\b/i, /\b28 data-verified\b/i, /\b51 modeled-invariant\b/i, /\b7,385\b|\b7385\b/, /\b7,399\b|\b7399\b/, /\b5,045\b|\b5045 audits\b/, /\b68 audits\b/i];
+      for (const row of cov.rows) {
+        const strings = [];
+        collectStrings(row, row.rowId || row.ruleId || 'row', strings);
+        scanStrings('coverage-matrix.json', strings, REG_BAD.concat(COV_STALE));
       }
     }
   }
@@ -318,6 +335,17 @@ function runCheck(root) {
 
   const report = readJson(root, 'verification/c4/conformance/conformance-report.json', errors);
   const cw = readJson(root, 'verification/c4/conformance/divergence-crosswalk.json', errors);
+  if (cw && cw.rules && typeof cw.rules === 'object') {
+    const CW_BAD = [/blocking 79|79-rule/i, /exchange > ?50|above 50 exchange/i, /Goal v13 runtime|Goal v13 clean-core/i, /\blimitations?\b|data-handoff|proof[- ]debt/i];
+    for (const [rid, entry] of Object.entries(cw.rules)) {
+      const strings = []; collectStrings(entry, rid, strings); scanStrings('divergence-crosswalk.json', strings, CW_BAD);
+    }
+  }
+  if (report) {
+    const REPORT_BAD = [/blocking 79|79-rule/i, /exchange > ?50|above 50 exchange/i, /Goal v13 runtime|Goal v13 clean-core/i, /\b547 citations\b/i, /\b91 open-gap\b/i, /\b28 data-verified\b/i, /\b51 modeled-invariant\b/i];
+    const raw = JSON.stringify(report);
+    for (const re of REPORT_BAD) { if (re.test(raw)) errors.push('conformance-report.json contains stale/forbidden current wording (' + re + ')'); }
+  }
   if (report) {
     const mc = report.modelCorrections || {};
     if (mc.present !== true) errors.push('conformance-report.json must embed model-corrections metadata');
@@ -561,7 +589,7 @@ function buildFixture(dir, opts = {}) {
     'death.exp_loss_brackets': { verdict: 'explained', divergenceIds: ['death.exp_loss_brackets#1'], issue: 'https://github.com/TON14/L2Solo/issues/295', note: 'v2.1 runtime-lag entry; frozen runtime keeps legacy model.' },
     'party.reward_scope': { verdict: 'explained', divergenceIds: ['party.reward_scope#1'], issue: 'https://github.com/TON14/L2Solo/issues/291', note: 'v2.1 runtime-lag entry; frozen runtime keeps legacy model.' },
     'effect.impairment_gates': { verdict: 'new-finding', divergenceIds: [], issue: 'https://github.com/TON14/L2Solo/issues/366', note: 'new conformance finding.' },
-    'skill.lethal_strike': { verdict: 'unsupported', divergenceIds: [], issue: null, note: 'adapter limitation.' }
+    'skill.lethal_strike': { verdict: 'unsupported', divergenceIds: [], issue: null, note: 'adapter-shape constraint.' }
   };
   if (opts.mutateCrosswalk) opts.mutateCrosswalk(cwRules);
   write('verification/c4/conformance/divergence-crosswalk.json', { schemaVersion: 1, note: 'fixture', rules: cwRules });
@@ -715,6 +743,11 @@ function runSelftest() {
   mk('negative: model-corrections D-04 status lacks Goal v14 handoff', { mcRules: ownedRules, mcStatus: { 'D-04': 'model correction applied - final (runtime handoff #349)' }, mcSummary: { 'D-04': 'D-04 final (runtime handoff #349).' } });
   mk('negative: registry gapNotes contains limitation wording', { mcRules: ownedRules, extraFiles: { 'verification/c4/rule-registry.json': JSON.stringify({ rules: [{ id: 'test.rule', gapNotes: 'recorded limitation' }] }) } });
   mk('negative: registry description says blocking 79', { mcRules: ownedRules, extraFiles: { 'verification/c4/rule-registry.json': JSON.stringify({ rules: [{ id: 'test.rule', description: 'final target (blocking 79)' }] }) } });
+  mk('negative: registry nested leanSpec.notes limitation wording', { mcRules: ownedRules, extraFiles: { 'verification/c4/rule-registry.json': JSON.stringify({ rules: [{ id: 'test.rule', leanSpec: { notes: 'Post-runtime formal proof debt remains' } }] }) } });
+  mk('negative: coverage row stale 547 citations', { mcRules: ownedRules, extraFiles: { 'verification/c4/coverage-matrix.json': JSON.stringify({ rows: [{ rowId: 'D8.x', dataAudit: '547 citations' }] }) } });
+  mk('negative: coverage row Goal v13 runtime wording', { mcRules: ownedRules, extraFiles: { 'verification/c4/coverage-matrix.json': JSON.stringify({ rows: [{ rowId: 'D5.x', plan: 'not part of Goal v13 runtime' }] }) } });
+  mk('negative: DEC status says blocking 79', { mcRules: ownedRules, dec12Status: 'internal reference review decision; v2.1 model/vectors applied and final in conformance (D-08; pending count 0); frozen runtime remains a Goal v14 clean-core handoff; advisory in blocking 79.' });
+  mk('negative: crosswalk note says blocking 79', { mcRules: ownedRules, mutateCrosswalk: (cwRules) => { cwRules['death.exp_loss_brackets'].note = 'blocking 79 unaffected.'; } });
 
   let failed = 0;
   for (const c of cases) {
