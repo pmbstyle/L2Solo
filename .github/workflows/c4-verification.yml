@@ -78,6 +78,12 @@ jobs:
       - name: Reference status guard selftest (positive/negative fixtures)
         run: node verification/c4/check-reference-status.mjs --selftest
 
+      - name: Runtime target matrix drift guard (316 rules / A1-A11 / formal+model-sync debt)
+        run: node verification/c4/check-runtime-target-matrix.mjs --check
+
+      - name: Runtime target matrix checker selftest (negative mutation cases)
+        run: node verification/c4/check-runtime-target-matrix.mjs --selftest
+
       - name: Setup Python
         uses: ./.github/actions/setup-python
 

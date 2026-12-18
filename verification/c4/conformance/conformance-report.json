@@ -7,8 +7,8 @@
     "timestamps": false,
     "inputs": {
       "mapping.json": {
-        "sha256": "e72643fc42e8b5ad4aac27013cc0d10984df0d87fa27f6e029e6863c0b2f9a21",
-        "bytes": 639054
+        "sha256": "a229af818a6bf4b34ef9a7ba222aa9595867a4aa37e8c2de40d6c225c264a108",
+        "bytes": 643084
       },
       "adapter-results.json": {
         "sha256": "3e79b55bb97144529b4a4a8e2125c0b2668cb785a6e987f3e5d799df94ed8c3c",
@@ -23,20 +23,20 @@
         "bytes": 4388
       },
       "handoff-notes.md": {
-        "sha256": "7a31cfe08ed7545597061445d61583ae0093ecaf01429f7fc0464f1f423f3bb3",
-        "bytes": 41049
+        "sha256": "a660e2e28808f8b0e582002a6b5434548677f01979a7fe9def4231b28b4898cd",
+        "bytes": 48031
       },
       "verification/c4/reference-divergences.json": {
-        "sha256": "1775e504b6901a1e2b1f9398b917db175afe6003c2d16682b20694a8c84a3b36",
-        "bytes": 378911
+        "sha256": "b6ca7122d5fdeadc5f17b02452d7e3615fbe304792152ae79b5a1ad8c6c4703b",
+        "bytes": 385127
       },
       "divergence-crosswalk.json": {
         "sha256": "fb8e44c8c6c99eadb04fe3b4a02fa8f308d8228dbb6277e273f1ebba1beb503d",
         "bytes": 9696
       },
       "model-corrections.json": {
-        "sha256": "bc30f15d957b47730dc5d9abfe212ddc5b70178a67d886dc93bf40e3f0febf89",
-        "bytes": 26291
+        "sha256": "c063f699333ffcbfb83648ebdb05af85a23fd2298af7c7f5143ee3cc87cd2ac1",
+        "bytes": 30347
       }
     }
   },
@@ -5295,18 +5295,18 @@
       {
         "id": "D-03",
         "topic": "clan_war.period_and_cooldown",
-        "status": "model correction applied - final (internal provisional canonical; public 5-day intended divergence recorded; enforcement layer pending; runtime clean-core update tracked separately)",
+        "status": "model correction applied - final (internal provisional canonical; runtime target = 24-hour timeout and no server-enforced 5-day re-declaration check; public 5-day enforcement layer = explicit out-of-target ceiling; runtime clean-core update tracked separately)",
         "doNotTreatAsFinal": false,
         "rules": [
           "clan_war.period_and_cooldown"
         ],
         "ruleCount": 1,
-        "summary": "D-03/DEC-15 resolved: internal provisional canonical = observed 24h default war timeout (warTimeoutSec 86400 s; reference DB timeout-end status with 24h comment) and no server-enforced 5-day re-declaration check/cooldown; public C4 client strings 245/247/628 and guides intend a 5-day re-declaration cooldown, recorded as public divergence with enforcement layer open (client/DB/server). C4Spec/Clan adds canonical constants and proofs; clan-war vectors/rules/DEC updated; frozen runtime has no auto-expiry; bot timers are simulation policy."
+        "summary": "D-03/DEC-15 resolved: internal provisional canonical = observed 24h default war timeout (warTimeoutSec 86400 s; reference DB timeout-end status with 24h comment) and no server-enforced 5-day public/client-intended restriction is recorded as an explicit out-of-target ceiling; the runtime target is the observed 24-hour timeout with no server-enforced 5-day check. C4Spec/Clan adds canonical constants and proofs; clan-war vectors/rules/DEC updated; frozen runtime has no auto-expiry; bot timers are simulation policy."
       },
       {
         "id": "D-04",
         "topic": "clan_hall.auction_and_rent",
-        "status": "model correction applied - final (canonical clan-hall auction/rent edges; L2Solo policy documented; runtime gap TON14/L2Solo#349)",
+        "status": "model correction applied - final (canonical clan-hall auction/rent edges; explicit defaults/ceilings frozen: seller nDay default 7 / validation {1,3,7}, 24-hour payment processing up to 8 failed days, per-hall static price/deposit/rent table; L2Solo 1-day round/bump/weekly repossess/two-week reserve = policy; runtime gap TON14/L2Solo#349)",
         "doNotTreatAsFinal": false,
         "rules": [
           "clan_hall.auction_and_rent"
@@ -5345,7 +5345,7 @@
           "exp.exp_mul_application"
         ],
         "ruleCount": 1,
-        "summary": "D-07 resolved and Goal v9 pet parity closed: the shared EXP/EXPSP multiplier applies to both EXP and SP in the kill, party, quest and pet fixed-split reward pipelines (four-build cross-check; the four builds apply [event] exprate to both EXP and SP including owner/pet split; public emulators apply Stat.EXPSP_RATE to both; C4 Grade Penalty 4267 rExp). C4Spec/ExpMul (kill/quest round-half-up + pet fixed split integer truncation via petTrunc/petOwnerAward/petShareAward), C4Spec/Party.postShareSp and C4Spec/Pet model it; exp-mul-application (kill/quest/pet-split), exp-kill-pipeline and pet-rewards vectors pin EXP+SP (SP never takes overhit). C4Spec/Quest and the blocking quest.reward_scaling rule/vectors remain on the frozen runtime EXP-only quest SP parity model, annotated with the canonical D-07 divergence. No canonical pet scope exception remains: the pet reward pipeline now applies the shared EXP+SP expMul; frozen pre-cutover JS/runtime EXP-only expMul (including pet SP) is a recorded parity divergence with clean-core follow-up TON14/L2Solo#322/#387. Frozen L2Solo runtime applies expMul to EXP only (kill/party/quest/pet SP omit it); recorded parity divergence with clean-core handoff TON14/L2Solo#387."
+        "summary": "D-07 resolved and Goal v9 pet parity closed: the shared EXP/EXPSP multiplier applies to both EXP and SP in the kill, party, quest and pet fixed-split reward pipelines (four-build cross-check; the four builds apply [event] exprate to both EXP and SP including owner/pet split; public emulators apply Stat.EXPSP_RATE to both; C4 Grade Penalty 4267 rExp). C4Spec/ExpMul (kill/quest round-half-up + pet fixed split integer truncation via petTrunc/petOwnerAward/petShareAward; 9 reference-formula pet-rewards pipeline vectors), C4Spec/Party.postShareSp and C4Spec/Pet model it; exp-mul-application (kill/quest/pet-split), exp-kill-pipeline and pet-rewards vectors pin EXP+SP (SP never takes overhit). C4Spec/Quest and the blocking quest.reward_scaling rule/vectors remain on the frozen runtime EXP-only quest SP parity model, annotated with the canonical D-07 divergence. No canonical pet scope exception remains: the pet reward pipeline now applies the shared EXP+SP expMul; frozen pre-cutover JS/runtime EXP-only expMul (including pet SP) is a recorded parity divergence with clean-core follow-up TON14/L2Solo#322/#387. Frozen L2Solo runtime applies expMul to EXP only (kill/party/quest/pet SP omit it); recorded parity divergence with clean-core handoff TON14/L2Solo#387."
       },
       {
         "id": "D-08",
@@ -5388,7 +5388,7 @@
       {
         "id": "D-11",
         "topic": "D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap",
-        "status": "resolved (reference/policy final; frozen runtime/data handoffs and residual probes recorded)",
+        "status": "resolved (reference/policy final; Goal v10 semantic target freeze: A1-A11 explicit defaults/ceilings and authority labels recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated; model-sync debt tracked separately)",
         "doNotTreatAsFinal": false,
         "rules": [
           "pet.owner_share",
@@ -7023,14 +7023,14 @@
             "classification": "implementation_gap",
             "severity": "medium",
             "summary": "G-D3b-7: hot melee passes reflect_pct=0 and reflected damage is never applied; reflectSkillMagic/Physic and reflectsSkill are unimplemented.",
-            "issue": "https://github.com/TON14/L2Solo/issues/330"
+            "issue": "https://github.com/TON14/L2Solo/issues/293"
           },
           {
             "id": "effect.damage_reflection#2",
             "classification": "simplification",
             "severity": "low",
             "summary": "Pre-cutover JS applies melee reflection only to non-bow normal melee and skips dead/petrified defenders; skill reflection targets the caster except raid bosses. Reflection split aligned to reference HitResult formula.",
-            "issue": "https://github.com/TON14/L2Solo/issues/330"
+            "issue": "https://github.com/TON14/L2Solo/issues/293"
           }
         ],
         "allUnsupported": false,
@@ -7900,14 +7900,14 @@
             "classification": "implementation_gap",
             "severity": "high",
             "summary": "Hot stat_sources always passes behind_target: None and melee/skill paths ignore situational crit multipliers, so behind-target SA/equipment blocks and positional pCritRateMul/pCritDamageMul are not applied.",
-            "issue": "https://github.com/TON14/L2Solo/issues/330"
+            "issue": "https://github.com/TON14/L2Solo/issues/293"
           },
           {
             "id": "stats.situational_stat_multipliers#2",
             "classification": "simplification",
             "severity": "low",
             "summary": "Pre-cutover JS isFacing/isBehindTarget treat a target with falsy head (0) as facing, while hot is_facing computes heading 0; an edge parity difference for zero headings.",
-            "issue": "https://github.com/TON14/L2Solo/issues/330"
+            "issue": "https://github.com/TON14/L2Solo/issues/293"
           }
         ],
         "allUnsupported": false,
@@ -28098,14 +28098,14 @@
             "classification": "implementation_gap",
             "severity": "medium",
             "summary": "G-D3b-7: hot melee passes reflect_pct=0 and reflected damage is never applied; reflectSkillMagic/Physic and reflectsSkill are unimplemented.",
-            "issue": "https://github.com/TON14/L2Solo/issues/330"
+            "issue": "https://github.com/TON14/L2Solo/issues/293"
           },
           {
             "id": "effect.damage_reflection#2",
             "classification": "simplification",
             "severity": "low",
             "summary": "Pre-cutover JS applies melee reflection only to non-bow normal melee and skips dead/petrified defenders; skill reflection targets the caster except raid bosses. Reflection split aligned to reference HitResult formula.",
-            "issue": "https://github.com/TON14/L2Solo/issues/330"
+            "issue": "https://github.com/TON14/L2Solo/issues/293"
           }
         ]
       },
@@ -32501,14 +32501,14 @@
             "classification": "implementation_gap",
             "severity": "high",
             "summary": "Hot stat_sources always passes behind_target: None and melee/skill paths ignore situational crit multipliers, so behind-target SA/equipment blocks and positional pCritRateMul/pCritDamageMul are not applied.",
-            "issue": "https://github.com/TON14/L2Solo/issues/330"
+            "issue": "https://github.com/TON14/L2Solo/issues/293"
           },
           {
             "id": "stats.situational_stat_multipliers#2",
             "classification": "simplification",
             "severity": "low",
             "summary": "Pre-cutover JS isFacing/isBehindTarget treat a target with falsy head (0) as facing, while hot is_facing computes heading 0; an edge parity difference for zero headings.",
-            "issue": "https://github.com/TON14/L2Solo/issues/330"
+            "issue": "https://github.com/TON14/L2Solo/issues/293"
           }
         ]
       },

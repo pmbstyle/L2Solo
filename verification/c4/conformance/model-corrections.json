@@ -32,17 +32,17 @@
     {
       "id": "D-03",
       "topic": "clan_war.period_and_cooldown",
-      "status": "model correction applied - final (internal provisional canonical; public 5-day intended divergence recorded; enforcement layer pending; runtime clean-core update tracked separately)",
+      "status": "model correction applied - final (internal provisional canonical; runtime target = 24-hour timeout and no server-enforced 5-day re-declaration check; public 5-day enforcement layer = explicit out-of-target ceiling; runtime clean-core update tracked separately)",
       "rules": [
         "clan_war.period_and_cooldown"
       ],
-      "summary": "D-03/DEC-15 resolved: internal provisional canonical = observed 24h default war timeout (warTimeoutSec 86400 s; reference DB timeout-end status with 24h comment) and no server-enforced 5-day re-declaration check/cooldown; public C4 client strings 245/247/628 and guides intend a 5-day re-declaration cooldown, recorded as public divergence with enforcement layer open (client/DB/server). C4Spec/Clan adds canonical constants and proofs; clan-war vectors/rules/DEC updated; frozen runtime has no auto-expiry; bot timers are simulation policy.",
+      "summary": "D-03/DEC-15 resolved: internal provisional canonical = observed 24h default war timeout (warTimeoutSec 86400 s; reference DB timeout-end status with 24h comment) and no server-enforced 5-day public/client-intended restriction is recorded as an explicit out-of-target ceiling; the runtime target is the observed 24-hour timeout with no server-enforced 5-day check. C4Spec/Clan adds canonical constants and proofs; clan-war vectors/rules/DEC updated; frozen runtime has no auto-expiry; bot timers are simulation policy.",
       "doNotTreatAsFinal": false
     },
     {
       "id": "D-04",
       "topic": "clan_hall.auction_and_rent",
-      "status": "model correction applied - final (canonical clan-hall auction/rent edges; L2Solo policy documented; runtime gap TON14/L2Solo#349)",
+      "status": "model correction applied - final (canonical clan-hall auction/rent edges; explicit defaults/ceilings frozen: seller nDay default 7 / validation {1,3,7}, 24-hour payment processing up to 8 failed days, per-hall static price/deposit/rent table; L2Solo 1-day round/bump/weekly repossess/two-week reserve = policy; runtime gap TON14/L2Solo#349)",
       "rules": [
         "clan_hall.auction_and_rent"
       ],
@@ -74,7 +74,7 @@
       "rules": [
         "exp.exp_mul_application"
       ],
-      "summary": "D-07 resolved and Goal v9 pet parity closed: the shared EXP/EXPSP multiplier applies to both EXP and SP in the kill, party, quest and pet fixed-split reward pipelines (four-build cross-check; the four builds apply [event] exprate to both EXP and SP including owner/pet split; public emulators apply Stat.EXPSP_RATE to both; C4 Grade Penalty 4267 rExp). C4Spec/ExpMul (kill/quest round-half-up + pet fixed split integer truncation via petTrunc/petOwnerAward/petShareAward), C4Spec/Party.postShareSp and C4Spec/Pet model it; exp-mul-application (kill/quest/pet-split), exp-kill-pipeline and pet-rewards vectors pin EXP+SP (SP never takes overhit). C4Spec/Quest and the blocking quest.reward_scaling rule/vectors remain on the frozen runtime EXP-only quest SP parity model, annotated with the canonical D-07 divergence. No canonical pet scope exception remains: the pet reward pipeline now applies the shared EXP+SP expMul; frozen pre-cutover JS/runtime EXP-only expMul (including pet SP) is a recorded parity divergence with clean-core follow-up TON14/L2Solo#322/#387. Frozen L2Solo runtime applies expMul to EXP only (kill/party/quest/pet SP omit it); recorded parity divergence with clean-core handoff TON14/L2Solo#387.",
+      "summary": "D-07 resolved and Goal v9 pet parity closed: the shared EXP/EXPSP multiplier applies to both EXP and SP in the kill, party, quest and pet fixed-split reward pipelines (four-build cross-check; the four builds apply [event] exprate to both EXP and SP including owner/pet split; public emulators apply Stat.EXPSP_RATE to both; C4 Grade Penalty 4267 rExp). C4Spec/ExpMul (kill/quest round-half-up + pet fixed split integer truncation via petTrunc/petOwnerAward/petShareAward; 9 reference-formula pet-rewards pipeline vectors), C4Spec/Party.postShareSp and C4Spec/Pet model it; exp-mul-application (kill/quest/pet-split), exp-kill-pipeline and pet-rewards vectors pin EXP+SP (SP never takes overhit). C4Spec/Quest and the blocking quest.reward_scaling rule/vectors remain on the frozen runtime EXP-only quest SP parity model, annotated with the canonical D-07 divergence. No canonical pet scope exception remains: the pet reward pipeline now applies the shared EXP+SP expMul; frozen pre-cutover JS/runtime EXP-only expMul (including pet SP) is a recorded parity divergence with clean-core follow-up TON14/L2Solo#322/#387. Frozen L2Solo runtime applies expMul to EXP only (kill/party/quest/pet SP omit it); recorded parity divergence with clean-core handoff TON14/L2Solo#387.",
       "doNotTreatAsFinal": false
     },
     {
@@ -115,7 +115,7 @@
     {
       "id": "D-11",
       "topic": "D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap",
-      "status": "resolved (reference/policy final; frozen runtime/data handoffs and residual probes recorded)",
+      "status": "resolved (reference/policy final; Goal v10 semantic target freeze: A1-A11 explicit defaults/ceilings and authority labels recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated; model-sync debt tracked separately)",
       "rules": [
         "pet.owner_share",
         "pet.death_loss",
@@ -148,12 +148,12 @@
     "clan_hall.auction_and_rent": [
       {
         "id": "D-04",
-        "status": "model correction applied - final (canonical clan-hall auction/rent edges; L2Solo policy documented; runtime gap TON14/L2Solo#349)",
+        "status": "model correction applied - final (canonical clan-hall auction/rent edges; explicit defaults/ceilings frozen: seller nDay default 7 / validation {1,3,7}, 24-hour payment processing up to 8 failed days, per-hall static price/deposit/rent table; L2Solo 1-day round/bump/weekly repossess/two-week reserve = policy; runtime gap TON14/L2Solo#349)",
         "doNotTreatAsFinal": false
       },
       {
         "id": "D-11",
-        "status": "resolved (reference/policy final; frozen runtime/data handoffs and residual probes recorded)",
+        "status": "resolved (reference/policy final; Goal v10 semantic target freeze: A1-A11 explicit defaults/ceilings and authority labels recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated; model-sync debt tracked separately)",
         "doNotTreatAsFinal": false
       }
     ],
@@ -167,7 +167,7 @@
     "clan_war.period_and_cooldown": [
       {
         "id": "D-03",
-        "status": "model correction applied - final (internal provisional canonical; public 5-day intended divergence recorded; enforcement layer pending; runtime clean-core update tracked separately)",
+        "status": "model correction applied - final (internal provisional canonical; runtime target = 24-hour timeout and no server-enforced 5-day re-declaration check; public 5-day enforcement layer = explicit out-of-target ceiling; runtime clean-core update tracked separately)",
         "doNotTreatAsFinal": false
       }
     ],
@@ -228,7 +228,7 @@
     "drop.amount_roll": [
       {
         "id": "D-11",
-        "status": "resolved (reference/policy final; frozen runtime/data handoffs and residual probes recorded)",
+        "status": "resolved (reference/policy final; Goal v10 semantic target freeze: A1-A11 explicit defaults/ceilings and authority labels recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated; model-sync debt tracked separately)",
         "doNotTreatAsFinal": false
       }
     ],
@@ -305,140 +305,140 @@
     "pet.death_loss": [
       {
         "id": "D-11",
-        "status": "resolved (reference/policy final; frozen runtime/data handoffs and residual probes recorded)",
+        "status": "resolved (reference/policy final; Goal v10 semantic target freeze: A1-A11 explicit defaults/ceilings and authority labels recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated; model-sync debt tracked separately)",
         "doNotTreatAsFinal": false
       }
     ],
     "pet.owner_share": [
       {
         "id": "D-11",
-        "status": "resolved (reference/policy final; frozen runtime/data handoffs and residual probes recorded)",
+        "status": "resolved (reference/policy final; Goal v10 semantic target freeze: A1-A11 explicit defaults/ceilings and authority labels recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated; model-sync debt tracked separately)",
         "doNotTreatAsFinal": false
       }
     ],
     "sa.weapon_procs": [
       {
         "id": "D-11",
-        "status": "resolved (reference/policy final; frozen runtime/data handoffs and residual probes recorded)",
+        "status": "resolved (reference/policy final; Goal v10 semantic target freeze: A1-A11 explicit defaults/ceilings and authority labels recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated; model-sync debt tracked separately)",
         "doNotTreatAsFinal": false
       }
     ],
     "shop.castle_tax": [
       {
         "id": "D-11",
-        "status": "resolved (reference/policy final; frozen runtime/data handoffs and residual probes recorded)",
+        "status": "resolved (reference/policy final; Goal v10 semantic target freeze: A1-A11 explicit defaults/ceilings and authority labels recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated; model-sync debt tracked separately)",
         "doNotTreatAsFinal": false
       }
     ],
     "warehouse.deposit_fee": [
       {
         "id": "D-11",
-        "status": "resolved (reference/policy final; frozen runtime/data handoffs and residual probes recorded)",
+        "status": "resolved (reference/policy final; Goal v10 semantic target freeze: A1-A11 explicit defaults/ceilings and authority labels recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated; model-sync debt tracked separately)",
         "doNotTreatAsFinal": false
       }
     ],
     "pet.damage_share": [
       {
         "id": "D-11",
-        "status": "resolved (reference/policy final; frozen runtime/data handoffs and residual probes recorded)",
+        "status": "resolved (reference/policy final; Goal v10 semantic target freeze: A1-A11 explicit defaults/ceilings and authority labels recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated; model-sync debt tracked separately)",
         "doNotTreatAsFinal": false
       }
     ],
     "pet.level_penalty": [
       {
         "id": "D-11",
-        "status": "resolved (reference/policy final; frozen runtime/data handoffs and residual probes recorded)",
+        "status": "resolved (reference/policy final; Goal v10 semantic target freeze: A1-A11 explicit defaults/ceilings and authority labels recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated; model-sync debt tracked separately)",
         "doNotTreatAsFinal": false
       }
     ],
     "pet.reward_pipeline": [
       {
         "id": "D-11",
-        "status": "resolved (reference/policy final; frozen runtime/data handoffs and residual probes recorded)",
+        "status": "resolved (reference/policy final; Goal v10 semantic target freeze: A1-A11 explicit defaults/ceilings and authority labels recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated; model-sync debt tracked separately)",
         "doNotTreatAsFinal": false
       }
     ],
     "pet.xp_rates_and_caps": [
       {
         "id": "D-11",
-        "status": "resolved (reference/policy final; frozen runtime/data handoffs and residual probes recorded)",
+        "status": "resolved (reference/policy final; Goal v10 semantic target freeze: A1-A11 explicit defaults/ceilings and authority labels recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated; model-sync debt tracked separately)",
         "doNotTreatAsFinal": false
       }
     ],
     "resurrect.pet": [
       {
         "id": "D-11",
-        "status": "resolved (reference/policy final; frozen runtime/data handoffs and residual probes recorded)",
+        "status": "resolved (reference/policy final; Goal v10 semantic target freeze: A1-A11 explicit defaults/ceilings and authority labels recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated; model-sync debt tracked separately)",
         "doNotTreatAsFinal": false
       }
     ],
     "weight.penalty_grade_and_effects": [
       {
         "id": "D-11",
-        "status": "resolved (reference/policy final; frozen runtime/data handoffs and residual probes recorded)",
+        "status": "resolved (reference/policy final; Goal v10 semantic target freeze: A1-A11 explicit defaults/ceilings and authority labels recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated; model-sync debt tracked separately)",
         "doNotTreatAsFinal": false
       }
     ],
     "inventory.weight_limit_and_penalty": [
       {
         "id": "D-11",
-        "status": "resolved (reference/policy final; frozen runtime/data handoffs and residual probes recorded)",
+        "status": "resolved (reference/policy final; Goal v10 semantic target freeze: A1-A11 explicit defaults/ceilings and authority labels recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated; model-sync debt tracked separately)",
         "doNotTreatAsFinal": false
       }
     ],
     "regen.tick_formula": [
       {
         "id": "D-11",
-        "status": "resolved (reference/policy final; frozen runtime/data handoffs and residual probes recorded)",
+        "status": "resolved (reference/policy final; Goal v10 semantic target freeze: A1-A11 explicit defaults/ceilings and authority labels recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated; model-sync debt tracked separately)",
         "doNotTreatAsFinal": false
       }
     ],
     "drop.deep_blue": [
       {
         "id": "D-11",
-        "status": "resolved (reference/policy final; frozen runtime/data handoffs and residual probes recorded)",
+        "status": "resolved (reference/policy final; Goal v10 semantic target freeze: A1-A11 explicit defaults/ceilings and authority labels recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated; model-sync debt tracked separately)",
         "doNotTreatAsFinal": false
       }
     ],
     "spoil.chance_and_amount": [
       {
         "id": "D-11",
-        "status": "resolved (reference/policy final; frozen runtime/data handoffs and residual probes recorded)",
+        "status": "resolved (reference/policy final; Goal v10 semantic target freeze: A1-A11 explicit defaults/ceilings and authority labels recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated; model-sync debt tracked separately)",
         "doNotTreatAsFinal": false
       }
     ],
     "inventory.pickup_capacity": [
       {
         "id": "D-11",
-        "status": "resolved (reference/policy final; frozen runtime/data handoffs and residual probes recorded)",
+        "status": "resolved (reference/policy final; Goal v10 semantic target freeze: A1-A11 explicit defaults/ceilings and authority labels recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated; model-sync debt tracked separately)",
         "doNotTreatAsFinal": false
       }
     ],
     "death.npc_kill_item_drop": [
       {
         "id": "D-11",
-        "status": "resolved (reference/policy final; frozen runtime/data handoffs and residual probes recorded)",
+        "status": "resolved (reference/policy final; Goal v10 semantic target freeze: A1-A11 explicit defaults/ceilings and authority labels recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated; model-sync debt tracked separately)",
         "doNotTreatAsFinal": false
       }
     ],
     "item.data_reference_integrity": [
       {
         "id": "D-11",
-        "status": "resolved (reference/policy final; frozen runtime/data handoffs and residual probes recorded)",
+        "status": "resolved (reference/policy final; Goal v10 semantic target freeze: A1-A11 explicit defaults/ceilings and authority labels recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated; model-sync debt tracked separately)",
         "doNotTreatAsFinal": false
       }
     ],
     "servitor.exp_penalty": [
       {
         "id": "D-11",
-        "status": "resolved (reference/policy final; frozen runtime/data handoffs and residual probes recorded)",
+        "status": "resolved (reference/policy final; Goal v10 semantic target freeze: A1-A11 explicit defaults/ceilings and authority labels recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated; model-sync debt tracked separately)",
         "doNotTreatAsFinal": false
       }
     ],
     "progression.overcap_policy": [
       {
         "id": "D-11",
-        "status": "resolved (reference/policy final; frozen runtime/data handoffs and residual probes recorded)",
+        "status": "resolved (reference/policy final; Goal v10 semantic target freeze: A1-A11 explicit defaults/ceilings and authority labels recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated; model-sync debt tracked separately)",
         "doNotTreatAsFinal": false
       }
     ]

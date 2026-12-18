@@ -9,7 +9,7 @@
       "priority": "P2",
       "owner": "spec-d1d2d8",
       "justification": "Target C (math-model) reached: C4Spec.Drops deepBlueRule/deepBlueChanceMultiplier/deepBlueRate/groupChance exact rational model; runtime f64 penalty and RNG hit draw stay tested-only. The f64/RNG evaluation and rounding boundary remains oracle-vector pinned (no double-exactness claim). Final reference disposition: ordinary NPC Deep Blue attacker-level handling pinned (D2-2); Grand-Boss Deep Blue context (main in-range damage contributor as killer level + attacker levels filtered <= npcLevel+8) and DoT attacker-level recording remain runtime gaps (#336/#293).",
-      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim). Goal v10 target freeze (A8-09): ordinary-NPC rule final; Grand-Boss context/DoT attacker-level runtime handoff #336/#293."
     },
     "drop.group_rate": {
       "formalizability": "exact",
@@ -49,7 +49,7 @@
       "priority": "P2",
       "owner": "spec-d1d2d8",
       "justification": "Target C (math-model) reached: C4Spec.Drops spoilChanceUnits/spoilScaledChance/spoilGuaranteed/spoilRemainderUnits/spoilYieldMin/spoilYieldMax exact integer/rational model with 4-decimal round-half-up and 0.0001% floor; RNG draws stay tested-only. The f64/RNG evaluation and rounding boundary remains oracle-vector pinned (no double-exactness claim). Final reference disposition: full-bag/award-failure spoil conservation is an inherited pre-cutover JS ordering edge recorded as a runtime conservation gap (#338); normal refusal/yield math is modelled and vector-pinned.",
-      "limit": "Bit-exact f64 chance/rounding and RNG draws remain runtime; oracle vectors pin; C4Spec exact model proves 4-decimal half-up, 0.0001% floor and yield bounds."
+      "limit": "Bit-exact f64 chance/rounding and RNG draws remain runtime; oracle vectors pin; C4Spec exact model proves 4-decimal half-up, 0.0001% floor and yield bounds. Goal v10 target freeze (A8-10): chance/amount final; full-bag/award-failure conservation edge runtime handoff #338."
     },
     "adena.wire_cap": {
       "formalizability": "exact",
@@ -57,7 +57,7 @@
       "priority": "P2",
       "owner": "spec-d1d2d8",
       "justification": "Target A reached with refinement: transfer_adena is refined exactly to C4Spec.BridgeKernels.transferAdena (exact Option result; conservation/progress/caps), classification refined + provenScope full; runtime scope in limit.",
-      "limit": "Aggregate multi-row cap, SQL settlement and pickup claim-before-award remain runtime/tested-only; the transfer kernel and transfer_adena refinement cover the pure transfer rule.",
+      "limit": "Aggregate multi-row cap, SQL settlement and pickup claim-before-award remain runtime/tested-only; the transfer kernel and transfer_adena refinement cover the pure transfer rule. Goal v10 target freeze (A8-10): signed-32 cap/conservation target; MAX_ADENA/stack conservation edge runtime handoff #338.",
       "currentLevel": "A"
     },
     "stack.split_merge_cap": {
@@ -93,7 +93,8 @@
       "priority": "P2",
       "owner": "spec-d1d2d8",
       "justification": "40 exact integer theorems: capacity formula/bounds/known/monotone/step, legacy override, deposit/withdraw fits iff, inventory/clan limits and ExStorage fields; runtime f64 duplicate gap tested-only (audit FULL). Tracked runtime gap: issue 319.",
-      "currentLevel": "A"
+      "currentLevel": "A",
+      "limit": "Goal v10 target freeze (A8-01): C4 race base 100/120 + 6/Expand Storage level (max 148/168), legacy override, JS 300 divergence; D2-4 in base; residual clan-warehouse runtime #319/#340/#291."
     },
     "inventory.capacity": {
       "formalizability": "exact",
@@ -118,7 +119,7 @@
       "priority": "P2",
       "owner": "spec-d1d2d8",
       "justification": "Target C (math-model) reached: C4Spec/Trade.lean exact integer/rational model of slotsAllowed, remainingRowCount, weightAllowed and stackMergeAllowed; C4Spec/Proofs/Trade.lean adds 21 audited theorems. Runtime f64 load, SQLite slot-limit lookups and SQL delivery-target selection are tested-only through trade-capacity.json vectors (cross-checked against real BotTradeService.inventoryCapacity with recorded divergences). The f64/RNG evaluation and rounding boundary remains oracle-vector pinned (no double-exactness claim); limit: Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim). Gap: issue 320.",
-      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim). Goal v10 target freeze (A8-02/A10-10): receiver projection target allows give-away <= max(current,limit), raw-row slots, delivery-target stack merge, slots->weight->stack error priority; bot limits bot-only policy #360; runtime #320."
     },
     "shop.castle_tax": {
       "formalizability": "exact",
@@ -134,7 +135,7 @@
       "priority": "P2",
       "owner": "spec-d1d2d8",
       "justification": "Data inventory/reference closure: Lean integrity predicate (catalog id disjointness, referenced item ids exist, stackable census) + data-audit evidence; canonical data audit open (issue 318); no row-by-row Lean. D-11: baseline pins known data gaps (133/782 recipes / 179 missing ids; 5 duplicate selfIds; 1,670 + 3 missing stackable flags; buy list 71); reward-group overall>100 (11 groups, max 200) is valid yield semantics (knownDivergence #7), not the resolved #143 legacy-NPC extra-drop issue (#143 was fixed by c6394b7de: 66 unspawned legacy NPCs cleared; current baseline verified); catalog fixes and canonical C4 numeric audit remain data-process follow-ups (#318/#359) with data/** frozen.",
-      "limit": "Data-invariant: Lean schema/closure/census predicates only; concrete 6,087-item catalog, 7,779 recipe refs and 634 missing ids audited by d2-baseline/vectors; canonical C4 numeric audit remains open (issue 318); #143 resolved (c6394b7de), reward-group overall>100 valid yield."
+      "limit": "Data-invariant: Lean schema/closure/census predicates only; concrete 6,087-item catalog, 7,779 recipe refs and 634 missing ids audited by d2-baseline/vectors; canonical C4 numeric audit remains open (issue 318); #143 resolved (c6394b7de), reward-group overall>100 valid yield. Goal v10 target freeze (A8-08): frozen audited data baseline = explicit ceiling; known gaps pinned; data-audit handoff #318/#359; no data modified."
     },
     "craft.recipe_data": {
       "formalizability": "data-schema",
@@ -142,7 +143,7 @@
       "priority": "P2",
       "owner": "spec-d1d2d8",
       "justification": "Recipe CSV parse/census/lookup collision rule: Lean schema + parser predicate (field count, numeric columns, [id(amount)] tokens, first-row lookup) + data-audit evidence; issue 318 open.",
-      "limit": "Data-invariant: Lean parse/lookup/bounds schema and census anchors only; concrete 782 recipe rows and loader/CSV wiring remain data-audited/tested-only (issue 318). Recipe content-closure/data reconciliation remains #318/#327 (separate from resolved #143 rewards cleanup)."
+      "limit": "Data-invariant: Lean parse/lookup/bounds schema and census anchors only; concrete 782 recipe rows and loader/CSV wiring remain data-audited/tested-only (issue 318). Recipe content-closure/data reconciliation remains #318/#327 (separate from resolved #143 rewards cleanup). Goal v10 target freeze (A8-08/A9-06): frozen recipe baseline = explicit ceiling; 62 missing recipe-source refs/Q1007-Q1013 unregistered/133 recipes 179 missing ids; audit handoff #318/#327."
     },
     "item.stackable_semantics": {
       "formalizability": "exact",
@@ -166,7 +167,7 @@
       "priority": "P2",
       "owner": "spec-d1d2d8",
       "justification": "Target B reached: C4Spec/Items.lean exact Boolean model of the restricted selfId set (beginner shots, ambition seal, regalia), Adena exclusion and dropped-enchant rule; item-rules.json pins the full drop eligibility/distance/ownership/blocked-state matrix, spawn instance counts and metadata expectations. Component/data scope limit: C4 drop-restriction id list and pet metadata flags are modeled; full item-kind metadata table and runtime pet/hero/shadow flags remain tested-only. Tracked gap: issue 337.",
-      "limit": "C4 drop-restriction id list and pet metadata flags are modeled; full item-kind metadata table and runtime pet/hero/shadow flags remain tested-only."
+      "limit": "C4 drop-restriction id list and pet metadata flags are modeled; full item-kind metadata table and runtime pet/hero/shadow flags remain tested-only. Goal v10 target freeze (A8-03): pet-locked predicate/metadata round-trip target; pet-state inputs explicit ceiling until #322; bounded ground-item world L2Solo memory policy; runtime #337."
     },
     "inventory.slot_accounting": {
       "formalizability": "exact",
@@ -191,7 +192,7 @@
       "priority": "P2",
       "owner": "spec-d1d2d8",
       "justification": "Honest B ceiling (audit A upgrade not completed): Pickup refusal order and slot/weight cases proven, but the weight case is conditional on finite maxLoad and the full amount/finite guard model is runtime-tested; B is the honest ceiling. Final reference disposition: pickup claim-before-award/MAX_STACK loss (and full-bag spoil conservation) is an inherited pre-cutover JS ordering edge recorded as a runtime conservation gap (#338); normal slot/weight refusal math is modelled/vector-pinned; runtime fix remains open.",
-      "limit": "Pickup refusal order and slot/weight cases proven, but the weight case is conditional on finite maxLoad and the full amount/finite guard model is runtime-tested; B is the honest ceiling."
+      "limit": "Pickup refusal order and slot/weight cases proven, but the weight case is conditional on finite maxLoad and the full amount/finite guard model is runtime-tested; B is the honest ceiling. Goal v10 target freeze (A8-10): normal refusal final; claim-before-award/MAX_STACK conservation edge runtime handoff #338."
     },
     "drop.ground_scatter_and_instances": {
       "formalizability": "f64-rational-rounding",
@@ -239,7 +240,8 @@
       "priority": "P2",
       "owner": "spec-d1d2d8",
       "justification": "Full escrow lifecycle: readyToSettle iff both confirmed, confirm A/B idempotence and confirm->ready, cancel resets, settleIfReady none/some; runtime trade session wiring tested-only. Tracked runtime gap: issue 360.",
-      "currentLevel": "A"
+      "currentLevel": "A",
+      "limit": "Goal v10 target freeze (A10-10): C4 trade offer/escrow/swap conservation target; native player superset explicit L2Solo policy; bot limits bot-only #360; runtime #360/#291."
     },
     "trade.settlement_conservation": {
       "formalizability": "exact",
@@ -271,7 +273,7 @@
       "priority": "P2",
       "owner": "spec-d1d2d8",
       "justification": "Target B reached: C4Spec/Craft.lean models batch range, station batch price and station scroll stripping; craft.json has 5 batch, 3 station-strip (cross-checked against StationRecipe.forStation) and 5 station-order vectors. Native runtime/feature is absent. Component/data scope limit: L2Solo manufacture-station selection policy; runtime station/NPC state and recipe legality are tested-only (issues 318/337). Tracked gap: issue 339.",
-      "limit": "L2Solo manufacture-station selection policy; runtime station/NPC state and recipe legality are tested-only (issues 318/337)."
+      "limit": "L2Solo manufacture-station selection policy; runtime station/NPC state and recipe legality are tested-only (issues 318/337). Goal v10 target freeze (A10-15): C4 recipe-shop/manufacture target; L2Solo publish rules policy overlay; runtime #339/#318."
     },
     "enchant.valid_target": {
       "formalizability": "exact",
@@ -294,8 +296,8 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Honest B ceiling (audit A upgrade not completed): Aeneas apply_enchant_spec proves no u16 overflow, safe-success/no-break, blessed never breaks and broken reset; C4Spec outcome state model + bridge are not yet added.",
-      "limit": "Aeneas apply_enchant_spec proves no u16 overflow, safe-success/no-break, blessed never breaks and broken reset; C4Spec outcome state model + bridge are not yet added."
+      "justification": "Target B/C reached: C4Spec.Enchant outcome/guard model plus Aeneas apply_enchant_spec bridge (apply_enchant_refines) prove no u16 overflow, safe-success/no-break, blessed never breaks, broken reset and the outcome state relation; dynamic RNG/enchant_chance/guard wiring in unverified Rust remains tested-only/runtime gap; registry classification refined and refinementStatus proven.",
+      "limit": "Dynamic enchant_chance/safe/max guards and runtime wiring remain tested-only outside the bridged pure kernel; Goal v10 target freeze: no target change; runtime handoff #321/#347."
     },
     "enchant.crystal_yield": {
       "formalizability": "exact",
@@ -327,7 +329,7 @@
       "priority": "P2",
       "owner": "spec-d1d2d8",
       "justification": "Target B reached: C4Spec/Items.lean models petLocked(inUse, dead, expired) with iff/false characterizations; item-rules.json pins the pet-state matrix and the per-boundary allowed/refused table, cross-checked against real pre-cutover Item.fetchPetLocked. Component/data scope limit: Boundary guard is uniform (otherwiseEligible && !petLocked) and petLocked iff proven; per-boundary otherwiseEligible predicates and runtime wiring tested-only. Tracked gap: issue 337.",
-      "limit": "Boundary guard is uniform (otherwiseEligible && !petLocked) and petLocked iff proven; per-boundary otherwiseEligible predicates and runtime wiring tested-only."
+      "limit": "Boundary guard is uniform (otherwiseEligible && !petLocked) and petLocked iff proven; per-boundary otherwiseEligible predicates and runtime wiring tested-only. Goal v10 target freeze (A8-03): shared pet-locked predicate target; pet-state inputs explicit ceiling until #322; runtime #337."
     }
   }
 }

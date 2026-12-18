@@ -96,7 +96,8 @@
       "priority": "P2",
       "owner": "spec-d4d5",
       "justification": "Target A: exact closed form ceil(|endZ-cz|/64)*16 proved for all integer inputs plus multiple-of-16/symmetry/zero-iff/monotonicity; A* callers and geodata Z sampling remain runtime/vector-pinned (related issues 296/357).",
-      "currentLevel": "A"
+      "currentLevel": "A",
+      "limit": "Goal v10 target freeze (A10-15): L2Solo pathfinding implementation invariant; no C4 authority; preserve."
     },
     "geodata.barrier_garden_of_eva": {
       "formalizability": "f64-rational-rounding",
@@ -131,7 +132,7 @@
       "priority": "P2",
       "owner": "spec-d4d5",
       "justification": "Target B reached: general predicate/transition components proved in Movement.lean (leanStatus proven-component, currentLevel B) with an explicit component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: native 512^2 StopMove tolerance iff and relay-only JS flag.",
-      "limit": "Pure tolerance predicate and relay flag are proved; movement packet relay, position update pipeline and drift correction are runtime/protocol-owned.",
+      "limit": "Pure tolerance predicate and relay flag are proved; movement packet relay, position update pipeline and drift correction are runtime/protocol-owned. Goal v10 target freeze (A10-15): C4 StopMove target; 512 tolerance/collisionHeight scope explicit L2Solo anti-cheat/implementation policy; runtime #357/#324.",
       "currentLevel": "B"
     },
     "movement.heading": {
@@ -150,7 +151,7 @@
       "owner": "spec-d4d5",
       "justification": "Target B reached: general predicate/transition components proved in Geodata.lean (leanStatus proven-component, currentLevel B) with an explicit component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: zone Z gate, bbox/polygon containment and peace/town membership.",
       "currentLevel": "B",
-      "limit": "General containment predicates and zone-membership semantics are proved; zone polygon/table data (121 zones), first-data-order selected peace-zone name, ZoneIndex runtime data and wiring are data/runtime owned and vector-pinned."
+      "limit": "General containment predicates and zone-membership semantics are proved; zone polygon/table data (121 zones), first-data-order selected peace-zone name, ZoneIndex runtime data and wiring are data/runtime owned and vector-pinned. Goal v10 target freeze (A9-05): containment matches public JS for audited data; frozen data gaps (60 peace zones, sparse Catacombs, duplicate/skewed spawns, 24 respawn timers) remain explicit ceiling; #215."
     },
     "zone.peace_attack_refusal": {
       "formalizability": "exact",
@@ -184,7 +185,7 @@
       "priority": "P2",
       "owner": "spec-d4d5",
       "justification": "Target B reached: general predicate/transition components proved in WorldRules.lean (leanStatus proven-component, currentLevel B) with an explicit component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: Giran Arena bounds, known/restart/NPC values and arena bound iff.",
-      "limit": "Integer cuboid predicate and boundary coordinates are proved; arena runtime zone registration and duel interaction are covered by arena.* rules / runtime-owned; boundary values vector-pinned.",
+      "limit": "Integer cuboid predicate and boundary coordinates are proved; arena runtime zone registration and duel interaction are covered by arena.* rules / runtime-owned; boundary values vector-pinned. Goal v10 target freeze (A10-06): out-of-scope L2Solo extension; no Goal v11 runtime commitment; #332.",
       "currentLevel": "B"
     },
     "aggro.detection": {
@@ -323,7 +324,7 @@
       "priority": "P2",
       "owner": "spec-d4d5",
       "justification": "Target B reached: general predicate/transition components proved in PvpParty.lean (leanStatus proven-component, currentLevel B) with an explicit component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: arena-death active/destination/flags and suppression components.",
-      "limit": "Pure arena-death decision/flags/destination and arena suppression components are proved; native-only arena restart path, duel-session lifecycle and DeathPacket wiring are integration-owned (gap notes).",
+      "limit": "Pure arena-death decision/flags/destination and arena suppression components are proved; native-only arena restart path, duel-session lifecycle and DeathPacket wiring are integration-owned (gap notes). Goal v10 target freeze (A10-06): out-of-scope L2Solo extension; no Goal v11 runtime commitment; #332/#295.",
       "currentLevel": "B"
     },
     "restart.escape_recall": {
@@ -377,7 +378,7 @@
       "priority": "P2",
       "owner": "spec-d4d5",
       "justification": "Target B reached: general predicate/transition components proved in Proofs.lean (leanStatus proven-component, currentLevel B) with an explicit component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: prototype boundary/known geodata theorems (DEC-17 limit).",
-      "limit": "DEC-17 component boundary: the promoted l2-geodata-lean prototype proves the 9 boundary/known geodata theorems; full functional geodata rules are modelled in C4Spec/Geodata.lean; native geodata runtime remains the process boundary.",
+      "limit": "DEC-17 component boundary: the promoted l2-geodata-lean prototype proves the 9 boundary/known geodata theorems; full functional geodata rules are modelled in C4Spec/Geodata.lean; native geodata runtime remains the process boundary. Goal v10 target freeze: promoted geodata integer components C4-derived/proven; unproven algorithm components explicit ceiling (DEC-17); no target change.",
       "currentLevel": "B"
     }
   }

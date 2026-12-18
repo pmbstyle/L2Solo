@@ -9,7 +9,7 @@
       "priority": "P2",
       "owner": "spec-d7",
       "justification": "Data-invariant schema in crates/l2-c4-spec-lean/C4Spec/DataSchema.lean (14 audited theorems): 12-row overlay partition (3 bosses + 9 minions), undead subset, replacement semantics (overlay rows win, shadowed base rows removed, count preserved when all overlay ids replace base ids), level^2*coefficient fullExp anchors; per-row stats pinned by data audit.",
-      "limit": "Data limit: individual data rows are not formalized; Lean proves only the listed schema/integrity predicates and count/closure invariants, while the actual row values are pinned by the data audit/oracle vectors in dataEvidence and issue tracking (https://github.com/TON14/L2Solo/issues/328)."
+      "limit": "Data limit: individual data rows are not formalized; Lean proves only the listed schema/integrity predicates and count/closure invariants, while the actual row values are pinned by the data audit/oracle vectors in dataEvidence and issue tracking (https://github.com/TON14/L2Solo/issues/328). Goal v10 target freeze (A8-04/A10-09): raw C4/Lisvus overlay canonical; 0.75 RaidBossBalance = L2Solo policy (default raw overlay; optional configurable off); active overlay skills/AI runtime #328/#351."
     },
     "quest.registry_activation": {
       "formalizability": "data-schema",
@@ -185,7 +185,7 @@
       "priority": "P2",
       "owner": "spec-d7",
       "justification": "Data-invariant schema in crates/l2-c4-spec-lean/C4Spec/DataSchema.lean (10 audited theorems): max(1, round(value*0.75)) exact-rational model with known 10001 field values, monotonicity, min-1 floor, raid-only field policy, non-raid negative controls and 179+407=586 affected-template census; f64 rounding of revHp pinned by vector.",
-      "limit": "Data limit: individual data rows are not formalized; Lean proves only the listed schema/integrity predicates and count/closure invariants, while the actual row values are pinned by the data audit/oracle vectors in dataEvidence and issue tracking (https://github.com/TON14/L2Solo/issues/335)."
+      "limit": "Data limit: individual data rows are not formalized; Lean proves only the listed schema/integrity predicates and count/closure invariants, while the actual row values are pinned by the data audit/oracle vectors in dataEvidence and issue tracking (https://github.com/TON14/L2Solo/issues/335). Goal v10 target freeze (A10-09): configurable policy default raw C4 overlay; optional 0.75 balance flag default off; not C4 canonical; #335."
     },
     "npc.strong_type_max_hp_mul": {
       "formalizability": "data-schema",
@@ -233,7 +233,7 @@
       "priority": "P2",
       "owner": "spec-d7",
       "justification": "Data-invariant schema in crates/l2-c4-spec-lean/C4Spec/DataSchema.lean (6 audited theorems): template closure equivalence, per-file 9-tuple census summing to 3337 areas / 10320 definitions / 22348 instances, 10=9+1 file count and 4+28=32 synthetic gatekeeper counts; individual spawn rows pinned by data audit.",
-      "limit": "Data limit: individual data rows are not formalized; Lean proves only the listed schema/integrity predicates and count/closure invariants, while the actual row values are pinned by the data audit/oracle vectors in dataEvidence and issue tracking (https://github.com/TON14/L2Solo/issues/215)."
+      "limit": "Data limit: individual data rows are not formalized; Lean proves only the listed schema/integrity predicates and count/closure invariants, while the actual row values are pinned by the data audit/oracle vectors in dataEvidence and issue tracking (https://github.com/TON14/L2Solo/issues/215). Goal v10 target freeze (A9-05): closure clean on audited content; spawn count/ordinal data gaps frozen; #215."
     },
     "npc.quest_content_bindings": {
       "formalizability": "data-schema",

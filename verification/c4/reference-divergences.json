@@ -19,7 +19,7 @@
         "progression.overcap_policy"
       ],
       "issue": null,
-      "status": "final policy (D-11 item 9, DEC-1): documented L2Solo staged-progression extension; C4 has no contentCap; kill/party/quest awards preserve existing over-cap level and EXP (totalExp=max(currentExp,clampedTotal); level=max(currentLevel,resolvedLevel)); resurrection level resolution via levelForExperience can still lower an over-cap level (clean-core runtime follow-up #295); blocking progression vectors and C4Spec/Progression overlay unchanged; vectors annotate currentL2SoloBehavior"
+      "status": "final policy (D-11 item 9, DEC-1): documented L2Solo staged-progression extension; C4 has no contentCap; kill/party/quest awards preserve existing over-cap level and EXP (totalExp=max(currentExp,clampedTotal); level=max(currentLevel,resolvedLevel)); resurrection level resolution via levelForExperience can still lower an over-cap level (clean-core runtime follow-up #295); blocking progression vectors and C4Spec/Progression overlay unchanged; vectors annotate currentL2SoloBehavior Goal v10 target freeze: preserve DEC-1 as explicit L2Solo policy; fix resurrection over-cap inconsistency under issue 295 (A10-05, lead sign-off)."
     },
     {
       "id": "DEC-2",
@@ -29,7 +29,7 @@
         "rates.progression_profile"
       ],
       "issue": null,
-      "status": "documented intentional native QA extension; standard presets identical; L2NODE_PROGRESSION_RATE is JS QA-only and stripped by the launcher"
+      "status": "documented intentional native QA extension; standard presets identical; L2NODE_PROGRESSION_RATE is JS QA-only and stripped by the launcher Goal v10: retained as explicit L2Solo QA preset policy (A10-11, lead sign-off); standard presets unchanged."
     },
     {
       "id": "DEC-3",
@@ -66,7 +66,7 @@
         "pvp.kill_tally"
       ],
       "issue": "https://github.com/TON14/L2Solo/issues/332",
-      "status": "intentional L2Solo divergence recorded"
+      "status": "intentional L2Solo divergence recorded Goal v10: 15 s flag preserved as explicit L2Solo policy (C4 40/20 s recorded divergence; A10-08, lead sign-off); fix credited-kill clear/re-mark/cold restore under issue 332."
     },
     {
       "id": "DEC-7",
@@ -80,7 +80,7 @@
         "pet.xp_rates_and_caps"
       ],
       "issue": "https://github.com/TON14/L2Solo/issues/322",
-      "status": "final policy (D-11 item 9; Goal v9 D-07 pet parity closure): canonical pet owner-share = four-build cross-check get_exp_type owner-retained split (Sin Eater 0; baby 70 L1-19 / 90 L20-81; normal -1 solo no split owner 100%, party owner 1 - min(1, petDamage/(partyDamage/memberCount))); L2Solo per-pet damage-share and diff>5/diff>8 table remain documented L2Solo policy/approximations; servitor EXP penalty canonical policy = EXP-only solo, EXP+SP party per both public emulators (Lisvus+Mobius), while frozen blocking servitor.exp_penalty vectors and pre-cutover JS remain EXP-only (unchanged); targeted four-build reward-path review found no servitor skill-id EXP/SP penalty in the observed distributor, so the binary solo/party scope remains an explicit ceiling; runtime absent (#322). D-07 canonical: the shared EXP/EXPSP expMul applies to EXP+SP in the kill/party/quest AND pet fixed-split reward pipelines (C4Spec.ExpMul.petTrunc/petOwnerAward/petShareAward + pet-rewards/exp-mul-application vectors; pet fixed-split awards truncate toward zero (four-build int casts), and frozen pre-cutover JS round is a recorded parity divergence); frozen pre-cutover JS/runtime applies EXP-only expMul (including pet SP) and is recorded as a parity divergence/clean-core follow-up (#322/#387); no canonical pet scope exception remains."
+      "status": "final policy (D-11 item 9; Goal v9 D-07 pet parity closure): canonical pet owner-share = four-build cross-check get_exp_type owner-retained split (Sin Eater 0; baby 70 L1-19 / 90 L20-81; normal -1 solo no split owner 100%, party owner 1 - min(1, petDamage/(partyDamage/memberCount))); L2Solo per-pet damage-share and diff>5/diff>8 table remain documented L2Solo policy/approximations; servitor EXP penalty canonical policy = EXP-only solo, EXP+SP party per both public emulators (Lisvus+Mobius), while frozen blocking servitor.exp_penalty vectors and pre-cutover JS remain EXP-only (unchanged); targeted four-build reward-path review found no servitor skill-id EXP/SP penalty in the observed distributor, so the binary solo/party scope remains an explicit ceiling; runtime absent (#322). D-07 canonical: the shared EXP/EXPSP expMul applies to EXP+SP in the kill/party/quest AND pet fixed-split reward pipelines (C4Spec.ExpMul.petTrunc/petOwnerAward/petShareAward + pet-rewards/exp-mul-application vectors; pet fixed-split awards truncate toward zero (four-build int casts), and frozen pre-cutover JS round is a recorded parity divergence); frozen pre-cutover JS/runtime applies EXP-only expMul (including pet SP) and is recorded as a parity divergence/clean-core follow-up (#322/#387); no canonical pet scope exception remains. Goal v10 target freeze: pet radius 2500 / damage-share / level-penalty preserved as explicit L2Solo policy; hot owner-share/expMul aligns to canonical DEC-22; pet profile rates/SP cap = configurable overlay (A10-03/A10-16, lead sign-off)."
     },
     {
       "id": "DEC-8",
@@ -144,7 +144,7 @@
       ],
       "issue": "https://github.com/TON14/L2Solo/issues/364",
       "owner": "lead",
-      "status": "resolved (DEC-14 final; four-build cross-check + public C4 patch notes/client string 1564/pinned emulators): both declarer and target require clan level >= 3 and >= 15 members; the target member minimum is waived only for a return declaration (target already declared war on the declarer); the declarer minimum is never waived; max 30 outgoing wars; admin switch can disable the member-count check. C4Spec/Clan + proofs and clan-war vectors updated; frozen runtime manual/target exemption is recorded as a clean-core parity divergence (crosswalk explained, TON14/L2Solo#334/#364)"
+      "status": "resolved (DEC-14 final; four-build cross-check + public C4 patch notes/client string 1564/pinned emulators): both declarer and target require clan level >= 3 and >= 15 members; the target member minimum is waived only for a return declaration (target already declared war on the declarer); the declarer minimum is never waived; max 30 outgoing wars; admin switch can disable the member-count check. C4Spec/Clan + proofs and clan-war vectors updated; frozen runtime manual/target exemption is recorded as a clean-core parity divergence (crosswalk explained, TON14/L2Solo#334/#364) Goal v10 target freeze: declaration predicate frozen as runtime target; runtime handoff #334/#364."
     },
     {
       "id": "DEC-15",
@@ -154,7 +154,7 @@
       ],
       "issue": "https://github.com/TON14/L2Solo/issues/364",
       "owner": "lead",
-      "status": "resolved (D-03 final; internal provisional canonical, four-build cross-check): observed war timeout = 24h default (config default 86400 s; reference DB timeout-end status with 24h comment) and no server-enforced 5-day re-declaration check/cooldown in reviewed server paths; canonical model = 24h expiry with no 5-day server enforcement; public C4 client strings 245/247/628 and guides intend a 5-day re-declaration cooldown, recorded as public divergence with enforcement layer open (client/DB/server); C4Spec/Clan WarTiming constants + proofs and clan-war vectors updated; pre-cutover JS has no auto-expiry and bot timers are simulation policy; clean-core follow-up TON14/L2Solo#334/#364"
+      "status": "resolved (D-03 final; internal provisional canonical, four-build cross-check): observed war timeout = 24h default (config default 86400 s; reference DB timeout-end status with 24h comment) and no server-enforced 5-day re-declaration check/cooldown in reviewed server paths; canonical model = 24h expiry with no 5-day server enforcement; public C4 client strings 245/247/628 and guides intend a 5-day re-declaration cooldown, recorded as an explicit out-of-target public divergence/ceiling (enforcement layer client/DB/server); C4Spec/Clan WarTiming constants + proofs and clan-war vectors updated; pre-cutover JS has no auto-expiry and bot timers are simulation policy; Goal v10 target freeze (A1): runtime target = 24h timeout/no server 5-day check; public 5-day enforcement layer = explicit out-of-target ceiling; runtime handoff TON14/L2Solo#334/#364"
     },
     {
       "id": "DEC-16",
@@ -206,7 +206,7 @@
       ],
       "issue": "https://github.com/TON14/L2Solo/issues/349",
       "owner": "lead",
-      "status": "resolved (D-04 final; four-build cross-check + public C4 DB/HTML/pinned emulators): canonical clan-hall auction/rent rules = seller-chosen nDay auction duration (end = now + nDay*86400; auto-sale nDay=7, tax=10), per-hall deposit from clan warehouse at listing (returned on sale, forfeited on cancel or no successful bids), 10% manual bid-cancel tax (auto-cancel 0), 10% sale tax, no system protected-reserve floor, 7-day sale-cancel lockout, seller-set min bid, top-bid settlement (highest bid, earliest bid id on ties), no bids = no sale/no round bump, rent cost-failure counter (fail<8 keeps deadline+fail; fail>=8 auto-sale), unowned auto-sale from state 1 or state 4 timer, per-hall rent/deposit/standard-price data (C Dion 8M/500k/200k; B Gludio 20M/1M/500k; A Giran 50M/1.5M/1M); L2Solo 1-day round/round-bump/weekly repossession/two-week service reserve = recorded simulation policy; residual open implementation details: nDay default/range, fails timing/24h payment processing, per-hall data source; runtime gap #349"
+      "status": "resolved (D-04 final; four-build cross-check + public C4 DB/HTML/pinned emulators): canonical clan-hall auction/rent rules = seller-chosen nDay auction duration (end = now + nDay*86400; auto-sale nDay=7, tax=10), per-hall deposit from clan warehouse at listing (returned on sale, forfeited on cancel or no successful bids), 10% manual bid-cancel tax (auto-cancel 0), 10% sale tax, no system protected-reserve floor, 7-day sale-cancel lockout, seller-set min bid, top-bid settlement (highest bid, earliest bid id on ties), no bids = no sale/no round bump, rent cost-failure counter (fail<8 keeps deadline+fail; fail>=8 auto-sale), unowned auto-sale from state 1 or state 4 timer, per-hall rent/deposit/standard-price data (C Dion 8M/500k/200k; B Gludio 20M/1M/500k; A Giran 50M/1.5M/1M); L2Solo 1-day round/round-bump/weekly repossession/two-week service reserve = explicit simulation policy (A10-01); Goal v10 target freeze (A2): explicit defaults/ceilings = nDay default 7 / seller validation {1,3,7} (reference pass-through unvalidated), 24-hour payment processing up to 8 failed days (CostFailDayLeft 1..7; DB next_cost interval ceiling), per-hall static price/deposit/rent table from C4 schedule (loader/cache path ceiling); runtime gap #349"
     },
     {
       "id": "DEC-21",
@@ -217,7 +217,7 @@
       ],
       "issue": "https://github.com/TON14/L2Solo/issues/348",
       "owner": "lead",
-      "status": "direction confirmed: seed sales credit treasury, crop procurement debits treasury, unspent reserve credited back; pre-cutover JS debit sign is correct; 5% commission on crop sale and 10% crop-count reduction (90% transfer) confirmed; C4 reservation/refund schedule and JS per-sale/no-fee/100%-harvest differences recorded as policy; manor sow chance resolved publicly: base 90/20, -5 per target level outside seed +/-5, -5 per level beyond |player-target|-5, floor 1% (Czech C4 manor guide + Mobius C4 Sow.calcSuccess); Lisvus flat -5 and stale pre-cutover JS annotated; runtime absent (issue 348)"
+      "status": "direction confirmed: seed sales credit treasury, crop procurement debits treasury, unspent reserve credited back; pre-cutover JS debit sign is correct; 5% commission on crop sale and 10% crop-count reduction (90% transfer) confirmed; C4 reservation/refund schedule and JS per-sale/no-fee/100%-harvest differences recorded as policy; manor sow chance resolved publicly: base 90/20, -5 per target level outside seed +/-5, -5 per level beyond |player-target|-5, floor 1% (Czech C4 manor guide + Mobius C4 Sow.calcSuccess); Lisvus flat -5 and stale pre-cutover JS annotated; runtime absent (issue 348) Goal v10 target freeze (A5/A10-13): C4 accounting target = seed credit treasury, 06:00 reserve/debit, 20:00 90% transfer + unspent refund, 5% cross-territory fee, config window 20:00-06:00; timing/ordering ceiling; JS per-sale/100% = explicit L2Solo policy fallback; frozen model/vectors encode JS behavior and align to the C4 target in Goal v11 (modelSyncDebt MSD-01); runtime #348."
     },
     {
       "id": "DEC-22",
@@ -232,7 +232,7 @@
       ],
       "issue": "https://github.com/TON14/L2Solo/issues/322",
       "owner": "lead",
-      "status": "final internal provisional canonical (D-11 item 1; four-build cross-check; medium-high): get_exp_type is owner-retained % by pet level (Sin Eater 0; baby 70 L1-19 / 90 L20-81; normal pets/hatchlings/striders/wyvern -1). Fixed split after exprate with per-part integer truncation: owner=trunc(get%*pool/100*expRate*expMul), pet=trunc((100-get%)*pool/100*expRate*expMul), EXP/SP separately (C4Spec.ExpMul.petTrunc/petOwnerAward/petShareAward); no owner<->pet range check; no alive check in split (GetSummon returns active summon). -1 semantics: solo no split (owner 100%); party owner=1 - min(1, petDamage/(partyDamage/memberCount)), pet remainder; pet own contribution rewarded directly. Pet death: 2x linear taper trunc, peace/town zone zero, enemy/war or PvP/war flag quarter (safe-cell zero), no PvP/Siege emulator exemption; 2179 restore param 200 is read unclamped; the reference restore formula caps effective recovery at 100% of lost EXP (min(100%, (power+20)%, caster-stat factor x power%)), so 200 restores full lost EXP for normal caster stats and never exceeds 100%; exact caster-stat/WIT factor remains a residual explicit ceiling. Public divergence: Mobius C4 owner 73/77-84/80-85/95-97 and baby 95 L50+ (not C4-specific); Lisvus pet-taken 0.10 normal / 0.30->0.10 baby; C4 has 90 at L20-81; emulators diverge on death formula/zone. C4Spec/Pet + Proofs + pet-rewards/pet-death-loss vectors updated; L2Solo damage-share/level-penalty policy remains DEC-7; frozen runtime/data unchanged -> clean-core handoff #322/#295; restore-200 binary formula resolved (effective full-restore cap; caster-stat/WIT detail residual ceiling); D-07 canonical: the shared EXP+SP expMul applies to the pet fixed split too (C4Spec.ExpMul.petOwnerAward/petShareAward; pet-rewards/exp-mul-application vectors); frozen pre-cutover JS/runtime EXP-only expMul (including pet SP) is a parity divergence with clean-core follow-up #322/#387; no canonical pet scope exception remains"
+      "status": "final internal provisional canonical (D-11 item 1; four-build cross-check; medium-high): get_exp_type is owner-retained % by pet level (Sin Eater 0; baby 70 L1-19 / 90 L20-81; normal pets/hatchlings/striders/wyvern -1). Fixed split after exprate with per-part integer truncation: owner=trunc(get%*pool/100*expRate*expMul), pet=trunc((100-get%)*pool/100*expRate*expMul), EXP/SP separately (C4Spec.ExpMul.petTrunc/petOwnerAward/petShareAward); no owner<->pet range check; no alive check in split (GetSummon returns active summon). -1 semantics: solo no split (owner 100%); party owner=1 - min(1, petDamage/(partyDamage/memberCount)), pet remainder; pet own contribution rewarded directly. Pet death: 2x linear taper trunc, peace/town zone zero, enemy/war or PvP/war flag quarter (safe-cell zero), no PvP/Siege emulator exemption; 2179 restore param 200 is read unclamped; the reference restore formula caps effective recovery at 100% of lost EXP (min(100%, (power+20)%, caster-stat factor x power%)), so 200 restores full lost EXP for normal caster stats and never exceeds 100%; exact caster-stat/WIT factor remains a residual explicit ceiling. Public divergence: Mobius C4 owner 73/77-84/80-85/95-97 and baby 95 L50+ (not C4-specific); Lisvus pet-taken 0.10 normal / 0.30->0.10 baby; C4 has 90 at L20-81; emulators diverge on death formula/zone. C4Spec/Pet + Proofs + pet-rewards/pet-death-loss vectors updated; L2Solo damage-share/level-penalty policy remains DEC-7; frozen runtime/data unchanged -> clean-core handoff #322/#295; restore-200 binary formula resolved (effective full-restore cap; caster-stat/WIT detail residual ceiling); D-07 canonical: the shared EXP+SP expMul applies to the pet fixed split too (C4Spec.ExpMul.petOwnerAward/petShareAward; pet-rewards/exp-mul-application vectors); frozen pre-cutover JS/runtime EXP-only expMul (including pet SP) is a parity divergence with clean-core follow-up #322/#387; no canonical pet scope exception remains Goal v10 target freeze (A4): caster-stat/WIT detail and normal-pet dead/expired/owner-mounted edges frozen as explicit defaults/ceilings; radius 2500/damage-share/level-penalty preserved as L2Solo policy; runtime #322/#295."
     },
     {
       "id": "DEC-23",
@@ -244,7 +244,7 @@
       ],
       "issue": "https://github.com/TON14/L2Solo/issues/340",
       "owner": "lead",
-      "status": "final internal provisional canonical (D-11 item 3; four-build cross-check; medium-high): inclusive thresholds 50% / 66.6% exact (0.666) / 80% / 100% of effective max load (base*statLoadMul*weightLimitSkillMul; p_weight_penalty bonus reduction added to thresholds; grade-2-4 thresholds truncate to int); speed 100/100/50/50/0%; HP regen 100/50/50/50/10%; MP regen 100/50/50/50/10%; Lv4 movement via speed 0; no physical/magic mute in weight-penalty application; complete reference server-code review found the weight grade consumed only for movement-speed/regeneration multipliers and status reporting; no server-side grade-gated combat, quest or action check beyond the Lv4 zero-speed movement penalty was observed (client text says Lv3 quests suspended; emulators gate quest/class/NPC at >=3 and use regen 50% all grades + overloaded action block; explicitly recorded public divergence/ceiling); 82% later-chronicle, not C4. Canonical model in C4Spec.Stats/Proofs + advisory weight.penalty_grade_and_effects vectors (classification proven, refinement none with explicit ceiling). Blocking inventory.weight_limit_and_penalty + regen.tick_formula vectors and C4Refinement.WeightPenalty remain frozen-runtime parity (C4Spec.Inventory/BridgeKernels: 2/3, regen 100/50/50/10/10, Lv3 mute, Lv4 wire 50); clean-core handoff #331/#340"
+      "status": "final internal provisional canonical (D-11 item 3; four-build cross-check; medium-high): inclusive thresholds 50% / 66.6% exact (0.666) / 80% / 100% of effective max load (base*statLoadMul*weightLimitSkillMul; p_weight_penalty bonus reduction added to thresholds; grade-2-4 thresholds truncate to int); speed 100/100/50/50/0%; HP regen 100/50/50/50/10%; MP regen 100/50/50/50/10%; Lv4 movement via speed 0; no physical/magic mute in weight-penalty application; complete reference server-code review found the weight grade consumed only for movement-speed/regeneration multipliers and status reporting; no server-side grade-gated combat, quest or action check beyond the Lv4 zero-speed movement penalty was observed (client text says Lv3 quests suspended; emulators gate quest/class/NPC at >=3 and use regen 50% all grades + overloaded action block; explicitly recorded public divergence/ceiling); 82% later-chronicle, not C4. Canonical model in C4Spec.Stats/Proofs + advisory weight.penalty_grade_and_effects vectors (classification proven, refinement none with explicit ceiling). Blocking inventory.weight_limit_and_penalty + regen.tick_formula vectors and C4Refinement.WeightPenalty remain frozen-runtime parity (C4Spec.Inventory/BridgeKernels: 2/3, regen 100/50/50/10/10, Lv3 mute, Lv4 wire 50); clean-core handoff #331/#340 Goal v10 target freeze: canonical weight target unchanged (Lv4 movement via speed 0; no extra combat/quest gate); frozen parity and refinement ceiling remain explicit; runtime #331/#340."
     },
     {
       "id": "DEC-24",
@@ -258,9 +258,9 @@
         "skill.cleanse_cancel_bane",
         "sa.weapon_procs"
       ],
-      "issue": "https://github.com/TON14/L2Solo/issues/330",
+      "issue": "https://github.com/TON14/L2Solo/issues/293",
       "owner": "lead",
-      "status": "emulator consensus and public C4 l2hub effect data recorded: resisted magic = 1, min 1 physical/blow, magic crit only on full success, ignore levelDepend in magic failure roll, block-first shield order, Purify/Cancel/Bane public thresholds/rates; JS/native divergences remain under their runtime issues; internal reference review of C4 data for weapon SA 3075/3079 (Magic Paralyze): p_block_act paralyze, activate_rate 20, lv_bonus_rate 1, abnormal_time 120 s (unit-calibrated; lineage2wiki C4 mirror lists Abnormal Time 120 / Activate Rate 20 / P Block Act); C4 item data + Mobius C4 item XML bind 5639 -> 3075-1 5%, 6315/7718 -> 3079-3 5%; 15 s remains the current L2Solo compatibility policy, Mobius C4 30 s is an outlier (other chronicle/emulator values vary); data/runtime adoption is a clean-core handoff (#329). D-11 SA final reference disposition: adopt C4 data canonical 120 s / activate_rate 20 / p_block_act paralyze + basic_property wit (3075 L1-2 ML64/67; 3079 L1-6 ML46/49/52/55/28/61) and source-confirmed item bindings 5639 -> 3075-1 5%, 6315/7718 -> 3079-3 5%; four-build cross-check confirms the action-block effect state and no -50% speed modifiers in C4; data/Items/weapon_sa.json + WEAPON_SA.md are frozen (15 s compatibility, 5639 10%, 6315/7718 3079-1, no 3079-3) so adoption is a clean-core data/runtime handoff (#329); C4Spec/WeaponSets models the constants/bindings and sa.weapon_procs vectors pin them; activate_rate roll/binary order and -50% emulator modifiers remain explicit open ceilings"
+      "status": "emulator consensus and public C4 l2hub effect data recorded: resisted magic = 1, min 1 physical/blow, magic crit only on full success, ignore levelDepend in magic failure roll, block-first shield order, Purify/Cancel/Bane public thresholds/rates; JS/native divergences remain under their runtime issues; internal reference review of C4 data for weapon SA 3075/3079 (Magic Paralyze): p_block_act paralyze, activate_rate 20, lv_bonus_rate 1, abnormal_time 120 s (unit-calibrated; lineage2wiki C4 mirror lists Abnormal Time 120 / Activate Rate 20 / P Block Act); C4 item data + Mobius C4 item XML bind 5639 -> 3075-1 5%, 6315/7718 -> 3079-3 5%; 15 s remains the current L2Solo compatibility policy, Mobius C4 30 s is an outlier (other chronicle/emulator values vary); data/runtime adoption is a clean-core handoff (#329). D-11 SA final reference disposition: adopt C4 data canonical 120 s / activate_rate 20 / p_block_act paralyze + basic_property wit (3075 L1-2 ML64/67; 3079 L1-6 ML46/49/52/55/28/61) and source-confirmed item bindings 5639 -> 3075-1 5%, 6315/7718 -> 3079-3 5%; four-build cross-check confirms the action-block effect state and no -50% speed modifiers in C4; data/Items/weapon_sa.json + WEAPON_SA.md are frozen (15 s compatibility, 5639 10%, 6315/7718 3079-1, no 3079-3) so adoption is a clean-core data/runtime handoff (#329); C4Spec/WeaponSets models the constants/bindings and sa.weapon_procs vectors pin them; Goal v10 target freeze (A3/A6): no -50% speed modifiers part of the C4 effect; Magic Paralyze target order = 5% item proc then standard effect-landing with activate_rate=20/lv_bonus_rate=1/wit (activate_rate is a landing parameter, not a second proc roll); exact reference-binary order/landing-success helper = explicit ceiling. R-D3a-1 target = shield block first then conditional perfect block (perfect damage 1; default 4% conditional or 2 x factor; factor/rate/special branches = explicit ceiling); R-D3a-2 target = magic crit x4 rolled before resist and applied in all branches, full failure base 1, half base x0.5, full success base (exact success-probability helper = explicit ceiling); R-D3a-3 target = symmetric per-weapon random-damage spread matching current JS/native model (Lisvus fixed 0..10% divergence); minimal damage R-D3a-4 untouched; frozen model/vectors for R-D3a-1/R-D3a-2 align in Goal v11 (modelSyncDebt MSD-02/MSD-03); public emulator/JS divergences recorded; handoff #293/#329"
     },
     {
       "id": "DEC-25",
@@ -1089,7 +1089,7 @@
       "domain": "D1",
       "classification": "documented_behavior",
       "severity": "low",
-      "summary": "Skill 2179 pet resurrection: C4 skill data effect param is 200 vs Lisvus/Mobius XML and frozen data power 100; clamp(recovery, 0, 100) makes both 100% effective for full restore (four-build cross-check: 200 read unclamped; restore formula caps effective recovery at full lost EXP; 200 restores full lost EXP for normal caster stats and never exceeds 100%; exact caster-stat/WIT detail residual ceiling). Pet death-loss formulas do NOT match across public emulators or the internal provisional canonical model (see pet.death_loss / DEC-4 / DEC-22): Mobius C4 30%-of-linear with !PVP||SIEGE, Lisvus un-scaled TODO with !PVP&&!SIEGE, internal reference review 2x linear taper with peace-zone zero; the previous same-formula claim is retired. Runtime gap #295/#322; tie to DEC-4/DEC-22.",
+      "summary": "Skill 2179 pet resurrection: C4 skill data effect param is 200 vs Lisvus/Mobius XML and frozen data power 100; clamp(recovery, 0, 100) makes both 100% effective for full restore (four-build cross-check: 200 read unclamped; restore formula caps effective recovery at full lost EXP; 200 restores full lost EXP for normal caster stats and never exceeds 100%; exact caster-stat/WIT detail residual ceiling). Pet death-loss formulas do NOT match across public emulators or the internal provisional canonical model (see pet.death_loss / DEC-4 / DEC-22): Mobius C4 30%-of-linear with !PVP||SIEGE, Lisvus un-scaled TODO with !PVP&&!SIEGE, internal reference review 2x linear taper with peace-zone zero; the previous same-formula claim is retired. Runtime gap #295/#322; tie to DEC-4/DEC-22. Goal v10 target freeze (A4): default power 200 restores full lost EXP for normal caster stats (casterFactor >= 0.5) and never exceeds 100%; exact caster-stat/WIT factor/table/slot is an explicit ceiling; runtime #295/#322.",
       "citations": [
         "lisvus-pet-instance",
         "lisvus-skills-xml-2100-2199",
@@ -2978,7 +2978,7 @@
         "oracle-vectors/hit-crit.json"
       ],
       "gapStatus": "closed",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "hit.night#2",
@@ -2997,7 +2997,7 @@
         "oracle-vectors/hit-crit.json"
       ],
       "gapStatus": "closed",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "hit.night#3",
@@ -3016,7 +3016,7 @@
         "oracle-vectors/hit-crit.json"
       ],
       "gapStatus": "closed",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "crit.physical#1",
@@ -3038,7 +3038,7 @@
         "oracle-vectors/hit-crit.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "crit.physical#2",
@@ -3060,7 +3060,7 @@
         "oracle-vectors/hit-crit.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "crit.physical#3",
@@ -3082,7 +3082,7 @@
         "oracle-vectors/hit-crit.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "crit.physical#4",
@@ -3104,7 +3104,7 @@
         "oracle-vectors/hit-crit.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "crit.physical_skill#1",
@@ -3162,7 +3162,7 @@
         "oracle-vectors/hit-crit.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "crit.magic#2",
@@ -3182,7 +3182,7 @@
         "oracle-vectors/hit-crit.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "crit.magic#3",
@@ -3202,7 +3202,7 @@
         "oracle-vectors/hit-crit.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "crit.magic#4",
@@ -3222,7 +3222,7 @@
         "oracle-vectors/hit-crit.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "stats.effect_stat_keys#1",
@@ -3246,7 +3246,7 @@
         "oracle-vectors/hit-crit.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "stats.effect_stat_keys#2",
@@ -3270,7 +3270,7 @@
         "oracle-vectors/hit-crit.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "stats.effect_stat_keys#3",
@@ -3294,7 +3294,7 @@
         "oracle-vectors/hit-crit.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "stats.effect_stat_keys#4",
@@ -3318,7 +3318,7 @@
         "oracle-vectors/hit-crit.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "shot.item_grade_compatibility#1",
@@ -3934,7 +3934,7 @@
         "oracle-vectors/damage-modifiers.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "damage.target_modifiers#2",
@@ -3964,7 +3964,7 @@
         "oracle-vectors/damage-modifiers.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "damage.target_modifiers#3",
@@ -3994,7 +3994,7 @@
         "oracle-vectors/damage-modifiers.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "damage.target_modifiers#4",
@@ -4024,7 +4024,7 @@
         "oracle-vectors/damage-modifiers.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "pvp.damage_multiplier#1",
@@ -4044,7 +4044,7 @@
         "oracle-vectors/damage-modifiers.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "pvp.damage_multiplier#2",
@@ -4064,7 +4064,7 @@
         "oracle-vectors/damage-modifiers.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "pvp.damage_multiplier#3",
@@ -4084,7 +4084,7 @@
         "oracle-vectors/damage-modifiers.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "item.stackable_semantics#1",
@@ -4933,7 +4933,7 @@
       "domain": "D6",
       "classification": "reference_divergence",
       "severity": "low",
-      "summary": "Internal provisional canonical (four-build cross-check; internal reference review, not a public citation) observes a 24-hour default war timeout (config default 86400 s; reference DB timeout-end status with 24h comment) and no server-enforced 5-day re-declaration check/cooldown in the reviewed paths. Public C4 client strings 245/247/628 and guides (Gamechosis: neither clan can declare new wars for 5 days) state a 5-day re-declaration/refusal restriction; that public/retail-intended rule is recorded as an open public divergence (enforcement layer client/DB/server unresolved). Frozen runtime has no automatic expiry/cooldown; bot timers are simulation policy (DEC-15, TON14/L2Solo#334/#364).",
+      "summary": "Internal provisional canonical (four-build cross-check; internal reference review, not a public citation) observes a 24-hour default war timeout (config default 86400 s; reference DB timeout-end status with 24h comment) and no server-enforced 5-day re-declaration check/cooldown in the reviewed paths. Public C4 client strings 245/247/628 and guides (Gamechosis: neither clan can declare new wars for 5 days) state a 5-day re-declaration/refusal restriction; that public/retail-intended rule is recorded as an explicit out-of-target public divergence/ceiling (enforcement layer client/DB/server). Frozen runtime has no automatic expiry/cooldown; bot timers are simulation policy (DEC-15, TON14/L2Solo#334/#364). Goal v10 target freeze (A1): runtime target = 24h timeout/no server 5-day check; public 5-day rule = explicit out-of-target ceiling (enforcement layer client/DB/server); bot timers simulation-only.",
       "citations": [
         "l2solo-js-clan-war-config",
         "l2solo-js-clan-wars-doc",
@@ -4954,7 +4954,7 @@
       "domain": "D6",
       "classification": "reference_divergence",
       "severity": "medium",
-      "summary": "Canonical internal reference clan-hall rules (four-build cross-check; internal reference review, not a public citation) and public C4 data/HTML/pinned emulators: seller-chosen auction duration in days (auto-sale nDay=7 at 10% tax), per-hall deposit from the clan warehouse at listing (returned on sale, forfeited on cancel/no-bids), 10% manual bid-cancel tax (auto-cancel 0), 10% sale tax, no system reserve floor, 7-day sale-cancel lockout, seller-set minimum bid, top-bid settlement (attend_id asc), no bids = no sale/no round bump, rent cost-fail<8 keeps deadline+fail and fail>=8 enters auto-sale, unowned halls auto-sell from state 1 or state 4 timer, per-hall rent/deposit/standard price data (C Dion 8M/500k/200k; B Gludio 20M/1M/500k; A Giran 50M/1.5M/1M). L2Solo simulation policy differs: 1-day auction round, no-bid round bump + 1-day re-auction, weekly rent paid/repossess at rentDueAt+WEEK, two-week service reserve, protected reserve; recorded policy, clean-core follows canonical edges (DEC-20; runtime gap TON14/L2Solo#349).",
+      "summary": "Canonical internal reference clan-hall rules (four-build cross-check; internal reference review, not a public citation) and public C4 data/HTML/pinned emulators: seller-chosen auction duration in days (auto-sale nDay=7 at 10% tax), per-hall deposit from the clan warehouse at listing (returned on sale, forfeited on cancel/no-bids), 10% manual bid-cancel tax (auto-cancel 0), 10% sale tax, no system reserve floor, 7-day sale-cancel lockout, seller-set minimum bid, top-bid settlement (attend_id asc), no bids = no sale/no round bump, rent cost-fail<8 keeps deadline+fail and fail>=8 enters auto-sale, unowned halls auto-sell from state 1 or state 4 timer, per-hall rent/deposit/standard price data (C Dion 8M/500k/200k; B Gludio 20M/1M/500k; A Giran 50M/1.5M/1M). L2Solo simulation policy differs: 1-day auction round, no-bid round bump + 1-day re-auction, weekly rent paid/repossess at rentDueAt+WEEK, two-week service reserve, protected reserve; recorded policy, clean-core follows canonical edges (DEC-20; runtime gap TON14/L2Solo#349). Goal v10 target freeze (A2): explicit defaults/ceilings = seller nDay default 7/{1,3,7}, 24-hour payment processing up to 8 failed days, per-hall static table from C4 schedule; exact DB next_cost interval and loader/cache path are explicit ceilings; L2Solo simulation policy remains separate.",
       "citations": [
         "l2solo-js-clan-hall-policy",
         "lisvus-auction",
@@ -4976,7 +4976,7 @@
       "domain": "D6",
       "classification": "unresolved_authority",
       "severity": "low",
-      "summary": "Residual open implementation details (no hanging canonical rule question; documented under DEC-20): exact seller nDay default/range in the client form, exact cost-fail timing/days and 24-hour payment processing, and the data/cache source of the per-hall standard price/deposit/rent fields. Runtime hall state is absent natively (TON14/L2Solo#349).",
+      "summary": "Residual open implementation details (no hanging canonical rule question; documented under DEC-20): exact seller nDay default/range in the client form, exact cost-fail timing/days and 24-hour payment processing, and the data/cache source of the per-hall standard price/deposit/rent fields. Runtime hall state is absent natively (TON14/L2Solo#349). Goal v10 target freeze (A2): explicit defaults/ceilings frozen as above (nDay default 7/{1,3,7}; 24h payment up to 8 failed days; static per-hall table; loader/DB interval ceilings); runtime #349.",
       "citations": [
         "l2get-c4-clan-hall-dion",
         "l2get-c4-clan-hall-gludio",
@@ -5032,7 +5032,7 @@
       "domain": "D6",
       "classification": "documented_behavior",
       "severity": "low",
-      "summary": "Treasury direction confirmed by public emulators and internal reference review: seed sales credit the castle treasury, crop procurement debits it, and unspent reserved amounts are credited back; the pre-cutover JS debit sign is correct. Confirmed accounting includes a 5% commission on crop sale and a 10% crop-count reduction in valuation/transfer (90% mature crop transfer); C4 reservation/refund schedule and JS per-sale/no-fee/100%-harvest differences are recorded as policy (DEC-21); runtime gap #348.",
+      "summary": "Treasury direction confirmed by public emulators and internal reference review: seed sales credit the castle treasury, crop procurement debits it, and unspent reserved amounts are credited back; the pre-cutover JS debit sign is correct. Confirmed accounting includes a 5% commission on crop sale and a 10% crop-count reduction in valuation/transfer (90% mature crop transfer); C4 reservation/refund schedule and JS per-sale/no-fee/100%-harvest differences are recorded as policy (DEC-21); runtime gap #348. Goal v10 target freeze (A5): C4 accounting target = seed credit treasury, 06:00 reserve/debit, 20:00 90% transfer + unspent refund, 5% cross-territory fee, config window 20:00-06:00; timing/ordering ceiling explicit; JS per-sale/100% = L2Solo policy fallback; frozen model/vectors align in Goal v11 (modelSyncDebt MSD-01); runtime #348.",
       "citations": [
         "l2solo-js-castle-manor",
         "lisvus-castle-manor-manager",
@@ -6720,7 +6720,7 @@
       "domain": "D5",
       "classification": "implementation_gap",
       "severity": "medium",
-      "summary": "Command channel is absent end-to-end in native (and in pre-cutover JS); D0:0D/0E/0F, 50-party/activation rules, leader/oust/disband, same-CC non-hostility and no-reward invariant have no runtime.",
+      "summary": "Command channel is absent end-to-end in native (and in pre-cutover JS); D0:0D/0E/0F, 50-party/activation rules, leader/oust/disband, same-CC non-hostility and no-reward invariant have no runtime. Goal v10 A10-14: no command-channel rewards (party-only canonical); membership runtime deferred to issue 332; no Goal v11 commitment.",
       "citations": [
         "lisvus-command-channel",
         "lisvus-req-mpcc",
@@ -6769,7 +6769,7 @@
         "oracle-vectors/stats-base.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "stats.vitals_and_load#1",
@@ -6789,7 +6789,7 @@
         "oracle-vectors/stats-base.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "stats.situational_stat_multipliers#1",
@@ -6809,7 +6809,7 @@
         "oracle-vectors/stats-base.json"
       ],
       "gapStatus": "open",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "stats.situational_stat_multipliers#2",
@@ -6829,7 +6829,7 @@
         "oracle-vectors/stats-base.json"
       ],
       "gapStatus": "open",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "hit.physical#1",
@@ -6850,7 +6850,7 @@
         "oracle-vectors/hit-land.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "hit.physical#2",
@@ -6871,7 +6871,7 @@
         "oracle-vectors/hit-land.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "hit.shield_block#1",
@@ -6879,7 +6879,7 @@
       "domain": "D3",
       "classification": "reference_divergence",
       "severity": "medium",
-      "summary": "Lisvus rolls block first then a conditional perfect block (~4% effective from AltSettings.properties AltPerfectShieldBlockRate=5 and Rnd.get(100) 0..99 boundary math); pre-cutover JS rolls a 5% unconditional perfect block first; Mobius C4 config AltPerfectShieldBlockRate=10 gives effective 9% with (100-10) < Rnd.get(100) and rolls its unconditional perfect block first. DEC-24; runtime gap #330.",
+      "summary": "Lisvus rolls block first then a conditional perfect block (~4% effective from AltSettings.properties AltPerfectShieldBlockRate=5 and Rnd.get(100) 0..99 boundary math); pre-cutover JS rolls a 5% unconditional perfect block first; Mobius C4 config AltPerfectShieldBlockRate=10 gives effective 9% with (100-10) < Rnd.get(100) and rolls its unconditional perfect block first. DEC-24; runtime gap #330. Goal v10 target freeze (A6/R-D3a-1): block rolled first then conditional perfect block; perfect damage 1; default conditional 4% after block or reference 2 x shield factor (factor/rate/special branches explicit ceiling); JS 5% unconditional perfect-first and Mobius 9% unconditional-first are divergences; frozen model/vectors align in Goal v11 (modelSyncDebt MSD-02); handoff #293.",
       "citations": [
         "lisvus-formulas-combat",
         "mobius-formulas",
@@ -6893,7 +6893,7 @@
         "oracle-vectors/hit-land.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "hit.shield_block#2",
@@ -6913,7 +6913,7 @@
         "oracle-vectors/hit-land.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "hit.blow_land#1",
@@ -6940,7 +6940,7 @@
       "domain": "D3",
       "classification": "reference_divergence",
       "severity": "medium",
-      "summary": "Lisvus/Mobius magic-success failure rolls ignore levelDepend; levelDepend belongs to effect-land (144 skills declare it, including magic NPC skills). JS/native include levelDepend in magic-success failure chance (DEC-24); runtime gap #330.",
+      "summary": "Lisvus/Mobius magic-success failure rolls ignore levelDepend; levelDepend belongs to effect-land (144 skills declare it, including magic NPC skills). JS/native include levelDepend in magic-success failure chance (DEC-24); runtime gap #330. Goal v10 target freeze (A6/R-D3a-5): explicit-ceiling/default; frozen default includes levelDepend (JS/native); Lisvus ignore-levelDepend is a recorded public divergence/alternative; runtime #293.",
       "citations": [
         "lisvus-formulas-combat",
         "mobius-formulas"
@@ -6949,7 +6949,7 @@
         "oracle-vectors/hit-land.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "magic.resist_outcome#1",
@@ -6957,7 +6957,7 @@
       "domain": "D3",
       "classification": "reference_divergence",
       "severity": "medium",
-      "summary": "Lisvus/Mobius set full-failure magic damage to 1, apply x4 magic crit only on full success and skip the failure branch for non-player attackers. JS/native deal 0 on resistance and may roll crit before halving (DEC-24); runtime gap #330.",
+      "summary": "Lisvus/Mobius set full-failure magic damage to 1, apply x4 magic crit only on full success and skip the failure branch for non-player attackers. JS/native deal 0 on resistance and may roll crit before halving (DEC-24); runtime gap #330. Goal v10 target freeze (A6/R-D3a-2): target = crit x4 rolled before resist and applied in all branches; full-failure base 1; half base x0.5; full-success base; exact success-probability helper explicit ceiling; public emulator and JS/native behaviors are divergences; frozen model/vectors align in Goal v11 (modelSyncDebt MSD-03); handoff #293.",
       "citations": [
         "lisvus-formulas-combat",
         "mobius-formulas"
@@ -6966,7 +6966,7 @@
         "oracle-vectors/hit-land.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "hit.effect_land#1",
@@ -6987,7 +6987,7 @@
         "oracle-vectors/hit-land.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "hit.effect_land#2",
@@ -7008,7 +7008,7 @@
         "oracle-vectors/hit-land.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "hit.effect_land#3",
@@ -7029,7 +7029,7 @@
         "oracle-vectors/hit-land.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "hit.effect_land#4",
@@ -7050,7 +7050,7 @@
         "oracle-vectors/hit-land.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "hit.lethal_strike#1",
@@ -7134,7 +7134,7 @@
       "domain": "D3",
       "classification": "reference_divergence",
       "severity": "medium",
-      "summary": "Lisvus physical damage applies 70 + 0..10% post-P.Def spread with minimum 1; JS/native use a symmetric percent pAtkRnd spread and floor 0; Mobius/NodeL2 formulas differ. DEC-24; runtime gap #330.",
+      "summary": "Lisvus physical damage applies 70 + 0..10% post-P.Def spread with minimum 1; JS/native use a symmetric percent pAtkRnd spread and floor 0; Mobius/NodeL2 formulas differ. DEC-24; runtime gap #330. Goal v10 target freeze (A6/R-D3a-3): symmetric per-weapon random-damage spread matches current JS/native pAtkRnd model; Lisvus fixed 0..10% spread and min-1 remain divergences; R-D3a-4 minimum-damage ceiling unchanged; handoff #293.",
       "citations": [
         "lisvus-formulas-combat",
         "mobius-formulas",
@@ -7144,7 +7144,7 @@
         "oracle-vectors/damage-formulas.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "damage.physical_formula#2",
@@ -7165,7 +7165,7 @@
         "oracle-vectors/damage-formulas.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "damage.physical_formula#3",
@@ -7186,7 +7186,7 @@
         "oracle-vectors/damage-formulas.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "damage.physical_skill_resolution#1",
@@ -7208,7 +7208,7 @@
         "oracle-vectors/damage-formulas.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "damage.physical_skill_resolution#2",
@@ -7230,7 +7230,7 @@
         "oracle-vectors/damage-formulas.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "damage.physical_skill_resolution#3",
@@ -7252,7 +7252,7 @@
         "oracle-vectors/damage-formulas.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "damage.blow_formula#1",
@@ -7298,7 +7298,7 @@
       "domain": "D3",
       "classification": "reference_divergence",
       "severity": "medium",
-      "summary": "Lisvus/Mobius magic damage = 91*sqrt(mAtk)*power/mDef; magic critical x4 only on full success; full-failure damage = 1. JS/native crit-before-half and resisted 0 diverge (DEC-24); runtime gap #330.",
+      "summary": "Lisvus/Mobius magic damage = 91*sqrt(mAtk)*power/mDef; magic critical x4 only on full success; full-failure damage = 1. JS/native crit-before-half and resisted 0 diverge (DEC-24); runtime gap #330. Goal v10 target freeze (A6/R-D3a-2): target crit x4 before resist applied all branches; full-failure base 1; half base x0.5; full-success base; public emulator and JS/native behaviors are divergences; frozen model/vectors align in Goal v11 (modelSyncDebt MSD-03); handoff #293.",
       "citations": [
         "lisvus-formulas-combat",
         "mobius-formulas"
@@ -7307,7 +7307,7 @@
         "oracle-vectors/damage-formulas.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "damage.magic_formula#2",
@@ -7328,7 +7328,7 @@
         "oracle-vectors/damage-formulas.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "damage.reflection#1",
@@ -7348,7 +7348,7 @@
         "oracle-vectors/damage-formulas.json"
       ],
       "gapStatus": "open",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "damage.reflection#2",
@@ -7368,7 +7368,7 @@
         "oracle-vectors/damage-formulas.json"
       ],
       "gapStatus": "open",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "damage.life_steal#1",
@@ -7388,7 +7388,7 @@
         "oracle-vectors/damage-formulas.json"
       ],
       "gapStatus": "open",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "damage.life_steal#2",
@@ -7408,7 +7408,7 @@
         "oracle-vectors/damage-formulas.json"
       ],
       "gapStatus": "open",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "damage.overhit_capture#1",
@@ -7436,7 +7436,7 @@
       "domain": "D3",
       "classification": "reference_divergence",
       "severity": "medium",
-      "summary": "Lisvus and Mobius return minimum 1 for positive physical/blow damage and 1 for full magic failure; pre-cutover JS/native round and floor at 0. DEC-24; runtime gap #330.",
+      "summary": "Lisvus and Mobius return minimum 1 for positive physical/blow damage and 1 for full magic failure; pre-cutover JS/native round and floor at 0. DEC-24; runtime gap #330. Goal v10 target freeze (A6/R-D3a-4): explicit-ceiling/default; frozen JS/native minimum-damage/rounding default retained; Lisvus min-1 alternative is a recorded public divergence not re-adjudicated; magic full-failure base=1 applies on R-D3a-2 rows; runtime #293.",
       "citations": [
         "lisvus-formulas-combat",
         "mobius-formulas"
@@ -7445,7 +7445,7 @@
         "oracle-vectors/damage-formulas.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "req.gear_requirements#1",
@@ -7998,7 +7998,7 @@
         "oracle-vectors/effects.json"
       ],
       "gapStatus": "open",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "effect.damage_reflection#2",
@@ -8019,7 +8019,7 @@
         "oracle-vectors/effects.json"
       ],
       "gapStatus": "open",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "shot.cost_modifiers#1",
@@ -8219,7 +8219,7 @@
       "domain": "D3",
       "classification": "reference_divergence",
       "severity": "medium",
-      "summary": "Internal reference review of C4 skill data gives 3075/3079 p_block_act paralyze, activate_rate 20, lv_bonus_rate 1, abnormal_time 120 s; the lineage2wiki C4 mirror lists Abnormal Time 120 / Activate Rate 20 / P Block Act, and public C4 Might/Decrease Weight (1200 = 20 min) vs Dryad Root (30 = 30 s) calibrate 120 = 120 s. Mobius C4 XML declares 30 s (outlier; other chronicle/emulator values vary); Lisvus XML has no duration/effect body; 15 s is the current L2Solo compatibility policy. internal reference review of C4 item data and public Mobius C4 item XML agree: 5639 -> 3075 L1 5%, 6315/7718 -> 3079 L3 5%; current catalog uses 5639 10% and 3079 L1. Data/runtime stay frozen pending clean-core follow-up; binary/retail confirmation of the data answer remains open (DEC-24, issue #329). Canonical C4 data answer (D-11 final reference): abnormal_time 120 s, activate_rate 20, p_block_act/paralyze, basic_property wit; C4 item bindings 5639 -> 3075-1 5%, 6315/7718 -> 3079-3 5% (3079-3 proc definition missing in frozen catalog). Four-build cross-check confirms the action-block passive effect applies the action-block state and finds no -50% speed modifiers in the C4 effect. Frozen data/Items/weapon_sa.json keeps the 15 s compatibility policy, 5639 10% and 6315/7718 3079-level-1; adoption of the canonical values is a clean-core data/runtime follow-up (#329). Binary/retail application of activate_rate=20, proc-then-resist ordering and emulator -50% speed modifiers remain open.",
+      "summary": "Internal reference review of C4 skill data gives 3075/3079 p_block_act paralyze, activate_rate 20, lv_bonus_rate 1, abnormal_time 120 s; the lineage2wiki C4 mirror lists Abnormal Time 120 / Activate Rate 20 / P Block Act, and public C4 Might/Decrease Weight (1200 = 20 min) vs Dryad Root (30 = 30 s) calibrate 120 = 120 s. Mobius C4 XML declares 30 s (outlier; other chronicle/emulator values vary); Lisvus XML has no duration/effect body; 15 s is the current L2Solo compatibility policy. internal reference review of C4 item data and public Mobius C4 item XML agree: 5639 -> 3075 L1 5%, 6315/7718 -> 3079 L3 5%; current catalog uses 5639 10% and 3079 L1. Data/runtime stay frozen pending clean-core follow-up; binary/retail confirmation of the data answer remains open (DEC-24, issue #329). Canonical C4 data answer (D-11 final reference): abnormal_time 120 s, activate_rate 20, p_block_act/paralyze, basic_property wit; C4 item bindings 5639 -> 3075-1 5%, 6315/7718 -> 3079-3 5% (3079-3 proc definition missing in frozen catalog). Four-build cross-check confirms the action-block passive effect applies the action-block state and finds no -50% speed modifiers in the C4 effect. Frozen data/Items/weapon_sa.json keeps the 15 s compatibility policy, 5639 10% and 6315/7718 3079-level-1; adoption of the canonical values is a clean-core data/runtime follow-up (#329). Goal v10 target freeze (A3): no -50% speed modifiers are part of the C4 effect; target order = item proc 5% then standard effect landing with activate_rate=20/lv_bonus_rate=1/wit (activate_rate is a landing parameter, not a second proc roll); exact reference-binary order/landing-success helper is an explicit ceiling; frozen 15 s catalog is compatibility policy; handoff #329.",
       "citations": [
         "lisvus-skills-xml-3000-3099",
         "mobius-skills-xml-3000-3099",
