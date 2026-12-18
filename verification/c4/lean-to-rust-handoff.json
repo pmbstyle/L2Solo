@@ -26,6 +26,44 @@
     },
     "goalV14HelperLemmas": 9,
     "c4SpecCheckProofs": "PASS 5,437",
+    "c4RefinementCheckProofs": "PASS 105/15",
+    "auditCountsPending": false,
+    "bridgeClaimAccounting": {
+      "ruleLevelBridgeClaimAttachments": 20,
+      "perRule": {
+        "geodata.los": 4,
+        "prototype.geodata_model": 11,
+        "stats.vitals_and_load": 2,
+        "summon.servitor_lifecycle": 1,
+        "effect.damage_reflection": 2
+      },
+      "uniqueClaimedRefinementTheorems": {
+        "total": 50,
+        "baseline": 42,
+        "addedUnique": 8,
+        "addedNewTheorems": 7,
+        "existingReattached": 1,
+        "existingReattachedTheorems": [
+          "C4Refinement.Geodata.see_over_clear_refines"
+        ]
+      },
+      "c4RefinementAudits": {
+        "total": 105,
+        "baseline": 96,
+        "delta": 9
+      },
+      "refinementClaimsPerRule": {
+        "total": 68,
+        "baseline": 48,
+        "delta": 20
+      },
+      "ruleTheoremClaimsFinal": 5152,
+      "c4SpecTheoremClaims": 5084,
+      "c4RefinementClaims": 68,
+      "note": "Bridge claims accounting: 20 rule-level bridge claim attachments (a rule row may attach the same theorem more than once) map to 50 unique claimed refinement theorems: baseline 42 -> +8 unique (7 new theorems + existing C4Refinement.Geodata.see_over_clear_refines reattached). C4Refinement audits baseline 96 -> 105 (+9). Per-rule refinement claims remain baseline 48 -> 68 (+20 attachments), so rule theorem claims stay 5,152 = 5,084 C4Spec + 68 C4Refinement."
+    },
+    "ruleLevelBridgeClaimAttachments": 20,
+    "uniqueClaimedRefinementTheorems": 50,
     "c4RefinementAuditsBaseline": 96,
     "c4RefinementAuditsCurrent": 105,
     "c4RefinementModulesCurrent": 15,
@@ -182,6 +220,47 @@
         "summon.servitor_lifecycle": 1,
         "effect.damage_reflection": 2
       },
+      "bridgeClaimAccounting": {
+        "ruleLevelBridgeClaimAttachments": 20,
+        "perRule": {
+          "geodata.los": 4,
+          "prototype.geodata_model": 11,
+          "stats.vitals_and_load": 2,
+          "summon.servitor_lifecycle": 1,
+          "effect.damage_reflection": 2
+        },
+        "uniqueClaimedRefinementTheorems": {
+          "total": 50,
+          "baseline": 42,
+          "addedUnique": 8,
+          "addedNewTheorems": 7,
+          "existingReattached": 1,
+          "existingReattachedTheorems": [
+            "C4Refinement.Geodata.see_over_clear_refines"
+          ]
+        },
+        "c4RefinementAudits": {
+          "total": 105,
+          "baseline": 96,
+          "delta": 9
+        },
+        "refinementClaimsPerRule": {
+          "total": 68,
+          "baseline": 48,
+          "delta": 20
+        },
+        "ruleTheoremClaimsFinal": 5152,
+        "c4SpecTheoremClaims": 5084,
+        "c4RefinementClaims": 68,
+        "note": "Bridge claims accounting: 20 rule-level bridge claim attachments (a rule row may attach the same theorem more than once) map to 50 unique claimed refinement theorems: baseline 42 -> +8 unique (7 new theorems + existing C4Refinement.Geodata.see_over_clear_refines reattached). C4Refinement audits baseline 96 -> 105 (+9). Per-rule refinement claims remain baseline 48 -> 68 (+20 attachments), so rule theorem claims stay 5,152 = 5,084 C4Spec + 68 C4Refinement."
+      },
+      "uniqueClaimedRefinementTheorems": 50,
+      "baselineUniqueClaimedRefinementTheorems": 42,
+      "ruleLevelBridgeClaimAttachments": 20,
+      "c4RefinementAuditsDelta": 9,
+      "c4SpecCheckProofs": "PASS 5,437",
+      "c4RefinementCheckProofs": "PASS 105/15",
+      "auditCountsPending": false,
       "c4SpecBaselineAudits": 5117,
       "c4SpecCurrentAudits": 5437,
       "c4SpecMatrixSnapshot": 5437,
@@ -1668,21 +1747,21 @@
             "ruleId": "hit.blow_land",
             "additionId": "PLG-05",
             "title": "general blow positional/height bonus invariants (Combat)",
-            "status": "landed-verified (model-lean-2; C4Spec declared audits 5,437; CheckAxioms 5,437; rule theorem claims final 5,152 incl. 20 bridge refinement claims)",
+            "status": "landed-verified (model-lean-2; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; rule theorem claims final 5,152 incl. 20 bridge claim attachments)",
             "theoremCount": 13
           },
           {
             "ruleId": "magic.resist_outcome",
             "additionId": "PLG-07",
             "title": "general two-stage magic resist roll/outcome invariants (Combat)",
-            "status": "landed-verified (model-lean-2; C4Spec declared audits 5,437; CheckAxioms 5,437; rule theorem claims final 5,152 incl. 20 bridge refinement claims)",
+            "status": "landed-verified (model-lean-2; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; rule theorem claims final 5,152 incl. 20 bridge claim attachments)",
             "theoremCount": 6
           },
           {
             "ruleId": "magic.success_rate",
             "additionId": "PLG-06",
             "title": "general magic success/resist chance and roll invariants (Combat)",
-            "status": "landed-verified (model-lean-2; C4Spec declared audits 5,437; CheckAxioms 5,437; rule theorem claims final 5,152 incl. 20 bridge refinement claims)",
+            "status": "landed-verified (model-lean-2; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; rule theorem claims final 5,152 incl. 20 bridge claim attachments)",
             "theoremCount": 11
           }
         ]
@@ -2330,35 +2409,35 @@
             "ruleId": "pet.death_loss",
             "additionId": "PLG-13",
             "title": "general pet death-loss taper/monotonicity invariants (Pet)",
-            "status": "landed-verified (model-lean-2; C4Spec declared audits 5,437; CheckAxioms 5,437; rule theorem claims final 5,152 incl. 20 bridge refinement claims)",
+            "status": "landed-verified (model-lean-2; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; rule theorem claims final 5,152 incl. 20 bridge claim attachments)",
             "theoremCount": 8
           },
           {
             "ruleId": "pet.level_penalty",
             "additionId": "PLG-12",
             "title": "general pet level-penalty bounds/iff/monotonicity (Pet)",
-            "status": "landed-verified (model-lean-2; C4Spec declared audits 5,437; CheckAxioms 5,437; rule theorem claims final 5,152 incl. 20 bridge refinement claims)",
+            "status": "landed-verified (model-lean-2; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; rule theorem claims final 5,152 incl. 20 bridge claim attachments)",
             "theoremCount": 4
           },
           {
             "ruleId": "pet.owner_share",
             "additionId": "PLG-11",
             "title": "general pet owner/pet share and party owner share invariants (Pet)",
-            "status": "landed-verified (model-lean-2; C4Spec declared audits 5,437; CheckAxioms 5,437; rule theorem claims final 5,152 incl. 20 bridge refinement claims)",
+            "status": "landed-verified (model-lean-2; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; rule theorem claims final 5,152 incl. 20 bridge claim attachments)",
             "theoremCount": 23
           },
           {
             "ruleId": "sa.weapon_passives",
             "additionId": "PLG-08",
             "title": "general SA passive/conditional invariants (WeaponSets)",
-            "status": "landed-verified (model-lean-2; C4Spec declared audits 5,437; CheckAxioms 5,437; rule theorem claims final 5,152 incl. 20 bridge refinement claims)",
+            "status": "landed-verified (model-lean-2; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; rule theorem claims final 5,152 incl. 20 bridge claim attachments)",
             "theoremCount": 19
           },
           {
             "ruleId": "sa.weapon_procs",
             "additionId": "PLG-09",
             "title": "general SA proc/critical invariants (WeaponSets)",
-            "status": "landed-verified (model-lean-2; C4Spec declared audits 5,437; CheckAxioms 5,437; rule theorem claims final 5,152 incl. 20 bridge refinement claims)",
+            "status": "landed-verified (model-lean-2; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; rule theorem claims final 5,152 incl. 20 bridge claim attachments)",
             "theoremCount": 23
           }
         ]
@@ -2889,7 +2968,7 @@
             "ruleId": "shop.price_resolution",
             "additionId": "PLG-16",
             "title": "general shop basket total invariants (Economy)",
-            "status": "landed-verified (model-lean-2; C4Spec declared audits 5,437; CheckAxioms 5,437; rule theorem claims final 5,152 incl. 20 bridge refinement claims)",
+            "status": "landed-verified (model-lean-2; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; rule theorem claims final 5,152 incl. 20 bridge claim attachments)",
             "theoremCount": 5
           }
         ]
@@ -3475,14 +3554,14 @@
             "ruleId": "olympiad.competition",
             "additionId": "PLG-14",
             "title": "general Olympiad point/transfer/gate invariants (Social)",
-            "status": "landed-verified (model-lean-2; C4Spec declared audits 5,437; CheckAxioms 5,437; rule theorem claims final 5,152 incl. 20 bridge refinement claims)",
+            "status": "landed-verified (model-lean-2; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; rule theorem claims final 5,152 incl. 20 bridge claim attachments)",
             "theoremCount": 25
           },
           {
             "ruleId": "olympiad.hero_selection_and_status",
             "additionId": "PLG-15",
             "title": "general hero ranking/selection total-order invariants (Social)",
-            "status": "landed-verified (model-lean-2; C4Spec declared audits 5,437; CheckAxioms 5,437; rule theorem claims final 5,152 incl. 20 bridge refinement claims)",
+            "status": "landed-verified (model-lean-2; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; rule theorem claims final 5,152 incl. 20 bridge claim attachments)",
             "theoremCount": 5
           }
         ]
@@ -5881,7 +5960,7 @@
             "ruleId": "sets.armor_set_bonus",
             "additionId": "PLG-10",
             "title": "general armor-set shield/reflect/absorb/lookup invariants (WeaponSets)",
-            "status": "landed-verified (model-lean-2; C4Spec declared audits 5,437; CheckAxioms 5,437; rule theorem claims final 5,152 incl. 20 bridge refinement claims)",
+            "status": "landed-verified (model-lean-2; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; rule theorem claims final 5,152 incl. 20 bridge claim attachments)",
             "theoremCount": 18
           },
           {
@@ -22027,7 +22106,7 @@
         "goalV14ModelAddition": {
           "additionId": "PLG-05",
           "title": "general blow positional/height bonus invariants (Combat)",
-          "status": "landed-verified (model-lean-2; C4Spec declared audits 5,437; CheckAxioms 5,437; rule theorem claims final 5,152 incl. 20 bridge refinement claims)",
+          "status": "landed-verified (model-lean-2; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; rule theorem claims final 5,152 incl. 20 bridge claim attachments)",
           "targetModule": "crates/l2-c4-spec-lean/C4Spec/Combat.lean",
           "proofsModule": "crates/l2-c4-spec-lean/C4Spec/Proofs/Combat.lean",
           "summary": "Goal v14 model-lean-2 adds general blow location bonus (behind 1.3 / side 1.1 / front 1.0, bounds, exact iff) and height bonus (eq, monotonicity, clamp at -25/+25, midpoint) theorems (13 new Combat theorems).",
@@ -24373,7 +24452,7 @@
         "goalV14ModelAddition": {
           "additionId": "PLG-07",
           "title": "general two-stage magic resist roll/outcome invariants (Combat)",
-          "status": "landed-verified (model-lean-2; C4Spec declared audits 5,437; CheckAxioms 5,437; rule theorem claims final 5,152 incl. 20 bridge refinement claims)",
+          "status": "landed-verified (model-lean-2; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; rule theorem claims final 5,152 incl. 20 bridge claim attachments)",
           "targetModule": "crates/l2-c4-spec-lean/C4Spec/Combat.lean",
           "proofsModule": "crates/l2-c4-spec-lean/C4Spec/Proofs/Combat.lean",
           "summary": "Goal v14 model-lean-2 adds general magic resist roll iff/monotonicity and MagicOutcome resisted/half/full iff theorems (6 new Combat theorems).",
@@ -25202,7 +25281,7 @@
         "goalV14ModelAddition": {
           "additionId": "PLG-06",
           "title": "general magic success/resist chance and roll invariants (Combat)",
-          "status": "landed-verified (model-lean-2; C4Spec declared audits 5,437; CheckAxioms 5,437; rule theorem claims final 5,152 incl. 20 bridge refinement claims)",
+          "status": "landed-verified (model-lean-2; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; rule theorem claims final 5,152 incl. 20 bridge claim attachments)",
           "targetModule": "crates/l2-c4-spec-lean/C4Spec/Combat.lean",
           "proofsModule": "crates/l2-c4-spec-lean/C4Spec/Proofs/Combat.lean",
           "summary": "Goal v14 model-lean-2 adds general caster-state adjust iff, magic resist chance bounds/iff (low/mid/high), full-fail/half-resist raw formulas (11 new Combat theorems).",
@@ -29564,7 +29643,7 @@
         "kernel": "crates/l2-geodata-verified/src/lib.rs::see_over_clear",
         "spec": "C4Spec.WorldRules.seeOverClear (C4Spec.Proofs.Geodata.seeOverClear_iff / losSeeOver_iff)",
         "module": "crates/l2-c4-refinement-lean/C4Refinement/Geodata.lean",
-        "status": "landed in Goal v14 (component/proven; C4Refinement 105/15 audit earlier PASS; full c4-refinement check-proofs final confirmation running per v14-audit/matrix auditCountsPending)",
+        "status": "landed in Goal v14 (component/proven; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; auditCountsPending false)",
         "theorems": [
           "C4Refinement.Geodata.see_over_clear_refines",
           "C4Refinement.Geodata.seeOverClear_eq_losSeeOver",
@@ -29578,7 +29657,7 @@
         ],
         "residualRto": "RTO-06",
         "closesAfterRuntime": "Goal v14 attaches the rule-level bridge with seeOverClear_eq_losSeeOver / see_over_clear_refines_losSeeOver / see_over_clear_refines_losDecision_near2d plus the existing see_over_clear_refines; remaining exact f64 segment geometry, per-step sampling and runtime LOS call sites (RTO-06) close in Phase 5/7.",
-        "goalV14Status": "All 5 Goal v14 bridgeable-now candidates landed as component/proven bridges (v14-bridges preliminary; full build/audit confirmation pending; C4Refinement 105 audits / 15 modules; bridgedRules 27 = 25 proven + 2 runtime-equivalence; unbridgedBridgeableNow 0). Residual RTO-06/RTO-10 runtime items close in Phase 7."
+        "goalV14Status": "All 5 Goal v14 bridgeable-now candidates landed as component/proven bridges (v14-bridges; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; auditCountsPending false; bridgedRules 27 = 25 proven + 2 runtime-equivalence; unbridgedBridgeableNow 0); residual RTO-06/RTO-10 runtime items close in Phase 7."
       },
       "reconciliation": {
         "inRegistry": true,
@@ -34353,7 +34432,7 @@
         "goalV14ModelAddition": {
           "additionId": "PLG-13",
           "title": "general pet death-loss taper/monotonicity invariants (Pet)",
-          "status": "landed-verified (model-lean-2; C4Spec declared audits 5,437; CheckAxioms 5,437; rule theorem claims final 5,152 incl. 20 bridge refinement claims)",
+          "status": "landed-verified (model-lean-2; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; rule theorem claims final 5,152 incl. 20 bridge claim attachments)",
           "targetModule": "crates/l2-c4-spec-lean/C4Spec/Pet.lean",
           "proofsModule": "crates/l2-c4-spec-lean/C4Spec/Proofs/Pet.lean",
           "summary": "Goal v14 model-lean-2 adds general doubledDeathPercentBps level0/bounds/eq/antitone and deathLoss monotonicity/upper-bound theorems (8 new Pet theorems).",
@@ -35177,7 +35256,7 @@
         "goalV14ModelAddition": {
           "additionId": "PLG-12",
           "title": "general pet level-penalty bounds/iff/monotonicity (Pet)",
-          "status": "landed-verified (model-lean-2; C4Spec declared audits 5,437; CheckAxioms 5,437; rule theorem claims final 5,152 incl. 20 bridge refinement claims)",
+          "status": "landed-verified (model-lean-2; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; rule theorem claims final 5,152 incl. 20 bridge claim attachments)",
           "targetModule": "crates/l2-c4-spec-lean/C4Spec/Pet.lean",
           "proofsModule": "crates/l2-c4-spec-lean/C4Spec/Proofs/Pet.lean",
           "summary": "Goal v14 model-lean-2 adds general levelPenalty bounds, equal-one/equal-zero iff and monotonicity theorems (4 new Pet theorems).",
@@ -35797,7 +35876,7 @@
         "goalV14ModelAddition": {
           "additionId": "PLG-11",
           "title": "general pet owner/pet share and party owner share invariants (Pet)",
-          "status": "landed-verified (model-lean-2; C4Spec declared audits 5,437; CheckAxioms 5,437; rule theorem claims final 5,152 incl. 20 bridge refinement claims)",
+          "status": "landed-verified (model-lean-2; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; rule theorem claims final 5,152 incl. 20 bridge claim attachments)",
           "targetModule": "crates/l2-c4-spec-lean/C4Spec/Pet.lean",
           "proofsModule": "crates/l2-c4-spec-lean/C4Spec/Proofs/Pet.lean",
           "summary": "Goal v14 model-lean-2 adds general getExpTypePct (7), ownerSharePct (5), petSharePct (5), ownerSharePct_add_petSharePct (1) and partyOwnerShare (5) iff/bounds theorems (23 new Pet theorems).",
@@ -38646,7 +38725,7 @@
         "kernel": "crates/l2-geodata-verified/src/lib.rs::{decode_cell_z,decode_cell_nswe,cell_step_allowed,block_index_in_region,cell_in_block,vertical_heuristic_units,see_over_clear}",
         "spec": "C4Spec.WorldRules geodata primitives + GeodataLean.Proofs promoted specs",
         "module": "crates/l2-c4-refinement-lean/C4Refinement/Geodata.lean",
-        "status": "landed in Goal v14 (component/proven; C4Refinement 105/15 audit earlier PASS; full c4-refinement check-proofs final confirmation running per v14-audit/matrix auditCountsPending)",
+        "status": "landed in Goal v14 (component/proven; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; auditCountsPending false)",
         "theorems": [
           "C4Refinement.Geodata.block_index_in_region_refines",
           "C4Refinement.Geodata.cell_in_block_refines",
@@ -38667,7 +38746,7 @@
         ],
         "residualRto": "RTO-06",
         "closesAfterRuntime": "Goal v14 attaches the existing 8 kernel-refinement theorems + 3 new seeOverClear/losSeeOver/losDecision theorems to the prototype row; remaining full codec dispatch, nearest-layer fallback, LOS sampling, A*/walk chains, barriers and data loading (RTO-06) close in Phase 5/7.",
-        "goalV14Status": "All 5 Goal v14 bridgeable-now candidates landed as component/proven bridges (v14-bridges preliminary; full build/audit confirmation pending; C4Refinement 105 audits / 15 modules; bridgedRules 27 = 25 proven + 2 runtime-equivalence; unbridgedBridgeableNow 0). Residual RTO-06/RTO-10 runtime items close in Phase 7."
+        "goalV14Status": "All 5 Goal v14 bridgeable-now candidates landed as component/proven bridges (v14-bridges; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; auditCountsPending false; bridgedRules 27 = 25 proven + 2 runtime-equivalence; unbridgedBridgeableNow 0); residual RTO-06/RTO-10 runtime items close in Phase 7."
       },
       "reconciliation": {
         "inRegistry": true,
@@ -43127,7 +43206,7 @@
         "goalV14ModelAddition": {
           "additionId": "PLG-08",
           "title": "general SA passive/conditional invariants (WeaponSets)",
-          "status": "landed-verified (model-lean-2; C4Spec declared audits 5,437; CheckAxioms 5,437; rule theorem claims final 5,152 incl. 20 bridge refinement claims)",
+          "status": "landed-verified (model-lean-2; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; rule theorem claims final 5,152 incl. 20 bridge claim attachments)",
           "targetModule": "crates/l2-c4-spec-lean/C4Spec/WeaponSets.lean",
           "proofsModule": "crates/l2-c4-spec-lean/C4Spec/Proofs/WeaponSets.lean",
           "summary": "Goal v14 model-lean-2 adds general hpDrainCorrection (5), effectiveAbsorbDam (3), saPvpMul (3), saConditionalMinEnchant (2) and saConditionalAdd (6) iff/bounds/monotonicity theorems (19 new WeaponSets theorems).",
@@ -44045,7 +44124,7 @@
         "goalV14ModelAddition": {
           "additionId": "PLG-09",
           "title": "general SA proc/critical invariants (WeaponSets)",
-          "status": "landed-verified (model-lean-2; C4Spec declared audits 5,437; CheckAxioms 5,437; rule theorem claims final 5,152 incl. 20 bridge refinement claims)",
+          "status": "landed-verified (model-lean-2; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; rule theorem claims final 5,152 incl. 20 bridge claim attachments)",
           "targetModule": "crates/l2-c4-spec-lean/C4Spec/WeaponSets.lean",
           "proofsModule": "crates/l2-c4-spec-lean/C4Spec/Proofs/WeaponSets.lean",
           "summary": "Goal v14 model-lean-2 adds general criticalDrainHeal (6), hpDrain3Pct (5), criticalAnger add/cost/after (7), magicProcChance (4) and magicProcExtra monotonicity (1) theorems (23 new WeaponSets theorems).",
@@ -55079,7 +55158,7 @@
         "goalV14ModelAddition": {
           "additionId": "PLG-16",
           "title": "general shop basket total invariants (Economy)",
-          "status": "landed-verified (model-lean-2; C4Spec declared audits 5,437; CheckAxioms 5,437; rule theorem claims final 5,152 incl. 20 bridge refinement claims)",
+          "status": "landed-verified (model-lean-2; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; rule theorem claims final 5,152 incl. 20 bridge claim attachments)",
           "targetModule": "crates/l2-c4-spec-lean/C4Spec/Economy.lean",
           "proofsModule": "crates/l2-c4-spec-lean/C4Spec/Proofs/Economy.lean",
           "summary": "Goal v14 model-lean-2 adds general basketTotal nil/singleton/cons/append and zero-iff theorems (5 new Economy theorems).",
@@ -63348,7 +63427,7 @@
         "goalV14ModelAddition": {
           "additionId": "PLG-14",
           "title": "general Olympiad point/transfer/gate invariants (Social)",
-          "status": "landed-verified (model-lean-2; C4Spec declared audits 5,437; CheckAxioms 5,437; rule theorem claims final 5,152 incl. 20 bridge refinement claims)",
+          "status": "landed-verified (model-lean-2; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; rule theorem claims final 5,152 incl. 20 bridge claim attachments)",
           "targetModule": "crates/l2-c4-spec-lean/C4Spec/Social.lean",
           "proofsModule": "crates/l2-c4-spec-lean/C4Spec/Proofs/Social.lean",
           "summary": "Goal v14 model-lean-2 adds general olympiadPointsAtDay (7), olympiadApplyPointTransfer (9), olympiadGatePassesFor (3) and olympiadExchangeGatePasses (6) iff/bounds/monotonicity theorems (25 new Social theorems).",
@@ -64661,7 +64740,7 @@
         "goalV14ModelAddition": {
           "additionId": "PLG-15",
           "title": "general hero ranking/selection total-order invariants (Social)",
-          "status": "landed-verified (model-lean-2; C4Spec declared audits 5,437; CheckAxioms 5,437; rule theorem claims final 5,152 incl. 20 bridge refinement claims)",
+          "status": "landed-verified (model-lean-2; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; rule theorem claims final 5,152 incl. 20 bridge claim attachments)",
           "targetModule": "crates/l2-c4-spec-lean/C4Spec/Social.lean",
           "proofsModule": "crates/l2-c4-spec-lean/C4Spec/Proofs/Social.lean",
           "summary": "Goal v14 model-lean-2 adds general heroOutranks true/false iff, transitivity, tie-false and totality theorems (5 new Social theorems).",
@@ -98831,7 +98910,7 @@
         "kernel": "direct reflection effect component (split only)",
         "spec": "C4Spec.Reflection / C4Spec.BridgeKernels reflection split",
         "module": "crates/l2-c4-refinement-lean/C4Refinement/Reflection.lean",
-        "status": "landed in Goal v14 (component/proven; C4Refinement 105/15 audit earlier PASS; full c4-refinement check-proofs final confirmation running per v14-audit/matrix auditCountsPending)",
+        "status": "landed in Goal v14 (component/proven; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; auditCountsPending false)",
         "theorems": [
           "C4Refinement.Reflection.reflectionSplit_eq_effect",
           "C4Refinement.Reflection.melee_reflection_split_refines_reflection"
@@ -98842,7 +98921,7 @@
         ],
         "residualRto": "RTO-10",
         "closesAfterRuntime": "Goal v14 bridges the reflection split component only (reflectionSplit_eq_effect, melee_reflection_split_refines_reflection); remaining effect-driven reflection runtime application and f64 reflected percent path (RTO-10) close in Phase 2/5/7.",
-        "goalV14Status": "All 5 Goal v14 bridgeable-now candidates landed as component/proven bridges (v14-bridges preliminary; full build/audit confirmation pending; C4Refinement 105 audits / 15 modules; bridgedRules 27 = 25 proven + 2 runtime-equivalence; unbridgedBridgeableNow 0). Residual RTO-06/RTO-10 runtime items close in Phase 7."
+        "goalV14Status": "All 5 Goal v14 bridgeable-now candidates landed as component/proven bridges (v14-bridges; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; auditCountsPending false; bridgedRules 27 = 25 proven + 2 runtime-equivalence; unbridgedBridgeableNow 0); residual RTO-06/RTO-10 runtime items close in Phase 7."
       },
       "reconciliation": {
         "inRegistry": true,
@@ -151150,7 +151229,7 @@
         "goalV14ModelAddition": {
           "additionId": "PLG-10",
           "title": "general armor-set shield/reflect/absorb/lookup invariants (WeaponSets)",
-          "status": "landed-verified (model-lean-2; C4Spec declared audits 5,437; CheckAxioms 5,437; rule theorem claims final 5,152 incl. 20 bridge refinement claims)",
+          "status": "landed-verified (model-lean-2; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; rule theorem claims final 5,152 incl. 20 bridge claim attachments)",
           "targetModule": "crates/l2-c4-spec-lean/C4Spec/WeaponSets.lean",
           "proofsModule": "crates/l2-c4-spec-lean/C4Spec/Proofs/WeaponSets.lean",
           "summary": "Goal v14 model-lean-2 adds general shieldRequired (3), shieldSkillSelected (2), reflectDamOfSet (3), absorbDamOfSet (3), setWeaponConditionalApplies (1), armorSets distinct/injective (2) and lookupSetByName (4) theorems (18 new WeaponSets theorems).",
@@ -191871,7 +191950,7 @@
         "kernel": "crates/l2-stat-verified/src/lib.rs::clamp_vital_index",
         "spec": "C4Spec.Stats.vitalIndex",
         "module": "crates/l2-c4-refinement-lean/C4Refinement/Vitals.lean",
-        "status": "landed in Goal v14 (component/proven; C4Refinement 105/15 audit earlier PASS; full c4-refinement check-proofs final confirmation running per v14-audit/matrix auditCountsPending)",
+        "status": "landed in Goal v14 (component/proven; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; auditCountsPending false)",
         "theorems": [
           "C4Refinement.Vitals.clamp_vital_index_refines",
           "C4Refinement.Vitals.clamp_vital_index_lt"
@@ -191882,7 +191961,7 @@
         ],
         "residualRto": "RTO-10",
         "closesAfterRuntime": "Goal v14 bridges clamp_vital_index to C4Spec.Stats.vitalIndex; remaining class-vital table data, max-HP/MP/CP/max-load composition formulas and runtime stat binding (RTO-10) close in Phase 2/5/7.",
-        "goalV14Status": "All 5 Goal v14 bridgeable-now candidates landed as component/proven bridges (v14-bridges preliminary; full build/audit confirmation pending; C4Refinement 105 audits / 15 modules; bridgedRules 27 = 25 proven + 2 runtime-equivalence; unbridgedBridgeableNow 0). Residual RTO-06/RTO-10 runtime items close in Phase 7."
+        "goalV14Status": "All 5 Goal v14 bridgeable-now candidates landed as component/proven bridges (v14-bridges; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; auditCountsPending false; bridgedRules 27 = 25 proven + 2 runtime-equivalence; unbridgedBridgeableNow 0); residual RTO-06/RTO-10 runtime items close in Phase 7."
       },
       "reconciliation": {
         "inRegistry": true,
@@ -195207,14 +195286,14 @@
         "kernel": "servitor penalty component (l2-c4-refinement-lean/C4Refinement/Servitor.lean)",
         "spec": "C4Spec.Summons/Stats servitor penalty component",
         "module": "crates/l2-c4-refinement-lean/C4Refinement/Servitor.lean",
-        "status": "landed in Goal v14 (component/proven; C4Refinement 105/15 audit earlier PASS; full c4-refinement check-proofs final confirmation running per v14-audit/matrix auditCountsPending)",
+        "status": "landed in Goal v14 (component/proven; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; auditCountsPending false)",
         "theorems": [
           "C4Refinement.Servitor.servitor_exp_penalty_refines"
         ],
         "newTheorems": [],
         "residualRto": "RTO-10",
         "closesAfterRuntime": "Goal v14 attaches the existing servitor_exp_penalty_refines component (pureCore kernel only); remaining servitor lifecycle/state, owner penalty application and summon runtime wiring (RTO-10) close in Phase 3/5/7.",
-        "goalV14Status": "All 5 Goal v14 bridgeable-now candidates landed as component/proven bridges (v14-bridges preliminary; full build/audit confirmation pending; C4Refinement 105 audits / 15 modules; bridgedRules 27 = 25 proven + 2 runtime-equivalence; unbridgedBridgeableNow 0). Residual RTO-06/RTO-10 runtime items close in Phase 7."
+        "goalV14Status": "All 5 Goal v14 bridgeable-now candidates landed as component/proven bridges (v14-bridges; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; auditCountsPending false; bridgedRules 27 = 25 proven + 2 runtime-equivalence; unbridgedBridgeableNow 0); residual RTO-06/RTO-10 runtime items close in Phase 7."
       },
       "reconciliation": {
         "inRegistry": true,
@@ -206090,7 +206169,7 @@
                 "ruleId": "shop.price_resolution",
                 "additionId": "PLG-16",
                 "theoremCount": 5,
-                "status": "landed-verified (model-lean-2; C4Spec declared audits 5,437; CheckAxioms 5,437; rule theorem claims final 5,152 incl. 20 bridge refinement claims)"
+                "status": "landed-verified (model-lean-2; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; rule theorem claims final 5,152 incl. 20 bridge claim attachments)"
               }
             ],
             "gate": "bash verification/check-proofs.sh c4-spec and c4-refinement PASS; python3 verification/c4/check-theorem-audits.py --check PASS; standard axioms only; no sorry/admit; 0 warnings; preserve all listed definitions/theorems and Goal v14 additions."
@@ -206437,19 +206516,19 @@
                 "ruleId": "hit.blow_land",
                 "additionId": "PLG-05",
                 "theoremCount": 13,
-                "status": "landed-verified (model-lean-2; C4Spec declared audits 5,437; CheckAxioms 5,437; rule theorem claims final 5,152 incl. 20 bridge refinement claims)"
+                "status": "landed-verified (model-lean-2; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; rule theorem claims final 5,152 incl. 20 bridge claim attachments)"
               },
               {
                 "ruleId": "magic.resist_outcome",
                 "additionId": "PLG-07",
                 "theoremCount": 6,
-                "status": "landed-verified (model-lean-2; C4Spec declared audits 5,437; CheckAxioms 5,437; rule theorem claims final 5,152 incl. 20 bridge refinement claims)"
+                "status": "landed-verified (model-lean-2; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; rule theorem claims final 5,152 incl. 20 bridge claim attachments)"
               },
               {
                 "ruleId": "magic.success_rate",
                 "additionId": "PLG-06",
                 "theoremCount": 11,
-                "status": "landed-verified (model-lean-2; C4Spec declared audits 5,437; CheckAxioms 5,437; rule theorem claims final 5,152 incl. 20 bridge refinement claims)"
+                "status": "landed-verified (model-lean-2; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; rule theorem claims final 5,152 incl. 20 bridge claim attachments)"
               },
               {
                 "ruleId": "shot.item_grade_compatibility",
@@ -206721,31 +206800,31 @@
                 "ruleId": "pet.death_loss",
                 "additionId": "PLG-13",
                 "theoremCount": 8,
-                "status": "landed-verified (model-lean-2; C4Spec declared audits 5,437; CheckAxioms 5,437; rule theorem claims final 5,152 incl. 20 bridge refinement claims)"
+                "status": "landed-verified (model-lean-2; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; rule theorem claims final 5,152 incl. 20 bridge claim attachments)"
               },
               {
                 "ruleId": "pet.level_penalty",
                 "additionId": "PLG-12",
                 "theoremCount": 4,
-                "status": "landed-verified (model-lean-2; C4Spec declared audits 5,437; CheckAxioms 5,437; rule theorem claims final 5,152 incl. 20 bridge refinement claims)"
+                "status": "landed-verified (model-lean-2; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; rule theorem claims final 5,152 incl. 20 bridge claim attachments)"
               },
               {
                 "ruleId": "pet.owner_share",
                 "additionId": "PLG-11",
                 "theoremCount": 23,
-                "status": "landed-verified (model-lean-2; C4Spec declared audits 5,437; CheckAxioms 5,437; rule theorem claims final 5,152 incl. 20 bridge refinement claims)"
+                "status": "landed-verified (model-lean-2; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; rule theorem claims final 5,152 incl. 20 bridge claim attachments)"
               },
               {
                 "ruleId": "sa.weapon_passives",
                 "additionId": "PLG-08",
                 "theoremCount": 19,
-                "status": "landed-verified (model-lean-2; C4Spec declared audits 5,437; CheckAxioms 5,437; rule theorem claims final 5,152 incl. 20 bridge refinement claims)"
+                "status": "landed-verified (model-lean-2; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; rule theorem claims final 5,152 incl. 20 bridge claim attachments)"
               },
               {
                 "ruleId": "sa.weapon_procs",
                 "additionId": "PLG-09",
                 "theoremCount": 23,
-                "status": "landed-verified (model-lean-2; C4Spec declared audits 5,437; CheckAxioms 5,437; rule theorem claims final 5,152 incl. 20 bridge refinement claims)"
+                "status": "landed-verified (model-lean-2; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; rule theorem claims final 5,152 incl. 20 bridge claim attachments)"
               }
             ],
             "gate": "bash verification/check-proofs.sh c4-spec and c4-refinement PASS; python3 verification/c4/check-theorem-audits.py --check PASS; standard axioms only; no sorry/admit; 0 warnings; preserve all listed definitions/theorems and Goal v14 additions."
@@ -207740,7 +207819,7 @@
                 "ruleId": "sets.armor_set_bonus",
                 "additionId": "PLG-10",
                 "theoremCount": 18,
-                "status": "landed-verified (model-lean-2; C4Spec declared audits 5,437; CheckAxioms 5,437; rule theorem claims final 5,152 incl. 20 bridge refinement claims)"
+                "status": "landed-verified (model-lean-2; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; rule theorem claims final 5,152 incl. 20 bridge claim attachments)"
               },
               {
                 "ruleId": "shop.castle_tax",
@@ -208077,13 +208156,13 @@
                 "ruleId": "olympiad.competition",
                 "additionId": "PLG-14",
                 "theoremCount": 25,
-                "status": "landed-verified (model-lean-2; C4Spec declared audits 5,437; CheckAxioms 5,437; rule theorem claims final 5,152 incl. 20 bridge refinement claims)"
+                "status": "landed-verified (model-lean-2; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; rule theorem claims final 5,152 incl. 20 bridge claim attachments)"
               },
               {
                 "ruleId": "olympiad.hero_selection_and_status",
                 "additionId": "PLG-15",
                 "theoremCount": 5,
-                "status": "landed-verified (model-lean-2; C4Spec declared audits 5,437; CheckAxioms 5,437; rule theorem claims final 5,152 incl. 20 bridge refinement claims)"
+                "status": "landed-verified (model-lean-2; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; rule theorem claims final 5,152 incl. 20 bridge claim attachments)"
               }
             ],
             "gate": "bash verification/check-proofs.sh c4-spec and c4-refinement PASS; python3 verification/c4/check-theorem-audits.py --check PASS; standard axioms only; no sorry/admit; 0 warnings; preserve all listed definitions/theorems and Goal v14 additions."
@@ -208836,7 +208915,7 @@
               "kernel": "crates/l2-geodata-verified/src/lib.rs::see_over_clear",
               "spec": "C4Spec.WorldRules.seeOverClear (C4Spec.Proofs.Geodata.seeOverClear_iff / losSeeOver_iff)",
               "closesAfterRuntime": "Goal v14 attaches the rule-level bridge with seeOverClear_eq_losSeeOver / see_over_clear_refines_losSeeOver / see_over_clear_refines_losDecision_near2d plus the existing see_over_clear_refines; remaining exact f64 segment geometry, per-step sampling and runtime LOS call sites (RTO-06) close in Phase 5/7.",
-              "goalV14Status": "landed in Goal v14 (component/proven; full build/audit confirmation pending v14-bridges): crates/l2-geodata-verified/src/lib.rs::see_over_clear; attach rule-level bridge/refinement metadata and close residual runtime items in Phase 7."
+              "goalV14Status": "landed in Goal v14 (component/proven; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; auditCountsPending false): crates/l2-geodata-verified/src/lib.rs::see_over_clear; rule-level bridge/refinement metadata synced; residual runtime items close in Phase 7."
             },
             {
               "ruleId": "prototype.geodata_model",
@@ -208859,7 +208938,7 @@
               "kernel": "crates/l2-geodata-verified/src/lib.rs::{decode_cell_z,decode_cell_nswe,cell_step_allowed,block_index_in_region,cell_in_block,vertical_heuristic_units,see_over_clear}",
               "spec": "C4Spec.WorldRules geodata primitives + GeodataLean.Proofs promoted specs",
               "closesAfterRuntime": "Goal v14 attaches the existing 8 kernel-refinement theorems + 3 new seeOverClear/losSeeOver/losDecision theorems to the prototype row; remaining full codec dispatch, nearest-layer fallback, LOS sampling, A*/walk chains, barriers and data loading (RTO-06) close in Phase 5/7.",
-              "goalV14Status": "landed in Goal v14 (component/proven; full build/audit confirmation pending v14-bridges): crates/l2-geodata-verified/src/lib.rs::{decode_cell_z,decode_cell_nswe,cell_step_allowed,block_index_in_region,cell_in_block,vertical_heuristic_units,see_over_clear}; attach rule-level bridge/refinement metadata and close residual runtime items in Phase 7."
+              "goalV14Status": "landed in Goal v14 (component/proven; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; auditCountsPending false): crates/l2-geodata-verified/src/lib.rs::{decode_cell_z,decode_cell_nswe,cell_step_allowed,block_index_in_region,cell_in_block,vertical_heuristic_units,see_over_clear}; rule-level bridge/refinement metadata synced; residual runtime items close in Phase 7."
             },
             {
               "ruleId": "summon.servitor_lifecycle",
@@ -208872,7 +208951,7 @@
               "kernel": "servitor penalty component (l2-c4-refinement-lean/C4Refinement/Servitor.lean)",
               "spec": "C4Spec.Summons/Stats servitor penalty component",
               "closesAfterRuntime": "Goal v14 attaches the existing servitor_exp_penalty_refines component (pureCore kernel only); remaining servitor lifecycle/state, owner penalty application and summon runtime wiring (RTO-10) close in Phase 3/5/7.",
-              "goalV14Status": "landed in Goal v14 (component/proven; full build/audit confirmation pending v14-bridges): servitor penalty component (l2-c4-refinement-lean/C4Refinement/Servitor.lean); attach rule-level bridge/refinement metadata and close residual runtime items in Phase 7."
+              "goalV14Status": "landed in Goal v14 (component/proven; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; auditCountsPending false): servitor penalty component (l2-c4-refinement-lean/C4Refinement/Servitor.lean); rule-level bridge/refinement metadata synced; residual runtime items close in Phase 7."
             },
             {
               "ruleId": "stats.vitals_and_load",
@@ -208886,7 +208965,7 @@
               "kernel": "crates/l2-stat-verified/src/lib.rs::clamp_vital_index",
               "spec": "C4Spec.Stats.vitalIndex",
               "closesAfterRuntime": "Goal v14 bridges clamp_vital_index to C4Spec.Stats.vitalIndex; remaining class-vital table data, max-HP/MP/CP/max-load composition formulas and runtime stat binding (RTO-10) close in Phase 2/5/7.",
-              "goalV14Status": "landed in Goal v14 (component/proven; full build/audit confirmation pending v14-bridges): crates/l2-stat-verified/src/lib.rs::clamp_vital_index; attach rule-level bridge/refinement metadata and close residual runtime items in Phase 7."
+              "goalV14Status": "landed in Goal v14 (component/proven; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; auditCountsPending false): crates/l2-stat-verified/src/lib.rs::clamp_vital_index; rule-level bridge/refinement metadata synced; residual runtime items close in Phase 7."
             },
             {
               "ruleId": "effect.damage_reflection",
@@ -208900,7 +208979,7 @@
               "kernel": "direct reflection effect component (split only)",
               "spec": "C4Spec.Reflection / C4Spec.BridgeKernels reflection split",
               "closesAfterRuntime": "Goal v14 bridges the reflection split component only (reflectionSplit_eq_effect, melee_reflection_split_refines_reflection); remaining effect-driven reflection runtime application and f64 reflected percent path (RTO-10) close in Phase 2/5/7.",
-              "goalV14Status": "landed in Goal v14 (component/proven; full build/audit confirmation pending v14-bridges): direct reflection effect component (split only); attach rule-level bridge/refinement metadata and close residual runtime items in Phase 7."
+              "goalV14Status": "landed in Goal v14 (component/proven; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; auditCountsPending false): direct reflection effect component (split only); rule-level bridge/refinement metadata synced; residual runtime items close in Phase 7."
             }
           ],
           "deferredOrNotBridgeableNow": [
@@ -209355,7 +209434,43 @@
         "c4Refinement": 68,
         "total": 5152
       },
-      "c4SpecCheckProofs": "PASS 5,437",
+      "c4SpecCheckProofs": "PASS (5,437 audits; standard axioms only; 0 warnings)",
+      "c4RefinementCheckProofs": "PASS (105 audits / 15 modules; standard axioms only; 0 warnings)",
+      "auditCountsPending": false,
+      "bridgeClaimAccounting": {
+        "ruleLevelBridgeClaimAttachments": 20,
+        "perRule": {
+          "geodata.los": 4,
+          "prototype.geodata_model": 11,
+          "stats.vitals_and_load": 2,
+          "summon.servitor_lifecycle": 1,
+          "effect.damage_reflection": 2
+        },
+        "uniqueClaimedRefinementTheorems": {
+          "total": 50,
+          "baseline": 42,
+          "addedUnique": 8,
+          "addedNewTheorems": 7,
+          "existingReattached": 1,
+          "existingReattachedTheorems": [
+            "C4Refinement.Geodata.see_over_clear_refines"
+          ]
+        },
+        "c4RefinementAudits": {
+          "total": 105,
+          "baseline": 96,
+          "delta": 9
+        },
+        "refinementClaimsPerRule": {
+          "total": 68,
+          "baseline": 48,
+          "delta": 20
+        },
+        "ruleTheoremClaimsFinal": 5152,
+        "c4SpecTheoremClaims": 5084,
+        "c4RefinementClaims": 68,
+        "note": "Bridge claims accounting: 20 rule-level bridge claim attachments (a rule row may attach the same theorem more than once) map to 50 unique claimed refinement theorems: baseline 42 -> +8 unique (7 new theorems + existing C4Refinement.Geodata.see_over_clear_refines reattached). C4Refinement audits baseline 96 -> 105 (+9). Per-rule refinement claims remain baseline 48 -> 68 (+20 attachments), so rule theorem claims stay 5,152 = 5,084 C4Spec + 68 C4Refinement."
+      },
       "referenceProofDebt": 0,
       "fakeBridges": 0
     },
@@ -209499,7 +209614,7 @@
         "kernel": "crates/l2-geodata-verified/src/lib.rs::see_over_clear",
         "spec": "C4Spec.WorldRules.seeOverClear (C4Spec.Proofs.Geodata.seeOverClear_iff / losSeeOver_iff)",
         "closesAfterRuntime": "Goal v14 attaches the rule-level bridge with seeOverClear_eq_losSeeOver / see_over_clear_refines_losSeeOver / see_over_clear_refines_losDecision_near2d plus the existing see_over_clear_refines; remaining exact f64 segment geometry, per-step sampling and runtime LOS call sites (RTO-06) close in Phase 5/7.",
-        "goalV14Status": "landed in Goal v14 (component/proven; full build/audit confirmation pending v14-bridges): crates/l2-geodata-verified/src/lib.rs::see_over_clear; attach rule-level bridge/refinement metadata and close residual runtime items in Phase 7."
+        "goalV14Status": "landed in Goal v14 (component/proven; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; auditCountsPending false): crates/l2-geodata-verified/src/lib.rs::see_over_clear; rule-level bridge/refinement metadata synced; residual runtime items close in Phase 7."
       },
       {
         "ruleId": "prototype.geodata_model",
@@ -209522,7 +209637,7 @@
         "kernel": "crates/l2-geodata-verified/src/lib.rs::{decode_cell_z,decode_cell_nswe,cell_step_allowed,block_index_in_region,cell_in_block,vertical_heuristic_units,see_over_clear}",
         "spec": "C4Spec.WorldRules geodata primitives + GeodataLean.Proofs promoted specs",
         "closesAfterRuntime": "Goal v14 attaches the existing 8 kernel-refinement theorems + 3 new seeOverClear/losSeeOver/losDecision theorems to the prototype row; remaining full codec dispatch, nearest-layer fallback, LOS sampling, A*/walk chains, barriers and data loading (RTO-06) close in Phase 5/7.",
-        "goalV14Status": "landed in Goal v14 (component/proven; full build/audit confirmation pending v14-bridges): crates/l2-geodata-verified/src/lib.rs::{decode_cell_z,decode_cell_nswe,cell_step_allowed,block_index_in_region,cell_in_block,vertical_heuristic_units,see_over_clear}; attach rule-level bridge/refinement metadata and close residual runtime items in Phase 7."
+        "goalV14Status": "landed in Goal v14 (component/proven; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; auditCountsPending false): crates/l2-geodata-verified/src/lib.rs::{decode_cell_z,decode_cell_nswe,cell_step_allowed,block_index_in_region,cell_in_block,vertical_heuristic_units,see_over_clear}; rule-level bridge/refinement metadata synced; residual runtime items close in Phase 7."
       },
       {
         "ruleId": "summon.servitor_lifecycle",
@@ -209535,7 +209650,7 @@
         "kernel": "servitor penalty component (l2-c4-refinement-lean/C4Refinement/Servitor.lean)",
         "spec": "C4Spec.Summons/Stats servitor penalty component",
         "closesAfterRuntime": "Goal v14 attaches the existing servitor_exp_penalty_refines component (pureCore kernel only); remaining servitor lifecycle/state, owner penalty application and summon runtime wiring (RTO-10) close in Phase 3/5/7.",
-        "goalV14Status": "landed in Goal v14 (component/proven; full build/audit confirmation pending v14-bridges): servitor penalty component (l2-c4-refinement-lean/C4Refinement/Servitor.lean); attach rule-level bridge/refinement metadata and close residual runtime items in Phase 7."
+        "goalV14Status": "landed in Goal v14 (component/proven; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; auditCountsPending false): servitor penalty component (l2-c4-refinement-lean/C4Refinement/Servitor.lean); rule-level bridge/refinement metadata synced; residual runtime items close in Phase 7."
       },
       {
         "ruleId": "stats.vitals_and_load",
@@ -209549,7 +209664,7 @@
         "kernel": "crates/l2-stat-verified/src/lib.rs::clamp_vital_index",
         "spec": "C4Spec.Stats.vitalIndex",
         "closesAfterRuntime": "Goal v14 bridges clamp_vital_index to C4Spec.Stats.vitalIndex; remaining class-vital table data, max-HP/MP/CP/max-load composition formulas and runtime stat binding (RTO-10) close in Phase 2/5/7.",
-        "goalV14Status": "landed in Goal v14 (component/proven; full build/audit confirmation pending v14-bridges): crates/l2-stat-verified/src/lib.rs::clamp_vital_index; attach rule-level bridge/refinement metadata and close residual runtime items in Phase 7."
+        "goalV14Status": "landed in Goal v14 (component/proven; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; auditCountsPending false): crates/l2-stat-verified/src/lib.rs::clamp_vital_index; rule-level bridge/refinement metadata synced; residual runtime items close in Phase 7."
       },
       {
         "ruleId": "effect.damage_reflection",
@@ -209563,7 +209678,7 @@
         "kernel": "direct reflection effect component (split only)",
         "spec": "C4Spec.Reflection / C4Spec.BridgeKernels reflection split",
         "closesAfterRuntime": "Goal v14 bridges the reflection split component only (reflectionSplit_eq_effect, melee_reflection_split_refines_reflection); remaining effect-driven reflection runtime application and f64 reflected percent path (RTO-10) close in Phase 2/5/7.",
-        "goalV14Status": "landed in Goal v14 (component/proven; full build/audit confirmation pending v14-bridges): direct reflection effect component (split only); attach rule-level bridge/refinement metadata and close residual runtime items in Phase 7."
+        "goalV14Status": "landed in Goal v14 (component/proven; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; auditCountsPending false): direct reflection effect component (split only); rule-level bridge/refinement metadata synced; residual runtime items close in Phase 7."
       }
     ],
     "existingRtoBridges": [
@@ -209831,6 +209946,43 @@
         "reason": "No verified target-matching kernels; runtime implementation precedes any bridge."
       }
     ],
+    "bridgeClaimAccounting": {
+      "ruleLevelBridgeClaimAttachments": 20,
+      "perRule": {
+        "geodata.los": 4,
+        "prototype.geodata_model": 11,
+        "stats.vitals_and_load": 2,
+        "summon.servitor_lifecycle": 1,
+        "effect.damage_reflection": 2
+      },
+      "uniqueClaimedRefinementTheorems": {
+        "total": 50,
+        "baseline": 42,
+        "addedUnique": 8,
+        "addedNewTheorems": 7,
+        "existingReattached": 1,
+        "existingReattachedTheorems": [
+          "C4Refinement.Geodata.see_over_clear_refines"
+        ]
+      },
+      "c4RefinementAudits": {
+        "total": 105,
+        "baseline": 96,
+        "delta": 9
+      },
+      "refinementClaimsPerRule": {
+        "total": 68,
+        "baseline": 48,
+        "delta": 20
+      },
+      "ruleTheoremClaimsFinal": 5152,
+      "c4SpecTheoremClaims": 5084,
+      "c4RefinementClaims": 68,
+      "note": "Bridge claims accounting: 20 rule-level bridge claim attachments (a rule row may attach the same theorem more than once) map to 50 unique claimed refinement theorems: baseline 42 -> +8 unique (7 new theorems + existing C4Refinement.Geodata.see_over_clear_refines reattached). C4Refinement audits baseline 96 -> 105 (+9). Per-rule refinement claims remain baseline 48 -> 68 (+20 attachments), so rule theorem claims stay 5,152 = 5,084 C4Spec + 68 C4Refinement."
+    },
+    "c4SpecCheckProofs": "PASS (5,437 audits; standard axioms only; 0 warnings)",
+    "c4RefinementCheckProofs": "PASS (105 audits / 15 modules; standard axioms only; 0 warnings)",
+    "auditCountsPending": false,
     "postRuntimeClosureRuleIds": [
       "death.exp_loss_brackets",
       "death.level_interval_rounding",
@@ -211057,7 +211209,7 @@
                 "ruleId": "shop.price_resolution",
                 "additionId": "PLG-16",
                 "theoremCount": 5,
-                "status": "landed-verified (model-lean-2; C4Spec declared audits 5,437; CheckAxioms 5,437; rule theorem claims final 5,152 incl. 20 bridge refinement claims)"
+                "status": "landed-verified (model-lean-2; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; rule theorem claims final 5,152 incl. 20 bridge claim attachments)"
               }
             ],
             "gate": "bash verification/check-proofs.sh c4-spec and c4-refinement PASS; python3 verification/c4/check-theorem-audits.py --check PASS; standard axioms only; no sorry/admit; 0 warnings; preserve all listed definitions/theorems and Goal v14 additions."
@@ -211267,19 +211419,19 @@
                 "ruleId": "hit.blow_land",
                 "additionId": "PLG-05",
                 "theoremCount": 13,
-                "status": "landed-verified (model-lean-2; C4Spec declared audits 5,437; CheckAxioms 5,437; rule theorem claims final 5,152 incl. 20 bridge refinement claims)"
+                "status": "landed-verified (model-lean-2; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; rule theorem claims final 5,152 incl. 20 bridge claim attachments)"
               },
               {
                 "ruleId": "magic.resist_outcome",
                 "additionId": "PLG-07",
                 "theoremCount": 6,
-                "status": "landed-verified (model-lean-2; C4Spec declared audits 5,437; CheckAxioms 5,437; rule theorem claims final 5,152 incl. 20 bridge refinement claims)"
+                "status": "landed-verified (model-lean-2; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; rule theorem claims final 5,152 incl. 20 bridge claim attachments)"
               },
               {
                 "ruleId": "magic.success_rate",
                 "additionId": "PLG-06",
                 "theoremCount": 11,
-                "status": "landed-verified (model-lean-2; C4Spec declared audits 5,437; CheckAxioms 5,437; rule theorem claims final 5,152 incl. 20 bridge refinement claims)"
+                "status": "landed-verified (model-lean-2; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; rule theorem claims final 5,152 incl. 20 bridge claim attachments)"
               },
               {
                 "ruleId": "shot.item_grade_compatibility",
@@ -211479,31 +211631,31 @@
                 "ruleId": "pet.death_loss",
                 "additionId": "PLG-13",
                 "theoremCount": 8,
-                "status": "landed-verified (model-lean-2; C4Spec declared audits 5,437; CheckAxioms 5,437; rule theorem claims final 5,152 incl. 20 bridge refinement claims)"
+                "status": "landed-verified (model-lean-2; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; rule theorem claims final 5,152 incl. 20 bridge claim attachments)"
               },
               {
                 "ruleId": "pet.level_penalty",
                 "additionId": "PLG-12",
                 "theoremCount": 4,
-                "status": "landed-verified (model-lean-2; C4Spec declared audits 5,437; CheckAxioms 5,437; rule theorem claims final 5,152 incl. 20 bridge refinement claims)"
+                "status": "landed-verified (model-lean-2; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; rule theorem claims final 5,152 incl. 20 bridge claim attachments)"
               },
               {
                 "ruleId": "pet.owner_share",
                 "additionId": "PLG-11",
                 "theoremCount": 23,
-                "status": "landed-verified (model-lean-2; C4Spec declared audits 5,437; CheckAxioms 5,437; rule theorem claims final 5,152 incl. 20 bridge refinement claims)"
+                "status": "landed-verified (model-lean-2; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; rule theorem claims final 5,152 incl. 20 bridge claim attachments)"
               },
               {
                 "ruleId": "sa.weapon_passives",
                 "additionId": "PLG-08",
                 "theoremCount": 19,
-                "status": "landed-verified (model-lean-2; C4Spec declared audits 5,437; CheckAxioms 5,437; rule theorem claims final 5,152 incl. 20 bridge refinement claims)"
+                "status": "landed-verified (model-lean-2; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; rule theorem claims final 5,152 incl. 20 bridge claim attachments)"
               },
               {
                 "ruleId": "sa.weapon_procs",
                 "additionId": "PLG-09",
                 "theoremCount": 23,
-                "status": "landed-verified (model-lean-2; C4Spec declared audits 5,437; CheckAxioms 5,437; rule theorem claims final 5,152 incl. 20 bridge refinement claims)"
+                "status": "landed-verified (model-lean-2; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; rule theorem claims final 5,152 incl. 20 bridge claim attachments)"
               }
             ],
             "gate": "bash verification/check-proofs.sh c4-spec and c4-refinement PASS; python3 verification/c4/check-theorem-audits.py --check PASS; standard axioms only; no sorry/admit; 0 warnings; preserve all listed definitions/theorems and Goal v14 additions."
@@ -212086,7 +212238,7 @@
                 "ruleId": "sets.armor_set_bonus",
                 "additionId": "PLG-10",
                 "theoremCount": 18,
-                "status": "landed-verified (model-lean-2; C4Spec declared audits 5,437; CheckAxioms 5,437; rule theorem claims final 5,152 incl. 20 bridge refinement claims)"
+                "status": "landed-verified (model-lean-2; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; rule theorem claims final 5,152 incl. 20 bridge claim attachments)"
               },
               {
                 "ruleId": "shop.castle_tax",
@@ -212382,13 +212534,13 @@
                 "ruleId": "olympiad.competition",
                 "additionId": "PLG-14",
                 "theoremCount": 25,
-                "status": "landed-verified (model-lean-2; C4Spec declared audits 5,437; CheckAxioms 5,437; rule theorem claims final 5,152 incl. 20 bridge refinement claims)"
+                "status": "landed-verified (model-lean-2; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; rule theorem claims final 5,152 incl. 20 bridge claim attachments)"
               },
               {
                 "ruleId": "olympiad.hero_selection_and_status",
                 "additionId": "PLG-15",
                 "theoremCount": 5,
-                "status": "landed-verified (model-lean-2; C4Spec declared audits 5,437; CheckAxioms 5,437; rule theorem claims final 5,152 incl. 20 bridge refinement claims)"
+                "status": "landed-verified (model-lean-2; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; rule theorem claims final 5,152 incl. 20 bridge claim attachments)"
               }
             ],
             "gate": "bash verification/check-proofs.sh c4-spec and c4-refinement PASS; python3 verification/c4/check-theorem-audits.py --check PASS; standard axioms only; no sorry/admit; 0 warnings; preserve all listed definitions/theorems and Goal v14 additions."
@@ -212663,11 +212815,12 @@
         "newTheoremCounts": {
           "effects": 84,
           "pvpShotsEconomy": 67,
-          "modelLean2Main": 160,
-          "modelLean2HelpersUnclaimed": 9,
+          "modelLean2Declared": 169,
+          "modelLean2RuleMapped": 160,
+          "modelLean2HelperLemmas": 9,
+          "helpersUnclaimed": 9,
           "claimedRuleTheorems": 311,
           "declaredC4SpecAdditions": 320,
-          "modelLean2PublicTheorems": 169,
           "perModule": {
             "effects": 84,
             "pvpShotsEconomy": 67,
@@ -212679,9 +212832,46 @@
         "sourceNotes": [
           "v14-effects-lean: 84 new persist-all theorems + 29 new definitions + 171 legacy preserved; 84 #print axioms appended to C4Spec/CheckAxioms.lean.",
           "v14-model-lean: 67 new theorems (Pvp 7, Shots 32, Economy 28 including shop guards); compiled standard axioms only.",
-          "model-lean-2 FINAL: 169 new public theorems (Combat 30, WeaponSets 60, Pet 43 = 35 rule + 8 Rat helpers, Social 30, Economy 6 = 5 basketTotal + foldl helper) = 160 rule-mapped + 9 public helper lemmas; all merged into CheckAxioms (5,437); 0 missing; check-proofs c4-spec PASS 5,437 (standard axioms only).",
-          "C4Spec audits 5,117 baseline -> 5,437 declared (84+67+160+9 = 320 new); CheckAxioms 5,437 lines; matrix synced 5,437 (v14-reference/v14-schema); rule theorem claims final 5,152 = 4,821 + 84 + 67 + 160 + 20 bridge refinement claims."
-        ]
+          "model-lean-2: 169 declared: 160 rule-mapped + 9 helper lemmas (Combat 30, WeaponSets 60, Pet 43 = 35 rule + 8 Rat helpers, Social 30, Economy 6 = 5 basketTotal + foldl helper); all merged into CheckAxioms (5,437); 0 missing; C4Spec check-proofs PASS 5,437 (standard axioms only, 0 warnings).",
+          "C4Spec audits 5,117 baseline -> 5,437 declared (84+67+160+9 = 320 new; C4Spec check-proofs PASS 5,437; C4Refinement 105/15 PASS; auditCountsPending false); matrix synced 5,437; rule theorem claims final 5,152 = 5,084 C4Spec + 68 C4Refinement (4,821 + 84 + 67 + 160 + 20 bridge claim attachments)."
+        ],
+        "bridgeClaimAccounting": {
+          "ruleLevelBridgeClaimAttachments": 20,
+          "perRule": {
+            "geodata.los": 4,
+            "prototype.geodata_model": 11,
+            "stats.vitals_and_load": 2,
+            "summon.servitor_lifecycle": 1,
+            "effect.damage_reflection": 2
+          },
+          "uniqueClaimedRefinementTheorems": {
+            "total": 50,
+            "baseline": 42,
+            "addedUnique": 8,
+            "addedNewTheorems": 7,
+            "existingReattached": 1,
+            "existingReattachedTheorems": [
+              "C4Refinement.Geodata.see_over_clear_refines"
+            ]
+          },
+          "c4RefinementAudits": {
+            "total": 105,
+            "baseline": 96,
+            "delta": 9
+          },
+          "refinementClaimsPerRule": {
+            "total": 68,
+            "baseline": 48,
+            "delta": 20
+          },
+          "ruleTheoremClaimsFinal": 5152,
+          "c4SpecTheoremClaims": 5084,
+          "c4RefinementClaims": 68,
+          "note": "Bridge claims accounting: 20 rule-level bridge claim attachments (a rule row may attach the same theorem more than once) map to 50 unique claimed refinement theorems: baseline 42 -> +8 unique (7 new theorems + existing C4Refinement.Geodata.see_over_clear_refines reattached). C4Refinement audits baseline 96 -> 105 (+9). Per-rule refinement claims remain baseline 48 -> 68 (+20 attachments), so rule theorem claims stay 5,152 = 5,084 C4Spec + 68 C4Refinement."
+        },
+        "c4SpecCheckProofs": "PASS (5,437 audits; standard axioms only; 0 warnings)",
+        "c4RefinementCheckProofs": "PASS (105 audits / 15 modules; standard axioms only; 0 warnings)",
+        "auditCountsPending": false
       },
       "modelLean2Summary": {
         "modules": [
@@ -212730,15 +212920,64 @@
           "olympiad.hero_selection_and_status": 5,
           "shop.price_resolution": 5
         },
-        "status": "done; FINAL: 169 new public theorems (160 rule-claimed + 9 helper lemmas) merged into CheckAxioms (5,437); 0 missing; check-theorem-audits OK; flock check-proofs.sh c4-spec SUCCESS (all 5,437 theorems, standard axioms only); C4Refinement 105/15 PASS",
+        "status": "done; FINAL: 169 declared: 160 rule-mapped + 9 helper lemmas; CheckAxioms 5,437; check-theorem-audits OK; C4Spec check-proofs PASS 5,437; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; auditCountsPending false",
         "bridgeRefinementClaims": {
           "total": 20,
-          "breakdown": {
+          "perRule": {
             "geodata.los": 4,
             "prototype.geodata_model": 11,
             "stats.vitals_and_load": 2,
             "summon.servitor_lifecycle": 1,
             "effect.damage_reflection": 2
+          },
+          "uniqueClaimedRefinementTheorems": {
+            "total": 50,
+            "baseline": 42,
+            "addedUnique": 8,
+            "addedNewTheorems": 7,
+            "existingReattached": 1,
+            "existingReattachedTheorems": [
+              "C4Refinement.Geodata.see_over_clear_refines"
+            ]
+          },
+          "c4RefinementAudits": {
+            "total": 105,
+            "baseline": 96,
+            "delta": 9
+          },
+          "accounting": {
+            "ruleLevelBridgeClaimAttachments": 20,
+            "perRule": {
+              "geodata.los": 4,
+              "prototype.geodata_model": 11,
+              "stats.vitals_and_load": 2,
+              "summon.servitor_lifecycle": 1,
+              "effect.damage_reflection": 2
+            },
+            "uniqueClaimedRefinementTheorems": {
+              "total": 50,
+              "baseline": 42,
+              "addedUnique": 8,
+              "addedNewTheorems": 7,
+              "existingReattached": 1,
+              "existingReattachedTheorems": [
+                "C4Refinement.Geodata.see_over_clear_refines"
+              ]
+            },
+            "c4RefinementAudits": {
+              "total": 105,
+              "baseline": 96,
+              "delta": 9
+            },
+            "refinementClaimsPerRule": {
+              "total": 68,
+              "baseline": 48,
+              "delta": 20
+            },
+            "ruleTheoremClaimsFinal": 5152,
+            "c4SpecTheoremClaims": 5084,
+            "c4RefinementClaims": 68,
+            "note": "Bridge claims accounting: 20 rule-level bridge claim attachments (a rule row may attach the same theorem more than once) map to 50 unique claimed refinement theorems: baseline 42 -> +8 unique (7 new theorems + existing C4Refinement.Geodata.see_over_clear_refines reattached). C4Refinement audits baseline 96 -> 105 (+9). Per-rule refinement claims remain baseline 48 -> 68 (+20 attachments), so rule theorem claims stay 5,152 = 5,084 C4Spec + 68 C4Refinement."
           }
         },
         "note": "160 main model-lean-2 theorems map to 12 rules; 9 helper lemmas are unclaimed (not rule theorem claims). Bridge refinement claims 20 bring rule theorem claims from 5,132 (rule-scoped model+baseline) to final 5,152.",
@@ -212749,11 +212988,48 @@
           "social": 30,
           "economy": 6,
           "total": 169,
-          "note": "Pet 43 = 35 rule + 8 Rat helpers; Economy 6 = 5 basketTotal + foldl helper; 160 rule-mapped + 9 public helper lemmas"
+          "declared": 169,
+          "ruleMapped": 160,
+          "helperLemmas": 9,
+          "note": "169 declared: 160 rule-mapped + 9 helper lemmas; Pet 43 = 35 rule + 8 Rat helpers; Economy 6 = 5 basketTotal + foldl helper"
+        },
+        "bridgeClaimAccounting": {
+          "ruleLevelBridgeClaimAttachments": 20,
+          "perRule": {
+            "geodata.los": 4,
+            "prototype.geodata_model": 11,
+            "stats.vitals_and_load": 2,
+            "summon.servitor_lifecycle": 1,
+            "effect.damage_reflection": 2
+          },
+          "uniqueClaimedRefinementTheorems": {
+            "total": 50,
+            "baseline": 42,
+            "addedUnique": 8,
+            "addedNewTheorems": 7,
+            "existingReattached": 1,
+            "existingReattachedTheorems": [
+              "C4Refinement.Geodata.see_over_clear_refines"
+            ]
+          },
+          "c4RefinementAudits": {
+            "total": 105,
+            "baseline": 96,
+            "delta": 9
+          },
+          "refinementClaimsPerRule": {
+            "total": 68,
+            "baseline": 48,
+            "delta": 20
+          },
+          "ruleTheoremClaimsFinal": 5152,
+          "c4SpecTheoremClaims": 5084,
+          "c4RefinementClaims": 68,
+          "note": "Bridge claims accounting: 20 rule-level bridge claim attachments (a rule row may attach the same theorem more than once) map to 50 unique claimed refinement theorems: baseline 42 -> +8 unique (7 new theorems + existing C4Refinement.Geodata.see_over_clear_refines reattached). C4Refinement audits baseline 96 -> 105 (+9). Per-rule refinement claims remain baseline 48 -> 68 (+20 attachments), so rule theorem claims stay 5,152 = 5,084 C4Spec + 68 C4Refinement."
         }
       },
       "goalUpdatesSummary": {
-        "status": "Goal v14 final: model-lean-2 added 169 new public theorems (Combat 30, WeaponSets 60, Pet 43 [35 rule + 8 Rat helpers], Social 30, Economy 6 [5 basketTotal + foldl helper]) = 160 rule-mapped + 9 public helpers; Goal v14 claimed additions = 84 Effects + 67 Pvp/Shots/Economy + 160 model-lean-2 rule-mapped = 311 claimed (+9 helpers); C4Spec audits 5,117 -> 5,437 declared (check-proofs PASS 5,437); rule theorem claims final 5,152 = 5,084 C4Spec + 68 C4Refinement; C4Refinement 105 audits / 15 modules; 27 bridged (25 proven + 2 runtime-equivalence); 5 bridgeable-now closures; fakeBridges 0; pureLeanGapsRemaining 0; p3Closed 3.",
+        "status": "Goal v14 final: model-lean-2: 169 declared: 160 rule-mapped + 9 helper lemmas (Combat 30, WeaponSets 60, Pet 43 [35 rule + 8 Rat helpers], Social 30, Economy 6 [5 basketTotal + foldl helper]); per-module Goal v14 = 84 Effects + 67 Pvp/Shots/Economy + 169 model-lean-2 declared = 320 declared; claimed rule theorems = 84 + 67 + 160 = 311 (+9 helper lemmas); C4Spec 5,437 PASS; rule theorem claims final 5,152 = 5,084 C4Spec + 68 C4Refinement; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; auditCountsPending false; 27 bridged (25 proven + 2 runtime-equivalence); 5 bridgeable-now closures; fakeBridges 0; pureLeanGapsRemaining 0; p3Closed 3.",
         "expectedFinalC4SpecAudits": 5437,
         "currentC4SpecAuditsDeclared": 5437,
         "matrixSnapshotC4SpecAudits": 5437,
@@ -212775,14 +213051,49 @@
         "perModule": {
           "effects": 84,
           "pvpShotsEconomy": 67,
-          "modelLean2Public": 169,
-          "modelLean2Claimed": 160,
-          "modelLean2Helpers": 9,
+          "modelLean2Declared": 169,
+          "modelLean2RuleMapped": 160,
+          "modelLean2HelperLemmas": 9,
           "totalDeclared": 320,
           "totalClaimed": 311
         },
-        "c4SpecCheckProofs": "PASS 5,437 (all theorems, standard axioms only, 0 warnings)",
-        "c4RefinementCheckProofs": "C4Refinement 105/15 audit earlier PASS; full c4-refinement check-proofs final confirmation running (matrix auditCountsPending per v14-audit)"
+        "c4SpecCheckProofs": "PASS (5,437 audits; standard axioms only; 0 warnings)",
+        "c4RefinementCheckProofs": "PASS (105 audits / 15 modules; standard axioms only; 0 warnings)",
+        "auditCountsPending": false,
+        "bridgeClaimAccounting": {
+          "ruleLevelBridgeClaimAttachments": 20,
+          "perRule": {
+            "geodata.los": 4,
+            "prototype.geodata_model": 11,
+            "stats.vitals_and_load": 2,
+            "summon.servitor_lifecycle": 1,
+            "effect.damage_reflection": 2
+          },
+          "uniqueClaimedRefinementTheorems": {
+            "total": 50,
+            "baseline": 42,
+            "addedUnique": 8,
+            "addedNewTheorems": 7,
+            "existingReattached": 1,
+            "existingReattachedTheorems": [
+              "C4Refinement.Geodata.see_over_clear_refines"
+            ]
+          },
+          "c4RefinementAudits": {
+            "total": 105,
+            "baseline": 96,
+            "delta": 9
+          },
+          "refinementClaimsPerRule": {
+            "total": 68,
+            "baseline": 48,
+            "delta": 20
+          },
+          "ruleTheoremClaimsFinal": 5152,
+          "c4SpecTheoremClaims": 5084,
+          "c4RefinementClaims": 68,
+          "note": "Bridge claims accounting: 20 rule-level bridge claim attachments (a rule row may attach the same theorem more than once) map to 50 unique claimed refinement theorems: baseline 42 -> +8 unique (7 new theorems + existing C4Refinement.Geodata.see_over_clear_refines reattached). C4Refinement audits baseline 96 -> 105 (+9). Per-rule refinement claims remain baseline 48 -> 68 (+20 attachments), so rule theorem claims stay 5,152 = 5,084 C4Spec + 68 C4Refinement."
+        }
       },
       "expectedFinalC4SpecAudits": 5437,
       "currentC4SpecAudits": 5437,
@@ -212805,12 +213116,48 @@
         "modelLean2": 169
       },
       "c4SpecCheckProofs": "PASS 5,437",
+      "c4RefinementCheckProofs": "PASS 105/15",
+      "auditCountsPending": false,
+      "bridgeClaimAccounting": {
+        "ruleLevelBridgeClaimAttachments": 20,
+        "perRule": {
+          "geodata.los": 4,
+          "prototype.geodata_model": 11,
+          "stats.vitals_and_load": 2,
+          "summon.servitor_lifecycle": 1,
+          "effect.damage_reflection": 2
+        },
+        "uniqueClaimedRefinementTheorems": {
+          "total": 50,
+          "baseline": 42,
+          "addedUnique": 8,
+          "addedNewTheorems": 7,
+          "existingReattached": 1,
+          "existingReattachedTheorems": [
+            "C4Refinement.Geodata.see_over_clear_refines"
+          ]
+        },
+        "c4RefinementAudits": {
+          "total": 105,
+          "baseline": 96,
+          "delta": 9
+        },
+        "refinementClaimsPerRule": {
+          "total": 68,
+          "baseline": 48,
+          "delta": 20
+        },
+        "ruleTheoremClaimsFinal": 5152,
+        "c4SpecTheoremClaims": 5084,
+        "c4RefinementClaims": 68,
+        "note": "Bridge claims accounting: 20 rule-level bridge claim attachments (a rule row may attach the same theorem more than once) map to 50 unique claimed refinement theorems: baseline 42 -> +8 unique (7 new theorems + existing C4Refinement.Geodata.see_over_clear_refines reattached). C4Refinement audits baseline 96 -> 105 (+9). Per-rule refinement claims remain baseline 48 -> 68 (+20 attachments), so rule theorem claims stay 5,152 = 5,084 C4Spec + 68 C4Refinement."
+      },
       "perRule": [
         {
           "ruleId": "hit.blow_land",
           "additionId": "PLG-05",
           "title": "general blow positional/height bonus invariants (Combat)",
-          "status": "landed-verified (model-lean-2; C4Spec declared audits 5,437; CheckAxioms 5,437; rule theorem claims final 5,152 incl. 20 bridge refinement claims)",
+          "status": "landed-verified (model-lean-2; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; rule theorem claims final 5,152 incl. 20 bridge claim attachments)",
           "targetModule": "crates/l2-c4-spec-lean/C4Spec/Combat.lean",
           "proofsModule": "crates/l2-c4-spec-lean/C4Spec/Proofs/Combat.lean",
           "definitions": [
@@ -212841,7 +213188,7 @@
           "ruleId": "magic.resist_outcome",
           "additionId": "PLG-07",
           "title": "general two-stage magic resist roll/outcome invariants (Combat)",
-          "status": "landed-verified (model-lean-2; C4Spec declared audits 5,437; CheckAxioms 5,437; rule theorem claims final 5,152 incl. 20 bridge refinement claims)",
+          "status": "landed-verified (model-lean-2; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; rule theorem claims final 5,152 incl. 20 bridge claim attachments)",
           "targetModule": "crates/l2-c4-spec-lean/C4Spec/Combat.lean",
           "proofsModule": "crates/l2-c4-spec-lean/C4Spec/Proofs/Combat.lean",
           "definitions": [
@@ -212866,7 +213213,7 @@
           "ruleId": "magic.success_rate",
           "additionId": "PLG-06",
           "title": "general magic success/resist chance and roll invariants (Combat)",
-          "status": "landed-verified (model-lean-2; C4Spec declared audits 5,437; CheckAxioms 5,437; rule theorem claims final 5,152 incl. 20 bridge refinement claims)",
+          "status": "landed-verified (model-lean-2; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; rule theorem claims final 5,152 incl. 20 bridge claim attachments)",
           "targetModule": "crates/l2-c4-spec-lean/C4Spec/Combat.lean",
           "proofsModule": "crates/l2-c4-spec-lean/C4Spec/Proofs/Combat.lean",
           "definitions": [
@@ -212895,7 +213242,7 @@
           "ruleId": "pet.death_loss",
           "additionId": "PLG-13",
           "title": "general pet death-loss taper/monotonicity invariants (Pet)",
-          "status": "landed-verified (model-lean-2; C4Spec declared audits 5,437; CheckAxioms 5,437; rule theorem claims final 5,152 incl. 20 bridge refinement claims)",
+          "status": "landed-verified (model-lean-2; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; rule theorem claims final 5,152 incl. 20 bridge claim attachments)",
           "targetModule": "crates/l2-c4-spec-lean/C4Spec/Pet.lean",
           "proofsModule": "crates/l2-c4-spec-lean/C4Spec/Proofs/Pet.lean",
           "definitions": [
@@ -212919,7 +213266,7 @@
           "ruleId": "pet.level_penalty",
           "additionId": "PLG-12",
           "title": "general pet level-penalty bounds/iff/monotonicity (Pet)",
-          "status": "landed-verified (model-lean-2; C4Spec declared audits 5,437; CheckAxioms 5,437; rule theorem claims final 5,152 incl. 20 bridge refinement claims)",
+          "status": "landed-verified (model-lean-2; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; rule theorem claims final 5,152 incl. 20 bridge claim attachments)",
           "targetModule": "crates/l2-c4-spec-lean/C4Spec/Pet.lean",
           "proofsModule": "crates/l2-c4-spec-lean/C4Spec/Proofs/Pet.lean",
           "definitions": [
@@ -212938,7 +213285,7 @@
           "ruleId": "pet.owner_share",
           "additionId": "PLG-11",
           "title": "general pet owner/pet share and party owner share invariants (Pet)",
-          "status": "landed-verified (model-lean-2; C4Spec declared audits 5,437; CheckAxioms 5,437; rule theorem claims final 5,152 incl. 20 bridge refinement claims)",
+          "status": "landed-verified (model-lean-2; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; rule theorem claims final 5,152 incl. 20 bridge claim attachments)",
           "targetModule": "crates/l2-c4-spec-lean/C4Spec/Pet.lean",
           "proofsModule": "crates/l2-c4-spec-lean/C4Spec/Proofs/Pet.lean",
           "definitions": [
@@ -212979,7 +213326,7 @@
           "ruleId": "sa.weapon_passives",
           "additionId": "PLG-08",
           "title": "general SA passive/conditional invariants (WeaponSets)",
-          "status": "landed-verified (model-lean-2; C4Spec declared audits 5,437; CheckAxioms 5,437; rule theorem claims final 5,152 incl. 20 bridge refinement claims)",
+          "status": "landed-verified (model-lean-2; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; rule theorem claims final 5,152 incl. 20 bridge claim attachments)",
           "targetModule": "crates/l2-c4-spec-lean/C4Spec/WeaponSets.lean",
           "proofsModule": "crates/l2-c4-spec-lean/C4Spec/Proofs/WeaponSets.lean",
           "definitions": [
@@ -213018,7 +213365,7 @@
           "ruleId": "sa.weapon_procs",
           "additionId": "PLG-09",
           "title": "general SA proc/critical invariants (WeaponSets)",
-          "status": "landed-verified (model-lean-2; C4Spec declared audits 5,437; CheckAxioms 5,437; rule theorem claims final 5,152 incl. 20 bridge refinement claims)",
+          "status": "landed-verified (model-lean-2; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; rule theorem claims final 5,152 incl. 20 bridge claim attachments)",
           "targetModule": "crates/l2-c4-spec-lean/C4Spec/WeaponSets.lean",
           "proofsModule": "crates/l2-c4-spec-lean/C4Spec/Proofs/WeaponSets.lean",
           "definitions": [
@@ -213062,7 +213409,7 @@
           "ruleId": "shop.price_resolution",
           "additionId": "PLG-16",
           "title": "general shop basket total invariants (Economy)",
-          "status": "landed-verified (model-lean-2; C4Spec declared audits 5,437; CheckAxioms 5,437; rule theorem claims final 5,152 incl. 20 bridge refinement claims)",
+          "status": "landed-verified (model-lean-2; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; rule theorem claims final 5,152 incl. 20 bridge claim attachments)",
           "targetModule": "crates/l2-c4-spec-lean/C4Spec/Economy.lean",
           "proofsModule": "crates/l2-c4-spec-lean/C4Spec/Proofs/Economy.lean",
           "definitions": [
@@ -213212,7 +213559,7 @@
           "ruleId": "olympiad.competition",
           "additionId": "PLG-14",
           "title": "general Olympiad point/transfer/gate invariants (Social)",
-          "status": "landed-verified (model-lean-2; C4Spec declared audits 5,437; CheckAxioms 5,437; rule theorem claims final 5,152 incl. 20 bridge refinement claims)",
+          "status": "landed-verified (model-lean-2; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; rule theorem claims final 5,152 incl. 20 bridge claim attachments)",
           "targetModule": "crates/l2-c4-spec-lean/C4Spec/Social.lean",
           "proofsModule": "crates/l2-c4-spec-lean/C4Spec/Proofs/Social.lean",
           "definitions": [
@@ -213255,7 +213602,7 @@
           "ruleId": "olympiad.hero_selection_and_status",
           "additionId": "PLG-15",
           "title": "general hero ranking/selection total-order invariants (Social)",
-          "status": "landed-verified (model-lean-2; C4Spec declared audits 5,437; CheckAxioms 5,437; rule theorem claims final 5,152 incl. 20 bridge refinement claims)",
+          "status": "landed-verified (model-lean-2; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; rule theorem claims final 5,152 incl. 20 bridge claim attachments)",
           "targetModule": "crates/l2-c4-spec-lean/C4Spec/Social.lean",
           "proofsModule": "crates/l2-c4-spec-lean/C4Spec/Proofs/Social.lean",
           "definitions": [
@@ -213295,7 +213642,7 @@
           "ruleId": "sets.armor_set_bonus",
           "additionId": "PLG-10",
           "title": "general armor-set shield/reflect/absorb/lookup invariants (WeaponSets)",
-          "status": "landed-verified (model-lean-2; C4Spec declared audits 5,437; CheckAxioms 5,437; rule theorem claims final 5,152 incl. 20 bridge refinement claims)",
+          "status": "landed-verified (model-lean-2; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; rule theorem claims final 5,152 incl. 20 bridge claim attachments)",
           "targetModule": "crates/l2-c4-spec-lean/C4Spec/WeaponSets.lean",
           "proofsModule": "crates/l2-c4-spec-lean/C4Spec/Proofs/WeaponSets.lean",
           "definitions": [
@@ -213767,8 +214114,43 @@
           "pvpShotsEconomy": 67,
           "modelLean2": 169
         },
-        "c4SpecCheckProofs": "PASS 5,437",
-        "c4RefinementCheckProofs": "audit earlier PASS 105/105; full c4-refinement check-proofs final confirmation running (matrix auditCountsPending)",
+        "c4SpecCheckProofs": "PASS (5,437 audits; standard axioms only; 0 warnings)",
+        "c4RefinementCheckProofs": "PASS (105 audits / 15 modules; standard axioms only; 0 warnings)",
+        "auditCountsPending": false,
+        "bridgeClaimAccounting": {
+          "ruleLevelBridgeClaimAttachments": 20,
+          "perRule": {
+            "geodata.los": 4,
+            "prototype.geodata_model": 11,
+            "stats.vitals_and_load": 2,
+            "summon.servitor_lifecycle": 1,
+            "effect.damage_reflection": 2
+          },
+          "uniqueClaimedRefinementTheorems": {
+            "total": 50,
+            "baseline": 42,
+            "addedUnique": 8,
+            "addedNewTheorems": 7,
+            "existingReattached": 1,
+            "existingReattachedTheorems": [
+              "C4Refinement.Geodata.see_over_clear_refines"
+            ]
+          },
+          "c4RefinementAudits": {
+            "total": 105,
+            "baseline": 96,
+            "delta": 9
+          },
+          "refinementClaimsPerRule": {
+            "total": 68,
+            "baseline": 48,
+            "delta": 20
+          },
+          "ruleTheoremClaimsFinal": 5152,
+          "c4SpecTheoremClaims": 5084,
+          "c4RefinementClaims": 68,
+          "note": "Bridge claims accounting: 20 rule-level bridge claim attachments (a rule row may attach the same theorem more than once) map to 50 unique claimed refinement theorems: baseline 42 -> +8 unique (7 new theorems + existing C4Refinement.Geodata.see_over_clear_refines reattached). C4Refinement audits baseline 96 -> 105 (+9). Per-rule refinement claims remain baseline 48 -> 68 (+20 attachments), so rule theorem claims stay 5,152 = 5,084 C4Spec + 68 C4Refinement."
+        },
         "matrixFinalCounts": {
           "c4SpecAudits": 5437,
           "c4SpecTheoremClaims": 5084,
@@ -213810,12 +214192,18 @@
             "C4Spec.Proofs.Pet.rat_one_le_div_of_le",
             "C4Spec.Proofs.Pet.rat_div_le_one_of_le"
           ],
-          "c4SpecCheckProofs": "PASS (lead-confirmed: 5,437 audits, all standard axioms, 0 warnings)",
-          "c4RefinementCheckProofs": "PASS earlier (105 theorems, standard axioms only); full c4-refinement check-proofs final confirmation running",
+          "c4SpecCheckProofs": "PASS (5,437 audits; standard axioms only; 0 warnings)",
+          "c4RefinementCheckProofs": "PASS (105 audits / 15 modules; standard axioms only; 0 warnings)",
+          "bridgeClaimAttachments": 20,
+          "uniqueClaimedRefinementTheorems": 50,
+          "uniqueClaimedRefinementTheoremsBase": 42,
+          "uniqueClaimedRefinementTheoremsAdded": 8,
+          "c4RefinementAuditsAdded": 9,
           "modelLean2Declared": 169
         },
+        "matrixAuditCountsPending": false,
         "matrixModelLean2": {
-          "status": "done; FINAL: 169 declared entries (160 rule-mapped + 9 public helper lemmas) merged into CheckAxioms (5,437); 0 missing; check-theorem-audits OK; check-proofs c4-spec PASS (all 5,437 reports, standard axioms only; lead-confirmed)",
+          "status": "done; 169 declared: 160 rule-mapped + 9 helper lemmas merged into CheckAxioms (5,437); 0 missing; check-theorem-audits OK; check-proofs c4-spec PASS (all 5,437 reports, standard axioms only, 0 warnings; independently confirmed)",
           "auditEntries": 160,
           "helperLemmas": [
             "C4Spec.Proofs.Economy.foldl_basket_eq",
@@ -213908,17 +214296,18 @@
         "goalV14ModelTheoremBreakdown": {
           "effects": 84,
           "pvpShotsEconomy": 67,
-          "modelLean2Main": 160,
+          "modelLean2Declared": 169,
+          "modelLean2RuleMapped": 160,
           "modelLean2Helpers": 9,
           "claimedRuleTheorems": 311,
           "declaredC4SpecAdditions": 320
         },
-        "note": "Goal v14 final: C4Spec audits 5,117 baseline -> 5,437 declared (84 Effects + 67 Pvp/Shots/Economy + 160 model-lean-2 main + 9 unclaimed helper lemmas); CheckAxioms 5,437; matrix synced 5437 (v14-reference/v14-schema); rule theorem claims final 5,152 = 4,821 + 84 + 67 + 160 + 20 bridge refinement claims; C4Refinement 105 audits / 15 modules."
+        "note": "Goal v14 final: C4Spec audits 5,117 baseline -> 5,437 declared (84 Effects + 67 Pvp/Shots/Economy + 160 model-lean-2 rule-mapped + 9 helper lemmas = 320 declared; 311 claimed); CheckAxioms 5,437; matrix synced 5437 (v14-reference/v14-schema); rule theorem claims final 5,152 = 5,084 C4Spec + 68 C4Refinement (4,821 + 84 + 67 + 160 + 20 bridge claim attachments; 50 unique claimed refinement theorems, baseline 42 -> +8 unique: 7 new + existing C4Refinement.Geodata.see_over_clear_refines; C4Refinement audits 96 -> 105 = +9); C4Spec check-proofs PASS (5,437); C4Refinement 105/15 PASS; standard axioms only; 0 warnings; auditCountsPending false."
       }
     },
     "wording": {
       "runtimeGoalWordingInThisPack": "Goal v15 one-pass clean-core runtime",
-      "baseArtifactLabel": "Goal v14 clean-core runtime (base commit d61537c5f); normalized to Goal v15 one-pass clean-core runtime per Goal v14 README",
+      "baseArtifactLabel": "prior-goal runtime wording at base commit d61537c5f; normalized to Goal v15 one-pass clean-core runtime per Goal v14 README",
       "sourceArtifactsToUpdate": [
         "runtime-target-decisions.json (goal/closure/runtimeExpectation wording, readyForGoalV15)",
         "runtime-target-matrix.json/.md",
@@ -213943,8 +214332,9 @@
     "notes": [
       "273 RTO rule ids = 265 runtime-handoff + 8 resolved residual; 265 runtime-handoff equals registry runtime-handoff exactly.",
       "v14-effects-lean vector note reconciled: effects.json restore-filter-expired was flagged (clean model keeps debuff1 vs old stored dot1) and is now expected restoredKeys [buff1,debuff1,toggle1,hot1,manadot1]; pin in Phase 5 runtime parity.",
-      "Goal v14 bridgeable-now: all 5 candidates landed as component/proven bridges (geodata.los, prototype.geodata_model, summon.servitor_lifecycle, stats.vitals_and_load, effect.damage_reflection; c4-refinement earlier PASS (105/105 standard axioms); full check-proofs final confirmation running per v14-audit/matrix); no RTO-01/02/03/04 bridge closes from Goal v14; residual RTO-06/RTO-10 runtime items close in Phase 7.",
-      "Goal v14 model additions final: model-lean-2 added 169 new public theorems (Combat 30, WeaponSets 60, Pet 43 = 35 rule + 8 Rat helpers, Social 30, Economy 6 = 5 basketTotal + foldl helper) = 160 rule-mapped + 9 public helpers; per-module Goal v14 = 84 Effects + 67 Pvp/Shots/Economy + 169 model-lean-2 = 320 declared; claimed rule theorems = 84 + 67 + 160 = 311 (+9 helpers); C4Spec audits 5,117 baseline -> 5,437 declared (check-proofs PASS 5,437; matrix synced 5,437); rule theorem claims final 5,152 = 5,084 C4Spec + 68 C4Refinement (4,821 baseline + 84 + 67 + 160 + 20 bridge refinement claims: geodata.los 4, prototype 11, vitals 2, summon 1, reflection 2).",
+      "Goal v14 bridgeable-now: all 5 candidates landed as component/proven bridges (geodata.los, prototype.geodata_model, summon.servitor_lifecycle, stats.vitals_and_load, effect.damage_reflection; C4Spec 5,437 PASS; C4Refinement 105/15 PASS; standard axioms only; 0 warnings; auditCountsPending false); no RTO-01/02/03/04 bridge closes from Goal v14; residual RTO-06/RTO-10 runtime items close in Phase 7.",
+      "Goal v14 model additions final: model-lean-2: 169 declared: 160 rule-mapped + 9 helper lemmas (Combat 30, WeaponSets 60, Pet 43 = 35 rule + 8 Rat helpers, Social 30, Economy 6 = 5 basketTotal + foldl helper); per-module Goal v14 = 84 Effects + 67 Pvp/Shots/Economy + 169 model-lean-2 declared = 320 declared; claimed rule theorems = 84 + 67 + 160 = 311 (+9 helper lemmas); C4Spec audits 5,117 baseline -> 5,437 declared (C4Spec check-proofs PASS 5,437; matrix synced 5,437); C4Refinement 105/15 PASS; standard axioms only; 0 warnings; auditCountsPending false.",
+      "Bridge claims accounting: 20 rule-level bridge claim attachments (geodata.los 4, prototype.geodata_model 11, stats.vitals_and_load 2, summon.servitor_lifecycle 1, effect.damage_reflection 2) map to 50 unique claimed refinement theorems (baseline 42 -> +8 unique: 7 new + existing C4Refinement.Geodata.see_over_clear_refines reattached); C4Refinement audits 96 -> 105 (+9); per-rule refinement claims 48 -> 68 (+20 attachments); rule theorem claims final 5,152 = 5,084 C4Spec + 68 C4Refinement.",
       "One non-RTO runtime-equivalence residual: enchant.stat_scaling (resolved, proven EnchantScaling bridge, f64 classification runtime residual); documented separately per lead decision; not an RTO rule.",
       "All 273 RTO rules appear in registry, runtime-target-matrix, lean-depth-matrix, coverage-matrix, conformance report, lean-completeness-matrix and have >=1 oracle vector case.",
       "Crosswalk 22/20/15/2/0: 21 entries are on RTO rules (rates.progression_profile is outside RTO 273); explained runtime-lag 15, explained non-lag 5, unsupported 2, unapplied 0.",

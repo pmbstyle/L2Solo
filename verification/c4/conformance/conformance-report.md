@@ -10,7 +10,7 @@
 | adapter-results.json | `76418bfd894559ca74dfab3e392e24c9c3156dba8f0761a6490c2c8dc9a2d760` | 497,298 |
 | existing-test-results.json | `b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6` | 6,341 |
 | blocking-rules.json | `7dee3d19237ce58eb3f564f1373521a5d51194a9ce0fbd06e031f7e133b9357d` | 5,058 |
-| handoff-notes.md | `304316bf24cd475a4a1032f219a8b4a2b9a25f2238e08f512bd570934ccf8a57` | 65,050 |
+| handoff-notes.md | `fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e` | 65,969 |
 | verification/c4/reference-divergences.json | `35e489fa76b737c37f57cb5468a85e49372a3d8b3ccd15e2a988678094514627` | 738,814 |
 | divergence-crosswalk.json | `4d580b492473bae0700f9f824940dc913537123def19fee50005387c340b5321` | 14,411 |
 | model-corrections.json | `4f4ab24a5b3211ee73312ff2201943743030e2814b432e58a1ac057689387b3a` | 26,456 |

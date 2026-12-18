@@ -5698,7 +5698,7 @@
           "l2solo-js-c4-recipe-items"
         ]
       },
-      "notes": "11 source quests, 7 contracts Q1007-Q1013, 125 selfIds (123 referenced + 2 requires), 123 referenced ids / 62 missing local, contracts 113 ids / 56 missing local; all 123 resolve in the full C4 snapshot; Q1007-Q1013 are not registered in the native quest runtime (Goal v14 runtime-equivalence obligation)."
+      "notes": "11 source quests, 7 contracts Q1007-Q1013, 125 selfIds (123 referenced + 2 requires), 123 referenced ids / 62 missing local, contracts 113 ids / 56 missing local; all 123 resolve in the full C4 snapshot; Q1007-Q1013 are not registered in the native quest runtime (Goal v15 one-pass clean-core runtime-equivalence obligation)."
     },
     {
       "id": "recipe-npc-fee-canonical-vs-public",

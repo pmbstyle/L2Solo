@@ -7543,7 +7543,7 @@
       ]
     },
     "oracle-vectors/d2-reconciliation.json": {
-      "sha256": "06b1243435fe433b1b8887bca3952b03f3a42948cad846c7789abe05b3c04187",
+      "sha256": "99c936e47b07d16e0f4d19f64ca9d6d94a2bc7c042f69186dfc7576da927155e",
       "rules": [
         "shop.price_resolution"
       ],
@@ -7726,7 +7726,7 @@
       ]
     },
     "oracle-vectors/effects.json": {
-      "sha256": "d2bde0e62bc3ef7a2617e08404ba90c803c1506ae6942d96e327fe1bdd8bf036",
+      "sha256": "cda509c9a89f6b392319a5df84d4b21f661b5d21cdf9e91f8a22ae9b7e179a6a",
       "rules": [
         "effect.stack_displacement",
         "effect.buff_slot_limits",
@@ -8308,7 +8308,7 @@
       ]
     },
     "oracle-vectors/olympiad-noblesse.json": {
-      "sha256": "8830dabeb0711c47f274ae4b9b54d4222c68da1d7eb9a2ebdccd2b37b4725a3c",
+      "sha256": "a3ac33eb2d50784750f193f18e63fd2640dd3a2fc1517071eef2ddf7717e4106",
       "rules": [
         "olympiad.competition",
         "olympiad.hero_selection_and_status",

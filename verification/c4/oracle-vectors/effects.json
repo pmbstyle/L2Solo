@@ -29,7 +29,7 @@
     ]
   },
   "references": {
-    "note": "effect.expiry_persistence final L2Solo policy: persist-all active effect state across logout/relogin. Buffs, debuffs, toggles and periodic DoT/HoT/mana tick state serialize with exact remaining expiry/phase (periodic block periodicKind/intervalMs/remainingMs/phaseMs/nextTickAt/remainingTicks); toggles persist active state and MP-drain continuation with expiresAt=null; restore order is parse -> filterExpired (expiresAt <= now excluded) -> reapply stack displacement -> restore periodic phase -> restore before UserInfo -> refresh stats/packets; persisted periodic state is never None. Runtime serialization scope is a Goal v14 runtime-handoff."
+    "note": "effect.expiry_persistence final L2Solo policy: persist-all active effect state across logout/relogin. Buffs, debuffs, toggles and periodic DoT/HoT/mana tick state serialize with exact remaining expiry/phase (periodic block periodicKind/intervalMs/remainingMs/phaseMs/nextTickAt/remainingTicks); toggles persist active state and MP-drain continuation with expiresAt=null; restore order is parse -> filterExpired (expiresAt <= now excluded) -> reapply stack displacement -> restore periodic phase -> restore before UserInfo -> refresh stats/packets; persisted periodic state is never None. Runtime serialization scope is a Goal v15 one-pass clean-core runtime-handoff."
   },
   "vectors": [
     {

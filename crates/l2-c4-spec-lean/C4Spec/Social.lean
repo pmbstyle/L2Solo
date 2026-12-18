@@ -41,7 +41,7 @@ client dialog, setting and server data):
   non-Noblesse are refused; destinations are another town, a hunting ground and a Seven
   Signs dungeon; the fee/Gate-Pass price table is configurable runtime data.
 
-Goal v14 runtime-equivalence obligations (runtime implementation, packets, visuals and
+Goal v15 one-pass clean-core runtime-equivalence obligations (runtime implementation, packets, visuals and
 configurable price data) are tracked separately; this module is the reference target. -/
 
 namespace C4Spec.Social
@@ -371,7 +371,7 @@ post-C4 extension and are excluded from the C4 model. C4 hero abilities are the 
 Infinity weapons (6611-6621), the hero aura, Hero Voice (10 s cooldown, chat-option toggle)
 and Monument of Heroes activation; hero numeric effects are the Infinity weapon passives.
 Hero lookup (`hero_type <> 0` for the hero's main class, ordered by hero win count),
-hero words and hero diary/history persistence are Goal v14 runtime-equivalence data. -/
+hero words and hero diary/history persistence are Goal v15 one-pass clean-core runtime-equivalence data. -/
 
 /-- Hero status: hero flag (`hero_type <> 0`), class, selection cycle, hero-weapon grant
 and stand-by/ability activation state. -/
@@ -503,7 +503,7 @@ Only Teleport"; a Noblesse chooses "Use the Noblesse Gate Pass" or "Do Not Use t
 Noblesse Gate Pass"; destinations are another town, a hunting ground and a Seven Signs
 dungeon; without a Gate Pass the player must pay a fee. `noblesseEntitled status
 .gatekeeperTeleport` captures the Noblesse status and menu-branch entitlement; the exact
-fee/Gate-Pass price table is configurable Goal v14 runtime-equivalence price data. -/
+fee/Gate-Pass price table is configurable Goal v15 one-pass clean-core runtime-equivalence price data. -/
 
 /-- Noblesse title and skills apply to both the main class and subclasses. -/
 def noblesseAppliesToClasses (status isMainClass isSubclass : Bool) : Bool :=

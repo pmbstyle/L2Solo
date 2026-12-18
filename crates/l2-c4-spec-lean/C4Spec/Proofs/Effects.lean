@@ -1467,7 +1467,7 @@ theorem persistEffects_mem_iff (es : List PersistEffect) (now : Int) (s : Serial
   · rintro ⟨e, he, hp, hs⟩
     exact ⟨e, ⟨he, hp⟩, hs⟩
 
-/-! Note: `persistEffects_only_buffs` / `persistEffects_not_toggle` characterize the **buffs-only persistence kernel**; the final L2Solo policy is persist-all active effects with remaining expiry/phase across logout/relogin, and persist-all is a Goal v14 clean-core runtime-equivalence obligation (#293), not claimed proven here. -/
+/-! Note: `persistEffects_only_buffs` / `persistEffects_not_toggle` characterize the legacy **buffs-only persistence kernel** kept for historical claims; the final persist-all policy is separately formalized and proved below (`persistAllEffects` / `restoreAllEffects` invariants, Goal v14). Its runtime implementation remains a Goal v15 one-pass clean-core runtime-equivalence obligation (#293). -/
 
 theorem persistEffects_only_buffs (es : List PersistEffect) (now : Int) (s : SerializedEffect)
     (h : s ∈ persistEffects es now) :

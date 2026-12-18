@@ -706,6 +706,44 @@ function runCheck(root) {
   // 7. Goal v14 Lean completeness + Goal v15 handoff pack readiness.
   validateLeanCompletenessAndHandoff(root, errors);
 
+  // 7. Current runtime wording must be Goal v15, not Goal v14 (Lean comments, data-audit, vectors, generated/current artifacts).
+  const GOAL14_RUNTIME_STALE = /\bGoal v14\s+(?:clean-core|runtime|runtime-equivalence|data-import)/i;
+  const staleRuntimeHits = [];
+  const scanStaleFile = (rel) => {
+    const full = path.join(root, rel);
+    if (!fs.existsSync(full) || !fs.statSync(full).isFile()) return;
+    if (GOAL14_RUNTIME_STALE.test(fs.readFileSync(full, 'utf8'))) staleRuntimeHits.push(rel);
+  };
+  const walkLean = (relDir) => {
+    const full = path.join(root, relDir);
+    if (!fs.existsSync(full)) return;
+    for (const ent of fs.readdirSync(full, { withFileTypes: true })) {
+      const rel = relDir + '/' + ent.name;
+      if (ent.isDirectory()) walkLean(rel); else if (ent.name.endsWith('.lean')) scanStaleFile(rel);
+    }
+  };
+  walkLean('crates/l2-c4-spec-lean/C4Spec');
+  walkLean('crates/l2-c4-refinement-lean/C4Refinement');
+  scanStaleFile('crates/l2-c4-refinement-lean/C4Refinement.lean');
+  for (const rel of [
+    'verification/c4/rule-registry.json', 'verification/c4/reference-divergences.json', 'verification/c4/coverage-matrix.json',
+    'verification/c4/lean-depth-matrix.json', 'verification/c4/lean-assets.md', 'verification/c4/refinement-audit.md',
+    'verification/c4/gap-report.md', 'verification/c4/reference-arbitration.md', 'verification/c4/citations.json',
+    'verification/c4/gen-oracle-vectors.mjs', 'verification/c4/gen-d67-vectors.mjs', 'verification/c4/gen-crosscutting-catalog.mjs',
+    'verification/c4/lean-completeness-matrix.json', 'verification/c4/lean-to-rust-handoff.json',
+    'verification/c4/conformance/mapping.json', 'verification/c4/conformance/conformance-report.json',
+    'verification/c4/conformance/handoff-notes.md', 'verification/c4/conformance/handoff.md',
+    'verification/c4/conformance/model-corrections.json', 'verification/c4/conformance/divergence-crosswalk.json'
+  ]) scanStaleFile(rel);
+  for (const dir of ['verification/c4/data-audit', 'verification/c4/oracle-vectors']) {
+    const full = path.join(root, dir);
+    if (!fs.existsSync(full)) continue;
+    for (const ent of fs.readdirSync(full, { withFileTypes: true })) {
+      if (ent.isFile() && /\.(?:md|json|mjs)$/.test(ent.name)) scanStaleFile(dir + '/' + ent.name);
+    }
+  }
+  if (staleRuntimeHits.length) errors.push('current runtime wording still says Goal v14 instead of Goal v15 one-pass clean-core runtime: ' + staleRuntimeHits.slice(0, 8).join(', '));
+
   return { errors, notes };
 }
 
@@ -992,6 +1030,9 @@ function runSelftest() {
   mk('negative: model-corrections D-04 status lacks Goal v15 handoff', { mcRules: ownedRules, mcStatus: { 'D-04': 'model correction applied - final (runtime handoff #349)' }, mcSummary: { 'D-04': 'D-04 final (runtime handoff #349).' } });
   mk('negative: registry gapNotes contains limitation wording', { mcRules: ownedRules, extraFiles: { 'verification/c4/rule-registry.json': JSON.stringify({ rules: [{ id: 'test.rule', gapNotes: 'recorded limitation' }] }) } });
   mk('negative: registry description says blocking 79', { mcRules: ownedRules, extraFiles: { 'verification/c4/rule-registry.json': JSON.stringify({ rules: [{ id: 'test.rule', description: 'final target (blocking 79)' }] }) } });
+  mk('negative: Lean comment current runtime says Goal v14', { mcRules: ownedRules, extraFiles: { 'crates/l2-c4-spec-lean/C4Spec/Test.lean': '/-! Goal v14 clean-core runtime handoff. -/\n' } });
+  mk('negative: data-audit current runtime says Goal v14', { mcRules: ownedRules, extraFiles: { 'verification/c4/data-audit/README.md': 'Goal v14 runtime-equivalence obligation\n' } });
+  mk('negative: oracle-vector note current runtime says Goal v14', { mcRules: ownedRules, extraFiles: { 'verification/c4/oracle-vectors/test.json': JSON.stringify({ note: 'Goal v14 runtime handoff' }) } });
   mk('negative: registry nested leanSpec.notes limitation wording', { mcRules: ownedRules, extraFiles: { 'verification/c4/rule-registry.json': JSON.stringify({ rules: [{ id: 'test.rule', leanSpec: { notes: 'Post-runtime formal proof debt remains' } }] }) } });
   mk('negative: registry Goal v14 clean-core runtime wording', { mcRules: ownedRules, extraFiles: { 'verification/c4/rule-registry.json': JSON.stringify({ rules: [{ id: 'test.rule', description: 'Goal v14 clean-core runtime alignment' }] }) } });
   mk('negative: coverage row stale 547 citations', { mcRules: ownedRules, extraFiles: { 'verification/c4/coverage-matrix.json': JSON.stringify({ rows: [{ rowId: 'D8.x', dataAudit: '547 citations' }] }) } });

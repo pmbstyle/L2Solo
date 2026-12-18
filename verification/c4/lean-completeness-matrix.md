@@ -29,9 +29,9 @@ Model-complete view: all 316 rules have a Lean model; unexplained `none`/`partia
 | Lean status | proven 139 / math-model 89 / proven-component 60 / data-invariant 28 |
 | Depth current / target | A 83 / B 116 / C 89 / D 28; at target 316 / below target 0 |
 | C4Spec modules / proof modules | 61 / 61 |
-| C4Spec audits | **5437** (5,117 + 84 Effects + 67 Pvp/Shots/Economy + 160 model-lean-2 main + 9 helper lemmas); check-proofs c4-spec PASS (lead-confirmed: 5,437 audits, all standard axioms, 0 warnings); CheckAxioms 5,437; 0 unlisted, 0 unaudited |
+| C4Spec audits | **5437** (5,117 + 84 Effects + 67 Pvp/Shots/Economy + 169 model2: 160 rule-mapped + 9 helper lemmas); check-proofs c4-spec PASS (independently confirmed: 5,437 audits, standard axioms only, 0 warnings); CheckAxioms 5,437; 0 unlisted, 0 unaudited |
 | C4Spec rule theorem claims | **5084** (4,773 + 84 + 7 + 32 + 28 + 160 + 0 helpers) |
-| C4Refinement audits / modules / theorem claims | **105 / 15 / 68** (48 + 20 bridge claims); audit earlier PASS (105/105 axioms, standard axioms only); full c4-refinement check-proofs final confirmation running |
+| C4Refinement audits / modules / theorem claims | **105 / 15 / 68** (48 base + 20 rule-level bridge attachments; 50 unique claimed refinement theorems; C4Refinement audits +9 = 105); check-proofs c4-refinement PASS (independently confirmed: 105/15, standard axioms only, 0 warnings) |
 | Rule theorem claims (total) | **5152** = 5,084 C4Spec + 68 C4Refinement |
 | Oracle vector files / vectors | 103 / 7428 (effects restore-filter-expired reconciled; unchanged) |
 | Bridged rules (proven / runtime-equivalence) | **27 (25 / 2)** |
@@ -62,7 +62,7 @@ Refined-classified (9): `progression.max_level`, `progression.exp_cap_award`, `p
 | `summon.servitor_lifecycle` | yes | proven | `Servitor.lean` | `servitor_exp_penalty_refines` | component only: servitor EXP-penalty table kernel bridge (already audited; shared with servitor.exp_penalty) | RTO-10 |
 | `effect.damage_reflection` | yes | proven | `Reflection.lean` | `reflectionSplit_eq_effect`, `melee_reflection_split_refines_reflection` | component only (effect side): melee_reflection_split = D3b C4Spec.Reflection.meleeKept/meleeReflected, sharing the D3a split helper | RTO-10 |
 
-Bridge claims by rule: `geodata.los` 4, `prototype.geodata_model` 11, `summon.servitor_lifecycle` 1, `stats.vitals_and_load` 2, `effect.damage_reflection` 2 = 20; plus 48 baseline refinement claims = 68 C4Refinement claims.
+Bridge-claim accounting: **20 rule-level bridge claim attachments** (`geodata.los` 4, `prototype.geodata_model` 11, `summon.servitor_lifecycle` 1, `stats.vitals_and_load` 2, `effect.damage_reflection` 2); **50 unique claimed refinement theorems total** = base 42 + 8 unique newly claimed (7 new Lean theorems + existing `C4Refinement.Geodata.see_over_clear_refines` newly claimed); **C4Refinement audits +9 = 105** (Geodata 3, Reflection 2, Vitals 4; 2 Vitals helper lemmas audited but unclaimed); per-rule total claims 5,152 / C4Refinement claims 68 = 48 base + 20 attachments. `prototype.geodata_model` 11 includes 8 existing + 3 shared with `geodata.los`; `summon.servitor_lifecycle` 1 reuses the existing `servitor.exp_penalty` claim (`C4Refinement.Servitor.servitor_exp_penalty_refines`).
 
 Audit notes: verified kernels not referenced by any of the 316 rules (henna slots/cancel fee, raid_curse_applies, combat clamp/hate/pack/spot kernels, stat clamp kernels, planner/wish kernels) are outside the matrix; `base_stat_bonus_pct` is a data-table lookup with no C4Spec table function; trade/store settlement uses SQL state (component kernels already bridged); `weight.penalty_grade_and_effects`, `death.*`, `exp.party_*` and RTO-05 combat kernels are frozen legacy mismatches and stay runtime-dependent.
 
@@ -77,9 +77,9 @@ Audit notes: verified kernels not referenced by any of the 316 rules (henna slot
 
 Remaining pure-Lean gaps: **0** (PLG-01..PLG-04 all in CheckAxioms; 0 unlisted).
 
-### v14-model-lean-2 closure (169 declared entries = 160 rule-mapped + 9 public helper lemmas)
+### v14-model-lean-2 closure (169 declared: 160 rule-mapped + 9 helper lemmas)
 
-Status: done; FINAL: 169 declared entries (160 rule-mapped + 9 public helper lemmas) merged into CheckAxioms (5,437); 0 missing; check-theorem-audits OK; check-proofs c4-spec PASS (all 5,437 reports, standard axioms only; lead-confirmed).
+Status: done; 169 declared: 160 rule-mapped + 9 helper lemmas merged into CheckAxioms (5,437); 0 missing; check-theorem-audits OK; check-proofs c4-spec PASS (all 5,437 reports, standard axioms only, 0 warnings; independently confirmed).
 
 | Module | Rule-claimed | Declared (incl. helpers) | Rules (claims) |
 |---|---:|---:|---|
@@ -463,9 +463,8 @@ Resolved non-RTO runtime-equivalence residuals (lead decision: RTO stays 10 grou
 
 ## 9. Final counts and reconciliation
 
-- Final counts: `C4Spec audits 5,437` (5,117 + 84 Effects + 67 Pvp/Shots/Economy + 160 model-lean-2 main + 9 helper lemmas); `rule theorem claims 5,152` = 5,084 C4Spec + 68 C4Refinement; `C4Refinement 105/15`; C4Spec check-proofs PASS (lead-confirmed: 5,437 audits, all standard axioms, 0 warnings); C4Refinement audit earlier PASS (105/105, standard axioms only), full c4-refinement check-proofs final confirmation running; check-theorem-audits OK (0 unlisted, 0 unaudited).
+- Final counts: `C4Spec audits 5,437` (5,117 + 84 Effects + 67 Pvp/Shots/Economy + 169 model2: 160 rule-mapped + 9 helper lemmas); `rule theorem claims 5,152` = 5,084 C4Spec + 68 C4Refinement; `C4Refinement 105/15`; C4Spec check-proofs PASS (independently confirmed: 5,437 audits, standard axioms only, 0 warnings); C4Refinement check-proofs PASS (independently confirmed: 105/15 audits, standard axioms only, 0 warnings); check-theorem-audits OK (0 unlisted, 0 unaudited).
 - Classification: {"lean-model-complete":43,"bridgeable-now":5,"runtime-dependent-bridge":252,"policy":16}; bridged 27 (25 proven + 2 runtime-equivalence); refined 9; bridgedNow 27; bridgeableNowLanded 5; unbridgedBridgeableNow 0; RTO 10/273; non-RTO 43; nonRtoResiduals `enchant.stat_scaling#1`; P3 3; fakeBridges 0; pureLeanGapsRemaining 0.
 - Effects vector reconciliation: Effects restore-filter-expired vector reconciled to [buff1,debuff1,toggle1,hot1,manadot1] after d3RestoreEffects schema fix; effects.json hash/citations updated; oracle vectors unchanged at 103 files / 7,428.
 - Unclaimed audit entries: model-lean-2 helper lemmas audited in CheckAxioms (included in 5,437 C4Spec audits; 8 Pet rat_div* + 1 Economy foldl_basket_eq) but unclaimed by rule theorem claims; excluded from 5,152 = 5,084 C4Spec + 68 C4Refinement.
 - Reconciliation checks: {"allRulesClassified":true,"classificationSum":316,"countsMatch316":true,"everyRuleHasReason":true,"everyRuntimeDependentHasRto":true,"everyPolicyHasTargetClass":true,"everyBridgeableHasGap":true,"leanLayerNonePartialUnsupported":0,"gapStatusExplained":"All partial/open gapStatus are explained by classification + reason + RTO (no unexplained Lean-layer none/partial/unsupported).","rtoCovered":273,"nonRtoResolvedRules":43,"runtimeObligationsOutsideRtoCount":1,"runtimeObligationsOutsideRtoRuleIds":["enchant.stat_scaling"],"openPureLeanGapsAtAudit":0,"openPureLeanGapIds":[],"bridgedRuleSetMatchesRegistry":true,"p3ClosedRules":["damage.reflection","enchant.stat_scaling","req.bitmask_evaluator"]}
-

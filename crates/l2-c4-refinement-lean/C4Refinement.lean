@@ -51,7 +51,7 @@ Proven refinement theorems (all audited in `C4Refinement/CheckAxioms.lean`):
   the legacy brackets; D-01 is therefore tested-only against canonical C4Spec
   and oracle vectors. Do NOT resurrect or add replacement bridge theorems
   against the frozen legacy kernels: death Aeneas refinement is deferred to
-  Goal v14 clean-core runtime.)
+  Goal v15 one-pass clean-core runtime.)
 * Geodata: `block_index_in_region_refines`, `cell_in_block_refines`,
   `decode_cell_z_refines`, `decode_cell_nswe_refines`,
   `cell_step_allowed_refines`, `see_over_clear_refines`,

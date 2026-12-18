@@ -929,7 +929,7 @@ export function baselineMetadata() {
   return {
     schemaVersion: 2,
     baselineId: "d2-item-inventory-data-audit",
-    description: "Read-only D2 item, recipe, reward and shop data-invariant and C4 reference-closure baseline; local snapshot reconciliation/loading is a Goal v14 runtime-equivalence obligation (issue 318/359). Counts and known-gap sets come from repository data, and sourceFiles pins the audited data snapshot with SHA-256; referenceFiles pins the public-safe full C4 item/recipe snapshots.",
+    description: "Read-only D2 item, recipe, reward and shop data-invariant and C4 reference-closure baseline; local snapshot reconciliation/loading is a Goal v15 one-pass clean-core runtime-equivalence obligation (issue 318/359). Counts and known-gap sets come from repository data, and sourceFiles pins the audited data snapshot with SHA-256; referenceFiles pins the public-safe full C4 item/recipe snapshots.",
     issue: ISSUE_URL,
     auditedBy: "verification/c4/data-audit/check_item_inventory_integrity.mjs",
     updateCommand: "node verification/c4/data-audit/check_item_inventory_integrity.mjs --emit-baseline > verification/c4/data-audit/d2-baseline.json",

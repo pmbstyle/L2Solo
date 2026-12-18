@@ -9,9 +9,9 @@
   "publicSafe": true,
   "baseCommit": "d61537c5f",
   "branch": "feat/lean-completeness",
-  "generated": "2026-12-18T20:49:50.861Z",
+  "generated": "2026-12-18T21:11:05.017Z",
   "generatedBy": "v14-audit",
-  "note": "Goal v14 FINAL audit snapshot (lead-confirmed final counts). Classification is an exclusive partition (sum 316): 43/5/252/16. C4Spec audits 5,437 = 5,117 + 84 Effects + 67 Pvp/Shots/Economy + 169 model2 (160 rule-mapped + 9 public helper lemmas); CheckAxioms 5,437; check-theorem-audits OK (0 unlisted, 0 unaudited); check-proofs c4-spec PASS (lead-confirmed: 5,437 audits, all standard axioms, 0 warnings). Rule theorem claims 5,152 = 5,084 C4Spec (4,773 + 84 + 7 + 32 + 28 + 160 + 0 helpers) + 68 C4Refinement (48 + 20 bridge claims). C4Refinement 105/15 PASS. Bridged 27 (25 proven + 2 runtime-equivalence), refined 9, bridgedNow 27, bridgeableNowLanded 5, unbridgedBridgeableNow 0; RTO 10/273 + runtimeResidualsOutsideRto enchant.stat_scaling#1; P3 3; fakeBridges 0; pureLeanGapsRemaining 0. 9 model-lean-2 helper lemmas are audited but unclaimed by rules.",
+  "note": "Goal v14 FINAL audit snapshot (final counts and check-proofs independently confirmed). Classification is an exclusive partition (sum 316): 43/5/252/16. C4Spec audits 5,437 = 5,117 + 84 Effects + 67 Pvp/Shots/Economy + 169 model2 (160 rule-mapped + 9 helper lemmas); CheckAxioms 5,437; check-theorem-audits OK (0 unlisted, 0 unaudited); check-proofs c4-spec PASS (5,437 audits, standard axioms only, 0 warnings). Rule theorem claims 5,152 = 5,084 C4Spec (4,773 + 84 + 7 + 32 + 28 + 160 + 0 helpers) + 68 C4Refinement (48 base + 20 rule-level bridge attachments; 50 unique claimed refinement theorems = base 42 + 8 unique newly claimed; C4Refinement audits +9 = 105; 7 new claimed Lean theorems + existing see_over_clear_refines newly claimed; 2 audited Vitals helpers unclaimed). C4Refinement 105/15 PASS (check-proofs c4-refinement PASS 105/15, standard axioms only, 0 warnings). Bridged 27 (25 proven + 2 runtime-equivalence), refined 9, bridgedNow 27, bridgeableNowLanded 5, unbridgedBridgeableNow 0; RTO 10/273 + runtimeResidualsOutsideRto enchant.stat_scaling#1; P3 3; fakeBridges 0; pureLeanGapsRemaining 0. 9 model-lean-2 helper lemmas are audited but unclaimed by rules.",
   "definitions": {
     "lean-model-complete": "C4Spec spec+proofs complete and no unbridged target-matching existing verified kernel (not bridgeable-now). In this matrix: rules outside the runtime-equivalence obligation groups (RTO-01..RTO-10) — resolved with no runtime-equivalence obligation. Already-bridged rules outside RTO are included.",
     "bridgeable-now": "An existing target-matching verified kernel (l2-*-verified crate) can be bridged now, or an existing C4Refinement bridge theorem already covers it while rule attachment is missing. Known set: geodata.los, prototype.geodata_model, summon.servitor_lifecycle (component), stats.vitals_and_load (component), effect.damage_reflection (component).",
@@ -122,6 +122,49 @@
         "summon.servitor_lifecycle": 1,
         "stats.vitals_and_load": 2,
         "effect.damage_reflection": 2
+      },
+      "refinementClaimAttachments": 68,
+      "refinementClaimAttachmentsBase": 48,
+      "uniqueClaimedRefinementTheorems": 50,
+      "uniqueClaimedRefinementTheoremsBase": 42,
+      "uniqueClaimedRefinementTheoremsAdded": 8,
+      "c4RefinementAuditsAdded": 9,
+      "bridgeClaimAccounting": {
+        "ruleLevelAttachments": 20,
+        "ruleLevelAttachmentsByRule": {
+          "geodata.los": 4,
+          "prototype.geodata_model": 11,
+          "summon.servitor_lifecycle": 1,
+          "stats.vitals_and_load": 2,
+          "effect.damage_reflection": 2
+        },
+        "uniqueClaimedRefinementTheorems": 50,
+        "uniqueClaimedRefinementTheoremsBase": 42,
+        "uniqueClaimedRefinementTheoremsAdded": 8,
+        "uniqueClaimedRefinementTheoremsAddedBreakdown": {
+          "newLeanTheorems": 7,
+          "newlyClaimedExisting": 1,
+          "newlyClaimedExistingIds": [
+            "C4Refinement.Geodata.see_over_clear_refines"
+          ]
+        },
+        "c4RefinementAuditsAdded": 9,
+        "c4RefinementAuditsAddedBreakdown": {
+          "Geodata": 3,
+          "Reflection": 2,
+          "Vitals": 4
+        },
+        "c4RefinementAuditsAddedUnclaimedHelpers": [
+          "C4Refinement.Vitals.clamp_vital_index_wp",
+          "C4Refinement.Vitals.i64_hcast_u64_val_eq"
+        ],
+        "notes": [
+          "20 rule-level bridge claim attachments (geodata.los 4, prototype.geodata_model 11, summon.servitor_lifecycle 1, stats.vitals_and_load 2, effect.damage_reflection 2).",
+          "50 unique claimed refinement theorems total = base 42 + 8 unique newly claimed (7 new Lean theorems + existing C4Refinement.Geodata.see_over_clear_refines newly claimed).",
+          "C4Refinement audits +9 = 105 (Geodata 3, Reflection 2, Vitals 4; 2 Vitals helper lemmas audited but unclaimed).",
+          "prototype.geodata_model 11 includes 8 existing + 3 shared with geodata.los.",
+          "summon.servitor_lifecycle 1 reuses the existing servitor.exp_penalty claim (C4Refinement.Servitor.servitor_exp_penalty_refines)."
+        ]
       },
       "fakeBridges": 0,
       "bridgeStatusCounts": {
@@ -577,6 +620,49 @@
       "summon.servitor_lifecycle": 1,
       "stats.vitals_and_load": 2,
       "effect.damage_reflection": 2
+    },
+    "refinementClaimAttachments": 68,
+    "refinementClaimAttachmentsBase": 48,
+    "uniqueClaimedRefinementTheorems": 50,
+    "uniqueClaimedRefinementTheoremsBase": 42,
+    "uniqueClaimedRefinementTheoremsAdded": 8,
+    "c4RefinementAuditsAdded": 9,
+    "bridgeClaimAccounting": {
+      "ruleLevelAttachments": 20,
+      "ruleLevelAttachmentsByRule": {
+        "geodata.los": 4,
+        "prototype.geodata_model": 11,
+        "summon.servitor_lifecycle": 1,
+        "stats.vitals_and_load": 2,
+        "effect.damage_reflection": 2
+      },
+      "uniqueClaimedRefinementTheorems": 50,
+      "uniqueClaimedRefinementTheoremsBase": 42,
+      "uniqueClaimedRefinementTheoremsAdded": 8,
+      "uniqueClaimedRefinementTheoremsAddedBreakdown": {
+        "newLeanTheorems": 7,
+        "newlyClaimedExisting": 1,
+        "newlyClaimedExistingIds": [
+          "C4Refinement.Geodata.see_over_clear_refines"
+        ]
+      },
+      "c4RefinementAuditsAdded": 9,
+      "c4RefinementAuditsAddedBreakdown": {
+        "Geodata": 3,
+        "Reflection": 2,
+        "Vitals": 4
+      },
+      "c4RefinementAuditsAddedUnclaimedHelpers": [
+        "C4Refinement.Vitals.clamp_vital_index_wp",
+        "C4Refinement.Vitals.i64_hcast_u64_val_eq"
+      ],
+      "notes": [
+        "20 rule-level bridge claim attachments (geodata.los 4, prototype.geodata_model 11, summon.servitor_lifecycle 1, stats.vitals_and_load 2, effect.damage_reflection 2).",
+        "50 unique claimed refinement theorems total = base 42 + 8 unique newly claimed (7 new Lean theorems + existing C4Refinement.Geodata.see_over_clear_refines newly claimed).",
+        "C4Refinement audits +9 = 105 (Geodata 3, Reflection 2, Vitals 4; 2 Vitals helper lemmas audited but unclaimed).",
+        "prototype.geodata_model 11 includes 8 existing + 3 shared with geodata.los.",
+        "summon.servitor_lifecycle 1 reuses the existing servitor.exp_penalty claim (C4Refinement.Servitor.servitor_exp_penalty_refines)."
+      ]
     },
     "fakeBridges": 0,
     "bridgeStatusCounts": {
@@ -2756,8 +2842,8 @@
       "theoremClaims": 5084,
       "pendingFinal": false,
       "buildConfirmed": true,
-      "checkProofs": "PASS (lead-CONFIRMED: check-proofs c4-spec PASS 5,437 audits, all standard axioms, 0 warnings; 5,117 + 84 Effects + 67 model-lean + 169 model2 = 5,437; full lake build green 248 jobs)",
-      "note": "FINAL C4Spec audits = 5,437 = 5,117 baseline + 84 Effects persist-all + 67 Pvp/Shots/Economy + 169 v14-model-lean-2 (160 rule-mapped + 9 public helper lemmas; helpers audited but unclaimed by rules); CheckAxioms 5,437; check-theorem-audits OK (0 unlisted, 0 unaudited); check-proofs c4-spec PASS (lead-confirmed)."
+      "checkProofs": "PASS (independently confirmed: check-proofs c4-spec PASS 5,437 audits, standard axioms only, 0 warnings; 5,117 + 84 Effects + 67 model-lean + 169 model2 = 5,437; full lake build 248 jobs, 0 warnings)",
+      "note": "FINAL C4Spec audits = 5,437 = 5,117 baseline + 84 Effects persist-all + 67 Pvp/Shots/Economy + 169 model2 (160 rule-mapped + 9 helper lemmas; helpers audited but unclaimed by rules); CheckAxioms 5,437; check-theorem-audits OK (0 unlisted, 0 unaudited); check-proofs c4-spec PASS (5,437 audits, standard axioms only, 0 warnings)."
     },
     "c4Refinement": {
       "audits": 105,
@@ -2765,10 +2851,14 @@
       "refinementClaims": 68,
       "refinementClaimsBase": 48,
       "bridgeClaims": 20,
+      "uniqueClaimedRefinementTheorems": 50,
+      "uniqueClaimedRefinementTheoremsBase": 42,
+      "uniqueClaimedRefinementTheoremsAdded": 8,
+      "c4RefinementAuditsAdded": 9,
       "standardAxiomsOnly": true,
       "buildConfirmed": true,
-      "finalConfirmation": "full c4-refinement check-proofs running final confirmation at lead request (earlier v14-bridges run PASS)",
-      "buildStatus": "PASS earlier (v14-bridges: flock check-proofs.sh c4-refinement exit 0; 3918 jobs; 0 linter warnings; no sorry/admit; 105/105 #print axioms; only standard axioms propext/Classical.choice/Quot.sound or none; seeOverClear_eq_losSeeOver and Enchant.hardLimit_c4 axiom-free); full c4-refinement check-proofs final confirmation running",
+      "finalConfirmation": "PASS (confirmed)",
+      "buildStatus": "PASS (independently confirmed: check-proofs c4-refinement PASS 105/15, standard axioms only, 0 warnings; v14-bridges flock run exit 0, 3918 jobs, 0 linter warnings, no sorry/admit, 105/105 #print axioms; seeOverClear_eq_losSeeOver and Enchant.hardLimit_c4 axiom-free)",
       "sorryAdmit": 0
     },
     "ruleTheoremClaims": 5152,
@@ -3011,7 +3101,7 @@
     }
   ],
   "modelLean2": {
-    "status": "done; FINAL: 169 declared entries (160 rule-mapped + 9 public helper lemmas) merged into CheckAxioms (5,437); 0 missing; check-theorem-audits OK; check-proofs c4-spec PASS (all 5,437 reports, standard axioms only; lead-confirmed)",
+    "status": "done; 169 declared: 160 rule-mapped + 9 helper lemmas merged into CheckAxioms (5,437); 0 missing; check-theorem-audits OK; check-proofs c4-spec PASS (all 5,437 reports, standard axioms only, 0 warnings; independently confirmed)",
     "auditEntries": 160,
     "helperLemmas": [
       "C4Spec.Proofs.Economy.foldl_basket_eq",
@@ -3094,19 +3184,57 @@
   "auditCountsPending": {
     "c4SpecAudits": false,
     "c4SpecCheckProofs": false,
-    "c4SpecCheckProofsStatus": "PASS (lead-confirmed: 5,437 audits, all standard axioms, 0 warnings)",
+    "c4SpecCheckProofsStatus": "PASS (independently confirmed: 5,437 audits, standard axioms only, 0 warnings)",
     "c4RefinementBuildAudit": false,
-    "c4RefinementFullCheckProofsFinalConfirmation": "running (earlier v14-bridges run PASS; audit earlier PASS)",
+    "c4RefinementCheckProofs": false,
+    "c4RefinementCheckProofsStatus": "PASS (independently confirmed: 105/15 audits, standard axioms only, 0 warnings)",
     "ruleTheoremClaims": false,
     "c4SpecAuditsCurrent": 5437,
     "unlistedDeclarationsAtAudit": 0,
     "unclaimedHelperLemmas": 9,
-    "note": "FINAL counts: C4Spec audits 5,437 (5,117 + 84 Effects + 67 Pvp/Shots/Economy + 169 model2: 160 rule-mapped + 9 helpers); rule theorem claims 5,152 (5,084 C4Spec + 68 C4Refinement); CheckAxioms 5,437 / 105; check-theorem-audits OK (0 unlisted, 0 unaudited); check-proofs c4-spec PASS (confirmed); C4Refinement audit earlier PASS, full c4-refinement check-proofs final confirmation running."
+    "note": "FINAL and confirmed: C4Spec audits 5,437 (5,117 + 84 Effects + 67 Pvp/Shots/Economy + 169 model2: 160 rule-mapped + 9 helper lemmas); rule theorem claims 5,152 (5,084 C4Spec + 68 C4Refinement); CheckAxioms 5,437 / 105; check-theorem-audits OK (0 unlisted, 0 unaudited); check-proofs c4-spec and c4-refinement both PASS (standard axioms only, 0 warnings). Nothing pending."
   },
   "bridgeableNowCount": 5,
   "runtimeDependentBridgeCount": 252,
   "leanModelCompleteCount": 43,
   "policyCount": 16,
+  "bridgeClaimAccounting": {
+    "ruleLevelAttachments": 20,
+    "ruleLevelAttachmentsByRule": {
+      "geodata.los": 4,
+      "prototype.geodata_model": 11,
+      "summon.servitor_lifecycle": 1,
+      "stats.vitals_and_load": 2,
+      "effect.damage_reflection": 2
+    },
+    "uniqueClaimedRefinementTheorems": 50,
+    "uniqueClaimedRefinementTheoremsBase": 42,
+    "uniqueClaimedRefinementTheoremsAdded": 8,
+    "uniqueClaimedRefinementTheoremsAddedBreakdown": {
+      "newLeanTheorems": 7,
+      "newlyClaimedExisting": 1,
+      "newlyClaimedExistingIds": [
+        "C4Refinement.Geodata.see_over_clear_refines"
+      ]
+    },
+    "c4RefinementAuditsAdded": 9,
+    "c4RefinementAuditsAddedBreakdown": {
+      "Geodata": 3,
+      "Reflection": 2,
+      "Vitals": 4
+    },
+    "c4RefinementAuditsAddedUnclaimedHelpers": [
+      "C4Refinement.Vitals.clamp_vital_index_wp",
+      "C4Refinement.Vitals.i64_hcast_u64_val_eq"
+    ],
+    "notes": [
+      "20 rule-level bridge claim attachments (geodata.los 4, prototype.geodata_model 11, summon.servitor_lifecycle 1, stats.vitals_and_load 2, effect.damage_reflection 2).",
+      "50 unique claimed refinement theorems total = base 42 + 8 unique newly claimed (7 new Lean theorems + existing C4Refinement.Geodata.see_over_clear_refines newly claimed).",
+      "C4Refinement audits +9 = 105 (Geodata 3, Reflection 2, Vitals 4; 2 Vitals helper lemmas audited but unclaimed).",
+      "prototype.geodata_model 11 includes 8 existing + 3 shared with geodata.los.",
+      "summon.servitor_lifecycle 1 reuses the existing servitor.exp_penalty claim (C4Refinement.Servitor.servitor_exp_penalty_refines)."
+    ]
+  },
   "finalCounts": {
     "c4SpecAudits": 5437,
     "c4SpecTheoremClaims": 5084,
@@ -3148,8 +3276,13 @@
       "C4Spec.Proofs.Pet.rat_one_le_div_of_le",
       "C4Spec.Proofs.Pet.rat_div_le_one_of_le"
     ],
-    "c4SpecCheckProofs": "PASS (lead-confirmed: 5,437 audits, all standard axioms, 0 warnings)",
-    "c4RefinementCheckProofs": "PASS earlier (105 theorems, standard axioms only); full c4-refinement check-proofs final confirmation running",
+    "c4SpecCheckProofs": "PASS (independently confirmed: 5,437 audits, standard axioms only, 0 warnings)",
+    "c4RefinementCheckProofs": "PASS (independently confirmed: 105/15 audits, standard axioms only, 0 warnings)",
+    "bridgeClaimAttachments": 20,
+    "uniqueClaimedRefinementTheorems": 50,
+    "uniqueClaimedRefinementTheoremsBase": 42,
+    "uniqueClaimedRefinementTheoremsAdded": 8,
+    "c4RefinementAuditsAdded": 9,
     "modelLean2Declared": 169
   },
   "unclaimedAuditEntries": {
