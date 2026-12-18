@@ -4613,7 +4613,7 @@
       "ruleId": "noblesse.grant_and_status",
       "supported": 0,
       "unsupported": 0,
-      "vectors": 1
+      "vectors": 15
     },
     {
       "executed": 0,
@@ -4783,7 +4783,7 @@
       "ruleId": "olympiad.competition",
       "supported": 0,
       "unsupported": 0,
-      "vectors": 1
+      "vectors": 15
     },
     {
       "executed": 0,
@@ -4793,7 +4793,7 @@
       "ruleId": "olympiad.hero_selection_and_status",
       "supported": 0,
       "unsupported": 0,
-      "vectors": 1
+      "vectors": 15
     },
     {
       "executed": 5,
@@ -6417,7 +6417,7 @@
     "rulesWithAdapterExecution": 147,
     "supported": 3416,
     "unsupported": 880,
-    "vectors": 7343
+    "vectors": 7385
   },
   "unsupported": [
     {

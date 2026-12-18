@@ -7,12 +7,12 @@
     "timestamps": false,
     "inputs": {
       "mapping.json": {
-        "sha256": "06bd9edf878e7febace9ffada2da587ee573ddfa5e176c8c939c6602ca53a295",
-        "bytes": 643045
+        "sha256": "800ac4388d22bd27b9b6fbc3087eba248c20c86518215fb44e73531b89c8397d",
+        "bytes": 641436
       },
       "adapter-results.json": {
-        "sha256": "330ce8b15a2a9031da1d9b5c98ab3e4dd7aba2d3e422f12142d5eacec1acb94a",
-        "bytes": 478349
+        "sha256": "13474e9991112c97445ed0b5167f5f66bb02287ca740fbcffdcc41f888464a85",
+        "bytes": 478352
       },
       "existing-test-results.json": {
         "sha256": "b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6",
@@ -23,20 +23,20 @@
         "bytes": 5162
       },
       "handoff-notes.md": {
-        "sha256": "a97ba7501c5448b8fe4321cd9df767a16b471215e7d166ea0778d70517322efc",
-        "bytes": 51424
+        "sha256": "0fb8711a1c67ffa98b27b2a2e449ee0fa3e05e6f841547d5a13f554dde433aeb",
+        "bytes": 58330
       },
       "verification/c4/reference-divergences.json": {
-        "sha256": "97bc236e852f07ecb5f1689ecf40496abb90caff65d4189fcb64dff62f2c12b4",
-        "bytes": 387354
+        "sha256": "7cd035d6c2ab6dd2d5bee5efdf362759cbf466e4eead14723f2b6a98ff2d6c13",
+        "bytes": 392281
       },
       "divergence-crosswalk.json": {
         "sha256": "0d41571e2b919464e0a1ccfe8d7554d38f04d5d73c9baa724ec8f18d52c88e59",
         "bytes": 10655
       },
       "model-corrections.json": {
-        "sha256": "c063f699333ffcbfb83648ebdb05af85a23fd2298af7c7f5143ee3cc87cd2ac1",
-        "bytes": 30347
+        "sha256": "d0d42a738bbbf111f20ce441993b17342f9144a3ddf82b4c3c995095fece2e82",
+        "bytes": 23209
       }
     }
   },
@@ -53,11 +53,11 @@
       },
       "byConformanceClass": {
         "vector-executable": 183,
-        "known-divergence": 42,
+        "known-divergence": 45,
         "uncovered": 30,
         "runtime-path": 31,
         "data-only": 17,
-        "model-only": 13
+        "model-only": 10
       },
       "byDomain": {
         "D1": 51,
@@ -72,7 +72,7 @@
     },
     "oracleVectors": {
       "files": 102,
-      "total": 7343,
+      "total": 7385,
       "adapterHandled": 4296,
       "adapterSupported": 3416,
       "adapterPass": 3314,
@@ -96,13 +96,13 @@
         "exact": true
       },
       "coverage": {
-        "adapterVerdictPct": 46.52,
-        "adapterHandledPct": 58.5,
-        "existingOracleTestsPct": 7.48,
-        "combinedLowerBoundPct": 53.26,
-        "combinedUpperBoundPct": 53.26
+        "adapterVerdictPct": 46.26,
+        "adapterHandledPct": 58.17,
+        "existingOracleTestsPct": 7.43,
+        "combinedLowerBoundPct": 52.96,
+        "combinedUpperBoundPct": 52.96
       },
-      "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (102 files, 7343 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
+      "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (102 files, 7385 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
     },
     "existingTests": {
       "binaries": 6,
@@ -121,7 +121,7 @@
       "rulesWithFailures": 17,
       "rulesWithUnsupported": 83,
       "rulesAllUnsupported": 31,
-      "vectors": 7343,
+      "vectors": 7385,
       "executed": 4296,
       "supported": 3416,
       "rulesWithAdapterExecution": 147,
@@ -318,9 +318,9 @@
       "percentOfRules": 57.91
     },
     "known-divergence": {
-      "rules": 42,
+      "rules": 45,
       "executed": 7,
-      "notExecuted": 35,
+      "notExecuted": 38,
       "passing": 0,
       "failing": 0,
       "unsupported": 7,
@@ -328,10 +328,10 @@
         "pass": 0,
         "fail": 0,
         "unsupported": 7,
-        "not-executed": 35
+        "not-executed": 38
       },
       "oracleVectors": {
-        "total": 708,
+        "total": 753,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 213,
@@ -357,7 +357,7 @@
         "failedTests": 0,
         "missingTestRefs": 0
       },
-      "percentOfRules": 13.29
+      "percentOfRules": 14.24
     },
     "uncovered": {
       "rules": 30,
@@ -486,9 +486,9 @@
       "percentOfRules": 5.38
     },
     "model-only": {
-      "rules": 13,
+      "rules": 10,
       "executed": 0,
-      "notExecuted": 13,
+      "notExecuted": 10,
       "passing": 0,
       "failing": 0,
       "unsupported": 0,
@@ -496,10 +496,10 @@
         "pass": 0,
         "fail": 0,
         "unsupported": 0,
-        "not-executed": 13
+        "not-executed": 10
       },
       "oracleVectors": {
-        "total": 138,
+        "total": 135,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 0,
@@ -525,7 +525,7 @@
         "failedTests": 0,
         "missingTestRefs": 0
       },
-      "percentOfRules": 4.11
+      "percentOfRules": 3.16
     }
   },
   "byDomain": {
@@ -780,7 +780,7 @@
         "not-executed": 32
       },
       "oracleVectors": {
-        "total": 564,
+        "total": 606,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 235,
@@ -808,11 +808,11 @@
       },
       "byClass": {
         "vector-executable": 16,
-        "known-divergence": 3,
+        "known-divergence": 6,
         "uncovered": 10,
         "runtime-path": 14,
         "data-only": 3,
-        "model-only": 8
+        "model-only": 5
       }
     },
     "D7": {
@@ -909,7 +909,7 @@
   },
   "oracleVectors": {
     "files": 102,
-    "total": 7343,
+    "total": 7385,
     "adapterHandled": 4296,
     "adapterSupported": 3416,
     "adapterPass": 3314,
@@ -933,13 +933,13 @@
       "exact": true
     },
     "coverage": {
-      "adapterVerdictPct": 46.52,
-      "adapterHandledPct": 58.5,
-      "existingOracleTestsPct": 7.48,
-      "combinedLowerBoundPct": 53.26,
-      "combinedUpperBoundPct": 53.26
+      "adapterVerdictPct": 46.26,
+      "adapterHandledPct": 58.17,
+      "existingOracleTestsPct": 7.43,
+      "combinedLowerBoundPct": 52.96,
+      "combinedUpperBoundPct": 52.96
     },
-    "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (102 files, 7343 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
+    "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (102 files, 7385 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
   },
   "existingTests": {
     "binaries": [
@@ -1038,7 +1038,7 @@
     "rulesWithFailures": 17,
     "rulesWithUnsupported": 83,
     "rulesAllUnsupported": 31,
-    "vectors": 7343,
+    "vectors": 7385,
     "executed": 4296,
     "supported": 3416,
     "rulesWithAdapterExecution": 147,
@@ -4218,9 +4218,9 @@
         "divergences": [
           {
             "id": "death.exp_loss_brackets#1",
-            "classification": "unresolved_authority",
+            "classification": "reference_divergence",
             "severity": "medium",
-            "summary": "Public evidence gap remains for the exact taper coefficients and truncation: public C4/emulators only support the linear-taper family (Lisvus linear taper -0.07*level+6.5 with different constants; Mobius per-level gradient 10% falling 0.125%/level to 4% and levels 76-78 2.5/2/1.5), while the internal reference review (not a public citation; four-build cross-check) establishes the internal provisional canonical percent = max(4, 10 - (level-1)/8) with integer truncation. The retired 10/7/4 brackets remain in frozen runtime kernels and pre-cutover JS until the clean-core follow-up (DEC-18/DEC-26).",
+            "summary": "Public evidence for the exact taper coefficients and truncation is limited: public C4/emulators only support the linear-taper family (Lisvus linear taper -0.07*level+6.5 with different constants; Mobius per-level gradient 10% falling 0.125%/level to 4% and levels 76-78 2.5/2/1.5), while the internal four-build reference cross-check (internal reference review, not a public citation) establishes the internal canonical percent = max(4, 10 - (level-1)/8) with integer truncation. The retired 10/7/4 brackets remain in frozen runtime kernels and pre-cutover JS until the Goal v13 clean-core handoff (DEC-18/DEC-26; TON14/L2Solo#295).",
             "issue": null
           },
           {
@@ -4279,7 +4279,7 @@
             "id": "death.level_interval_rounding#1",
             "classification": "f64_tested_only",
             "severity": "low",
-            "summary": "The frozen runtime and pre-cutover JS still compute round-half-up loss from the retired 10/7/4 brackets; the v2.1 canonical model truncates the linear-taper magnitude (floor) and adds the special-zone rational multiplier and gated peace-cell zero. Exact f64 special-zone multiplier exactness remains open (model uses exact rationals); clean-core follow-up required.",
+            "summary": "The frozen runtime and pre-cutover JS still compute round-half-up loss from the retired 10/7/4 brackets; the v2.1 canonical model truncates the linear-taper magnitude (floor) and adds the special-zone rational multiplier and gated peace-cell zero. Exact f64 special-zone multiplier exactness is a recorded limitation (model uses exact rationals); Goal v13 clean-core handoff required.",
             "issue": null
           }
         ],
@@ -4331,7 +4331,7 @@
             "id": "death.lucky_protection#1",
             "classification": "reference_divergence",
             "severity": "medium",
-            "summary": "Lucky protection is level < 5 when the skill is known: public C4 skill 194 and tutorial support no penalty up to level 4; Mobius C4 uses level <= 9 (later-chronicle). The binary checked in the four-build cross-check also requires a second user-info counter (info+0x1cc == 0) whose meaning is open and not invented here; the frozen runtime and pre-cutover JS keep the level <= 4 skill-only predicate (clean-core follow-up).",
+            "summary": "Lucky protection is level < 5 when the skill is known: public C4 skill 194 and tutorial support no penalty up to level 4; Mobius C4 uses level <= 9 (later-chronicle). The binary checked in the four-build cross-check also requires a second user-info counter whose meaning is a recorded limitation and is not invented here; the frozen runtime and pre-cutover JS keep the level <= 4 skill-only predicate (Goal v13 clean-core handoff #295).",
             "issue": null
           }
         ],
@@ -4387,7 +4387,7 @@
             "id": "death.no_penalty_contexts#1",
             "classification": "runtime_gap",
             "severity": "medium",
-            "summary": "Runtime/context gap: the frozen native runtime derives killer_playable (owner-resolved), siege_zone/siege_participant, outgoing clan_war and lucky_skill only; it lacks dontDecexp, peaceCell, specialZone/zoneMultiplier and the either-direction/real-enemy/victim-flag enemy relation, and still uses the retired 10/7/4 bracket loss. Clean-core follow-up; victim-flag and geo-cell/zone-lookup details remain open.",
+            "summary": "Runtime/context gap: the frozen native runtime derives killer_playable (owner-resolved), siege_zone/siege_participant, outgoing clan_war and lucky_skill only; it lacks dontDecexp, peaceCell, specialZone/zoneMultiplier and the either-direction/real-enemy/victim-flag enemy relation, and still uses the retired 10/7/4 bracket loss. Goal v13 clean-core handoff; victim-flag and geo-cell/zone-lookup details are recorded limitations.",
             "issue": "https://github.com/TON14/L2Solo/issues/295"
           },
           {
@@ -4561,7 +4561,7 @@
             "id": "exp.exp_mul_application#1",
             "classification": "reference_divergence",
             "severity": "medium",
-            "summary": "Internal provisional canonical (four-build cross-check; internal reference review, not a public citation) and public references agree: the shared EXP/EXPSP multiplier applies to both EXP and SP (the four builds apply [event] exprate to both EXP and SP; Lisvus L2Attackable/L2Party/QuestState, Mobius Attackable/Party and NodeL2 apply the rate/EXPSP_RATE multiplier to both; C4 Grade Penalty skill 4267 is the rExp source). For the fixed pet split, the same event exprate multiplies owner and pet EXP and SP alike (C4Spec.ExpMul.petOwnerAward/petShareAward; pet-rewards and exp-mul-application pet-split vectors), using integer truncation toward zero (four-build int casts; shared with pet.owner_share). Frozen pre-cutover JS uses round and EXP-only SP for pet rewards, a recorded parity divergence. The four-build cross-check establishes the shared event exprate on owner/pet EXP and SP; a separate actor-Expertise-on-pets multiplier is not observed in the distributor and remains an unconfirmed explicit limitation. The frozen L2Solo runtime applies expMul to EXP only (kill/party/quest and pet pipeline SP omit it); recorded parity divergence with clean-core follow-up (DEC-19, TON14/L2Solo#387; pet pipeline TON14/L2Solo#322/#387).",
+            "summary": "Internal canonical (four-build cross-check; internal reference review, not a public citation) and public references agree: the shared EXP/EXPSP multiplier applies to both EXP and SP (the four builds apply [event] exprate to both EXP and SP; Lisvus L2Attackable/L2Party/QuestState, Mobius Attackable/Party and NodeL2 apply the rate/EXPSP_RATE multiplier to both; C4 Grade Penalty skill 4267 is the rExp source). For the fixed pet split, the same event exprate multiplies owner and pet EXP and SP alike (C4Spec.ExpMul.petOwnerAward/petShareAward; pet-rewards and exp-mul-application pet-split vectors), using integer truncation toward zero (four-build int casts; shared with pet.owner_share). Frozen pre-cutover JS uses round and EXP-only SP for pet rewards, a recorded parity divergence. The four-build cross-check establishes the shared event exprate on owner/pet EXP and SP; a separate actor-Expertise-on-pets multiplier is not observed in the distributor and remains an unconfirmed recorded limitation. The frozen L2Solo runtime applies expMul to EXP only (kill/party/quest and pet pipeline SP omit it); recorded parity divergence with Goal v13 clean-core follow-up (DEC-19, TON14/L2Solo#387; pet pipeline TON14/L2Solo#322/#387).",
             "issue": "https://github.com/TON14/L2Solo/issues/295"
           },
           {
@@ -4627,7 +4627,7 @@
             "id": "exp.overhit_bonus#2",
             "classification": "reference_divergence",
             "severity": "medium",
-            "summary": "Internal provisional canonical (four-build cross-check) uses double+truncate for overhit: the stored double multiplier 1 + min(0.25, overkill/maxHP) is applied in double precision and truncated toward zero, equivalent for integral base EXP to bonus = floor(baseExp * ratio). Public C4 data carries no rounding rule; both public emulators use round-half-up (Lisvus truncates base EXP then rounds the bonus; Mobius rounds total/per member); pre-cutover JS and the frozen runtime use Math.round on the bonus and can differ in both bonus and eligibility at fractional/half-tie cases. Recorded internal-vs-public/runtime divergence (DEC-27); frozen runtime clean-core follow-up (TON14/L2Solo#361).",
+            "summary": "Internal canonical (four-build cross-check) uses double+truncate for overhit: the stored double multiplier 1 + min(0.25, overkill/maxHP) is applied in double precision and truncated toward zero, equivalent for integral base EXP to bonus = floor(baseExp * ratio). Public C4 data carries no rounding rule; both public emulators use round-half-up (Lisvus truncates base EXP then rounds the bonus; Mobius rounds total/per member); pre-cutover JS and the frozen runtime use Math.round on the bonus and can differ in both bonus and eligibility at fractional/half-tie cases. Recorded internal-vs-public/runtime divergence (DEC-27); Goal v13 clean-core handoff (TON14/L2Solo#361).",
             "issue": "https://github.com/TON14/L2Solo/issues/361"
           }
         ],
@@ -4966,7 +4966,7 @@
             "id": "magic.resist_outcome#1",
             "classification": "reference_divergence",
             "severity": "medium",
-            "summary": "Lisvus/Mobius set full-failure magic damage to 1, apply x4 magic crit only on full success and skip the failure branch for non-player attackers. JS/native deal 0 on resistance and may roll crit before halving (DEC-24). Goal v10 target freeze (A6/R-D3a-2): target = crit x4 rolled before resist and applied in all branches; full-failure base 1; half base x0.5; full-success base; exact success-probability helper explicit ceiling; public emulator and JS/native behaviors are divergences. Goal v11 model+vectors synced to the target (MSD-03 resolved); frozen runtime/adapter still implement old JS/native behavior -> runtime handoff TON14/L2Solo#293; magic.resist_outcome demoted from blocking 80 to 79 with crosswalk explanation (explained runtime-lag, not a new finding; re-promote after runtime alignment).",
+            "summary": "Lisvus/Mobius set full-failure magic damage to 1, apply x4 magic crit only on full success and skip the failure branch for non-player attackers. JS/native deal 0 on resistance and may roll crit before halving (DEC-24). Final target (A6/R-D3a-2): crit x4 rolled before resist and applied in all branches; full-failure base 1; half base x0.5; full-success base; success probability uses the final magic.success_rate formula; exact helper alternative is a recorded limitation; public emulator and JS/native behaviors are divergences. Goal v11 model+vectors synced to the target (MSD-03 resolved); frozen runtime/adapter still implement old JS/native behavior -> runtime handoff TON14/L2Solo#293; magic.resist_outcome demoted from blocking 80 to 79 with crosswalk explanation (explained runtime-lag, not a new finding; re-promote after Goal v13 runtime alignment and 14/14 pass with lead approval).",
             "issue": "https://github.com/TON14/L2Solo/issues/293"
           }
         ],
@@ -5388,13 +5388,13 @@
   "modelCorrections": {
     "source": "model-corrections.json",
     "present": true,
-    "baselineNote": "Baseline: C4 reference closure v2.2 (Goal v8; post-PR #483, base 5abbf70b1): D-01..D-10 reference decisions are final/resolved/no-change with canonical model/vector updates and recorded runtime clean-core parity follow-ups; D-11 reference closure is resolved (pet owner-share/death, SA Magic Paralyze, weight penalty with frozen-parity split, shop-tax provenance, drop/warehouse/death-drop/item/servitor/overcap dispositions; frozen runtime/data handoffs recorded); findings #365-#371 reference-resolved (no new-finding rules); pending count 0; no advisory follow-up/open decisions remain.",
+    "baselineNote": "Baseline: Goal v12 C4 Reference Certainty Closure (2026-12-18; lead-decided; reference-complete): D-01..D-11 final/resolved/no-change with canonical model/vector updates and recorded Goal v13 clean-core runtime handoffs; pending count 0; modelSyncDebt 0.",
     "doNotTreatAsFinalNote": "",
     "decisions": [
       {
         "id": "D-01",
         "topic": "Death penalty loss model (death.exp_loss_brackets / quarter_penalty / interval rounding + death oracle vectors)",
-        "status": "model correction applied - final (internal provisional canonical; runtime clean-core update tracked separately)",
+        "status": "model correction applied - final (C4-internal-canonical; frozen runtime clean-core update tracked separately)",
         "doNotTreatAsFinal": false,
         "rules": [
           "death.exp_loss_brackets",
@@ -5406,51 +5406,51 @@
           "death.karma_item_drop"
         ],
         "ruleCount": 7,
-        "summary": "v2.1 internal provisional canonical death model applied in C4Spec/vectors/registry (internal reference review; not a public citation; four-build cross-check): linear taper percent=max(4, 10-(level-1)/8) with integer truncation normal floor(span*halfBps/20000) and quarter floor(span*halfBps/80000); enemy/war relation in either direction (outgoing || incoming || real-enemy || victim flags) or festival quarters to 25%, same pledge/alliance is friendly and not quartered; gated enemy peaceCell zero only when enemy relation && peaceCell; special-zone rational multiplier; global [event] dontDecexp skip; Lucky level<5 && knowsLuckySkill (second user-info counter info+0x1cc meaning open); retired 10/7/4 brackets. Frozen runtime/context wiring still keeps the legacy model; the v2.1 model is final in conformance after the conformance refresh and the clean-core runtime update is tracked separately. D-06 note: Lucky<5 supersedes the earlier level<=4 wording."
+        "summary": "v2.1 death model finalized in C4Spec/vectors/registry (internal four-build reference review; not a public citation): linear taper percent=max(4,10-(level-1)/8) with integer truncation normal floor(span*halfBps/20000) and quarter floor(span*halfBps/80000); enemy/war relation in either direction or festival quarters to 25%, same pledge/alliance is friendly and not quartered; gated enemy peaceCell zero only when enemy relation and peaceCell; special-zone rational multiplier; global [event] dontDecexp skip; Lucky level<5 with known skill (second user-info counter semantics); retired 10/7/4 brackets. Frozen runtime/context wiring keeps the legacy model; the v2.1 model is final in conformance and the Goal v13 clean-core runtime update is tracked separately (#295/#375)."
       },
       {
         "id": "D-02",
         "topic": "clan_war.declaration_requirements",
-        "status": "model correction applied - final (internal provisional canonical; runtime clean-core update tracked separately)",
+        "status": "model correction applied - final (C4-internal-canonical; frozen runtime clean-core handoff #364/#334)",
         "doNotTreatAsFinal": false,
         "rules": [
           "clan_war.declaration_requirements"
         ],
         "ruleCount": 1,
-        "summary": "D-02/DEC-14 resolved: both declarer and target require clan level >= 3 and >= 15 members; the target member minimum is waived only for a return declaration (target already declared war on the declarer); the declarer minimum is never waived; max 30 outgoing wars; admin switch can disable the member-count check. C4Spec/Clan, proofs, clan-war vectors and rule updated. Frozen runtime still exempts manual declarations and the target on manual declarations; recorded clean-core parity divergence (crosswalk explained, TON14/L2Solo#364/#334)."
+        "summary": "D-02/DEC-14 final: both declarer and target require clan level >= 3 and >= 15 members; target member minimum is waived only for a return declaration; declarer minimum is never waived; max 30 outgoing wars; admin switch can disable member-count check. C4Spec/Clan, proofs, clan-war vectors and rule are final. Frozen runtime still exempts manual declarations/target on manual declarations; recorded Goal v13 clean-core parity handoff (#364/#334)."
       },
       {
         "id": "D-03",
         "topic": "clan_war.period_and_cooldown",
-        "status": "model correction applied - final (internal provisional canonical; runtime target = 24-hour timeout and no server-enforced 5-day re-declaration check; public 5-day enforcement layer = explicit out-of-target ceiling; runtime clean-core update tracked separately)",
+        "status": "model correction applied - final (C4-internal-canonical: 24h timeout, no server-enforced 5-day check; public 5-day rule recorded divergence; runtime handoff #334/#364)",
         "doNotTreatAsFinal": false,
         "rules": [
           "clan_war.period_and_cooldown"
         ],
         "ruleCount": 1,
-        "summary": "D-03/DEC-15 resolved: internal provisional canonical = observed 24h default war timeout (warTimeoutSec 86400 s; reference DB timeout-end status with 24h comment) and no server-enforced 5-day public/client-intended restriction is recorded as an explicit out-of-target ceiling; the runtime target is the observed 24-hour timeout with no server-enforced 5-day check. C4Spec/Clan adds canonical constants and proofs; clan-war vectors/rules/DEC updated; frozen runtime has no auto-expiry; bot timers are simulation policy."
+        "summary": "D-03/DEC-15 final: internal canonical = observed 24h default war timeout (warTimeoutSec 86400 s; reference DB timeout-end status) and no server-enforced 5-day re-declaration check. The public 5-day client/guide restriction is a recorded public divergence with unconfirmed enforcement layer; bot timers remain L2Solo simulation policy. C4Spec/Clan constants, proofs, vectors and DEC updated; frozen runtime has no auto-expiry (Goal v13 clean-core runtime handoff #334/#364)."
       },
       {
         "id": "D-04",
         "topic": "clan_hall.auction_and_rent",
-        "status": "model correction applied - final (canonical clan-hall auction/rent edges; explicit defaults/ceilings frozen: seller nDay default 7 / validation {1,3,7}, 24-hour payment processing up to 8 failed days, per-hall static price/deposit/rent table; L2Solo 1-day round/bump/weekly repossess/two-week reserve = policy; runtime gap TON14/L2Solo#349)",
+        "status": "model correction applied - final (C4-internal-canonical: nDay pass-through default 7; 24h/8-fail payment; static per-hall table; L2Solo 1-day/round/2-week reserve policy; runtime handoff #349)",
         "doNotTreatAsFinal": false,
         "rules": [
           "clan_hall.auction_and_rent"
         ],
         "ruleCount": 1,
-        "summary": "D-04 resolved: canonical clan-hall auction/rent edges and data-level rent/deposit schedule are final (seller-chosen nDay duration with auto-sale 7d/tax 10; per-hall deposit from warehouse at listing, returned on sale, forfeited on cancel/no-bids; 10% bid-cancel/sale tax; no reserve floor; 7-day sale-cancel lockout; seller-set min bid; top-bid settlement attend_id asc; no bids = no sale/no round bump; rent cost-fail<8 deadline+fail vs fail>=8 auto-sale; unowned auto-sale state 1 or state 4 timer; C/B/A per-hall rent/deposit/standard price data). C4Spec/Siege adds canonical definitions and 15 theorem audits; clan-hall vectors/rules/DEC updated; L2Solo 1-day round/round-bump/weekly repossess/two-week reserve are recorded simulation policy. Residual open implementation details documented in knownDivergences; runtime hall state remains absent (TON14/L2Solo#349)."
+        "summary": "D-04 final: clan-hall auction/rent edges and rent/deposit schedule finalized (seller-chosen nDay pass-through default 7; auto-sale 7d/10% tax; deposit from warehouse at listing, returned on sale, forfeited cancel/no-bids; 10% bid-cancel/sale tax; no reserve floor; 7-day sale-cancel lockout; seller-set minimum bid; top-bid settlement attend_id asc; no bids = no sale/no round bump; rent cost-fail<8 deadline+fail vs fail>=8 auto-sale; unowned auto-sale timer; per-hall static table; 24h payment with up to 8 failed days). C4Spec/Siege and clan-hall vectors are final; L2Solo 1-day round/round-bump/weekly repossess/two-week reserve are labelled L2Solo simulation policy; runtime hall state remains handoff #349."
       },
       {
         "id": "D-05",
         "topic": "manor.order_and_trade",
-        "status": "no model change",
+        "status": "model correction applied - final (C4-public C4 accounting target; Goal v12 defaults; runtime handoff #348)",
         "doNotTreatAsFinal": false,
         "rules": [
           "manor.order_and_trade"
         ],
         "ruleCount": 1,
-        "summary": "Direction accepted: seed sales credit treasury, crop procurement debits treasury, unspent reserve credited back, 5% commission on crop sale, 10% crop-count reduction in valuation/transfer; policy differences recorded. No model change unless spec differs."
+        "summary": "D-05 final: C4 accounting target = seed sales credit treasury; 06:00 projected seed+crop cost reserve/debit; 20:00 90% mature-crop transfer with 10% retained and unspent-reserve refund; crop procurement debit plus 5% floor cross-territory commission; 20:00-06:00 config window; 20:06 turnover boundary (72,360,000 ms). Goal v11 synced C4Spec/Manor + Proofs and manor vectors (MSD-01 resolved); JS per-sale/no-fee/100%-harvest/any-time is labelled L2Solo policy fallback only; runtime/data handoff #348."
       },
       {
         "id": "D-06",
@@ -5461,23 +5461,23 @@
           "death.lucky_protection"
         ],
         "ruleCount": 1,
-        "summary": "Lucky protection level<5 when skill 194 is known (second user-info counter info+0x1cc meaning open) accepted; the v2.1 D-01 model is final in conformance after the conformance refresh; D-06 itself records no additional model change beyond the Lucky<5 wording."
+        "summary": "No model change; Lucky protection level<5 when skill 194 is known (second user-info counter semantics) is carried by the v2.1 D-01 wording; D-06 records no additional model change."
       },
       {
         "id": "D-07",
         "topic": "exp.exp_mul_application (EXP/EXPSP multiplier applies to EXP and SP)",
-        "status": "model correction applied - final (internal provisional canonical EXP+SP; runtime clean-core update tracked separately)",
+        "status": "model correction applied - final (C4-internal-canonical EXP+SP; frozen runtime clean-core handoff #322/#387)",
         "doNotTreatAsFinal": false,
         "rules": [
           "exp.exp_mul_application"
         ],
         "ruleCount": 1,
-        "summary": "D-07 resolved and Goal v9 pet parity closed: the shared EXP/EXPSP multiplier applies to both EXP and SP in the kill, party, quest and pet fixed-split reward pipelines (four-build cross-check; the four builds apply [event] exprate to both EXP and SP including owner/pet split; public emulators apply Stat.EXPSP_RATE to both; C4 Grade Penalty 4267 rExp). C4Spec/ExpMul (kill/quest round-half-up + pet fixed split integer truncation via petTrunc/petOwnerAward/petShareAward; 9 reference-formula pet-rewards pipeline vectors), C4Spec/Party.postShareSp and C4Spec/Pet model it; exp-mul-application (kill/quest/pet-split), exp-kill-pipeline and pet-rewards vectors pin EXP+SP (SP never takes overhit). C4Spec/Quest and the blocking quest.reward_scaling rule/vectors remain on the frozen runtime EXP-only quest SP parity model, annotated with the canonical D-07 divergence. No canonical pet scope exception remains: the pet reward pipeline now applies the shared EXP+SP expMul; frozen pre-cutover JS/runtime EXP-only expMul (including pet SP) is a recorded parity divergence with clean-core follow-up TON14/L2Solo#322/#387. Frozen L2Solo runtime applies expMul to EXP only (kill/party/quest/pet SP omit it); recorded parity divergence with clean-core handoff TON14/L2Solo#387."
+        "summary": "D-07 final: shared EXP/EXPSP multiplier applies to both EXP and SP in kill, party, quest and pet fixed-split pipelines (four-build reference review; public emulators align). C4Spec/ExpMul (kill/quest round-half-up; pet fixed split integer truncation via petTrunc/petOwnerAward/petShareAward), C4Spec/Party.postShareSp and C4Spec/Pet model it; exp-mul-application/exp-kill-pipeline/pet-rewards vectors pin EXP+SP. C4Spec/Quest and blocking quest.reward_scaling remain on the frozen runtime EXP-only quest SP parity model with annotated divergence. Frozen pre-cutover JS/runtime EXP-only expMul (including pet SP) is a recorded parity divergence with Goal v13 clean-core runtime handoff (#322/#387)."
       },
       {
         "id": "D-08",
         "topic": "Party rewards (party.reward_scope, exp.party_bonus_table, exp.party_valid_cutoff, exp.party_shares)",
-        "status": "model correction applied - final (internal provisional canonical; runtime clean-core update tracked separately)",
+        "status": "model correction applied - final (C4-internal-canonical; frozen runtime clean-core update tracked separately)",
         "doNotTreatAsFinal": false,
         "rules": [
           "exp.party_bonus_table",
@@ -5487,18 +5487,18 @@
           "party.group_scope"
         ],
         "ruleCount": 5,
-        "summary": "v2.1 internal provisional canonical party model applied in C4Spec/vectors/registry (internal reference review; not a public citation; four-build cross-check): 10-entry bonus table index 0..9 = [1.0,1.0,1.3,1.39,1.5,1.54,1.58,1.63,1.67,1.72]; empty or eligibleCount>9 falls back to exactly 1.0 without partyexprate; lowLevelCount = eligible members with maxLevel-level>=20 excluded from bonus count only; low-level members remain in level^2 weights, shares and remainder; no marginal/sqLevel cutoff; strict 3-D reward range dx^2+dy^2+dz^2 < 1500^2; pool=(partyDamage/totalDamage)*base with bonus NOT in pool; per-member trunc(raw) with remainder=max(0, trunc(pool before bonus)-sum(trunc)) distributed one unit at a time to rand()%eligibleCount (EXP/SP independently); bonus>1 may yield remainder 0 and total>pool; post-share per-member gap -> EXP-only overhit -> expRate/spRate -> expMul nested truncations. Quest kill-credit 2500/400 and pet reward radius 2500 kept separate. Frozen runtime still keeps 1.71/2500 2-D/cutoff/round; the v2.1 model is final in conformance after the conformance refresh and the clean-core runtime update is tracked separately."
+        "summary": "v2.1 party model finalized in C4Spec/vectors/registry (internal four-build reference review; not a public citation): 10-entry bonus table [1.0,1.0,1.3,1.39,1.5,1.54,1.58,1.63,1.67,1.72]; empty or eligibleCount>9 falls back to 1.0; lowLevelCount excludes maxLevel-level>=20 members from bonus count only; low-level members remain in level^2 weights/shares/remainder; strict 3-D reward range dx^2+dy^2+dz^2 < 1500^2; pool=(partyDamage/totalDamage)*base without bonus; per-member trunc with remainder distributed one unit at a time; post-share gap -> EXP-only overhit -> expRate/spRate -> expMul nested truncations. Quest kill-credit 2500/400 and pet radius 2500 kept separate. Frozen runtime keeps 1.71/2500 2-D/cutoff/round; the model is final in conformance and the Goal v13 clean-core runtime update is tracked separately (#291/#363/#375)."
       },
       {
         "id": "D-09",
         "topic": "exp.overhit_bonus",
-        "status": "model correction applied - final (internal provisional canonical double+truncate; runtime clean-core update tracked separately)",
+        "status": "model correction applied - final (C4-internal-canonical double+truncate; runtime handoff #361)",
         "doNotTreatAsFinal": false,
         "rules": [
           "exp.overhit_bonus"
         ],
         "ruleCount": 1,
-        "summary": "D-09 resolved: EXP-only multiplier 1 + min(0.25, overkill/maxHP) (cap 1.25, hit type 7, stored on the killed creature); rounding/order = double+truncate (four-build cross-check; internal reference review, not a public citation). C4Spec/Rewards overhitBonus/adjustedExp/applyOverhitRatio truncate the double product; exp-overhit vectors pin truncation including a half-tie case; exp.kill_pipeline_rounding truncation is consistent. Public emulators round half-up and pre-cutover JS/frozen runtime use Math.round; recorded public/runtime divergence with clean-core handoff TON14/L2Solo#361."
+        "summary": "D-09 final: EXP-only multiplier 1 + min(0.25, overkill/maxHP) (cap 1.25, hit type 7); rounding/order = double+truncate (four-build reference review). C4Spec/Rewards overhitBonus/adjustedExp/applyOverhitRatio truncate the double product; exp-overhit vectors pin truncation including a half-tie case; exp.kill_pipeline_rounding truncation is consistent. Public emulators round half-up and pre-cutover JS/frozen runtime use Math.round; recorded public/runtime divergence with Goal v13 clean-core runtime handoff #361."
       },
       {
         "id": "D-10",
@@ -5515,7 +5515,7 @@
       {
         "id": "D-11",
         "topic": "D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap",
-        "status": "resolved (reference/policy final; Goal v10 semantic target freeze: A1-A11 explicit defaults/ceilings and authority labels recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated; model-sync debt tracked separately)",
+        "status": "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)",
         "doNotTreatAsFinal": false,
         "rules": [
           "pet.owner_share",
@@ -5542,7 +5542,7 @@
           "clan_hall.auction_and_rent"
         ],
         "ruleCount": 22,
-        "summary": "D-11 reference closure (Goal v8; internal reference review / four-build cross-check; public citations where available). Pet: get_exp_type owner-retained split (Sin Eater 0; baby 70 L1-19 / 90 L20-81; normal -1 solo no split owner 100%, party damage-fraction split), no owner<->pet range or alive check in split; pet death loss = trunc(delta*max(4,10-0.125*(L-1))/100*2.0), peace/town zone zero, enemy/war or PvP/war flag quarter unless safe cell, no PvP/Siege emulator exemption; 2179 effect param 200 is read unclamped and the reference restore formula caps effective recovery at full lost EXP (min(100%, (power+20)%, caster-stat factor x power%); 200 restores full lost EXP under normal caster stats and never exceeds 100%; exact caster-stat/WIT detail is a residual explicit ceiling); pet owner-share/death model+vectors updated, resurrect.pet blocking vectors unchanged; restore-200 binary formula resolved as effective full-restore cap (caster-stat/WIT residual ceiling). SA Magic Paralyze: C4 data canonical 120 s / activate_rate 20 / p_block_act paralyze + basic_property wit (3075 L1-2 ML64/67; 3079 L1-6 ML46/49/52/55/28/61), item bindings 5639 -> 3075-1 5%, 6315/7718 -> 3079-3 5%; data/Items frozen at 15 s compatibility catalog -> clean-core handoff #329. Weight penalty: canonical four-build cross-check thresholds inclusive 50/66.6(0.666)/80/100, speed 100/100/50/50/0, HP/MP regen 100/50/50/50/10, no grade-gated combat mute, no server-side quest gate (client text/emulators differ), p_weight_penalty bonus reduction and p_weight_limit max-load scaling; C4Spec.Stats + advisory weight.penalty_grade_and_effects updated (proven full, refinement none with explicit ceiling); blocking inventory.weight_limit_and_penalty/regen.tick_formula vectors and C4Refinement.WeightPenalty stay frozen-runtime parity -> clean-core handoff #331/#340. Shop tax: current parent tax rate, requested/to-change parent tax rate (parent tax-rate setter / reference castle-tax DB save type 1), current child tax rate, requested/to-change child tax rate, shop income/treasury and temporary shop income; the shop-tax reporting handler derives nTax from the DB tax-report packet, gross=trunc(max(0,100 - system tax-take rate)/100*nTax), parent tribute=trunc(child tribute rate/100*gross), remainder to temporary shop income; the tax-complement field is the system tax-take rate loaded from the reference castle data script by the castle script parser (not a builder/DB command; exact grammar keyword/token name is an explicit ceiling); blocking shop-tax vectors unchanged (#317). Warehouse 30 Adena/line resolved (refined); SQL wiring clean-core handoff #340. Death NPC-kill PlayerRateDrop branch accepted reference/model; runtime deferred #342. Item provenance: baseline pins 133/782 recipes / 179 missing ids, 5 duplicate selfIds, 1,670+3 missing stackable, buy list 71, 11 reward overall>100 valid yield; catalog fixes/canonical C4 audit follow-up #318/#359. Drop/table dispositions: #336 Grand-Boss Deep Blue drop context and #338 pickup claim-before-award conservation edges recorded as runtime handoffs; #143 (legacy-NPC extra drops/spoils) was resolved by commit c6394b7de (66 unspawned legacy NPCs cleared; current baseline verified; separate from valid overall>100 reward yield) and is closed. Servitor EXP penalty policy: EXP-only solo, EXP+SP party (both public emulators) canonical; frozen blocking vectors stay EXP-only; targeted four-build reward-path review found no servitor skill-id EXP/SP penalty in the observed distributor, so reference-server binary scope remains an explicit ceiling; canonical policy stays public-emulator consensus EXP-only solo / EXP+SP party; #322. Overcap: DEC-1 documented L2Solo staged-progression extension final; resurrection level-resolution inconsistency #295. No blocking vectors changed (80 blocking rules); frozen runtime/data untouched. D-07/Goal v9: canonical pet fixed-split EXP+SP expMul parity is closed (no scope exception; C4Spec.ExpMul.petOwnerAward/petShareAward; pet-rewards/exp-mul-application vectors); frozen pre-cutover runtime applies EXP-only expMul (including pet SP) as a parity divergence and clean-core follow-up (#322/#387); actor-Expertise-on-pets is an unconfirmed explicit limitation."
+        "summary": "D-11 final (Goal v8 closure; Goal v12 final targets): pet owner-retained split/death/2179 effective full-restore cap (WIT factor/slot recorded limitation; #295/#322); SA Magic Paralyze C4 data 120 s/20/wit/bindings 5% with 15 s compatibility policy (#329); weight penalty canonical C4Spec.Stats with frozen-parity WeightPenalty split (post-runtime formal proof debt; #331/#340); shop tax-complement provenance final with parser keyword/token recorded limitation (#317); warehouse 30 Adena/line with SQL wiring handoff (#340); death NPC-kill drop runtime handoff (#342); item/recipe data baseline with local snapshot reconciliation data-handoff (#318/#359); drop/table handoffs (#336/#338; #143 resolved by c6394b7de); servitor final EXP-only owner penalty with public EXP+SP party divergence and distributor limitation (#322/#387); overcap DEC-1 L2Solo policy final. No blocking vectors changed; frozen runtime/data untouched."
       }
     ],
     "pendingModelCorrection": {
@@ -5657,7 +5657,7 @@
             "id": "pet.death_loss#1",
             "classification": "reference_divergence",
             "severity": "medium",
-            "summary": "D-11 final internal provisional canonical (four-build cross-check; medium-high): baseLoss = trunc(delta(level) * max(4, 10 - 0.125*(level-1))/100 * 2.0) (negative, trunc toward zero); peace/town zone -> 0; enemy-user owner war-list, pet PvP/war flag or owner flag -> trunc(baseLoss/4) unless safe geo cell -> 0; otherwise full; no PvP/Siege zone exemption. Public divergence: Mobius C4 applies 30%-of-linear round(delta*(6.5-0.07L)*0.3/100) when !PVP||SIEGE; Lisvus applies un-scaled round(delta*(6.5-0.07L)/100) (TODO) only when !PVP&&!SIEGE; pre-cutover JS applies the un-scaled formula unconditionally. C4 skill 2179 restores EXP completely (C4 effect param 200, emulator/frozen data power 100; four-build cross-check: 200 read unclamped; reference restore formula caps effective recovery at full lost EXP, so 200 restores full lost EXP under normal caster stats and never exceeds 100%; exact caster-stat/WIT detail residual ceiling). Frozen runtime/data unchanged; clean-core handoff #322/#295.",
+            "summary": "D-11 final internal canonical (four-build cross-check; medium-high): baseLoss = trunc(delta(level) * max(4, 10 - 0.125*(level-1))/100 * 2.0) (negative, trunc toward zero); peace/town zone -> 0; enemy-user owner war-list, pet PvP/war flag or owner flag -> trunc(baseLoss/4) unless safe geo cell -> 0; otherwise full; no PvP/Siege zone exemption. Public divergence: Mobius C4 applies 30%-of-linear round(delta*(6.5-0.07L)*0.3/100) when !PVP||SIEGE; Lisvus applies un-scaled round(delta*(6.5-0.07L)/100) (TODO) only when !PVP&&!SIEGE; pre-cutover JS applies the un-scaled formula unconditionally. C4 skill 2179 restores EXP completely (C4 effect param 200, emulator/frozen data power 100; four-build cross-check: 200 read unclamped; reference restore formula caps effective recovery at full lost EXP, so 200 restores full lost EXP under normal caster stats and never exceeds 100%; exact caster-stat/WIT detail is a recorded limitation). Frozen runtime/data unchanged; Goal v13 clean-core handoff #322/#295.",
             "issue": "https://github.com/TON14/L2Solo/issues/322"
           },
           {
@@ -5716,7 +5716,7 @@
             "id": "pet.owner_share#2",
             "classification": "reference_divergence",
             "severity": "medium",
-            "summary": "D-11 final internal provisional canonical (four-build cross-check; medium-high): get_exp_type is owner-retained % by pet level: Sin Eater 0, baby 70 L1-19 / 90 L20-81, normal pets/hatchlings/striders/wyvern -1 sentinel. Fixed split owner=trunc(get%*pool/100*expRate*expMul), pet=trunc((100-get%)*pool/100*expRate*expMul) for EXP and SP separately; the shared EXP/EXPSP expMul applies to both sides (four-build [event] exprate evidence; frozen pre-cutover runtime EXP-only is a parity divergence #322/#387); no owner<->pet range check and no alive check in the split; -1 solo no split (owner 100%); -1 party owner 1 - min(1, petDamage/(partyDamage/memberCount)), pet remainder; pet own contribution rewarded directly. Public/emulator divergence: Mobius C4 owner 73 (Wolf), 77->84 Wind, 80->85 Star, 95->97 Twilight (same across Mobius chronicles, not C4-specific) and baby 95 at L50+; Lisvus pet-taken 0.10 for normal pets and 0.30->0.10 baby; C4 data has 90 at L20-81 and no L50+ band; pre-cutover JS flat baby 0.10 and damage-share model superseded. Frozen runtime/data unchanged; clean-core handoff #322. Fixed-split arithmetic is integer truncation toward zero in C4Spec.ExpMul (petTrunc; petOwnerAward/petShareAward) and in pet-rewards/exp-mul-application vectors; frozen pre-cutover JS round is a recorded parity divergence.",
+            "summary": "D-11 final internal canonical (four-build cross-check; medium-high): get_exp_type is owner-retained % by pet level: Sin Eater 0, baby 70 L1-19 / 90 L20-81, normal pets/hatchlings/striders/wyvern -1 sentinel. Fixed split owner=trunc(get%*pool/100*expRate*expMul), pet=trunc((100-get%)*pool/100*expRate*expMul) for EXP and SP separately; the shared EXP/EXPSP expMul applies to both sides (four-build [event] exprate evidence; frozen pre-cutover runtime EXP-only is a parity divergence #322/#387); no owner<->pet range check and no alive check in the split; -1 solo no split (owner 100%); -1 party owner 1 - min(1, petDamage/(partyDamage/memberCount)), pet remainder; pet own contribution rewarded directly. Public/emulator divergence: Mobius C4 owner 73 (Wolf), 77->84 Wind, 80->85 Star, 95->97 Twilight (same across Mobius chronicles, not C4-specific) and baby 95 at L50+; Lisvus pet-taken 0.10 for normal pets and 0.30->0.10 baby; C4 data has 90 at L20-81 and no L50+ band; pre-cutover JS flat baby 0.10 and damage-share model superseded. Frozen runtime/data unchanged; Goal v13 clean-core handoff #322. Fixed-split arithmetic is integer truncation toward zero in C4Spec.ExpMul (petTrunc; petOwnerAward/petShareAward) and in pet-rewards/exp-mul-application vectors; frozen pre-cutover JS round is a recorded parity divergence.",
             "issue": "https://github.com/TON14/L2Solo/issues/322"
           }
         ],
@@ -5911,7 +5911,7 @@
             "id": "death.level_interval_rounding#1",
             "classification": "f64_tested_only",
             "severity": "low",
-            "summary": "The frozen runtime and pre-cutover JS still compute round-half-up loss from the retired 10/7/4 brackets; the v2.1 canonical model truncates the linear-taper magnitude (floor) and adds the special-zone rational multiplier and gated peace-cell zero. Exact f64 special-zone multiplier exactness remains open (model uses exact rationals); clean-core follow-up required.",
+            "summary": "The frozen runtime and pre-cutover JS still compute round-half-up loss from the retired 10/7/4 brackets; the v2.1 canonical model truncates the linear-taper magnitude (floor) and adds the special-zone rational multiplier and gated peace-cell zero. Exact f64 special-zone multiplier exactness is a recorded limitation (model uses exact rationals); Goal v13 clean-core handoff required.",
             "issue": null
           }
         ],
@@ -6109,9 +6109,9 @@
           },
           {
             "id": "exp.party_shares#2",
-            "classification": "unresolved_authority",
+            "classification": "reference_divergence",
             "severity": "medium",
-            "summary": "Internal provisional canonical uses per-member truncation plus random one-unit remainder distribution from trunc(pool) before bonus; pre-cutover JS/Lisvus use round-half-up and Mobius uses its own share rounding; public evidence does not establish truncation+remainder. With bonus > 1 truncated shares can exceed pool (remainder 0). Frozen runtime keeps round/cutoff/1.71 (DEC-25; clean-core follow-up).",
+            "summary": "Internal canonical (four-build cross-check) uses per-member truncation plus random one-unit remainder distribution from trunc(pool) before bonus; pre-cutover JS/Lisvus use round-half-up and Mobius uses its own share rounding; public evidence does not establish truncation+remainder. With bonus > 1 truncated shares can exceed pool (remainder 0). Frozen runtime keeps round/cutoff/1.71 (DEC-25; Goal v13 clean-core handoff TON14/L2Solo#363).",
             "issue": null
           }
         ],
@@ -6673,7 +6673,7 @@
             "id": "death.quarter_penalty#1",
             "classification": "runtime_gap",
             "severity": "medium",
-            "summary": "Runtime/context gap: the native runtime still derives only the outgoing clan-war relation and uses the retired 10/7/4 bracket quartering; the v2.1 canonical model treats enemy/war relation in either direction (outgoing || incoming || real-enemy/victim flags) and quarters the linear taper (25%). Runtime update is a clean-core follow-up; victim-flag exact meaning remains open.",
+            "summary": "Runtime/context gap: the native runtime still derives only the outgoing clan-war relation and uses the retired 10/7/4 bracket quartering; the v2.1 canonical model treats enemy/war relation in either direction (outgoing || incoming || real-enemy/victim flags) and quarters the linear taper (25%). Runtime update is a Goal v13 clean-core handoff; victim-flag exact meaning is a recorded limitation.",
             "issue": "https://github.com/TON14/L2Solo/issues/295"
           },
           {
@@ -7111,9 +7111,9 @@
         "divergences": [
           {
             "id": "death.exp_loss_brackets#1",
-            "classification": "unresolved_authority",
+            "classification": "reference_divergence",
             "severity": "medium",
-            "summary": "Public evidence gap remains for the exact taper coefficients and truncation: public C4/emulators only support the linear-taper family (Lisvus linear taper -0.07*level+6.5 with different constants; Mobius per-level gradient 10% falling 0.125%/level to 4% and levels 76-78 2.5/2/1.5), while the internal reference review (not a public citation; four-build cross-check) establishes the internal provisional canonical percent = max(4, 10 - (level-1)/8) with integer truncation. The retired 10/7/4 brackets remain in frozen runtime kernels and pre-cutover JS until the clean-core follow-up (DEC-18/DEC-26).",
+            "summary": "Public evidence for the exact taper coefficients and truncation is limited: public C4/emulators only support the linear-taper family (Lisvus linear taper -0.07*level+6.5 with different constants; Mobius per-level gradient 10% falling 0.125%/level to 4% and levels 76-78 2.5/2/1.5), while the internal four-build reference cross-check (internal reference review, not a public citation) establishes the internal canonical percent = max(4, 10 - (level-1)/8) with integer truncation. The retired 10/7/4 brackets remain in frozen runtime kernels and pre-cutover JS until the Goal v13 clean-core handoff (DEC-18/DEC-26; TON14/L2Solo#295).",
             "issue": null
           },
           {
@@ -7410,7 +7410,7 @@
             "id": "exp.exp_mul_application#1",
             "classification": "reference_divergence",
             "severity": "medium",
-            "summary": "Internal provisional canonical (four-build cross-check; internal reference review, not a public citation) and public references agree: the shared EXP/EXPSP multiplier applies to both EXP and SP (the four builds apply [event] exprate to both EXP and SP; Lisvus L2Attackable/L2Party/QuestState, Mobius Attackable/Party and NodeL2 apply the rate/EXPSP_RATE multiplier to both; C4 Grade Penalty skill 4267 is the rExp source). For the fixed pet split, the same event exprate multiplies owner and pet EXP and SP alike (C4Spec.ExpMul.petOwnerAward/petShareAward; pet-rewards and exp-mul-application pet-split vectors), using integer truncation toward zero (four-build int casts; shared with pet.owner_share). Frozen pre-cutover JS uses round and EXP-only SP for pet rewards, a recorded parity divergence. The four-build cross-check establishes the shared event exprate on owner/pet EXP and SP; a separate actor-Expertise-on-pets multiplier is not observed in the distributor and remains an unconfirmed explicit limitation. The frozen L2Solo runtime applies expMul to EXP only (kill/party/quest and pet pipeline SP omit it); recorded parity divergence with clean-core follow-up (DEC-19, TON14/L2Solo#387; pet pipeline TON14/L2Solo#322/#387).",
+            "summary": "Internal canonical (four-build cross-check; internal reference review, not a public citation) and public references agree: the shared EXP/EXPSP multiplier applies to both EXP and SP (the four builds apply [event] exprate to both EXP and SP; Lisvus L2Attackable/L2Party/QuestState, Mobius Attackable/Party and NodeL2 apply the rate/EXPSP_RATE multiplier to both; C4 Grade Penalty skill 4267 is the rExp source). For the fixed pet split, the same event exprate multiplies owner and pet EXP and SP alike (C4Spec.ExpMul.petOwnerAward/petShareAward; pet-rewards and exp-mul-application pet-split vectors), using integer truncation toward zero (four-build int casts; shared with pet.owner_share). Frozen pre-cutover JS uses round and EXP-only SP for pet rewards, a recorded parity divergence. The four-build cross-check establishes the shared event exprate on owner/pet EXP and SP; a separate actor-Expertise-on-pets multiplier is not observed in the distributor and remains an unconfirmed recorded limitation. The frozen L2Solo runtime applies expMul to EXP only (kill/party/quest and pet pipeline SP omit it); recorded parity divergence with Goal v13 clean-core follow-up (DEC-19, TON14/L2Solo#387; pet pipeline TON14/L2Solo#322/#387).",
             "issue": "https://github.com/TON14/L2Solo/issues/295"
           },
           {
@@ -7588,7 +7588,7 @@
             "id": "crit.physical_skill#1",
             "classification": "implementation_gap",
             "severity": "low",
-            "summary": "Generic physical skill resolution still uses the legacy fixed-angle shield path rather than the general shield/shieldDefAngle slice (G-D3a-5/6/7); target/PvP modifiers and soulshot flags are wired by the stacked D3a target/PvP and D3b shot slices. This rule covers the BaseCritRate critical roll and post-round double; shield/perfect-block remains open under issue 293.",
+            "summary": "Generic physical skill resolution still uses the legacy fixed-angle shield path rather than the general shield/shieldDefAngle slice (G-D3a-5/6/7); target/PvP modifiers and soulshot flags are wired by the stacked D3a target/PvP and D3b shot slices. This rule covers the BaseCritRate critical roll and post-round double; shield/perfect-block remains handoff #293.",
             "issue": "https://github.com/TON14/L2Solo/issues/293"
           },
           {
@@ -7666,7 +7666,7 @@
             "id": "geodata.barrier_siege#1",
             "classification": "implementation_gap",
             "severity": "medium",
-            "summary": "Hot siege pathing runs with empty door masks; no castle door closed/open state feeds geodata barriers.",
+            "summary": "Hot siege pathing runs with empty door masks; no castle-door barrier state feeds geodata barriers.",
             "issue": "https://github.com/TON14/L2Solo/issues/357"
           }
         ],
@@ -8087,7 +8087,7 @@
             "id": "zone.town_peace_containment#1",
             "classification": "documented_behavior",
             "severity": "low",
-            "summary": "Revision mismatch resolved: Lisvus townZones.xml is byte-identical (same sha256) at 9b63d685 and fdc7e33a, so the data citation labels the same content; remaining #215 town/peace coverage items stay open.",
+            "summary": "Revision mismatch resolved: Lisvus townZones.xml is byte-identical (same sha256) at 9b63d685 and fdc7e33a, so the data citation labels the same content; remaining #215 town/peace coverage items remain handoff #215.",
             "issue": "https://github.com/TON14/L2Solo/issues/215"
           }
         ],
@@ -14165,7 +14165,7 @@
       {
         "ruleId": "prototype.geodata_model",
         "domain": "D4",
-        "title": "Promoted geodata Lean pair: C4-derived components vs unproven algorithms",
+        "title": "Promoted geodata Lean pair: C4-derived components and implementation boundaries",
         "conformanceClass": "uncovered",
         "handoffPriority": "P1",
         "reason": "uncovered: pure-core implementation exists (5 symbol(s)) and 1 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial; adapter registered but all 1 vectors are Unsupported (shape/runtime limitation); falls back to uncovered.",
@@ -16786,7 +16786,7 @@
       {
         "ruleId": "prototype.geodata_model",
         "domain": "D4",
-        "title": "Promoted geodata Lean pair: C4-derived components vs unproven algorithms",
+        "title": "Promoted geodata Lean pair: C4-derived components and implementation boundaries",
         "conformanceClass": "uncovered",
         "handoffPriority": "P1",
         "reason": "uncovered: pure-core implementation exists (5 symbol(s)) and 1 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial; adapter registered but all 1 vectors are Unsupported (shape/runtime limitation); falls back to uncovered.",
@@ -18919,9 +18919,9 @@
         "divergences": [
           {
             "id": "death.exp_loss_brackets#1",
-            "classification": "unresolved_authority",
+            "classification": "reference_divergence",
             "severity": "medium",
-            "summary": "Public evidence gap remains for the exact taper coefficients and truncation: public C4/emulators only support the linear-taper family (Lisvus linear taper -0.07*level+6.5 with different constants; Mobius per-level gradient 10% falling 0.125%/level to 4% and levels 76-78 2.5/2/1.5), while the internal reference review (not a public citation; four-build cross-check) establishes the internal provisional canonical percent = max(4, 10 - (level-1)/8) with integer truncation. The retired 10/7/4 brackets remain in frozen runtime kernels and pre-cutover JS until the clean-core follow-up (DEC-18/DEC-26).",
+            "summary": "Public evidence for the exact taper coefficients and truncation is limited: public C4/emulators only support the linear-taper family (Lisvus linear taper -0.07*level+6.5 with different constants; Mobius per-level gradient 10% falling 0.125%/level to 4% and levels 76-78 2.5/2/1.5), while the internal four-build reference cross-check (internal reference review, not a public citation) establishes the internal canonical percent = max(4, 10 - (level-1)/8) with integer truncation. The retired 10/7/4 brackets remain in frozen runtime kernels and pre-cutover JS until the Goal v13 clean-core handoff (DEC-18/DEC-26; TON14/L2Solo#295).",
             "issue": null
           },
           {
@@ -19148,7 +19148,7 @@
             "id": "death.level_interval_rounding#1",
             "classification": "f64_tested_only",
             "severity": "low",
-            "summary": "The frozen runtime and pre-cutover JS still compute round-half-up loss from the retired 10/7/4 brackets; the v2.1 canonical model truncates the linear-taper magnitude (floor) and adds the special-zone rational multiplier and gated peace-cell zero. Exact f64 special-zone multiplier exactness remains open (model uses exact rationals); clean-core follow-up required.",
+            "summary": "The frozen runtime and pre-cutover JS still compute round-half-up loss from the retired 10/7/4 brackets; the v2.1 canonical model truncates the linear-taper magnitude (floor) and adds the special-zone rational multiplier and gated peace-cell zero. Exact f64 special-zone multiplier exactness is a recorded limitation (model uses exact rationals); Goal v13 clean-core handoff required.",
             "issue": null
           }
         ]
@@ -19256,7 +19256,7 @@
             "id": "death.lucky_protection#1",
             "classification": "reference_divergence",
             "severity": "medium",
-            "summary": "Lucky protection is level < 5 when the skill is known: public C4 skill 194 and tutorial support no penalty up to level 4; Mobius C4 uses level <= 9 (later-chronicle). The binary checked in the four-build cross-check also requires a second user-info counter (info+0x1cc == 0) whose meaning is open and not invented here; the frozen runtime and pre-cutover JS keep the level <= 4 skill-only predicate (clean-core follow-up).",
+            "summary": "Lucky protection is level < 5 when the skill is known: public C4 skill 194 and tutorial support no penalty up to level 4; Mobius C4 uses level <= 9 (later-chronicle). The binary checked in the four-build cross-check also requires a second user-info counter whose meaning is a recorded limitation and is not invented here; the frozen runtime and pre-cutover JS keep the level <= 4 skill-only predicate (Goal v13 clean-core handoff #295).",
             "issue": null
           }
         ]
@@ -19358,7 +19358,7 @@
             "id": "death.no_penalty_contexts#1",
             "classification": "runtime_gap",
             "severity": "medium",
-            "summary": "Runtime/context gap: the frozen native runtime derives killer_playable (owner-resolved), siege_zone/siege_participant, outgoing clan_war and lucky_skill only; it lacks dontDecexp, peaceCell, specialZone/zoneMultiplier and the either-direction/real-enemy/victim-flag enemy relation, and still uses the retired 10/7/4 bracket loss. Clean-core follow-up; victim-flag and geo-cell/zone-lookup details remain open.",
+            "summary": "Runtime/context gap: the frozen native runtime derives killer_playable (owner-resolved), siege_zone/siege_participant, outgoing clan_war and lucky_skill only; it lacks dontDecexp, peaceCell, specialZone/zoneMultiplier and the either-direction/real-enemy/victim-flag enemy relation, and still uses the retired 10/7/4 bracket loss. Goal v13 clean-core handoff; victim-flag and geo-cell/zone-lookup details are recorded limitations.",
             "issue": "https://github.com/TON14/L2Solo/issues/295"
           },
           {
@@ -19687,7 +19687,7 @@
             "id": "death.quarter_penalty#1",
             "classification": "runtime_gap",
             "severity": "medium",
-            "summary": "Runtime/context gap: the native runtime still derives only the outgoing clan-war relation and uses the retired 10/7/4 bracket quartering; the v2.1 canonical model treats enemy/war relation in either direction (outgoing || incoming || real-enemy/victim flags) and quarters the linear taper (25%). Runtime update is a clean-core follow-up; victim-flag exact meaning remains open.",
+            "summary": "Runtime/context gap: the native runtime still derives only the outgoing clan-war relation and uses the retired 10/7/4 bracket quartering; the v2.1 canonical model treats enemy/war relation in either direction (outgoing || incoming || real-enemy/victim flags) and quarters the linear taper (25%). Runtime update is a Goal v13 clean-core handoff; victim-flag exact meaning is a recorded limitation.",
             "issue": "https://github.com/TON14/L2Solo/issues/295"
           },
           {
@@ -19988,7 +19988,7 @@
             "id": "exp.exp_mul_application#1",
             "classification": "reference_divergence",
             "severity": "medium",
-            "summary": "Internal provisional canonical (four-build cross-check; internal reference review, not a public citation) and public references agree: the shared EXP/EXPSP multiplier applies to both EXP and SP (the four builds apply [event] exprate to both EXP and SP; Lisvus L2Attackable/L2Party/QuestState, Mobius Attackable/Party and NodeL2 apply the rate/EXPSP_RATE multiplier to both; C4 Grade Penalty skill 4267 is the rExp source). For the fixed pet split, the same event exprate multiplies owner and pet EXP and SP alike (C4Spec.ExpMul.petOwnerAward/petShareAward; pet-rewards and exp-mul-application pet-split vectors), using integer truncation toward zero (four-build int casts; shared with pet.owner_share). Frozen pre-cutover JS uses round and EXP-only SP for pet rewards, a recorded parity divergence. The four-build cross-check establishes the shared event exprate on owner/pet EXP and SP; a separate actor-Expertise-on-pets multiplier is not observed in the distributor and remains an unconfirmed explicit limitation. The frozen L2Solo runtime applies expMul to EXP only (kill/party/quest and pet pipeline SP omit it); recorded parity divergence with clean-core follow-up (DEC-19, TON14/L2Solo#387; pet pipeline TON14/L2Solo#322/#387).",
+            "summary": "Internal canonical (four-build cross-check; internal reference review, not a public citation) and public references agree: the shared EXP/EXPSP multiplier applies to both EXP and SP (the four builds apply [event] exprate to both EXP and SP; Lisvus L2Attackable/L2Party/QuestState, Mobius Attackable/Party and NodeL2 apply the rate/EXPSP_RATE multiplier to both; C4 Grade Penalty skill 4267 is the rExp source). For the fixed pet split, the same event exprate multiplies owner and pet EXP and SP alike (C4Spec.ExpMul.petOwnerAward/petShareAward; pet-rewards and exp-mul-application pet-split vectors), using integer truncation toward zero (four-build int casts; shared with pet.owner_share). Frozen pre-cutover JS uses round and EXP-only SP for pet rewards, a recorded parity divergence. The four-build cross-check establishes the shared event exprate on owner/pet EXP and SP; a separate actor-Expertise-on-pets multiplier is not observed in the distributor and remains an unconfirmed recorded limitation. The frozen L2Solo runtime applies expMul to EXP only (kill/party/quest and pet pipeline SP omit it); recorded parity divergence with Goal v13 clean-core follow-up (DEC-19, TON14/L2Solo#387; pet pipeline TON14/L2Solo#322/#387).",
             "issue": "https://github.com/TON14/L2Solo/issues/295"
           },
           {
@@ -20506,7 +20506,7 @@
             "id": "exp.overhit_bonus#2",
             "classification": "reference_divergence",
             "severity": "medium",
-            "summary": "Internal provisional canonical (four-build cross-check) uses double+truncate for overhit: the stored double multiplier 1 + min(0.25, overkill/maxHP) is applied in double precision and truncated toward zero, equivalent for integral base EXP to bonus = floor(baseExp * ratio). Public C4 data carries no rounding rule; both public emulators use round-half-up (Lisvus truncates base EXP then rounds the bonus; Mobius rounds total/per member); pre-cutover JS and the frozen runtime use Math.round on the bonus and can differ in both bonus and eligibility at fractional/half-tie cases. Recorded internal-vs-public/runtime divergence (DEC-27); frozen runtime clean-core follow-up (TON14/L2Solo#361).",
+            "summary": "Internal canonical (four-build cross-check) uses double+truncate for overhit: the stored double multiplier 1 + min(0.25, overkill/maxHP) is applied in double precision and truncated toward zero, equivalent for integral base EXP to bonus = floor(baseExp * ratio). Public C4 data carries no rounding rule; both public emulators use round-half-up (Lisvus truncates base EXP then rounds the bonus; Mobius rounds total/per member); pre-cutover JS and the frozen runtime use Math.round on the bonus and can differ in both bonus and eligibility at fractional/half-tie cases. Recorded internal-vs-public/runtime divergence (DEC-27); Goal v13 clean-core handoff (TON14/L2Solo#361).",
             "issue": "https://github.com/TON14/L2Solo/issues/361"
           }
         ]
@@ -20713,9 +20713,9 @@
           },
           {
             "id": "exp.party_shares#2",
-            "classification": "unresolved_authority",
+            "classification": "reference_divergence",
             "severity": "medium",
-            "summary": "Internal provisional canonical uses per-member truncation plus random one-unit remainder distribution from trunc(pool) before bonus; pre-cutover JS/Lisvus use round-half-up and Mobius uses its own share rounding; public evidence does not establish truncation+remainder. With bonus > 1 truncated shares can exceed pool (remainder 0). Frozen runtime keeps round/cutoff/1.71 (DEC-25; clean-core follow-up).",
+            "summary": "Internal canonical (four-build cross-check) uses per-member truncation plus random one-unit remainder distribution from trunc(pool) before bonus; pre-cutover JS/Lisvus use round-half-up and Mobius uses its own share rounding; public evidence does not establish truncation+remainder. With bonus > 1 truncated shares can exceed pool (remainder 0). Frozen runtime keeps round/cutoff/1.71 (DEC-25; Goal v13 clean-core handoff TON14/L2Solo#363).",
             "issue": null
           }
         ]
@@ -21343,7 +21343,7 @@
             "id": "pet.death_loss#1",
             "classification": "reference_divergence",
             "severity": "medium",
-            "summary": "D-11 final internal provisional canonical (four-build cross-check; medium-high): baseLoss = trunc(delta(level) * max(4, 10 - 0.125*(level-1))/100 * 2.0) (negative, trunc toward zero); peace/town zone -> 0; enemy-user owner war-list, pet PvP/war flag or owner flag -> trunc(baseLoss/4) unless safe geo cell -> 0; otherwise full; no PvP/Siege zone exemption. Public divergence: Mobius C4 applies 30%-of-linear round(delta*(6.5-0.07L)*0.3/100) when !PVP||SIEGE; Lisvus applies un-scaled round(delta*(6.5-0.07L)/100) (TODO) only when !PVP&&!SIEGE; pre-cutover JS applies the un-scaled formula unconditionally. C4 skill 2179 restores EXP completely (C4 effect param 200, emulator/frozen data power 100; four-build cross-check: 200 read unclamped; reference restore formula caps effective recovery at full lost EXP, so 200 restores full lost EXP under normal caster stats and never exceeds 100%; exact caster-stat/WIT detail residual ceiling). Frozen runtime/data unchanged; clean-core handoff #322/#295.",
+            "summary": "D-11 final internal canonical (four-build cross-check; medium-high): baseLoss = trunc(delta(level) * max(4, 10 - 0.125*(level-1))/100 * 2.0) (negative, trunc toward zero); peace/town zone -> 0; enemy-user owner war-list, pet PvP/war flag or owner flag -> trunc(baseLoss/4) unless safe geo cell -> 0; otherwise full; no PvP/Siege zone exemption. Public divergence: Mobius C4 applies 30%-of-linear round(delta*(6.5-0.07L)*0.3/100) when !PVP||SIEGE; Lisvus applies un-scaled round(delta*(6.5-0.07L)/100) (TODO) only when !PVP&&!SIEGE; pre-cutover JS applies the un-scaled formula unconditionally. C4 skill 2179 restores EXP completely (C4 effect param 200, emulator/frozen data power 100; four-build cross-check: 200 read unclamped; reference restore formula caps effective recovery at full lost EXP, so 200 restores full lost EXP under normal caster stats and never exceeds 100%; exact caster-stat/WIT detail is a recorded limitation). Frozen runtime/data unchanged; Goal v13 clean-core handoff #322/#295.",
             "issue": "https://github.com/TON14/L2Solo/issues/322"
           },
           {
@@ -21544,7 +21544,7 @@
             "id": "pet.owner_share#2",
             "classification": "reference_divergence",
             "severity": "medium",
-            "summary": "D-11 final internal provisional canonical (four-build cross-check; medium-high): get_exp_type is owner-retained % by pet level: Sin Eater 0, baby 70 L1-19 / 90 L20-81, normal pets/hatchlings/striders/wyvern -1 sentinel. Fixed split owner=trunc(get%*pool/100*expRate*expMul), pet=trunc((100-get%)*pool/100*expRate*expMul) for EXP and SP separately; the shared EXP/EXPSP expMul applies to both sides (four-build [event] exprate evidence; frozen pre-cutover runtime EXP-only is a parity divergence #322/#387); no owner<->pet range check and no alive check in the split; -1 solo no split (owner 100%); -1 party owner 1 - min(1, petDamage/(partyDamage/memberCount)), pet remainder; pet own contribution rewarded directly. Public/emulator divergence: Mobius C4 owner 73 (Wolf), 77->84 Wind, 80->85 Star, 95->97 Twilight (same across Mobius chronicles, not C4-specific) and baby 95 at L50+; Lisvus pet-taken 0.10 for normal pets and 0.30->0.10 baby; C4 data has 90 at L20-81 and no L50+ band; pre-cutover JS flat baby 0.10 and damage-share model superseded. Frozen runtime/data unchanged; clean-core handoff #322. Fixed-split arithmetic is integer truncation toward zero in C4Spec.ExpMul (petTrunc; petOwnerAward/petShareAward) and in pet-rewards/exp-mul-application vectors; frozen pre-cutover JS round is a recorded parity divergence.",
+            "summary": "D-11 final internal canonical (four-build cross-check; medium-high): get_exp_type is owner-retained % by pet level: Sin Eater 0, baby 70 L1-19 / 90 L20-81, normal pets/hatchlings/striders/wyvern -1 sentinel. Fixed split owner=trunc(get%*pool/100*expRate*expMul), pet=trunc((100-get%)*pool/100*expRate*expMul) for EXP and SP separately; the shared EXP/EXPSP expMul applies to both sides (four-build [event] exprate evidence; frozen pre-cutover runtime EXP-only is a parity divergence #322/#387); no owner<->pet range check and no alive check in the split; -1 solo no split (owner 100%); -1 party owner 1 - min(1, petDamage/(partyDamage/memberCount)), pet remainder; pet own contribution rewarded directly. Public/emulator divergence: Mobius C4 owner 73 (Wolf), 77->84 Wind, 80->85 Star, 95->97 Twilight (same across Mobius chronicles, not C4-specific) and baby 95 at L50+; Lisvus pet-taken 0.10 for normal pets and 0.30->0.10 baby; C4 data has 90 at L20-81 and no L50+ band; pre-cutover JS flat baby 0.10 and damage-share model superseded. Frozen runtime/data unchanged; Goal v13 clean-core handoff #322. Fixed-split arithmetic is integer truncation toward zero in C4Spec.ExpMul (petTrunc; petOwnerAward/petShareAward) and in pet-rewards/exp-mul-application vectors; frozen pre-cutover JS round is a recorded parity divergence.",
             "issue": "https://github.com/TON14/L2Solo/issues/322"
           }
         ]
@@ -27266,7 +27266,7 @@
             "id": "crit.physical_skill#1",
             "classification": "implementation_gap",
             "severity": "low",
-            "summary": "Generic physical skill resolution still uses the legacy fixed-angle shield path rather than the general shield/shieldDefAngle slice (G-D3a-5/6/7); target/PvP modifiers and soulshot flags are wired by the stacked D3a target/PvP and D3b shot slices. This rule covers the BaseCritRate critical roll and post-round double; shield/perfect-block remains open under issue 293.",
+            "summary": "Generic physical skill resolution still uses the legacy fixed-angle shield path rather than the general shield/shieldDefAngle slice (G-D3a-5/6/7); target/PvP modifiers and soulshot flags are wired by the stacked D3a target/PvP and D3b shot slices. This rule covers the BaseCritRate critical roll and post-round double; shield/perfect-block remains handoff #293.",
             "issue": "https://github.com/TON14/L2Solo/issues/293"
           },
           {
@@ -29401,7 +29401,7 @@
             "id": "magic.resist_outcome#1",
             "classification": "reference_divergence",
             "severity": "medium",
-            "summary": "Lisvus/Mobius set full-failure magic damage to 1, apply x4 magic crit only on full success and skip the failure branch for non-player attackers. JS/native deal 0 on resistance and may roll crit before halving (DEC-24). Goal v10 target freeze (A6/R-D3a-2): target = crit x4 rolled before resist and applied in all branches; full-failure base 1; half base x0.5; full-success base; exact success-probability helper explicit ceiling; public emulator and JS/native behaviors are divergences. Goal v11 model+vectors synced to the target (MSD-03 resolved); frozen runtime/adapter still implement old JS/native behavior -> runtime handoff TON14/L2Solo#293; magic.resist_outcome demoted from blocking 80 to 79 with crosswalk explanation (explained runtime-lag, not a new finding; re-promote after runtime alignment).",
+            "summary": "Lisvus/Mobius set full-failure magic damage to 1, apply x4 magic crit only on full success and skip the failure branch for non-player attackers. JS/native deal 0 on resistance and may roll crit before halving (DEC-24). Final target (A6/R-D3a-2): crit x4 rolled before resist and applied in all branches; full-failure base 1; half base x0.5; full-success base; success probability uses the final magic.success_rate formula; exact helper alternative is a recorded limitation; public emulator and JS/native behaviors are divergences. Goal v11 model+vectors synced to the target (MSD-03 resolved); frozen runtime/adapter still implement old JS/native behavior -> runtime handoff TON14/L2Solo#293; magic.resist_outcome demoted from blocking 80 to 79 with crosswalk explanation (explained runtime-lag, not a new finding; re-promote after Goal v13 runtime alignment and 14/14 pass with lead approval).",
             "issue": "https://github.com/TON14/L2Solo/issues/293"
           }
         ]
@@ -33743,7 +33743,7 @@
             "id": "geodata.barrier_siege#1",
             "classification": "implementation_gap",
             "severity": "medium",
-            "summary": "Hot siege pathing runs with empty door masks; no castle door closed/open state feeds geodata barriers.",
+            "summary": "Hot siege pathing runs with empty door masks; no castle-door barrier state feeds geodata barriers.",
             "issue": "https://github.com/TON14/L2Solo/issues/357"
           }
         ]
@@ -34919,7 +34919,7 @@
     {
       "ruleId": "prototype.geodata_model",
       "domain": "D4",
-      "title": "Promoted geodata Lean pair: C4-derived components vs unproven algorithms",
+      "title": "Promoted geodata Lean pair: C4-derived components and implementation boundaries",
       "conformanceClass": "uncovered",
       "handoffPriority": "P1",
       "classification": "modeled-invariant",
@@ -36280,7 +36280,7 @@
             "id": "zone.town_peace_containment#1",
             "classification": "documented_behavior",
             "severity": "low",
-            "summary": "Revision mismatch resolved: Lisvus townZones.xml is byte-identical (same sha256) at 9b63d685 and fdc7e33a, so the data citation labels the same content; remaining #215 town/peace coverage items stay open.",
+            "summary": "Revision mismatch resolved: Lisvus townZones.xml is byte-identical (same sha256) at 9b63d685 and fdc7e33a, so the data citation labels the same content; remaining #215 town/peace coverage items remain handoff #215.",
             "issue": "https://github.com/TON14/L2Solo/issues/215"
           }
         ]
@@ -38879,7 +38879,7 @@
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/349",
       "knownDivergences": 2,
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) reference_divergence, unresolved_authority (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) documented_behavior, reference_divergence (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
       "rustImpl": {
         "pureCore": [],
         "runtime": []
@@ -39166,7 +39166,7 @@
     {
       "ruleId": "clan_war.period_and_cooldown",
       "domain": "D6",
-      "title": "Clan-war duration, phases and redeclaration cooldown (observed 24h timeout; public 5-day intended; enforcement open)",
+      "title": "Clan-war duration, phases and redeclaration cooldown (24h timeout; public 5-day divergence recorded)",
       "conformanceClass": "known-divergence",
       "handoffPriority": "none",
       "classification": "modeled-invariant",
@@ -39388,7 +39388,7 @@
     {
       "ruleId": "fishing.activity",
       "domain": "D6",
-      "title": "Fishing activity (authority/data blocked)",
+      "title": "Fishing activity (C4 public target; runtime/data handoff)",
       "conformanceClass": "model-only",
       "handoffPriority": "none",
       "classification": "modeled-invariant",
@@ -39859,14 +39859,14 @@
     {
       "ruleId": "noblesse.grant_and_status",
       "domain": "D6",
-      "title": "Noblesse grant and status (authority blocked)",
-      "conformanceClass": "model-only",
+      "title": "Noblesse grant and status",
+      "conformanceClass": "known-divergence",
       "handoffPriority": "none",
       "classification": "modeled-invariant",
       "leanStatus": "proven-component",
       "issue": "https://github.com/TON14/L2Solo/issues/350",
-      "knownDivergences": 0,
-      "reason": "model-only: no Rust implementation (rustImpl.pureCore and runtime are empty) and not a data-audit rule; 1 model/oracle vector(s) only (leanStatus=proven-component).",
+      "knownDivergences": 2,
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) reference_divergence (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
       "rustImpl": {
         "pureCore": [],
         "runtime": []
@@ -39878,7 +39878,7 @@
         "no executor mapped (no existing test and no adapter)"
       ],
       "oracleVectors": {
-        "total": 1,
+        "total": 15,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 0,
@@ -39889,7 +39889,10 @@
       "oracleFiles": [
         "oracle-vectors/olympiad-noblesse.json"
       ],
-      "referenceDivergenceIds": [],
+      "referenceDivergenceIds": [
+        "noblesse.grant_and_status#1",
+        "noblesse.grant_and_status#2"
+      ],
       "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
@@ -39900,7 +39903,7 @@
       "adapter": {
         "expected": false,
         "hasAdapter": false,
-        "vectors": 1,
+        "vectors": 15,
         "executed": 0,
         "supported": 0,
         "pass": 0,
@@ -39922,14 +39925,14 @@
     {
       "ruleId": "olympiad.competition",
       "domain": "D6",
-      "title": "Grand Olympiad competition (authority blocked)",
-      "conformanceClass": "model-only",
+      "title": "Grand Olympiad competition",
+      "conformanceClass": "known-divergence",
       "handoffPriority": "none",
       "classification": "modeled-invariant",
       "leanStatus": "proven-component",
       "issue": "https://github.com/TON14/L2Solo/issues/350",
-      "knownDivergences": 0,
-      "reason": "model-only: no Rust implementation (rustImpl.pureCore and runtime are empty) and not a data-audit rule; 1 model/oracle vector(s) only (leanStatus=proven-component).",
+      "knownDivergences": 2,
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) documented_behavior, reference_divergence (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
       "rustImpl": {
         "pureCore": [],
         "runtime": []
@@ -39941,7 +39944,7 @@
         "no executor mapped (no existing test and no adapter)"
       ],
       "oracleVectors": {
-        "total": 1,
+        "total": 15,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 0,
@@ -39952,7 +39955,10 @@
       "oracleFiles": [
         "oracle-vectors/olympiad-noblesse.json"
       ],
-      "referenceDivergenceIds": [],
+      "referenceDivergenceIds": [
+        "olympiad.competition#1",
+        "olympiad.competition#2"
+      ],
       "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
@@ -39963,7 +39969,7 @@
       "adapter": {
         "expected": false,
         "hasAdapter": false,
-        "vectors": 1,
+        "vectors": 15,
         "executed": 0,
         "supported": 0,
         "pass": 0,
@@ -39985,14 +39991,14 @@
     {
       "ruleId": "olympiad.hero_selection_and_status",
       "domain": "D6",
-      "title": "Hero selection and status (authority blocked)",
-      "conformanceClass": "model-only",
+      "title": "Hero selection and status",
+      "conformanceClass": "known-divergence",
       "handoffPriority": "none",
       "classification": "modeled-invariant",
       "leanStatus": "proven-component",
       "issue": "https://github.com/TON14/L2Solo/issues/350",
-      "knownDivergences": 0,
-      "reason": "model-only: no Rust implementation (rustImpl.pureCore and runtime are empty) and not a data-audit rule; 1 model/oracle vector(s) only (leanStatus=proven-component).",
+      "knownDivergences": 2,
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) documented_behavior, reference_divergence (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
       "rustImpl": {
         "pureCore": [],
         "runtime": []
@@ -40004,7 +40010,7 @@
         "no executor mapped (no existing test and no adapter)"
       ],
       "oracleVectors": {
-        "total": 1,
+        "total": 15,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 0,
@@ -40015,7 +40021,10 @@
       "oracleFiles": [
         "oracle-vectors/olympiad-noblesse.json"
       ],
-      "referenceDivergenceIds": [],
+      "referenceDivergenceIds": [
+        "olympiad.hero_selection_and_status#1",
+        "olympiad.hero_selection_and_status#2"
+      ],
       "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
@@ -40026,7 +40035,7 @@
       "adapter": {
         "expected": false,
         "hasAdapter": false,
-        "vectors": 1,
+        "vectors": 15,
         "executed": 0,
         "supported": 0,
         "pass": 0,

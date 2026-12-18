@@ -62,7 +62,7 @@
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Target A: full flat/word/block/region-block dispatch, nearest-layer selection (min squared distance, earliest tie), fallback/unknown handling and known values proved for the modelled codec; runtime malformed-geodata handling/native decode path remain tested-only/vector-pinned (no open issue).",
+      "justification": "Target A: full flat/word/block/region-block dispatch, nearest-layer selection (min squared distance, earliest tie), fallback/unknown handling and known values proved for the modelled codec; runtime malformed-geodata handling/native decode path remain tested-only/vector-pinned (no rule-level handoff).",
       "currentLevel": "A"
     },
     "geodata.cell_step_rule": {
@@ -70,7 +70,7 @@
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Target A: full cell-step iff (NSWE exit-bit agreement + Z climb/free-fall window) plus boundary/free-fall/monotonicity; runtime geodata step consumer remains vector-pinned; no open runtime gap recorded for the pure rule.",
+      "justification": "Target A: full cell-step iff (NSWE exit-bit agreement + Z climb/free-fall window) plus boundary/free-fall/monotonicity; runtime geodata step consumer remains vector-pinned; no rule-level runtime handoff recorded for the pure rule.",
       "currentLevel": "A"
     },
     "geodata.region_cell_index": {
@@ -78,7 +78,7 @@
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Target A: full region/block/cell coordinate arithmetic (local X/Y, region reconstruction, block/cell decomposition and bounds) proved for all integer inputs; no open runtime gap recorded for the pure rule.",
+      "justification": "Target A: full region/block/cell coordinate arithmetic (local X/Y, region reconstruction, block/cell decomposition and bounds) proved for all integer inputs; no rule-level runtime handoff recorded for the pure rule.",
       "currentLevel": "A"
     },
     "geodata.los": {
@@ -95,9 +95,9 @@
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Target A: exact closed form ceil(|endZ-cz|/64)*16 proved for all integer inputs plus multiple-of-16/symmetry/zero-iff/monotonicity; A* callers and geodata Z sampling remain runtime/vector-pinned (related issues 296/357).",
+      "justification": "Target A: exact closed form ceil(|endZ-cz|/64)*16 proved for all integer inputs plus multiple-of-16/symmetry/zero-iff/monotonicity; A* callers and geodata Z sampling remain runtime/vector-pinned (related handoffs 296/357).",
       "currentLevel": "A",
-      "limit": "Goal v10 target freeze (A10-15): L2Solo pathfinding implementation invariant; no C4 authority; preserve."
+      "limit": "Final L2Solo-policy implementation invariant: no C4 numeric authority; preserve the A* heuristic and tie behavior; related functional geodata handoffs 296/357; no runtime change required."
     },
     "geodata.barrier_garden_of_eva": {
       "formalizability": "f64-rational-rounding",
@@ -131,8 +131,8 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Target B reached: general predicate/transition components proved in Movement.lean (leanStatus proven-component, currentLevel B) with an explicit component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: native 512^2 StopMove tolerance iff and relay-only JS flag.",
-      "limit": "Pure tolerance predicate and relay flag are proved; movement packet relay, position update pipeline and drift correction are runtime/protocol-owned. Goal v10 target freeze (A10-15): C4 StopMove target; 512 tolerance/collisionHeight scope explicit L2Solo anti-cheat/implementation policy; runtime #357/#324.",
+      "justification": "Target B reached: general predicate/transition components proved in Movement.lean (leanStatus proven-component, currentLevel B) with a recorded component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: native 512^2 StopMove tolerance iff and relay-only JS flag.",
+      "limit": "Pure tolerance predicate and relay flag are proved; movement packet relay, position update pipeline and drift correction are runtime/protocol-owned. C4 StopMove target; 512 tolerance/collisionHeight scope is labelled L2Solo anti-cheat/implementation policy; runtime handoff #357/#324.",
       "currentLevel": "B"
     },
     "movement.heading": {
@@ -149,16 +149,16 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Target B reached: general predicate/transition components proved in Geodata.lean (leanStatus proven-component, currentLevel B) with an explicit component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: zone Z gate, bbox/polygon containment and peace/town membership.",
+      "justification": "Target B reached: general predicate/transition components proved in Geodata.lean (leanStatus proven-component, currentLevel B) with a recorded component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: zone Z gate, bbox/polygon containment and peace/town membership.",
       "currentLevel": "B",
-      "limit": "General containment predicates and zone-membership semantics are proved; zone polygon/table data (121 zones), first-data-order selected peace-zone name, ZoneIndex runtime data and wiring are data/runtime owned and vector-pinned. Goal v10 target freeze (A9-05): containment matches public JS for audited data; frozen data gaps (60 peace zones, sparse Catacombs, duplicate/skewed spawns, 24 respawn timers) remain explicit ceiling; #215."
+      "limit": "General containment predicates and zone-membership semantics are proved; zone polygon/table data (121 zones), first-data-order selected peace-zone name, ZoneIndex runtime data and wiring are data/runtime owned and vector-pinned. Containment matches public JS for audited data; frozen data gaps (60 peace zones, sparse Catacombs, duplicate/skewed spawns, 24 respawn timers) remain recorded data limitations; handoff #215."
     },
     "zone.peace_attack_refusal": {
       "formalizability": "exact",
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Target A: full peace-refusal predicate iff, exact Say2 text and refusal-packet construction proved; runtime Say2 emission/attack guard remains vector/runtime-owned and open gap issue 296.",
+      "justification": "Target A: full peace-refusal predicate iff, exact Say2 text and refusal-packet construction proved; runtime Say2 emission/attack guard remains vector/runtime-owned and handoff #296.",
       "currentLevel": "A"
     },
     "zone.siege_battlefield": {
@@ -175,7 +175,7 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Target B reached: general predicate/transition components proved in Geodata.lean (leanStatus proven-component, currentLevel B) with an explicit component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: water containment membership and drowning lower bounds/tick.",
+      "justification": "Target B reached: general predicate/transition components proved in Geodata.lean (leanStatus proven-component, currentLevel B) with a recorded component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: water containment membership and drowning lower bounds/tick.",
       "currentLevel": "B",
       "limit": "Containment membership and drowning lower-bound/tick rules are proved; water zone tables, breathMul/Add settings, f64 damage values and underwater runtime timers are data/runtime/vector owned."
     },
@@ -184,8 +184,8 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Target B reached: general predicate/transition components proved in WorldRules.lean (leanStatus proven-component, currentLevel B) with an explicit component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: Giran Arena bounds, known/restart/NPC values and arena bound iff.",
-      "limit": "Integer cuboid predicate and boundary coordinates are proved; arena runtime zone registration and duel interaction are covered by arena.* rules / runtime-owned; boundary values vector-pinned. Goal v10 target freeze (A10-06): out-of-scope L2Solo extension; no Goal v12 runtime commitment; #332.",
+      "justification": "Target B reached: general predicate/transition components proved in WorldRules.lean (leanStatus proven-component, currentLevel B) with a recorded component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: Giran Arena bounds, known/restart/NPC values and arena bound iff.",
+      "limit": "Integer cuboid predicate and boundary coordinates are proved; arena runtime zone registration and duel interaction belong to the arena.* extension rules. Final L2Solo-policy non-C4 extension (handoff #332); extension geometry/vectors retained for optional separately scoped implementation; not part of the C4 clean-core target or Goal v13 runtime.",
       "currentLevel": "B"
     },
     "aggro.detection": {
@@ -201,7 +201,7 @@
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Target A: full 10 s grace predicate iff + boot boundary proved; the 1 Hz arming sweep is runtime-owned and vector-pinned; no open runtime gap recorded for the predicate.",
+      "justification": "Target A: full 10 s grace predicate iff + boot boundary proved; the 1 Hz arming sweep is runtime-owned and vector-pinned; no rule-level runtime handoff recorded for the predicate.",
       "currentLevel": "A"
     },
     "aggro.social_assist": {
@@ -226,7 +226,7 @@
       "targetLevel": "A",
       "priority": "P1",
       "owner": "spec-d4d5",
-      "justification": "Target A: complete NpcHate/mostHated spec (eligibility, tie-earliest, transitions, fetch target) over hate-only entries; JS damage accumulator and confusion-debuff preconditions abstracted; runtime hate table remains open issue 352.",
+      "justification": "Target A: complete NpcHate/mostHated spec (eligibility, tie-earliest, transitions, fetch target) over hate-only entries; JS damage accumulator and confusion-debuff preconditions abstracted; runtime hate table remains handoff #352.",
       "currentLevel": "A"
     },
     "aggro.target_validity": {
@@ -242,7 +242,7 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Target B reached: general predicate/transition components proved in WorldRules.lean (leanStatus proven-component, currentLevel B) with an explicit component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: festival member gate and 1200 range switch.",
+      "justification": "Target B reached: general predicate/transition components proved in WorldRules.lean (leanStatus proven-component, currentLevel B) with a recorded component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: festival member gate and 1200 range switch.",
       "currentLevel": "B",
       "limit": "Lean covers the pure member gate, range switch and component predicates; the festival run state/flags and swarmAt timer phase are runtime-owned (issue #296), vector/audit pinned."
     },
@@ -251,7 +251,7 @@
       "targetLevel": "B",
       "priority": "P1",
       "owner": "spec-d4d5",
-      "justification": "Target B reached: general predicate/transition components proved in Aggro.lean (leanStatus proven-component, currentLevel B) with an explicit component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: click/attack-request decision matrix (select/ignore/queue/root).",
+      "justification": "Target B reached: general predicate/transition components proved in Aggro.lean (leanStatus proven-component, currentLevel B) with a recorded component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: click/attack-request decision matrix (select/ignore/queue/root).",
       "limit": "Pure click/attack decision matrix is proved; protocol packet flow, client click timing and targeting state are runtime/UI-owned; vectors pin the case table.",
       "currentLevel": "B"
     },
@@ -260,7 +260,7 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Target B reached: general predicate/transition components proved in WorldRules.lean (leanStatus proven-component, currentLevel B) with an explicit component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: Orfen 40/30/30 bucket/coords, repeated coordinates and spawn Z/head.",
+      "justification": "Target B reached: general predicate/transition components proved in WorldRules.lean (leanStatus proven-component, currentLevel B) with a recorded component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: Orfen 40/30/30 bucket/coords, repeated coordinates and spawn Z/head.",
       "currentLevel": "B",
       "limit": "Pure partition/selection/fallback rules are proved; Orfen 210 s timer, RNG roll distribution and 3-D coordinate table data/territory geometry sampling are vector/runtime owned."
     },
@@ -269,7 +269,7 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Target B reached: general predicate/transition components proved in WorldRules.lean (leanStatus proven-component, currentLevel B) with an explicit component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: delay applicability and rational floor formula.",
+      "justification": "Target B reached: general predicate/transition components proved in WorldRules.lean (leanStatus proven-component, currentLevel B) with a recorded component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: delay applicability and rational floor formula.",
       "currentLevel": "B",
       "limit": "Applicability and the rational floor formula are proved; f64 evaluation/rounding parity, RNG roll and native/JS respawn scheduling are vector/runtime pinned."
     },
@@ -278,7 +278,7 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Target B reached: general predicate/transition components proved in WorldRules.lean (leanStatus proven-component, currentLevel B) with an explicit component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: integer-hour roll formula and known bounds.",
+      "justification": "Target B reached: general predicate/transition components proved in WorldRules.lean (leanStatus proven-component, currentLevel B) with a recorded component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: integer-hour roll formula and known bounds.",
       "currentLevel": "B",
       "limit": "Integer-hour formula and boundary/known cases are proved; RNG roll clamp [0,0.999999999], roll distribution and persistence scheduling are vector/runtime owned."
     },
@@ -287,7 +287,7 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Target B reached: general predicate/transition components proved in WorldRules.lean (leanStatus proven-component, currentLevel B) with an explicit component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: period matrix, game-minute cycle, night boundary and revision.",
+      "justification": "Target B reached: general predicate/transition components proved in WorldRules.lean (leanStatus proven-component, currentLevel B) with a recorded component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: period matrix, game-minute cycle, night boundary and revision.",
       "currentLevel": "B",
       "limit": "Period activation, cycle bound and revision semantics are proved; game-clock epoch, timer scheduling and runtime period switching are vector/runtime owned."
     },
@@ -296,7 +296,7 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Target B reached: general predicate/transition components proved in WorldRules.lean (leanStatus proven-component, currentLevel B) with an explicit component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: sweepable decay max, retry and discard thresholds.",
+      "justification": "Target B reached: general predicate/transition components proved in WorldRules.lean (leanStatus proven-component, currentLevel B) with a recorded component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: sweepable decay max, retry and discard thresholds.",
       "currentLevel": "B",
       "limit": "Pure decay/retry/discard rules are proved; native corpse removal retry loop/timers are runtime-owned, sweep intervals vector-pinned."
     },
@@ -305,7 +305,7 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Target B reached: general predicate/transition components proved in WorldRules.lean (leanStatus proven-component, currentLevel B) with an explicit component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: seal-managed spawn id set.",
+      "justification": "Target B reached: general predicate/transition components proved in WorldRules.lean (leanStatus proven-component, currentLevel B) with a recorded component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: seal-managed spawn id set.",
       "currentLevel": "B",
       "limit": "Pure id-set invariant is proved; seal state/quest lifecycle, data ownership and native spawn-skip wiring are runtime/data owned; table values are vector-pinned."
     },
@@ -314,7 +314,7 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Target B reached: general predicate/transition components proved in WorldRules.lean (leanStatus proven-component, currentLevel B) with an explicit component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: RestartPoint locations 0..3, failure, priority, reason and follow flags.",
+      "justification": "Target B reached: general predicate/transition components proved in WorldRules.lean (leanStatus proven-component, currentLevel B) with a recorded component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: RestartPoint locations 0..3, failure, priority, reason and follow flags.",
       "currentLevel": "B",
       "limit": "Full JS decision model is proved; native restart path implements only location 0, while clan-hall/castle/HQ flows and teleport/clan data are reference-backed and vector-pinned."
     },
@@ -323,8 +323,8 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Target B reached: general predicate/transition components proved in PvpParty.lean (leanStatus proven-component, currentLevel B) with an explicit component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: arena-death active/destination/flags and suppression components.",
-      "limit": "Pure arena-death decision/flags/destination and arena suppression components are proved; native-only arena restart path, duel-session lifecycle and DeathPacket wiring are integration-owned (gap notes). Goal v10 target freeze (A10-06): out-of-scope L2Solo extension; no Goal v12 runtime commitment; #332/#295.",
+      "justification": "Target B reached: general predicate/transition components proved in PvpParty.lean (leanStatus proven-component, currentLevel B) with a recorded component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: arena-death active/destination/flags and suppression components.",
+      "limit": "Pure arena-death decision/flags/destination and arena suppression components are proved; native arena restart path, duel-session lifecycle and DeathPacket wiring are integration handoffs. Final L2Solo-policy non-C4 extension (handoff #332, cross-ref #295); extension model/vectors retained for optional separately scoped implementation; not part of the C4 clean-core target or Goal v13 runtime.",
       "currentLevel": "B"
     },
     "restart.escape_recall": {
@@ -332,7 +332,7 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Target B reached: general predicate/transition components proved in WorldRules.lean (leanStatus proven-component, currentLevel B) with an explicit component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: closed towns, Floran reroute and recall-method policy.",
+      "justification": "Target B reached: general predicate/transition components proved in WorldRules.lean (leanStatus proven-component, currentLevel B) with a recorded component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: closed towns, Floran reroute and recall-method policy.",
       "currentLevel": "B",
       "limit": "Pure policy predicates are proved; route fee/teleport execution, map-server teleport and allowed route-id data are runtime/table/vector owned."
     },
@@ -341,7 +341,7 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Target B reached: general predicate/transition components proved in WorldRules.lean (leanStatus proven-component, currentLevel B) with an explicit component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: chance table bounds, priority picker, roll, AI type and reuse clamp.",
+      "justification": "Target B reached: general predicate/transition components proved in WorldRules.lean (leanStatus proven-component, currentLevel B) with a recorded component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: chance table bounds, priority picker, roll, AI type and reuse clamp.",
       "currentLevel": "B",
       "limit": "Chance table, pick priority and AI-type components are proved; native hot-loop skill ordering/tick scheduling and RNG draws are vector-pinned (finite-state threshold model)."
     },
@@ -350,7 +350,7 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Target B reached: general predicate/transition components proved in WorldRules.lean (leanStatus proven-component, currentLevel B) with an explicit component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: forget/timeout/attack-range thresholds.",
+      "justification": "Target B reached: general predicate/transition components proved in WorldRules.lean (leanStatus proven-component, currentLevel B) with a recorded component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: forget/timeout/attack-range thresholds.",
       "currentLevel": "B",
       "limit": "Pure threshold predicates and boundaries are proved; JS 1 Hz timers vs native tick loop, target re-selection order and geodata pathing remain runtime-owned."
     },
@@ -359,7 +359,7 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Target B reached: general predicate/transition components proved in WorldRules.lean (leanStatus proven-component, currentLevel B) with an explicit component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: wander eligibility, away-from-home, walk-roll and return teleport predicates.",
+      "justification": "Target B reached: general predicate/transition components proved in WorldRules.lean (leanStatus proven-component, currentLevel B) with a recorded component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: wander eligibility, away-from-home, walk-roll and return teleport predicates.",
       "currentLevel": "B",
       "limit": "Pure threshold/roll predicates are proved; RNG roll sampling, native wander step sampling and runtime waypoint/polygon state are vector/runtime owned."
     },
@@ -368,7 +368,7 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Target B reached: general predicate/transition components proved in WorldRules.lean (leanStatus proven-component, currentLevel B) with an explicit component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: impairment, root, silence and fake-death gates.",
+      "justification": "Target B reached: general predicate/transition components proved in WorldRules.lean (leanStatus proven-component, currentLevel B) with a recorded component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: impairment, root, silence and fake-death gates.",
       "currentLevel": "B",
       "limit": "Pure control predicates are proved; native effect stacking/priority and duration timers are runtime-owned and vector-pinned."
     },
@@ -377,8 +377,8 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Target B reached: general predicate/transition components proved in Proofs.lean (leanStatus proven-component, currentLevel B) with an explicit component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: prototype boundary/known geodata theorems (DEC-17 limit).",
-      "limit": "DEC-17 component boundary: the promoted l2-geodata-lean prototype proves the 9 boundary/known geodata theorems; full functional geodata rules are modelled in C4Spec/Geodata.lean; native geodata runtime remains the process boundary. Goal v10 target freeze: promoted geodata integer components C4-derived/proven; unproven algorithm components explicit ceiling (DEC-17); no target change.",
+      "justification": "Target B reached: general predicate/transition components proved in Proofs.lean with a component/data limit; the promoted geodata Lean pair covers C4-derivable integer primitives (cell decode, cell step, region cell index, LOS component, A* heuristic) used by the C4 geodata rules; the A* heuristic itself is L2Solo-policy implementation guidance; block-type dispatch/nearest-layer fallback, full LOS sampling, walk/A* chains, loading/barriers and planner/wish/bot prototypes are implementation boundaries carried by the geodata.los and geodata.barriers rules.",
+      "limit": "DEC-17 prototype boundary: 9 promoted geodata theorems / 7 functions map to C4-derivable components; unproven codec dispatch/LOS sampling/walk-A* chains/loading/barriers are implementation/formal boundaries tracked by the geodata rules (handoffs 296/357); no independent JS oracle for walk/LOS/path; final C4-public resolved target with no semantic question remaining.",
       "currentLevel": "B"
     }
   }

@@ -222,108 +222,383 @@ theorem c4Alliance_invite_at_cap_none :
 
 /-! ## Olympiad, hero and Noblesse proofs -/
 
+theorem olympiadDefaultParams_known :
+    C4Spec.Social.olympiadDefaultParams.minLevel = 76 ∧
+    C4Spec.Social.olympiadDefaultParams.requiresNoblesse = true ∧
+    C4Spec.Social.olympiadDefaultParams.requiresThirdClass = true ∧
+    C4Spec.Social.olympiadDefaultParams.requiresMainClass = true ∧
+    C4Spec.Social.olympiadDefaultParams.requirePositivePoints = true ∧
+    C4Spec.Social.olympiadDefaultParams.initialPoints = 18 ∧
+    C4Spec.Social.olympiadDefaultParams.weeklyPoints = 3 ∧
+    C4Spec.Social.olympiadDefaultParams.weeklyBonusCount = 4 ∧
+    C4Spec.Social.olympiadDefaultParams.winTransferDivisor = 3 ∧
+    C4Spec.Social.olympiadDefaultParams.heroCountPerClass = 1 ∧
+    C4Spec.Social.olympiadDefaultParams.heroDurationMonths = 1 ∧
+    C4Spec.Social.olympiadDefaultParams.heroMinMatches = 5 ∧
+    C4Spec.Social.olympiadDefaultParams.heroMinWins = 1 ∧
+    C4Spec.Social.olympiadDefaultParams.windowStartHourLocal = 20 ∧
+    C4Spec.Social.olympiadDefaultParams.windowEndHourLocal = 24 ∧
+    C4Spec.Social.olympiadDefaultParams.prepSeconds = 45 ∧
+    C4Spec.Social.olympiadDefaultParams.matchSeconds = 180 := by decide
+
+theorem olympiadConstants_known :
+    olympiadPeriodMonths = 1 ∧ olympiadNominationDayOfMonth = 1 ∧
+    olympiadPreNoticeSeconds = 30 ∧ olympiadArenaCount = 22 ∧
+    olympiadExchangeThresholdPoints = 50 ∧ olympiadGatePassesPerPoint = 1000 ∧
+    olympiadNonClassedBonusGatePasses = 50 := by decide
+
 theorem olympiadEligible_iff (p : OlympiadParams) (e : OlympiadEntry) :
     olympiadEligible p e = true ↔
-      0 < e.level ∧ p.minLevel ≤ e.level ∧ (p.requiresNoblesse → e.noblesse = true) := by
+      (p.requiresNoblesse → e.noblesse = true) ∧
+      (p.requiresThirdClass → e.thirdClass = true) ∧
+      (p.requiresMainClass → e.mainClass = true) ∧
+      (p.requirePositivePoints → 0 < e.points) ∧
+      0 < e.level ∧ p.minLevel ≤ e.level := by
   unfold olympiadEligible; simp only [decide_eq_true_eq]
 theorem olympiadEligible_implies_minLevel {p : OlympiadParams} {e : OlympiadEntry}
     (h : olympiadEligible p e = true) : p.minLevel ≤ e.level := by
-  rcases (olympiadEligible_iff p e).mp h with ⟨_, hle, _⟩
+  rcases (olympiadEligible_iff p e).mp h with ⟨_, _, _, _, _, hle⟩
   exact hle
 theorem olympiadEligible_requires_noblesse {p : OlympiadParams} {e : OlympiadEntry}
     (h : olympiadEligible p e = true) (hn : p.requiresNoblesse = true) : e.noblesse = true := by
-  rcases (olympiadEligible_iff p e).mp h with ⟨_, _, hnb⟩
+  rcases (olympiadEligible_iff p e).mp h with ⟨hnb, _, _, _, _, _⟩
   exact hnb hn
+theorem olympiadEligible_requires_thirdClass {p : OlympiadParams} {e : OlympiadEntry}
+    (h : olympiadEligible p e = true) (hn : p.requiresThirdClass = true) : e.thirdClass = true := by
+  rcases (olympiadEligible_iff p e).mp h with ⟨_, htc, _, _, _, _⟩
+  exact htc hn
+theorem olympiadEligible_requires_mainClass {p : OlympiadParams} {e : OlympiadEntry}
+    (h : olympiadEligible p e = true) (hn : p.requiresMainClass = true) : e.mainClass = true := by
+  rcases (olympiadEligible_iff p e).mp h with ⟨_, _, hmc, _, _, _⟩
+  exact hmc hn
+theorem olympiadEligible_requires_positive_points {p : OlympiadParams} {e : OlympiadEntry}
+    (h : olympiadEligible p e = true) (hn : p.requirePositivePoints = true) : 0 < e.points := by
+  rcases (olympiadEligible_iff p e).mp h with ⟨_, _, _, hpp, _, _⟩
+  exact hpp hn
 theorem olympiadEligible_zero_level (p : OlympiadParams) (e : OlympiadEntry)
     (h : e.level = 0) : olympiadEligible p e = false := by
   unfold olympiadEligible; simp [h]
-theorem olympiadPointsFor_win (p : OlympiadParams) :
-    olympiadPointsFor p 1 = p.winPoints := by unfold olympiadPointsFor; simp
-theorem olympiadPointsFor_draw (p : OlympiadParams) :
-    olympiadPointsFor p 0 = p.drawPoints := by unfold olympiadPointsFor; simp
-theorem olympiadPointsFor_loss (p : OlympiadParams) (outcome : Nat) (h1 : outcome ≠ 1)
-    (h2 : outcome ≠ 0) : olympiadPointsFor p outcome = p.lossPoints := by
-  unfold olympiadPointsFor; simp [h1, h2]
+theorem olympiadEligible_known :
+    olympiadEligible olympiadDefaultParams
+      { noblesse := true, thirdClass := true, mainClass := true, level := 76, classId := 1, points := 18, matchCount := 5, wins := 1 } = true ∧
+    olympiadEligible olympiadDefaultParams
+      { noblesse := false, thirdClass := true, mainClass := true, level := 76, classId := 1, points := 18, matchCount := 5, wins := 1 } = false ∧
+    olympiadEligible olympiadDefaultParams
+      { noblesse := true, thirdClass := false, mainClass := true, level := 76, classId := 1, points := 18, matchCount := 5, wins := 1 } = false ∧
+    olympiadEligible olympiadDefaultParams
+      { noblesse := true, thirdClass := true, mainClass := false, level := 76, classId := 1, points := 18, matchCount := 5, wins := 1 } = false ∧
+    olympiadEligible olympiadDefaultParams
+      { noblesse := true, thirdClass := true, mainClass := true, level := 76, classId := 1, points := 0, matchCount := 5, wins := 1 } = false ∧
+    olympiadEligible olympiadDefaultParams
+      { noblesse := true, thirdClass := true, mainClass := true, level := 75, classId := 1, points := 18, matchCount := 5, wins := 1 } = false := by decide
+
+theorem olympiadWeeklyBonusDays_default :
+    olympiadWeeklyBonusDays olympiadDefaultParams = [7, 14, 21, 28] := by decide
+theorem olympiadPointsAtDay_default (day : Nat) :
+    olympiadPointsAtDay olympiadDefaultParams day = 18 + 3 * min (day / 7) 4 := by
+  simp [olympiadPointsAtDay, olympiadDefaultParams]
+theorem olympiadPointsAtDay_known :
+    olympiadPointsAtDay olympiadDefaultParams 0 = 18 ∧
+    olympiadPointsAtDay olympiadDefaultParams 6 = 18 ∧
+    olympiadPointsAtDay olympiadDefaultParams 7 = 21 ∧
+    olympiadPointsAtDay olympiadDefaultParams 14 = 24 ∧
+    olympiadPointsAtDay olympiadDefaultParams 21 = 27 ∧
+    olympiadPointsAtDay olympiadDefaultParams 28 = 30 ∧
+    olympiadPointsAtDay olympiadDefaultParams 29 = 30 ∧
+    olympiadPointsAtDay olympiadDefaultParams 35 = 30 := by decide
+
+theorem olympiadPointTransfer_eq (p : OlympiadParams) (p1 p2 : Nat) :
+    olympiadPointTransfer p p1 p2 =
+      min (p1 / p.winTransferDivisor) (p2 / p.winTransferDivisor) := rfl
+theorem olympiadPointTransfer_comm (p : OlympiadParams) (p1 p2 : Nat) :
+    olympiadPointTransfer p p1 p2 = olympiadPointTransfer p p2 p1 := by
+  unfold olympiadPointTransfer
+  exact Nat.min_comm _ _
+theorem olympiadPointTransfer_le_winner (p : OlympiadParams) (p1 p2 : Nat) :
+    olympiadPointTransfer p p1 p2 ≤ p1 := by
+  unfold olympiadPointTransfer
+  exact Nat.le_trans (Nat.min_le_left _ _) (Nat.div_le_self p1 p.winTransferDivisor)
+theorem olympiadPointTransfer_le_loser (p : OlympiadParams) (p1 p2 : Nat) :
+    olympiadPointTransfer p p1 p2 ≤ p2 := by
+  unfold olympiadPointTransfer
+  exact Nat.le_trans (Nat.min_le_right _ _) (Nat.div_le_self p2 p.winTransferDivisor)
+theorem olympiadPointTransfer_known :
+    olympiadPointTransfer olympiadDefaultParams 180 90 = 30 ∧
+    olympiadPointTransfer olympiadDefaultParams 90 180 = 30 ∧
+    olympiadPointTransfer olympiadDefaultParams 2 2 = 0 ∧
+    olympiadPointTransfer olympiadDefaultParams 5 2 = 0 ∧
+    olympiadPointTransfer olympiadDefaultParams 30 30 = 10 ∧
+    olympiadPointTransfer olympiadDefaultParams 29 29 = 9 := by decide
+theorem olympiadApplyPointTransfer_known :
+    olympiadApplyPointTransfer olympiadDefaultParams 180 90 = (210, 60) ∧
+    olympiadApplyPointTransfer olympiadDefaultParams 90 180 = (120, 150) ∧
+    olympiadApplyPointTransfer olympiadDefaultParams 2 2 = (2, 2) ∧
+    olympiadApplyPointTransfer olympiadDefaultParams 5 2 = (5, 2) := by decide
+
+theorem olympiadWindowOpen_iff (p : OlympiadParams) (minuteOfDay : Nat) :
+    olympiadWindowOpen p minuteOfDay = true ↔
+      p.windowStartHourLocal * 60 ≤ minuteOfDay ∧
+        minuteOfDay < p.windowEndHourLocal * 60 := by
+  unfold olympiadWindowOpen; simp only [decide_eq_true_eq]
+theorem olympiadWindowOpen_default_known :
+    olympiadWindowOpen olympiadDefaultParams 1199 = false ∧
+    olympiadWindowOpen olympiadDefaultParams 1200 = true ∧
+    olympiadWindowOpen olympiadDefaultParams 1439 = true ∧
+    olympiadWindowOpen olympiadDefaultParams 0 = false := by decide
+
+theorem olympiadCanExchange_iff (points : Nat) :
+    olympiadCanExchange points = true ↔ olympiadExchangeThresholdPoints < points := by
+  unfold olympiadCanExchange; simp only [decide_eq_true_eq]
+theorem olympiadExchange_known :
+    olympiadCanExchange 50 = false ∧ olympiadCanExchange 51 = true ∧
+    olympiadGatePassesFor 50 = 50000 ∧ olympiadGatePassesFor 51 = 51000 := by decide
+
+theorem heroDefaultParams_known :
+    heroDefaultParams.heroCountPerClass = 1 ∧
+    heroDefaultParams.heroDurationMonths = 1 ∧
+    heroDefaultParams.heroMinMatches = 5 ∧
+    heroDefaultParams.heroMinWins = 1 := by decide
+
+theorem olympiadHeroCandidate_iff (p : OlympiadParams) (e : OlympiadEntry) :
+    olympiadHeroCandidate p e = true ↔
+      olympiadEligible p e = true ∧
+        p.heroMinMatches ≤ e.matchCount ∧ p.heroMinWins ≤ e.wins := by
+  unfold olympiadHeroCandidate
+  simp [Bool.and_eq_true, decide_eq_true_eq]
+theorem olympiadHeroCandidate_known :
+    olympiadHeroCandidate olympiadDefaultParams
+      { noblesse := true, thirdClass := true, mainClass := true, level := 76, classId := 1, points := 100, matchCount := 5, wins := 1 } = true ∧
+    olympiadHeroCandidate olympiadDefaultParams
+      { noblesse := true, thirdClass := true, mainClass := true, level := 76, classId := 1, points := 100, matchCount := 4, wins := 1 } = false ∧
+    olympiadHeroCandidate olympiadDefaultParams
+      { noblesse := true, thirdClass := true, mainClass := true, level := 76, classId := 1, points := 100, matchCount := 5, wins := 0 } = false ∧
+    olympiadHeroCandidate olympiadDefaultParams
+      { noblesse := true, thirdClass := true, mainClass := true, level := 76, classId := 1, points := 100, matchCount := 6, wins := 1 } = true ∧
+    olympiadHeroCandidate olympiadDefaultParams
+      { noblesse := true, thirdClass := true, mainClass := true, level := 76, classId := 1, points := 100, matchCount := 6, wins := 2 } = true ∧
+    olympiadHeroCandidate olympiadDefaultParams
+      { noblesse := false, thirdClass := true, mainClass := true, level := 76, classId := 1, points := 100, matchCount := 6, wins := 1 } = false := by decide
+
+theorem heroOutranks_asymm {a b : OlympiadEntry}
+    (h1 : heroOutranks a b = true) (h2 : heroOutranks b a = true) : False := by
+  unfold heroOutranks at h1 h2
+  simp only [decide_eq_true_eq] at h1 h2
+  omega
+theorem heroOutranks_irrefl (a : OlympiadEntry) : heroOutranks a a = false := by
+  unfold heroOutranks; simp
+
+theorem olympiadHeroTop_facts {p : OlympiadParams} {entries : List OlympiadEntry}
+    {classId : Nat} {x : OlympiadEntry}
+    (h : olympiadHeroTop p entries classId x = true) :
+    x.classId = classId ∧ olympiadHeroCandidate p x = true ∧
+      entries.countP (fun e => decide (e = x)) = 1 ∧
+      ∀ e ∈ entries,
+        (!(decide (e.classId = classId) && olympiadHeroCandidate p e) ||
+          decide (e = x) || heroOutranks x e) = true := by
+  unfold olympiadHeroTop at h
+  simp only [Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq, and_assoc] at h
+  rcases h with ⟨hclass, hcand, hcount, hall⟩
+  exact ⟨hclass, hcand, hcount, hall⟩
+
 theorem olympiadHeroesForClass_subset (p : OlympiadParams) (entries : List OlympiadEntry)
     (classId : Nat) {e : OlympiadEntry}
     (h : e ∈ olympiadHeroesForClass p entries classId) :
-    e ∈ entries ∧ e.classId = classId ∧ olympiadEligible p e = true := by
+    e ∈ entries ∧ e.classId = classId ∧ olympiadHeroCandidate p e = true := by
   unfold olympiadHeroesForClass at h
-  have hfilter : e ∈ entries.filter (fun e => e.classId = classId && olympiadEligible p e) :=
-    List.mem_of_mem_take h
-  rw [List.mem_filter] at hfilter
-  rcases hfilter with ⟨hme, hp⟩
-  simp only [Bool.and_eq_true, decide_eq_true_eq] at hp
-  exact ⟨hme, hp.1, hp.2⟩
+  cases hfind : entries.find? (fun e => olympiadHeroTop p entries classId e) with
+  | none => simp [hfind] at h
+  | some x =>
+    have hx : e = x := by simpa [hfind] using h
+    subst hx
+    have hmem : e ∈ entries := List.mem_of_find?_eq_some hfind
+    have htop : olympiadHeroTop p entries classId e = true := List.find?_some hfind
+    rcases olympiadHeroTop_facts htop with ⟨hclass, hcand, _, _⟩
+    exact ⟨hmem, hclass, hcand⟩
 theorem olympiadHeroesForClass_length_le (p : OlympiadParams) (entries : List OlympiadEntry)
     (classId : Nat) :
-    (olympiadHeroesForClass p entries classId).length ≤ p.heroCountPerClass := by
+    (olympiadHeroesForClass p entries classId).length ≤ 1 := by
   unfold olympiadHeroesForClass
-  exact List.length_take_le p.heroCountPerClass
-    (entries.filter (fun e => e.classId = classId && olympiadEligible p e))
-theorem olympiadHeroesForClass_length_entries (p : OlympiadParams) (entries : List OlympiadEntry)
-    (classId : Nat) :
+  cases entries.find? (fun e => olympiadHeroTop p entries classId e) <;> simp
+theorem olympiadHeroesForClass_length_entries (p : OlympiadParams)
+    (entries : List OlympiadEntry) (classId : Nat) :
     (olympiadHeroesForClass p entries classId).length ≤ entries.length := by
   unfold olympiadHeroesForClass
-  rw [List.length_take]
-  have h2 := List.length_filter_le (fun e => e.classId = classId && olympiadEligible p e) entries
-  omega
-theorem heroJewelryIds_length : heroJewelryIds.length = 11 := by decide
-theorem heroJewelryExempt_iff (itemId : Nat) :
-    heroJewelryExemptFromPkDrop itemId = true ↔ 6611 ≤ itemId ∧ itemId ≤ 6621 := by
-  unfold heroJewelryExemptFromPkDrop
-  simp only [decide_eq_true_eq, heroJewelryIds, List.mem_map, List.mem_range]
-  constructor
-  · intro h; rcases h with ⟨i, hi, rfl⟩; omega
-  · intro h; exact ⟨itemId - 6611, by omega, by omega⟩
-theorem heroJewelryExempt_known :
-    heroJewelryExemptFromPkDrop 6611 = true ∧ heroJewelryExemptFromPkDrop 6621 = true ∧
-    heroJewelryExemptFromPkDrop 6610 = false ∧ heroJewelryExemptFromPkDrop 6622 = false := by decide
+  cases hfind : entries.find? (fun e => olympiadHeroTop p entries classId e) with
+  | none => simp
+  | some x =>
+    simp only [List.length_singleton]
+    exact List.length_pos_of_mem (List.mem_of_find?_eq_some hfind)
+theorem olympiadHeroesForClass_exact_tie_empty (p : OlympiadParams)
+    (entries : List OlympiadEntry) (classId : Nat)
+    (htie : ∀ e ∈ entries, ∀ f ∈ entries,
+      e.classId = classId → f.classId = classId →
+      olympiadHeroCandidate p e = true → olympiadHeroCandidate p f = true →
+        e.points = f.points ∧ e.matchCount = f.matchCount)
+    (hex : ∃ e ∈ entries, ∃ f ∈ entries, e ≠ f ∧
+      e.classId = classId ∧ f.classId = classId ∧
+      olympiadHeroCandidate p e = true ∧ olympiadHeroCandidate p f = true) :
+    olympiadHeroesForClass p entries classId = [] := by
+  unfold olympiadHeroesForClass
+  cases hfind : entries.find? (fun e => olympiadHeroTop p entries classId e) with
+  | none => rfl
+  | some z =>
+    exfalso
+    have hz : z ∈ entries := List.mem_of_find?_eq_some hfind
+    have hztop : olympiadHeroTop p entries classId z = true := List.find?_some hfind
+    rcases olympiadHeroTop_facts hztop with ⟨hzclass, hzcand, _, hall⟩
+    rcases hex with ⟨e, hemem, f, hfmem, hef, heclass, hfclass, hecand, hfcand⟩
+    have hchoose : ∃ w ∈ entries, w.classId = classId ∧
+        olympiadHeroCandidate p w = true ∧ w ≠ z := by
+      by_cases hez : e = z
+      · refine ⟨f, hfmem, hfclass, hfcand, ?_⟩
+        intro hfz
+        exact hef (hez.trans hfz.symm)
+      · exact ⟨e, hemem, heclass, hecand, hez⟩
+    rcases hchoose with ⟨w, hwmem, hwclass, hwcand, hwne⟩
+    have hout : heroOutranks z w = true := by
+      have hcond := hall w hwmem
+      have hconj : (decide (w.classId = classId) && olympiadHeroCandidate p w) = true := by
+        simp [hwclass, hwcand]
+      have hwz : decide (w = z) = false := by simp [hwne]
+      rw [hconj, hwz] at hcond
+      simpa using hcond
+    have hties := htie z hz w hwmem hzclass hwclass hzcand hwcand
+    unfold heroOutranks at hout
+    simp only [decide_eq_true_eq] at hout
+    omega
+theorem olympiadHeroesForClass_known :
+    olympiadHeroesForClass olympiadDefaultParams
+      [ { noblesse := true, thirdClass := true, mainClass := true, level := 75, classId := 1, points := 500, matchCount := 6, wins := 2 },
+        { noblesse := true, thirdClass := true, mainClass := true, level := 76, classId := 1, points := 300, matchCount := 6, wins := 1 },
+        { noblesse := true, thirdClass := true, mainClass := true, level := 76, classId := 1, points := 250, matchCount := 6, wins := 1 },
+        { noblesse := true, thirdClass := true, mainClass := true, level := 76, classId := 2, points := 400, matchCount := 6, wins := 1 } ] 1 =
+      [ { noblesse := true, thirdClass := true, mainClass := true, level := 76, classId := 1, points := 300, matchCount := 6, wins := 1 } ] := by decide
+theorem olympiadHeroesForClass_tie_known :
+    olympiadHeroesForClass olympiadDefaultParams
+      [ { noblesse := true, thirdClass := true, mainClass := true, level := 76, classId := 1, points := 300, matchCount := 6, wins := 1 },
+        { noblesse := true, thirdClass := true, mainClass := true, level := 76, classId := 1, points := 300, matchCount := 6, wins := 2 },
+        { noblesse := true, thirdClass := true, mainClass := true, level := 76, classId := 1, points := 200, matchCount := 6, wins := 3 } ] 1 = [] := by decide
+
+theorem heroAwardedAtSelection_known (cycle classId : Nat) :
+    (heroAwardedAtSelection cycle classId).isHero = true ∧
+    (heroAwardedAtSelection cycle classId).heroClassId = classId ∧
+    (heroAwardedAtSelection cycle classId).heroCycle = cycle ∧
+    (heroAwardedAtSelection cycle classId).heroWeaponGranted = true ∧
+    (heroAwardedAtSelection cycle classId).standBy = true ∧
+    (heroAwardedAtSelection cycle classId).abilitiesActive = false := by
+  simp [heroAwardedAtSelection, and_assoc]
+theorem activateHeroAtMonument_hero (st : HeroStatus) (h : st.isHero = true) :
+    (activateHeroAtMonument st).standBy = false ∧
+    (activateHeroAtMonument st).abilitiesActive = true := by
+  unfold activateHeroAtMonument; simp [h]
+theorem activateHeroAtMonument_nonhero (st : HeroStatus) (h : st.isHero = false) :
+    activateHeroAtMonument st = st := by
+  unfold activateHeroAtMonument; simp [h]
+theorem impoundHeroWeapon_known (st : HeroStatus) :
+    (impoundHeroWeapon st).heroWeaponGranted = false ∧
+    (impoundHeroWeapon st).abilitiesActive = false ∧
+    (impoundHeroWeapon st).standBy = true := by
+  simp [impoundHeroWeapon, and_assoc]
 theorem heroStatusAtSelection_clears (cycle nextSelectionCycle : Nat) (st : HeroStatus)
     (h : nextSelectionCycle ≤ cycle) :
     (heroStatusAtSelection cycle nextSelectionCycle st).isHero = false ∧
-    (heroStatusAtSelection cycle nextSelectionCycle st).heroJewelry = false ∧
-    (heroStatusAtSelection cycle nextSelectionCycle st).heroClassId = 0 := by
-  unfold heroStatusAtSelection; simp [h]
+    (heroStatusAtSelection cycle nextSelectionCycle st).heroClassId = 0 ∧
+    (heroStatusAtSelection cycle nextSelectionCycle st).heroWeaponGranted = false ∧
+    (heroStatusAtSelection cycle nextSelectionCycle st).standBy = true ∧
+    (heroStatusAtSelection cycle nextSelectionCycle st).abilitiesActive = false := by
+  unfold heroStatusAtSelection; simp [h, and_assoc]
 theorem heroStatusAtSelection_preserves (cycle nextSelectionCycle : Nat) (st : HeroStatus)
     (h : ¬ nextSelectionCycle ≤ cycle) :
     heroStatusAtSelection cycle nextSelectionCycle st = st := by
   unfold heroStatusAtSelection; simp [h]
-theorem heroSelection_clears_jewelry (cycle nextSelectionCycle : Nat) (st : HeroStatus)
+theorem heroSelection_clears_weapon (cycle nextSelectionCycle : Nat) (st : HeroStatus)
     (h : nextSelectionCycle ≤ cycle) :
-    (heroStatusAtSelection cycle nextSelectionCycle st).heroJewelry = false := by
-  exact (heroStatusAtSelection_clears cycle nextSelectionCycle st h).2.1
+    (heroStatusAtSelection cycle nextSelectionCycle st).heroWeaponGranted = false := by
+  exact (heroStatusAtSelection_clears cycle nextSelectionCycle st h).2.2.1
+theorem heroStatusAtSelection_known :
+    heroStatusAtSelection 2 3 (heroAwardedAtSelection 2 1) = heroAwardedAtSelection 2 1 ∧
+    heroStatusAtSelection 2 2 (heroAwardedAtSelection 2 1) =
+      { isHero := false, heroClassId := 0, heroCycle := 2, heroWeaponGranted := false,
+        standBy := true, abilitiesActive := false } := by decide
 
-theorem noblesseDefaultParams_eq : noblesseDefaultParams.minLevel = 76 ∧
-    noblesseDefaultParams.requiresThirdClass = true := by decide
-theorem noblesseEligible_iff (p : NoblesseParams) (level : Nat) (thirdClass : Bool) :
-    noblesseEligible p level thirdClass = true ↔
-      p.minLevel ≤ level ∧ (p.requiresThirdClass → thirdClass = true) := by
+theorem heroWeaponIds_length : heroWeaponIds.length = 11 := by decide
+theorem heroWeaponExempt_iff (itemId : Nat) :
+    heroWeaponExemptFromPkDrop itemId = true ↔ 6611 ≤ itemId ∧ itemId ≤ 6621 := by
+  unfold heroWeaponExemptFromPkDrop
+  simp only [decide_eq_true_eq, heroWeaponIds, List.mem_map, List.mem_range]
+  constructor
+  · intro h; rcases h with ⟨i, hi, rfl⟩; omega
+  · intro h; exact ⟨itemId - 6611, by omega, by omega⟩
+theorem heroWeaponExempt_known :
+    heroWeaponExemptFromPkDrop 6611 = true ∧ heroWeaponExemptFromPkDrop 6621 = true ∧
+    heroWeaponExemptFromPkDrop 6610 = false ∧ heroWeaponExemptFromPkDrop 6622 = false := by decide
+theorem heroCircletId_eq : heroCircletId = 6842 := rfl
+
+theorem noblesseSkillIds_eq :
+    C4Spec.Social.noblesseSkillIds = [325, 326, 327, 1323, 1324, 1325, 1326, 1327] := rfl
+theorem noblesseDefaultParams_eq : noblesseDefaultParams.minLevel = 75 ∧
+    noblesseDefaultParams.requiresPathToNoblesse = true ∧
+    noblesseDefaultParams.requiresThirdClass = false := by decide
+theorem noblesseEligible_iff (p : NoblesseParams) (subclassLevel : Nat)
+    (thirdClass : Bool) (pathQuestDone : Bool) :
+    noblesseEligible p subclassLevel thirdClass pathQuestDone = true ↔
+      p.minLevel ≤ subclassLevel ∧
+      (p.requiresPathToNoblesse → pathQuestDone = true) ∧
+      (p.requiresThirdClass → thirdClass = true) := by
   unfold noblesseEligible; simp only [decide_eq_true_eq]
 theorem noblesseEligible_known :
-    noblesseEligible noblesseDefaultParams 76 true = true ∧
-    noblesseEligible noblesseDefaultParams 75 true = false ∧
-    noblesseEligible noblesseDefaultParams 76 false = false ∧
-    noblesseEligible noblesseDefaultParams 77 true = true := by decide
-theorem grantNoblesse_iff (p : NoblesseParams) (status : Bool) (level : Nat)
-    (thirdClass : Bool) :
-    grantNoblesse p status level thirdClass = true ↔
-      status = true ∨ noblesseEligible p level thirdClass = true := by
+    noblesseEligible noblesseDefaultParams 75 false true = true ∧
+    noblesseEligible noblesseDefaultParams 74 false true = false ∧
+    noblesseEligible noblesseDefaultParams 75 false false = false ∧
+    noblesseEligible noblesseDefaultParams 75 true true = true ∧
+    noblesseEligible { minLevel := 76, requiresPathToNoblesse := true, requiresThirdClass := true } 75 false true = false ∧
+    noblesseEligible { minLevel := 76, requiresPathToNoblesse := true, requiresThirdClass := true } 76 true true = true := by decide
+theorem grantNoblesse_iff (p : NoblesseParams) (status : Bool) (subclassLevel : Nat)
+    (thirdClass : Bool) (pathQuestDone : Bool) :
+    grantNoblesse p status subclassLevel thirdClass pathQuestDone = true ↔
+      status = true ∨ noblesseEligible p subclassLevel thirdClass pathQuestDone = true := by
   unfold grantNoblesse; simp [Bool.or_eq_true]
-theorem grantNoblesse_persists (p : NoblesseParams) (level : Nat) (thirdClass : Bool) :
-    grantNoblesse p true level thirdClass = true := by
+theorem grantNoblesse_persists (p : NoblesseParams) (subclassLevel : Nat)
+    (thirdClass : Bool) (pathQuestDone : Bool) :
+    grantNoblesse p true subclassLevel thirdClass pathQuestDone = true := by
   unfold grantNoblesse; simp
-theorem grantNoblesse_eligible (p : NoblesseParams) (status : Bool) (level : Nat)
-    (thirdClass : Bool) (h : noblesseEligible p level thirdClass = true) :
-    grantNoblesse p status level thirdClass = true := by
+theorem grantNoblesse_eligible (p : NoblesseParams) (status : Bool) (subclassLevel : Nat)
+    (thirdClass : Bool) (pathQuestDone : Bool)
+    (h : noblesseEligible p subclassLevel thirdClass pathQuestDone = true) :
+    grantNoblesse p status subclassLevel thirdClass pathQuestDone = true := by
   rw [grantNoblesse_iff]; exact Or.inr h
-theorem grantNoblesse_idempotent (p : NoblesseParams) (status : Bool) (level : Nat)
-    (thirdClass : Bool) :
-    grantNoblesse p (grantNoblesse p status level thirdClass) level thirdClass =
-      grantNoblesse p status level thirdClass := by
+theorem grantNoblesse_idempotent (p : NoblesseParams) (status : Bool) (subclassLevel : Nat)
+    (thirdClass : Bool) (pathQuestDone : Bool) :
+    grantNoblesse p (grantNoblesse p status subclassLevel thirdClass pathQuestDone)
+      subclassLevel thirdClass pathQuestDone =
+      grantNoblesse p status subclassLevel thirdClass pathQuestDone := by
   unfold grantNoblesse
-  by_cases hs : status = true <;> by_cases he : noblesseEligible p level thirdClass = true <;>
+  by_cases hs : status = true <;>
+    by_cases he : noblesseEligible p subclassLevel thirdClass pathQuestDone = true <;>
     simp_all
+theorem noblesseEntitled_iff (status : Bool) (entitlement : NoblesseEntitlement) :
+    noblesseEntitled status entitlement = true ↔ status = true := by
+  unfold noblesseEntitled; simp
+theorem noblesseEntitled_known :
+    noblesseEntitled false .gatekeeperTeleport = false ∧
+    noblesseEntitled false .selfTitle = false ∧
+    noblesseEntitled false .monumentRecording = false ∧
+    noblesseEntitled false .pvpAttackBonus = false ∧
+    noblesseEntitled true .gatekeeperTeleport = true ∧
+    noblesseEntitled true .selfTitle = true ∧
+    noblesseEntitled true .monumentRecording = true ∧
+    noblesseEntitled true .pvpAttackBonus = true := by decide
+theorem noblesseAppliesToClasses_iff (status isMainClass isSubclass : Bool) :
+    noblesseAppliesToClasses status isMainClass isSubclass = true ↔
+      status = true ∧ (isMainClass = true ∨ isSubclass = true) := by
+  unfold noblesseAppliesToClasses
+  simp [Bool.and_eq_true, Bool.or_eq_true]
+theorem noblesseAppliesToClasses_known :
+    noblesseAppliesToClasses true true false = true ∧
+    noblesseAppliesToClasses true false true = true ∧
+    noblesseAppliesToClasses true false false = false ∧
+    noblesseAppliesToClasses false true true = false := by decide
+theorem noblesseTiaraId_eq : noblesseTiaraId = 7694 := rfl
 theorem olympiadEligible_noblesse_link (p : OlympiadParams) (e : OlympiadEntry)
     (h : p.requiresNoblesse = true) (he : olympiadEligible p e = true) : e.noblesse = true := by
   exact olympiadEligible_requires_noblesse he h

@@ -6689,6 +6689,104 @@
       ],
       "notes": "Public C4 skill 4267 Grade Penalty (rExp source)."
     },
+    "l2hub-c4-skill-1323-blessing-of-noblesse": {
+      "url": "https://l2hub.info/c4/skills/1323-blessing-of-noblesse",
+      "kind": "public_c4_database",
+      "symbols": [
+        "Blessing of Noblesse",
+        "p_preserve_abnormal"
+      ],
+      "notes": "Public C4 skill 1323 Blessing of Noblesse: preserve abnormal (enhancement spell effects retained after death); C4 patch notes also record the 5 spirit ore cost."
+    },
+    "l2hub-c4-skill-325-strider-siege-assault": {
+      "url": "https://l2hub.info/c4/skills/325-strider-siege-assault",
+      "kind": "public_c4_database",
+      "symbols": [
+        "Strider Siege Assault",
+        "i_p_attack_over_hit",
+        "op_siege_hammer"
+      ],
+      "notes": "Public C4 skill 325 Strider Siege Assault: i_p_attack_over_hit 15005, op_siege_hammer, strider-only siege wall/gate strike; consumes 5 spirit ore; MP 168."
+    },
+    "l2hub-c4-skill-326-build-advanced-headquarters": {
+      "url": "https://l2hub.info/c4/skills/326-build-advanced-headquarters",
+      "kind": "public_c4_database",
+      "symbols": [
+        "Build Advanced Headquarters",
+        "i_install_camp_ex",
+        "build_camp"
+      ],
+      "notes": "Public C4 skill 326 Build Advanced Headquarters: i_install_camp_ex, build_camp, double-HP siege headquarters, 300 C-grade gemstones; MP 30."
+    },
+    "l2hub-c4-skill-247-build-headquarters": {
+      "url": "https://l2hub.info/c4/skills/247-build-headquarters",
+      "kind": "public_c4_database",
+      "symbols": [
+        "Build Headquarters",
+        "i_install_camp"
+      ],
+      "notes": "Public C4 skill 247 Build Headquarters: ordinary i_install_camp siege headquarters, 300 C-grade gemstones."
+    },
+    "l2hub-c4-skill-327-wyvern-aegis": {
+      "url": "https://l2hub.info/c4/skills/327-wyvern-aegis",
+      "kind": "public_c4_database",
+      "symbols": [
+        "Wyvern Aegis",
+        "p_physical_defence",
+        "p_magical_defence"
+      ],
+      "notes": "Public C4 skill 327 Wyvern Aegis: p_physical_defence all +7000 and p_magical_defence all +6000; mounted wyvern only; 20 spirit ore; MP 69."
+    },
+    "l2hub-c4-skill-1324-summon-cp-potion": {
+      "url": "https://l2hub.info/c4/skills/1324-summon-cp-potion",
+      "kind": "public_c4_database",
+      "symbols": [
+        "Summon CP Potion",
+        "i_restoration",
+        "adv_cp_potion"
+      ],
+      "notes": "Public C4 skill 1324 Summon CP Potion: i_restoration adv_cp_potion 20 (20 Greater CP Potions), 80 soul ore; MP 20."
+    },
+    "l2hub-lu4-item-6621-infinity-spear": {
+      "url": "https://l2hub.info/lu4/items/the_infinity_spear/comments",
+      "kind": "public_c4_database",
+      "symbols": [
+        "Infinity Spear",
+        "For Hero"
+      ],
+      "notes": "Public item page for Infinity Spear (item ID 6621, For Hero) corroborating that 6611-6621 are Hero weapons, not jewelry."
+    },
+    "l2hub-c4-skill-1325-fortune-of-noblesse": {
+      "url": "https://l2hub.info/c4/skills/1325-fortune-of-noblesse",
+      "kind": "public_c4_database",
+      "symbols": [
+        "Fortune of Noblesse",
+        "p_reduce_drop_penalty"
+      ],
+      "notes": "Public C4 skill 1325 Fortune of Noblesse: reduce drop penalty for party members; C4 patch notes record the 4 Lucky Charm: A Grade cost."
+    },
+    "l2hub-c4-skill-1326-harmony-of-noblesse": {
+      "url": "https://l2hub.info/c4/skills/1326-harmony-of-noblesse",
+      "kind": "public_c4_database",
+      "symbols": [
+        "Harmony of Noblesse",
+        "i_m_attack",
+        "i_remove_m_power",
+        "op_m_power_count"
+      ],
+      "notes": "Public C4 skill 1326 Harmony of Noblesse: i_m_attack 250, remove m_power, op_m_power_count 4 (four-wizard charge)."
+    },
+    "l2hub-c4-skill-1327-symphony-of-noblesse": {
+      "url": "https://l2hub.info/c4/skills/1327-symphony-of-noblesse",
+      "kind": "public_c4_database",
+      "symbols": [
+        "Symphony of Noblesse",
+        "i_m_attack",
+        "i_remove_m_power",
+        "op_m_power_count"
+      ],
+      "notes": "Public C4 skill 1327 Symphony of Noblesse: i_m_attack 400, remove m_power, op_m_power_count 8 (eight-wizard charge)."
+    },
     "l2hub-c4-quest-3": {
       "url": "https://l2hub.info/c4/quests/3-will-the-seal-be-broken",
       "kind": "public_c4_database",
@@ -6777,6 +6875,51 @@
       "url": "https://lineage2wiki.org/c4/patch-notes/",
       "kind": "public_c4_patch_notes",
       "notes": "C4 patch notes Changes in Quest Awards section."
+    },
+    "c4-patch-notes-noblesse": {
+      "url": "https://lineage2wiki.org/c4/patch-notes/#noblesse",
+      "kind": "public_c4_patch_notes",
+      "notes": "C4 patch notes Noblesse section: level-75 subclass + Path to a Noblesse quest grant description; Blessing retains buffs through death/resurrection for 5 spirit ore; Fortune grants party Lucky Charm for 4 Lucky Charm: A Grade; Harmony combines 4 wizards and Symphony combines 8."
+    },
+    "c4-patch-notes-heroes-olympiad": {
+      "url": "https://lineage2wiki.org/c4/patch-notes/#heroes_and_olympiad",
+      "kind": "public_c4_patch_notes",
+      "notes": "C4 patch notes Heroes and Olympiad section: one-month Olympiad cycle; Noblesse + third-class transfer + main-class eligibility; 18 initial points + 3 per week; loser's points transferred to the winner; competition window 20:00-24:00; one Hero per main class selected on the first day of each month from >5 matches and >=1 win, ties broken by most matches; hero duration one month."
+    },
+    "l2get-c4-patch-notes-noblesse": {
+      "url": "https://l2get.com/en/knowledge-base/c4/patch-notes",
+      "kind": "public_c4_patch_notes",
+      "notes": "L2Get C4 patch notes: complete the Path to a Noblesse series on a subclass that has reached level 75 (four quests at subclass levels 50/60/65/75); title and skills available on main class and subclasses; Blessing costs 5 spirit ore and keeps buffs through death/resurrection; Noblesse Tiara; Noblesse gatekeeper destinations and self-titles."
+    },
+    "gamechosis-c4-heroes-olympiad": {
+      "url": "https://gamechosis.com/en/gamedb/lineage2/mechanics/heroes-and-olympiad/",
+      "kind": "public_guide",
+      "notes": "Gamechosis Heroes and Grand Olympiad guide: 18 initial points + 3 per week; >50 points exchanged at 1000 Gate Passes/point; 20:00-00:00 window, 30 s warning, 45 s preparation, 3-minute match; Hero weapons issued by the Monument of Heroes, cannot be dropped/traded/enchanted/destroyed and are taken back after one month; Monument activation; hero voice."
+    },
+    "lisvus-c4-olympiad": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/model/olympiad/Olympiad.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "core/java/net/sf/l2j/gameserver/model/olympiad/Olympiad.java",
+      "symbols": [
+        "DEFAULT_POINTS",
+        "WEEKLY_POINTS"
+      ],
+      "notes": "Public Lisvus C4 Olympiad source: DEFAULT_POINTS 18, WEEKLY_POINTS 3, hero query ordering/eligibility and 1000 Gate Passes per point; used as public emulator divergence reference."
+    },
+    "lisvus-c4-olympiad-game": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/model/olympiad/OlympiadGame.java",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "core/java/net/sf/l2j/gameserver/model/olympiad/OlympiadGame.java",
+      "symbols": [
+        "pointDiff",
+        "ALT_OLY_MAX_POINTS",
+        "competitions_done"
+      ],
+      "notes": "Public Lisvus C4 OlympiadGame source: pointDiff = min(p1,p2)/div (div 3 classed / 5 non-classed), min 1, ALT_OLY_MAX_POINTS cap; hero query competitions_done >= 5 and competitions_won > 0; recorded as public emulator divergence."
     },
     "c4-patch-notes-c3-06-party-bonus": {
       "url": "https://legacy-lineage2.com/news/chronicle3_06.html",
@@ -8125,18 +8268,35 @@
       ]
     },
     "oracle-vectors/olympiad-noblesse.json": {
-      "sha256": "e3077f4298327008795828294aaef82a8e636eeeb99f1ff4b452392fec5e24e7",
+      "sha256": "d047821172178d6c8c914f5fc8616745ce287140d1183400d6809c99c8803660",
       "rules": [
         "olympiad.competition",
         "olympiad.hero_selection_and_status",
         "noblesse.grant_and_status"
       ],
       "citationIds": [
+        "c4-patch-notes-heroes-olympiad",
+        "c4-patch-notes-noblesse",
+        "gamechosis-c4-heroes-olympiad",
+        "l2get-c4-patch-notes-noblesse",
+        "l2hub-c4-skill-1323-blessing-of-noblesse",
+        "l2hub-c4-skill-1324-summon-cp-potion",
+        "l2hub-c4-skill-1325-fortune-of-noblesse",
+        "l2hub-c4-skill-1326-harmony-of-noblesse",
+        "l2hub-c4-skill-1327-symphony-of-noblesse",
+        "l2hub-c4-skill-247-build-headquarters",
+        "l2hub-c4-skill-325-strider-siege-assault",
+        "l2hub-c4-skill-326-build-advanced-headquarters",
+        "l2hub-c4-skill-327-wyvern-aegis",
+        "l2hub-lu4-item-6621-infinity-spear",
         "l2solo-data-items-tree",
         "l2solo-data-npcs-tree",
         "l2solo-js-datacache",
         "l2solo-js-npcs-data",
-        "l2solo-rust-quest-second-prof"
+        "l2solo-js-pk-drop-policy",
+        "l2solo-rust-quest-second-prof",
+        "lisvus-c4-olympiad",
+        "lisvus-c4-olympiad-game"
       ]
     },
     "oracle-vectors/party-scope.json": {

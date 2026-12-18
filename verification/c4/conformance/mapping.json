@@ -197,11 +197,11 @@
     "rules": 316,
     "byClass": {
       "vector-executable": 183,
-      "known-divergence": 42,
+      "known-divergence": 45,
       "uncovered": 30,
       "runtime-path": 31,
       "data-only": 17,
-      "model-only": 13
+      "model-only": 10
     },
     "byDomain": {
       "D1": {
@@ -263,11 +263,11 @@
         "rules": 54,
         "byClass": {
           "vector-executable": 16,
-          "known-divergence": 3,
+          "known-divergence": 6,
           "uncovered": 10,
           "runtime-path": 14,
           "data-only": 3,
-          "model-only": 8
+          "model-only": 5
         }
       },
       "D7": {
@@ -294,7 +294,7 @@
       }
     },
     "oracleFiles": 102,
-    "oracleVectors": 7343,
+    "oracleVectors": 7385,
     "existingTestRules": 68,
     "adapterRules": 178,
     "adapterRulesWithExecution": 147,
@@ -364,14 +364,16 @@
       ],
       "noChangeCount": 41,
       "byStatus": {
-        "model correction applied - final (canonical clan-hall auction/rent edges; explicit defaults/ceilings frozen: seller nDay default 7 / validation {1,3,7}, 24-hour payment processing up to 8 failed days, per-hall static price/deposit/rent table; L2Solo 1-day round/bump/weekly repossess/two-week reserve = policy; runtime gap TON14/L2Solo#349)": 1,
-        "model correction applied - final (internal provisional canonical EXP+SP; runtime clean-core update tracked separately)": 1,
-        "model correction applied - final (internal provisional canonical double+truncate; runtime clean-core update tracked separately)": 1,
-        "model correction applied - final (internal provisional canonical; runtime clean-core update tracked separately)": 13,
-        "model correction applied - final (internal provisional canonical; runtime target = 24-hour timeout and no server-enforced 5-day re-declaration check; public 5-day enforcement layer = explicit out-of-target ceiling; runtime clean-core update tracked separately)": 1,
+        "model correction applied - final (C4-internal-canonical EXP+SP; frozen runtime clean-core handoff #322/#387)": 1,
+        "model correction applied - final (C4-internal-canonical double+truncate; runtime handoff #361)": 1,
+        "model correction applied - final (C4-internal-canonical: 24h timeout, no server-enforced 5-day check; public 5-day rule recorded divergence; runtime handoff #334/#364)": 1,
+        "model correction applied - final (C4-internal-canonical: nDay pass-through default 7; 24h/8-fail payment; static per-hall table; L2Solo 1-day/round/2-week reserve policy; runtime handoff #349)": 1,
+        "model correction applied - final (C4-internal-canonical; frozen runtime clean-core handoff #364/#334)": 1,
+        "model correction applied - final (C4-internal-canonical; frozen runtime clean-core update tracked separately)": 12,
+        "model correction applied - final (C4-public C4 accounting target; Goal v12 defaults; runtime handoff #348)": 1,
         "no change (publicly resolved; model retained)": 2,
-        "no model change": 2,
-        "resolved (reference/policy final; Goal v10 semantic target freeze: A1-A11 explicit defaults/ceilings and authority labels recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated; model-sync debt tracked separately)": 22
+        "no model change": 1,
+        "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)": 22
       },
       "byDecision": {
         "D-01": 7,
@@ -406,7 +408,7 @@
           "D-01"
         ],
         "statuses": [
-          "model correction applied - final (internal provisional canonical; runtime clean-core update tracked separately)"
+          "model correction applied - final (C4-internal-canonical; frozen runtime clean-core update tracked separately)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-01: Death penalty loss model (death.exp_loss_brackets / quarter_penalty / interval rounding + death oracle vectors)"
@@ -465,7 +467,7 @@
           "D-01"
         ],
         "statuses": [
-          "model correction applied - final (internal provisional canonical; runtime clean-core update tracked separately)"
+          "model correction applied - final (C4-internal-canonical; frozen runtime clean-core update tracked separately)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-01: Death penalty loss model (death.exp_loss_brackets / quarter_penalty / interval rounding + death oracle vectors)"
@@ -532,7 +534,7 @@
           "D-01"
         ],
         "statuses": [
-          "model correction applied - final (internal provisional canonical; runtime clean-core update tracked separately)"
+          "model correction applied - final (C4-internal-canonical; frozen runtime clean-core update tracked separately)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-01: Death penalty loss model (death.exp_loss_brackets / quarter_penalty / interval rounding + death oracle vectors)"
@@ -593,7 +595,7 @@
           "D-06"
         ],
         "statuses": [
-          "model correction applied - final (internal provisional canonical; runtime clean-core update tracked separately)",
+          "model correction applied - final (C4-internal-canonical; frozen runtime clean-core update tracked separately)",
           "no model change"
         ],
         "doNotTreatAsFinal": false,
@@ -652,7 +654,7 @@
           "D-01"
         ],
         "statuses": [
-          "model correction applied - final (internal provisional canonical; runtime clean-core update tracked separately)"
+          "model correction applied - final (C4-internal-canonical; frozen runtime clean-core update tracked separately)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-01: Death penalty loss model (death.exp_loss_brackets / quarter_penalty / interval rounding + death oracle vectors)"
@@ -708,7 +710,7 @@
           "D-11"
         ],
         "statuses": [
-          "resolved (reference/policy final; Goal v10 semantic target freeze: A1-A11 explicit defaults/ceilings and authority labels recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated; model-sync debt tracked separately)"
+          "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
@@ -760,7 +762,7 @@
           "D-01"
         ],
         "statuses": [
-          "model correction applied - final (internal provisional canonical; runtime clean-core update tracked separately)"
+          "model correction applied - final (C4-internal-canonical; frozen runtime clean-core update tracked separately)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-01: Death penalty loss model (death.exp_loss_brackets / quarter_penalty / interval rounding + death oracle vectors)"
@@ -822,7 +824,7 @@
           "D-01"
         ],
         "statuses": [
-          "model correction applied - final (internal provisional canonical; runtime clean-core update tracked separately)"
+          "model correction applied - final (C4-internal-canonical; frozen runtime clean-core update tracked separately)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-01: Death penalty loss model (death.exp_loss_brackets / quarter_penalty / interval rounding + death oracle vectors)"
@@ -985,7 +987,7 @@
           "D-07"
         ],
         "statuses": [
-          "model correction applied - final (internal provisional canonical EXP+SP; runtime clean-core update tracked separately)"
+          "model correction applied - final (C4-internal-canonical EXP+SP; frozen runtime clean-core handoff #322/#387)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-07: exp.exp_mul_application (EXP/EXPSP multiplier applies to EXP and SP)"
@@ -1265,7 +1267,7 @@
           "D-09"
         ],
         "statuses": [
-          "model correction applied - final (internal provisional canonical double+truncate; runtime clean-core update tracked separately)"
+          "model correction applied - final (C4-internal-canonical double+truncate; runtime handoff #361)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-09: exp.overhit_bonus"
@@ -1323,7 +1325,7 @@
           "D-08"
         ],
         "statuses": [
-          "model correction applied - final (internal provisional canonical; runtime clean-core update tracked separately)"
+          "model correction applied - final (C4-internal-canonical; frozen runtime clean-core update tracked separately)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-08: Party rewards (party.reward_scope, exp.party_bonus_table, exp.party_valid_cutoff, exp.party_shares)"
@@ -1380,7 +1382,7 @@
           "D-08"
         ],
         "statuses": [
-          "model correction applied - final (internal provisional canonical; runtime clean-core update tracked separately)"
+          "model correction applied - final (C4-internal-canonical; frozen runtime clean-core update tracked separately)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-08: Party rewards (party.reward_scope, exp.party_bonus_table, exp.party_valid_cutoff, exp.party_shares)"
@@ -1437,7 +1439,7 @@
           "D-08"
         ],
         "statuses": [
-          "model correction applied - final (internal provisional canonical; runtime clean-core update tracked separately)"
+          "model correction applied - final (C4-internal-canonical; frozen runtime clean-core update tracked separately)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-08: Party rewards (party.reward_scope, exp.party_bonus_table, exp.party_valid_cutoff, exp.party_shares)"
@@ -1612,7 +1614,7 @@
           "D-08"
         ],
         "statuses": [
-          "model correction applied - final (internal provisional canonical; runtime clean-core update tracked separately)"
+          "model correction applied - final (C4-internal-canonical; frozen runtime clean-core update tracked separately)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-08: Party rewards (party.reward_scope, exp.party_bonus_table, exp.party_valid_cutoff, exp.party_shares)"
@@ -1669,7 +1671,7 @@
           "D-11"
         ],
         "statuses": [
-          "resolved (reference/policy final; Goal v10 semantic target freeze: A1-A11 explicit defaults/ceilings and authority labels recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated; model-sync debt tracked separately)"
+          "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
@@ -1721,7 +1723,7 @@
           "D-11"
         ],
         "statuses": [
-          "resolved (reference/policy final; Goal v10 semantic target freeze: A1-A11 explicit defaults/ceilings and authority labels recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated; model-sync debt tracked separately)"
+          "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
@@ -1773,7 +1775,7 @@
           "D-11"
         ],
         "statuses": [
-          "resolved (reference/policy final; Goal v10 semantic target freeze: A1-A11 explicit defaults/ceilings and authority labels recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated; model-sync debt tracked separately)"
+          "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
@@ -1825,7 +1827,7 @@
           "D-11"
         ],
         "statuses": [
-          "resolved (reference/policy final; Goal v10 semantic target freeze: A1-A11 explicit defaults/ceilings and authority labels recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated; model-sync debt tracked separately)"
+          "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
@@ -1877,7 +1879,7 @@
           "D-11"
         ],
         "statuses": [
-          "resolved (reference/policy final; Goal v10 semantic target freeze: A1-A11 explicit defaults/ceilings and authority labels recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated; model-sync debt tracked separately)"
+          "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
@@ -1932,7 +1934,7 @@
           "D-11"
         ],
         "statuses": [
-          "resolved (reference/policy final; Goal v10 semantic target freeze: A1-A11 explicit defaults/ceilings and authority labels recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated; model-sync debt tracked separately)"
+          "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
@@ -2201,7 +2203,7 @@
           "D-11"
         ],
         "statuses": [
-          "resolved (reference/policy final; Goal v10 semantic target freeze: A1-A11 explicit defaults/ceilings and authority labels recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated; model-sync debt tracked separately)"
+          "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
@@ -2968,7 +2970,7 @@
           "D-11"
         ],
         "statuses": [
-          "resolved (reference/policy final; Goal v10 semantic target freeze: A1-A11 explicit defaults/ceilings and authority labels recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated; model-sync debt tracked separately)"
+          "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
@@ -3133,7 +3135,7 @@
           "D-11"
         ],
         "statuses": [
-          "resolved (reference/policy final; Goal v10 semantic target freeze: A1-A11 explicit defaults/ceilings and authority labels recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated; model-sync debt tracked separately)"
+          "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
@@ -3512,7 +3514,7 @@
           "D-11"
         ],
         "statuses": [
-          "resolved (reference/policy final; Goal v10 semantic target freeze: A1-A11 explicit defaults/ceilings and authority labels recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated; model-sync debt tracked separately)"
+          "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
@@ -3623,7 +3625,7 @@
           "D-11"
         ],
         "statuses": [
-          "resolved (reference/policy final; Goal v10 semantic target freeze: A1-A11 explicit defaults/ceilings and authority labels recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated; model-sync debt tracked separately)"
+          "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
@@ -4117,7 +4119,7 @@
           "D-11"
         ],
         "statuses": [
-          "resolved (reference/policy final; Goal v10 semantic target freeze: A1-A11 explicit defaults/ceilings and authority labels recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated; model-sync debt tracked separately)"
+          "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
@@ -4228,7 +4230,7 @@
           "D-11"
         ],
         "statuses": [
-          "resolved (reference/policy final; Goal v10 semantic target freeze: A1-A11 explicit defaults/ceilings and authority labels recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated; model-sync debt tracked separately)"
+          "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
@@ -4344,7 +4346,7 @@
           "D-11"
         ],
         "statuses": [
-          "resolved (reference/policy final; Goal v10 semantic target freeze: A1-A11 explicit defaults/ceilings and authority labels recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated; model-sync debt tracked separately)"
+          "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
@@ -4621,7 +4623,7 @@
           "D-11"
         ],
         "statuses": [
-          "resolved (reference/policy final; Goal v10 semantic target freeze: A1-A11 explicit defaults/ceilings and authority labels recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated; model-sync debt tracked separately)"
+          "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
@@ -4796,7 +4798,7 @@
           "D-11"
         ],
         "statuses": [
-          "resolved (reference/policy final; Goal v10 semantic target freeze: A1-A11 explicit defaults/ceilings and authority labels recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated; model-sync debt tracked separately)"
+          "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
@@ -5300,7 +5302,7 @@
           "D-11"
         ],
         "statuses": [
-          "resolved (reference/policy final; Goal v10 semantic target freeze: A1-A11 explicit defaults/ceilings and authority labels recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated; model-sync debt tracked separately)"
+          "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
@@ -7285,7 +7287,7 @@
           "D-11"
         ],
         "statuses": [
-          "resolved (reference/policy final; Goal v10 semantic target freeze: A1-A11 explicit defaults/ceilings and authority labels recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated; model-sync debt tracked separately)"
+          "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
@@ -7599,7 +7601,7 @@
           "D-11"
         ],
         "statuses": [
-          "resolved (reference/policy final; Goal v10 semantic target freeze: A1-A11 explicit defaults/ceilings and authority labels recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated; model-sync debt tracked separately)"
+          "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
@@ -9336,7 +9338,7 @@
           "D-11"
         ],
         "statuses": [
-          "resolved (reference/policy final; Goal v10 semantic target freeze: A1-A11 explicit defaults/ceilings and authority labels recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated; model-sync debt tracked separately)"
+          "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
@@ -10607,7 +10609,7 @@
     {
       "ruleId": "prototype.geodata_model",
       "domain": "D4",
-      "title": "Promoted geodata Lean pair: C4-derived components vs unproven algorithms",
+      "title": "Promoted geodata Lean pair: C4-derived components and implementation boundaries",
       "classification": "modeled-invariant",
       "leanStatus": "proven-component",
       "gapStatus": "partial",
@@ -12227,7 +12229,7 @@
           "D-08"
         ],
         "statuses": [
-          "model correction applied - final (internal provisional canonical; runtime clean-core update tracked separately)"
+          "model correction applied - final (C4-internal-canonical; frozen runtime clean-core update tracked separately)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-08: Party rewards (party.reward_scope, exp.party_bonus_table, exp.party_valid_cutoff, exp.party_shares)"
@@ -13285,7 +13287,7 @@
       "gapStatus": "open",
       "issue": "https://github.com/TON14/L2Solo/issues/349",
       "conformanceClass": "known-divergence",
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) reference_divergence, unresolved_authority (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) documented_behavior, reference_divergence (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
       "knownDivergences": 2,
       "handoffPriority": "none",
       "modelCorrection": {
@@ -13294,8 +13296,8 @@
           "D-11"
         ],
         "statuses": [
-          "model correction applied - final (canonical clan-hall auction/rent edges; explicit defaults/ceilings frozen: seller nDay default 7 / validation {1,3,7}, 24-hour payment processing up to 8 failed days, per-hall static price/deposit/rent table; L2Solo 1-day round/bump/weekly repossess/two-week reserve = policy; runtime gap TON14/L2Solo#349)",
-          "resolved (reference/policy final; Goal v10 semantic target freeze: A1-A11 explicit defaults/ceilings and authority labels recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated; model-sync debt tracked separately)"
+          "model correction applied - final (C4-internal-canonical: nDay pass-through default 7; 24h/8-fail payment; static per-hall table; L2Solo 1-day/round/2-week reserve policy; runtime handoff #349)",
+          "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-04: clan_hall.auction_and_rent; D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
@@ -13391,7 +13393,7 @@
           "D-02"
         ],
         "statuses": [
-          "model correction applied - final (internal provisional canonical; runtime clean-core update tracked separately)"
+          "model correction applied - final (C4-internal-canonical; frozen runtime clean-core handoff #364/#334)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-02: clan_war.declaration_requirements"
@@ -13485,7 +13487,7 @@
     {
       "ruleId": "clan_war.period_and_cooldown",
       "domain": "D6",
-      "title": "Clan-war duration, phases and redeclaration cooldown (observed 24h timeout; public 5-day intended; enforcement open)",
+      "title": "Clan-war duration, phases and redeclaration cooldown (24h timeout; public 5-day divergence recorded)",
       "classification": "modeled-invariant",
       "leanStatus": "proven-component",
       "gapStatus": "open",
@@ -13499,7 +13501,7 @@
           "D-03"
         ],
         "statuses": [
-          "model correction applied - final (internal provisional canonical; runtime target = 24-hour timeout and no server-enforced 5-day re-declaration check; public 5-day enforcement layer = explicit out-of-target ceiling; runtime clean-core update tracked separately)"
+          "model correction applied - final (C4-internal-canonical: 24h timeout, no server-enforced 5-day check; public 5-day rule recorded divergence; runtime handoff #334/#364)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-03: clan_war.period_and_cooldown"
@@ -13638,7 +13640,7 @@
     {
       "ruleId": "fishing.activity",
       "domain": "D6",
-      "title": "Fishing activity (authority/data blocked)",
+      "title": "Fishing activity (C4 public target; runtime/data handoff)",
       "classification": "modeled-invariant",
       "leanStatus": "proven-component",
       "gapStatus": "open",
@@ -13846,7 +13848,7 @@
           "D-05"
         ],
         "statuses": [
-          "no model change"
+          "model correction applied - final (C4-public C4 accounting target; Goal v12 defaults; runtime handoff #348)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-05: manor.order_and_trade"
@@ -13979,14 +13981,14 @@
     {
       "ruleId": "noblesse.grant_and_status",
       "domain": "D6",
-      "title": "Noblesse grant and status (authority blocked)",
+      "title": "Noblesse grant and status",
       "classification": "modeled-invariant",
       "leanStatus": "proven-component",
       "gapStatus": "open",
       "issue": "https://github.com/TON14/L2Solo/issues/350",
-      "conformanceClass": "model-only",
-      "reason": "model-only: no Rust implementation (rustImpl.pureCore and runtime are empty) and not a data-audit rule; 1 model/oracle vector(s) only (leanStatus=proven-component).",
-      "knownDivergences": 0,
+      "conformanceClass": "known-divergence",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) reference_divergence (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
+      "knownDivergences": 2,
       "handoffPriority": "none",
       "modelCorrection": {
         "decisionIds": [],
@@ -14001,7 +14003,7 @@
       "oracleFiles": [
         "oracle-vectors/olympiad-noblesse.json"
       ],
-      "oracleVectors": 1,
+      "oracleVectors": 15,
       "oracleVectorsExecutable": 0,
       "oracleVectorsFileLevel": 0,
       "executor": {
@@ -14014,7 +14016,7 @@
         "adapterPass": 0,
         "adapterFail": 0,
         "adapterUnsupported": 0,
-        "oracleVectors": 1,
+        "oracleVectors": 15,
         "oracleVectorsExecutable": 0,
         "oracleVectorsFileLevel": 0,
         "oracleFiles": [
@@ -14025,14 +14027,14 @@
     {
       "ruleId": "olympiad.competition",
       "domain": "D6",
-      "title": "Grand Olympiad competition (authority blocked)",
+      "title": "Grand Olympiad competition",
       "classification": "modeled-invariant",
       "leanStatus": "proven-component",
       "gapStatus": "open",
       "issue": "https://github.com/TON14/L2Solo/issues/350",
-      "conformanceClass": "model-only",
-      "reason": "model-only: no Rust implementation (rustImpl.pureCore and runtime are empty) and not a data-audit rule; 1 model/oracle vector(s) only (leanStatus=proven-component).",
-      "knownDivergences": 0,
+      "conformanceClass": "known-divergence",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) documented_behavior, reference_divergence (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
+      "knownDivergences": 2,
       "handoffPriority": "none",
       "modelCorrection": {
         "decisionIds": [],
@@ -14047,7 +14049,7 @@
       "oracleFiles": [
         "oracle-vectors/olympiad-noblesse.json"
       ],
-      "oracleVectors": 1,
+      "oracleVectors": 15,
       "oracleVectorsExecutable": 0,
       "oracleVectorsFileLevel": 0,
       "executor": {
@@ -14060,7 +14062,7 @@
         "adapterPass": 0,
         "adapterFail": 0,
         "adapterUnsupported": 0,
-        "oracleVectors": 1,
+        "oracleVectors": 15,
         "oracleVectorsExecutable": 0,
         "oracleVectorsFileLevel": 0,
         "oracleFiles": [
@@ -14071,14 +14073,14 @@
     {
       "ruleId": "olympiad.hero_selection_and_status",
       "domain": "D6",
-      "title": "Hero selection and status (authority blocked)",
+      "title": "Hero selection and status",
       "classification": "modeled-invariant",
       "leanStatus": "proven-component",
       "gapStatus": "open",
       "issue": "https://github.com/TON14/L2Solo/issues/350",
-      "conformanceClass": "model-only",
-      "reason": "model-only: no Rust implementation (rustImpl.pureCore and runtime are empty) and not a data-audit rule; 1 model/oracle vector(s) only (leanStatus=proven-component).",
-      "knownDivergences": 0,
+      "conformanceClass": "known-divergence",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) documented_behavior, reference_divergence (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
+      "knownDivergences": 2,
       "handoffPriority": "none",
       "modelCorrection": {
         "decisionIds": [],
@@ -14093,7 +14095,7 @@
       "oracleFiles": [
         "oracle-vectors/olympiad-noblesse.json"
       ],
-      "oracleVectors": 1,
+      "oracleVectors": 15,
       "oracleVectorsExecutable": 0,
       "oracleVectorsFileLevel": 0,
       "executor": {
@@ -14106,7 +14108,7 @@
         "adapterPass": 0,
         "adapterFail": 0,
         "adapterUnsupported": 0,
-        "oracleVectors": 1,
+        "oracleVectors": 15,
         "oracleVectorsExecutable": 0,
         "oracleVectorsFileLevel": 0,
         "oracleFiles": [

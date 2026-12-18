@@ -9,31 +9,1661 @@
     "generator": "verification/c4/gen-oracle-vectors.mjs",
     "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
     "methods": [
-      "reference_data_audit"
+      "reference_data_audit",
+      "reference_formula"
     ],
     "citationIds": [
+      "c4-patch-notes-heroes-olympiad",
+      "c4-patch-notes-noblesse",
+      "gamechosis-c4-heroes-olympiad",
+      "l2get-c4-patch-notes-noblesse",
+      "l2hub-c4-skill-1323-blessing-of-noblesse",
+      "l2hub-c4-skill-1324-summon-cp-potion",
+      "l2hub-c4-skill-1325-fortune-of-noblesse",
+      "l2hub-c4-skill-1326-harmony-of-noblesse",
+      "l2hub-c4-skill-1327-symphony-of-noblesse",
+      "l2hub-c4-skill-247-build-headquarters",
+      "l2hub-c4-skill-325-strider-siege-assault",
+      "l2hub-c4-skill-326-build-advanced-headquarters",
+      "l2hub-c4-skill-327-wyvern-aegis",
+      "l2hub-lu4-item-6621-infinity-spear",
       "l2solo-data-items-tree",
       "l2solo-data-npcs-tree",
       "l2solo-js-datacache",
       "l2solo-js-npcs-data",
-      "l2solo-rust-quest-second-prof"
+      "l2solo-js-pk-drop-policy",
+      "l2solo-rust-quest-second-prof",
+      "lisvus-c4-olympiad",
+      "lisvus-c4-olympiad-game"
     ]
   },
   "references": {
-    "note": "Authority-blocked subsystems: spawns 8688/8690 exist, but no Olympiad/hero/Noblesse implementation or data; no numeric formulas were invented."
+    "note": "Final C4 target for Olympiad, hero selection and Noblesse (C4-internal-canonical: internal four-build cross-check + public C4 patch notes/data; no unresolved target fields). Public C4 patch notes/data: one calendar-month Olympiad cycle anchored on the first day of the month; Noblesse + third-class transfer + main-class eligibility with positive points; 18 initial points and 3 per week for four weeks (7/14/21/28); competition window 20:00-24:00 local server time; 30 s pre-notice, 45 s preparation, 180 s match; one Hero per main class selected on the first day of each month from contestants with at least 5 matches and at least 1 win (public patch notes say more than 5 matches; internal canonical uses >=5, recorded divergence); ties by most matches; exact tie on points and matches yields no Hero (internal canonical; public emulator takes first); one-month hero duration, stand-by and Monument of Heroes activation, weapon return/impound; 11 Infinity hero weapons 6611-6621 (PK-drop exempt, trade/drop/enchant/destruct 0), hero circlet 6842, Noblesse Tiara 7694; Noblesse grant = subclass level 75 + Path to a Noblesse quest series (quests at subclass levels 50/60/65/75; title/skills on main and subclasses), status persists/idempotent; 8 Noblesse skills (325/326/327/1323/1324/1325/1326/1327), including 1324 Summon CP Potion (80 soul ore, 20 advanced CP potions); internal canonical point transfer delta = min(floor(p1/3), floor(p2/3)) without min-1/cap-10 clamp; public emulator divergence uses min 1, cap 10 and non-classed divisor 5; exchange >50 points at 1000 Gate Passes/point; non-classed bonus 50 Gate Passes; 22 arenas; deny-list vs public allow-list divergence recorded; classed match reward not pinned (data limit); numeric PvP-attack magnitude not modelled (qualitative entitlement); Harmony/Symphony public 2x/4x Elemental Assault 500 wording diverges from internal canonical 250/400; runtime absent (issue 350)."
   },
   "vectors": [
     {
-      "id": "gap-audit",
+      "id": "olympiad-default-params",
       "ruleId": "olympiad.competition",
+      "arithmetic": "integer+boolean",
+      "inputs": {},
+      "expected": {
+        "minLevel": 76,
+        "requiresNoblesse": true,
+        "requiresThirdClass": true,
+        "requiresMainClass": true,
+        "requirePositivePoints": true,
+        "initialPoints": 18,
+        "weeklyPoints": 3,
+        "weeklyBonusCount": 4,
+        "winTransferDivisor": 3,
+        "heroCountPerClass": 1,
+        "heroDurationMonths": 1,
+        "heroMinMatches": 5,
+        "heroMinWins": 1,
+        "windowStartHourLocal": 20,
+        "windowEndHourLocal": 24,
+        "prepSeconds": 45,
+        "matchSeconds": 180,
+        "authority": "C4-internal-canonical: confirmed C4 target (public C4 patch notes + internal four-build cross-check)"
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "c4-patch-notes-heroes-olympiad",
+          "l2get-c4-patch-notes-noblesse",
+          "gamechosis-c4-heroes-olympiad"
+        ]
+      }
+    },
+    {
+      "id": "olympiad-eligibility-allow",
+      "ruleId": "olympiad.competition",
+      "arithmetic": "boolean",
+      "inputs": {
+        "defaultParams": {
+          "minLevel": 76,
+          "requiresNoblesse": true,
+          "requiresThirdClass": true,
+          "requiresMainClass": true,
+          "requirePositivePoints": true,
+          "initialPoints": 18,
+          "weeklyPoints": 3,
+          "weeklyBonusCount": 4,
+          "winTransferDivisor": 3,
+          "heroCountPerClass": 1,
+          "heroDurationMonths": 1,
+          "heroMinMatches": 5,
+          "heroMinWins": 1,
+          "windowStartHourLocal": 20,
+          "windowEndHourLocal": 24,
+          "prepSeconds": 45,
+          "matchSeconds": 180
+        },
+        "cases": [
+          {
+            "id": "default-entry",
+            "noblesse": true,
+            "thirdClass": true,
+            "mainClass": true,
+            "level": 76,
+            "classId": 1,
+            "points": 18,
+            "matchCount": 5,
+            "wins": 1
+          },
+          {
+            "id": "minimum-level-and-points",
+            "noblesse": true,
+            "thirdClass": true,
+            "mainClass": true,
+            "level": 76,
+            "classId": 2,
+            "points": 1,
+            "matchCount": 5,
+            "wins": 1
+          }
+        ]
+      },
+      "expected": {
+        "results": [
+          {
+            "id": "default-entry",
+            "eligible": true
+          },
+          {
+            "id": "minimum-level-and-points",
+            "eligible": true
+          }
+        ],
+        "allMatch": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "c4-patch-notes-heroes-olympiad",
+          "l2get-c4-patch-notes-noblesse",
+          "gamechosis-c4-heroes-olympiad"
+        ]
+      }
+    },
+    {
+      "id": "olympiad-eligibility-deny",
+      "ruleId": "olympiad.competition",
+      "arithmetic": "boolean",
+      "inputs": {
+        "defaultParams": {
+          "minLevel": 76,
+          "requiresNoblesse": true,
+          "requiresThirdClass": true,
+          "requiresMainClass": true,
+          "requirePositivePoints": true,
+          "initialPoints": 18,
+          "weeklyPoints": 3,
+          "weeklyBonusCount": 4,
+          "winTransferDivisor": 3,
+          "heroCountPerClass": 1,
+          "heroDurationMonths": 1,
+          "heroMinMatches": 5,
+          "heroMinWins": 1,
+          "windowStartHourLocal": 20,
+          "windowEndHourLocal": 24,
+          "prepSeconds": 45,
+          "matchSeconds": 180
+        },
+        "cases": [
+          {
+            "id": "non-noblesse",
+            "noblesse": false,
+            "thirdClass": true,
+            "mainClass": true,
+            "level": 76,
+            "classId": 1,
+            "points": 18,
+            "matchCount": 5,
+            "wins": 1
+          },
+          {
+            "id": "no-third-class",
+            "noblesse": true,
+            "thirdClass": false,
+            "mainClass": true,
+            "level": 76,
+            "classId": 1,
+            "points": 18,
+            "matchCount": 5,
+            "wins": 1
+          },
+          {
+            "id": "non-main-class",
+            "noblesse": true,
+            "thirdClass": true,
+            "mainClass": false,
+            "level": 76,
+            "classId": 1,
+            "points": 18,
+            "matchCount": 5,
+            "wins": 1
+          },
+          {
+            "id": "zero-points",
+            "noblesse": true,
+            "thirdClass": true,
+            "mainClass": true,
+            "level": 76,
+            "classId": 1,
+            "points": 0,
+            "matchCount": 5,
+            "wins": 1
+          },
+          {
+            "id": "level-75",
+            "noblesse": true,
+            "thirdClass": true,
+            "mainClass": true,
+            "level": 75,
+            "classId": 1,
+            "points": 18,
+            "matchCount": 5,
+            "wins": 1
+          }
+        ]
+      },
+      "expected": {
+        "results": [
+          {
+            "id": "non-noblesse",
+            "eligible": false
+          },
+          {
+            "id": "no-third-class",
+            "eligible": false
+          },
+          {
+            "id": "non-main-class",
+            "eligible": false
+          },
+          {
+            "id": "zero-points",
+            "eligible": false
+          },
+          {
+            "id": "level-75",
+            "eligible": false
+          }
+        ],
+        "allMatch": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "c4-patch-notes-heroes-olympiad",
+          "l2get-c4-patch-notes-noblesse",
+          "gamechosis-c4-heroes-olympiad"
+        ]
+      }
+    },
+    {
+      "id": "olympiad-points-reset",
+      "ruleId": "olympiad.competition",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "day": 0
+      },
+      "expected": {
+        "initialPoints": 18,
+        "day": 0,
+        "pointsAtDay": 18
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "c4-patch-notes-heroes-olympiad",
+          "l2get-c4-patch-notes-noblesse",
+          "gamechosis-c4-heroes-olympiad"
+        ]
+      }
+    },
+    {
+      "id": "olympiad-weekly-bonus",
+      "ruleId": "olympiad.competition",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "weeklyPoints": 3,
+        "weeklyBonusCount": 4,
+        "probeDays": [
+          7,
+          14,
+          21,
+          28,
+          35
+        ]
+      },
+      "expected": {
+        "weeklyBonusDays": [
+          7,
+          14,
+          21,
+          28
+        ],
+        "pointsAtProbeDays": [
+          21,
+          24,
+          27,
+          30,
+          30
+        ],
+        "bonusPerWeek": 3,
+        "bonusCount": 4
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "c4-patch-notes-heroes-olympiad",
+          "l2get-c4-patch-notes-noblesse",
+          "gamechosis-c4-heroes-olympiad"
+        ]
+      }
+    },
+    {
+      "id": "olympiad-month-end-nomination",
+      "ruleId": "olympiad.competition",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "probeDays": [
+          28,
+          29,
+          30,
+          31
+        ]
+      },
+      "expected": {
+        "periodMonths": 1,
+        "nominationDayOfMonth": 1,
+        "periodStart": "first day of month 00:00 local server time",
+        "weeklyBonusDays": [
+          7,
+          14,
+          21,
+          28
+        ],
+        "pointsAtProbeDays": [
+          30,
+          30,
+          30,
+          30
+        ],
+        "heroDurationMonths": 1,
+        "nominationAtMonthBoundary": true,
+        "nextSeasonBeginsAtNomination": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "c4-patch-notes-heroes-olympiad",
+          "l2get-c4-patch-notes-noblesse",
+          "gamechosis-c4-heroes-olympiad"
+        ]
+      }
+    },
+    {
+      "id": "olympiad-window-boundary",
+      "ruleId": "olympiad.competition",
+      "arithmetic": "boolean+time",
+      "inputs": {
+        "windowStartHourLocal": 20,
+        "windowEndHourLocal": 24,
+        "probes": [
+          {
+            "label": "19:59",
+            "minuteOfDay": 1199
+          },
+          {
+            "label": "20:00",
+            "minuteOfDay": 1200
+          },
+          {
+            "label": "23:59",
+            "minuteOfDay": 1439
+          },
+          {
+            "label": "00:00",
+            "minuteOfDay": 0
+          }
+        ]
+      },
+      "expected": {
+        "windowStartHourLocal": 20,
+        "windowEndHourLocal": 24,
+        "results": [
+          {
+            "label": "19:59",
+            "minuteOfDay": 1199,
+            "open": false
+          },
+          {
+            "label": "20:00",
+            "minuteOfDay": 1200,
+            "open": true
+          },
+          {
+            "label": "23:59",
+            "minuteOfDay": 1439,
+            "open": true
+          },
+          {
+            "label": "00:00",
+            "minuteOfDay": 0,
+            "open": false
+          }
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "c4-patch-notes-heroes-olympiad",
+          "l2get-c4-patch-notes-noblesse",
+          "gamechosis-c4-heroes-olympiad"
+        ]
+      }
+    },
+    {
+      "id": "olympiad-transfer-180-90",
+      "ruleId": "olympiad.competition",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "winnerPoints": 180,
+        "loserPoints": 90,
+        "winTransferDivisor": 3
+      },
+      "expected": {
+        "delta": 30,
+        "winnerAfter": 210,
+        "loserAfter": 60,
+        "winnerGainsDelta": true,
+        "loserLosesDelta": true,
+        "loserNonNegative": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "c4-patch-notes-heroes-olympiad",
+          "l2get-c4-patch-notes-noblesse",
+          "gamechosis-c4-heroes-olympiad",
+          "lisvus-c4-olympiad",
+          "lisvus-c4-olympiad-game"
+        ]
+      }
+    },
+    {
+      "id": "olympiad-transfer-90-180",
+      "ruleId": "olympiad.competition",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "winnerPoints": 90,
+        "loserPoints": 180,
+        "winTransferDivisor": 3
+      },
+      "expected": {
+        "delta": 30,
+        "winnerAfter": 120,
+        "loserAfter": 150,
+        "winnerGainsDelta": true,
+        "loserLosesDelta": true,
+        "loserNonNegative": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "c4-patch-notes-heroes-olympiad",
+          "l2get-c4-patch-notes-noblesse",
+          "gamechosis-c4-heroes-olympiad",
+          "lisvus-c4-olympiad",
+          "lisvus-c4-olympiad-game"
+        ]
+      }
+    },
+    {
+      "id": "olympiad-transfer-2-2",
+      "ruleId": "olympiad.competition",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "winnerPoints": 2,
+        "loserPoints": 2,
+        "winTransferDivisor": 3
+      },
+      "expected": {
+        "delta": 0,
+        "winnerAfter": 2,
+        "loserAfter": 2,
+        "winnerGainsDelta": true,
+        "loserLosesDelta": true,
+        "loserNonNegative": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "c4-patch-notes-heroes-olympiad",
+          "l2get-c4-patch-notes-noblesse",
+          "gamechosis-c4-heroes-olympiad",
+          "lisvus-c4-olympiad",
+          "lisvus-c4-olympiad-game"
+        ]
+      }
+    },
+    {
+      "id": "olympiad-transfer-5-2",
+      "ruleId": "olympiad.competition",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "winnerPoints": 5,
+        "loserPoints": 2,
+        "winTransferDivisor": 3
+      },
+      "expected": {
+        "delta": 0,
+        "winnerAfter": 5,
+        "loserAfter": 2,
+        "winnerGainsDelta": true,
+        "loserLosesDelta": true,
+        "loserNonNegative": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "c4-patch-notes-heroes-olympiad",
+          "l2get-c4-patch-notes-noblesse",
+          "gamechosis-c4-heroes-olympiad",
+          "lisvus-c4-olympiad",
+          "lisvus-c4-olympiad-game"
+        ]
+      }
+    },
+    {
+      "id": "olympiad-exchange",
+      "ruleId": "olympiad.competition",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "probePoints": [
+          0,
+          50,
+          51,
+          100
+        ]
+      },
+      "expected": {
+        "thresholdPoints": 50,
+        "gatePassesPerPoint": 1000,
+        "canExchange": [
+          false,
+          false,
+          true,
+          true
+        ],
+        "gatePasses": [
+          0,
+          50000,
+          51000,
+          100000
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "c4-patch-notes-heroes-olympiad",
+          "l2get-c4-patch-notes-noblesse",
+          "gamechosis-c4-heroes-olympiad"
+        ]
+      }
+    },
+    {
+      "id": "olympiad-non-classed-bonus",
+      "ruleId": "olympiad.competition",
+      "arithmetic": "integer+data",
+      "inputs": {
+        "probe": "non-classed win"
+      },
+      "expected": {
+        "nonClassedBonusGatePasses": 50,
+        "classlessBonusAppliesToNonClassedWin": true,
+        "classedMatchReward": "data limit (no pinned numeric value)"
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "c4-patch-notes-heroes-olympiad",
+          "l2get-c4-patch-notes-noblesse",
+          "gamechosis-c4-heroes-olympiad",
+          "lisvus-c4-olympiad"
+        ]
+      }
+    },
+    {
+      "id": "olympiad-arena-and-forbidden-audit",
+      "ruleId": "olympiad.competition",
+      "arithmetic": "data_census",
+      "inputs": {
+        "forbiddenWeaponCount": 11,
+        "forbiddenSkillCount": 17
+      },
+      "expected": {
+        "arenaCount": 22,
+        "arenaIds": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22
+        ],
+        "forbiddenWeaponCount": 11,
+        "forbiddenSkillCount": 17,
+        "forbiddenSkillCategories": [
+          "recall",
+          "party recall",
+          "escape",
+          "resurrection",
+          "mass resurrection"
+        ],
+        "forbiddenItemListShape": "large deny list (count not pinned)",
+        "publicAllowList": [
+          "soulshots",
+          "spiritshots",
+          "Echo Crystals",
+          "energy stones",
+          "firecrackers"
+        ],
+        "publicAllowListVsDenyListDivergence": true,
+        "perThirdClassGiveSkills": "haste2 / wind_walk1/2"
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "c4-patch-notes-heroes-olympiad",
+          "l2get-c4-patch-notes-noblesse",
+          "gamechosis-c4-heroes-olympiad",
+          "l2solo-data-npcs-tree",
+          "l2solo-data-items-tree",
+          "l2solo-js-npcs-data",
+          "l2solo-js-datacache",
+          "l2solo-js-pk-drop-policy"
+        ]
+      }
+    },
+    {
+      "id": "olympiad-match-timing",
+      "ruleId": "olympiad.competition",
+      "arithmetic": "integer+state",
+      "inputs": {},
+      "expected": {
+        "prepSeconds": 45,
+        "matchSeconds": 180,
+        "preNoticeSeconds": 30,
+        "maxMatchMinutes": 3
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "c4-patch-notes-heroes-olympiad",
+          "l2get-c4-patch-notes-noblesse",
+          "gamechosis-c4-heroes-olympiad"
+        ]
+      }
+    },
+    {
+      "id": "hero-default-params",
+      "ruleId": "olympiad.hero_selection_and_status",
+      "arithmetic": "integer+boolean",
+      "inputs": {},
+      "expected": {
+        "heroCountPerClass": 1,
+        "heroDurationMonths": 1,
+        "heroMinMatches": 5,
+        "heroMinWins": 1,
+        "authority": "C4-internal-canonical: confirmed C4 target (public C4 patch notes + internal four-build cross-check)"
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "c4-patch-notes-heroes-olympiad",
+          "l2get-c4-patch-notes-noblesse",
+          "gamechosis-c4-heroes-olympiad"
+        ]
+      }
+    },
+    {
+      "id": "hero-eligibility-boundary",
+      "ruleId": "olympiad.hero_selection_and_status",
+      "arithmetic": "boolean",
+      "inputs": {
+        "defaultParams": {
+          "minLevel": 76,
+          "requiresNoblesse": true,
+          "requiresThirdClass": true,
+          "requiresMainClass": true,
+          "requirePositivePoints": true,
+          "initialPoints": 18,
+          "weeklyPoints": 3,
+          "weeklyBonusCount": 4,
+          "winTransferDivisor": 3,
+          "heroCountPerClass": 1,
+          "heroDurationMonths": 1,
+          "heroMinMatches": 5,
+          "heroMinWins": 1,
+          "windowStartHourLocal": 20,
+          "windowEndHourLocal": 24,
+          "prepSeconds": 45,
+          "matchSeconds": 180
+        },
+        "cases": [
+          {
+            "id": "match-5-wins-1",
+            "noblesse": true,
+            "thirdClass": true,
+            "mainClass": true,
+            "level": 76,
+            "classId": 1,
+            "points": 100,
+            "matchCount": 5,
+            "wins": 1
+          },
+          {
+            "id": "match-4-wins-1",
+            "noblesse": true,
+            "thirdClass": true,
+            "mainClass": true,
+            "level": 76,
+            "classId": 1,
+            "points": 100,
+            "matchCount": 4,
+            "wins": 1
+          },
+          {
+            "id": "match-5-wins-0",
+            "noblesse": true,
+            "thirdClass": true,
+            "mainClass": true,
+            "level": 76,
+            "classId": 1,
+            "points": 100,
+            "matchCount": 5,
+            "wins": 0
+          },
+          {
+            "id": "match-6-wins-1",
+            "noblesse": true,
+            "thirdClass": true,
+            "mainClass": true,
+            "level": 76,
+            "classId": 1,
+            "points": 100,
+            "matchCount": 6,
+            "wins": 1
+          },
+          {
+            "id": "match-6-wins-2",
+            "noblesse": true,
+            "thirdClass": true,
+            "mainClass": true,
+            "level": 76,
+            "classId": 1,
+            "points": 100,
+            "matchCount": 6,
+            "wins": 2
+          },
+          {
+            "id": "zero-points-match-6-wins-2",
+            "noblesse": true,
+            "thirdClass": true,
+            "mainClass": true,
+            "level": 76,
+            "classId": 1,
+            "points": 0,
+            "matchCount": 6,
+            "wins": 2
+          },
+          {
+            "id": "non-noblesse-match-6-wins-1",
+            "noblesse": false,
+            "thirdClass": true,
+            "mainClass": true,
+            "level": 76,
+            "classId": 1,
+            "points": 100,
+            "matchCount": 6,
+            "wins": 1
+          }
+        ]
+      },
+      "expected": {
+        "results": [
+          {
+            "id": "match-5-wins-1",
+            "heroCandidate": true
+          },
+          {
+            "id": "match-4-wins-1",
+            "heroCandidate": false
+          },
+          {
+            "id": "match-5-wins-0",
+            "heroCandidate": false
+          },
+          {
+            "id": "match-6-wins-1",
+            "heroCandidate": true
+          },
+          {
+            "id": "match-6-wins-2",
+            "heroCandidate": true
+          },
+          {
+            "id": "zero-points-match-6-wins-2",
+            "heroCandidate": false
+          },
+          {
+            "id": "non-noblesse-match-6-wins-1",
+            "heroCandidate": false
+          }
+        ],
+        "allMatch": true,
+        "minMatchesRule": "matchCount >= 5 (internal canonical)",
+        "publicMatchRule": "> 5 matches (public C4 patch notes; recorded divergence +1)"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "c4-patch-notes-heroes-olympiad",
+          "l2get-c4-patch-notes-noblesse",
+          "gamechosis-c4-heroes-olympiad"
+        ]
+      }
+    },
+    {
+      "id": "hero-per-main-class-selection",
+      "ruleId": "olympiad.hero_selection_and_status",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "defaultParams": {
+          "minLevel": 76,
+          "requiresNoblesse": true,
+          "requiresThirdClass": true,
+          "requiresMainClass": true,
+          "requirePositivePoints": true,
+          "initialPoints": 18,
+          "weeklyPoints": 3,
+          "weeklyBonusCount": 4,
+          "winTransferDivisor": 3,
+          "heroCountPerClass": 1,
+          "heroDurationMonths": 1,
+          "heroMinMatches": 5,
+          "heroMinWins": 1,
+          "windowStartHourLocal": 20,
+          "windowEndHourLocal": 24,
+          "prepSeconds": 45,
+          "matchSeconds": 180
+        },
+        "entries": [
+          {
+            "id": "c1-top",
+            "noblesse": true,
+            "thirdClass": true,
+            "mainClass": true,
+            "level": 76,
+            "classId": 1,
+            "points": 300,
+            "matchCount": 6,
+            "wins": 1
+          },
+          {
+            "id": "c1-second",
+            "noblesse": true,
+            "thirdClass": true,
+            "mainClass": true,
+            "level": 76,
+            "classId": 1,
+            "points": 250,
+            "matchCount": 6,
+            "wins": 1
+          },
+          {
+            "id": "c2-top",
+            "noblesse": true,
+            "thirdClass": true,
+            "mainClass": true,
+            "level": 76,
+            "classId": 2,
+            "points": 200,
+            "matchCount": 6,
+            "wins": 1
+          },
+          {
+            "id": "c2-second",
+            "noblesse": true,
+            "thirdClass": true,
+            "mainClass": true,
+            "level": 76,
+            "classId": 2,
+            "points": 180,
+            "matchCount": 6,
+            "wins": 1
+          },
+          {
+            "id": "c3-ineligible",
+            "noblesse": true,
+            "thirdClass": true,
+            "mainClass": true,
+            "level": 75,
+            "classId": 3,
+            "points": 500,
+            "matchCount": 6,
+            "wins": 2
+          }
+        ],
+        "classIds": [
+          1,
+          2,
+          3
+        ]
+      },
+      "expected": {
+        "onePerClass": true,
+        "selections": [
+          {
+            "classId": 1,
+            "selectedIds": [
+              "c1-top"
+            ]
+          },
+          {
+            "classId": 2,
+            "selectedIds": [
+              "c2-top"
+            ]
+          },
+          {
+            "classId": 3,
+            "selectedIds": []
+          }
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "c4-patch-notes-heroes-olympiad",
+          "l2get-c4-patch-notes-noblesse",
+          "gamechosis-c4-heroes-olympiad"
+        ]
+      }
+    },
+    {
+      "id": "hero-points-order",
+      "ruleId": "olympiad.hero_selection_and_status",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "defaultParams": {
+          "minLevel": 76,
+          "requiresNoblesse": true,
+          "requiresThirdClass": true,
+          "requiresMainClass": true,
+          "requirePositivePoints": true,
+          "initialPoints": 18,
+          "weeklyPoints": 3,
+          "weeklyBonusCount": 4,
+          "winTransferDivisor": 3,
+          "heroCountPerClass": 1,
+          "heroDurationMonths": 1,
+          "heroMinMatches": 5,
+          "heroMinWins": 1,
+          "windowStartHourLocal": 20,
+          "windowEndHourLocal": 24,
+          "prepSeconds": 45,
+          "matchSeconds": 180
+        },
+        "classId": 1,
+        "entries": [
+          {
+            "id": "points-top-fewer-matches",
+            "noblesse": true,
+            "thirdClass": true,
+            "mainClass": true,
+            "level": 76,
+            "classId": 1,
+            "points": 300,
+            "matchCount": 6,
+            "wins": 1
+          },
+          {
+            "id": "points-mid",
+            "noblesse": true,
+            "thirdClass": true,
+            "mainClass": true,
+            "level": 76,
+            "classId": 1,
+            "points": 280,
+            "matchCount": 6,
+            "wins": 1
+          },
+          {
+            "id": "points-lower-more-matches",
+            "noblesse": true,
+            "thirdClass": true,
+            "mainClass": true,
+            "level": 76,
+            "classId": 1,
+            "points": 250,
+            "matchCount": 12,
+            "wins": 5
+          }
+        ]
+      },
+      "expected": {
+        "selectedIds": [
+          "points-top-fewer-matches"
+        ],
+        "ordering": "highest points first"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "c4-patch-notes-heroes-olympiad",
+          "l2get-c4-patch-notes-noblesse",
+          "gamechosis-c4-heroes-olympiad"
+        ]
+      }
+    },
+    {
+      "id": "hero-match-count-tiebreak",
+      "ruleId": "olympiad.hero_selection_and_status",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "defaultParams": {
+          "minLevel": 76,
+          "requiresNoblesse": true,
+          "requiresThirdClass": true,
+          "requiresMainClass": true,
+          "requirePositivePoints": true,
+          "initialPoints": 18,
+          "weeklyPoints": 3,
+          "weeklyBonusCount": 4,
+          "winTransferDivisor": 3,
+          "heroCountPerClass": 1,
+          "heroDurationMonths": 1,
+          "heroMinMatches": 5,
+          "heroMinWins": 1,
+          "windowStartHourLocal": 20,
+          "windowEndHourLocal": 24,
+          "prepSeconds": 45,
+          "matchSeconds": 180
+        },
+        "classId": 1,
+        "entries": [
+          {
+            "id": "equal-points-more-matches",
+            "noblesse": true,
+            "thirdClass": true,
+            "mainClass": true,
+            "level": 76,
+            "classId": 1,
+            "points": 300,
+            "matchCount": 9,
+            "wins": 2
+          },
+          {
+            "id": "equal-points-fewer-matches",
+            "noblesse": true,
+            "thirdClass": true,
+            "mainClass": true,
+            "level": 76,
+            "classId": 1,
+            "points": 300,
+            "matchCount": 6,
+            "wins": 1
+          },
+          {
+            "id": "lower-points-more-matches",
+            "noblesse": true,
+            "thirdClass": true,
+            "mainClass": true,
+            "level": 76,
+            "classId": 1,
+            "points": 290,
+            "matchCount": 12,
+            "wins": 5
+          }
+        ]
+      },
+      "expected": {
+        "selectedIds": [
+          "equal-points-more-matches"
+        ],
+        "tieBreak": "most matches after points"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "c4-patch-notes-heroes-olympiad",
+          "l2get-c4-patch-notes-noblesse",
+          "gamechosis-c4-heroes-olympiad"
+        ]
+      }
+    },
+    {
+      "id": "hero-exact-tie-no-hero",
+      "ruleId": "olympiad.hero_selection_and_status",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "defaultParams": {
+          "minLevel": 76,
+          "requiresNoblesse": true,
+          "requiresThirdClass": true,
+          "requiresMainClass": true,
+          "requirePositivePoints": true,
+          "initialPoints": 18,
+          "weeklyPoints": 3,
+          "weeklyBonusCount": 4,
+          "winTransferDivisor": 3,
+          "heroCountPerClass": 1,
+          "heroDurationMonths": 1,
+          "heroMinMatches": 5,
+          "heroMinWins": 1,
+          "windowStartHourLocal": 20,
+          "windowEndHourLocal": 24,
+          "prepSeconds": 45,
+          "matchSeconds": 180
+        },
+        "classId": 1,
+        "cases": [
+          {
+            "id": "distinct-entries-tie",
+            "entries": [
+              {
+                "id": "tie-a",
+                "noblesse": true,
+                "thirdClass": true,
+                "mainClass": true,
+                "level": 76,
+                "classId": 1,
+                "points": 300,
+                "matchCount": 6,
+                "wins": 1
+              },
+              {
+                "id": "tie-b",
+                "noblesse": true,
+                "thirdClass": true,
+                "mainClass": true,
+                "level": 76,
+                "classId": 1,
+                "points": 300,
+                "matchCount": 6,
+                "wins": 2
+              },
+              {
+                "id": "lower-c",
+                "noblesse": true,
+                "thirdClass": true,
+                "mainClass": true,
+                "level": 76,
+                "classId": 1,
+                "points": 250,
+                "matchCount": 9,
+                "wins": 4
+              }
+            ]
+          },
+          {
+            "id": "identical-entries-tie",
+            "entries": [
+              {
+                "id": "dup-a",
+                "noblesse": true,
+                "thirdClass": true,
+                "mainClass": true,
+                "level": 76,
+                "classId": 1,
+                "points": 300,
+                "matchCount": 6,
+                "wins": 1
+              },
+              {
+                "id": "dup-b",
+                "noblesse": true,
+                "thirdClass": true,
+                "mainClass": true,
+                "level": 76,
+                "classId": 1,
+                "points": 300,
+                "matchCount": 6,
+                "wins": 1
+              }
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "results": [
+          {
+            "id": "distinct-entries-tie",
+            "selectedIds": [],
+            "selectedCount": 0
+          },
+          {
+            "id": "identical-entries-tie",
+            "selectedIds": [],
+            "selectedCount": 0
+          }
+        ],
+        "exactTieRule": "no hero when top candidates tie on points and matchCount"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "c4-patch-notes-heroes-olympiad",
+          "l2get-c4-patch-notes-noblesse",
+          "gamechosis-c4-heroes-olympiad"
+        ]
+      }
+    },
+    {
+      "id": "hero-ineligible-candidates-ignored",
+      "ruleId": "olympiad.hero_selection_and_status",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "defaultParams": {
+          "minLevel": 76,
+          "requiresNoblesse": true,
+          "requiresThirdClass": true,
+          "requiresMainClass": true,
+          "requirePositivePoints": true,
+          "initialPoints": 18,
+          "weeklyPoints": 3,
+          "weeklyBonusCount": 4,
+          "winTransferDivisor": 3,
+          "heroCountPerClass": 1,
+          "heroDurationMonths": 1,
+          "heroMinMatches": 5,
+          "heroMinWins": 1,
+          "windowStartHourLocal": 20,
+          "windowEndHourLocal": 24,
+          "prepSeconds": 45,
+          "matchSeconds": 180
+        },
+        "classId": 1,
+        "entries": [
+          {
+            "id": "ineligible-level-75-high-points",
+            "noblesse": true,
+            "thirdClass": true,
+            "mainClass": true,
+            "level": 75,
+            "classId": 1,
+            "points": 500,
+            "matchCount": 9,
+            "wins": 3
+          },
+          {
+            "id": "ineligible-non-noblesse",
+            "noblesse": false,
+            "thirdClass": true,
+            "mainClass": true,
+            "level": 76,
+            "classId": 1,
+            "points": 480,
+            "matchCount": 9,
+            "wins": 3
+          },
+          {
+            "id": "ineligible-zero-points",
+            "noblesse": true,
+            "thirdClass": true,
+            "mainClass": true,
+            "level": 76,
+            "classId": 1,
+            "points": 0,
+            "matchCount": 9,
+            "wins": 3
+          },
+          {
+            "id": "ineligible-no-wins",
+            "noblesse": true,
+            "thirdClass": true,
+            "mainClass": true,
+            "level": 76,
+            "classId": 1,
+            "points": 450,
+            "matchCount": 9,
+            "wins": 0
+          },
+          {
+            "id": "eligible-top",
+            "noblesse": true,
+            "thirdClass": true,
+            "mainClass": true,
+            "level": 76,
+            "classId": 1,
+            "points": 300,
+            "matchCount": 6,
+            "wins": 1
+          },
+          {
+            "id": "eligible-second",
+            "noblesse": true,
+            "thirdClass": true,
+            "mainClass": true,
+            "level": 76,
+            "classId": 1,
+            "points": 280,
+            "matchCount": 6,
+            "wins": 1
+          }
+        ]
+      },
+      "expected": {
+        "selectedIds": [
+          "eligible-top"
+        ],
+        "ineligibleShortCircuit": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "c4-patch-notes-heroes-olympiad",
+          "l2get-c4-patch-notes-noblesse",
+          "gamechosis-c4-heroes-olympiad"
+        ]
+      }
+    },
+    {
+      "id": "hero-awarded-standby",
+      "ruleId": "olympiad.hero_selection_and_status",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "cycle": 2,
+        "classId": 1
+      },
+      "expected": {
+        "isHero": true,
+        "heroClassId": 1,
+        "heroCycle": 2,
+        "heroWeaponGranted": true,
+        "standBy": true,
+        "abilitiesActive": false,
+        "oneMonthDuration": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "c4-patch-notes-heroes-olympiad",
+          "l2get-c4-patch-notes-noblesse",
+          "gamechosis-c4-heroes-olympiad"
+        ]
+      }
+    },
+    {
+      "id": "hero-monument-activation",
+      "ruleId": "olympiad.hero_selection_and_status",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "activeHeroStatus": {
+          "isHero": true,
+          "heroClassId": 1,
+          "heroCycle": 2,
+          "heroWeaponGranted": true,
+          "standBy": true,
+          "abilitiesActive": false
+        },
+        "nonHeroStatus": {
+          "isHero": false,
+          "heroClassId": 0,
+          "heroCycle": 2,
+          "heroWeaponGranted": false,
+          "standBy": false,
+          "abilitiesActive": false
+        }
+      },
+      "expected": {
+        "activeHero": {
+          "isHero": true,
+          "heroClassId": 1,
+          "heroCycle": 2,
+          "heroWeaponGranted": true,
+          "standBy": false,
+          "abilitiesActive": true
+        },
+        "nonHeroUnchanged": {
+          "isHero": false,
+          "heroClassId": 0,
+          "heroCycle": 2,
+          "heroWeaponGranted": false,
+          "standBy": false,
+          "abilitiesActive": false
+        },
+        "monumentActivationRequired": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "c4-patch-notes-heroes-olympiad",
+          "l2get-c4-patch-notes-noblesse",
+          "gamechosis-c4-heroes-olympiad",
+          "gamechosis-c4-heroes-olympiad"
+        ]
+      }
+    },
+    {
+      "id": "hero-status-clear-and-preserve",
+      "ruleId": "olympiad.hero_selection_and_status",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "status": {
+          "isHero": true,
+          "heroClassId": 1,
+          "heroCycle": 2,
+          "heroWeaponGranted": true,
+          "standBy": true,
+          "abilitiesActive": false
+        },
+        "probes": [
+          {
+            "id": "before-boundary",
+            "cycle": 2,
+            "nextSelectionCycle": 3
+          },
+          {
+            "id": "at-boundary",
+            "cycle": 2,
+            "nextSelectionCycle": 2
+          }
+        ]
+      },
+      "expected": {
+        "results": [
+          {
+            "id": "before-boundary",
+            "cycle": 2,
+            "nextSelectionCycle": 3,
+            "status": {
+              "isHero": true,
+              "heroClassId": 1,
+              "heroCycle": 2,
+              "heroWeaponGranted": true,
+              "standBy": true,
+              "abilitiesActive": false
+            }
+          },
+          {
+            "id": "at-boundary",
+            "cycle": 2,
+            "nextSelectionCycle": 2,
+            "status": {
+              "isHero": false,
+              "heroClassId": 0,
+              "heroCycle": 2,
+              "heroWeaponGranted": false,
+              "standBy": true,
+              "abilitiesActive": false
+            }
+          }
+        ],
+        "clearsAtCycleBoundary": true,
+        "preservesBeforeBoundary": true,
+        "heroDurationMonths": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "c4-patch-notes-heroes-olympiad",
+          "l2get-c4-patch-notes-noblesse",
+          "gamechosis-c4-heroes-olympiad"
+        ]
+      }
+    },
+    {
+      "id": "hero-weapon-return-impound",
+      "ruleId": "olympiad.hero_selection_and_status",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "status": {
+          "isHero": true,
+          "heroClassId": 1,
+          "heroCycle": 2,
+          "heroWeaponGranted": true,
+          "standBy": true,
+          "abilitiesActive": false
+        }
+      },
+      "expected": {
+        "afterImpound": {
+          "isHero": true,
+          "heroClassId": 1,
+          "heroCycle": 2,
+          "heroWeaponGranted": false,
+          "standBy": true,
+          "abilitiesActive": false
+        },
+        "weaponReturned": true,
+        "standBy": true,
+        "abilitiesActive": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "c4-patch-notes-heroes-olympiad",
+          "l2get-c4-patch-notes-noblesse",
+          "gamechosis-c4-heroes-olympiad",
+          "gamechosis-c4-heroes-olympiad"
+        ]
+      }
+    },
+    {
+      "id": "hero-weapon-ids-pk-exempt",
+      "ruleId": "olympiad.hero_selection_and_status",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "itemIds": [
+          6610,
+          6611,
+          6612,
+          6613,
+          6614,
+          6615,
+          6616,
+          6617,
+          6618,
+          6619,
+          6620,
+          6621,
+          6622
+        ]
+      },
+      "expected": {
+        "heroWeaponIds": [
+          6611,
+          6612,
+          6613,
+          6614,
+          6615,
+          6616,
+          6617,
+          6618,
+          6619,
+          6620,
+          6621
+        ],
+        "count": 11,
+        "exempt": [
+          false,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          false
+        ],
+        "nonExemptControls": [
+          6610,
+          6622
+        ],
+        "itemFlags": {
+          "hero": 1,
+          "trade": 0,
+          "drop": 0,
+          "destruct": 0,
+          "enchant": 0
+        },
+        "pkDropExemptionReference": "PkDropPolicy",
+        "heroWeaponsNotJewelry": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "c4-patch-notes-heroes-olympiad",
+          "l2get-c4-patch-notes-noblesse",
+          "gamechosis-c4-heroes-olympiad",
+          "l2solo-js-pk-drop-policy",
+          "l2hub-lu4-item-6621-infinity-spear"
+        ]
+      }
+    },
+    {
+      "id": "hero-tiara-circlet-audit",
+      "ruleId": "olympiad.hero_selection_and_status",
+      "arithmetic": "data_census",
+      "inputs": {
+        "tiaraId": 7694,
+        "circletId": 6842
+      },
+      "expected": {
+        "noblesseTiaraId": 7694,
+        "heroCircletId": 6842,
+        "tiaraFlags": {
+          "hair": true,
+          "noblesse": 1,
+          "trade": 0,
+          "drop": 0,
+          "destruct": 1
+        },
+        "circletFlags": {
+          "hero": 1,
+          "trade": 0,
+          "drop": 0,
+          "destruct": 1,
+          "enchant": 0
+        },
+        "currentDataCensus": {
+          "heroItemsPresent": false,
+          "heroFlagByte": 0,
+          "noblesseStatePresent": false
+        }
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "c4-patch-notes-noblesse",
+          "l2get-c4-patch-notes-noblesse",
+          "l2hub-lu4-item-6621-infinity-spear",
+          "l2solo-data-npcs-tree",
+          "l2solo-data-items-tree",
+          "l2solo-rust-quest-second-prof"
+        ]
+      }
+    },
+    {
+      "id": "hero-runtime-census",
+      "ruleId": "olympiad.hero_selection_and_status",
       "arithmetic": "data_census",
       "inputs": {
         "npcIds": [
           8688,
           8690
         ],
-        "handlerCount": 0,
-        "modulePresent": false
+        "heroItemIds": [
+          6611,
+          6621
+        ],
+        "heroFlag": false
       },
       "expected": {
         "templatesPresent": [
@@ -42,45 +1672,823 @@
         ],
         "olympiadHandlers": 0,
         "olympiadStateTables": 0,
-        "authority": "unresolved"
-      },
-      "provenance": {
-        "method": "reference_data_audit",
-        "citationIds": [
-          "l2solo-data-npcs-tree",
-          "l2solo-data-items-tree",
-          "l2solo-js-npcs-data",
-          "l2solo-js-datacache"
-        ]
-      }
-    },
-    {
-      "id": "hero-data-audit",
-      "ruleId": "olympiad.hero_selection_and_status",
-      "arithmetic": "data_census",
-      "inputs": {
-        "heroItemIds": [
-          6611,
-          6621
-        ],
-        "heroFlag": false
-      },
-      "expected": {
         "heroItemsPresent": false,
         "heroFlagByte": 0,
-        "heroSelectionAuthority": "unresolved",
         "pkDropHeroExclusionReference": "PkDropPolicy"
       },
       "provenance": {
         "method": "reference_data_audit",
         "citationIds": [
+          "c4-patch-notes-heroes-olympiad",
+          "l2get-c4-patch-notes-noblesse",
+          "gamechosis-c4-heroes-olympiad",
+          "l2solo-data-npcs-tree",
           "l2solo-data-items-tree",
-          "l2solo-data-npcs-tree"
+          "l2solo-js-npcs-data",
+          "l2solo-js-datacache",
+          "l2solo-js-pk-drop-policy"
         ]
       }
     },
     {
-      "id": "noblesse-state-audit",
+      "id": "hero-no-eligible-candidate",
+      "ruleId": "olympiad.hero_selection_and_status",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "defaultParams": {
+          "minLevel": 76,
+          "requiresNoblesse": true,
+          "requiresThirdClass": true,
+          "requiresMainClass": true,
+          "requirePositivePoints": true,
+          "initialPoints": 18,
+          "weeklyPoints": 3,
+          "weeklyBonusCount": 4,
+          "winTransferDivisor": 3,
+          "heroCountPerClass": 1,
+          "heroDurationMonths": 1,
+          "heroMinMatches": 5,
+          "heroMinWins": 1,
+          "windowStartHourLocal": 20,
+          "windowEndHourLocal": 24,
+          "prepSeconds": 45,
+          "matchSeconds": 180
+        },
+        "classId": 1,
+        "entries": [
+          {
+            "id": "level-75",
+            "noblesse": true,
+            "thirdClass": true,
+            "mainClass": true,
+            "level": 75,
+            "classId": 1,
+            "points": 400,
+            "matchCount": 6,
+            "wins": 1
+          },
+          {
+            "id": "match-4",
+            "noblesse": true,
+            "thirdClass": true,
+            "mainClass": true,
+            "level": 76,
+            "classId": 1,
+            "points": 350,
+            "matchCount": 4,
+            "wins": 1
+          },
+          {
+            "id": "no-wins",
+            "noblesse": true,
+            "thirdClass": true,
+            "mainClass": true,
+            "level": 76,
+            "classId": 1,
+            "points": 300,
+            "matchCount": 6,
+            "wins": 0
+          },
+          {
+            "id": "non-main-class",
+            "noblesse": true,
+            "thirdClass": true,
+            "mainClass": false,
+            "level": 76,
+            "classId": 1,
+            "points": 250,
+            "matchCount": 6,
+            "wins": 1
+          }
+        ]
+      },
+      "expected": {
+        "selectedIds": [],
+        "selectedCount": 0,
+        "noHeroWhenNoEligibleCandidate": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "c4-patch-notes-heroes-olympiad",
+          "l2get-c4-patch-notes-noblesse",
+          "gamechosis-c4-heroes-olympiad"
+        ]
+      }
+    },
+    {
+      "id": "noblesse-default-params",
+      "ruleId": "noblesse.grant_and_status",
+      "arithmetic": "integer+boolean",
+      "inputs": {},
+      "expected": {
+        "minLevel": 75,
+        "requiresPathToNoblesse": true,
+        "requiresThirdClass": false,
+        "authority": "C4-internal-canonical: confirmed C4 target (public C4 patch notes + internal four-build cross-check)"
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "c4-patch-notes-noblesse",
+          "l2get-c4-patch-notes-noblesse"
+        ]
+      }
+    },
+    {
+      "id": "noblesse-eligibility-allow",
+      "ruleId": "noblesse.grant_and_status",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "defaultParams": {
+          "minLevel": 75,
+          "requiresPathToNoblesse": true,
+          "requiresThirdClass": false
+        },
+        "cases": [
+          {
+            "id": "subclass-75-path-done-third-absent",
+            "subclassLevel": 75,
+            "thirdClass": false,
+            "pathQuestDone": true,
+            "status": false
+          },
+          {
+            "id": "subclass-76-path-done",
+            "subclassLevel": 76,
+            "thirdClass": false,
+            "pathQuestDone": true,
+            "status": false
+          },
+          {
+            "id": "subclass-80-path-done-third-true",
+            "subclassLevel": 80,
+            "thirdClass": true,
+            "pathQuestDone": true,
+            "status": false
+          }
+        ]
+      },
+      "expected": {
+        "results": [
+          {
+            "id": "subclass-75-path-done-third-absent",
+            "eligible": true,
+            "granted": true
+          },
+          {
+            "id": "subclass-76-path-done",
+            "eligible": true,
+            "granted": true
+          },
+          {
+            "id": "subclass-80-path-done-third-true",
+            "eligible": true,
+            "granted": true
+          }
+        ],
+        "allMatch": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "c4-patch-notes-noblesse",
+          "l2get-c4-patch-notes-noblesse"
+        ]
+      }
+    },
+    {
+      "id": "noblesse-eligibility-74-deny",
+      "ruleId": "noblesse.grant_and_status",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "subclassLevel": 74,
+        "thirdClass": false,
+        "pathQuestDone": true,
+        "status": false
+      },
+      "expected": {
+        "eligible": false,
+        "granted": false,
+        "minLevel": 75
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "c4-patch-notes-noblesse",
+          "l2get-c4-patch-notes-noblesse"
+        ]
+      }
+    },
+    {
+      "id": "noblesse-eligibility-75-without-quest-deny",
+      "ruleId": "noblesse.grant_and_status",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "subclassLevel": 75,
+        "thirdClass": false,
+        "pathQuestDone": false,
+        "status": false
+      },
+      "expected": {
+        "eligible": false,
+        "granted": false,
+        "pathQuestRequired": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "c4-patch-notes-noblesse",
+          "l2get-c4-patch-notes-noblesse"
+        ]
+      }
+    },
+    {
+      "id": "noblesse-status-persists",
+      "ruleId": "noblesse.grant_and_status",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "status": true,
+        "subclassLevel": 74,
+        "thirdClass": false,
+        "pathQuestDone": false
+      },
+      "expected": {
+        "eligible": false,
+        "granted": true,
+        "statusPersists": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "c4-patch-notes-noblesse",
+          "l2get-c4-patch-notes-noblesse"
+        ]
+      }
+    },
+    {
+      "id": "noblesse-grant-idempotent",
+      "ruleId": "noblesse.grant_and_status",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "defaultParams": {
+          "minLevel": 75,
+          "requiresPathToNoblesse": true,
+          "requiresThirdClass": false
+        },
+        "cases": [
+          {
+            "id": "eligible-grant",
+            "status": false,
+            "subclassLevel": 75,
+            "thirdClass": false,
+            "pathQuestDone": true
+          },
+          {
+            "id": "existing-status",
+            "status": true,
+            "subclassLevel": 74,
+            "thirdClass": false,
+            "pathQuestDone": false
+          }
+        ]
+      },
+      "expected": {
+        "results": [
+          {
+            "id": "eligible-grant",
+            "firstGrant": true,
+            "secondGrant": true,
+            "idempotent": true
+          },
+          {
+            "id": "existing-status",
+            "firstGrant": true,
+            "secondGrant": true,
+            "idempotent": true
+          }
+        ],
+        "allMatch": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "c4-patch-notes-noblesse",
+          "l2get-c4-patch-notes-noblesse"
+        ]
+      }
+    },
+    {
+      "id": "noblesse-third-class-parameterized",
+      "ruleId": "noblesse.grant_and_status",
+      "arithmetic": "boolean",
+      "inputs": {
+        "params": {
+          "minLevel": 76,
+          "requiresPathToNoblesse": true,
+          "requiresThirdClass": true
+        },
+        "cases": [
+          {
+            "id": "75-without-third",
+            "subclassLevel": 75,
+            "thirdClass": false,
+            "pathQuestDone": true
+          },
+          {
+            "id": "76-without-third",
+            "subclassLevel": 76,
+            "thirdClass": false,
+            "pathQuestDone": true
+          },
+          {
+            "id": "76-with-third",
+            "subclassLevel": 76,
+            "thirdClass": true,
+            "pathQuestDone": true
+          }
+        ]
+      },
+      "expected": {
+        "results": [
+          {
+            "id": "75-without-third",
+            "eligible": false
+          },
+          {
+            "id": "76-without-third",
+            "eligible": false
+          },
+          {
+            "id": "76-with-third",
+            "eligible": true
+          }
+        ],
+        "note": "legacy 76 + third-class gate remains parameterized; public C4 target is subclass 75 + Path to a Noblesse"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "c4-patch-notes-noblesse",
+          "l2get-c4-patch-notes-noblesse"
+        ]
+      }
+    },
+    {
+      "id": "noblesse-skill-ids",
+      "ruleId": "noblesse.grant_and_status",
+      "arithmetic": "data_census",
+      "inputs": {},
+      "expected": {
+        "skillIds": [
+          325,
+          326,
+          327,
+          1323,
+          1324,
+          1325,
+          1326,
+          1327
+        ],
+        "count": 8
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2hub-c4-skill-325-strider-siege-assault",
+          "l2hub-c4-skill-326-build-advanced-headquarters",
+          "l2hub-c4-skill-327-wyvern-aegis",
+          "l2hub-c4-skill-1323-blessing-of-noblesse",
+          "l2hub-c4-skill-1324-summon-cp-potion",
+          "l2hub-c4-skill-1325-fortune-of-noblesse",
+          "l2hub-c4-skill-1326-harmony-of-noblesse",
+          "l2hub-c4-skill-1327-symphony-of-noblesse",
+          "l2hub-c4-skill-247-build-headquarters",
+          "c4-patch-notes-noblesse",
+          "l2get-c4-patch-notes-noblesse"
+        ]
+      }
+    },
+    {
+      "id": "noblesse-skill-data-blessing-fortune",
+      "ruleId": "noblesse.grant_and_status",
+      "arithmetic": "data_census",
+      "inputs": {},
+      "expected": {
+        "blessing": {
+          "skillId": 1323,
+          "name": "Blessing of Noblesse",
+          "effects": [
+            "p_preserve_abnormal"
+          ],
+          "abnormalTimeSec": 3600,
+          "reagent": {
+            "item": "spirit_ore",
+            "count": 5
+          },
+          "mpCost": "14+55",
+          "castRange": 400,
+          "effectiveRange": 900,
+          "reuseSec": 6,
+          "target": "single"
+        },
+        "fortune": {
+          "skillId": 1325,
+          "name": "Fortune of Noblesse",
+          "effects": [
+            "p_reduce_drop_penalty"
+          ],
+          "abnormalTimeSec": 3600,
+          "abnormalLv": 6,
+          "effectPoint": 659,
+          "partyScope": {
+            "target": "party",
+            "range": 1000,
+            "relation": "friend"
+          },
+          "reagent": {
+            "item": "charm_of_luck_a",
+            "count": 4
+          },
+          "mpCost": "55+220",
+          "target": "self"
+        },
+        "publicMatch": {
+          "blessingSpiritOre": 5,
+          "fortunePartyLuckyCharm": true,
+          "fortuneLuckyCharmA": 4
+        }
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2hub-c4-skill-325-strider-siege-assault",
+          "l2hub-c4-skill-326-build-advanced-headquarters",
+          "l2hub-c4-skill-327-wyvern-aegis",
+          "l2hub-c4-skill-1323-blessing-of-noblesse",
+          "l2hub-c4-skill-1324-summon-cp-potion",
+          "l2hub-c4-skill-1325-fortune-of-noblesse",
+          "l2hub-c4-skill-1326-harmony-of-noblesse",
+          "l2hub-c4-skill-1327-symphony-of-noblesse",
+          "l2hub-c4-skill-247-build-headquarters"
+        ]
+      }
+    },
+    {
+      "id": "noblesse-skill-data-harmony-symphony",
+      "ruleId": "noblesse.grant_and_status",
+      "arithmetic": "data_census",
+      "inputs": {},
+      "expected": {
+        "harmony": {
+          "skillId": 1326,
+          "name": "Harmony of Noblesse",
+          "effects": [
+            {
+              "name": "i_m_attack",
+              "value": 250
+            },
+            {
+              "name": "i_remove_m_power"
+            }
+          ],
+          "conditions": [
+            {
+              "name": "op_m_power_count",
+              "value": 4
+            }
+          ],
+          "range": 100,
+          "affectLimit": {
+            "first": 5,
+            "second": 12
+          },
+          "targetCap": 5,
+          "notFriend": true,
+          "castRange": 700,
+          "effectiveRange": 1200,
+          "reuseSec": 3600,
+          "mpCost": "10+40",
+          "hitTimeSec": 7,
+          "publicPotency": "twice Elemental Assault (public 2x500 wording)",
+          "divergence": "internal canonical i_m_attack 250 vs public 2x Elemental Assault 500"
+        },
+        "symphony": {
+          "skillId": 1327,
+          "name": "Symphony of Noblesse",
+          "effects": [
+            {
+              "name": "i_m_attack",
+              "value": 400
+            },
+            {
+              "name": "i_remove_m_power"
+            }
+          ],
+          "conditions": [
+            {
+              "name": "op_m_power_count",
+              "value": 8
+            }
+          ],
+          "range": 200,
+          "affectLimit": {
+            "first": 5,
+            "second": 12
+          },
+          "targetCap": 5,
+          "notFriend": true,
+          "castRange": 700,
+          "effectiveRange": 1200,
+          "reuseSec": 3600,
+          "mpCost": "20+60",
+          "hitTimeSec": 7,
+          "publicPotency": "four times Elemental Assault (public 4x500 wording)",
+          "divergence": "internal canonical i_m_attack 400 vs public 4x Elemental Assault 500"
+        }
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2hub-c4-skill-325-strider-siege-assault",
+          "l2hub-c4-skill-326-build-advanced-headquarters",
+          "l2hub-c4-skill-327-wyvern-aegis",
+          "l2hub-c4-skill-1323-blessing-of-noblesse",
+          "l2hub-c4-skill-1324-summon-cp-potion",
+          "l2hub-c4-skill-1325-fortune-of-noblesse",
+          "l2hub-c4-skill-1326-harmony-of-noblesse",
+          "l2hub-c4-skill-1327-symphony-of-noblesse",
+          "l2hub-c4-skill-247-build-headquarters"
+        ]
+      }
+    },
+    {
+      "id": "noblesse-skill-data-siege",
+      "ruleId": "noblesse.grant_and_status",
+      "arithmetic": "data_census",
+      "inputs": {},
+      "expected": {
+        "striderSiegeAssault": {
+          "skillId": 325,
+          "name": "Strider Siege Assault",
+          "effects": [
+            {
+              "name": "i_p_attack_over_hit",
+              "value": 15005
+            }
+          ],
+          "conditions": [
+            {
+              "name": "op_siege_hammer"
+            }
+          ],
+          "reagent": {
+            "item": "spirit_ore",
+            "count": 5
+          },
+          "mpCost": 168,
+          "reuseSec": 5,
+          "target": "single enemy",
+          "requiresStriderRide": true
+        },
+        "buildAdvancedHeadquarters": {
+          "skillId": 326,
+          "name": "Build Advanced Headquarters",
+          "effects": [
+            {
+              "name": "i_install_camp_ex"
+            }
+          ],
+          "conditions": [
+            {
+              "name": "build_camp"
+            }
+          ],
+          "reagent": {
+            "item": "gemstone_c",
+            "count": 300
+          },
+          "mpCost": 30,
+          "reuseSec": 3600,
+          "target": "self",
+          "requiresNoblesseClanLeader": true,
+          "hqHpMultiplier": 2
+        },
+        "buildHeadquarters": {
+          "skillId": 247,
+          "name": "Build Headquarters",
+          "effects": [
+            {
+              "name": "i_install_camp"
+            }
+          ],
+          "reagent": {
+            "item": "gemstone_c",
+            "count": 300
+          },
+          "reuseSec": 1800
+        },
+        "wyvernAegis": {
+          "skillId": 327,
+          "name": "Wyvern Aegis",
+          "effects": [
+            {
+              "name": "p_physical_defence",
+              "target": "all",
+              "value": 7000,
+              "mode": "diff"
+            },
+            {
+              "name": "p_magical_defence",
+              "target": "all",
+              "value": 6000,
+              "mode": "diff"
+            }
+          ],
+          "abnormalTimeSec": 9,
+          "reuseSec": 1800,
+          "reagent": {
+            "item": "spirit_ore",
+            "count": 20
+          },
+          "mpCost": 69,
+          "target": "self",
+          "requiresWyvernRide": true
+        }
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2hub-c4-skill-325-strider-siege-assault",
+          "l2hub-c4-skill-326-build-advanced-headquarters",
+          "l2hub-c4-skill-327-wyvern-aegis",
+          "l2hub-c4-skill-1323-blessing-of-noblesse",
+          "l2hub-c4-skill-1324-summon-cp-potion",
+          "l2hub-c4-skill-1325-fortune-of-noblesse",
+          "l2hub-c4-skill-1326-harmony-of-noblesse",
+          "l2hub-c4-skill-1327-symphony-of-noblesse",
+          "l2hub-c4-skill-247-build-headquarters"
+        ]
+      }
+    },
+    {
+      "id": "noblesse-skill-data-cp-potion",
+      "ruleId": "noblesse.grant_and_status",
+      "arithmetic": "data_census",
+      "inputs": {},
+      "expected": {
+        "summonCpPotion": {
+          "skillId": 1324,
+          "name": "Summon CP Potion",
+          "effect": {
+            "name": "i_restoration",
+            "item": "adv_cp_potion",
+            "count": 20
+          },
+          "reagent": {
+            "item": "soul_ore",
+            "count": 80
+          },
+          "mpCost": 20,
+          "reuseSec": 1800,
+          "target": "self",
+          "yields": {
+            "item": "adv_cp_potion",
+            "count": 20
+          }
+        }
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2hub-c4-skill-325-strider-siege-assault",
+          "l2hub-c4-skill-326-build-advanced-headquarters",
+          "l2hub-c4-skill-327-wyvern-aegis",
+          "l2hub-c4-skill-1323-blessing-of-noblesse",
+          "l2hub-c4-skill-1324-summon-cp-potion",
+          "l2hub-c4-skill-1325-fortune-of-noblesse",
+          "l2hub-c4-skill-1326-harmony-of-noblesse",
+          "l2hub-c4-skill-1327-symphony-of-noblesse",
+          "l2hub-c4-skill-247-build-headquarters"
+        ]
+      }
+    },
+    {
+      "id": "noblesse-entitlements",
+      "ruleId": "noblesse.grant_and_status",
+      "arithmetic": "boolean+data",
+      "inputs": {
+        "statusProbes": [
+          false,
+          true
+        ],
+        "entitlements": [
+          "gatekeeperTeleport",
+          "selfTitle",
+          "monumentRecording",
+          "pvpAttackBonus"
+        ]
+      },
+      "expected": {
+        "statusFalse": {
+          "gatekeeperTeleport": false,
+          "selfTitle": false,
+          "monumentRecording": false,
+          "pvpAttackBonus": false
+        },
+        "statusTrue": {
+          "gatekeeperTeleport": true,
+          "selfTitle": true,
+          "monumentRecording": true,
+          "pvpAttackBonus": true
+        },
+        "pvpAttackMagnitude": "qualitative only (no numeric C4 value pinned)",
+        "tiaraItemId": 7694
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "c4-patch-notes-noblesse",
+          "l2get-c4-patch-notes-noblesse",
+          "l2get-c4-patch-notes-noblesse"
+        ]
+      }
+    },
+    {
+      "id": "noblesse-class-availability",
+      "ruleId": "noblesse.grant_and_status",
+      "arithmetic": "boolean",
+      "inputs": {
+        "cases": [
+          {
+            "id": "main-class-only",
+            "status": true,
+            "isMainClass": true,
+            "isSubclass": false
+          },
+          {
+            "id": "subclass-only",
+            "status": true,
+            "isMainClass": false,
+            "isSubclass": true
+          },
+          {
+            "id": "main-and-subclass",
+            "status": true,
+            "isMainClass": true,
+            "isSubclass": true
+          },
+          {
+            "id": "neither",
+            "status": true,
+            "isMainClass": false,
+            "isSubclass": false
+          },
+          {
+            "id": "non-noblesse",
+            "status": false,
+            "isMainClass": true,
+            "isSubclass": true
+          }
+        ]
+      },
+      "expected": {
+        "results": [
+          {
+            "id": "main-class-only",
+            "available": true
+          },
+          {
+            "id": "subclass-only",
+            "available": true
+          },
+          {
+            "id": "main-and-subclass",
+            "available": true
+          },
+          {
+            "id": "neither",
+            "available": false
+          },
+          {
+            "id": "non-noblesse",
+            "available": false
+          }
+        ],
+        "availableOnMainAndSubclasses": true,
+        "allMatch": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "c4-patch-notes-noblesse",
+          "l2get-c4-patch-notes-noblesse",
+          "l2get-c4-patch-notes-noblesse"
+        ]
+      }
+    },
+    {
+      "id": "noblesse-items-and-runtime-census",
       "ruleId": "noblesse.grant_and_status",
       "arithmetic": "data_census",
       "inputs": {
@@ -89,15 +2497,62 @@
         "questRuntimeRegistered": false
       },
       "expected": {
-        "routes": 31,
-        "noblesseStatePresent": false,
-        "thirdProfessionQuestRuntime": false,
-        "authority": "unresolved"
+        "noblesseTiaraId": 7694,
+        "heroWeaponIds": [
+          6611,
+          6612,
+          6613,
+          6614,
+          6615,
+          6616,
+          6617,
+          6618,
+          6619,
+          6620,
+          6621
+        ],
+        "heroCircletId": 6842,
+        "tiaraFlags": {
+          "hair": true,
+          "noblesse": 1,
+          "trade": 0,
+          "drop": 0,
+          "destruct": 1
+        },
+        "heroWeaponFlags": {
+          "hero": 1,
+          "trade": 0,
+          "drop": 0,
+          "destruct": 0,
+          "enchant": 0
+        },
+        "heroCircletFlags": {
+          "hero": 1,
+          "trade": 0,
+          "drop": 0,
+          "destruct": 1,
+          "enchant": 0
+        },
+        "currentDataCensus": {
+          "thirdProfessionRoutes": 31,
+          "noblesseStatePresent": false,
+          "thirdProfessionQuestRuntime": false,
+          "heroItemsPresent": false,
+          "heroFlagByte": 0,
+          "npcTemplatesPresent": [
+            8688,
+            8690
+          ]
+        }
       },
       "provenance": {
         "method": "reference_data_audit",
         "citationIds": [
+          "c4-patch-notes-noblesse",
+          "l2get-c4-patch-notes-noblesse",
+          "l2hub-lu4-item-6621-infinity-spear",
           "l2solo-data-npcs-tree",
+          "l2solo-data-items-tree",
           "l2solo-rust-quest-second-prof"
         ]
       }

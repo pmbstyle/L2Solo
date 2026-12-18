@@ -534,8 +534,8 @@ structure PkDropItem where
   petLocked : Bool := false
   deriving Repr, DecidableEq
 
-/-- `PkDropPolicy.eligible`: positive id and amount, not Adena/5575/starter/hero
-jewelry/beginner shot, not quest/shadow/hero kind or flag, not starter/newbie,
+/-- `PkDropPolicy.eligible`: positive id and amount, not Adena/5575/starter/Hero
+weapons 6611-6621/beginner shot, not quest/shadow/hero kind or flag, not starter/newbie,
 droppable and not pet-locked. -/
 def pkDropEligible (item : PkDropItem) : Bool :=
   decide (item.selfId ≠ 0)
