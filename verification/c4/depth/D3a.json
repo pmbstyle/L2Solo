@@ -169,7 +169,7 @@
       "priority": "P1",
       "owner": "spec-d3a",
       "justification": "C4Spec.Combat shield model: rate=0 when shieldRate<=0 or not facing, else shieldRate*DEX_mod*(bow?1.3:1); perfect = roll > 0.95 (checked first), else succeed iff rate > roll*100; perfect block damage 1 and no crit; succeed adds shield P.Def to effective P.Def; chance bounds perfect+succeed<=1; monotone succeed->perfect/succeed with rate; 7 chance known values (20/40 rate, bow x1.3, 5% perfect) and 6 outcome vectors.",
-      "limit": "The RNG stream, draw order and f64 inputs pinned by oracle vectors; Lean proves rate cases (melee/bow/not-facing/nonpos), perfect/succeed/fail iff, perfect precedence, succeed monotonicity, chance bounds and 7 chance/6 outcome known vectors.",
+      "limit": "The RNG stream, draw order and f64 inputs pinned by oracle vectors; Lean proves rate cases (melee/bow/not-facing/nonpos), perfect/succeed/fail iff, perfect precedence, succeed monotonicity, chance bounds and 7 chance/6 outcome known vectors. Goal v10 target freeze (A6/R-D3a-1): shield block first then conditional perfect block; perfect damage 1; default 4% conditional or 2 x factor (factor/rate/special branches explicit ceiling); frozen JS parity model/vectors align in Goal v11 (modelSyncDebt MSD-02); handoff #293.",
       "currentLevel": "C"
     },
     "hit.blow_land": {
@@ -196,7 +196,7 @@
       "priority": "P1",
       "owner": "spec-d3a",
       "justification": "C4Spec.Combat resist-outcome model: chance from attacker/target/magicLevel/levelDepend; FULL iff chance>=roll1*100 (full iff theorem), roll1 fail + gap>9 auto-resists regardless of roll2 (theorem), roll2 selects HALF/RESISTED; 7 oracle outcome vectors; damage scaling FULL=base, HALF=max(1,round(base/2)), RESISTED=0, HALF>=1.",
-      "limit": "The RNG stream/draw order and f64 chance values pinned by oracle vectors; Lean proves full-outcome iff, gap>9 auto-resist, FULL/HALF/RESISTED damage forms, half>=1 and chance/outcome known values (including diff 0,5,9,10 and levelDepend 2).",
+      "limit": "The RNG stream/draw order and f64 chance values pinned by oracle vectors; Lean proves full-outcome iff, gap>9 auto-resist, FULL/HALF/RESISTED damage forms, half>=1 and chance/outcome known values (including diff 0,5,9,10 and levelDepend 2). Goal v10 target freeze (A6/R-D3a-2): crit x4 before resist applied all branches; full-failure base 1; half base x0.5; full-success base; exact success-probability helper explicit ceiling; frozen JS/native and public-emulator models are recorded divergences; model/vectors align in Goal v11 (modelSyncDebt MSD-03); handoff #293.",
       "currentLevel": "C"
     },
     "hit.effect_land": {
@@ -223,7 +223,7 @@
       "priority": "P1",
       "owner": "spec-d3a",
       "justification": "C4Spec.Timing cast-break model (16 thms): clamp(15 + sqrtTerm - ((MENmod*100)-100) + cancelAdd, 1, 99), bounds/clamp lemmas, monotonicity/antitonicity, strict roll iff, exact clamp known values and d100/men20 roll hit/miss under sqrt(1300) bounds; irrational sqrt/f64 values, MEN table, guards and the open interruption/cancelAdd wiring (issue 345) stay vector-pinned.",
-      "limit": "Irrational sqrt/f64 values (d1/men10=7.6055, d100/men20=29.0555, d100/men20/cancel-20=9.0555, cancel+5=34.0555), the MEN base-stat table, raid/invulnerable/casting guards and the open cast-break interruption/cancelAdd wiring (issue 345) remain pinned by hit-land.json and issue 345.",
+      "limit": "Irrational sqrt/f64 values (d1/men10=7.6055, d100/men20=29.0555, d100/men20/cancel-20=9.0555, cancel+5=34.0555), the MEN base-stat table, raid/invulnerable/casting guards and the open cast-break interruption/cancelAdd wiring (issue 345) remain pinned by hit-land.json and issue 345. Goal v10 target freeze (A9-02): cast-break reference model final; runtime interruption/queued cast wiring #331/#293/#345.",
       "currentLevel": "C"
     },
     "damage.physical_formula": {
@@ -232,7 +232,7 @@
       "priority": "P1",
       "owner": "spec-d3a",
       "justification": "C4Spec.Combat melee raw-damage model: spreadMultiplier from pAtkRnd and [0,1) roll (half/0/quarter/threequarter values); meleeBase = pAtk*(soulshot?2:1)+max(0,skillPower); safePDef guard (pDef<=0 ->1) with nonpos/pos lemmas; meleeRawDamage = 70*base/safePDef*spread with half-roll form; 14 oracle known values. Crit doubling/anger irrelevance are claimed by crit.physical; final modifier and rounding by resolution/rounding rules.",
-      "limit": "Bit-exact f64 evaluation and rounding pinned by oracle vectors; Lean proves spread cases, safePDef guard, melee raw formula and 14 known values; crit branches are owned by crit.physical and modifier/rounding by damage.physical_skill_resolution/damage.rounding_and_minimum.",
+      "limit": "Bit-exact f64 evaluation and rounding pinned by oracle vectors; Lean proves spread cases, safePDef guard, melee raw formula and 14 known values; crit branches are owned by crit.physical and modifier/rounding by damage.physical_skill_resolution/damage.rounding_and_minimum. Goal v10 target freeze (A6/R-D3a-3): symmetric per-weapon random-damage spread target matches current model/vectors (no model change); Lisvus fixed 0..10% divergence; R-D3a-4 min damage unchanged explicit ceiling; runtime/tests handoff #293.",
       "currentLevel": "C"
     },
     "damage.physical_skill_resolution": {
@@ -241,7 +241,7 @@
       "priority": "P1",
       "owner": "spec-d3a",
       "justification": "C4Spec.Combat physical-skill resolution model: shield roll; perfect branch -> (1,false,perfect) (proven for all inputs); non-perfect branches are composed and proven for both blow=true (resolvePhysicalSkill_blow_branch) and blow=false (resolvePhysicalSkill_melee_branch): guarded P.Def, melee/blow raw selection, modifier multiplication, jsRound rounding, skill-crit roll and skillCritDamage post-round doubling; non-negativity for all inputs; known perfect-block vector.",
-      "limit": "Branch decomposition (perfect vs non-perfect, blow vs melee) with modifier/jsRound/skill-crit composition is proven; runtime RNG stream, remaining pipeline oracle vectors and bit-exact f64 arithmetic are pinned by oracle vectors; no Aeneas refinement.",
+      "limit": "Branch decomposition (perfect vs non-perfect, blow vs melee) with modifier/jsRound/skill-crit composition is proven; runtime RNG stream, remaining pipeline oracle vectors and bit-exact f64 arithmetic are pinned by oracle vectors; no Aeneas refinement. Goal v10 target freeze (A6/R-D3a-1/R-D3a-3): physical skill resolution uses symmetric spread target and aligns sub-skill shield/perfect-block ordering during R-D3a-1 model sync (modelSyncDebt MSD-02); handoff #293.",
       "currentLevel": "C"
     },
     "damage.blow_formula": {
@@ -259,7 +259,7 @@
       "priority": "P1",
       "owner": "spec-d3a",
       "justification": "C4Spec.Combat magic raw-damage model: shot multiplier (blessed 4 > spiritshot 2), boosted M.Atk max(0,mAtk)*shot, raw = 91*sqrtBoosted*max(0,power)/safeMDef*4^crit with abstract sqrt parameter. Proven: safeMDef guard/nonneg/pos (mDef<=0 ->1), magicRawDamage nonneg (sqrtBoosted>=0), monotone in sqrtBoosted (unconditional) and power (sqrtBoosted>=0), crit x4/monotone, zero-power identity, and 8 exact-rational known values (182,364,728,1456,9100,0); the remaining magic vectors involve irrational sqrt or duplicate zeros. Non-finite inputs are outside the Lean rational domain and are handled by oracle vectors.",
-      "limit": "Bit-exact f64 sqrt/pow/rounding and RNG stream pinned by oracle vectors; Lean proves safeMDef guard/nonneg/pos, magicRawDamage nonneg (sqrt>=0), monotonicity in sqrtBoosted and in power (sqrt>=0), crit x4/monotone, zero-power identity and 8 exact-rational known values (remaining vectors involve irrational sqrt or duplicate zeros); non-finite inputs are outside the Lean rational domain and handled by oracle vectors (safeMDef is mDef<=0 ? 1 : mDef in Lean, matching the reference mDef<=0 or non-finite ? 1 : mDef guard on finite inputs); targetModifier/PvP and HALF/RESISTED composition are owned by damage.target_modifiers and magic.resist_outcome.",
+      "limit": "Bit-exact f64 sqrt/pow/rounding and RNG stream pinned by oracle vectors; Lean proves safeMDef guard/nonneg/pos, magicRawDamage nonneg (sqrt>=0), monotonicity in sqrtBoosted and in power (sqrt>=0), crit x4/monotone, zero-power identity and 8 exact-rational known values (remaining vectors involve irrational sqrt or duplicate zeros); non-finite inputs are outside the Lean rational domain and handled by oracle vectors (safeMDef is mDef<=0 ? 1 : mDef in Lean, matching the reference mDef<=0 or non-finite ? 1 : mDef guard on finite inputs); targetModifier/PvP and HALF/RESISTED composition are owned by damage.target_modifiers and magic.resist_outcome. Goal v10 target freeze (A6/R-D3a-2): magic damage/crit ordering target as above; frozen model/vectors align in Goal v11 (modelSyncDebt MSD-03); handoff #293.",
       "currentLevel": "C"
     },
     "damage.reflection": {

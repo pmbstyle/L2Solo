@@ -91,7 +91,7 @@
       "owner": "spec-d6",
       "justification": "B with explicit limit: the cost table and level-5 cap are fully characterized; the leader/dissolving guard and atomic SP/Adena/proof-item deduction flow are modelled and proven under clan.level_up_cost; runtime player level-up is absent (issue 326), so this rule remains a table/component spec.",
       "currentLevel": "B",
-      "limit": "Runtime player level-up flow absent (issue 326); state-consuming flow proven under clan.level_up_cost."
+      "limit": "Runtime player level-up flow absent (issue 326); state-consuming flow proven under clan.level_up_cost. Goal v10 target freeze (A7-03/A10-07): player/hot C4 costs+cap 5 target; cold-only bot auto-level 6-8 explicit L2Solo policy; runtime #326."
     },
     "clan.level_up_cost": {
       "formalizability": "state-pipeline",
@@ -99,7 +99,8 @@
       "priority": "P1",
       "owner": "spec-d6",
       "justification": "Full ordered guard and atomic state transition proven with conservation/consumption invariants and stage-by-stage known values; runtime persistence/serialization remains unrefined (issue 326).",
-      "currentLevel": "A"
+      "currentLevel": "A",
+      "limit": "Goal v10 target freeze (A7-03/A10-07): player/hot C4 costs+cap 5 target; cold-only bot auto-level 6-8 explicit L2Solo policy; runtime #326."
     },
     "alliance.identity_and_relations": {
       "formalizability": "state-pipeline",
@@ -116,7 +117,7 @@
       "priority": "P2",
       "owner": "spec-d6",
       "justification": "B with explicit limit: C4 canonical alliance cap = 12 clans including the leader clan; creation requires clan level >= 5; 10-day create-after-dissolution cooldown; 24-hour oust/dismiss penalties (Goal v9 DEC-16 final; four-build cross-check + public C4-era guide + pinned Mobius C4/Lisvus defaults; later chronicles differ: C1 5, C5+ 3). C4Spec.Social models canonical c4AllianceParams.maxClans = 12 plus parameterized caps, creation-level and cooldown predicates, and structural formation/invite/leave/dissolve invariants; no pre-cutover JS or native handler exists (R-D6-4, issues 334/349), so no wire/DB behaviour is claimed.",
-      "limit": "Canonical C4 cap 12 / creation level 5 / 10-day / 24-hour rules are reference-fixed; runtime handlers, state and wire/DB transport remain absent (#349/#364). Independent retail certification unavailable (explicit ceiling; confidence high for the C4 reference family, medium-high retail). Boundary convention: create-after-dissolution allowed at/after 10 days and oust/dismiss penalty active before 24 hours; exact-boundary comparator evidence is an explicit low detail ceiling.",
+      "limit": "Canonical C4 cap 12 / creation level 5 / 10-day / 24-hour rules are reference-fixed; runtime handlers, state and wire/DB transport remain absent (#349/#364). Independent retail certification unavailable (explicit ceiling; confidence high for the C4 reference family, medium-high retail). Boundary convention: create-after-dissolution allowed at/after 10 days and oust/dismiss penalty active before 24 hours; exact-boundary comparator evidence is an explicit low detail ceiling. Goal v10 target freeze (A1/A10): cap 12 incl leader, creation level 5, 10d/24h; boundary comparator convention explicit low ceiling; runtime #349/#364.",
       "currentLevel": "B"
     },
     "clan_war.declaration_requirements": {
@@ -125,7 +126,8 @@
       "priority": "P2",
       "owner": "spec-d6",
       "justification": "Full ordered refusal decision tree and privilege composition proven (ok iff all conditions, each refusal reason tested, manual member-minimum policy and reply exemption modelled); A scope: ok branch general, rejection codes vector-pinned; cold SimClan/DB persistence and command handlers runtime-pinned (issue 334).",
-      "currentLevel": "A"
+      "currentLevel": "A",
+      "limit": "Goal v10 target freeze (A1): DEC-14 declaration predicate target final; runtime manual/target exemption parity lag fixed in Goal v11; #334/#364."
     },
     "clan_war.direction_and_state": {
       "formalizability": "state-pipeline",
@@ -159,7 +161,7 @@
       "priority": "P2",
       "owner": "spec-d6",
       "justification": "B with explicit limit: internal provisional canonical from the four-build cross-check = 24-hour default war timeout (warTimeoutSec = 86400 s) and no server-enforced 5-day re-declaration check; public/client-intended rule = 5-day re-declaration cooldown (publicIntendedRedeclareCooldownSec = 432000 s), recorded as an open public divergence/enforcement layer (DEC-15). Pre-cutover JS never expires declarations and bot timers (6h/1h/15min) are simulation policy. `autoExpiry`, `durationMs` and `redeclareCooldownMs` stay caller parameters; both canonical constants are encoded while enforcement remains open.",
-      "limit": "Final internal reference decision (24h timeout / no server 5-day check) with public-intended 5-day enforcement layer and any finite retail war period as explicit open ceilings; runtime #334/#364; parameterized timing policy only for caller inputs.",
+      "limit": "Final internal reference decision (24h timeout / no server 5-day check) with public-intended 5-day enforcement layer and any finite retail war period as explicit open ceilings; runtime #334/#364; parameterized timing policy only for caller inputs. Goal v10 target freeze (A1): runtime target = 24h expiry/no server 5-day check; public 5-day enforcement layer = explicit out-of-target ceiling; runtime #334/#364.",
       "currentLevel": "B"
     },
     "siege.registration_eligibility": {
@@ -168,7 +170,8 @@
       "priority": "P2",
       "owner": "spec-d6",
       "justification": "Full ordered eligibility predicate and complete registration transition (pending approval, cancel, attacker castle-ownership refusal, defender exemption, owner auto-defender, refusals unchanged) proven; A scope: ok branch general, rejection codes vector-pinned; runtime pending-state persistence/approval packets remain unrefined (issue 334).",
-      "currentLevel": "A"
+      "currentLevel": "A",
+      "limit": "Goal v10 target freeze (A9-07): C4 eligibility/approval target final; native defender/pending/approve/attacker-owns-other-castle gaps; runtime #334."
     },
     "siege.side_and_participant": {
       "formalizability": "state-pipeline",
@@ -218,7 +221,7 @@
       "priority": "P2",
       "owner": "spec-d6",
       "justification": "D with explicit limit: Lean schema/integrity predicate, counts and door/guard invariants proven; catalog rows audited by oracle vectors, not formalized.",
-      "limit": "D with explicit limit: individual door/tower/guard rows are not formalized in Lean; the schema/integrity predicate, counts and door/guard invariants are proven and the data rows are audited by oracle vectors. No runtime door/tower/guard state exists; bot attack/readiness is simulation policy (issues 334/212).",
+      "limit": "D with explicit limit: individual door/tower/guard rows are not formalized in Lean; the schema/integrity predicate, counts and door/guard invariants are proven and the data rows are audited by oracle vectors. No runtime door/tower/guard state exists; bot attack/readiness is simulation policy (issues 334/212). Goal v10 target freeze (A9-07): census/audits final; runtime door/tower/guard/breach state absent; remaining door-group data audit + runtime #334/#212.",
       "currentLevel": "D"
     },
     "siege.castle_services_and_recovery": {
@@ -228,7 +231,7 @@
       "owner": "spec-d6",
       "justification": "B with explicit ceiling: fee tables/periods, renewal math, auto-renew/disable boundaries, recovery scope, regalia/mercenary gates and mass-teleporter delay are proven; the extracted mass-teleporter delay kernel is bridged; the other components have no Aeneas-extracted Rust kernel (runtime castle-service state absent, issue 334) and support-buff tier MP rows/recovery multiplier magnitudes are data/descoped (docs/testing), so B is the ceiling.",
       "currentLevel": "B",
-      "limit": "Only the extracted siege_mass_teleporter_delay_ms kernel is bridged; auto-renew/service-disable, fee tables, recovery scope, regalia/mercenary gates, support-buff tiers and treasury state remain C4Spec-only and vector/test-pinned; runtime castle-service state is absent (issue 334) and Rust is frozen."
+      "limit": "Only the extracted siege_mass_teleporter_delay_ms kernel is bridged; auto-renew/service-disable, fee tables, recovery scope, regalia/mercenary gates, support-buff tiers and treasury state remain C4Spec-only and vector/test-pinned; runtime castle-service state is absent (issue 334) and Rust is frozen. Goal v10 target freeze (A9-07): refinement partial explicit ceiling (only mass-teleporter kernel); reference model/vectors canonical; runtime #212/#334."
     },
     "siege.death_and_restart": {
       "formalizability": "state-pipeline",
@@ -245,7 +248,7 @@
       "owner": "spec-d6",
       "justification": "B with explicit limit: canonical clan-hall auction/rent edges final (DEC-20/D-04): seller-chosen nDay duration (auto-sale 7 days / 10% tax), per-hall deposit from the clan warehouse at listing (returned on sale, forfeited on cancel/no-bids), 10% manual bid-cancel tax and 10% sale tax, no reserve floor, seller-set minimum bid, top-bid settlement (amount desc, attend_id asc), no bids = no sale, 7-day sale-cancel lockout, rent cost-fail<8 vs >=8 auto-sale, unowned auto-sale from state 1 or state-4 timer; per-hall C/B/A rent/deposit/standard-price data resolved. L2Solo 1-day round/round-bump/weekly repossess/two-week service reserve are simulation policy. Residual open implementation details: nDay default/range, exact cost-fail timing/24h processing, per-hall data/cache source; runtime/DB handlers absent (#349).",
       "currentLevel": "B",
-      "limit": "Runtime/DB state, timers and side-effect handlers plus residual nDay/fail-timing/per-hall-data-source details remain explicit ceilings/clean-core handoff #349; C4Spec/Siege proves the canonical edge model and vectors pin it."
+      "limit": "Runtime/DB state, timers and side-effect handlers plus residual nDay/fail-timing/per-hall-data-source details remain explicit ceilings/clean-core handoff #349; C4Spec/Siege proves the canonical edge model and vectors pin it. Goal v10 target freeze (A2): explicit defaults/ceilings = nDay default 7/{1,3,7}, 24h payment up to 8 failed days, static per-hall table; L2Solo 1-day round/bump/weekly repossess/two-week reserve = simulation policy; runtime #349."
     },
     "clan_hall.functions": {
       "formalizability": "data-schema",
@@ -253,7 +256,7 @@
       "priority": "P2",
       "owner": "spec-d6",
       "justification": "D with explicit limit: Lean fee-table schemas, gating/reserve/regen formulas proven; catalog/fee/support rows audited by vectors, not formalized.",
-      "limit": "D with explicit limit: individual fee-table/support-tier/catalog rows are audited by vectors and not formalized in Lean; the schema/integrity predicate, allowed-level sets, gating order and state/reserve/regeneration formulas are proven. Hall recovery multipliers and support buff rows are descoped/data, and no native clan-hall handler exists (issues 334/348).",
+      "limit": "D with explicit limit: individual fee-table/support-tier/catalog rows are audited by vectors and not formalized in Lean; the schema/integrity predicate, allowed-level sets, gating order and state/reserve/regeneration formulas are proven. Hall recovery multipliers and support buff rows are descoped/data, and no native clan-hall handler exists (issues 334/348). Goal v10 target freeze (A2/A10-01): C4 function tables/gating target; two-week service reserve = explicit L2Solo simulation policy; runtime #349.",
       "currentLevel": "D"
     },
     "seven_signs.cycle_periods": {
@@ -263,7 +266,7 @@
       "owner": "spec-d6",
       "justification": "B with explicit limit: period order, pause clamp, reset/carry-over, record/certificate clearing and pot distribution are proven; the wall-clock Monday/hour calendar mapping (UTC-vs-local divergence R-D6-5), timers and persisted cycle state remain vector/runtime-pinned (issue 333).",
       "currentLevel": "B",
-      "limit": "Wall-clock calendar mapping (UTC-vs-local R-D6-5), timers and persistence are vector/runtime-pinned."
+      "limit": "Wall-clock calendar mapping (UTC-vs-local R-D6-5), timers and persistence are vector/runtime-pinned. Goal v10 target freeze (A7-01): local server time is C4 canonical target; native UTC divergence; runtime #333."
     },
     "seven_signs.standings_and_seals": {
       "formalizability": "state-pipeline",
@@ -364,7 +367,7 @@
       "priority": "P2",
       "owner": "spec-d6",
       "justification": "B with explicit limit: C4 Olympiad cycle schedule, scoring values, matchmaking, hero count and duration are authority-blocked (issues 334/349); `OlympiadParams` supplies minLevel/requiresNoblesse/points/heroCount/heroDuration as caller parameters. Only eligibility, point-outcome and selection-subset/count invariants are proven — no canonical numeric schedule or hero count is asserted, and the competition runtime is absent.",
-      "limit": "Authority-blocked: no canonical cycle/points/hero params; runtime absent.",
+      "limit": "Authority-blocked: no canonical cycle/points/hero params; runtime absent. Goal v10 target freeze (A7-02): out-of-scope for C4 target and Goal v11 runtime; numeric authority explicit ceiling; parameterized invariants only; no invented values; #350.",
       "currentLevel": "B"
     },
     "olympiad.hero_selection_and_status": {
@@ -382,7 +385,7 @@
       "priority": "P2",
       "owner": "spec-d6",
       "justification": "B with explicit limit: the C4-stated grant gate (level 76 + third-class transfer), persistence/idempotence and the Olympiad prerequisite are proven; Noblesse effect entitlements (stat/skill/teleport/price modifiers) are authority-blocked and not asserted, and the grant runtime/item path is absent (issues 334/349).",
-      "limit": "Effect entitlements authority-blocked; grant runtime absent.",
+      "limit": "Effect entitlements authority-blocked; grant runtime absent. Goal v10 target freeze (A7-02): out-of-scope for C4 target and Goal v11 runtime; entitlements/packets/persistence unpinned explicit ceiling; no invented values; #350.",
       "currentLevel": "B"
     },
     "manor.seed_catalog": {
@@ -400,7 +403,7 @@
       "priority": "P2",
       "owner": "spec-d6",
       "justification": "C with explicit limit: bit-exact f64/Number evaluation, NaN/+-Infinity inputs and host Math.trunc/||1 coercion remain pinned by oracle vectors; the Lean model takes Int levels (sowChance/sowChanceForSeed; negative levels ARE modeled, Nat levels are a subset) and proves the exact integer band, level-difference, clamp, monotonicity and known values (no double-exactness claim). Target kept at audit C (the formula is integer-valued but the runtime evaluates it in JS Number/f64).",
-      "limit": "Bit-exact f64 host coercion/truncation and NaN/+-Infinity inputs remain vector-pinned; Lean proves exact integer band/diff/clamp/monotonicity/known values over Int levels (negative levels ARE modeled; Nat levels are a subset); no double-exactness claim.",
+      "limit": "Bit-exact f64 host coercion/truncation and NaN/+-Infinity inputs remain vector-pinned; Lean proves exact integer band/diff/clamp/monotonicity/known values over Int levels (negative levels ARE modeled; Nat levels are a subset); no double-exactness claim. Goal v10 target freeze (A5): per-level public formula target final (base 90/20, -5 outside seed band and beyond diff 5, floor 1%); Lisvus/JS flat -5 divergence; model matches; runtime #348.",
       "currentLevel": "C"
     },
     "manor.harvest_chance_and_yield": {
@@ -419,7 +422,7 @@
       "owner": "spec-d6",
       "justification": "B with explicit limit: order/turnover/remaining, configure bounds, tick, buy/sell gates, reward selection/count, harvest increment and claim transitions are proven; the crop-sell treasury direction is authority-unresolved (recorded divergence), so no treasury-sign claim is made, and runtime manor NPC/trade/harvest paths are absent (issues 348/211).",
       "currentLevel": "B",
-      "limit": "Crop-sell treasury direction authority-unresolved; runtime absent."
+      "limit": "Crop-sell treasury direction authority-unresolved; runtime absent. Goal v10 target freeze (A5): C4 accounting target (06:00 reserve, 20:00 90% transfer+refund, 5% fee, config window 20:00-06:00); timing ceiling; JS per-sale/100% = L2Solo policy fallback; frozen model/vectors align in Goal v11 (modelSyncDebt MSD-01); runtime #348."
     },
     "fishing.rod_and_shot": {
       "formalizability": "state-pipeline",

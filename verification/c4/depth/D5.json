@@ -9,7 +9,8 @@
       "priority": "P2",
       "owner": "spec-d4d5",
       "justification": "Target A: full flag active/blink/inactive phase iffs, mark extension/active-at-mark/clear-at-expiry and 15/20/40 s + blink constants proved; runtime relation-packet/flag timer gaps remain issue 332.",
-      "currentLevel": "A"
+      "currentLevel": "A",
+      "limit": "Goal v10 target freeze (A10-08): 15 s flag preserved as explicit L2Solo policy (C4 40/20 s recorded divergence); fix credited-kill clear only/re-mark/cold restore #332."
     },
     "pvp.flag_trigger": {
       "formalizability": "exact",
@@ -83,7 +84,7 @@
       "priority": "P2",
       "owner": "spec-d4d5",
       "justification": "Target B reached: general predicate/transition components proved in PvpParty.lean (leanStatus proven-component, currentLevel B) with an explicit component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: .",
-      "limit": "Pure destination/route-gate predicates are proved; bot travel planner route selection, town-graph/teleporter data and runtime scheduler are simulation-owned; vectors pin policy cases.",
+      "limit": "Pure destination/route-gate predicates are proved; bot travel planner route selection, town-graph/teleporter data and runtime scheduler are simulation-owned; vectors pin policy cases. Goal v10 target freeze (A10-15): L2Solo bot/simulation extension; preserve; C4 player rule = karma.access_restrictions.",
       "currentLevel": "B"
     },
     "arena.giran_zone": {
@@ -145,7 +146,7 @@
       "owner": "spec-d4d5",
       "currentLevel": "B",
       "justification": "Target B reached: v2.1 party reward scope is attacker-party only with strict 3-D 1500 reward range (Eligibility.withinKillRange), >=20 bonus-count exclusion and 10-entry/1.72/truncation+remainder party allocation; public Lisvus 1600/1400 and frozen runtime 2500 2-D are recorded divergences; separate quest credit 2500/400 preserved. Runtime party-share wiring remains clean-core follow-up (#291/#363).",
-      "limit": "Filter/scope theorems are proved; strict 3-D 1500 range and 2-D 2500 quest range are separated; command-channel list membership, table values and shared-session state are covered by audit/vectors; frozen runtime uses 2500 2-D and old cutoff/shares. Party Aeneas refinement is intentionally deferred to Goal v10 clean-core runtime; do not bridge frozen legacy kernels."
+      "limit": "Filter/scope theorems are proved; strict 3-D 1500 range and 2-D 2500 quest range are separated; command-channel list membership, table values and shared-session state are covered by audit/vectors; frozen runtime uses 2500 2-D and old cutoff/shares. Party Aeneas refinement is intentionally deferred to Goal v11 clean-core runtime; do not bridge frozen legacy kernels. Death/party Aeneas refinement is intentionally deferred to Goal v11 clean-core runtime; do not bridge frozen legacy kernels. Goal v10 target freeze: C4 strict 3-D 1500 canonical target; quest kill-credit 2500/400 retained as L2Solo policy; runtime #291/#363."
     },
     "party.distribution_mode": {
       "formalizability": "exact",

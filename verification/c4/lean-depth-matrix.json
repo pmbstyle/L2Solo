@@ -392,7 +392,7 @@
       "leanTheoremCount": 8,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Table values and fallback are exact in C4Spec; runtime party roster/skill reads and frozen 1.71 table remain tested-only/clean-core follow-up."
+      "limit": "Table values and fallback are exact in C4Spec; runtime party roster/skill reads and frozen 1.71 table remain tested-only/clean-core follow-up. Death/party Aeneas refinement is intentionally deferred to Goal v11 clean-core runtime; do not bridge frozen legacy kernels."
     },
     {
       "ruleId": "exp.party_valid_cutoff",
@@ -414,7 +414,7 @@
       "leanTheoremCount": 10,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Runtime f64 marginal/sqLevel cutoff and 2500 2-D radius remain frozen; v2.1 canonical has no cutoff and excludes >=20 members from bonus count only; range 1500 strict 3-D lives on exp.kill_reward_eligibility and party.reward_scope; duplicate/low-level exclusion boundary pinned by vectors."
+      "limit": "Runtime f64 marginal/sqLevel cutoff and 2500 2-D radius remain frozen; v2.1 canonical has no cutoff and excludes >=20 members from bonus count only; range 1500 strict 3-D lives on exp.kill_reward_eligibility and party.reward_scope; duplicate/low-level exclusion boundary pinned by vectors. Death/party Aeneas refinement is intentionally deferred to Goal v11 clean-core runtime; do not bridge frozen legacy kernels."
     },
     {
       "ruleId": "exp.party_shares",
@@ -436,7 +436,7 @@
       "leanTheoremCount": 15,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Bit-exact f64 evaluation and the random RNG stream remain pinned by oracle vectors; C4Spec proves exact-rational truncation/remainder bounds and lengths (no double-exactness claim); bonus>1 may make truncated total exceed pool (remainder 0); frozen runtime uses Math.round/cutoff."
+      "limit": "Bit-exact f64 evaluation and the random RNG stream remain pinned by oracle vectors; C4Spec proves exact-rational truncation/remainder bounds and lengths (no double-exactness claim); bonus>1 may make truncated total exceed pool (remainder 0); frozen runtime uses Math.round/cutoff. Death/party Aeneas refinement is intentionally deferred to Goal v11 clean-core runtime; do not bridge frozen legacy kernels."
     },
     {
       "ruleId": "death.exp_loss_brackets",
@@ -458,7 +458,7 @@
       "leanTheoremCount": 7,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Death Aeneas refinement is intentionally retired and deferred to Goal v10 clean-core runtime; do not bridge frozen legacy kernels."
+      "limit": "Death Aeneas refinement is intentionally retired and deferred to Goal v11 clean-core runtime; do not bridge frozen legacy kernels. Death/party Aeneas refinement is intentionally deferred to Goal v11 clean-core runtime; do not bridge frozen legacy kernels."
     },
     {
       "ruleId": "death.quarter_penalty",
@@ -480,7 +480,7 @@
       "leanTheoremCount": 3,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Death Aeneas refinement is intentionally retired and deferred to Goal v10 clean-core runtime; do not bridge frozen legacy kernels."
+      "limit": "Death Aeneas refinement is intentionally retired and deferred to Goal v11 clean-core runtime; do not bridge frozen legacy kernels. Death/party Aeneas refinement is intentionally deferred to Goal v11 clean-core runtime; do not bridge frozen legacy kernels."
     },
     {
       "ruleId": "death.level_interval_rounding",
@@ -502,7 +502,7 @@
       "leanTheoremCount": 16,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Special-zone multiplier f64 exactness and the frozen runtime interval/loss implementation remain tested-only; runtime update is a clean-core follow-up. Death Aeneas refinement is intentionally retired and deferred to Goal v10 clean-core runtime; do not bridge frozen legacy kernels."
+      "limit": "Special-zone multiplier f64 exactness and the frozen runtime interval/loss implementation remain tested-only; runtime update is a clean-core follow-up. Death Aeneas refinement is intentionally retired and deferred to Goal v11 clean-core runtime; do not bridge frozen legacy kernels. Death/party Aeneas refinement is intentionally deferred to Goal v11 clean-core runtime; do not bridge frozen legacy kernels."
     },
     {
       "ruleId": "death.lucky_protection",
@@ -545,7 +545,8 @@
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/DeathPenalty.lean",
       "leanTheoremCount": 18,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Death/party Aeneas refinement is intentionally deferred to Goal v11 clean-core runtime; do not bridge frozen legacy kernels."
     },
     {
       "ruleId": "death.penalty_context_derivation",
@@ -566,7 +567,8 @@
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/DeathPenalty.lean",
       "leanTheoremCount": 17,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Death/party Aeneas refinement is intentionally deferred to Goal v11 clean-core runtime; do not bridge frozen legacy kernels."
     },
     {
       "ruleId": "death.karma_item_drop",
@@ -698,7 +700,7 @@
       "leanTheoremCount": 12,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Bit-exact f64 recovery/rounding and pet level table scan remain runtime/table-pinned; oracle vectors pin; C4Spec rational model proves clamp/rounding/identity cases. Blocking vectors unchanged; exact caster-stat/WIT factor residual ceiling."
+      "limit": "Bit-exact f64 recovery/rounding and pet level table scan remain runtime/table-pinned; oracle vectors pin; C4Spec rational model proves clamp/rounding/identity cases. Blocking vectors unchanged; exact caster-stat/WIT factor residual ceiling. Goal v10 target freeze (A4): default power 200 restores full lost EXP up to 100% for casterFactor >= 0.5; exact WIT factor/table/slot explicit ceiling; blocking vectors unchanged; runtime #295/#322."
     },
     {
       "ruleId": "resurrect.death_restoration",
@@ -849,7 +851,7 @@
       "leanTheoremCount": 12,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "L2Solo staged-progression extension (DEC-1), not C4 retail; oracle vectors pin JS reference and Rust tests pin native overlay; runtime SQLite/quest award paths tested-only."
+      "limit": "L2Solo staged-progression extension (DEC-1), not C4 retail; oracle vectors pin JS reference and Rust tests pin native overlay; runtime SQLite/quest award paths tested-only. Goal v10 target freeze (A10-05): DEC-1 overcap extension retained as explicit L2Solo policy; fix resurrection over-cap inconsistency under #295."
     },
     {
       "ruleId": "rates.progression_profile",
@@ -871,7 +873,7 @@
       "leanTheoremCount": 22,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Bit-exact f64 evaluation/rounding and the pre-cutover JS L2NODE_PROGRESSION_RATE QA override remain runtime/oracle-pinned; C4Spec rational composition and fallback tables proven. Preset-normalization whitespace domain is ASCII Char.isWhitespace; non-ASCII Unicode whitespace trimmed by JS String.trim() is outside the modeled/vector domain."
+      "limit": "Bit-exact f64 evaluation/rounding and the pre-cutover JS L2NODE_PROGRESSION_RATE QA override remain runtime/oracle-pinned; C4Spec rational composition and fallback tables proven. Preset-normalization whitespace domain is ASCII Char.isWhitespace; non-ASCII Unicode whitespace trimmed by JS String.trim() is outside the modeled/vector domain. Goal v10 target freeze (A10-11): C4/Lisvus profile composition + standard presets target; QA env override exception policy overlay (DEC-2)."
     },
     {
       "ruleId": "rates.preset_normalization",
@@ -893,7 +895,7 @@
       "leanTheoremCount": 12,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Native QA extension (DEC-2): xN preset parser accepts any positive finite value while JS reference falls back to x1; G-07 documented divergence, pinned by rates-profile vectors. Whitespace domain: ASCII Char.isWhitespace only; non-ASCII Unicode whitespace trimmed by JS String.trim() is outside the modeled/vector domain."
+      "limit": "Native QA extension (DEC-2): xN preset parser accepts any positive finite value while JS reference falls back to x1; G-07 documented divergence, pinned by rates-profile vectors. Whitespace domain: ASCII Char.isWhitespace only; non-ASCII Unicode whitespace trimmed by JS String.trim() is outside the modeled/vector domain. Goal v10 target freeze (A10-11): L2Solo QA xN extension retained as explicit QA policy (DEC-2); standard presets unchanged."
     },
     {
       "ruleId": "quest.adena_scaling",
@@ -980,7 +982,7 @@
       "leanTheoremCount": 1,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "C4Lean servitor_exp_penalty_spec proves pct<=90 and the allowed set {0,5,10,15,30,90}; the exact skill-id -> penalty table is not proven, so B is the ceiling. Reference-server binary scope is an explicit open ceiling (no servitor skill-id penalty found in the observed reward distributor)."
+      "limit": "C4Lean servitor_exp_penalty_spec proves pct<=90 and the allowed set {0,5,10,15,30,90}; the exact skill-id -> penalty table is not proven, so B is the ceiling. Reference-server binary scope is an explicit open ceiling (no servitor skill-id penalty found in the observed reward distributor). Goal v10 target freeze (A4/A10-12): public-emulator policy EXP-only solo / EXP+SP party canonical; reference-binary scope explicit ceiling; frozen blocking vectors EXP-only until runtime alignment; #322/#387."
     },
     {
       "ruleId": "drop.deep_blue",
@@ -1002,7 +1004,7 @@
       "leanTheoremCount": 18,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim). Goal v10 target freeze (A8-09): ordinary-NPC rule final; Grand-Boss context/DoT attacker-level runtime handoff #336/#293."
     },
     {
       "ruleId": "drop.group_rate",
@@ -1111,7 +1113,7 @@
       "leanTheoremCount": 23,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Bit-exact f64 chance/rounding and RNG draws remain runtime; oracle vectors pin; C4Spec exact model proves 4-decimal half-up, 0.0001% floor and yield bounds."
+      "limit": "Bit-exact f64 chance/rounding and RNG draws remain runtime; oracle vectors pin; C4Spec exact model proves 4-decimal half-up, 0.0001% floor and yield bounds. Goal v10 target freeze (A8-10): chance/amount final; full-bag/award-failure conservation edge runtime handoff #338."
     },
     {
       "ruleId": "adena.wire_cap",
@@ -1133,7 +1135,7 @@
       "leanTheoremCount": 1,
       "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/Economy.lean",
       "refinementTheoremCount": 1,
-      "limit": "Aggregate multi-row cap, SQL settlement and pickup claim-before-award remain runtime/tested-only; the transfer kernel and transfer_adena refinement cover the pure transfer rule."
+      "limit": "Aggregate multi-row cap, SQL settlement and pickup claim-before-award remain runtime/tested-only; the transfer kernel and transfer_adena refinement cover the pure transfer rule. Goal v10 target freeze (A8-10): signed-32 cap/conservation target; MAX_ADENA/stack conservation edge runtime handoff #338."
     },
     {
       "ruleId": "stack.split_merge_cap",
@@ -1220,7 +1222,8 @@
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Warehouse.lean",
       "leanTheoremCount": 40,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Goal v10 target freeze (A8-01): C4 race base 100/120 + 6/Expand Storage level (max 148/168), legacy override, JS 300 divergence; D2-4 in base; residual clan-warehouse runtime #319/#340/#291."
     },
     {
       "ruleId": "inventory.capacity",
@@ -1285,7 +1288,7 @@
       "leanTheoremCount": 21,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim). Goal v10 target freeze (A8-02/A10-10): receiver projection target allows give-away <= max(current,limit), raw-row slots, delivery-target stack merge, slots->weight->stack error priority; bot limits bot-only policy #360; runtime #320."
     },
     {
       "ruleId": "shop.castle_tax",
@@ -1351,7 +1354,7 @@
       "leanTheoremCount": 11,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Data-invariant: Lean schema/closure/census predicates only; concrete 6,087-item catalog, 7,779 recipe refs and 634 missing ids audited by d2-baseline/vectors; canonical C4 numeric audit remains open (issue 318); #143 resolved (c6394b7de), reward-group overall>100 valid yield."
+      "limit": "Data-invariant: Lean schema/closure/census predicates only; concrete 6,087-item catalog, 7,779 recipe refs and 634 missing ids audited by d2-baseline/vectors; canonical C4 numeric audit remains open (issue 318); #143 resolved (c6394b7de), reward-group overall>100 valid yield. Goal v10 target freeze (A8-08): frozen audited data baseline = explicit ceiling; known gaps pinned; data-audit handoff #318/#359; no data modified."
     },
     {
       "ruleId": "craft.recipe_data",
@@ -1373,7 +1376,7 @@
       "leanTheoremCount": 17,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Data-invariant: Lean parse/lookup/bounds schema and census anchors only; concrete 782 recipe rows and loader/CSV wiring remain data-audited/tested-only (issue 318). Recipe content-closure/data reconciliation remains #318/#327 (separate from resolved #143 rewards cleanup)."
+      "limit": "Data-invariant: Lean parse/lookup/bounds schema and census anchors only; concrete 782 recipe rows and loader/CSV wiring remain data-audited/tested-only (issue 318). Recipe content-closure/data reconciliation remains #318/#327 (separate from resolved #143 rewards cleanup). Goal v10 target freeze (A8-08/A9-06): frozen recipe baseline = explicit ceiling; 62 missing recipe-source refs/Q1007-Q1013 unregistered/133 recipes 179 missing ids; audit handoff #318/#327."
     },
     {
       "ruleId": "hit.night",
@@ -1702,7 +1705,7 @@
       "leanTheoremCount": 14,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Data limit: individual data rows are not formalized; Lean proves only the listed schema/integrity predicates and count/closure invariants, while the actual row values are pinned by the data audit/oracle vectors in dataEvidence and issue tracking (https://github.com/TON14/L2Solo/issues/328)."
+      "limit": "Data limit: individual data rows are not formalized; Lean proves only the listed schema/integrity predicates and count/closure invariants, while the actual row values are pinned by the data audit/oracle vectors in dataEvidence and issue tracking (https://github.com/TON14/L2Solo/issues/328). Goal v10 target freeze (A8-04/A10-09): raw C4/Lisvus overlay canonical; 0.75 RaidBossBalance = L2Solo policy (default raw overlay; optional configurable off); active overlay skills/AI runtime #328/#351."
     },
     {
       "ruleId": "damage.target_modifiers",
@@ -1812,7 +1815,7 @@
       "leanTheoremCount": 6,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "C4 drop-restriction id list and pet metadata flags are modeled; full item-kind metadata table and runtime pet/hero/shadow flags remain tested-only."
+      "limit": "C4 drop-restriction id list and pet metadata flags are modeled; full item-kind metadata table and runtime pet/hero/shadow flags remain tested-only. Goal v10 target freeze (A8-03): pet-locked predicate/metadata round-trip target; pet-state inputs explicit ceiling until #322; bounded ground-item world L2Solo memory policy; runtime #337."
     },
     {
       "ruleId": "inventory.slot_accounting",
@@ -1878,7 +1881,7 @@
       "leanTheoremCount": 7,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Pickup refusal order and slot/weight cases proven, but the weight case is conditional on finite maxLoad and the full amount/finite guard model is runtime-tested; B is the honest ceiling."
+      "limit": "Pickup refusal order and slot/weight cases proven, but the weight case is conditional on finite maxLoad and the full amount/finite guard model is runtime-tested; B is the honest ceiling. Goal v10 target freeze (A8-10): normal refusal final; claim-before-award/MAX_STACK conservation edge runtime handoff #338."
     },
     {
       "ruleId": "drop.ground_scatter_and_instances",
@@ -2007,7 +2010,8 @@
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Trade.lean",
       "leanTheoremCount": 7,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Goal v10 target freeze (A10-10): C4 trade offer/escrow/swap conservation target; native player superset explicit L2Solo policy; bot limits bot-only #360; runtime #360/#291."
     },
     {
       "ruleId": "trade.settlement_conservation",
@@ -2095,7 +2099,7 @@
       "leanTheoremCount": 3,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "L2Solo manufacture-station selection policy; runtime station/NPC state and recipe legality are tested-only (issues 318/337)."
+      "limit": "L2Solo manufacture-station selection policy; runtime station/NPC state and recipe legality are tested-only (issues 318/337). Goal v10 target freeze (A10-15): C4 recipe-shop/manufacture target; L2Solo publish rules policy overlay; runtime #339/#318."
     },
     {
       "ruleId": "enchant.valid_target",
@@ -2156,12 +2160,12 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Honest B ceiling (audit A upgrade not completed): Aeneas apply_enchant_spec proves no u16 overflow, safe-success/no-break, blessed never breaks and broken reset; C4Spec outcome state model + bridge are not yet added.",
+      "justification": "Target B/C reached: C4Spec.Enchant outcome/guard model plus Aeneas apply_enchant_spec bridge (apply_enchant_refines) prove no u16 overflow, safe-success/no-break, blessed never breaks, broken reset and the outcome state relation; dynamic RNG/enchant_chance/guard wiring in unverified Rust remains tested-only/runtime gap; registry classification refined and refinementStatus proven.",
       "leanSpecModule": "crates/l2-economy-lean/EconomyLean/Proofs.lean",
       "leanTheoremCount": 1,
       "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/Enchant.lean",
       "refinementTheoremCount": 1,
-      "limit": "Aeneas apply_enchant_spec proves no u16 overflow, safe-success/no-break, blessed never breaks and broken reset; C4Spec outcome state model + bridge are not yet added."
+      "limit": "Dynamic enchant_chance/safe/max guards and runtime wiring remain tested-only outside the bridged pure kernel; Goal v10 target freeze: no target change; runtime handoff #321/#347."
     },
     {
       "ruleId": "enchant.crystal_yield",
@@ -2249,7 +2253,7 @@
       "leanTheoremCount": 4,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Boundary guard is uniform (otherwiseEligible && !petLocked) and petLocked iff proven; per-boundary otherwiseEligible predicates and runtime wiring tested-only."
+      "limit": "Boundary guard is uniform (otherwiseEligible && !petLocked) and petLocked iff proven; per-boundary otherwiseEligible predicates and runtime wiring tested-only. Goal v10 target freeze (A8-03): shared pet-locked predicate target; pet-state inputs explicit ceiling until #322; runtime #337."
     },
     {
       "ruleId": "clan.creation_requirements",
@@ -2482,7 +2486,7 @@
       "leanTheoremCount": 16,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Runtime player level-up flow absent (issue 326); state-consuming flow proven under clan.level_up_cost."
+      "limit": "Runtime player level-up flow absent (issue 326); state-consuming flow proven under clan.level_up_cost. Goal v10 target freeze (A7-03/A10-07): player/hot C4 costs+cap 5 target; cold-only bot auto-level 6-8 explicit L2Solo policy; runtime #326."
     },
     {
       "ruleId": "clan.level_up_cost",
@@ -2503,7 +2507,8 @@
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Clan.lean",
       "leanTheoremCount": 25,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Goal v10 target freeze (A7-03/A10-07): player/hot C4 costs+cap 5 target; cold-only bot auto-level 6-8 explicit L2Solo policy; runtime #326."
     },
     {
       "ruleId": "alliance.identity_and_relations",
@@ -2547,7 +2552,7 @@
       "leanTheoremCount": 44,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Canonical C4 cap 12 / creation level 5 / 10-day / 24-hour rules are reference-fixed; runtime handlers, state and wire/DB transport remain absent (#349/#364). Independent retail certification unavailable (explicit ceiling; confidence high for the C4 reference family, medium-high retail). Boundary convention: create-after-dissolution allowed at/after 10 days and oust/dismiss penalty active before 24 hours; exact-boundary comparator evidence is an explicit low detail ceiling."
+      "limit": "Canonical C4 cap 12 / creation level 5 / 10-day / 24-hour rules are reference-fixed; runtime handlers, state and wire/DB transport remain absent (#349/#364). Independent retail certification unavailable (explicit ceiling; confidence high for the C4 reference family, medium-high retail). Boundary convention: create-after-dissolution allowed at/after 10 days and oust/dismiss penalty active before 24 hours; exact-boundary comparator evidence is an explicit low detail ceiling. Goal v10 target freeze (A1/A10): cap 12 incl leader, creation level 5, 10d/24h; boundary comparator convention explicit low ceiling; runtime #349/#364."
     },
     {
       "ruleId": "clan_war.declaration_requirements",
@@ -2568,7 +2573,8 @@
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Clan.lean",
       "leanTheoremCount": 28,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Goal v10 target freeze (A1): DEC-14 declaration predicate target final; runtime manual/target exemption parity lag fixed in Goal v11; #334/#364."
     },
     {
       "ruleId": "clan_war.direction_and_state",
@@ -2655,7 +2661,7 @@
       "leanTheoremCount": 13,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Final internal reference decision (24h timeout / no server 5-day check) with public-intended 5-day enforcement layer and any finite retail war period as explicit open ceilings; runtime #334/#364; parameterized timing policy only for caller inputs."
+      "limit": "Final internal reference decision (24h timeout / no server 5-day check) with public-intended 5-day enforcement layer and any finite retail war period as explicit open ceilings; runtime #334/#364; parameterized timing policy only for caller inputs. Goal v10 target freeze (A1): runtime target = 24h expiry/no server 5-day check; public 5-day enforcement layer = explicit out-of-target ceiling; runtime #334/#364."
     },
     {
       "ruleId": "siege.registration_eligibility",
@@ -2676,7 +2682,8 @@
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Siege.lean",
       "leanTheoremCount": 35,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Goal v10 target freeze (A9-07): C4 eligibility/approval target final; native defender/pending/approve/attacker-owns-other-castle gaps; runtime #334."
     },
     {
       "ruleId": "siege.side_and_participant",
@@ -2805,7 +2812,7 @@
       "leanTheoremCount": 26,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "D with explicit limit: individual door/tower/guard rows are not formalized in Lean; the schema/integrity predicate, counts and door/guard invariants are proven and the data rows are audited by oracle vectors. No runtime door/tower/guard state exists; bot attack/readiness is simulation policy (issues 334/212)."
+      "limit": "D with explicit limit: individual door/tower/guard rows are not formalized in Lean; the schema/integrity predicate, counts and door/guard invariants are proven and the data rows are audited by oracle vectors. No runtime door/tower/guard state exists; bot attack/readiness is simulation policy (issues 334/212). Goal v10 target freeze (A9-07): census/audits final; runtime door/tower/guard/breach state absent; remaining door-group data audit + runtime #334/#212."
     },
     {
       "ruleId": "siege.castle_services_and_recovery",
@@ -2827,7 +2834,7 @@
       "leanTheoremCount": 35,
       "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/Siege.lean",
       "refinementTheoremCount": 1,
-      "limit": "Only the extracted siege_mass_teleporter_delay_ms kernel is bridged; auto-renew/service-disable, fee tables, recovery scope, regalia/mercenary gates, support-buff tiers and treasury state remain C4Spec-only and vector/test-pinned; runtime castle-service state is absent (issue 334) and Rust is frozen."
+      "limit": "Only the extracted siege_mass_teleporter_delay_ms kernel is bridged; auto-renew/service-disable, fee tables, recovery scope, regalia/mercenary gates, support-buff tiers and treasury state remain C4Spec-only and vector/test-pinned; runtime castle-service state is absent (issue 334) and Rust is frozen. Goal v10 target freeze (A9-07): refinement partial explicit ceiling (only mass-teleporter kernel); reference model/vectors canonical; runtime #212/#334."
     },
     {
       "ruleId": "siege.death_and_restart",
@@ -2870,7 +2877,7 @@
       "leanTheoremCount": 67,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Runtime/DB state, timers and side-effect handlers plus residual nDay/fail-timing/per-hall-data-source details remain explicit ceilings/clean-core handoff #349; C4Spec/Siege proves the canonical edge model and vectors pin it."
+      "limit": "Runtime/DB state, timers and side-effect handlers plus residual nDay/fail-timing/per-hall-data-source details remain explicit ceilings/clean-core handoff #349; C4Spec/Siege proves the canonical edge model and vectors pin it. Goal v10 target freeze (A2): explicit defaults/ceilings = nDay default 7/{1,3,7}, 24h payment up to 8 failed days, static per-hall table; L2Solo 1-day round/bump/weekly repossess/two-week reserve = simulation policy; runtime #349."
     },
     {
       "ruleId": "clan_hall.functions",
@@ -2892,7 +2899,7 @@
       "leanTheoremCount": 25,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "D with explicit limit: individual fee-table/support-tier/catalog rows are audited by vectors and not formalized in Lean; the schema/integrity predicate, allowed-level sets, gating order and state/reserve/regeneration formulas are proven. Hall recovery multipliers and support buff rows are descoped/data, and no native clan-hall handler exists (issues 334/348)."
+      "limit": "D with explicit limit: individual fee-table/support-tier/catalog rows are audited by vectors and not formalized in Lean; the schema/integrity predicate, allowed-level sets, gating order and state/reserve/regeneration formulas are proven. Hall recovery multipliers and support buff rows are descoped/data, and no native clan-hall handler exists (issues 334/348). Goal v10 target freeze (A2/A10-01): C4 function tables/gating target; two-week service reserve = explicit L2Solo simulation policy; runtime #349."
     },
     {
       "ruleId": "seven_signs.cycle_periods",
@@ -2914,7 +2921,7 @@
       "leanTheoremCount": 31,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Wall-clock calendar mapping (UTC-vs-local R-D6-5), timers and persistence are vector/runtime-pinned."
+      "limit": "Wall-clock calendar mapping (UTC-vs-local R-D6-5), timers and persistence are vector/runtime-pinned. Goal v10 target freeze (A7-01): local server time is C4 canonical target; native UTC divergence; runtime #333."
     },
     {
       "ruleId": "seven_signs.standings_and_seals",
@@ -3172,7 +3179,7 @@
       "leanTheoremCount": 7,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Authority-blocked: no canonical cycle/points/hero params; runtime absent."
+      "limit": "Authority-blocked: no canonical cycle/points/hero params; runtime absent. Goal v10 target freeze (A7-02): out-of-scope for C4 target and Goal v11 runtime; numeric authority explicit ceiling; parameterized invariants only; no invented values; #350."
     },
     {
       "ruleId": "olympiad.hero_selection_and_status",
@@ -3216,7 +3223,7 @@
       "leanTheoremCount": 8,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Effect entitlements authority-blocked; grant runtime absent."
+      "limit": "Effect entitlements authority-blocked; grant runtime absent. Goal v10 target freeze (A7-02): out-of-scope for C4 target and Goal v11 runtime; entitlements/packets/persistence unpinned explicit ceiling; no invented values; #350."
     },
     {
       "ruleId": "manor.seed_catalog",
@@ -3260,7 +3267,7 @@
       "leanTheoremCount": 29,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Bit-exact f64 host coercion/truncation and NaN/+-Infinity inputs remain vector-pinned; Lean proves exact integer band/diff/clamp/monotonicity/known values over Int levels (negative levels ARE modeled; Nat levels are a subset); no double-exactness claim."
+      "limit": "Bit-exact f64 host coercion/truncation and NaN/+-Infinity inputs remain vector-pinned; Lean proves exact integer band/diff/clamp/monotonicity/known values over Int levels (negative levels ARE modeled; Nat levels are a subset); no double-exactness claim. Goal v10 target freeze (A5): per-level public formula target final (base 90/20, -5 outside seed band and beyond diff 5, floor 1%); Lisvus/JS flat -5 divergence; model matches; runtime #348."
     },
     {
       "ruleId": "manor.harvest_chance_and_yield",
@@ -3304,7 +3311,7 @@
       "leanTheoremCount": 36,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Crop-sell treasury direction authority-unresolved; runtime absent."
+      "limit": "Crop-sell treasury direction authority-unresolved; runtime absent. Goal v10 target freeze (A5): C4 accounting target (06:00 reserve, 20:00 90% transfer+refund, 5% fee, config window 20:00-06:00); timing ceiling; JS per-sale/100% = L2Solo policy fallback; frozen model/vectors align in Goal v11 (modelSyncDebt MSD-01); runtime #348."
     },
     {
       "ruleId": "fishing.rod_and_shot",
@@ -3896,7 +3903,7 @@
       "leanTheoremCount": 10,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Data limit: individual data rows are not formalized; Lean proves only the listed schema/integrity predicates and count/closure invariants, while the actual row values are pinned by the data audit/oracle vectors in dataEvidence and issue tracking (https://github.com/TON14/L2Solo/issues/335)."
+      "limit": "Data limit: individual data rows are not formalized; Lean proves only the listed schema/integrity predicates and count/closure invariants, while the actual row values are pinned by the data audit/oracle vectors in dataEvidence and issue tracking (https://github.com/TON14/L2Solo/issues/335). Goal v10 target freeze (A10-09): configurable policy default raw C4 overlay; optional 0.75 balance flag default off; not C4 canonical; #335."
     },
     {
       "ruleId": "npc.strong_type_max_hp_mul",
@@ -4028,7 +4035,7 @@
       "leanTheoremCount": 6,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Data limit: individual data rows are not formalized; Lean proves only the listed schema/integrity predicates and count/closure invariants, while the actual row values are pinned by the data audit/oracle vectors in dataEvidence and issue tracking (https://github.com/TON14/L2Solo/issues/215)."
+      "limit": "Data limit: individual data rows are not formalized; Lean proves only the listed schema/integrity predicates and count/closure invariants, while the actual row values are pinned by the data audit/oracle vectors in dataEvidence and issue tracking (https://github.com/TON14/L2Solo/issues/215). Goal v10 target freeze (A9-05): closure clean on audited content; spawn count/ordinal data gaps frozen; #215."
     },
     {
       "ruleId": "npc.quest_content_bindings",
@@ -4224,7 +4231,7 @@
       "leanTheoremCount": 13,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "SP award clamp/rounding and known values proven; petSpCap_eq is unclaimed and the full SP-cap composition/runtime wiring is tested-only."
+      "limit": "SP award clamp/rounding and known values proven; petSpCap_eq is unclaimed and the full SP-cap composition/runtime wiring is tested-only. Goal v10 target freeze (A8-07): C4 public giveSp 2167 target (500/5000/100000, round(power), no rate/expMul, persist+UserInfo); hot dispatch runtime #341."
     },
     {
       "ruleId": "party.group_scope",
@@ -4246,7 +4253,7 @@
       "leanTheoremCount": 8,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Component scope wrappers + v2.1 party allocation; channel-zero and raid-boss scope are proved/vector-pinned; no non-definitional channel candidate derivation; runtime roster has no command-channel module and frozen runtime uses 1.71/2500/cutoff. Party Aeneas refinement is intentionally deferred to Goal v10 clean-core runtime; do not bridge frozen legacy kernels."
+      "limit": "Component scope wrappers + v2.1 party allocation; channel-zero and raid-boss scope are proved/vector-pinned; no non-definitional channel candidate derivation; runtime roster has no command-channel module and frozen runtime uses 1.71/2500/cutoff. Party Aeneas refinement is intentionally deferred to Goal v11 clean-core runtime; do not bridge frozen legacy kernels. Death/party Aeneas refinement is intentionally deferred to Goal v11 clean-core runtime; do not bridge frozen legacy kernels."
     },
     {
       "ruleId": "death.npc_kill_item_drop",
@@ -4268,7 +4275,7 @@
       "leanTheoremCount": 11,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "The RNG stream and draw order remain runtime-tested; C4Spec models branch selection, guards, strict 5% global roll, 70/25/5% classes, ineligible skip and 3-drop limit; native non-karma branch is deferred/unimplemented (issue 342)."
+      "limit": "The RNG stream and draw order remain runtime-tested; C4Spec models branch selection, guards, strict 5% global roll, 70/25/5% classes, ineligible skip and 3-drop limit; native non-karma branch is deferred/unimplemented (issue 342). Goal v10 target freeze (A8-11): DEC-3 non-karma NPC-killer PlayerRateDrop reference final; native only karma/PK branch; non-karma product decision deferred #342."
     },
     {
       "ruleId": "quest.state_machine",
@@ -4333,7 +4340,7 @@
       "leanTheoremCount": 19,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Quest credit 2-D 2500/400 checks and predicates are proved; full eligible-party filtering, rewarded-set/partyKillCredit runtime wiring and onPartyKill hook remain runtime/tested-only (#298)."
+      "limit": "Quest credit 2-D 2500/400 checks and predicates are proved; full eligible-party filtering, rewarded-set/partyKillCredit runtime wiring and onPartyKill hook remain runtime/tested-only (#298). Goal v10 target freeze (A10-02): 2500/400 quest kill-credit gate retained as explicit L2Solo policy; EXP/SP scope strict 3-D 1500; Lisvus 1600/Mobius 1500 recorded; runtime #298/#291/#363."
     },
     {
       "ruleId": "quest.beginner_reward_policy",
@@ -4355,7 +4362,7 @@
       "leanTheoremCount": 16,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "No C4 numeric authority for the L2Solo beginner reward policy; target B as the documented policy model."
+      "limit": "No C4 numeric authority for the L2Solo beginner reward policy; target B as the documented policy model. Goal v10 target freeze (A10-15): L2Solo configuration policy; no C4 numeric authority; preserve configured policy."
     },
     {
       "ruleId": "quest.clan_sp_reward",
@@ -4399,7 +4406,7 @@
       "leanTheoremCount": 34,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Bit-exact f64 evaluation and truncation ordering remain pinned by oracle vectors; the Lean model proves exact-rational/abstract values and known cases over the stated domain (no double-exactness claim); dead/expired/owner-mounted full edge behavior and runtime adoption remain clean-core #322. Frozen pre-cutover runtime applies expMul to EXP only (parity divergence #322/#387); actor-Expertise-on-pets unconfirmed limitation."
+      "limit": "Bit-exact f64 evaluation and truncation ordering remain pinned by oracle vectors; the Lean model proves exact-rational/abstract values and known cases over the stated domain (no double-exactness claim); dead/expired/owner-mounted full edge behavior and runtime adoption remain clean-core #322. Frozen pre-cutover runtime applies expMul to EXP only (parity divergence #322/#387); actor-Expertise-on-pets unconfirmed limitation. Goal v10 target freeze (A4): canonical core unchanged; caster/WIT and ineligible pet edges explicit defaults/ceilings; radius 2500/damage-share/level-penalty preserved as L2Solo policy; runtime #322/#295/#387."
     },
     {
       "ruleId": "pet.damage_share",
@@ -4421,7 +4428,7 @@
       "leanTheoremCount": 12,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "L2Solo JS damage-share policy; C4/Lisvus total-damage distribution differs (DEC-7, issue 322)."
+      "limit": "L2Solo JS damage-share policy; C4/Lisvus total-damage distribution differs (DEC-7, issue 322). Goal v10 target freeze (A4): canonical core unchanged; caster/WIT and ineligible pet edges explicit defaults/ceilings; radius 2500/damage-share/level-penalty preserved as L2Solo policy; runtime #322/#295/#387."
     },
     {
       "ruleId": "pet.level_penalty",
@@ -4443,7 +4450,7 @@
       "leanTheoremCount": 7,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "L2Solo pet penalty policy, not a C4 proof; authority is the L2Solo JS policy (issue 322)."
+      "limit": "L2Solo pet penalty policy, not a C4 proof; authority is the L2Solo JS policy (issue 322). Goal v10 target freeze (A4): canonical core unchanged; caster/WIT and ineligible pet edges explicit defaults/ceilings; radius 2500/damage-share/level-penalty preserved as L2Solo policy; runtime #322/#295/#387."
     },
     {
       "ruleId": "pet.xp_rates_and_caps",
@@ -4465,7 +4472,7 @@
       "leanTheoremCount": 8,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Bit-exact f64 gain rounding and c4-stats table remain runtime/table-pinned; C4Spec proves cap-or-gain, uncapped gain, gain rounding, SP cap and level bounds; sentinels vector-pinned."
+      "limit": "Bit-exact f64 gain rounding and c4-stats table remain runtime/table-pinned; C4Spec proves cap-or-gain, uncapped gain, gain rounding, SP cap and level bounds; sentinels vector-pinned. Goal v10 target freeze (A4): canonical core unchanged; caster/WIT and ineligible pet edges explicit defaults/ceilings; radius 2500/damage-share/level-penalty preserved as L2Solo policy; runtime #322/#295/#387."
     },
     {
       "ruleId": "pet.death_loss",
@@ -4487,7 +4494,7 @@
       "leanTheoremCount": 20,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Bit-exact f64 death-loss arithmetic and effective restore formula remain runtime-pinned; oracle vectors pin; C4Spec integer/rational model proves the canonical formula/zone cases and revive identities; caster-stat/WIT factor for the binary restore formula and frozen runtime/data adoption remain clean-core #322/#295."
+      "limit": "Bit-exact f64 death-loss arithmetic and effective restore formula remain runtime-pinned; oracle vectors pin; C4Spec integer/rational model proves the canonical formula/zone cases and revive identities; caster-stat/WIT factor for the binary restore formula and frozen runtime/data adoption remain clean-core #322/#295. Goal v10 target freeze (A4): canonical core unchanged; caster/WIT and ineligible pet edges explicit defaults/ceilings; radius 2500/damage-share/level-penalty preserved as L2Solo policy; runtime #322/#295/#387."
     },
     {
       "ruleId": "pet.reward_pipeline",
@@ -4509,7 +4516,7 @@
       "leanTheoremCount": 19,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Bit-exact f64 gap -> overhit -> pet damage-share -> v2.1 party share -> owner/pet share ordering and runtime SQLite/table reads remain runtime/vector-pinned; pet reward radius stays 2500 separate from the 1500 3-D party range; C4Spec pet pipeline composition and damage/owner base lemmas are definition-unfold/known-value proofs. Frozen pre-cutover JS round/EXP-only pipeline remains a parity divergence."
+      "limit": "Bit-exact f64 gap -> overhit -> pet damage-share -> v2.1 party share -> owner/pet share ordering and runtime SQLite/table reads remain runtime/vector-pinned; pet reward radius stays 2500 separate from the 1500 3-D party range; C4Spec pet pipeline composition and damage/owner base lemmas are definition-unfold/known-value proofs. Frozen pre-cutover JS round/EXP-only pipeline remains a parity divergence. Goal v10 target freeze (A4): canonical core unchanged; caster/WIT and ineligible pet edges explicit defaults/ceilings; radius 2500/damage-share/level-penalty preserved as L2Solo policy; runtime #322/#295/#387."
     },
     {
       "ruleId": "event.seven_signs_festival_kill",
@@ -4702,7 +4709,8 @@
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Geodata.lean",
       "leanTheoremCount": 6,
       "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/Geodata.lean",
-      "refinementTheoremCount": 2
+      "refinementTheoremCount": 2,
+      "limit": "Goal v10 target freeze (A10-15): L2Solo pathfinding implementation invariant; no C4 authority; preserve."
     },
     {
       "ruleId": "geodata.barrier_garden_of_eva",
@@ -4790,7 +4798,7 @@
       "leanTheoremCount": 3,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Pure tolerance predicate and relay flag are proved; movement packet relay, position update pipeline and drift correction are runtime/protocol-owned."
+      "limit": "Pure tolerance predicate and relay flag are proved; movement packet relay, position update pipeline and drift correction are runtime/protocol-owned. Goal v10 target freeze (A10-15): C4 StopMove target; 512 tolerance/collisionHeight scope explicit L2Solo anti-cheat/implementation policy; runtime #357/#324."
     },
     {
       "ruleId": "movement.heading",
@@ -4834,7 +4842,7 @@
       "leanTheoremCount": 8,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "General containment predicates and zone-membership semantics are proved; zone polygon/table data (121 zones), first-data-order selected peace-zone name, ZoneIndex runtime data and wiring are data/runtime owned and vector-pinned."
+      "limit": "General containment predicates and zone-membership semantics are proved; zone polygon/table data (121 zones), first-data-order selected peace-zone name, ZoneIndex runtime data and wiring are data/runtime owned and vector-pinned. Goal v10 target freeze (A9-05): containment matches public JS for audited data; frozen data gaps (60 peace zones, sparse Catacombs, duplicate/skewed spawns, 24 respawn timers) remain explicit ceiling; #215."
     },
     {
       "ruleId": "zone.peace_attack_refusal",
@@ -4921,7 +4929,7 @@
       "leanTheoremCount": 6,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Integer cuboid predicate and boundary coordinates are proved; arena runtime zone registration and duel interaction are covered by arena.* rules / runtime-owned; boundary values vector-pinned."
+      "limit": "Integer cuboid predicate and boundary coordinates are proved; arena runtime zone registration and duel interaction are covered by arena.* rules / runtime-owned; boundary values vector-pinned. Goal v10 target freeze (A10-06): out-of-scope L2Solo extension; no Goal v11 runtime commitment; #332."
     },
     {
       "ruleId": "aggro.detection",
@@ -5268,7 +5276,7 @@
       "leanTheoremCount": 6,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Pure arena-death decision/flags/destination and arena suppression components are proved; native-only arena restart path, duel-session lifecycle and DeathPacket wiring are integration-owned (gap notes)."
+      "limit": "Pure arena-death decision/flags/destination and arena suppression components are proved; native-only arena restart path, duel-session lifecycle and DeathPacket wiring are integration-owned (gap notes). Goal v10 target freeze (A10-06): out-of-scope L2Solo extension; no Goal v11 runtime commitment; #332/#295."
     },
     {
       "ruleId": "restart.escape_recall",
@@ -5400,7 +5408,7 @@
       "leanTheoremCount": 9,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "DEC-17 component boundary: the promoted l2-geodata-lean prototype proves the 9 boundary/known geodata theorems; full functional geodata rules are modelled in C4Spec/Geodata.lean; native geodata runtime remains the process boundary."
+      "limit": "DEC-17 component boundary: the promoted l2-geodata-lean prototype proves the 9 boundary/known geodata theorems; full functional geodata rules are modelled in C4Spec/Geodata.lean; native geodata runtime remains the process boundary. Goal v10 target freeze: promoted geodata integer components C4-derived/proven; unproven algorithm components explicit ceiling (DEC-17); no target change."
     },
     {
       "ruleId": "pvp.flag_state",
@@ -5421,7 +5429,8 @@
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/PvpParty.lean",
       "leanTheoremCount": 15,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Goal v10 target freeze (A10-08): 15 s flag preserved as explicit L2Solo policy (C4 40/20 s recorded divergence); fix credited-kill clear only/re-mark/cold restore #332."
     },
     {
       "ruleId": "pvp.flag_trigger",
@@ -5613,7 +5622,7 @@
       "leanTheoremCount": 4,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Pure destination/route-gate predicates are proved; bot travel planner route selection, town-graph/teleporter data and runtime scheduler are simulation-owned; vectors pin policy cases."
+      "limit": "Pure destination/route-gate predicates are proved; bot travel planner route selection, town-graph/teleporter data and runtime scheduler are simulation-owned; vectors pin policy cases. Goal v10 target freeze (A10-15): L2Solo bot/simulation extension; preserve; C4 player rule = karma.access_restrictions."
     },
     {
       "ruleId": "arena.giran_zone",
@@ -5765,7 +5774,7 @@
       "leanTheoremCount": 11,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Filter/scope theorems are proved; strict 3-D 1500 range and 2-D 2500 quest range are separated; command-channel list membership, table values and shared-session state are covered by audit/vectors; frozen runtime uses 2500 2-D and old cutoff/shares. Party Aeneas refinement is intentionally deferred to Goal v10 clean-core runtime; do not bridge frozen legacy kernels."
+      "limit": "Filter/scope theorems are proved; strict 3-D 1500 range and 2-D 2500 quest range are separated; command-channel list membership, table values and shared-session state are covered by audit/vectors; frozen runtime uses 2500 2-D and old cutoff/shares. Party Aeneas refinement is intentionally deferred to Goal v11 clean-core runtime; do not bridge frozen legacy kernels. Death/party Aeneas refinement is intentionally deferred to Goal v11 clean-core runtime; do not bridge frozen legacy kernels. Goal v10 target freeze: C4 strict 3-D 1500 canonical target; quest kill-credit 2500/400 retained as L2Solo policy; runtime #291/#363."
     },
     {
       "ruleId": "party.distribution_mode",
@@ -6070,7 +6079,7 @@
       "leanTheoremCount": 20,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "The RNG stream, draw order and f64 inputs pinned by oracle vectors; Lean proves rate cases (melee/bow/not-facing/nonpos), perfect/succeed/fail iff, perfect precedence, succeed monotonicity, chance bounds and 7 chance/6 outcome known vectors."
+      "limit": "The RNG stream, draw order and f64 inputs pinned by oracle vectors; Lean proves rate cases (melee/bow/not-facing/nonpos), perfect/succeed/fail iff, perfect precedence, succeed monotonicity, chance bounds and 7 chance/6 outcome known vectors. Goal v10 target freeze (A6/R-D3a-1): shield block first then conditional perfect block; perfect damage 1; default 4% conditional or 2 x factor (factor/rate/special branches explicit ceiling); frozen JS parity model/vectors align in Goal v11 (modelSyncDebt MSD-02); handoff #293."
     },
     {
       "ruleId": "hit.blow_land",
@@ -6136,7 +6145,7 @@
       "leanTheoremCount": 13,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "The RNG stream/draw order and f64 chance values pinned by oracle vectors; Lean proves full-outcome iff, gap>9 auto-resist, FULL/HALF/RESISTED damage forms, half>=1 and chance/outcome known values (including diff 0,5,9,10 and levelDepend 2)."
+      "limit": "The RNG stream/draw order and f64 chance values pinned by oracle vectors; Lean proves full-outcome iff, gap>9 auto-resist, FULL/HALF/RESISTED damage forms, half>=1 and chance/outcome known values (including diff 0,5,9,10 and levelDepend 2). Goal v10 target freeze (A6/R-D3a-2): crit x4 before resist applied all branches; full-failure base 1; half base x0.5; full-success base; exact success-probability helper explicit ceiling; frozen JS/native and public-emulator models are recorded divergences; model/vectors align in Goal v11 (modelSyncDebt MSD-03); handoff #293."
     },
     {
       "ruleId": "hit.effect_land",
@@ -6202,7 +6211,7 @@
       "leanTheoremCount": 16,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Irrational sqrt/f64 values (d1/men10=7.6055, d100/men20=29.0555, d100/men20/cancel-20=9.0555, cancel+5=34.0555), the MEN base-stat table, raid/invulnerable/casting guards and the open cast-break interruption/cancelAdd wiring (issue 345) remain pinned by hit-land.json and issue 345."
+      "limit": "Irrational sqrt/f64 values (d1/men10=7.6055, d100/men20=29.0555, d100/men20/cancel-20=9.0555, cancel+5=34.0555), the MEN base-stat table, raid/invulnerable/casting guards and the open cast-break interruption/cancelAdd wiring (issue 345) remain pinned by hit-land.json and issue 345. Goal v10 target freeze (A9-02): cast-break reference model final; runtime interruption/queued cast wiring #331/#293/#345."
     },
     {
       "ruleId": "damage.physical_formula",
@@ -6224,7 +6233,7 @@
       "leanTheoremCount": 10,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Bit-exact f64 evaluation and rounding pinned by oracle vectors; Lean proves spread cases, safePDef guard, melee raw formula and 14 known values; crit branches are owned by crit.physical and modifier/rounding by damage.physical_skill_resolution/damage.rounding_and_minimum."
+      "limit": "Bit-exact f64 evaluation and rounding pinned by oracle vectors; Lean proves spread cases, safePDef guard, melee raw formula and 14 known values; crit branches are owned by crit.physical and modifier/rounding by damage.physical_skill_resolution/damage.rounding_and_minimum. Goal v10 target freeze (A6/R-D3a-3): symmetric per-weapon random-damage spread target matches current model/vectors (no model change); Lisvus fixed 0..10% divergence; R-D3a-4 min damage unchanged explicit ceiling; runtime/tests handoff #293."
     },
     {
       "ruleId": "damage.physical_skill_resolution",
@@ -6246,7 +6255,7 @@
       "leanTheoremCount": 5,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Branch decomposition (perfect vs non-perfect, blow vs melee) with modifier/jsRound/skill-crit composition is proven; runtime RNG stream, remaining pipeline oracle vectors and bit-exact f64 arithmetic are pinned by oracle vectors; no Aeneas refinement."
+      "limit": "Branch decomposition (perfect vs non-perfect, blow vs melee) with modifier/jsRound/skill-crit composition is proven; runtime RNG stream, remaining pipeline oracle vectors and bit-exact f64 arithmetic are pinned by oracle vectors; no Aeneas refinement. Goal v10 target freeze (A6/R-D3a-1/R-D3a-3): physical skill resolution uses symmetric spread target and aligns sub-skill shield/perfect-block ordering during R-D3a-1 model sync (modelSyncDebt MSD-02); handoff #293."
     },
     {
       "ruleId": "damage.blow_formula",
@@ -6290,7 +6299,7 @@
       "leanTheoremCount": 14,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Bit-exact f64 sqrt/pow/rounding and RNG stream pinned by oracle vectors; Lean proves safeMDef guard/nonneg/pos, magicRawDamage nonneg (sqrt>=0), monotonicity in sqrtBoosted and in power (sqrt>=0), crit x4/monotone, zero-power identity and 8 exact-rational known values (remaining vectors involve irrational sqrt or duplicate zeros); non-finite inputs are outside the Lean rational domain and handled by oracle vectors (safeMDef is mDef<=0 ? 1 : mDef in Lean, matching the reference mDef<=0 or non-finite ? 1 : mDef guard on finite inputs); targetModifier/PvP and HALF/RESISTED composition are owned by damage.target_modifiers and magic.resist_outcome."
+      "limit": "Bit-exact f64 sqrt/pow/rounding and RNG stream pinned by oracle vectors; Lean proves safeMDef guard/nonneg/pos, magicRawDamage nonneg (sqrt>=0), monotonicity in sqrtBoosted and in power (sqrt>=0), crit x4/monotone, zero-power identity and 8 exact-rational known values (remaining vectors involve irrational sqrt or duplicate zeros); non-finite inputs are outside the Lean rational domain and handled by oracle vectors (safeMDef is mDef<=0 ? 1 : mDef in Lean, matching the reference mDef<=0 or non-finite ? 1 : mDef guard on finite inputs); targetModifier/PvP and HALF/RESISTED composition are owned by damage.target_modifiers and magic.resist_outcome. Goal v10 target freeze (A6/R-D3a-2): magic damage/crit ordering target as above; frozen model/vectors align in Goal v11 (modelSyncDebt MSD-03); handoff #293."
     },
     {
       "ruleId": "damage.reflection",
@@ -6792,7 +6801,8 @@
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Effects.lean",
       "leanTheoremCount": 32,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Goal v10 target freeze (A9-04): reference final/proven; runtime store key-overwrite/packet ordering tests #287."
     },
     {
       "ruleId": "effect.buff_slot_limits",
@@ -6836,7 +6846,7 @@
       "leanTheoremCount": 16,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Component scope: persist/prune/restore predicates and serialized schema are proved; restore stack re-application, packet refresh, SQLite/JSON persistence and the DoT/toggle persistence gaps are vector/runtime-pinned (audit target A lowered to B)."
+      "limit": "Component scope: persist/prune/restore predicates and serialized schema are proved; restore stack re-application, packet refresh, SQLite/JSON persistence and the DoT/toggle persistence gaps are vector/runtime-pinned (audit target A lowered to B). Goal v10 target freeze (A9-02/A10-15): L2Solo persistence policy; Goal v11 decision persist-all vs documented partial; #293."
     },
     {
       "ruleId": "effect.periodic_ticks",
@@ -6879,7 +6889,8 @@
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Effects.lean",
       "leanTheoremCount": 38,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Goal v10 target freeze (A9-01/02/03): gates/flags + #193 physical/magic-mute split final; petrification explicit ceiling; fear/confusion trajectory runtime ceiling; #293/#331."
     },
     {
       "ruleId": "effect.damage_reflection",
@@ -7033,7 +7044,7 @@
       "leanTheoremCount": 16,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Math-model scope: strict RNG threshold, capped heals/drains and anger arithmetic with abstract sqrt root; RNG stream, sqrt f64 and the 36-proc catalog are oracle-pinned; native proc runners are absent (#329). Magic Paralyze constants/bindings are exact data-model proofs; adoption in frozen data/runtime remains clean-core #329 (activate_rate roll order and emulator -50% speed modifiers open)."
+      "limit": "Math-model scope: strict RNG threshold, capped heals/drains and anger arithmetic with abstract sqrt root; RNG stream, sqrt f64 and the 36-proc catalog are oracle-pinned; native proc runners are absent (#329). Magic Paralyze constants/bindings are exact data-model proofs; adoption in frozen data/runtime remains clean-core #329 (activate_rate roll order and emulator -50% speed modifiers open). Goal v10 target freeze (A3): Magic Paralyze target = C4 data 120s/activate_rate 20/lv_bonus_rate 1/wit, bindings 5639->3075-1 5%, 6315/7718->3079-3 5%, no -50% speed modifiers, order item proc then effect landing; exact reference-binary order/landing helper explicit ceiling; frozen 15s catalog is compatibility policy; runtime #329."
     },
     {
       "ruleId": "sa.attack_angle",
