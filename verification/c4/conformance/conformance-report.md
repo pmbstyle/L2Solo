@@ -10,8 +10,8 @@
 | adapter-results.json | `3e79b55bb97144529b4a4a8e2125c0b2668cb785a6e987f3e5d799df94ed8c3c` | 477,025 |
 | existing-test-results.json | `b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6` | 6,341 |
 | blocking-rules.json | `092816674a1378269e6df29d5267aee06cb6572616ce14ed01bd5e885db95b97` | 4,388 |
-| handoff-notes.md | `50d1b6275ade35994753a3335a62232d3b3564513f3bb2335e86ef89fa7a6dba` | 48,027 |
-| verification/c4/reference-divergences.json | `b3ccafa2a972fd6c4f99de1587532ed1dfc2c5e903958c0fff8b1792ac807d2d` | 384,830 |
+| handoff-notes.md | `a660e2e28808f8b0e582002a6b5434548677f01979a7fe9def4231b28b4898cd` | 48,031 |
+| verification/c4/reference-divergences.json | `b6ca7122d5fdeadc5f17b02452d7e3615fbe304792152ae79b5a1ad8c6c4703b` | 385,127 |
 | divergence-crosswalk.json | `fb8e44c8c6c99eadb04fe3b4a02fa8f308d8228dbb6277e273f1ebba1beb503d` | 9,696 |
 | model-corrections.json | `c063f699333ffcbfb83648ebdb05af85a23fd2298af7c7f5143ee3cc87cd2ac1` | 30,347 |
 

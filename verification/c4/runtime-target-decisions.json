@@ -687,7 +687,7 @@
       "authorityLabel": "C4-internal-provisional",
       "status": "explicit-ceiling",
       "evidenceConfidence": "medium-high",
-      "canonicalRuleOrDefault": "Targeted internal reference check (four-build parity) plus public/data for R-D3a: (1) shield perfect-block: roll block first, then conditional perfect-block roll; perfect block sets damage 1; reference formula rand% <= 2*target shield factor; default conditional perfect rate 4% after a successful block (parameterizable); exact factor identity/typical rate and special branches are an explicit ceiling; JS/native 5% unconditional perfect-first and Mobius 9% unconditional-first are divergences. (2) magic resist/crit ordering: magic crit x4 rolled before the two-stage magic-success/resist checks and applied in all branches; full failure sets base damage 1.0; half sets base x0.5; full success keeps base; failure checks called on the attack path without an observed player-only gate; exact success-probability helper is an explicit ceiling; public emulator model (resisted=1, mcrit only on full success, player-only failure) and JS/native (resisted=0, crit-before-half) are divergences. (3) physical random-damage spread: symmetric 1 + (2r-1)*seed/100 per-weapon random-damage stat (C4 item data 1/5/10/20), matches current JS/native pAtkRnd model; Lisvus fixed 0..10% is a divergence. (4) minimum-damage and magic levelDepend adjacent ceilings remain as recorded, outside R-D3a-1/2/3 model sync.",
+      "canonicalRuleOrDefault": "Targeted internal reference check (four-build parity) plus public/data for R-D3a: (1) shield perfect-block: roll block first, then conditional perfect-block roll; perfect block sets damage 1; reference formula rand% <= 2*target shield factor; default conditional perfect rate 4% after a successful block (parameterizable); exact factor identity/typical rate and special branches are an explicit ceiling; JS/native 5% unconditional perfect-first and Mobius 9% unconditional-first are divergences. (2) magic resist/crit ordering: magic crit x4 rolled before the two-stage magic-success/resist checks and applied in all branches; full failure sets base damage 1.0; half sets base x0.5; full success keeps base; failure checks called on the attack path without an observed player-only gate; exact success-probability helper is an explicit ceiling; public emulator model (resisted=1, mcrit only on full success, player-only failure) and JS/native (resisted=0, crit-before-half) are divergences. (3) physical random-damage spread: symmetric 1 + (2r-1)*seed/100 per-weapon random-damage stat (C4 item data 1/5/10/20), matches current JS/native pAtkRnd model; Lisvus fixed 0..10% is a divergence. (4) minimum-damage and magic levelDepend adjacent ceilings remain as recorded, outside R-D3a-1/2/3 model sync. Adjacent R-D3a-4 minimum damage/blow formula, R-D3a-5 magic levelDepend, R-D3a-6 blow/effect land and magic crit-rate residual are explicit-ceiling/default rows with frozen JS/native defaults and recorded public alternatives (no undecided target).",
       "publicDivergence": "Shield: pre-cutover JS rolls 5% unconditional perfect block first; Mobius config 10 gives 9% unconditional-first; target = block-first then conditional perfect (default 4% conditional; factor/rate ceiling). Magic: public emulators set full-failure damage 1, mcrit only on full success, failure branch only player attacker; JS/native deal 0 on resist and may roll crit before halving; target = crit x4 before resist applied all branches, full-fail base 1, half x0.5, full-success base. Physical spread: Lisvus fixed 0..10% post-P.Def spread and min-1 differ; target symmetric per-weapon random-damage spread matches current JS/native spread model. R-D3a-4 minimum damage remains unchanged outside A6.",
       "runtimeExpectation": "Goal v11 clean-core runtime: align shield perfect-block order and magic crit/resist ordering to the R-D3a targets; first sync C4Spec/Combat + proofs + hit-land/damage-formulas vectors + depth/registry/DEC-24 per modelSyncDebt MSD-02/MSD-03 (magic.resist_outcome is in blocking 80, so align runtime/vectors/blocking together with explicit justification); physical spread requires no model change; handoff issue 293 (issue 330 closed).",
       "handoffIssue": "https://github.com/TON14/L2Solo/issues/293",
@@ -703,17 +703,16 @@
         "magic.resist_outcome",
         "damage.physical_formula",
         "damage.physical_skill_resolution",
-        "damage.magic_formula"
-      ],
-      "relatedRuleIds": [
-        "crit.magic",
-        "damage.blow_formula",
+        "damage.magic_formula",
         "damage.rounding_and_minimum",
+        "damage.blow_formula",
         "magic.success_rate",
         "hit.blow_land",
-        "hit.effect_land"
+        "hit.effect_land",
+        "crit.magic"
       ],
-      "evidence": "Goal v10 A6 targeted check: R-D3a-1 block first then conditional perfect block (perfect damage 1; default 4% conditional or 2 x shield factor; factor/rate/special branches explicit ceiling); R-D3a-2 magic crit x4 before resist applied in all branches, full failure base 1, half base x0.5, full success base (exact success-probability helper explicit ceiling); R-D3a-3 symmetric per-weapon random-damage spread matches current JS/native model; R-D3a-4/5 adjacent ceilings remain; frozen model/vectors for R-D3a-1/2 align in Goal v11 (modelSyncDebt MSD-02/MSD-03); #293.",
+      "relatedRuleIds": [],
+      "evidence": "Goal v10 A6 targeted check: R-D3a-1 block first then conditional perfect block (perfect damage 1; default 4% conditional or 2 x shield factor; factor/rate/special branches explicit ceiling); R-D3a-2 magic crit x4 before resist applied in all branches, full failure base 1, half base x0.5, full success base (exact success-probability helper explicit ceiling); R-D3a-3 symmetric per-weapon random-damage spread matches current JS/native model; R-D3a-4/5 adjacent ceilings remain; frozen model/vectors for R-D3a-1/2 align in Goal v11 (modelSyncDebt MSD-02/MSD-03); #293. Adjacent ceilings R-D3a-4 (minimum damage/blow formula), R-D3a-5 (magic levelDepend), R-D3a-6 (blow/effect land) and crit-magic rate residual are frozen as explicit-ceiling/default rows with stated JS/native defaults; Lisvus/public alternatives recorded; runtime #293.",
       "publicSafeNote": "Public-safe: formula/ordering description only; no private names, paths or offsets.",
       "signOffRef": null,
       "components": [
@@ -782,22 +781,89 @@
           ]
         },
         {
-          "componentId": "A6-adjacent-ceilings",
-          "title": "Adjacent damage ceilings outside R-D3a-1/2/3 model sync",
+          "componentId": "A6-min-damage-ceiling",
+          "title": "R-D3a-4 minimum damage and blow-formula explicit ceiling/default",
           "targetClass": "explicit-ceiling/default",
           "authorityLabel": "explicit-ceiling",
           "status": "explicit-ceiling",
-          "ruleIds": [],
-          "relatedRuleIds": [
-            "crit.magic",
-            "damage.blow_formula",
+          "ruleIds": [
             "damage.rounding_and_minimum",
-            "magic.success_rate",
+            "damage.blow_formula"
+          ],
+          "relatedRuleIds": [],
+          "scopeReference": "R-D3a-4 minimum damage (and R-D3a-3/R-D3a-4 blow formula): explicit ceiling/default; not re-adjudicated in Goal v10; Lisvus min-1 alternative recorded.",
+          "evidenceConfidence": "medium",
+          "canonicalRuleOverrides": {
+            "damage.rounding_and_minimum": "Explicit ceiling/default (R-D3a-4): for R-D3a-1/R-D3a-2 target rows, perfect block = 1 and magic full-failure base = 1 apply; for remaining rounding/minimum edges the frozen default is the current JS/native model: f64 non-negative half-up JS rounding, physical/blow positive -> max(0, rounded), half-resist -> max(1, round(damage*0.5)), reflection redirect floor(damage*percent/100), non-finite -> 0/1 per formula; Lisvus min-1 for positive physical/blow and original magic failure is a recorded public alternative, not re-adjudicated in Goal v10. Vectors pin rounding ties, perfect block=1, half-resist min 1 and min-damage edges; runtime #293 (#330 closed).",
+            "damage.blow_formula": "Explicit ceiling/default (R-D3a-3/R-D3a-4): freeze current JS/native blow formula 70*damage/max(1,pDef) + max(0,pAtkRnd)*clamp(rng,0,1), crit multiplier/add, pDef<=0 guard and symmetric spread (matches R-D3a-3 target); minimum-damage alternative min-1 (Lisvus) is an explicit ceiling not re-adjudicated; Mobius constants non-canonical; blow hit packets/NPC shield data remain runtime handoff #293."
+          },
+          "runtimeExpectation": "Goal v11 clean-core runtime: keep the recorded minimum-damage/rounding default and blow formula; do not switch silently to min-1; add boundary vectors/tests for 0/1 min, perfect block, half-resist and blow packets; handoff #293.",
+          "handoffIssue": "https://github.com/TON14/L2Solo/issues/293",
+          "issueRefs": [
+            "https://github.com/TON14/L2Solo/issues/293"
+          ]
+        },
+        {
+          "componentId": "A6-magic-leveldep-ceiling",
+          "title": "R-D3a-5 magic levelDepend explicit ceiling/default",
+          "targetClass": "explicit-ceiling/default",
+          "authorityLabel": "explicit-ceiling",
+          "status": "explicit-ceiling",
+          "ruleIds": [
+            "magic.success_rate"
+          ],
+          "relatedRuleIds": [],
+          "scopeReference": "R-D3a-5 magic levelDepend: explicit ceiling/default; frozen default includes levelDepend as in JS/native; Lisvus calcMagicSuccess ignores it (recorded public alternative).",
+          "evidenceConfidence": "medium",
+          "canonicalRuleOverrides": {
+            "magic.success_rate": "Explicit ceiling/default (R-D3a-5): frozen default = current JS/native magic-success formula including levelDepend (effMagic = magicLevel > 0 ? magicLevel : attackerLevel; diff = targetLevel - (effMagic + levelDepend); failRate = diff > 0 ? min(1.3^diff * 100, 9900) : 100; chance = clamp(100 - failRate/100, 1, 99); roll 1 succeeds when chance >= rng*100; spoil threshold shared path); Lisvus calcMagicSuccess ignores levelDepend = recorded public divergence/alternative ceiling; equal when levelDepend absent/0 (most magic damage skills); vectors include explicit levelDepend cases; runtime helper/row tests remain #293."
+          },
+          "runtimeExpectation": "Goal v11 clean-core runtime: keep the recorded levelDepend-inclusive default and tests; do not switch silently; exact magic-success probability helper remains explicit ceiling; handoff #293.",
+          "handoffIssue": "https://github.com/TON14/L2Solo/issues/293",
+          "issueRefs": [
+            "https://github.com/TON14/L2Solo/issues/293"
+          ]
+        },
+        {
+          "componentId": "A6-blow-effect-land-ceiling",
+          "title": "R-D3a-6 blow land and effect land explicit ceiling/default",
+          "targetClass": "explicit-ceiling/default",
+          "authorityLabel": "explicit-ceiling",
+          "status": "explicit-ceiling",
+          "ruleIds": [
             "hit.blow_land",
             "hit.effect_land"
           ],
-          "scopeReference": "R-D3a-4 minimum damage, R-D3a-5 magic levelDepend, blow-land and effect-land adjacent ceilings remain as recorded; no target change in Goal v10.",
-          "runtimeExpectation": "Goal v11 clean-core runtime: preserve recorded defaults/ceilings for adjacent hit/damage rules; no invented values; handoff #293.",
+          "relatedRuleIds": [],
+          "scopeReference": "R-D3a-6 blow land and effect land: explicit ceiling/default; frozen JS/native table/formula defaults; Lisvus calcBlow/stat-order alternatives recorded.",
+          "evidenceConfidence": "medium",
+          "canonicalRuleOverrides": {
+            "hit.blow_land": "Explicit ceiling/default (R-D3a-6): frozen default = current JS/native blow land table: COND_BEHIND requires behind else 0; without COND_CRIT land 100; base 70 behind / 60 side / 50 front * (1 + (DEX-20)/100) * blowRateMul, floor 0, land when chance >= rng*100; Lisvus calcBlow BLOW_RATE*chance*(1+(DEX-20)/100) alternative is explicit ceiling (data blowChance 50/70 unused by JS); situational Dagger Focus blowRateMul, head=0/facing and packet flags remain runtime handoff #293.",
+            "hit.effect_land": "Explicit ceiling/default (R-D3a-6): frozen default = current JS/native effect-land formula/order (base BaseLandRate, shot/magic/level modifiers, save-stat+trait-resist before final [1,99] clamp; missing BaseLandRate defaults 80/50/40 vs hot 100 on 6 entries; save-stat mapping/order vs Lisvus stat-then-clamp-then-resist remains explicit ceiling; passive/equipment target stat sources, NPC M.Def/bot target stats/NPC caster and packet tests remain runtime handoff #343/#293)."
+          },
+          "runtimeExpectation": "Goal v11 clean-core runtime: keep frozen blow/effect-land defaults and add runtime tests/packets; fix missing BaseLandRate defaults and target-stat sources under #293/#343; do not silently swap to the Lisvus alternative; handoff #293.",
+          "handoffIssue": "https://github.com/TON14/L2Solo/issues/293",
+          "issueRefs": [
+            "https://github.com/TON14/L2Solo/issues/293",
+            "https://github.com/TON14/L2Solo/issues/343"
+          ]
+        },
+        {
+          "componentId": "A6-crit-magic-ceiling",
+          "title": "R-D3a-2 adjacent crit-magic rate residual explicit ceiling/default",
+          "targetClass": "explicit-ceiling/default",
+          "authorityLabel": "explicit-ceiling",
+          "status": "explicit-ceiling",
+          "ruleIds": [
+            "crit.magic"
+          ],
+          "relatedRuleIds": [],
+          "scopeReference": "Crit-magic rate residual adjacent to R-D3a-2: explicit ceiling/default; frozen rate formula/x4 multiplier default; flat mCritRate key mapping and weapon-armed edge remain ceilings.",
+          "evidenceConfidence": "medium",
+          "canonicalRuleOverrides": {
+            "crit.magic": "Explicit ceiling/default: frozen default = magic crit rate clamp(8 * (armed ? WIT_mod : 1) * mCritRateMul + mCritRateAdd, 0, 300) per mille, critical when rate > rng*1000, magic damage x4; crit/resist ordering target is R-D3a-2 (crit before resist applied all branches, modelSyncDebt MSD-03); flat item mCritRate key residual (6657/6616/3557/3595) and armed/ETC edge are explicit ceilings; runtime #293 (#330 closed)."
+          },
+          "runtimeExpectation": "Goal v11 clean-core runtime: keep the frozen crit-rate/x4 default; map the flat mCritRate key residual and align magic crit/resist ordering with R-D3a-2 model sync (modelSyncDebt MSD-03); handoff #293.",
           "handoffIssue": "https://github.com/TON14/L2Solo/issues/293",
           "issueRefs": [
             "https://github.com/TON14/L2Solo/issues/293"
@@ -891,7 +957,9 @@
             "https://github.com/TON14/L2Solo/issues/295",
             "https://github.com/TON14/L2Solo/issues/334",
             "https://github.com/TON14/L2Solo/issues/318"
-          ]
+          ],
+          "classification": "C4-canonical scope (in scope)",
+          "recommendation": "Implement the C4 canonical Seven Signs local-time cycle and runtime under issue 333; no scope exclusion."
         },
         {
           "componentId": "A7-olympiad-noblesse",
@@ -917,7 +985,9 @@
           "openIssue": "https://github.com/TON14/L2Solo/issues/350",
           "issueRefs": [
             "https://github.com/TON14/L2Solo/issues/350"
-          ]
+          ],
+          "classification": "out-of-scope + explicit numeric ceiling",
+          "recommendation": "Do not implement or invent numeric Olympiad/hero/Noblesse; parameterized invariants only; re-open only with explicit product scope and pinned public authority."
         },
         {
           "componentId": "A7-bot-clan-player-c4",
@@ -941,7 +1011,9 @@
             "https://github.com/TON14/L2Solo/issues/326",
             "https://github.com/TON14/L2Solo/issues/292",
             "https://github.com/TON14/L2Solo/issues/327"
-          ]
+          ],
+          "classification": "C4-canonical player/hot scope",
+          "recommendation": "Align player/hot clan level-up to C4 costs and cap 5."
         },
         {
           "componentId": "A7-bot-clan-cold-extension",
@@ -960,7 +1032,9 @@
           "handoffIssue": "https://github.com/TON14/L2Solo/issues/326",
           "issueRefs": [
             "https://github.com/TON14/L2Solo/issues/326"
-          ]
+          ],
+          "classification": "L2Solo-policy cold-only extension",
+          "recommendation": "Preserve cold bot clan 6-8 auto-level guarded to cold-only simulation; never apply to player clans."
         },
         {
           "componentId": "A7-siege-scheduling",
@@ -976,7 +1050,9 @@
           "handoffIssue": null,
           "issueRefs": [
             "https://github.com/TON14/L2Solo/issues/334"
-          ]
+          ],
+          "classification": "configurable platform scope",
+          "recommendation": "Keep siege cadence/defaults as platform configuration; no C4 numeric schedule."
         },
         {
           "componentId": "A7-bot-economy",
@@ -997,7 +1073,9 @@
             "https://github.com/TON14/L2Solo/issues/291",
             "https://github.com/TON14/L2Solo/issues/326",
             "https://github.com/TON14/L2Solo/issues/349"
-          ]
+          ],
+          "classification": "out-of-scope simulation platform scope",
+          "recommendation": "No C4 target or Goal v11 commitment; keep bot simulation economy policies separate."
         }
       ]
     },
@@ -1757,7 +1835,7 @@
       "authorityLabel": "L2Solo-policy",
       "status": "resolved",
       "evidenceConfidence": "high",
-      "canonicalRuleOrDefault": "A10 policy boundary: C4 canonical targets remain canonical (clan-hall edges, 1500 strict 3-D party EXP/SP scope, get_exp_type fixed pet owner share, C4 class-cost/cap player clan progression, C4 trade semantics, 24 h clan-war expiry, etc.); intentional L2Solo product/simulation/QA/persistence extensions are explicitly labelled L2Solo-policy or configurable/out-of-scope. Approved defaults: align player/hot clan-hall runtime to C4 DEC-20 edges with simulation layer configurable; preserve quest kill-credit 2500/400 only as explicit policy gate; preserve pet radius 2500 and damage-share/level-penalty as policy while aligning hot owner-share/expMul to C4 canonical; bot timers simulation-only; retain DEC-1 overcap and fix resurrection over-cap inconsistency; arena/duel out-of-scope; cold-only bot clan levels 6-8; preserve 15 s PvP flag policy and record C4 40/20 s; default raw C4 Grand Boss overlay with optional 0.75 configurable off; preserve native player-trade superset with bot limits bot-only; retain DEC-2 QA presets; align servitor penalty to public-emulator EXP-only solo / EXP+SP party; align manor runtime to C4 accounting default with JS fallback/config and timing ceiling; no channel rewards and defer channel membership; confirm the A10-15/16/17 overlays.",
+      "canonicalRuleOrDefault": "A10 policy boundary: C4 canonical targets remain canonical (clan-hall edges, 1500 strict 3-D party EXP/SP scope, get_exp_type fixed pet owner share, C4 class-cost/cap player clan progression, C4 trade semantics, 24 h clan-war expiry, etc.); intentional L2Solo product/simulation/QA/persistence extensions are explicitly labelled L2Solo-policy or configurable/out-of-scope. Approved defaults: align player/hot clan-hall runtime to C4 DEC-20 edges with simulation layer configurable; preserve quest kill-credit 2500/400 only as explicit policy gate; preserve pet radius 2500 and damage-share/level-penalty as policy while aligning hot owner-share/expMul to C4 canonical; bot timers simulation-only; retain DEC-1 overcap and fix resurrection over-cap inconsistency; arena/duel out-of-scope; cold-only bot clan levels 6-8; preserve 15 s PvP flag policy and record C4 40/20 s; default raw C4 Grand Boss overlay with optional 0.75 configurable off; preserve native player-trade superset with bot limits bot-only; retain DEC-2 QA presets; align servitor penalty to public-emulator EXP-only solo / EXP+SP party; align manor runtime to C4 accounting default with JS fallback/config and timing ceiling; no channel rewards and defer channel membership; confirm the A10-15/16/17 overlays. Policy items cover A10-12 servitor (align EXP-only solo/EXP+SP party, binary ceiling), A10-13 manor (C4 accounting default, JS fallback, timing ceiling) and A10-14 command channel (no channel rewards, defer membership runtime to issue 332).",
       "publicDivergence": "L2Solo policy differences are intentionally preserved or configurable and are not C4 claims: 1-day clan-hall simulation round/bump/weekly repossess/two-week reserve; quest kill-credit 2-D 2500/400; pet 2500 radius/damage-share/level-penalty; bot war timers; DEC-1 overcap preservation; 15 s PvP flag vs C4 40/20 s; optional RaidBossBalance 0.75; bot trade retain/line/amount limits; QA preset xN and env override; effect persistence policy; #193 physical/magic-mute split; 512 movement tolerance; festival event design; Q370 raw gives exception; 0x2d leader whole-party disband; bounded ground-item world; 100 ms AI cadence; implementation invariants.",
       "runtimeExpectation": "Goal v11 clean-core runtime: follow the policyBoundary and signOff policy-boundary/A10 decisions: implement C4 canonical player/hot behavior; preserve or expose as configurable only the explicitly labelled L2Solo policy items; do not cite L2Solo policy as C4 authority. Any product-visible default can be overridden by the user before Goal v11 runtime implementation.",
       "handoffIssue": "https://github.com/TON14/L2Solo/issues/322",
@@ -1798,7 +1876,9 @@
         "arena.giran_zone",
         "arena.duel_state_machine",
         "arena.combat_isolation",
-        "arena.buff_eligibility"
+        "arena.buff_eligibility",
+        "servitor.exp_penalty",
+        "command_channel.membership_invariants"
       ],
       "relatedRuleIds": [
         "clan_hall.auction_and_rent",
@@ -1834,9 +1914,13 @@
         "shop.castle_tax",
         "skill.area_and_party_targets",
         "trade.capacity_guards",
-        "trade.item_eligibility"
+        "trade.item_eligibility",
+        "manor.order_and_trade",
+        "manor.sow_chance",
+        "manor.seed_catalog",
+        "manor.harvest_chance_and_yield"
       ],
-      "evidence": "Goal v10 matrix note A10 and Goal 9 final decisions DEC-1/DEC-2/DEC-6/DEC-7/DEC-21/DEC-25: explicit C4 canonical vs L2Solo policy vs configurable/out-of-scope classification with preserve-vs-align recommendations and sign-off requirement.",
+      "evidence": "Goal v10 matrix note A10 and Goal 9 final decisions DEC-1/DEC-2/DEC-6/DEC-7/DEC-21/DEC-25: explicit C4 canonical vs L2Solo policy vs configurable/out-of-scope classification with preserve-vs-align recommendations and sign-off requirement. A10-12/13/14 structured policy items added: servitor policy, manor C4 accounting/fallback, command-channel no-rewards/deferred-membership ruling.",
       "publicSafeNote": "Public-safe: policy classifications and recommendations only; no private names, paths or offsets.",
       "signOffRef": "A10",
       "components": [
@@ -1858,7 +1942,9 @@
           "issueRefs": [
             "https://github.com/TON14/L2Solo/issues/349"
           ],
-          "signOffRef": "policy-boundary"
+          "signOffRef": "policy-boundary",
+          "classification": "L2Solo simulation policy layer (C4 canonical edges remain target)",
+          "recommendation": "Align player/hot runtime to C4 DEC-20 edges; preserve 1-day round/bump/weekly repossess/two-week reserve only as labelled L2Solo policy/configurable layer; relabel the two-week reserve vector/model as L2Solo policy."
         },
         {
           "componentId": "A10-party-quest-credit",
@@ -1883,7 +1969,9 @@
             "https://github.com/TON14/L2Solo/issues/298",
             "https://github.com/TON14/L2Solo/issues/291",
             "https://github.com/TON14/L2Solo/issues/363"
-          ]
+          ],
+          "classification": "C4-public predicate + L2Solo policy gate",
+          "recommendation": "Preserve 2500/400 quest kill-credit gate as explicit L2Solo policy; keep EXP/SP reward scope strict 3-D 1500; fallback align to Lisvus 1600 3-D requires runtime and vector change."
         },
         {
           "componentId": "A10-pet-reward-policy",
@@ -1907,7 +1995,9 @@
             "https://github.com/TON14/L2Solo/issues/322",
             "https://github.com/TON14/L2Solo/issues/387"
           ],
-          "signOffRef": "policy-boundary"
+          "signOffRef": "policy-boundary",
+          "classification": "L2Solo policy layer",
+          "recommendation": "Preserve 2500 radius + damage-share/level-penalty as configurable non-C4 policy; align hot owner-share/expMul to C4 canonical DEC-22."
         },
         {
           "componentId": "A10-bot-timers",
@@ -1926,7 +2016,9 @@
             "https://github.com/TON14/L2Solo/issues/334",
             "https://github.com/TON14/L2Solo/issues/364"
           ],
-          "signOffRef": "policy-boundary"
+          "signOffRef": "policy-boundary",
+          "classification": "L2Solo simulation policy",
+          "recommendation": "Preserve bot timers simulation-only; player war target = 24h expiry with no server 5-day check."
         },
         {
           "componentId": "A10-overcap",
@@ -1951,7 +2043,9 @@
           "issueRefs": [
             "https://github.com/TON14/L2Solo/issues/295"
           ],
-          "signOffRef": "policy-boundary"
+          "signOffRef": "policy-boundary",
+          "classification": "L2Solo policy extension",
+          "recommendation": "Retain DEC-1 overcap extension; fix resurrection over-cap inconsistency to DEC-1 intent."
         },
         {
           "componentId": "A10-arena-duel",
@@ -1985,7 +2079,9 @@
             "https://github.com/TON14/L2Solo/issues/332",
             "https://github.com/TON14/L2Solo/issues/295"
           ],
-          "signOffRef": "policy-boundary"
+          "signOffRef": "policy-boundary",
+          "classification": "out-of-scope L2Solo extension",
+          "recommendation": "Out-of-scope; no C4 formal duel target and no Goal v11 commitment unless separately scoped."
         },
         {
           "componentId": "A10-rates-preset-policy",
@@ -2007,7 +2103,9 @@
           "issueRefs": [
             "https://github.com/TON14/L2Solo/issues/287"
           ],
-          "signOffRef": "policy-boundary"
+          "signOffRef": "policy-boundary",
+          "classification": "L2Solo QA policy",
+          "recommendation": "Preserve QA xN presets and launcher env stripping; standard presets unchanged."
         },
         {
           "componentId": "A10-rates-profile-c4",
@@ -2028,7 +2126,9 @@
           "issueRefs": [
             "https://github.com/TON14/L2Solo/issues/287"
           ],
-          "signOffRef": "policy-boundary"
+          "signOffRef": "policy-boundary",
+          "classification": "C4-public target + L2Solo QA exception",
+          "recommendation": "Preserve C4/Lisvus profile composition and standard presets; QA env override is an explicit policy exception."
         },
         {
           "componentId": "A10-beginner-reward",
@@ -2048,7 +2148,9 @@
           "runtimeExpectation": "Goal v11: preserve configured beginner reward policy; not a C4 target; no handoff.",
           "handoffIssue": null,
           "issueRefs": [],
-          "signOffRef": "policy-boundary"
+          "signOffRef": "policy-boundary",
+          "classification": "L2Solo configuration policy",
+          "recommendation": "Preserve configured newbie reward policy; no C4 numeric authority."
         },
         {
           "componentId": "A10-pvp-flag-policy",
@@ -2074,7 +2176,9 @@
           "issueRefs": [
             "https://github.com/TON14/L2Solo/issues/332"
           ],
-          "signOffRef": "policy-boundary"
+          "signOffRef": "policy-boundary",
+          "classification": "L2Solo policy (15 s) + C4 divergence recorded",
+          "recommendation": "Preserve 15 s flag as explicit L2Solo policy/configurable; fix runtime clear/re-mark/cold restore under #332."
         },
         {
           "componentId": "A10-stop-move",
@@ -2099,7 +2203,9 @@
             "https://github.com/TON14/L2Solo/issues/357",
             "https://github.com/TON14/L2Solo/issues/324"
           ],
-          "signOffRef": "policy-boundary"
+          "signOffRef": "policy-boundary",
+          "classification": "C4-public rule + L2Solo anti-cheat/implementation policy",
+          "recommendation": "Implement StopMove/ValidatePosition target; preserve 512 tolerance and collisionHeight scope as explicit policy."
         },
         {
           "componentId": "A10-raid-boss-balance",
@@ -2121,7 +2227,9 @@
           "issueRefs": [
             "https://github.com/TON14/L2Solo/issues/335"
           ],
-          "signOffRef": "policy-boundary"
+          "signOffRef": "policy-boundary",
+          "classification": "configurable L2Solo balance policy",
+          "recommendation": "Default raw C4 overlay (do not port 0.75); optional configurable 0.75 balance flag default off."
         },
         {
           "componentId": "A10-manufacture-station",
@@ -2147,7 +2255,9 @@
             "https://github.com/TON14/L2Solo/issues/339",
             "https://github.com/TON14/L2Solo/issues/318"
           ],
-          "signOffRef": "policy-boundary"
+          "signOffRef": "policy-boundary",
+          "classification": "C4-public recipe-shop target",
+          "recommendation": "Implement C4 manufacture/recipe-shop target; L2Solo publish rules are policy overlay; runtime #339."
         },
         {
           "componentId": "A10-trade-empty-swap",
@@ -2174,7 +2284,9 @@
             "https://github.com/TON14/L2Solo/issues/360",
             "https://github.com/TON14/L2Solo/issues/291"
           ],
-          "signOffRef": "policy-boundary"
+          "signOffRef": "policy-boundary",
+          "classification": "C4-public trade target + L2Solo player/bot policy deltas",
+          "recommendation": "Preserve native player-trade superset; keep bot limits bot-only; close merge/verification under #360/#291."
         },
         {
           "componentId": "A10-geodata-astar",
@@ -2197,7 +2309,9 @@
             "https://github.com/TON14/L2Solo/issues/296",
             "https://github.com/TON14/L2Solo/issues/357"
           ],
-          "signOffRef": "policy-boundary"
+          "signOffRef": "policy-boundary",
+          "classification": "L2Solo implementation invariant",
+          "recommendation": "Preserve A* implementation invariant; no C4 authority."
         },
         {
           "componentId": "A10-karma-town-travel",
@@ -2220,7 +2334,9 @@
             "https://github.com/TON14/L2Solo/issues/289",
             "https://github.com/TON14/L2Solo/issues/284"
           ],
-          "signOffRef": "policy-boundary"
+          "signOffRef": "policy-boundary",
+          "classification": "L2Solo bot/simulation extension",
+          "recommendation": "Preserve bot travel policy; C4 player rule remains karma.access_restrictions."
         },
         {
           "componentId": "A10-other-policy-overlays",
@@ -2253,7 +2369,9 @@
             "https://github.com/TON14/L2Solo/issues/333",
             "https://github.com/TON14/L2Solo/issues/357"
           ],
-          "signOffRef": "policy-boundary"
+          "signOffRef": "policy-boundary",
+          "classification": "L2Solo policy/implementation overlays",
+          "recommendation": "Preserve approved overlays (#193 physical/magic-mute split, 512 tolerance, 100ms/32Hz AI cadence, festival event design, Q370 raw gives exception, 0x2d disband, bounded ground items, starting-15 seed); align temporary solo-core party target when party fanout lands."
         },
         {
           "componentId": "A10-effect-persistence",
@@ -2272,7 +2390,9 @@
           "issueRefs": [
             "https://github.com/TON14/L2Solo/issues/293"
           ],
-          "signOffRef": "policy-boundary"
+          "signOffRef": "policy-boundary",
+          "classification": "L2Solo persistence policy",
+          "recommendation": "Decide persist-all vs documented partial persistence policy in Goal v11; C4 defines no relogin persistence schema."
         },
         {
           "componentId": "A10-pet-profile-rates",
@@ -2291,6 +2411,86 @@
           "issueRefs": [
             "https://github.com/TON14/L2Solo/issues/322"
           ],
+          "signOffRef": "policy-boundary",
+          "classification": "L2Solo profile overlay/configurable",
+          "recommendation": "Preserve profile rates/SP cap overlay; offer C4 EXP-only default configurability when pet domain lands."
+        },
+        {
+          "componentId": "A10-servitor-policy",
+          "title": "Servitor EXP penalty policy and binary scope ceiling",
+          "targetClass": "C4-canonical-public",
+          "authorityLabel": "C4-public",
+          "status": "explicit-ceiling",
+          "ruleIds": [
+            "servitor.exp_penalty"
+          ],
+          "relatedRuleIds": [
+            "pet.reward_pipeline",
+            "exp.exp_mul_application",
+            "exp.kill_pipeline_rounding"
+          ],
+          "evidenceConfidence": "high",
+          "canonicalRuleOverrides": {
+            "servitor.exp_penalty": "C4-public policy: EXP-only solo / EXP+SP party (both public emulators); targeted four-build reward-path review found no servitor skill-id EXP/SP penalty in the observed distributor, so reference-binary solo/party scope remains an explicit ceiling; frozen blocking servitor.exp_penalty vectors stay EXP-only until runtime alignment."
+          },
+          "runtimeExpectation": "Goal v11 clean-core runtime: align servitor EXP penalty to EXP-only solo / EXP+SP party public-emulator policy when pet/servitor domain lands; keep binary scope ceiling; handoff #322/#387.",
+          "handoffIssue": "https://github.com/TON14/L2Solo/issues/322",
+          "issueRefs": [
+            "https://github.com/TON14/L2Solo/issues/322",
+            "https://github.com/TON14/L2Solo/issues/387"
+          ],
+          "classification": "C4-public policy + explicit binary scope ceiling",
+          "recommendation": "Align runtime to public-emulator EXP-only solo / EXP+SP party policy; reference-binary solo/party scope is an explicit ceiling; frozen blocking vectors stay EXP-only until runtime alignment.",
+          "signOffRef": "policy-boundary"
+        },
+        {
+          "componentId": "A10-manor-policy",
+          "title": "Manor C4 accounting default and JS fallback policy",
+          "targetClass": "C4-canonical-public",
+          "authorityLabel": "C4-public",
+          "status": "explicit-ceiling",
+          "ruleIds": [],
+          "relatedRuleIds": [
+            "manor.order_and_trade",
+            "manor.sow_chance",
+            "manor.seed_catalog",
+            "manor.harvest_chance_and_yield"
+          ],
+          "scopeReference": "A10-13/A5: C4 accounting target confirmed; JS per-sale/no-fee/100%-harvest is L2Solo policy fallback; timing/ordering ceiling; runtime #348.",
+          "evidenceConfidence": "high",
+          "runtimeExpectation": "Goal v11 clean-core runtime: align manor to C4 accounting default after modelSyncDebt MSD-01 model/vector update; keep JS per-sale/100% only as labelled fallback/config; handoff #348.",
+          "handoffIssue": "https://github.com/TON14/L2Solo/issues/348",
+          "issueRefs": [
+            "https://github.com/TON14/L2Solo/issues/348"
+          ],
+          "classification": "C4-public accounting target + L2Solo policy fallback + timing ceiling",
+          "recommendation": "Align manor runtime to C4 accounting default (06:00 reserve/debit, 20:00 90% transfer + unspent refund, 5% cross-territory fee) with JS per-sale/no-fee/100%-harvest only as labelled L2Solo fallback/config; timing ceiling; model-sync debt MSD-01.",
+          "signOffRef": "policy-boundary"
+        },
+        {
+          "componentId": "A10-command-channel",
+          "title": "Command-channel scope ruling: no rewards, defer membership runtime",
+          "targetClass": "C4-canonical-public",
+          "authorityLabel": "C4-public",
+          "status": "runtime-handoff",
+          "ruleIds": [
+            "command_channel.membership_invariants"
+          ],
+          "relatedRuleIds": [
+            "party.non_hostility",
+            "party.reward_scope"
+          ],
+          "evidenceConfidence": "high",
+          "canonicalRuleOverrides": {
+            "command_channel.membership_invariants": "C4 has no command-channel reward/share/bonus/low-level weight; party-only reward scope is canonical. Command-channel membership invariants (50-party cap, activation count default 5, leader-only oust, disband rules, same-CC non-hostility, no reward effect) are a frozen reference model; membership/list/invite runtime is deferred to issue 332 with no Goal v11 commitment in this slice."
+          },
+          "runtimeExpectation": "Goal v11: implement no command-channel rewards (party-only canonical); command-channel membership/list/invite runtime is deferred to issue 332; no explicit channel-reward target.",
+          "handoffIssue": "https://github.com/TON14/L2Solo/issues/332",
+          "issueRefs": [
+            "https://github.com/TON14/L2Solo/issues/332"
+          ],
+          "classification": "C4-public scope boundary + deferred membership runtime",
+          "recommendation": "No command-channel rewards (party-only C4 reward scope is canonical); defer command-channel membership/list/invite runtime to issue 332; no Goal v11 commitment in this slice.",
           "signOffRef": "policy-boundary"
         }
       ]
@@ -2303,7 +2503,7 @@
       "authorityLabel": "C4-public",
       "status": "resolved",
       "evidenceConfidence": "high",
-      "canonicalRuleOrDefault": "Authority ledger for all 316 rules and A1-A11: public-safe labels C4-public (256 rules), C4-internal-provisional (36), L2Solo-policy (10), explicit-ceiling (5), out-of-scope (9); 100 sparse rule overrides (scope A11 label/target overrides, closed-issue-330 handoff remap to issue 293, A5/A6 target decisions and policy overlays) and 216 component-assigned or registry-derived rows; pre-cutover public JS and ECMAScript are defined under C4-public as C4-public-JS/C4-public-ECMAScript sub-rules. Every target has authorityLabel, targetClass, canonical rule/default, evidence confidence, public divergence, Lean/vector/depth status, runtime expectation and handoff issue; every target is labeled and no placeholder or undecided target remains.",
+      "canonicalRuleOrDefault": "Authority ledger for all 316 rules and A1-A11: public-safe labels C4-public (250 rules), C4-internal-provisional (36), L2Solo-policy (10), explicit-ceiling (11), out-of-scope (9); 100 sparse rule overrides (scope A11 label/target overrides, closed-issue-330 handoff remap to issue 293, A5/A6 target decisions and policy overlays) and 216 component-assigned or registry-derived rows; pre-cutover public JS and ECMAScript are defined under C4-public as C4-public-JS/C4-public-ECMAScript sub-rules. Every target has authorityLabel, targetClass, canonical rule/default, evidence confidence, public divergence, Lean/vector/depth status, runtime expectation and handoff issue; every target is labeled and no placeholder or undecided target remains; every target carries a runtime expectation, and runtime-handoff/explicit-ceiling rows carry a handoff issue while resolved/out-of-scope rows may legitimately carry null handoff. 204 rows use the registry title as the summary canonical label; all ambiguous/adjacent target rows carry explicit component/override canonical defaults.",
       "publicDivergence": "Authority labels do not claim retail certification; internal-provisional targets record public divergence; L2Solo-policy/configurable targets are not C4 coverage; explicit-ceiling targets state frozen defaults; out-of-scope targets make no C4 claim. 411 reference divergences remain documented across 221 rules and 29 decisions; 531 public citations; public-safe forbidden-token scan clean.",
       "runtimeExpectation": "Goal v11 clean-core runtime: consume runtime-target-matrix.json as the single authority ledger and runtime expectation for all 316 rules and A1-A11; do not implement out-of-scope items or invent values beyond explicit ceilings; honour policyBoundary sign-off and modelSyncDebt alignment items.",
       "handoffIssue": null,
@@ -2316,7 +2516,7 @@
         "rng.roll_semantics",
         "data.c4_table_schema"
       ],
-      "evidence": "Goal v10 authority ledger: 316/316 rules labelled (C4-public 256, C4-internal-provisional 36, L2Solo-policy 10, explicit-ceiling 5, out-of-scope 9; 100 sparse overrides + 216 component/default rows); 531 citations; 411 divergences across 221 rules / 29 decisions; 11 model corrections across 41 rules; 102 oracle-vector files / 7,301 vectors; 17 bridged (15 proven/2 partial), 9 refined; 3 model-sync-debt entries; formal proof debt and runtime-only lag separated.",
+      "evidence": "Goal v10 authority ledger: 316/316 rules labelled (C4-public 250, C4-internal-provisional 36, L2Solo-policy 10, explicit-ceiling 11, out-of-scope 9; 100 sparse overrides + 216 component/default rows); 531 citations; 411 divergences across 221 rules / 29 decisions; 11 model corrections across 41 rules; 102 oracle-vector files / 7,301 vectors; 17 bridged (15 proven/2 partial), 9 refined; 3 model-sync-debt entries; formal proof debt and runtime-only lag separated.",
       "publicSafeNote": "Public-safe: only public URLs/counts and public-safe labels; no private archive/build names, private script keys, raw paths or offsets.",
       "signOffRef": null,
       "components": [
@@ -2332,8 +2532,8 @@
             "rng.roll_semantics",
             "data.c4_table_schema"
           ],
-          "scopeReference": "Authority ledger: 316/316 rules mapped exactly once; public-safe label counts C4-public 256 / C4-internal-provisional 36 / L2Solo-policy 10 / explicit-ceiling 5 / out-of-scope 9; 100 sparse overrides + 216 component/default rows; pre-cutover public JS/ECMAScript sub-rules; no unlabeled target; no open/TBD target.",
-          "canonicalRuleOrDefault": "Ledger covers all 316 rules and A1-A11: C4-public 256, C4-internal-provisional 36, L2Solo-policy 10, explicit-ceiling 5, out-of-scope 9; public-safe mapping note for internal provisional labels; pre-cutover public JS/ECMAScript sub-rules; every row has target/evidence/confidence/runtime expectation/handoff.",
+          "scopeReference": "Authority ledger: 316/316 rules mapped exactly once; public-safe label counts C4-public 250 / C4-internal-provisional 36 / L2Solo-policy 10 / explicit-ceiling 11 / out-of-scope 9; 100 sparse overrides + 216 component/default rows; pre-cutover public JS/ECMAScript sub-rules; no unlabeled target; no open/TBD target.",
+          "canonicalRuleOrDefault": "Ledger covers all 316 rules and A1-A11: C4-public 250, C4-internal-provisional 36, L2Solo-policy 10, explicit-ceiling 11, out-of-scope 9; public-safe mapping note for internal provisional labels; pre-cutover public JS/ECMAScript sub-rules; every row has target/evidence/confidence/runtime expectation/handoff.",
           "runtimeExpectation": "Goal v11 clean-core runtime: use runtime-target-matrix.json as the authority ledger and runtime expectation; no unlabeled or out-of-scope implementation; honour policyBoundary and modelSyncDebt.",
           "handoffIssue": null,
           "issueRefs": []
@@ -3083,7 +3283,7 @@
       "issueRefs": [
         "https://github.com/TON14/L2Solo/issues/293"
       ],
-      "status": "runtime-handoff",
+      "status": "explicit-ceiling",
       "handoffIssue": "https://github.com/TON14/L2Solo/issues/293",
       "openIssue": "https://github.com/TON14/L2Solo/issues/293"
     },
@@ -3128,7 +3328,7 @@
       "issueRefs": [
         "https://github.com/TON14/L2Solo/issues/293"
       ],
-      "status": "runtime-handoff",
+      "status": "explicit-ceiling",
       "handoffIssue": "https://github.com/TON14/L2Solo/issues/293",
       "openIssue": "https://github.com/TON14/L2Solo/issues/293"
     },
@@ -3137,7 +3337,7 @@
       "issueRefs": [
         "https://github.com/TON14/L2Solo/issues/293"
       ],
-      "status": "runtime-handoff",
+      "status": "explicit-ceiling",
       "handoffIssue": "https://github.com/TON14/L2Solo/issues/293",
       "openIssue": "https://github.com/TON14/L2Solo/issues/293"
     },
@@ -3146,7 +3346,7 @@
       "issueRefs": [
         "https://github.com/TON14/L2Solo/issues/293"
       ],
-      "status": "runtime-handoff",
+      "status": "explicit-ceiling",
       "handoffIssue": "https://github.com/TON14/L2Solo/issues/293",
       "openIssue": "https://github.com/TON14/L2Solo/issues/293"
     },
@@ -3167,7 +3367,7 @@
         "id": "policy-boundary",
         "scope": "A10 L2Solo policy/extensions boundary (A10-01..A10-17)",
         "title": "Lead sign-off: L2Solo policy/extensions boundary",
-        "decision": "Approve the A10 recommended defaults as the frozen runtime target: (A10-01) align player/hot clan-hall runtime to C4 DEC-20 edges and keep 1-day round/round-bump/weekly repossess/two-week reserve only as labelled L2Solo simulation policy/configurable layer; (A10-02) preserve quest kill-credit 2500/400 as explicit L2Solo-policy while EXP/SP reward scope stays strict 3-D 1500; (A10-03) preserve 2500 pet radius and damage-share/level-penalty as L2Solo-policy cold/configurable while hot owner-share/expMul aligns to C4 canonical DEC-22; (A10-04) bot timers simulation-only; (A10-05) retain DEC-1 overcap and fix resurrection over-cap inconsistency under issue 295; (A10-06) arena/duel extension out-of-scope; (A10-07) bot clan levels 6-8 cold-only L2Solo extension, player C4 cap 5; (A10-08) preserve 15 s PvP flag policy and record C4 40/20 s divergence; (A10-09) default raw C4 Grand Boss overlay, optional configurable 0.75 balance flag default off; (A10-10) preserve native player-trade superset, bot limits bot-only; (A10-11) retain DEC-2 QA presets; (A10-12) align servitor penalty to public-emulator EXP-only solo / EXP+SP party, binary scope explicit ceiling; (A10-13) align manor runtime to C4 accounting default with JS fallback/config and timing ceiling; (A10-14) no channel rewards, defer command-channel membership; (A10-15) confirm listed L2Solo/implementation overlays (physical/magic-mute split, 512 tolerance, festival event design, bot travel, Q370 exception, 0x2d disband, bounded ground items); (A10-16) preserve pet profile rates/SP cap as explicit overlay with C4 EXP-only default configurable; (A10-17) approve effect persistence policy as recorded in the A10 row.",
+        "decision": "Approve the A10 recommended defaults as the frozen runtime target: (A10-01) align player/hot clan-hall runtime to C4 DEC-20 edges and keep 1-day round/round-bump/weekly repossess/two-week reserve only as labelled L2Solo simulation policy/configurable layer; (A10-02) preserve quest kill-credit 2500/400 as explicit L2Solo-policy while EXP/SP reward scope stays strict 3-D 1500; (A10-03) preserve 2500 pet radius and damage-share/level-penalty as L2Solo-policy cold/configurable while hot owner-share/expMul aligns to C4 canonical DEC-22; (A10-04) bot timers simulation-only; (A10-05) retain DEC-1 overcap and fix resurrection over-cap inconsistency under issue 295; (A10-06) arena/duel extension out-of-scope; (A10-07) bot clan levels 6-8 cold-only L2Solo extension, player C4 cap 5; (A10-08) preserve 15 s PvP flag policy and record C4 40/20 s divergence; (A10-09) default raw C4 Grand Boss overlay, optional configurable 0.75 balance flag default off; (A10-10) preserve native player-trade superset, bot limits bot-only; (A10-11) retain DEC-2 QA presets; (A10-12) align servitor penalty to public-emulator EXP-only solo / EXP+SP party, binary scope explicit ceiling; (A10-13) align manor runtime to C4 accounting default with JS fallback/config and timing ceiling; (A10-14) no channel rewards, defer command-channel membership; (A10-15) confirm listed L2Solo/implementation overlays (physical/magic-mute split, 512 tolerance, festival event design, bot travel, Q370 exception, 0x2d disband, bounded ground items); (A10-16) preserve pet profile rates/SP cap as explicit overlay with C4 EXP-only default configurable; (A10-17) approve the remaining L2Solo/implementation overlays; (A10-12) align servitor to public-emulator EXP-only solo / EXP+SP party with binary ceiling; (A10-13) align manor to C4 accounting with JS fallback/config and timing ceiling; (A10-14) no command-channel rewards and defer membership runtime to issue 332.",
         "status": "signed-off",
         "signedBy": "lead",
         "date": "2026-12-18",
@@ -3177,7 +3377,7 @@
         "id": "A7",
         "scope": "A7 scope rulings (A7-01..A7-05)",
         "title": "Lead sign-off: A7 scope rulings",
-        "decision": "Approve: (A7-01) Seven Signs is C4-canonical with server-local Monday 18:00 two-week cycle, 15-minute pauses, contribution/festival/gates/records/mammon/strife target, runtime handoff issue 333; (A7-02) Olympiad/hero/Noblesse is out-of-scope for the C4 target and Goal v11 runtime, with numeric authority an explicit ceiling and parameterized invariants only; (A7-03) player/hot clan level-up aligns to C4 costs and cap 5 while cold bot clan auto-level 6-8 is a cold-only L2Solo-policy extension; (A7-04) siege scheduling cadence is platform configuration outside C4 semantics; (A7-05) bot clan economy/war/hall/Seven Signs policies are out-of-scope simulation platform behavior.",
+        "decision": "Approve the five scope rulings (six component rows; A7-03 split into player C4 + cold extension): (A7-01) Seven Signs is C4-canonical with server-local Monday 18:00 two-week cycle, 15-minute pauses, contribution/festival/gates/records/mammon/strife target, runtime handoff issue 333; (A7-02) Olympiad/hero/Noblesse is out-of-scope for the C4 target and Goal v11 runtime, with numeric authority an explicit ceiling and parameterized invariants only; (A7-03) player/hot clan level-up aligns to C4 costs and cap 5 while cold bot clan auto-level 6-8 is a cold-only L2Solo-policy extension; (A7-04) siege scheduling cadence is platform configuration outside C4 semantics; (A7-05) bot clan economy/war/hall/Seven Signs policies are out-of-scope simulation platform behavior.",
         "status": "signed-off",
         "signedBy": "lead",
         "date": "2026-12-18",
@@ -3187,7 +3387,7 @@
         "id": "A10",
         "scope": "A10 policy boundary and A10-15/16/17 overlays",
         "title": "Lead sign-off: A10 policy boundary recommendations",
-        "decision": "Approve the A10-01..A10-17 recommendations and the A10-15/16/17 overlay confirmations as default runtime targets, with the policyBoundary section recording each C4-canonical vs L2Solo-policy vs configurable/out-of-scope split. Sign-off is delegated lead approval for Goal v10 reference freeze; user override remains possible before Goal v11 runtime implementation.",
+        "decision": "Approve the A10-01..A10-17 recommendations (including A10-12 servitor, A10-13 manor, A10-14 command-channel rulings) and the A10-15/16/17 overlay confirmations as default runtime targets, with the policyBoundary section recording each C4-canonical vs L2Solo-policy vs configurable/out-of-scope split. Sign-off is delegated lead approval for Goal v10 reference freeze; user override remains possible before Goal v11 runtime implementation.",
         "status": "signed-off",
         "signedBy": "lead",
         "date": "2026-12-18",

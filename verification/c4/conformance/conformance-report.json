@@ -23,12 +23,12 @@
         "bytes": 4388
       },
       "handoff-notes.md": {
-        "sha256": "50d1b6275ade35994753a3335a62232d3b3564513f3bb2335e86ef89fa7a6dba",
-        "bytes": 48027
+        "sha256": "a660e2e28808f8b0e582002a6b5434548677f01979a7fe9def4231b28b4898cd",
+        "bytes": 48031
       },
       "verification/c4/reference-divergences.json": {
-        "sha256": "b3ccafa2a972fd6c4f99de1587532ed1dfc2c5e903958c0fff8b1792ac807d2d",
-        "bytes": 384830
+        "sha256": "b6ca7122d5fdeadc5f17b02452d7e3615fbe304792152ae79b5a1ad8c6c4703b",
+        "bytes": 385127
       },
       "divergence-crosswalk.json": {
         "sha256": "fb8e44c8c6c99eadb04fe3b4a02fa8f308d8228dbb6277e273f1ebba1beb503d",
@@ -7023,14 +7023,14 @@
             "classification": "implementation_gap",
             "severity": "medium",
             "summary": "G-D3b-7: hot melee passes reflect_pct=0 and reflected damage is never applied; reflectSkillMagic/Physic and reflectsSkill are unimplemented.",
-            "issue": "https://github.com/TON14/L2Solo/issues/330"
+            "issue": "https://github.com/TON14/L2Solo/issues/293"
           },
           {
             "id": "effect.damage_reflection#2",
             "classification": "simplification",
             "severity": "low",
             "summary": "Pre-cutover JS applies melee reflection only to non-bow normal melee and skips dead/petrified defenders; skill reflection targets the caster except raid bosses. Reflection split aligned to reference HitResult formula.",
-            "issue": "https://github.com/TON14/L2Solo/issues/330"
+            "issue": "https://github.com/TON14/L2Solo/issues/293"
           }
         ],
         "allUnsupported": false,
@@ -7900,14 +7900,14 @@
             "classification": "implementation_gap",
             "severity": "high",
             "summary": "Hot stat_sources always passes behind_target: None and melee/skill paths ignore situational crit multipliers, so behind-target SA/equipment blocks and positional pCritRateMul/pCritDamageMul are not applied.",
-            "issue": "https://github.com/TON14/L2Solo/issues/330"
+            "issue": "https://github.com/TON14/L2Solo/issues/293"
           },
           {
             "id": "stats.situational_stat_multipliers#2",
             "classification": "simplification",
             "severity": "low",
             "summary": "Pre-cutover JS isFacing/isBehindTarget treat a target with falsy head (0) as facing, while hot is_facing computes heading 0; an edge parity difference for zero headings.",
-            "issue": "https://github.com/TON14/L2Solo/issues/330"
+            "issue": "https://github.com/TON14/L2Solo/issues/293"
           }
         ],
         "allUnsupported": false,
@@ -28098,14 +28098,14 @@
             "classification": "implementation_gap",
             "severity": "medium",
             "summary": "G-D3b-7: hot melee passes reflect_pct=0 and reflected damage is never applied; reflectSkillMagic/Physic and reflectsSkill are unimplemented.",
-            "issue": "https://github.com/TON14/L2Solo/issues/330"
+            "issue": "https://github.com/TON14/L2Solo/issues/293"
           },
           {
             "id": "effect.damage_reflection#2",
             "classification": "simplification",
             "severity": "low",
             "summary": "Pre-cutover JS applies melee reflection only to non-bow normal melee and skips dead/petrified defenders; skill reflection targets the caster except raid bosses. Reflection split aligned to reference HitResult formula.",
-            "issue": "https://github.com/TON14/L2Solo/issues/330"
+            "issue": "https://github.com/TON14/L2Solo/issues/293"
           }
         ]
       },
@@ -32501,14 +32501,14 @@
             "classification": "implementation_gap",
             "severity": "high",
             "summary": "Hot stat_sources always passes behind_target: None and melee/skill paths ignore situational crit multipliers, so behind-target SA/equipment blocks and positional pCritRateMul/pCritDamageMul are not applied.",
-            "issue": "https://github.com/TON14/L2Solo/issues/330"
+            "issue": "https://github.com/TON14/L2Solo/issues/293"
           },
           {
             "id": "stats.situational_stat_multipliers#2",
             "classification": "simplification",
             "severity": "low",
             "summary": "Pre-cutover JS isFacing/isBehindTarget treat a target with falsy head (0) as facing, while hot is_facing computes heading 0; an edge parity difference for zero headings.",
-            "issue": "https://github.com/TON14/L2Solo/issues/330"
+            "issue": "https://github.com/TON14/L2Solo/issues/293"
           }
         ]
       },

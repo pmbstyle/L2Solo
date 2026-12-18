@@ -11657,7 +11657,7 @@
     {
       "id": "crit.magic",
       "title": "Magic critical rate/roll with mCritRateMul/Add and x4 damage",
-      "description": "Magic critical rate is clamp(8 * (armed ? WIT_mod : 1) * mCritRateMul + mCritRateAdd, 0, 300) per mille; a critical rolls rate > rng*1000 and multiplies the magic formula by 4. Hot compute_skill_damage and bot magic resolution now read m_crit_rate_mul/add from PlayerCombatStats / the cached bot view instead of hardcoded 1.0/0.0. Data has 10 mCritRateMul entries (for example Dance of Siren 365, Wild Magic 1303, Curse of Abyss 1337, Wizard Servitor 1347, Prophecy of Water 1355 and NPC variants 4631-4638) and no mCritRateAdd entries.",
+      "description": "Magic critical rate is clamp(8 * (armed ? WIT_mod : 1) * mCritRateMul + mCritRateAdd, 0, 300) per mille; a critical rolls rate > rng*1000 and multiplies the magic formula by 4. Hot compute_skill_damage and bot magic resolution now read m_crit_rate_mul/add from PlayerCombatStats / the cached bot view instead of hardcoded 1.0/0.0. Data has 10 mCritRateMul entries (for example Dance of Siren 365, Wild Magic 1303, Curse of Abyss 1337, Wizard Servitor 1347, Prophecy of Water 1355 and NPC variants 4631-4638) and no mCritRateAdd entries. Goal v10 target freeze (A6/R-D3a-2 adjacent): explicit-ceiling/default; frozen default = magic crit rate clamp(8*(armed?WIT_mod:1)*mCritRateMul+mCritRateAdd,0,300) per mille with x4 damage; crit/resist ordering target is R-D3a-2 (modelSyncDebt MSD-03).",
       "formula": "magicCritRate = clamp(8 * (weapon ? WIT_mod : 1) * mCritRateMul + mCritRateAdd, 0, 300); critical = magicCritRate > rng*1000; magicDamage = magicCritical ? 4 * (91 * sqrt(mAtk * shot) * max(0, power) / max(1, mDef)) : (91 * sqrt(mAtk * shot) * max(0, power) / max(1, mDef))",
       "authority": "C4/L2J Lisvus CharStat.getMCriticalHit/FuncMAtkCritical (base 8, WIT bonus when armed, max 300) > pre-cutover L2Solo JS Formulas.magicCriticalRate, Attack.prepareSkillDamage and HitRules.magicSkill as parity reference",
       "referenceSources": [
@@ -11833,12 +11833,13 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "mCritRateMul/Add are read from the full stat snapshot in hot skills and bot magic; x4 damage is unchanged and tested. Residual: flat equipment item key mCritRate is dropped (items 6657/6616, skills 3557/3595), and magic resist/order divergences are separate; tracked under issue 330.",
+      "gapNotes": "mCritRateMul/Add are read from the full stat snapshot in hot skills and bot magic; x4 damage is unchanged and tested. Residual: flat equipment item key mCritRate is dropped (items 6657/6616, skills 3557/3595), and magic resist/order divergences are separate; tracked under issue 330. Goal v10 target freeze (A6/R-D3a-2 adjacent): explicit-ceiling/default; frozen crit-rate/x4 default retained; crit/resist ordering target is R-D3a-2 (crit before resist applied all branches; modelSyncDebt MSD-03); flat item mCritRate key residual (6657/6616/3557/3595) and armed/ETC edge are explicit ceilings; runtime #293 (#330 closed).",
       "owner": "m4-combat-crit",
       "issue": "https://github.com/TON14/L2Solo/issues/330",
       "oracleVectors": [
         "oracle-vectors/hit-crit.json"
-      ]
+      ],
+      "plan": "Goal v10 target freeze (A6/R-D3a-2 adjacent): keep frozen crit-rate/x4 default; map the flat mCritRate key residual and align magic crit/resist ordering with R-D3a-2 model sync (modelSyncDebt MSD-03); runtime #293."
     },
     {
       "id": "stats.effect_stat_keys",
@@ -14058,7 +14059,7 @@
       "id": "npc.grand_boss_overlay",
       "title": "Grand Boss overlay NPC templates replace placeholder rows",
       "description": "The Grand Boss overlay (data/RaidBoss/c4_grand_bosses.json, 12 NPC rows 12001-12005, 12052, 12054, 12055, 12058, 12169, 12171, 12173) is appended after every base/dynamic NPC source by pre-cutover DataCache, which first removes the overlay ids from the ordinary template array. Each row supplies template name/kind/level/hostile/raidBoss, base STR/CON/DEX/INT/WIT/MEN, pAtk/pAtkRnd/pDef/mAtk/mDef/accur/atkSpd/castSpd/atkRadius, walk/run speed, maxHp/maxMp/revHp/revMp/corpseTime, collision radius/size, equipment weapon/shield/reuseTime, clan name/helpRadius and EXP/SP reward coefficients; native loading replaces the npcs.json placeholder rows with these values before Strong Type reward/HP scaling. The overlay also carries skillRows/skillTemplates, minions, ambientSpawns, respawnHours, locations and template grandBoss/raidCurse/ai/race flags: `traits.race`/`NpcTraits.isUndead` (12054/12055 undead) and passive `skillRows` for target/PvP modifiers and Strong Type bindings are wired by the stacked D3a target/PvP slice, while active overlay skill execution/catalogue, AI/flags, minions/spawns/respawn/locations and RaidBossBalance 0.75 remain outside this slice.",
-      "formula": "template[selfId] = overlay.npcs row, replacing the base/placeholder row for every overlay id; effectiveMaxHp = max(1, round_half_up(maxHp * strongTypeMaxHpMul + maxHpAdd)) with strongTypeMaxHpMul = 1.0 and maxHpAdd = 0 because no Strong Type binding targets the 12 ids; base kill EXP = level^2 * rewards.exp * strongTypeMaxHpMul and SP = rewards.sp * strongTypeMaxHpMul; the pre-cutover RaidBossBalance 0.75 weakening is NOT applied (issue 335 decision pending). Examples: 12001 Queen Ant 229898 HP / 329 pAtk / 1615 pDef / 1362.209375 exp coefficient / 140740 SP (base EXP 2,179,535); 12052 Core 162561 / 535 / 2226 / 816.5628 / 153786 (base EXP 2,041,407); 12169 Orfen 325124 / 553 / 2226 / 816.5628 / 153786 (base EXP 2,041,407).",
+      "formula": "template[selfId] = overlay.npcs row, replacing the base/placeholder row for every overlay id; effectiveMaxHp = max(1, round_half_up(maxHp * strongTypeMaxHpMul + maxHpAdd)) with strongTypeMaxHpMul = 1.0 and maxHpAdd = 0 because no Strong Type binding targets the 12 ids; base kill EXP = level^2 * rewards.exp * strongTypeMaxHpMul and SP = rewards.sp * strongTypeMaxHpMul; the pre-cutover RaidBossBalance 0.75 weakening is NOT applied (Goal v10 A10-09: raw C4/Lisvus overlay is the default target; optional configurable 0.75 balance flag default off; issue 335 tracks remaining reference items). Examples: 12001 Queen Ant 229898 HP / 329 pAtk / 1615 pDef / 1362.209375 exp coefficient / 140740 SP (base EXP 2,179,535); 12052 Core 162561 / 535 / 2226 / 816.5628 / 153786 (base EXP 2,041,407); 12169 Orfen 325124 / 553 / 2226 / 816.5628 / 153786 (base EXP 2,041,407).",
       "authority": "data/RaidBoss/c4_grand_bosses.json (pinned to public Lisvus revision fdc7e33a with seven sourceHashes; citation l2solo-data-grand-bosses) > public Lisvus npc.sql/npcskills.sql rows (pinned commit fdc7e33a, cross-checked in verification/c4/data-audit/grand-boss-lisvus-reference.json) > pre-cutover DataCache/GrandBossRules load order; RaidBossBalance 0.75 is an L2Solo balance policy (issue 335), not C4, and is not applied.",
       "referenceSources": [
         {
@@ -28119,7 +28120,7 @@
           "C4Spec.Proofs.Manor.manorClaim_known"
         ],
         "status": "proven",
-        "notes": "Clean-room C4Spec model; 36 audited theorems; no Aeneas refinement. Limit: Crop-sell treasury direction authority-unresolved; runtime absent.",
+        "notes": "Clean-room C4Spec model; 36 audited theorems; no Aeneas refinement. A5 target: treasury direction confirmed (seed sales credit treasury; 06:00 reserve/debit; 20:00 90% mature-crop transfer + unspent refund; 5% cross-territory fee); timing/ordering ceiling; frozen C4Spec/Manor + vectors encode JS per-sale/100% and a stale direction note and align in Goal v11 (modelSyncDebt MSD-01); runtime #348.",
         "refinement": null
       },
       "knownDivergences": [
@@ -32929,8 +32930,8 @@
     {
       "id": "npc.raid_entity_balance",
       "title": "Pre-cutover RaidBossBalance 0.75 policy for raid entities",
-      "description": "Pre-cutover RaidBossBalance 0.75 policy for raid entities: 586 affected templates (179 raidBoss + 407 template-resolved minion ids of 408; one orphan), with raw/weakened sample and negative controls; policy decision pending (issue 335).",
-      "formula": "If parity is chosen, every loaded template with template.raidBoss === true or whose selfId is a raid-boss minion id scales pAtk/mAtk/pDef/mDef/maxHp/revHp by max(1, round(value * 0.75)); untouched fields/absent/non-positive values; maxMp/speed/atkSpd/exp/sp unchanged. 179 raidBoss rows + 408 distinct minion ids from Minions/*.json (keyed by minionId, not selfId/npcId) and 9 grand-boss minions; 407 minion ids resolve to loaded templates (one orphan minion id has no template and is excluded) and none overlap raidBoss rows, so 179 + 407 = 586 affected templates; example 10001 Greyclaw Kutus raw 61/857/6/348/23712/117.62 becomes 46/643/5/261/17784/88. This is an L2Solo balance policy, not C4; if C4 accuracy is chosen the raw data is canonical and the 0.75 factor is a recorded intentional divergence.",
+      "description": "Pre-cutover RaidBossBalance 0.75 policy for raid entities: 586 affected templates (179 raidBoss + 407 template-resolved minion ids of 408; one orphan), with raw/weakened sample and negative controls. Goal v10 A10-09 target: default = raw C4/Lisvus Grand Boss overlay values (no 0.75 weakening); optional configurable L2Solo 0.75 balance policy default off; L2Solo balance policy, not C4; remaining reference items tracked under issue 335.",
+      "formula": "Default runtime target: raw C4/Lisvus overlay values (no 0.75 scaling). If the optional configurable L2Solo 0.75 balance flag is enabled, every loaded template with template.raidBoss === true or whose selfId is a raid-boss minion id scales pAtk/mAtk/pDef/mDef/maxHp/revHp by max(1, round(value * 0.75)); untouched fields/absent/non-positive values; maxMp/speed/atkSpd/exp/sp unchanged. 179 raidBoss rows + 408 distinct minion ids from Minions/*.json (keyed by minionId, not selfId/npcId) and 9 grand-boss minions; 407 minion ids resolve to loaded templates (one orphan minion id has no template and is excluded) and none overlap raidBoss rows, so 179 + 407 = 586 affected templates; example 10001 Greyclaw Kutus raw 61/857/6/348/23712/117.62 becomes 46/643/5/261/17784/88. This is an L2Solo balance policy, not C4; the raw C4/Lisvus overlay is the default target and the 0.75 factor is an optional configurable policy default off / recorded intentional divergence.",
       "authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
       "referenceSources": [
         {
@@ -33041,17 +33042,17 @@
           "isRaidEntityTemplate"
         ]
       },
-      "dataAudit": "Affected-id audit in oracle-vectors/npc-content-audit.json: 179 raidBoss rows + 408 distinct minion ids (keyed by minionId in data/Npcs/Minions/c4_raid_bosses.json 284 rows, c4_group_leaders.json 118 rows and 9 grand-boss minions); 407 resolve to loaded NPC templates and one orphan is excluded; 179 + 407 = 586 affected templates. Raw/weakened values for 10001 and negative controls; policy decision pending in issue 335.",
+      "dataAudit": "Affected-id audit in oracle-vectors/npc-content-audit.json: 179 raidBoss rows + 408 distinct minion ids (keyed by minionId in data/Npcs/Minions/c4_raid_bosses.json 284 rows, c4_group_leaders.json 118 rows and 9 grand-boss minions); 407 resolve to loaded NPC templates and one orphan is excluded; 179 + 407 = 586 affected templates. Raw/weakened values for 10001 and negative controls; Goal v10 A10-09 target: default raw C4/Lisvus overlay values; optional configurable 0.75 balance policy default off; remaining reference items tracked under issue 335.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/DataSchema.lean",
       "leanStatus": "data-invariant",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "open",
-      "gapNotes": "No RaidBossBalance path exists natively; live raid encounters are ~33% stronger than pre-cutover JS; policy decision (port 0.75 or record divergence) is open (issue 335); apply after Grand Boss overlay if ported. Minion rows were originally keyed by selfId/npcId (0 ids); corrected to minionId, with 407 resolving to loaded templates and one orphan excluded (586 affected). Lean depth: data-invariant schema/integrity predicates in C4Spec/DataSchema.lean (10 theorems); individual rows remain pinned by the listed data audit/vector evidence (depth/D7.json limit). Goal v10 target freeze (A10-09): configurable policy with default raw C4/Lisvus Grand Boss overlay (no 0.75 weakening); optional 0.75 balance flag default off; not C4 canonical; decision #335.",
+      "gapNotes": "No RaidBossBalance path exists natively; live raid encounters are ~33% stronger than pre-cutover JS; Goal v10 A10-09 target: default = raw C4/Lisvus overlay values (no 0.75 weakening); optional configurable 0.75 balance policy default off; apply after Grand Boss overlay only if enabled; issue 335 tracks remaining reference items. Minion rows were originally keyed by selfId/npcId (0 ids); corrected to minionId, with 407 resolving to loaded templates and one orphan excluded (586 affected). Lean depth: data-invariant schema/integrity predicates in C4Spec/DataSchema.lean (10 theorems); individual rows remain pinned by the listed data audit/vector evidence (depth/D7.json limit). Goal v10 target freeze (A10-09): configurable policy with default raw C4/Lisvus Grand Boss overlay (no 0.75 weakening); optional 0.75 balance flag default off; not C4 canonical; decision #335.",
       "owner": "cov-d67",
       "issue": "https://github.com/TON14/L2Solo/issues/335",
-      "plan": "Decide port-vs-divergence (issue 335); if porting, add a pure helper + tests applied after Grand Boss overlay; keep the affected-id audit and negative controls.",
+      "plan": "Goal v10 A10-09: default raw C4 overlay; if product enables the optional 0.75 balance policy, add a pure helper + tests applied after Grand Boss overlay; keep the affected-id audit and negative controls; remaining reference items under issue 335.",
       "crossDomains": [
         "D1",
         "D4"
@@ -41481,7 +41482,7 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "open",
-      "gapNotes": "Open gap (#332): no native arena zone/restart data or loader; ZoneIndex holds town/peace zones only; Arena Manager 8225 spawns as an inert citizen. Data/geometry is complete and replicated; product decision needed on porting Giran Arena or keeping it an extension. Shared predicate: aabbContains_iff is claimed by arena.giran_zone; this rule claims the arena bounds/known values and aabbContains_giranArena_iff. Shared predicate: general aabbContains_iff/aabbContains_giranArena_iff are claimed by arena.giran_zone; this rule claims the arena bounds/known values.",
+      "gapNotes": "Open gap (#332): no native arena zone/restart data or loader; ZoneIndex holds town/peace zones only; Arena Manager 8225 spawns as an inert citizen. Data/geometry is complete and replicated; Goal v10 A10-06 scope ruling (lead signed off): arena/duel extension is out-of-scope for the C4 target and Goal v11 runtime; no port commitment; Giran Arena remains an L2Solo extension. Shared predicate: aabbContains_iff is claimed by arena.giran_zone; this rule claims the arena bounds/known values and aabbContains_giranArena_iff. Shared predicate: general aabbContains_iff/aabbContains_giranArena_iff are claimed by arena.giran_zone; this rule claims the arena bounds/known values.",
       "owner": "m5-coverage",
       "issue": "https://github.com/TON14/L2Solo/issues/332",
       "crossDomains": [
@@ -49550,7 +49551,7 @@
     {
       "id": "command_channel.membership_invariants",
       "title": "Command-channel membership, activation, leader and non-hostility invariants",
-      "description": "C4/Lisvus command channel groups parties (not characters): channel leader (leader of creating/first party) and party list; creation/invite by a clan leader of clan level >4 (not already in a channel) or the existing channel leader (below 50 parties), target must be a party leader in a party not already in a channel and not the same party; max 50 parties; activation at AltChannelActivationCount parties (default 5; Config clamps to at least 2); below threshold the channel is formed but not active; leader-only oust; party leader change within a party holding the channel leader updates the channel leader; if a party drops to one member and holds channel leader, disband the channel, else remove the party; removing a party when fewer than 2 remain disbands; same-CC parties cannot auto-attack/PvP-skill each other; command-channel membership grants no EXP/SP/share/cutoff/loot change. Entirely absent in native and pre-cutover JS.",
+      "description": "C4/Lisvus command channel groups parties (not characters): channel leader (leader of creating/first party) and party list; creation/invite by a clan leader of clan level >4 (not already in a channel) or the existing channel leader (below 50 parties), target must be a party leader in a party not already in a channel and not the same party; max 50 parties; activation at AltChannelActivationCount parties (default 5; Config clamps to at least 2); below threshold the channel is formed but not active; leader-only oust; party leader change within a party holding the channel leader updates the channel leader; if a party drops to one member and holds channel leader, disband the channel, else remove the party; removing a party when fewer than 2 remain disbands; same-CC parties cannot auto-attack/PvP-skill each other; command-channel membership grants no EXP/SP/share/cutoff/loot change. Entirely absent in native and pre-cutover JS. Goal v10 A10-14 scope ruling (lead signed off): C4 has no command-channel rewards (party-only reward scope canonical); command-channel membership/list/invite runtime is deferred to issue 332; no Goal v11 commitment in this slice.",
       "formula": "max parties 50; activation = max(2, configured) <= parties (default 5); create: clanLeader && clanLevel>4 && !inChannel; add: channelLeader && targetPartyLeader && targetInParty && !targetInChannel && !sameParty && parties<50; oust: channelLeader only; remove: parties-1<2 || removedPartyHeldLeader -> disband; leader change propagates; same-CC non-hostile; rewards unaffected",
       "authority": "C4/Lisvus L2CommandChannel + MPCC request handlers + AltSettings AltChannelActivationCount > no pre-cutover JS command channel",
       "referenceSources": [
@@ -49663,7 +49664,7 @@
         {
           "classification": "implementation_gap",
           "severity": "medium",
-          "summary": "Command channel is absent end-to-end in native (and in pre-cutover JS); D0:0D/0E/0F, 50-party/activation rules, leader/oust/disband, same-CC non-hostility and no-reward invariant have no runtime.",
+          "summary": "Command channel is absent end-to-end in native (and in pre-cutover JS); D0:0D/0E/0F, 50-party/activation rules, leader/oust/disband, same-CC non-hostility and no-reward invariant have no runtime. Goal v10 A10-14: no command-channel rewards (party-only canonical); membership runtime deferred to issue 332; no Goal v11 commitment.",
           "citations": [
             "lisvus-command-channel",
             "lisvus-req-mpcc",
@@ -49702,7 +49703,7 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "open",
-      "gapNotes": "Confirmed gap (#332): no command-channel opcodes/decoders/handlers/state/config in native and none in pre-cutover JS; no party->channel field; activation count absent; D1 command-channel-rewards row remains open. Model/vectors are ready; product decision needed on implement vs explicit deferral.",
+      "gapNotes": "Confirmed gap (#332): no command-channel opcodes/decoders/handlers/state/config in native and none in pre-cutover JS; no party->channel field; activation count absent; D1 command-channel-rewards row remains open. Goal v10 A10-14 scope ruling (lead signed off): C4 has no command-channel rewards (party-only reward scope canonical); membership/list/invite runtime is deferred to issue 332; no Goal v11 commitment in this slice; model/vectors remain frozen reference.",
       "owner": "m5-coverage",
       "issue": "https://github.com/TON14/L2Solo/issues/332",
       "crossDomains": [
@@ -49710,7 +49711,7 @@
         "D6",
         "D8"
       ],
-      "plan": "Decide with lead/#332 whether to implement (pure state + protocol D0:0D/0E/0F + config + packets + tests) or defer explicitly; either way keep this model/vectors, mark D1 command-channel-rewards cross-linked, and keep bot-companion party/hub out of scope (#291)."
+      "plan": "Goal v10 A10-14: membership/list/invite runtime deferred to issue 332; keep frozen model/vectors; D1 command-channel-rewards cross-linked as party-only/no channel rewards; bot-companion party/hub out of scope (#291)."
     },
     {
       "id": "stats.base_stat_tables",
@@ -51911,9 +51912,9 @@
     {
       "id": "hit.blow_land",
       "title": "Blow land chance from condition bits, position, DEX and blowRateMul",
-      "description": "Pre-cutover blow land chance: read the skill requirement condition bits COND_BEHIND (0x8) and COND_CRIT (0x10). If COND_BEHIND is set and the attacker is not behind, chance is 0; if COND_CRIT is not set, chance is 100%; otherwise base is 70 behind / 60 side / 50 front, multiplied by (1 + (DEX - 20) / 100) and by the attacker blowRateMul; chance is floored at 0. A blow lands when chance >= rng*100 (or automatically when it does not require a critical). The C4/Lisvus calcBlow alternative uses BLOW_RATE * chance * (1 + (DEX-20)/100) with a handler-supplied chance, recorded as an open reference divergence.",
+      "description": "Pre-cutover blow land chance: read the skill requirement condition bits COND_BEHIND (0x8) and COND_CRIT (0x10). If COND_BEHIND is set and the attacker is not behind, chance is 0; if COND_CRIT is not set, chance is 100%; otherwise base is 70 behind / 60 side / 50 front, multiplied by (1 + (DEX - 20) / 100) and by the attacker blowRateMul; chance is floored at 0. A blow lands when chance >= rng*100 (or automatically when it does not require a critical). The C4/Lisvus calcBlow alternative uses BLOW_RATE * chance * (1 + (DEX-20)/100) with a handler-supplied chance, recorded as an explicit ceiling/default public divergence (Goal v10 A6/R-D3a-6). Goal v10 target freeze (A6/R-D3a-6): explicit-ceiling/default; frozen default is the current JS/native blow-land table; Lisvus calcBlow alternative is a recorded explicit ceiling.",
       "formula": "cond = skill.requires.condition; if (cond & 0x8) != 0 and !behind -> 0; if (cond & 0x10) == 0 -> 100; base = behind?70 : front?50 : 60; chance = max(0, base * (1 + (DEX-20)/100) * blowRateMul); land = (cond & 0x10)==0 or chance >= rng*100",
-      "authority": "pre-cutover L2Solo JS HitRules.blowLandChance/blowLands and Attack.prepareSkillDamage position table > Lisvus Formulas.calcBlow (open reference decision R-D3a-6); C4 skill data blowChance 50/70 on skills 16/30/263/321/4732/4733",
+      "authority": "pre-cutover L2Solo JS HitRules.blowLandChance/blowLands and Attack.prepareSkillDamage position table > Lisvus Formulas.calcBlow (explicit ceiling/default target R-D3a-6); C4 skill data blowChance 50/70 on skills 16/30/263/321/4732/4733",
       "referenceSources": [
         {
           "citationId": "l2solo-js-hit-rules",
@@ -52055,7 +52056,7 @@
       "domain": "D3",
       "inScope": true,
       "semanticOwner": "l2-hot-combat-core blow_land_chance/blow_lands + l2-server blow_skills apply_blow_damage",
-      "c4Authority": "L2J Lisvus handler/skillhandlers/Blow.java isCriticalHit (position FRONT/SIDE/BEHIND 50/60/70, COND_BEHIND/COND_CRIT) and Formulas.calcBlow > pre-cutover L2Solo JS HitRules.blowLandChance/blowLands and Attack position table; open decision R-D3a-6",
+      "c4Authority": "L2J Lisvus handler/skillhandlers/Blow.java isCriticalHit (position FRONT/SIDE/BEHIND 50/60/70, COND_BEHIND/COND_CRIT) and Formulas.calcBlow > pre-cutover L2Solo JS HitRules.blowLandChance/blowLands and Attack position table; explicit ceiling/default target R-D3a-6",
       "model": "C4Spec.Combat blow-land model: behind-only condition (0x8) fails outside behind; non-crit-flag (0x10 clear) lands unconditionally (100); crit-flag base 70/60/50 scaled by (1+(DEX-20)/100)*blowRateMul with max 0; non-negativity, monotonicity in rateMul, inclusive roll iff decomposition, all 20 land-chance and roll known values.",
       "rustImpl": {
         "pureCore": [
@@ -52092,15 +52093,15 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Hot blow land uses the condition/position/DEX/blowRateMul table and is vector-pinned. Residuals: R-D3a-6 blow-chance authority (Lisvus handler chance vs JS table; data blowChance 50/70 is unused by JS); situational Dagger Focus 356/357 blowRateMul applies only the flat 355 value issue 293 item 7; head=0 facing edge; hot apply_blow_damage hit packet differs from JS (ConsoleText vs Attack flags) to verify.",
+      "gapNotes": "Hot blow land uses the condition/position/DEX/blowRateMul table and is vector-pinned. Goal v10 target freeze (A6/R-D3a-6): explicit-ceiling/default; frozen default = current JS/native blow-land table (COND_BEHIND/COND_CRIT, 70/60/50, DEX/blowRateMul, floor 0); Lisvus calcBlow BLOW_RATE*chance*(1+(DEX-20)/100) alternative is a recorded explicit ceiling (data blowChance 50/70 unused by JS); situational Dagger Focus blowRateMul (flat 355 value issue 293 item 7), head=0/facing and blow hit packet flags remain runtime handoff #293 (#330 closed).",
       "owner": "cov-d3",
       "issue": "https://github.com/TON14/L2Solo/issues/293",
-      "plan": "Resolve R-D3a-6 against a public C4/Lisvus handler source; add runtime blow-land tests and packets parity; wire situational Dagger Focus blowRateMul under issue 293."
+      "plan": "Goal v10 target freeze (A6/R-D3a-6): keep frozen JS/native blow-land default; add runtime blow-land/packet tests; wire situational Dagger Focus blowRateMul under issue 293; keep Lisvus alternative as explicit ceiling; runtime #293."
     },
     {
       "id": "magic.success_rate",
       "title": "Magic-level failure threshold and [1,99] success rate for magic-level resist and Spoil",
-      "description": "Magic failure threshold: effectiveMagicLevel = magicLevel > 0 ? magicLevel : attackerLevel; diff = targetLevel - (effectiveMagicLevel + levelDepend); failRate = min(1.3^diff * 100, 9900), or 100 for non-positive diff; full-percent success chance = clamp(100 - failRate/100, 1, 99); roll 1 succeeds when chance >= rng*100. Spoil/Spoil Crush/Sweep use the separate calcMagicSuccess 1/10000 threshold path: round(1.3^diff*100) and floor(rng*10000) > threshold. Lisvus calcMagicSuccess ignores levelDepend, while JS/native include it (R-D3a-5).",
+      "description": "Magic failure threshold: effectiveMagicLevel = magicLevel > 0 ? magicLevel : attackerLevel; diff = targetLevel - (effectiveMagicLevel + levelDepend); failRate = min(1.3^diff * 100, 9900), or 100 for non-positive diff; full-percent success chance = clamp(100 - failRate/100, 1, 99); roll 1 succeeds when chance >= rng*100. Spoil/Spoil Crush/Sweep use the separate calcMagicSuccess 1/10000 threshold path: round(1.3^diff*100) and floor(rng*10000) > threshold. Lisvus calcMagicSuccess ignores levelDepend, while JS/native include it (R-D3a-5). Goal v10 target freeze (A6/R-D3a-5): explicit-ceiling/default; frozen default includes levelDepend as in JS/native; Lisvus calcMagicSuccess ignoring levelDepend is a recorded public alternative.",
       "formula": "effMagic = magicLevel > 0 ? magicLevel : attackerLevel; diff = targetLevel - (effMagic + levelDepend); failRate = diff > 0 ? min(1.3^diff * 100, 9900) : 100; chance = clamp(100 - failRate/100, 1, 99); success if chance >= rng1*100; spoil threshold = round(1.3^(targetLevel-effMagic) * 100); spoil success iff floor(rng*10000) > threshold",
       "authority": "Lisvus Formulas.calcMagicSuccess (targetLevel - (magicLevel > 0 ? magicLevel : attackerLevel), round(1.3^diff*100), Rnd.get(10000) > rate) > pre-cutover L2Solo JS Formulas.magicFailureThreshold/calcMagicSuccess/calcMagicSuccessRate/spoilSuccessChance",
       "referenceSources": [
@@ -52231,7 +52232,7 @@
         {
           "classification": "reference_divergence",
           "severity": "medium",
-          "summary": "Lisvus/Mobius magic-success failure rolls ignore levelDepend; levelDepend belongs to effect-land (144 skills declare it, including magic NPC skills). JS/native include levelDepend in magic-success failure chance (DEC-24); runtime gap #330.",
+          "summary": "Lisvus/Mobius magic-success failure rolls ignore levelDepend; levelDepend belongs to effect-land (144 skills declare it, including magic NPC skills). JS/native include levelDepend in magic-success failure chance (DEC-24); runtime gap #330. Goal v10 target freeze (A6/R-D3a-5): explicit-ceiling/default; frozen default includes levelDepend (JS/native); Lisvus ignore-levelDepend is a recorded public divergence/alternative; runtime #293.",
           "citations": [
             "lisvus-formulas-combat",
             "mobius-formulas"
@@ -52288,10 +52289,10 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "The 1.3^diff failure formula and spoil threshold are implemented in l2-c4-rules-core/cold/hot and pinned by vectors. Residual decisions: R-D3a-5 levelDepend inclusion (Lisvus calcMagicSuccess ignores it; JS/native include it); the proven clamp_magic_success_centipct helper is not called by the f64 runtime; spoil success is exercised through the shared path; no runtime packet tests for resisted/half outcomes.",
+      "gapNotes": "The 1.3^diff failure formula and spoil threshold are implemented in l2-c4-rules-core/cold/hot and pinned by vectors. Goal v10 target freeze (A6/R-D3a-5): explicit-ceiling/default; frozen default includes levelDepend as in JS/native; Lisvus calcMagicSuccess ignoring levelDepend is a recorded public alternative; exact two-stage success-probability helper is an explicit ceiling; vectors include explicit levelDepend cases; spoil success uses shared path; runtime helper/row/packet tests #293 (#330 closed).",
       "owner": "cov-d3",
       "issue": "https://github.com/TON14/L2Solo/issues/330",
-      "plan": "Resolve R-D3a-5 canonical levelDepend handling; add magic-success/resist vectors and runtime tests for resisted/half damage, spoil success parity and clamp boundaries; cross-link D2 spoil.chance_and_amount."
+      "plan": "Goal v10 target freeze (A6/R-D3a-5): keep the levelDepend-inclusive default and vectors; add magic-success/resist tests for explicit levelDepend rows, spoil parity and clamp boundaries; do not silently switch to Lisvus no-levelDepend; runtime #293."
     },
     {
       "id": "magic.resist_outcome",
@@ -52473,7 +52474,7 @@
     {
       "id": "hit.effect_land",
       "title": "Offensive skill effect land chance with save-stat, magic, shot, level and trait-resist modifiers",
-      "description": "Offensive effect land chance: base land rate (data BaseLandRate, JS default 80/50 paralyze/40 fear) times save-stat modifier max(0, 2 - sqrt(saveStatMod)) (save stat mapped from trait/effect), times magic (mAtk/mDef)^0.2, times a shot modifier (100, 150 for soulshot/spiritshot, 200 for blessed) transformed as rate > 10000/(100+shot) ? 100 - ((100-rate)*100/shot) : rate*shot/100, times a level modifier from effective magic/attacker/target levels (level 70+ doubled, bands at delta -20/-3/+3), times trait resist/vuln modifier max(0,1-resist/100)*max(0,vuln); clamp [1,99]; roll chance >= rng*100. Self/party buffs and non-offensive effects do not roll; mobOnly/undeadOnly gates can force failure.",
+      "description": "Offensive effect land chance: base land rate (data BaseLandRate, JS default 80/50 paralyze/40 fear) times save-stat modifier max(0, 2 - sqrt(saveStatMod)) (save stat mapped from trait/effect), times magic (mAtk/mDef)^0.2, times a shot modifier (100, 150 for soulshot/spiritshot, 200 for blessed) transformed as rate > 10000/(100+shot) ? 100 - ((100-rate)*100/shot) : rate*shot/100, times a level modifier from effective magic/attacker/target levels (level 70+ doubled, bands at delta -20/-3/+3), times trait resist/vuln modifier max(0,1-resist/100)*max(0,vuln); clamp [1,99]; roll chance >= rng*100. Self/party buffs and non-offensive effects do not roll; mobOnly/undeadOnly gates can force failure. Goal v10 target freeze (A6/R-D3a-6): explicit-ceiling/default; frozen default is the current JS/native effect-land formula/order; Lisvus stat-then-clamp-then-resist alternative is a recorded explicit ceiling.",
       "formula": "rate = baseLandRate; if magic: rate *= (mAtk/mDef)^0.2; shotMod = blessed ? 200 : (soulshot||spiritshot ? 150 : 100); rate = rate > 10000/(100+shotMod) ? 100 - (100-rate)*100/shotMod : rate*shotMod/100; level multiplier from delta with 70+ doubling and -20/-3 bands; rate *= max(0, 2-sqrt(statMod(saveStat))) * max(0,1-resist/100) * max(0,vuln); clamp [1,99]; land = chance >= rng*100",
       "authority": "Lisvus Formulas.calcSkillSuccess/calcSkillStatModifier/calcSkillVulnerability and calcSkillEffectSuccessRate > pre-cutover L2Solo JS HitRules.effectLandChance/resistStats/traitResistModifier/debuffResistStat and C4RulesNative.calcSkillEffectSuccessRate",
       "referenceSources": [
@@ -52701,10 +52702,10 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Formula helpers and effect-land roll are implemented with save-stat, magic, shot, level and trait-resist terms and pinned by vectors. Confirmed residuals (G-D3a-11): save-stat token map lands 93 of 193 debuff entries on no-stat at the baseline; order is stat+trait then clamp vs Lisvus stat before clamp then trait; hot target stats come from active effects only (passive/equipment CON/MEN/WIT and resist/vuln ignored); hot NPC target uses unmodified template M.Def and bot targets use fixed 20/20/20/trait 1.0; caster stats resolve players only (NPC caster would auto-land); default BaseLandRate is unwrap_or(100) vs JS 80/50/40 for 6 entries; NPC-sourced effects and synth levelDepend=0 edge (R-D3b-1). Tracked under issue 330 and issue 343. C4Spec.Timing models save-stat tokens, level/shot/stat-resist rational pieces, immunity/clamp and exact known vectors; G-D3a-11 residuals and irrational factor values remain vector-pinned.",
+      "gapNotes": "Formula helpers and effect-land roll are implemented with save-stat, magic, shot, level and trait-resist terms and pinned by vectors. Confirmed residuals (G-D3a-11): save-stat token map lands 93 of 193 debuff entries on no-stat at the baseline; order is stat+trait then clamp vs Lisvus stat before clamp then trait; hot target stats come from active effects only (passive/equipment CON/MEN/WIT and resist/vuln ignored); hot NPC target uses unmodified template M.Def and bot targets use fixed 20/20/20/trait 1.0; caster stats resolve players only (NPC caster would auto-land); default BaseLandRate is unwrap_or(100) vs JS 80/50/40 for 6 entries; NPC-sourced effects and synth levelDepend=0 edge (R-D3b-1). Tracked under issue 330 and issue 343. C4Spec.Timing models save-stat tokens, level/shot/stat-resist rational pieces, immunity/clamp and exact known vectors; G-D3a-11 residuals and irrational factor values remain vector-pinned. Goal v10 target freeze (A6/R-D3a-6): explicit-ceiling/default; frozen default = current JS/native effect-land formula/order (save-stat+trait-resist before final [1,99] clamp); Lisvus stat-then-clamp-then-resist alternative is a recorded explicit ceiling; missing BaseLandRate defaults 80/50/40 vs hot 100 on 6 entries, save-stat mapping, passive/equipment target stats, NPC M.Def/bot target stats/NPC caster and packet tests remain runtime handoff #293/#343 (#330 closed).",
       "owner": "cov-d3",
       "issue": "https://github.com/TON14/L2Solo/issues/330",
-      "plan": "Decide canonical save-stat mapping/order (R-D3a-6), fix BaseLandRate defaults and the 6 entries, include passive/equipment stat and resist sources in the target snapshot, fix NPC effective M.Def/bot target stats/NPC caster stats (issue 343), add full land-matrix runtime tests for the vectors, and cross-link skill.effect application/effect rules."
+      "plan": "Goal v10 target freeze (A6/R-D3a-6): keep frozen JS/native effect-land formula/order; fix BaseLandRate defaults on the 6 entries, canonical save-stat mapping/order and target-stat sources, NPC M.Def/bot stats/NPC caster, and add land-matrix/packet tests under runtime #293/#343; keep Lisvus alternative explicit ceiling."
     },
     {
       "id": "hit.lethal_strike",
@@ -53417,7 +53418,7 @@
     {
       "id": "damage.blow_formula",
       "title": "Blow damage formula with critical-damage stats, power, P.Def and random spread",
-      "description": "calcBlowDamage: base = pAtk*(soulshot?2:1) + power; damage = max(0,critDamageMul)*base + critDamageAdd*6.5; damage = (70*damage/max(1,pDef)) + max(0,pAtkRnd)*clamp(rng,0,1). The pDef<=0 guard max(1,pDef) is present in both pre-cutover JS Formulas.calcBlowDamage and native/hot (the blow-pdef-zero vector pins the shared guard). Target/PvP modifiers are applied outside the raw formula in JS; the shield roll/perfect block happens before. C4/Lisvus also applies DAGGER_WPN_VULN, PvP PHYS_SKILL_DMG and PHYS_SKILL_DMG, and min 1; Mobius uses 77/6.1/1.458 H5-derived constants that pre-cutover JS rejects as unconfirmed. Current data has 7 blow skills with no BaseCritRate.",
+      "description": "calcBlowDamage: base = pAtk*(soulshot?2:1) + power; damage = max(0,critDamageMul)*base + critDamageAdd*6.5; damage = (70*damage/max(1,pDef)) + max(0,pAtkRnd)*clamp(rng,0,1). The pDef<=0 guard max(1,pDef) is present in both pre-cutover JS Formulas.calcBlowDamage and native/hot (the blow-pdef-zero vector pins the shared guard). Target/PvP modifiers are applied outside the raw formula in JS; the shield roll/perfect block happens before. C4/Lisvus also applies DAGGER_WPN_VULN, PvP PHYS_SKILL_DMG and PHYS_SKILL_DMG, and min 1; Mobius uses 77/6.1/1.458 H5-derived constants that pre-cutover JS rejects as unconfirmed. Current data has 7 blow skills with no BaseCritRate. Goal v10 target freeze (A6/R-D3a-3/R-D3a-4): explicit-ceiling/default; frozen JS/native formula 70*damage/max(1,pDef)+max(0,pAtkRnd)*clamp(rng,0,1) with symmetric spread (matches R-D3a-3 target); minimum-damage min-1 alternative (Lisvus) is an explicit ceiling not re-adjudicated.",
       "formula": "base = pAtk*(soulshot?2:1) + power; damage = max(0,critMul)*base + critAdd*6.5; raw = 70*damage/max(1,pDef) + max(0,pAtkRnd)*clamp(rng,0,1); modified = round(raw * targetModifier * pvpMultiplier); perfect block -> 1",
       "authority": "Lisvus Formulas.calcBlowDamage (70/6.5 constants) > pre-cutover L2Solo JS Formulas.calcBlowDamage/HitRules.physicalSkill blow branch parity reference",
       "referenceSources": [
@@ -53596,10 +53597,10 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Hot blow formula and crit-damage stats are wired with target/PvP modifiers, dagger vulnerability and soulshot flags; vectors pin formula/crit/spread. Residual: R-D3a-3 spread, R-D3a-4 min damage, no current blow skill BaseCritRate (code path supports it), NPC shield data and blow hit packet flags (ConsoleText vs Attack) to verify; Mobius constants are non-canonical. Tracked under issue 293 and issue 330.",
+      "gapNotes": "Hot blow formula and crit-damage stats are wired with target/PvP modifiers, dagger vulnerability and soulshot flags; vectors pin formula/crit/spread. Residual: R-D3a-3 spread, R-D3a-4 min damage, no current blow skill BaseCritRate (code path supports it), NPC shield data and blow hit packet flags (ConsoleText vs Attack) to verify; Mobius constants are non-canonical. Tracked under issue 293 and issue 330. Goal v10 target freeze (A6/R-D3a-3/R-D3a-4): explicit-ceiling/default; frozen JS/native blow formula/default retained; R-D3a-3 symmetric per-weapon spread matches the current model; Lisvus min-1 alternative is an explicit ceiling; Mobius constants non-canonical; blow packets/NPC shield data runtime handoff #293 (#330 closed).",
       "owner": "cov-d3",
       "issue": "https://github.com/TON14/L2Solo/issues/293",
-      "plan": "Decide R-D3a-3/R-D3a-4; verify blow hit packets and NPC shield; add runtime tests for Dagger Focus blowRateMul and blow skill crit data if added; cross-link D3b sa.weapon_passives/shot.*."
+      "plan": "Goal v10 target freeze (A6/R-D3a-3/R-D3a-4): keep frozen blow formula/symmetric spread and default min-0 behavior; add minimum-1 annotation/boundary vectors; keep Lisvus min-1 as explicit ceiling; verify blow packets/NPC shield and Dagger Focus blowRateMul at runtime (#293)."
     },
     {
       "id": "damage.magic_formula",
@@ -53793,7 +53794,7 @@
       "gapNotes": "Hot magic damage applies spiritshot/blessed shots, x4 mcrit with mCritRateMul/Add, target element/PvP modifiers and FULL/HALF/RESISTED scaling; vectors pin damage/multipliers. Residual reference decisions R-D3a-2 (resisted 0 vs 1, half-resist mcrit ordering) and R-D3a-5 (magic-level levelDepend); magic full/half runtime packet ordering tests remain in the resist slice. Goal v10 target freeze (A6/R-D3a-2): magic damage base formula and crit ordering follow the crit-before-resist target (crit x4 before resist in all branches; full-failure base 1; half base x0.5; full-success base; exact success-probability helper explicit ceiling); frozen model/vectors align in Goal v11 (modelSyncDebt MSD-03); runtime #293 (issue 330 closed).",
       "owner": "cov-d3",
       "issue": "https://github.com/TON14/L2Solo/issues/330",
-      "plan": "Decide R-D3a-2/R-D3a-5; add element/PvP/mcrit vectors and runtime tests for resisted/half damage and packet order; verify every magic damage skill uses the intended resist-roll classification. Goal v11 clean-core runtime/model: align magic damage/crit ordering with R-D3a-2 target during model sync (modelSyncDebt MSD-03); add element/PvP/mcrit vectors and runtime tests; handoff TON14/L2Solo#293."
+      "plan": "Goal v11 clean-core runtime/model: align magic damage/crit ordering with R-D3a-2 target during model sync (modelSyncDebt MSD-03); add element/PvP/mcrit vectors and runtime tests; handoff TON14/L2Solo#293."
     },
     {
       "id": "damage.reflection",
@@ -54302,7 +54303,7 @@
     {
       "id": "damage.rounding_and_minimum",
       "title": "Damage rounding, minimum-damage floors and perfect-block/half-resist edge semantics",
-      "description": "Hit formulas produce f64 values that are converted to integer damage with JS Math.round (half-up toward +infinity) for non-negative values and clamped to i32. Perfect block deals 1. Pre-cutover JS/native physical/blow round then floor at 0, while C4/Lisvus returns at least 1 for positive physical/blow damage (negative -> 0); magic full failure is 1 in Lisvus vs 0 in JS/native; half-resist is max(1, round(damage*0.5)); magic crit x4 applies before rounding; reflection redirect uses integer floor; overhit capture uses pre-clamp requested damage.",
+      "description": "Hit formulas produce f64 values that are converted to integer damage with JS Math.round (half-up toward +infinity) for non-negative values and clamped to i32. Perfect block deals 1. Pre-cutover JS/native physical/blow round then floor at 0, while C4/Lisvus returns at least 1 for positive physical/blow damage (negative -> 0); magic full failure is 1 in Lisvus vs 0 in JS/native; half-resist is max(1, round(damage*0.5)); magic crit x4 applies before rounding; reflection redirect uses integer floor; overhit capture uses pre-clamp requested damage. Goal v10 target freeze (A6/R-D3a-4): explicit-ceiling/default; for R-D3a-1/R-D3a-2 target rows, perfect block=1 and magic full-failure base=1 apply; remaining rounding/minimum edges keep the frozen JS/native default (physical/blow positive max(0,rounded), half-resist max(1,round(damage*0.5)), reflection floor); Lisvus min-1 for positive physical/blow and original magic failure is a recorded public alternative, not re-adjudicated.",
       "formula": "rounded = js_round_half_up(raw) for non-negative raw; physical/blow: native max(0, rounded) vs C4 max(1, rounded) for positive raw; perfect block = 1; magic full resist: 0 (JS/native) vs 1 (Lisvus); half resist = max(1, round(raw*0.5)); reflection redirect = floor(damage*percent/100); non-finite inputs are treated as 0/1 per formula",
       "authority": "Lisvus calcPhysDam/calcBlowDamage/calcMagicDam (min 1, failure 1) > pre-cutover L2Solo JS Formulas/HitRules Math.round and l2-* js_round parity; Mobius min-1 as secondary cross-check",
       "referenceSources": [
@@ -54427,7 +54428,7 @@
         {
           "classification": "reference_divergence",
           "severity": "medium",
-          "summary": "Lisvus and Mobius return minimum 1 for positive physical/blow damage and 1 for full magic failure; pre-cutover JS/native round and floor at 0. DEC-24; runtime gap #330.",
+          "summary": "Lisvus and Mobius return minimum 1 for positive physical/blow damage and 1 for full magic failure; pre-cutover JS/native round and floor at 0. DEC-24; runtime gap #330. Goal v10 target freeze (A6/R-D3a-4): explicit-ceiling/default; frozen JS/native minimum-damage/rounding default retained; Lisvus min-1 alternative is a recorded public divergence not re-adjudicated; magic full-failure base=1 applies on R-D3a-2 rows; runtime #293.",
           "citations": [
             "lisvus-formulas-combat",
             "mobius-formulas"
@@ -54482,10 +54483,10 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Hot uses JS half-up rounding and max(0) floors across melee/skill/blow/magic; vectors pin rounding ties, perfect block=1, half-resist min 1 and min-damage edges. Residual reference decision R-D3a-4: Lisvus floors positive physical/blow at 1 and magic failure at 1, while JS/native allow 0; the choice must be recorded in the registry before changing any formula.",
+      "gapNotes": "Hot uses JS half-up rounding and max(0) floors across melee/skill/blow/magic; vectors pin rounding ties, perfect block=1, half-resist min 1 and min-damage edges. Goal v10 target freeze (A6/R-D3a-4): explicit-ceiling/default; default = frozen JS/native model (physical/blow positive max(0,rounded); perfect block=1; half-resist max(1,round(damage*0.5)); reflection floor); Lisvus min-1 for positive physical/blow is a recorded public alternative and not re-adjudicated; magic full-failure base=1 applies on R-D3a-2 target rows; vectors pin edges; runtime #293 (#330 closed).",
       "owner": "cov-d3",
       "issue": "https://github.com/TON14/L2Solo/issues/330",
-      "plan": "Decide R-D3a-4 min-damage policy and document it; add boundary vectors for 0/1 min damage, perfect block=1 and half-resist; apply consistently to melee/blow/magic when resolved."
+      "plan": "Goal v10 target freeze (A6/R-D3a-4): keep the recorded JS/native minimum-damage/rounding default; add boundary vectors/tests for 0/1 min, perfect block=1, half-resist and magic full-failure base=1 on R-D3a-2 rows; do not silently switch to Lisvus min-1; runtime #293."
     },
     {
       "id": "req.gear_requirements",
@@ -59928,7 +59929,7 @@
         {
           "classification": "reference_divergence",
           "severity": "medium",
-          "summary": "Internal reference review of C4 skill data gives 3075/3079 p_block_act paralyze, activate_rate 20, lv_bonus_rate 1, abnormal_time 120 s; the lineage2wiki C4 mirror lists Abnormal Time 120 / Activate Rate 20 / P Block Act, and public C4 Might/Decrease Weight (1200 = 20 min) vs Dryad Root (30 = 30 s) calibrate 120 = 120 s. Mobius C4 XML declares 30 s (outlier; other chronicle/emulator values vary); Lisvus XML has no duration/effect body; 15 s is the current L2Solo compatibility policy. internal reference review of C4 item data and public Mobius C4 item XML agree: 5639 -> 3075 L1 5%, 6315/7718 -> 3079 L3 5%; current catalog uses 5639 10% and 3079 L1. Data/runtime stay frozen pending clean-core follow-up; binary/retail confirmation of the data answer remains open (DEC-24, issue #329). Canonical C4 data answer (D-11 final reference): abnormal_time 120 s, activate_rate 20, p_block_act/paralyze, basic_property wit; C4 item bindings 5639 -> 3075-1 5%, 6315/7718 -> 3079-3 5% (3079-3 proc definition missing in frozen catalog). Four-build cross-check confirms the action-block passive effect applies the action-block state and finds no -50% speed modifiers in the C4 effect. Frozen data/Items/weapon_sa.json keeps the 15 s compatibility policy, 5639 10% and 6315/7718 3079-level-1; adoption of the canonical values is a clean-core data/runtime follow-up (#329). Goal v10 target freeze (A3): no -50% speed modifiers are part of the C4 effect; target order = item proc then standard effect landing with activate_rate=20/lv_bonus_rate=1/wit; exact reference-binary order/landing-success helper is an explicit ceiling; frozen 15 s catalog is compatibility policy. Goal v10 target freeze (A3): no -50% speed modifiers are part of the C4 effect; target order = item proc 5% then standard effect landing with activate_rate=20/lv_bonus_rate=1/wit (activate_rate is a landing parameter, not a second proc roll); exact reference-binary order/landing-success helper is an explicit ceiling; frozen 15 s catalog is compatibility policy; handoff #329.",
+          "summary": "Internal reference review of C4 skill data gives 3075/3079 p_block_act paralyze, activate_rate 20, lv_bonus_rate 1, abnormal_time 120 s; the lineage2wiki C4 mirror lists Abnormal Time 120 / Activate Rate 20 / P Block Act, and public C4 Might/Decrease Weight (1200 = 20 min) vs Dryad Root (30 = 30 s) calibrate 120 = 120 s. Mobius C4 XML declares 30 s (outlier; other chronicle/emulator values vary); Lisvus XML has no duration/effect body; 15 s is the current L2Solo compatibility policy. internal reference review of C4 item data and public Mobius C4 item XML agree: 5639 -> 3075 L1 5%, 6315/7718 -> 3079 L3 5%; current catalog uses 5639 10% and 3079 L1. Data/runtime stay frozen pending clean-core follow-up; binary/retail confirmation of the data answer remains open (DEC-24, issue #329). Canonical C4 data answer (D-11 final reference): abnormal_time 120 s, activate_rate 20, p_block_act/paralyze, basic_property wit; C4 item bindings 5639 -> 3075-1 5%, 6315/7718 -> 3079-3 5% (3079-3 proc definition missing in frozen catalog). Four-build cross-check confirms the action-block passive effect applies the action-block state and finds no -50% speed modifiers in the C4 effect. Frozen data/Items/weapon_sa.json keeps the 15 s compatibility policy, 5639 10% and 6315/7718 3079-level-1; adoption of the canonical values is a clean-core data/runtime follow-up (#329). Goal v10 target freeze (A3): no -50% speed modifiers are part of the C4 effect; target order = item proc 5% then standard effect landing with activate_rate=20/lv_bonus_rate=1/wit (activate_rate is a landing parameter, not a second proc roll); exact reference-binary order/landing-success helper is an explicit ceiling; frozen 15 s catalog is compatibility policy; handoff #329.",
           "citations": [
             "lisvus-skills-xml-3000-3099",
             "mobius-skills-xml-3000-3099",

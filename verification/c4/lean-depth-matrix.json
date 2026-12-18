@@ -1464,7 +1464,7 @@
       "leanTheoremCount": 8,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "WIT table values and bit-exact f64/RNG stream pinned by oracle vectors; Lean proves the clampRat [0,300] cap, rate range/clamp/known values, strict roll boundary vectors and x4 raw critical identity."
+      "limit": "WIT table values and bit-exact f64/RNG stream pinned by oracle vectors; Lean proves the clampRat [0,300] cap, rate range/clamp/known values, strict roll boundary vectors and x4 raw critical identity. Goal v10 target freeze (A6/R-D3a-2 adjacent): explicit-ceiling/default; frozen crit-rate/x4 default retained; R-D3a-2 ordering aligns via modelSyncDebt MSD-03; flat mCritRate key/armed edge explicit ceilings; runtime #293."
     },
     {
       "ruleId": "stats.effect_stat_keys",
@@ -3306,12 +3306,12 @@
       "targetLevel": "B",
       "priority": "P1",
       "owner": "spec-d6",
-      "justification": "B with explicit limit: order/turnover/remaining, configure bounds, tick, buy/sell gates, reward selection/count, harvest increment and claim transitions are proven; the crop-sell treasury direction is authority-unresolved (recorded divergence), so no treasury-sign claim is made, and runtime manor NPC/trade/harvest paths are absent (issues 348/211).",
+      "justification": "B with explicit limit: order/turnover/remaining, configure bounds, tick, buy/sell gates, reward selection/count, harvest increment and claim transitions are proven; Goal v10 A5 target confirms treasury direction (seed sales credit the castle treasury; 06:00 reserve/debit; 20:00 90% mature-crop transfer + unspent refund; 5% cross-territory fee; config window 20:00-06:00; timing/ordering ceiling), while frozen C4Spec/Manor + manor-fishing-rift.json still encode JS per-sale/100% behavior and a stale direction note and align in Goal v11 (modelSyncDebt MSD-01); runtime manor NPC/trade/harvest paths absent (issues 348/211).",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Manor.lean",
       "leanTheoremCount": 36,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Crop-sell treasury direction authority-unresolved; runtime absent. Goal v10 target freeze (A5): C4 accounting target (06:00 reserve, 20:00 90% transfer+refund, 5% fee, config window 20:00-06:00); timing ceiling; JS per-sale/100% = L2Solo policy fallback; frozen model/vectors align in Goal v11 (modelSyncDebt MSD-01); runtime #348."
+      "limit": "Goal v10 target freeze (A5): C4 accounting target = seed credit treasury, 06:00 reserve/debit, 20:00 90% transfer + unspent refund, 5% fee, config window 20:00-06:00; timing/ordering ceiling explicit; JS per-sale/100% = L2Solo policy fallback (A10-13); frozen model/vectors align in Goal v11 (modelSyncDebt MSD-01); runtime #348."
     },
     {
       "ruleId": "fishing.rod_and_shot",
@@ -6101,7 +6101,7 @@
       "leanTheoremCount": 15,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Bit-exact f64 inputs and RNG stream pinned by oracle vectors; Lean proves blow-land condition/chance formulas, non-negativity, monotonicity in rateMul, inclusive roll iff decomposition and 20 land-chance/roll known values."
+      "limit": "Bit-exact f64 inputs and RNG stream pinned by oracle vectors; Lean proves blow-land condition/chance formulas, non-negativity, monotonicity in rateMul, inclusive roll iff decomposition and 20 land-chance/roll known values. Goal v10 target freeze (A6/R-D3a-6): explicit-ceiling/default; frozen JS/native blow-land table retained; Lisvus calcBlow alternative explicit ceiling; Dagger Focus blowRateMul/facing/packet flags runtime #293."
     },
     {
       "ruleId": "magic.success_rate",
@@ -6123,7 +6123,7 @@
       "leanTheoremCount": 14,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Bit-exact f64 powf/rounding and the RNG stream pinned by oracle vectors; Lean proves pow13 recursion/positivity/ge-one and exponent 1..10 values, [1,99] chance bounds, nonpos->99, positive closed form and known chance values."
+      "limit": "Bit-exact f64 powf/rounding and the RNG stream pinned by oracle vectors; Lean proves pow13 recursion/positivity/ge-one and exponent 1..10 values, [1,99] chance bounds, nonpos->99, positive closed form and known chance values. Goal v10 target freeze (A6/R-D3a-5): explicit-ceiling/default; frozen default includes levelDepend as in JS/native; Lisvus ignore-levelDepend is recorded public alternative; exact probability helper explicit ceiling; runtime #293."
     },
     {
       "ruleId": "magic.resist_outcome",
@@ -6167,7 +6167,7 @@
       "leanTheoremCount": 17,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Transcendental (mAtk/mDef)^0.2 and sqrt save-stat values, f64 evaluation, the remaining 18 chance vectors with irrational factors (e.g. 91.9837, 38.6370, 70.7567, 76.6530), trait-resist/vuln data and runtime ordering/gates (G-D3a-11) remain pinned by hit-land.json."
+      "limit": "Transcendental (mAtk/mDef)^0.2 and sqrt save-stat values, f64 evaluation, the remaining 18 chance vectors with irrational factors (e.g. 91.9837, 38.6370, 70.7567, 76.6530), trait-resist/vuln data and runtime ordering/gates (G-D3a-11) remain pinned by hit-land.json. Goal v10 target freeze (A6/R-D3a-6): explicit-ceiling/default; frozen JS/native effect-land formula/order retained; Lisvus stat-then-clamp-then-resist alternative explicit ceiling; BaseLandRate defaults/save-stat/target-stat/NPC caster/packets runtime #293/#343."
     },
     {
       "ruleId": "hit.lethal_strike",
@@ -6277,7 +6277,7 @@
       "leanTheoremCount": 9,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Bit-exact f64 evaluation/rounding and RNG stream pinned by oracle vectors; Lean proves blow raw nonneg, monotonicity in pAtk/power/critMul(base>=0)/critAdd/rng, RNG clamp term bounds, max(1,pDef) guard and all 15 oracle raw known values; final modifier*raw+jsRound+skill-crit composition is not claimed here (damage.physical_skill_resolution target B, damage.rounding_and_minimum)."
+      "limit": "Bit-exact f64 evaluation/rounding and RNG stream pinned by oracle vectors; Lean proves blow raw nonneg, monotonicity in pAtk/power/critMul(base>=0)/critAdd/rng, RNG clamp term bounds, max(1,pDef) guard and all 15 oracle raw known values; final modifier*raw+jsRound+skill-crit composition is not claimed here (damage.physical_skill_resolution target B, damage.rounding_and_minimum). Goal v10 target freeze (A6/R-D3a-3/R-D3a-4): explicit-ceiling/default; frozen JS/native blow formula/symmetric spread retained; Lisvus min-1 alternative explicit ceiling; Mobius constants non-canonical; blow packets/NPC shield runtime #293."
     },
     {
       "ruleId": "damage.magic_formula",
@@ -6386,7 +6386,7 @@
       "leanTheoremCount": 11,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Non-finite/negative-zero and bit-exact f64 rounding behavior pinned by oracle vectors; Lean proves JS half-up ties, native<=C4 minimum, half-resist >=1, full-resist 0 vs C4 failure 1, reflection redirect <= damage and known values."
+      "limit": "Non-finite/negative-zero and bit-exact f64 rounding behavior pinned by oracle vectors; Lean proves JS half-up ties, native<=C4 minimum, half-resist >=1, full-resist 0 vs C4 failure 1, reflection redirect <= damage and known values. Goal v10 target freeze (A6/R-D3a-4): explicit-ceiling/default; frozen JS/native minimum-damage/rounding default retained (physical/blow max(0,rounded), perfect block=1, half-resist max(1,round), reflection floor); Lisvus min-1 alternative is a recorded explicit divergence not re-adjudicated; magic full-failure base=1 applies on R-D3a-2 rows; runtime #293."
     },
     {
       "ruleId": "req.gear_requirements",

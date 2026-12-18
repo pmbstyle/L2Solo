@@ -258,7 +258,7 @@
         "skill.cleanse_cancel_bane",
         "sa.weapon_procs"
       ],
-      "issue": "https://github.com/TON14/L2Solo/issues/330",
+      "issue": "https://github.com/TON14/L2Solo/issues/293",
       "owner": "lead",
       "status": "emulator consensus and public C4 l2hub effect data recorded: resisted magic = 1, min 1 physical/blow, magic crit only on full success, ignore levelDepend in magic failure roll, block-first shield order, Purify/Cancel/Bane public thresholds/rates; JS/native divergences remain under their runtime issues; internal reference review of C4 data for weapon SA 3075/3079 (Magic Paralyze): p_block_act paralyze, activate_rate 20, lv_bonus_rate 1, abnormal_time 120 s (unit-calibrated; lineage2wiki C4 mirror lists Abnormal Time 120 / Activate Rate 20 / P Block Act); C4 item data + Mobius C4 item XML bind 5639 -> 3075-1 5%, 6315/7718 -> 3079-3 5%; 15 s remains the current L2Solo compatibility policy, Mobius C4 30 s is an outlier (other chronicle/emulator values vary); data/runtime adoption is a clean-core handoff (#329). D-11 SA final reference disposition: adopt C4 data canonical 120 s / activate_rate 20 / p_block_act paralyze + basic_property wit (3075 L1-2 ML64/67; 3079 L1-6 ML46/49/52/55/28/61) and source-confirmed item bindings 5639 -> 3075-1 5%, 6315/7718 -> 3079-3 5%; four-build cross-check confirms the action-block effect state and no -50% speed modifiers in C4; data/Items/weapon_sa.json + WEAPON_SA.md are frozen (15 s compatibility, 5639 10%, 6315/7718 3079-1, no 3079-3) so adoption is a clean-core data/runtime handoff (#329); C4Spec/WeaponSets models the constants/bindings and sa.weapon_procs vectors pin them; Goal v10 target freeze (A3/A6): no -50% speed modifiers part of the C4 effect; Magic Paralyze target order = 5% item proc then standard effect-landing with activate_rate=20/lv_bonus_rate=1/wit (activate_rate is a landing parameter, not a second proc roll); exact reference-binary order/landing-success helper = explicit ceiling. R-D3a-1 target = shield block first then conditional perfect block (perfect damage 1; default 4% conditional or 2 x factor; factor/rate/special branches = explicit ceiling); R-D3a-2 target = magic crit x4 rolled before resist and applied in all branches, full failure base 1, half base x0.5, full success base (exact success-probability helper = explicit ceiling); R-D3a-3 target = symmetric per-weapon random-damage spread matching current JS/native model (Lisvus fixed 0..10% divergence); minimal damage R-D3a-4 untouched; frozen model/vectors for R-D3a-1/R-D3a-2 align in Goal v11 (modelSyncDebt MSD-02/MSD-03); public emulator/JS divergences recorded; handoff #293/#329"
     },
@@ -2978,7 +2978,7 @@
         "oracle-vectors/hit-crit.json"
       ],
       "gapStatus": "closed",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "hit.night#2",
@@ -2997,7 +2997,7 @@
         "oracle-vectors/hit-crit.json"
       ],
       "gapStatus": "closed",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "hit.night#3",
@@ -3016,7 +3016,7 @@
         "oracle-vectors/hit-crit.json"
       ],
       "gapStatus": "closed",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "crit.physical#1",
@@ -3038,7 +3038,7 @@
         "oracle-vectors/hit-crit.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "crit.physical#2",
@@ -3060,7 +3060,7 @@
         "oracle-vectors/hit-crit.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "crit.physical#3",
@@ -3082,7 +3082,7 @@
         "oracle-vectors/hit-crit.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "crit.physical#4",
@@ -3104,7 +3104,7 @@
         "oracle-vectors/hit-crit.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "crit.physical_skill#1",
@@ -3162,7 +3162,7 @@
         "oracle-vectors/hit-crit.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "crit.magic#2",
@@ -3182,7 +3182,7 @@
         "oracle-vectors/hit-crit.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "crit.magic#3",
@@ -3202,7 +3202,7 @@
         "oracle-vectors/hit-crit.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "crit.magic#4",
@@ -3222,7 +3222,7 @@
         "oracle-vectors/hit-crit.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "stats.effect_stat_keys#1",
@@ -3246,7 +3246,7 @@
         "oracle-vectors/hit-crit.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "stats.effect_stat_keys#2",
@@ -3270,7 +3270,7 @@
         "oracle-vectors/hit-crit.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "stats.effect_stat_keys#3",
@@ -3294,7 +3294,7 @@
         "oracle-vectors/hit-crit.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "stats.effect_stat_keys#4",
@@ -3318,7 +3318,7 @@
         "oracle-vectors/hit-crit.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "shot.item_grade_compatibility#1",
@@ -3934,7 +3934,7 @@
         "oracle-vectors/damage-modifiers.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "damage.target_modifiers#2",
@@ -3964,7 +3964,7 @@
         "oracle-vectors/damage-modifiers.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "damage.target_modifiers#3",
@@ -3994,7 +3994,7 @@
         "oracle-vectors/damage-modifiers.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "damage.target_modifiers#4",
@@ -4024,7 +4024,7 @@
         "oracle-vectors/damage-modifiers.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "pvp.damage_multiplier#1",
@@ -4044,7 +4044,7 @@
         "oracle-vectors/damage-modifiers.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "pvp.damage_multiplier#2",
@@ -4064,7 +4064,7 @@
         "oracle-vectors/damage-modifiers.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "pvp.damage_multiplier#3",
@@ -4084,7 +4084,7 @@
         "oracle-vectors/damage-modifiers.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "item.stackable_semantics#1",
@@ -6720,7 +6720,7 @@
       "domain": "D5",
       "classification": "implementation_gap",
       "severity": "medium",
-      "summary": "Command channel is absent end-to-end in native (and in pre-cutover JS); D0:0D/0E/0F, 50-party/activation rules, leader/oust/disband, same-CC non-hostility and no-reward invariant have no runtime.",
+      "summary": "Command channel is absent end-to-end in native (and in pre-cutover JS); D0:0D/0E/0F, 50-party/activation rules, leader/oust/disband, same-CC non-hostility and no-reward invariant have no runtime. Goal v10 A10-14: no command-channel rewards (party-only canonical); membership runtime deferred to issue 332; no Goal v11 commitment.",
       "citations": [
         "lisvus-command-channel",
         "lisvus-req-mpcc",
@@ -6769,7 +6769,7 @@
         "oracle-vectors/stats-base.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "stats.vitals_and_load#1",
@@ -6789,7 +6789,7 @@
         "oracle-vectors/stats-base.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "stats.situational_stat_multipliers#1",
@@ -6809,7 +6809,7 @@
         "oracle-vectors/stats-base.json"
       ],
       "gapStatus": "open",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "stats.situational_stat_multipliers#2",
@@ -6829,7 +6829,7 @@
         "oracle-vectors/stats-base.json"
       ],
       "gapStatus": "open",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "hit.physical#1",
@@ -6850,7 +6850,7 @@
         "oracle-vectors/hit-land.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "hit.physical#2",
@@ -6871,7 +6871,7 @@
         "oracle-vectors/hit-land.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "hit.shield_block#1",
@@ -6893,7 +6893,7 @@
         "oracle-vectors/hit-land.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "hit.shield_block#2",
@@ -6913,7 +6913,7 @@
         "oracle-vectors/hit-land.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "hit.blow_land#1",
@@ -6940,7 +6940,7 @@
       "domain": "D3",
       "classification": "reference_divergence",
       "severity": "medium",
-      "summary": "Lisvus/Mobius magic-success failure rolls ignore levelDepend; levelDepend belongs to effect-land (144 skills declare it, including magic NPC skills). JS/native include levelDepend in magic-success failure chance (DEC-24); runtime gap #330.",
+      "summary": "Lisvus/Mobius magic-success failure rolls ignore levelDepend; levelDepend belongs to effect-land (144 skills declare it, including magic NPC skills). JS/native include levelDepend in magic-success failure chance (DEC-24); runtime gap #330. Goal v10 target freeze (A6/R-D3a-5): explicit-ceiling/default; frozen default includes levelDepend (JS/native); Lisvus ignore-levelDepend is a recorded public divergence/alternative; runtime #293.",
       "citations": [
         "lisvus-formulas-combat",
         "mobius-formulas"
@@ -6949,7 +6949,7 @@
         "oracle-vectors/hit-land.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "magic.resist_outcome#1",
@@ -6966,7 +6966,7 @@
         "oracle-vectors/hit-land.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "hit.effect_land#1",
@@ -6987,7 +6987,7 @@
         "oracle-vectors/hit-land.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "hit.effect_land#2",
@@ -7008,7 +7008,7 @@
         "oracle-vectors/hit-land.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "hit.effect_land#3",
@@ -7029,7 +7029,7 @@
         "oracle-vectors/hit-land.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "hit.effect_land#4",
@@ -7050,7 +7050,7 @@
         "oracle-vectors/hit-land.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "hit.lethal_strike#1",
@@ -7144,7 +7144,7 @@
         "oracle-vectors/damage-formulas.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "damage.physical_formula#2",
@@ -7165,7 +7165,7 @@
         "oracle-vectors/damage-formulas.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "damage.physical_formula#3",
@@ -7186,7 +7186,7 @@
         "oracle-vectors/damage-formulas.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "damage.physical_skill_resolution#1",
@@ -7208,7 +7208,7 @@
         "oracle-vectors/damage-formulas.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "damage.physical_skill_resolution#2",
@@ -7230,7 +7230,7 @@
         "oracle-vectors/damage-formulas.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "damage.physical_skill_resolution#3",
@@ -7252,7 +7252,7 @@
         "oracle-vectors/damage-formulas.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "damage.blow_formula#1",
@@ -7307,7 +7307,7 @@
         "oracle-vectors/damage-formulas.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "damage.magic_formula#2",
@@ -7328,7 +7328,7 @@
         "oracle-vectors/damage-formulas.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "damage.reflection#1",
@@ -7348,7 +7348,7 @@
         "oracle-vectors/damage-formulas.json"
       ],
       "gapStatus": "open",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "damage.reflection#2",
@@ -7368,7 +7368,7 @@
         "oracle-vectors/damage-formulas.json"
       ],
       "gapStatus": "open",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "damage.life_steal#1",
@@ -7388,7 +7388,7 @@
         "oracle-vectors/damage-formulas.json"
       ],
       "gapStatus": "open",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "damage.life_steal#2",
@@ -7408,7 +7408,7 @@
         "oracle-vectors/damage-formulas.json"
       ],
       "gapStatus": "open",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "damage.overhit_capture#1",
@@ -7436,7 +7436,7 @@
       "domain": "D3",
       "classification": "reference_divergence",
       "severity": "medium",
-      "summary": "Lisvus and Mobius return minimum 1 for positive physical/blow damage and 1 for full magic failure; pre-cutover JS/native round and floor at 0. DEC-24; runtime gap #330.",
+      "summary": "Lisvus and Mobius return minimum 1 for positive physical/blow damage and 1 for full magic failure; pre-cutover JS/native round and floor at 0. DEC-24; runtime gap #330. Goal v10 target freeze (A6/R-D3a-4): explicit-ceiling/default; frozen JS/native minimum-damage/rounding default retained; Lisvus min-1 alternative is a recorded public divergence not re-adjudicated; magic full-failure base=1 applies on R-D3a-2 rows; runtime #293.",
       "citations": [
         "lisvus-formulas-combat",
         "mobius-formulas"
@@ -7445,7 +7445,7 @@
         "oracle-vectors/damage-formulas.json"
       ],
       "gapStatus": "partial",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "req.gear_requirements#1",
@@ -7998,7 +7998,7 @@
         "oracle-vectors/effects.json"
       ],
       "gapStatus": "open",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "effect.damage_reflection#2",
@@ -8019,7 +8019,7 @@
         "oracle-vectors/effects.json"
       ],
       "gapStatus": "open",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "shot.cost_modifiers#1",
@@ -8219,7 +8219,7 @@
       "domain": "D3",
       "classification": "reference_divergence",
       "severity": "medium",
-      "summary": "Internal reference review of C4 skill data gives 3075/3079 p_block_act paralyze, activate_rate 20, lv_bonus_rate 1, abnormal_time 120 s; the lineage2wiki C4 mirror lists Abnormal Time 120 / Activate Rate 20 / P Block Act, and public C4 Might/Decrease Weight (1200 = 20 min) vs Dryad Root (30 = 30 s) calibrate 120 = 120 s. Mobius C4 XML declares 30 s (outlier; other chronicle/emulator values vary); Lisvus XML has no duration/effect body; 15 s is the current L2Solo compatibility policy. internal reference review of C4 item data and public Mobius C4 item XML agree: 5639 -> 3075 L1 5%, 6315/7718 -> 3079 L3 5%; current catalog uses 5639 10% and 3079 L1. Data/runtime stay frozen pending clean-core follow-up; binary/retail confirmation of the data answer remains open (DEC-24, issue #329). Canonical C4 data answer (D-11 final reference): abnormal_time 120 s, activate_rate 20, p_block_act/paralyze, basic_property wit; C4 item bindings 5639 -> 3075-1 5%, 6315/7718 -> 3079-3 5% (3079-3 proc definition missing in frozen catalog). Four-build cross-check confirms the action-block passive effect applies the action-block state and finds no -50% speed modifiers in the C4 effect. Frozen data/Items/weapon_sa.json keeps the 15 s compatibility policy, 5639 10% and 6315/7718 3079-level-1; adoption of the canonical values is a clean-core data/runtime follow-up (#329). Goal v10 target freeze (A3): no -50% speed modifiers are part of the C4 effect; target order = item proc then standard effect landing with activate_rate=20/lv_bonus_rate=1/wit; exact reference-binary order/landing-success helper is an explicit ceiling; frozen 15 s catalog is compatibility policy. Goal v10 target freeze (A3): no -50% speed modifiers are part of the C4 effect; target order = item proc 5% then standard effect landing with activate_rate=20/lv_bonus_rate=1/wit (activate_rate is a landing parameter, not a second proc roll); exact reference-binary order/landing-success helper is an explicit ceiling; frozen 15 s catalog is compatibility policy; handoff #329.",
+      "summary": "Internal reference review of C4 skill data gives 3075/3079 p_block_act paralyze, activate_rate 20, lv_bonus_rate 1, abnormal_time 120 s; the lineage2wiki C4 mirror lists Abnormal Time 120 / Activate Rate 20 / P Block Act, and public C4 Might/Decrease Weight (1200 = 20 min) vs Dryad Root (30 = 30 s) calibrate 120 = 120 s. Mobius C4 XML declares 30 s (outlier; other chronicle/emulator values vary); Lisvus XML has no duration/effect body; 15 s is the current L2Solo compatibility policy. internal reference review of C4 item data and public Mobius C4 item XML agree: 5639 -> 3075 L1 5%, 6315/7718 -> 3079 L3 5%; current catalog uses 5639 10% and 3079 L1. Data/runtime stay frozen pending clean-core follow-up; binary/retail confirmation of the data answer remains open (DEC-24, issue #329). Canonical C4 data answer (D-11 final reference): abnormal_time 120 s, activate_rate 20, p_block_act/paralyze, basic_property wit; C4 item bindings 5639 -> 3075-1 5%, 6315/7718 -> 3079-3 5% (3079-3 proc definition missing in frozen catalog). Four-build cross-check confirms the action-block passive effect applies the action-block state and finds no -50% speed modifiers in the C4 effect. Frozen data/Items/weapon_sa.json keeps the 15 s compatibility policy, 5639 10% and 6315/7718 3079-level-1; adoption of the canonical values is a clean-core data/runtime follow-up (#329). Goal v10 target freeze (A3): no -50% speed modifiers are part of the C4 effect; target order = item proc 5% then standard effect landing with activate_rate=20/lv_bonus_rate=1/wit (activate_rate is a landing parameter, not a second proc roll); exact reference-binary order/landing-success helper is an explicit ceiling; frozen 15 s catalog is compatibility policy; handoff #329.",
       "citations": [
         "lisvus-skills-xml-3000-3099",
         "mobius-skills-xml-3000-3099",

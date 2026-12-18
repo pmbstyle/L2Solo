@@ -420,9 +420,9 @@
       "targetLevel": "B",
       "priority": "P1",
       "owner": "spec-d6",
-      "justification": "B with explicit limit: order/turnover/remaining, configure bounds, tick, buy/sell gates, reward selection/count, harvest increment and claim transitions are proven; the crop-sell treasury direction is authority-unresolved (recorded divergence), so no treasury-sign claim is made, and runtime manor NPC/trade/harvest paths are absent (issues 348/211).",
+      "justification": "B with explicit limit: order/turnover/remaining, configure bounds, tick, buy/sell gates, reward selection/count, harvest increment and claim transitions are proven; Goal v10 A5 target confirms treasury direction (seed sales credit the castle treasury; 06:00 reserve/debit; 20:00 90% mature-crop transfer + unspent refund; 5% cross-territory fee; config window 20:00-06:00; timing/ordering ceiling), while frozen C4Spec/Manor + manor-fishing-rift.json still encode JS per-sale/100% behavior and a stale direction note and align in Goal v11 (modelSyncDebt MSD-01); runtime manor NPC/trade/harvest paths absent (issues 348/211).",
       "currentLevel": "B",
-      "limit": "Crop-sell treasury direction authority-unresolved; runtime absent. Goal v10 target freeze (A5): C4 accounting target (06:00 reserve, 20:00 90% transfer+refund, 5% fee, config window 20:00-06:00); timing ceiling; JS per-sale/100% = L2Solo policy fallback; frozen model/vectors align in Goal v11 (modelSyncDebt MSD-01); runtime #348."
+      "limit": "Goal v10 target freeze (A5): C4 accounting target = seed credit treasury, 06:00 reserve/debit, 20:00 90% transfer + unspent refund, 5% fee, config window 20:00-06:00; timing/ordering ceiling explicit; JS per-sale/100% = L2Solo policy fallback (A10-13); frozen model/vectors align in Goal v11 (modelSyncDebt MSD-01); runtime #348."
     },
     "fishing.rod_and_shot": {
       "formalizability": "state-pipeline",

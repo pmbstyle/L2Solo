@@ -801,7 +801,7 @@ function buildMatrix(s, decisions, counts, errors) {
   }
   for (const rid of bridgeableIds) {
     const r = rowByRule.get(rid);
-    formalDebtItems.push({ ruleId: rid, domain: r.domain, group: 'bridgeable-follow-up', debtClass: 'proof-debt', bridgeStatus: 'none (bridgeable follow-up)', refinementModule: null, refinementTheoremCount: 0, closure: 'pure-Lean bridge where an extracted kernel exists; no fake refinement; optional post-v11 follow-up', handoffIssues: r.issueRefs || [], semanticBlocker: false });
+    formalDebtItems.push({ ruleId: rid, domain: r.domain, group: 'bridgeable-follow-up', debtClass: 'proof-debt', bridgeStatus: 'none (bridgeable follow-up candidate)', refinementModule: null, refinementTheoremCount: 0, closure: 'optional post-v11 bridge candidate only where an extracted kernel exists; candidates may remain non-bridgeable; no fake refinement', handoffIssues: r.issueRefs || [], semanticBlocker: false });
   }
   const proofDebtCount = formalDebtItems.filter((i) => i.debtClass === 'proof-debt').length;
   const runtimeDependentCount = formalDebtItems.filter((i) => i.debtClass === 'runtime-dependent').length;
@@ -819,7 +819,7 @@ function buildMatrix(s, decisions, counts, errors) {
     bridgedRuleIds: bridgedIds,
     refinedRuleIds: refinedIds,
     partialCeilings: partialIds.map((rid) => ({ ruleId: rid, domain: rowByRule.get(rid).domain, module: ctx.ruleById.get(rid).refinementModule || null, ceiling: 'partial: extracted default-chance/kernel subset only; remaining components are unextracted runtime code or absent runtime state; not upgradable by pure Lean without fake refinement' })),
-    bridgeableFollowUps: bridgeableIds.map((rid) => ({ ruleId: rid, domain: rowByRule.get(rid).domain, closure: 'pure-Lean bridge where kernel exists; optional; no fake refinement' })),
+    bridgeableFollowUps: bridgeableIds.map((rid) => ({ ruleId: rid, domain: rowByRule.get(rid).domain, closure: 'optional post-v11 bridge candidate only where an extracted kernel exists; candidates may remain non-bridgeable; no fake refinement' })),
     weightCanonicalVsFrozenSplit: {
       canonicalRuleId: fp.weightCanonicalRuleId, canonicalRefinementStatus: wc ? wc.formalStatus.refinementStatus : null, canonicalLeanStatus: wc ? wc.formalStatus.leanStatus : null,
       frozenRuleId: fp.weightFrozenRuleId, frozenRefinementStatus: wf ? wf.formalStatus.refinementStatus : null, frozenRefinementModule: wf ? (ctx.ruleById.get(fp.weightFrozenRuleId).refinementModule || null) : null,
@@ -836,7 +836,7 @@ function buildMatrix(s, decisions, counts, errors) {
     closurePriorities: [
       { priority: 'P1', label: 'death/party Aeneas deferral + weight canonical/frozen split', ruleIds: [...deathPartyIds, fp.weightCanonicalRuleId, fp.weightFrozenRuleId].filter(Boolean).sort(), closure: 'after Goal v11 clean-core runtime kernels/state exist; no fake bridge' },
       { priority: 'P2', label: 'partial refinement ceilings', ruleIds: partialIds.slice().sort(), closure: 'only if the unextracted runtime kernels/state appear; keep partial otherwise' },
-      { priority: 'P3', label: 'pure-Lean bridgeable follow-ups', ruleIds: bridgeableIds.slice().sort(), closure: 'optional pure-Lean bridges where extracted kernels exist; no fake refinement' },
+      { priority: 'P3', label: 'pure-Lean bridgeable follow-ups', ruleIds: bridgeableIds.slice().sort(), closure: 'optional post-v11 bridge candidates where an extracted kernel exists; candidates may remain non-bridgeable; no fake refinement' },
       { priority: 'P4', label: 'non-bridge scope boundaries', closure: 'f64/RNG/data/SQL/pipeline rules remain vector/test-pinned; not formal bridge targets' },
       { priority: 'P5', label: 'documentation reconciliation', closure: 'keep formal counts/ceilings/deferral wording in sync when closure work lands' }
     ],

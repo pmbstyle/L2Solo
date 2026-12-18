@@ -45,7 +45,7 @@
       "priority": "P1",
       "owner": "spec-d3a",
       "justification": "C4Spec.Combat magic-crit model: rate = clamp(8*(weapon?WIT_mod:1)*mCritRateMul + mCritRateAdd, 0, 300) via clampRat [0,300] lemmas; range/clamp/known values (unarmed 8, wild x4=32, add10=18, armed wit30 13.04, wit40 21.2, curse 5.6, wit99 cap 300, add -100 floor 0); strict >1000 rolls at 32/8 permille boundaries (known values); x4 raw magic critical; clampRat bounds/monotonicity and clampMagicCritPermille_bounds claimed here.",
-      "limit": "WIT table values and bit-exact f64/RNG stream pinned by oracle vectors; Lean proves the clampRat [0,300] cap, rate range/clamp/known values, strict roll boundary vectors and x4 raw critical identity.",
+      "limit": "WIT table values and bit-exact f64/RNG stream pinned by oracle vectors; Lean proves the clampRat [0,300] cap, rate range/clamp/known values, strict roll boundary vectors and x4 raw critical identity. Goal v10 target freeze (A6/R-D3a-2 adjacent): explicit-ceiling/default; frozen crit-rate/x4 default retained; R-D3a-2 ordering aligns via modelSyncDebt MSD-03; flat mCritRate key/armed edge explicit ceilings; runtime #293.",
       "currentLevel": "C"
     },
     "stats.effect_stat_keys": {
@@ -178,7 +178,7 @@
       "priority": "P1",
       "owner": "spec-d3a",
       "justification": "C4Spec.Combat blow-land model: behind-only condition (0x8) fails outside behind; non-crit-flag (0x10 clear) lands unconditionally (100); crit-flag base 70/60/50 scaled by (1+(DEX-20)/100)*blowRateMul with max 0; non-negativity, monotonicity in rateMul, inclusive roll iff decomposition, all 20 land-chance and roll known values.",
-      "limit": "Bit-exact f64 inputs and RNG stream pinned by oracle vectors; Lean proves blow-land condition/chance formulas, non-negativity, monotonicity in rateMul, inclusive roll iff decomposition and 20 land-chance/roll known values.",
+      "limit": "Bit-exact f64 inputs and RNG stream pinned by oracle vectors; Lean proves blow-land condition/chance formulas, non-negativity, monotonicity in rateMul, inclusive roll iff decomposition and 20 land-chance/roll known values. Goal v10 target freeze (A6/R-D3a-6): explicit-ceiling/default; frozen JS/native blow-land table retained; Lisvus calcBlow alternative explicit ceiling; Dagger Focus blowRateMul/facing/packet flags runtime #293.",
       "currentLevel": "C"
     },
     "magic.success_rate": {
@@ -187,7 +187,7 @@
       "priority": "P1",
       "owner": "spec-d3a",
       "justification": "C4Spec.Combat magic success-rate model: recursive exact rational pow13 = 1.3^diff with positivity and >=1 proofs; chance = clamp(100 - min(pow13,99), 1, 99); bounds [1,99]; non-positive diff -> 99; positive diff closed form 100 - pow13; oracle known values for diff 0,-3,1,2,5,9,10 (incl. 96.28707, 89.395500627, 86.2141508151).",
-      "limit": "Bit-exact f64 powf/rounding and the RNG stream pinned by oracle vectors; Lean proves pow13 recursion/positivity/ge-one and exponent 1..10 values, [1,99] chance bounds, nonpos->99, positive closed form and known chance values.",
+      "limit": "Bit-exact f64 powf/rounding and the RNG stream pinned by oracle vectors; Lean proves pow13 recursion/positivity/ge-one and exponent 1..10 values, [1,99] chance bounds, nonpos->99, positive closed form and known chance values. Goal v10 target freeze (A6/R-D3a-5): explicit-ceiling/default; frozen default includes levelDepend as in JS/native; Lisvus ignore-levelDepend is recorded public alternative; exact probability helper explicit ceiling; runtime #293.",
       "currentLevel": "C"
     },
     "magic.resist_outcome": {
@@ -205,7 +205,7 @@
       "priority": "P1",
       "owner": "spec-d3a",
       "justification": "C4Spec.Timing effect-land model (17 thms): save-stat code map, default levelDepend, level delta and band modifier (70+ doubling, -20/-3), shot modifier/threshold transform as rational pieces, abstract pow/sqrt parameters, immunity, [1,99] clamp bounds and exact known values (immune 0, paralyze 80, unmapped 83.2) plus stat/level/shot known values; irrational factor values and runtime ordering/gates stay vector-pinned.",
-      "limit": "Transcendental (mAtk/mDef)^0.2 and sqrt save-stat values, f64 evaluation, the remaining 18 chance vectors with irrational factors (e.g. 91.9837, 38.6370, 70.7567, 76.6530), trait-resist/vuln data and runtime ordering/gates (G-D3a-11) remain pinned by hit-land.json.",
+      "limit": "Transcendental (mAtk/mDef)^0.2 and sqrt save-stat values, f64 evaluation, the remaining 18 chance vectors with irrational factors (e.g. 91.9837, 38.6370, 70.7567, 76.6530), trait-resist/vuln data and runtime ordering/gates (G-D3a-11) remain pinned by hit-land.json. Goal v10 target freeze (A6/R-D3a-6): explicit-ceiling/default; frozen JS/native effect-land formula/order retained; Lisvus stat-then-clamp-then-resist alternative explicit ceiling; BaseLandRate defaults/save-stat/target-stat/NPC caster/packets runtime #293/#343.",
       "currentLevel": "C"
     },
     "hit.lethal_strike": {
@@ -250,7 +250,7 @@
       "priority": "P1",
       "owner": "spec-d3a",
       "justification": "C4Spec.Combat blow raw-damage model: base = pAtk*(soulshot?2:1)+power; damage = max(0,critMul)*base + critAdd*(13/2); raw = 70*damage/max(1,pDef) + pAtkRnd*clamp(rng,0,1). Proven: nonneg (pAtk,power,critAdd>=0), monotone in pAtk/power/critMul (base>=0)/critAdd/rng, RNG term bounds (clampRat in [0,1], term in [0,pAtkRnd]), max(1,pDef) guard for pDef<=1, and all 15 oracle raw known values (11 previous + blow-qa-10/12/13/14). Final modifier*raw + jsRound + skill-crit composition is not claimed here (damage.physical_skill_resolution target B; damage.rounding_and_minimum).",
-      "limit": "Bit-exact f64 evaluation/rounding and RNG stream pinned by oracle vectors; Lean proves blow raw nonneg, monotonicity in pAtk/power/critMul(base>=0)/critAdd/rng, RNG clamp term bounds, max(1,pDef) guard and all 15 oracle raw known values; final modifier*raw+jsRound+skill-crit composition is not claimed here (damage.physical_skill_resolution target B, damage.rounding_and_minimum).",
+      "limit": "Bit-exact f64 evaluation/rounding and RNG stream pinned by oracle vectors; Lean proves blow raw nonneg, monotonicity in pAtk/power/critMul(base>=0)/critAdd/rng, RNG clamp term bounds, max(1,pDef) guard and all 15 oracle raw known values; final modifier*raw+jsRound+skill-crit composition is not claimed here (damage.physical_skill_resolution target B, damage.rounding_and_minimum). Goal v10 target freeze (A6/R-D3a-3/R-D3a-4): explicit-ceiling/default; frozen JS/native blow formula/symmetric spread retained; Lisvus min-1 alternative explicit ceiling; Mobius constants non-canonical; blow packets/NPC shield runtime #293.",
       "currentLevel": "C"
     },
     "damage.magic_formula": {
@@ -294,7 +294,7 @@
       "priority": "P1",
       "owner": "spec-d3a",
       "justification": "C4Spec.Combat rounding/minimum model: JS Math.round half-up ties (0.5->1, 1.5->2, 2.5->3, negative floor), native max(0,round) vs C4 min(1,round) for positive raw, native<=C4 for all raw, perfect block=1, half-resist max(1,round(raw/2)) with 0.5/1.5/2.4/101/103 known values, full-resist 0 vs C4 failure 1, reflection integer floor redirect known values and <=damage bound.",
-      "limit": "Non-finite/negative-zero and bit-exact f64 rounding behavior pinned by oracle vectors; Lean proves JS half-up ties, native<=C4 minimum, half-resist >=1, full-resist 0 vs C4 failure 1, reflection redirect <= damage and known values.",
+      "limit": "Non-finite/negative-zero and bit-exact f64 rounding behavior pinned by oracle vectors; Lean proves JS half-up ties, native<=C4 minimum, half-resist >=1, full-resist 0 vs C4 failure 1, reflection redirect <= damage and known values. Goal v10 target freeze (A6/R-D3a-4): explicit-ceiling/default; frozen JS/native minimum-damage/rounding default retained (physical/blow max(0,rounded), perfect block=1, half-resist max(1,round), reflection floor); Lisvus min-1 alternative is a recorded explicit divergence not re-adjudicated; magic full-failure base=1 applies on R-D3a-2 rows; runtime #293.",
       "currentLevel": "C"
     },
     "req.gear_requirements": {
