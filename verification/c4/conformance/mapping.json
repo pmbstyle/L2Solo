@@ -370,10 +370,10 @@
         "model correction applied - final (C4-internal-canonical: nDay pass-through default 7; 24h/8-fail payment; static per-hall table; L2Solo 1-day/round/2-week reserve policy; runtime handoff #349)": 1,
         "model correction applied - final (C4-internal-canonical; frozen runtime clean-core handoff #364/#334)": 1,
         "model correction applied - final (C4-internal-canonical; frozen runtime clean-core update tracked separately)": 12,
-        "model correction applied - final (C4-public C4 accounting target; Goal v12 defaults; runtime handoff #348)": 1,
+        "model correction applied - final (C4-public C4 accounting target; reference-perfect defaults; runtime handoff #348)": 1,
         "no change (publicly resolved; model retained)": 2,
         "no model change": 1,
-        "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)": 22
+        "resolved (reference/policy final; Goal 13 reference-perfect targets recorded in runtime-target-matrix; Goal v14 clean-core runtime handoff; reference proof obligations 0)": 22
       },
       "byDecision": {
         "D-01": 7,
@@ -710,7 +710,7 @@
           "D-11"
         ],
         "statuses": [
-          "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)"
+          "resolved (reference/policy final; Goal 13 reference-perfect targets recorded in runtime-target-matrix; Goal v14 clean-core runtime handoff; reference proof obligations 0)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
@@ -1671,7 +1671,7 @@
           "D-11"
         ],
         "statuses": [
-          "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)"
+          "resolved (reference/policy final; Goal 13 reference-perfect targets recorded in runtime-target-matrix; Goal v14 clean-core runtime handoff; reference proof obligations 0)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
@@ -1723,7 +1723,7 @@
           "D-11"
         ],
         "statuses": [
-          "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)"
+          "resolved (reference/policy final; Goal 13 reference-perfect targets recorded in runtime-target-matrix; Goal v14 clean-core runtime handoff; reference proof obligations 0)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
@@ -1775,7 +1775,7 @@
           "D-11"
         ],
         "statuses": [
-          "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)"
+          "resolved (reference/policy final; Goal 13 reference-perfect targets recorded in runtime-target-matrix; Goal v14 clean-core runtime handoff; reference proof obligations 0)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
@@ -1827,7 +1827,7 @@
           "D-11"
         ],
         "statuses": [
-          "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)"
+          "resolved (reference/policy final; Goal 13 reference-perfect targets recorded in runtime-target-matrix; Goal v14 clean-core runtime handoff; reference proof obligations 0)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
@@ -1879,7 +1879,7 @@
           "D-11"
         ],
         "statuses": [
-          "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)"
+          "resolved (reference/policy final; Goal 13 reference-perfect targets recorded in runtime-target-matrix; Goal v14 clean-core runtime handoff; reference proof obligations 0)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
@@ -1934,7 +1934,7 @@
           "D-11"
         ],
         "statuses": [
-          "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)"
+          "resolved (reference/policy final; Goal 13 reference-perfect targets recorded in runtime-target-matrix; Goal v14 clean-core runtime handoff; reference proof obligations 0)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
@@ -2203,7 +2203,7 @@
           "D-11"
         ],
         "statuses": [
-          "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)"
+          "resolved (reference/policy final; Goal 13 reference-perfect targets recorded in runtime-target-matrix; Goal v14 clean-core runtime handoff; reference proof obligations 0)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
@@ -2970,7 +2970,7 @@
           "D-11"
         ],
         "statuses": [
-          "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)"
+          "resolved (reference/policy final; Goal 13 reference-perfect targets recorded in runtime-target-matrix; Goal v14 clean-core runtime handoff; reference proof obligations 0)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
@@ -3135,7 +3135,7 @@
           "D-11"
         ],
         "statuses": [
-          "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)"
+          "resolved (reference/policy final; Goal 13 reference-perfect targets recorded in runtime-target-matrix; Goal v14 clean-core runtime handoff; reference proof obligations 0)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
@@ -3514,7 +3514,7 @@
           "D-11"
         ],
         "statuses": [
-          "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)"
+          "resolved (reference/policy final; Goal 13 reference-perfect targets recorded in runtime-target-matrix; Goal v14 clean-core runtime handoff; reference proof obligations 0)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
@@ -3625,7 +3625,7 @@
           "D-11"
         ],
         "statuses": [
-          "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)"
+          "resolved (reference/policy final; Goal 13 reference-perfect targets recorded in runtime-target-matrix; Goal v14 clean-core runtime handoff; reference proof obligations 0)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
@@ -4119,7 +4119,7 @@
           "D-11"
         ],
         "statuses": [
-          "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)"
+          "resolved (reference/policy final; Goal 13 reference-perfect targets recorded in runtime-target-matrix; Goal v14 clean-core runtime handoff; reference proof obligations 0)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
@@ -4230,7 +4230,7 @@
           "D-11"
         ],
         "statuses": [
-          "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)"
+          "resolved (reference/policy final; Goal 13 reference-perfect targets recorded in runtime-target-matrix; Goal v14 clean-core runtime handoff; reference proof obligations 0)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
@@ -4346,7 +4346,7 @@
           "D-11"
         ],
         "statuses": [
-          "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)"
+          "resolved (reference/policy final; Goal 13 reference-perfect targets recorded in runtime-target-matrix; Goal v14 clean-core runtime handoff; reference proof obligations 0)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
@@ -4623,7 +4623,7 @@
           "D-11"
         ],
         "statuses": [
-          "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)"
+          "resolved (reference/policy final; Goal 13 reference-perfect targets recorded in runtime-target-matrix; Goal v14 clean-core runtime handoff; reference proof obligations 0)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
@@ -4800,7 +4800,7 @@
           "D-11"
         ],
         "statuses": [
-          "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)"
+          "resolved (reference/policy final; Goal 13 reference-perfect targets recorded in runtime-target-matrix; Goal v14 clean-core runtime handoff; reference proof obligations 0)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
@@ -5304,7 +5304,7 @@
           "D-11"
         ],
         "statuses": [
-          "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)"
+          "resolved (reference/policy final; Goal 13 reference-perfect targets recorded in runtime-target-matrix; Goal v14 clean-core runtime handoff; reference proof obligations 0)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
@@ -7289,7 +7289,7 @@
           "D-11"
         ],
         "statuses": [
-          "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)"
+          "resolved (reference/policy final; Goal 13 reference-perfect targets recorded in runtime-target-matrix; Goal v14 clean-core runtime handoff; reference proof obligations 0)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
@@ -7603,7 +7603,7 @@
           "D-11"
         ],
         "statuses": [
-          "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)"
+          "resolved (reference/policy final; Goal 13 reference-perfect targets recorded in runtime-target-matrix; Goal v14 clean-core runtime handoff; reference proof obligations 0)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
@@ -9340,7 +9340,7 @@
           "D-11"
         ],
         "statuses": [
-          "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)"
+          "resolved (reference/policy final; Goal 13 reference-perfect targets recorded in runtime-target-matrix; Goal v14 clean-core runtime handoff; reference proof obligations 0)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
@@ -13299,7 +13299,7 @@
         ],
         "statuses": [
           "model correction applied - final (C4-internal-canonical: nDay pass-through default 7; 24h/8-fail payment; static per-hall table; L2Solo 1-day/round/2-week reserve policy; runtime handoff #349)",
-          "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)"
+          "resolved (reference/policy final; Goal 13 reference-perfect targets recorded in runtime-target-matrix; Goal v14 clean-core runtime handoff; reference proof obligations 0)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-04: clan_hall.auction_and_rent; D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
@@ -13850,7 +13850,7 @@
           "D-05"
         ],
         "statuses": [
-          "model correction applied - final (C4-public C4 accounting target; Goal v12 defaults; runtime handoff #348)"
+          "model correction applied - final (C4-public C4 accounting target; reference-perfect defaults; runtime handoff #348)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-05: manor.order_and_trade"

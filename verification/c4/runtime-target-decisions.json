@@ -1,18 +1,18 @@
 {
   "schemaVersion": 1,
   "schema": "c4-runtime-target-decisions/v1",
-  "title": "C4 Runtime Target Decisions — Goal 13 Reference Perfection (Zero-Limitation Closure)",
+  "title": "C4 Runtime Target Decisions — Reference Perfection (Zero-Limitation Closure)",
   "goal": "GIGA GOAL v13 — C4 Reference Perfection: Zero-Limitation Closure (lead-decided; reference-perfect; no Rust runtime changes); ready for Goal v14 clean-core runtime",
   "status": "reference-perfect",
   "publicSafe": true,
   "date": "2026-12-18",
-  "baseCommit": "465adf332",
-  "branch": "feat/c4-reference-certainty",
+  "baseCommit": "893e85bae",
+  "branch": "feat/c4-reference-perfect",
   "schemaNotes": [
-    "Goal 13 reference-perfect schema: status reference-perfect; readyForRuntime true; readyForGoalV14 true; all nine zero fields 0 (semanticUnresolved, referenceLimitations, dataGaps, openUnresolvedDivergences, referenceProofDebt, explicitCeiling, C4OutOfScope, mediumConfidenceOpen, modelSyncDebt).",
+    "Reference-perfect schema: status reference-perfect; readyForRuntime true; readyForGoalV14 true; all nine zero fields 0 (semanticUnresolved, referenceLimitations, dataGaps, openUnresolvedDivergences, referenceProofDebt, explicitCeiling, C4OutOfScope, mediumConfidenceOpen, modelSyncDebt).",
     "Final allowed target classes: C4-canonical-public, C4-canonical-internal, L2Solo-policy, configurable. Final authority labels: C4-public, C4-internal-canonical, L2Solo-policy. Final statuses: resolved, runtime-handoff. All 316 rules and A1-A11 have high or medium-high final reference confidence; no medium confidence remains.",
-    "Lead-decided: all reference targets, confidence levels, final targets and policy choices are final and lead-decided (no user sign-off required). Public divergences are closed documented divergences, not reference documented divergences; Goal v14 runtime-equivalence obligations are listed separately and are not reference runtime-equivalence obligation.",
-    "C4Spec/Proofs and oracle vectors encode the final reference target; extraction bridges/P3 pure-Lean closures and formal audit evidence are tracked separately from runtime-equivalence obligations. Runtime-only lag is separate from reference certainty.",
+    "Lead-decided: all reference targets, confidence levels, final targets and policy choices are final and lead-decided (no user sign-off required). Public divergences are closed documented divergences; Goal v14 runtime-equivalence obligations are listed separately and are not reference obligations.",
+    "C4Spec/Proofs and oracle vectors encode the final reference target; extraction bridges/P3 pure-Lean closures and formal audit evidence are tracked separately from runtime-equivalence obligations. Runtime-only lag is separate from reference certainty. 10 RTO groups cover 273 rule ids: all 265 runtime-handoff rules plus 8 resolved rules with residual runtime-equivalence components; every rule status remains final.",
     "Data baseline: full C4 snapshot (7,849 items, 782 recipes, 123 quest/recipe-source item references, Seven Signs/zone/spawn data) is reconciled in verification/c4/data-audit; runtime data import/loader/DB is a Goal v14 runtime-equivalence obligation."
   ],
   "targetClasses": {
@@ -346,7 +346,7 @@
       "relatedRuleIds": [
         "siege.castle_services_and_recovery"
       ],
-      "evidence": "Goal 12 final A2: canonical auction/rent edges and defaults finalized (seller nDay pass-through default 7; 24h payment processing with up to 8 failed days and CostFailDayLeft 1..7; static per-hall price/deposit/rent table; DB next_cost default 24h); L2Solo 1-day round/bump/weekly repossess/two-week reserve are labelled L2Solo simulation policy; runtime handoff #349.",
+      "evidence": "reference-perfect closure final A2: canonical auction/rent edges and defaults finalized (seller nDay pass-through default 7; 24h payment processing with up to 8 failed days and CostFailDayLeft 1..7; static per-hall price/deposit/rent table; DB next_cost default 24h); L2Solo 1-day round/bump/weekly repossess/two-week reserve are labelled L2Solo simulation policy; runtime handoff #349.",
       "publicSafeNote": "Public-safe: no private reference script keys, paths or offsets; canonical clan-hall edges and recorded final defaults only.",
       "signOffRef": null,
       "components": [
@@ -425,7 +425,7 @@
         "sa.attack_angle",
         "skill.cast_timeline"
       ],
-      "evidence": "Goal 13 final A3: three four-build packs agree on 120 s/activate_rate 20/lv_bonus_rate 1/wit and bindings; public C4 skill data/guides corroborate 120 s/20/wit; four-build effect pump confirms action-block state and no speed modifiers; generic effect-landing helper/order confirmed by targeted static RE and public C4 data; C4Spec/WeaponSets constants/bindings/proofs final; frozen 15 s catalog is labelled compatibility policy; runtime adoption #329 under Goal v14.",
+      "evidence": "Goal 14 clean-core runtime final A3: three four-build packs agree on 120 s/activate_rate 20/lv_bonus_rate 1/wit and bindings; public C4 skill data/guides corroborate 120 s/20/wit; four-build effect pump confirms action-block state and no speed modifiers; generic effect-landing helper/order confirmed by targeted static RE and public C4 data; C4Spec/WeaponSets constants/bindings/proofs final; frozen 15 s catalog is labelled compatibility policy; runtime adoption #329 under Goal v14.",
       "publicSafeNote": "Public-safe: data constants and public item bindings only; no private names, script keys, paths or offsets.",
       "signOffRef": null,
       "components": [
@@ -496,7 +496,7 @@
         "resurrect.restore_percent",
         "resurrect.skill_recovery"
       ],
-      "evidence": "Goal 13 final A4: canonical pet core (get_exp_type split, death taper, D-07 EXP+SP expMul parity); 2179 WIT factor table/slot resolved (WIT 20=1.00, WIT 1=0.40, WIT 99=47.20; power 200 full at WIT>=6); ineligible dead/expired/owner-mounted edge set as final lead default (no award, fixed-split owner keeps share, -1 party absent); radius 2500/damage-share/level-penalty preserved as labelled L2Solo policy; servitor EXP-only final target with public EXP+SP party divergence; runtime state/pipeline/packets #295/#322/#387 under Goal v14.",
+      "evidence": "Goal 14 clean-core runtime final A4: canonical pet core (get_exp_type split, death taper, D-07 EXP+SP expMul parity); 2179 WIT factor table/slot resolved (WIT 20=1.00, WIT 1=0.40, WIT 99=47.20; power 200 full at WIT>=6); ineligible dead/expired/owner-mounted edge set as final lead default (no award, fixed-split owner keeps share, -1 party absent); radius 2500/damage-share/level-penalty preserved as labelled L2Solo policy; servitor EXP-only final target with public EXP+SP party divergence; runtime state/pipeline/packets #295/#322/#387 under Goal v14.",
       "publicSafeNote": "Public-safe: pet model constants and public emulator divergence only; no private names, paths or offsets.",
       "signOffRef": null,
       "components": [
@@ -613,7 +613,7 @@
         "fishing.activity",
         "rift.diamond_exchange"
       ],
-      "evidence": "Goal 13 final A5: C4 accounting target = seed credit treasury, 06:00 reserve/debit, 20:00 90% mature-crop transfer + unspent refund, 5% floor cross-territory fee, config window 20:00-06:00 with final 20:06 boundary; sow per-level public formula target; pre-cutover JS per-sale/no-fee/100% = labelled L2Solo policy fallback; C4Spec/Manor + Proofs and vectors synced (MSD-01 resolved); frozen runtime/adapter remain old JS behavior and are Goal v14 clean-core runtime handoff #348.",
+      "evidence": "Goal 14 clean-core runtime final A5: C4 accounting target = seed credit treasury, 06:00 reserve/debit, 20:00 90% mature-crop transfer + unspent refund, 5% floor cross-territory fee, config window 20:00-06:00 with final 20:06 boundary; sow per-level public formula target; pre-cutover JS per-sale/no-fee/100% = labelled L2Solo policy fallback; C4Spec/Manor + Proofs and vectors synced (MSD-01 resolved); frozen runtime/adapter remain old JS behavior and are Goal v14 clean-core runtime handoff #348.",
       "publicSafeNote": "Public-safe: treasury direction/commission and public sow formula only; no private names, paths or offsets.",
       "signOffRef": null,
       "components": [
@@ -695,7 +695,7 @@
         "crit.magic"
       ],
       "relatedRuleIds": [],
-      "evidence": "Goal 13 final A6: targeted four-build static RE resolved the magic two-stage resist helper (offsets -130/-100, clamps 0/95 and 1/95, WIT-squared ratio, caster-state adjust 0 or +160), blow-land formula (positional/height/DEX/blowRate/caster multipliers, cap 80), blow-damage formula (crit-add 6.0, continuous spread, positional crit tables, no minimum-1 guard), shield perfect factor (2 x target DEX), magic crit rate (casterWIT*0.5*mul+add, no armed gate) and continuous symmetric spread; field slots confirmed (DEX/WIT/level, blow-rate, caster blow multiplier, burst/shot, crit tables); four-build primary-generation canonical basis confirmed with prior cross-build parity evidence; effect-land public/data target finalized with explicit 80/50/40 defaults; C4Spec/Combat + Proofs and vectors updated; runtime implementation/stat bindings and adapter alignment are Goal v14 clean-core runtime handoff #293/#343.",
+      "evidence": "Goal 14 clean-core runtime final A6: targeted four-build static RE resolved the magic two-stage resist helper (offsets -130/-100, clamps 0/95 and 1/95, WIT-squared ratio, caster-state adjust 0 or +160), blow-land formula (positional/height/DEX/blowRate/caster multipliers, cap 80), blow-damage formula (crit-add 6.0, continuous spread, positional crit tables, no minimum-1 guard), shield perfect factor (2 x target DEX), magic crit rate (casterWIT*0.5*mul+add, no armed gate) and continuous symmetric spread; field slots confirmed (DEX/WIT/level, blow-rate, caster blow multiplier, burst/shot, crit tables); four-build primary-generation canonical basis confirmed with prior cross-build parity evidence; effect-land public/data target finalized with explicit 80/50/40 defaults; C4Spec/Combat + Proofs and vectors updated; runtime implementation/stat bindings and adapter alignment are Goal v14 clean-core runtime handoff #293/#343.",
       "publicSafeNote": "Public-safe: formula/ordering description only; no private names, paths or offsets.",
       "signOffRef": null,
       "components": [
@@ -917,7 +917,7 @@
         "quest.registry_activation",
         "karma.town_travel_bot"
       ],
-      "evidence": "Goal 13 final A7: Seven Signs C4 canonical local-time cycle/target; full data snapshot covers Seven Signs 4361-4365/6388 (23 additional item refs present), runtime absent #333 under Goal v14; Noblesse/Olympiad/Hero final C4-internal-canonical targets (grant subclass 75 + Path to Noblesse; skills 325/326/327/1323-1327 including Harmony 250/Symphony 400; items 7694/6842/Hero weapons 6611-6621 PK-drop exempt; Olympiad monthly 18+3/week days 7/14/21/28, 20:00-24:00, 22 arenas, 45/180 s, exchange >40 cap 2000 @1000 GP/pt, hero/standby +100, classless bonus 50, transfer min(floor(p1/3),floor(p2/3)); hero match_count>=5, wins>=1, points then matches, exact tie -> no hero; post-C4 hero skill SQL fix excluded; PvP numeric anchor = Infinity hero weapon passives; teleport/price structure final, fee table configurable/runtime); player/hot clan C4 costs/cap 5; cold bot clan 6-8 L2Solo policy; siege scheduling configurable; bot economy L2Solo policy; runtime #333/#350 under Goal v14.",
+      "evidence": "Goal 14 clean-core runtime final A7: Seven Signs C4 canonical local-time cycle/target; full data snapshot covers Seven Signs 4361-4365/6388 (23 additional item refs present), runtime absent #333 under Goal v14; Noblesse/Olympiad/Hero final C4-internal-canonical targets (grant subclass 75 + Path to Noblesse; skills 325/326/327/1323-1327 including Harmony 250/Symphony 400; items 7694/6842/Hero weapons 6611-6621 PK-drop exempt; Olympiad monthly 18+3/week days 7/14/21/28, 20:00-24:00, 22 arenas, 45/180 s, exchange >40 cap 2000 @1000 GP/pt, hero/standby +100, classless bonus 50, transfer min(floor(p1/3),floor(p2/3)); hero match_count>=5, wins>=1, points then matches, exact tie -> no hero; post-C4 hero skill SQL fix excluded; PvP numeric anchor = Infinity hero weapon passives; teleport/price structure final, fee table configurable/runtime); player/hot clan C4 costs/cap 5; cold bot clan 6-8 L2Solo policy; siege scheduling configurable; bot economy L2Solo policy; runtime #333/#350 under Goal v14.",
       "publicSafeNote": "Public-safe: scope rulings only; no private names, paths or offsets.",
       "signOffRef": "A7",
       "components": [
@@ -974,8 +974,8 @@
           "scopeReference": "Final C4-internal-canonical Noblesse/Olympiad/Hero targets (four-build data + public C4 patch notes + reference client dialog); documented public divergences; Goal v14 clean-core runtime handoff #350.",
           "evidenceConfidence": "high",
           "canonicalRuleOverrides": {
-            "noblesse.grant_and_status": "Final Noblesse target: grant = subclass level 75 plus completion of the Path to a Noblesse quest series (public C4 patch notes; supersedes the earlier 76 + third-class default, recorded divergence); Noblesse status persists and/or grants on eligibility (idempotent); the status grants the C4 Noblesse skills 1323 Blessing of Noblesse (preserve abnormal; 5 Spirit Ore; 3600 s), 1324 Summon CP Potion, 1325 Fortune of Noblesse (reduce drop penalty; party range 1000; 4 Lucky Charm A; 3600 s), 1326 Harmony of Noblesse (i_m_attack 250 + remove m_power; 4-wizard energy; range 100; 5 targets), 1327 Symphony of Noblesse (i_m_attack 400 + remove m_power; 8-wizard energy; range 200; 5 targets), 325 Strider Siege Assault, 326 Build Advanced Headquarters, 327 Wyvern Aegis (+7000 P.Def / +6000 M.Def; 9 s; 20 Spirit Ore); items: 7694 Noblesse Tiara, 6611-6621 Infinity Hero weapons, 6842 hero circlet; public C4 entitlements: exclusive gatekeeper teleports, self titles, Monument of Heroes, PvP ability boost and tiara (numeric PvP/teleport/price details not asserted as a documented divergence).",
-            "olympiad.competition": "Final Olympiad target: calendar-month competition period anchored day 1 00:00 local time; reset to 18 points at period start and award +3 points at weeks 1-4 (days 7/14/21/28); nomination/selection on the first day of each month (olympiadNominationDayOfMonth = 1); local competition window 20:00-24:00; 22 arenas; eligible competitors are Noblesse who completed third-class transfer and compete in their main class with positive points (>0); one-on-one class and non-class matches with random pairing, 45 s preparation and 180 s maximum match; point transfer delta = min(floor(p1/3), floor(p2/3)): winner +delta, loser -delta; non-classed bonus 50; points above 50 exchange at 1000 Noblesse Gate Passes per point; lead-decided model defaults: minLevel 76, requiresNoblesse true, 18 initial +3/week, transfer divisor 3, 22 arenas, 45 s prep, 180 s match, 20:00-24:00 window, heroCountPerClass 1, heroDurationMonths 1 (one month; 30 days treated as one calendar month).",
+            "noblesse.grant_and_status": "Final Noblesse target: grant = subclass level 75 plus completion of the Path to a Noblesse quest series (public C4 patch notes; supersedes the earlier 76 + third-class default, recorded divergence); Noblesse status persists and/or grants on eligibility (idempotent); the status grants the C4 Noblesse skills 1323 Blessing of Noblesse (preserve abnormal; 5 Spirit Ore; 3600 s), 1324 Summon CP Potion, 1325 Fortune of Noblesse (reduce drop penalty; party range 1000; 4 Lucky Charm A; 3600 s), 1326 Harmony of Noblesse (i_m_attack 250 + remove m_power; 4-wizard energy; range 100; 5 targets), 1327 Symphony of Noblesse (i_m_attack 400 + remove m_power; 8-wizard energy; range 200; 5 targets), 325 Strider Siege Assault, 326 Build Advanced Headquarters, 327 Wyvern Aegis (+7000 P.Def / +6000 M.Def; 9 s; 20 Spirit Ore); items: 7694 Noblesse Tiara, 6611-6621 Infinity Hero weapons, 6842 hero circlet; public C4 entitlements: exclusive gatekeeper teleports, self titles, Monument of Heroes, PvP ability boost and tiara (numeric PvP/teleport/price details are recorded public divergences; PvP numeric anchor = Infinity hero weapon passives 3578-3598; teleport/price fee table configurable).",
+            "olympiad.competition": "Final Olympiad target: calendar-month competition period anchored day 1 00:00 local time; reset to 18 points at period start and award +3 points at weeks 1-4 (days 7/14/21/28); nomination/selection on the first day of each month (olympiadNominationDayOfMonth = 1); local competition window 20:00-24:00; 22 arenas; eligible competitors are Noblesse who completed third-class transfer and compete in their main class with positive points (>0); one-on-one class and non-class matches with random pairing, 45 s preparation and 180 s maximum match; point transfer delta = min(floor(p1/3), floor(p2/3)): winner +delta, loser -delta; non-classed bonus 50; points above 40 exchange (public >50 recorded divergence) at 1000 Noblesse Gate Passes per point; lead-decided model defaults: minLevel 76, requiresNoblesse true, 18 initial +3/week, transfer divisor 3, 22 arenas, 45 s prep, 180 s match, 20:00-24:00 window, heroCountPerClass 1, heroDurationMonths 1 (one month; 30 days treated as one calendar month).",
             "olympiad.hero_selection_and_status": "Final hero target: one hero per main class selected on the first day of each month after the month-long Olympiad; eligibility = Noblesse + main class + third-class transfer + match_count >= 5 + wins >= 1; highest Olympiad points wins, ties broken by most matches, and an exact tie on both points and matches produces no hero (four-build observed; public emulator first-row selection recorded divergence); hero status lasts one month, clears at the next selection, and hero abilities are activated at the Monument of Heroes; Hero weapons 6611-6621 are returned/impounded after one month and are exempt from PK drops; hero_type flag and reset state; items 6842 hero circlet and 7694 Noblesse Tiara flags; public hero abilities: exclusive weapons, aura, Hero Voice (10 s cooldown), Monument of Heroes; lead-decided model defaults: heroCountPerClass 1, heroDurationMonths 1 (one month; 30 days treated as one calendar month)."
           },
           "runtimeExpectation": "Goal v14 clean-core runtime: implement Noblesse grant/status/skills/items and Olympiad competition/hero selection/status per final internal canonical targets; handoff 350.",
@@ -985,7 +985,7 @@
             "https://github.com/TON14/L2Solo/issues/350"
           ],
           "classification": "C4-canonical scope (in scope)",
-          "recommendation": "Bring Noblesse/Olympiad into C4 scope with final targets from four-build skill data and public C4 patch notes; implement under Goal 13 handoff 350.",
+          "recommendation": "Bring Noblesse/Olympiad into C4 scope with final targets from four-build skill data and public C4 patch notes; implement under Goal 14 clean-core runtime handoff 350.",
           "canonicalRuleOrDefault": "Final Noblesse/Olympiad/Hero target: Noblesse grant = subclass level 75 + Path to a Noblesse quest series; status persistence; skills 1323 Blessing (5 Spirit Ore, 3600 s), 1324 Summon CP Potion, 1325 Fortune (4 Lucky Charm A, range 1000, 3600 s), 1326 Harmony (i_m_attack 250 + remove m_power, count 4, range 100, 5 targets), 1327 Symphony (i_m_attack 400 + remove m_power, count 8, range 200, 5 targets), 325 Strider Siege Assault, 326 Build Advanced Headquarters, 327 Wyvern Aegis (+7000 P.Def/+6000 M.Def, 9 s, 20 Spirit Ore); items 7694 Noblesse Tiara, 6611-6621 Hero weapons (PK-drop exempt), 6842 hero circlet; Harmony/Symphony 250/400 vs public 2x/4x Elemental Assault 500 recorded public divergence; PvP numeric anchor = Infinity hero weapon passives (3578-3598), no separate flat Noblesse scalar; teleport/price structure final with configurable/runtime fee table; Olympiad calendar-month period day 1, 18 initial +3 at days 7/14/21/28, 20:00-24:00, 22 arenas, 45 s prep/180 s match, eligibility Noblesse+third-class+main-class+points>0, transfer min(floor(p1/3),floor(p2/3)), classless bonus 50, exchange >40 with cap 2000 at 1000 GP/pt and hero/standby +100 points (public >50 recorded divergence); hero 1 per main class, match_count>=5, wins>=1, highest points then most matches, exact tie -> no hero, one-month status, stand-by/Monument activation, Hero weapons returned/impounded and PK-drop exempt; post-C4 hero skill SQL fix excluded."
         },
         {
@@ -1027,7 +1027,7 @@
           ],
           "scopeReference": "A7-03/A10-07: cold living-world simulation auto-levels bot clans by clamp(avg_level/6,0,8), ignoring SP/Adena/proof costs and exceeding C4 cap 5; explicit cold-only L2Solo-policy extension.",
           "canonicalRuleOrDefault": "L2Solo cold-simulation policy extension: bot clan levels 6-8 via clamp(avg_member_level/6, 0, 8); player/hot target remains C4 costs + cap 5; never apply the cold extension to player clans.",
-          "runtimeExpectation": "Goal 13: keep the cold bot extension guarded to cold/bot simulation scope as explicit L2Solo policy; implement C4 player/hot path; tests for cost/cap and cold/hot consistency. Handoff #326.",
+          "runtimeExpectation": "Goal 14 clean-core runtime: keep the cold bot extension guarded to cold/bot simulation scope as explicit L2Solo policy; implement C4 player/hot path; tests for cost/cap and cold/hot consistency. Handoff #326.",
           "handoffIssue": "https://github.com/TON14/L2Solo/issues/326",
           "issueRefs": [
             "https://github.com/TON14/L2Solo/issues/326"
@@ -1045,7 +1045,7 @@
           "relatedRuleIds": [],
           "scopeReference": "A7-04/R-D6-7: siege scheduling cadence/defaults are platform configuration, not a C4 numeric rule (schedule_offset_hours, interval_days default 7, application lead, duration are configuration inputs).",
           "canonicalRuleOrDefault": "Platform configuration: siege cadence/defaults (schedule_offset_hours, interval_days default 7, application lead, duration) are operational configuration; C4 rule-level siege state/eligibility/formulas stay in D6.",
-          "runtimeExpectation": "Goal 13: configure siege schedule operationally; no C4 model/Lean/vector change; cross issue 334 if siege runtime needs the schedule.",
+          "runtimeExpectation": "Goal 14 clean-core runtime: configure siege schedule operationally; no C4 model/Lean/vector change; cross issue 334 if siege runtime needs the schedule.",
           "handoffIssue": null,
           "issueRefs": [
             "https://github.com/TON14/L2Solo/issues/334"
@@ -1140,7 +1140,7 @@
         "content.hash_manifest",
         "rift.passage_access"
       ],
-      "evidence": "Goal 13 final A8: full C4 snapshot reconciled in verification/c4/data-audit (7,849 items, 782 canonical recipes, 179 recipe+64 quest item ids present, 123 quest/recipe-source refs, 23 Seven Signs ids, 7 fishing rods, 3 SP scrolls, duplicate/stackable/price/weight/npcFee/list71/NPC7420 facts); all D2 rules have final targets and closed reference baselines; runtime local data import/loader/DB and remaining runtime wiring are Goal v14 runtime-equivalence obligations (#318/#359/#327/#333/#215/#348/#341/#337/#338/#342).",
+      "evidence": "Goal 14 clean-core runtime final A8: full C4 snapshot reconciled in verification/c4/data-audit (7,849 items, 782 canonical recipes, 179 recipe+64 quest item ids present, 123 quest/recipe-source refs, 23 Seven Signs ids, 7 fishing rods, 3 SP scrolls, duplicate/stackable/price/weight/npcFee/list71/NPC7420 facts); all D2 rules have final targets and closed reference baselines; runtime local data import/loader/DB and remaining runtime wiring are Goal v14 runtime-equivalence obligations (#318/#359/#327/#333/#215/#348/#341/#337/#338/#342).",
       "publicSafeNote": "Public-safe: issue numbers, counts and public data semantics only; no private names, paths or offsets.",
       "signOffRef": null,
       "components": [
@@ -1367,7 +1367,7 @@
             "item.data_reference_integrity": "Final item-data baseline: full C4 snapshot 7,849 items; 179 recipe + 64 quest + 23 Seven Signs + 7 fishing rods + 3 SP scrolls all present (0 missing refs); duplicate selfIds 5550-5554 resolved to single canonical rows (class2=5); stackable four-build 5,455/2,394; numeric price/weight/npcFee facts reconciled; runtime local data import/audit closure is Goal v14 runtime-equivalence #318/#359.",
             "quest.recipe_field_contract": "Capacity-message and recipe-field contract rules final; full C4 snapshot has 11 source quests, 7 contracts Q1007-Q1013 and 123 referenced item ids (all present in full snapshot, 0 missing); local snapshot has 62 missing recipe-source item refs; runtime registration/import is Goal v14 clean-core runtime #327/#318."
           },
-          "runtimeExpectation": "Goal 13 data/runtime: reconcile local item snapshot (179 ids), duplicate selfIds/scroll, stackable flags and shop lists under issues 318 and 359; keep pinned baseline audits green.",
+          "runtimeExpectation": "Goal 14 clean-core runtime data/runtime: reconcile local item snapshot (179 ids), duplicate selfIds/scroll, stackable flags and shop lists under issues 318 and 359; keep pinned baseline audits green.",
           "handoffIssue": "https://github.com/TON14/L2Solo/issues/318",
           "issueRefs": [
             "https://github.com/TON14/L2Solo/issues/318",
@@ -1560,7 +1560,7 @@
         "spawn.day_night_period",
         "spawn.grand_boss_respawn"
       ],
-      "evidence": "Goal 13 final A9: effect impairment/petrification/expiry targets final (persist-all active effects with remaining expiry across logout/relogin; high confidence L2Solo policy); town/peace containment, spawn catalogue and Seven Signs data reconciled against full C4 snapshot; recipe/content closure final; store/slots/town-peace/siege/hot-dispatch runtime gaps are Goal v14 runtime-equivalence, not reference targets.",
+      "evidence": "Goal 14 clean-core runtime final A9: effect impairment/petrification/expiry targets final (persist-all active effects with remaining expiry across logout/relogin; high confidence L2Solo policy); town/peace containment, spawn catalogue and Seven Signs data reconciled against full C4 snapshot; recipe/content closure final; store/slots/town-peace/siege/hot-dispatch runtime gaps are Goal v14 runtime-equivalence, not reference targets.",
       "publicSafeNote": "Public-safe: issue numbers and residual descriptions only; no private names, paths or offsets.",
       "signOffRef": null,
       "components": [
@@ -1628,7 +1628,7 @@
           "relatedRuleIds": [],
           "evidenceConfidence": "high",
           "canonicalRuleOverrides": {
-            "effect.expiry_persistence": "Final L2Solo persistence policy: persist-all active effects (buffs, debuffs, toggles and periodic DoT/HoT/mana tick state with remaining expiry) across logout/relogin; C4 defines no relogin persistence schema; current runtime persist-all behavior is Goal v14 runtime-equivalence, so alignment is handoff 293."
+            "effect.expiry_persistence": "Final L2Solo persistence policy: persist-all active effects (buffs, debuffs, toggles and periodic DoT/HoT/mana tick state with exact remaining expiry/phase) across logout/relogin; C4 defines no relogin schema. C4Spec/Effects proves the buffs-only persistence kernel (persistEffects_only_buffs / persistEffects_not_toggle); persist-all runtime implementation is Goal 14 clean-core runtime-equivalence (#293), and no claim is made that persist-all is formally proven."
           },
           "runtimeExpectation": "Goal v14 clean-core runtime: implement persist-all active effects with remaining expiry across logout/relogin, add schema/restore fields and relogin tests, and align regression-matrix wording; handoff #293.",
           "handoffIssue": "https://github.com/TON14/L2Solo/issues/293",
@@ -1636,7 +1636,7 @@
             "https://github.com/TON14/L2Solo/issues/293"
           ],
           "openIssue": "https://github.com/TON14/L2Solo/issues/293",
-          "canonicalRuleOrDefault": "Final L2Solo policy: persist-all active effects (buffs, debuffs, toggles and periodic state with remaining expiry) across logout/relogin; no C4 relogin schema; current runtime persist-all behavior is Goal v14 runtime-equivalence, so full persistence and relogin tests are runtime handoff #293."
+          "canonicalRuleOrDefault": "Final L2Solo persistence policy: persist-all active effects (buffs, debuffs, toggles and periodic DoT/HoT/mana tick state with exact remaining expiry/phase) across logout/relogin; C4 defines no relogin schema. C4Spec/Effects proves the buffs-only persistence kernel (persistEffects_only_buffs / persistEffects_not_toggle); persist-all runtime implementation is Goal 14 clean-core runtime-equivalence (#293), and no claim is made that persist-all is formally proven."
         },
         {
           "componentId": "A9-petrification-runtime",
@@ -1782,7 +1782,7 @@
           ],
           "scopeReference": "A9-06/A9-08: recipe parser/schema/lookup/capacity messages final; final data baseline (133 recipes/179 missing item ids; 62/123 missing recipe-source refs; Q1007-Q1013 unregistered); remaining recipe content-closure census vector is a conformance-adapter coverage documented divergence, not a reference mismatch.",
           "canonicalRuleOrDefault": "Final recipe/content closure target: recipe baseline 782 rows and item-data baseline are pinned; missing recipe item ids exist in full C4 item data (local snapshot gap); content/hash/registry checks are reference facts; reconciliation under issues 318 and 327.",
-          "runtimeExpectation": "Goal 13 data/runtime: reconcile local item templates, duplicate scroll and content/registry references under issues 318 and 327; keep audit checks green.",
+          "runtimeExpectation": "Goal 14 clean-core runtime data/runtime: reconcile local item templates, duplicate scroll and content/registry references under issues 318 and 327; keep audit checks green.",
           "handoffIssue": "https://github.com/TON14/L2Solo/issues/318",
           "issueRefs": [
             "https://github.com/TON14/L2Solo/issues/318",
@@ -1921,7 +1921,7 @@
         "manor.seed_catalog",
         "manor.harvest_chance_and_yield"
       ],
-      "evidence": "Goal 13 final A10: all L2Solo policy/configurable decisions final and lead-decided; effect expiry persistence = persist-all active effects with remaining expiry across logout/relogin; raid balance = configurable flag default off with raw C4 overlay default and optional 0.75 scaling; PvP flag 15 s default with optional config; pet damage-share/level-penalty, DEC-1 overcap, beginner rewards, QA presets, A* heuristic and bot town-travel finalized; arena L2Solo-policy extension; runtime wiring is Goal v14 runtime-equivalence.",
+      "evidence": "Goal 14 clean-core runtime final A10: all L2Solo policy/configurable decisions final and lead-decided; effect expiry persistence = persist-all active effects with remaining expiry across logout/relogin; raid balance = configurable flag default off with raw C4 overlay default and optional 0.75 scaling; PvP flag 15 s default with optional config; pet damage-share/level-penalty, DEC-1 overcap, beginner rewards, QA presets, A* heuristic and bot town-travel finalized; arena L2Solo-policy extension; runtime wiring is Goal v14 runtime-equivalence.",
       "publicSafeNote": "Public-safe: policy classifications and recommendations only; no private names, paths or offsets.",
       "signOffRef": "A10",
       "components": [
@@ -2103,7 +2103,7 @@
           "canonicalRuleOverrides": {
             "rates.preset_normalization": "L2Solo QA policy (DEC-2): native accefour-build reference any positive finite xN preset; standard x1/x10/x50 presets identical to pre-cutover JS; L2NODE_PROGRESSION_RATE is JS QA-only and stripped by launcher; preserve as explicit QA extension, not C4 rule."
           },
-          "runtimeExpectation": "Goal 13: retain DEC-2 QA presets and launcher stripping; standard presets unchanged. Handoff #287 (verification-program).",
+          "runtimeExpectation": "Goal 14 clean-core runtime: retain DEC-2 QA presets and launcher stripping; standard presets unchanged. Handoff #287 (verification-program).",
           "handoffIssue": null,
           "issueRefs": [
             "https://github.com/TON14/L2Solo/issues/287"
@@ -2126,7 +2126,7 @@
           "canonicalRuleOverrides": {
             "rates.progression_profile": "C4/Lisvus rate configuration defaults and progression profile composition; standard x1/x10/x50 presets identical to pre-cutover JS; L2Solo QA env override exception (DEC-2) is a policy overlay, not C4 authority."
           },
-          "runtimeExpectation": "Goal 13: keep C4/Lisvus rate profile composition and standard presets; QA env override exception is explicit L2Solo policy. Handoff #287.",
+          "runtimeExpectation": "Goal 14 clean-core runtime: keep C4/Lisvus rate profile composition and standard presets; QA env override exception is explicit L2Solo policy. Handoff #287.",
           "handoffIssue": null,
           "issueRefs": [
             "https://github.com/TON14/L2Solo/issues/287"
@@ -2150,7 +2150,7 @@
           "canonicalRuleOverrides": {
             "quest.beginner_reward_policy": "L2Solo configuration policy (General.newbieRewardPolicy): beginner reward policy is a product/configuration choice with no C4 numeric authority; preserve configured policy; not C4 canonical."
           },
-          "runtimeExpectation": "Goal 13: preserve configured beginner reward policy; not a C4 target; no handoff.",
+          "runtimeExpectation": "Goal 14 clean-core runtime: preserve configured beginner reward policy; not a C4 target; no handoff.",
           "handoffIssue": null,
           "issueRefs": [],
           "signOffRef": "policy-boundary",
@@ -2309,7 +2309,7 @@
           "canonicalRuleOverrides": {
             "geodata.astar_heuristic": "L2Solo pathfinding implementation invariant: A* heuristic has no C4 authority; preserve implementation invariant; C4 movement constraints are modeled separately (cell step/LOS/geodata formats)."
           },
-          "runtimeExpectation": "Goal 13: preserve A* implementation invariant; no C4 target change. Handoff #296/#357 as applicable.",
+          "runtimeExpectation": "Goal 14 clean-core runtime: preserve A* implementation invariant; no C4 target change. Handoff #296/#357 as applicable.",
           "handoffIssue": null,
           "issueRefs": [
             "https://github.com/TON14/L2Solo/issues/296",
@@ -2334,7 +2334,7 @@
           "canonicalRuleOverrides": {
             "karma.town_travel_bot": "L2Solo bot/simulation extension: chaotic bot town closure / Floran travel policy built on C4 player karma restrictions; preserve as simulation policy; C4 player rule is karma.access_restrictions; not a C4 claim."
           },
-          "runtimeExpectation": "Goal 13: preserve bot travel simulation policy; C4 player karma restriction rule remains karma.access_restrictions. Handoff #289.",
+          "runtimeExpectation": "Goal 14 clean-core runtime: preserve bot travel simulation policy; C4 player karma restriction rule remains karma.access_restrictions. Handoff #289.",
           "handoffIssue": null,
           "issueRefs": [
             "https://github.com/TON14/L2Solo/issues/289",
@@ -2398,7 +2398,7 @@
           ],
           "signOffRef": "policy-boundary",
           "classification": "L2Solo persistence policy",
-          "recommendation": "Lead decision: final policy is persist-all active effects with remaining expiry; runtime persist-all behavior is a Goal v14 clean-core runtime handoff under #293.",
+          "recommendation": "Lead decision: final policy is persist-all active effects with remaining expiry; C4Spec/Effects proves the buffs-only kernel; persist-all runtime implementation is Goal 14 clean-core runtime handoff under #293.",
           "openIssue": "https://github.com/TON14/L2Solo/issues/293",
           "evidenceConfidence": "high"
         },
@@ -2497,15 +2497,15 @@
           ],
           "evidenceConfidence": "high",
           "canonicalRuleOverrides": {
-            "command_channel.membership_invariants": "C4 has no command-channel reward/share/bonus/low-level weight; party-only reward scope is canonical. Command-channel membership invariants (50-party cap, activation count default 5, leader-only oust, disband rules, same-CC non-hostility, no reward effect) are a frozen reference model; membership/list/invite runtime is deferred to issue 332 with no Goal 13 commitment in this slice."
+            "command_channel.membership_invariants": "C4 has no command-channel reward/share/bonus/low-level weight; party-only reward scope is canonical. Command-channel membership invariants (50-party cap, activation count default 5, leader-only oust, disband rules, same-CC non-hostility, no reward effect) are a frozen reference model; membership/list/invite runtime is deferred to issue 332 with no Goal 14 commitment in this slice."
           },
-          "runtimeExpectation": "Goal 13: implement no command-channel rewards (party-only canonical); command-channel membership/list/invite runtime is deferred to issue 332; no explicit channel-reward target.",
+          "runtimeExpectation": "Goal 14 clean-core runtime: implement no command-channel rewards (party-only canonical); command-channel membership/list/invite runtime is deferred to issue 332; no explicit channel-reward target.",
           "handoffIssue": "https://github.com/TON14/L2Solo/issues/332",
           "issueRefs": [
             "https://github.com/TON14/L2Solo/issues/332"
           ],
           "classification": "C4-public scope boundary + deferred membership runtime",
-          "recommendation": "No command-channel rewards (party-only C4 reward scope is canonical); defer command-channel membership/list/invite runtime to issue 332; no Goal 13 commitment in this slice.",
+          "recommendation": "No command-channel rewards (party-only C4 reward scope is canonical); defer command-channel membership/list/invite runtime to issue 332; no Goal 14 commitment in this slice.",
           "signOffRef": "policy-boundary"
         }
       ]
@@ -2531,7 +2531,7 @@
         "rng.roll_semantics",
         "data.c4_table_schema"
       ],
-      "evidence": "Goal 13 reference-perfect authority ledger: 257 C4-public / 43 C4-internal-canonical / 16 L2Solo-policy; 257 C4-canonical-public / 43 C4-canonical-internal / 15 L2Solo-policy / 1 configurable; 51 resolved / 265 runtime-handoff; confidence high 79 / medium-high 237 / medium 0; 103 sparse overrides + 54 component + 159 default rows; 316/316 rules and A1-A11 final; zero fields all 0; runtime-equivalence obligations Goal v14.",
+      "evidence": "Goal 14 clean-core runtime reference-perfect authority ledger: 257 C4-public / 43 C4-internal-canonical / 16 L2Solo-policy; 257 C4-canonical-public / 43 C4-canonical-internal / 15 L2Solo-policy / 1 configurable; 51 resolved / 265 runtime-handoff; confidence high 79 / medium-high 237 / medium 0; 103 sparse overrides + 54 component + 159 default rows; 316/316 rules and A1-A11 final; zero fields all 0; runtime-equivalence obligations Goal v14.",
       "publicSafeNote": "Public-safe: only public URLs/counts and public-safe labels; no private archive/build names, private script keys, raw paths or offsets.",
       "signOffRef": null,
       "components": [
@@ -2754,10 +2754,10 @@
         "https://github.com/TON14/L2Solo/issues/387",
         "https://github.com/TON14/L2Solo/issues/295"
       ],
-      "runtimeExpectation": "Goal 13: keep blocking quest.reward_scaling vectors on frozen parity until the D-07 clean-core runtime lands; align shared EXP+SP expMul to the canonical target; handoff #387 (related #295)."
+      "runtimeExpectation": "Goal 14 clean-core runtime: keep blocking quest.reward_scaling vectors on frozen parity until the D-07 clean-core runtime lands; align shared EXP+SP expMul to the canonical target; handoff #387 (related #295)."
     },
     "inventory.weight_limit_and_penalty": {
-      "reason": "Goal 13 final target: canonical weight thresholds/speed/regen/blocks; frozen parity is documented runtime divergence; Goal v14 #340.",
+      "reason": "Goal 14 clean-core runtime final target: canonical weight thresholds/speed/regen/blocks; frozen parity is documented runtime divergence; Goal v14 #340.",
       "targetClass": "C4-canonical-public",
       "authorityLabel": "C4-public",
       "status": "runtime-handoff",
@@ -2772,7 +2772,7 @@
       "publicDivergenceSummary": "Frozen L2Solo pre-cutover weight-parity formulas (1.71/2500 2-D etc.) are a documented runtime divergence; canonical C4 thresholds/speed/regen/grade effects are final in C4Spec.Stats and the C4Refinement.WeightPenalty bridge; Goal v14 runtime aligns."
     },
     "weight.penalty_grade_and_effects": {
-      "reason": "Goal 13 final target: canonical weight thresholds/speed/regen/blocks + Lv4 gating; Goal v14 runtime handoff #331/#340.",
+      "reason": "Goal 14 clean-core runtime final target: canonical weight thresholds/speed/regen/blocks + Lv4 gating; Goal v14 runtime handoff #331/#340.",
       "targetClass": "C4-canonical-internal",
       "authorityLabel": "C4-internal-canonical",
       "status": "runtime-handoff",
@@ -2799,10 +2799,10 @@
         "https://github.com/TON14/L2Solo/issues/340"
       ],
       "canonicalRuleOrDefault": "C4/Lisvus regen formula with canonical weight-penalty HP/MP regen table [100,50,50,50,10]% (Lv4 10%) and no Lv3 combat mute; frozen regen vectors/runtime apply [100,50,50,10,10] and Lv3 mute as recorded parity divergence; handoff #331/#340.",
-      "runtimeExpectation": "Goal 13: apply the canonical weight-penalty regen table [100,50,50,50,10]% and remove the Lv3 mute in runtime/blocking vectors/conformance; keep core regen formula; handoff #331/#340."
+      "runtimeExpectation": "Goal 14 clean-core runtime: apply the canonical weight-penalty regen table [100,50,50,50,10]% and remove the Lv3 mute in runtime/blocking vectors/conformance; keep core regen formula; handoff #331/#340."
     },
     "shop.castle_tax": {
-      "reason": "Goal 13 final target: reference residence tax-complement keyword parser keyword + fields/formulas + values confirmed; runtime/DB Goal v14 handoff #317.",
+      "reason": "Goal 14 clean-core runtime final target: reference residence tax-complement keyword parser keyword + fields/formulas + values confirmed; runtime/DB Goal v14 handoff #317.",
       "targetClass": "C4-canonical-internal",
       "authorityLabel": "C4-internal-canonical",
       "status": "runtime-handoff",
@@ -2817,7 +2817,7 @@
       "publicDivergenceSummary": "Public emulators aggregate tax differently and differ on unowned Aden; pre-cutover JS/native display-vs-charge and malformed guards are documented divergences; exact reference keyword reference residence tax-complement keyword and field semantics confirmed."
     },
     "servitor.exp_penalty": {
-      "reason": "Goal 13 final target: EXP-only owner penalty table/application; public EXP+SP party split documented divergence; Goal v14 runtime handoff #322/#387.",
+      "reason": "Goal 14 clean-core runtime final target: EXP-only owner penalty table/application; public EXP+SP party split documented divergence; Goal v14 runtime handoff #322/#387.",
       "targetClass": "C4-canonical-public",
       "authorityLabel": "C4-public",
       "status": "runtime-handoff",
@@ -2900,7 +2900,7 @@
       "evidenceConfidence": "medium-high"
     },
     "damage.reflection": {
-      "reason": "G-D3a-10 hot callers pass reflect_pct=0; reflection runtime handoff #375 (bridgeable formal follow-up tracked in formalProofDebt)",
+      "reason": "G-D3a-10 hot callers pass reflect_pct=0; integer reflection split is bridged and proven in C4Refinement/Combat.lean (melee_reflection_split_wp/refines); f64 reflectPctInt conversion and reflected-damage application are Goal 14 runtime-equivalence (#293/#375).",
       "targetClass": "C4-canonical-public",
       "authorityLabel": "C4-public",
       "status": "runtime-handoff",
@@ -2936,7 +2936,7 @@
       "evidenceConfidence": "medium-high"
     },
     "prototype.geodata_model": {
-      "reason": "Goal 12 final lead decision: promoted geodata prototype boundary is final; C4-derivable integer primitives are covered by the C4 geodata rules, the A* heuristic is L2Solo-policy implementation, and unproven chains are tracked with the geodata rules; no semantic question remains.",
+      "reason": "reference-perfect closure final lead decision: promoted geodata prototype boundary is final; C4-derivable integer primitives are covered by the C4 geodata rules, the A* heuristic is L2Solo-policy implementation, and unproven chains are tracked with the geodata rules; no semantic question remains.",
       "targetClass": "C4-canonical-public",
       "authorityLabel": "C4-public",
       "status": "resolved",
@@ -2952,7 +2952,7 @@
       "publicDivergenceSummary": "No C4 divergence for the prototype boundary; A* heuristic is L2Solo implementation policy; functional geodata gaps are recorded under handoffs 296 and 357."
     },
     "enchant.chance_and_safe": {
-      "reason": "Goal 13 final target: defaults/safe/roll/INI overrides final; extracted kernels proven; remaining config/RNG wiring Goal v14 runtime-equivalence #321/#347.",
+      "reason": "Goal 14 clean-core runtime final target: defaults/safe/roll/INI overrides final; extracted kernels proven; remaining config/RNG wiring Goal v14 runtime-equivalence #321/#347.",
       "targetClass": "C4-canonical-public",
       "authorityLabel": "C4-public",
       "status": "runtime-handoff",
@@ -2968,7 +2968,7 @@
       "runtimeExpectation": "Goal v14 clean-core runtime: implement [Enchant] config parsing/merge, safe predicate/max-level caller, guard parity, RNG roll and SQL/packet wiring; extracted default-chance kernels already proven; handoff #321 and #347."
     },
     "siege.castle_services_and_recovery": {
-      "reason": "Goal 13 final target: C4Spec/Siege + public service data final; mass-teleporter kernel bridged; remaining service/treasury/recovery runtime is Goal v14 runtime-equivalence #212/#334.",
+      "reason": "Goal 14 clean-core runtime final target: C4Spec/Siege + public service data final; mass-teleporter kernel bridged; remaining service/treasury/recovery runtime is Goal v14 runtime-equivalence #212/#334.",
       "targetClass": "C4-canonical-public",
       "authorityLabel": "C4-public",
       "status": "runtime-handoff",
@@ -2995,7 +2995,7 @@
       ]
     },
     "resurrect.pet": {
-      "reason": "Goal 13 final target: 2179 recovery formula with WIT factor (1+bonus/100), power-200 WIT boundaries, round lostExp%; reference final; Goal v14 runtime handoff #295/#322.",
+      "reason": "Goal 14 clean-core runtime final target: 2179 recovery formula with WIT factor (1+bonus/100), power-200 WIT boundaries, round lostExp%; reference final; Goal v14 runtime handoff #295/#322.",
       "targetClass": "C4-canonical-internal",
       "authorityLabel": "C4-internal-canonical",
       "status": "runtime-handoff",
@@ -3011,7 +3011,7 @@
       "runtimeExpectation": "Goal v14 clean-core runtime: implement hot pet domain, item-6387 2179 restore with WIT-factor formula/table binding, level table, state cleanup and packets; handoff #295 and #322."
     },
     "progression.overcap_policy": {
-      "reason": "Goal 12 final lead decision: Final L2Solo policy: preserve DEC-1 over-cap behavior (existing level preserved; over-cap experience kept on kill/party/quest paths) as labe",
+      "reason": "reference-perfect closure final lead decision: Final L2Solo policy: preserve DEC-1 over-cap behavior (existing level preserved; over-cap experience kept on kill/party/quest paths) as labe",
       "targetClass": "L2Solo-policy",
       "authorityLabel": "L2Solo-policy",
       "status": "runtime-handoff",
@@ -3031,7 +3031,7 @@
       "authorityLabel": "C4-public"
     },
     "rates.preset_normalization": {
-      "reason": "Goal 12 final lead decision: Final L2Solo QA policy: preserve QA xN presets and launcher env stripping as labelled L2Solo QA policy; standard C4/Lisvus presets are uncha",
+      "reason": "reference-perfect closure final lead decision: Final L2Solo QA policy: preserve QA xN presets and launcher env stripping as labelled L2Solo QA policy; standard C4/Lisvus presets are uncha",
       "targetClass": "L2Solo-policy",
       "authorityLabel": "L2Solo-policy",
       "status": "resolved",
@@ -3059,7 +3059,7 @@
       "authorityLabel": "C4-public"
     },
     "item.data_reference_integrity": {
-      "reason": "Goal v13 final data baseline reconciled against the full C4 snapshot (7,849 items, 782 recipes, 0 missing recipe/quest references); runtime data import/loader/DB is Goal v14 runtime-equivalence #318/#359/#327.",
+      "reason": "Reference-perfect final data baseline reconciled against the full C4 snapshot (7,849 items, 782 recipes, 0 missing recipe/quest references); runtime data import/loader/DB is Goal v14 runtime-equivalence #318/#359/#327.",
       "targetClass": "C4-canonical-public",
       "authorityLabel": "C4-public",
       "status": "runtime-handoff",
@@ -3073,10 +3073,10 @@
       ],
       "canonicalRuleOrDefault": "Final item-data baseline: full C4 snapshot 7,849 items (7,838 public + 11 four-build-only); local snapshot 6,087; missing 1,762 = 179 recipe + 64 quest + 1,519 other; all 179 recipe ids, 64 quest ids, 23 Seven Signs ids, 7 fishing rods and 3 SP scrolls present in full snapshot (0 missing); 782 canonical recipes with 6,865 canonical item refs / 0 missing (public 7,779 refs); duplicate selfIds 5550-5554 resolved to single canonical rows (others.json class2=5); stackable four-build 5,455/2,394; numeric price 11/weight 18/npcFee canonical 325+457 vs public 5.4M; buy list 71 duplicate of 72 and unreferenced; public shop71->NPC7420 recorded divergence; local import/loader/DB is Goal v14 runtime-equivalence #318/#359.",
       "publicDivergenceSummary": "Internal invariants are clean; local snapshot lacks 179 item ids present in full C4 item data; duplicate selfIds and stackable defaults recorded as data-audit facts.",
-      "runtimeExpectation": "Goal 13 data/runtime: reconcile the local item snapshot (179 missing templates), duplicate selfIds 5550-5555, stackable flags and shop buy-list items under issues 318 and 359; keep the pinned baseline and audit checks green."
+      "runtimeExpectation": "Goal 14 clean-core runtime: reconcile the local item snapshot (1,762 missing ids including 179 recipe and 64 quest ids), duplicate selfIds 5550-5554, stackable flags, buy list 71 and canonical numeric/NPC-fee facts under issues 318 and 359; keep the pinned full snapshot and D2-11 audit checks green."
     },
     "craft.recipe_data": {
-      "reason": "Goal v13 final data baseline reconciled against the full C4 snapshot (7,849 items, 782 recipes, 0 missing recipe/quest references); runtime data import/loader/DB is Goal v14 runtime-equivalence #318/#359/#327.",
+      "reason": "Reference-perfect final data baseline reconciled against the full C4 snapshot (7,849 items, 782 recipes, 0 missing recipe/quest references); runtime data import/loader/DB is Goal v14 runtime-equivalence #318/#359/#327.",
       "targetClass": "C4-canonical-public",
       "authorityLabel": "C4-public",
       "status": "runtime-handoff",
@@ -3138,14 +3138,14 @@
       "authorityLabel": "C4-internal-canonical"
     },
     "clan_war.period_and_cooldown": {
-      "reason": "Goal 13 final target: 24-hour timeout, no server-enforced 5-day check; public 5-day rule recorded as public divergence; Goal v14 runtime handoff.",
+      "reason": "Goal 14 clean-core runtime final target: 24-hour timeout, no server-enforced 5-day check; public 5-day rule recorded as public divergence; Goal v14 runtime handoff.",
       "targetClass": "C4-canonical-internal",
       "authorityLabel": "C4-internal-canonical",
       "canonicalRuleOrDefault": "Runtime target: active clan war expires at the 24-hour default timeout (86,400 s); no server-enforced 5-day re-declaration cooldown check is performed. Declaration/state/relation/quartering follow DEC-14/D-02. Bot war timers are L2Solo simulation policy. The public 5-day client/guide rule is a documented public divergence; the enforcing layer is outside the observed server data.",
       "runtimeExpectation": "Goal v14 clean-core runtime: align clan-war timeout/cooldown runtime behavior to the final 24-hour target and keep bot timers as labelled L2Solo simulation policy; handoff #334/#364."
     },
     "clan_hall.auction_and_rent": {
-      "reason": "Goal 12 final lead decision: reference nDay pass-through (default 7) is final; public Mobius {1,3,7} validation is a recorded divergence; 24h payment/8-fail default, static per-hall table and L2Solo simulation overlays are final; runtime hall state is handoff 349.",
+      "reason": "reference-perfect closure final lead decision: reference nDay pass-through (default 7) is final; public Mobius {1,3,7} validation is a recorded divergence; 24h payment/8-fail default, static per-hall table and L2Solo simulation overlays are final; runtime hall state is handoff 349.",
       "targetClass": "C4-canonical-internal",
       "authorityLabel": "C4-internal-canonical",
       "status": "runtime-handoff",
@@ -3165,7 +3165,7 @@
       "authorityLabel": "C4-public"
     },
     "olympiad.competition": {
-      "reason": "Goal 12 final lead decision: Olympiad is brought into C4 scope with final target from public C4 patch notes and lead default parameters; parameterized model and oracle vectors pin the defaults; runtime absent under 350.",
+      "reason": "reference-perfect closure final lead decision: Olympiad is brought into C4 scope with final target from public C4 patch notes and lead default parameters; parameterized model and oracle vectors pin the defaults; runtime absent under 350.",
       "targetClass": "C4-canonical-internal",
       "authorityLabel": "C4-internal-canonical",
       "status": "runtime-handoff",
@@ -3175,12 +3175,12 @@
       "issueRefs": [
         "https://github.com/TON14/L2Solo/issues/350"
       ],
-      "canonicalRuleOrDefault": "Final Olympiad target: calendar-month competition period anchored day 1 00:00 local time; reset to 18 points at period start and award +3 points at weeks 1-4 (days 7/14/21/28); nomination/selection on the first day of each month (olympiadNominationDayOfMonth = 1); local competition window 20:00-24:00; 22 arenas; eligible competitors are Noblesse who completed third-class transfer and compete in their main class with positive points (>0); one-on-one class and non-class matches with random pairing, 45 s preparation and 180 s maximum match; point transfer delta = min(floor(p1/3), floor(p2/3)): winner +delta, loser -delta; non-classed bonus 50; points above 50 exchange at 1000 Noblesse Gate Passes per point; lead-decided model defaults: minLevel 76, requiresNoblesse true, 18 initial +3/week, transfer divisor 3, 22 arenas, 45 s prep, 180 s match, 20:00-24:00 window, heroCountPerClass 1, heroDurationMonths 1 (one month; 30 days treated as one calendar month).",
+      "canonicalRuleOrDefault": "Final Olympiad target: calendar-month competition period anchored day 1 00:00 local time; reset to 18 points at period start and award +3 points at weeks 1-4 (days 7/14/21/28); nomination/selection on the first day of each month (olympiadNominationDayOfMonth = 1); local competition window 20:00-24:00; 22 arenas; eligible competitors are Noblesse who completed third-class transfer and compete in their main class with positive points (>0); one-on-one class and non-class matches with random pairing, 45 s preparation and 180 s maximum match; point transfer delta = min(floor(p1/3), floor(p2/3)): winner +delta, loser -delta; non-classed bonus 50; points above 40 exchange (public >50 recorded divergence) at 1000 Noblesse Gate Passes per point; lead-decided model defaults: minLevel 76, requiresNoblesse true, 18 initial +3/week, transfer divisor 3, 22 arenas, 45 s prep, 180 s match, 20:00-24:00 window, heroCountPerClass 1, heroDurationMonths 1 (one month; 30 days treated as one calendar month).",
       "publicDivergenceSummary": "Public C4 patch notes define the monthly cycle, Noblesse/third-class/main-class eligibility, 20:00-24:00 window, match timing, 18+3/week points and loser-to-winner transfer; four-build reference observed transfer delta min(floor(p1/3), floor(p2/3)), no min-1/cap-10 clamp; Lisvus classed /3, non-classed /5, min 1, cap 10 is a recorded divergence; exact non-classed bonus 50 is a four-build/lead default.",
       "runtimeExpectation": "Goal v14 clean-core runtime: implement Olympiad registration/eligibility, monthly cycle, competition hours, matchmaking/duel timing, 18+3/week and loser-to-winner points, hero selection; handoff 350."
     },
     "olympiad.hero_selection_and_status": {
-      "reason": "Goal 12 final lead decision: hero selection/status is brought into C4 scope with final target from public C4 patch notes; defaults hero count 1 per class/month and hero eligibility (>5 matches, >=1 win) are lead-decided and pinned in Lean/vectors; runtime absent under 350.",
+      "reason": "reference-perfect closure final lead decision: hero selection/status is brought into C4 scope with final target from public C4 patch notes; defaults hero count 1 per class/month and hero eligibility (>=5 matches (public >5 recorded divergence), >=1 win) are lead-decided and pinned in Lean/vectors; runtime absent under 350.",
       "targetClass": "C4-canonical-internal",
       "authorityLabel": "C4-internal-canonical",
       "status": "runtime-handoff",
@@ -3195,7 +3195,7 @@
       "runtimeExpectation": "Goal v14 clean-core runtime: implement hero selection/stand-by, Monument activation, hero weapons/aura/voice and jewelry exemption; add announcement/packet tests; handoff 350."
     },
     "noblesse.grant_and_status": {
-      "reason": "Goal 12 final lead decision: Noblesse is brought into C4 scope with final target from four-build skill data + public C4 patch notes; grant gate/persistence use existing C4Spec/Noblesse model; grant runtime/item path is handoff 350.",
+      "reason": "reference-perfect closure final lead decision: Noblesse is brought into C4 scope with final target from four-build skill data + public C4 patch notes; grant gate/persistence use existing C4Spec/Noblesse model; grant runtime/item path is handoff 350.",
       "targetClass": "C4-canonical-internal",
       "authorityLabel": "C4-internal-canonical",
       "status": "runtime-handoff",
@@ -3205,7 +3205,7 @@
       "issueRefs": [
         "https://github.com/TON14/L2Solo/issues/350"
       ],
-      "canonicalRuleOrDefault": "Final Noblesse target: grant = subclass level 75 plus completion of the Path to a Noblesse quest series (public C4 patch notes; supersedes the earlier 76 + third-class default, recorded divergence); Noblesse status persists and/or grants on eligibility (idempotent); the status grants the C4 Noblesse skills 1323 Blessing of Noblesse (preserve abnormal; 5 Spirit Ore; 3600 s), 1324 Summon CP Potion, 1325 Fortune of Noblesse (reduce drop penalty; party range 1000; 4 Lucky Charm A; 3600 s), 1326 Harmony of Noblesse (i_m_attack 250 + remove m_power; 4-wizard energy; range 100; 5 targets), 1327 Symphony of Noblesse (i_m_attack 400 + remove m_power; 8-wizard energy; range 200; 5 targets), 325 Strider Siege Assault, 326 Build Advanced Headquarters, 327 Wyvern Aegis (+7000 P.Def / +6000 M.Def; 9 s; 20 Spirit Ore); items: 7694 Noblesse Tiara, 6611-6621 Infinity Hero weapons, 6842 hero circlet; public C4 entitlements: exclusive gatekeeper teleports, self titles, Monument of Heroes, PvP ability boost and tiara (numeric PvP/teleport/price details not asserted as a documented divergence).",
+      "canonicalRuleOrDefault": "Final Noblesse target: grant = subclass level 75 plus completion of the Path to a Noblesse quest series (public C4 patch notes; supersedes the earlier 76 + third-class default, recorded divergence); Noblesse status persists and/or grants on eligibility (idempotent); the status grants the C4 Noblesse skills 1323 Blessing of Noblesse (preserve abnormal; 5 Spirit Ore; 3600 s), 1324 Summon CP Potion, 1325 Fortune of Noblesse (reduce drop penalty; party range 1000; 4 Lucky Charm A; 3600 s), 1326 Harmony of Noblesse (i_m_attack 250 + remove m_power; 4-wizard energy; range 100; 5 targets), 1327 Symphony of Noblesse (i_m_attack 400 + remove m_power; 8-wizard energy; range 200; 5 targets), 325 Strider Siege Assault, 326 Build Advanced Headquarters, 327 Wyvern Aegis (+7000 P.Def / +6000 M.Def; 9 s; 20 Spirit Ore); items: 7694 Noblesse Tiara, 6611-6621 Infinity Hero weapons, 6842 hero circlet; public C4 entitlements: exclusive gatekeeper teleports, self titles, Monument of Heroes, PvP ability boost and tiara (numeric PvP/teleport/price details are recorded public divergences; PvP numeric anchor = Infinity hero weapon passives 3578-3598; teleport/price fee table configurable).",
       "publicDivergenceSummary": "Four-build reference data and public C4 patch notes agree on Noblesse skills/items and effects; the public grant prerequisite (subclass level 75 + Path to a Noblesse) supersedes the earlier internal 76 + third-class default; Harmony/Symphony four-build power 250/400 vs public 2x/4x Elemental Assault (base 500) recorded divergence; numeric PvP/teleport/price entitlements remain a documented divergence.",
       "runtimeExpectation": "Goal v14 clean-core runtime: implement the Noblesse grant quest/status, persistence and skill entitlements 1323/1325/1326/1327; keep exclusive teleports/titles/monument/PvP boost as public behavior with numeric details validated at implementation; handoff 350."
     },
@@ -3215,7 +3215,7 @@
       "authorityLabel": "C4-public"
     },
     "npc.raid_entity_balance": {
-      "reason": "Goal 12 final lead decision: Final L2Solo configurable policy: default = raw C4/Lisvus Grand Boss overlay values; optional configurable 0.75 balance flag default off; re",
+      "reason": "reference-perfect closure final lead decision: Final L2Solo configurable policy: default = raw C4/Lisvus Grand Boss overlay values; optional configurable 0.75 balance flag default off; re",
       "targetClass": "configurable",
       "authorityLabel": "L2Solo-policy",
       "status": "resolved",
@@ -3233,7 +3233,7 @@
       "authorityLabel": "C4-public"
     },
     "quest.beginner_reward_policy": {
-      "reason": "Goal 12 final lead decision: Final L2Solo policy: preserve the configured beginner-reward policy and its documented default as labelled L2Solo configuration policy; no C",
+      "reason": "reference-perfect closure final lead decision: Final L2Solo policy: preserve the configured beginner-reward policy and its documented default as labelled L2Solo configuration policy; no C",
       "targetClass": "L2Solo-policy",
       "authorityLabel": "L2Solo-policy",
       "status": "resolved",
@@ -3246,7 +3246,7 @@
       "issueRefs": []
     },
     "pet.damage_share": {
-      "reason": "Goal 12 final lead decision: Final L2Solo pet policy: preserve per-pet damage-share (DEC-7) as labelled L2Solo policy/configurable overlay; hot pet canonical owner-share",
+      "reason": "reference-perfect closure final lead decision: Final L2Solo pet policy: preserve per-pet damage-share (DEC-7) as labelled L2Solo policy/configurable overlay; hot pet canonical owner-share",
       "targetClass": "L2Solo-policy",
       "authorityLabel": "L2Solo-policy",
       "status": "runtime-handoff",
@@ -3261,7 +3261,7 @@
       ]
     },
     "pet.level_penalty": {
-      "reason": "Goal 12 final lead decision: Final L2Solo pet policy: preserve the diff>5/diff>8 pet level-penalty table as labelled L2Solo policy/configurable overlay; not C4 authority",
+      "reason": "reference-perfect closure final lead decision: Final L2Solo pet policy: preserve the diff>5/diff>8 pet level-penalty table as labelled L2Solo policy/configurable overlay; not C4 authority",
       "targetClass": "L2Solo-policy",
       "authorityLabel": "L2Solo-policy",
       "status": "runtime-handoff",
@@ -3291,7 +3291,7 @@
       "authorityLabel": "C4-public"
     },
     "geodata.astar_heuristic": {
-      "reason": "Goal 12 final lead decision: Final L2Solo implementation policy: preserve the A* heuristic implementation invariant and tie behavior as labelled L2Solo implementation gu",
+      "reason": "reference-perfect closure final lead decision: Final L2Solo implementation policy: preserve the A* heuristic implementation invariant and tie behavior as labelled L2Solo implementation gu",
       "targetClass": "L2Solo-policy",
       "authorityLabel": "L2Solo-policy",
       "status": "resolved",
@@ -3315,7 +3315,7 @@
       "authorityLabel": "C4-public"
     },
     "zone.arena_giran": {
-      "reason": "Goal 12 final lead decision: Giran Arena is a final L2Solo-policy non-C4 extension; zone geometry and bounds are extension reference under 332.",
+      "reason": "reference-perfect closure final lead decision: Giran Arena is a final L2Solo-policy non-C4 extension; zone geometry and bounds are extension reference under 332.",
       "targetClass": "L2Solo-policy",
       "authorityLabel": "L2Solo-policy",
       "status": "runtime-handoff",
@@ -3330,7 +3330,7 @@
       "runtimeExpectation": "L2Solo extension only: not part of the C4 clean-core target or Goal v14 runtime; implement only if the arena extension is separately scoped under issue 332."
     },
     "restart.arena_death": {
-      "reason": "Goal 12 final lead decision: Giran Arena is a final L2Solo-policy non-C4 extension; arena restart/death handling is part of that extension, not a C4 target; retains extension reference under 332.",
+      "reason": "reference-perfect closure final lead decision: Giran Arena is a final L2Solo-policy non-C4 extension; arena restart/death handling is part of that extension, not a C4 target; retains extension reference under 332.",
       "targetClass": "L2Solo-policy",
       "authorityLabel": "L2Solo-policy",
       "status": "runtime-handoff",
@@ -3357,7 +3357,7 @@
       "evidenceConfidence": "medium-high"
     },
     "pvp.flag_state": {
-      "reason": "Goal 12 final lead decision: Final L2Solo policy: preserve the 15 s PvP flag duration as labelled L2Solo policy (optional configurable, default 15 s); C4 40/20 s is a re",
+      "reason": "reference-perfect closure final lead decision: Final L2Solo policy: preserve the 15 s PvP flag duration as labelled L2Solo policy (optional configurable, default 15 s); C4 40/20 s is a re",
       "targetClass": "L2Solo-policy",
       "authorityLabel": "L2Solo-policy",
       "status": "runtime-handoff",
@@ -3377,7 +3377,7 @@
       "authorityLabel": "C4-public"
     },
     "karma.town_travel_bot": {
-      "reason": "Goal 12 final lead decision: Final L2Solo simulation policy: preserve bot town-travel de-aggro behavior as labelled L2Solo simulation policy; C4 player targets remain ka",
+      "reason": "reference-perfect closure final lead decision: Final L2Solo simulation policy: preserve bot town-travel de-aggro behavior as labelled L2Solo simulation policy; C4 player targets remain ka",
       "targetClass": "L2Solo-policy",
       "authorityLabel": "L2Solo-policy",
       "status": "resolved",
@@ -3390,7 +3390,7 @@
       "issueRefs": []
     },
     "arena.giran_zone": {
-      "reason": "Goal 12 final lead decision: Giran Arena is a final L2Solo-policy non-C4 extension; geometry/inside checks are extension reference under 332.",
+      "reason": "reference-perfect closure final lead decision: Giran Arena is a final L2Solo-policy non-C4 extension; geometry/inside checks are extension reference under 332.",
       "targetClass": "L2Solo-policy",
       "authorityLabel": "L2Solo-policy",
       "status": "runtime-handoff",
@@ -3405,7 +3405,7 @@
       "runtimeExpectation": "L2Solo extension only: not part of the C4 clean-core target or Goal v14 runtime; implement only if the arena extension is separately scoped under issue 332."
     },
     "arena.duel_state_machine": {
-      "reason": "Goal 12 final lead decision: Giran Arena duel state machine is a final L2Solo-policy non-C4 extension; extension model/vectors are final extension reference under 332.",
+      "reason": "reference-perfect closure final lead decision: Giran Arena duel state machine is a final L2Solo-policy non-C4 extension; extension model/vectors are final extension reference under 332.",
       "targetClass": "L2Solo-policy",
       "authorityLabel": "L2Solo-policy",
       "status": "runtime-handoff",
@@ -3420,7 +3420,7 @@
       "runtimeExpectation": "L2Solo extension only: not part of the C4 clean-core target or Goal v14 runtime; implement only if the arena extension is separately scoped under issue 332."
     },
     "arena.combat_isolation": {
-      "reason": "Goal 12 final lead decision: arena combat isolation is a final L2Solo-policy non-C4 extension; extension suppression reference under 332.",
+      "reason": "reference-perfect closure final lead decision: arena combat isolation is a final L2Solo-policy non-C4 extension; extension suppression reference under 332.",
       "targetClass": "L2Solo-policy",
       "authorityLabel": "L2Solo-policy",
       "status": "runtime-handoff",
@@ -3435,7 +3435,7 @@
       "runtimeExpectation": "L2Solo extension only: not part of the C4 clean-core target or Goal v14 runtime; implement only if the arena extension is separately scoped under issue 332."
     },
     "arena.buff_eligibility": {
-      "reason": "Goal 12 final lead decision: arena buff eligibility is a final L2Solo-policy non-C4 extension; extension buff profile reference under 332.",
+      "reason": "reference-perfect closure final lead decision: arena buff eligibility is a final L2Solo-policy non-C4 extension; extension buff profile reference under 332.",
       "targetClass": "L2Solo-policy",
       "authorityLabel": "L2Solo-policy",
       "status": "runtime-handoff",
@@ -3450,7 +3450,7 @@
       "runtimeExpectation": "L2Solo extension only: not part of the C4 clean-core target or Goal v14 runtime; implement only if the arena extension is separately scoped under issue 332."
     },
     "hit.shield_block": {
-      "reason": "Goal 13 final A6 reference target (medium-high); four-build-first internal canonical or public data target; Goal v14 runtime handoff.",
+      "reason": "Goal 14 clean-core runtime final A6 reference target (medium-high); four-build-first internal canonical or public data target; Goal v14 runtime handoff.",
       "targetClass": "C4-canonical-internal",
       "authorityLabel": "C4-internal-canonical",
       "status": "runtime-handoff",
@@ -3466,7 +3466,7 @@
       "publicDivergenceSummary": "Shield final target: block-first conditional perfect with 2 x target DEX factor; public 4%/5%/9% are documented divergences."
     },
     "magic.resist_outcome": {
-      "reason": "Goal 13 final A6 reference target (medium-high); four-build-first internal canonical or public data target; Goal v14 runtime handoff.",
+      "reason": "Goal 14 clean-core runtime final A6 reference target (medium-high); four-build-first internal canonical or public data target; Goal v14 runtime handoff.",
       "targetClass": "C4-canonical-internal",
       "authorityLabel": "C4-internal-canonical",
       "status": "runtime-handoff",
@@ -3482,7 +3482,7 @@
       "publicDivergenceSummary": "Magic outcome final target: crit x4 before two-stage resist in all branches; public emulator mcrit-only-on-success/player-only and JS resisted-0/crit-before-half are documented divergences; magic.resist_outcome remains advisory in blocking with crosswalk and re-promotion criteria."
     },
     "damage.physical_formula": {
-      "reason": "Goal 13 final A6 reference target (high); four-build-first internal canonical or public data target; Goal v14 runtime handoff.",
+      "reason": "Goal 14 clean-core runtime final A6 reference target (high); four-build-first internal canonical or public data target; Goal v14 runtime handoff.",
       "targetClass": "C4-canonical-internal",
       "authorityLabel": "C4-internal-canonical",
       "status": "runtime-handoff",
@@ -3498,7 +3498,7 @@
       "publicDivergenceSummary": "Physical formula final target: continuous symmetric spread and 70/(P.Def+shieldP.Def) with max(1,.) for normal physical; public JS discrete spread and Lisvus fixed spread are documented divergences."
     },
     "damage.physical_skill_resolution": {
-      "reason": "Goal 13 final A6 reference target (high); four-build-first internal canonical or public data target; Goal v14 runtime handoff.",
+      "reason": "Goal 14 clean-core runtime final A6 reference target (high); four-build-first internal canonical or public data target; Goal v14 runtime handoff.",
       "targetClass": "C4-canonical-internal",
       "authorityLabel": "C4-internal-canonical",
       "status": "runtime-handoff",
@@ -3514,7 +3514,7 @@
       "publicDivergenceSummary": "Physical skill final target: block-first shield/perfect order and final physical formula; public JS order differences are documented divergences."
     },
     "damage.magic_formula": {
-      "reason": "Goal 13 final A6 reference target (medium-high); four-build-first internal canonical or public data target; Goal v14 runtime handoff.",
+      "reason": "Goal 14 clean-core runtime final A6 reference target (medium-high); four-build-first internal canonical or public data target; Goal v14 runtime handoff.",
       "targetClass": "C4-canonical-internal",
       "authorityLabel": "C4-internal-canonical",
       "status": "runtime-handoff",
@@ -3530,7 +3530,7 @@
       "publicDivergenceSummary": "Magic formula final target: outcome-scaled crit x4 in all branches; public emulator mcrit-only-on-full-success and JS/native resisted-0 are documented divergences."
     },
     "effect.expiry_persistence": {
-      "reason": "Goal v13 final L2Solo policy: persist-all active effects with remaining expiry across logout/relogin (high confidence); runtime persist-all implementation is Goal v14 runtime-equivalence #293.",
+      "reason": "Reference-perfect final L2Solo policy: persist-all active effects with remaining expiry across logout/relogin (high confidence). C4Spec/Effects proves the buffs-only kernel; persist-all runtime implementation is Goal 14 runtime-equivalence #293.",
       "targetClass": "L2Solo-policy",
       "authorityLabel": "L2Solo-policy",
       "status": "runtime-handoff",
@@ -3540,8 +3540,8 @@
       "issueRefs": [
         "https://github.com/TON14/L2Solo/issues/293"
       ],
-      "canonicalRuleOrDefault": "Final L2Solo persistence policy: persist-all active effects (buffs, debuffs, toggles and periodic DoT/HoT/mana tick state with remaining expiry) across logout/relogin; C4 defines no relogin persistence schema; runtime persist-all implementation is a Goal v14 clean-core runtime handoff (#293).",
-      "publicDivergenceSummary": "C4 defines no relogin persistence schema; this is an L2Solo policy decision (persist-all active effects with remaining expiry), not a C4 divergence; runtime persist-all implementation is Goal v14 runtime-equivalence (#293).",
+      "canonicalRuleOrDefault": "Final L2Solo persistence policy: persist-all active effects (buffs, debuffs, toggles and periodic DoT/HoT/mana tick state with exact remaining expiry/phase) across logout/relogin; C4 defines no relogin schema. C4Spec/Effects proves the buffs-only persistence kernel (persistEffects_only_buffs / persistEffects_not_toggle); persist-all runtime implementation is Goal 14 clean-core runtime-equivalence (#293), and no claim is made that persist-all is formally proven.",
+      "publicDivergenceSummary": "C4 defines no relogin persistence schema; this is an L2Solo policy decision (persist-all active effects with remaining expiry), not a C4 divergence. C4Spec/Effects proves the buffs-only kernel; persist-all runtime implementation is Goal 14 runtime-equivalence (#293).",
       "runtimeExpectation": "Goal v14 clean-core runtime: implement persist-all active effects with remaining expiry across logout/relogin, add schema/restore fields and relogin tests, and correct regression-matrix wording; handoff 293."
     },
     "effect.impairment_gates": {
@@ -3550,7 +3550,7 @@
       "authorityLabel": "C4-public"
     },
     "sa.weapon_procs": {
-      "reason": "Goal 13 final target: C4 120 s/20/1/wit/bindings 5%, no -50% speed, item proc then effect landing; 15 s is L2Solo compatibility policy; Goal v14 runtime handoff #329.",
+      "reason": "Goal 14 clean-core runtime final target: C4 120 s/20/1/wit/bindings 5%, no -50% speed, item proc then effect landing; 15 s is L2Solo compatibility policy; Goal v14 runtime handoff #329.",
       "targetClass": "C4-canonical-internal",
       "authorityLabel": "C4-internal-canonical",
       "status": "runtime-handoff",
@@ -3565,7 +3565,7 @@
       "runtimeExpectation": "Goal v14 clean-core runtime: adopt C4 120 s/20/wit/bindings, no -50% speed modifiers, item-proc then effect-landing order, implement weapon-SA proc runners and frozen-15 s compatibility override; handoff #329."
     },
     "hit.night": {
-      "reason": "Closed issue 330; residual hot-skill/D3a target work is tracked under issue 293 for Goal 13 handoff.",
+      "reason": "Closed issue 330; residual hot-skill/D3a target work is tracked under issue 293 for Goal 14 clean-core runtime handoff.",
       "issueRefs": [
         "https://github.com/TON14/L2Solo/issues/293"
       ],
@@ -3574,7 +3574,7 @@
       "openIssue": null
     },
     "crit.magic": {
-      "reason": "Goal 13 final A6 reference target (medium-high); four-build-first internal canonical or public data target; Goal v14 runtime handoff.",
+      "reason": "Goal 14 clean-core runtime final A6 reference target (medium-high); four-build-first internal canonical or public data target; Goal v14 runtime handoff.",
       "issueRefs": [
         "https://github.com/TON14/L2Solo/issues/293",
         "https://github.com/TON14/L2Solo/issues/343"
@@ -3590,7 +3590,7 @@
       "runtimeExpectation": "Goal v14 clean-core runtime: implement final crit-rate formula/stat binding and x4 ordering; add edge/packet tests; handoff #293."
     },
     "stats.attack_defense_formulas": {
-      "reason": "Closed issue 330; residual hot-skill/D3a target work is tracked under issue 293 for Goal 13 handoff.",
+      "reason": "Closed issue 330; residual hot-skill/D3a target work is tracked under issue 293 for Goal 14 clean-core runtime handoff.",
       "issueRefs": [
         "https://github.com/TON14/L2Solo/issues/293"
       ],
@@ -3599,7 +3599,7 @@
       "openIssue": "https://github.com/TON14/L2Solo/issues/293"
     },
     "stats.accuracy_evasion_crit_speed": {
-      "reason": "Closed issue 330; residual hot-skill/D3a target work is tracked under issue 293 for Goal 13 handoff.",
+      "reason": "Closed issue 330; residual hot-skill/D3a target work is tracked under issue 293 for Goal 14 clean-core runtime handoff.",
       "issueRefs": [
         "https://github.com/TON14/L2Solo/issues/293"
       ],
@@ -3608,7 +3608,7 @@
       "openIssue": "https://github.com/TON14/L2Solo/issues/293"
     },
     "stats.vitals_and_load": {
-      "reason": "Closed issue 330; residual hot-skill/D3a target work is tracked under issue 293 for Goal 13 handoff.",
+      "reason": "Closed issue 330; residual hot-skill/D3a target work is tracked under issue 293 for Goal 14 clean-core runtime handoff.",
       "issueRefs": [
         "https://github.com/TON14/L2Solo/issues/293"
       ],
@@ -3617,7 +3617,7 @@
       "openIssue": "https://github.com/TON14/L2Solo/issues/293"
     },
     "hit.physical": {
-      "reason": "Closed issue 330; residual hot-skill/D3a target work is tracked under issue 293 for Goal 13 handoff.",
+      "reason": "Closed issue 330; residual hot-skill/D3a target work is tracked under issue 293 for Goal 14 clean-core runtime handoff.",
       "issueRefs": [
         "https://github.com/TON14/L2Solo/issues/293"
       ],
@@ -3626,7 +3626,7 @@
       "openIssue": "https://github.com/TON14/L2Solo/issues/293"
     },
     "magic.success_rate": {
-      "reason": "Goal 12 final lead decision: JS/native magic-success formula including levelDepend is final and blocking 79 passes; internal four-build CheckResisted structure differs and is recorded as a documented divergence; exact helper alternative is not fully specified.",
+      "reason": "Reference-perfect final A6 target: two-stage helper r1/r2 with offsets -130/-100, clamps 0..95/1..95, WIT-squared ratio and caster-state adjust 0/+160; spoil rows keep 1.3^diff; public JS/Lisvus/Mobius formulas are recorded divergences; demoted from the 75-rule blocking set because the frozen adapter reports a vacuous legacy-field pass (divergence magic.success_rate#1); Goal 14 runtime handoff #293.",
       "issueRefs": [
         "https://github.com/TON14/L2Solo/issues/293"
       ],
@@ -3641,7 +3641,7 @@
       "runtimeExpectation": "Goal v14 clean-core runtime: keep the levelDepend-inclusive formula, add magic-success/resist/spoil/clamp boundary tests and helper parity; handoff 293."
     },
     "hit.effect_land": {
-      "reason": "Goal 13 final A6 reference target (medium-high); four-build-first internal canonical or public data target; Goal v14 runtime handoff.",
+      "reason": "Goal 14 clean-core runtime final A6 reference target (medium-high); four-build-first internal canonical or public data target; Goal v14 runtime handoff.",
       "issueRefs": [
         "https://github.com/TON14/L2Solo/issues/293",
         "https://github.com/TON14/L2Solo/issues/343"
@@ -3657,7 +3657,7 @@
       "runtimeExpectation": "Goal v14 clean-core runtime: implement final effect-land formula/order, explicit 80/50/40 defaults, save-stat map, target/caster stat parity, NPC/bot stats and packet tests; handoff #293/#343."
     },
     "damage.rounding_and_minimum": {
-      "reason": "Goal 13 final A6 reference target (medium-high); four-build-first internal canonical or public data target; Goal v14 runtime handoff.",
+      "reason": "Goal 14 clean-core runtime final A6 reference target (medium-high); four-build-first internal canonical or public data target; Goal v14 runtime handoff.",
       "issueRefs": [
         "https://github.com/TON14/L2Solo/issues/293",
         "https://github.com/TON14/L2Solo/issues/343"
@@ -3673,7 +3673,7 @@
       "runtimeExpectation": "Goal v14 clean-core runtime: implement double-precision/truncation boundary and HP/EXP integer conversion/packet values; add boundary tests; handoff #293."
     },
     "sets.armor_set_bonus": {
-      "reason": "Closed issue 330; residual hot-skill/D3a target work is tracked under issue 293 for Goal 13 handoff.",
+      "reason": "Closed issue 330; residual hot-skill/D3a target work is tracked under issue 293 for Goal 14 clean-core runtime handoff.",
       "issueRefs": [
         "https://github.com/TON14/L2Solo/issues/293"
       ],
@@ -3682,7 +3682,7 @@
       "openIssue": "https://github.com/TON14/L2Solo/issues/293"
     },
     "manor.order_and_trade": {
-      "reason": "Goal 12 final lead decision: C4 accounting target and all timing/fee rounding defaults are final and already synced in C4Spec/Manor + vectors; runtime/data loading remains handoff 348.",
+      "reason": "reference-perfect closure final lead decision: C4 accounting target and all timing/fee rounding defaults are final and already synced in C4Spec/Manor + vectors; runtime/data loading remains handoff 348.",
       "targetClass": "C4-canonical-public",
       "authorityLabel": "C4-public",
       "status": "runtime-handoff",
@@ -3697,7 +3697,7 @@
       "runtimeExpectation": "Goal v14 clean-core runtime: load manor data and implement order/trade/harvest/reserve/settlement/config-window/turnover per C4Spec/Manor final target; keep JS fallback labelled; handoff 348."
     },
     "damage.blow_formula": {
-      "reason": "Goal 13 final A6 reference target (medium-high); four-build-first internal canonical or public data target; Goal v14 runtime handoff.",
+      "reason": "Goal 14 clean-core runtime final A6 reference target (medium-high); four-build-first internal canonical or public data target; Goal v14 runtime handoff.",
       "targetClass": "C4-canonical-internal",
       "authorityLabel": "C4-internal-canonical",
       "status": "runtime-handoff",
@@ -3713,7 +3713,7 @@
       "runtimeExpectation": "Goal v14 clean-core runtime: implement final blow formula with burst/shot/positional crit/target-attribute-PvP modifiers; align parity tests; handoff #293."
     },
     "hit.blow_land": {
-      "reason": "Goal 13 final A6 reference target (medium-high); four-build-first internal canonical or public data target; Goal v14 runtime handoff.",
+      "reason": "Goal 14 clean-core runtime final A6 reference target (medium-high); four-build-first internal canonical or public data target; Goal v14 runtime handoff.",
       "targetClass": "C4-canonical-internal",
       "authorityLabel": "C4-internal-canonical",
       "status": "runtime-handoff",
@@ -3730,27 +3730,27 @@
     },
     "resurrect.mass": {
       "evidenceConfidence": "medium-high",
-      "reason": "Goal 13 final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
+      "reason": "Goal 14 clean-core runtime final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
     },
     "craft.craft_level_and_learning": {
       "evidenceConfidence": "medium-high",
-      "reason": "Goal 13 final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
+      "reason": "Goal 14 clean-core runtime final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
     },
     "store.limits_and_restrictions": {
       "evidenceConfidence": "medium-high",
-      "reason": "Goal 13 final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
+      "reason": "Goal 14 clean-core runtime final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
     },
     "store.settlement_conservation": {
       "evidenceConfidence": "medium-high",
-      "reason": "Goal 13 final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
+      "reason": "Goal 14 clean-core runtime final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
     },
     "req.bitmask_evaluator": {
       "evidenceConfidence": "medium-high",
-      "reason": "Goal 13 final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
+      "reason": "Goal 14 clean-core runtime final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
     },
     "sa.attack_angle": {
       "evidenceConfidence": "high",
-      "reason": "Goal 13 final target: attackAngle 180 polearms/default 120, secondary target facing/max targets/range; reference final; Goal v14 runtime handoff #329.",
+      "reason": "Goal 14 clean-core runtime final target: attackAngle 180 polearms/default 120, secondary target facing/max targets/range; reference final; Goal v14 runtime handoff #329.",
       "targetClass": "C4-canonical-internal",
       "authorityLabel": "C4-internal-canonical",
       "status": "runtime-handoff",
@@ -3765,130 +3765,130 @@
     },
     "shot.cost_modifiers": {
       "evidenceConfidence": "medium-high",
-      "reason": "Goal 13 final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
+      "reason": "Goal 14 clean-core runtime final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
     },
     "skill.aggro_effects": {
       "evidenceConfidence": "medium-high",
-      "reason": "Goal 13 final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
+      "reason": "Goal 14 clean-core runtime final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
     },
     "skill.area_and_party_targets": {
       "evidenceConfidence": "medium-high",
-      "reason": "Goal 13 final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
+      "reason": "Goal 14 clean-core runtime final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
     },
     "skill.cp_and_balance": {
       "evidenceConfidence": "medium-high",
-      "reason": "Goal 13 final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
+      "reason": "Goal 14 clean-core runtime final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
     },
     "skill.heal": {
       "evidenceConfidence": "medium-high",
-      "reason": "Goal 13 final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
+      "reason": "Goal 14 clean-core runtime final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
     },
     "skill.item_skill_use": {
       "evidenceConfidence": "medium-high",
-      "reason": "Goal 13 final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
+      "reason": "Goal 14 clean-core runtime final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
     },
     "skill.lethal_strike": {
       "evidenceConfidence": "medium-high",
-      "reason": "Goal 13 final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
+      "reason": "Goal 14 clean-core runtime final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
     },
     "skill.mana_restore": {
       "evidenceConfidence": "medium-high",
-      "reason": "Goal 13 final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
+      "reason": "Goal 14 clean-core runtime final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
     },
     "skill.npc_skill_execution": {
       "evidenceConfidence": "medium-high",
-      "reason": "Goal 13 final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
+      "reason": "Goal 14 clean-core runtime final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
     },
     "skill.recall_escape": {
       "evidenceConfidence": "medium-high",
-      "reason": "Goal 13 final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
+      "reason": "Goal 14 clean-core runtime final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
     },
     "summon.pet_cubic": {
       "evidenceConfidence": "medium-high",
-      "reason": "Goal 13 final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
+      "reason": "Goal 14 clean-core runtime final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
     },
     "aggro.hate_table": {
       "evidenceConfidence": "medium-high",
-      "reason": "Goal 13 final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
+      "reason": "Goal 14 clean-core runtime final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
     },
     "geodata.barrier_garden_of_eva": {
       "evidenceConfidence": "medium-high",
-      "reason": "Goal 13 final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
+      "reason": "Goal 14 clean-core runtime final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
     },
     "geodata.barrier_siege": {
       "evidenceConfidence": "medium-high",
-      "reason": "Goal 13 final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
+      "reason": "Goal 14 clean-core runtime final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
     },
     "geodata.los": {
       "evidenceConfidence": "medium-high",
-      "reason": "Goal 13 final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
+      "reason": "Goal 14 clean-core runtime final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
     },
     "restart.escape_recall": {
       "evidenceConfidence": "medium-high",
-      "reason": "Goal 13 final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
+      "reason": "Goal 14 clean-core runtime final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
     },
     "restart.location_flags": {
       "evidenceConfidence": "medium-high",
-      "reason": "Goal 13 final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
+      "reason": "Goal 14 clean-core runtime final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
     },
     "spawn.day_night_period": {
       "evidenceConfidence": "medium-high",
-      "reason": "Goal 13 final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
+      "reason": "Goal 14 clean-core runtime final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
     },
     "spawn.grand_boss_respawn": {
       "evidenceConfidence": "medium-high",
-      "reason": "Goal 13 final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
+      "reason": "Goal 14 clean-core runtime final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
     },
     "spawn.managed_spawns": {
       "evidenceConfidence": "medium-high",
-      "reason": "Goal 13 final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
+      "reason": "Goal 14 clean-core runtime final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
     },
     "zone.water_underwater": {
       "evidenceConfidence": "medium-high",
-      "reason": "Goal 13 final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
+      "reason": "Goal 14 clean-core runtime final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
     },
     "party.loot_allocation": {
       "evidenceConfidence": "medium-high",
-      "reason": "Goal 13 final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
+      "reason": "Goal 14 clean-core runtime final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
     },
     "pvp.zone_suppression": {
       "evidenceConfidence": "medium-high",
-      "reason": "Goal 13 final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
+      "reason": "Goal 14 clean-core runtime final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
     },
     "rift.passage_access": {
       "evidenceConfidence": "medium-high",
-      "reason": "Goal 13 final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
+      "reason": "Goal 14 clean-core runtime final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
     },
     "npc.ai_type_assignment": {
       "evidenceConfidence": "medium-high",
-      "reason": "Goal 13 final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
+      "reason": "Goal 14 clean-core runtime final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
     },
     "npc.dynamic_service_npcs": {
       "evidenceConfidence": "medium-high",
-      "reason": "Goal 13 final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
+      "reason": "Goal 14 clean-core runtime final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
     },
     "quest.family_runtime_adapters": {
       "evidenceConfidence": "medium-high",
-      "reason": "Goal 13 final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
+      "reason": "Goal 14 clean-core runtime final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
     },
     "quest.first_profession_transfer": {
       "evidenceConfidence": "medium-high",
-      "reason": "Goal 13 final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
+      "reason": "Goal 14 clean-core runtime final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
     },
     "quest.forest_watch_chain": {
       "evidenceConfidence": "medium-high",
-      "reason": "Goal 13 final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
+      "reason": "Goal 14 clean-core runtime final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
     },
     "quest.quest_spawn_ownership": {
       "evidenceConfidence": "medium-high",
-      "reason": "Goal 13 final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
+      "reason": "Goal 14 clean-core runtime final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
     },
     "quest.registry_activation": {
       "evidenceConfidence": "medium-high",
-      "reason": "Goal 13 final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
+      "reason": "Goal 14 clean-core runtime final lead-decided reference target confidence (target final; runtime lag tracked as Goal v14 runtime-equivalence obligation)."
     },
     "pet.death_loss": {
-      "reason": "Goal 13 final target: 2x linear taper, context rules, lostExp cap; reference final; Goal v14 runtime handoff.",
+      "reason": "Goal 14 clean-core runtime final target: 2x linear taper, context rules, lostExp cap; reference final; Goal v14 runtime handoff.",
       "canonicalRuleOrDefault": "Final pet death-loss target: baseLoss = floor(delta(level) * max(800, 2000 - 25*(level-1)) / 10000) with 2x linear taper; peace/town zone -> 0; enemy/PvP/clan-war -> quarter; safe-cell -> 0; lostExp = min(expBefore, loss); corpse 20 min; revive formula per 2179 WIT-factor target. Public emulator differences are documented divergences; runtime pet death/loss state is Goal v14 work (#295/#322).",
       "runtimeExpectation": "Goal v14 clean-core runtime: implement pet death-loss context (peace/town zero, enemy/war quarter, safe-cell zero), lostExp/corpse state and revive integration; handoff #295/#322.",
       "publicDivergenceSummary": "Public emulators differ on death-loss rounding/context; four-build reference uses the 2x linear taper with the recorded context rules; runtime state/loss wiring is Goal v14 work."
@@ -3905,7 +3905,7 @@
         "status": "signed-off",
         "signedBy": "lead",
         "date": "2026-12-18",
-        "rationale": "Lead/session-decided for Goal 12 under the four-build reference-first evidence hierarchy; no user sign-off is required. Policy choices keep C4 semantics canonical for C4 rules and preserve simulation/QA/policy extensions behind explicit L2Solo-policy labels; product-visible defaults are final for Goal v14 runtime and remain documented in policyBoundary."
+        "rationale": "Lead/session-decided for reference-perfect closure under the four-build reference-first evidence hierarchy; no user sign-off is required. Policy choices keep C4 semantics canonical for C4 rules and preserve simulation/QA/policy extensions behind explicit L2Solo-policy labels; product-visible defaults are final for Goal v14 runtime and remain documented in policyBoundary."
       },
       {
         "id": "A7",
@@ -3915,7 +3915,7 @@
         "status": "signed-off",
         "signedBy": "lead",
         "date": "2026-12-18",
-        "rationale": "Lead/session-decided for Goal 12; Noblesse/Olympiad are C4 content and are finalized in scope; Seven Signs and player/hot clan rules keep C4 targets; simulation-only extensions remain labelled L2Solo-policy; no user sign-off is required."
+        "rationale": "Lead/session-decided for reference-perfect closure; Noblesse/Olympiad are C4 content and are finalized in scope; Seven Signs and player/hot clan rules keep C4 targets; simulation-only extensions remain labelled L2Solo-policy; no user sign-off is required."
       },
       {
         "id": "A10",
@@ -3925,15 +3925,15 @@
         "status": "signed-off",
         "signedBy": "lead",
         "date": "2026-12-18",
-        "rationale": "Lead/session-decided for Goal 12 under the L2Solo ideology (preserve intentional simulation/QA/policy extensions as labelled L2Solo-policy; C4 rules stay C4 canonical); all product-visible defaults are finalized and recorded in policyBoundary; user override remains possible later but is not required for Goal v14 runtime."
+        "rationale": "Lead/session-decided for reference-perfect closure under the L2Solo ideology (preserve intentional simulation/QA/policy extensions as labelled L2Solo-policy; C4 rules stay C4 canonical); all product-visible defaults are finalized and recorded in policyBoundary; user override remains possible later but is not required for Goal v14 runtime."
       }
     ],
     "userSignOffRequired": false,
     "decidedBy": "lead",
-    "note": "Goal 12 is lead/session-decided (no user sign-off required); policy-boundary, A7 and A10 are signed off by lead and must remain signed-off for reference-complete."
+    "note": "reference-perfect closure is lead/session-decided (no user sign-off required); policy-boundary, A7 and A10 are signed off by lead and must remain signed-off for reference-complete."
   },
   "modelSyncDebt": 0,
-  "notes": "Goal 12 C4 Reference Certainty Closure (lead-decided): every reference target is final; 11 former final default rules and 20 final default status rows are finalized; A2-A6 closed to final defaults/targets; Noblesse/Olympiad brought into C4 scope with final targets; Giran Arena finalized as L2Solo-policy non-C4 extension; 36 internal-final labels finalized as C4-internal-canonical; 9 L2Solo-policy + 1 configurable decisions finalized; formal runtime-equivalence obligation and runtime-only lag separated; semanticUnresolved 0; readyForGoalV13 true; no runtime/data/live changes.",
+  "notes": "Reference-perfect closure (lead-decided): all 316 rules and A1-A11 reference-perfect; all nine zero fields 0; readyForRuntime true; readyForGoalV14 true; 316/316 final; A6/SA/pet/shop-tax/Noblesse/Olympiad/Hero/policy/data/formal closures recorded; 10 RTO groups cover all 265 runtime-handoff rules plus 8 resolved rules with residual runtime-equivalence components; runtime work is Goal 14 clean-core runtime; no runtime/data/live changes.",
   "readyForRuntime": true,
   "semanticUnresolved": 0,
   "readyForGoalV14": true,

@@ -7,8 +7,8 @@
     "timestamps": false,
     "inputs": {
       "mapping.json": {
-        "sha256": "f3cf4ce286648abd1357427be9f9bc7dcf462f4b11bc4f8c5f541eaf3eb480d4",
-        "bytes": 641937
+        "sha256": "f1df1672e59cdddd06367ff7790afae8501d7d36bcca28debebc57159d00f544",
+        "bytes": 642139
       },
       "adapter-results.json": {
         "sha256": "76418bfd894559ca74dfab3e392e24c9c3156dba8f0761a6490c2c8dc9a2d760",
@@ -23,20 +23,20 @@
         "bytes": 5058
       },
       "handoff-notes.md": {
-        "sha256": "d0f46ba68c896e8dccb758b9377cf2640d6c261a8c38c046df4491e88648ec59",
-        "bytes": 62286
+        "sha256": "6afb53a6d5cbf0aa46f322cb058538575b637bc8156d7e39e384743c04e0cfa1",
+        "bytes": 62649
       },
       "verification/c4/reference-divergences.json": {
-        "sha256": "f85be810e4dd18ac01f8f736fa39d0cae006e57589976e91b716829fac36d702",
-        "bytes": 688372
+        "sha256": "e2a752b2bccf8a2a12af835a64bd39c174193f6f52b9f6017e5cd8d0cc485b64",
+        "bytes": 688673
       },
       "divergence-crosswalk.json": {
-        "sha256": "823668c1f537bebfa94e0e4c4351de9186e8518a00c76d123517bda6ba7fe5d1",
-        "bytes": 14400
+        "sha256": "383b8169a8aa3d3cd98ee2dde1233c209a9201ca0230f7095a427ab27ee40eb1",
+        "bytes": 14393
       },
       "model-corrections.json": {
-        "sha256": "98e89716e2c712b21804818cda67a0841ca36656af3ab7f8b85ea9e994bdd60f",
-        "bytes": 23201
+        "sha256": "4663b05b38150469bd98eee739223e13715b886ee09519484c015bf6fca9f3dd",
+        "bytes": 23526
       }
     }
   },
@@ -5511,7 +5511,7 @@
             "id": "magic.resist_outcome#1",
             "classification": "reference_divergence",
             "severity": "medium",
-            "summary": "Lisvus/Mobius set full-failure magic damage to 1, apply x4 magic crit only on full success and skip the failure branch for non-player attackers; pre-cutover JS/native deal 0 on resistance and may roll crit before halving. Final target (A6/R-D3a-2): crit x4 rolled before the two-stage resist check and applied to the outcome-scaled base in all branches; full-failure base 1; half base x0.5; full-success base; two-stage helper r1=clamp(((targetLevel-skillMagicLevel)*7-130+adjust)*(targetWIT/casterWIT)^2,0,95), full failure iff r1 > random*100; else r2=clamp(((targetLevel-skillMagicLevel)*7-100+adjust)*(targetWIT/casterWIT)^2,1,95), half iff r2 > random*100; adjust 0 for caster state 0/1, +160 otherwise; non-full outcomes emit attack-failed/resisted messages. Public emulator and JS/native behaviors are documented divergences. Goal v11 model+vectors synced (MSD-03 resolved); frozen runtime/adapter still implement old JS/native behavior -> Goal v14 clean-core runtime handoff TON14/L2Solo#293; magic.resist_outcome is advisory in the 79-rule blocking set (demoted from 80 with crosswalk explanation, re-promoted after Goal v14 runtime alignment and 14/14 pass with lead approval).",
+            "summary": "Lisvus/Mobius set full-failure magic damage to 1, apply x4 magic crit only on full success and skip the failure branch for non-player attackers; pre-cutover JS/native deal 0 on resistance and may roll crit before halving. Final target (A6/R-D3a-2): crit x4 rolled before the two-stage resist check and applied to the outcome-scaled base in all branches; full-failure base 1; half base x0.5; full-success base; two-stage helper r1=clamp(((targetLevel-skillMagicLevel)*7-130+adjust)*(targetWIT/casterWIT)^2,0,95), full failure iff r1 > random*100; else r2=clamp(((targetLevel-skillMagicLevel)*7-100+adjust)*(targetWIT/casterWIT)^2,1,95), half iff r2 > random*100; adjust 0 for caster state 0/1, +160 otherwise; non-full outcomes emit attack-failed/resisted messages. Public emulator and JS/native behaviors are documented divergences. Goal v11 model+vectors synced (MSD-03 resolved); frozen runtime/adapter still implement old JS/native behavior -> Goal v14 clean-core runtime handoff TON14/L2Solo#293; magic.resist_outcome is advisory in the 75-rule blocking set (demoted from 80 with crosswalk explanation, re-promoted after Goal v14 runtime alignment and 14/14 pass with lead approval).",
             "issue": "https://github.com/TON14/L2Solo/issues/293"
           }
         ],
@@ -6011,18 +6011,18 @@
           "clan_hall.auction_and_rent"
         ],
         "ruleCount": 1,
-        "summary": "D-04 final: clan-hall auction/rent edges and rent/deposit schedule finalized (seller-chosen nDay pass-through default 7; auto-sale 7d/10% tax; deposit from warehouse at listing, returned on sale, forfeited cancel/no-bids; 10% bid-cancel/sale tax; no reserve floor; 7-day sale-cancel lockout; seller-set minimum bid; top-bid settlement attend_id asc; no bids = no sale/no round bump; rent cost-fail<8 deadline+fail vs fail>=8 auto-sale; unowned auto-sale timer; per-hall static table; 24h payment with up to 8 failed days). C4Spec/Siege and clan-hall vectors are final; L2Solo 1-day round/round-bump/weekly repossess/two-week reserve are labelled L2Solo simulation policy; runtime hall state remains handoff #349."
+        "summary": "D-04 final: clan-hall auction/rent edges and rent/deposit schedule finalized (seller-chosen nDay pass-through default 7; auto-sale 7d/10% tax; deposit from warehouse at listing, returned on sale, forfeited cancel/no-bids; 10% bid-cancel/sale tax; no reserve floor; 7-day sale-cancel lockout; seller-set minimum bid; top-bid settlement attend_id asc; no bids = no sale/no round bump; rent cost-fail<8 deadline+fail vs fail>=8 auto-sale; unowned auto-sale timer; per-hall static table; 24h payment with up to 8 failed days). C4Spec/Siege and clan-hall vectors are final; L2Solo 1-day round/round-bump/weekly repossess/two-week reserve are labelled L2Solo simulation policy; runtime hall state remains handoff #349. Goal v14 clean-core runtime handoff."
       },
       {
         "id": "D-05",
         "topic": "manor.order_and_trade",
-        "status": "model correction applied - final (C4-public C4 accounting target; Goal v12 defaults; runtime handoff #348)",
+        "status": "model correction applied - final (C4-public C4 accounting target; reference-perfect defaults; runtime handoff #348)",
         "doNotTreatAsFinal": false,
         "rules": [
           "manor.order_and_trade"
         ],
         "ruleCount": 1,
-        "summary": "D-05 final: C4 accounting target = seed sales credit treasury; 06:00 projected seed+crop cost reserve/debit; 20:00 90% mature-crop transfer with 10% retained and unspent-reserve refund; crop procurement debit plus 5% floor cross-territory commission; 20:00-06:00 config window; 20:06 turnover boundary (72,360,000 ms). Goal v11 synced C4Spec/Manor + Proofs and manor vectors (MSD-01 resolved); JS per-sale/no-fee/100%-harvest/any-time is labelled L2Solo policy fallback only; runtime/data handoff #348."
+        "summary": "D-05 final: C4 accounting target = seed sales credit treasury; 06:00 projected seed+crop cost reserve/debit; 20:00 90% mature-crop transfer with 10% retained and unspent-reserve refund; crop procurement debit plus 5% floor cross-territory commission; 20:00-06:00 config window; 20:06 turnover boundary (72,360,000 ms). Goal v11 synced C4Spec/Manor + Proofs and manor vectors (MSD-01 resolved); JS per-sale/no-fee/100%-harvest/any-time is labelled L2Solo policy fallback only; runtime/data handoff #348. Goal v14 clean-core runtime handoff."
       },
       {
         "id": "D-06",
@@ -6033,7 +6033,7 @@
           "death.lucky_protection"
         ],
         "ruleCount": 1,
-        "summary": "No model change; Lucky protection level<5 when skill 194 is known (second user-info counter semantics) is carried by the v2.1 D-01 wording; D-06 records no additional model change."
+        "summary": "No model change; Lucky protection level<5 when skill 194 is known (second user-info counter semantics) is carried by the v2.1 D-01 wording; D-06 records no additional model change. Goal v14 clean-core runtime handoff."
       },
       {
         "id": "D-07",
@@ -6082,12 +6082,12 @@
           "npc.strong_type_max_hp"
         ],
         "ruleCount": 2,
-        "summary": "Strong Type publicly resolved: lineage2wiki C4 skill pages document 4303 = 2x HP, 4304 = 3x HP and Feeble Type 4311 = 1/2 HP; l2hub covers the 4302-4311 family and the l2get 4303 page confirms 2x HP. The public/emulator-backed model already matches; the internal naming-scan limitation is closed. No C4Spec/vector change."
+        "summary": "Strong Type publicly resolved: lineage2wiki C4 skill pages document 4303 = 2x HP, 4304 = 3x HP and Feeble Type 4311 = 1/2 HP; l2hub covers the 4302-4311 family and the l2get 4303 page confirms 2x HP. The public/emulator-backed model already matches; the internal naming-scan question is closed. No C4Spec/vector change. Goal v14 clean-core runtime handoff."
       },
       {
         "id": "D-11",
         "topic": "D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap",
-        "status": "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)",
+        "status": "resolved (reference/policy final; Goal 13 reference-perfect targets recorded in runtime-target-matrix; Goal v14 clean-core runtime handoff; reference proof obligations 0)",
         "doNotTreatAsFinal": false,
         "rules": [
           "pet.owner_share",
@@ -6114,7 +6114,7 @@
           "clan_hall.auction_and_rent"
         ],
         "ruleCount": 22,
-        "summary": "D-11 final (Goal v8 closure; Goal v12 final targets): pet owner-retained split/death/2179 effective full-restore cap (WIT factor/slot recorded limitation; #295/#322); SA Magic Paralyze C4 data 120 s/20/wit/bindings 5% with 15 s compatibility policy (#329); weight penalty canonical C4Spec.Stats with frozen-parity WeightPenalty split (post-runtime formal proof debt; #331/#340); shop tax-complement provenance final with parser keyword/token recorded limitation (#317); warehouse 30 Adena/line with SQL wiring handoff (#340); death NPC-kill drop runtime handoff (#342); item/recipe data baseline with local snapshot reconciliation data-handoff (#318/#359); drop/table handoffs (#336/#338; #143 resolved by c6394b7de); servitor final EXP-only owner penalty with public EXP+SP party divergence and distributor limitation (#322/#387); overcap DEC-1 L2Solo policy final. No blocking vectors changed; frozen runtime/data untouched."
+        "summary": "D-11 final reference-perfect targets: pet owner-retained split/death/2179 WIT-factor effective restore (WIT factor 1+bonus/100; power 200 WIT>=6 full; power100 WIT>=20; #295/#322); SA Magic Paralyze 120 s/20/wit/bindings 5% with 15 s compatibility policy (#329); weight canonical C4Spec.Stats with frozen-parity runtime split (#331/#340); shop tax-complement parser keyword/fields confirmed with final formulas and values (#317); warehouse 30 Adena/line with SQL wiring Goal 14 (#340); death NPC-kill drop runtime Goal 14 (#342); full C4 data baseline 7,849 items/782 recipes with local reconciliation Goal 14 (#318/#359); drop/table Goal 14 (#336/#338; #143 resolved by c6394b7de); servitor EXP-only owner penalty with public EXP+SP party divergence (#322/#387); overcap DEC-1 L2Solo policy final. No blocking vectors changed; frozen runtime/data untouched; runtime work is Goal v14 clean-core runtime."
       }
     ],
     "pendingModelCorrection": {
@@ -30705,7 +30705,7 @@
             "id": "magic.resist_outcome#1",
             "classification": "reference_divergence",
             "severity": "medium",
-            "summary": "Lisvus/Mobius set full-failure magic damage to 1, apply x4 magic crit only on full success and skip the failure branch for non-player attackers; pre-cutover JS/native deal 0 on resistance and may roll crit before halving. Final target (A6/R-D3a-2): crit x4 rolled before the two-stage resist check and applied to the outcome-scaled base in all branches; full-failure base 1; half base x0.5; full-success base; two-stage helper r1=clamp(((targetLevel-skillMagicLevel)*7-130+adjust)*(targetWIT/casterWIT)^2,0,95), full failure iff r1 > random*100; else r2=clamp(((targetLevel-skillMagicLevel)*7-100+adjust)*(targetWIT/casterWIT)^2,1,95), half iff r2 > random*100; adjust 0 for caster state 0/1, +160 otherwise; non-full outcomes emit attack-failed/resisted messages. Public emulator and JS/native behaviors are documented divergences. Goal v11 model+vectors synced (MSD-03 resolved); frozen runtime/adapter still implement old JS/native behavior -> Goal v14 clean-core runtime handoff TON14/L2Solo#293; magic.resist_outcome is advisory in the 79-rule blocking set (demoted from 80 with crosswalk explanation, re-promoted after Goal v14 runtime alignment and 14/14 pass with lead approval).",
+            "summary": "Lisvus/Mobius set full-failure magic damage to 1, apply x4 magic crit only on full success and skip the failure branch for non-player attackers; pre-cutover JS/native deal 0 on resistance and may roll crit before halving. Final target (A6/R-D3a-2): crit x4 rolled before the two-stage resist check and applied to the outcome-scaled base in all branches; full-failure base 1; half base x0.5; full-success base; two-stage helper r1=clamp(((targetLevel-skillMagicLevel)*7-130+adjust)*(targetWIT/casterWIT)^2,0,95), full failure iff r1 > random*100; else r2=clamp(((targetLevel-skillMagicLevel)*7-100+adjust)*(targetWIT/casterWIT)^2,1,95), half iff r2 > random*100; adjust 0 for caster state 0/1, +160 otherwise; non-full outcomes emit attack-failed/resisted messages. Public emulator and JS/native behaviors are documented divergences. Goal v11 model+vectors synced (MSD-03 resolved); frozen runtime/adapter still implement old JS/native behavior -> Goal v14 clean-core runtime handoff TON14/L2Solo#293; magic.resist_outcome is advisory in the 75-rule blocking set (demoted from 80 with crosswalk explanation, re-promoted after Goal v14 runtime alignment and 14/14 pass with lead approval).",
             "issue": "https://github.com/TON14/L2Solo/issues/293"
           }
         ]

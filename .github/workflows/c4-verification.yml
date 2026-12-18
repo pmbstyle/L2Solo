@@ -122,6 +122,9 @@ jobs:
       - name: D2 item/recipe/reward/shop data-invariant baseline check
         run: node verification/c4/data-audit/check_item_inventory_integrity.mjs --check
 
+      - name: D2-11 full C4 snapshot reconciliation audit check
+        run: node verification/c4/data-audit/check_d2_reconciliation.mjs --check
+
   c4-refinement:
     name: C4 refinement bridge proofs
     runs-on: ubuntu-latest

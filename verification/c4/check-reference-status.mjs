@@ -16,7 +16,7 @@
 //      D-01/D-08 are final, ruleIndex matches decisions.
 //   4. blocking-rules.json and conformance-report.json agree on the same blocking
 //      set (source-derived; exact final count pinned by runtime-target-matrix
-//      baselineCounts, Goal v13 final 77), report blocking.status=pass,
+//      baselineCounts, Goal v13 final 75), report blocking.status=pass,
 //      existingTestsPass=true, zero violations.
 //   5. divergence-crosswalk.json <-> report consistency: every crosswalk entry has
 //      a valid verdict, is applied in the report, and matches mismatch/unsupported
@@ -90,8 +90,8 @@ const OWNED_DECISIONS = {
 const FINAL_CORRECTION_IDS = ['D-01', 'D-08'];
 // Fixture size only; the real run verifies blocking-rules.json <-> conformance-report
 // consistency and PASS status, while the exact final count is pinned by the matrix
-// baselineCounts drift guard (Goal v13 final: 77 rules after the two crosswalk demotions).
-const FIXTURE_BLOCKING_RULE_COUNT = 77;
+// baselineCounts drift guard (Goal v13 final: 75 rules after four blocking demotions (and fixture uses 75)).
+const FIXTURE_BLOCKING_RULE_COUNT = 75;
 const VALID_CROSSWALK_VERDICTS = new Set(['explained', 'new-finding', 'unsupported']);
 const FORK_ISSUE_URL_RE = /^https:\/\/github\.com\/TON14\/L2Solo\/issues\/\d+$/;
 const PENDING_STATUS_RE = /pending model correction/i;
@@ -185,6 +185,9 @@ function runCheck(root) {
         errors.push(decId + ' status must name the Goal v14 clean-core runtime handoff (Goal v13 is reference-perfect)');
       }
     }
+    for (const entry of decisions) {
+      if (!GOAL_V14_RE.test(entry.status || '')) errors.push((entry.id || 'DEC') + ' status must name the Goal v14 clean-core runtime handoff');
+    }
     if (divergences.counts) {
       if (divergences.counts.decisions !== undefined && divergences.counts.decisions !== decisions.length) {
         errors.push('reference-divergences.json counts.decisions disagrees with decisionRegister length');
@@ -222,6 +225,10 @@ function runCheck(root) {
       }
     }
     mcClass = classifyDecisions(mcDecisions);
+    for (const d of mcDecisions) {
+      if (/\blimitations?\b|data-handoff|\bformal proof debt\b|\bproof[- ]debt\b|\bGoal v12\b/i.test((d.status || '') + ' ' + (d.summary || ''))) errors.push((d.id || 'model correction') + ' status/summary contains stale limitation/data-handoff/proof-debt/Goal v12 wording');
+      if (!GOAL_V14_RE.test((d.status || '') + ' ' + (d.summary || ''))) errors.push((d.id || 'model correction') + ' status/summary must name the Goal v14 clean-core runtime handoff');
+    }
     if (mcClass.pending.length > 0) errors.push('model-corrections.json pending model corrections must be none in reference-perfect; found ' + mcClass.pending.map((d) => d.id).join('/'));
     if (mcClass.followUp.length > 0) errors.push('model-corrections.json follow-up decisions must be none in reference-perfect; found ' + mcClass.followUp.map((d) => d.id).join('/'));
     if (mcClass.open.length > 0) errors.push('model-corrections.json open decisions must be none in reference-perfect; found ' + mcClass.open.map((d) => d.id).join('/'));
@@ -277,6 +284,26 @@ function runCheck(root) {
   }
 
   // 4. blocking-rules.json + conformance-report.json consistency.
+  // Current per-rule registry wording scan.
+  const registryPath = path.join(root, 'verification/c4/rule-registry.json');
+  if (fs.existsSync(registryPath)) {
+    const reg = readJson(root, 'verification/c4/rule-registry.json', errors);
+    if (reg && Array.isArray(reg.rules)) {
+      const REG_BAD = [/\blimitations?\b/i, /\bdata[- ]gaps?\b/i, /\bproof[- ]debt\b/i, /\bformalProofDebt\b/i, /blocking 79|79-rule/i, /above 50 exchange/i, /not asserted as a documented divergence/i, /recorded (?:provenance |metadata |implementation )?limitation/i, /\bunconfirmed\b/i, /\bopen[- ]divergences?\b/i, /\bGoal (?:v)?1[23]\b/i];
+      for (const rule of reg.rules) {
+        for (const field of ['description', 'formula', 'gapNotes', 'plan', 'dataAudit', 'reason', 'notes']) {
+          const text = rule[field];
+          if (typeof text !== 'string') continue;
+          for (const re of REG_BAD) { if (re.test(text)) { errors.push('rule-registry.json ' + rule.id + '.' + field + ' contains stale/forbidden current wording (' + re + ')'); break; } }
+        }
+        for (const kd of rule.knownDivergences || []) {
+          const text = typeof kd.summary === 'string' ? kd.summary : '';
+          for (const re of REG_BAD) { if (re.test(text)) { errors.push('rule-registry.json ' + rule.id + '.knownDivergences summary contains stale/forbidden current wording (' + re + ')'); break; } }
+        }
+      }
+    }
+  }
+
   const blockingRules = readJson(root, 'verification/c4/conformance/blocking-rules.json', errors);
   let blockingList = [];
   if (blockingRules) {
@@ -468,7 +495,7 @@ function buildFixture(dir, opts = {}) {
       ? 'resolved reference/internal decision (not a public citation; four-build cross-check): strict 3-D range 1500; v2.1 model/vectors applied and final in conformance (D-08; pending count 0); frozen runtime remains a Goal v14 clean-core handoff.'
       : id === 'DEC-18' || id === 'DEC-26'
         ? 'internal reference review decision (not a public citation; four-build cross-check): linear taper; v2.1 model/vectors applied and final in conformance (D-01; pending count 0); frozen runtime/context wiring remains a Goal v14 clean-core handoff.'
-        : 'documented decision');
+        : 'documented decision; Goal v14 clean-core runtime handoff.');
   const decisions = [];
   for (let n = 1; n <= 29; n += 1) {
     const id = 'DEC-' + n;
@@ -488,7 +515,7 @@ function buildFixture(dir, opts = {}) {
     if (FINAL_CORRECTION_IDS.includes(id)) return 'model correction applied - final (C4-internal-canonical; Goal v14 clean-core runtime update tracked separately)';
     if (['D-02', 'D-03', 'D-04', 'D-05', 'D-07', 'D-09'].includes(id)) return 'model correction applied - final (C4-internal-canonical; Goal v14 clean-core runtime handoff)';
     if (id === 'D-11') return 'resolved (reference/policy final; Goal v14 clean-core runtime handoff)';
-    return 'no model change';
+    return 'no model change; Goal v14 clean-core runtime handoff.';
   };
   const mcSummary = (id) => (FINAL_CORRECTION_IDS.includes(id)
     ? 'v2.1 model applied; frozen runtime keeps the legacy model; Goal v14 clean-core runtime handoff tracked separately.'
@@ -684,6 +711,10 @@ function runSelftest() {
   mk('negative: handoff header stale Goal v13 clean-core', { mcRules: ownedRules, handoffNotes: '> Baseline: Goal v13 reference-perfect; status: reference-perfect; readyForGoalV14: true; D-01/D-08 final in conformance; pending count 0; Goal v13 clean-core runtime handoff and Goal v14.\n\n## Conformance baseline notes\n' });
   mk('negative: stale readyForGoalV13 in reference doc', { mcRules: ownedRules, extraFiles: { 'verification/c4/README.md': 'Status: readyForGoalV13: true.\n' } });
   mk('negative: stale Goal v13 clean-core in reference doc', { mcRules: ownedRules, extraFiles: { 'verification/c4/README.md': 'Runtime handoff: Goal v13 clean-core runtime.\n' } });
+  mk('negative: model-corrections D-11 summary contains limitation wording', { mcRules: ownedRules, mcSummary: { 'D-11': 'D-11 final; recorded limitation; Goal v14.' } });
+  mk('negative: model-corrections D-04 status lacks Goal v14 handoff', { mcRules: ownedRules, mcStatus: { 'D-04': 'model correction applied - final (runtime handoff #349)' }, mcSummary: { 'D-04': 'D-04 final (runtime handoff #349).' } });
+  mk('negative: registry gapNotes contains limitation wording', { mcRules: ownedRules, extraFiles: { 'verification/c4/rule-registry.json': JSON.stringify({ rules: [{ id: 'test.rule', gapNotes: 'recorded limitation' }] }) } });
+  mk('negative: registry description says blocking 79', { mcRules: ownedRules, extraFiles: { 'verification/c4/rule-registry.json': JSON.stringify({ rules: [{ id: 'test.rule', description: 'final target (blocking 79)' }] }) } });
 
   let failed = 0;
   for (const c of cases) {

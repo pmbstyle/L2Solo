@@ -494,6 +494,8 @@ def activeAt (e : PersistEffect) (now : Int) : Bool :=
   | none => true
   | some t => decide (now < t)
 
+/-! Note: this Lean model and the proofs in `C4Spec.Proofs.Effects` cover the **buffs-only persistence kernel**. The final L2Solo policy is persist-all active effects (buffs, debuffs, toggles and periodic DoT/HoT/mana tick state with remaining expiry/phase) across logout/relogin; persist-all runtime implementation is a Goal v14 clean-core runtime-equivalence obligation (#293), and no claim is made that persist-all is formally proven here. -/
+
 /-- Logout persistence predicate: non-toggle buffs that are not expired. -/
 def shouldPersist (e : PersistEffect) (now : Int) : Bool :=
   (e.kind == "buff") && !e.toggle && activeAt e now

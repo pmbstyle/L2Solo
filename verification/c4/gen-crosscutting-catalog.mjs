@@ -985,7 +985,7 @@ function buildDivergences() {
     generatedFrom: ['verification/c4/rule-registry.json', 'verification/c4/citations.json'],
     authorityOrder: registry.authorityOrder,
     policy: 'Reference-perfect divergence ledger: every recorded difference has a final resolution. documented-final entries record a closed public/emulator/JS/four-build difference; runtime-equivalence-obligation entries record a final reference target whose residual native/hot/frozen implementation or runtime data-loading lag is a Goal v14 runtime-equivalence obligation; policy-final entries record a final lead-decided L2Solo policy boundary; data-closed-by-c4-snapshot entries are closed by the full C4 reference snapshot (7,849 items, 782 recipes) and D2-11 reconciliation audit. Every entry carries resolution.referenceFinal=true; no reference question is open; runtime data import/loading stays a Goal v14 runtime-equivalence obligation. Each entry carries the rule-level citationIds when the divergence has no specific per-divergence citations.',
-    decisionRegister,
+    decisionRegister: decisionRegister.map((dec) => ({ ...dec, status: /Goal v14/i.test(dec.status) ? dec.status : dec.status.replace(/\.?$/, ". Goal v14 clean-core runtime handoff.") })),
     zeroFields: { openUnresolvedDivergences: 0, needsData: 0, needsPublicCheck: 0, referenceLimitations: 0, dataGaps: 0 },
     counts,
     divergences: entries,

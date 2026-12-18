@@ -36,7 +36,7 @@
       "statusClass": "final",
       "final": true,
       "goalRef": "Goal v13 reference-perfection; Goal v14 clean-core runtime handoff",
-      "status": "final L2Solo QA policy (A10-11; lead sign-off): documented QA xN preset extension retained; standard x1/x10/x50 presets identical to C4/JS; L2NODE_PROGRESSION_RATE is JS QA-only and stripped by the launcher; rates.progression_profile remains C4-public profile composition; no runtime change required."
+      "status": "final L2Solo QA policy (A10-11; lead sign-off): documented QA xN preset extension retained; standard x1/x10/x50 presets identical to C4/JS; L2NODE_PROGRESSION_RATE is JS QA-only and stripped by the launcher; rates.progression_profile remains C4-public profile composition; no runtime change required. Goal v14 clean-core runtime handoff."
     },
     {
       "id": "DEC-3",
@@ -73,7 +73,7 @@
       "statusClass": "negative-scope",
       "final": true,
       "goalRef": "Goal v13 reference-perfection; Goal v14 clean-core runtime handoff",
-      "status": "final negative scope rule: no command-channel or raid-group reward feature exists"
+      "status": "final negative scope rule: no command-channel or raid-group reward feature exists. Goal v14 clean-core runtime handoff."
     },
     {
       "id": "DEC-6",
@@ -85,7 +85,7 @@
       "statusClass": "final",
       "final": true,
       "goalRef": "Goal v13 reference-perfection; Goal v14 clean-core runtime handoff",
-      "status": "final L2Solo policy (A10-08; lead sign-off; handoff #332): 15 s PvP flag preserved as labelled L2Solo policy (optional configurable, default 15 s); C4 40/20 s recorded divergence; fix credited-kill clear/re-mark/cold restore under #332."
+      "status": "final L2Solo policy (A10-08; lead sign-off; handoff #332): 15 s PvP flag preserved as labelled L2Solo policy (optional configurable, default 15 s); C4 40/20 s recorded divergence; fix credited-kill clear/re-mark/cold restore under #332. Goal v14 clean-core runtime handoff."
     },
     {
       "id": "DEC-7",
@@ -114,7 +114,7 @@
       "statusClass": "tested-only",
       "final": true,
       "goalRef": "Goal v13 reference-perfection; Goal v14 clean-core runtime handoff",
-      "status": "final tested-only per f64 policy: exact rational model proved"
+      "status": "final tested-only per f64 policy: exact rational model proved. Goal v14 clean-core runtime handoff."
     },
     {
       "id": "DEC-9",
@@ -124,7 +124,7 @@
       "statusClass": "policy",
       "final": true,
       "goalRef": "Goal v13 reference-perfection; Goal v14 clean-core runtime handoff",
-      "status": "final policy: per-rule divergences are recorded below"
+      "status": "final policy: per-rule divergences are recorded below. Goal v14 clean-core runtime handoff."
     },
     {
       "id": "DEC-10",
@@ -136,7 +136,7 @@
       "statusClass": "final",
       "final": true,
       "goalRef": "Goal v13 reference-perfection; Goal v14 clean-core runtime handoff",
-      "status": "final D2 cross-link: fixed native exclusions narrower than the Lisvus list"
+      "status": "final D2 cross-link: fixed native exclusions narrower than the Lisvus list. Goal v14 clean-core runtime handoff."
     },
     {
       "id": "DEC-11",
@@ -226,7 +226,7 @@
       "statusClass": "final",
       "final": true,
       "goalRef": "Goal v13 reference-perfection; Goal v14 clean-core runtime handoff",
-      "status": "final boundary decision (Goal v13 reference-perfection): promoted geodata integer components are C4-derived and covered by the C4 geodata rules (C4-public/resolved); the A* heuristic and planner/wish/bot prototypes are L2Solo-policy implementation guidance; unproven codec dispatch/LOS sampling/walk-A* chains/loading/barriers remain implementation boundaries tracked by the geodata rules (handoffs 296/357/356/323/324); no separate C4 target is claimed beyond the geodata rules."
+      "status": "final boundary decision (Goal v13 reference-perfection): promoted geodata integer components are C4-derived and covered by the C4 geodata rules (C4-public/resolved); the A* heuristic and planner/wish/bot prototypes are L2Solo-policy implementation guidance; unproven codec dispatch/LOS sampling/walk-A* chains/loading/barriers remain implementation boundaries tracked by the geodata rules (handoffs 296/357/356/323/324); no separate C4 target is claimed beyond the geodata rules. Goal v14 clean-core runtime handoff."
     },
     {
       "id": "DEC-18",
@@ -390,7 +390,7 @@
       "statusClass": "resolved",
       "final": true,
       "goalRef": "Goal v13 reference-perfection; Goal v14 clean-core runtime handoff",
-      "status": "resolved publicly (2026-12-17): lineage2wiki C4 skill pages document Strong Type 4303 = 2x HP, 4304 = 3x HP and Feeble Type 4311 = 1/2 HP; l2hub covers the 4302-4311 family and the l2get page confirms 4303 = 2x HP; the existing public/emulator-backed model matches and is retained; internal naming-scan documented divergence closed (D-10); no model change"
+      "status": "resolved publicly (2026-12-17): lineage2wiki C4 skill pages document Strong Type 4303 = 2x HP, 4304 = 3x HP and Feeble Type 4311 = 1/2 HP; l2hub covers the 4302-4311 family and the l2get page confirms 4303 = 2x HP; the existing public/emulator-backed model matches and is retained; internal naming-scan documented divergence closed (D-10); no model change. Goal v14 clean-core runtime handoff."
     },
     {
       "id": "DEC-29",
@@ -11867,7 +11867,7 @@
       "domain": "D3",
       "classification": "reference_divergence",
       "severity": "medium",
-      "summary": "Lisvus/Mobius magic-success failure rolls ignore levelDepend; levelDepend belongs to effect-land (144 skills declare it, including magic NPC skills). Final target (A6/R-D3a-5, blocking 79): the levelDepend-inclusive JS/native formula is final (effMagic = magicLevel > 0 ? magicLevel : attackerLevel; diff = targetLevel - (effMagic + levelDepend); failRate = diff > 0 ? min(1.3^diff*100, 9900) : 100; chance = clamp(100 - failRate/100, 1, 99); spoil threshold = round(1.3^(targetLevel-effMagic)*100), spoil success when floor(rng*10000) > threshold); public Lisvus/Mobius ignore-levelDepend behavior is a documented divergence; the internal four-build CheckResisted structure differs and is recorded as a documented divergence with the levelDepend-inclusive formula retained as the final default; runtime handoff #293.",
+      "summary": "Lisvus/Mobius magic-success failure rolls ignore levelDepend; levelDepend belongs to effect-land (144 skills declare it, including magic NPC skills). Final target (A6/R-D3a-5, blocking 75): the levelDepend-inclusive JS/native formula is final (effMagic = magicLevel > 0 ? magicLevel : attackerLevel; diff = targetLevel - (effMagic + levelDepend); failRate = diff > 0 ? min(1.3^diff*100, 9900) : 100; chance = clamp(100 - failRate/100, 1, 99); spoil threshold = round(1.3^(targetLevel-effMagic)*100), spoil success when floor(rng*10000) > threshold); public Lisvus/Mobius ignore-levelDepend behavior is a documented divergence; the internal four-build CheckResisted structure differs and is recorded as a documented divergence with the levelDepend-inclusive formula retained as the final default; runtime handoff #293.",
       "citations": [
         "lisvus-formulas-combat",
         "mobius-formulas"
@@ -11898,7 +11898,7 @@
       "domain": "D3",
       "classification": "reference_divergence",
       "severity": "medium",
-      "summary": "Lisvus/Mobius set full-failure magic damage to 1, apply x4 magic crit only on full success and skip the failure branch for non-player attackers; pre-cutover JS/native deal 0 on resistance and may roll crit before halving. Final target (A6/R-D3a-2): crit x4 rolled before the two-stage resist check and applied to the outcome-scaled base in all branches; full-failure base 1; half base x0.5; full-success base; two-stage helper r1=clamp(((targetLevel-skillMagicLevel)*7-130+adjust)*(targetWIT/casterWIT)^2,0,95), full failure iff r1 > random*100; else r2=clamp(((targetLevel-skillMagicLevel)*7-100+adjust)*(targetWIT/casterWIT)^2,1,95), half iff r2 > random*100; adjust 0 for caster state 0/1, +160 otherwise; non-full outcomes emit attack-failed/resisted messages. Public emulator and JS/native behaviors are documented divergences. Goal v11 model+vectors synced (MSD-03 resolved); frozen runtime/adapter still implement old JS/native behavior -> Goal v14 clean-core runtime handoff TON14/L2Solo#293; magic.resist_outcome is advisory in the 79-rule blocking set (demoted from 80 with crosswalk explanation, re-promoted after Goal v14 runtime alignment and 14/14 pass with lead approval).",
+      "summary": "Lisvus/Mobius set full-failure magic damage to 1, apply x4 magic crit only on full success and skip the failure branch for non-player attackers; pre-cutover JS/native deal 0 on resistance and may roll crit before halving. Final target (A6/R-D3a-2): crit x4 rolled before the two-stage resist check and applied to the outcome-scaled base in all branches; full-failure base 1; half base x0.5; full-success base; two-stage helper r1=clamp(((targetLevel-skillMagicLevel)*7-130+adjust)*(targetWIT/casterWIT)^2,0,95), full failure iff r1 > random*100; else r2=clamp(((targetLevel-skillMagicLevel)*7-100+adjust)*(targetWIT/casterWIT)^2,1,95), half iff r2 > random*100; adjust 0 for caster state 0/1, +160 otherwise; non-full outcomes emit attack-failed/resisted messages. Public emulator and JS/native behaviors are documented divergences. Goal v11 model+vectors synced (MSD-03 resolved); frozen runtime/adapter still implement old JS/native behavior -> Goal v14 clean-core runtime handoff TON14/L2Solo#293; magic.resist_outcome is advisory in the 75-rule blocking set (demoted from 80 with crosswalk explanation, re-promoted after Goal v14 runtime alignment and 14/14 pass with lead approval).",
       "citations": [
         "lisvus-formulas-combat",
         "mobius-formulas"

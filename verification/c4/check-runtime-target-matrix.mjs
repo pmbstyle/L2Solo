@@ -137,7 +137,9 @@ const LIMITATION_TEXT_PATTERNS = [
   /\bopen (?:question|reference|point)\b/i,
   /\bunknown (?:target|default|behaviou?r|authority|value|answer)\b/i,
   /\bretail[- ]unconfirmed\b/i,
-  /\bunconfirmed\b/i
+  /\bunconfirmed\b/i,
+  /\bformalProofDebt\b/i,
+  /\bformal proof debt\b/i
 ];
 const EXPLICIT_CEILING_TEXT_PATTERNS = [
   /\bexplicit[- ]ceilings?(?:\/default)?\b/i,
@@ -157,7 +159,7 @@ const PARTIAL_REFERENCE_DEBT_PATTERNS = [
   /\bpartial[- ](?:reference[- ])?(?:refinement|bridge)\b/i,
   /\bpartial reference\b/i
 ];
-const GOAL_STALE_RE = /\bGoal v1[23]\b/;
+const GOAL_STALE_RE = /\bGoal (?:v)?1[23]\b/;
 
 function hasTargetOpenMarker(text) {
   return TARGET_OPEN_PATTERNS.some((re) => re.test(String(text || '')));
@@ -786,6 +788,12 @@ function validateDecisions(decisions, s, errors) {
   if (typeof decisions.goal !== 'string' || !/\bGoal v13\b/i.test(decisions.goal) || !/\bGoal v14\b/i.test(decisions.goal)) errors.push('runtime-target-decisions.json: goal must name Goal v13 reference perfection and the Goal v14 clean-core runtime handoff; got ' + JSON.stringify(decisions.goal));
   if (decisions.publicSafe !== true) errors.push('runtime-target-decisions.json: publicSafe must be true');
   if (!Array.isArray(decisions.schemaNotes) || decisions.schemaNotes.length === 0) errors.push('runtime-target-decisions.json: schemaNotes must be non-empty');
+  for (const [label, text] of [['title', decisions.title], ...((decisions.schemaNotes || []).map((x, i) => ['schemaNotes[' + i + ']', x])), ['notes', decisions.notes]]) {
+    if (typeof text === 'string' && GOAL_STALE_RE.test(text)) errors.push('runtime-target-decisions.json: ' + label + ' still targets Goal v12/Goal v13 (use Goal v14)');
+  }
+  for (const [label, text] of [...((decisions.schemaNotes || []).map((x, i) => ['schemaNotes[' + i + ']', x])), ['notes', decisions.notes]]) {
+    if (typeof text === 'string' && (hasUnresolvedTextMarker(text) || /readyForGoalV13|formalProofDebt/i.test(text))) errors.push('runtime-target-decisions.json: ' + label + ' contains reference limitation/data-gap/open/TBD/proof-debt wording');
+  }
   const definitionSets = { targetClasses: TARGET_CLASSES, authorityLabels: AUTHORITY_LABELS, statusValues: STATUSES };
   for (const key of ['targetClasses', 'authorityLabels', 'statusValues', 'evidenceConfidenceValues']) {
     const obj = decisions[key];
@@ -911,6 +919,11 @@ function validateDecisions(decisions, s, errors) {
     if (ov.authorityLabel !== undefined && !AUTHORITY_LABELS.includes(ov.authorityLabel)) errors.push(ow + ': invalid authorityLabel');
     if (ov.status !== undefined && !STATUSES.includes(ov.status)) errors.push(ow + ': invalid status ' + JSON.stringify(ov.status) + ' (final allowed: ' + STATUSES.join(', ') + ')' + (ov.status === 'data-handoff' ? '; data-handoff is eliminated in reference-perfect (dataGaps=0)' : ''));
     if (ov.evidenceConfidence !== undefined && !CONFIDENCES.includes(ov.evidenceConfidence)) errors.push(ow + (ov.evidenceConfidence === 'medium' ? ': evidenceConfidence medium is rejected in reference-perfect (mediumConfidenceOpen must be 0)' : ': invalid evidenceConfidence ' + JSON.stringify(ov.evidenceConfidence) + ' (reference-perfect allowed: ' + CONFIDENCES.join(', ') + ')'));
+    for (const [k, v] of Object.entries(ov)) {
+      if (typeof v !== 'string' || ['handoffIssue', 'openIssue'].includes(k)) continue;
+      if (hasUnresolvedTextMarker(v)) errors.push(ow + ': ' + k + ' contains reference limitation/data-gap/open/TBD/proof-debt wording');
+      if (GOAL_STALE_RE.test(v)) errors.push(ow + ': ' + k + ' still targets Goal v12/Goal v13 (use Goal v14)');
+    }
     for (const f of ['canonicalRuleOrDefault', 'publicDivergenceSummary', 'runtimeExpectation']) {
       if (ov[f] !== undefined && (typeof ov[f] !== 'string' || !ov[f].trim())) errors.push(ow + ': ' + f + ' must be non-empty');
       if (typeof ov[f] === 'string' && hasUnresolvedTextMarker(ov[f])) errors.push(ow + ': ' + f + ' contains reference limitation/data-gap/open/TBD/legacy target wording');
@@ -1685,7 +1698,7 @@ function renderMarkdown(matrix) {
   p('| Rule rows by confidence | ' + Object.entries(c.matrix.byConfidence).map(([k, v]) => k + ' ' + v).join('; ') + ' |');
   p('| Semantic items | ' + matrix.semanticItems.length + ' (A1-A11) |');
   p('| Reference-perfect zero fields | semanticUnresolved ' + matrix.semanticUnresolved + ' · referenceLimitations ' + matrix.referenceLimitations + ' · dataGaps ' + matrix.dataGaps + ' · openUnresolvedDivergences ' + matrix.openUnresolvedDivergences + ' · referenceProofDebt ' + matrix.referenceProofDebt + ' · explicitCeiling ' + matrix.explicitCeiling + ' · C4OutOfScope ' + matrix.C4OutOfScope + ' · mediumConfidenceOpen ' + matrix.mediumConfidenceOpen + ' · modelSyncDebt ' + matrix.modelSyncDebt + ' |');
-  p('| Formal audit / runtime-equivalence obligations | formal gates pass: bridged ' + matrix.formalAudit.counts.bridgedRules + ' (' + matrix.formalAudit.counts.bridgedProven + ' proven / ' + matrix.formalAudit.counts.bridgedPartial + ' partial), refined ' + matrix.formalAudit.counts.refinedRules + '; refinement none ' + c.refinementStatus.none + ' / proven ' + c.refinementStatus.proven + ' / partial ' + c.refinementStatus.partial + '; semantic blockers 0; Goal v14 runtime-equivalence obligations ' + matrix.runtimeEquivalenceObligations.length + ' |');
+  p('| Formal audit / runtime-equivalence obligations | formal gates pass: bridged ' + matrix.formalAudit.counts.bridgedRules + ' (' + matrix.formalAudit.counts.bridgedProven + ' proven / ' + matrix.formalAudit.counts.bridgedPartial + ' partial), refined ' + matrix.formalAudit.counts.refinedRules + '; refinement none ' + c.refinementStatus.none + ' / proven ' + c.refinementStatus.proven + ' / partial ' + (c.refinementStatus.partial || 0) + ' / runtime-equivalence ' + (c.refinementStatus['runtime-equivalence'] || 0) + '; semantic blockers 0; Goal v14 runtime-equivalence obligations ' + matrix.runtimeEquivalenceObligations.length + ' |');
   p('| Runtime-only mismatch | ' + matrix.runtimeOnly.counts.mismatch.rules + ' rules / ' + matrix.runtimeOnly.counts.mismatch.vectors + ' vectors / ' + matrix.runtimeOnly.counts.mismatch.newFindingRules + ' new-finding |');
   p('| Conformance status | pass ' + c.conformanceStatus.pass + ' / fail ' + c.conformanceStatus.fail + ' / unsupported ' + c.conformanceStatus.unsupported + ' / not-executed ' + c.conformanceStatus['not-executed'] + ' |');
   p('| Adapter | handled ' + c.adapter.handled + ' / supported ' + c.adapter.supported + ' / pass ' + c.adapter.pass + ' / fail ' + c.adapter.fail + ' / unsupported ' + c.adapter.unsupported + ' |');
@@ -1900,6 +1913,7 @@ function runCheck(root, opts) {
       errors.push('runtime-target-matrix.json is stale/drifted from authoritative sources: ' + (d || 'content differs; run --write'));
     }
     const expectedMd = renderMarkdown(expected.matrix);
+    if (/\bundefined\b/.test(expectedMd)) errors.push('runtime-target-matrix.md rendered text contains undefined/NaN');
     if (mdText !== null && mdText !== expectedMd) errors.push('runtime-target-matrix.md is stale/drifted from authoritative sources; run --write');
     scanForbiddenText(committedText, MATRIX_JSON, errors);
     if (mdText !== null) scanForbiddenText(mdText, MATRIX_MD, errors);
@@ -2007,6 +2021,13 @@ function runSelftest() {
   runCase('negative: out-of-target ceiling wording in row', rowMut((row) => { row.runtimeExpectation = 'out-of-target ceiling remains'; }));
   runCase('negative: runtimeExpectation still says Goal v12', rowMut((row) => { row.runtimeExpectation = 'Goal v12: do runtime work'; }));
   runCase('negative: runtimeExpectation still says Goal v13 clean-core runtime', rowMut((row) => { row.runtimeExpectation = 'Goal v13 clean-core runtime: do runtime work'; }));
+  runCase('negative: override reason still says Goal 12', decMut((d) => { const rid = Object.keys(d.ruleOverrides)[0]; d.ruleOverrides[rid].reason = 'Goal 12: do runtime work'; }));
+  runCase('negative: override reason still says Goal 13', decMut((d) => { const rid = Object.keys(d.ruleOverrides)[0]; d.ruleOverrides[rid].reason = 'Goal 13: do runtime work'; }));
+  runCase('negative: override reason contains formalProofDebt', decMut((d) => { const rid = Object.keys(d.ruleOverrides)[0]; d.ruleOverrides[rid].reason = 'tracked in formalProofDebt'; }));
+  runCase('negative: override reason contains limitation wording', decMut((d) => { const rid = Object.keys(d.ruleOverrides)[0]; d.ruleOverrides[rid].reason = 'recorded limitation'; }));
+  runCase('negative: root notes still say Goal 13', decMut((d) => { d.notes = 'Goal 13: do runtime work'; }));
+  runCase('negative: root notes contain readyForGoalV13', decMut((d) => { d.notes = 'readyForGoalV13 true'; }));
+  runCase('negative: schemaNotes contain limitation wording', decMut((d) => { d.schemaNotes[0] = 'recorded limitation'; }));
   runCase('negative: legacy explicit-ceiling status in row', rowMut((row) => { row.status = 'explicit-ceiling'; }));
   runCase('negative: legacy provisional authorityLabel in row', rowMut((row) => { row.authorityLabel = 'C4-internal-provisional'; }));
   runCase('negative: invalid authorityLabel', rowMut((row) => { row.authorityLabel = 'C4-mystery'; }));

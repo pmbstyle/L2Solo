@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "note": "Hand-maintained adjudication crosswalk between adapter mismatches/unsupported vectors and Goal 5 reference-divergences.json entries. verdict values: explained (documented divergence explains current mismatches; confirm, not new), new-finding (existing divergence entry does not explain current mismatches; new handoff/issue candidate), unsupported (adapter limitation, not a mismatch). Rules absent here fall back to rule-level matching: a matching divergence id means documented divergence (confirm; not new); no match means new handoff/issue candidate. Goal 5 owns reference truth; this file records triage only and never edits divergence entries.",
+  "note": "Hand-maintained adjudication crosswalk between adapter mismatches/unsupported vectors and reference-divergences.json entries. verdict values: explained (documented divergence explains current mismatches; confirm, not new), new-finding (existing divergence entry does not explain current mismatches; new handoff/issue candidate), unsupported (adapter limitation, not a mismatch). Rules absent here fall back to rule-level matching: a matching divergence id means documented divergence (confirm; not new); no match means new handoff/issue candidate. Goal 5 owns reference truth; this file records triage only and never edits divergence entries.",
   "rules": {
     "karma.exp_wash": {
       "verdict": "explained",
