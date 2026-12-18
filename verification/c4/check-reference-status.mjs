@@ -46,6 +46,19 @@ const STALE_PATTERNS = [
   { name: 'stale Goal v13 clean-core runtime handoff', re: /Goal v13 clean-core/i }
 ];
 
+// Goal v14 is the Lean Reference Completeness & Aeneas Bridge Maximization goal;
+// Goal v15 is the one-pass clean-core runtime goal. Goal v14 clean-core/runtime
+// wording is stale in current-truth fields; historical docs may keep it only when
+// explicitly marked historical.
+const GOAL_V14_RUNTIME_STALE_PATTERNS = [
+  { name: 'stale Goal v14 clean-core runtime', re: /\bGoal v14\s+clean-core/i },
+  { name: 'stale Goal v14 runtime-equivalence', re: /\bGoal v14\s+runtime-equivalence/i },
+  { name: 'stale Goal v14 runtime handoff', re: /\bGoal v14\s+runtime[- ]handoff/i },
+  { name: 'stale Goal v14 runtime', re: /\bGoal v14\s+runtime\b/i },
+  { name: 'stale Goal 14 clean-core/runtime', re: /\bGoal 14\s+(?:clean-core|runtime)/i }
+];
+const HISTORICAL_MARKER_RE = /\b(?:historical|history|superseded|retained historical|previous(?:ly)?|former(?:ly)?|earlier|legacy baseline|prior goal|original goal|before Goal v14)\b/i;
+
 const CORE_FILES = [
   'verification/c4/gen-crosscutting-catalog.mjs',
   'verification/c4/reference-divergences.json',
@@ -98,7 +111,8 @@ const PENDING_STATUS_RE = /pending model correction/i;
 const FOLLOW_UP_STATUS_RE = /follow-up|parity|verify/i;
 const OPEN_STATUS_RE = /open/i;
 const FINAL_STATUS_RE = /\bfinal\b/i;
-const GOAL_V14_RE = /\bGoal v14\b/i;
+const GOAL_V15_RE = /\bGoal v15\b/i;
+const GOAL_V14_LEAN_RE = /\bGoal v14\b[^.;]{0,140}(?:Lean|lean|completeness)/;
 const REFERENCE_PERFECT_RE = /reference-perfect/i;
 
 function classifyDecisions(decisions) {
@@ -126,21 +140,200 @@ function readJson(root, rel, errors) {
 
 function scanStaleText(root, rel, text, errors) {
   const lines = text.split(/\r?\n/);
+  const headingStack = [];
   for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    if (/^#{1,6}\s+/.test(line)) { const m = line.match(/^(#{1,6})/); headingStack.length = m[1].length - 1; headingStack[m[1].length - 1] = line; }
     for (const pat of STALE_PATTERNS) {
-      if (pat.re.test(lines[i])) {
-        errors.push(rel + ':' + (i + 1) + ' stale wording (' + pat.name + '): ' + lines[i].trim().slice(0, 140));
+      if (pat.re.test(line)) {
+        errors.push(rel + ':' + (i + 1) + ' stale wording (' + pat.name + '): ' + line.trim().slice(0, 140));
+      }
+    }
+    const historical = HISTORICAL_MARKER_RE.test(line) || headingStack.some((h) => h && HISTORICAL_MARKER_RE.test(h));
+    if (!historical) {
+      for (const pat of GOAL_V14_RUNTIME_STALE_PATTERNS) {
+        if (pat.re.test(line)) {
+          errors.push(rel + ':' + (i + 1) + ' stale wording (' + pat.name + '; Goal v15 is the runtime goal; Goal v14 wording allowed only in explicitly historical context): ' + line.trim().slice(0, 140));
+        }
       }
     }
   }
 }
 
 function hasStalePattern(value) {
-  return STALE_PATTERNS.some((pat) => pat.re.test(String(value || '')));
+  return STALE_PATTERNS.some((pat) => pat.re.test(String(value || ''))) || GOAL_V14_RUNTIME_STALE_PATTERNS.some((pat) => pat.re.test(String(value || '')));
 }
 
 function sameSorted(a, b) {
   return JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
+}
+
+const ZERO_FIELDS = ['semanticUnresolved', 'referenceLimitations', 'dataGaps', 'openUnresolvedDivergences', 'referenceProofDebt', 'explicitCeiling', 'C4OutOfScope', 'mediumConfidenceOpen', 'modelSyncDebt'];
+const LEAN_CLASSIFICATIONS = ['lean-model-complete', 'bridgeable-now', 'runtime-dependent-bridge', 'policy'];
+const RTO_GROUP_COUNT = 10;
+const RTO_RULE_ID_COUNT = 273;
+
+function leanMatrixCounts(lc, errors) {
+  const rows = lc && (Array.isArray(lc.rules) ? lc.rules : (Array.isArray(lc.rows) ? lc.rows : null));
+  if (!rows) { errors.push('lean-completeness-matrix.json: rules/rows array missing'); return null; }
+  if (rows.length !== 316) errors.push('lean-completeness-matrix.json: expected 316 classified rules; found ' + rows.length);
+  const ids = new Set();
+  const counts = Object.fromEntries(LEAN_CLASSIFICATIONS.map((k) => [k, 0]));
+  let unbridgedBridgeableNow = 0;
+  for (const row of rows) {
+    const rid = row && (row.ruleId || row.id);
+    const w = 'lean-completeness-matrix.json[' + (rid || '?') + ']';
+    if (!row || typeof row !== 'object') { errors.push(w + ': row must be an object'); continue; }
+    if (typeof rid !== 'string' || !rid) errors.push(w + ': missing ruleId');
+    else if (ids.has(rid)) errors.push(w + ': duplicate ruleId');
+    else ids.add(rid);
+    const cls = row.classification;
+    if (!LEAN_CLASSIFICATIONS.includes(cls)) errors.push(w + ': invalid classification ' + JSON.stringify(cls));
+    else counts[cls] += 1;
+    const reason = row.reason || row.rationale || row.explanation || '';
+    if (typeof reason !== 'string' || !reason.trim()) errors.push(w + ': missing reason/rationale');
+    if (cls === 'runtime-dependent-bridge') {
+      const rtoId = row.rtoId || (row.rto && row.rto.id) || (Array.isArray(row.rtoIds) ? row.rtoIds[0] : null);
+      if (typeof rtoId !== 'string' || !/^RTO-\d\d$/.test(rtoId)) errors.push(w + ': runtime-dependent-bridge must cite an RTO group');
+    }
+    if (cls === 'bridgeable-now') {
+      const ev = row.bridgedNow === true || (row.bridge && row.bridge.existingBridge === true) || (typeof row.bridgeModule === 'string' && row.bridgeModule.trim()) || row.bridgeStatus === 'proven' || row.bridgeStatus === 'runtime-equivalence' || row.refinementStatus === 'proven' || row.refinementStatus === 'runtime-equivalence';
+      if (!ev) { unbridgedBridgeableNow += 1; errors.push(w + ': bridgeable-now has no bridge evidence (unbridged bridgeable-now)'); }
+    }
+    if (cls === 'policy') {
+      const pt = String(reason) + ' ' + String(row.policyRationale || '') + ' ' + String(row.policyReference || '');
+      if (!/policy|L2Solo|configurable|extension|non-C4|product|simulation/i.test(pt)) errors.push(w + ': policy classification must cite policy rationale');
+    }
+    if (row.leanLayerStatus !== undefined && ['none', 'partial', 'unsupported'].includes(row.leanLayerStatus)) {
+      if (cls === 'lean-model-complete') errors.push(w + ': lean-model-complete contradicts ' + row.leanLayerStatus + ' Lean layer');
+      if (typeof reason !== 'string' || !reason.trim()) errors.push(w + ': none/partial/unsupported Lean layer must be explained with reason/RTO');
+    }
+  }
+  if (ids.size !== 316) errors.push('lean-completeness-matrix.json: expected 316 unique rule ids; found ' + ids.size);
+  const sum = Object.values(counts).reduce((a, b) => a + b, 0);
+  if (sum !== 316) errors.push('lean-completeness-matrix.json: classification counts sum to ' + sum + ' (must be 316)');
+  const explicit = (lc.counts && (lc.counts.classification || (typeof lc.counts.policy === 'number' ? lc.counts : null))) || lc.classification || (lc.summary && lc.summary.classificationCounts);
+  if (explicit && typeof explicit === 'object') for (const k of LEAN_CLASSIFICATIONS) if (explicit[k] !== undefined && explicit[k] !== counts[k]) errors.push('lean-completeness-matrix.json: declared classification.' + k + '=' + JSON.stringify(explicit[k]) + ' disagrees with derived ' + counts[k]);
+  if (lc.pureLeanGapsRemaining !== 0) errors.push('lean-completeness-matrix.json: pureLeanGapsRemaining must be 0; got ' + JSON.stringify(lc.pureLeanGapsRemaining));
+  if (Array.isArray(lc.pureLeanGaps)) for (const g of lc.pureLeanGaps) if (!g || (g.closed !== true && g.status !== 'closed')) errors.push('lean-completeness-matrix.json: pureLeanGap ' + JSON.stringify(g && g.id) + ' is not closed');
+  if (lc.p3Closed !== 3) errors.push('lean-completeness-matrix.json: p3Closed must be 3; got ' + JSON.stringify(lc.p3Closed));
+  if (lc.fakeBridges !== 0) errors.push('lean-completeness-matrix.json: fakeBridges must be 0; got ' + JSON.stringify(lc.fakeBridges));
+  if (lc.rtoCoverage && typeof lc.rtoCoverage === 'object') {
+    const g = lc.rtoCoverage.rtoGroups !== undefined ? lc.rtoCoverage.rtoGroups : lc.rtoCoverage.groupCount;
+    if (g !== undefined && g !== RTO_GROUP_COUNT) errors.push('lean-completeness-matrix.json: rtoCoverage.rtoGroups must be 10');
+    if (lc.rtoCoverage.ruleIds !== undefined && lc.rtoCoverage.ruleIds !== RTO_RULE_ID_COUNT) errors.push('lean-completeness-matrix.json: rtoCoverage.ruleIds must be 273');
+  }
+  return { counts, ids, unbridgedBridgeableNow };
+}
+
+function handoffRuleSets(handoff, errors) {
+  if (!handoff || typeof handoff !== 'object') { errors.push('lean-to-rust-handoff.json: root must be an object'); return null; }
+  if (handoff.schemaVersion !== 1) errors.push('lean-to-rust-handoff.json: schemaVersion must be 1');
+  if (handoff.schema !== 'c4-lean-to-rust-handoff/v1') errors.push('lean-to-rust-handoff.json: schema must be c4-lean-to-rust-handoff/v1');
+  if (handoff.readyForGoalV15 !== true) errors.push('lean-to-rust-handoff.json: readyForGoalV15 must be true');
+  if (handoff.readyForRuntime !== undefined && handoff.readyForRuntime !== true) errors.push('lean-to-rust-handoff.json: readyForRuntime must be true when present');
+  const groups = Array.isArray(handoff.rtoGroups) ? handoff.rtoGroups : [];
+  if (groups.length !== RTO_GROUP_COUNT) errors.push('lean-to-rust-handoff.json: rtoGroups must contain 10 RTO groups; got ' + groups.length);
+  const groupIds = new Set();
+  const union = new Set();
+  for (const g of groups) {
+    if (!g || typeof g !== 'object') { errors.push('lean-to-rust-handoff.json: invalid rtoGroup entry'); continue; }
+    if (typeof g.id !== 'string' || !/^RTO-\d\d$/.test(g.id)) errors.push('lean-to-rust-handoff.json: invalid RTO group id ' + JSON.stringify(g.id));
+    else if (groupIds.has(g.id)) errors.push('lean-to-rust-handoff.json: duplicate RTO group ' + g.id);
+    else groupIds.add(g.id);
+    if (!Array.isArray(g.ruleIds) || g.ruleIds.length === 0) { errors.push('lean-to-rust-handoff.json: group ' + g.id + ' ruleIds must be non-empty'); continue; }
+    for (const rid of g.ruleIds) union.add(rid);
+  }
+  if (union.size !== RTO_RULE_ID_COUNT) errors.push('lean-to-rust-handoff.json: rtoGroups ruleIds union must be 273 unique ids; got ' + union.size);
+  const top = Array.isArray(handoff.ruleIds) ? handoff.ruleIds : null;
+  if (!top) errors.push('lean-to-rust-handoff.json: ruleIds must be an array');
+  else {
+    const set = new Set(top);
+    if (top.length !== RTO_RULE_ID_COUNT || set.size !== RTO_RULE_ID_COUNT) errors.push('lean-to-rust-handoff.json: top-level ruleIds must be 273 unique ids; got ' + top.length + '/' + set.size);
+    if (union.size === RTO_RULE_ID_COUNT && set.size === RTO_RULE_ID_COUNT && JSON.stringify([...set].sort()) !== JSON.stringify([...union].sort())) errors.push('lean-to-rust-handoff.json: top-level ruleIds set differs from rtoGroups union');
+  }
+  const rules = Array.isArray(handoff.rules) ? handoff.rules : [];
+  if (rules.length !== RTO_RULE_ID_COUNT) errors.push('lean-to-rust-handoff.json: rules must contain 273 entries; got ' + rules.length);
+  const ruleSet = new Set(rules.map((r) => r && r.ruleId).filter(Boolean));
+  if (ruleSet.size !== RTO_RULE_ID_COUNT) errors.push('lean-to-rust-handoff.json: rules must contain 273 unique ruleIds; got ' + ruleSet.size);
+  if (ruleSet.size === RTO_RULE_ID_COUNT && union.size === RTO_RULE_ID_COUNT && JSON.stringify([...ruleSet].sort()) !== JSON.stringify([...union].sort())) errors.push('lean-to-rust-handoff.json: rules ruleId set differs from rtoGroups union');
+  if (handoff.counts && typeof handoff.counts === 'object') {
+    if (handoff.counts.rtoGroups !== undefined && handoff.counts.rtoGroups !== RTO_GROUP_COUNT) errors.push('lean-to-rust-handoff.json: counts.rtoGroups must be 10');
+    if (handoff.counts.ruleIds !== undefined && handoff.counts.ruleIds !== RTO_RULE_ID_COUNT) errors.push('lean-to-rust-handoff.json: counts.ruleIds must be 273');
+    if (handoff.counts.uniqueRuleIds !== undefined && handoff.counts.uniqueRuleIds !== RTO_RULE_ID_COUNT) errors.push('lean-to-rust-handoff.json: counts.uniqueRuleIds must be 273');
+  }
+  return { groupIds, union, ruleSet };
+}
+
+function validateLeanCompletenessAndHandoff(root, errors) {
+  const decisionsRel = 'verification/c4/runtime-target-decisions.json';
+  const matrixRel = 'verification/c4/runtime-target-matrix.json';
+  const lcRel = 'verification/c4/lean-completeness-matrix.json';
+  const handoffRel = 'verification/c4/lean-to-rust-handoff.json';
+  const decisions = readJson(root, decisionsRel, errors);
+  const matrix = readJson(root, matrixRel, errors);
+  let lc = null, handoff = null;
+  if (!fs.existsSync(path.join(root, lcRel))) errors.push('missing required file: ' + lcRel + ' (Goal v14 Lean completeness matrix)');
+  else lc = readJson(root, lcRel, errors);
+  if (!fs.existsSync(path.join(root, handoffRel))) errors.push('missing required file: ' + handoffRel + ' (Goal v15 Lean-to-Rust handoff pack)');
+  else handoff = readJson(root, handoffRel, errors);
+  const lcInfo = lc ? leanMatrixCounts(lc, errors) : null;
+  const hInfo = handoff ? handoffRuleSets(handoff, errors) : null;
+  const expRtoGroups = decisions && Array.isArray(decisions.runtimeEquivalenceObligations) ? decisions.runtimeEquivalenceObligations : [];
+  const expRtoIds = new Set(expRtoGroups.flatMap((o) => (o && Array.isArray(o.ruleIds) ? o.ruleIds : [])));
+  if (decisions) {
+    if (decisions.readyForGoalV14 !== true) errors.push(decisionsRel + ': readyForGoalV14 must be true (Lean-completeness readiness)');
+    if (decisions.readyForGoalV15 !== true) errors.push(decisionsRel + ': readyForGoalV15 must be true (Goal v15 runtime readiness)');
+    if (!decisions.leanCompleteness || typeof decisions.leanCompleteness !== 'object') errors.push(decisionsRel + ': leanCompleteness must be present');
+    else {
+      const dlc = decisions.leanCompleteness;
+      if (!['lean-complete', 'lean-maximal'].includes(dlc.status)) errors.push(decisionsRel + ': leanCompleteness.status must be lean-complete or lean-maximal; got ' + JSON.stringify(dlc.status));
+      if (dlc.readyForGoalV15 !== true) errors.push(decisionsRel + ': leanCompleteness.readyForGoalV15 must be true');
+      if (dlc.totalRules !== 316) errors.push(decisionsRel + ': leanCompleteness.totalRules must be 316');
+      if (dlc.pureLeanGapsRemaining !== 0) errors.push(decisionsRel + ': leanCompleteness.pureLeanGapsRemaining must be 0');
+      if (dlc.p3Closed !== 3) errors.push(decisionsRel + ': leanCompleteness.p3Closed must be 3');
+      if (dlc.fakeBridges !== 0) errors.push(decisionsRel + ': leanCompleteness.fakeBridges must be 0');
+      if (dlc.rtoGroups !== 10) errors.push(decisionsRel + ': leanCompleteness.rtoGroups must be 10');
+      if (dlc.rtoRuleIds !== 273) errors.push(decisionsRel + ': leanCompleteness.rtoRuleIds must be 273');
+      if (dlc.unbridgedBridgeableNow !== 0) errors.push(decisionsRel + ': leanCompleteness.unbridgedBridgeableNow must be 0');
+      if (lcInfo && dlc.classification && typeof dlc.classification === 'object') {
+        for (const k of LEAN_CLASSIFICATIONS) if (dlc.classification[k] !== lcInfo.counts[k]) errors.push(decisionsRel + ': leanCompleteness.classification.' + k + '=' + JSON.stringify(dlc.classification[k]) + ' disagrees with lean-completeness-matrix derived ' + lcInfo.counts[k]);
+      }
+      if (lcInfo && dlc.totalRules !== 316) errors.push(decisionsRel + ': leanCompleteness.totalRules drift');
+    }
+    if (expRtoGroups.length !== RTO_GROUP_COUNT) errors.push(decisionsRel + ': runtimeEquivalenceObligations must contain 10 RTO groups; found ' + expRtoGroups.length);
+    if (expRtoIds.size !== RTO_RULE_ID_COUNT) errors.push(decisionsRel + ': runtimeEquivalenceObligations must cover 273 unique rule ids; found ' + expRtoIds.size);
+    for (const f of ZERO_FIELDS) if (typeof decisions[f] !== 'number' || decisions[f] !== 0) errors.push(decisionsRel + ': ' + f + ' must be numeric 0; got ' + JSON.stringify(decisions[f]));
+    if (decisions.status !== 'reference-perfect') errors.push(decisionsRel + ': status must be reference-perfect');
+    if (decisions.readyForRuntime !== true) errors.push(decisionsRel + ': readyForRuntime must be true');
+  }
+  if (matrix) {
+    if (matrix.readyForGoalV14 !== true) errors.push(matrixRel + ': readyForGoalV14 must be true');
+    if (matrix.readyForGoalV15 !== true) errors.push(matrixRel + ': readyForGoalV15 must be true');
+    if (matrix.status !== 'reference-perfect') errors.push(matrixRel + ': status must be reference-perfect');
+    for (const f of ZERO_FIELDS) if (typeof matrix[f] !== 'number' || matrix[f] !== 0) errors.push(matrixRel + ': ' + f + ' must be numeric 0; got ' + JSON.stringify(matrix[f]));
+    if (!matrix.leanCompleteness || typeof matrix.leanCompleteness !== 'object') errors.push(matrixRel + ': leanCompleteness must be present');
+    else if (decisions && decisions.leanCompleteness && JSON.stringify(matrix.leanCompleteness) !== JSON.stringify(decisions.leanCompleteness)) errors.push(matrixRel + ': leanCompleteness differs from decisions.leanCompleteness');
+    if (matrix.rules && Array.isArray(matrix.rules)) {
+      const rh = matrix.rules.filter((r) => r && r.status === 'runtime-handoff').map((r) => r.ruleId);
+      if (hInfo) for (const rid of rh) if (!hInfo.union.has(rid)) errors.push('lean-to-rust-handoff.json: runtime-handoff rule ' + rid + ' not covered by RTO groups');
+    }
+  }
+  if (hInfo && expRtoIds.size === RTO_RULE_ID_COUNT) {
+    for (const id of expRtoIds) if (!hInfo.union.has(id)) errors.push('lean-to-rust-handoff.json: missing RTO rule id ' + id + ' from decisions');
+    for (const id of hInfo.union) if (!expRtoIds.has(id)) errors.push('lean-to-rust-handoff.json: extra RTO rule id ' + id + ' not in decisions');
+    for (const o of expRtoGroups) if (o && o.id && !hInfo.groupIds.has(o.id)) errors.push('lean-to-rust-handoff.json: missing RTO group ' + o.id);
+    for (const g of hInfo.groupIds) if (!expRtoGroups.some((o) => o && o.id === g)) errors.push('lean-to-rust-handoff.json: extra RTO group ' + g);
+  }
+  if (decisions && decisions.leanCompleteness && decisions.leanCompleteness.readyForGoalV15 !== true) errors.push('readyForGoalV15 gate: decisions.leanCompleteness.readyForGoalV15 must be true');
+  if (lcInfo) {
+    if (lcInfo.unbridgedBridgeableNow !== 0) errors.push('readyForGoalV15 gate: ' + lcInfo.unbridgedBridgeableNow + ' unbridged bridgeable-now rule(s) remain');
+    if (decisions && decisions.leanCompleteness && decisions.leanCompleteness.unbridgedBridgeableNow !== undefined && decisions.leanCompleteness.unbridgedBridgeableNow !== lcInfo.unbridgedBridgeableNow) errors.push('readyForGoalV15 gate: decisions unbridgedBridgeableNow disagrees with lean-completeness-matrix');
+  }
+  if (decisions && decisions.readyForGoalV15 !== true) errors.push('readyForGoalV15 gate: not ready (decisions.readyForGoalV15 false)');
+  if (matrix && matrix.readyForGoalV15 !== true) errors.push('readyForGoalV15 gate: not ready (matrix.readyForGoalV15 false)');
+  if (!handoff) errors.push('readyForGoalV15 gate: handoff pack missing');
+  if (!lc) errors.push('readyForGoalV15 gate: lean-completeness-matrix missing');
 }
 
 function runCheck(root) {
@@ -181,13 +374,13 @@ function runCheck(root) {
       if (!/(?:frozen runtime|clean-core)/i.test(entry.status || '')) {
         errors.push(decId + ' status must record the frozen-runtime/clean-core handoff (current-vs-frozen consistency)');
       }
-      if (!GOAL_V14_RE.test(entry.status || '')) {
-        errors.push(decId + ' status must name the Goal v14 clean-core runtime handoff (Goal v13 is reference-perfect)');
+      if (!GOAL_V15_RE.test(entry.status || '')) {
+        errors.push(decId + ' status must name the Goal v15 one-pass clean-core runtime handoff (Goal v14 Lean-complete reference-perfect)');
       }
     }
-    const DEC_BAD = [/blocking 79|79-rule/i, /exchange > ?50|above 50 exchange/i, /Goal v13 runtime|Goal v13 data\/runtime|Goal v13 clean-core/i, /\blimitations?\b|data-handoff|proof[- ]debt/i];
+    const DEC_BAD = [/blocking 79|79-rule/i, /exchange > ?50|above 50 exchange/i, /Goal v13 runtime|Goal v13 data\/runtime|Goal v13 clean-core/i, /Goal v14\s+(?:clean-core|runtime)|Goal 14\s+(?:clean-core|runtime)/i, /\blimitations?\b|data-handoff|proof[- ]debt/i];
     for (const entry of decisions) {
-      if (!GOAL_V14_RE.test(entry.status || '')) errors.push((entry.id || 'DEC') + ' status must name the Goal v14 clean-core runtime handoff');
+      if (!GOAL_V15_RE.test(entry.status || '')) errors.push((entry.id || 'DEC') + ' status must name the Goal v15 one-pass clean-core runtime handoff');
       for (const re of DEC_BAD) { if (re.test((entry.status || '') + ' ' + (entry.topic || ''))) { errors.push((entry.id || 'DEC') + ' status/topic contains stale/forbidden current wording (' + re + ')'); break; } }
     }
     if (divergences.counts) {
@@ -198,7 +391,7 @@ function runCheck(root) {
         errors.push('reference-divergences.json counts.divergences disagrees with divergences length');
       }
     }
-    notes.push('DEC register: 29 decisions; DEC-12/13/18/25/26 final/current with Goal v14 clean-core runtime handoff');
+    notes.push('DEC register: 29 decisions; DEC-12/13/18/25/26 final/current with Goal v15 one-pass clean-core runtime handoff');
   }
 
   // 3. model-corrections.json: data-driven final/pending/follow-up/open buckets + ruleIndex.
@@ -207,8 +400,9 @@ function runCheck(root) {
   let mcClass = { pending: [], followUp: [], open: [] };
   if (modelCorrections) {
     if (hasStalePattern(modelCorrections.baselineNote || '')) errors.push('model-corrections.json baselineNote contains stale wording');
-    if (!REFERENCE_PERFECT_RE.test(modelCorrections.baselineNote || '')) errors.push('model-corrections.json baselineNote must state Goal v13 reference-perfect');
-    if (!GOAL_V14_RE.test(modelCorrections.baselineNote || '')) errors.push('model-corrections.json baselineNote must state the Goal v14 clean-core runtime handoff');
+    if (!REFERENCE_PERFECT_RE.test(modelCorrections.baselineNote || '')) errors.push('model-corrections.json baselineNote must state reference-perfect');
+    if (!GOAL_V14_LEAN_RE.test(modelCorrections.baselineNote || '')) errors.push('model-corrections.json baselineNote must state the Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization baseline');
+    if (!GOAL_V15_RE.test(modelCorrections.baselineNote || '')) errors.push('model-corrections.json baselineNote must state the Goal v15 one-pass clean-core runtime handoff');
     mcDecisions = Array.isArray(modelCorrections.decisions) ? modelCorrections.decisions : [];
     const byId = new Map(mcDecisions.map((d) => [d.id, d]));
     for (const id of FINAL_CORRECTION_IDS) {
@@ -222,14 +416,14 @@ function runCheck(root) {
       if (!/(?:frozen runtime|clean-core)/i.test(d.summary || '')) {
         errors.push(id + ' summary must keep frozen-runtime/clean-core follow-up wording');
       }
-      if (!GOAL_V14_RE.test(d.summary || '')) {
-        errors.push(id + ' summary must name the Goal v14 clean-core runtime handoff');
+      if (!GOAL_V15_RE.test(d.summary || '')) {
+        errors.push(id + ' summary must name the Goal v15 one-pass clean-core runtime handoff');
       }
     }
     mcClass = classifyDecisions(mcDecisions);
     for (const d of mcDecisions) {
       if (/\blimitations?\b|data-handoff|\bformal proof debt\b|\bproof[- ]debt\b|\bGoal v12\b/i.test((d.status || '') + ' ' + (d.summary || ''))) errors.push((d.id || 'model correction') + ' status/summary contains stale limitation/data-handoff/proof-debt/Goal v12 wording');
-      if (!GOAL_V14_RE.test((d.status || '') + ' ' + (d.summary || ''))) errors.push((d.id || 'model correction') + ' status/summary must name the Goal v14 clean-core runtime handoff');
+      if (!GOAL_V15_RE.test((d.status || '') + ' ' + (d.summary || ''))) errors.push((d.id || 'model correction') + ' status/summary must name the Goal v15 one-pass clean-core runtime handoff');
     }
     if (mcClass.pending.length > 0) errors.push('model-corrections.json pending model corrections must be none in reference-perfect; found ' + mcClass.pending.map((d) => d.id).join('/'));
     if (mcClass.followUp.length > 0) errors.push('model-corrections.json follow-up decisions must be none in reference-perfect; found ' + mcClass.followUp.map((d) => d.id).join('/'));
@@ -245,7 +439,7 @@ function runCheck(root) {
         errors.push(d.id + ' is marked final but still carries pending-model-correction wording');
       }
       if (hasStalePattern(d.status) || hasStalePattern(d.summary)) {
-        errors.push(d.id + ' status/summary contains stale PR/pending/Goal-v13/readyForGoalV13 wording');
+      errors.push(d.id + ' status/summary contains stale PR/pending/Goal-v12/13/Goal-v14-runtime/readyForGoalV13 wording');
       }
     }
     // ruleIndex <-> decisions consistency.
@@ -286,7 +480,7 @@ function runCheck(root) {
   }
 
   // 4. blocking-rules.json + conformance-report.json consistency.
-  const REG_BAD = [/\blimitations?\b/i, /\bdata[- ]gaps?\b/i, /\bproof[- ]debt\b/i, /\bformalProofDebt\b/i, /blocking 79|79-rule/i, /above 50 exchange|exchange > ?50/i, /not asserted as a documented divergence/i, /recorded (?:as a )?(?:provenance |metadata |implementation |retail )?limitation/i, /recorded limitations/i, /\bunconfirmed\b/i, /\bopen[- ]divergences?\b/i, /\bGoal (?:v)?1[23]\b/i, /Goal v13 runtime|Goal v13 data\/runtime/i, /not part of[^.]{0,70}Goal v13|no Goal v13/i];
+  const REG_BAD = [/\blimitations?\b/i, /\bdata[- ]gaps?\b/i, /\bproof[- ]debt\b/i, /\bformalProofDebt\b/i, /blocking 79|79-rule/i, /above 50 exchange|exchange > ?50/i, /not asserted as a documented divergence/i, /recorded (?:as a )?(?:provenance |metadata |implementation |retail )?limitation/i, /recorded limitations/i, /\bunconfirmed\b/i, /\bopen[- ]divergences?\b/i, /\bGoal (?:v)?1[23]\b/i, /Goal v13 runtime|Goal v13 data\/runtime/i, /Goal v14\s+(?:clean-core|runtime)|Goal 14\s+(?:clean-core|runtime)/i, /not part of[^.]{0,70}Goal v13|no Goal v13/i];
   const collectStrings = (value, prefix, out) => {
     if (typeof value === 'string') { out.push([prefix, value]); return; }
     if (Array.isArray(value)) { value.forEach((v, i) => collectStrings(v, prefix + '[' + i + ']', out)); return; }
@@ -336,13 +530,13 @@ function runCheck(root) {
   const report = readJson(root, 'verification/c4/conformance/conformance-report.json', errors);
   const cw = readJson(root, 'verification/c4/conformance/divergence-crosswalk.json', errors);
   if (cw && cw.rules && typeof cw.rules === 'object') {
-    const CW_BAD = [/blocking 79|79-rule/i, /exchange > ?50|above 50 exchange/i, /Goal v13 runtime|Goal v13 clean-core/i, /\blimitations?\b|data-handoff|proof[- ]debt/i];
+    const CW_BAD = [/blocking 79|79-rule/i, /exchange > ?50|above 50 exchange/i, /Goal v13 runtime|Goal v13 clean-core/i, /Goal v14\s+(?:clean-core|runtime)|Goal 14\s+(?:clean-core|runtime)/i, /\blimitations?\b|data-handoff|proof[- ]debt/i];
     for (const [rid, entry] of Object.entries(cw.rules)) {
       const strings = []; collectStrings(entry, rid, strings); scanStrings('divergence-crosswalk.json', strings, CW_BAD);
     }
   }
   if (report) {
-    const REPORT_BAD = [/blocking 79|79-rule/i, /exchange > ?50|above 50 exchange/i, /Goal v13 runtime|Goal v13 clean-core/i, /\b547 citations\b/i, /\b91 open-gap\b/i, /\b28 data-verified\b/i, /\b51 modeled-invariant\b/i];
+    const REPORT_BAD = [/blocking 79|79-rule/i, /exchange > ?50|above 50 exchange/i, /Goal v13 runtime|Goal v13 clean-core/i, /Goal v14\s+(?:clean-core|runtime)|Goal 14\s+(?:clean-core|runtime)/i, /\b547 citations\b/i, /\b91 open-gap\b/i, /\b28 data-verified\b/i, /\b51 modeled-invariant\b/i];
     const raw = JSON.stringify(report);
     for (const re of REPORT_BAD) { if (re.test(raw)) errors.push('conformance-report.json contains stale/forbidden current wording (' + re + ')'); }
   }
@@ -350,8 +544,9 @@ function runCheck(root) {
     const mc = report.modelCorrections || {};
     if (mc.present !== true) errors.push('conformance-report.json must embed model-corrections metadata');
     if (hasStalePattern(mc.baselineNote || '')) errors.push('conformance-report.json modelCorrections.baselineNote contains stale wording');
-    if (!REFERENCE_PERFECT_RE.test(mc.baselineNote || '')) errors.push('conformance-report.json modelCorrections.baselineNote must state Goal v13 reference-perfect');
-    if (!GOAL_V14_RE.test(mc.baselineNote || '')) errors.push('conformance-report.json modelCorrections.baselineNote must state the Goal v14 clean-core runtime handoff');
+    if (!REFERENCE_PERFECT_RE.test(mc.baselineNote || '')) errors.push('conformance-report.json modelCorrections.baselineNote must state reference-perfect');
+    if (!GOAL_V14_LEAN_RE.test(mc.baselineNote || '')) errors.push('conformance-report.json modelCorrections.baselineNote must state the Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization baseline');
+    if (!GOAL_V15_RE.test(mc.baselineNote || '')) errors.push('conformance-report.json modelCorrections.baselineNote must state the Goal v15 one-pass clean-core runtime handoff');
     if (Array.isArray(report.warnings) && report.warnings.length > 0) {
       errors.push('conformance-report.json has warnings: ' + JSON.stringify(report.warnings).slice(0, 200));
     }
@@ -500,11 +695,16 @@ function runCheck(root) {
     if (!/pending count 0/i.test(currentBlock)) {
       errors.push('handoff-notes.md current header must state pending count 0');
     }
-    if (!REFERENCE_PERFECT_RE.test(currentBlock)) errors.push('handoff-notes.md current header must state Goal v13 status reference-perfect');
+    if (!REFERENCE_PERFECT_RE.test(currentBlock)) errors.push('handoff-notes.md current header must state status reference-perfect');
+    if (!GOAL_V14_LEAN_RE.test(currentBlock)) errors.push('handoff-notes.md current header must state the Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization baseline');
     if (!/\breadyForGoalV14:\s*true\b/i.test(currentBlock)) errors.push('handoff-notes.md current header must state readyForGoalV14: true');
-    if (!GOAL_V14_RE.test(currentBlock)) errors.push('handoff-notes.md current header must state the Goal v14 clean-core runtime handoff');
-    if (hasStalePattern(header)) errors.push('handoff-notes.md current header contains stale PR/pending/Goal v13/readyForGoalV13 wording');
+    if (!/\breadyForGoalV15:\s*true\b/i.test(currentBlock)) errors.push('handoff-notes.md current header must state readyForGoalV15: true');
+    if (!GOAL_V15_RE.test(currentBlock)) errors.push('handoff-notes.md current header must state the Goal v15 one-pass clean-core runtime handoff');
+    if (hasStalePattern(header)) errors.push('handoff-notes.md current header contains stale PR/pending/Goal-v12-13/Goal-v14-runtime/readyForGoalV13 wording');
   }
+
+  // 7. Goal v14 Lean completeness + Goal v15 handoff pack readiness.
+  validateLeanCompletenessAndHandoff(root, errors);
 
   return { errors, notes };
 }
@@ -518,12 +718,12 @@ function buildFixture(dir, opts = {}) {
     fs.writeFileSync(full, typeof value === 'string' ? value : JSON.stringify(value, null, 2) + '\n');
   };
   const decStatus = (id) => (id === 'DEC-12' || id === 'DEC-25'
-    ? 'internal reference review decision (not a public citation; four-build cross-check): v2.1 model/vectors applied and final in conformance (D-08; pending count 0); frozen runtime remains a Goal v14 clean-core handoff.'
+    ? 'internal reference review decision (not a public citation; four-build cross-check): v2.1 model/vectors applied and final in conformance (D-08; pending count 0); frozen runtime remains a Goal v15 one-pass clean-core runtime handoff.'
     : id === 'DEC-13'
-      ? 'resolved reference/internal decision (not a public citation; four-build cross-check): strict 3-D range 1500; v2.1 model/vectors applied and final in conformance (D-08; pending count 0); frozen runtime remains a Goal v14 clean-core handoff.'
+      ? 'resolved reference/internal decision (not a public citation; four-build cross-check): strict 3-D range 1500; v2.1 model/vectors applied and final in conformance (D-08; pending count 0); frozen runtime remains a Goal v15 one-pass clean-core runtime handoff.'
       : id === 'DEC-18' || id === 'DEC-26'
-        ? 'internal reference review decision (not a public citation; four-build cross-check): linear taper; v2.1 model/vectors applied and final in conformance (D-01; pending count 0); frozen runtime/context wiring remains a Goal v14 clean-core handoff.'
-        : 'documented decision; Goal v14 clean-core runtime handoff.');
+        ? 'internal reference review decision (not a public citation; four-build cross-check): linear taper; v2.1 model/vectors applied and final in conformance (D-01; pending count 0); frozen runtime/context wiring remains a Goal v15 one-pass clean-core runtime handoff.'
+        : 'documented decision; Goal v15 one-pass clean-core runtime handoff.');
   const decisions = [];
   for (let n = 1; n <= 29; n += 1) {
     const id = 'DEC-' + n;
@@ -540,14 +740,14 @@ function buildFixture(dir, opts = {}) {
   write('verification/c4/gen-crosscutting-catalog.mjs', '// fixture DEC register\nconst decisionRegister = [];\n' + (opts.catalogExtra || ''));
 
   const mcStatus = (id) => {
-    if (FINAL_CORRECTION_IDS.includes(id)) return 'model correction applied - final (C4-internal-canonical; Goal v14 clean-core runtime update tracked separately)';
-    if (['D-02', 'D-03', 'D-04', 'D-05', 'D-07', 'D-09'].includes(id)) return 'model correction applied - final (C4-internal-canonical; Goal v14 clean-core runtime handoff)';
-    if (id === 'D-11') return 'resolved (reference/policy final; Goal v14 clean-core runtime handoff)';
-    return 'no model change; Goal v14 clean-core runtime handoff.';
+    if (FINAL_CORRECTION_IDS.includes(id)) return 'model correction applied - final (C4-internal-canonical; Goal v15 one-pass clean-core runtime update tracked separately)';
+    if (['D-02', 'D-03', 'D-04', 'D-05', 'D-07', 'D-09'].includes(id)) return 'model correction applied - final (C4-internal-canonical; Goal v15 one-pass clean-core runtime handoff)';
+    if (id === 'D-11') return 'resolved (reference/policy final; Goal v15 one-pass clean-core runtime handoff)';
+    return 'no model change; Goal v15 one-pass clean-core runtime handoff.';
   };
   const mcSummary = (id) => (FINAL_CORRECTION_IDS.includes(id)
-    ? 'v2.1 model applied; frozen runtime keeps the legacy model; Goal v14 clean-core runtime handoff tracked separately.'
-    : 'summary ' + id + '; Goal v14 clean-core runtime handoff.');
+    ? 'v2.1 model applied; frozen runtime keeps the legacy model; Goal v15 one-pass clean-core runtime handoff tracked separately.'
+    : 'summary ' + id + '; Goal v15 one-pass clean-core runtime handoff.');
   const mcDecisions = ['D-01', 'D-02', 'D-03', 'D-04', 'D-05', 'D-06', 'D-07', 'D-08', 'D-09', 'D-10', 'D-11'].map((id) => ({
     id,
     topic: 'topic ' + id,
@@ -568,7 +768,7 @@ function buildFixture(dir, opts = {}) {
   const mc = {
     schemaVersion: 1,
     source: 'fixture',
-    baselineNote: opts.baselineNote || 'Baseline: Goal v13 reference-perfect; D-01/D-08 final in conformance; pending count 0; Goal v14 clean-core runtime handoff.',
+    baselineNote: opts.baselineNote || 'Baseline: Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization (reference-perfect); D-01/D-08 final in conformance; pending count 0; Goal v15 one-pass clean-core runtime handoff.',
     decisions: mcDecisions,
     ruleIndex
   };
@@ -614,7 +814,7 @@ function buildFixture(dir, opts = {}) {
     modelCorrections: {
       present: true,
       source: 'fixture',
-      baselineNote: opts.reportBaselineNote || 'Baseline: Goal v13 reference-perfect; D-01/D-08 final in conformance; pending count 0; Goal v14 clean-core runtime handoff.',
+      baselineNote: opts.reportBaselineNote || 'Baseline: Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization (reference-perfect); D-01/D-08 final in conformance; pending count 0; Goal v15 one-pass clean-core runtime handoff.',
       decisions: mcDecisions.map((d) => ({ id: d.id, status: d.status, doNotTreatAsFinal: d.doNotTreatAsFinal })),
       pendingModelCorrection: {
         decisionIds: opts.reportPendingIds ?? mcClass.pending.map((d) => d.id),
@@ -643,12 +843,47 @@ function buildFixture(dir, opts = {}) {
   write('verification/c4/conformance/handoff-notes.md', opts.handoffNotes || [
     '# Lead notes',
     '',
-    '> Baseline: Goal v13 reference-perfect; status: reference-perfect; readyForGoalV14: true; D-01/D-08 final in conformance; pending count 0; Goal v14 clean-core runtime handoff; pending/follow-up/open decisions none.',
+    '> Baseline: Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization (reference-perfect); status: reference-perfect; readyForGoalV14: true; readyForGoalV15: true; D-01/D-08 final in conformance; pending count 0; Goal v15 one-pass clean-core runtime handoff; pending/follow-up/open decisions none.',
     '',
     '## Conformance baseline notes',
     '',
     '- fixture notes'
   ].join('\n'));
+  // Goal v14 Lean completeness + Goal v15 handoff fixture (316 classified rules, 10 RTO groups / 273 ids).
+  const rtoRuleIds = Array.from({ length: 273 }, (_, i) => 'rule.' + String(i).padStart(3, '0'));
+  const rtoGroups = [];
+  let rtoPos = 0;
+  for (let g = 0; g < 10; g += 1) {
+    const count = g === 9 ? 273 - rtoPos : 27;
+    const ids = rtoRuleIds.slice(rtoPos, rtoPos + count);
+    rtoPos += count;
+    rtoGroups.push({ id: 'RTO-' + String(g + 1).padStart(2, '0'), title: 'RTO ' + (g + 1), group: 'group-' + (g + 1), scope: 'runtime-equivalence', goal: 'Goal v15 one-pass clean-core runtime', obligation: 'selftest obligation', closure: 'selftest closure', ruleIds: ids, ruleCount: ids.length });
+  }
+  const rtoObligations = rtoGroups.map((g) => ({ id: g.id, title: g.title, group: g.group, scope: 'runtime-equivalence', goal: g.goal, obligation: g.obligation, closure: g.closure, ruleIds: g.ruleIds, handoffIssues: ['https://github.com/TON14/L2Solo/issues/295'], semanticItemIds: ['A10'] }));
+  const lcRows = [];
+  for (let i = 0; i < 316; i += 1) {
+    const rid = 'rule.' + String(i).padStart(3, '0');
+    let cls = 'lean-model-complete', reason = 'complete Lean model proof (selftest fixture)';
+    if (i >= 290 && i < 295) { cls = 'bridgeable-now'; reason = 'target-matching verified kernel bridged now (selftest fixture)'; }
+    else if (i >= 295 && i < 315) { cls = 'runtime-dependent-bridge'; reason = 'runtime-dependent kernel (selftest fixture)'; }
+    else if (i === 315) { cls = 'policy'; reason = 'L2Solo policy extension (selftest fixture)'; }
+    const row = { ruleId: rid, domain: 'D1', title: 'Fixture rule ' + rid, classification: cls, reason };
+    if (cls === 'bridgeable-now') Object.assign(row, { bridgedNow: true, bridgeStatus: 'proven', bridgeModule: 'Selftest/Bridge.lean', bridgeTheorems: ['selftest_bridge'], bridgeEvidence: 'selftest bridge evidence', refinementStatus: 'proven', bridge: { status: 'proven', existingBridge: true } });
+    if (cls === 'runtime-dependent-bridge') { const rtoId = 'RTO-' + String(1 + (i % 10)).padStart(2, '0'); Object.assign(row, { rtoId, rtoGroup: 'group', rto: { id: rtoId } }); }
+    if (cls === 'policy') Object.assign(row, { policyRationale: 'L2Solo policy extension' });
+    lcRows.push(row);
+  }
+  const lcCounts = { 'lean-model-complete': 290, 'bridgeable-now': 5, 'runtime-dependent-bridge': 20, policy: 1 };
+  const lcMatrix = { schemaVersion: 1, schema: 'lean-completeness-matrix/v1', status: 'reference-perfect', counts: lcCounts, classification: lcCounts, rules: lcRows, pureLeanGapsRemaining: 0, p3Closed: 3, fakeBridges: 0, rtoCoverage: { rtoGroups: 10, ruleIds: 273 } };
+  const handoff = { schemaVersion: 1, schema: 'c4-lean-to-rust-handoff/v1', readyForGoalV15: true, readyForRuntime: true, publicSafe: true, counts: { rtoGroups: 10, ruleIds: 273, uniqueRuleIds: 273, runtimeHandoff: 265, resolvedResidual: 8 }, ruleIds: rtoRuleIds, rtoGroups, rules: rtoRuleIds.map((rid, i) => ({ ruleId: rid, rtoId: 'RTO-' + String(1 + Math.floor(i / 27)).padStart(2, '0') })) };
+  const lcMeta = { status: 'lean-complete', totalRules: 316, classification: lcCounts, pureLeanGapsRemaining: 0, p3Closed: 3, fakeBridges: 0, rtoGroups: 10, rtoRuleIds: 273, unbridgedBridgeableNow: 0, readyForGoalV15: true };
+  const zero = Object.fromEntries(ZERO_FIELDS.map((f) => [f, 0]));
+  const decisionsFixture = { schemaVersion: 1, status: 'reference-perfect', readyForRuntime: true, readyForGoalV14: true, readyForGoalV15: true, leanCompleteness: lcMeta, ...zero, runtimeEquivalenceObligations: rtoObligations };
+  const matrixFixture = { schemaVersion: 1, schema: 'c4-runtime-target-matrix/v1', status: 'reference-perfect', readyForRuntime: true, readyForGoalV14: true, readyForGoalV15: true, leanCompleteness: lcMeta, ...zero, rules: rtoRuleIds.map((rid, i) => ({ ruleId: rid, status: i < 265 ? 'runtime-handoff' : 'resolved' })) };
+  write('verification/c4/lean-completeness-matrix.json', opts.lcMatrix || lcMatrix);
+  write('verification/c4/lean-to-rust-handoff.json', opts.handoff || handoff);
+  write('verification/c4/runtime-target-decisions.json', opts.decisionsFixture || decisionsFixture);
+  write('verification/c4/runtime-target-matrix.json', opts.matrixFixture || matrixFixture);
   if (opts.extraFiles) {
     for (const [rel, text] of Object.entries(opts.extraFiles)) write(rel, text);
   }
@@ -697,21 +932,27 @@ function runSelftest() {
     },
     ruleStatus: { 'skill.lethal_strike': 'unsupported' }
   });
+  mk('positive: Goal v14 Lean-completeness + Goal v15 runtime wording accepted in current doc', { mcRules: ownedRules, extraFiles: { 'verification/c4/README.md': 'Current truth: Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization; Goal v15 one-pass clean-core runtime handoff.\n' } });
+  mk('positive: historical Goal v14 clean-core wording in explicitly historical doc section accepted', { mcRules: ownedRules, extraFiles: { 'verification/c4/README.md': '## Historical Goal v13 baseline (retained historical)\n\nGoal v14 clean-core runtime handoff was the previous plan.\n' } });
   mk('negative: stale DEC-12 PR-C status', { mcRules: ownedRules, dec12Status: 'model/vectors corrected in PR-B, conformance refresh tracked in PR-C.' });
-  mk('negative: stale pending wording in DEC register', { mcRules: ownedRules, dec12Status: 'internal reference review decision; v2.1 applied; pending until conformance refresh; frozen runtime remains a Goal v14 clean-core handoff.' });
-  mk('negative: DEC status missing frozen-runtime/clean-core handoff', { mcRules: ownedRules, dec12Status: 'internal reference review decision; v2.1 model/vectors applied and final in conformance (D-08; pending count 0); Goal v14 runtime handoff.' });
-  mk('negative: DEC status missing Goal v14 handoff', { mcRules: ownedRules, dec12Status: 'internal reference review decision; v2.1 model/vectors applied and final in conformance (D-08; pending count 0); frozen runtime remains a clean-core handoff.' });
-  mk('negative: DEC status stale Goal v13 clean-core handoff', { mcRules: ownedRules, dec12Status: 'internal reference review decision; v2.1 model/vectors applied and final in conformance (D-08; pending count 0); frozen runtime remains a Goal v13 clean-core handoff; Goal v14.' });
-  mk('negative: DEC status stale readyForGoalV13 wording', { mcRules: ownedRules, dec12Status: 'internal reference review decision; v2.1 model/vectors applied and final in conformance (D-08; pending count 0; readyForGoalV13: true); frozen runtime remains a Goal v14 clean-core handoff.' });
+  mk('negative: stale pending wording in DEC register', { mcRules: ownedRules, dec12Status: 'internal reference review decision; v2.1 applied; pending until conformance refresh; frozen runtime remains a Goal v15 one-pass clean-core runtime handoff.' });
+  mk('negative: DEC status missing Goal v15 handoff', { mcRules: ownedRules, dec12Status: 'internal reference review decision; v2.1 model/vectors applied and final in conformance (D-08; pending count 0); frozen runtime remains a clean-core handoff.' });
+  mk('negative: DEC status stale Goal v13 clean-core handoff', { mcRules: ownedRules, dec12Status: 'internal reference review decision; v2.1 model/vectors applied and final in conformance (D-08; pending count 0); frozen runtime remains a Goal v13 clean-core handoff; Goal v15.' });
+  mk('negative: DEC status stale readyForGoalV13 wording', { mcRules: ownedRules, dec12Status: 'internal reference review decision; v2.1 model/vectors applied and final in conformance (D-08; pending count 0; readyForGoalV13: true); frozen runtime remains a Goal v15 one-pass clean-core runtime handoff.' });
+  mk('negative: DEC status stale Goal v14 clean-core handoff', { mcRules: ownedRules, dec12Status: 'internal reference review decision; v2.1 model/vectors applied and final in conformance (D-08; pending count 0); frozen runtime remains a Goal v14 clean-core handoff; Goal v15.' });
+  mk('negative: DEC status stale Goal v14 runtime-equivalence', { mcRules: ownedRules, dec12Status: 'internal reference review decision; v2.1 model/vectors applied and final in conformance (D-08; pending count 0); Goal v14 runtime-equivalence obligation; Goal v15.' });
   mk('negative: DEC-25 topic mentions merged PR', { mcRules: ownedRules, dec25Topic: 'Party model correction (D-08 applied in PR-B)' });
   mk('negative: D-01 marked pending in model-corrections', { mcRules: ownedRules, mcStatus: { 'D-01': 'pending model correction' }, mcPending: { 'D-01': true } });
   mk('negative: final decision carries pending wording', { mcRules: ownedRules, mcStatus: { 'D-08': 'model correction applied - final; pending until conformance refresh' } });
   mk('negative: model-corrections follow-up decision remains', { mcRules: ownedRules, mcStatus: { 'D-07': 'parity follow-up / model wording check' } });
   mk('negative: model-corrections open decision remains', { mcRules: ownedRules, mcStatus: { 'D-03': 'no model change (five-day public rule; enforcement open)' } });
-  mk('negative: D-01 summary missing Goal v14 handoff', { mcRules: ownedRules, mcSummary: { 'D-01': 'v2.1 model applied; frozen runtime keeps the legacy model.' } });
-  mk('negative: model-corrections baseline missing reference-perfect', { mcRules: ownedRules, baselineNote: 'Baseline: D-01/D-08 final in conformance; pending count 0; Goal v14 clean-core runtime handoff.' });
-  mk('negative: model-corrections baseline missing Goal v14 handoff', { mcRules: ownedRules, baselineNote: 'Baseline: Goal v13 reference-perfect; D-01/D-08 final in conformance; pending count 0.' });
-  mk('negative: model-corrections baseline stale Goal v13 clean-core', { mcRules: ownedRules, baselineNote: 'Baseline: Goal v13 reference-perfect; D-01/D-08 final in conformance; pending count 0; Goal v13 clean-core runtime handoff.' });
+  mk('negative: D-01 summary missing Goal v15 handoff', { mcRules: ownedRules, mcSummary: { 'D-01': 'v2.1 model applied; frozen runtime keeps the legacy model.' } });
+  mk('negative: model-corrections baseline missing reference-perfect', { mcRules: ownedRules, baselineNote: 'Baseline: Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization; D-01/D-08 final in conformance; pending count 0; Goal v15 one-pass clean-core runtime handoff.' });
+  mk('negative: model-corrections baseline missing Goal v14 Lean mention', { mcRules: ownedRules, baselineNote: 'Baseline: reference-perfect; D-01/D-08 final in conformance; pending count 0; Goal v15 one-pass clean-core runtime handoff.' });
+  mk('negative: model-corrections baseline missing Goal v15 handoff', { mcRules: ownedRules, baselineNote: 'Baseline: Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization (reference-perfect); D-01/D-08 final in conformance; pending count 0.' });
+  mk('negative: model-corrections baseline stale Goal v13 clean-core', { mcRules: ownedRules, baselineNote: 'Baseline: Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization (reference-perfect); D-01/D-08 final in conformance; pending count 0; Goal v13 clean-core runtime handoff.' });
+  mk('negative: model-corrections baseline stale Goal v14 clean-core', { mcRules: ownedRules, baselineNote: 'Baseline: Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization (reference-perfect); D-01/D-08 final in conformance; pending count 0; Goal v14 clean-core runtime handoff.' });
+  mk('negative: model-corrections summary stale Goal v14 clean-core', { mcRules: ownedRules, mcSummary: { 'D-01': 'v2.1 model applied; Goal v14 clean-core runtime handoff tracked separately.' } });
   mk('negative: report pending count drift', { mcRules: ownedRules }, (dir) => mutateJson(dir, 'verification/c4/conformance/conformance-report.json', (r) => { r.modelCorrections.pendingModelCorrection.count = 1; }));
   mk('negative: report follow-up decision drift', { mcRules: ownedRules }, (dir) => mutateJson(dir, 'verification/c4/conformance/conformance-report.json', (r) => { r.modelCorrections.followUp.decisionIds = ['D-03']; }));
   mk('negative: report open decision drift', { mcRules: ownedRules }, (dir) => mutateJson(dir, 'verification/c4/conformance/conformance-report.json', (r) => { r.modelCorrections.open.decisionIds = ['D-11']; }));
@@ -719,7 +960,9 @@ function runSelftest() {
   mk('negative: ruleIndex references unknown decision', { mcRules: ownedRules, ruleIndexMutator: (mc) => { mc.ruleIndex['ghost.rule'] = [{ id: 'D-99', status: 'no model change', doNotTreatAsFinal: false }]; } });
   mk('negative: report decision status drift', { mcRules: ownedRules }, (dir) => mutateJson(dir, 'verification/c4/conformance/conformance-report.json', (r) => { r.modelCorrections.decisions[0].status = 'no model change'; }));
   mk('negative: stale wording in reference doc', { mcRules: ownedRules, extraFiles: { 'verification/c4/README.md': 'Status: conformance refresh tracked in PR-C; pending until conformance refresh.\n' } });
-  mk('negative: PR-B mention in handoff header', { mcRules: ownedRules, handoffNotes: '> Baseline: Goal v13 reference-perfect; status: reference-perfect; readyForGoalV14: true; PR-B v2.1 model/vectors; D-01/D-08 final in conformance; pending count 0; Goal v14 clean-core runtime handoff.\n\n## Conformance baseline notes\n' });
+  mk('negative: stale Goal v14 clean-core in non-historical reference doc', { mcRules: ownedRules, extraFiles: { 'verification/c4/README.md': 'Runtime handoff: Goal v14 clean-core runtime.\n' } });
+  mk('negative: stale Goal v14 runtime-equivalence in non-historical reference doc', { mcRules: ownedRules, extraFiles: { 'verification/c4/README.md': 'Tracked as a Goal v14 runtime-equivalence obligation.\n' } });
+  mk('negative: PR-B mention in handoff header', { mcRules: ownedRules, handoffNotes: '> Baseline: Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization; status: reference-perfect; readyForGoalV14: true; readyForGoalV15: true; PR-B v2.1 model/vectors; D-01/D-08 final in conformance; pending count 0; Goal v15 one-pass clean-core runtime handoff.\n\n## Conformance baseline notes\n' });
   mk('negative: blocking rules count drift', { mcRules: ownedRules, blockingRules: Array.from({ length: FIXTURE_BLOCKING_RULE_COUNT - 1 }, (_, i) => 'rule.' + String(i).padStart(3, '0')) });
   mk('negative: report blocking list mismatches blocking-rules.json', { mcRules: ownedRules, reportBlockingRules: Array.from({ length: FIXTURE_BLOCKING_RULE_COUNT }, (_, i) => 'rule.' + String(i).padStart(3, '0')).map((x, i) => (i === 0 ? 'rule.renamed' : x)) });
   mk('negative: blocking status fail', { mcRules: ownedRules, blockingStatus: 'fail', blockingViolations: [{ ruleId: 'rule.000', reasons: ['fail'] }] });
@@ -730,25 +973,64 @@ function runSelftest() {
   mk('negative: no explained runtime-lag entries with issue link', { mcRules: ownedRules, crosswalkRules: {
     'effect.impairment_gates': { verdict: 'new-finding', divergenceIds: [], issue: 'https://github.com/TON14/L2Solo/issues/366', note: 'new finding.' }
   } });
-  mk('negative: report baseline mentions PR-B', { mcRules: ownedRules, reportBaselineNote: 'Baseline: Goal v13 reference-perfect; PR-B merge; D-01/D-08 final in conformance; pending count 0; Goal v14 clean-core runtime handoff.' });
-  mk('negative: report baseline missing reference-perfect', { mcRules: ownedRules, reportBaselineNote: 'Baseline: D-01/D-08 final in conformance; pending count 0; Goal v14 clean-core runtime handoff.' });
-  mk('negative: report baseline missing Goal v14 handoff', { mcRules: ownedRules, reportBaselineNote: 'Baseline: Goal v13 reference-perfect; D-01/D-08 final in conformance; pending count 0.' });
-  mk('negative: handoff header missing pending count 0', { mcRules: ownedRules, handoffNotes: '> Baseline: Goal v13 reference-perfect; status: reference-perfect; readyForGoalV14: true; D-01/D-08 final in conformance; Goal v14 clean-core runtime handoff.\n\n## Conformance baseline notes\n' });
-  mk('negative: handoff header missing reference-perfect', { mcRules: ownedRules, handoffNotes: '> Baseline: readyForGoalV14: true; D-01/D-08 final in conformance; pending count 0; Goal v14 clean-core runtime handoff.\n\n## Conformance baseline notes\n' });
-  mk('negative: handoff header stale readyForGoalV13', { mcRules: ownedRules, handoffNotes: '> Baseline: Goal v13 reference-perfect; status: reference-perfect; readyForGoalV13: true; readyForGoalV14: true; D-01/D-08 final in conformance; pending count 0; Goal v14 clean-core runtime handoff.\n\n## Conformance baseline notes\n' });
-  mk('negative: handoff header stale Goal v13 clean-core', { mcRules: ownedRules, handoffNotes: '> Baseline: Goal v13 reference-perfect; status: reference-perfect; readyForGoalV14: true; D-01/D-08 final in conformance; pending count 0; Goal v13 clean-core runtime handoff and Goal v14.\n\n## Conformance baseline notes\n' });
+  mk('negative: report baseline mentions PR-B', { mcRules: ownedRules, reportBaselineNote: 'Baseline: Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization (reference-perfect); PR-B merge; D-01/D-08 final in conformance; pending count 0; Goal v15 one-pass clean-core runtime handoff.' });
+  mk('negative: report baseline missing reference-perfect', { mcRules: ownedRules, reportBaselineNote: 'Baseline: Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization; D-01/D-08 final in conformance; pending count 0; Goal v15 one-pass clean-core runtime handoff.' });
+  mk('negative: report baseline missing Goal v14 Lean mention', { mcRules: ownedRules, reportBaselineNote: 'Baseline: reference-perfect; D-01/D-08 final in conformance; pending count 0; Goal v15 one-pass clean-core runtime handoff.' });
+  mk('negative: report baseline missing Goal v15 handoff', { mcRules: ownedRules, reportBaselineNote: 'Baseline: Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization (reference-perfect); D-01/D-08 final in conformance; pending count 0.' });
+  mk('negative: report baseline stale Goal v14 clean-core', { mcRules: ownedRules, reportBaselineNote: 'Baseline: Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization (reference-perfect); D-01/D-08 final in conformance; pending count 0; Goal v14 clean-core runtime handoff.' });
+  mk('negative: handoff header missing pending count 0', { mcRules: ownedRules, handoffNotes: '> Baseline: Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization; status: reference-perfect; readyForGoalV14: true; readyForGoalV15: true; D-01/D-08 final in conformance; Goal v15 one-pass clean-core runtime handoff.\n\n## Conformance baseline notes\n' });
+  mk('negative: handoff header missing reference-perfect', { mcRules: ownedRules, handoffNotes: '> Baseline: Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization; readyForGoalV14: true; readyForGoalV15: true; D-01/D-08 final in conformance; pending count 0; Goal v15 one-pass clean-core runtime handoff.\n\n## Conformance baseline notes\n' });
+  mk('negative: handoff header missing Goal v14 Lean mention', { mcRules: ownedRules, handoffNotes: '> Baseline: status: reference-perfect; readyForGoalV14: true; readyForGoalV15: true; D-01/D-08 final in conformance; pending count 0; Goal v15 one-pass clean-core runtime handoff.\n\n## Conformance baseline notes\n' });
+  mk('negative: handoff header missing readyForGoalV15', { mcRules: ownedRules, handoffNotes: '> Baseline: Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization; status: reference-perfect; readyForGoalV14: true; D-01/D-08 final in conformance; pending count 0; Goal v15 one-pass clean-core runtime handoff.\n\n## Conformance baseline notes\n' });
+  mk('negative: handoff header missing Goal v15 handoff', { mcRules: ownedRules, handoffNotes: '> Baseline: Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization; status: reference-perfect; readyForGoalV14: true; readyForGoalV15: true; D-01/D-08 final in conformance; pending count 0; Goal v14 clean-core runtime handoff.\n\n## Conformance baseline notes\n' });
+  mk('negative: handoff header stale readyForGoalV13', { mcRules: ownedRules, handoffNotes: '> Baseline: Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization; status: reference-perfect; readyForGoalV13: true; readyForGoalV14: true; readyForGoalV15: true; D-01/D-08 final in conformance; pending count 0; Goal v15 one-pass clean-core runtime handoff.\n\n## Conformance baseline notes\n' });
+  mk('negative: handoff header stale Goal v13 clean-core', { mcRules: ownedRules, handoffNotes: '> Baseline: Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization; status: reference-perfect; readyForGoalV14: true; readyForGoalV15: true; D-01/D-08 final in conformance; pending count 0; Goal v13 clean-core runtime handoff and Goal v15.\n\n## Conformance baseline notes\n' });
+  mk('negative: handoff header stale Goal v14 clean-core', { mcRules: ownedRules, handoffNotes: '> Baseline: Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization; status: reference-perfect; readyForGoalV14: true; readyForGoalV15: true; D-01/D-08 final in conformance; pending count 0; Goal v14 clean-core runtime handoff and Goal v15.\n\n## Conformance baseline notes\n' });
   mk('negative: stale readyForGoalV13 in reference doc', { mcRules: ownedRules, extraFiles: { 'verification/c4/README.md': 'Status: readyForGoalV13: true.\n' } });
   mk('negative: stale Goal v13 clean-core in reference doc', { mcRules: ownedRules, extraFiles: { 'verification/c4/README.md': 'Runtime handoff: Goal v13 clean-core runtime.\n' } });
-  mk('negative: model-corrections D-11 summary contains limitation wording', { mcRules: ownedRules, mcSummary: { 'D-11': 'D-11 final; recorded limitation; Goal v14.' } });
-  mk('negative: model-corrections D-04 status lacks Goal v14 handoff', { mcRules: ownedRules, mcStatus: { 'D-04': 'model correction applied - final (runtime handoff #349)' }, mcSummary: { 'D-04': 'D-04 final (runtime handoff #349).' } });
+  mk('negative: model-corrections D-11 summary contains limitation wording', { mcRules: ownedRules, mcSummary: { 'D-11': 'D-11 final; recorded limitation; Goal v15.' } });
+  mk('negative: model-corrections D-04 status lacks Goal v15 handoff', { mcRules: ownedRules, mcStatus: { 'D-04': 'model correction applied - final (runtime handoff #349)' }, mcSummary: { 'D-04': 'D-04 final (runtime handoff #349).' } });
   mk('negative: registry gapNotes contains limitation wording', { mcRules: ownedRules, extraFiles: { 'verification/c4/rule-registry.json': JSON.stringify({ rules: [{ id: 'test.rule', gapNotes: 'recorded limitation' }] }) } });
   mk('negative: registry description says blocking 79', { mcRules: ownedRules, extraFiles: { 'verification/c4/rule-registry.json': JSON.stringify({ rules: [{ id: 'test.rule', description: 'final target (blocking 79)' }] }) } });
   mk('negative: registry nested leanSpec.notes limitation wording', { mcRules: ownedRules, extraFiles: { 'verification/c4/rule-registry.json': JSON.stringify({ rules: [{ id: 'test.rule', leanSpec: { notes: 'Post-runtime formal proof debt remains' } }] }) } });
+  mk('negative: registry Goal v14 clean-core runtime wording', { mcRules: ownedRules, extraFiles: { 'verification/c4/rule-registry.json': JSON.stringify({ rules: [{ id: 'test.rule', description: 'Goal v14 clean-core runtime alignment' }] }) } });
   mk('negative: coverage row stale 547 citations', { mcRules: ownedRules, extraFiles: { 'verification/c4/coverage-matrix.json': JSON.stringify({ rows: [{ rowId: 'D8.x', dataAudit: '547 citations' }] }) } });
   mk('negative: coverage row Goal v13 runtime wording', { mcRules: ownedRules, extraFiles: { 'verification/c4/coverage-matrix.json': JSON.stringify({ rows: [{ rowId: 'D5.x', plan: 'not part of Goal v13 runtime' }] }) } });
-  mk('negative: DEC status says blocking 79', { mcRules: ownedRules, dec12Status: 'internal reference review decision; v2.1 model/vectors applied and final in conformance (D-08; pending count 0); frozen runtime remains a Goal v14 clean-core handoff; advisory in blocking 79.' });
+  mk('negative: coverage row Goal v14 clean-core runtime wording', { mcRules: ownedRules, extraFiles: { 'verification/c4/coverage-matrix.json': JSON.stringify({ rows: [{ rowId: 'D5.x', plan: 'Goal v14 clean-core runtime alignment' }] }) } });
+  mk('negative: DEC status says blocking 79', { mcRules: ownedRules, dec12Status: 'internal reference review decision; v2.1 model/vectors applied and final in conformance (D-08; pending count 0); frozen runtime remains a Goal v15 one-pass clean-core runtime handoff; advisory in blocking 79.' });
   mk('negative: crosswalk note says blocking 79', { mcRules: ownedRules, mutateCrosswalk: (cwRules) => { cwRules['death.exp_loss_brackets'].note = 'blocking 79 unaffected.'; } });
-
+  // Goal v14 Lean completeness + Goal v15 handoff pack gates.
+  mk('negative: lean-completeness-matrix.json missing', { mcRules: ownedRules }, (dir) => fs.rmSync(path.join(dir, 'verification/c4/lean-completeness-matrix.json')));
+  mk('negative: lean-completeness-matrix 315 rules', { mcRules: ownedRules }, (dir) => mutateJson(dir, 'verification/c4/lean-completeness-matrix.json', (m) => { m.rules.pop(); }));
+  mk('negative: lean-completeness-matrix invalid classification', { mcRules: ownedRules }, (dir) => mutateJson(dir, 'verification/c4/lean-completeness-matrix.json', (m) => { m.rules[0].classification = 'mystery'; }));
+  mk('negative: lean-completeness-matrix classification counts mismatch', { mcRules: ownedRules }, (dir) => mutateJson(dir, 'verification/c4/lean-completeness-matrix.json', (m) => { m.counts.policy = 2; }));
+  mk('negative: lean-completeness-matrix pureLeanGapsRemaining non-zero', { mcRules: ownedRules }, (dir) => mutateJson(dir, 'verification/c4/lean-completeness-matrix.json', (m) => { m.pureLeanGapsRemaining = 1; }));
+  mk('negative: lean-completeness-matrix p3Closed not 3', { mcRules: ownedRules }, (dir) => mutateJson(dir, 'verification/c4/lean-completeness-matrix.json', (m) => { m.p3Closed = 2; }));
+  mk('negative: lean-completeness-matrix fakeBridges non-zero', { mcRules: ownedRules }, (dir) => mutateJson(dir, 'verification/c4/lean-completeness-matrix.json', (m) => { m.fakeBridges = 1; }));
+  mk('negative: lean-completeness-matrix runtime-dependent missing RTO', { mcRules: ownedRules }, (dir) => mutateJson(dir, 'verification/c4/lean-completeness-matrix.json', (m) => { const r = m.rules.find((x) => x.classification === 'runtime-dependent-bridge'); delete r.rtoId; delete r.rto; }));
+  mk('negative: lean-completeness-matrix unbridged bridgeable-now', { mcRules: ownedRules }, (dir) => mutateJson(dir, 'verification/c4/lean-completeness-matrix.json', (m) => { const r = m.rules.find((x) => x.classification === 'bridgeable-now'); Object.assign(r, { bridgedNow: false, bridgeStatus: 'runtime-dependent', bridgeModule: null, bridgeTheorems: [], bridge: { existingBridge: false, status: 'runtime-dependent' }, refinementStatus: 'none' }); }));
+  mk('negative: lean-completeness-matrix policy missing rationale', { mcRules: ownedRules }, (dir) => mutateJson(dir, 'verification/c4/lean-completeness-matrix.json', (m) => { const r = m.rules.find((x) => x.classification === 'policy'); r.reason = 'some reason'; delete r.policyRationale; }));
+  mk('negative: lean-to-rust-handoff.json missing', { mcRules: ownedRules }, (dir) => fs.rmSync(path.join(dir, 'verification/c4/lean-to-rust-handoff.json')));
+  mk('negative: lean-to-rust-handoff wrong schema', { mcRules: ownedRules }, (dir) => mutateJson(dir, 'verification/c4/lean-to-rust-handoff.json', (h) => { h.schema = 'wrong'; }));
+  mk('negative: lean-to-rust-handoff readyForGoalV15 false', { mcRules: ownedRules }, (dir) => mutateJson(dir, 'verification/c4/lean-to-rust-handoff.json', (h) => { h.readyForGoalV15 = false; }));
+  mk('negative: lean-to-rust-handoff rtoGroups 9', { mcRules: ownedRules }, (dir) => mutateJson(dir, 'verification/c4/lean-to-rust-handoff.json', (h) => { h.rtoGroups.pop(); }));
+  mk('negative: lean-to-rust-handoff duplicate RTO group', { mcRules: ownedRules }, (dir) => mutateJson(dir, 'verification/c4/lean-to-rust-handoff.json', (h) => { h.rtoGroups[1].id = h.rtoGroups[0].id; }));
+  mk('negative: lean-to-rust-handoff ruleIds 272', { mcRules: ownedRules }, (dir) => mutateJson(dir, 'verification/c4/lean-to-rust-handoff.json', (h) => { h.ruleIds = h.ruleIds.slice(1); }));
+  mk('negative: lean-to-rust-handoff duplicate ruleIds', { mcRules: ownedRules }, (dir) => mutateJson(dir, 'verification/c4/lean-to-rust-handoff.json', (h) => { h.ruleIds[1] = h.ruleIds[0]; }));
+  mk('negative: lean-to-rust-handoff missing rule in rtoGroups', { mcRules: ownedRules }, (dir) => mutateJson(dir, 'verification/c4/lean-to-rust-handoff.json', (h) => { h.rtoGroups[0].ruleIds = h.rtoGroups[0].ruleIds.slice(1); h.rtoGroups[0].ruleCount = h.rtoGroups[0].ruleIds.length; }));
+  mk('negative: lean-to-rust-handoff ruleIds differ from decisions RTO union', { mcRules: ownedRules }, (dir) => mutateJson(dir, 'verification/c4/lean-to-rust-handoff.json', (h) => { h.ruleIds[0] = 'ghost.rule'; h.rtoGroups[0].ruleIds[0] = 'ghost.rule'; h.rules[0].ruleId = 'ghost.rule'; }));
+  mk('negative: lean-to-rust-handoff counts ruleIds mismatch', { mcRules: ownedRules }, (dir) => mutateJson(dir, 'verification/c4/lean-to-rust-handoff.json', (h) => { h.counts.ruleIds = 272; }));
+  mk('negative: lean-to-rust-handoff extra RTO group not in decisions', { mcRules: ownedRules }, (dir) => mutateJson(dir, 'verification/c4/lean-to-rust-handoff.json', (h) => { h.rtoGroups[9].id = 'RTO-11'; }));
+  mk('negative: decisions readyForGoalV15 false', { mcRules: ownedRules }, (dir) => mutateJson(dir, 'verification/c4/runtime-target-decisions.json', (d) => { d.readyForGoalV15 = false; }));
+  mk('negative: decisions readyForGoalV14 false', { mcRules: ownedRules }, (dir) => mutateJson(dir, 'verification/c4/runtime-target-decisions.json', (d) => { d.readyForGoalV14 = false; }));
+  mk('negative: decisions leanCompleteness missing', { mcRules: ownedRules }, (dir) => mutateJson(dir, 'verification/c4/runtime-target-decisions.json', (d) => { delete d.leanCompleteness; }));
+  mk('negative: decisions leanCompleteness classification counts mismatch matrix', { mcRules: ownedRules }, (dir) => mutateJson(dir, 'verification/c4/runtime-target-decisions.json', (d) => { d.leanCompleteness.classification.policy = 2; d.leanCompleteness.classification['lean-model-complete'] = 289; }));
+  mk('negative: decisions leanCompleteness unbridgedBridgeableNow non-zero', { mcRules: ownedRules }, (dir) => mutateJson(dir, 'verification/c4/runtime-target-decisions.json', (d) => { d.leanCompleteness.unbridgedBridgeableNow = 1; }));
+  mk('negative: decisions zero field semanticUnresolved non-zero', { mcRules: ownedRules }, (dir) => mutateJson(dir, 'verification/c4/runtime-target-decisions.json', (d) => { d.semanticUnresolved = 1; }));
+  mk('negative: matrix readyForGoalV15 false', { mcRules: ownedRules }, (dir) => mutateJson(dir, 'verification/c4/runtime-target-matrix.json', (m) => { m.readyForGoalV15 = false; }));
+  mk('negative: matrix leanCompleteness missing', { mcRules: ownedRules }, (dir) => mutateJson(dir, 'verification/c4/runtime-target-matrix.json', (m) => { delete m.leanCompleteness; }));
+  mk('negative: matrix runtime-handoff rule not covered by handoff RTO groups', { mcRules: ownedRules }, (dir) => mutateJson(dir, 'verification/c4/runtime-target-matrix.json', (m) => { m.rules.push({ ruleId: 'extra.rule', status: 'runtime-handoff' }); }));
+  mk('negative: matrix zero field semanticUnresolved non-zero', { mcRules: ownedRules }, (dir) => mutateJson(dir, 'verification/c4/runtime-target-matrix.json', (m) => { m.semanticUnresolved = 1; }));
   let failed = 0;
   for (const c of cases) {
     const errors = c.result.errors || [];
@@ -769,7 +1051,7 @@ function runSelftest() {
     console.error('SELFTEST FAILED: ' + failed + ' case(s)');
     process.exit(1);
   }
-  console.log('SELFTEST PASSED: ' + cases.length + ' cases (positive clean/future-proof fixtures + negative stale PR/pending/Goal-v13-handoff/readyForGoalV13/DEC/Goal-v14/model-corrections-none/baseline/handoff/crosswalk/blocking/ruleIndex mutations)');
+  console.log('SELFTEST PASSED: ' + cases.length + ' cases (positive clean/future-proof/Goal-v14-Lean+Goal-v15-runtime/historical-Goal-v14 fixtures + negative stale PR/pending/Goal-v13-handoff/Goal-v14-runtime/readyForGoalV13/DEC/model-corrections/lean-completeness-matrix/lean-to-rust-handoff/readyForGoalV15/classification-mismatch/handoff/crosswalk/blocking/ruleIndex mutations)');
 }
 
 function notesSuffix(notes) {
@@ -795,7 +1077,7 @@ function main() {
     for (const e of errors) console.error('  - ' + e);
     process.exit(1);
   }
-  console.log('OK: reference status current (no stale PR/pending/Goal-v13-clean-core/readyForGoalV13 wording; DEC final with Goal v14 handoff; D-01/D-08 final; pending/follow-up/open none; blocking set consistent/pass; crosswalk/runtime-lag consistent)');
+  console.log('OK: reference status current (Goal v14 Lean-complete + Goal v15 one-pass clean-core runtime; no stale PR/pending/Goal-v12-13/Goal-v14-runtime/readyForGoalV13 wording; DEC final with Goal v15 handoff; model-corrections final with Goal v14 Lean + Goal v15; handoff current block reference-perfect + readyForGoalV14/V15; lean-completeness-matrix 316 classified; handoff 10 RTO / 273 ids; readyForGoalV15 true; D-01/D-08 final; pending/follow-up/open none; blocking consistent/pass; crosswalk/runtime-lag consistent)');
 }
 
 main();

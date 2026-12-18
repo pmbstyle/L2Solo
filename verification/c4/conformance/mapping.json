@@ -364,16 +364,16 @@
       ],
       "noChangeCount": 41,
       "byStatus": {
-        "model correction applied - final (C4-internal-canonical EXP+SP; frozen runtime clean-core handoff #322/#387)": 1,
-        "model correction applied - final (C4-internal-canonical double+truncate; runtime handoff #361)": 1,
-        "model correction applied - final (C4-internal-canonical: 24h timeout, no server-enforced 5-day check; public 5-day rule recorded divergence; runtime handoff #334/#364)": 1,
-        "model correction applied - final (C4-internal-canonical: nDay pass-through default 7; 24h/8-fail payment; static per-hall table; L2Solo 1-day/round/2-week reserve policy; runtime handoff #349)": 1,
-        "model correction applied - final (C4-internal-canonical; frozen runtime clean-core handoff #364/#334)": 1,
-        "model correction applied - final (C4-internal-canonical; frozen runtime clean-core update tracked separately)": 12,
-        "model correction applied - final (C4-public C4 accounting target; reference-perfect defaults; runtime handoff #348)": 1,
-        "no change (publicly resolved; model retained)": 2,
-        "no model change": 1,
-        "resolved (reference/policy final; Goal 13 reference-perfect targets recorded in runtime-target-matrix; Goal v14 clean-core runtime handoff; reference proof obligations 0)": 22
+        "model correction applied - final (C4-internal-canonical EXP+SP; frozen runtime clean-core handoff #322/#387) (Goal v15 one-pass clean-core runtime handoff)": 1,
+        "model correction applied - final (C4-internal-canonical double+truncate; runtime handoff #361) (Goal v15 one-pass clean-core runtime handoff)": 1,
+        "model correction applied - final (C4-internal-canonical: 24h timeout, no server-enforced 5-day check; public 5-day rule recorded divergence; runtime handoff #334/#364) (Goal v15 one-pass clean-core runtime handoff)": 1,
+        "model correction applied - final (C4-internal-canonical: nDay pass-through default 7; 24h/8-fail payment; static per-hall table; L2Solo 1-day/round/2-week reserve policy; runtime handoff #349) (Goal v15 one-pass clean-core runtime handoff)": 1,
+        "model correction applied - final (C4-internal-canonical; frozen runtime clean-core handoff #364/#334) (Goal v15 one-pass clean-core runtime handoff)": 1,
+        "model correction applied - final (C4-internal-canonical; frozen runtime clean-core update tracked separately) (Goal v15 one-pass clean-core runtime handoff)": 12,
+        "model correction applied - final (C4-public C4 accounting target; reference-perfect defaults; runtime handoff #348) (Goal v15 one-pass clean-core runtime handoff)": 1,
+        "no change (publicly resolved; model retained) (Goal v15 one-pass clean-core runtime handoff)": 2,
+        "no model change (Goal v15 one-pass clean-core runtime handoff)": 1,
+        "resolved (reference/policy final; Goal v14 Lean Reference Completeness reference-perfect targets recorded in runtime-target-matrix; Goal v15 one-pass clean-core runtime handoff; reference proof obligations 0)": 22
       },
       "byDecision": {
         "D-01": 7,
@@ -408,7 +408,7 @@
           "D-01"
         ],
         "statuses": [
-          "model correction applied - final (C4-internal-canonical; frozen runtime clean-core update tracked separately)"
+          "model correction applied - final (C4-internal-canonical; frozen runtime clean-core update tracked separately) (Goal v15 one-pass clean-core runtime handoff)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-01: Death penalty loss model (death.exp_loss_brackets / quarter_penalty / interval rounding + death oracle vectors)"
@@ -467,7 +467,7 @@
           "D-01"
         ],
         "statuses": [
-          "model correction applied - final (C4-internal-canonical; frozen runtime clean-core update tracked separately)"
+          "model correction applied - final (C4-internal-canonical; frozen runtime clean-core update tracked separately) (Goal v15 one-pass clean-core runtime handoff)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-01: Death penalty loss model (death.exp_loss_brackets / quarter_penalty / interval rounding + death oracle vectors)"
@@ -534,7 +534,7 @@
           "D-01"
         ],
         "statuses": [
-          "model correction applied - final (C4-internal-canonical; frozen runtime clean-core update tracked separately)"
+          "model correction applied - final (C4-internal-canonical; frozen runtime clean-core update tracked separately) (Goal v15 one-pass clean-core runtime handoff)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-01: Death penalty loss model (death.exp_loss_brackets / quarter_penalty / interval rounding + death oracle vectors)"
@@ -595,8 +595,8 @@
           "D-06"
         ],
         "statuses": [
-          "model correction applied - final (C4-internal-canonical; frozen runtime clean-core update tracked separately)",
-          "no model change"
+          "model correction applied - final (C4-internal-canonical; frozen runtime clean-core update tracked separately) (Goal v15 one-pass clean-core runtime handoff)",
+          "no model change (Goal v15 one-pass clean-core runtime handoff)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-01: Death penalty loss model (death.exp_loss_brackets / quarter_penalty / interval rounding + death oracle vectors); D-06: death.lucky_protection"
@@ -654,7 +654,7 @@
           "D-01"
         ],
         "statuses": [
-          "model correction applied - final (C4-internal-canonical; frozen runtime clean-core update tracked separately)"
+          "model correction applied - final (C4-internal-canonical; frozen runtime clean-core update tracked separately) (Goal v15 one-pass clean-core runtime handoff)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-01: Death penalty loss model (death.exp_loss_brackets / quarter_penalty / interval rounding + death oracle vectors)"
@@ -710,7 +710,7 @@
           "D-11"
         ],
         "statuses": [
-          "resolved (reference/policy final; Goal 13 reference-perfect targets recorded in runtime-target-matrix; Goal v14 clean-core runtime handoff; reference proof obligations 0)"
+          "resolved (reference/policy final; Goal v14 Lean Reference Completeness reference-perfect targets recorded in runtime-target-matrix; Goal v15 one-pass clean-core runtime handoff; reference proof obligations 0)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
@@ -762,7 +762,7 @@
           "D-01"
         ],
         "statuses": [
-          "model correction applied - final (C4-internal-canonical; frozen runtime clean-core update tracked separately)"
+          "model correction applied - final (C4-internal-canonical; frozen runtime clean-core update tracked separately) (Goal v15 one-pass clean-core runtime handoff)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-01: Death penalty loss model (death.exp_loss_brackets / quarter_penalty / interval rounding + death oracle vectors)"
@@ -824,7 +824,7 @@
           "D-01"
         ],
         "statuses": [
-          "model correction applied - final (C4-internal-canonical; frozen runtime clean-core update tracked separately)"
+          "model correction applied - final (C4-internal-canonical; frozen runtime clean-core update tracked separately) (Goal v15 one-pass clean-core runtime handoff)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-01: Death penalty loss model (death.exp_loss_brackets / quarter_penalty / interval rounding + death oracle vectors)"
@@ -987,7 +987,7 @@
           "D-07"
         ],
         "statuses": [
-          "model correction applied - final (C4-internal-canonical EXP+SP; frozen runtime clean-core handoff #322/#387)"
+          "model correction applied - final (C4-internal-canonical EXP+SP; frozen runtime clean-core handoff #322/#387) (Goal v15 one-pass clean-core runtime handoff)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-07: exp.exp_mul_application (EXP/EXPSP multiplier applies to EXP and SP)"
@@ -1267,7 +1267,7 @@
           "D-09"
         ],
         "statuses": [
-          "model correction applied - final (C4-internal-canonical double+truncate; runtime handoff #361)"
+          "model correction applied - final (C4-internal-canonical double+truncate; runtime handoff #361) (Goal v15 one-pass clean-core runtime handoff)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-09: exp.overhit_bonus"
@@ -1325,7 +1325,7 @@
           "D-08"
         ],
         "statuses": [
-          "model correction applied - final (C4-internal-canonical; frozen runtime clean-core update tracked separately)"
+          "model correction applied - final (C4-internal-canonical; frozen runtime clean-core update tracked separately) (Goal v15 one-pass clean-core runtime handoff)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-08: Party rewards (party.reward_scope, exp.party_bonus_table, exp.party_valid_cutoff, exp.party_shares)"
@@ -1382,7 +1382,7 @@
           "D-08"
         ],
         "statuses": [
-          "model correction applied - final (C4-internal-canonical; frozen runtime clean-core update tracked separately)"
+          "model correction applied - final (C4-internal-canonical; frozen runtime clean-core update tracked separately) (Goal v15 one-pass clean-core runtime handoff)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-08: Party rewards (party.reward_scope, exp.party_bonus_table, exp.party_valid_cutoff, exp.party_shares)"
@@ -1439,7 +1439,7 @@
           "D-08"
         ],
         "statuses": [
-          "model correction applied - final (C4-internal-canonical; frozen runtime clean-core update tracked separately)"
+          "model correction applied - final (C4-internal-canonical; frozen runtime clean-core update tracked separately) (Goal v15 one-pass clean-core runtime handoff)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-08: Party rewards (party.reward_scope, exp.party_bonus_table, exp.party_valid_cutoff, exp.party_shares)"
@@ -1497,7 +1497,7 @@
           "D-10"
         ],
         "statuses": [
-          "no change (publicly resolved; model retained)"
+          "no change (publicly resolved; model retained) (Goal v15 one-pass clean-core runtime handoff)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-10: Strong Type"
@@ -1614,7 +1614,7 @@
           "D-08"
         ],
         "statuses": [
-          "model correction applied - final (C4-internal-canonical; frozen runtime clean-core update tracked separately)"
+          "model correction applied - final (C4-internal-canonical; frozen runtime clean-core update tracked separately) (Goal v15 one-pass clean-core runtime handoff)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-08: Party rewards (party.reward_scope, exp.party_bonus_table, exp.party_valid_cutoff, exp.party_shares)"
@@ -1671,7 +1671,7 @@
           "D-11"
         ],
         "statuses": [
-          "resolved (reference/policy final; Goal 13 reference-perfect targets recorded in runtime-target-matrix; Goal v14 clean-core runtime handoff; reference proof obligations 0)"
+          "resolved (reference/policy final; Goal v14 Lean Reference Completeness reference-perfect targets recorded in runtime-target-matrix; Goal v15 one-pass clean-core runtime handoff; reference proof obligations 0)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
@@ -1723,7 +1723,7 @@
           "D-11"
         ],
         "statuses": [
-          "resolved (reference/policy final; Goal 13 reference-perfect targets recorded in runtime-target-matrix; Goal v14 clean-core runtime handoff; reference proof obligations 0)"
+          "resolved (reference/policy final; Goal v14 Lean Reference Completeness reference-perfect targets recorded in runtime-target-matrix; Goal v15 one-pass clean-core runtime handoff; reference proof obligations 0)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
@@ -1775,7 +1775,7 @@
           "D-11"
         ],
         "statuses": [
-          "resolved (reference/policy final; Goal 13 reference-perfect targets recorded in runtime-target-matrix; Goal v14 clean-core runtime handoff; reference proof obligations 0)"
+          "resolved (reference/policy final; Goal v14 Lean Reference Completeness reference-perfect targets recorded in runtime-target-matrix; Goal v15 one-pass clean-core runtime handoff; reference proof obligations 0)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
@@ -1827,7 +1827,7 @@
           "D-11"
         ],
         "statuses": [
-          "resolved (reference/policy final; Goal 13 reference-perfect targets recorded in runtime-target-matrix; Goal v14 clean-core runtime handoff; reference proof obligations 0)"
+          "resolved (reference/policy final; Goal v14 Lean Reference Completeness reference-perfect targets recorded in runtime-target-matrix; Goal v15 one-pass clean-core runtime handoff; reference proof obligations 0)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
@@ -1879,7 +1879,7 @@
           "D-11"
         ],
         "statuses": [
-          "resolved (reference/policy final; Goal 13 reference-perfect targets recorded in runtime-target-matrix; Goal v14 clean-core runtime handoff; reference proof obligations 0)"
+          "resolved (reference/policy final; Goal v14 Lean Reference Completeness reference-perfect targets recorded in runtime-target-matrix; Goal v15 one-pass clean-core runtime handoff; reference proof obligations 0)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
@@ -1934,7 +1934,7 @@
           "D-11"
         ],
         "statuses": [
-          "resolved (reference/policy final; Goal 13 reference-perfect targets recorded in runtime-target-matrix; Goal v14 clean-core runtime handoff; reference proof obligations 0)"
+          "resolved (reference/policy final; Goal v14 Lean Reference Completeness reference-perfect targets recorded in runtime-target-matrix; Goal v15 one-pass clean-core runtime handoff; reference proof obligations 0)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
@@ -2203,7 +2203,7 @@
           "D-11"
         ],
         "statuses": [
-          "resolved (reference/policy final; Goal 13 reference-perfect targets recorded in runtime-target-matrix; Goal v14 clean-core runtime handoff; reference proof obligations 0)"
+          "resolved (reference/policy final; Goal v14 Lean Reference Completeness reference-perfect targets recorded in runtime-target-matrix; Goal v15 one-pass clean-core runtime handoff; reference proof obligations 0)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
@@ -2970,7 +2970,7 @@
           "D-11"
         ],
         "statuses": [
-          "resolved (reference/policy final; Goal 13 reference-perfect targets recorded in runtime-target-matrix; Goal v14 clean-core runtime handoff; reference proof obligations 0)"
+          "resolved (reference/policy final; Goal v14 Lean Reference Completeness reference-perfect targets recorded in runtime-target-matrix; Goal v15 one-pass clean-core runtime handoff; reference proof obligations 0)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
@@ -3135,7 +3135,7 @@
           "D-11"
         ],
         "statuses": [
-          "resolved (reference/policy final; Goal 13 reference-perfect targets recorded in runtime-target-matrix; Goal v14 clean-core runtime handoff; reference proof obligations 0)"
+          "resolved (reference/policy final; Goal v14 Lean Reference Completeness reference-perfect targets recorded in runtime-target-matrix; Goal v15 one-pass clean-core runtime handoff; reference proof obligations 0)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
@@ -3514,7 +3514,7 @@
           "D-11"
         ],
         "statuses": [
-          "resolved (reference/policy final; Goal 13 reference-perfect targets recorded in runtime-target-matrix; Goal v14 clean-core runtime handoff; reference proof obligations 0)"
+          "resolved (reference/policy final; Goal v14 Lean Reference Completeness reference-perfect targets recorded in runtime-target-matrix; Goal v15 one-pass clean-core runtime handoff; reference proof obligations 0)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
@@ -3625,7 +3625,7 @@
           "D-11"
         ],
         "statuses": [
-          "resolved (reference/policy final; Goal 13 reference-perfect targets recorded in runtime-target-matrix; Goal v14 clean-core runtime handoff; reference proof obligations 0)"
+          "resolved (reference/policy final; Goal v14 Lean Reference Completeness reference-perfect targets recorded in runtime-target-matrix; Goal v15 one-pass clean-core runtime handoff; reference proof obligations 0)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
@@ -4119,7 +4119,7 @@
           "D-11"
         ],
         "statuses": [
-          "resolved (reference/policy final; Goal 13 reference-perfect targets recorded in runtime-target-matrix; Goal v14 clean-core runtime handoff; reference proof obligations 0)"
+          "resolved (reference/policy final; Goal v14 Lean Reference Completeness reference-perfect targets recorded in runtime-target-matrix; Goal v15 one-pass clean-core runtime handoff; reference proof obligations 0)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
@@ -4230,7 +4230,7 @@
           "D-11"
         ],
         "statuses": [
-          "resolved (reference/policy final; Goal 13 reference-perfect targets recorded in runtime-target-matrix; Goal v14 clean-core runtime handoff; reference proof obligations 0)"
+          "resolved (reference/policy final; Goal v14 Lean Reference Completeness reference-perfect targets recorded in runtime-target-matrix; Goal v15 one-pass clean-core runtime handoff; reference proof obligations 0)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
@@ -4346,7 +4346,7 @@
           "D-11"
         ],
         "statuses": [
-          "resolved (reference/policy final; Goal 13 reference-perfect targets recorded in runtime-target-matrix; Goal v14 clean-core runtime handoff; reference proof obligations 0)"
+          "resolved (reference/policy final; Goal v14 Lean Reference Completeness reference-perfect targets recorded in runtime-target-matrix; Goal v15 one-pass clean-core runtime handoff; reference proof obligations 0)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
@@ -4623,7 +4623,7 @@
           "D-11"
         ],
         "statuses": [
-          "resolved (reference/policy final; Goal 13 reference-perfect targets recorded in runtime-target-matrix; Goal v14 clean-core runtime handoff; reference proof obligations 0)"
+          "resolved (reference/policy final; Goal v14 Lean Reference Completeness reference-perfect targets recorded in runtime-target-matrix; Goal v15 one-pass clean-core runtime handoff; reference proof obligations 0)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
@@ -4800,7 +4800,7 @@
           "D-11"
         ],
         "statuses": [
-          "resolved (reference/policy final; Goal 13 reference-perfect targets recorded in runtime-target-matrix; Goal v14 clean-core runtime handoff; reference proof obligations 0)"
+          "resolved (reference/policy final; Goal v14 Lean Reference Completeness reference-perfect targets recorded in runtime-target-matrix; Goal v15 one-pass clean-core runtime handoff; reference proof obligations 0)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
@@ -5304,7 +5304,7 @@
           "D-11"
         ],
         "statuses": [
-          "resolved (reference/policy final; Goal 13 reference-perfect targets recorded in runtime-target-matrix; Goal v14 clean-core runtime handoff; reference proof obligations 0)"
+          "resolved (reference/policy final; Goal v14 Lean Reference Completeness reference-perfect targets recorded in runtime-target-matrix; Goal v15 one-pass clean-core runtime handoff; reference proof obligations 0)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
@@ -6206,9 +6206,9 @@
       "ruleId": "effect.damage_reflection",
       "domain": "D3",
       "title": "Skill reflection and runtime reflection application for melee and skill damage",
-      "classification": "open-gap",
+      "classification": "tested-only",
       "leanStatus": "math-model",
-      "gapStatus": "open",
+      "gapStatus": "partial",
       "issue": "https://github.com/TON14/L2Solo/issues/293",
       "conformanceClass": "vector-executable",
       "reason": "vector-executable: l2-c4-conformance adapter supported 4/9 vectors (pass 4, fail 0, unsupported 5).",
@@ -6262,7 +6262,7 @@
       "domain": "D3",
       "title": "Effect expiry, logout persistence schema and restore behavior",
       "classification": "tested-only",
-      "leanStatus": "proven-component",
+      "leanStatus": "proven",
       "gapStatus": "partial",
       "issue": "https://github.com/TON14/L2Solo/issues/293",
       "conformanceClass": "known-divergence",
@@ -7115,7 +7115,7 @@
           "D-10"
         ],
         "statuses": [
-          "no change (publicly resolved; model retained)"
+          "no change (publicly resolved; model retained) (Goal v15 one-pass clean-core runtime handoff)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-10: Strong Type"
@@ -7289,7 +7289,7 @@
           "D-11"
         ],
         "statuses": [
-          "resolved (reference/policy final; Goal 13 reference-perfect targets recorded in runtime-target-matrix; Goal v14 clean-core runtime handoff; reference proof obligations 0)"
+          "resolved (reference/policy final; Goal v14 Lean Reference Completeness reference-perfect targets recorded in runtime-target-matrix; Goal v15 one-pass clean-core runtime handoff; reference proof obligations 0)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
@@ -7603,7 +7603,7 @@
           "D-11"
         ],
         "statuses": [
-          "resolved (reference/policy final; Goal 13 reference-perfect targets recorded in runtime-target-matrix; Goal v14 clean-core runtime handoff; reference proof obligations 0)"
+          "resolved (reference/policy final; Goal v14 Lean Reference Completeness reference-perfect targets recorded in runtime-target-matrix; Goal v15 one-pass clean-core runtime handoff; reference proof obligations 0)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
@@ -9340,7 +9340,7 @@
           "D-11"
         ],
         "statuses": [
-          "resolved (reference/policy final; Goal 13 reference-perfect targets recorded in runtime-target-matrix; Goal v14 clean-core runtime handoff; reference proof obligations 0)"
+          "resolved (reference/policy final; Goal v14 Lean Reference Completeness reference-perfect targets recorded in runtime-target-matrix; Goal v15 one-pass clean-core runtime handoff; reference proof obligations 0)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
@@ -10005,7 +10005,7 @@
       "title": "Geodata line-of-sight clearance and blocking branches",
       "classification": "tested-only",
       "leanStatus": "math-model",
-      "gapStatus": "open",
+      "gapStatus": "partial",
       "issue": "https://github.com/TON14/L2Solo/issues/296",
       "conformanceClass": "vector-executable",
       "reason": "vector-executable: l2-c4-conformance adapter supported 6/18 vectors (pass 6, fail 0, unsupported 12).",
@@ -12231,7 +12231,7 @@
           "D-08"
         ],
         "statuses": [
-          "model correction applied - final (C4-internal-canonical; frozen runtime clean-core update tracked separately)"
+          "model correction applied - final (C4-internal-canonical; frozen runtime clean-core update tracked separately) (Goal v15 one-pass clean-core runtime handoff)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-08: Party rewards (party.reward_scope, exp.party_bonus_table, exp.party_valid_cutoff, exp.party_shares)"
@@ -13298,8 +13298,8 @@
           "D-11"
         ],
         "statuses": [
-          "model correction applied - final (C4-internal-canonical: nDay pass-through default 7; 24h/8-fail payment; static per-hall table; L2Solo 1-day/round/2-week reserve policy; runtime handoff #349)",
-          "resolved (reference/policy final; Goal 13 reference-perfect targets recorded in runtime-target-matrix; Goal v14 clean-core runtime handoff; reference proof obligations 0)"
+          "model correction applied - final (C4-internal-canonical: nDay pass-through default 7; 24h/8-fail payment; static per-hall table; L2Solo 1-day/round/2-week reserve policy; runtime handoff #349) (Goal v15 one-pass clean-core runtime handoff)",
+          "resolved (reference/policy final; Goal v14 Lean Reference Completeness reference-perfect targets recorded in runtime-target-matrix; Goal v15 one-pass clean-core runtime handoff; reference proof obligations 0)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-04: clan_hall.auction_and_rent; D-11: D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap"
@@ -13395,7 +13395,7 @@
           "D-02"
         ],
         "statuses": [
-          "model correction applied - final (C4-internal-canonical; frozen runtime clean-core handoff #364/#334)"
+          "model correction applied - final (C4-internal-canonical; frozen runtime clean-core handoff #364/#334) (Goal v15 one-pass clean-core runtime handoff)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-02: clan_war.declaration_requirements"
@@ -13503,7 +13503,7 @@
           "D-03"
         ],
         "statuses": [
-          "model correction applied - final (C4-internal-canonical: 24h timeout, no server-enforced 5-day check; public 5-day rule recorded divergence; runtime handoff #334/#364)"
+          "model correction applied - final (C4-internal-canonical: 24h timeout, no server-enforced 5-day check; public 5-day rule recorded divergence; runtime handoff #334/#364) (Goal v15 one-pass clean-core runtime handoff)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-03: clan_war.period_and_cooldown"
@@ -13642,7 +13642,7 @@
     {
       "ruleId": "fishing.activity",
       "domain": "D6",
-      "title": "Fishing activity (C4 public target; Goal v14 runtime handoff)",
+      "title": "Fishing activity (C4 public target; Goal v15 one-pass clean-core runtime handoff)",
       "classification": "modeled-invariant",
       "leanStatus": "proven-component",
       "gapStatus": "open",
@@ -13850,7 +13850,7 @@
           "D-05"
         ],
         "statuses": [
-          "model correction applied - final (C4-public C4 accounting target; reference-perfect defaults; runtime handoff #348)"
+          "model correction applied - final (C4-public C4 accounting target; reference-perfect defaults; runtime handoff #348) (Goal v15 one-pass clean-core runtime handoff)"
         ],
         "doNotTreatAsFinal": false,
         "summary": "D-05: manor.order_and_trade"

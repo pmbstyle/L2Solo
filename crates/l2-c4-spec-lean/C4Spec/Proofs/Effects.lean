@@ -1546,4 +1546,803 @@ theorem prune_expiry_boundary :
       (activeAt { key := "x", expiresAt := some 1000 } 999 = true) := by
   decide
 
+/-! ### Final persist-all policy model (Goal v14) -/
+
+theorem activeAtAll_iff (e : PersistAllEffect) (now : Int) :
+    activeAtAll e now = true ↔
+      e.expiresAt = none ∨ ∃ t, e.expiresAt = some t ∧ now < t := by
+  unfold activeAtAll
+  cases h : e.expiresAt with
+  | none => simp
+  | some t =>
+      simp only [decide_eq_true_eq]
+      constructor
+      · intro hlt; exact Or.inr ⟨t, rfl, hlt⟩
+      · rintro (h0 | ⟨t', ht', hlt⟩)
+        · simp at h0
+        · simp only [Option.some.injEq] at ht'; subst ht'; exact hlt
+
+theorem serializedActiveAtAll_iff (s : SerializedAllEffect) (now : Int) :
+    serializedActiveAtAll s now = true ↔
+      s.expiresAt = none ∨ ∃ t, s.expiresAt = some t ∧ now < t := by
+  unfold serializedActiveAtAll
+  cases h : s.expiresAt with
+  | none => simp
+  | some t =>
+      simp only [decide_eq_true_eq]
+      constructor
+      · intro hlt; exact Or.inr ⟨t, rfl, hlt⟩
+      · rintro (h0 | ⟨t', ht', hlt⟩)
+        · simp at h0
+        · simp only [Option.some.injEq] at ht'; subst ht'; exact hlt
+
+theorem shouldPersistAll_eq_activeAtAll (e : PersistAllEffect) (now : Int) :
+    shouldPersistAll e now = activeAtAll e now := rfl
+
+theorem shouldPersistAll_iff (e : PersistAllEffect) (now : Int) :
+    shouldPersistAll e now = true ↔
+      e.expiresAt = none ∨ ∃ t, e.expiresAt = some t ∧ now < t := by
+  unfold shouldPersistAll
+  exact activeAtAll_iff e now
+
+theorem active_buff_persisted (e : PersistAllEffect) (now : Int)
+    (hk : e.kind = "buff") (ht : e.toggle = false) (ha : activeAtAll e now = true) :
+    shouldPersistAll e now = true := ha
+
+theorem active_debuff_persisted (e : PersistAllEffect) (now : Int)
+    (hk : e.kind = "debuff") (ha : activeAtAll e now = true) :
+    shouldPersistAll e now = true := ha
+
+theorem active_toggle_persisted (e : PersistAllEffect) (now : Int)
+    (ht : e.toggle = true) (hactive : e.toggleActive = true) (hne : e.expiresAt = none) :
+    shouldPersistAll e now = true := by
+  simp [shouldPersistAll, activeAtAll, hne]
+
+theorem active_periodic_persisted (e : PersistAllEffect) (now : Int)
+    (hp : e.periodic ≠ none) (ha : activeAtAll e now = true) :
+    shouldPersistAll e now = true := ha
+
+theorem shouldPersistAll_expired_excluded (e : PersistAllEffect) (now : Int)
+    (hexp : ∃ t, e.expiresAt = some t ∧ t ≤ now) : shouldPersistAll e now = false := by
+  rcases hexp with ⟨t, ht, hle⟩
+  have hnot : ¬ now < t := by omega
+  simp [shouldPersistAll, activeAtAll, ht, hnot]
+
+theorem persist_all_expiry_boundary :
+    activeAtAll { key := "x", expiresAt := some 1000 } 1000 = false ∧
+      activeAtAll { key := "x", expiresAt := some 1000 } 999 = true ∧
+      activeAtAll { key := "x", expiresAt := some 1001 } 1000 = true ∧
+      activeAtAll { key := "x", expiresAt := none } 1000 = true := by
+  decide
+
+theorem toggle_no_expiry_active (e : PersistAllEffect) (now : Int)
+    (ht : e.toggle = true) (hne : e.expiresAt = none) :
+    activeAtAll e now = true ∧ shouldPersistAll e now = true := by
+  have h : activeAtAll e now = true := by simp [activeAtAll, hne]
+  exact ⟨h, h⟩
+
+theorem toggle_no_expiry_persists_any_time (e : PersistAllEffect)
+    (ht : e.toggle = true) (hne : e.expiresAt = none) :
+    ∀ now, shouldPersistAll e now = true := fun now =>
+  (toggle_no_expiry_active e now ht hne).2
+
+theorem toggle_serialized_fields (e : PersistAllEffect)
+    (ht : e.toggle = true) (hne : e.expiresAt = none) :
+    (serializeAllOne e).toggle = true ∧
+      (serializeAllOne e).toggleActive = e.toggleActive ∧
+      (serializeAllOne e).toggleMpDrain = e.toggleMpDrain ∧
+      (serializeAllOne e).expiresAt = none := by
+  simp [serializeAllOne, ht, hne]
+
+theorem pruneAllEffects_mem_iff (es : List PersistAllEffect) (now : Int)
+    (e : PersistAllEffect) :
+    e ∈ pruneAllEffects es now ↔ e ∈ es ∧ activeAtAll e now = true := by
+  unfold pruneAllEffects
+  rw [List.mem_filter]
+
+theorem pruneAllEffects_removes_expired (es : List PersistAllEffect) (now : Int)
+    (e : PersistAllEffect) (he : e ∈ es) (hexp : ∃ t, e.expiresAt = some t ∧ t ≤ now) :
+    e ∉ pruneAllEffects es now := by
+  rw [pruneAllEffects_mem_iff]
+  rintro ⟨_, ha⟩
+  rcases hexp with ⟨t, ht, hle⟩
+  unfold activeAtAll at ha
+  rw [ht] at ha
+  simp only [decide_eq_true_eq] at ha
+  omega
+
+theorem pruneAllEffects_keeps_active (es : List PersistAllEffect) (now : Int)
+    (e : PersistAllEffect) (he : e ∈ es) (ha : activeAtAll e now = true) :
+    e ∈ pruneAllEffects es now :=
+  (pruneAllEffects_mem_iff es now e).mpr ⟨he, ha⟩
+
+theorem serializeAllOne_preserves_fields (e : PersistAllEffect) :
+    (serializeAllOne e).key = e.key ∧
+      (serializeAllOne e).id = e.id ∧
+      (serializeAllOne e).level = e.level ∧
+      (serializeAllOne e).type_ = e.type_ ∧
+      (serializeAllOne e).kind = e.kind ∧
+      (serializeAllOne e).name = e.name ∧
+      (serializeAllOne e).category = e.category ∧
+      (serializeAllOne e).stackFamily = e.stackFamily ∧
+      (serializeAllOne e).stackOrder = e.stackOrder ∧
+      (serializeAllOne e).dispellable = e.dispellable ∧
+      (serializeAllOne e).toggle = e.toggle ∧
+      (serializeAllOne e).stats = e.stats ∧
+      (serializeAllOne e).conditionalStats = e.conditionalStats ∧
+      (serializeAllOne e).expiresAt = e.expiresAt ∧
+      (serializeAllOne e).periodic = e.periodic ∧
+      (serializeAllOne e).sequence = e.sequence := by
+  simp [serializeAllOne]
+
+theorem serializeAllOne_preserves_toggle_fields (e : PersistAllEffect)
+    (ht : e.toggle = true) :
+    (serializeAllOne e).toggleActive = e.toggleActive ∧
+      (serializeAllOne e).toggleMpDrain = e.toggleMpDrain := by
+  simp [serializeAllOne, ht]
+
+theorem serializeAllOne_normalizes_nontoggle (e : PersistAllEffect)
+    (ht : e.toggle = false) :
+    (serializeAllOne e).toggleActive = false ∧
+      (serializeAllOne e).toggleMpDrain = none := by
+  simp [serializeAllOne, ht]
+
+theorem serializeAllOne_preserves_periodic (e : PersistAllEffect) :
+    (serializeAllOne e).periodic = e.periodic := by
+  simp [serializeAllOne]
+
+theorem deserializeAllOne_serializeAllOne (e : PersistAllEffect) (hwf : WellFormedAll e) :
+    deserializeAllOne (serializeAllOne e) = e := by
+  cases e with
+  | mk key id level type_ kind name category stackFamily stackOrder dispellable toggle
+      toggleActive toggleMpDrain stats conditionalStats expiresAt periodic sequence =>
+    simp [WellFormedAll] at hwf
+    by_cases ht : toggle = true
+    · simp [deserializeAllOne, serializeAllOne, ht]
+    · have hfalse : toggle = false := by cases toggle <;> simp_all
+      have hwf' := hwf hfalse
+      simp [deserializeAllOne, serializeAllOne, hfalse, hwf'.1, hwf'.2]
+
+theorem serializeAllOne_deserializeAllOne (s : SerializedAllEffect)
+    (hwf : WellFormedSerializedAll s) :
+    serializeAllOne (deserializeAllOne s) = s := by
+  cases s with
+  | mk key id level type_ kind name category stackFamily stackOrder dispellable toggle
+      toggleActive toggleMpDrain stats conditionalStats expiresAt periodic sequence =>
+    simp [WellFormedSerializedAll] at hwf
+    by_cases ht : toggle = true
+    · simp [serializeAllOne, deserializeAllOne, ht]
+    · have hfalse : toggle = false := by cases toggle <;> simp_all
+      have hwf' := hwf hfalse
+      simp [serializeAllOne, deserializeAllOne, hfalse, hwf'.1, hwf'.2]
+
+theorem serializeAllOne_injective_of_wellFormed
+    {a b : PersistAllEffect} (ha : WellFormedAll a) (hb : WellFormedAll b)
+    (h : serializeAllOne a = serializeAllOne b) : a = b := by
+  rw [← deserializeAllOne_serializeAllOne a ha, ← deserializeAllOne_serializeAllOne b hb, h]
+
+theorem persistAllEffects_eq_map_filter (es : List PersistAllEffect) (now : Int) :
+    persistAllEffects es now = (es.filter (fun e => activeAtAll e now)).map serializeAllOne := by
+  unfold persistAllEffects shouldPersistAll
+  rfl
+
+theorem persistAllEffects_mem_iff (es : List PersistAllEffect) (now : Int)
+    (s : SerializedAllEffect) :
+    s ∈ persistAllEffects es now ↔
+      ∃ e ∈ es, shouldPersistAll e now = true ∧ serializeAllOne e = s := by
+  unfold persistAllEffects
+  simp only [List.mem_map, List.mem_filter]
+  constructor
+  · rintro ⟨e, ⟨he, hp⟩, hs⟩
+    exact ⟨e, he, hp, hs⟩
+  · rintro ⟨e, he, hp, hs⟩
+    exact ⟨e, ⟨he, hp⟩, hs⟩
+
+theorem persistAllEffects_sound (es : List PersistAllEffect) (now : Int)
+    (s : SerializedAllEffect) (h : s ∈ persistAllEffects es now) :
+    ∃ e ∈ es, activeAtAll e now = true ∧ serializeAllOne e = s := by
+  rw [persistAllEffects_mem_iff] at h
+  rcases h with ⟨e, he, hp, hs⟩
+  exact ⟨e, he, hp, hs⟩
+
+theorem persistAllEffects_length_eq_active (es : List PersistAllEffect) (now : Int) :
+    (persistAllEffects es now).length = (es.filter (fun e => activeAtAll e now)).length := by
+  unfold persistAllEffects shouldPersistAll
+  simp
+
+theorem persistAllEffects_active_mem (es : List PersistAllEffect) (now : Int)
+    (e : PersistAllEffect) (he : e ∈ es) (ha : activeAtAll e now = true) :
+    serializeAllOne e ∈ persistAllEffects es now := by
+  rw [persistAllEffects_mem_iff]
+  refine ⟨e, he, ?_, rfl⟩
+  exact ha
+
+theorem nodup_map_of_inj {α β : Type} (f : α → β) (l : List α)
+    (hnd : l.Nodup) (hinj : ∀ a ∈ l, ∀ b ∈ l, f a = f b → a = b) :
+    (l.map f).Nodup := by
+  induction l with
+  | nil => simp
+  | cons x xs ih =>
+      rw [List.nodup_cons] at hnd
+      rw [List.map_cons, List.nodup_cons]
+      refine ⟨?_, ?_⟩
+      · intro hmem
+        rw [List.mem_map] at hmem
+        rcases hmem with ⟨y, hy, hfy⟩
+        have hxy : x = y := hinj x (by simp) y (by simp [hy]) hfy.symm
+        subst hxy
+        exact hnd.1 hy
+      · apply ih hnd.2
+        intro a ha b hb heq
+        exact hinj a (by simp [ha]) b (by simp [hb]) heq
+
+theorem persistAllEffects_nodup_of_wellFormed (es : List PersistAllEffect) (now : Int)
+    (hnd : es.Nodup) (hwf : ∀ e ∈ es, WellFormedAll e) :
+    (persistAllEffects es now).Nodup := by
+  rw [persistAllEffects_eq_map_filter]
+  have hndf : (es.filter (fun e => activeAtAll e now)).Nodup := by
+    unfold List.Nodup at hnd ⊢
+    exact List.Pairwise.filter _ hnd
+  refine nodup_map_of_inj serializeAllOne _ hndf ?_
+  intro a ha b hb heq
+  have hae : a ∈ es := (List.mem_filter.mp ha).1
+  have hbe : b ∈ es := (List.mem_filter.mp hb).1
+  exact serializeAllOne_injective_of_wellFormed (hwf a hae) (hwf b hbe) heq
+
+theorem persistAllEffects_expired_excluded_of_wellFormed
+    (es : List PersistAllEffect) (now : Int) (e : PersistAllEffect)
+    (hwf : ∀ x ∈ es, WellFormedAll x) (he : e ∈ es)
+    (hexp : ∃ t, e.expiresAt = some t ∧ t ≤ now) :
+    serializeAllOne e ∉ persistAllEffects es now := by
+  intro h
+  rw [persistAllEffects_mem_iff] at h
+  rcases h with ⟨e', he', hp', hser⟩
+  have heq : e' = e :=
+    serializeAllOne_injective_of_wellFormed (hwf e' he') (hwf e he) hser
+  rw [heq] at hp'
+  have hfalse := shouldPersistAll_expired_excluded e now hexp
+  simp [hfalse] at hp'
+
+
+theorem serializedActiveAtAll_serializeAllOne (e : PersistAllEffect) (now : Int) :
+    serializedActiveAtAll (serializeAllOne e) now = activeAtAll e now := by
+  unfold serializedActiveAtAll activeAtAll serializeAllOne
+  rfl
+
+theorem insertAllBySeq_mem (x : SerializedAllEffect) (l : List SerializedAllEffect)
+    (y : SerializedAllEffect) :
+    y ∈ insertAllBySeq x l ↔ y = x ∨ y ∈ l := by
+  induction l with
+  | nil => simp [insertAllBySeq]
+  | cons z zs ih =>
+      unfold insertAllBySeq
+      by_cases h : x.sequence ≤ z.sequence
+      · simp [h, ih, List.mem_cons, or_assoc, or_left_comm, or_comm]
+      · simp [h, ih, List.mem_cons, or_assoc, or_left_comm, or_comm]
+
+theorem sortAllBySeq_mem (l : List SerializedAllEffect) (y : SerializedAllEffect) :
+    y ∈ sortAllBySeq l ↔ y ∈ l := by
+  induction l with
+  | nil => simp [sortAllBySeq]
+  | cons x xs ih =>
+      simp only [sortAllBySeq, insertAllBySeq_mem, ih, List.mem_cons]
+
+theorem insertAllBySeq_length (x : SerializedAllEffect) (l : List SerializedAllEffect) :
+    (insertAllBySeq x l).length = l.length + 1 := by
+  induction l with
+  | nil => simp [insertAllBySeq]
+  | cons z zs ih =>
+      unfold insertAllBySeq
+      by_cases h : x.sequence ≤ z.sequence
+      · simp [h, ih]
+      · simp [h, ih]
+
+theorem sortAllBySeq_length (l : List SerializedAllEffect) :
+    (sortAllBySeq l).length = l.length := by
+  induction l with
+  | nil => simp [sortAllBySeq]
+  | cons x xs ih =>
+      simp only [sortAllBySeq, insertAllBySeq_length, ih, List.length_cons]
+
+theorem insertAllBySeq_perm (x : SerializedAllEffect) (l : List SerializedAllEffect) :
+    (insertAllBySeq x l).Perm (x :: l) := by
+  induction l with
+  | nil => simp [insertAllBySeq]
+  | cons z zs ih =>
+      unfold insertAllBySeq
+      by_cases h : x.sequence ≤ z.sequence
+      · simp [h]
+      · simp only [h, Bool.false_eq_true, ite_false]
+        exact List.Perm.trans (List.Perm.cons z ih) (List.Perm.swap x z zs)
+
+theorem sortAllBySeq_perm (l : List SerializedAllEffect) : (sortAllBySeq l).Perm l := by
+  induction l with
+  | nil => exact List.Perm.refl []
+  | cons x xs ih =>
+      simp only [sortAllBySeq]
+      exact List.Perm.trans (insertAllBySeq_perm x (sortAllBySeq xs))
+        (List.Perm.cons x ih)
+
+theorem insertAllBySeq_pairwise (x : SerializedAllEffect) (l : List SerializedAllEffect)
+    (h : List.Pairwise (fun a b : SerializedAllEffect => a.sequence ≤ b.sequence) l) :
+    List.Pairwise (fun a b : SerializedAllEffect => a.sequence ≤ b.sequence)
+      (insertAllBySeq x l) := by
+  induction l with
+  | nil => simp [insertAllBySeq]
+  | cons z zs ih =>
+      rw [List.pairwise_cons] at h
+      have htail : List.Pairwise (fun a b : SerializedAllEffect => a.sequence ≤ b.sequence) zs := h.2
+      unfold insertAllBySeq
+      by_cases hx : x.sequence ≤ z.sequence
+      · simp only [hx, ite_true]
+        apply List.Pairwise.cons
+        · intro y hy
+          rcases List.mem_cons.mp hy with rfl | hys
+          · exact hx
+          · exact Nat.le_trans hx (h.1 y hys)
+        · exact List.pairwise_cons.mpr h
+      · simp only [hx, Bool.false_eq_true, ite_false]
+        have hzx : z.sequence ≤ x.sequence := by omega
+        apply List.Pairwise.cons
+        · intro y hy
+          rcases (insertAllBySeq_mem x zs y).mp hy with rfl | hyz
+          · exact hzx
+          · exact h.1 y hyz
+        · exact ih htail
+
+theorem sortAllBySeq_pairwise (l : List SerializedAllEffect) :
+    List.Pairwise (fun a b : SerializedAllEffect => a.sequence ≤ b.sequence) (sortAllBySeq l) := by
+  induction l with
+  | nil => simp [sortAllBySeq]
+  | cons x xs ih =>
+      simp only [sortAllBySeq]
+      exact insertAllBySeq_pairwise x (sortAllBySeq xs) ih
+
+/-! ### Restore: filter, stack displacement, ordering and login flow -/
+
+theorem restoreAllFiltered_mem_iff (es : List SerializedAllEffect) (now : Int)
+    (s : SerializedAllEffect) :
+    s ∈ restoreAllFiltered es now ↔ s ∈ es ∧ serializedActiveAtAll s now = true := by
+  unfold restoreAllFiltered
+  rw [sortAllBySeq_mem, List.mem_filter]
+
+theorem restoreAllFiltered_excludes_expired (es : List SerializedAllEffect) (now : Int)
+    (s : SerializedAllEffect) (hexp : ∃ t, s.expiresAt = some t ∧ t ≤ now) :
+    s ∉ restoreAllFiltered es now := by
+  rw [restoreAllFiltered_mem_iff]
+  rintro ⟨_, ha⟩
+  unfold serializedActiveAtAll at ha
+  rcases hexp with ⟨t, ht, hle⟩
+  rw [ht] at ha
+  simp only [decide_eq_true_eq] at ha
+  omega
+
+theorem restoreAllFiltered_active_mem (es : List SerializedAllEffect) (now : Int)
+    (s : SerializedAllEffect) (he : s ∈ es) (ha : serializedActiveAtAll s now = true) :
+    s ∈ restoreAllFiltered es now :=
+  (restoreAllFiltered_mem_iff es now s).mpr ⟨he, ha⟩
+
+theorem restoreAllFiltered_length (es : List SerializedAllEffect) (now : Int) :
+    (restoreAllFiltered es now).length =
+      (es.filter (fun s => serializedActiveAtAll s now)).length := by
+  unfold restoreAllFiltered
+  rw [sortAllBySeq_length]
+
+theorem restoreAllFiltered_sorted (es : List SerializedAllEffect) (now : Int) :
+    List.Pairwise (fun a b : SerializedAllEffect => a.sequence ≤ b.sequence)
+      (restoreAllFiltered es now) := by
+  unfold restoreAllFiltered
+  exact sortAllBySeq_pairwise _
+
+theorem restoreAllFiltered_persistAll (es : List PersistAllEffect) (now : Int) :
+    restoreAllFiltered (persistAllEffects es now) now =
+      sortAllBySeq (persistAllEffects es now) := by
+  unfold restoreAllFiltered
+  have hfilter : (persistAllEffects es now).filter (fun s => serializedActiveAtAll s now) =
+      persistAllEffects es now := by
+    apply List.filter_eq_self.mpr
+    intro s hs
+    rcases persistAllEffects_sound es now s hs with ⟨e, _, ha, rfl⟩
+    rw [serializedActiveAtAll_serializeAllOne]
+    exact ha
+  rw [hfilter]
+
+theorem removeOneSerialized_mem (target : StackEffect) (xs : List SerializedAllEffect)
+    (y : SerializedAllEffect) (h : y ∈ removeOneSerialized target xs) : y ∈ xs := by
+  induction xs with
+  | nil => simp [removeOneSerialized] at h
+  | cons x xs ih =>
+      unfold removeOneSerialized at h
+      split at h
+      · rename_i hx
+        exact List.mem_cons_of_mem x h
+      · rcases List.mem_cons.mp h with rfl | hxs
+        · exact List.mem_cons_self
+        · exact List.mem_cons_of_mem x (ih hxs)
+
+theorem removeEachSerialized_mem (targets : List StackEffect) (xs : List SerializedAllEffect)
+    (y : SerializedAllEffect) (h : y ∈ removeEachSerialized targets xs) : y ∈ xs := by
+  unfold removeEachSerialized at h
+  induction targets generalizing xs with
+  | nil => simpa using h
+  | cons t ts ih =>
+      simp only [List.foldl_cons] at h
+      exact removeOneSerialized_mem t xs y (ih (removeOneSerialized t xs) h)
+
+theorem removeOneSerialized_length (target : StackEffect) (xs : List SerializedAllEffect) :
+    (removeOneSerialized target xs).length ≤ xs.length := by
+  induction xs with
+  | nil => simp [removeOneSerialized]
+  | cons x xs ih =>
+      unfold removeOneSerialized
+      split
+      · simp
+      · simp only [List.length_cons]
+        omega
+
+theorem removeEachSerialized_length_le (targets : List StackEffect) (xs : List SerializedAllEffect) :
+    (removeEachSerialized targets xs).length ≤ xs.length := by
+  induction targets generalizing xs with
+  | nil => simp [removeEachSerialized]
+  | cons t ts ih =>
+      simp only [removeEachSerialized, List.foldl_cons]
+      exact Nat.le_trans (ih (removeOneSerialized t xs)) (removeOneSerialized_length t xs)
+
+theorem applyRestoreAll_mem (active : List SerializedAllEffect) (next : SerializedAllEffect)
+    (y : SerializedAllEffect) (h : y ∈ applyRestoreAll active next) :
+    y ∈ active ∨ y = next := by
+  unfold applyRestoreAll at h
+  cases hd : displacedBy (active.map SerializedAllEffect.toStackEffect) next.toStackEffect with
+  | none =>
+      simp only [hd] at h
+      exact Or.inl h
+  | some removed =>
+      simp only [hd, List.mem_append, List.mem_singleton] at h
+      rcases h with hrem | hnext
+      · exact Or.inl (removeEachSerialized_mem removed active y hrem)
+      · exact Or.inr hnext
+
+theorem applyRestoreAll_none (active : List SerializedAllEffect) (next : SerializedAllEffect)
+    (h : displacedBy (active.map SerializedAllEffect.toStackEffect) next.toStackEffect = none) :
+    applyRestoreAll active next = active := by
+  unfold applyRestoreAll
+  rw [h]
+
+theorem applyRestoreAll_some (active : List SerializedAllEffect) (next : SerializedAllEffect)
+    (removed : List StackEffect)
+    (h : displacedBy (active.map SerializedAllEffect.toStackEffect) next.toStackEffect = some removed) :
+    applyRestoreAll active next = removeEachSerialized removed active ++ [next] := by
+  unfold applyRestoreAll
+  rw [h]
+
+theorem foldl_applyRestoreAll_mem (l : List SerializedAllEffect) (active : List SerializedAllEffect)
+    (y : SerializedAllEffect) (h : y ∈ l.foldl applyRestoreAll active) :
+    y ∈ active ∨ y ∈ l := by
+  induction l generalizing active with
+  | nil =>
+      simp only [List.foldl_nil] at h
+      exact Or.inl h
+  | cons x xs ih =>
+      simp only [List.foldl_cons] at h
+      rcases ih (applyRestoreAll active x) h with h1 | hxs
+      · rcases applyRestoreAll_mem active x y h1 with ha | rfl
+        · exact Or.inl ha
+        · exact Or.inr List.mem_cons_self
+      · exact Or.inr (List.mem_cons_of_mem x hxs)
+
+theorem applyRestoreAll_length_le (active : List SerializedAllEffect) (next : SerializedAllEffect) :
+    (applyRestoreAll active next).length ≤ active.length + 1 := by
+  unfold applyRestoreAll
+  cases hd : displacedBy (active.map SerializedAllEffect.toStackEffect) next.toStackEffect with
+  | none =>
+      simp only [hd]
+      omega
+  | some removed =>
+      simp only [hd]
+      simp only [List.length_append, List.length_singleton]
+      have hle := removeEachSerialized_length_le removed active
+      omega
+
+theorem foldl_applyRestoreAll_length_le (l : List SerializedAllEffect)
+    (active : List SerializedAllEffect) :
+    (l.foldl applyRestoreAll active).length ≤ active.length + l.length := by
+  induction l generalizing active with
+  | nil => simp
+  | cons x xs ih =>
+      simp only [List.foldl_cons, List.length_cons]
+      have h1 := ih (applyRestoreAll active x)
+      have h2 := applyRestoreAll_length_le active x
+      omega
+
+theorem restoreAllSerialized_length_le (es : List SerializedAllEffect) (now : Int) :
+    (restoreAllSerialized es now).length ≤
+      (es.filter (fun s => serializedActiveAtAll s now)).length := by
+  unfold restoreAllSerialized restoreAllFiltered
+  rw [sortAllBySeq_length]
+  have h1 := foldl_applyRestoreAll_length_le
+    (sortAllBySeq (es.filter (fun s => serializedActiveAtAll s now))) []
+  rw [sortAllBySeq_length] at h1
+  simpa using h1
+
+theorem restoreAllSerialized_mem_filtered (es : List SerializedAllEffect) (now : Int)
+    (s : SerializedAllEffect) (h : s ∈ restoreAllSerialized es now) :
+    s ∈ es ∧ serializedActiveAtAll s now = true := by
+  unfold restoreAllSerialized at h
+  rw [sortAllBySeq_mem] at h
+  have hfold := foldl_applyRestoreAll_mem (restoreAllFiltered es now) [] s h
+  rcases hfold with hnil | hf
+  · simp at hnil
+  · exact (restoreAllFiltered_mem_iff es now s).mp hf
+
+theorem restoreAllSerialized_excludes_expired (es : List SerializedAllEffect) (now : Int)
+    (s : SerializedAllEffect) (hexp : ∃ t, s.expiresAt = some t ∧ t ≤ now) :
+    s ∉ restoreAllSerialized es now := by
+  intro h
+  have ha := (restoreAllSerialized_mem_filtered es now s h).2
+  unfold serializedActiveAtAll at ha
+  rcases hexp with ⟨t, ht, hle⟩
+  rw [ht] at ha
+  simp only [decide_eq_true_eq] at ha
+  omega
+
+theorem restoreAllSerialized_sorted (es : List SerializedAllEffect) (now : Int) :
+    List.Pairwise (fun a b : SerializedAllEffect => a.sequence ≤ b.sequence)
+      (restoreAllSerialized es now) := by
+  unfold restoreAllSerialized
+  exact sortAllBySeq_pairwise _
+
+theorem restoreAllEffects_mem_sound (es : List SerializedAllEffect) (now : Int)
+    (e : PersistAllEffect) (h : e ∈ restoreAllEffects es now) :
+    ∃ s ∈ es, serializedActiveAtAll s now = true ∧ e = deserializeAllOne s := by
+  unfold restoreAllEffects at h
+  rw [List.mem_map] at h
+  rcases h with ⟨s, hs, rfl⟩
+  exact ⟨s, (restoreAllSerialized_mem_filtered es now s hs).1,
+    (restoreAllSerialized_mem_filtered es now s hs).2, rfl⟩
+
+theorem restoreAllEffects_expired_excluded (es : List SerializedAllEffect) (now : Int)
+    (e : PersistAllEffect) (h : e ∈ restoreAllEffects es now)
+    (hexp : ∃ t, e.expiresAt = some t ∧ t ≤ now) : False := by
+  rcases restoreAllEffects_mem_sound es now e h with ⟨s, _, ha, rfl⟩
+  rcases hexp with ⟨t, ht, _⟩
+  have ht' : s.expiresAt = some t := by simpa [deserializeAllOne] using ht
+  unfold serializedActiveAtAll at ha
+  rw [ht'] at ha
+  simp only [decide_eq_true_eq] at ha
+  omega
+
+theorem restoreAllEffects_preserves_fields (es : List SerializedAllEffect) (now : Int)
+    (e : PersistAllEffect) (h : e ∈ restoreAllEffects es now) :
+    ∃ s ∈ es, serializedActiveAtAll s now = true ∧
+      e.key = s.key ∧ e.id = s.id ∧ e.level = s.level ∧ e.type_ = s.type_ ∧
+      e.kind = s.kind ∧ e.name = s.name ∧ e.category = s.category ∧
+      e.stackFamily = s.stackFamily ∧ e.stackOrder = s.stackOrder ∧
+      e.dispellable = s.dispellable ∧ e.toggle = s.toggle ∧
+      e.toggleActive = s.toggleActive ∧ e.toggleMpDrain = s.toggleMpDrain ∧
+      e.stats = s.stats ∧ e.conditionalStats = s.conditionalStats ∧
+      e.expiresAt = s.expiresAt ∧ e.periodic = s.periodic ∧ e.sequence = s.sequence := by
+  rcases restoreAllEffects_mem_sound es now e h with ⟨s, hs, ha, rfl⟩
+  refine ⟨s, hs, ha, ?_⟩
+  simp [deserializeAllOne]
+
+theorem restoreAllEffects_preserves_periodic (es : List SerializedAllEffect) (now : Int)
+    (e : PersistAllEffect) (h : e ∈ restoreAllEffects es now) :
+    ∃ s ∈ es, serializedActiveAtAll s now = true ∧ e.periodic = s.periodic := by
+  rcases restoreAllEffects_mem_sound es now e h with ⟨s, hs, ha, rfl⟩
+  exact ⟨s, hs, ha, rfl⟩
+
+theorem restoreAllEffects_preserves_toggle_state (es : List SerializedAllEffect) (now : Int)
+    (e : PersistAllEffect) (h : e ∈ restoreAllEffects es now) :
+    ∃ s ∈ es, e.toggle = s.toggle ∧ e.toggleActive = s.toggleActive ∧
+      e.toggleMpDrain = s.toggleMpDrain ∧ e.expiresAt = s.expiresAt := by
+  rcases restoreAllEffects_mem_sound es now e h with ⟨s, hs, _, rfl⟩
+  exact ⟨s, hs, rfl, rfl, rfl, rfl⟩
+
+theorem restoreAllEffects_sorted (es : List SerializedAllEffect) (now : Int) :
+    List.Pairwise (fun a b : PersistAllEffect => a.sequence ≤ b.sequence)
+      (restoreAllEffects es now) := by
+  unfold restoreAllEffects
+  rw [List.pairwise_map]
+  simpa [deserializeAllOne] using restoreAllSerialized_sorted es now
+
+theorem restorePhaseOrder_known :
+    restorePhaseOrder =
+      [RestorePhase.parse, RestorePhase.filterExpired,
+       RestorePhase.reapplyStackDisplacement, RestorePhase.restorePeriodicPhase,
+       RestorePhase.restoreBeforeUserInfo, RestorePhase.refreshStatsAndPackets] := rfl
+
+theorem restorePhase_restore_before_refresh :
+    restorePhaseOrder.idxOf RestorePhase.restoreBeforeUserInfo <
+      restorePhaseOrder.idxOf RestorePhase.refreshStatsAndPackets := by
+  decide
+
+theorem restorePhase_before_userinfo_order :
+    restorePhaseOrder =
+      [RestorePhase.parse, RestorePhase.filterExpired,
+       RestorePhase.reapplyStackDisplacement, RestorePhase.restorePeriodicPhase,
+       RestorePhase.restoreBeforeUserInfo, RestorePhase.refreshStatsAndPackets] ∧
+    restorePhaseOrder.idxOf RestorePhase.restoreBeforeUserInfo <
+      restorePhaseOrder.idxOf RestorePhase.refreshStatsAndPackets := by
+  decide
+
+theorem loginEffectFlow_restore_before_userInfo (es : List SerializedAllEffect) (now : Int) :
+    (loginEffectFlow es now).userInfoEffects = (loginEffectFlow es now).restored ∧
+      (loginEffectFlow es now).statsRefreshedAfterRestore = true := by
+  simp [loginEffectFlow]
+
+theorem loginEffectFlow_userInfo_effects (es : List SerializedAllEffect) (now : Int) :
+    (loginEffectFlow es now).userInfoEffects = restoreAllEffects es now ∧
+      (loginEffectFlow es now).restored = restoreAllEffects es now := by
+  simp [loginEffectFlow]
+
+
+/-! ### Final policy known-value checks (persist-all fixtures) -/
+
+private def mkSer (key : String) (sequence : Nat) (expiresAt : Option Int) : SerializedAllEffect :=
+  { key := key, id := 0, level := 1, type_ := "buff", kind := "buff", name := "",
+    category := "", stackFamily := none, stackOrder := 0, dispellable := true,
+    toggle := false, toggleActive := false, toggleMpDrain := none, stats := [],
+    conditionalStats := [], expiresAt := expiresAt, periodic := none, sequence := sequence }
+
+private def mkEff (key : String) (sequence : Nat) (expiresAt : Option Int) : PersistAllEffect :=
+  { key := key, id := 0, level := 1, type_ := "buff", kind := "buff", name := "",
+    category := "", stackFamily := none, stackOrder := 0, dispellable := true,
+    toggle := false, toggleActive := false, toggleMpDrain := none, stats := [],
+    conditionalStats := [], expiresAt := expiresAt, periodic := none, sequence := sequence }
+
+private def fixtureToggle : PersistAllEffect :=
+  { (mkEff "toggle1" 4 none) with id := 4, type_ := "toggle", kind := "buff", name := "Relax", category := "toggle", stackFamily := none, stackOrder := 1, dispellable := false, toggle := true, toggleActive := true, toggleMpDrain := some { amount := 5, intervalMs := 3000, nextTickAt := some 4000, remainingTicks := some 20 } }
+
+private def fixtureDot : PersistAllEffect :=
+  { (mkEff "dot1" 5 (some 9000)) with id := 5, type_ := "debuff", kind := "debuff", name := "DoT", category := "poison", stackFamily := some "poison", stackOrder := 1, periodic := some { periodicKind := "dot", intervalMs := 3000, remainingMs := 6000, phaseMs := some 500, nextTickAt := some 2000, remainingTicks := some 2 } }
+
+private def fixtureHot : PersistAllEffect :=
+  { (mkEff "hot1" 6 (some 8000)) with id := 6, type_ := "buff", kind := "buff", name := "HoT", category := "hot", stackFamily := some "hot", stackOrder := 1, periodic := some { periodicKind := "hot", intervalMs := 1000, remainingMs := 3000, phaseMs := some 200, nextTickAt := some 1500, remainingTicks := some 3 } }
+
+private def fixtureManaDot : PersistAllEffect :=
+  { (mkEff "manadot1" 7 (some 9000)) with id := 7, type_ := "debuff", kind := "debuff", name := "Mana DoT", category := "manadot", stackFamily := none, stackOrder := 1, periodic := some { periodicKind := "mana_dot", intervalMs := 3000, remainingMs := 3000, phaseMs := some 100, nextTickAt := some 1200, remainingTicks := some 1 } }
+
+private def fixtureDebuff : PersistAllEffect :=
+  { (mkEff "debuff1" 3 (some 5000)) with id := 3, type_ := "debuff", kind := "debuff", name := "Poison", category := "poison", stackFamily := some "poison", stackOrder := 1 }
+
+private def fixtureBuff : PersistAllEffect :=
+  { (mkEff "buff1" 1 (some 2000)) with id := 1, name := "Might", category := "buff", stackFamily := some "atk", stackOrder := 1, stats := [("pAtkMul", 11 / 10)] }
+
+private def fixtureExpiredBuff : PersistAllEffect :=
+  { (mkEff "buff2" 2 (some 500)) with id := 2, name := "Haste", category := "buff", stackFamily := some "speed", stackOrder := 1, stats := [("atkSpdMul", 6 / 5)] }
+
+private def fixtureAll : List PersistAllEffect :=
+  [fixtureBuff, fixtureExpiredBuff, fixtureDebuff, fixtureToggle, fixtureDot,
+   fixtureHot, fixtureManaDot]
+
+private def fixtureConditional : PersistAllEffect :=
+  { (mkEff "cond1" 8 (some 4000)) with id := 8, name := "Bison", category := "buff", stats := [("pDefMul", 2)], conditionalStats := [{ condition := { actorHpPercentAtMost := some 60, moving := some false }, requires := some { armorKind := some "heavy", armorKinds := ["heavy", "light"], excludedArmorKinds := ["robe"] }, stats := [("pDefAdd", 50)] }, { condition := { seated := some true, walking := some false }, requires := none, stats := [("hpRegen", 4)] }] }
+
+private def fixtureDebuffSer : SerializedAllEffect :=
+  { key := "debuff1", id := 3, level := 1, type_ := "debuff", kind := "debuff", name := "Poison", category := "poison", stackFamily := some "poison", stackOrder := 1, dispellable := true, toggle := false, toggleActive := false, toggleMpDrain := none, stats := [], conditionalStats := [], expiresAt := some 5000, periodic := none, sequence := 3 }
+
+private def findSer (es : List SerializedAllEffect) (k : String) : Option SerializedAllEffect :=
+  es.find? (fun s => s.key == k)
+
+private def findEff (es : List PersistAllEffect) (k : String) : Option PersistAllEffect :=
+  es.find? (fun e => e.key == k)
+
+theorem persistAll_known_filter :
+    (persistAllEffects fixtureAll 1000).map (fun s => s.key) =
+        ["buff1", "debuff1", "toggle1", "dot1", "hot1", "manadot1"] ∧
+      (persistAllEffects fixtureAll 1000).length = 6 ∧
+      (persistAllEffects fixtureAll 1000).map (fun s => s.type_) =
+        ["buff", "debuff", "toggle", "debuff", "buff", "debuff"] ∧
+      (persistAllEffects fixtureAll 400).map (fun s => s.key) =
+        ["buff1", "buff2", "debuff1", "toggle1", "dot1", "hot1", "manadot1"] ∧
+      (persistAllEffects fixtureAll 500).map (fun s => s.key) =
+        ["buff1", "debuff1", "toggle1", "dot1", "hot1", "manadot1"] := by
+  decide
+
+theorem persistAll_known_debuff_schema :
+    persistAllEffects [fixtureDebuff] 1000 = [fixtureDebuffSer] := by
+  decide
+
+theorem persistAll_known_periodic_and_toggle :
+    let ps := persistAllEffects fixtureAll 1000
+    (findSer ps "dot1").map (fun s => s.periodic) =
+        some (some { periodicKind := "dot", intervalMs := 3000, remainingMs := 6000, phaseMs := some 500, nextTickAt := some 2000, remainingTicks := some 2 }) ∧
+      (findSer ps "dot1").map (fun s => s.toggle) = some false ∧
+      (findSer ps "hot1").map (fun s => s.periodic) =
+        some (some { periodicKind := "hot", intervalMs := 1000, remainingMs := 3000, phaseMs := some 200, nextTickAt := some 1500, remainingTicks := some 3 }) ∧
+      (findSer ps "hot1").map (fun s => s.toggle) = some false ∧
+      (findSer ps "manadot1").map (fun s => s.periodic) =
+        some (some { periodicKind := "mana_dot", intervalMs := 3000, remainingMs := 3000, phaseMs := some 100, nextTickAt := some 1200, remainingTicks := some 1 }) ∧
+      (findSer ps "manadot1").map (fun s => s.toggle) = some false ∧
+      (findSer ps "toggle1").map (fun s => s.toggle) = some true ∧
+      (findSer ps "toggle1").map (fun s => s.toggleActive) = some true ∧
+      (findSer ps "toggle1").map (fun s => s.expiresAt) = some none ∧
+      (findSer ps "toggle1").map (fun s => s.toggleMpDrain) =
+        some (some { amount := 5, intervalMs := 3000, nextTickAt := some 4000, remainingTicks := some 20 }) := by
+  decide
+
+theorem persistAll_known_expired_excluded :
+    (persistAllEffects fixtureAll 1000).map (fun s => s.key) =
+      ["buff1", "debuff1", "toggle1", "dot1", "hot1", "manadot1"] ∧
+    (persistAllEffects fixtureAll 2000).map (fun s => s.key) =
+      ["debuff1", "toggle1", "dot1", "hot1", "manadot1"] := by
+  decide
+
+theorem persistAll_known_toggle_any_time :
+    (persistAllEffects [fixtureToggle] (-5)).map (fun s => s.key) = ["toggle1"] ∧
+    (persistAllEffects [fixtureToggle] 1000).map (fun s => s.key) = ["toggle1"] ∧
+    (persistAllEffects [fixtureToggle] 999999).map (fun s => s.key) = ["toggle1"] := by
+  decide
+
+theorem persistAll_known_conditional :
+    let ps := persistAllEffects [fixtureConditional] 1000
+    ps.length = 1 ∧
+      (findSer ps "cond1").map (fun s => s.conditionalStats) = some fixtureConditional.conditionalStats ∧
+      (findSer ps "cond1").map (fun s => s.stats) = some fixtureConditional.stats ∧
+      (findSer ps "cond1").map (fun s => s.sequence) = some 8 := by
+  decide
+
+theorem restoreAll_known_filter_expired :
+    (restoreAllFiltered (persistAllEffects fixtureAll 0) 1000).map (fun s => s.key) =
+        ["buff1", "debuff1", "toggle1", "dot1", "hot1", "manadot1"] ∧
+      (restoreAllEffects (persistAllEffects fixtureAll 0) 1000).map (fun e => e.key) =
+        ["buff1", "debuff1", "toggle1", "hot1", "manadot1"] := by
+  decide
+
+theorem restoreAll_known_expired_boundary :
+    (restoreAllEffects
+      [mkSer "at-now" 1 (some 1000), mkSer "future" 2 (some 1001)] 1000).map
+        (fun e => e.key) = ["future"] ∧
+      (restoreAllSerialized
+        [mkSer "at-now" 1 (some 1000), mkSer "future" 2 (some 1001)] 1000).map
+          (fun s => s.key) = ["future"] := by
+  decide
+
+theorem restoreAll_known_order_stack_displacement :
+    let es :=
+      [{ (mkSer "low" 1 none) with id := 1, stackFamily := some "atk", stackOrder := 3, stats := [("pAtkMul", 11 / 10)] },
+       { (mkSer "high" 2 none) with id := 2, stackFamily := some "atk", stackOrder := 5, stats := [("pAtkMul", 6 / 5)] }]
+    (restoreAllSerialized es 1000).map (fun s => s.key) = ["high"] ∧
+      (restoreAllEffects es 1000).map (fun e => e.key) = ["high"] := by
+  decide
+
+theorem restoreAll_known_debuff_equal_stack_blocked :
+    let es :=
+      [{ (mkSer "debuffA" 1 (some 5000)) with id := 10, type_ := "debuff", kind := "debuff", category := "mental", stackFamily := some "mental", stackOrder := 2 },
+       { (mkSer "debuffB" 2 (some 5000)) with id := 11, type_ := "debuff", kind := "debuff", category := "mental", stackFamily := some "mental", stackOrder := 2 }]
+    (restoreAllSerialized es 1000).map (fun s => s.key) = ["debuffA"] ∧
+      (restoreAllEffects es 1000).map (fun e => e.key) = ["debuffA"] := by
+  decide
+
+theorem restoreAll_known_periodic_phase :
+    let dotR := restoreAllEffects (persistAllEffects [fixtureDot] 0) 1000
+    let hotR := restoreAllEffects (persistAllEffects [fixtureHot] 0) 1000
+    let manaR := restoreAllEffects (persistAllEffects [fixtureManaDot] 0) 1000
+    dotR.map (fun e => e.key) = ["dot1"] ∧
+      hotR.map (fun e => e.key) = ["hot1"] ∧
+      manaR.map (fun e => e.key) = ["manadot1"] ∧
+      (findEff dotR "dot1").map (fun e => e.periodic) =
+        some (some { periodicKind := "dot", intervalMs := 3000, remainingMs := 6000, phaseMs := some 500, nextTickAt := some 2000, remainingTicks := some 2 }) ∧
+      (findEff hotR "hot1").map (fun e => e.periodic) =
+        some (some { periodicKind := "hot", intervalMs := 1000, remainingMs := 3000, phaseMs := some 200, nextTickAt := some 1500, remainingTicks := some 3 }) ∧
+      (findEff manaR "manadot1").map (fun e => e.periodic) =
+        some (some { periodicKind := "mana_dot", intervalMs := 3000, remainingMs := 3000, phaseMs := some 100, nextTickAt := some 1200, remainingTicks := some 1 }) := by
+  decide
+
+theorem restoreAll_known_toggle_active_no_expiry :
+    let restored := restoreAllEffects (persistAllEffects [fixtureToggle] 0) 999999
+    restored.map (fun e => e.key) = ["toggle1"] ∧
+      (findEff restored "toggle1").map (fun e => e.toggle) = some true ∧
+      (findEff restored "toggle1").map (fun e => e.toggleActive) = some true ∧
+      (findEff restored "toggle1").map (fun e => e.expiresAt) = some none ∧
+      (findEff restored "toggle1").map (fun e => e.toggleMpDrain) =
+        some (some { amount := 5, intervalMs := 3000, nextTickAt := some 4000, remainingTicks := some 20 }) := by
+  decide
+
+theorem restoreAll_known_fields_preserved :
+    restoreAllEffects (persistAllEffects [fixtureConditional] 0) 1000 =
+      [fixtureConditional] := by
+  decide
+
+
 end C4Spec.Proofs.Effects

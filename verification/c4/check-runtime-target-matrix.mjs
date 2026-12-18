@@ -1,8 +1,11 @@
 #!/usr/bin/env node
-// C4 Runtime Target Matrix generator, drift guard and selftest (Goal v13 final
-// reference-perfect schema: status reference-perfect, all reference zero fields 0,
-// readyForRuntime + readyForGoalV14 true, lead-decided sign-off, separate Goal v14
-// runtimeEquivalenceObligations).
+// C4 Runtime Target Matrix generator, drift guard and selftest (Goal v14 Lean
+// Reference Completeness & Aeneas Bridge Maximization + Goal v15 one-pass
+// clean-core runtime schema: status reference-perfect, all reference zero fields 0,
+// readyForRuntime + readyForGoalV14 (Lean-completeness) + readyForGoalV15
+// (one-pass clean-core runtime) true, lead-decided sign-off, separate Goal v15
+// runtimeEquivalenceObligations, and leanCompleteness metadata gated on
+// lean-completeness-matrix.json + lean-to-rust-handoff.json).
 //
 // Public-safe reference-target freeze for all 316 C4 rules / 8 domains and
 // semantic/scope items A1-A11. Consumes:
@@ -34,6 +37,8 @@ const C4 = 'verification/c4';
 const MATRIX_JSON = C4 + '/runtime-target-matrix.json';
 const MATRIX_MD = C4 + '/runtime-target-matrix.md';
 const DECISIONS_JSON = C4 + '/runtime-target-decisions.json';
+const LEAN_COMPLETENESS_MATRIX = C4 + '/lean-completeness-matrix.json';
+const HANDOFF_PACK = C4 + '/lean-to-rust-handoff.json';
 
 const SCHEMA_STATUS = 'reference-perfect';
 const TARGET_CLASSES = ['C4-canonical-public', 'C4-canonical-internal', 'L2Solo-policy', 'configurable'];
@@ -59,6 +64,12 @@ const ISSUE_URL_RE = /^https:\/\/github\.com\/TON14\/L2Solo\/issues\/\d+$/;
 const DECISION_IDS = Array.from({ length: 29 }, (_, i) => 'DEC-' + (i + 1));
 const SEMANTIC_IDS = Array.from({ length: 11 }, (_, i) => 'A' + (i + 1));
 const SIGN_OFF_IDS = ['policy-boundary', 'A7', 'A10'];
+const LEAN_COMPLETENESS_STATUSES = ['lean-complete', 'lean-maximal'];
+const LEAN_CLASSIFICATIONS = ['lean-model-complete', 'bridgeable-now', 'runtime-dependent-bridge', 'policy'];
+const RTO_GROUP_COUNT = 10;
+const RTO_RULE_ID_COUNT = 273;
+const RTO_RUNTIME_HANDOFF_COUNT = 265;
+const RTO_RESOLVED_RESIDUAL_COUNT = 8;
 
 const LABEL_MAPPING_NOTE = 'Public-safe label mapping: the internal working labels that used the private-source acronym are published here as C4-internal-canonical (authority) / C4-canonical-internal (target class); 1:1 mapping, no semantic change; internal working notes retain the acronym.';
 const AUTHORITY_POLICY = {
@@ -160,6 +171,45 @@ const PARTIAL_REFERENCE_DEBT_PATTERNS = [
   /\bpartial reference\b/i
 ];
 const GOAL_STALE_RE = /\bGoal (?:v)?1[23]\b/;
+const GOAL_V15_RE = /\bGoal v15\b/i;
+const GOAL_V15_CANONICAL = 'Goal v15 one-pass clean-core runtime';
+const GOAL_V15_CANONICAL_RE = /\bGoal v15 one-pass clean-core runtime\b/i;
+const GOAL_V14_RE = /\bGoal v?14\b/g;
+const GOAL_V14_LEAN_CONTEXT_RE = /\b(?:Lean|lean|completeness|Aeneas|bridge maximization|bridge-maximization|historical|history)\b/;
+
+// Goal wording policy for current-truth runtime fields:
+// - Goal v12/v13 runtime wording is stale everywhere.
+// - Goal v14 is the Lean Reference Completeness & Aeneas Bridge Maximization goal;
+//   Goal v14 wording is allowed only in Lean-completeness / Aeneas / historical
+//   context. Goal v14 runtime / clean-core / runtime-equivalence / handoff wording
+//   is stale (runtime work is Goal v15 one-pass clean-core runtime).
+// - Current runtime-handoff fields must name Goal v15.
+function goalWordingReasons(text) {
+  const reasons = [];
+  const s = String(text || '');
+  if (GOAL_STALE_RE.test(s)) reasons.push('still targets Goal v12/Goal v13 (use Goal v14 Lean completeness + Goal v15 one-pass clean-core runtime)');
+  GOAL_V14_RE.lastIndex = 0;
+  let m;
+  while ((m = GOAL_V14_RE.exec(s))) {
+    const before = s.slice(Math.max(0, m.index - 70), m.index);
+    const after = s.slice(m.index, m.index + 110);
+    if (!GOAL_V14_LEAN_CONTEXT_RE.test(before + ' ' + after)) {
+      reasons.push('mentions Goal v14 in runtime context (runtime work is Goal v15 one-pass clean-core runtime; Goal v14 is Lean completeness only)');
+    }
+  }
+  return reasons;
+}
+
+function runtimeFieldGoalReasons(text, where) {
+  const reasons = goalWordingReasons(text).map((r) => where + ' ' + r);
+  if (!GOAL_V15_RE.test(String(text || ''))) reasons.push(where + ' must name Goal v15 one-pass clean-core runtime');
+  return reasons;
+}
+
+function namesV14LeanAndV15Runtime(text) {
+  const s = String(text || '');
+  return /\bGoal v14\b/.test(s) && /\bLean\b/.test(s) && /\bAeneas\b/.test(s) && GOAL_V15_RE.test(s) && /one-pass clean-core runtime/i.test(s);
+}
 
 function hasTargetOpenMarker(text) {
   return TARGET_OPEN_PATTERNS.some((re) => re.test(String(text || '')));
@@ -215,7 +265,8 @@ function rowUnresolvedReasons(row) {
   ]) {
     if (hasUnresolvedTextMarker(text)) reasons.push(label + ' contains unresolved/open/legacy wording');
   }
-  if (GOAL_STALE_RE.test(String(row.runtimeExpectation || ''))) reasons.push('runtimeExpectation still targets Goal v12/Goal v13 (use Goal v14)');
+  if (row.status === 'runtime-handoff') for (const r of runtimeFieldGoalReasons(row.runtimeExpectation, 'runtimeExpectation')) reasons.push(r);
+  else for (const r of goalWordingReasons(row.runtimeExpectation)) reasons.push('runtimeExpectation ' + r);
   return reasons;
 }
 const ITEM_TEXT_SKIP_KEYS = new Set(['id', 'componentId', 'targetClass', 'authorityLabel', 'status', 'evidenceConfidence', 'handoffIssue', 'openIssue', 'handoffIssues', 'openIssues', 'ruleIds', 'relatedRuleIds', 'semanticItemIds', 'signOffRef', 'issueRefs']);
@@ -245,7 +296,7 @@ function itemUnresolvedReasons(item) {
     if (!STATUSES.includes(comp.status)) reasons.push(cw + ' status=' + JSON.stringify(comp.status) + ' is not final');
   }
   scanItemTextReasons(item, '', reasons);
-  const chkRuntime=(o,p)=>{if(!o||typeof o!=='object')return;if(Array.isArray(o)){o.forEach((v,i)=>chkRuntime(v,p+'['+i+']'));return;}for(const [k,v] of Object.entries(o)){if(k==='runtimeExpectation'&&typeof v==='string'&&GOAL_STALE_RE.test(v))reasons.push((p?p+'.':'')+k+' still targets Goal v12/Goal v13 (use Goal v14)');else chkRuntime(v,p?p+'.'+k:k);}};chkRuntime(item,'');
+  const chkRuntime=(o,p)=>{if(!o||typeof o!=='object')return;if(Array.isArray(o)){o.forEach((v,i)=>chkRuntime(v,p+'['+i+']'));return;}for(const [k,v] of Object.entries(o)){if(k==='runtimeExpectation'&&typeof v==='string')for(const r of runtimeFieldGoalReasons(v,(p?p+'.':'')+k))reasons.push(r);else chkRuntime(v,p?p+'.'+k:k);}};chkRuntime(item,'');
   return reasons;
 }
 // semanticUnresolved = number of unresolved rule rows + unresolved semantic
@@ -511,6 +562,7 @@ function computeCounts(s) {
     bridgedRules: bridged.length,
     bridgedProven: bridged.filter((r) => r.refinementStatus === 'proven').length,
     bridgedPartial: bridged.filter((r) => r.refinementStatus === 'partial').length,
+    bridgedRuntimeEquivalence: bridged.filter((r) => r.refinementStatus === 'runtime-equivalence').length,
     refinedRules: R.filter((r) => r.classification === 'refined').length,
     refinementModules: new Set(bridged.map((r) => r.refinementModule)).size,
     divergences: s.divergences.divergences.length,
@@ -594,6 +646,10 @@ function computeCounts(s) {
       c4SpecAudits,
       c4RefinementAudits,
       refinementModules: new Set(bridged.map((r) => r.refinementModule)).size,
+      bridgedRules: bridged.length,
+      bridgedProven: bridged.filter((r) => r.refinementStatus === 'proven').length,
+      bridgedRuntimeEquivalence: bridged.filter((r) => r.refinementStatus === 'runtime-equivalence').length,
+      refinedRules: R.filter((r) => r.classification === 'refined').length,
       ruleTheoremClaims: R.reduce((sum, r) => sum + (((r.leanSpec && r.leanSpec.theorems) || []).length) + ((r.refinementTheorems || []).length), 0)
     }
   };
@@ -739,14 +795,14 @@ function defaultPublicDivergenceSummary(row, count, classes) {
 function defaultRuntimeExpectation(row, rule) {
   const refs = row.issueRefs && row.issueRefs.length ? ' Tracked: ' + row.issueRefs.join(', ') + '.' : '';
   const title = String(rule.title || row.ruleId);
-  if (row.status === 'runtime-handoff') return 'Goal v14 clean-core runtime: align runtime behavior to the final reference target for this rule (' + title + '), update runtime conformance/oracle parity, and close the handoff.' + refs;
-  return 'Goal v14 clean-core runtime: no target change required; keep existing runtime behavior aligned to the final reference target (' + title + ') and keep oracle/vector parity.' + refs;
+  if (row.status === 'runtime-handoff') return GOAL_V15_CANONICAL + ': align runtime behavior to the final reference target for this rule (' + title + '), update runtime conformance/oracle parity, and close the handoff.' + refs;
+  return GOAL_V15_CANONICAL + ': no target change required; keep existing runtime behavior aligned to the final reference target (' + title + ') and keep oracle/vector parity.' + refs;
 }
 
 function validateRuntimeEquivalenceObligations(obligations, s, errors, where) {
   const ruleById = new Map(s.registry.rules.map((r) => [r.id, r]));
   if (!Array.isArray(obligations) || obligations.length === 0) {
-    errors.push(where + ': runtimeEquivalenceObligations must be a non-empty array (separate Goal v14 runtime-equivalence obligations)');
+    errors.push(where + ': runtimeEquivalenceObligations must be a non-empty array (separate Goal v15 one-pass clean-core runtime-equivalence obligations)');
     return;
   }
   const ids = new Set();
@@ -761,10 +817,14 @@ function validateRuntimeEquivalenceObligations(obligations, s, errors, where) {
       if (typeof ob[f] !== 'string' || !ob[f].trim()) errors.push(w + ': ' + f + ' must be non-empty');
     }
     if (!RUNTIME_OBLIGATION_SCOPES.includes(ob.scope)) errors.push(w + ': scope must be one of ' + RUNTIME_OBLIGATION_SCOPES.join(', ') + ' (runtime-equivalence obligations only; reference proof-debt items are forbidden; got ' + JSON.stringify(ob.scope) + ')');
-    if (typeof ob.goal !== 'string' || !/\bGoal v14\b/i.test(ob.goal)) errors.push(w + ': goal must name Goal v14 clean-core runtime; got ' + JSON.stringify(ob.goal));
+    if (typeof ob.goal !== 'string' || !GOAL_V15_RE.test(ob.goal)) errors.push(w + ': goal must name Goal v15 one-pass clean-core runtime; got ' + JSON.stringify(ob.goal));
+    for (const r of goalWordingReasons(ob.goal)) errors.push(w + '.goal: ' + r);
     if (!Array.isArray(ob.ruleIds) || ob.ruleIds.length === 0) errors.push(w + ': ruleIds must be a non-empty array');
     else for (const rid of ob.ruleIds) if (!ruleById.has(rid)) errors.push(w + ': unknown rule ' + rid);
-    for (const f of ['title', 'obligation', 'closure']) if (typeof ob[f] === 'string' && hasTargetOpenMarker(ob[f])) errors.push(w + ': ' + f + ' contains open/TBD target wording');
+    for (const f of ['title', 'obligation', 'closure']) {
+      if (typeof ob[f] === 'string' && hasTargetOpenMarker(ob[f])) errors.push(w + ': ' + f + ' contains open/TBD target wording');
+      if (typeof ob[f] === 'string') for (const r of goalWordingReasons(ob[f])) errors.push(w + '.' + f + ': ' + r);
+    }
     if (!Array.isArray(ob.handoffIssues)) errors.push(w + ': handoffIssues must be an array');
     else for (const u of ob.handoffIssues) if (!isIssueUrl(u)) errors.push(w + ': bad handoff issue ' + u);
     if (!Array.isArray(ob.semanticItemIds)) errors.push(w + ': semanticItemIds must be an array');
@@ -772,24 +832,373 @@ function validateRuntimeEquivalenceObligations(obligations, s, errors, where) {
   }
 }
 
+function readOptionalJson(root, rel) {
+  const full = path.join(root, rel);
+  if (!fs.existsSync(full)) return { present: false, value: null, error: null };
+  try { return { present: true, value: JSON.parse(fs.readFileSync(full, 'utf8')), error: null }; }
+  catch (e) { return { present: true, value: null, error: e.message }; }
+}
+
+function readLeanCompletenessInputs(root) {
+  return {
+    matrix: readOptionalJson(root, LEAN_COMPLETENESS_MATRIX),
+    handoff: readOptionalJson(root, HANDOFF_PACK)
+  };
+}
+
+function coverageCore(v) {
+  if (typeof v === 'number' && Number.isFinite(v)) return v;
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  for (const k of ['rules', 'count', 'covered', 'bridged', 'ruleIds', 'rulesCovered']) {
+    if (v[k] !== undefined) return Array.isArray(v[k]) ? v[k].length : (typeof v[k] === 'number' ? v[k] : null);
+  }
+  return null;
+}
+
+function compareCoverageObject(got, exp, where, errors) {
+  if (got && typeof got === 'object' && !Array.isArray(got)) {
+    if (exp && typeof exp === 'object' && !Array.isArray(exp)) {
+      for (const [k, v] of Object.entries(got)) {
+        if (exp[k] !== undefined && JSON.stringify(exp[k]) !== JSON.stringify(v)) errors.push(where + '.' + k + '=' + JSON.stringify(v) + ' disagrees with lean-completeness-matrix ' + JSON.stringify(exp[k]));
+      }
+      return;
+    }
+    const g = coverageCore(got), e = coverageCore(exp);
+    if (g !== null && e !== null && g !== e) errors.push(where + '=' + g + ' disagrees with expected ' + e);
+    return;
+  }
+  const g = coverageCore(got), e = coverageCore(exp);
+  if (e !== null && g !== e) errors.push(where + '=' + JSON.stringify(got) + ' disagrees with expected ' + e);
+}
+
+function deriveRtoCoverage(decisions) {
+  const obligations = Array.isArray(decisions.runtimeEquivalenceObligations) ? decisions.runtimeEquivalenceObligations : [];
+  const ids = new Set();
+  for (const ob of obligations) for (const rid of (ob && Array.isArray(ob.ruleIds) ? ob.ruleIds : [])) ids.add(rid);
+  return { rtoGroups: obligations.length, ruleIds: ids.size, ruleIdSet: ids };
+}
+
+function summarizeLeanCompletenessMatrix(lcMatrix, s, decisions, counts, errors) {
+  const where = 'lean-completeness-matrix.json';
+  if (!lcMatrix || typeof lcMatrix !== 'object' || Array.isArray(lcMatrix)) { errors.push(where + ': root must be an object'); return null; }
+  const rows = Array.isArray(lcMatrix.rules) ? lcMatrix.rules : (Array.isArray(lcMatrix.rows) ? lcMatrix.rows : null);
+  if (!rows) { errors.push(where + ': rules/rows array missing'); return null; }
+  const ruleById = new Map(s.registry.rules.map((r) => [r.id, r]));
+  const rtoCoverage = deriveRtoCoverage(decisions);
+  const rtoGroupIds = new Set((decisions.runtimeEquivalenceObligations || []).map((o) => o.id));
+  const classification = Object.fromEntries(LEAN_CLASSIFICATIONS.map((k) => [k, 0]));
+  const byId = new Map();
+  let unbridgedBridgeableNow = 0;
+  let unexplainedLeanGaps = 0;
+  let pureLeanGapRows = 0;
+  let p3ClosedRows = 0;
+  let fakeBridgeRows = 0;
+  for (const row of rows) {
+    const rid = row && (row.ruleId || row.id);
+    const w = where + '[' + (rid || '?') + ']';
+    if (!row || typeof row !== 'object' || Array.isArray(row)) { errors.push(w + ': row must be an object'); continue; }
+    if (typeof rid !== 'string' || !ruleById.has(rid)) { errors.push(w + ': unknown/missing ruleId'); continue; }
+    if (byId.has(rid)) { errors.push(w + ': duplicate ruleId'); continue; }
+    byId.set(rid, row);
+    const cls = row.classification || row.completeness || row.leanCompletenessClass || row.leanCompleteness;
+    if (!LEAN_CLASSIFICATIONS.includes(cls)) errors.push(w + ': invalid classification ' + JSON.stringify(cls) + ' (allowed ' + LEAN_CLASSIFICATIONS.join(', ') + ')');
+    else classification[cls] += 1;
+    const reason = row.reason !== undefined ? row.reason : (row.rationale !== undefined ? row.rationale : (row.explanation !== undefined ? row.explanation : (row.why !== undefined ? row.why : row.notes)));
+    const reasonText = typeof reason === 'string' ? reason.trim() : '';
+    if (!reasonText) errors.push(w + ': classification requires non-empty reason/rationale');
+    const rtoList = [];
+    for (const k of ['rtoId', 'rtoGroupId']) if (typeof row[k] === 'string') rtoList.push(row[k]);
+    if (row.rto && typeof row.rto === 'object' && !Array.isArray(row.rto) && typeof row.rto.id === 'string') rtoList.push(row.rto.id);
+    if (Array.isArray(row.rtoIds)) for (const v of row.rtoIds) if (typeof v === 'string') rtoList.push(v);
+    for (const r of rtoList) if (!/^RTO-\d\d$/.test(r) || !rtoGroupIds.has(r)) errors.push(w + ': invalid/unknown RTO citation ' + JSON.stringify(r));
+    if (cls === 'runtime-dependent-bridge' && rtoList.length === 0) errors.push(w + ': runtime-dependent-bridge must cite an RTO group');
+    const policyText = reasonText + ' ' + String(row.policyRationale || '') + ' ' + String(row.policyReference || '') + ' ' + String(row.policy || '') + ' ' + String(row.boundary || '');
+    if (cls === 'policy' && !/policy|L2Solo|configurable|extension|non-C4|product|simulation/i.test(policyText)) errors.push(w + ': policy classification must cite policy rationale');
+    const rule = ruleById.get(rid) || {};
+    const leanLayer = row.leanLayerStatus !== undefined ? row.leanLayerStatus : (row.leanStatus !== undefined ? row.leanStatus : (row.leanCoverageStatus !== undefined ? row.leanCoverageStatus : row.coverageStatus));
+    const leanGap = ['none', 'partial', 'unsupported'].includes(leanLayer);
+    if (leanGap) {
+      if (cls === 'lean-model-complete') errors.push(w + ': lean-model-complete contradicts ' + JSON.stringify(leanLayer) + ' Lean-layer status');
+      if (!reasonText) unexplainedLeanGaps += 1;
+      if (cls === 'runtime-dependent-bridge' && rtoList.length === 0) unexplainedLeanGaps += 1;
+    }
+    if (cls === 'bridgeable-now') {
+      const rowEvidence = row.bridgedNow === true || row.bridgeNow === true || row.bridged === true || (row.bridge && typeof row.bridge === 'object' && row.bridge.existingBridge === true) || (typeof row.bridgeModule === 'string' && row.bridgeModule.trim()) || (typeof row.refinementModule === 'string' && row.refinementModule.trim()) || row.bridgeStatus === 'proven' || row.bridgeStatus === 'runtime-equivalence' || row.refinementStatus === 'proven' || row.refinementStatus === 'runtime-equivalence' || (Array.isArray(row.bridgeTheorems) && row.bridgeTheorems.length > 0) || (Array.isArray(row.theorems) && row.theorems.length > 0);
+      const registryBridged = !!(rule.refinementStatus && rule.refinementStatus !== 'none');
+      if (!rowEvidence && !registryBridged) { unbridgedBridgeableNow += 1; errors.push(w + ': bridgeable-now has no bridge evidence (must be bridged now; no unbridged bridgeable-now)'); }
+    }
+    if (row.pureLeanGap === true || row.leanGap === true) pureLeanGapRows += 1;
+    if (row.fakeBridge === true) fakeBridgeRows += 1;
+    if (row.p3Closed === true) p3ClosedRows += 1;
+  }
+  for (const id of ruleById.keys()) if (!byId.has(id)) errors.push(where + ': missing rule ' + id);
+  if (rows.length !== ruleById.size || byId.size !== ruleById.size) errors.push(where + ': expected ' + ruleById.size + ' unique classified rules, found ' + rows.length + ' rows / ' + byId.size + ' unique');
+  const sum = Object.values(classification).reduce((a, b) => a + b, 0);
+  if (sum !== ruleById.size) errors.push(where + ': classification counts sum to ' + sum + ' (must be ' + ruleById.size + ')');
+  const explicit = (lcMatrix.counts && (lcMatrix.counts.classification || lcMatrix.counts.byClassification || (typeof lcMatrix.counts.policy === 'number' ? lcMatrix.counts : null))) || lcMatrix.classification || (lcMatrix.summary && lcMatrix.summary.classification);
+  if (explicit && typeof explicit === 'object' && !Array.isArray(explicit)) {
+    for (const k of LEAN_CLASSIFICATIONS) if (explicit[k] !== undefined && explicit[k] !== classification[k]) errors.push(where + ': declared classification.' + k + '=' + JSON.stringify(explicit[k]) + ' disagrees with derived ' + classification[k]);
+    for (const k of Object.keys(explicit)) if (typeof explicit[k] === 'number' && !LEAN_CLASSIFICATIONS.includes(k)) errors.push(where + ': unknown classification key ' + JSON.stringify(k));
+  }
+  for (const k of ['c4SpecAudits', 'c4RefinementAudits', 'ruleTheoremClaims']) {
+    if (lcMatrix[k] !== undefined && typeof lcMatrix[k] === 'number' && counts.formal && lcMatrix[k] !== counts.formal[k]) errors.push(where + ': ' + k + '=' + lcMatrix[k] + ' disagrees with computed ' + counts.formal[k]);
+  }
+  for (const k of ['c4RefinementModules', 'refinementModules']) {
+    if (lcMatrix[k] !== undefined && typeof lcMatrix[k] === 'number' && counts.formal && lcMatrix[k] !== counts.formal.refinementModules) errors.push(where + ': ' + k + '=' + lcMatrix[k] + ' disagrees with computed ' + counts.formal.refinementModules);
+  }
+  const fakeBridgeVal = lcMatrix.fakeBridges !== undefined ? lcMatrix.fakeBridges : (lcMatrix.fakeBridgeAudit ? lcMatrix.fakeBridgeAudit.fakeBridges : undefined);
+  if (fakeBridgeVal !== undefined) { const n = Array.isArray(fakeBridgeVal) ? fakeBridgeVal.length : fakeBridgeVal; if (n !== 0) errors.push(where + ': fakeBridges must be 0'); }
+  if (lcMatrix.fakeBridgeCount !== undefined && lcMatrix.fakeBridgeCount !== 0) errors.push(where + ': fakeBridgeCount must be 0');
+  if (fakeBridgeRows > 0) errors.push(where + ': ' + fakeBridgeRows + ' row(s) marked fakeBridge=true; fake bridges are forbidden');
+  if (lcMatrix.pureLeanGapsRemaining !== undefined && lcMatrix.pureLeanGapsRemaining !== 0) errors.push(where + ': pureLeanGapsRemaining must be 0');
+  if (lcMatrix.pureLeanGapCount !== undefined && lcMatrix.pureLeanGapCount !== 0) errors.push(where + ': pureLeanGapCount must be 0');
+  if (lcMatrix.modelProofCoverage && typeof lcMatrix.modelProofCoverage === 'object') {
+    for (const k of ['leanLayerGaps', 'rulesWithLeanModelGap', 'openLeanGaps']) if (lcMatrix.modelProofCoverage[k] !== undefined && lcMatrix.modelProofCoverage[k] !== 0) errors.push(where + ': modelProofCoverage.' + k + ' must be 0');
+    const lls = lcMatrix.modelProofCoverage.leanLayerStatuses;
+    if (lls && typeof lls === 'object') for (const k of ['none', 'partial', 'unsupported']) if (lls[k] !== undefined && lls[k] !== 0) errors.push(where + ': modelProofCoverage.leanLayerStatuses.' + k + ' must be 0 (every Lean-layer gap must be closed/classified)');
+  }
+  if (pureLeanGapRows > 0) errors.push(where + ': ' + pureLeanGapRows + ' row(s) flagged pureLeanGap=true; pureLeanGapsRemaining must be 0');
+  const p3Val = lcMatrix.p3Closed !== undefined ? lcMatrix.p3Closed : (lcMatrix.p3Closures !== undefined ? lcMatrix.p3Closures : (lcMatrix.p3ClosedCount !== undefined ? lcMatrix.p3ClosedCount : undefined));
+  if (p3Val !== undefined) { const n = Array.isArray(p3Val) ? p3Val.length : p3Val; if (n !== 3) errors.push(where + ': p3Closed must be 3'); }
+  else if (p3ClosedRows !== 3) errors.push(where + ': p3Closed count is not recorded (expected 3); found ' + p3ClosedRows + ' p3Closed row(s)');
+  if (lcMatrix.status !== undefined && !['reference-perfect', ...LEAN_COMPLETENESS_STATUSES].includes(lcMatrix.status)) errors.push(where + ': status must be reference-perfect, lean-complete or lean-maximal; got ' + JSON.stringify(lcMatrix.status));
+  if (Array.isArray(lcMatrix.pureLeanGaps)) {
+    for (const g of lcMatrix.pureLeanGaps) if (!g || (g.closed !== true && g.status !== 'closed')) errors.push(where + ': pureLeanGap ' + JSON.stringify(g && g.id ? g.id : '?') + ' is not closed; pureLeanGapsRemaining must be 0');
+  }
+  for (const [k, exp] of [['bridgedRules', counts.formal.bridgedRules], ['bridgedProven', counts.formal.bridgedProven], ['bridgedRuntimeEquivalence', counts.formal.bridgedRuntimeEquivalence], ['refinedRules', counts.formal.refinedRules]]) {
+    if (Array.isArray(lcMatrix[k]) && lcMatrix[k].length !== exp) errors.push(where + ': ' + k + ' array length ' + lcMatrix[k].length + ' disagrees with computed ' + exp);
+  }
+  if (lcMatrix.rtoCoverage && typeof lcMatrix.rtoCoverage === 'object') {
+    const rc = lcMatrix.rtoCoverage;
+    const rtoGroupCount = rc.rtoGroups !== undefined ? rc.rtoGroups : rc.groupCount;
+    if (rtoGroupCount !== undefined && rtoGroupCount !== RTO_GROUP_COUNT) errors.push(where + ': rtoCoverage.rtoGroups must be ' + RTO_GROUP_COUNT + '; got ' + JSON.stringify(rtoGroupCount));
+    if (rc.ruleIds !== undefined && rc.ruleIds !== RTO_RULE_ID_COUNT) errors.push(where + ': rtoCoverage.ruleIds must be ' + RTO_RULE_ID_COUNT + '; got ' + JSON.stringify(rc.ruleIds));
+    if (Array.isArray(rc.groupIds)) { const exp = (decisions.runtimeEquivalenceObligations || []).map((o) => o.id); if (JSON.stringify([...rc.groupIds].sort()) !== JSON.stringify([...exp].sort())) errors.push(where + ': rtoCoverage.groupIds disagree with decisions RTO groups'); }
+  }
+  return {
+    matrix: lcMatrix, rowsById: byId, classification, totalRules: rows.length,
+    unbridgedBridgeableNow, unexplainedLeanGaps, pureLeanGapRows, p3ClosedRows,
+    modelProofCoverageDerived: classification['lean-model-complete'],
+    bridgeCoverageDerived: classification['bridgeable-now']
+  };
+}
+
+function validateHandoffPack(handoff, s, decisions, rtoCoverage, errors) {
+  const w = 'lean-to-rust-handoff.json';
+  if (!handoff || typeof handoff !== 'object' || Array.isArray(handoff)) { errors.push(w + ': root must be an object'); return false; }
+  const ruleIds = new Set(s.registry.rules.map((r) => r.id));
+  if (handoff.schemaVersion !== 1) errors.push(w + ': schemaVersion must be 1');
+  if (handoff.schema !== 'c4-lean-to-rust-handoff/v1') errors.push(w + ': schema must be c4-lean-to-rust-handoff/v1');
+  if (handoff.readyForGoalV15 !== true) errors.push(w + ': readyForGoalV15 must be true');
+  if (handoff.readyForRuntime !== undefined && handoff.readyForRuntime !== true) errors.push(w + ': readyForRuntime must be true when present');
+  if (handoff.publicSafe !== undefined && handoff.publicSafe !== true) errors.push(w + ': publicSafe must be true when present');
+  if (handoff.readyForGoalV14 !== undefined && handoff.readyForGoalV14 !== true) errors.push(w + ': readyForGoalV14 must be true when present');
+  const expectedIds = rtoCoverage.ruleIdSet;
+  if (rtoCoverage.rtoGroups !== RTO_GROUP_COUNT) errors.push('decisions.runtimeEquivalenceObligations must contain 10 RTO groups for readyForGoalV15; found ' + rtoCoverage.rtoGroups);
+  if (expectedIds.size !== RTO_RULE_ID_COUNT) errors.push('decisions.runtimeEquivalenceObligations must cover 273 unique rule ids for readyForGoalV15; found ' + expectedIds.size);
+  const rtoGroups = handoff.rtoGroups;
+  if (!Array.isArray(rtoGroups) || rtoGroups.length !== RTO_GROUP_COUNT) errors.push(w + ': rtoGroups must contain ' + RTO_GROUP_COUNT + ' RTO groups; got ' + (Array.isArray(rtoGroups) ? rtoGroups.length : 'non-array'));
+  const groupIds = new Set();
+  const groupRuleIds = new Set();
+  for (const g of (Array.isArray(rtoGroups) ? rtoGroups : [])) {
+    const gw = w + '.rtoGroups[' + (g && g.id ? g.id : '?') + ']';
+    if (!g || typeof g !== 'object' || Array.isArray(g)) { errors.push(gw + ': must be an object'); continue; }
+    if (typeof g.id !== 'string' || !/^RTO-\d\d$/.test(g.id)) errors.push(gw + ': invalid id');
+    else if (groupIds.has(g.id)) errors.push(gw + ': duplicate group id');
+    else groupIds.add(g.id);
+    if (!Array.isArray(g.ruleIds) || g.ruleIds.length === 0) errors.push(gw + ': ruleIds must be non-empty');
+    else {
+      const uniq = new Set(g.ruleIds);
+      if (uniq.size !== g.ruleIds.length) errors.push(gw + ': duplicate ruleIds');
+      for (const rid of g.ruleIds) { groupRuleIds.add(rid); if (typeof rid !== 'string' || !ruleIds.has(rid)) errors.push(gw + ': unknown rule id ' + JSON.stringify(rid)); }
+      if (g.ruleCount !== undefined && g.ruleCount !== g.ruleIds.length) errors.push(gw + ': ruleCount drift');
+    }
+    for (const f of ['title', 'group', 'scope', 'obligation', 'closure']) if (g[f] !== undefined && (typeof g[f] !== 'string' || !g[f].trim())) errors.push(gw + ': ' + f + ' must be non-empty when present');
+    if (g.goal !== undefined && !GOAL_V15_RE.test(String(g.goal))) errors.push(gw + ': goal must name Goal v15 one-pass clean-core runtime when present');
+  }
+  const expectedGroups = (decisions.runtimeEquivalenceObligations || []).map((o) => o.id);
+  for (const id of expectedGroups) if (!groupIds.has(id)) errors.push(w + ': missing RTO group ' + id + ' present in decisions.runtimeEquivalenceObligations');
+  for (const id of groupIds) if (!expectedGroups.includes(id)) errors.push(w + ': extra RTO group ' + id + ' not present in decisions.runtimeEquivalenceObligations');
+  if (groupRuleIds.size !== RTO_RULE_ID_COUNT) errors.push(w + ': rtoGroups ruleIds union must cover ' + RTO_RULE_ID_COUNT + ' unique ids; got ' + groupRuleIds.size);
+  for (const rid of expectedIds) if (!groupRuleIds.has(rid)) errors.push(w + ': missing RTO rule id from rtoGroups: ' + rid);
+  for (const rid of groupRuleIds) if (!expectedIds.has(rid)) errors.push(w + ': extra RTO rule id not in decisions.runtimeEquivalenceObligations: ' + rid);
+  if (!Array.isArray(handoff.ruleIds)) errors.push(w + ': ruleIds must be an array');
+  else {
+    const set = new Set(handoff.ruleIds);
+    if (set.size !== handoff.ruleIds.length) errors.push(w + ': top-level ruleIds contains duplicates');
+    if (handoff.ruleIds.length !== RTO_RULE_ID_COUNT || set.size !== RTO_RULE_ID_COUNT) errors.push(w + ': top-level ruleIds must be ' + RTO_RULE_ID_COUNT + ' unique ids; got ' + handoff.ruleIds.length + '/' + set.size);
+    if (JSON.stringify([...set].sort()) !== JSON.stringify([...expectedIds].sort())) errors.push(w + ': top-level ruleIds set differs from decisions RTO union');
+  }
+  if (!Array.isArray(handoff.rules) || handoff.rules.length !== RTO_RULE_ID_COUNT) errors.push(w + ': rules must contain ' + RTO_RULE_ID_COUNT + ' entries; got ' + (Array.isArray(handoff.rules) ? handoff.rules.length : 'non-array'));
+  else {
+    const rset = new Set();
+    for (const rr of handoff.rules) {
+      if (!rr || typeof rr !== 'object' || typeof rr.ruleId !== 'string') { errors.push(w + ': rules entry missing ruleId'); continue; }
+      if (rset.has(rr.ruleId)) errors.push(w + ': duplicate rules entry ' + rr.ruleId); else rset.add(rr.ruleId);
+      if (!expectedIds.has(rr.ruleId)) errors.push(w + ': rules entry not in RTO set ' + rr.ruleId);
+      if (rr.rtoId !== undefined && (typeof rr.rtoId !== 'string' || !groupIds.has(rr.rtoId))) errors.push(w + ': rules[' + rr.ruleId + '] has invalid rtoId ' + JSON.stringify(rr.rtoId));
+    }
+    if (rset.size !== RTO_RULE_ID_COUNT || JSON.stringify([...rset].sort()) !== JSON.stringify([...expectedIds].sort())) errors.push(w + ': rules ruleId set differs from decisions RTO union');
+  }
+  if (handoff.counts && typeof handoff.counts === 'object') {
+    for (const [k, exp] of [['rtoGroups', RTO_GROUP_COUNT], ['ruleIds', RTO_RULE_ID_COUNT], ['uniqueRuleIds', RTO_RULE_ID_COUNT]]) {
+      if (handoff.counts[k] !== undefined && handoff.counts[k] !== exp) errors.push(w + ': counts.' + k + ' must be ' + exp + '; got ' + JSON.stringify(handoff.counts[k]));
+    }
+  }
+  return true;
+}
+
+function validateLeanCompletenessInputs(lcInputs, s, decisions, counts, errors) {
+  const rtoCoverage = deriveRtoCoverage(decisions);
+  let lcSummary = null;
+  if (!lcInputs.matrix.present) errors.push('lean-completeness-matrix.json: missing required file ' + LEAN_COMPLETENESS_MATRIX + ' (readyForGoalV15 gate)');
+  else if (lcInputs.matrix.error) errors.push(LEAN_COMPLETENESS_MATRIX + ': invalid JSON: ' + lcInputs.matrix.error);
+  else lcSummary = summarizeLeanCompletenessMatrix(lcInputs.matrix.value, s, decisions, counts, errors);
+  if (!lcInputs.handoff.present) errors.push('lean-to-rust-handoff.json: missing required file ' + HANDOFF_PACK + ' (readyForGoalV15 gate)');
+  else if (lcInputs.handoff.error) errors.push(HANDOFF_PACK + ': invalid JSON: ' + lcInputs.handoff.error);
+  else validateHandoffPack(lcInputs.handoff.value, s, decisions, rtoCoverage, errors);
+  return { lcSummary, rtoCoverage };
+}
+
+function validateLeanCompletenessMetadata(lc, s, decisions, counts, lcSummary, rtoCoverage, errors) {
+  const w = 'runtime-target-decisions.json: leanCompleteness';
+  if (!lc || typeof lc !== 'object' || Array.isArray(lc)) { errors.push(w + ' must be an object'); return; }
+  const required = ['status', 'matrix', 'handoffPack', 'totalRules', 'leanModelComplete', 'bridgeableNow', 'bridgeableNowBridged', 'unbridgedBridgeableNow', 'runtimeDependentBridge', 'policy', 'classification', 'modelProofCoverage', 'bridgeCoverage', 'bridgedRules', 'bridgedProven', 'bridgedRuntimeEquivalence', 'refinedRules', 'c4SpecAudits', 'c4RefinementAudits', 'refinementModules', 'ruleTheoremClaims', 'pureLeanGapsRemaining', 'p3Closed', 'fakeBridges', 'rtoGroups', 'rtoRuleIds', 'rtoCoverage', 'nonRtoResiduals', 'readyForGoalV15'];
+  for (const k of required) if (!(k in lc)) errors.push(w + ': missing field ' + k);
+  if (!LEAN_COMPLETENESS_STATUSES.includes(lc.status)) errors.push(w + '.status must be lean-complete (or lean-maximal); got ' + JSON.stringify(lc.status));
+  if (lc.matrix !== LEAN_COMPLETENESS_MATRIX) errors.push(w + '.matrix must be ' + LEAN_COMPLETENESS_MATRIX);
+  if (lc.handoffPack !== HANDOFF_PACK) errors.push(w + '.handoffPack must be ' + HANDOFF_PACK);
+  if (lc.totalRules !== counts.rules) errors.push(w + '.totalRules must be ' + counts.rules + '; got ' + JSON.stringify(lc.totalRules));
+  if (lc.readyForGoalV15 !== true) errors.push(w + '.readyForGoalV15 must be true');
+  if (!lc.classification || typeof lc.classification !== 'object' || Array.isArray(lc.classification)) errors.push(w + '.classification must be an object');
+  else {
+    for (const k of LEAN_CLASSIFICATIONS) if (typeof lc.classification[k] !== 'number' || lc.classification[k] < 0) errors.push(w + '.classification.' + k + ' must be a non-negative number');
+    for (const k of Object.keys(lc.classification)) if (!LEAN_CLASSIFICATIONS.includes(k)) errors.push(w + '.classification contains unsupported key ' + JSON.stringify(k));
+    const sum = LEAN_CLASSIFICATIONS.reduce((acc, k) => acc + (typeof lc.classification[k] === 'number' ? lc.classification[k] : 0), 0);
+    if (sum !== counts.rules) errors.push(w + '.classification must sum to ' + counts.rules + '; got ' + sum);
+    if (lcSummary) for (const k of LEAN_CLASSIFICATIONS) if (lc.classification[k] !== lcSummary.classification[k]) errors.push(w + '.classification.' + k + '=' + JSON.stringify(lc.classification[k]) + ' disagrees with lean-completeness-matrix derived ' + lcSummary.classification[k]);
+  }
+  if (lc.classification && typeof lc.classification === 'object') {
+    for (const [f, k] of [['leanModelComplete', 'lean-model-complete'], ['bridgeableNow', 'bridgeable-now'], ['runtimeDependentBridge', 'runtime-dependent-bridge'], ['policy', 'policy']]) {
+      if (lc[f] !== lc.classification[k]) errors.push(w + '.' + f + '=' + JSON.stringify(lc[f]) + ' disagrees with classification.' + k + '=' + JSON.stringify(lc.classification[k]));
+    }
+  }
+  if (lc.bridgeableNowBridged !== undefined && lc.unbridgedBridgeableNow !== undefined && (lc.bridgeableNowBridged + lc.unbridgedBridgeableNow) !== lc.bridgeableNow) errors.push(w + '.bridgeableNowBridged + unbridgedBridgeableNow must equal bridgeableNow (' + lc.bridgeableNow + ')');
+  if (lc.unbridgedBridgeableNow !== 0) errors.push(w + '.unbridgedBridgeableNow must be 0 for readyForGoalV15; got ' + JSON.stringify(lc.unbridgedBridgeableNow));
+  if (lcSummary) {
+    if (lc.unbridgedBridgeableNow !== lcSummary.unbridgedBridgeableNow) errors.push(w + '.unbridgedBridgeableNow=' + JSON.stringify(lc.unbridgedBridgeableNow) + ' disagrees with lean-completeness-matrix derived ' + lcSummary.unbridgedBridgeableNow);
+    if (lcSummary.unbridgedBridgeableNow !== 0) errors.push(w + ': ' + lcSummary.unbridgedBridgeableNow + ' unbridged bridgeable-now rule(s) present in lean-completeness-matrix');
+  }
+  const expectedFormal = {
+    bridgedRules: counts.bridgedRules, bridgedProven: counts.bridgedProven, bridgedRuntimeEquivalence: counts.formal.bridgedRuntimeEquivalence,
+    refinedRules: counts.refinedRules, c4SpecAudits: counts.formal.c4SpecAudits, c4RefinementAudits: counts.formal.c4RefinementAudits,
+    refinementModules: counts.formal.refinementModules, ruleTheoremClaims: counts.formal.ruleTheoremClaims
+  };
+  for (const [k, exp] of Object.entries(expectedFormal)) if (lc[k] !== exp) errors.push(w + '.' + k + '=' + JSON.stringify(lc[k]) + ' disagrees with computed ' + JSON.stringify(exp));
+  if (lc.pureLeanGapsRemaining !== 0) errors.push(w + '.pureLeanGapsRemaining must be 0; got ' + JSON.stringify(lc.pureLeanGapsRemaining));
+  if (lc.p3Closed !== 3) errors.push(w + '.p3Closed must be 3; got ' + JSON.stringify(lc.p3Closed));
+  if (lc.fakeBridges !== 0) errors.push(w + '.fakeBridges must be 0; got ' + JSON.stringify(lc.fakeBridges));
+  if (!lc.rtoCoverage || typeof lc.rtoCoverage !== 'object' || Array.isArray(lc.rtoCoverage)) errors.push(w + '.rtoCoverage must be an object');
+  else {
+    if (lc.rtoCoverage.rtoGroups !== RTO_GROUP_COUNT) errors.push(w + '.rtoCoverage.rtoGroups must be ' + RTO_GROUP_COUNT + '; got ' + JSON.stringify(lc.rtoCoverage.rtoGroups));
+    if (lc.rtoCoverage.ruleIds !== RTO_RULE_ID_COUNT) errors.push(w + '.rtoCoverage.ruleIds must be ' + RTO_RULE_ID_COUNT + '; got ' + JSON.stringify(lc.rtoCoverage.ruleIds));
+    if (lc.rtoCoverage.rtoGroups !== rtoCoverage.rtoGroups) errors.push(w + '.rtoCoverage.rtoGroups=' + JSON.stringify(lc.rtoCoverage.rtoGroups) + ' disagrees with decisions RTO groups ' + rtoCoverage.rtoGroups);
+    if (lc.rtoCoverage.ruleIds !== rtoCoverage.ruleIds) errors.push(w + '.rtoCoverage.ruleIds=' + JSON.stringify(lc.rtoCoverage.ruleIds) + ' disagrees with decisions RTO union ' + rtoCoverage.ruleIds);
+  }
+  if (lc.rtoGroups !== RTO_GROUP_COUNT) errors.push(w + '.rtoGroups must be ' + RTO_GROUP_COUNT + '; got ' + JSON.stringify(lc.rtoGroups));
+  if (lc.rtoRuleIds !== RTO_RULE_ID_COUNT) errors.push(w + '.rtoRuleIds must be ' + RTO_RULE_ID_COUNT + '; got ' + JSON.stringify(lc.rtoRuleIds));
+  if (!Array.isArray(lc.nonRtoResiduals) || lc.nonRtoResiduals.length === 0) errors.push(w + '.nonRtoResiduals must be a non-empty array');
+  else {
+    for (const x of lc.nonRtoResiduals) if (typeof x !== 'string' || !x.trim()) errors.push(w + '.nonRtoResiduals entries must be non-empty strings');
+    const matrix = (lcSummary && lcSummary.matrix) || {};
+    const outside = Array.isArray(matrix.runtimeObligationsOutsideRto) ? matrix.runtimeObligationsOutsideRto : [];
+    for (const o of outside) {
+      const rid = o && typeof o === 'object' ? o.ruleId : o;
+      if (typeof rid === 'string' && !lc.nonRtoResiduals.some((x) => x === rid || x.startsWith(rid + '#'))) errors.push(w + '.nonRtoResiduals missing non-RTO residual ' + rid + ' from lean-completeness-matrix');
+    }
+  }
+  const matrix = (lcSummary && lcSummary.matrix) || {};
+  const matrixModelCov = matrix.modelProofCoverage !== undefined ? matrix.modelProofCoverage : (matrix.modelCoverage !== undefined ? matrix.modelCoverage : (matrix.coverage && matrix.coverage.modelProofCoverage));
+  if (lc.modelProofCoverage === undefined || lc.modelProofCoverage === null) errors.push(w + '.modelProofCoverage is required');
+  else if (matrixModelCov !== undefined) compareCoverageObject(lc.modelProofCoverage, matrixModelCov, w + '.modelProofCoverage', errors);
+  else {
+    const gotModelCov = coverageCore(lc.modelProofCoverage);
+    const expModelCov = lcSummary ? lcSummary.modelProofCoverageDerived : null;
+    if (gotModelCov === null) errors.push(w + '.modelProofCoverage must be a number or object with rules/count when lean-completeness-matrix has no modelProofCoverage; got ' + JSON.stringify(lc.modelProofCoverage));
+    else if (expModelCov !== null && gotModelCov !== expModelCov) errors.push(w + '.modelProofCoverage=' + gotModelCov + ' disagrees with expected ' + expModelCov);
+  }
+  const matrixBridgeCov = matrix.bridgeCoverage !== undefined ? matrix.bridgeCoverage : (matrix.coverage && matrix.coverage.bridgeCoverage);
+  if (lc.bridgeCoverage === undefined || lc.bridgeCoverage === null) errors.push(w + '.bridgeCoverage is required');
+  else if (matrixBridgeCov !== undefined) compareCoverageObject(lc.bridgeCoverage, matrixBridgeCov, w + '.bridgeCoverage', errors);
+  else {
+    const gotBridgeCov = coverageCore(lc.bridgeCoverage);
+    const expBridgeCov = lcSummary ? lcSummary.bridgeCoverageDerived : null;
+    if (gotBridgeCov === null) errors.push(w + '.bridgeCoverage must be a number or object with rules/count when lean-completeness-matrix has no bridgeCoverage; got ' + JSON.stringify(lc.bridgeCoverage));
+    else if (expBridgeCov !== null && gotBridgeCov !== expBridgeCov) errors.push(w + '.bridgeCoverage=' + gotBridgeCov + ' disagrees with expected ' + expBridgeCov);
+  }
+}
+
+function validateLeanCompletenessGate(matrix, s, decisions, counts, lcInputs, lcSummary, rtoCoverage, errors) {
+  const where = 'readyForGoalV15 gate';
+  if (decisions.readyForGoalV15 !== true) { errors.push(where + ': decisions.readyForGoalV15 must be true'); return; }
+  if (!lcInputs.matrix.present) errors.push(where + ': ' + LEAN_COMPLETENESS_MATRIX + ' is missing (required)');
+  else if (lcInputs.matrix.error) errors.push(where + ': ' + LEAN_COMPLETENESS_MATRIX + ' invalid JSON: ' + lcInputs.matrix.error);
+  if (!lcInputs.handoff.present) errors.push(where + ': ' + HANDOFF_PACK + ' is missing (required)');
+  else if (lcInputs.handoff.error) errors.push(where + ': ' + HANDOFF_PACK + ' invalid JSON: ' + lcInputs.handoff.error);
+  if (lcSummary) {
+    if (lcSummary.totalRules !== counts.rules) errors.push(where + ': lean-completeness-matrix classifies ' + lcSummary.totalRules + ' rules (must be ' + counts.rules + ')');
+    if (lcSummary.unbridgedBridgeableNow !== 0) errors.push(where + ': ' + lcSummary.unbridgedBridgeableNow + ' unbridged bridgeable-now rule(s) remain');
+    if (lcSummary.unexplainedLeanGaps !== 0) errors.push(where + ': ' + lcSummary.unexplainedLeanGaps + ' none/partial/unsupported Lean-layer gap(s) are unexplained');
+    if (lcSummary.pureLeanGapRows !== 0) errors.push(where + ': ' + lcSummary.pureLeanGapRows + ' pure Lean gap(s) remain');
+  }
+  if (rtoCoverage.rtoGroups !== RTO_GROUP_COUNT) errors.push(where + ': expected ' + RTO_GROUP_COUNT + ' RTO groups; got ' + rtoCoverage.rtoGroups);
+  if (rtoCoverage.ruleIds !== RTO_RULE_ID_COUNT) errors.push(where + ': expected ' + RTO_RULE_ID_COUNT + ' RTO rule ids; got ' + rtoCoverage.ruleIds);
+  const lc = decisions.leanCompleteness || {};
+  if (lc.readyForGoalV15 !== true) errors.push(where + ': leanCompleteness.readyForGoalV15 must be true');
+  if (lc.pureLeanGapsRemaining !== 0) errors.push(where + ': leanCompleteness.pureLeanGapsRemaining must be 0');
+  if (lc.p3Closed !== 3) errors.push(where + ': leanCompleteness.p3Closed must be 3');
+  if (lc.fakeBridges !== 0) errors.push(where + ': leanCompleteness.fakeBridges must be 0');
+  const handoff = lcInputs.handoff.value;
+  if (handoff && typeof handoff === 'object') {
+    const covered = new Set();
+    for (const g of (Array.isArray(handoff.rtoGroups) ? handoff.rtoGroups : [])) for (const rid of (g && Array.isArray(g.ruleIds) ? g.ruleIds : [])) covered.add(rid);
+    const matrixRuntimeHandoff = new Set();
+    if (matrix && Array.isArray(matrix.rules)) for (const row of matrix.rules) if (row && row.status === 'runtime-handoff') matrixRuntimeHandoff.add(row.ruleId);
+    else if (lcSummary) for (const [rid, row] of lcSummary.rowsById.entries()) if (row && (row.referenceStatus || row.status) === 'runtime-handoff') matrixRuntimeHandoff.add(rid);
+    const rhCount = matrixRuntimeHandoff.size;
+    const resolvedResidual = [...covered].filter((rid) => !matrixRuntimeHandoff.has(rid));
+    if (handoff.counts && typeof handoff.counts === 'object') {
+      for (const [k, exp] of [['runtimeHandoff', rhCount], ['resolvedResidual', resolvedResidual.length]]) {
+        if (handoff.counts[k] !== undefined && handoff.counts[k] !== exp) errors.push(where + ': handoff counts.' + k + '=' + JSON.stringify(handoff.counts[k]) + ' disagrees with derived ' + exp);
+      }
+    }
+    for (const rid of matrixRuntimeHandoff) if (!covered.has(rid)) errors.push(where + ': runtime-handoff rule ' + rid + ' is not covered by the handoff pack');
+  }
+}
+
 function validateDecisions(decisions, s, errors) {
   if (!decisions || typeof decisions !== 'object' || Array.isArray(decisions)) { errors.push('runtime-target-decisions.json: root must be an object'); return false; }
-  const requiredRoot = ['schemaVersion', 'schema', 'title', 'goal', 'status', 'readyForRuntime', 'readyForGoalV14', ...REFERENCE_PERFECT_ZERO_FIELDS, 'publicSafe', 'date', 'baseCommit', 'branch', 'schemaNotes', 'targetClasses', 'authorityLabels', 'statusValues', 'evidenceConfidenceValues', 'baselineCounts', 'closedIssues', 'runtimeIssuePolicy', 'runtimeEquivalenceObligations', 'semanticItems', 'ruleOverrides', 'signOff', 'notes'];
+  const requiredRoot = ['schemaVersion', 'schema', 'title', 'goal', 'status', 'readyForRuntime', 'readyForGoalV14', 'readyForGoalV15', 'leanCompleteness', ...REFERENCE_PERFECT_ZERO_FIELDS, 'publicSafe', 'date', 'baseCommit', 'branch', 'schemaNotes', 'targetClasses', 'authorityLabels', 'statusValues', 'evidenceConfidenceValues', 'baselineCounts', 'closedIssues', 'runtimeIssuePolicy', 'runtimeEquivalenceObligations', 'semanticItems', 'ruleOverrides', 'signOff', 'notes'];
   for (const k of requiredRoot) if (!(k in decisions)) errors.push('runtime-target-decisions.json: missing root field ' + k);
   if (decisions.schema !== 'c4-runtime-target-decisions/v1') errors.push('runtime-target-decisions.json: schema must be c4-runtime-target-decisions/v1');
-  if (decisions.status !== SCHEMA_STATUS) errors.push('runtime-target-decisions.json: status must be ' + SCHEMA_STATUS + ' in the Goal v13 reference-perfect schema; got ' + JSON.stringify(decisions.status));
+  if (decisions.status !== SCHEMA_STATUS) errors.push('runtime-target-decisions.json: status must be ' + SCHEMA_STATUS + ' in the reference-perfect schema; got ' + JSON.stringify(decisions.status));
   if (decisions.readyForRuntime !== true) errors.push('runtime-target-decisions.json: readyForRuntime must be true');
-  if (decisions.readyForGoalV14 !== true) errors.push('runtime-target-decisions.json: readyForGoalV14 must be true');
-  for (const stale of ['readyForGoalV13', 'readyForGoalV12']) if (Object.prototype.hasOwnProperty.call(decisions, stale)) errors.push('runtime-target-decisions.json: ' + stale + ' is stale; use readyForGoalV14 (Goal v13 is reference-perfect, runtime is Goal v14)');
+  if (decisions.readyForGoalV14 !== true) errors.push('runtime-target-decisions.json: readyForGoalV14 must be true (Lean-completeness readiness)');
+  if (decisions.readyForGoalV15 !== true) errors.push('runtime-target-decisions.json: readyForGoalV15 must be true (one-pass clean-core runtime readiness)');
+  for (const stale of ['readyForGoalV13', 'readyForGoalV12']) if (Object.prototype.hasOwnProperty.call(decisions, stale)) errors.push('runtime-target-decisions.json: ' + stale + ' is stale; use readyForGoalV14 + readyForGoalV15');
   for (const field of REFERENCE_PERFECT_ZERO_FIELDS) {
     if (typeof decisions[field] !== 'number' || decisions[field] !== 0) errors.push('runtime-target-decisions.json: ' + field + ' must be numeric 0 in the reference-perfect schema; got ' + JSON.stringify(decisions[field]));
   }
-  if (Object.prototype.hasOwnProperty.call(decisions, 'formalProofDebtPolicy')) errors.push('runtime-target-decisions.json: formalProofDebtPolicy is stale; use runtimeEquivalenceObligations (Goal v14 runtime-equivalence obligations, referenceProofDebt=0)');
-  if (typeof decisions.goal !== 'string' || !/\bGoal v13\b/i.test(decisions.goal) || !/\bGoal v14\b/i.test(decisions.goal)) errors.push('runtime-target-decisions.json: goal must name Goal v13 reference perfection and the Goal v14 clean-core runtime handoff; got ' + JSON.stringify(decisions.goal));
+  if (Object.prototype.hasOwnProperty.call(decisions, 'formalProofDebtPolicy')) errors.push('runtime-target-decisions.json: formalProofDebtPolicy is stale; use runtimeEquivalenceObligations (Goal v15 one-pass clean-core runtime-equivalence obligations, referenceProofDebt=0)');
+  if (typeof decisions.goal !== 'string' || !namesV14LeanAndV15Runtime(decisions.goal)) errors.push('runtime-target-decisions.json: goal must name Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization and Goal v15 one-pass clean-core runtime; got ' + JSON.stringify(decisions.goal));
+  if (typeof decisions.title !== 'string' || !namesV14LeanAndV15Runtime(decisions.title)) errors.push('runtime-target-decisions.json: title must name Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization and Goal v15 one-pass clean-core runtime; got ' + JSON.stringify(decisions.title));
+  if (!namesV14LeanAndV15Runtime((decisions.schemaNotes || []).join(' '))) errors.push('runtime-target-decisions.json: schemaNotes must name Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization and Goal v15 one-pass clean-core runtime');
+  if (typeof decisions.notes !== 'string' || !namesV14LeanAndV15Runtime(decisions.notes)) errors.push('runtime-target-decisions.json: notes must name Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization and Goal v15 one-pass clean-core runtime');
+  if (!decisions.leanCompleteness || typeof decisions.leanCompleteness !== 'object' || Array.isArray(decisions.leanCompleteness)) errors.push('runtime-target-decisions.json: leanCompleteness must be an object');
   if (decisions.publicSafe !== true) errors.push('runtime-target-decisions.json: publicSafe must be true');
   if (!Array.isArray(decisions.schemaNotes) || decisions.schemaNotes.length === 0) errors.push('runtime-target-decisions.json: schemaNotes must be non-empty');
-  for (const [label, text] of [['title', decisions.title], ...((decisions.schemaNotes || []).map((x, i) => ['schemaNotes[' + i + ']', x])), ['notes', decisions.notes]]) {
-    if (typeof text === 'string' && GOAL_STALE_RE.test(text)) errors.push('runtime-target-decisions.json: ' + label + ' still targets Goal v12/Goal v13 (use Goal v14)');
+  for (const [label, text] of [['title', decisions.title], ['goal', decisions.goal], ...((decisions.schemaNotes || []).map((x, i) => ['schemaNotes[' + i + ']', x])), ['notes', decisions.notes]]) {
+    if (typeof text === 'string') for (const r of goalWordingReasons(text)) errors.push('runtime-target-decisions.json: ' + label + ' ' + r);
   }
   for (const [label, text] of [...((decisions.schemaNotes || []).map((x, i) => ['schemaNotes[' + i + ']', x])), ['notes', decisions.notes]]) {
     if (typeof text === 'string' && (hasUnresolvedTextMarker(text) || /readyForGoalV13|formalProofDebt/i.test(text))) errors.push('runtime-target-decisions.json: ' + label + ' contains reference limitation/data-gap/open/TBD/proof-debt wording');
@@ -806,6 +1215,9 @@ function validateDecisions(decisions, s, errors) {
       for (const v of Object.keys(obj)) if (!definitionSets[key].includes(v)) errors.push('runtime-target-decisions.json: ' + key + ' contains unsupported/legacy key ' + JSON.stringify(v));
     }
   }
+  for (const k of ['resolved', 'runtime-handoff']) {
+    if (decisions.statusValues && typeof decisions.statusValues[k] === 'string') for (const r of runtimeFieldGoalReasons(decisions.statusValues[k], 'statusValues.' + k)) errors.push('runtime-target-decisions.json: ' + r);
+  }
   const rr = decisions.runtimeReadiness;
   if (rr !== undefined) {
     if (!rr || typeof rr !== 'object' || Array.isArray(rr)) errors.push('runtime-target-decisions.json: runtimeReadiness must be an object when present');
@@ -813,13 +1225,16 @@ function validateDecisions(decisions, s, errors) {
       if (rr.status !== SCHEMA_STATUS) errors.push('runtime-target-decisions.json: runtimeReadiness.status must be ' + SCHEMA_STATUS + ' when runtimeReadiness is present; got ' + JSON.stringify(rr.status));
       if (rr.readyForRuntime !== true) errors.push('runtime-target-decisions.json: runtimeReadiness.readyForRuntime must be true when runtimeReadiness is present');
       if (rr.readyForGoalV14 !== true) errors.push('runtime-target-decisions.json: runtimeReadiness.readyForGoalV14 must be true when runtimeReadiness is present');
-      for (const stale of ['readyForGoalV13', 'readyForGoalV12']) if (Object.prototype.hasOwnProperty.call(rr, stale)) errors.push('runtime-target-decisions.json: runtimeReadiness.' + stale + ' is stale; use readyForGoalV14');
+      if (rr.readyForGoalV15 !== true) errors.push('runtime-target-decisions.json: runtimeReadiness.readyForGoalV15 must be true when runtimeReadiness is present');
+      if (!rr.leanCompleteness || typeof rr.leanCompleteness !== 'object') errors.push('runtime-target-decisions.json: runtimeReadiness.leanCompleteness must be present when runtimeReadiness is present');
+      for (const stale of ['readyForGoalV13', 'readyForGoalV12']) if (Object.prototype.hasOwnProperty.call(rr, stale)) errors.push('runtime-target-decisions.json: runtimeReadiness.' + stale + ' is stale; use readyForGoalV14 + readyForGoalV15');
       if (Object.prototype.hasOwnProperty.call(rr, 'formalProofDebt')) errors.push('runtime-target-decisions.json: runtimeReadiness.formalProofDebt is stale; use runtimeEquivalenceObligations/formalAudit');
       for (const field of REFERENCE_PERFECT_ZERO_FIELDS) if (rr[field] !== undefined && rr[field] !== 0) errors.push('runtime-target-decisions.json: runtimeReadiness.' + field + ' must be 0 when present');
     }
   }
   if (!Array.isArray(decisions.closedIssues) || !decisions.closedIssues.every((n) => Number.isInteger(n) && n > 0)) errors.push('runtime-target-decisions.json: closedIssues must be positive integers');
   if (!decisions.runtimeIssuePolicy || !Array.isArray(decisions.runtimeIssuePolicy.nonRuntimeIssues) || !Number.isInteger(decisions.runtimeIssuePolicy.fallbackHandoffIssue)) errors.push('runtime-target-decisions.json: runtimeIssuePolicy invalid');
+  else for (const r of runtimeFieldGoalReasons(String(decisions.runtimeIssuePolicy.note || ''), 'runtimeIssuePolicy.note')) errors.push('runtime-target-decisions.json: ' + r);
   validateRuntimeEquivalenceObligations(decisions.runtimeEquivalenceObligations, s, errors, 'decisions.runtimeEquivalenceObligations');
   const ruleById = new Map(s.registry.rules.map((r) => [r.id, r]));
   // semantic items
@@ -840,12 +1255,13 @@ function validateDecisions(decisions, s, errors) {
     for (const f of ['title', 'canonicalRuleOrDefault', 'publicDivergence', 'runtimeExpectation', 'evidence', 'publicSafeNote']) {
       if (typeof item[f] !== 'string' || !item[f].trim()) errors.push(where + ': ' + f + ' must be non-empty');
     }
+    if (typeof item.runtimeExpectation === 'string') for (const r of runtimeFieldGoalReasons(item.runtimeExpectation, where + '.runtimeExpectation')) errors.push(r);
     {
       const fields = [];
       collectTextFields(item, '', fields, ZERO_SCAN_ITEM_SKIP);
       for (const f of fields) {
         if (hasUnresolvedTextMarker(f.text)) errors.push(where + '.' + f.path + ' contains reference limitation/data-gap/open/TBD/legacy target wording');
-        if (GOAL_STALE_RE.test(f.text)) errors.push(where + '.' + f.path + ' still targets Goal v12/Goal v13 (use Goal v14)');
+        for (const r of goalWordingReasons(f.text)) errors.push(where + '.' + f.path + ' ' + r);
       }
     }
     for (const f of ['handoffIssue', 'openIssue']) if (item[f] !== null && !isIssueUrl(item[f])) errors.push(where + ': ' + f + ' must be null or a public issue URL');
@@ -878,8 +1294,9 @@ function validateDecisions(decisions, s, errors) {
       for (const f of ['canonicalRuleOrDefault', 'runtimeExpectation', 'publicDivergenceSummary']) {
         if (comp[f] !== undefined && (typeof comp[f] !== 'string' || !comp[f].trim())) errors.push(cw + ': ' + f + ' must be non-empty when present');
         if (typeof comp[f] === 'string' && hasUnresolvedTextMarker(comp[f])) errors.push(cw + ': ' + f + ' contains reference limitation/data-gap/open/TBD/legacy target wording');
-        if (typeof comp[f] === 'string' && GOAL_STALE_RE.test(comp[f])) errors.push(cw + ': ' + f + ' still targets Goal v12/Goal v13 (use Goal v14)');
+        if (typeof comp[f] === 'string') for (const r of goalWordingReasons(comp[f])) errors.push(cw + '.' + f + ': ' + r);
       }
+      if (typeof comp.runtimeExpectation === 'string') for (const r of runtimeFieldGoalReasons(comp.runtimeExpectation, cw + '.runtimeExpectation')) errors.push(r);
       for (const f of ['handoffIssue', 'openIssue']) if (comp[f] !== undefined && comp[f] !== null && !isIssueUrl(comp[f])) errors.push(cw + ': ' + f + ' must be null or issue URL');
       if (comp.issueRefs !== undefined) {
         if (!Array.isArray(comp.issueRefs)) errors.push(cw + ': issueRefs must be an array');
@@ -891,7 +1308,7 @@ function validateDecisions(decisions, s, errors) {
           if (!ruleById.has(rid)) errors.push(cw + ': canonicalRuleOverrides unknown rule ' + rid);
           if (typeof text !== 'string' || !text.trim()) errors.push(cw + ': canonicalRuleOverrides[' + rid + '] must be non-empty');
           if (hasUnresolvedTextMarker(text)) errors.push(cw + ': canonicalRuleOverrides[' + rid + '] contains reference limitation/data-gap/open/TBD/legacy target wording');
-          if (GOAL_STALE_RE.test(text)) errors.push(cw + ': canonicalRuleOverrides[' + rid + '] still targets Goal v12/Goal v13 (use Goal v14)');
+          for (const r of goalWordingReasons(text)) errors.push(cw + ': canonicalRuleOverrides[' + rid + '] ' + r);
         }
       }
       {
@@ -900,7 +1317,7 @@ function validateDecisions(decisions, s, errors) {
         collectTextFields(comp, '', fields, compSkip);
         for (const f of fields) {
           if (hasUnresolvedTextMarker(f.text)) errors.push(cw + '.' + f.path + ' contains reference limitation/data-gap/open/TBD/legacy target wording');
-          if (GOAL_STALE_RE.test(f.text)) errors.push(cw + '.' + f.path + ' still targets Goal v12/Goal v13 (use Goal v14)');
+          for (const r of goalWordingReasons(f.text)) errors.push(cw + '.' + f.path + ' ' + r);
         }
       }
     }
@@ -922,12 +1339,16 @@ function validateDecisions(decisions, s, errors) {
     for (const [k, v] of Object.entries(ov)) {
       if (typeof v !== 'string' || ['handoffIssue', 'openIssue'].includes(k)) continue;
       if (hasUnresolvedTextMarker(v)) errors.push(ow + ': ' + k + ' contains reference limitation/data-gap/open/TBD/proof-debt wording');
-      if (GOAL_STALE_RE.test(v)) errors.push(ow + ': ' + k + ' still targets Goal v12/Goal v13 (use Goal v14)');
+      for (const r of goalWordingReasons(v)) errors.push(ow + ': ' + k + ' ' + r);
     }
     for (const f of ['canonicalRuleOrDefault', 'publicDivergenceSummary', 'runtimeExpectation']) {
       if (ov[f] !== undefined && (typeof ov[f] !== 'string' || !ov[f].trim())) errors.push(ow + ': ' + f + ' must be non-empty');
       if (typeof ov[f] === 'string' && hasUnresolvedTextMarker(ov[f])) errors.push(ow + ': ' + f + ' contains reference limitation/data-gap/open/TBD/legacy target wording');
-      if (typeof ov[f] === 'string' && GOAL_STALE_RE.test(ov[f])) errors.push(ow + ': ' + f + ' still targets Goal v12/Goal v13 (use Goal v14)');
+      if (typeof ov[f] === 'string') for (const r of goalWordingReasons(ov[f])) errors.push(ow + ': ' + f + ' ' + r);
+    }
+    if (typeof ov.runtimeExpectation === 'string') {
+      if (ov.status === 'runtime-handoff') for (const r of runtimeFieldGoalReasons(ov.runtimeExpectation, ow + '.runtimeExpectation')) errors.push(r);
+      else for (const r of goalWordingReasons(ov.runtimeExpectation)) errors.push(ow + '.runtimeExpectation ' + r);
     }
     for (const f of ['handoffIssue', 'openIssue']) if (ov[f] !== undefined && ov[f] !== null && !isIssueUrl(ov[f])) errors.push(ow + ': ' + f + ' must be null or issue URL');
     if (ov.issueRefs !== undefined) {
@@ -944,7 +1365,7 @@ function validateDecisions(decisions, s, errors) {
   if (!so || typeof so !== 'object' || Array.isArray(so)) errors.push('runtime-target-decisions.json: signOff missing');
   else {
     if (so.required !== true) errors.push('decisions.signOff.required must be true');
-    if (so.userSignOffRequired !== false) errors.push('decisions.signOff.userSignOffRequired must be false (Goal v13 is lead-decided; no user sign-off required)');
+    if (so.userSignOffRequired !== false) errors.push('decisions.signOff.userSignOffRequired must be false (lead-decided; no user sign-off required)');
     if (Object.prototype.hasOwnProperty.call(so, 'userRequired') && so.userRequired !== false) errors.push('decisions.signOff.userRequired must be false');
     if (Object.prototype.hasOwnProperty.call(so, 'decidedBy') && !LEAD_DECIDED_RE.test(String(so.decidedBy || ''))) errors.push('decisions.signOff.decidedBy must name lead when present');
     for (const [k, v] of Object.entries(so)) {
@@ -959,6 +1380,7 @@ function validateDecisions(decisions, s, errors) {
       if (item.status !== 'signed-off') errors.push(iw + ': reference-perfect requires every sign-off item to be signed-off; got ' + JSON.stringify(item.status));
       for (const f of ['title', 'decision', 'rationale']) if (typeof item[f] !== 'string' || !item[f].trim()) errors.push(iw + ': ' + f + ' must be non-empty');
       if (hasTargetOpenMarker(item.decision || '')) errors.push(iw + ': decision contains open/TBD target wording');
+      for (const f of ['title', 'decision', 'rationale', 'scope']) if (typeof item[f] === 'string') for (const r of goalWordingReasons(item[f])) errors.push(iw + '.' + f + ': ' + r);
       if (typeof item.signedBy !== 'string' || !LEAD_DECIDED_RE.test(item.signedBy)) errors.push(iw + ': signed-off requires signedBy naming lead (lead-decided sign-off)');
       if (typeof item.date !== 'string' || !item.date.trim()) errors.push(iw + ': signed-off requires date');
       if (hasUserSignoffRequirement(String(item.decision || '') + ' ' + String(item.rationale || '') + ' ' + String(item.scope || '') + ' ' + String(item.title || ''))) errors.push(iw + ': contains user-required sign-off wording (no user sign-off required)');
@@ -1127,7 +1549,8 @@ function buildMatrix(s, decisions, counts, errors) {
     if (typeof row.runtimeExpectation !== 'string' || !row.runtimeExpectation.trim()) errors.push('row ' + rid + ': empty runtimeExpectation');
     if (hasUnresolvedTextMarker(row.canonicalRuleOrDefault)) errors.push('row ' + rid + ': canonicalRuleOrDefault contains reference limitation/data-gap/open/TBD/legacy target wording');
     if (hasUnresolvedTextMarker(row.runtimeExpectation)) errors.push('row ' + rid + ': runtimeExpectation contains reference limitation/data-gap/open/TBD/legacy target wording');
-    if (GOAL_STALE_RE.test(row.runtimeExpectation)) errors.push('row ' + rid + ': runtimeExpectation still targets Goal v12/Goal v13 (use Goal v14)');
+    if (row.status === 'runtime-handoff') for (const r of runtimeFieldGoalReasons(row.runtimeExpectation, 'row ' + rid + ': runtimeExpectation')) errors.push(r);
+    else for (const r of goalWordingReasons(row.runtimeExpectation)) errors.push('row ' + rid + ': runtimeExpectation ' + r);
     if (hasUnresolvedTextMarker(row.title || '')) errors.push('row ' + rid + ': title contains reference limitation/data-gap/open/TBD/legacy target wording');
     if (!row.publicDivergence.summary || hasUnresolvedTextMarker(row.publicDivergence.summary)) errors.push('row ' + rid + ': bad publicDivergence summary');
     ensureUrlOrNull(row.handoffIssue, 'row ' + rid + ' handoffIssue', errors);
@@ -1169,7 +1592,7 @@ function buildMatrix(s, decisions, counts, errors) {
     errors.push('semanticUnresolved must be 0 in the reference-complete schema; computed ' + semanticUnresolved + ': ' + details.slice(0, 6).join(' | ') + (details.length > 6 ? ' | ...' : ''));
   }
   if (decisions.semanticUnresolved !== semanticUnresolved) errors.push('runtime-target-decisions.json: semanticUnresolved declares ' + JSON.stringify(decisions.semanticUnresolved) + ' but rows/items compute ' + semanticUnresolved);
-  // Goal v13 reference-perfect zero fields + separate Goal v14 runtime-equivalence obligations.
+  // Reference-perfect zero fields + separate Goal v15 one-pass clean-core runtime-equivalence obligations.
   const zeroInfo = collectReferencePerfectZeroInfo(rows, semanticItems, decisions, s);
   const zeroFields = {};
   for (const field of REFERENCE_PERFECT_ZERO_FIELDS) {
@@ -1181,7 +1604,7 @@ function buildMatrix(s, decisions, counts, errors) {
     }
     if (decisions[field] !== val) errors.push('runtime-target-decisions.json: ' + field + ' declares ' + JSON.stringify(decisions[field]) + ' but sources/rows/items compute ' + val);
   }
-  // Separate Goal v14 runtime-equivalence obligations (not reference proof debt).
+  // Separate Goal v15 one-pass clean-core runtime-equivalence obligations (not reference proof debt).
   const runtimeEquivalenceObligations = Array.isArray(decisions.runtimeEquivalenceObligations) ? JSON.parse(JSON.stringify(decisions.runtimeEquivalenceObligations)) : [];
   validateRuntimeEquivalenceObligations(runtimeEquivalenceObligations, s, errors, 'decisions.runtimeEquivalenceObligations');
   const bridgedIds = rows.filter((r) => r.formalStatus.refinementStatus !== 'none').map((r) => r.ruleId).sort();
@@ -1189,9 +1612,10 @@ function buildMatrix(s, decisions, counts, errors) {
   const refinedIds = rows.filter((r) => r.formalStatus.classification === 'refined').map((r) => r.ruleId).sort();
   const coveredByObligations = new Set(runtimeEquivalenceObligations.flatMap((o) => (o && Array.isArray(o.ruleIds) ? o.ruleIds : [])));
   const formalAudit = {
-    status: 'reference proof obligations 0; formal gates pass; runtime-equivalence obligations tracked separately for Goal v14',
+    status: 'reference proof obligations 0; formal gates pass; runtime-equivalence obligations tracked separately for Goal v15 one-pass clean-core runtime',
     counts: {
       bridgedRules: counts.bridgedRules, bridgedProven: counts.bridgedProven, bridgedPartial: counts.bridgedPartial,
+      bridgedRuntimeEquivalence: counts.formal.bridgedRuntimeEquivalence,
       refinedRules: counts.refinedRules, refinementStatus: counts.refinementStatus, semanticBlockers: 0,
       c4SpecAudits: counts.formal.c4SpecAudits, c4RefinementAudits: counts.formal.c4RefinementAudits,
       refinementModules: counts.formal.refinementModules, ruleTheoremClaims: counts.formal.ruleTheoremClaims
@@ -1201,10 +1625,10 @@ function buildMatrix(s, decisions, counts, errors) {
     partialRefinementRuleIds: partialIds,
     gates: { zeroWarnings: true, standardAxiomsOnly: true, noSorryAdmit: true, c4SpecAudits: counts.formal.c4SpecAudits, c4RefinementAudits: counts.formal.c4RefinementAudits, refinementModules: counts.formal.refinementModules, ruleTheoremClaims: counts.formal.ruleTheoremClaims },
     semanticBlockers: [],
-    fakeBridgeAudit: { fakeBridges: 0, partialToProvenDrift: 0, note: 'All ' + counts.formal.c4RefinementAudits + ' refinement theorems are audited with standard axioms only; partial refinement rules are listed in runtimeEquivalenceObligations for Goal v14; no fake bridge.' },
+    fakeBridgeAudit: { fakeBridges: 0, partialToProvenDrift: 0, note: 'All ' + counts.formal.c4RefinementAudits + ' refinement theorems are audited with standard axioms only; partial refinement rules are listed in runtimeEquivalenceObligations for Goal v15 one-pass clean-core runtime; no fake bridge.' },
     runtimeEquivalenceObligationCount: runtimeEquivalenceObligations.length,
     runtimeEquivalenceObligationRuleCount: coveredByObligations.size,
-    note: 'Reference proof obligations are closed; formal gates remain as audit evidence. Proving the future clean-core runtime refines the reference model is a Goal v14 runtime-equivalence obligation, not a reference limitation.'
+    note: 'Reference proof obligations are closed; formal gates remain as audit evidence. Proving the Goal v15 one-pass clean-core runtime refines the reference model is a Goal v15 runtime-equivalence obligation, not a reference limitation.'
   };
   // runtime-only section
   const xwMap = s.crosswalk.rules || {};
@@ -1241,10 +1665,10 @@ function buildMatrix(s, decisions, counts, errors) {
   const runtimeHandoffRows = rows.filter((r) => r.status === 'runtime-handoff');
   const notExecutedRows = s.report.rules.filter((r) => r.status === 'not-executed');
   const runtimeOnly = {
-    status: 'runtime-only parity lag; separate from Goal v14 runtime-equivalence obligations and the final reference target',
+    status: 'runtime-only parity lag; separate from Goal v15 one-pass clean-core runtime-equivalence obligations and the final reference target',
     sources: {
       mismatch: 'verification/c4/conformance/conformance-report.json mismatchAnalysis + rules[].divergenceAssessment; verification/c4/conformance/adapter-results.json',
-      note: 'verification/c4/conformance/vector-mismatches.json is absent in this tree; mismatch data is derived from conformance-report.json. No Rust runtime/data/live change is claimed in Goal v13.'
+      note: 'verification/c4/conformance/vector-mismatches.json is absent in this tree; mismatch data is derived from conformance-report.json. No Rust runtime/data/live change is claimed in Goal v14 Lean completeness or the Goal v15 runtime handoff.'
     },
     counts: {
       mismatch: { rules: counts.mismatch.rules, vectors: counts.mismatch.vectors, newFindingRules: counts.mismatch.newFindingRules, newFindingVectors: counts.mismatch.newFindingVectors },
@@ -1282,7 +1706,7 @@ function buildMatrix(s, decisions, counts, errors) {
     allRuntimeHandoffIssues: allHandoffIssues,
     runtimeHandoffRuleCount: runtimeHandoffRows.length,
     runtimeHandoffRuleIds: runtimeHandoffRows.map((r) => r.ruleId).sort(),
-    zeroNewFindingStatement: '0 new-finding: all ' + counts.mismatch.rules + ' mismatch rules / ' + counts.mismatch.vectors + ' mismatch vectors are documented divergence or runtime parity lag; no new semantic target is introduced in Goal v13 reference-perfect (target-vector mismatches such as magic.resist_outcome remain explained by the crosswalk as frozen adapter/runtime lag).',
+    zeroNewFindingStatement: '0 new-finding: all ' + counts.mismatch.rules + ' mismatch rules / ' + counts.mismatch.vectors + ' mismatch vectors are documented divergence or runtime parity lag; no new semantic target is introduced in the Goal v14 Lean-complete reference-perfect baseline (target-vector mismatches such as magic.resist_outcome remain explained by the crosswalk as frozen adapter/runtime lag).',
     runtimeEquivalenceObligationsSeparate: true
   };
   // authority ledger
@@ -1371,8 +1795,10 @@ function buildMatrix(s, decisions, counts, errors) {
   };
   const metadata = {
     schemaVersion: 1, schema: 'c4-runtime-target-matrix/v1',
-    title: 'C4 Runtime Target Matrix', goal: decisions.goal || 'GIGA GOAL v13 — C4 Reference Perfection: zero reference limitations; ready for Goal v14 clean-core runtime',
-    status: decisions.status, readyForRuntime: decisions.readyForRuntime === true, readyForGoalV14: decisions.readyForGoalV14 === true, ...zeroFields, publicSafe: true, date: decisions.date, baseCommit: decisions.baseCommit, branch: decisions.branch,
+    title: 'C4 Runtime Target Matrix', goal: decisions.goal || 'GIGA GOAL v14 — Lean Reference Completeness & Aeneas Bridge Maximization; ready for Goal v15 one-pass clean-core runtime',
+    status: decisions.status, readyForRuntime: decisions.readyForRuntime === true, readyForGoalV14: decisions.readyForGoalV14 === true, readyForGoalV15: decisions.readyForGoalV15 === true,
+    leanCompleteness: decisions.leanCompleteness ? JSON.parse(JSON.stringify(decisions.leanCompleteness)) : null,
+    ...zeroFields, publicSafe: true, date: decisions.date, baseCommit: decisions.baseCommit, branch: decisions.branch,
     generatedBy: 'verification/c4/check-runtime-target-matrix.mjs --write',
     sourceFiles: [
       'verification/c4/rule-registry.json', 'verification/c4/reference-divergences.json', 'verification/c4/citations.json',
@@ -1380,11 +1806,13 @@ function buildMatrix(s, decisions, counts, errors) {
       'verification/c4/conformance/mapping.json', 'verification/c4/conformance/model-corrections.json',
       'verification/c4/conformance/conformance-report.json', 'verification/c4/conformance/adapter-results.json',
       'verification/c4/conformance/divergence-crosswalk.json', 'verification/c4/conformance/blocking-rules.json',
-      'verification/c4/conformance/existing-test-results.json', 'verification/c4/runtime-target-decisions.json'
+      'verification/c4/conformance/existing-test-results.json', 'verification/c4/runtime-target-decisions.json',
+      'verification/c4/lean-completeness-matrix.json', 'verification/c4/lean-to-rust-handoff.json'
     ],
     sourceNotes: [
       'Mismatch data is derived from conformance-report.json mismatchAnalysis + rules[].divergenceAssessment and adapter-results.json; verification/c4/conformance/vector-mismatches.json is absent in this tree.',
       'Formal audit counts derive from rule-registry refinement/classification fields and lean-assets.md audit counts; runtime-equivalence obligations are validated from decisions.runtimeEquivalenceObligations and are separate from the reference target.',
+      'Goal v14 Lean-completeness metadata (classification/model/bridge coverage, C4Spec/C4Refinement audits, pureLeanGapsRemaining 0, p3Closed 3, fakeBridges 0) is validated against lean-completeness-matrix.json; readyForGoalV15 additionally requires lean-to-rust-handoff.json with 10 RTO groups covering 273 rule ids.',
       'All 316 rule rows and A1-A11 are drift-guarded against the listed sources; run --write after intentional source/decision updates.'
     ],
     labelMappingNote: LABEL_MAPPING_NOTE,
@@ -1394,14 +1822,15 @@ function buildMatrix(s, decisions, counts, errors) {
   };
   const matrix = {
     schemaVersion: 1, schema: 'c4-runtime-target-matrix/v1', title: 'C4 Runtime Target Matrix',
-    goal: metadata.goal, status: metadata.status, readyForRuntime: metadata.readyForRuntime, readyForGoalV14: metadata.readyForGoalV14, ...zeroFields, metadata,
+    goal: metadata.goal, status: metadata.status, readyForRuntime: metadata.readyForRuntime, readyForGoalV14: metadata.readyForGoalV14, readyForGoalV15: metadata.readyForGoalV15,
+    leanCompleteness: metadata.leanCompleteness, ...zeroFields, metadata,
     runtimeReadiness: decisions.runtimeReadiness || null,
     authorityLedger, policyBoundary, semanticItems, runtimeEquivalenceObligations, formalAudit, runtimeOnly, domains, rules: rows, signOff
   };
   return { matrix, counts: matrixCounts, rowByRule, semanticItems };
 }
 
-function validateMatrixShape(matrix, s, decisions, counts, errors) {
+function validateMatrixShape(matrix, s, decisions, counts, errors, lcCtx) {
   if (!matrix || typeof matrix !== 'object' || Array.isArray(matrix)) { errors.push('matrix: root must be an object'); return; }
   if (matrix.schema !== 'c4-runtime-target-matrix/v1') errors.push('matrix: schema must be c4-runtime-target-matrix/v1');
   if (!matrix.metadata || typeof matrix.metadata !== 'object') errors.push('matrix: missing metadata');
@@ -1410,9 +1839,19 @@ function validateMatrixShape(matrix, s, decisions, counts, errors) {
   if (md.status !== undefined && md.status !== SCHEMA_STATUS) errors.push('matrix.metadata.status must be ' + SCHEMA_STATUS + '; got ' + JSON.stringify(md.status));
   if (matrix.readyForRuntime !== true || md.readyForRuntime !== true) errors.push('matrix: readyForRuntime and metadata.readyForRuntime must be true');
   if (matrix.readyForGoalV14 !== true || md.readyForGoalV14 !== true) errors.push('matrix: readyForGoalV14 and metadata.readyForGoalV14 must be true');
+  if (matrix.readyForGoalV15 !== true || md.readyForGoalV15 !== true) errors.push('matrix: readyForGoalV15 and metadata.readyForGoalV15 must be true');
   for (const stale of ['readyForGoalV13', 'readyForGoalV12']) {
-    if (Object.prototype.hasOwnProperty.call(matrix, stale)) errors.push('matrix: ' + stale + ' is stale; use readyForGoalV14');
-    if (Object.prototype.hasOwnProperty.call(md, stale)) errors.push('matrix.metadata.' + stale + ' is stale; use readyForGoalV14');
+    if (Object.prototype.hasOwnProperty.call(matrix, stale)) errors.push('matrix: ' + stale + ' is stale; use readyForGoalV14 + readyForGoalV15');
+    if (Object.prototype.hasOwnProperty.call(md, stale)) errors.push('matrix.metadata.' + stale + ' is stale; use readyForGoalV14 + readyForGoalV15');
+  }
+  if (!matrix.leanCompleteness || typeof matrix.leanCompleteness !== 'object' || Array.isArray(matrix.leanCompleteness)) errors.push('matrix: leanCompleteness must be an object');
+  else if (!stableEqual(matrix.leanCompleteness, decisions.leanCompleteness)) errors.push('matrix: leanCompleteness differs from decisions.leanCompleteness');
+  if (!md.leanCompleteness || typeof md.leanCompleteness !== 'object' || Array.isArray(md.leanCompleteness)) errors.push('matrix.metadata: leanCompleteness must be an object');
+  else if (!stableEqual(md.leanCompleteness, decisions.leanCompleteness)) errors.push('matrix.metadata.leanCompleteness differs from decisions.leanCompleteness');
+  if (lcCtx && lcCtx.lcSummary) {
+    const lc = decisions.leanCompleteness || {};
+    for (const k of LEAN_CLASSIFICATIONS) if (!lc.classification || lc.classification[k] !== lcCtx.lcSummary.classification[k]) errors.push('matrix: leanCompleteness.classification.' + k + ' disagrees with lean-completeness-matrix derived ' + lcCtx.lcSummary.classification[k]);
+    if (lcCtx.lcSummary.unbridgedBridgeableNow !== 0) errors.push('matrix: unbridged bridgeable-now rules present (' + lcCtx.lcSummary.unbridgedBridgeableNow + ')');
   }
   for (const field of REFERENCE_PERFECT_ZERO_FIELDS) {
     if (typeof matrix[field] !== 'number' || matrix[field] !== 0) errors.push('matrix: ' + field + ' must be numeric 0 in the reference-perfect schema; got ' + JSON.stringify(matrix[field]));
@@ -1443,7 +1882,8 @@ function validateMatrixShape(matrix, s, decisions, counts, errors) {
     for (const f of ['canonicalRuleOrDefault', 'runtimeExpectation', 'evidenceConfidence']) if (typeof row[f] !== 'string' || !row[f].trim()) errors.push(w + ': ' + f + ' must be non-empty');
     if (hasUnresolvedTextMarker(row.canonicalRuleOrDefault || '')) errors.push(w + ': canonicalRuleOrDefault contains reference limitation/data-gap/open/TBD/legacy target wording');
     if (hasUnresolvedTextMarker(row.runtimeExpectation || '')) errors.push(w + ': runtimeExpectation contains reference limitation/data-gap/open/TBD/legacy target wording');
-    if (GOAL_STALE_RE.test(row.runtimeExpectation || '')) errors.push(w + ': runtimeExpectation still targets Goal v12/Goal v13 (use Goal v14)');
+    if (row.status === 'runtime-handoff') for (const r of runtimeFieldGoalReasons(row.runtimeExpectation || '', w + ': runtimeExpectation')) errors.push(r);
+    else for (const r of goalWordingReasons(row.runtimeExpectation || '')) errors.push(w + ': runtimeExpectation ' + r);
     if (hasUnresolvedTextMarker(row.title || '')) errors.push(w + ': title contains reference limitation/data-gap/open/TBD/legacy target wording');
     ensureUrlOrNull(row.handoffIssue, w + '.handoffIssue', errors);
     ensureUrlOrNull(row.openIssue, w + '.openIssue', errors);
@@ -1493,12 +1933,13 @@ function validateMatrixShape(matrix, s, decisions, counts, errors) {
       if (!STATUSES.includes(item.status)) errors.push(iw + ': invalid status ' + JSON.stringify(item.status) + ' (final allowed: ' + STATUSES.join(', ') + ')' + (item.status === 'data-handoff' ? '; data-handoff is eliminated in reference-perfect (dataGaps=0)' : ''));
       if (!CONFIDENCES.includes(item.evidenceConfidence)) errors.push(iw + (item.evidenceConfidence === 'medium' ? ': evidenceConfidence medium is rejected in reference-perfect (mediumConfidenceOpen must be 0)' : ': invalid evidenceConfidence ' + JSON.stringify(item.evidenceConfidence) + ' (reference-perfect allowed: ' + CONFIDENCES.join(', ') + ')'));
       for (const f of ['title', 'canonicalRuleOrDefault', 'publicDivergence', 'runtimeExpectation', 'evidence', 'publicSafeNote']) if (typeof item[f] !== 'string' || !item[f].trim()) errors.push(iw + ': ' + f + ' must be non-empty');
+      if (typeof item.runtimeExpectation === 'string') for (const r of runtimeFieldGoalReasons(item.runtimeExpectation, iw + '.runtimeExpectation')) errors.push(r);
       {
         const fields = [];
         collectTextFields(item, '', fields, ZERO_SCAN_ITEM_SKIP);
         for (const f of fields) {
           if (hasUnresolvedTextMarker(f.text)) errors.push(iw + '.' + f.path + ' contains reference limitation/data-gap/open/TBD/legacy target wording');
-          if (GOAL_STALE_RE.test(f.text)) errors.push(iw + '.' + f.path + ' still targets Goal v12/Goal v13 (use Goal v14)');
+          for (const r of goalWordingReasons(f.text)) errors.push(iw + '.' + f.path + ' ' + r);
         }
       }
       ensureUrlOrNull(item.handoffIssue, iw + '.handoffIssue', errors);
@@ -1518,12 +1959,16 @@ function validateMatrixShape(matrix, s, decisions, counts, errors) {
         if (!AUTHORITY_LABELS.includes(comp.authorityLabel)) errors.push(cw + ': invalid authorityLabel ' + JSON.stringify(comp.authorityLabel) + ' (final allowed: ' + AUTHORITY_LABELS.join(', ') + ')');
         if (!STATUSES.includes(comp.status)) errors.push(cw + ': invalid status ' + JSON.stringify(comp.status) + ' (final allowed: ' + STATUSES.join(', ') + ')' + (comp.status === 'data-handoff' ? '; data-handoff is eliminated in reference-perfect (dataGaps=0)' : ''));
         if (comp.evidenceConfidence !== undefined && !CONFIDENCES.includes(comp.evidenceConfidence)) errors.push(cw + (comp.evidenceConfidence === 'medium' ? ': evidenceConfidence medium is rejected in reference-perfect (mediumConfidenceOpen must be 0)' : ': invalid evidenceConfidence ' + JSON.stringify(comp.evidenceConfidence) + ' (reference-perfect allowed: ' + CONFIDENCES.join(', ') + ')'));
+        if (comp.runtimeExpectation !== undefined) {
+          if (typeof comp.runtimeExpectation !== 'string' || !comp.runtimeExpectation.trim()) errors.push(cw + ': runtimeExpectation must be non-empty when present');
+          else for (const r of runtimeFieldGoalReasons(comp.runtimeExpectation, cw + '.runtimeExpectation')) errors.push(r);
+        }
         {
           const fields = [];
           collectTextFields(comp, '', fields, ZERO_SCAN_ITEM_SKIP);
           for (const f of fields) {
             if (hasUnresolvedTextMarker(f.text)) errors.push(cw + '.' + f.path + ' contains reference limitation/data-gap/open/TBD/legacy target wording');
-            if (GOAL_STALE_RE.test(f.text)) errors.push(cw + '.' + f.path + ' still targets Goal v12/Goal v13 (use Goal v14)');
+            for (const r of goalWordingReasons(f.text)) errors.push(cw + '.' + f.path + ' ' + r);
           }
         }
         if (HANDOFF_STATUSES.includes(comp.status) && !comp.handoffIssue && !comp.openIssue && !(Array.isArray(comp.issueRefs) && comp.issueRefs.length > 0)) errors.push(cw + ': ' + comp.status + ' requires handoffIssue, openIssue or issueRefs');
@@ -1593,7 +2038,7 @@ function validateMatrixShape(matrix, s, decisions, counts, errors) {
     const expPartial = matrix.rules.filter((r) => r.formalStatus && r.formalStatus.refinementStatus === 'partial').map((r) => r.ruleId).sort();
     const expRefined = matrix.rules.filter((r) => r.formalStatus && r.formalStatus.classification === 'refined').map((r) => r.ruleId).sort();
     const fc = fa.counts || {};
-    for (const [k, exp] of [['bridgedRules', counts.bridgedRules], ['bridgedProven', counts.bridgedProven], ['bridgedPartial', counts.bridgedPartial], ['refinedRules', counts.refinedRules]]) if (fc[k] !== exp) errors.push('matrix.formalAudit.counts.' + k + ' drift: expected ' + exp + ', got ' + fc[k]);
+    for (const [k, exp] of [['bridgedRules', counts.bridgedRules], ['bridgedProven', counts.bridgedProven], ['bridgedPartial', counts.bridgedPartial], ['bridgedRuntimeEquivalence', counts.formal.bridgedRuntimeEquivalence], ['refinedRules', counts.refinedRules]]) if (fc[k] !== exp) errors.push('matrix.formalAudit.counts.' + k + ' drift: expected ' + exp + ', got ' + fc[k]);
     if (JSON.stringify(fc.refinementStatus || {}) !== JSON.stringify(counts.refinementStatus)) errors.push('matrix.formalAudit.counts.refinementStatus drift');
     if (fc.semanticBlockers !== 0 || (fa.semanticBlockers || []).length !== 0) errors.push('matrix.formalAudit.semanticBlockers must be 0');
     if (JSON.stringify(fa.bridgedRuleIds || []) !== JSON.stringify(expBridged)) errors.push('matrix.formalAudit.bridgedRuleIds drift');
@@ -1604,7 +2049,8 @@ function validateMatrixShape(matrix, s, decisions, counts, errors) {
     for (const [k, exp] of [['c4SpecAudits', counts.formal.c4SpecAudits], ['c4RefinementAudits', counts.formal.c4RefinementAudits], ['refinementModules', counts.formal.refinementModules], ['ruleTheoremClaims', counts.formal.ruleTheoremClaims]]) if (gates[k] !== exp) errors.push('matrix.formalAudit.gates.' + k + ' drift');
     if (!fa.fakeBridgeAudit || fa.fakeBridgeAudit.fakeBridges !== 0 || fa.fakeBridgeAudit.partialToProvenDrift !== 0) errors.push('matrix.formalAudit.fakeBridgeAudit must show fakeBridges 0 / partialToProvenDrift 0');
     if (fa.runtimeEquivalenceObligationCount !== (matrix.runtimeEquivalenceObligations || []).length) errors.push('matrix.formalAudit.runtimeEquivalenceObligationCount drift');
-    if (!/\bGoal v14\b/i.test(String(fa.note || '') + ' ' + String(fa.status || ''))) errors.push('matrix.formalAudit must state the Goal v14 runtime-equivalence separation');
+    if (!GOAL_V15_RE.test(String(fa.note || '') + ' ' + String(fa.status || ''))) errors.push('matrix.formalAudit must state the Goal v15 one-pass clean-core runtime-equivalence separation');
+    for (const r of goalWordingReasons(String(fa.note || '') + ' ' + String(fa.status || ''))) errors.push('matrix.formalAudit: ' + r);
   }
   const ro = matrix.runtimeOnly;
   if (!ro || typeof ro !== 'object') errors.push('matrix: missing runtimeOnly');
@@ -1667,7 +2113,10 @@ function validateMatrixShape(matrix, s, decisions, counts, errors) {
       if (rrm.status !== SCHEMA_STATUS) errors.push('matrix.runtimeReadiness.status must be ' + SCHEMA_STATUS + '; got ' + JSON.stringify(rrm.status));
       if (rrm.readyForRuntime !== true) errors.push('matrix.runtimeReadiness.readyForRuntime must be true when runtimeReadiness is present');
       if (rrm.readyForGoalV14 !== true) errors.push('matrix.runtimeReadiness.readyForGoalV14 must be true when runtimeReadiness is present');
-      for (const stale of ['readyForGoalV13', 'readyForGoalV12']) if (Object.prototype.hasOwnProperty.call(rrm, stale)) errors.push('matrix.runtimeReadiness.' + stale + ' is stale; use readyForGoalV14');
+      if (rrm.readyForGoalV15 !== true) errors.push('matrix.runtimeReadiness.readyForGoalV15 must be true when runtimeReadiness is present');
+      if (!rrm.leanCompleteness || typeof rrm.leanCompleteness !== 'object') errors.push('matrix.runtimeReadiness.leanCompleteness must be present when runtimeReadiness is present');
+      else if (!stableEqual(rrm.leanCompleteness, decisions.leanCompleteness)) errors.push('matrix.runtimeReadiness.leanCompleteness differs from decisions.leanCompleteness');
+      for (const stale of ['readyForGoalV13', 'readyForGoalV12']) if (Object.prototype.hasOwnProperty.call(rrm, stale)) errors.push('matrix.runtimeReadiness.' + stale + ' is stale; use readyForGoalV14 + readyForGoalV15');
       if (Object.prototype.hasOwnProperty.call(rrm, 'formalProofDebt')) errors.push('matrix.runtimeReadiness.formalProofDebt is stale; use runtimeEquivalenceObligations/formalAudit');
       for (const field of REFERENCE_PERFECT_ZERO_FIELDS) if (rrm[field] !== undefined && rrm[field] !== 0) errors.push('matrix.runtimeReadiness.' + field + ' must be 0 when present');
     }
@@ -1681,10 +2130,10 @@ function renderMarkdown(matrix) {
   p('# C4 Runtime Target Matrix');
   p('');
   p('> Goal: ' + matrix.goal);
-  p('> Status: **' + matrix.status + '** · readyForRuntime: **' + (matrix.readyForRuntime === true ? 'true' : 'false') + '** · readyForGoalV14: **' + (matrix.readyForGoalV14 === true ? 'true' : 'false') + '** · semanticUnresolved: **' + matrix.semanticUnresolved + '** · referenceLimitations: **' + matrix.referenceLimitations + '** · dataGaps: **' + matrix.dataGaps + '** · openUnresolvedDivergences: **' + matrix.openUnresolvedDivergences + '** · referenceProofDebt: **' + matrix.referenceProofDebt + '** · explicitCeiling: **' + matrix.explicitCeiling + '** · C4OutOfScope: **' + matrix.C4OutOfScope + '** · mediumConfidenceOpen: **' + matrix.mediumConfidenceOpen + '** · modelSyncDebt: **' + matrix.modelSyncDebt + '** · date: ' + matrix.metadata.date + ' · base: ' + matrix.metadata.baseCommit + ' · branch: ' + matrix.metadata.branch);
+  p('> Status: **' + matrix.status + '** · readyForRuntime: **' + (matrix.readyForRuntime === true ? 'true' : 'false') + '** · readyForGoalV14: **' + (matrix.readyForGoalV14 === true ? 'true' : 'false') + '** · readyForGoalV15: **' + (matrix.readyForGoalV15 === true ? 'true' : 'false') + '** · leanCompleteness: **' + (matrix.leanCompleteness ? matrix.leanCompleteness.status : 'missing') + '** · semanticUnresolved: **' + matrix.semanticUnresolved + '** · referenceLimitations: **' + matrix.referenceLimitations + '** · dataGaps: **' + matrix.dataGaps + '** · openUnresolvedDivergences: **' + matrix.openUnresolvedDivergences + '** · referenceProofDebt: **' + matrix.referenceProofDebt + '** · explicitCeiling: **' + matrix.explicitCeiling + '** · C4OutOfScope: **' + matrix.C4OutOfScope + '** · mediumConfidenceOpen: **' + matrix.mediumConfidenceOpen + '** · modelSyncDebt: **' + matrix.modelSyncDebt + '** · date: ' + matrix.metadata.date + ' · base: ' + matrix.metadata.baseCommit + ' · branch: ' + matrix.metadata.branch);
   p('> Generated by: ' + matrix.metadata.generatedBy + ' (do not edit by hand; edit verification/c4/runtime-target-decisions.json and run --write).');
   p('> Public-safe: ' + matrix.metadata.labelMappingNote);
-  p('> Sources: verification/c4/rule-registry.json, reference-divergences.json, citations.json, lean-depth-matrix.json, coverage-matrix.json, lean-assets.md, conformance/*, runtime-target-decisions.json. ' + matrix.metadata.sourceNotes[0]);
+  p('> Sources: verification/c4/rule-registry.json, reference-divergences.json, citations.json, lean-depth-matrix.json, coverage-matrix.json, lean-assets.md, conformance/*, runtime-target-decisions.json, lean-completeness-matrix.json, lean-to-rust-handoff.json. ' + matrix.metadata.sourceNotes[0]);
   p('');
   p('## 1. Summary counts');
   p('');
@@ -1698,13 +2147,22 @@ function renderMarkdown(matrix) {
   p('| Rule rows by confidence | ' + Object.entries(c.matrix.byConfidence).map(([k, v]) => k + ' ' + v).join('; ') + ' |');
   p('| Semantic items | ' + matrix.semanticItems.length + ' (A1-A11) |');
   p('| Reference-perfect zero fields | semanticUnresolved ' + matrix.semanticUnresolved + ' · referenceLimitations ' + matrix.referenceLimitations + ' · dataGaps ' + matrix.dataGaps + ' · openUnresolvedDivergences ' + matrix.openUnresolvedDivergences + ' · referenceProofDebt ' + matrix.referenceProofDebt + ' · explicitCeiling ' + matrix.explicitCeiling + ' · C4OutOfScope ' + matrix.C4OutOfScope + ' · mediumConfidenceOpen ' + matrix.mediumConfidenceOpen + ' · modelSyncDebt ' + matrix.modelSyncDebt + ' |');
-  p('| Formal audit / runtime-equivalence obligations | formal gates pass: bridged ' + matrix.formalAudit.counts.bridgedRules + ' (' + matrix.formalAudit.counts.bridgedProven + ' proven / ' + matrix.formalAudit.counts.bridgedPartial + ' partial), refined ' + matrix.formalAudit.counts.refinedRules + '; refinement none ' + c.refinementStatus.none + ' / proven ' + c.refinementStatus.proven + ' / partial ' + (c.refinementStatus.partial || 0) + ' / runtime-equivalence ' + (c.refinementStatus['runtime-equivalence'] || 0) + '; semantic blockers 0; Goal v14 runtime-equivalence obligations ' + matrix.runtimeEquivalenceObligations.length + ' |');
+  p('| Formal audit / runtime-equivalence obligations | formal gates pass: bridged ' + matrix.formalAudit.counts.bridgedRules + ' (' + matrix.formalAudit.counts.bridgedProven + ' proven / ' + matrix.formalAudit.counts.bridgedRuntimeEquivalence + ' runtime-equivalence / ' + matrix.formalAudit.counts.bridgedPartial + ' partial), refined ' + matrix.formalAudit.counts.refinedRules + '; refinement none ' + c.refinementStatus.none + ' / proven ' + c.refinementStatus.proven + ' / partial ' + (c.refinementStatus.partial || 0) + ' / runtime-equivalence ' + (c.refinementStatus['runtime-equivalence'] || 0) + '; semantic blockers 0; Goal v15 one-pass clean-core runtime-equivalence obligations ' + matrix.runtimeEquivalenceObligations.length + ' |');
   p('| Runtime-only mismatch | ' + matrix.runtimeOnly.counts.mismatch.rules + ' rules / ' + matrix.runtimeOnly.counts.mismatch.vectors + ' vectors / ' + matrix.runtimeOnly.counts.mismatch.newFindingRules + ' new-finding |');
   p('| Conformance status | pass ' + c.conformanceStatus.pass + ' / fail ' + c.conformanceStatus.fail + ' / unsupported ' + c.conformanceStatus.unsupported + ' / not-executed ' + c.conformanceStatus['not-executed'] + ' |');
   p('| Adapter | handled ' + c.adapter.handled + ' / supported ' + c.adapter.supported + ' / pass ' + c.adapter.pass + ' / fail ' + c.adapter.fail + ' / unsupported ' + c.adapter.unsupported + ' |');
   p('| Crosswalk | ' + matrix.runtimeOnly.crosswalk.entryCount + ' entries / ' + matrix.runtimeOnly.crosswalk.explainedRuntimeLagCount + ' explained runtime-lag / ' + matrix.runtimeOnly.crosswalk.unsupportedCount + ' unsupported |');
   p('| Blocking / existing tests | ' + matrix.runtimeOnly.blocking.rules + ' PASS / ' + matrix.runtimeOnly.existingTests.tests + '/' + matrix.runtimeOnly.existingTests.pass + ' tests |');
   p('| Sign-off | lead-decided (userSignOffRequired=' + matrix.signOff.userSignOffRequired + '); required ' + matrix.signOff.counts.total + '; pending ' + matrix.signOff.counts.pending + '; signed-off ' + matrix.signOff.counts.signedOff + '; rejected ' + matrix.signOff.counts.rejected + ' |');
+  p('');
+  const lc = matrix.leanCompleteness || {};
+  p('## 1a. Lean completeness (Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization)');
+  p('');
+  p('- Status: **' + lc.status + '** (matrix `' + lc.matrix + '`); readyForGoalV15: **' + (lc.readyForGoalV15 === true ? 'true' : 'false') + '**; handoff pack `' + lc.handoffPack + '`; total rules ' + lc.totalRules + '.');
+  p('- Classification: ' + Object.entries(lc.classification || {}).map(([k, v]) => k + ' ' + v).join(' · ') + ' (sum ' + Object.values(lc.classification || {}).reduce((a, b) => a + b, 0) + ' / 316).');
+  p('- Model proof coverage: ' + JSON.stringify(lc.modelProofCoverage) + '; bridge coverage: ' + JSON.stringify(lc.bridgeCoverage) + '.');
+  p('- Bridges: bridged ' + lc.bridgedRules + ' (' + lc.bridgedProven + ' proven + ' + lc.bridgedRuntimeEquivalence + ' runtime-equivalence); refined ' + lc.refinedRules + '; C4Spec audits ' + lc.c4SpecAudits + '; C4Refinement audits ' + lc.c4RefinementAudits + ' across ' + lc.refinementModules + ' modules; rule theorem claims ' + lc.ruleTheoremClaims + '.');
+  p('- Gates: pureLeanGapsRemaining **' + lc.pureLeanGapsRemaining + '**; p3Closed **' + lc.p3Closed + '**; fakeBridges **' + lc.fakeBridges + '**; RTO coverage ' + (lc.rtoCoverage ? lc.rtoCoverage.rtoGroups + ' groups / ' + lc.rtoCoverage.ruleIds + ' rule ids' : 'missing') + '.');
   p('');
   p('## 2. Target classes, authority labels, statuses');
   p('');
@@ -1759,7 +2217,7 @@ function renderMarkdown(matrix) {
     p('- **Target / authority / status / confidence**: ' + item.targetClass + ' / ' + item.authorityLabel + ' / ' + item.status + ' / ' + item.evidenceConfidence);
     p('- **Canonical rule or default**: ' + item.canonicalRuleOrDefault);
     p('- **Public divergence**: ' + item.publicDivergence);
-    p('- **Runtime expectation (Goal v14)**: ' + item.runtimeExpectation);
+    p('- **Runtime expectation (Goal v15)**: ' + item.runtimeExpectation);
     p('- **Handoff / open issue**: ' + (item.handoffIssue || '—') + ' / ' + (item.openIssue || '—') + (item.handoffIssues && item.handoffIssues.length ? '; handoff issues: ' + item.handoffIssues.join(', ') : ''));
     p('- **Rules**: ' + ((item.ruleIds || []).join(', ') || '—') + (item.relatedRuleIds && item.relatedRuleIds.length ? '; related: ' + item.relatedRuleIds.join(', ') : ''));
     p('- **Evidence**: ' + item.evidence);
@@ -1772,12 +2230,12 @@ function renderMarkdown(matrix) {
       p('');
     }
   }
-  p('## 7. Formal audit and Goal v14 runtime-equivalence obligations (separate from the reference target)');
+  p('## 7. Formal audit and Goal v15 one-pass clean-core runtime-equivalence obligations (separate from the reference target)');
   p('');
   p('- ' + matrix.formalAudit.status + '; referenceProofDebt: **0**; semantic blockers: 0.');
   p('- Counts: bridged ' + matrix.formalAudit.counts.bridgedRules + ' (' + matrix.formalAudit.counts.bridgedProven + ' proven / ' + matrix.formalAudit.counts.bridgedPartial + ' partial); refined ' + matrix.formalAudit.counts.refinedRules + '; C4Spec audits ' + matrix.formalAudit.counts.c4SpecAudits + '; C4Refinement audits ' + matrix.formalAudit.counts.c4RefinementAudits + ' across ' + matrix.formalAudit.counts.refinementModules + ' modules; rule theorem claims ' + matrix.formalAudit.counts.ruleTheoremClaims + '.');
   p('- Gates: zero warnings; standard axioms only; no sorry/admit; no fake bridge; partial-to-proven drift 0.');
-  p('- Runtime-equivalence obligations (' + matrix.runtimeEquivalenceObligations.length + ') are Goal v14 clean-core runtime proof obligations; they are not reference limitations or reference proof debt.');
+  p('- Runtime-equivalence obligations (' + matrix.runtimeEquivalenceObligations.length + ') are Goal v15 one-pass clean-core runtime proof obligations; they are not reference limitations or reference proof debt.');
   p('');
   p('### Runtime-equivalence obligations (' + matrix.runtimeEquivalenceObligations.length + ')');
   p('');
@@ -1785,7 +2243,7 @@ function renderMarkdown(matrix) {
   p('|---|---|---|---|---|---|---|---|---|');
   for (const ob of matrix.runtimeEquivalenceObligations) p('| ' + escMd(ob.id) + ' | ' + escMd(ob.group) + ' | ' + escMd(ob.scope) + ' | ' + escMd(ob.goal) + ' | ' + (ob.ruleIds || []).map(escMd).join(', ') + ' | ' + escMd(ob.obligation) + ' | ' + escMd(ob.closure) + ' | ' + (ob.handoffIssues || []).map(escMd).join(', ') + ' | ' + (ob.semanticItemIds || []).map(escMd).join(', ') + ' |');
   p('');
-  p('## 8. Runtime-only lag and conformance handoff (Goal v14)');
+  p('## 8. Runtime-only lag and conformance handoff (Goal v15)');
   p('');
   p('- ' + matrix.runtimeOnly.zeroNewFindingStatement);
   p('- Mismatch: ' + matrix.runtimeOnly.counts.mismatch.rules + ' rules / ' + matrix.runtimeOnly.counts.mismatch.vectors + ' vectors / ' + matrix.runtimeOnly.counts.mismatch.newFindingRules + ' new-finding; conformance: pass ' + matrix.runtimeOnly.counts.conformanceStatus.pass + ' / fail ' + matrix.runtimeOnly.counts.conformanceStatus.fail + ' / unsupported ' + matrix.runtimeOnly.counts.conformanceStatus.unsupported + ' / not-executed ' + matrix.runtimeOnly.counts.conformanceStatus['not-executed'] + '.');
@@ -1816,7 +2274,7 @@ function renderMarkdown(matrix) {
   p('');
   p('- Zero fields: ' + REFERENCE_PERFECT_ZERO_FIELDS.map((f) => f + ' ' + matrix[f]).join(' · ') + ' (all 0; rejected non-zero).');
   p('- Model-sync debt: **0** (MSD-01/02/03 resolved in Goal v11; history in verification docs, not an open target).');
-  p('- Data-handoff is eliminated: dataGaps=0; runtime loading/DB work remains runtime-handoff for Goal v14.');
+  p('- Data-handoff is eliminated: dataGaps=0; runtime loading/DB work remains runtime-handoff for Goal v15 one-pass clean-core runtime.');
   p('');
   p('## 10. Rule matrix (all 316 rules, 8 domains)');
   p('');
@@ -1825,7 +2283,7 @@ function renderMarkdown(matrix) {
     p('');
     p('Target class: ' + Object.entries(dom.byTargetClass).map(([k, v]) => k + ' ' + v).join('; ') + ' · Status: ' + Object.entries(dom.byStatus).map(([k, v]) => k + ' ' + v).join('; '));
     p('');
-    p('| Rule | Target class | Authority | Status | Conf | Formal status | Canonical target or default | Public divergence | Runtime expectation (Goal v14) | Issues |');
+    p('| Rule | Target class | Authority | Status | Conf | Formal status | Canonical target or default | Public divergence | Runtime expectation (Goal v15) | Issues |');
     p('|---|---|---|---|---|---|---|---|---|---|');
     for (const row of matrix.rules.filter((r) => r.domain === dom.id)) {
       const f = row.formalStatus;
@@ -1853,8 +2311,12 @@ function runWrite(root) {
   if (!s) return { ok: false, errors, notes };
   const counts = validateSources(s, errors);
   const decisions = readJson(root, DECISIONS_JSON, errors);
+  const lcInputs = readLeanCompletenessInputs(root);
+  let lcCtx = { lcSummary: null, rtoCoverage: { rtoGroups: 0, ruleIds: 0, ruleIdSet: new Set() } };
   if (decisions) {
     validateDecisions(decisions, s, errors);
+    lcCtx = validateLeanCompletenessInputs(lcInputs, s, decisions, counts, errors);
+    if (counts) validateLeanCompletenessMetadata(decisions.leanCompleteness, s, decisions, counts, lcCtx.lcSummary, lcCtx.rtoCoverage, errors);
     if (counts && decisions.baselineCounts) compareBaseline(decisions.baselineCounts, counts, 'baselineCounts', errors);
   }
   let built = null;
@@ -1871,7 +2333,8 @@ function runWrite(root) {
     scanForbiddenText(jsonText, MATRIX_JSON, errors);
     scanForbiddenText(mdText, MATRIX_MD, errors);
     scanForbiddenText(decisionsText, DECISIONS_JSON, errors);
-    validateMatrixShape(built.matrix, s, decisions, counts, errors);
+    validateMatrixShape(built.matrix, s, decisions, counts, errors, lcCtx);
+    validateLeanCompletenessGate(built.matrix, s, decisions, counts, lcInputs, lcCtx.lcSummary, lcCtx.rtoCoverage, errors);
     if (errors.length === 0) {
       fs.mkdirSync(path.dirname(jsonPath), { recursive: true });
       fs.writeFileSync(jsonPath, jsonText);
@@ -1889,8 +2352,12 @@ function runCheck(root, opts) {
   if (!s) return { ok: false, errors, notes };
   const counts = validateSources(s, errors);
   const decisions = readJson(root, DECISIONS_JSON, errors);
+  const lcInputs = readLeanCompletenessInputs(root);
+  let lcCtx = { lcSummary: null, rtoCoverage: { rtoGroups: 0, ruleIds: 0, ruleIdSet: new Set() } };
   if (decisions) {
     validateDecisions(decisions, s, errors);
+    lcCtx = validateLeanCompletenessInputs(lcInputs, s, decisions, counts, errors);
+    if (counts) validateLeanCompletenessMetadata(decisions.leanCompleteness, s, decisions, counts, lcCtx.lcSummary, lcCtx.rtoCoverage, errors);
     if (counts && decisions.baselineCounts) compareBaseline(decisions.baselineCounts, counts, 'baselineCounts', errors);
   }
   let expected = null;
@@ -1904,9 +2371,10 @@ function runCheck(root, opts) {
   catch (e) { errors.push(MATRIX_JSON + ': missing or invalid JSON: ' + e.message); }
   try { mdText = fs.readFileSync(mdPath, 'utf8'); } catch (e) { errors.push(MATRIX_MD + ': missing: ' + e.message); }
   if (committed && counts) {
-    try { validateMatrixShape(committed, s, decisions, counts, errors); }
+    try { validateMatrixShape(committed, s, decisions, counts, errors, lcCtx); }
     catch (e) { errors.push('matrix validation failed: ' + e.message); }
   }
+  if (counts && decisions) validateLeanCompletenessGate(expected && expected.matrix ? expected.matrix : committed, s, decisions, counts, lcInputs, lcCtx.lcSummary, lcCtx.rtoCoverage, errors);
   if (expected && committed) {
     if (!stableEqual(expected.matrix, committed)) {
       const d = firstDiff(expected.matrix, committed, 'matrix');
@@ -1921,7 +2389,7 @@ function runCheck(root, opts) {
     try { decisionsText = fs.readFileSync(path.join(root, DECISIONS_JSON), 'utf8'); } catch (e) { /* handled */ }
     scanForbiddenText(decisionsText, DECISIONS_JSON, errors);
   }
-  if (!quiet && errors.length === 0) notes.push('matrix drift guard OK: 316 rules / 8 domains / A1-A11 / reference-perfect / all zero fields 0 / readyForGoalV14 / runtimeEquivalenceObligations / formalAudit / runtimeOnly / lead-decided sign-off');
+  if (!quiet && errors.length === 0) notes.push('matrix drift guard OK: 316 rules / 8 domains / A1-A11 / reference-perfect / all zero fields 0 / readyForGoalV14 + readyForGoalV15 / leanCompleteness / 10 RTO groups / 273 rule ids / runtimeEquivalenceObligations / formalAudit / runtimeOnly / lead-decided sign-off');
   return { ok: errors.length === 0, errors, notes };
 }
 
@@ -1936,6 +2404,107 @@ function mutateJson(dir, rel, fn) {
   fn(obj);
   fs.writeFileSync(p, JSON.stringify(obj, null, 2) + '\n');
 }
+function normalizeSelftestSources(template) {
+  const read = (rel) => JSON.parse(fs.readFileSync(path.join(template, rel), 'utf8'));
+  const write = (rel, obj) => fs.writeFileSync(path.join(template, rel), JSON.stringify(obj, null, 2) + '\n');
+  const reg = read(C4 + '/rule-registry.json');
+  const byId = new Map(reg.rules.map((r) => [r.id, r]));
+  const syncRow = (row) => {
+    const r = row && byId.get(row.ruleId);
+    if (!r) return;
+    if ('title' in row) row.title = r.title;
+    if ('domain' in row) row.domain = r.domain;
+    if ('classification' in row) row.classification = r.classification;
+    if ('leanStatus' in row) row.leanStatus = r.leanStatus;
+    if ('gapStatus' in row) row.gapStatus = r.gapStatus;
+    if ('currentClassification' in row) row.currentClassification = r.classification;
+    if ('currentLeanStatus' in row) row.currentLeanStatus = r.leanStatus;
+    if ('currentGapStatus' in row) row.currentGapStatus = r.gapStatus;
+    if ('currentRefinementStatus' in row) row.currentRefinementStatus = r.refinementStatus;
+    if ('refinementStatus' in row) row.refinementStatus = r.refinementStatus;
+    if ('oracleFiles' in row) row.oracleFiles = r.oracleVectors.slice();
+    if (Array.isArray(row.oracleVectors)) row.oracleVectors = r.oracleVectors.slice();
+    else if (typeof row.oracleVectors === 'number') row.oracleVectors = r.oracleVectors.length;
+    else if (row.oracleVectors && typeof row.oracleVectors === 'object') row.oracleVectors = { files: r.oracleVectors.slice(), total: r.oracleVectors.length };
+  };
+  for (const [rel, key] of [[C4 + '/conformance/mapping.json', 'rules'], [C4 + '/conformance/conformance-report.json', 'rules'], [C4 + '/lean-depth-matrix.json', 'rules'], [C4 + '/coverage-matrix.json', 'rows']]) {
+    const obj = read(rel);
+    for (const row of obj[key] || []) syncRow(row);
+    write(rel, obj);
+  }
+}
+
+function writeLeanCompletenessFixtures(template) {
+  normalizeSelftestSources(template);
+  const decisions = JSON.parse(fs.readFileSync(path.join(template, DECISIONS_JSON), 'utf8'));
+  const registry = JSON.parse(fs.readFileSync(path.join(template, C4 + '/rule-registry.json'), 'utf8'));
+  const lc = decisions.leanCompleteness || {};
+  const cls = lc.classification || {};
+  const order = ['lean-model-complete', 'bridgeable-now', 'runtime-dependent-bridge', 'policy'];
+  const s0 = loadSources(template, []);
+  const statusById = new Map();
+  let counts0 = null;
+  if (s0) {
+    counts0 = validateSources(s0, []);
+    if (counts0) { try { const built0 = buildMatrix(s0, decisions, counts0, []); for (const r of built0.matrix.rules) statusById.set(r.ruleId, r.status); } catch (e) { /* ignore fixture status derivation */ } }
+  }
+  if (counts0) {
+    // Keep the selftest template self-consistent even while real sources are mid-sync:
+    // derive baselineCounts and leanCompleteness formal/coverage counts from the template sources.
+    decisions.baselineCounts = JSON.parse(JSON.stringify(counts0));
+    Object.assign(decisions.leanCompleteness, {
+      bridgedRules: counts0.bridgedRules, bridgedProven: counts0.bridgedProven, bridgedRuntimeEquivalence: counts0.formal.bridgedRuntimeEquivalence, refinedRules: counts0.refinedRules,
+      c4SpecAudits: counts0.formal.c4SpecAudits, c4RefinementAudits: counts0.formal.c4RefinementAudits, refinementModules: counts0.formal.refinementModules, ruleTheoremClaims: counts0.formal.ruleTheoremClaims,
+      modelProofCoverage: { totalRules: 316, modeledRules: 316, rulesAtTarget: 316, rulesWithLeanModelGap: 0, c4SpecAudits: counts0.formal.c4SpecAudits, ruleTheoremClaims: counts0.formal.ruleTheoremClaims, leanLayerGaps: 0 },
+      bridgeCoverage: { totalRules: 316, bridgedRules: counts0.bridgedRules, bridgedProven: counts0.bridgedProven, bridgedRuntimeEquivalence: counts0.formal.bridgedRuntimeEquivalence, refinedRules: counts0.refinedRules, bridgeableNowRules: decisions.leanCompleteness.bridgeableNow, runtimeDependentBridgeRules: decisions.leanCompleteness.runtimeDependentBridge, policyRules: decisions.leanCompleteness.policy, unbridgedRules: 316 - counts0.bridgedRules, refinementModules: counts0.formal.refinementModules, c4RefinementAudits: counts0.formal.c4RefinementAudits, fakeBridges: 0 }
+    });
+    fs.writeFileSync(path.join(template, DECISIONS_JSON), JSON.stringify(decisions, null, 2) + '\n');
+  }
+  const rtoIdsByRule = new Map();
+  for (const ob of decisions.runtimeEquivalenceObligations || []) for (const rid of ob.ruleIds || []) if (!rtoIdsByRule.has(rid)) rtoIdsByRule.set(rid, ob.id);
+  const sortedRules = [...registry.rules].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const rows = [];
+  let idx = 0;
+  for (const k of order) {
+    const n = typeof cls[k] === 'number' ? cls[k] : 0;
+    for (let i = 0; i < n && idx < sortedRules.length; i += 1, idx += 1) {
+      const rule = sortedRules[idx];
+      const row = { ruleId: rule.id, domain: rule.domain, title: rule.title, classification: k, leanStatus: rule.leanStatus, refinementStatus: rule.refinementStatus };
+      if (k === 'lean-model-complete') row.reason = 'complete Lean model proof (selftest fixture)';
+      else if (k === 'bridgeable-now') { row.reason = 'target-matching verified kernel bridgeable now (selftest fixture)'; row.bridgeEvidence = 'selftest bridge evidence'; row.bridgedNow = true; row.bridgeStatus = 'proven'; row.refinementModule = 'Selftest'; row.theorems = ['selftest_bridge']; }
+      else if (k === 'runtime-dependent-bridge') { row.rtoId = rtoIdsByRule.get(rule.id) || (decisions.runtimeEquivalenceObligations[0] || {}).id || 'RTO-01'; row.rtoGroup = row.rtoId; row.rtoIds = [row.rtoId]; row.reason = 'runtime-dependent kernel; tracked under ' + row.rtoId + ' (selftest fixture)'; }
+      else { row.reason = 'L2Solo policy/configurable extension; not a C4 Lean model rule (selftest fixture)'; row.policyRationale = 'L2Solo policy/configurable extension'; }
+      rows.push(row);
+    }
+  }
+  while (idx < sortedRules.length) { const rule = sortedRules[idx]; idx += 1; rows.push({ ruleId: rule.id, domain: rule.domain, title: rule.title, classification: 'policy', reason: 'L2Solo policy/configurable extension (selftest fixture)', policyRationale: 'L2Solo policy/configurable extension' }); }
+  const counts = Object.fromEntries(order.map((k) => [k, rows.filter((r) => r.classification === k).length]));
+  const lcMatrix = {
+    schemaVersion: 1, schema: 'lean-completeness-matrix/v1', status: lc.status || 'lean-complete', publicSafe: true,
+    counts, classification: counts, rules: rows,
+    modelProofCoverage: lc.modelProofCoverage !== undefined ? lc.modelProofCoverage : { rules: counts['lean-model-complete'], total: 316, pct: 0 },
+    bridgeCoverage: lc.bridgeCoverage !== undefined ? lc.bridgeCoverage : { rules: counts['bridgeable-now'], total: 316, pct: 0 },
+    c4SpecAudits: lc.c4SpecAudits, c4RefinementAudits: lc.c4RefinementAudits, refinementModules: lc.refinementModules, ruleTheoremClaims: lc.ruleTheoremClaims,
+    pureLeanGapsRemaining: 0, p3Closed: 3, fakeBridges: 0,
+    rtoCoverage: { rtoGroups: (decisions.runtimeEquivalenceObligations || []).length, ruleIds: new Set((decisions.runtimeEquivalenceObligations || []).flatMap((o) => o.ruleIds || [])).size }
+  };
+  fs.writeFileSync(path.join(template, LEAN_COMPLETENESS_MATRIX), JSON.stringify(lcMatrix, null, 2) + '\n');
+  const obligations = decisions.runtimeEquivalenceObligations || [];
+  const allRuleIds = Array.from(new Set(obligations.flatMap((o) => o.ruleIds || []))).sort();
+  const rtoGroups = obligations.map((o) => ({ id: o.id, title: o.title, group: o.group, scope: o.scope, goal: o.goal, obligation: o.obligation, closure: o.closure, ruleIds: o.ruleIds.slice(), ruleCount: o.ruleIds.length }));
+  const runtimeHandoffIds = allRuleIds.filter((rid) => statusById.get(rid) === 'runtime-handoff');
+  const handoff = {
+    schemaVersion: 1, schema: 'c4-lean-to-rust-handoff/v1', title: 'Selftest handoff', goal: GOAL_V15_CANONICAL, status: 'reference-perfect', publicSafe: true,
+    readyForGoalV15: true, readyForRuntime: true,
+    counts: { rtoGroups: rtoGroups.length, ruleIds: allRuleIds.length, uniqueRuleIds: allRuleIds.length, runtimeHandoff: runtimeHandoffIds.length, resolvedResidual: allRuleIds.length - runtimeHandoffIds.length },
+    ruleIds: allRuleIds,
+    rtoGroups,
+    rules: allRuleIds.map((rid) => ({ ruleId: rid, rtoId: rtoIdsByRule.get(rid) || null, status: statusById.get(rid) || null }))
+  };
+  fs.writeFileSync(path.join(template, HANDOFF_PACK), JSON.stringify(handoff, null, 2) + '\n');
+  return { lcMatrix, handoff };
+}
+
 function runSelftest() {
   const srcRoot = process.env.C4_MATRIX_SELFTEST_SOURCE || DEFAULT_ROOT;
   const needed = [
@@ -1946,6 +2515,7 @@ function runSelftest() {
   ];
   const template = fs.mkdtempSync(path.join(os.tmpdir(), 'c4-runtime-target-template-'));
   for (const rel of needed) copyFileRel(srcRoot, template, rel);
+  writeLeanCompletenessFixtures(template);
   const writeRes = runWrite(template);
   if (!writeRes.ok) {
     printErrors('SELFTEST SETUP FAILED: cannot generate template matrix', writeRes.errors);
@@ -1969,11 +2539,13 @@ function runSelftest() {
   const rowMut = (fn) => (dir) => mutateJson(dir, MATRIX_JSON, (m) => fn(m.rules[0], m));
   const decMut = (fn) => (dir) => mutateJson(dir, DECISIONS_JSON, (d) => fn(d));
   const matMut = (fn) => (dir) => mutateJson(dir, MATRIX_JSON, fn);
+  const lcMut = (fn) => (dir) => mutateJson(dir, LEAN_COMPLETENESS_MATRIX, fn);
+  const handoffMut = (fn) => (dir) => mutateJson(dir, HANDOFF_PACK, fn);
   const obligationEntry = (over = {}) => Object.assign({
     id: 'RTO-SELFTEST', title: 'Selftest runtime-equivalence obligation', group: 'runtime-kernel-equivalence',
-    scope: 'runtime-equivalence', goal: 'Goal v14 clean-core runtime', ruleIds: ['death.exp_loss_brackets'],
-    obligation: 'Prove the Goal v14 clean-core runtime kernel refines the reference model.',
-    closure: 'Goal v14 Aeneas/Lean runtime refinement proof over clean-core kernels/state.',
+    scope: 'runtime-equivalence', goal: GOAL_V15_CANONICAL, ruleIds: ['death.exp_loss_brackets'],
+    obligation: 'Prove the Goal v15 one-pass clean-core runtime kernel refines the reference model.',
+    closure: 'Goal v15 Aeneas/Lean runtime refinement proof over clean-core kernels/state.',
     handoffIssues: ['https://github.com/TON14/L2Solo/issues/295'], semanticItemIds: ['A10']
   }, over);
   const runGeneratedCase = (name, mutateDecisions) => {
@@ -2000,8 +2572,15 @@ function runSelftest() {
       openIssue: 'https://github.com/TON14/L2Solo/issues/295'
     });
   });
-  runGeneratedCase('positive: extra Goal v14 runtime-equivalence obligation accepted (write+check)', (d) => {
-    d.runtimeEquivalenceObligations = [...d.runtimeEquivalenceObligations, obligationEntry({ id: 'RTO-SELFTEST' })];
+  runGeneratedCase('positive: Goal v15 runtime-equivalence obligation wording accepted (write+check)', (d) => {
+    d.runtimeEquivalenceObligations = d.runtimeEquivalenceObligations.map((o, i) => (i === 0 ? Object.assign({}, o, { obligation: o.obligation + ' Under Goal v15 one-pass clean-core runtime.', closure: o.closure + ' Goal v15 one-pass clean-core runtime closure.' }) : o));
+  });
+  runGeneratedCase('positive: shorter Goal v15 clean-core runtime wording accepted in row override (write+check)', (d) => {
+    const rid = 'death.exp_loss_brackets';
+    d.ruleOverrides[rid] = Object.assign({}, d.ruleOverrides[rid], { runtimeExpectation: 'Goal v15 clean-core runtime: align death penalty pipeline to the final target.' });
+  });
+  runGeneratedCase('positive: Goal v14 Lean-completeness wording allowed in semantic item evidence (write+check)', (d) => {
+    d.semanticItems[0].evidence = d.semanticItems[0].evidence + ' Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization evidence.';
   });
   runGeneratedCase('positive: negated zero-field wording accepted (write+check)', (d) => {
     const rid = Object.keys(d.ruleOverrides)[0] || 'death.exp_loss_brackets';
@@ -2107,7 +2686,7 @@ function runSelftest() {
   runCase('negative: data-handoff legacy statusValues definition', decMut((d) => { d.statusValues['data-handoff'] = 'legacy status'; }));
   // Goal v14 runtime-equivalence obligations and referenceProofDebt.
   runCase('negative: obligation reference scope counts as referenceProofDebt', decMut((d) => { d.runtimeEquivalenceObligations = [...d.runtimeEquivalenceObligations, obligationEntry({ id: 'RTO-REF', scope: 'reference' })]; }));
-  runCase('negative: obligation goal not Goal v14', decMut((d) => { d.runtimeEquivalenceObligations[0].goal = 'Goal v13 clean-core runtime'; }));
+  runCase('negative: obligation goal not Goal v15', decMut((d) => { d.runtimeEquivalenceObligations[0].goal = 'Goal v13 clean-core runtime'; }));
   runCase('negative: obligation missing closure', decMut((d) => { delete d.runtimeEquivalenceObligations[0].closure; }));
   runCase('negative: obligation unknown rule', decMut((d) => { d.runtimeEquivalenceObligations = [...d.runtimeEquivalenceObligations, obligationEntry({ id: 'RTO-UNKNOWN', ruleIds: ['ghost.rule'] })]; }));
   runCase('negative: obligation duplicate id', decMut((d) => { d.runtimeEquivalenceObligations = [...d.runtimeEquivalenceObligations, obligationEntry({ id: d.runtimeEquivalenceObligations[0].id })]; }));
@@ -2138,6 +2717,79 @@ function runSelftest() {
   runCase('negative: existing tests pass drift from source', matMut((m) => { m.runtimeOnly.existingTests.pass = (m.runtimeOnly.existingTests.pass || 0) - 1; }));
   runCase('negative: mismatch rule count drift from source', matMut((m) => { m.runtimeOnly.counts.mismatch.rules = (m.runtimeOnly.counts.mismatch.rules || 0) + 1; }));
   runCase('negative: new-finding mismatch', (dir) => mutateJson(dir, C4 + '/conformance/conformance-report.json', (r) => { r.mismatchAnalysis.counts.newFindingRules = 1; r.mismatchAnalysis.newFindings = [{ ruleId: 'selftest.new.finding' }]; }));
+  runCase('negative: matrix readyForGoalV15 false', matMut((m) => { m.readyForGoalV15 = false; m.metadata.readyForGoalV15 = false; }));
+  runCase('negative: stale matrix readyForGoalV13 property', matMut((m) => { m.readyForGoalV13 = true; }));
+  runCase('negative: stale metadata readyForGoalV13 property', matMut((m) => { m.metadata.readyForGoalV13 = true; }));
+  runCase('negative: matrix leanCompleteness missing', matMut((m) => { delete m.leanCompleteness; }));
+  runCase('negative: metadata leanCompleteness missing', matMut((m) => { delete m.metadata.leanCompleteness; }));
+  runCase('negative: matrix leanCompleteness classification drift', matMut((m) => { m.leanCompleteness.classification.policy += 1; }));
+  runCase('negative: decisions leanCompleteness missing', decMut((d) => { delete d.leanCompleteness; }));
+  runCase('negative: decisions readyForGoalV15 false', decMut((d) => { d.readyForGoalV15 = false; }));
+  runCase('negative: decisions readyForGoalV15 non-boolean', decMut((d) => { d.readyForGoalV15 = 'yes'; }));
+  runCase('negative: decisions leanCompleteness readyForGoalV15 false', decMut((d) => { d.leanCompleteness.readyForGoalV15 = false; }));
+  runCase('negative: decisions leanCompleteness classification sum mismatch', decMut((d) => { d.leanCompleteness.classification.policy += 1; }));
+  runCase('negative: decisions leanCompleteness classification disagree with matrix', decMut((d) => { d.leanCompleteness.classification['lean-model-complete'] -= 1; d.leanCompleteness.classification['runtime-dependent-bridge'] += 1; }));
+  runCase('negative: decisions leanCompleteness matrix path wrong', decMut((d) => { d.leanCompleteness.matrix = 'verification/c4/other.json'; }));
+  runCase('negative: decisions leanCompleteness handoffPack path wrong', decMut((d) => { d.leanCompleteness.handoffPack = 'verification/c4/other-handoff.json'; }));
+  runCase('negative: decisions leanCompleteness status wrong', decMut((d) => { d.leanCompleteness.status = 'not-complete'; }));
+  runCase('negative: decisions leanCompleteness bridgedRules mismatch', decMut((d) => { d.leanCompleteness.bridgedRules = (d.leanCompleteness.bridgedRules || 0) + 1; }));
+  runCase('negative: decisions leanCompleteness pureLeanGapsRemaining non-zero', decMut((d) => { d.leanCompleteness.pureLeanGapsRemaining = 1; }));
+  runCase('negative: decisions leanCompleteness p3Closed not 3', decMut((d) => { d.leanCompleteness.p3Closed = 2; }));
+  runCase('negative: decisions leanCompleteness fakeBridges non-zero', decMut((d) => { d.leanCompleteness.fakeBridges = 1; }));
+  runCase('negative: decisions leanCompleteness rtoCoverage wrong', decMut((d) => { d.leanCompleteness.rtoCoverage.ruleIds = 272; }));
+  runCase('negative: decisions leanCompleteness modelProofCoverage mismatch', decMut((d) => { d.leanCompleteness.modelProofCoverage = { rules: 1, total: 316, pct: 0 }; }));
+  runCase('negative: decisions leanCompleteness bridgeCoverage mismatch', decMut((d) => { d.leanCompleteness.bridgeCoverage = { rules: 999, total: 316, pct: 100 }; }));
+  runCase('negative: root goal missing Goal v15 runtime', decMut((d) => { d.goal = 'GIGA GOAL v14 — Lean Reference Completeness & Aeneas Bridge Maximization'; }));
+  runCase('negative: root title missing Goal v14 Lean completeness', decMut((d) => { d.title = 'C4 Runtime Target Decisions — Goal v15 one-pass clean-core runtime'; }));
+  runCase('negative: root notes contain Goal v14 clean-core runtime', decMut((d) => { d.notes = d.notes + ' Goal v14 clean-core runtime.'; }));
+  runCase('negative: root schemaNotes contain Goal v14 runtime-equivalence', decMut((d) => { d.schemaNotes[0] = 'Goal v14 runtime-equivalence obligations.'; }));
+  runCase('negative: lean-completeness-matrix.json missing', (dir) => fs.rmSync(path.join(dir, LEAN_COMPLETENESS_MATRIX)));
+  runCase('negative: lean-completeness-matrix.json invalid JSON', (dir) => fs.writeFileSync(path.join(dir, LEAN_COMPLETENESS_MATRIX), '{broken'));
+  runCase('negative: lean-completeness-matrix missing rows', lcMut((m) => { delete m.rules; }));
+  runCase('negative: lean-completeness-matrix missing rule row', lcMut((m) => { m.rules.splice(0, 1); }));
+  runCase('negative: lean-completeness-matrix duplicate rule row', lcMut((m) => { m.rules.push(Object.assign({}, m.rules[0])); }));
+  runCase('negative: lean-completeness-matrix invalid classification', lcMut((m) => { m.rules[0].classification = 'mystery-class'; }));
+  runCase('negative: lean-completeness-matrix missing reason', lcMut((m) => { const r = m.rules.find((x) => x.classification === 'lean-model-complete'); delete r.reason; }));
+  runCase('negative: lean-completeness-matrix runtime-dependent-bridge without RTO', lcMut((m) => { const r = m.rules.find((x) => x.classification === 'runtime-dependent-bridge'); delete r.rtoId; delete r.rtoGroup; delete r.rtoIds; }));
+  runCase('negative: lean-completeness-matrix runtime-dependent-bridge unknown RTO', lcMut((m) => { const r = m.rules.find((x) => x.classification === 'runtime-dependent-bridge'); r.rtoId = 'RTO-99'; r.rtoGroup = 'RTO-99'; r.rtoIds = ['RTO-99']; }));
+  runCase('negative: lean-completeness-matrix policy without policy rationale', lcMut((m) => { const r = m.rules.find((x) => x.classification === 'policy'); r.reason = 'some reason'; delete r.policyRationale; }));
+  runCase('negative: lean-completeness-matrix unbridged bridgeable-now', lcMut((m) => { const r = m.rules.find((x) => x.refinementStatus === 'none') || m.rules[0]; Object.assign(r, { classification: 'bridgeable-now', reason: 'bridgeable now', refinementStatus: 'none' }); delete r.bridgeEvidence; delete r.bridgedNow; delete r.bridgeStatus; delete r.refinementModule; delete r.theorems; }));
+  runCase('negative: lean-completeness-matrix lean-model-complete contradicts partial Lean layer', lcMut((m) => { const r = m.rules.find((x) => x.classification === 'lean-model-complete'); r.leanLayerStatus = 'partial'; }));
+  runCase('negative: lean-completeness-matrix fakeBridges non-zero', lcMut((m) => { m.fakeBridges = 1; }));
+  runCase('negative: lean-completeness-matrix pureLeanGapsRemaining non-zero', lcMut((m) => { m.pureLeanGapsRemaining = 1; }));
+  runCase('negative: lean-completeness-matrix p3Closed not 3', lcMut((m) => { m.p3Closed = 2; }));
+  runCase('negative: lean-completeness-matrix c4SpecAudits mismatch', lcMut((m) => { m.c4SpecAudits = (m.c4SpecAudits || 0) + 1; }));
+  runCase('negative: lean-completeness-matrix classification count disagrees with derived', lcMut((m) => { m.counts.policy = (m.counts.policy || 0) + 1; }));
+  runCase('negative: lean-to-rust-handoff.json missing', (dir) => fs.rmSync(path.join(dir, HANDOFF_PACK)));
+  runCase('negative: lean-to-rust-handoff.json invalid JSON', (dir) => fs.writeFileSync(path.join(dir, HANDOFF_PACK), '{broken'));
+  runCase('negative: handoff wrong schema', handoffMut((h) => { h.schema = 'c4-handoff/wrong'; }));
+  runCase('negative: handoff readyForGoalV15 false', handoffMut((h) => { h.readyForGoalV15 = false; }));
+  runCase('negative: handoff rtoGroups 9', handoffMut((h) => { h.rtoGroups.pop(); }));
+  runCase('negative: handoff duplicate RTO group', handoffMut((h) => { h.rtoGroups[1].id = h.rtoGroups[0].id; }));
+  runCase('negative: handoff ruleIds 272', handoffMut((h) => { h.ruleIds = h.ruleIds.slice(1); }));
+  runCase('negative: handoff duplicate ruleIds', handoffMut((h) => { h.ruleIds[1] = h.ruleIds[0]; }));
+  runCase('negative: handoff missing RTO rule id from rtoGroups', handoffMut((h) => { h.rtoGroups[0].ruleIds = h.rtoGroups[0].ruleIds.slice(1); h.rtoGroups[0].ruleCount = h.rtoGroups[0].ruleIds.length; }));
+  runCase('negative: handoff rules missing entry', handoffMut((h) => { h.rules.pop(); }));
+  runCase('negative: handoff rules duplicate ruleId', handoffMut((h) => { h.rules[1].ruleId = h.rules[0].ruleId; }));
+  runCase('negative: handoff rules extra unknown ruleId', handoffMut((h) => { h.rules[0].ruleId = 'ghost.rule'; }));
+  runCase('negative: handoff rules invalid rtoId', handoffMut((h) => { h.rules[0].rtoId = 'RTO-99'; }));
+  runCase('negative: handoff counts rtoGroups mismatch', handoffMut((h) => { h.counts.rtoGroups = 9; }));
+  runCase('negative: handoff counts ruleIds mismatch', handoffMut((h) => { h.counts.ruleIds = 272; }));
+  runCase('negative: handoff counts runtimeHandoff mismatch', handoffMut((h) => { h.counts.runtimeHandoff = (h.counts.runtimeHandoff || 0) + 1; }));
+  runCase('negative: handoff counts resolvedResidual mismatch', handoffMut((h) => { h.counts.resolvedResidual = (h.counts.resolvedResidual || 0) + 1; }));
+  runCase('negative: handoff group goal not Goal v15', handoffMut((h) => { h.rtoGroups[0].goal = 'Goal v13 clean-core runtime'; }));
+  runCase('negative: row runtimeExpectation Goal v15 missing', matMut((m) => { const r = m.rules.find((x) => x.status === 'runtime-handoff'); r.runtimeExpectation = 'align runtime behavior to the final reference target'; }));
+  runCase('negative: row runtimeExpectation Goal v14 clean-core runtime stale', rowMut((row) => { row.runtimeExpectation = 'Goal v14 clean-core runtime: do runtime work'; }));
+  runCase('negative: row runtimeExpectation Goal v14 runtime-equivalence stale', rowMut((row) => { row.runtimeExpectation = 'Goal v14 runtime-equivalence obligation: do runtime work'; }));
+  runCase('negative: row runtimeExpectation Goal v14 runtime handoff stale', rowMut((row) => { row.runtimeExpectation = 'Goal v14 runtime handoff: do runtime work'; }));
+  runCase('negative: semantic item runtimeExpectation Goal v14 clean-core runtime stale', decMut((d) => { d.semanticItems[0].runtimeExpectation = 'Goal v14 clean-core runtime: do runtime work'; }));
+  runCase('negative: component runtimeExpectation Goal v14 clean-core runtime stale', decMut((d) => { d.semanticItems.find((i) => i.id === 'A6').components[0].runtimeExpectation = 'Goal v14 clean-core runtime: do runtime work'; }));
+  runCase('negative: override runtimeExpectation Goal v14 runtime-equivalence stale', decMut((d) => { const rid = Object.keys(d.ruleOverrides)[0]; d.ruleOverrides[rid].runtimeExpectation = 'Goal v14 runtime-equivalence: do runtime work'; }));
+  runCase('negative: obligation goal not Goal v15', decMut((d) => { d.runtimeEquivalenceObligations[0].goal = 'Goal v13 clean-core runtime'; }));
+  runCase('negative: obligation obligation Goal v14 clean-core runtime stale', decMut((d) => { d.runtimeEquivalenceObligations[0].obligation = d.runtimeEquivalenceObligations[0].obligation + ' Goal v14 clean-core runtime.'; }));
+  runCase('negative: obligation closure Goal v14 runtime handoff stale', decMut((d) => { d.runtimeEquivalenceObligations[0].closure = d.runtimeEquivalenceObligations[0].closure + ' Goal v14 runtime handoff.'; }));
+  runCase('negative: statusValues runtime-handoff Goal v14 stale', decMut((d) => { d.statusValues['runtime-handoff'] = 'Final reference target; Goal v14 clean-core runtime implements/aligns; handoff issue recorded.'; }));
+
   let failed = 0;
   for (const c of cases) {
     const shouldFail = c.name.startsWith('negative:');
@@ -2149,7 +2801,7 @@ function runSelftest() {
   }
   try { fs.rmSync(template, { recursive: true, force: true }); } catch (e) { /* ignore */ }
   if (failed > 0) { console.error('SELFTEST FAILED: ' + failed + ' case(s)'); process.exit(1); }
-  console.log('SELFTEST PASSED: ' + cases.length + ' cases (positive clean/runtime-handoff/obligation/negated-wording fixtures + negative missing/extra/invalid/legacy-label/non-zero zero fields/medium confidence/limitation-data-gap-open wording/data-handoff/obligations/referenceProofDebt/readyForGoalV13-stale/Goal-v13-handoff/sign-off/open-TBD/missing-A/missing-sign-off/forbidden-token/source-drift/crosswalk-blocking-tests gates)');
+  console.log('SELFTEST PASSED: ' + cases.length + ' cases (positive clean/runtime-handoff/Goal-v15 obligation/Goal-v14-Lean-evidence/negated-wording fixtures + negative missing/extra/invalid/legacy-label/non-zero zero fields/medium confidence/limitation-data-gap-open wording/data-handoff/obligations/referenceProofDebt/readyForGoalV13-stale/Goal-v13-handoff/Goal-v14-runtime-stale/leanCompleteness/lean-completeness-matrix/handoff-pack/10-RTO-273-ids/sign-off/open-TBD/missing-A/missing-sign-off/forbidden-token/source-drift/crosswalk-blocking-tests gates)');
 }
 
 function main() {
@@ -2159,20 +2811,31 @@ function main() {
     return;
   }
   if (args.includes('--selftest')) { runSelftest(); return; }
+  if (args.includes('--dump-counts')) {
+    const rootArgDump = args.find((a) => a.startsWith('--root='));
+    const rootDump = rootArgDump ? path.resolve(rootArgDump.slice('--root='.length)) : DEFAULT_ROOT;
+    const errs = [];
+    const sDump = loadSources(rootDump, errs);
+    if (!sDump) { printErrors('FAIL: cannot load sources for --dump-counts', errs); process.exit(1); }
+    const countsDump = validateSources(sDump, errs);
+    if (!countsDump) { printErrors('FAIL: cannot compute counts for --dump-counts', errs); process.exit(1); }
+    process.stdout.write(JSON.stringify(countsDump, null, 2) + '\n');
+    return;
+  }
   const rootArg = args.find((a) => a.startsWith('--root='));
   const root = rootArg ? path.resolve(rootArg.slice('--root='.length)) : DEFAULT_ROOT;
   if (args.includes('--write')) {
     const res = runWrite(root);
     if (!res.ok) { printErrors('FAIL: runtime target matrix --write failed', res.errors); process.exit(1); }
     for (const n of res.notes) console.log('info: ' + n);
-    console.log('OK: runtime target matrix written: 316 rules / 8 domains / A1-A11 / reference-perfect / all zero fields 0 / readyForRuntime / readyForGoalV14 / runtimeEquivalenceObligations / formalAudit / runtimeOnly / lead-decided sign-off');
+    console.log('OK: runtime target matrix written: 316 rules / 8 domains / A1-A11 / reference-perfect / all zero fields 0 / readyForRuntime / readyForGoalV14 + readyForGoalV15 / leanCompleteness / 10 RTO groups / 273 rule ids / runtimeEquivalenceObligations / formalAudit / runtimeOnly / lead-decided sign-off');
     return;
   }
   if (args.includes('--check') || args.length === 0) {
     const res = runCheck(root);
     for (const n of res.notes) console.log('info: ' + n);
     if (!res.ok) { printErrors('FAIL: runtime target matrix drift guard', res.errors); process.exit(1); }
-    console.log('OK: runtime target matrix fresh and drift-guarded (316 rules, 8 domains, A1-A11, reference-perfect, all zero fields 0, formalAudit, runtimeEquivalenceObligations, runtimeOnly, readyForRuntime, readyForGoalV14, lead-decided sign-off; forbidden-token scan clean)');
+    console.log('OK: runtime target matrix fresh and drift-guarded (316 rules, 8 domains, A1-A11, reference-perfect, all zero fields 0, formalAudit, runtimeEquivalenceObligations, runtimeOnly, readyForRuntime, readyForGoalV14 + readyForGoalV15, leanCompleteness, 10 RTO groups / 273 rule ids, lead-decided sign-off; forbidden-token scan clean)');
     return;
   }
   console.error('unknown arguments: ' + args.join(' '));

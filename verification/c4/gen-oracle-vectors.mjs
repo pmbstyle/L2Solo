@@ -12673,7 +12673,7 @@ function d3RestoreEffects(serialized, nowMs) {
   const order = filtered.slice().sort((a, b) => (a.sequence ?? 0) - (b.sequence ?? 0));
   let active = [];
   for (const e of order) {
-    const item = { ...e, family: e.family ?? e.stackFamily ?? null };
+    const item = { ...e, family: e.family ?? e.stackFamily ?? null, order: e.order ?? e.stackOrder ?? undefined, debuff: e.debuff !== undefined ? e.debuff : (e.type === 'debuff' || e.type_ === 'debuff') };
     const res = d3StackDisplace(active, item);
     active = res.blocked ? active : active.filter((x) => !res.removedKeys.includes(x.key)).concat([item]);
   }

@@ -25,8 +25,10 @@ Clean-room exact model of the D3b effect rules from the pre-cutover
   limit;
 * periodic tick scheduling (stalled tick fires once, no catch-up), the DoT
   1-HP floor with the `kills` flag, and HoT/mana clamping;
-* expiry pruning (`expiresAt <= now`) and the logout persistence predicate
-  (non-expired, non-toggle buffs only).
+* expiry pruning (`expiresAt <= now`), the legacy buffs-only persistence
+  kernel and the final persist-all policy model (buffs, debuffs, toggles and
+  periodic DoT/HoT/mana tick state with exact remaining expiry/phase and
+  restore ordering).
 
 Runtime concerns are stated explicitly in each rule's registry entry: JSON /
 SQLite persistence, packet refresh ordering, periodic player DoT routing (CP
@@ -494,7 +496,7 @@ def activeAt (e : PersistEffect) (now : Int) : Bool :=
   | none => true
   | some t => decide (now < t)
 
-/-! Note: this Lean model and the proofs in `C4Spec.Proofs.Effects` cover the **buffs-only persistence kernel**. The final L2Solo policy is persist-all active effects (buffs, debuffs, toggles and periodic DoT/HoT/mana tick state with remaining expiry/phase) across logout/relogin; persist-all runtime implementation is a Goal v14 clean-core runtime-equivalence obligation (#293), and no claim is made that persist-all is formally proven here. -/
+/-! Note: `PersistEffect`, `shouldPersist`, `persistEffects`, `restoreEffects`, `pruneEffects` and the theorems built on them are the **legacy buffs-only persistence kernel**; they are kept unchanged so earlier rule claims stay valid. The final L2Solo policy is persist-all active effects (buffs, debuffs, toggles and periodic DoT/HoT/mana tick state with exact remaining expiry/phase) across logout/relogin. Its clean final model and proofs are in the "Final persist-all policy model" section below; the runtime implementation remains a Goal v15 one-pass clean-core runtime handoff (#293). -/
 
 /-- Logout persistence predicate: non-toggle buffs that are not expired. -/
 def shouldPersist (e : PersistEffect) (now : Int) : Bool :=
@@ -541,5 +543,254 @@ def restoreEffects (es : List SerializedEffect) (now : Int) : List SerializedEff
 /-- Expiry prune: remove effects whose expiry is due (`expiresAt <= now`). -/
 def pruneEffects (es : List PersistEffect) (now : Int) : List PersistEffect :=
   es.filter (fun e => match e.expiresAt with | none => true | some t => decide (now < t))
+
+/-! ## Final persist-all policy model (Goal v14)
+
+The final `effect.expiry_persistence` policy persists **all** active effects
+across logout/relogin: buffs, debuffs, toggles (active state and MP-drain
+continuation) and periodic DoT/HoT/mana tick state, with exact remaining expiry
+and period phase. Buffs, debuffs, toggles and periodic states share one
+persistence predicate; only the expiry boundary (`expiresAt <= now`) excludes an
+effect. This is the clean final model; the buffs-only kernel above is retained
+unchanged. -/
+
+/-- Persisted periodic tick block (`periodic` JSON object): kind, interval and
+exact remaining expiry/phase fields. `phaseMs`, `nextTickAt` and
+`remainingTicks` are nullable in the schema. -/
+structure PeriodicState where
+  periodicKind : String
+  intervalMs : Nat
+  remainingMs : Nat
+  phaseMs : Option Nat := none
+  nextTickAt : Option Nat := none
+  remainingTicks : Option Nat := none
+  deriving DecidableEq, Repr
+
+/-- Persisted toggle MP-drain continuation (`toggleMpDrain` JSON object). -/
+structure ToggleMpDrain where
+  amount : Rat
+  intervalMs : Nat
+  nextTickAt : Option Nat := none
+  remainingTicks : Option Nat := none
+  deriving DecidableEq, Repr
+
+/-- HP/posture condition of one persisted conditional stat block. -/
+structure ConditionalCondition where
+  actorHpPercentAtMost : Option Int := none
+  moving : Option Bool := none
+  seated : Option Bool := none
+  walking : Option Bool := none
+  deriving DecidableEq, Repr
+
+/-- Gear requirements of one persisted conditional stat block. -/
+structure ConditionalRequires where
+  armorKind : Option String := none
+  armorKinds : List String := []
+  excludedArmorKinds : List String := []
+  deriving DecidableEq, Repr
+
+/-- One persisted conditional stat block (condition, gear requirements and
+conditional stat payload). -/
+structure ConditionalStat where
+  condition : ConditionalCondition := {}
+  requires : Option ConditionalRequires := none
+  stats : List (String × Rat) := []
+  deriving DecidableEq, Repr
+
+/-- One active effect under the final persist-all policy. `type_` is the
+persisted schema discriminator (`"buff"`, `"debuff"` or `"toggle"`), `kind`
+the runtime effect kind, `toggle`/`toggleActive`/`toggleMpDrain` the toggle
+state and `periodic` the periodic DoT/HoT/mana tick state. `expiresAt = none`
+marks a toggle (no expiry). -/
+structure PersistAllEffect where
+  key : String
+  id : Nat := 0
+  level : Nat := 1
+  type_ : String := "buff"
+  kind : String := "buff"
+  name : String := ""
+  category : String := ""
+  stackFamily : Option String := none
+  stackOrder : Int := 0
+  dispellable : Bool := true
+  toggle : Bool := false
+  toggleActive : Bool := false
+  toggleMpDrain : Option ToggleMpDrain := none
+  stats : List (String × Rat) := []
+  conditionalStats : List ConditionalStat := []
+  expiresAt : Option Int := none
+  periodic : Option PeriodicState := none
+  sequence : Nat := 0
+  deriving DecidableEq, Repr
+
+/-- Serialized row of the final persist-all schema (field order mirrors the
+runtime JSON): `key`, `id`, `level`, `type`, `kind`, `name`, `category`,
+`stackFamily`, `stackOrder`, `dispellable`, `toggle`, `toggleActive`,
+`toggleMpDrain`, `stats`, `conditionalStats`, `expiresAt`, `periodic`,
+`sequence`. -/
+structure SerializedAllEffect where
+  key : String
+  id : Nat
+  level : Nat
+  type_ : String
+  kind : String
+  name : String
+  category : String
+  stackFamily : Option String
+  stackOrder : Int
+  dispellable : Bool
+  toggle : Bool
+  toggleActive : Bool
+  toggleMpDrain : Option ToggleMpDrain
+  stats : List (String × Rat)
+  conditionalStats : List ConditionalStat
+  expiresAt : Option Int
+  periodic : Option PeriodicState
+  sequence : Nat
+  deriving DecidableEq, Repr
+
+/-- Wall-clock activity under the final policy: `expiresAt <= now` is expired;
+no expiry (`none`, toggles) is active at every time. -/
+def activeAtAll (e : PersistAllEffect) (now : Int) : Bool :=
+  match e.expiresAt with
+  | none => true
+  | some t => decide (now < t)
+
+/-- Persist-all predicate: every non-expired active effect is persisted; buffs,
+debuffs, toggles and periodic states share one rule. -/
+def shouldPersistAll (e : PersistAllEffect) (now : Int) : Bool :=
+  activeAtAll e now
+
+/-- Expiry prune under the final policy (same active rule as `activeAtAll`). -/
+def pruneAllEffects (es : List PersistAllEffect) (now : Int) : List PersistAllEffect :=
+  es.filter (fun e => activeAtAll e now)
+
+/-- Serialize one active effect under persist-all. Toggle-only fields are
+normalized (`toggleActive = false`, `toggleMpDrain = none`) for non-toggles as
+in the reference serializer; every other field is copied verbatim. -/
+def serializeAllOne (e : PersistAllEffect) : SerializedAllEffect :=
+  { key := e.key, id := e.id, level := e.level, type_ := e.type_, kind := e.kind,
+    name := e.name, category := e.category, stackFamily := e.stackFamily,
+    stackOrder := e.stackOrder, dispellable := e.dispellable, toggle := e.toggle,
+    toggleActive := if e.toggle then e.toggleActive else false,
+    toggleMpDrain := if e.toggle then e.toggleMpDrain else none,
+    stats := e.stats, conditionalStats := e.conditionalStats,
+    expiresAt := e.expiresAt, periodic := e.periodic, sequence := e.sequence }
+
+/-- Deserialize one persisted row back into active effect state. -/
+def deserializeAllOne (s : SerializedAllEffect) : PersistAllEffect :=
+  { key := s.key, id := s.id, level := s.level, type_ := s.type_, kind := s.kind,
+    name := s.name, category := s.category, stackFamily := s.stackFamily,
+    stackOrder := s.stackOrder, dispellable := s.dispellable, toggle := s.toggle,
+    toggleActive := s.toggleActive, toggleMpDrain := s.toggleMpDrain,
+    stats := s.stats, conditionalStats := s.conditionalStats,
+    expiresAt := s.expiresAt, periodic := s.periodic, sequence := s.sequence }
+
+/-- Well-formed active effect: non-toggle entries do not carry toggle-only
+payloads. -/
+def WellFormedAll (e : PersistAllEffect) : Prop :=
+  e.toggle = false → e.toggleActive = false ∧ e.toggleMpDrain = none
+
+/-- Well-formed serialized row: non-toggle rows do not carry toggle-only
+payloads. -/
+def WellFormedSerializedAll (s : SerializedAllEffect) : Prop :=
+  s.toggle = false → s.toggleActive = false ∧ s.toggleMpDrain = none
+
+/-- Activity of a serialized row at wall-clock time `now` (same expiry boundary
+as `activeAtAll`). -/
+def serializedActiveAtAll (s : SerializedAllEffect) (now : Int) : Bool :=
+  match s.expiresAt with
+  | none => true
+  | some t => decide (now < t)
+
+/-- Persist all non-expired active effects at logout time (order-preserving map
+over the active sublist; buffs, debuffs, toggles and periodic states are all
+included). -/
+def persistAllEffects (es : List PersistAllEffect) (now : Int) : List SerializedAllEffect :=
+  (es.filter (fun e => shouldPersistAll e now)).map serializeAllOne
+
+/-- Insertion by ascending sequence for the final schema (stable for equal
+sequences). -/
+def insertAllBySeq (x : SerializedAllEffect) : List SerializedAllEffect → List SerializedAllEffect
+  | [] => [x]
+  | y :: ys => if x.sequence ≤ y.sequence then x :: y :: ys else y :: insertAllBySeq x ys
+
+def sortAllBySeq : List SerializedAllEffect → List SerializedAllEffect
+  | [] => []
+  | x :: xs => insertAllBySeq x (sortAllBySeq xs)
+
+/-- Restore stack metadata of one serialized row (effect kind `"debuff"` or
+serialized type `"debuff"` selects the debuff branch). -/
+def SerializedAllEffect.toStackEffect (s : SerializedAllEffect) : StackEffect :=
+  { key := s.key
+    family := s.stackFamily
+    order := some s.stackOrder
+    debuff := decide (s.kind = "debuff") || decide (s.type_ = "debuff")
+    level := Int.ofNat s.level }
+
+/-- Remove the first serialized row whose stack metadata equals `target`. -/
+def removeOneSerialized (target : StackEffect) :
+    List SerializedAllEffect → List SerializedAllEffect
+  | [] => []
+  | x :: xs => if x.toStackEffect = target then xs else x :: removeOneSerialized target xs
+
+/-- Remove each displaced stack target once (occurrence-based). -/
+def removeEachSerialized (targets : List StackEffect) (xs : List SerializedAllEffect) :
+    List SerializedAllEffect :=
+  targets.foldl (fun acc t => removeOneSerialized t acc) xs
+
+/-- Re-apply stack displacement for one restored row in ascending sequence
+order: blocked rows keep the active set unchanged; applied rows remove the
+displaced entries and append the row. -/
+def applyRestoreAll (active : List SerializedAllEffect) (next : SerializedAllEffect) :
+    List SerializedAllEffect :=
+  match displacedBy (active.map SerializedAllEffect.toStackEffect) next.toStackEffect with
+  | none => active
+  | some removed => removeEachSerialized removed active ++ [next]
+
+/-- Login restore phase order: parse -> filterExpired ->
+reapplyStackDisplacement -> restorePeriodicPhase -> restoreBeforeUserInfo ->
+refreshStatsAndPackets. -/
+inductive RestorePhase where
+  | parse
+  | filterExpired
+  | reapplyStackDisplacement
+  | restorePeriodicPhase
+  | restoreBeforeUserInfo
+  | refreshStatsAndPackets
+  deriving DecidableEq, Repr
+
+def restorePhaseOrder : List RestorePhase :=
+  [.parse, .filterExpired, .reapplyStackDisplacement, .restorePeriodicPhase,
+   .restoreBeforeUserInfo, .refreshStatsAndPackets]
+
+/-- Restore step 2: filter expired rows (`expiresAt <= now` excluded) and order
+remaining rows by ascending sequence. -/
+def restoreAllFiltered (es : List SerializedAllEffect) (now : Int) : List SerializedAllEffect :=
+  sortAllBySeq (es.filter (fun s => serializedActiveAtAll s now))
+
+/-- Restore with stack displacement re-applied in ascending sequence order
+(period phase fields are carried on each row and preserved). -/
+def restoreAllSerialized (es : List SerializedAllEffect) (now : Int) : List SerializedAllEffect :=
+  sortAllBySeq ((restoreAllFiltered es now).foldl applyRestoreAll [])
+
+/-- Restore active effect state from persisted rows: filter expired, re-apply
+stack displacement in sequence order and deserialize all fields. -/
+def restoreAllEffects (es : List SerializedAllEffect) (now : Int) : List PersistAllEffect :=
+  (restoreAllSerialized es now).map deserializeAllOne
+
+/-- Guarded login flow: restore completes before the computed UserInfo effect
+set is built, and stats/packets refresh after restore. -/
+structure LoginEffectFlow where
+  restored : List PersistAllEffect := []
+  userInfoEffects : List PersistAllEffect := []
+  statsRefreshedAfterRestore : Bool := false
+  deriving DecidableEq, Repr
+
+def loginEffectFlow (es : List SerializedAllEffect) (now : Int) : LoginEffectFlow :=
+  let restored := restoreAllEffects es now
+  { restored := restored
+    userInfoEffects := restored
+    statsRefreshedAfterRestore := true }
 
 end C4Spec.Effects

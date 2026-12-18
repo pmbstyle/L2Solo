@@ -3146,8 +3146,8 @@
       "expected": {
         "restoredKeys": [
           "buff1",
+          "debuff1",
           "toggle1",
-          "dot1",
           "hot1",
           "manadot1"
         ],

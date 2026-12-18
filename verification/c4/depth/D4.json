@@ -86,8 +86,8 @@
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Target C reached: math-model in Geodata.lean with general rational/integer specs and non-empty oracle vectors (leanStatus math-model, currentLevel C); f64/RNG boundary recorded in limit. Focus: LOS service branches (near-2D, see-over, walk fallback, missing data).",
-      "limit": "f64 distance/slope evaluation and per-step geodata sampling are pinned by oracle vectors; Lean proves the rational/integer decision branches and known boundaries (no double-exactness claim).",
+      "justification": "Target C reached: math-model in Geodata.lean with general rational/integer specs and non-empty oracle vectors (leanStatus math-model, currentLevel C); f64/RNG boundary recorded in limit. LOS service branches (near-2D, see-over, walk fallback, missing data) covered. Goal v14 Lean completeness component bridge: C4Refinement.Geodata.see_over_clear_refines / seeOverClear_eq_losSeeOver / see_over_clear_refines_losSeeOver / see_over_clear_refines_losDecision_near2d refine extracted see_over_clear to C4Spec.Geodata.losSeeOver and the post-swap near-2D branch (provenScope component; refinementStatus proven).",
+      "limit": "Math-model scope: f64 distance/slope evaluation and per-step geodata sampling are pinned by oracle vectors; Lean proves the rational/integer decision branches and component bridge covers see_over_clear + post-swap near-2D branch only. Full major-axis LOS sampling/walk loop, barrier/door state, closed-cell handling and runtime LOS call sites remain Goal v15 one-pass clean-core runtime handoff RTO-06 (#296/#357).",
       "currentLevel": "C"
     },
     "geodata.astar_heuristic": {
@@ -151,7 +151,7 @@
       "owner": "spec-d4d5",
       "justification": "Target B reached: general predicate/transition components proved in Geodata.lean (leanStatus proven-component, currentLevel B) with a recorded component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: zone Z gate, bbox/polygon containment and peace/town membership.",
       "currentLevel": "B",
-      "limit": "General containment predicates and zone-membership semantics are proved; zone polygon/table data (121 zones), first-data-order selected peace-zone name, ZoneIndex runtime data and wiring are data/runtime owned and vector-pinned. Containment matches public JS for audited data; the 60 uncovered C4 peace zones, 3 sparse Catacombs, duplicate/skewed spawns and 24 respawn-timer discrepancies are documented local snapshot reconciliation items closed at reference level by the full C4 snapshot/audit; runtime data loading is a Goal v14 runtime-equivalence obligation (#215)."
+      "limit": "General containment predicates and zone-membership semantics are proved; zone polygon/table data (121 zones), first-data-order selected peace-zone name, ZoneIndex runtime data and wiring are data/runtime owned and vector-pinned. Containment matches public JS for audited data; the 60 uncovered C4 peace zones, 3 sparse Catacombs, duplicate/skewed spawns and 24 respawn-timer discrepancies are documented local snapshot reconciliation items closed at reference level by the full C4 snapshot/audit; runtime data loading is a Goal v15 one-pass clean-core runtime-equivalence obligation (#215)."
     },
     "zone.peace_attack_refusal": {
       "formalizability": "exact",
@@ -185,7 +185,7 @@
       "priority": "P2",
       "owner": "spec-d4d5",
       "justification": "Target B reached: general predicate/transition components proved in WorldRules.lean (leanStatus proven-component, currentLevel B) with a recorded component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: Giran Arena bounds, known/restart/NPC values and arena bound iff.",
-      "limit": "Integer cuboid predicate and boundary coordinates are proved; arena runtime zone registration and duel interaction belong to the arena.* extension rules. Final L2Solo-policy non-C4 extension (handoff #332); extension geometry/vectors retained for optional separately scoped implementation; not part of the C4 C4 reference target or Goal v14 runtime.",
+      "limit": "Integer cuboid predicate and boundary coordinates are proved; arena runtime zone registration and duel interaction belong to the arena.* extension rules. Final L2Solo-policy non-C4 extension (handoff #332); extension geometry/vectors retained for optional separately scoped implementation; not part of the C4 C4 reference target or Goal v15 one-pass clean-core runtime.",
       "currentLevel": "B"
     },
     "aggro.detection": {
@@ -324,7 +324,7 @@
       "priority": "P2",
       "owner": "spec-d4d5",
       "justification": "Target B reached: general predicate/transition components proved in PvpParty.lean (leanStatus proven-component, currentLevel B) with a recorded component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: arena-death active/destination/flags and suppression components.",
-      "limit": "Pure arena-death decision/flags/destination and arena suppression components are proved; native arena restart path, duel-session lifecycle and DeathPacket wiring are integration handoffs. Final L2Solo-policy non-C4 extension (handoff #332, cross-ref #295); extension model/vectors retained for optional separately scoped implementation; not part of the C4 C4 reference target or Goal v14 runtime.",
+      "limit": "Pure arena-death decision/flags/destination and arena suppression components are proved; native arena restart path, duel-session lifecycle and DeathPacket wiring are integration handoffs. Final L2Solo-policy non-C4 extension (handoff #332, cross-ref #295); extension model/vectors retained for optional separately scoped implementation; not part of the C4 C4 reference target or Goal v15 one-pass clean-core runtime.",
       "currentLevel": "B"
     },
     "restart.escape_recall": {
@@ -377,8 +377,8 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Target B reached: general predicate/transition components proved in Proofs.lean with a component/data limit; the promoted geodata Lean pair covers C4-derivable integer primitives (cell decode, cell step, region cell index, LOS component, A* heuristic) used by the C4 geodata rules; the A* heuristic itself is L2Solo-policy implementation guidance; block-type dispatch/nearest-layer fallback, full LOS sampling, walk/A* chains, loading/barriers and planner/wish/bot prototypes are implementation boundaries carried by the geodata.los and geodata.barriers rules.",
-      "limit": "DEC-17 prototype boundary: 9 promoted geodata theorems / 7 functions map to C4-derivable components; unproven codec dispatch/LOS sampling/walk-A* chains/loading/barriers are implementation/formal boundaries tracked by the geodata rules (handoffs 296/357); no independent JS oracle for walk/LOS/path; final C4-public resolved target with no semantic question remaining.",
+      "justification": "Target B reached: general predicate/transition components proved in GeodataLean/Proofs.lean with a component limit; Goal v14 Lean completeness bridges all 7 extracted geodata primitives to C4Spec/GeodataLean models via C4Refinement.Geodata (8 existing + 3 new theorems, provenScope component). The promoted geodata Lean pair covers C4-derivable integer primitives (cell decode, cell step, region cell index, LOS component, A* heuristic); A* heuristic is L2Solo-policy implementation guidance; block-type dispatch/nearest-layer fallback, full LOS sampling, walk/A* chains, loading/barriers and planner/wish/bot prototypes are implementation boundaries carried by geodata.los and geodata.barriers.",
+      "limit": "DEC-17 prototype boundary: 9 promoted geodata theorems / 7 functions map to C4-derivable components and are bridged by 11 C4Refinement.Geodata theorems (provenScope component); unproven codec dispatch/LOS sampling/walk-A* chains/loading/barriers remain implementation/formal boundaries tracked by the geodata rules (handoffs 296/357, RTO-06); no independent JS oracle for walk/LOS/path; final C4-public resolved target with no semantic question remaining.",
       "currentLevel": "B"
     }
   }

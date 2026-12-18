@@ -145,4 +145,76 @@ theorem pkKillKarma_eq_min_of_low_pk {actorPk actorLevel victimLevel : Nat}
     pkKillKarma actorPk actorLevel victimLevel = minKarma :=
   C4Spec.Proofs.Karma.pkKillKarma_eq_min_of_low_pk hpk hlv
 
+/-! ## General kill-outcome matrix characterization -/
+
+theorem flagsAttacker_false_iff (targetKarma : Nat) :
+    flagsAttacker targetKarma = false ↔ targetKarma ≠ 0 := by
+  unfold flagsAttacker
+  simp
+
+theorem killOutcome_eq_pvp_iff (killerKarma victimKarma : Nat)
+    (victimFlagged mutualWar victimIsPlayer : Bool) :
+    killOutcome killerKarma victimKarma victimFlagged mutualWar victimIsPlayer =
+        KillOutcome.pvp ↔
+      victimIsPlayer = true ∧
+        ((killerKarma = 0 ∧ victimKarma = 0 ∧ victimFlagged = true) ∨
+          mutualWar = true ∨ victimKarma ≠ 0) := by
+  cases victimIsPlayer <;> cases victimFlagged <;> cases mutualWar <;>
+    by_cases hk : killerKarma = 0 <;> by_cases hv : victimKarma = 0 <;>
+    simp [killOutcome, hk, hv]
+
+theorem killOutcome_eq_pk_iff (killerKarma victimKarma : Nat)
+    (victimFlagged mutualWar victimIsPlayer : Bool) :
+    killOutcome killerKarma victimKarma victimFlagged mutualWar victimIsPlayer =
+        KillOutcome.pk ↔
+      victimIsPlayer = true ∧ mutualWar = false ∧ victimKarma = 0 ∧
+        victimFlagged = false := by
+  cases victimIsPlayer <;> cases victimFlagged <;> cases mutualWar <;>
+    by_cases hk : killerKarma = 0 <;> by_cases hv : victimKarma = 0 <;>
+    simp [killOutcome, hk, hv]
+
+theorem killOutcome_eq_karma_iff (killerKarma victimKarma : Nat)
+    (victimFlagged mutualWar victimIsPlayer : Bool) :
+    killOutcome killerKarma victimKarma victimFlagged mutualWar victimIsPlayer =
+        KillOutcome.karma ↔
+      victimIsPlayer = false ∧ mutualWar = false ∧ victimKarma = 0 ∧
+        victimFlagged = false := by
+  cases victimIsPlayer <;> cases victimFlagged <;> cases mutualWar <;>
+    by_cases hk : killerKarma = 0 <;> by_cases hv : victimKarma = 0 <;>
+    simp [killOutcome, hk, hv]
+
+theorem killOutcome_eq_none_iff (killerKarma victimKarma : Nat)
+    (victimFlagged mutualWar victimIsPlayer : Bool) :
+    killOutcome killerKarma victimKarma victimFlagged mutualWar victimIsPlayer =
+        KillOutcome.none ↔
+      (victimIsPlayer = true ∧ killerKarma ≠ 0 ∧ victimKarma = 0 ∧
+          mutualWar = false ∧ victimFlagged = true) ∨
+        (victimIsPlayer = false ∧
+          (mutualWar = true ∨ victimKarma ≠ 0 ∨ victimFlagged = true)) := by
+  cases victimIsPlayer <;> cases victimFlagged <;> cases mutualWar <;>
+    by_cases hk : killerKarma = 0 <;> by_cases hv : victimKarma = 0 <;>
+    simp [killOutcome, hk, hv]
+
+theorem killOutcome_pk_or_karma_iff (killerKarma victimKarma : Nat)
+    (victimFlagged mutualWar victimIsPlayer : Bool) :
+    (killOutcome killerKarma victimKarma victimFlagged mutualWar victimIsPlayer =
+          KillOutcome.pk ∨
+        killOutcome killerKarma victimKarma victimFlagged mutualWar victimIsPlayer =
+          KillOutcome.karma) ↔
+      mutualWar = false ∧ victimKarma = 0 ∧ victimFlagged = false := by
+  rw [killOutcome_eq_pk_iff, killOutcome_eq_karma_iff]
+  cases victimIsPlayer <;> simp
+
+theorem killOutcome_complete_partition (killerKarma victimKarma : Nat)
+    (victimFlagged mutualWar victimIsPlayer : Bool) :
+    killOutcome killerKarma victimKarma victimFlagged mutualWar victimIsPlayer =
+        KillOutcome.pvp ∨
+      killOutcome killerKarma victimKarma victimFlagged mutualWar victimIsPlayer =
+        KillOutcome.pk ∨
+      killOutcome killerKarma victimKarma victimFlagged mutualWar victimIsPlayer =
+        KillOutcome.karma ∨
+      killOutcome killerKarma victimKarma victimFlagged mutualWar victimIsPlayer =
+        KillOutcome.none := by
+  cases killOutcome killerKarma victimKarma victimFlagged mutualWar victimIsPlayer <;> simp
+
 end C4Spec.Proofs.Pvp

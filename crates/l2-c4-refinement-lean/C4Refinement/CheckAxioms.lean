@@ -9,8 +9,10 @@ import C4Refinement.Siege
 import C4Refinement.Servitor
 import C4Refinement.HardCaps
 import C4Refinement.Combat
+import C4Refinement.Reflection
 import C4Refinement.EnchantScaling
 import C4Refinement.Requirements
+import C4Refinement.Vitals
 
 /-! Machine-checked axiom audit for every public refinement theorem. Each
     theorem must depend only on Lean standard axioms (`propext`,
@@ -42,6 +44,9 @@ import C4Refinement.Requirements
 #print axioms C4Refinement.Geodata.natCast_ediv_mul_eq
 #print axioms C4Refinement.Geodata.vertical_heuristic_units_refines
 #print axioms C4Refinement.Geodata.vertical_heuristic_symmetric_refines
+#print axioms C4Refinement.Geodata.seeOverClear_eq_losSeeOver
+#print axioms C4Refinement.Geodata.see_over_clear_refines_losSeeOver
+#print axioms C4Refinement.Geodata.see_over_clear_refines_losDecision_near2d
 #print axioms C4Refinement.WeightPenalty.weight_penalty_grade_refines
 #print axioms C4Refinement.WeightPenalty.weight_penalty_run_spd_pct_refines
 #print axioms C4Refinement.WeightPenalty.weight_penalty_regen_pct_refines
@@ -112,3 +117,9 @@ import C4Refinement.Requirements
 #print axioms C4Refinement.Requirements.requirements_bitmask_holds_eq
 #print axioms C4Refinement.Requirements.requirements_bitmask_holds_wp
 #print axioms C4Refinement.Requirements.requirements_bitmask_holds_refines
+#print axioms C4Refinement.Reflection.reflectionSplit_eq_effect
+#print axioms C4Refinement.Reflection.melee_reflection_split_refines_reflection
+#print axioms C4Refinement.Vitals.i64_hcast_u64_val_eq
+#print axioms C4Refinement.Vitals.clamp_vital_index_wp
+#print axioms C4Refinement.Vitals.clamp_vital_index_refines
+#print axioms C4Refinement.Vitals.clamp_vital_index_lt

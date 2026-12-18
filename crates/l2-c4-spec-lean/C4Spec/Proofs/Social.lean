@@ -731,4 +731,217 @@ theorem olympiadEligible_noblesse_link (p : OlympiadParams) (e : OlympiadEntry)
     (h : p.requiresNoblesse = true) (he : olympiadEligible p e = true) : e.noblesse = true := by
   exact olympiadEligible_requires_noblesse he h
 
+/-! ## General Olympiad point, Gate Pass and hero-ranking characterizations
+(Goal v14 second wave) -/
+
+theorem olympiadPointsAtDay_eq (p : OlympiadParams) (day : Nat) :
+    olympiadPointsAtDay p day =
+      p.initialPoints + p.weeklyPoints * min (day / 7) p.weeklyBonusCount := rfl
+
+theorem olympiadPointsAtDay_ge_initial (p : OlympiadParams) (day : Nat) :
+    p.initialPoints ≤ olympiadPointsAtDay p day := by
+  rw [olympiadPointsAtDay_eq]
+  have h := Nat.zero_le (p.weeklyPoints * min (day / 7) p.weeklyBonusCount)
+  omega
+
+theorem olympiadPointsAtDay_le_cap (p : OlympiadParams) (day : Nat) :
+    olympiadPointsAtDay p day ≤
+      p.initialPoints + p.weeklyPoints * p.weeklyBonusCount := by
+  rw [olympiadPointsAtDay_eq]
+  have hm : min (day / 7) p.weeklyBonusCount ≤ p.weeklyBonusCount :=
+    Nat.min_le_right _ _
+  have h := Nat.mul_le_mul_left p.weeklyPoints hm
+  omega
+
+theorem olympiadPointsAtDay_mono_day (p : OlympiadParams) {d1 d2 : Nat} (h : d1 ≤ d2) :
+    olympiadPointsAtDay p d1 ≤ olympiadPointsAtDay p d2 := by
+  rw [olympiadPointsAtDay_eq, olympiadPointsAtDay_eq]
+  have hdiv : d1 / 7 ≤ d2 / 7 := Nat.div_le_div_right h
+  have hmin : min (d1 / 7) p.weeklyBonusCount ≤ min (d2 / 7) p.weeklyBonusCount := by
+    by_cases hc : d1 / 7 ≤ p.weeklyBonusCount
+    · rw [Nat.min_eq_left hc]
+      exact Nat.le_min.mpr ⟨hdiv, hc⟩
+    · have hc2 : ¬ d2 / 7 ≤ p.weeklyBonusCount := by omega
+      rw [Nat.min_eq_right (by omega), Nat.min_eq_right (by omega)]
+      omega
+  have hmul := Nat.mul_le_mul_left p.weeklyPoints hmin
+  omega
+
+theorem olympiadPointsAtDay_of_lt_seven (p : OlympiadParams) {day : Nat} (h : day < 7) :
+    olympiadPointsAtDay p day = p.initialPoints := by
+  rw [olympiadPointsAtDay_eq]
+  have h0 : day / 7 = 0 := Nat.div_eq_of_lt h
+  rw [h0]
+  simp
+
+theorem olympiadPointsAtDay_saturates (p : OlympiadParams) {day : Nat}
+    (h : p.weeklyBonusCount ≤ day / 7) :
+    olympiadPointsAtDay p day =
+      p.initialPoints + p.weeklyPoints * p.weeklyBonusCount := by
+  rw [olympiadPointsAtDay_eq]
+  have hm : min (day / 7) p.weeklyBonusCount = p.weeklyBonusCount :=
+    Nat.min_eq_right h
+  rw [hm]
+
+theorem olympiadPointsAtDay_week_step (p : OlympiadParams) (day : Nat) :
+    olympiadPointsAtDay p (day + 7) =
+      p.initialPoints + p.weeklyPoints * min (day / 7 + 1) p.weeklyBonusCount := by
+  rw [olympiadPointsAtDay_eq]
+  have hdiv : (day + 7) / 7 = day / 7 + 1 := by
+    have h := Nat.add_mul_div_left day 1 (by decide : 0 < 7)
+    rw [show day + 7 = day + 7 * 1 by rfl]
+    exact h
+  rw [hdiv]
+
+theorem olympiadApplyPointTransfer_eq (p : OlympiadParams) (winner loser : Nat) :
+    olympiadApplyPointTransfer p winner loser =
+      (winner + olympiadPointTransfer p winner loser,
+        loser - olympiadPointTransfer p winner loser) := rfl
+
+theorem olympiadApplyPointTransfer_fst (p : OlympiadParams) (winner loser : Nat) :
+    (olympiadApplyPointTransfer p winner loser).1 =
+      winner + olympiadPointTransfer p winner loser := rfl
+
+theorem olympiadApplyPointTransfer_snd (p : OlympiadParams) (winner loser : Nat) :
+    (olympiadApplyPointTransfer p winner loser).2 =
+      loser - olympiadPointTransfer p winner loser := rfl
+
+theorem olympiadApplyPointTransfer_winner_ge (p : OlympiadParams) (winner loser : Nat) :
+    winner ≤ (olympiadApplyPointTransfer p winner loser).1 := by
+  rw [olympiadApplyPointTransfer_fst]
+  exact Nat.le_add_right _ _
+
+theorem olympiadApplyPointTransfer_loser_le (p : OlympiadParams) (winner loser : Nat) :
+    (olympiadApplyPointTransfer p winner loser).2 ≤ loser := by
+  rw [olympiadApplyPointTransfer_snd]
+  exact Nat.sub_le _ _
+
+theorem olympiadApplyPointTransfer_loser_add_delta (p : OlympiadParams) (winner loser : Nat) :
+    (olympiadApplyPointTransfer p winner loser).2 +
+      olympiadPointTransfer p winner loser = loser := by
+  rw [olympiadApplyPointTransfer_snd]
+  exact Nat.sub_add_cancel (olympiadPointTransfer_le_loser p winner loser)
+
+theorem olympiadApplyPointTransfer_total (p : OlympiadParams) (winner loser : Nat) :
+    (olympiadApplyPointTransfer p winner loser).1 +
+      (olympiadApplyPointTransfer p winner loser).2 = winner + loser := by
+  rw [olympiadApplyPointTransfer_fst, olympiadApplyPointTransfer_snd]
+  have h := olympiadPointTransfer_le_loser p winner loser
+  omega
+
+theorem olympiadApplyPointTransfer_delta_le_winner (p : OlympiadParams) (winner loser : Nat) :
+    olympiadPointTransfer p winner loser ≤ winner :=
+  olympiadPointTransfer_le_winner p winner loser
+
+theorem olympiadApplyPointTransfer_delta_le_loser (p : OlympiadParams) (winner loser : Nat) :
+    olympiadPointTransfer p winner loser ≤ loser :=
+  olympiadPointTransfer_le_loser p winner loser
+
+theorem olympiadGatePassesFor_eq (points : Nat) :
+    olympiadGatePassesFor points = points * 1000 := by
+  simp [olympiadGatePassesFor, olympiadGatePassesPerPoint]
+
+theorem olympiadGatePassesFor_mono {p1 p2 : Nat} (h : p1 ≤ p2) :
+    olympiadGatePassesFor p1 ≤ olympiadGatePassesFor p2 := by
+  rw [olympiadGatePassesFor_eq, olympiadGatePassesFor_eq]
+  exact Nat.mul_le_mul_right 1000 h
+
+theorem olympiadGatePassesFor_pos_iff (points : Nat) :
+    0 < olympiadGatePassesFor points ↔ 0 < points := by
+  rw [olympiadGatePassesFor_eq]
+  omega
+
+theorem olympiadExchangeGatePasses_eq (points : Nat) :
+    olympiadExchangeGatePasses points = min points 2000 * 1000 := by
+  simp [olympiadExchangeGatePasses, olympiadGatePassesFor, olympiadExchangeablePoints,
+    olympiadExchangeCapPoints, olympiadGatePassesPerPoint, olympiadDefaultParams]
+
+theorem olympiadExchangeGatePasses_le_cap (points : Nat) :
+    olympiadExchangeGatePasses points ≤ 2000000 := by
+  rw [olympiadExchangeGatePasses_eq]
+  have hm : min points 2000 ≤ 2000 := Nat.min_le_right _ _
+  have hmul := Nat.mul_le_mul_right 1000 hm
+  omega
+
+theorem olympiadExchangeGatePasses_of_le {points : Nat} (h : points ≤ 2000) :
+    olympiadExchangeGatePasses points = points * 1000 := by
+  rw [olympiadExchangeGatePasses_eq]
+  have hm : min points 2000 = points := Nat.min_eq_left h
+  rw [hm]
+
+theorem olympiadExchangeGatePasses_of_ge {points : Nat} (h : 2000 ≤ points) :
+    olympiadExchangeGatePasses points = 2000000 := by
+  rw [olympiadExchangeGatePasses_eq]
+  have hm : min points 2000 = 2000 := Nat.min_eq_right h
+  rw [hm]
+
+theorem olympiadExchangeGatePasses_mono {p1 p2 : Nat} (h : p1 ≤ p2) :
+    olympiadExchangeGatePasses p1 ≤ olympiadExchangeGatePasses p2 := by
+  rw [olympiadExchangeGatePasses_eq, olympiadExchangeGatePasses_eq]
+  have hmin : min p1 2000 ≤ min p2 2000 := by
+    by_cases h1 : p1 ≤ 2000
+    · rw [Nat.min_eq_left h1]
+      exact Nat.le_min.mpr ⟨by omega, h1⟩
+    · have h2 : ¬ p2 ≤ 2000 := by omega
+      rw [Nat.min_eq_right (by omega), Nat.min_eq_right (by omega)]
+      omega
+  exact Nat.mul_le_mul_right 1000 hmin
+
+theorem olympiadExchangeGatePasses_pos_iff (points : Nat) :
+    0 < olympiadExchangeGatePasses points ↔ 0 < points := by
+  rw [olympiadExchangeGatePasses_eq]
+  constructor
+  · intro h
+    by_cases hp : 0 < points
+    · exact hp
+    · exfalso
+      have hp0 : points = 0 := by omega
+      rw [hp0] at h
+      have h0 : min 0 2000 = 0 := by decide
+      rw [h0] at h
+      omega
+  · intro hp
+    have hmin : 1 ≤ min points 2000 := Nat.le_min.mpr ⟨by omega, by decide⟩
+    have hm := Nat.mul_le_mul_right 1000 hmin
+    omega
+
+theorem heroOutranks_eq_true_iff (a b : OlympiadEntry) :
+    heroOutranks a b = true ↔
+      b.points < a.points ∨ (b.points = a.points ∧ b.matchCount < a.matchCount) := by
+  unfold heroOutranks
+  exact decide_eq_true_iff
+
+theorem heroOutranks_eq_false_iff (a b : OlympiadEntry) :
+    heroOutranks a b = false ↔
+      a.points < b.points ∨ (a.points = b.points ∧ a.matchCount ≤ b.matchCount) := by
+  unfold heroOutranks
+  rw [decide_eq_false_iff_not]
+  omega
+
+theorem heroOutranks_trans {a b c : OlympiadEntry}
+    (h1 : heroOutranks a b = true) (h2 : heroOutranks b c = true) :
+    heroOutranks a c = true := by
+  rw [heroOutranks_eq_true_iff] at h1 h2 ⊢
+  omega
+
+theorem heroOutranks_tie_false (a b : OlympiadEntry)
+    (hp : a.points = b.points) (hm : a.matchCount = b.matchCount) :
+    heroOutranks a b = false ∧ heroOutranks b a = false := by
+  rw [heroOutranks_eq_false_iff, heroOutranks_eq_false_iff]
+  omega
+
+theorem heroOutranks_total (a b : OlympiadEntry) :
+    heroOutranks a b = true ∨ heroOutranks b a = true ∨
+      (a.points = b.points ∧ a.matchCount = b.matchCount) := by
+  by_cases h1 : b.points < a.points
+  · left; rw [heroOutranks_eq_true_iff]; left; exact h1
+  · by_cases h2 : a.points < b.points
+    · right; left; rw [heroOutranks_eq_true_iff]; left; exact h2
+    · have hpeq : a.points = b.points := by omega
+      by_cases h3 : b.matchCount < a.matchCount
+      · left; rw [heroOutranks_eq_true_iff]; right; exact ⟨hpeq.symm, h3⟩
+      · by_cases h4 : a.matchCount < b.matchCount
+        · right; left; rw [heroOutranks_eq_true_iff]; right; exact ⟨hpeq, h4⟩
+        · right; right; exact ⟨hpeq, by omega⟩
+
 end C4Spec.Proofs.Social

@@ -7726,7 +7726,7 @@
       ]
     },
     "oracle-vectors/effects.json": {
-      "sha256": "3eec94bca179fc96314a9becba72f64653152e035d9037c2c5a35a05d9e99f48",
+      "sha256": "d2bde0e62bc3ef7a2617e08404ba90c803c1506ae6942d96e327fe1bdd8bf036",
       "rules": [
         "effect.stack_displacement",
         "effect.buff_slot_limits",
