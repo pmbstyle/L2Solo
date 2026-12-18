@@ -1402,12 +1402,12 @@ function buildD4Prototype(ctx) {
   const vectors = [];
   const push = (ruleId, id, inputs, expected, arithmetic, method = "reference_data_comparison", extra = {}) =>
     vectors.push({ ...vec(ruleId, id, inputs, expected, arithmetic, cite, method), ...extra });
-  const geoTheorems = readLeanTheorems(ctx.REPO_ROOT, "crates/l2-geodata-lean/GeodataLean/Proofs.lean");
-  const plannerTheorems = readLeanTheorems(ctx.REPO_ROOT, "crates/l2-planner-lean/PlannerLean/Proofs.lean");
-  const wishTheorems = readLeanTheorems(ctx.REPO_ROOT, "crates/l2-wish-lean/WishLean/Proofs.lean");
-  const combatTheorems = readLeanTheorems(ctx.REPO_ROOT, "crates/l2-combat-lean/CombatLean/Proofs.lean");
+  const geoTheorems = readLeanTheorems(ctx.REPO_ROOT, "formal/aeneas/geodata/GeodataLean/Proofs.lean");
+  const plannerTheorems = readLeanTheorems(ctx.REPO_ROOT, "formal/aeneas/planner/PlannerLean/Proofs.lean");
+  const wishTheorems = readLeanTheorems(ctx.REPO_ROOT, "formal/aeneas/wish/WishLean/Proofs.lean");
+  const combatTheorems = readLeanTheorems(ctx.REPO_ROOT, "formal/aeneas/combat/CombatLean/Proofs.lean");
   const manifest = readRepoJson("scripts/geodata-release.json").manifest;
-  push("prototype.geodata_model", "geodata-proof-inventory", { module: "crates/l2-geodata-lean/GeodataLean/Proofs.lean" }, {
+  push("prototype.geodata_model", "geodata-proof-inventory", { module: "formal/aeneas/geodata/GeodataLean/Proofs.lean" }, {
     theorems: geoTheorems, count: geoTheorems.length,
     rules: ["geodata.cell_decode", "geodata.cell_step_rule", "geodata.region_cell_index", "geodata.los", "geodata.astar_heuristic"],
     unproven: ["block-type dispatch/nearest-layer fallback", "full LOS sampling", "straight-walk/A* chains", "barriers/obstacles/data loading"],
@@ -2305,7 +2305,7 @@ export function crossCheckD45({ loadPreCutover, readRepoJson, assertClose, files
   }
   for (const v of byRule("d4-prototype-boundary.json", "prototype.geodata_model")) {
     if (v.id === "geodata-proof-inventory") {
-      assertClose(v.expected.theorems, readLeanTheorems(REPO_ROOT, "crates/l2-geodata-lean/GeodataLean/Proofs.lean"), "geodata theorem inventory");
+      assertClose(v.expected.theorems, readLeanTheorems(REPO_ROOT, "formal/aeneas/geodata/GeodataLean/Proofs.lean"), "geodata theorem inventory");
       const manifest = readRepoJson("scripts/geodata-release.json").manifest;
       assertClose(v.geodataManifest.regions, manifest.regions.length, "geodata manifest regions");
       assertClose(v.geodataManifest.excludedRegions, manifest.excludedRegions, "geodata manifest excluded");
@@ -2314,9 +2314,9 @@ export function crossCheckD45({ loadPreCutover, readRepoJson, assertClose, files
   }
   for (const v of byRule("d4-prototype-boundary.json", "prototype.bot_planner_wish_boundary")) {
     if (v.id === "planner-wish-boundary-inventory") {
-      assertClose(v.expected.plannerTheorems, readLeanTheorems(REPO_ROOT, "crates/l2-planner-lean/PlannerLean/Proofs.lean"), "planner theorem inventory");
-      assertClose(v.expected.wishTheorems, readLeanTheorems(REPO_ROOT, "crates/l2-wish-lean/WishLean/Proofs.lean"), "wish theorem inventory");
-      assertClose(v.expected.combatTheorems, readLeanTheorems(REPO_ROOT, "crates/l2-combat-lean/CombatLean/Proofs.lean"), "combat theorem inventory");
+      assertClose(v.expected.plannerTheorems, readLeanTheorems(REPO_ROOT, "formal/aeneas/planner/PlannerLean/Proofs.lean"), "planner theorem inventory");
+      assertClose(v.expected.wishTheorems, readLeanTheorems(REPO_ROOT, "formal/aeneas/wish/WishLean/Proofs.lean"), "wish theorem inventory");
+      assertClose(v.expected.combatTheorems, readLeanTheorems(REPO_ROOT, "formal/aeneas/combat/CombatLean/Proofs.lean"), "combat theorem inventory");
     }
   }
   const waterAudit = byRule("zones-water.json", "zone.water_underwater").find((v) => v.id === "water-zone-table-audit");

@@ -4559,7 +4559,7 @@
           "classification": "lean-model-complete",
           "bridgedNow": true,
           "status": "proven",
-          "module": "crates/l2-c4-refinement-lean/C4Refinement/Progression.lean",
+          "module": "formal/c4-refinement/C4Refinement/Progression.lean",
           "theorems": [
             "C4Refinement.Progression.effective_level_cap_refines",
             "C4Refinement.Progression.clamp_level_refines",
@@ -4574,7 +4574,7 @@
           "classification": "lean-model-complete",
           "bridgedNow": true,
           "status": "proven",
-          "module": "crates/l2-c4-refinement-lean/C4Refinement/Progression.lean",
+          "module": "formal/c4-refinement/C4Refinement/Progression.lean",
           "theorems": [
             "C4Refinement.Progression.effective_level_cap_refines",
             "C4Refinement.Progression.clamp_level_refines",
@@ -4587,7 +4587,7 @@
           "classification": "lean-model-complete",
           "bridgedNow": true,
           "status": "proven",
-          "module": "crates/l2-c4-refinement-lean/C4Refinement/Progression.lean",
+          "module": "formal/c4-refinement/C4Refinement/Progression.lean",
           "theorems": [
             "C4Refinement.Progression.apply_exp_award_refines"
           ],
@@ -4598,7 +4598,7 @@
           "classification": "lean-model-complete",
           "bridgedNow": true,
           "status": "proven",
-          "module": "crates/l2-c4-refinement-lean/C4Refinement/Progression.lean",
+          "module": "formal/c4-refinement/C4Refinement/Progression.lean",
           "theorems": [
             "C4Refinement.Progression.level_for_experience_refines"
           ],
@@ -4609,7 +4609,7 @@
           "classification": "runtime-dependent-bridge",
           "bridgedNow": true,
           "status": "proven",
-          "module": "crates/l2-c4-refinement-lean/C4Refinement/Servitor.lean",
+          "module": "formal/c4-refinement/C4Refinement/Servitor.lean",
           "theorems": [
             "C4Refinement.Servitor.servitor_exp_penalty_refines"
           ],
@@ -4620,7 +4620,7 @@
           "classification": "runtime-dependent-bridge",
           "bridgedNow": true,
           "status": "proven",
-          "module": "crates/l2-c4-refinement-lean/C4Refinement/Economy.lean",
+          "module": "formal/c4-refinement/C4Refinement/Economy.lean",
           "theorems": [
             "C4Refinement.Economy.transfer_adena_refines"
           ],
@@ -4631,7 +4631,7 @@
           "classification": "lean-model-complete",
           "bridgedNow": true,
           "status": "proven",
-          "module": "crates/l2-c4-refinement-lean/C4Refinement/Economy.lean",
+          "module": "formal/c4-refinement/C4Refinement/Economy.lean",
           "theorems": [
             "C4Refinement.Economy.split_stack_refines",
             "C4Refinement.Economy.merge_stacks_refines"
@@ -4643,7 +4643,7 @@
           "classification": "runtime-dependent-bridge",
           "bridgedNow": true,
           "status": "proven",
-          "module": "crates/l2-c4-refinement-lean/C4Refinement/Warehouse.lean",
+          "module": "formal/c4-refinement/C4Refinement/Warehouse.lean",
           "theorems": [
             "C4Refinement.Warehouse.warehouse_deposit_fee_refines",
             "C4Refinement.Warehouse.warehouse_deposit_refines"
@@ -4655,7 +4655,7 @@
           "classification": "runtime-dependent-bridge",
           "bridgedNow": true,
           "status": "proven",
-          "module": "crates/l2-c4-refinement-lean/C4Refinement/Warehouse.lean",
+          "module": "formal/c4-refinement/C4Refinement/Warehouse.lean",
           "theorems": [
             "C4Refinement.Warehouse.warehouse_deposit_refines",
             "C4Refinement.Warehouse.warehouse_withdraw_refines"
@@ -4667,7 +4667,7 @@
           "classification": "runtime-dependent-bridge",
           "bridgedNow": true,
           "status": "proven",
-          "module": "crates/l2-c4-refinement-lean/C4Refinement/ShopPrice.lean",
+          "module": "formal/c4-refinement/C4Refinement/ShopPrice.lean",
           "theorems": [
             "C4Refinement.ShopPrice.npc_buy_price_refines"
           ],
@@ -4678,7 +4678,7 @@
           "classification": "runtime-dependent-bridge",
           "bridgedNow": true,
           "status": "proven",
-          "module": "crates/l2-c4-refinement-lean/C4Refinement/WeightPenalty.lean",
+          "module": "formal/c4-refinement/C4Refinement/WeightPenalty.lean",
           "theorems": [
             "C4Refinement.WeightPenalty.weight_penalty_grade_refines",
             "C4Refinement.WeightPenalty.weight_penalty_run_spd_pct_refines",
@@ -4693,7 +4693,7 @@
           "classification": "runtime-dependent-bridge",
           "bridgedNow": true,
           "status": "runtime-equivalence",
-          "module": "crates/l2-c4-refinement-lean/C4Refinement/Enchant.lean",
+          "module": "formal/c4-refinement/C4Refinement/Enchant.lean",
           "theorems": [
             "C4Refinement.Enchant.default_weapon_enchant_chance_refines",
             "C4Refinement.Enchant.armor_enchant_chance_refines",
@@ -4706,7 +4706,7 @@
           "classification": "runtime-dependent-bridge",
           "bridgedNow": true,
           "status": "proven",
-          "module": "crates/l2-c4-refinement-lean/C4Refinement/Enchant.lean",
+          "module": "formal/c4-refinement/C4Refinement/Enchant.lean",
           "theorems": [
             "C4Refinement.Enchant.apply_enchant_refines"
           ],
@@ -4717,7 +4717,7 @@
           "classification": "runtime-dependent-bridge",
           "bridgedNow": true,
           "status": "runtime-equivalence",
-          "module": "crates/l2-c4-refinement-lean/C4Refinement/Siege.lean",
+          "module": "formal/c4-refinement/C4Refinement/Siege.lean",
           "theorems": [
             "C4Refinement.Siege.siege_mass_teleporter_delay_refines"
           ],
@@ -4728,7 +4728,7 @@
           "classification": "lean-model-complete",
           "bridgedNow": true,
           "status": "proven",
-          "module": "crates/l2-c4-refinement-lean/C4Refinement/Geodata.lean",
+          "module": "formal/c4-refinement/C4Refinement/Geodata.lean",
           "theorems": [
             "C4Refinement.Geodata.decode_cell_z_refines",
             "C4Refinement.Geodata.decode_cell_nswe_refines"
@@ -4740,7 +4740,7 @@
           "classification": "lean-model-complete",
           "bridgedNow": true,
           "status": "proven",
-          "module": "crates/l2-c4-refinement-lean/C4Refinement/Geodata.lean",
+          "module": "formal/c4-refinement/C4Refinement/Geodata.lean",
           "theorems": [
             "C4Refinement.Geodata.cell_step_allowed_refines"
           ],
@@ -4751,7 +4751,7 @@
           "classification": "lean-model-complete",
           "bridgedNow": true,
           "status": "proven",
-          "module": "crates/l2-c4-refinement-lean/C4Refinement/Geodata.lean",
+          "module": "formal/c4-refinement/C4Refinement/Geodata.lean",
           "theorems": [
             "C4Refinement.Geodata.block_index_in_region_refines",
             "C4Refinement.Geodata.cell_in_block_refines"
@@ -4763,7 +4763,7 @@
           "classification": "bridgeable-now",
           "bridgedNow": true,
           "status": "proven",
-          "module": "crates/l2-c4-refinement-lean/C4Refinement/Geodata.lean",
+          "module": "formal/c4-refinement/C4Refinement/Geodata.lean",
           "theorems": [
             "C4Refinement.Geodata.see_over_clear_refines",
             "C4Refinement.Geodata.seeOverClear_eq_losSeeOver",
@@ -4777,7 +4777,7 @@
           "classification": "policy",
           "bridgedNow": true,
           "status": "proven",
-          "module": "crates/l2-c4-refinement-lean/C4Refinement/Geodata.lean",
+          "module": "formal/c4-refinement/C4Refinement/Geodata.lean",
           "theorems": [
             "C4Refinement.Geodata.vertical_heuristic_units_refines",
             "C4Refinement.Geodata.vertical_heuristic_symmetric_refines"
@@ -4789,7 +4789,7 @@
           "classification": "bridgeable-now",
           "bridgedNow": true,
           "status": "proven",
-          "module": "crates/l2-c4-refinement-lean/C4Refinement/Geodata.lean",
+          "module": "formal/c4-refinement/C4Refinement/Geodata.lean",
           "theorems": [
             "C4Refinement.Geodata.block_index_in_region_refines",
             "C4Refinement.Geodata.cell_in_block_refines",
@@ -4810,7 +4810,7 @@
           "classification": "lean-model-complete",
           "bridgedNow": true,
           "status": "proven",
-          "module": "crates/l2-c4-refinement-lean/C4Refinement/HardCaps.lean",
+          "module": "formal/c4-refinement/C4Refinement/HardCaps.lean",
           "theorems": [
             "C4Refinement.HardCaps.clamp_crit_rate_refines",
             "C4Refinement.HardCaps.clamp_patk_spd_refines",
@@ -4825,7 +4825,7 @@
           "classification": "bridgeable-now",
           "bridgedNow": true,
           "status": "proven",
-          "module": "crates/l2-c4-refinement-lean/C4Refinement/Vitals.lean",
+          "module": "formal/c4-refinement/C4Refinement/Vitals.lean",
           "theorems": [
             "C4Refinement.Vitals.clamp_vital_index_refines",
             "C4Refinement.Vitals.clamp_vital_index_lt"
@@ -4837,7 +4837,7 @@
           "classification": "runtime-dependent-bridge",
           "bridgedNow": true,
           "status": "proven",
-          "module": "crates/l2-c4-refinement-lean/C4Refinement/Combat.lean",
+          "module": "formal/c4-refinement/C4Refinement/Combat.lean",
           "theorems": [
             "C4Refinement.Combat.melee_reflection_split_wp",
             "C4Refinement.Combat.melee_reflection_split_refines"
@@ -4849,7 +4849,7 @@
           "classification": "runtime-dependent-bridge",
           "bridgedNow": true,
           "status": "proven",
-          "module": "crates/l2-c4-refinement-lean/C4Refinement/Requirements.lean",
+          "module": "formal/c4-refinement/C4Refinement/Requirements.lean",
           "theorems": [
             "C4Refinement.Requirements.requirements_bitmask_holds_wp",
             "C4Refinement.Requirements.requirements_bitmask_holds_refines"
@@ -4861,7 +4861,7 @@
           "classification": "bridgeable-now",
           "bridgedNow": true,
           "status": "proven",
-          "module": "crates/l2-c4-refinement-lean/C4Refinement/Servitor.lean",
+          "module": "formal/c4-refinement/C4Refinement/Servitor.lean",
           "theorems": [
             "C4Refinement.Servitor.servitor_exp_penalty_refines"
           ],
@@ -4872,7 +4872,7 @@
           "classification": "bridgeable-now",
           "bridgedNow": true,
           "status": "proven",
-          "module": "crates/l2-c4-refinement-lean/C4Refinement/Reflection.lean",
+          "module": "formal/c4-refinement/C4Refinement/Reflection.lean",
           "theorems": [
             "C4Refinement.Reflection.reflectionSplit_eq_effect",
             "C4Refinement.Reflection.melee_reflection_split_refines_reflection"
@@ -4884,7 +4884,7 @@
           "classification": "lean-model-complete",
           "bridgedNow": true,
           "status": "proven",
-          "module": "crates/l2-c4-refinement-lean/C4Refinement/EnchantScaling.lean",
+          "module": "formal/c4-refinement/C4Refinement/EnchantScaling.lean",
           "theorems": [
             "C4Refinement.EnchantScaling.weapon_enchant_matk_bonus_refines",
             "C4Refinement.EnchantScaling.armor_enchant_def_bonus_refines",

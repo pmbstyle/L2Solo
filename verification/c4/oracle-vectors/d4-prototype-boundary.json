@@ -26,7 +26,7 @@
       "ruleId": "prototype.geodata_model",
       "arithmetic": "integer",
       "inputs": {
-        "module": "crates/l2-geodata-lean/GeodataLean/Proofs.lean"
+        "module": "formal/aeneas/geodata/GeodataLean/Proofs.lean"
       },
       "expected": {
         "theorems": [

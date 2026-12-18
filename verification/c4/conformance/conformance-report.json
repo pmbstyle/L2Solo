@@ -11,8 +11,8 @@
         "bytes": 644442
       },
       "adapter-results.json": {
-        "sha256": "76418bfd894559ca74dfab3e392e24c9c3156dba8f0761a6490c2c8dc9a2d760",
-        "bytes": 497298
+        "sha256": "95c5e5b5b21429e0c9da275f5682cb921799202e82a4911034b4e956d7902e71",
+        "bytes": 497297
       },
       "existing-test-results.json": {
         "sha256": "b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6",
@@ -8559,7 +8559,7 @@
         "ruleId": "prototype.geodata_model",
         "vectors": 1,
         "messages": [
-          "prototype.geodata_model: proof-inventory audit vector over crates/l2-geodata-lean/GeodataLean/Proofs.lean and the geodata manifest; no public pure Rust function produces theorem/rule/unproven inventory lists (the pureCore geodata functions are exercised by the geodata.* rules)"
+          "prototype.geodata_model: proof-inventory audit vector over formal/aeneas/geodata/GeodataLean/Proofs.lean and the geodata manifest; no public pure Rust function produces theorem/rule/unproven inventory lists (the pureCore geodata functions are exercised by the geodata.* rules)"
         ],
         "matchingDivergenceIds": [
           "prototype.geodata_model#1"
@@ -12568,7 +12568,7 @@
         "ruleId": "prototype.geodata_model",
         "vectorId": "geodata-proof-inventory",
         "file": "d4-prototype-boundary.json",
-        "message": "prototype.geodata_model: proof-inventory audit vector over crates/l2-geodata-lean/GeodataLean/Proofs.lean and the geodata manifest; no public pure Rust function produces theorem/rule/unproven inventory lists (the pureCore geodata functions are exercised by the geodata.* rules)"
+        "message": "prototype.geodata_model: proof-inventory audit vector over formal/aeneas/geodata/GeodataLean/Proofs.lean and the geodata manifest; no public pure Rust function produces theorem/rule/unproven inventory lists (the pureCore geodata functions are exercised by the geodata.* rules)"
       },
       {
         "ruleId": "pvp.config_defaults",

@@ -254,7 +254,7 @@ The D3 coverage pass extends the verification/c4 reference closure with 11 new v
 
 All families are consumed by `c4_reference_vectors.rs`, which runs in PR CI as part of
 `cargo test --workspace --locked`. The deterministic integer rules are additionally
-machine-proven in Lean 4 (`crates/l2-c4-rules-lean`, `crates/l2-economy-lean`; see
+machine-proven in Lean 4 (`formal/aeneas/c4-rules`, `formal/aeneas/economy`; see
 `verification/COVERAGE.md` §6–§7): the proven tables cover the functions listed there as
 proven; the economy composition theorem `deposit_then_withdraw_spec` is about a
 Lean-defined helper built from the verified deposit/withdraw functions (not a Rust export).

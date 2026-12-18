@@ -722,9 +722,9 @@ function runCheck(root) {
       if (ent.isDirectory()) walkLean(rel); else if (ent.name.endsWith('.lean')) scanStaleFile(rel);
     }
   };
-  walkLean('crates/l2-c4-spec-lean/C4Spec');
-  walkLean('crates/l2-c4-refinement-lean/C4Refinement');
-  scanStaleFile('crates/l2-c4-refinement-lean/C4Refinement.lean');
+  walkLean('formal/c4-spec/C4Spec');
+  walkLean('formal/c4-refinement/C4Refinement');
+  scanStaleFile('formal/c4-refinement/C4Refinement.lean');
   for (const rel of [
     'verification/c4/rule-registry.json', 'verification/c4/reference-divergences.json', 'verification/c4/coverage-matrix.json',
     'verification/c4/lean-depth-matrix.json', 'verification/c4/lean-assets.md', 'verification/c4/refinement-audit.md',
@@ -1030,7 +1030,7 @@ function runSelftest() {
   mk('negative: model-corrections D-04 status lacks Goal v15 handoff', { mcRules: ownedRules, mcStatus: { 'D-04': 'model correction applied - final (runtime handoff #349)' }, mcSummary: { 'D-04': 'D-04 final (runtime handoff #349).' } });
   mk('negative: registry gapNotes contains limitation wording', { mcRules: ownedRules, extraFiles: { 'verification/c4/rule-registry.json': JSON.stringify({ rules: [{ id: 'test.rule', gapNotes: 'recorded limitation' }] }) } });
   mk('negative: registry description says blocking 79', { mcRules: ownedRules, extraFiles: { 'verification/c4/rule-registry.json': JSON.stringify({ rules: [{ id: 'test.rule', description: 'final target (blocking 79)' }] }) } });
-  mk('negative: Lean comment current runtime says Goal v14', { mcRules: ownedRules, extraFiles: { 'crates/l2-c4-spec-lean/C4Spec/Test.lean': '/-! Goal v14 clean-core runtime handoff. -/\n' } });
+  mk('negative: Lean comment current runtime says Goal v14', { mcRules: ownedRules, extraFiles: { 'formal/c4-spec/C4Spec/Test.lean': '/-! Goal v14 clean-core runtime handoff. -/\n' } });
   mk('negative: data-audit current runtime says Goal v14', { mcRules: ownedRules, extraFiles: { 'verification/c4/data-audit/README.md': 'Goal v14 runtime-equivalence obligation\n' } });
   mk('negative: oracle-vector note current runtime says Goal v14', { mcRules: ownedRules, extraFiles: { 'verification/c4/oracle-vectors/test.json': JSON.stringify({ note: 'Goal v14 runtime handoff' }) } });
   mk('negative: registry nested leanSpec.notes limitation wording', { mcRules: ownedRules, extraFiles: { 'verification/c4/rule-registry.json': JSON.stringify({ rules: [{ id: 'test.rule', leanSpec: { notes: 'Post-runtime formal proof debt remains' } }] }) } });

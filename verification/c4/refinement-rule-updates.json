@@ -3,12 +3,12 @@
   "base": "develop b68725835 (D7 + theorem-audit governance merged)",
   "audit": "verification/c4/refinement-audit.md",
   "branch": "feat/c4-depth-refine",
-  "refinementCrate": "crates/l2-c4-refinement-lean",
+  "refinementCrate": "formal/c4-refinement",
   "rules": {
     "progression.max_level": {
       "domain": "D1",
       "refinementStatus": "proven",
-      "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/Progression.lean",
+      "refinementModule": "formal/c4-refinement/C4Refinement/Progression.lean",
       "refinementTheorems": [
         "C4Refinement.Progression.effective_level_cap_refines",
         "C4Refinement.Progression.clamp_level_refines",
@@ -18,7 +18,7 @@
       "leanStatus": "proven",
       "provenScope": "full",
       "leanSpecRefinement": {
-        "crate": "crates/l2-c4-refinement-lean",
+        "crate": "formal/c4-refinement",
         "module": "C4Refinement/Progression.lean",
         "theorems": [
           "C4Refinement.Progression.effective_level_cap_refines",
@@ -42,7 +42,7 @@
     "progression.exp_cap_award": {
       "domain": "D1",
       "refinementStatus": "proven",
-      "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/Progression.lean",
+      "refinementModule": "formal/c4-refinement/C4Refinement/Progression.lean",
       "refinementTheorems": [
         "C4Refinement.Progression.apply_exp_award_refines"
       ],
@@ -50,7 +50,7 @@
       "leanStatus": "proven",
       "provenScope": "full",
       "leanSpecRefinement": {
-        "crate": "crates/l2-c4-refinement-lean",
+        "crate": "formal/c4-refinement",
         "module": "C4Refinement/Progression.lean",
         "theorems": [
           "C4Refinement.Progression.apply_exp_award_refines"
@@ -72,7 +72,7 @@
     "progression.level_resolution": {
       "domain": "D1",
       "refinementStatus": "proven",
-      "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/Progression.lean",
+      "refinementModule": "formal/c4-refinement/C4Refinement/Progression.lean",
       "refinementTheorems": [
         "C4Refinement.Progression.level_for_experience_refines"
       ],
@@ -80,7 +80,7 @@
       "leanStatus": "proven",
       "provenScope": "full",
       "leanSpecRefinement": {
-        "crate": "crates/l2-c4-refinement-lean",
+        "crate": "formal/c4-refinement",
         "module": "C4Refinement/Progression.lean",
         "theorems": [
           "C4Refinement.Progression.level_for_experience_refines"
@@ -161,7 +161,7 @@
       "supersededNote": "Superseded by the D-11 weight split: this M4/M5 entry records the five C4Refinement.WeightPenalty theorems under weight.penalty_grade_and_effects; in the current registry those theorems belong only to frozen-parity inventory.weight_limit_and_penalty, while canonical weight.penalty_grade_and_effects is clean-room proven in C4Spec.Stats with refinementStatus none (explicit refinement ceiling).",
       "domain": "D3",
       "refinementStatus": "proven",
-      "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/WeightPenalty.lean",
+      "refinementModule": "formal/c4-refinement/C4Refinement/WeightPenalty.lean",
       "refinementTheorems": [
         "C4Refinement.WeightPenalty.weight_penalty_grade_refines",
         "C4Refinement.WeightPenalty.weight_penalty_run_spd_pct_refines",
@@ -173,7 +173,7 @@
       "leanStatus": "proven",
       "provenScope": "component",
       "leanSpecRefinement": {
-        "crate": "crates/l2-c4-refinement-lean",
+        "crate": "formal/c4-refinement",
         "module": "C4Refinement/WeightPenalty.lean",
         "theorems": [
           "C4Refinement.WeightPenalty.weight_penalty_grade_refines",
@@ -196,7 +196,7 @@
     "inventory.weight_limit_and_penalty": {
       "domain": "D2",
       "refinementStatus": "proven",
-      "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/WeightPenalty.lean",
+      "refinementModule": "formal/c4-refinement/C4Refinement/WeightPenalty.lean",
       "refinementTheorems": [
         "C4Refinement.WeightPenalty.weight_penalty_grade_refines",
         "C4Refinement.WeightPenalty.weight_penalty_run_spd_pct_refines",
@@ -208,7 +208,7 @@
       "leanStatus": "proven",
       "provenScope": null,
       "leanSpecRefinement": {
-        "crate": "crates/l2-c4-refinement-lean",
+        "crate": "formal/c4-refinement",
         "module": "C4Refinement/WeightPenalty.lean",
         "theorems": [
           "C4Refinement.WeightPenalty.weight_penalty_grade_refines",
@@ -234,7 +234,7 @@
     "adena.wire_cap": {
       "domain": "D2",
       "refinementStatus": "proven",
-      "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/Economy.lean",
+      "refinementModule": "formal/c4-refinement/C4Refinement/Economy.lean",
       "refinementTheorems": [
         "C4Refinement.Economy.transfer_adena_refines"
       ],
@@ -242,7 +242,7 @@
       "leanStatus": "proven",
       "provenScope": "full",
       "leanSpecRefinement": {
-        "crate": "crates/l2-c4-refinement-lean",
+        "crate": "formal/c4-refinement",
         "module": "C4Refinement/Economy.lean",
         "theorems": [
           "C4Refinement.Economy.transfer_adena_refines"
@@ -256,7 +256,7 @@
     "stack.split_merge_cap": {
       "domain": "D2",
       "refinementStatus": "proven",
-      "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/Economy.lean",
+      "refinementModule": "formal/c4-refinement/C4Refinement/Economy.lean",
       "refinementTheorems": [
         "C4Refinement.Economy.split_stack_refines",
         "C4Refinement.Economy.merge_stacks_refines"
@@ -265,7 +265,7 @@
       "leanStatus": "proven",
       "provenScope": "full",
       "leanSpecRefinement": {
-        "crate": "crates/l2-c4-refinement-lean",
+        "crate": "formal/c4-refinement",
         "module": "C4Refinement/Economy.lean",
         "theorems": [
           "C4Refinement.Economy.split_stack_refines",
@@ -281,7 +281,7 @@
     "warehouse.deposit_fee": {
       "domain": "D2",
       "refinementStatus": "proven",
-      "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/Warehouse.lean",
+      "refinementModule": "formal/c4-refinement/C4Refinement/Warehouse.lean",
       "refinementTheorems": [
         "C4Refinement.Warehouse.warehouse_deposit_fee_refines",
         "C4Refinement.Warehouse.warehouse_deposit_refines"
@@ -290,7 +290,7 @@
       "leanStatus": "proven",
       "provenScope": "component",
       "leanSpecRefinement": {
-        "crate": "crates/l2-c4-refinement-lean",
+        "crate": "formal/c4-refinement",
         "module": "C4Refinement/Warehouse.lean",
         "theorems": [
           "C4Refinement.Warehouse.warehouse_deposit_fee_refines",
@@ -306,7 +306,7 @@
     "warehouse.deposit_withdraw_conservation": {
       "domain": "D2",
       "refinementStatus": "proven",
-      "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/Warehouse.lean",
+      "refinementModule": "formal/c4-refinement/C4Refinement/Warehouse.lean",
       "refinementTheorems": [
         "C4Refinement.Warehouse.warehouse_deposit_refines",
         "C4Refinement.Warehouse.warehouse_withdraw_refines"
@@ -315,7 +315,7 @@
       "leanStatus": "proven",
       "provenScope": "full",
       "leanSpecRefinement": {
-        "crate": "crates/l2-c4-refinement-lean",
+        "crate": "formal/c4-refinement",
         "module": "C4Refinement/Warehouse.lean",
         "theorems": [
           "C4Refinement.Warehouse.warehouse_deposit_refines",
@@ -332,7 +332,7 @@
     "enchant.outcome_and_break": {
       "domain": "D2",
       "refinementStatus": "proven",
-      "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/Enchant.lean",
+      "refinementModule": "formal/c4-refinement/C4Refinement/Enchant.lean",
       "refinementTheorems": [
         "C4Refinement.Enchant.apply_enchant_refines"
       ],
@@ -340,7 +340,7 @@
       "leanStatus": "proven",
       "provenScope": "full",
       "leanSpecRefinement": {
-        "crate": "crates/l2-c4-refinement-lean",
+        "crate": "formal/c4-refinement",
         "module": "C4Refinement/Enchant.lean",
         "theorems": [
           "C4Refinement.Enchant.apply_enchant_refines"
@@ -354,7 +354,7 @@
     "enchant.chance_and_safe": {
       "domain": "D2",
       "refinementStatus": "partial",
-      "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/Enchant.lean",
+      "refinementModule": "formal/c4-refinement/C4Refinement/Enchant.lean",
       "refinementTheorems": [
         "C4Refinement.Enchant.default_weapon_enchant_chance_refines"
       ],
@@ -362,7 +362,7 @@
       "leanStatus": "proven",
       "provenScope": null,
       "leanSpecRefinement": {
-        "crate": "crates/l2-c4-refinement-lean",
+        "crate": "formal/c4-refinement",
         "module": "C4Refinement/Enchant.lean",
         "theorems": [
           "C4Refinement.Enchant.default_weapon_enchant_chance_refines"
@@ -413,7 +413,7 @@
     "shop.sell_price_and_guards": {
       "domain": "D2",
       "refinementStatus": "proven",
-      "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/ShopPrice.lean",
+      "refinementModule": "formal/c4-refinement/C4Refinement/ShopPrice.lean",
       "refinementTheorems": [
         "C4Refinement.ShopPrice.npc_buy_price_refines"
       ],
@@ -421,7 +421,7 @@
       "leanStatus": "proven",
       "provenScope": "component",
       "leanSpecRefinement": {
-        "crate": "crates/l2-c4-refinement-lean",
+        "crate": "formal/c4-refinement",
         "module": "C4Refinement/ShopPrice.lean",
         "theorems": [
           "C4Refinement.ShopPrice.npc_buy_price_refines"
@@ -435,7 +435,7 @@
     "geodata.cell_decode": {
       "domain": "D4",
       "refinementStatus": "proven",
-      "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/Geodata.lean",
+      "refinementModule": "formal/c4-refinement/C4Refinement/Geodata.lean",
       "refinementTheorems": [
         "C4Refinement.Geodata.decode_cell_z_refines",
         "C4Refinement.Geodata.decode_cell_nswe_refines"
@@ -444,7 +444,7 @@
       "leanStatus": "proven-component",
       "provenScope": null,
       "leanSpecRefinement": {
-        "crate": "crates/l2-c4-refinement-lean",
+        "crate": "formal/c4-refinement",
         "module": "C4Refinement/Geodata.lean",
         "theorems": [
           "C4Refinement.Geodata.decode_cell_z_refines",
@@ -460,7 +460,7 @@
     "geodata.cell_step_rule": {
       "domain": "D4",
       "refinementStatus": "proven",
-      "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/Geodata.lean",
+      "refinementModule": "formal/c4-refinement/C4Refinement/Geodata.lean",
       "refinementTheorems": [
         "C4Refinement.Geodata.cell_step_allowed_refines"
       ],
@@ -468,7 +468,7 @@
       "leanStatus": "proven-component",
       "provenScope": null,
       "leanSpecRefinement": {
-        "crate": "crates/l2-c4-refinement-lean",
+        "crate": "formal/c4-refinement",
         "module": "C4Refinement/Geodata.lean",
         "theorems": [
           "C4Refinement.Geodata.cell_step_allowed_refines"
@@ -483,7 +483,7 @@
     "geodata.region_cell_index": {
       "domain": "D4",
       "refinementStatus": "proven",
-      "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/Geodata.lean",
+      "refinementModule": "formal/c4-refinement/C4Refinement/Geodata.lean",
       "refinementTheorems": [
         "C4Refinement.Geodata.block_index_in_region_refines",
         "C4Refinement.Geodata.cell_in_block_refines"
@@ -492,7 +492,7 @@
       "leanStatus": "proven-component",
       "provenScope": null,
       "leanSpecRefinement": {
-        "crate": "crates/l2-c4-refinement-lean",
+        "crate": "formal/c4-refinement",
         "module": "C4Refinement/Geodata.lean",
         "theorems": [
           "C4Refinement.Geodata.block_index_in_region_refines",
@@ -508,7 +508,7 @@
     "geodata.astar_heuristic": {
       "domain": "D4",
       "refinementStatus": "proven",
-      "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/Geodata.lean",
+      "refinementModule": "formal/c4-refinement/C4Refinement/Geodata.lean",
       "refinementTheorems": [
         "C4Refinement.Geodata.vertical_heuristic_units_refines",
         "C4Refinement.Geodata.vertical_heuristic_symmetric_refines"
@@ -517,7 +517,7 @@
       "leanStatus": "proven-component",
       "provenScope": null,
       "leanSpecRefinement": {
-        "crate": "crates/l2-c4-refinement-lean",
+        "crate": "formal/c4-refinement",
         "module": "C4Refinement/Geodata.lean",
         "theorems": [
           "C4Refinement.Geodata.vertical_heuristic_units_refines",
@@ -533,7 +533,7 @@
     "siege.castle_services_and_recovery": {
       "domain": "D6",
       "refinementStatus": "partial",
-      "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/Siege.lean",
+      "refinementModule": "formal/c4-refinement/C4Refinement/Siege.lean",
       "refinementTheorems": [
         "C4Refinement.Siege.siege_mass_teleporter_delay_refines"
       ],
@@ -541,7 +541,7 @@
       "leanStatus": "proven-component",
       "provenScope": null,
       "leanSpecRefinement": {
-        "crate": "crates/l2-c4-refinement-lean",
+        "crate": "formal/c4-refinement",
         "module": "C4Refinement/Siege.lean",
         "theorems": [
           "C4Refinement.Siege.siege_mass_teleporter_delay_refines"

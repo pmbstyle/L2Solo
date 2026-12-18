@@ -3,7 +3,7 @@
 //! (`BotTargetMatchup` / `HitRules` / `Formulas` / `PetTankRule` / `BotPullEstimate`).
 //!
 //! Written in the Aeneas-supported Rust subset and translated directly via Charon + Aeneas
-//! to Lean 4 (`crates/l2-combat-lean`).
+//! to Lean 4 (`formal/aeneas/combat`).
 //!
 //! Scope honesty:
 //! - `whole_pull` and `clamp_hit_chance_permille` (on integer permille inputs) are called

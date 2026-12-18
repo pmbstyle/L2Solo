@@ -3,7 +3,7 @@
 //! (`Formulas.js` / `ColdCombatProfile.js` / `SkillRequirements.js`).
 //!
 //! Written in the Aeneas-supported Rust subset and translated directly via Charon + Aeneas
-//! to Lean 4 (`crates/l2-stat-lean`). Every function in this crate is called directly at
+//! to Lean 4 (`formal/aeneas/stat`). Every function in this crate is called directly at
 //! runtime by `l2-stat-core` (zero dead verified code, zero model drift).
 
 pub const MAX_MAGIC_CRIT_PERMILLE: u64 = 300;

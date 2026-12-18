@@ -7,15 +7,15 @@ outside the Aeneas scope. No claim below is stronger than the linked theorem or 
 
 | Verified crate | Lean crate | Theorems | Report section | Runtime wiring summary |
 |---|---|---|---|---|
-| `crates/l2-progression-verified` | `crates/l2-progression-lean` | 13 | §1–§5 | Kill/party/death/quest-commit/persistence/living-world EXP paths call the verified helpers (`resolve_exp_progression` / `level_for_experience`). |
-| `crates/l2-c4-rules-verified` | `crates/l2-c4-rules-lean` | 20 | §6 | Re-exported by `l2-c4-rules-core`; called by stat/enchant/price/weight rule paths (see §6.3). |
-| `crates/l2-economy-verified` | `crates/l2-economy-lean` | 9 (8 functions + 1 composition) | §7 | Called by `l2-persist-core` (Adena/stack) and `l2-server` (enchant, warehouse/persistence; see §7.3). |
-| `crates/l2-combat-verified` | `crates/l2-combat-lean` | 7 | §9.1 | `l2-matchup-core` calls `whole_pull` / `clamp_hit_chance_permille`; `l2-hot-combat-core` calls `clamp_hit_chance_permille` / `melee_reflection_split`; the other functions are exact discrete specs (see §9.1). |
-| `crates/l2-stat-verified` | `crates/l2-stat-lean` | 7 | §9.2 | All six verified functions are called by `l2-stat-core`. |
-| `crates/l2-geodata-verified` | `crates/l2-geodata-lean` | 9 | §9.3 | All seven verified functions are called by `l2-geodata-core` (used by `l2-server` geodata paths). |
-| `crates/l2-planner-verified` | `crates/l2-planner-lean` | 9 | §9.4 | All seven verified functions are called by `l2-planner-core` (bot/planner runtime). |
-| `crates/l2-wish-verified` | `crates/l2-wish-lean` | 11 | §9.5 | `l2-wish-core` calls `allocate_item_stock`, `ceil_batches`, `command_draws`, `merge_used_bound` and `merged_branches`; other specs are tested-only (see §9.5). |
-| `crates/l2-c4-spec-lean` | `crates/l2-c4-refinement-lean` | 5,437 spec + 105 refinement (15 modules) | §8 | Hand-written C4 reference spec (no Aeneas/Mathlib) for exact integer/rational and abstract models across D1–D8 (module lists in §8.5), plus the Aeneas refinement bridge for the discrete progression, economy, enchant, geodata, shop-price, siege-delay, warehouse, weight-penalty, servitor-table and stat-hard-cap kernels; f64/RNG/SQL runtime formulas remain tested-only via `verification/c4/oracle-vectors/`. Goal v14 current truth is §8.10. |
+| `crates/l2-progression-verified` | `formal/aeneas/progression` | 13 | §1–§5 | Kill/party/death/quest-commit/persistence/living-world EXP paths call the verified helpers (`resolve_exp_progression` / `level_for_experience`). |
+| `crates/l2-c4-rules-verified` | `formal/aeneas/c4-rules` | 20 | §6 | Re-exported by `l2-c4-rules-core`; called by stat/enchant/price/weight rule paths (see §6.3). |
+| `crates/l2-economy-verified` | `formal/aeneas/economy` | 9 (8 functions + 1 composition) | §7 | Called by `l2-persist-core` (Adena/stack) and `l2-server` (enchant, warehouse/persistence; see §7.3). |
+| `crates/l2-combat-verified` | `formal/aeneas/combat` | 7 | §9.1 | `l2-matchup-core` calls `whole_pull` / `clamp_hit_chance_permille`; `l2-hot-combat-core` calls `clamp_hit_chance_permille` / `melee_reflection_split`; the other functions are exact discrete specs (see §9.1). |
+| `crates/l2-stat-verified` | `formal/aeneas/stat` | 7 | §9.2 | All six verified functions are called by `l2-stat-core`. |
+| `crates/l2-geodata-verified` | `formal/aeneas/geodata` | 9 | §9.3 | All seven verified functions are called by `l2-geodata-core` (used by `l2-server` geodata paths). |
+| `crates/l2-planner-verified` | `formal/aeneas/planner` | 9 | §9.4 | All seven verified functions are called by `l2-planner-core` (bot/planner runtime). |
+| `crates/l2-wish-verified` | `formal/aeneas/wish` | 11 | §9.5 | `l2-wish-core` calls `allocate_item_stock`, `ceil_batches`, `command_draws`, `merge_used_bound` and `merged_branches`; other specs are tested-only (see §9.5). |
+| `formal/c4-spec` | `formal/c4-refinement` | 5,437 spec + 105 refinement (15 modules) | §8 | Hand-written C4 reference spec (no Aeneas/Mathlib) for exact integer/rational and abstract models across D1–D8 (module lists in §8.5), plus the Aeneas refinement bridge for the discrete progression, economy, enchant, geodata, shop-price, siege-delay, warehouse, weight-penalty, servitor-table and stat-hard-cap kernels; f64/RNG/SQL runtime formulas remain tested-only via `verification/c4/oracle-vectors/`. Goal v14 current truth is §8.10. |
 
 Sections 1–5 below are the EXP-progression report (kept verbatim from the phase-1 verification
 work); §6 covers `l2-c4-rules-verified`, §7 covers `l2-economy-verified`, §8 covers the C4
@@ -31,7 +31,7 @@ The C4 brackets are canonical (see §6.2).
 
 ## 1. Proven in Lean 4 (Aeneas-extracted from `crates/l2-progression-verified/src/lib.rs`)
 
-All 13 theorems are in `crates/l2-progression-lean/ProgressionLean/Proofs.lean`, build with Lean
+All 13 theorems are in `formal/aeneas/progression/ProgressionLean/Proofs.lean`, build with Lean
 4.36.0, contain no `sorry`/`admit`, and depend only on the standard axioms `propext`,
 `Classical.choice`, `Quot.sound` (audited by `ProgressionLean/CheckAxioms.lean` and
 `verification/check-proofs.sh`).
@@ -151,9 +151,9 @@ matrix; the QA fixture is the compact end-to-end float/integer golden set (no du
 are planned).
 
 
-## 6. C4 rules — `l2-c4-rules-verified` / `crates/l2-c4-rules-lean`
+## 6. C4 rules — `l2-c4-rules-verified` / `formal/aeneas/c4-rules`
 
-The Lean 4 model `crates/l2-c4-rules-lean/C4Lean/L2C4RulesVerified.lean` is Aeneas-extracted from
+The Lean 4 model `formal/aeneas/c4-rules/C4Lean/L2C4RulesVerified.lean` is Aeneas-extracted from
 `crates/l2-c4-rules-verified/src/lib.rs` and drift-checked byte-for-byte by
 `verification/extract-lean.sh c4-rules --check`. It contains no `sorry`/`admit` and no non-standard
 axioms. All 20 theorems live in `C4Lean/Proofs.lean`, are audited by `C4Lean/CheckAxioms.lean`
@@ -231,9 +231,9 @@ axioms. All 20 theorems live in `C4Lean/Proofs.lean`, are audited by `C4Lean/Che
 5. The generated Lean model is larger than the progression model (600-entry tables); extraction
    drift and axiom audits run in the same path-filtered workflow, never in normal `cargo test`.
 
-## 7. Economy / inventory / enchant — `l2-economy-verified` / `crates/l2-economy-lean`
+## 7. Economy / inventory / enchant — `l2-economy-verified` / `formal/aeneas/economy`
 
-The Lean 4 model `crates/l2-economy-lean/EconomyLean/L2EconomyVerified.lean` is Aeneas-extracted
+The Lean 4 model `formal/aeneas/economy/EconomyLean/L2EconomyVerified.lean` is Aeneas-extracted
 from `crates/l2-economy-verified/src/lib.rs` and drift-checked by
 `verification/extract-lean.sh economy --check`. It contains no `sorry`/`admit` and no non-standard
 axioms. All 9 theorems live in `EconomyLean/Proofs.lean`, are audited by
@@ -297,7 +297,7 @@ The economy theorems prove component properties of the final economy rules (`war
 
 ### 8.1 Proven in Lean 4
 
-`crates/l2-c4-spec-lean` is a hand-written Lean 4.36 specification (no Aeneas, no Mathlib) of the C4 reference rules across D1–D8 for exact integers/rationals and abstract f64/RNG/data models: progression/rewards/party/death/resurrection/quest/karma/PvP/drops, D2 items/inventory/enchant/craft/store/trade/economy/warehouse, D3a stats/combat/bridge kernels, D3b shots, D4 movement/restart/world-rules, D5 PvP/party, D6 clan/Social/Events/SevenSigns/Siege/Manor and quest-runtime, D7 quest/NPC/content, and D8 rounding/RNG. The historical reference-model state (Goal v12 C4 Reference Certainty Closure; Goal v11 C4 Reference Model-Sync Freeze; Goal v10 runtime-target freeze; Goal v9 reference/residual-closure counts; M5 depth baseline `ec1b426e3` plus Stage-0/v2.1 and the Goal v8/v9 reference-closure updates; see §8.6–§8.8 for snapshots and §8.10 for Goal v14 current truth) has **5,008** audited C4Spec theorems in `C4Spec/CheckAxioms.lean` (4,977 at the Goal v9 baseline plus 31 Goal v11 model-sync audits: Combat +4, Manor +27) and **62** audited refinement theorems in `crates/l2-c4-refinement-lean` (8 modules: Economy, Enchant, Geodata, Progression, ShopPrice, Siege, Warehouse, WeightPenalty); all are `sorry`/`admit`-free and use only `propext`, `Classical.choice`, `Quot.sound` or no axioms. Earlier pass counts in this report are historical snapshots; the final module/depth/P2 decomposition is in §8.5. The v2.1 Q402 correction adds three DataSchema Q402 theorems and four Q402 coin-SP vectors; the D-01/D-08 model rewrite, the ref-core closure (+33 C4Spec audits) and the D-11 closure (+28 C4Spec audits: SA +2, pet +25, weight +1) brought the v2.2 totals to 4,929 C4Spec audits / 4,618 rule theorem claims / 7,287 vectors; Goal v9 adds +48 C4Spec audits and +50 rule claims; Goal v11 model-sync adds +31 C4Spec audits (+31 rule claims) and +42 vectors (MSD-01..MSD-03 resolved; runtime/data unchanged), bringing the current totals to 5,008 C4Spec audits / 4,699 rule theorem claims / 7,343 vectors (l2-quest-core Q402 reward remains a Goal v14 clean-core follow-up). **v2.1 death/party model update:** C4Spec/DeathPenalty, Clan, Party, Eligibility, PvpParty and Config encode the internal provisional canonical death linear taper (percent=max(4,10-(level-1)/8), halfBps=max(800,2000-25*(level-1)), truncation normal/quarter, enemy/war either-direction 25% quartering, same pledge/alliance friendly, gated enemy peaceCell zero, specialZone rational multiplier, dontDecexp skip, Lucky <5 && knows with counter caveat, 10/7/4 retired) and party model (10-entry table ending 1.72, >=20 bonus-count-only exclusion, strict 3-D 1500 reward range, pool-before-bonus truncation+remainder, post-share gap/EXP-only overhit/exprate nested truncations; quest credit 2500/400 kept separate). Frozen runtime/data remain on the legacy models; D-01..D-10 are final/resolved/no-change and D-11 resolved; canonical runtime-lag mismatches are triaged in `divergence-crosswalk.json` (#295/#291/#363/#375/#387/#361) and `death.karma_item_drop` is in the 79-rule blocking set (80 at Goal v10; `magic.resist_outcome` demoted at Goal v11 with justification). **Goal v9 residual closure:** DEC-11 final Option A (Q501/Q503 both floor/truncation; pre-cutover JS Q503 round is a frozen-runtime/JS divergence, frozen adapter still rounds and is crosswalk-documented; #292); DEC-16 final-fixed (C4 alliance cap 12 clans including leader, creation level 5, 10-day create-after-dissolution, 24h oust/dismiss; public C4 guide + pinned Mobius/Lisvus defaults + four-build cross-check; later chronicles differ C1 5 / C5+ 3; independent retail certification unavailable as explicit ceiling; #349/#364); party bonus table unchanged and publicly corroborated (official C3.06 2-8 plus public C4-era before-tables 2-9 including 72%/1.72; Classic 1.1..2.0 and High Five 1.1..2.2 differ); D-07 pet fixed-split EXP+SP expMul parity closed (frozen pre-cutover runtime EXP-only is a parity divergence #322/#387; actor-Expertise-on-pets unconfirmed explicit limitation); restore-200 binary formula resolved with caster-stat/WIT detail explicit ceiling (blocking vectors unchanged; #322/#295); weight Lv4 complete server review (no grade-gated combat/quest/action check beyond Lv4 zero-speed penalty; client/emulator gates public divergence; refinement ceiling unchanged; #331/#340); shop tax-complement provenance final (system tax-take rate loaded from reference castle data script by the castle script parser; exact parser keyword/token name explicit ceiling; #317); servitor binary scope explicit ceiling (no servitor-skill-id penalty in the observed reward distributor; canonical public-emulator policy EXP-only solo / EXP+SP party; frozen blocking vectors EXP-only; #322); #143 resolved by c6394b7de (separate from valid reward-group overall>100, 11 groups max 200).
+`formal/c4-spec` is a hand-written Lean 4.36 specification (no Aeneas, no Mathlib) of the C4 reference rules across D1–D8 for exact integers/rationals and abstract f64/RNG/data models: progression/rewards/party/death/resurrection/quest/karma/PvP/drops, D2 items/inventory/enchant/craft/store/trade/economy/warehouse, D3a stats/combat/bridge kernels, D3b shots, D4 movement/restart/world-rules, D5 PvP/party, D6 clan/Social/Events/SevenSigns/Siege/Manor and quest-runtime, D7 quest/NPC/content, and D8 rounding/RNG. The historical reference-model state (Goal v12 C4 Reference Certainty Closure; Goal v11 C4 Reference Model-Sync Freeze; Goal v10 runtime-target freeze; Goal v9 reference/residual-closure counts; M5 depth baseline `ec1b426e3` plus Stage-0/v2.1 and the Goal v8/v9 reference-closure updates; see §8.6–§8.8 for snapshots and §8.10 for Goal v14 current truth) has **5,008** audited C4Spec theorems in `C4Spec/CheckAxioms.lean` (4,977 at the Goal v9 baseline plus 31 Goal v11 model-sync audits: Combat +4, Manor +27) and **62** audited refinement theorems in `formal/c4-refinement` (8 modules: Economy, Enchant, Geodata, Progression, ShopPrice, Siege, Warehouse, WeightPenalty); all are `sorry`/`admit`-free and use only `propext`, `Classical.choice`, `Quot.sound` or no axioms. Earlier pass counts in this report are historical snapshots; the final module/depth/P2 decomposition is in §8.5. The v2.1 Q402 correction adds three DataSchema Q402 theorems and four Q402 coin-SP vectors; the D-01/D-08 model rewrite, the ref-core closure (+33 C4Spec audits) and the D-11 closure (+28 C4Spec audits: SA +2, pet +25, weight +1) brought the v2.2 totals to 4,929 C4Spec audits / 4,618 rule theorem claims / 7,287 vectors; Goal v9 adds +48 C4Spec audits and +50 rule claims; Goal v11 model-sync adds +31 C4Spec audits (+31 rule claims) and +42 vectors (MSD-01..MSD-03 resolved; runtime/data unchanged), bringing the current totals to 5,008 C4Spec audits / 4,699 rule theorem claims / 7,343 vectors (l2-quest-core Q402 reward remains a Goal v14 clean-core follow-up). **v2.1 death/party model update:** C4Spec/DeathPenalty, Clan, Party, Eligibility, PvpParty and Config encode the internal provisional canonical death linear taper (percent=max(4,10-(level-1)/8), halfBps=max(800,2000-25*(level-1)), truncation normal/quarter, enemy/war either-direction 25% quartering, same pledge/alliance friendly, gated enemy peaceCell zero, specialZone rational multiplier, dontDecexp skip, Lucky <5 && knows with counter caveat, 10/7/4 retired) and party model (10-entry table ending 1.72, >=20 bonus-count-only exclusion, strict 3-D 1500 reward range, pool-before-bonus truncation+remainder, post-share gap/EXP-only overhit/exprate nested truncations; quest credit 2500/400 kept separate). Frozen runtime/data remain on the legacy models; D-01..D-10 are final/resolved/no-change and D-11 resolved; canonical runtime-lag mismatches are triaged in `divergence-crosswalk.json` (#295/#291/#363/#375/#387/#361) and `death.karma_item_drop` is in the 79-rule blocking set (80 at Goal v10; `magic.resist_outcome` demoted at Goal v11 with justification). **Goal v9 residual closure:** DEC-11 final Option A (Q501/Q503 both floor/truncation; pre-cutover JS Q503 round is a frozen-runtime/JS divergence, frozen adapter still rounds and is crosswalk-documented; #292); DEC-16 final-fixed (C4 alliance cap 12 clans including leader, creation level 5, 10-day create-after-dissolution, 24h oust/dismiss; public C4 guide + pinned Mobius/Lisvus defaults + four-build cross-check; later chronicles differ C1 5 / C5+ 3; independent retail certification unavailable as explicit ceiling; #349/#364); party bonus table unchanged and publicly corroborated (official C3.06 2-8 plus public C4-era before-tables 2-9 including 72%/1.72; Classic 1.1..2.0 and High Five 1.1..2.2 differ); D-07 pet fixed-split EXP+SP expMul parity closed (frozen pre-cutover runtime EXP-only is a parity divergence #322/#387; actor-Expertise-on-pets unconfirmed explicit limitation); restore-200 binary formula resolved with caster-stat/WIT detail explicit ceiling (blocking vectors unchanged; #322/#295); weight Lv4 complete server review (no grade-gated combat/quest/action check beyond Lv4 zero-speed penalty; client/emulator gates public divergence; refinement ceiling unchanged; #331/#340); shop tax-complement provenance final (system tax-take rate loaded from reference castle data script by the castle script parser; exact parser keyword/token name explicit ceiling; #317); servitor binary scope explicit ceiling (no servitor-skill-id penalty in the observed reward distributor; canonical public-emulator policy EXP-only solo / EXP+SP party; frozen blocking vectors EXP-only; #322); #143 resolved by c6394b7de (separate from valid reward-group overall>100, 11 groups max 200).
 `verification/check-proofs.sh c4-spec` builds it, scans for `sorry`/`admit` and audits all
 **5045** theorems in `C4Spec/CheckAxioms.lean` (only `propext`, `Classical.choice`, `Quot.sound`
 or none).
@@ -329,7 +329,7 @@ or none).
 | `C4Spec/WorldRules.lean` | D4 geodata codec/step/index/clearance/heuristic, zone Z/underground/water/AABB/siege-side, aggro range/Z/silent/festival/grace/guard, spawn period/corpse/Orfen/Grand Boss/seal, restart availability/priority/flags/escape, NPC AI chance/AI-type/reuse/loop/wander/control | `decodeCellZ_bounds`, `decodeCellZ_known_neg8/min/max`, `cellStepAllowed_closed_destination/steep_up_rejected/up_64`, `verticalHeuristic_symmetric`, `zoneContainsZ_underground_unknown_z/outside_z/inside`, `waterContains_npoly_upper_edge_excluded/cuboid_upper_edge_included`, `siegeSide_owner_defender/attacker_reg/nonparticipant_none`, `aggroRangePass_*`, `aggroEngages_*`, `spawnGrace_9999/10000`, `townGuard_*`, `periodActive_*`, `corpseDecay_known`, `orfenBucket_known`, `grandBossDelay_known/hour_bounds`, `restartAvailable_*`, `restartPriority_*`, `dieRestartFlags_*`, `escapeRecallAllowed_*`, `skillChancePct_known`, `aiTypeFor_*`, `awayFromHome*_boundary`, `impairmentSuspendsLoop_known` |
 | `C4Spec/PvpParty.lean` | D5 PvP flag phase/mark/trigger/credit/relation/suppression, karma thresholds/total cap/overflow/guard/access/town travel, Giran Arena bounds/duel transitions/interaction/buff eligibility, party invite/leave/promote/oust/dismiss/change-leader/distribution/non-hostility/reward scope/loot, command-channel activation/limits/leader/non-hostility | `l2soloFlagMs_eq`, `c4FlagDurations_eq`, `flagMark_active_iff`, `l2soloFlag_active_at_mark/inactive_at_expiry/renew_extends`, `c4Flag_blink_last_5s`, `flagTrigger_*`, `creditKill_*`, `autoAttackable_*`, `relationBits_match_lisvus`, `zoneSuppression_*`, `chaotic_iff`, `pkDropEligible_boundaries`, `karmaAfterAward_total_can_exceed_max/overflow_saturates/ge_karma/le_i32max`, `guardEngages_*`, `gatekeeperRefuses_iff`, `altKarma_defaults`, `closesTowns_iff`, `duel_*`, `selectDuel_single_active`, `arenaCanInteract_*`, `arenaSuppress_implies_different`, `automaticArenaBuff_*`, `canInvite_*`, `leaveDisbands_boundary`, `leaderPromotes_boundary`, `oustDisbands_boundary`, `changeLeaderAllowed_leader_only`, `distributionClamp_known`, `nonHostility_*`, `rewardMembers_ignores_cc`, `rewardEligible_boundary`, `partyRewardRadius_eq`, `partyQuestMaxHeightDiff_eq`, `lootRecipient_*`, `channelActive_boundary`, `canAddPartyToChannel_full_false`, `channelDisbands_boundary`, `channelLeaderFollowsParty_known` |
 
-`crates/l2-c4-refinement-lean` imports `C4Spec` and the generated `l2-progression-lean`, `l2-c4-rules-lean`, `l2-economy-lean`, `l2-geodata-lean` and other extracted models and proves 105 audits across 15 modules in Goal v14 (105 audits / 15 modules: Economy, Enchant, Geodata, Progression, ShopPrice, Siege, Warehouse, WeightPenalty, Servitor, HardCaps, Combat, EnchantScaling, Requirements, Reflection, Vitals; referenceProofDebt 0; Goal v14 adds Reflection.lean, Vitals.lean and Geodata LOS theorems), extending the Goal v12 snapshot of 19 bridged rules (17 proven, 2 partial) and 9 classified refined. Both partial rules (`enchant.chance_and_safe`, `siege.castle_services_and_recovery`) remain partial refinement (post-runtime formal proof debt); Goal v12 adds `Servitor.lean` (`servitor.exp_penalty`) and `HardCaps.lean` (`stats.hard_caps`); `weight.penalty_grade_and_effects` is proven/full in `C4Spec.Stats` with `refinementStatus: none`, while frozen-parity `C4Refinement.WeightPenalty` theorems remain attached to `inventory.weight_limit_and_penalty`. The pre-v2.1 death-penalty refinement module (2 theorems) was retired in the v2.1 model update when the 10/7/4 bracket model was replaced by the v2.1 taper; frozen `l2-c4-rules-lean`/`l2-c4-rules-verified` death kernels remain only for frozen-runtime parity and the canonical v2.1 death model is proven in `C4Spec/Proofs/DeathPenalty.lean`. Both partial rules (`enchant.chance_and_safe`, `siege.castle_services_and_recovery`) remain explicit ceilings (unextracted runtime code/kernels; not upgradable by pure Lean without fake refinement); weight refinement is none (canonical weight is clean-room `C4Spec.Stats`; frozen-parity `C4Refinement.WeightPenalty` remains only on `inventory.weight_limit_and_penalty`); death v2.1 and party Aeneas refinement are intentionally retired/deferred to Goal v15 one-pass clean-core runtime (do not bridge frozen legacy kernels). Reward/party/quest/resurrection runtime code is f64/pipeline logic with no generated Aeneas model and stays tested-only. Karma/Pvp clean-room
+`formal/c4-refinement` imports `C4Spec` and the generated `l2-progression-lean`, `l2-c4-rules-lean`, `l2-economy-lean`, `l2-geodata-lean` and other extracted models and proves 105 audits across 15 modules in Goal v14 (105 audits / 15 modules: Economy, Enchant, Geodata, Progression, ShopPrice, Siege, Warehouse, WeightPenalty, Servitor, HardCaps, Combat, EnchantScaling, Requirements, Reflection, Vitals; referenceProofDebt 0; Goal v14 adds Reflection.lean, Vitals.lean and Geodata LOS theorems), extending the Goal v12 snapshot of 19 bridged rules (17 proven, 2 partial) and 9 classified refined. Both partial rules (`enchant.chance_and_safe`, `siege.castle_services_and_recovery`) remain partial refinement (post-runtime formal proof debt); Goal v12 adds `Servitor.lean` (`servitor.exp_penalty`) and `HardCaps.lean` (`stats.hard_caps`); `weight.penalty_grade_and_effects` is proven/full in `C4Spec.Stats` with `refinementStatus: none`, while frozen-parity `C4Refinement.WeightPenalty` theorems remain attached to `inventory.weight_limit_and_penalty`. The pre-v2.1 death-penalty refinement module (2 theorems) was retired in the v2.1 model update when the 10/7/4 bracket model was replaced by the v2.1 taper; frozen `l2-c4-rules-lean`/`l2-c4-rules-verified` death kernels remain only for frozen-runtime parity and the canonical v2.1 death model is proven in `C4Spec/Proofs/DeathPenalty.lean`. Both partial rules (`enchant.chance_and_safe`, `siege.castle_services_and_recovery`) remain explicit ceilings (unextracted runtime code/kernels; not upgradable by pure Lean without fake refinement); weight refinement is none (canonical weight is clean-room `C4Spec.Stats`; frozen-parity `C4Refinement.WeightPenalty` remains only on `inventory.weight_limit_and_penalty`); death v2.1 and party Aeneas refinement are intentionally retired/deferred to Goal v15 one-pass clean-core runtime (do not bridge frozen legacy kernels). Reward/party/quest/resurrection runtime code is f64/pipeline logic with no generated Aeneas model and stays tested-only. Karma/Pvp clean-room
 proofs cover the integer formulas and outcome/tally matrix, but their Rust runtime counters/callers
 have no Aeneas model and their registry rules also stay `tested-only`. C4Spec/Drops clean-room
 proofs cover the deterministic rational/integer Deep Blue and spoil rounding rules; the runtime
@@ -720,11 +720,11 @@ was regenerated from Aeneas so its generated namespace is `l2_geodata_verified` 
 
 | Pair | Verified crate | Lean crate | Theorems | Axiom audit | Extraction drift | CI |
 |---|---|---|---:|---|---|---|
-| combat | `crates/l2-combat-verified` | `crates/l2-combat-lean` | 7 | 7/7 standard | byte-for-byte | `promoted-lean-proofs` matrix |
-| stat | `crates/l2-stat-verified` | `crates/l2-stat-lean` | 7 | 7/7 standard | byte-for-byte | `promoted-lean-proofs` matrix |
-| geodata | `crates/l2-geodata-verified` | `crates/l2-geodata-lean` | 9 | 9/9 standard | byte-for-byte | `promoted-lean-proofs` matrix |
-| planner | `crates/l2-planner-verified` | `crates/l2-planner-lean` | 9 | 9/9 standard | byte-for-byte | `promoted-lean-proofs` matrix |
-| wish | `crates/l2-wish-verified` | `crates/l2-wish-lean` | 11 | 11/11 standard | byte-for-byte | `promoted-lean-proofs` matrix |
+| combat | `crates/l2-combat-verified` | `formal/aeneas/combat` | 7 | 7/7 standard | byte-for-byte | `promoted-lean-proofs` matrix |
+| stat | `crates/l2-stat-verified` | `formal/aeneas/stat` | 7 | 7/7 standard | byte-for-byte | `promoted-lean-proofs` matrix |
+| geodata | `crates/l2-geodata-verified` | `formal/aeneas/geodata` | 9 | 9/9 standard | byte-for-byte | `promoted-lean-proofs` matrix |
+| planner | `crates/l2-planner-verified` | `formal/aeneas/planner` | 9 | 9/9 standard | byte-for-byte | `promoted-lean-proofs` matrix |
+| wish | `crates/l2-wish-verified` | `formal/aeneas/wish` | 11 | 11/11 standard | byte-for-byte | `promoted-lean-proofs` matrix |
 
 All 43 prototype theorems depend only on `propext`, `Classical.choice`, `Quot.sound`; no Lean
 crate contains `sorry` or `admit`. Each verified Rust crate is a Cargo workspace member with inline
@@ -733,7 +733,7 @@ them; `VERIFY_KEYS` defaults to all eight pairs in `verification/verify.sh`. Eac
 one prototype Lean project per runner to avoid materializing five ~7.3 GB Mathlib trees on one
 runner.
 
-### 9.1 Combat — `l2-combat-verified` / `crates/l2-combat-lean`
+### 9.1 Combat — `l2-combat-verified` / `formal/aeneas/combat`
 
 | Verified function | Lean theorem(s) | Proven property |
 |---|---|---|
@@ -763,7 +763,7 @@ runner.
 - **Limitations:** the overflow-fit precondition above; combat `f64` parity stays covered by crate
   tests and C4 reference vectors, not by Lean.
 
-### 9.2 Stat — `l2-stat-verified` / `crates/l2-stat-lean`
+### 9.2 Stat — `l2-stat-verified` / `formal/aeneas/stat`
 
 | Verified function | Lean theorem(s) | Proven property |
 |---|---|---|
@@ -783,7 +783,7 @@ runner.
   specification of `numbersPass`; the verified surface is integer/bitmask clamping and those two
   claims.
 
-### 9.3 Geodata — `l2-geodata-verified` / `crates/l2-geodata-lean`
+### 9.3 Geodata — `l2-geodata-verified` / `formal/aeneas/geodata`
 
 | Verified function | Lean theorem(s) | Proven property |
 |---|---|---|
@@ -804,7 +804,7 @@ runner.
   namespace remains `GeodataLean.Proofs`. Theorems are stated over the Aeneas `Std` scalar types
   (`U16`/`U32`/`I32`).
 
-### 9.4 Planner — `l2-planner-verified` / `crates/l2-planner-lean`
+### 9.4 Planner — `l2-planner-verified` / `formal/aeneas/planner`
 
 | Verified function | Lean theorem(s) | Proven property |
 |---|---|---|
@@ -825,7 +825,7 @@ runner.
 - **Limitations:** the proofs cover the integer gate predicates and totality, not the search/ranking
   algorithms built on top of them.
 
-### 9.5 Wish — `l2-wish-verified` / `crates/l2-wish-lean`
+### 9.5 Wish — `l2-wish-verified` / `formal/aeneas/wish`
 
 | Verified function | Lean theorem(s) | Proven property |
 |---|---|---|

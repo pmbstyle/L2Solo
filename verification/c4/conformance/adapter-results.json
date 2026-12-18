@@ -7320,7 +7320,7 @@
     },
     {
       "file": "d4-prototype-boundary.json",
-      "message": "prototype.geodata_model: proof-inventory audit vector over crates/l2-geodata-lean/GeodataLean/Proofs.lean and the geodata manifest; no public pure Rust function produces theorem/rule/unproven inventory lists (the pureCore geodata functions are exercised by the geodata.* rules)",
+      "message": "prototype.geodata_model: proof-inventory audit vector over formal/aeneas/geodata/GeodataLean/Proofs.lean and the geodata manifest; no public pure Rust function produces theorem/rule/unproven inventory lists (the pureCore geodata functions are exercised by the geodata.* rules)",
       "ruleId": "prototype.geodata_model",
       "vectorId": "geodata-proof-inventory"
     },

@@ -48,63 +48,63 @@ for key in $TARGETS; do
   PROOFS_DIR=""
   case "$key" in
     progression)
-      LEAN_DIR="$REPO/crates/l2-progression-lean"
+      LEAN_DIR="$REPO/formal/aeneas/progression"
       MODULE="ProgressionLean"
       ROOT="ProgressionLean.lean"
       NAMESPACE="ProgressionLean.Proofs"
       REQUIRED="effective_level_cap_spec effective_level_cap_c4 clamp_level_spec maximum_allowed_experience_spec clamp_total_experience_spec apply_exp_award_spec level_for_experience_loop_spec level_for_experience_spec level_for_experience_monotone resolve_exp_progression_spec thresholds_getElem!_eq cast_u32_usize_val u32_le_usize_rMax"
       ;;
     c4-rules)
-      LEAN_DIR="$REPO/crates/l2-c4-rules-lean"
+      LEAN_DIR="$REPO/formal/aeneas/c4-rules"
       MODULE="C4Lean"
       ROOT="C4Lean.lean"
       NAMESPACE="C4Lean.Proofs"
       REQUIRED="clamp_crit_rate_spec clamp_patk_spd_spec clamp_cast_spd_spec clamp_run_spd_spec clamp_base_stat_index_spec death_exp_loss_bps_spec death_exp_loss_spec weight_penalty_grade_spec weight_penalty_grade_thresholds weight_penalty_run_spd_pct_spec weight_penalty_regen_pct_spec weight_penalty_blocks_combat_spec weight_penalty_blocks_move_spec default_weapon_enchant_chance_spec servitor_exp_penalty_spec henna_slots_spec henna_cancel_fee_spec raid_curse_applies_spec npc_buy_price_spec i32_saturating_add_eq"
       ;;
     economy)
-      LEAN_DIR="$REPO/crates/l2-economy-lean"
+      LEAN_DIR="$REPO/formal/aeneas/economy"
       MODULE="EconomyLean"
       ROOT="EconomyLean.lean"
       NAMESPACE="EconomyLean.Proofs"
       REQUIRED="transfer_adena_spec split_stack_spec merge_stacks_spec warehouse_deposit_fee_spec warehouse_deposit_spec warehouse_withdraw_spec apply_enchant_spec deposit_then_withdraw_spec siege_mass_teleporter_delay_spec"
       ;;
     combat)
-      LEAN_DIR="$REPO/crates/l2-combat-lean"
+      LEAN_DIR="$REPO/formal/aeneas/combat"
       MODULE="CombatLean"
       ROOT="CombatLean.lean"
       NAMESPACE="CombatLean.Proofs"
       REQUIRED="whole_pull_spec clamp_hit_chance_spec clamp_magic_success_spec melee_reflection_split_spec owner_hate_cap_spec pack_factor_2000_spec spot_penalty_score_spec"
       ;;
     stat)
-      LEAN_DIR="$REPO/crates/l2-stat-lean"
+      LEAN_DIR="$REPO/formal/aeneas/stat"
       MODULE="StatLean"
       ROOT="StatLean.lean"
       NAMESPACE="StatLean.Proofs"
       REQUIRED="clamp_effective_base_stat_spec clamp_vital_index_spec clamp_magic_crit_permille_spec clamp_positive_stat_spec clamp_nonneg_stat_spec requirements_bitmask_unconditional requirements_bitmask_shield_required"
       ;;
     geodata)
-      LEAN_DIR="$REPO/crates/l2-geodata-lean"
+      LEAN_DIR="$REPO/formal/aeneas/geodata"
       MODULE="GeodataLean"
       ROOT="GeodataLean.lean"
       NAMESPACE="GeodataLean.Proofs"
       REQUIRED="decode_cell_z_spec decode_cell_nswe_spec cell_step_allowed_spec cell_step_closed_or_steep_rejected block_index_in_region_spec cell_in_block_spec vertical_heuristic_units_spec vertical_heuristic_symmetric see_over_clear_spec"
       ;;
     planner)
-      LEAN_DIR="$REPO/crates/l2-planner-lean"
+      LEAN_DIR="$REPO/formal/aeneas/planner"
       MODULE="PlannerLean"
       ROOT="PlannerLean.lean"
       NAMESPACE="PlannerLean.Proofs"
       REQUIRED="deep_blue_penalty_capped_spec deep_blue_penalty_monotone voluntary_hunt_band_ok_spec voluntary_hunt_band_economic_superset solo_safe_level_ok_spec max_source_level_ok_spec spot_suitable_density_ok_spec spot_habit_fnv_step_total mulberry_mix_total"
       ;;
     wish)
-      LEAN_DIR="$REPO/crates/l2-wish-lean"
+      LEAN_DIR="$REPO/formal/aeneas/wish"
       MODULE="WishLean"
       ROOT="WishLean.lean"
       NAMESPACE="WishLean.Proofs"
       REQUIRED="remaining_quantity_spec cash_charge_spec allocate_item_stock_spec merge_used_bound_spec ceil_batches_spec command_draws_spec is_better_rank_irrefl is_better_rank_asymm is_better_rank_trans merged_branches_base_spec scale_until_success_spec"
       ;;
     c4-spec)
-      LEAN_DIR="$REPO/crates/l2-c4-spec-lean"
+      LEAN_DIR="$REPO/formal/c4-spec"
       MODULE="C4Spec"
       ROOT="C4Spec.lean"
       NAMESPACE="C4Spec.Proofs"
@@ -114,7 +114,7 @@ for key in $TARGETS; do
       PROOFS_DIR="$LEAN_DIR/C4Spec/Proofs"
       ;;
     c4-refinement)
-      LEAN_DIR="$REPO/crates/l2-c4-refinement-lean"
+      LEAN_DIR="$REPO/formal/c4-refinement"
       MODULE="C4Refinement"
       ROOT="C4Refinement.lean"
       NAMESPACE="C4Refinement"

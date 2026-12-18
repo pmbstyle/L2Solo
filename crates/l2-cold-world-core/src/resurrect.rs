@@ -20,7 +20,7 @@
 //!
 //! Runtime f64 rounding, hot-world positions and DB transactions remain
 //! oracle-tested; the exact rational/integer model lives in
-//! `crates/l2-c4-spec-lean/C4Spec/Resurrect.lean`.
+//! `formal/c4-spec/C4Spec/Resurrect.lean`.
 
 use crate::rng::js_round;
 use l2_c4_rules_core::calc_resurrect_restore_pct;

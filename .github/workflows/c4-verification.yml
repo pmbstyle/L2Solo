@@ -20,14 +20,14 @@ name: C4 verification (reference spec, registry and refinement)
 on:
   pull_request:
     paths:
-      - 'crates/l2-c4-spec-lean/**'
-      - 'crates/l2-c4-refinement-lean/**'
-      - 'crates/l2-progression-lean/**'
-      - 'crates/l2-stat-lean/**'
-      - 'crates/l2-combat-lean/**'
-      - 'crates/l2-c4-rules-lean/**'
-      - 'crates/l2-economy-lean/**'
-      - 'crates/l2-geodata-lean/**'
+      - 'formal/c4-spec/**'
+      - 'formal/c4-refinement/**'
+      - 'formal/aeneas/progression/**'
+      - 'formal/aeneas/stat/**'
+      - 'formal/aeneas/combat/**'
+      - 'formal/aeneas/c4-rules/**'
+      - 'formal/aeneas/economy/**'
+      - 'formal/aeneas/geodata/**'
       - 'crates/l2-geodata-verified/**'
       - 'verification/**'
       - 'data/KnowledgeBase/skills.json'

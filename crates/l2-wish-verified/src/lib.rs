@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 //! Pure safe integer Rust kernel for L2Solo's `WishNetwork.js` discrete invariants.
 //! Written in the Aeneas-supported Rust subset so Charon + Aeneas translate this exact
-//! production crate directly to Lean 4 (`crates/l2-wish-lean`) with zero model drift.
+//! production crate directly to Lean 4 (`formal/aeneas/wish`) with zero model drift.
 
 pub const MAX_DEPTH: usize = 6;
 pub const MAX_BRANCHES: u64 = 8;
