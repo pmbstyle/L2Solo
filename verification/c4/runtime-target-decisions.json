@@ -898,8 +898,8 @@
       "authorityLabel": "C4-public",
       "status": "resolved",
       "evidenceConfidence": "medium-high",
-      "canonicalRuleOrDefault": "Final A7 scope: Seven Signs C4-canonical/local time (runtime handoff 333); Noblesse/Olympiad brought into C4 scope with final targets (C4-public; runtime handoff 350); player/hot clan level-up C4 costs and cap 5; cold bot clan 6-8 L2Solo-policy extension; siege scheduling configurable; bot clan economy/war/hall/Seven Signs simulation policies are L2Solo-policy (not C4 authority).",
-      "publicDivergence": "Seven Signs: native uses UTC boundaries vs canonical server-local time and has partial/missing runtime state. Olympiad/hero/Noblesse: subsystem absent; hero flag/is_hero always false; hero items/skills absent; Noblesse state absent; C4 numeric authority is unpinned rather than conflicting. Bot clan levels 6-8 have no C4 counterpart and exceed the C4 cap 5; siege scheduling and bot economy are platform/simulation scope.",
+      "canonicalRuleOrDefault": "Final A7 scope: Seven Signs C4-canonical/local time (runtime handoff 333); Noblesse/Olympiad brought into C4 scope with final targets (C4-internal-canonical; runtime handoff 350); player/hot clan level-up C4 costs and cap 5; cold bot clan 6-8 L2Solo-policy extension; siege scheduling configurable; bot clan economy/war/hall/Seven Signs simulation policies are L2Solo-policy (not C4 authority).",
+      "publicDivergence": "Seven Signs: native uses UTC boundaries vs canonical server-local time and has partial/missing runtime state. Olympiad/hero/Noblesse: final C4-internal-canonical targets from four-build reference data and public C4 patch notes (Noblesse grant subclass 75 + Path to Noblesse; skills 325/326/327/1323-1327; Hero weapons 6611-6621; Olympiad monthly 18+3/week; transfer min(floor(p1/3), floor(p2/3)); one hero per main class; match_count>=5, wins>=1; exact tie -> no hero); subsystem absent and tracked as Goal v13 clean-core runtime handoff #350; numeric PvP/hero skill/stat and exact tie/transfer details recorded as limitations/divergences. Bot clan levels 6-8 have no C4 counterpart and exceed the C4 cap 5; siege scheduling and bot economy are platform/simulation scope.",
       "runtimeExpectation": "Goal v13 clean-core runtime: implement Seven Signs C4 target, Noblesse/Olympiad final targets, player clan C4 cap 5; preserve cold bot clan extension, configurable siege scheduling and L2Solo bot-economy policies; handoff 333 and 350.",
       "handoffIssue": "https://github.com/TON14/L2Solo/issues/333",
       "openIssue": "https://github.com/TON14/L2Solo/issues/350",
@@ -992,7 +992,7 @@
             "noblesse.grant_and_status"
           ],
           "relatedRuleIds": [],
-          "scopeReference": "A7-02: authority-blocked numeric subsystem; parameterized invariant model only; no Goal v13 runtime commitment.",
+          "scopeReference": "Final C4-internal-canonical targets (four-build reference data + public C4 patch notes); recorded divergences and limitations; Goal v13 clean-core runtime handoff #350.",
           "evidenceConfidence": "high",
           "canonicalRuleOverrides": {
             "noblesse.grant_and_status": "Final Noblesse target: grant = subclass level 75 plus completion of the Path to a Noblesse quest series (public C4 patch notes; supersedes the earlier 76 + third-class default, recorded divergence); Noblesse status persists and/or grants on eligibility (idempotent); the status grants the C4 Noblesse skills 1323 Blessing of Noblesse (preserve abnormal; 5 Spirit Ore; 3600 s), 1324 Summon CP Potion, 1325 Fortune of Noblesse (reduce drop penalty; party range 1000; 4 Lucky Charm A; 3600 s), 1326 Harmony of Noblesse (i_m_attack 250 + remove m_power; 4-wizard energy; range 100; 5 targets), 1327 Symphony of Noblesse (i_m_attack 400 + remove m_power; 8-wizard energy; range 200; 5 targets), 325 Strider Siege Assault, 326 Build Advanced Headquarters, 327 Wyvern Aegis (+7000 P.Def / +6000 M.Def; 9 s; 20 Spirit Ore); items: 7694 Noblesse Tiara, 6611-6621 Infinity Hero weapons, 6842 hero circlet; public C4 entitlements: exclusive gatekeeper teleports, self titles, Monument of Heroes, PvP ability boost and tiara (numeric PvP/teleport/price details not asserted as a limitation).",
@@ -1048,7 +1048,7 @@
           ],
           "scopeReference": "A7-03/A10-07: cold living-world simulation auto-levels bot clans by clamp(avg_level/6,0,8), ignoring SP/Adena/proof costs and exceeding C4 cap 5; explicit cold-only L2Solo-policy extension.",
           "canonicalRuleOrDefault": "L2Solo cold-simulation policy extension: bot clan levels 6-8 via clamp(avg_member_level/6, 0, 8); player/hot target remains C4 costs + cap 5; never apply the cold extension to player clans.",
-          "runtimeExpectation": "Goal v12: keep the cold bot extension guarded to cold/bot simulation scope as explicit L2Solo policy; implement C4 player/hot path; tests for cost/cap and cold/hot consistency. Handoff #326.",
+          "runtimeExpectation": "Goal v13: keep the cold bot extension guarded to cold/bot simulation scope as explicit L2Solo policy; implement C4 player/hot path; tests for cost/cap and cold/hot consistency. Handoff #326.",
           "handoffIssue": "https://github.com/TON14/L2Solo/issues/326",
           "issueRefs": [
             "https://github.com/TON14/L2Solo/issues/326"
@@ -1066,7 +1066,7 @@
           "relatedRuleIds": [],
           "scopeReference": "A7-04/R-D6-7: siege scheduling cadence/defaults are platform configuration, not a C4 numeric rule (schedule_offset_hours, interval_days default 7, application lead, duration are configuration inputs).",
           "canonicalRuleOrDefault": "Platform configuration: siege cadence/defaults (schedule_offset_hours, interval_days default 7, application lead, duration) are operational configuration; C4 rule-level siege state/eligibility/formulas stay in D6.",
-          "runtimeExpectation": "Goal v12: configure siege schedule operationally; no C4 model/Lean/vector change; cross issue 334 if siege runtime needs the schedule.",
+          "runtimeExpectation": "Goal v13: configure siege schedule operationally; no C4 model/Lean/vector change; cross issue 334 if siege runtime needs the schedule.",
           "handoffIssue": null,
           "issueRefs": [
             "https://github.com/TON14/L2Solo/issues/334"
@@ -1507,7 +1507,7 @@
     },
     {
       "id": "A9",
-      "title": "Runtime-adjacent residual list (Goal v12 handoffs and recorded defaults and limitations)",
+      "title": "Runtime-adjacent residual list (Goal v13 handoffs and recorded defaults and limitations)",
       "scope": "A9",
       "targetClass": "C4-canonical-public",
       "authorityLabel": "C4-public",
@@ -1638,7 +1638,7 @@
           "relatedRuleIds": [],
           "evidenceConfidence": "high",
           "canonicalRuleOverrides": {
-            "effect.expiry_persistence": "L2Solo persistence policy: current partial behavior persists buffs while debuffs/toggles/periodic tick state are not fully persisted; C4 defines no relogin persistence schema; Goal v12 policy decision is persist-all vs current partial policy as recorded in A10-15/A10-16."
+            "effect.expiry_persistence": "Final L2Solo persistence policy: persist-all active effects (buffs, debuffs, toggles and periodic DoT/HoT/mana tick state with remaining expiry) across logout/relogin; C4 defines no relogin persistence schema; current runtime persists only partially, so alignment is handoff 293."
           },
           "runtimeExpectation": "No runtime change required: keep the current partial persistence policy; correct regression-matrix wording and keep it labelled L2Solo policy.",
           "handoffIssue": null,
@@ -2111,7 +2111,7 @@
           "canonicalRuleOverrides": {
             "rates.preset_normalization": "L2Solo QA policy (DEC-2): native accefour-build reference any positive finite xN preset; standard x1/x10/x50 presets identical to pre-cutover JS; L2NODE_PROGRESSION_RATE is JS QA-only and stripped by launcher; preserve as explicit QA extension, not C4 rule."
           },
-          "runtimeExpectation": "Goal v12: retain DEC-2 QA presets and launcher stripping; standard presets unchanged. Handoff #287 (verification-program).",
+          "runtimeExpectation": "Goal v13: retain DEC-2 QA presets and launcher stripping; standard presets unchanged. Handoff #287 (verification-program).",
           "handoffIssue": null,
           "issueRefs": [
             "https://github.com/TON14/L2Solo/issues/287"
@@ -2134,7 +2134,7 @@
           "canonicalRuleOverrides": {
             "rates.progression_profile": "C4/Lisvus rate configuration defaults and progression profile composition; standard x1/x10/x50 presets identical to pre-cutover JS; L2Solo QA env override exception (DEC-2) is a policy overlay, not C4 authority."
           },
-          "runtimeExpectation": "Goal v12: keep C4/Lisvus rate profile composition and standard presets; QA env override exception is explicit L2Solo policy. Handoff #287.",
+          "runtimeExpectation": "Goal v13: keep C4/Lisvus rate profile composition and standard presets; QA env override exception is explicit L2Solo policy. Handoff #287.",
           "handoffIssue": null,
           "issueRefs": [
             "https://github.com/TON14/L2Solo/issues/287"
@@ -2158,7 +2158,7 @@
           "canonicalRuleOverrides": {
             "quest.beginner_reward_policy": "L2Solo configuration policy (General.newbieRewardPolicy): beginner reward policy is a product/configuration choice with no C4 numeric authority; preserve configured policy; not C4 canonical."
           },
-          "runtimeExpectation": "Goal v12: preserve configured beginner reward policy; not a C4 target; no handoff.",
+          "runtimeExpectation": "Goal v13: preserve configured beginner reward policy; not a C4 target; no handoff.",
           "handoffIssue": null,
           "issueRefs": [],
           "signOffRef": "policy-boundary",
@@ -2317,7 +2317,7 @@
           "canonicalRuleOverrides": {
             "geodata.astar_heuristic": "L2Solo pathfinding implementation invariant: A* heuristic has no C4 authority; preserve implementation invariant; C4 movement constraints are modeled separately (cell step/LOS/geodata formats)."
           },
-          "runtimeExpectation": "Goal v12: preserve A* implementation invariant; no C4 target change. Handoff #296/#357 as applicable.",
+          "runtimeExpectation": "Goal v13: preserve A* implementation invariant; no C4 target change. Handoff #296/#357 as applicable.",
           "handoffIssue": null,
           "issueRefs": [
             "https://github.com/TON14/L2Solo/issues/296",
@@ -2342,7 +2342,7 @@
           "canonicalRuleOverrides": {
             "karma.town_travel_bot": "L2Solo bot/simulation extension: chaotic bot town closure / Floran travel policy built on C4 player karma restrictions; preserve as simulation policy; C4 player rule is karma.access_restrictions; not a C4 claim."
           },
-          "runtimeExpectation": "Goal v12: preserve bot travel simulation policy; C4 player karma restriction rule remains karma.access_restrictions. Handoff #289.",
+          "runtimeExpectation": "Goal v13: preserve bot travel simulation policy; C4 player karma restriction rule remains karma.access_restrictions. Handoff #289.",
           "handoffIssue": null,
           "issueRefs": [
             "https://github.com/TON14/L2Solo/issues/289",
@@ -2397,7 +2397,7 @@
           "relatedRuleIds": [
             "effect.expiry_persistence"
           ],
-          "scopeReference": "A10-15: C4 defines no relogin persistence schema; pre-cutover JS persists buffs but not full debuffs/toggles/periodic ticks; policy decision recorded for Goal v12: persist buffs+debuffs+toggles+periodic state or document partial policy.",
+          "scopeReference": "A10-15: C4 defines no relogin persistence schema; pre-cutover JS persists buffs but not full debuffs/toggles/periodic ticks; policy decision recorded for Goal v13: persist buffs+debuffs+toggles+periodic state or document partial policy.",
           "canonicalRuleOrDefault": "Final L2Solo policy: persist-all active effects (buffs, debuffs, toggles and periodic state with remaining expiry) across logout/relogin; no C4 relogin schema; regression-matrix wording and runtime persistence are handoff 293.",
           "runtimeExpectation": "Goal v13 clean-core runtime: implement persist-all active effects/remaining expiry across logout/relogin and align tests/regression wording; handoff 293.",
           "handoffIssue": "https://github.com/TON14/L2Solo/issues/293",
@@ -2504,15 +2504,15 @@
           ],
           "evidenceConfidence": "high",
           "canonicalRuleOverrides": {
-            "command_channel.membership_invariants": "C4 has no command-channel reward/share/bonus/low-level weight; party-only reward scope is canonical. Command-channel membership invariants (50-party cap, activation count default 5, leader-only oust, disband rules, same-CC non-hostility, no reward effect) are a frozen reference model; membership/list/invite runtime is deferred to issue 332 with no Goal v12 commitment in this slice."
+            "command_channel.membership_invariants": "C4 has no command-channel reward/share/bonus/low-level weight; party-only reward scope is canonical. Command-channel membership invariants (50-party cap, activation count default 5, leader-only oust, disband rules, same-CC non-hostility, no reward effect) are a frozen reference model; membership/list/invite runtime is deferred to issue 332 with no Goal v13 commitment in this slice."
           },
-          "runtimeExpectation": "Goal v12: implement no command-channel rewards (party-only canonical); command-channel membership/list/invite runtime is deferred to issue 332; no explicit channel-reward target.",
+          "runtimeExpectation": "Goal v13: implement no command-channel rewards (party-only canonical); command-channel membership/list/invite runtime is deferred to issue 332; no explicit channel-reward target.",
           "handoffIssue": "https://github.com/TON14/L2Solo/issues/332",
           "issueRefs": [
             "https://github.com/TON14/L2Solo/issues/332"
           ],
           "classification": "C4-public scope boundary + deferred membership runtime",
-          "recommendation": "No command-channel rewards (party-only C4 reward scope is canonical); defer command-channel membership/list/invite runtime to issue 332; no Goal v12 commitment in this slice.",
+          "recommendation": "No command-channel rewards (party-only C4 reward scope is canonical); defer command-channel membership/list/invite runtime to issue 332; no Goal v13 commitment in this slice.",
           "signOffRef": "policy-boundary"
         }
       ]
@@ -2761,7 +2761,7 @@
         "https://github.com/TON14/L2Solo/issues/387",
         "https://github.com/TON14/L2Solo/issues/295"
       ],
-      "runtimeExpectation": "Goal v12: keep blocking quest.reward_scaling vectors on frozen parity until the D-07 clean-core runtime lands; align shared EXP+SP expMul to the canonical target; handoff #387 (related #295)."
+      "runtimeExpectation": "Goal v13: keep blocking quest.reward_scaling vectors on frozen parity until the D-07 clean-core runtime lands; align shared EXP+SP expMul to the canonical target; handoff #387 (related #295)."
     },
     "inventory.weight_limit_and_penalty": {
       "reason": "D-11/DEC-23 canonical weight target vs frozen L2Solo/C4Spec.Inventory parity; refinement WeightPenalty attached to frozen rule; handoff #331/#340",
@@ -2775,7 +2775,7 @@
         "https://github.com/TON14/L2Solo/issues/340"
       ],
       "canonicalRuleOrDefault": "Align the frozen L2Solo/C4Spec.Inventory weight-parity model to canonical C4 weight penalty: inclusive thresholds 50 / 66.6 exact / 80 / 100, speed 100/100/50/50/0, HP/MP regen [100,50,50,50,10], no grade-gated combat mute, Lv4 movement via speed 0; frozen 2/3 cut, Lv3 mute and Lv4 wire 50 are recorded divergence; C4Refinement.WeightPenalty stays frozen-parity proof debt; handoff #331/#340.",
-      "runtimeExpectation": "Goal v12: replace the frozen weight-parity parameters with the canonical C4 weight-penalty model (inclusive thresholds, speed/regen tables, no combat mute, Lv4 speed 0) and update blocking vectors/conformance; keep C4Refinement.WeightPenalty as frozen-parity formal debt; handoff #331/#340."
+      "runtimeExpectation": "Goal v13: replace the frozen weight-parity parameters with the canonical C4 weight-penalty model (inclusive thresholds, speed/regen tables, no combat mute, Lv4 speed 0) and update blocking vectors/conformance; keep C4Refinement.WeightPenalty as frozen-parity formal debt; handoff #331/#340."
     },
     "weight.penalty_grade_and_effects": {
       "reason": "D-11/DEC-23 canonical weight model; Lv4 action/quest gating residual recorded default and limitation; runtime handoff #331/#340",
@@ -2788,7 +2788,7 @@
         "https://github.com/TON14/L2Solo/issues/331",
         "https://github.com/TON14/L2Solo/issues/340"
       ],
-      "runtimeExpectation": "Goal v12: implement canonical weight-penalty thresholds/effects (Lv4 movement via speed 0, no grade combat mute, no server grade-gated quest/action check beyond Lv4); keep client/emulator quest-gating as explicit public divergence/ceiling; no fake refinement; handoff #331/#340."
+      "runtimeExpectation": "Goal v13: implement canonical weight-penalty thresholds/effects (Lv4 movement via speed 0, no grade combat mute, no server grade-gated quest/action check beyond Lv4); keep client/emulator quest-gating as explicit public divergence/ceiling; no fake refinement; handoff #331/#340."
     },
     "regen.tick_formula": {
       "reason": "D-11/DEC-23 canonical weight-penalty regen table differs from frozen parity; runtime handoff #331/#340",
@@ -2802,7 +2802,7 @@
         "https://github.com/TON14/L2Solo/issues/340"
       ],
       "canonicalRuleOrDefault": "C4/Lisvus regen formula with canonical weight-penalty HP/MP regen table [100,50,50,50,10]% (Lv4 10%) and no Lv3 combat mute; frozen regen vectors/runtime apply [100,50,50,10,10] and Lv3 mute as recorded parity divergence; handoff #331/#340.",
-      "runtimeExpectation": "Goal v12: apply the canonical weight-penalty regen table [100,50,50,50,10]% and remove the Lv3 mute in runtime/blocking vectors/conformance; keep core regen formula; handoff #331/#340."
+      "runtimeExpectation": "Goal v13: apply the canonical weight-penalty regen table [100,50,50,50,10]% and remove the Lv3 mute in runtime/blocking vectors/conformance; keep core regen formula; handoff #331/#340."
     },
     "shop.castle_tax": {
       "reason": "Goal v12 final lead decision: the four-build reference confirms the tax-accounting fields and formula; the exact script parser keyword/token is a recorded limitation, not a semantic question; runtime/DB settlement is handoff 317.",
@@ -3547,7 +3547,7 @@
       "runtimeExpectation": "Goal v13 clean-core runtime: implement weapon-SA proc runners/hooks, adopt C4 120 s/20/wit/bindings, no -50% speed modifiers, item-proc then effect-landing order, Critical Drain/Anger/HP drain; handoff 329."
     },
     "hit.night": {
-      "reason": "Closed issue 330; residual hot-skill/D3a target work is tracked under issue 293 for Goal v12 handoff.",
+      "reason": "Closed issue 330; residual hot-skill/D3a target work is tracked under issue 293 for Goal v13 handoff.",
       "issueRefs": [
         "https://github.com/TON14/L2Solo/issues/293"
       ],
@@ -3571,7 +3571,7 @@
       "runtimeExpectation": "Goal v13 clean-core runtime: keep the crit-rate formula and armed WIT default, ignore flat mCritRate keys, apply x4 on the outcome-scaled base in all branches, and add edge/packet tests; handoff 293."
     },
     "stats.attack_defense_formulas": {
-      "reason": "Closed issue 330; residual hot-skill/D3a target work is tracked under issue 293 for Goal v12 handoff.",
+      "reason": "Closed issue 330; residual hot-skill/D3a target work is tracked under issue 293 for Goal v13 handoff.",
       "issueRefs": [
         "https://github.com/TON14/L2Solo/issues/293"
       ],
@@ -3580,7 +3580,7 @@
       "openIssue": "https://github.com/TON14/L2Solo/issues/293"
     },
     "stats.accuracy_evasion_crit_speed": {
-      "reason": "Closed issue 330; residual hot-skill/D3a target work is tracked under issue 293 for Goal v12 handoff.",
+      "reason": "Closed issue 330; residual hot-skill/D3a target work is tracked under issue 293 for Goal v13 handoff.",
       "issueRefs": [
         "https://github.com/TON14/L2Solo/issues/293"
       ],
@@ -3589,7 +3589,7 @@
       "openIssue": "https://github.com/TON14/L2Solo/issues/293"
     },
     "stats.vitals_and_load": {
-      "reason": "Closed issue 330; residual hot-skill/D3a target work is tracked under issue 293 for Goal v12 handoff.",
+      "reason": "Closed issue 330; residual hot-skill/D3a target work is tracked under issue 293 for Goal v13 handoff.",
       "issueRefs": [
         "https://github.com/TON14/L2Solo/issues/293"
       ],
@@ -3598,7 +3598,7 @@
       "openIssue": "https://github.com/TON14/L2Solo/issues/293"
     },
     "hit.physical": {
-      "reason": "Closed issue 330; residual hot-skill/D3a target work is tracked under issue 293 for Goal v12 handoff.",
+      "reason": "Closed issue 330; residual hot-skill/D3a target work is tracked under issue 293 for Goal v13 handoff.",
       "issueRefs": [
         "https://github.com/TON14/L2Solo/issues/293"
       ],
@@ -3653,7 +3653,7 @@
       "runtimeExpectation": "Goal v13 clean-core runtime: apply jsRound/half-resist/perfect/min-0 and magic full-failure base 1; add boundary vectors/tests; handoff 293."
     },
     "sets.armor_set_bonus": {
-      "reason": "Closed issue 330; residual hot-skill/D3a target work is tracked under issue 293 for Goal v12 handoff.",
+      "reason": "Closed issue 330; residual hot-skill/D3a target work is tracked under issue 293 for Goal v13 handoff.",
       "issueRefs": [
         "https://github.com/TON14/L2Solo/issues/293"
       ],

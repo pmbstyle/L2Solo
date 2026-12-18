@@ -160,6 +160,7 @@ function rowUnresolvedReasons(row) {
   ]) {
     if (hasUnresolvedTextMarker(text)) reasons.push(label + ' contains unresolved/open/legacy wording');
   }
+  if (/\bGoal v12\b/.test(String(row.runtimeExpectation || ''))) reasons.push('runtimeExpectation still targets Goal v12 (use Goal v13)');
   return reasons;
 }
 const ITEM_TEXT_SKIP_KEYS = new Set(['id', 'componentId', 'targetClass', 'authorityLabel', 'status', 'evidenceConfidence', 'handoffIssue', 'openIssue', 'handoffIssues', 'openIssues', 'ruleIds', 'relatedRuleIds', 'semanticItemIds', 'signOffRef', 'issueRefs']);
@@ -189,6 +190,7 @@ function itemUnresolvedReasons(item) {
     if (!STATUSES.includes(comp.status)) reasons.push(cw + ' status=' + JSON.stringify(comp.status) + ' is not final');
   }
   scanItemTextReasons(item, '', reasons);
+  const chkRuntime=(o,p)=>{if(!o||typeof o!=='object')return;if(Array.isArray(o)){o.forEach((v,i)=>chkRuntime(v,p+'['+i+']'));return;}for(const [k,v] of Object.entries(o)){if(k==='runtimeExpectation'&&typeof v==='string'&&/\bGoal v12\b/.test(v))reasons.push((p?p+'.':'')+k+' still targets Goal v12 (use Goal v13)');else chkRuntime(v,p?p+'.'+k:k);}};chkRuntime(item,'');
   return reasons;
 }
 // semanticUnresolved = number of unresolved rule rows + unresolved semantic
@@ -1797,6 +1799,7 @@ function runSelftest() {
   runCase('negative: legacy out-of-scope row', rowMut((row) => { row.targetClass = 'out-of-scope'; row.authorityLabel = 'out-of-scope'; row.status = 'out-of-scope'; }));
   runCase('negative: explicit defaults/ceilings wording in row', rowMut((row) => { row.canonicalRuleOrDefault = 'explicit defaults/ceilings frozen'; }));
   runCase('negative: out-of-target ceiling wording in row', rowMut((row) => { row.runtimeExpectation = 'out-of-target ceiling remains'; }));
+  runCase('negative: runtimeExpectation still says Goal v12', rowMut((row) => { row.runtimeExpectation = 'Goal v12: do runtime work'; }));
   runCase('negative: legacy explicit-ceiling status in row', rowMut((row) => { row.status = 'explicit-ceiling'; }));
   runCase('negative: legacy provisional authorityLabel in row', rowMut((row) => { row.authorityLabel = 'C4-internal-provisional'; }));
   runCase('negative: invalid authorityLabel', rowMut((row) => { row.authorityLabel = 'C4-mystery'; }));
