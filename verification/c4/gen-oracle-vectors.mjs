@@ -5830,7 +5830,7 @@ function buildShopSell() {
   addFile("shop-sell.json", makeFile(["shop.sell_price_and_guards"], { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_formula"], citationIds: [] }, vectors));
 }
 
-// D3a target/PvP/race/undead damage modifiers and modifier stat keys (#330/#293)
+// D3a target/PvP/race/undead damage modifiers and modifier stat keys (#293)
 // ---------------------------------------------------------------------------
 const DM_ATTACKER_KEYS = ['pAtkUndeadMul', 'pAtk-animals', 'pAtk-monsters', 'pAtk-mcreatures', 'pAtk-dragons', 'pAtk-giants', 'pAtk-insects', 'pAtk-plants'];
 const DM_VULN_KEYS = ['bowWpnVuln', 'bluntWpnVuln', 'daggerWpnVuln', 'fireVuln', 'waterVuln', 'windVuln', 'earthVuln', 'holyVuln', 'darkVuln'];

@@ -1401,7 +1401,7 @@
         "targetClass": "C4-canonical-public",
         "authorityLabel": "C4-public",
         "status": "explicit-ceiling",
-        "recommendation": "Align manor runtime to C4 accounting default (06:00 reserve/debit, 20:00 90% transfer + unspent refund, 5% cross-territory fee) with JS per-sale/no-fee/100%-harvest only as labelled L2Solo fallback/config; timing ceiling; model-sync debt MSD-01.",
+        "recommendation": "Align manor runtime to C4 accounting default (06:00 reserve/debit, 20:00 90% transfer + unspent refund, 5% cross-territory fee) with JS per-sale/no-fee/100%-harvest only as labelled L2Solo fallback/config; timing ceiling; MSD-01 resolved in Goal v11 (C4Spec/Manor + proofs and vectors synced; frozen runtime/adapter old JS behavior remains runtime handoff).",
         "signOffRef": "policy-boundary",
         "ruleIds": [],
         "relatedRuleIds": [
@@ -2077,7 +2077,7 @@
           "relatedRuleIds": [],
           "evidenceConfidence": "medium-high",
           "canonicalRuleOverrides": {
-            "manor.sow_chance": "Per-level public C4 target: unknown seed -> 0; base 90% (alternative seeds 20%); subtract 5 per target level outside seed.level +/- 5; then subtract 5 per level beyond |playerLevel - targetLevel| - 5; return max(1, chance). Public C4 guide + Mobius C4 confirm the per-level penalty; Lisvus/JS flat -5 is incomplete/stale; C4 data has no numeric formula (explicit ceiling: public guide/emulator-only authority). JS per-sale/no-fee/100%-harvest/any-time is L2Solo policy."
+            "manor.sow_chance": "Per-level public C4 target: unknown seed -> 0; base 90% (alternative seeds 20%); subtract 5 per target level outside seed.level +/- 5; then subtract 5 per level beyond |playerLevel - targetLevel| - 5; return max(1, chance). Public C4 guide + Mobius C4 confirm the per-level penalty; Lisvus/JS flat -5 is incomplete/stale; C4 data has no numeric formula (explicit ceiling: public guide/emulator-only authority)."
           },
           "runtimeExpectation": "Goal v12 clean-core runtime: implement manor sow chance using the per-level public formula; handoff #348.",
           "handoffIssue": "https://github.com/TON14/L2Solo/issues/348",
@@ -2150,7 +2150,7 @@
           "relatedRuleIds": [],
           "evidenceConfidence": "medium",
           "canonicalRuleOverrides": {
-            "hit.shield_block": "Target: roll shield block first (rate vs random, facing/triple on crit); only after a successful block make a conditional perfect-block roll; perfect block sets damage 1 (no crit). Reference formula rand% <= 2*target shield factor (factor slot identity not yet mapped); default conditional perfect-block rate 4% after a successful block (parameterizable). Explicit ceiling: exact factor/rate and special branches. JS/native 5% unconditional perfect-first and Mobius 9% unconditional-first are public divergences. Goal v11 model-sync resolved (MSD-02): C4Spec/Combat + proofs and vectors encode block-first conditional perfect; frozen runtime/adapter still keep JS 5% unconditional-first (runtime handoff #293)."
+            "hit.shield_block": "Target: roll shield block first (rate vs random, facing flag; the crit-facing/triple special branch is an explicit ceiling, not modelled); only after a successful block make a conditional perfect-block roll; perfect block sets damage 1 (no crit). Reference formula rand% <= 2*target shield factor (factor slot identity not yet mapped); default conditional perfect-block rate 4% after a successful block (parameterizable). Explicit ceiling: exact factor/rate and special branches. JS/native 5% unconditional perfect-first and Mobius 9% unconditional-first are public divergences. Goal v11 model-sync resolved (MSD-02): C4Spec/Combat + proofs and vectors encode block-first conditional perfect; frozen runtime/adapter still keep JS 5% unconditional-first (runtime handoff #293)."
           },
           "runtimeExpectation": "Goal v12 clean-core runtime: implement block-first conditional perfect target (C4Spec/Combat + proofs and vectors already synced in Goal v11; MSD-02 resolved); handoff #293.",
           "handoffIssue": "https://github.com/TON14/L2Solo/issues/293",
@@ -4121,7 +4121,7 @@
             "https://github.com/TON14/L2Solo/issues/348"
           ],
           "classification": "C4-public accounting target + L2Solo policy fallback + timing ceiling",
-          "recommendation": "Align manor runtime to C4 accounting default (06:00 reserve/debit, 20:00 90% transfer + unspent refund, 5% cross-territory fee) with JS per-sale/no-fee/100%-harvest only as labelled L2Solo fallback/config; timing ceiling; model-sync debt MSD-01.",
+          "recommendation": "Align manor runtime to C4 accounting default (06:00 reserve/debit, 20:00 90% transfer + unspent refund, 5% cross-territory fee) with JS per-sale/no-fee/100%-harvest only as labelled L2Solo fallback/config; timing ceiling; MSD-01 resolved in Goal v11 (C4Spec/Manor + proofs and vectors synced; frozen runtime/adapter old JS behavior remains runtime handoff).",
           "signOffRef": "policy-boundary"
         },
         {
@@ -4252,7 +4252,7 @@
       "authorityLabel": "C4-public",
       "status": "resolved",
       "evidenceConfidence": "high",
-      "canonicalRuleOrDefault": "Authority ledger for all 316 rules and A1-A11: public-safe labels C4-public (250 rules), C4-internal-provisional (36), L2Solo-policy (10), explicit-ceiling (11), out-of-scope (9); 100 sparse rule overrides (scope A11 label/target overrides, closed-issue-330 handoff remap to issue 293, A5/A6 target decisions and policy overlays) and 216 component-assigned or registry-derived rows; pre-cutover public JS and ECMAScript are defined under C4-public as C4-public-JS/C4-public-ECMAScript sub-rules. Every target has authorityLabel, targetClass, canonical rule/default, evidence confidence, public divergence, Lean/vector/depth status, runtime expectation and handoff issue; every target is labeled and no placeholder or undecided target remains; every target carries a runtime expectation, and runtime-handoff/explicit-ceiling rows carry a handoff issue while resolved/out-of-scope rows may legitimately carry null handoff. 204 rows use the registry title as the summary canonical label; all ambiguous/adjacent target rows carry explicit component/override canonical defaults.",
+      "canonicalRuleOrDefault": "Authority ledger for all 316 rules and A1-A11: public-safe labels C4-public (250 rules), C4-internal-provisional (36), L2Solo-policy (10), explicit-ceiling (11), out-of-scope (9); 100 sparse rule overrides (scope A11 label/target overrides, closed-issue-330 handoff remap to issue 293, A5/A6 target decisions and policy overlays) and 216 component-assigned or registry-derived rows; pre-cutover public JS and ECMAScript are defined under C4-public as C4-public-JS/C4-public-ECMAScript sub-rules. Every target has authorityLabel, targetClass, canonical rule/default, evidence confidence, public divergence, Lean/vector/depth status, runtime expectation (runtime-handoff/explicit-ceiling rows carry a handoff issue; resolved/out-of-scope rows may legitimately have null handoff); every target is labeled and no placeholder or undecided target remains; every target carries a runtime expectation, and runtime-handoff/explicit-ceiling rows carry a handoff issue while resolved/out-of-scope rows may legitimately carry null handoff. 204 rows use the registry title as the summary canonical label; all ambiguous/adjacent target rows carry explicit component/override canonical defaults.",
       "publicDivergence": "Authority labels do not claim retail certification; internal-provisional targets record public divergence; L2Solo-policy/configurable targets are not C4 coverage; explicit-ceiling targets state frozen defaults; out-of-scope targets make no C4 claim. 411 reference divergences remain documented across 221 rules and 29 decisions; 531 public citations; public-safe forbidden-token scan clean.",
       "runtimeExpectation": "Goal v12 clean-core runtime: consume runtime-target-matrix.json as the single authority ledger and runtime expectation for all 316 rules and A1-A11; do not implement out-of-scope items or invent values beyond explicit ceilings; honour policyBoundary sign-off and resolved model-sync status (open count 0) alignment items.",
       "handoffIssue": null,
@@ -12349,7 +12349,7 @@
       "title": "Shield block rate, facing angle, perfect block and shield P.Def contribution",
       "targetClass": "C4-canonical-internal",
       "authorityLabel": "C4-internal-provisional",
-      "canonicalRuleOrDefault": "Target: roll shield block first (rate vs random, facing/triple on crit); only after a successful block make a conditional perfect-block roll; perfect block sets damage 1 (no crit). Reference formula rand% <= 2*target shield factor (factor slot identity not yet mapped); default conditional perfect-block rate 4% after a successful block (parameterizable). Explicit ceiling: exact factor/rate and special branches. JS/native 5% unconditional perfect-first and Mobius 9% unconditional-first are public divergences. Goal v11 model-sync resolved (MSD-02): C4Spec/Combat + proofs and vectors encode block-first conditional perfect; frozen runtime/adapter still keep JS 5% unconditional-first (runtime handoff #293).",
+      "canonicalRuleOrDefault": "Target: roll shield block first (rate vs random, facing flag; the crit-facing/triple special branch is an explicit ceiling, not modelled); only after a successful block make a conditional perfect-block roll; perfect block sets damage 1 (no crit). Reference formula rand% <= 2*target shield factor (factor slot identity not yet mapped); default conditional perfect-block rate 4% after a successful block (parameterizable). Explicit ceiling: exact factor/rate and special branches. JS/native 5% unconditional perfect-first and Mobius 9% unconditional-first are public divergences. Goal v11 model-sync resolved (MSD-02): C4Spec/Combat + proofs and vectors encode block-first conditional perfect; frozen runtime/adapter still keep JS 5% unconditional-first (runtime handoff #293).",
       "evidenceConfidence": "medium",
       "publicDivergence": {
         "status": "explicit-ceiling",
@@ -18409,7 +18409,7 @@
       "title": "Canonical C4 manor sow success chance",
       "targetClass": "C4-canonical-public",
       "authorityLabel": "C4-public",
-      "canonicalRuleOrDefault": "Per-level public C4 target: unknown seed -> 0; base 90% (alternative seeds 20%); subtract 5 per target level outside seed.level +/- 5; then subtract 5 per level beyond |playerLevel - targetLevel| - 5; return max(1, chance). Public C4 guide + Mobius C4 confirm the per-level penalty; Lisvus/JS flat -5 is incomplete/stale; C4 data has no numeric formula (explicit ceiling: public guide/emulator-only authority). JS per-sale/no-fee/100%-harvest/any-time is L2Solo policy.",
+      "canonicalRuleOrDefault": "Per-level public C4 target: unknown seed -> 0; base 90% (alternative seeds 20%); subtract 5 per target level outside seed.level +/- 5; then subtract 5 per level beyond |playerLevel - targetLevel| - 5; return max(1, chance). Public C4 guide + Mobius C4 confirm the per-level penalty; Lisvus/JS flat -5 is incomplete/stale; C4 data has no numeric formula (explicit ceiling: public guide/emulator-only authority).",
       "evidenceConfidence": "medium-high",
       "publicDivergence": {
         "status": "recorded-divergence",

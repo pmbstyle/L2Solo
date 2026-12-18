@@ -686,7 +686,7 @@ runner.
   and deterministic day/night player+bot tests, while NPC melee night wiring uses the same shared
   helper and is inspection-only. The proven `melee_reflection_split` is still called only with
   `reflect_pct = 0` in production callers (open under issue 330).
-- **D3 coverage pass proof status:** `hit.physical` and `damage.reflection`/`effect.damage_reflection` carry CombatLean proven-component evidence; `hit.cast_break`/`damage.life_steal` gaps remain open under issues 330/345; Goal v11 MSD-02 syncs the `hit.shield_block` target model/vectors in C4Spec/Combat (46 vectors), while frozen runtime/adapter gaps remain under #293/#330 closed; `C4Spec/Enchant.lean` (18 D3 scaling theorems) and `C4Spec/Requirements.lean` (26 theorems) are clean-room models without Aeneas refinement.
+- **D3 coverage pass proof status:** `hit.physical` and `damage.reflection`/`effect.damage_reflection` carry CombatLean proven-component evidence; `hit.cast_break`/`damage.life_steal` gaps remain open under issues 293/345; Goal v11 MSD-02 syncs the `hit.shield_block` target model/vectors in C4Spec/Combat (46 vectors), while frozen runtime/adapter gaps remain under #293 (issue 330 closed); `C4Spec/Enchant.lean` (18 D3 scaling theorems) and `C4Spec/Requirements.lean` (26 theorems) are clean-room models without Aeneas refinement.
 - **Tested only / not proven:** the continuous expected-hit `f64` formulas and other `f64` wrappers
   in `l2-matchup-core` / `l2-hot-combat-core`; the discrete `clamp_magic_success_centipct`,
   `owner_hate_cap`, `pack_factor_2000` and `spot_penalty_score` functions are exact runtime-tested
