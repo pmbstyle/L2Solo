@@ -83,7 +83,7 @@ function create({ service = () => require('./PlayerBoardService'),
     function page(body, footer = '') {
         // This client keeps the window title "Chat"; <title> inside the NPC
         // body adds a duplicate plain heading instead of renaming the frame.
-        return Html.page('<!--L2SOLO_BOARD-->' + Html.table([Html.row([Html.cell(body, { width: Html.WIDTH, align: 'left' })])]), { footer });
+        return Html.page('<!--L2SOLO_BOARD--><!--L2SOLO_BOARD_V3-->' + Html.table([Html.row([Html.cell(body, { width: Html.WIDTH, align: 'left' })])]), { footer });
     }
     function tradeDetails(rows) {
         return Html.table(rows.map(([label, value]) => Html.row([

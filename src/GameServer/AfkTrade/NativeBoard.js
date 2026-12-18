@@ -1,6 +1,11 @@
 'use strict';
 const PREFIX = 'L2SOLO_BOARD_V1\n';
 const PREFIX_V2 = 'L2SOLO_BOARD_V2\n';
+// Awakening negotiates V3 only when the initial HTML advertises it.
+// V3 keeps the V2 state and actions. An active meeting adds one tab-separated
+// record immediately after "meeting": map, current|estimate, seller X/Y,
+// meeting X/Y (world units), or just map, unknown. Refresh reuses the epoch.
+const PREFIX_V3 = 'L2SOLO_BOARD_V3\n';
 const text = (value, max = 160) => String(value ?? '').replace(/[\x00-\x1f\x7f]/g, ' ').slice(0, max);
 function encode(session, model) {
     const actions = [];
@@ -19,14 +24,18 @@ function encode(session, model) {
     const lines = [['state', session.nativeBoardEpoch, revision, model.screen || 'list', side, text(query.town, 64),
         text(session.playerBoardSearch, 48), model.itemId || 0, text(model.itemName, 96), text(model.title || 'Market Board', 64),
         text(model.message, 240), model.page || 1, rows.length, actions.length, (model.towns || []).length, (model.details || []).length].join('\t')];
-    if (session.nativeBoardVersion === 2) lines[0] += '\t' + (query.tradeType || 'all');
+    if (session.nativeBoardVersion >= 2) lines[0] += '\t' + (query.tradeType || 'all');
     lines.push(['meeting', meeting ? 1 : 0, text(meeting?.name, 64), text(meeting?.town, 64), text(meeting?.phase, 96), meeting?.seconds || 0].join('\t'));
+    if (session.nativeBoardVersion === 3 && meeting) {
+        const map = meeting.map;
+        lines.push(map ? ['map', map.estimated ? 'estimate' : 'current', ...map.position, ...map.destination].join('\t') : 'map\tunknown');
+    }
     for (const row of rows) lines.push(['row', row.itemId || 0, text(row.name, 96), text(row.owner, 64), text(row.town, 64),
         text(row.price, 40), text(row.quantity, 40), text(row.mode, 64), row.select, row.primary, row.locate].join('\t'));
     for (let i = 0; i < actions.length; i++) lines.push(['action', i + 1, actions[i].role, text(actions[i].label, 32)].join('\t'));
     for (const town of model.towns || []) lines.push(['town', text(town, 64)].join('\t'));
     for (const [label, value] of model.details || []) lines.push(['detail', text(label, 40), text(value, 160)].join('\t'));
-    const result = (session.nativeBoardVersion === 2 ? PREFIX_V2 : PREFIX) + lines.join('\n');
+    const result = (session.nativeBoardVersion === 3 ? PREFIX_V3 : session.nativeBoardVersion === 2 ? PREFIX_V2 : PREFIX) + lines.join('\n');
     if (result.length > 8192 || rows.length > 12 || actions.length > 64 || (model.details || []).length > 16) throw Error('Native board exceeds C4 bounds');
     session.nativeBoardActions = actions;
     session.nativeBoardTowns = model.towns || [];
@@ -52,7 +61,7 @@ function present(session, html, model, response) {
 function create({ window = () => require('./PlayerBoardWindow') } = {}) {
     async function handle(session, parts) {
         if (!session?.actor || !session.nativeBoardOpen) return;
-        if (parts[1] === 'open' && parts.length === 3 && ['0', '1', '2'].includes(parts[2])) {
+        if (parts[1] === 'open' && parts.length === 3 && ['0', '1', '2', '3'].includes(parts[2])) {
             session.nativeBoardVersion = Number(parts[2]);
             return window().show(session, session.playerBoardView || {});
         }
@@ -76,7 +85,7 @@ function create({ window = () => require('./PlayerBoardWindow') } = {}) {
             const town = session.nativeBoardTowns?.[Number(parts[4])];
             if (!town || String(Number(parts[4])) !== parts[4]) return;
             command = 'board town ' + town;
-        } else if (parts[1] === 'type' && session.nativeBoardVersion === 2 && parts.length === 5) {
+        } else if (parts[1] === 'type' && session.nativeBoardVersion >= 2 && parts.length === 5) {
             if (!['all', 'meeting', 'shop'].includes(parts[4])) return;
             command = 'board type ' + parts[4];
         } else if (parts[1] === 'search' && parts.length === 5) {
@@ -98,4 +107,4 @@ function create({ window = () => require('./PlayerBoardWindow') } = {}) {
     }
     return handle;
 }
-module.exports = { PREFIX, PREFIX_V2, text, encode, begin, present, create, handle: create() };
+module.exports = { PREFIX, PREFIX_V2, PREFIX_V3, text, encode, begin, present, create, handle: create() };

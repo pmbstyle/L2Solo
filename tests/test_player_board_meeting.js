@@ -2,6 +2,8 @@
 process.env.BOT_DEVELOPER_DIAGNOSTICS = 'true'; // The integration fixture verifies actual worker queue progress.
 const assert = require('node:assert/strict');
 const { createWorld, Database } = require('./helpers/c4QuestHarness');
+// The acknowledgement assertions below use the English speech catalog.
+invoke('GameServer/Bot/Population/PopulationConfig').speechLanguage = 'en';
 const Life = invoke('GameServer/Bot/Population/BotLifeState');
 const Afk = invoke('GameServer/AfkTrade/AfkTradeService');
 const World = invoke('GameServer/World/World');
@@ -177,6 +179,11 @@ const waitFor = async (predicate, label, timeoutMs = 30000) => {
         await click(remoteBuy); await click('board agree');
         await waitFor(() => !session.playerBoardAgreePending, 'resting merchant agreement');
         assert(html().includes('Trade agreed'), html());
+        const meetingMap = () => require('../src/GameServer/AfkTrade/PlayerBoardMeeting').status({
+            actor: session.actor, tradeMeetingPresence: session.tradeMeetingPresence, nativeBoardVersion: 3
+        })?.map;
+        assert.deepEqual(meetingMap()?.destination, [point.locX, point.locY]);
+        assert.deepEqual(meetingMap()?.position, [point.locX + 400, point.locY]);
         // Restore a pre-update overlap only after native consent; new grouped
         // deals are prohibited, but saved custody must still reach its buyer.
         await restoreLegacyParty('legacy_meeting_party_fixture');
@@ -209,6 +216,7 @@ const waitFor = async (predicate, label, timeoutMs = 30000) => {
         assert.equal(Life.cachedState(seller).party.partyId, 'retained-meeting-party',
             'real worker claims and commits finish the individual obligation without erasing party membership');
         await waitFor(() => !meetingRow(seller), 'retired waiting-player priority');
+        assert.equal(meetingMap(), undefined, 'delivery retires the merchant marker');
         await waitFor(() => boughtBucklers() === 2, 'second delivered item receipt');
         assert.equal(status().filter(text => /Trade completed/.test(text)).length, 2);
         assert.equal(pickups().length, 2, 'receiving one more Buckler reports one item, not the bag total of two');

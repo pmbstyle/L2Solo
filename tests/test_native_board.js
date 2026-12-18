@@ -36,6 +36,7 @@ const run = (role, extra) => {
 async function main() {
     await handle(session, ['native-board', 'open', '1']);assert(!packets.length);
     board.open(session);assert(body().includes('<!--L2SOLO_BOARD-->'));
+    assert(body().includes('<!--L2SOLO_BOARD_V3-->'), 'the HTML handshake advertises map support');
     await handle(session, ['native-board', 'open', '1']);
     let value = capture();assert(value.includes('9,876,543,210 a each') && value.includes('6,000,000,000 available'));
     assert.equal(session.nativeBoardModel.rows.length, 6);assert(value.includes('Meeting offer'));
@@ -97,6 +98,17 @@ async function main() {
     assert(!session.nativeBoardActions.some(a => a.role === 'cancel'), 'native navigation cannot cancel a previous character meeting');
     assert.equal(Meeting.status(session, { life: () => { throw Error('foreign meeting must not read bot state'); } }), null);
     const meeting = { id: 55, actorId: 8, otherId: 9, locX: 0, locY: 0, locZ: 0, route: { durationMs: 60000 } };
+    const mapped = (state, actor) => Meeting.status({ nativeBoardVersion: 3, actor: session.actor, tradeMeetingPresence: meeting },
+        { life: () => ({ cachedState: () => state }), merchant: id => { assert.equal(id, 9); return actor; }, now: 10000 });
+    const cold = { name: 'Brokk', phase: 'cold', loc: { locX: 8000, locY: 1000, locZ: 0 }, stats: {} };
+    cold.stats.travel = { meetingId: 55, arrivalAt: 20000, to: meeting,
+        run: { from: cold.loc, to: meeting, startAt: 0, endAt: 20000 } };
+    assert.deepEqual(mapped(cold).map, { position: [4000, 500], destination: [0, 0], estimated: true });
+    const live = mapped(cold, { fetchId: () => 9, fetchLocX: () => 41.1, fetchLocY: () => -2.9, fetchLocZ: () => 0 });
+    assert.deepEqual(live.map, { position: [41, -3], destination: [0, 0], estimated: false });
+    assert.equal(live.phase, 'Merchant at the meeting point');
+    assert.equal(mapped(null).map, undefined);
+    assert.equal(mapped({ loc: { locX: NaN, locY: 1 } }).map, undefined);
     const status = state => Meeting.status({ actor: session.actor, tradeMeetingPresence: meeting }, { life: () => ({ cachedState: () => state }), now: 10000 });
     const far = { loc: { locX: 5000, locY: 0, locZ: 0 }, stats: {} };
     assert.equal(status({ ...far, activity: 'fighting' }).seconds, 0);
@@ -104,7 +116,17 @@ async function main() {
     assert.equal(status({ ...far, stats: { travel: { meetingId: 12, to: far.loc, arrivalAt: 30000 } } }).seconds, 0);
     assert.equal(status({ ...far, stats: { travel: { meetingId: 55, to: far.loc, arrivalAt: 30000 } } }).phase, 'Travelling to the next stop');
     assert.equal(status({ ...far, loc: { locX: 0, locY: 0, locZ: 0 } }).seconds, 0);
+    session.tradeMeetingPresence = meeting;
+    board.open(session);
+    await handle(session, ['native-board', 'open', '3']);
+    assert(body().startsWith(Native.PREFIX_V3));
+    assert(body().includes('\nmap\testimate\t5000\t0\t0\t0\n'));
+    await handle(session, ['native-board', 'type', String(session.nativeBoardEpoch), String(session.nativeBoardRevision), 'meeting']);
+    assert.equal(session.playerBoardView.tradeType, 'meeting');
     session.tradeMeetingPresence = undefined;
+    await handle(session, ['native-board', 'refresh', String(session.nativeBoardEpoch), String(session.nativeBoardRevision)]);
+    assert(!body().includes('\nmap\t'));
+    session.playerBoardView.tradeType = 'all';
     board.open(session);
     await handle(session, ['native-board', 'open', '2']);
     assert(capture().startsWith(Native.PREFIX_V2));
