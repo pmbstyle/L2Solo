@@ -114,7 +114,7 @@ jobs:
         run: cargo test -p l2-combat-verified -p l2-stat-verified -p l2-geodata-verified -p l2-planner-verified -p l2-wish-verified --locked
 
       - name: JS parity vector drift check
-        run: node verification/gen-js-vectors.mjs --check
+        run: node verification/aeneas/gen-js-vectors.mjs --check
 
       - name: Static sorry/admit scan (all 8 Lean crates)
         run: |
@@ -161,7 +161,7 @@ jobs:
       - name: Run verification for canonical cores (crate tests, JS drift, extraction drift, Lean proofs, axioms)
         env:
           VERIFY_KEYS: progression c4-rules economy
-        run: bash verification/verify.sh
+        run: bash verification/aeneas/verify.sh
 
       # verify.sh runs, for the three canonical verified cores (l2-progression-verified,
       # l2-c4-rules-verified, l2-economy-verified):
@@ -203,7 +203,7 @@ jobs:
       - name: "Run verification for ${{ matrix.key }} (crate tests, JS drift, extraction drift, Lean proofs, axioms)"
         env:
           VERIFY_KEYS: ${{ matrix.key }}
-        run: bash verification/verify.sh
+        run: bash verification/aeneas/verify.sh
 
       # One prototype per runner: verify.sh runs for ${{ matrix.key }}:
       #   1. cargo tests, 2. JS parity drift, 3. extract-lean.sh <key> --check drift,

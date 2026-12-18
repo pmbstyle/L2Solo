@@ -2,7 +2,7 @@
 
 Reproducible formal-verification pipeline for eight pure safe integer Rust cores: the three
 original canonical cores and five promoted prototype pairs. All eight are gated by
-`verification/verify.sh` by default, by `verification/check-proofs.sh all-promoted`, and by the
+`verification/aeneas/verify.sh` by default, by `verification/check-proofs.sh all-promoted`, and by the
 path-filtered `lean-verification.yml` workflow.
 
 | Verified crate | Lean crate | Theorems | Domain |
@@ -77,12 +77,12 @@ version and Aeneas rejects its LLBC with "Incompatible version of charon".
 | `verification/c4/runtime-target-matrix.json` / `.md` | Goal v14 generated C4 Runtime Target Matrix: 316/316 final rules with target class, authority label, status/confidence, canonical target, formal status, divergence and Goal v15 one-pass clean-core runtime expectation, `readyForGoalV14: true`, `readyForGoalV15: true` and `leanCompleteness`; plus A1–A11, authority ledger, policy boundary, `runtimeEquivalenceObligations` (10 groups), `formalAudit`, runtime-only lag, all nine readiness zero fields 0 and lead-decided sign-off. Never hand-edit; regenerate with `node verification/c4/check-runtime-target-matrix.mjs --write`. |
 | `verification/c4/runtime-target-decisions.json` | Hand-edited public-safe Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization source (reference-perfect baseline): final A1–A11, final 316-rule overrides, lead-decided sign-off (`policy-boundary`, `A7`, `A10`), 10 runtime-equivalence obligation groups, readiness flags (`status: reference-perfect` / `readyForRuntime` true / `readyForGoalV14` true / `readyForGoalV15` true), `leanCompleteness`, handoff-pack references and baseline counts. Drives the generated matrix; drift-guarded by the checker. |
 | `verification/c4/check-runtime-target-matrix.mjs` | Runtime target matrix drift guard/selftest (`--check`, `--selftest`, `--write`): validates 316/316 final rules, A1–A11, authority/target-class counts, lead-decided sign-off, `semanticUnresolved` 0, formal/runtime/model-sync state separation (resolved/0), source drift and forbidden tokens; validates the `lean-completeness-matrix` 316/316 classification, bridge evidence, 5/5 bridgeable-now closure, zero pure-Lean gaps/fake bridges, the 10-RTO/273-id handoff pack and `readyForGoalV15`; 197-case selftest. Wired into `c4-verification.yml` `c4-spec`. |
-| `verification/extract-lean.sh` | Generic Charon + Aeneas re-extraction / drift check for all 8 keys: `extract-lean.sh <progression|c4-rules|economy|combat|stat|geodata|planner|wish> [--check]` (`--help` lists the keys). |
-| `verification/extract-progression.sh`, `extract-c4-rules.sh`, `extract-economy.sh` | Stable per-core wrapper entry points around `extract-lean.sh` for the original three cores; the five promoted keys are invoked through `extract-lean.sh` directly. |
+| `verification/aeneas/extract-lean.sh` | Generic Charon + Aeneas re-extraction / drift check for all 8 keys: `extract-lean.sh <progression|c4-rules|economy|combat|stat|geodata|planner|wish> [--check]` (`--help` lists the keys). |
+| `verification/aeneas/extract-progression.sh`, `extract-c4-rules.sh`, `extract-economy.sh` | Stable per-core wrapper entry points around `extract-lean.sh` for the original three cores; the five promoted keys are invoked through `extract-lean.sh` directly. |
 | `verification/check-proofs.sh` | Lean build, static `sorry`/`admit` scan, `#print axioms` audit; optional arg `progression` (default), `c4-rules`, `economy`, `combat`, `stat`, `geodata`, `planner`, `wish`, `c4-spec`, `c4-refinement`, `c4` (both C4 targets), `all` (original canonical three cores), or `all-promoted` (all 8 promoted pairs). |
-| `verification/gen-js-vectors.mjs` | Regenerate/check JS parity vectors from commit `b7df731ac`. |
-| `verification/f64-parity-probe.mjs` | Reproducible probe for the f64 gap-factor rational/fixed-point discrepancy (why f64 stays runtime-tested-only). |
-| `verification/verify.sh` | One-shot pipeline for all 8 promoted pairs: crate tests, JS vector drift, extraction drift, Lean proofs + axioms. `VERIFY_KEYS="<keys>"` restricts every stage (used by CI to split the heavy Lean builds). |
+| `verification/aeneas/gen-js-vectors.mjs` | Regenerate/check JS parity vectors from commit `b7df731ac`. |
+| `verification/aeneas/f64-parity-probe.mjs` | Reproducible probe for the f64 gap-factor rational/fixed-point discrepancy (why f64 stays runtime-tested-only). |
+| `verification/aeneas/verify.sh` | One-shot pipeline for all 8 promoted pairs: crate tests, JS vector drift, extraction drift, Lean proofs + axioms. `VERIFY_KEYS="<keys>"` restricts every stage (used by CI to split the heavy Lean builds). |
 | `verification/install-toolchain.sh` | Download the pinned Aeneas tarball (bundles matching Charon; Linux x86_64). |
 | `.github/workflows/lean-verification.yml` | Independent path-filtered CI workflow (separate from `pr-checks.yml`); triggers on the verified/Lean/verification paths, `Cargo.toml`, `Cargo.lock` and selected runtime call sites of the verified cores (canonical cores plus `l2-stat-core`, `l2-matchup-core`, `l2-hot-combat-core`, `l2-geodata-core`, `l2-planner-core`, `l2-wish-core`, `l2-cold-world-core/src/{hit_rules,rewards}.rs`, `l2-persist-core/src/{codec,cow_store}.rs`, `l2-server/src/{persistence.rs,game_server/{progression,enchant,packets,shop,stat_sources,death,living_world,party_rewards,geodata}.rs}`). Runs a light all-8 crate-tests job, a canonical 3-core proof job, and a 5-way matrix that builds one promoted prototype per runner. |
 | `.github/workflows/c4-verification.yml` | Separate path-filtered workflow for the C4 reference model: `c4-spec` job (spec build, no-sorry/axiom audit, oracle-vector and citation drift, coverage/registry closure, the runtime target matrix drift guard/selftest [`check-runtime-target-matrix.mjs --check`/`--selftest`], the reference-status guard [`check-reference-status.mjs --check`/`--selftest`] (including the Lean-completeness-matrix and handoff-pack gates), and the read-only D2 data-invariant baseline check; no Aeneas/Mathlib) and `c4-refinement` job (Aeneas bridge build + axiom audit). Path filters include the audited D2 data files (`data/Items/**`, `data/Recipes/**`, reward/NPC/quest/grand-boss data, the embedded buy-list table and loader/parser sources). |
@@ -136,7 +136,7 @@ tests (and the enchant-equivalence regression test), plus the promoted prototype
 (combat bounds/conservation, stat clamps/bitmask, geodata step bounds/heuristics, planner
 deep-blue boundaries, wish stock allocation/merge/branch invariants). It requires no
 verification toolchain and is what `cargo test --workspace` runs.
-`verification/gen-js-vectors.mjs --check` additionally verifies the committed vectors against the
+`verification/aeneas/gen-js-vectors.mjs --check` additionally verifies the committed vectors against the
 pinned JS reference (needs Node 22 and a full git clone with `b7df731ac`; it skips regeneration in
 the light Cargo test path). The D2 data-invariant baseline is a read-only Node check:
 `node verification/c4/data-audit/check_item_inventory_integrity.mjs --check` compares the
@@ -153,7 +153,7 @@ rustup toolchain install nightly-2026-11-25 --profile minimal \
   --component rustc-dev,llvm-tools,rust-src
 
 # One-shot: crate tests, JS vector drift, extraction drift, Lean proofs, axiom audit.
-bash verification/verify.sh
+bash verification/aeneas/verify.sh
 ```
 
 `verify.sh` uses `target/verify-aeneas` as its Cargo target dir, so the normal `target/` build
@@ -177,28 +177,28 @@ heavy Lean builds into separate jobs with the override:
 
 ```bash
 # Canonical three cores only (same footprint as the old verify.sh):
-VERIFY_KEYS="progression c4-rules economy" bash verification/verify.sh
+VERIFY_KEYS="progression c4-rules economy" bash verification/aeneas/verify.sh
 # One promoted prototype (one ~7.3 GB Mathlib tree):
-VERIFY_KEYS="geodata" bash verification/verify.sh
+VERIFY_KEYS="geodata" bash verification/aeneas/verify.sh
 ```
 
 ### C. Individual stages
 
 ```bash
 # Re-extract a Lean model from the Rust crate and overwrite the checked-in file.
-bash verification/extract-lean.sh c4-rules          # any promoted key; --help lists all 8
+bash verification/aeneas/extract-lean.sh c4-rules          # any promoted key; --help lists all 8
 # Drift check only: fail if checked-in Lean differs from a fresh Aeneas extraction.
-bash verification/extract-lean.sh c4-rules --check
-bash verification/extract-lean.sh geodata --check
+bash verification/aeneas/extract-lean.sh c4-rules --check
+bash verification/aeneas/extract-lean.sh geodata --check
 # Lean proofs + no-sorry/admit scan + #print axioms audit:
 bash verification/check-proofs.sh all                # original canonical three cores
 bash verification/check-proofs.sh all-promoted       # all 8 promoted pairs
 bash verification/check-proofs.sh geodata            # one promoted key
 # Regenerate or check the JS parity vectors (Node 22, pinned commit b7df731ac).
-node verification/gen-js-vectors.mjs
-node verification/gen-js-vectors.mjs --check
+node verification/aeneas/gen-js-vectors.mjs
+node verification/aeneas/gen-js-vectors.mjs --check
 # Reproduce the f64 gap-factor rational/fixed-point discrepancy counts.
-node verification/f64-parity-probe.mjs
+node verification/aeneas/f64-parity-probe.mjs
 ```
 
 Extraction is deterministic: re-running Charon + Aeneas on the current crate source reproduces
@@ -346,12 +346,12 @@ prototype cores and their `l2-*-core` consumers). It has three jobs:
 2. `lean-proofs` (heavy): installs the pinned Aeneas tarball (bundled matching Charon; 870 MB
    download) and Lean 4.36.0 via elan, installs Rust `nightly-2026-11-25` with `rustc-dev`,
    `llvm-tools` and `rust-src`, then runs
-   `VERIFY_KEYS="progression c4-rules economy" verification/verify.sh` (extraction drift, proofs and
+   `VERIFY_KEYS="progression c4-rules economy" verification/aeneas/verify.sh` (extraction drift, proofs and
    axiom audits for the three canonical cores). Keeping the canonical set here means this job's
    runtime and disk footprint do not grow.
 3. `promoted-lean-proofs` (heavy matrix, `fail-fast: false`): one matrix job per promoted prototype
    (`combat`, `stat`, `geodata`, `planner`, `wish`) runs `VERIFY_KEYS="<key>"
-   verification/verify.sh` on its own runner. Each job builds exactly one Lean project, so a runner
+   verification/aeneas/verify.sh` on its own runner. Each job builds exactly one Lean project, so a runner
    materializes at most one ~7.3 GB Mathlib `.lake/packages` tree; the matrix jobs share the cached
    Aeneas/Charon toolchain. Timeout: 45 minutes per prototype job.
 

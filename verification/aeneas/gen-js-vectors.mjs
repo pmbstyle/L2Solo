@@ -3,8 +3,8 @@
 // pinned pre-cutover JavaScript reference (ProgressionCap.js) and the canonical C4
 // experience table. Run from anywhere; paths resolve relative to this file.
 //
-//   node verification/gen-js-vectors.mjs           # regenerate vectors
-//   node verification/gen-js-vectors.mjs --check   # fail if committed vectors differ
+//   node verification/aeneas/gen-js-vectors.mjs           # regenerate vectors
+//   node verification/aeneas/gen-js-vectors.mjs --check   # fail if committed vectors differ
 //
 // Requires Node 22+ and a full git clone containing commit b7df731ac (the JS cutover base).
 import { execFileSync } from 'node:child_process';
@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const REPO = resolve(HERE, '..');
+const REPO = resolve(HERE, '..', '..');
 const JS_REF_COMMIT = 'b7df731ac2c00d773611f4e354ed4615398aa414';
 const JS_REF_PATH = 'src/GameServer/Progression/ProgressionCap.js';
 const TABLE_PATH = 'data/Templates/Experience/experience.json';
@@ -127,7 +127,7 @@ const outFile = join(REPO, OUT_PATH);
 if (process.argv.includes('--check')) {
   const old = readFileSync(outFile, 'utf8');
   if (old !== content) {
-    console.error('JS progression vectors are out of date: regenerate with node verification/gen-js-vectors.mjs');
+    console.error('JS progression vectors are out of date: regenerate with node verification/aeneas/gen-js-vectors.mjs');
     process.exit(1);
   }
   console.log('JS progression vectors up to date (' + rows.length + ' rows)');

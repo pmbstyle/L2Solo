@@ -89,8 +89,8 @@ if (exists('.github/actions/setup-rust/action.yml')) {
   if (!/default: '1\.100\.1'/.test(rust)) fail('setup-rust composite must pin stable default 1.100.1');
   if (!/nightly-2026-11-25/.test(rust)) fail('setup-rust composite must document/accept Charon nightly-2026-11-25');
   if (!/Swatinem\/rust-cache@v2/.test(rust)) fail('setup-rust composite must enable Swatinem/rust-cache');
-  const extract = exists('verification/extract-lean.sh') ? read('verification/extract-lean.sh') : '';
-  if (!extract.includes('nightly-2026-11-25')) fail('verification/extract-lean.sh RUSTUP_TOOLCHAIN default drifted from Charon nightly-2026-11-25');
+  const extract = exists('verification/aeneas/extract-lean.sh') ? read('verification/aeneas/extract-lean.sh') : '';
+  if (!extract.includes('nightly-2026-11-25')) fail('verification/aeneas/extract-lean.sh RUSTUP_TOOLCHAIN default drifted from Charon nightly-2026-11-25');
   info('Rust pin: stable 1.100.1 + Charon nightly-2026-11-25 (composite, rust-cache)');
 }
 if (exists('.github/actions/setup-python/action.yml')) {
@@ -326,8 +326,8 @@ if (Object.keys(workflows).length > 0) {
       'uses: ./.github/actions/setup-lean',
       'nightly: nightly-2026-11-25',
       // Lean verification coverage required by the CI coverage audit (all 8 verified pairs).
-      'bash verification/verify.sh',
-      'node verification/gen-js-vectors.mjs --check',
+      'bash verification/aeneas/verify.sh',
+      'node verification/aeneas/gen-js-vectors.mjs --check',
       'python3 verification/c4/check-theorem-audits.py --check',
       'Static sorry/admit scan (all 8 Lean crates)'
     ]) {
@@ -349,7 +349,7 @@ if (Object.keys(workflows).length > 0) {
     for (const job of ['lean-proofs', 'promoted-lean-proofs']) {
       const block = jobBlock(lv, job);
       const pyIdx = block.indexOf('uses: ./.github/actions/setup-python');
-      const verifyIdx = block.indexOf('bash verification/verify.sh');
+      const verifyIdx = block.indexOf('bash verification/aeneas/verify.sh');
       if (pyIdx === -1 || verifyIdx === -1 || pyIdx > verifyIdx) {
         fail('lean-verification.yml job ' + job + ' must set up Python before running verify.sh');
       }

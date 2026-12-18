@@ -20,7 +20,7 @@ outside the Aeneas scope. No claim below is stronger than the linked theorem or 
 Sections 1–5 below are the EXP-progression report (kept verbatim from the phase-1 verification
 work); §6 covers `l2-c4-rules-verified`, §7 covers `l2-economy-verified`, §8 covers the C4
 clean-room reference model, and §9 covers the five promoted prototype pairs. All eight Aeneas/Lean
-proof pairs are gated by `verification/verify.sh` and `.github/workflows/lean-verification.yml`.
+proof pairs are gated by `verification/aeneas/verify.sh` and `.github/workflows/lean-verification.yml`.
 
 **Authoritative JS reference:** the commit immediately before the native Rust cutover
 (`2dc729593^`, also `b7df731ac`) is the reference for behavior; the older snapshot `559c85a0b`
@@ -60,7 +60,7 @@ status (fallback or highest match so far), and the "no unprocessed match above r
 
 | Area | Evidence | Why not proven |
 |---|---|---|
-| Integer core vs JS parity | `tests/js_parity.rs`: 20,471 golden vectors generated from `ProgressionCap.js` @ `b7df731ac` on the real C4 table (caps 1..=78, thresholds +/-1, cap boundaries, fallbacks, multi-level jumps) | The proofs are about the Rust functions; JS parity is empirical over the generated matrix (regenerated/checked by `verification/gen-js-vectors.mjs --check`). |
+| Integer core vs JS parity | `tests/js_parity.rs`: 20,471 golden vectors generated from `ProgressionCap.js` @ `b7df731ac` on the real C4 table (caps 1..=78, thresholds +/-1, cap boundaries, fallbacks, multi-level jumps) | The proofs are about the Rust functions; JS parity is empirical over the generated matrix (regenerated/checked by `verification/aeneas/gen-js-vectors.mjs --check`). |
 | Award/level property sweep | `award_and_level_invariants_hold_on_c4_table`: caps 1..=78 x boundary totals x requests, conservation, monotonicity, cap clamp, `u64::MAX` saturation | Exhaustive-looking but finite sample; the general statements are the Lean theorems in section 1. |
 | Base EXP formula `level^2 * exp_mod * max_hp_mul` | `crates/l2-cold-world-core/src/rewards.rs` (`progression_for_fight`); QA fixture `crates/l2-server/tests/fixtures/c4_parity_vectors.json` + consumer `crates/l2-server/tests/c4_parity_vectors.rs` (QA regression-matrix suite): `exp.acquiredExp` is consumed by `exp_acquired_base_vectors_match_cold_progression`; `exp.gremlin`/`exp.realDataMobs` are metadata/source rows whose real-data expectations are embedded in `exp.acquiredExp`/`exp.mobRewards`/`exp.soloKill`; `exp.table`/`exp.progressionCap` are consumed by `exp_table_and_level_boundary_vectors_match_rust` and `exp_progression_cap_vectors_match_rust` | `f64` multiplication with fractional `exp_mod`; Aeneas has no usable `f64` model (see section 3). Runtime values are not covered by the verified integer core. |
 | Level-gap factor `(5/6)^(gap - 5)` for `gap > 5`, else `1` | `crates/l2-cold-world-core/src/rewards.rs` (`mob_experience_rewards`), `exp_gap_factor`; JS `MobExperience.gapFactor`; QA vectors `exp.gapFactor` (11 cases) and `exp.mobRewards` (49 cases, fractional gaps, zero/negative clamp) consumed by `exp_mob_reward_vectors_match_rust` | `f64` `powf` is an uninterpreted external in Aeneas (proof would use `sorryAx`/an axiom). Keeping exact JS rounding parity requires `f64`; an integer/fixed-point replacement was evaluated and rejected (section 3). |
@@ -87,7 +87,7 @@ gap factor, rates and rounding.
 ### Why no integer/fixed-point substitute was wired
 
 Evaluated on the reachable integer gaps `k = 0..77` (killer/target levels 1..78), reproducible with
-`node verification/f64-parity-probe.mjs`:
+`node verification/aeneas/f64-parity-probe.mjs`:
 
 - Exact rational `5^k / 6^k` converted to `f64` (BigInt) differs from JS `(5/6)^k` in 75 of 78 gaps
   `k = 0..77`; the only matching `k` are `0`, `1` and `3` (for example `k = 2`:
@@ -155,7 +155,7 @@ are planned).
 
 The Lean 4 model `formal/aeneas/c4-rules/C4Lean/L2C4RulesVerified.lean` is Aeneas-extracted from
 `crates/l2-c4-rules-verified/src/lib.rs` and drift-checked byte-for-byte by
-`verification/extract-lean.sh c4-rules --check`. It contains no `sorry`/`admit` and no non-standard
+`verification/aeneas/extract-lean.sh c4-rules --check`. It contains no `sorry`/`admit` and no non-standard
 axioms. All 20 theorems live in `C4Lean/Proofs.lean`, are audited by `C4Lean/CheckAxioms.lean`
 (`verification/check-proofs.sh c4-rules`), and depend only on `propext`, `Classical.choice`,
 `Quot.sound`.
@@ -235,7 +235,7 @@ axioms. All 20 theorems live in `C4Lean/Proofs.lean`, are audited by `C4Lean/Che
 
 The Lean 4 model `formal/aeneas/economy/EconomyLean/L2EconomyVerified.lean` is Aeneas-extracted
 from `crates/l2-economy-verified/src/lib.rs` and drift-checked by
-`verification/extract-lean.sh economy --check`. It contains no `sorry`/`admit` and no non-standard
+`verification/aeneas/extract-lean.sh economy --check`. It contains no `sorry`/`admit` and no non-standard
 axioms. All 9 theorems live in `EconomyLean/Proofs.lean`, are audited by
 `EconomyLean/CheckAxioms.lean`, and depend only on the standard axioms. Eight theorems are about
 the eight public Rust functions; the ninth (`deposit_then_withdraw_spec`) is about
@@ -729,7 +729,7 @@ was regenerated from Aeneas so its generated namespace is `l2_geodata_verified` 
 All 43 prototype theorems depend only on `propext`, `Classical.choice`, `Quot.sound`; no Lean
 crate contains `sorry` or `admit`. Each verified Rust crate is a Cargo workspace member with inline
 `#[cfg(test)]` tests, so `cargo test --workspace --locked` (and the `progression-core` CI job) runs
-them; `VERIFY_KEYS` defaults to all eight pairs in `verification/verify.sh`. Each matrix job builds
+them; `VERIFY_KEYS` defaults to all eight pairs in `verification/aeneas/verify.sh`. Each matrix job builds
 one prototype Lean project per runner to avoid materializing five ~7.3 GB Mathlib trees on one
 runner.
 

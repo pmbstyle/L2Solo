@@ -2,7 +2,7 @@
 //!
 //! Vectors in `testdata/js_progression_vectors.tsv` are generated from the pinned
 //! pre-cutover `ProgressionCap.js` (commit b7df731ac) by
-//! `verification/gen-js-vectors.mjs`, using the real C4 experience table.
+//! `verification/aeneas/gen-js-vectors.mjs`, using the real C4 experience table.
 
 use l2_progression_verified::{
     apply_exp_award, clamp_level, clamp_total_experience, effective_level_cap,
