@@ -197,11 +197,11 @@
     "rules": 316,
     "byClass": {
       "vector-executable": 183,
-      "known-divergence": 42,
+      "known-divergence": 45,
       "uncovered": 30,
       "runtime-path": 31,
       "data-only": 17,
-      "model-only": 13
+      "model-only": 10
     },
     "byDomain": {
       "D1": {
@@ -263,11 +263,11 @@
         "rules": 54,
         "byClass": {
           "vector-executable": 16,
-          "known-divergence": 3,
+          "known-divergence": 6,
           "uncovered": 10,
           "runtime-path": 14,
           "data-only": 3,
-          "model-only": 8
+          "model-only": 5
         }
       },
       "D7": {
@@ -294,7 +294,7 @@
       }
     },
     "oracleFiles": 102,
-    "oracleVectors": 7343,
+    "oracleVectors": 7385,
     "existingTestRules": 68,
     "adapterRules": 178,
     "adapterRulesWithExecution": 147,
@@ -10607,7 +10607,7 @@
     {
       "ruleId": "prototype.geodata_model",
       "domain": "D4",
-      "title": "Promoted geodata Lean pair: C4-derived components vs unproven algorithms",
+      "title": "Promoted geodata Lean pair: C4-derived components and implementation boundaries",
       "classification": "modeled-invariant",
       "leanStatus": "proven-component",
       "gapStatus": "partial",
@@ -13285,7 +13285,7 @@
       "gapStatus": "open",
       "issue": "https://github.com/TON14/L2Solo/issues/349",
       "conformanceClass": "known-divergence",
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) reference_divergence, unresolved_authority (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) documented_behavior, reference_divergence (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
       "knownDivergences": 2,
       "handoffPriority": "none",
       "modelCorrection": {
@@ -13638,7 +13638,7 @@
     {
       "ruleId": "fishing.activity",
       "domain": "D6",
-      "title": "Fishing activity (authority/data blocked)",
+      "title": "Fishing activity (C4 public target; runtime/data handoff)",
       "classification": "modeled-invariant",
       "leanStatus": "proven-component",
       "gapStatus": "open",
@@ -13979,14 +13979,14 @@
     {
       "ruleId": "noblesse.grant_and_status",
       "domain": "D6",
-      "title": "Noblesse grant and status (authority blocked)",
+      "title": "Noblesse grant and status",
       "classification": "modeled-invariant",
       "leanStatus": "proven-component",
       "gapStatus": "open",
       "issue": "https://github.com/TON14/L2Solo/issues/350",
-      "conformanceClass": "model-only",
-      "reason": "model-only: no Rust implementation (rustImpl.pureCore and runtime are empty) and not a data-audit rule; 1 model/oracle vector(s) only (leanStatus=proven-component).",
-      "knownDivergences": 0,
+      "conformanceClass": "known-divergence",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) reference_divergence (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
+      "knownDivergences": 2,
       "handoffPriority": "none",
       "modelCorrection": {
         "decisionIds": [],
@@ -14001,7 +14001,7 @@
       "oracleFiles": [
         "oracle-vectors/olympiad-noblesse.json"
       ],
-      "oracleVectors": 1,
+      "oracleVectors": 15,
       "oracleVectorsExecutable": 0,
       "oracleVectorsFileLevel": 0,
       "executor": {
@@ -14014,7 +14014,7 @@
         "adapterPass": 0,
         "adapterFail": 0,
         "adapterUnsupported": 0,
-        "oracleVectors": 1,
+        "oracleVectors": 15,
         "oracleVectorsExecutable": 0,
         "oracleVectorsFileLevel": 0,
         "oracleFiles": [
@@ -14025,14 +14025,14 @@
     {
       "ruleId": "olympiad.competition",
       "domain": "D6",
-      "title": "Grand Olympiad competition (authority blocked)",
+      "title": "Grand Olympiad competition",
       "classification": "modeled-invariant",
       "leanStatus": "proven-component",
       "gapStatus": "open",
       "issue": "https://github.com/TON14/L2Solo/issues/350",
-      "conformanceClass": "model-only",
-      "reason": "model-only: no Rust implementation (rustImpl.pureCore and runtime are empty) and not a data-audit rule; 1 model/oracle vector(s) only (leanStatus=proven-component).",
-      "knownDivergences": 0,
+      "conformanceClass": "known-divergence",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) documented_behavior, reference_divergence (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
+      "knownDivergences": 2,
       "handoffPriority": "none",
       "modelCorrection": {
         "decisionIds": [],
@@ -14047,7 +14047,7 @@
       "oracleFiles": [
         "oracle-vectors/olympiad-noblesse.json"
       ],
-      "oracleVectors": 1,
+      "oracleVectors": 15,
       "oracleVectorsExecutable": 0,
       "oracleVectorsFileLevel": 0,
       "executor": {
@@ -14060,7 +14060,7 @@
         "adapterPass": 0,
         "adapterFail": 0,
         "adapterUnsupported": 0,
-        "oracleVectors": 1,
+        "oracleVectors": 15,
         "oracleVectorsExecutable": 0,
         "oracleVectorsFileLevel": 0,
         "oracleFiles": [
@@ -14071,14 +14071,14 @@
     {
       "ruleId": "olympiad.hero_selection_and_status",
       "domain": "D6",
-      "title": "Hero selection and status (authority blocked)",
+      "title": "Hero selection and status",
       "classification": "modeled-invariant",
       "leanStatus": "proven-component",
       "gapStatus": "open",
       "issue": "https://github.com/TON14/L2Solo/issues/350",
-      "conformanceClass": "model-only",
-      "reason": "model-only: no Rust implementation (rustImpl.pureCore and runtime are empty) and not a data-audit rule; 1 model/oracle vector(s) only (leanStatus=proven-component).",
-      "knownDivergences": 0,
+      "conformanceClass": "known-divergence",
+      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) documented_behavior, reference_divergence (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
+      "knownDivergences": 2,
       "handoffPriority": "none",
       "modelCorrection": {
         "decisionIds": [],
@@ -14093,7 +14093,7 @@
       "oracleFiles": [
         "oracle-vectors/olympiad-noblesse.json"
       ],
-      "oracleVectors": 1,
+      "oracleVectors": 15,
       "oracleVectorsExecutable": 0,
       "oracleVectorsFileLevel": 0,
       "executor": {
@@ -14106,7 +14106,7 @@
         "adapterPass": 0,
         "adapterFail": 0,
         "adapterUnsupported": 0,
-        "oracleVectors": 1,
+        "oracleVectors": 15,
         "oracleVectorsExecutable": 0,
         "oracleVectorsFileLevel": 0,
         "oracleFiles": [

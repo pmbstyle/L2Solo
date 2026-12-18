@@ -6,6 +6,8 @@ import C4Refinement.Warehouse
 import C4Refinement.Enchant
 import C4Refinement.ShopPrice
 import C4Refinement.Siege
+import C4Refinement.Servitor
+import C4Refinement.HardCaps
 
 /-! Machine-checked axiom audit for every public refinement theorem. Each
     theorem must depend only on Lean standard axioms (`propext`,
@@ -73,3 +75,9 @@ import C4Refinement.Siege
 #print axioms C4Refinement.ShopPrice.npc_buy_price_wp
 #print axioms C4Refinement.ShopPrice.npc_buy_price_refines
 #print axioms C4Refinement.Siege.siege_mass_teleporter_delay_refines
+#print axioms C4Refinement.Servitor.servitor_exp_penalty_refines
+#print axioms C4Refinement.HardCaps.clamp_crit_rate_refines
+#print axioms C4Refinement.HardCaps.clamp_patk_spd_refines
+#print axioms C4Refinement.HardCaps.clamp_cast_spd_refines
+#print axioms C4Refinement.HardCaps.clamp_run_spd_refines
+#print axioms C4Refinement.HardCaps.clamp_base_stat_index_refines

@@ -16,7 +16,7 @@
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Target C (math-model) reached: C4Spec/Rng.lean sampleUnit/rollStrict/rollInclusive/rollGroup/rollCritical/clampChance/rawHitChance/hitChance/weightedPick model with boundary, monotonicity, clamp and weighted-tie proofs; hit/critical/weighted-drop vectors cross-checked against real Formulas/ProgressionRates. The model is the rule-level unit-interval/boundary contract; seeded RNG state and scheduling are out of scope. The f64/RNG evaluation and rounding boundary remains oracle-vector pinned (no double-exactness claim); limit: The RNG stream and draw order remain runtime/tested-only under oracle vectors; the Lean model covers roll ranges, caps, tie conventions and outcome bounds.",
+      "justification": "Target C (math-model) reached: C4Spec/Rng.lean sampleUnit/rollStrict/rollInclusive/rollGroup/rollCritical/clampChance/rawHitChance/hitChance/weightedPick model with boundary, monotonicity, clamp and weighted-tie proofs; hit/critical/weighted-drop vectors cross-checked against real Formulas/ProgressionRates. The model is the rule-level unit-interval/boundary contract; seeded RNG state and scheduling are runtime-owned. The f64/RNG evaluation and rounding boundary remains oracle-vector pinned (no double-exactness claim); limit: The RNG stream and draw order remain runtime/tested-only under oracle vectors; the Lean model covers roll ranges, caps, tie conventions and outcome bounds.",
       "limit": "The RNG stream and draw order remain runtime/tested-only under oracle vectors; the Lean model covers roll ranges, caps, tie conventions and outcome bounds."
     },
     "data.c4_table_schema": {

@@ -6,12 +6,12 @@
 
 | Input | SHA-256 | Bytes |
 | --- | --- | --- |
-| mapping.json | `06bd9edf878e7febace9ffada2da587ee573ddfa5e176c8c939c6602ca53a295` | 643,045 |
-| adapter-results.json | `330ce8b15a2a9031da1d9b5c98ab3e4dd7aba2d3e422f12142d5eacec1acb94a` | 478,349 |
+| mapping.json | `3fc970db6e6afef33696a84686175720738c4346cea0aee5d4053f00782ca3f1` | 643,568 |
+| adapter-results.json | `13474e9991112c97445ed0b5167f5f66bb02287ca740fbcffdcc41f888464a85` | 478,352 |
 | existing-test-results.json | `b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6` | 6,341 |
 | blocking-rules.json | `f16f65dcbccf3900494be8ec732b097aa51615e99d13e9ca085111bc67196ad6` | 5,162 |
-| handoff-notes.md | `a97ba7501c5448b8fe4321cd9df767a16b471215e7d166ea0778d70517322efc` | 51,424 |
-| verification/c4/reference-divergences.json | `97bc236e852f07ecb5f1689ecf40496abb90caff65d4189fcb64dff62f2c12b4` | 387,354 |
+| handoff-notes.md | `50fa53a0176ef5955d08ef76ef93f2fe4dd91fc22f245733d5392d8de075f130` | 55,579 |
+| verification/c4/reference-divergences.json | `7cd035d6c2ab6dd2d5bee5efdf362759cbf466e4eead14723f2b6a98ff2d6c13` | 392,281 |
 | divergence-crosswalk.json | `0d41571e2b919464e0a1ccfe8d7554d38f04d5d73c9baa724ec8f18d52c88e59` | 10,655 |
 | model-corrections.json | `c063f699333ffcbfb83648ebdb05af85a23fd2298af7c7f5143ee3cc87cd2ac1` | 30,347 |
 
@@ -23,13 +23,13 @@
 | Rules with any mapped result (existing test and/or adapter-handled, incl. unsupported-only) | 210 |
 | Rules with no mapped executor result (not executed) | 106 |
 | Rule execution status | pass 117 / fail 17 / unsupported 76 / not-executed 106 |
-| Oracle vectors: adapter-handled (incl. unsupported) | 4,296 / 7,343 (58.5%) |
-| Oracle vectors: adapter supported (pass+fail) | 3,416 / 7,343 (46.52%) |
-| Oracle vectors: existing oracle tests executed | 549 / 7,343 (7.48%); file-level vectors in linked oracle files: 626 |
-| Oracle vectors: combined union lower..upper bound | 3,911..3,911 / 7,343 (53.26%..53.26%) - exact at rule level; overlap 2 rule(s) / 54..54 vector(s) |
-| Oracle files / vectors | 102 files / 7,343 vectors |
+| Oracle vectors: adapter-handled (incl. unsupported) | 4,296 / 7,385 (58.17%) |
+| Oracle vectors: adapter supported (pass+fail) | 3,416 / 7,385 (46.26%) |
+| Oracle vectors: existing oracle tests executed | 549 / 7,385 (7.43%); file-level vectors in linked oracle files: 626 |
+| Oracle vectors: combined union lower..upper bound | 3,911..3,911 / 7,385 (52.96%..52.96%) - exact at rule level; overlap 2 rule(s) / 54..54 vector(s) |
+| Oracle files / vectors | 102 files / 7,385 vectors |
 | Existing C4 Rust tests | 6 binaries, 40 tests: 40 pass, 0 fail, 0 ignored |
-| Adapter execution (handled vs supported) | 178 rules with adapter; 147 rules with supported verdict; 31 all-unsupported; 7,343 vectors, 4,296 adapter-handled (incl. unsupported), 3,416 adapter supported (pass+fail); 3,314 pass; 102 fail; 880 unsupported |
+| Adapter execution (handled vs supported) | 178 rules with adapter; 147 rules with supported verdict; 31 all-unsupported; 7,385 vectors, 4,296 adapter-handled (incl. unsupported), 3,416 adapter supported (pass+fail); 3,314 pass; 102 fail; 880 unsupported |
 | Failures | 102 adapter vector failure(s); 0 existing test failure(s) |
 | Mismatch candidates vs documented divergences | 102 vector(s) across 17 rule(s): 17 documented-divergence rule(s), 0 new finding rule(s) |
 | New conformance findings | 0 vector(s) across 0 rule(s) -> new handoff/issue candidate |
@@ -157,11 +157,11 @@ Baseline: C4 reference closure v2.2 (Goal v8; post-PR #483, base 5abbf70b1): D-0
 | Class | Rules | % rules | Executed | Passing | Failing | Unsupported | Not executed | Oracle vectors | Adapter handled (incl. unsupported) | Adapter supported (pass+fail) | Existing oracle executed | Union lower bound |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | vector-executable | 183 | 57.91% | 183 | 117 | 17 | 49 | 0 | 5,689 | 3,803 | 3,416 | 549 | 3,911 |
-| known-divergence | 42 | 13.29% | 7 | 0 | 0 | 7 | 35 | 708 | 213 | 0 | 0 | 0 |
+| known-divergence | 45 | 14.24% | 7 | 0 | 0 | 7 | 38 | 753 | 213 | 0 | 0 | 0 |
 | uncovered | 30 | 9.49% | 19 | 0 | 0 | 19 | 11 | 457 | 258 | 0 | 0 | 0 |
 | runtime-path | 31 | 9.81% | 1 | 0 | 0 | 1 | 30 | 287 | 22 | 0 | 0 | 0 |
 | data-only | 17 | 5.38% | 0 | 0 | 0 | 0 | 17 | 64 | 0 | 0 | 0 | 0 |
-| model-only | 13 | 4.11% | 0 | 0 | 0 | 0 | 13 | 138 | 0 | 0 | 0 | 0 |
+| model-only | 10 | 3.16% | 0 | 0 | 0 | 0 | 10 | 135 | 0 | 0 | 0 | 0 |
 
 ## Rules and oracle vectors by domain
 
@@ -172,22 +172,22 @@ Baseline: C4 reference closure v2.2 (Goal v8; post-PR #483, base 5abbf70b1): D-0
 | D3 | 71 | 59 | 39 | 2 | 18 | 12 | 2,230 | 703 | 579 | 78 | 657 |
 | D4 | 43 | 24 | 12 | 1 | 11 | 19 | 864 | 317 | 243 | 296 | 539 |
 | D5 | 20 | 10 | 4 | 1 | 5 | 10 | 289 | 132 | 93 | 0 | 93 |
-| D6 | 54 | 22 | 9 | 1 | 12 | 32 | 564 | 235 | 123 | 0 | 123 |
+| D6 | 54 | 22 | 9 | 1 | 12 | 32 | 606 | 235 | 123 | 0 | 123 |
 | D7 | 34 | 11 | 7 | 0 | 4 | 23 | 218 | 112 | 92 | 0 | 92 |
 | D8 | 3 | 3 | 3 | 0 | 0 | 0 | 117 | 117 | 117 | 0 | 117 |
 
 ## Oracle vector coverage
 
-- Total: **7,343** oracle vectors in **102** files.
-- Adapter-handled (incl. unsupported; runner `executed`): **4,296** (58.5%).
-- Adapter supported (pass+fail, i.e. vectors with an adapter verdict): **3,416** (46.52%): 3,314 pass / 102 fail / 880 unsupported.
-- Existing oracle-corpus tests execute **549** oracle vectors at vector level (7.48%); file-level vectors in linked oracle files: 626 (filtered/audit subsets execute fewer). Reported separately from adapters.
+- Total: **7,385** oracle vectors in **102** files.
+- Adapter-handled (incl. unsupported; runner `executed`): **4,296** (58.17%).
+- Adapter supported (pass+fail, i.e. vectors with an adapter verdict): **3,416** (46.26%): 3,314 pass / 102 fail / 880 unsupported.
+- Existing oracle-corpus tests execute **549** oracle vectors at vector level (7.43%); file-level vectors in linked oracle files: 626 (filtered/audit subsets execute fewer). Reported separately from adapters.
 - Overlap: **2** rule(s) have both adapter-supported and existing-oracle-covered vectors (54..54 vector(s) overlap). Adapter supported + existing executed is therefore not additive.
-- Combined per-rule union: **3,911..3,911** / 7,343 (53.26%..53.26%) - exact at rule level for this snapshot.
+- Combined per-rule union: **3,911..3,911** / 7,385 (52.96%..52.96%) - exact at rule level for this snapshot.
 
-**Coverage statement:** at least 46.52% of oracle vectors have an adapter verdict (pass+fail); existing oracle-corpus tests additionally execute 549 oracle vectors at vector level (7.48%). See the union bounds and overlap above before combining them.
+**Coverage statement:** at least 46.26% of oracle vectors have an adapter verdict (pass+fail); existing oracle-corpus tests additionally execute 549 oracle vectors at vector level (7.43%). See the union bounds and overlap above before combining them.
 
-Oracle vectors are the committed vectors in verification/c4/oracle-vectors (102 files, 7343 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist.
+Oracle vectors are the committed vectors in verification/c4/oracle-vectors (102 files, 7385 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist.
 
 ## Existing C4 Rust test results
 
@@ -216,7 +216,7 @@ Failed existing tests: none.
 ## Adapter results
 
 - Rules with adapter: **178**; with supported verdict: **147**; fully passing: **85**; with failures: **17**; with unsupported: **83**; all-unsupported (not executable): **31**.
-- Vectors: **7,343**; adapter-handled (incl. unsupported): **4,296**; adapter supported (pass+fail): **3,416**; pass: **3,314**; fail: **102**; unsupported: **880**; rules with adapter execution: **147**.
+- Vectors: **7,385**; adapter-handled (incl. unsupported): **4,296**; adapter supported (pass+fail): **3,416**; pass: **3,314**; fail: **102**; unsupported: **880**; rules with adapter execution: **147**.
 
 | Domain | Rules with adapter | Rules executed | Vectors executed | Pass | Fail | Unsupported |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -241,7 +241,7 @@ Adapter mismatch candidates are cross-referenced read-only against Goal 5 `verif
 
 | Rule | Domain | Vectors | Divergence IDs | Classifications | Assessment | Rust location | Issue | Model correction |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `death.exp_loss_brackets` | D1 | 3 | death.exp_loss_brackets#2, death.exp_loss_brackets#1 | unresolved_authority, reference_divergence | v2.1 canonical death model applied in C4Spec/vectors/registry (linear taper truncation, enemy/war either-direction quartering, gated enemy peaceCell zero, special-zone rational multiplier, [event] do... | pureCore: crates/l2-c4-rules-verified/src/lib.rs::death_exp_loss_bps; runtime: crates/l2-cold-world-core/src/death.rs::death_penalty, crates/l2-server/src/game_server/death.rs::on_player_died | https://github.com/TON14/L2Solo/issues/295 | - |
+| `death.exp_loss_brackets` | D1 | 3 | death.exp_loss_brackets#2, death.exp_loss_brackets#1 | reference_divergence, reference_divergence | v2.1 canonical death model applied in C4Spec/vectors/registry (linear taper truncation, enemy/war either-direction quartering, gated enemy peaceCell zero, special-zone rational multiplier, [event] do... | pureCore: crates/l2-c4-rules-verified/src/lib.rs::death_exp_loss_bps; runtime: crates/l2-cold-world-core/src/death.rs::death_penalty, crates/l2-server/src/game_server/death.rs::on_player_died | https://github.com/TON14/L2Solo/issues/295 | - |
 | `death.level_interval_rounding` | D1 | 5 | death.level_interval_rounding#1 | f64_tested_only | v2.1 canonical interval selection and linear-taper truncation (normal /20000, quarter /80000, special-zone rational multiplier, gated peaceCell zero) applied in C4Spec/vectors; frozen runtime keeps l... | pureCore: crates/l2-cold-world-core/src/death.rs::death_level_interval, crates/l2-cold-world-core/src/death.rs::death_experience_loss, crates/l2-c4-rules-verified/src/lib.rs::death_exp_loss; runtime: crates/l2-server/src/game_server/death.rs::on_player_died, crates/l2-cold-world-core/src/death.rs::death_penalty | https://github.com/TON14/L2Solo/issues/295 | - |
 | `death.lucky_protection` | D1 | 2 | death.exp_loss_brackets#2, death.lucky_protection#1 | reference_divergence | v2.1 Lucky <5 && knowsLuckySkill (second user-info counter meaning open) and taper applied in C4Spec/vectors; frozen runtime keeps legacy level<=4 skill-only predicate and 10/7/4 loss (death.exp_loss... | pureCore: crates/l2-cold-world-core/src/death.rs::has_lucky_protection, crates/l2-cold-world-core/src/death.rs::death_no_penalty_reason; runtime: crates/l2-server/src/game_server/death.rs::on_player_died, crates/l2-server/src/game_server/death.rs::LUCKY_SKILL_ID | https://github.com/TON14/L2Solo/issues/295 | - |
 | `death.no_penalty_contexts` | D1 | 6 | death.no_penalty_contexts#1, death.no_penalty_contexts#2 | runtime_gap, reference_divergence | v2.1 skip priority adds [event] dontDecexp plus gated enemy peaceCell zero and special-zone branch; frozen runtime lacks the new inputs and keeps legacy loss/context (death.no_penalty_contexts#1, #2)... | pureCore: crates/l2-cold-world-core/src/death.rs::death_no_penalty_reason; runtime: crates/l2-server/src/game_server/death.rs::on_player_died | https://github.com/TON14/L2Solo/issues/295 | - |
@@ -552,7 +552,7 @@ Vectors: **880** across **83** rule(s); **64** rule(s) have matching documented 
 | `skillreq.conditions_and_reagents` | D3 | uncovered | Active cast conditions, reagent/charge requirements, createItem and charge life... | uncovered: pure-core implementation exists (1 symbol(s)) and 36 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter executio... | - |
 | `movement.heading` | D4 | runtime-path | C4 16-bit movement heading convention and fallback | runtime-path: no pure-core executor (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); runtime implementation exists (3 symbol(s)) ... | - |
 | `movement.stop_move` | D4 | runtime-path | StopMove client notification semantics and native 512 tolerance | runtime-path: no pure-core executor (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); runtime implementation exists (1 symbol(s)) ... | - |
-| `prototype.geodata_model` | D4 | uncovered | Promoted geodata Lean pair: C4-derived components vs unproven algorithms | uncovered: pure-core implementation exists (5 symbol(s)) and 1 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution... | - |
+| `prototype.geodata_model` | D4 | uncovered | Promoted geodata Lean pair: C4-derived components and implementation boundaries | uncovered: pure-core implementation exists (5 symbol(s)) and 1 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution... | - |
 | `spawn.corpse_decay` | D4 | runtime-path | NPC corpse decay time, retries and discard | runtime-path: no pure-core executor (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); runtime implementation exists (3 symbol(s)) ... | - |
 | `karma.access_restrictions` | D5 | runtime-path | Karma access restrictions: gatekeeper refusal and C4 AltKarma defaults | runtime-path: no pure-core executor (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); runtime implementation exists (2 symbol(s)) ... | - |
 | `pvp.config_defaults` | D5 | uncovered | C4/Lisvus PvP, karma, party and request config defaults audit | uncovered: pure-core implementation exists (2 symbol(s)) and 1 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution... | - |

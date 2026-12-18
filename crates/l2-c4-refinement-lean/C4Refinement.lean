@@ -11,6 +11,8 @@ import C4Refinement.Warehouse
 import C4Refinement.Enchant
 import C4Refinement.ShopPrice
 import C4Refinement.Siege
+import C4Refinement.Servitor
+import C4Refinement.HardCaps
 
 /-! # C4 implementation/refinement bridge
 
@@ -21,8 +23,9 @@ models that back the runtime rules:
   maximum allowed experience, award accounting, level resolution);
 * `C4Lean.L2C4RulesVerified` (legacy frozen death EXP loss brackets and exact
   interval rounding kernels retained for driver/parity tests, Weight Penalty
-  kernels, NPC liquidation price, servitor penalty,
-  default weapon enchant chance, base-stat clamps and enchant scaling);
+  kernels, NPC liquidation price, servitor EXP penalty table,
+  default weapon enchant chance, base-stat speed/crit/index hard caps and
+  enchant scaling);
 * `EconomyLean.L2EconomyVerified` (wallet transfer, stack split/merge, warehouse
   fee and deposit/withdraw transitions, enchant outcome, siege teleporter delay);
 * `GeodataLean.L2GeodataVerified` (cell Z/NSWE decode, region/cell indexing,
@@ -59,7 +62,11 @@ Proven refinement theorems (all audited in `C4Refinement/CheckAxioms.lean`):
   `armor_enchant_chance_refines`, `accessory_enchant_chance_refines`,
   `apply_enchant_refines`;
 * Shop price: `npc_buy_price_refines`;
-* Siege: `siege_mass_teleporter_delay_refines`.
+* Siege: `siege_mass_teleporter_delay_refines`;
+* Servitor: `servitor_exp_penalty_refines` (exact skill-id table);
+* Hard caps: `clamp_crit_rate_refines`, `clamp_patk_spd_refines`,
+  `clamp_cast_spd_refines`, `clamp_run_spd_refines`,
+  `clamp_base_stat_index_refines`.
 
 Remaining bridge scope: the reward/party/quest/resurrect specifications are
 floating-point or runtime-pipeline rules with no Aeneas-extracted Lean model in
@@ -71,8 +78,8 @@ the legacy death brackets and 1.71/2500 model); death and party Aeneas
 refinement are intentionally deferred to Goal v10 clean-core runtime — do not
 add bridge theorems against frozen legacy kernels, and let their C4Spec proofs
 and oracle vectors carry the reference truth until then. Enchant stat scaling
-bonuses, servitor exact table, stats hard caps, combat clamps/reflection and the
-requirements bitmask bridge remain follow-up work. Explicit refinement ceilings:
+bonuses, combat clamps/reflection and the requirements bitmask bridge remain
+follow-up work. Explicit refinement ceilings:
 `enchant.chance_and_safe` bridges every extracted default-chance kernel (weapon
 function plus armor/accessory constants) but its override/safe predicate/roll live
 in unverified `l2-items-core`/server code; `siege.castle_services_and_recovery`

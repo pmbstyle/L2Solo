@@ -8,9 +8,9 @@
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Target A: full flag active/blink/inactive phase iffs, mark extension/active-at-mark/clear-at-expiry and 15/20/40 s + blink constants proved; runtime relation-packet/flag timer gaps remain issue 332.",
+      "justification": "Target A: full flag active/blink/inactive phase iffs, mark extension/active-at-mark/clear-at-expiry and 15/20/40 s + blink constants proved; runtime relation-packet/flag timer gaps remain handoff #332.",
       "currentLevel": "A",
-      "limit": "Goal v10 target freeze (A10-08): 15 s flag preserved as explicit L2Solo policy (C4 40/20 s recorded divergence); fix credited-kill clear only/re-mark/cold restore #332."
+      "limit": "Final L2Solo policy: preserve the 15 s PvP flag duration as labelled L2Solo policy (optional configurable, default 15 s); C4 public 40/20 s is a recorded divergence; fix credited-kill-only clear, re-mark packets and cold-bot restore under handoff #332."
     },
     "pvp.flag_trigger": {
       "formalizability": "exact",
@@ -42,7 +42,7 @@
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Target A: full six-field suppression spec + per-field iffs (flag allowed, karma wash, tally, PK-drop, siege/non-siege death penalty) proved; runtime PvP-zone state/GM/clan-war gaps remain open issue 295.",
+      "justification": "Target A: full six-field suppression spec + per-field iffs (flag allowed, karma wash, tally, PK-drop, siege/non-siege death penalty) proved; runtime PvP-zone state/GM/clan-war gaps remain handoff #295.",
       "currentLevel": "A"
     },
     "karma.pk_state": {
@@ -76,15 +76,15 @@
       "owner": "spec-d4d5",
       "currentLevel": "D",
       "justification": "Target D: data-invariant config model (PvpConfig/defaultPvpConfig integrity, fields, karma/PvpParty constants, rates/AltKarma/cutoff/PK-drop fraction) proved in C4Spec/Config.lean; v2.1 adds canonicalPartyRewardRadius=1500 with relations canonical 1500 = partyRewardRadius < AltPartyRange 1600 <= native 2500; data audit/evidence pins pvp-flags.json including native 2500 vs canonical 1500; runtime config loading/env override remains server-owned.",
-      "limit": "Configuration data boundary: values are pinned by the data audit/evidence; Lean proves the data-invariant structure and cross-module constant relations including canonical-vs-native party radius; runtime config loading remains server-owned."
+      "limit": "Configuration data boundary: values are pinned by the data audit/evidence; Lean proves the data-invariant structure and cross-module constant relations including canonical-vs-native party radius; runtime config loading remains server-owned. Final policy: the 15 s PvP flag and frozen 2500/2-D runtime values are labelled L2Solo-policy divergences (C4 public 40/20 s flag and canonical party radius 1500 recorded); no C4 claim for policy defaults."
     },
     "karma.town_travel_bot": {
       "formalizability": "exact",
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Target B reached: general predicate/transition components proved in PvpParty.lean (leanStatus proven-component, currentLevel B) with an explicit component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: .",
-      "limit": "Pure destination/route-gate predicates are proved; bot travel planner route selection, town-graph/teleporter data and runtime scheduler are simulation-owned; vectors pin policy cases. Goal v10 target freeze (A10-15): L2Solo bot/simulation extension; preserve; C4 player rule = karma.access_restrictions.",
+      "justification": "Target B reached: general predicate/transition components proved in PvpParty.lean (leanStatus proven-component, currentLevel B) with a recorded component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: .",
+      "limit": "Pure destination/route-gate predicates are proved; bot travel planner route selection, town-graph/teleporter data and runtime scheduler are simulation-owned; vectors pin policy cases. Final L2Solo simulation policy: preserve bot town-travel de-aggro behavior; C4 player rule = karma.access_restrictions; no runtime change required.",
       "currentLevel": "B"
     },
     "arena.giran_zone": {
@@ -92,8 +92,8 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Target B reached: general predicate/transition components proved in WorldRules.lean (leanStatus proven-component, currentLevel B) with an explicit component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: general AABB containment iff and arena bound iff (shared with zone.arena_giran).",
-      "limit": "Integer cuboid predicate and boundary coordinates are proved; arena zone registration and runtime duel-area checks are integration-owned; boundary coordinates vector-pinned.",
+      "justification": "Target B reached: general predicate/transition components proved in WorldRules.lean (leanStatus proven-component, currentLevel B) with a recorded component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: general AABB containment iff and arena bound iff (shared with zone.arena_giran).",
+      "limit": "Integer cuboid predicate and boundary coordinates are proved; arena zone registration and duel interaction are extension-owned. Final L2Solo-policy non-C4 extension (handoff #332); extension geometry/vectors retained for optional separately scoped implementation; not part of the C4 clean-core target or Goal v13 runtime.",
       "currentLevel": "B"
     },
     "arena.duel_state_machine": {
@@ -101,8 +101,8 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Target B reached: general predicate/transition components proved in PvpParty.lean (leanStatus proven-component, currentLevel B) with an explicit component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: duel FSM transition condition iffs.",
-      "limit": "Complete pure transition relation is proved; duel timer scheduling (10 min prepare timeout), player/bot event plumbing and arena session storage are runtime-owned; vectors pin the transition table.",
+      "justification": "Target B reached: general predicate/transition components proved in PvpParty.lean (leanStatus proven-component, currentLevel B) with a recorded component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: duel FSM transition condition iffs.",
+      "limit": "Complete pure transition relation is proved; duel timer scheduling (10 min prepare timeout), player/bot event plumbing and arena session storage are extension-owned; vectors pin the transition table. Final L2Solo-policy non-C4 extension (handoff #332); extension model/vectors retained for optional separately scoped implementation; not part of the C4 clean-core target or Goal v13 runtime.",
       "currentLevel": "B"
     },
     "arena.combat_isolation": {
@@ -110,8 +110,8 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Target B reached: general predicate/transition components proved in PvpParty.lean (leanStatus proven-component, currentLevel B) with an explicit component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: arena interaction iff and consequence suppression.",
-      "limit": "Pure interaction/suppression predicates are proved; packet dispatch, duel-session lifecycle and skill/AI target filtering are runtime-owned; vectors pin the interaction matrix.",
+      "justification": "Target B reached: general predicate/transition components proved in PvpParty.lean (leanStatus proven-component, currentLevel B) with a recorded component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: arena interaction iff and consequence suppression.",
+      "limit": "Pure interaction/suppression predicates are proved; packet dispatch, duel-session lifecycle and skill/AI target filtering are extension-owned; vectors pin the interaction matrix. Final L2Solo-policy non-C4 extension (handoff #332); extension model/vectors retained for optional separately scoped implementation; not part of the C4 clean-core target or Goal v13 runtime.",
       "currentLevel": "B"
     },
     "arena.buff_eligibility": {
@@ -119,8 +119,8 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Target B reached: general predicate/transition components proved in PvpParty.lean (leanStatus proven-component, currentLevel B) with an explicit component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: arena buff/heal eligibility, automatic buff predicate and preparation timeout.",
-      "limit": "Pure eligibility/predicate rules are proved; runtime buff application scheduling, timer expiry and arena session buff cleanup are integration-owned; vectors pin the boolean matrices.",
+      "justification": "Target B reached: general predicate/transition components proved in PvpParty.lean (leanStatus proven-component, currentLevel B) with a recorded component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: arena buff/heal eligibility, automatic buff predicate and preparation timeout.",
+      "limit": "Pure eligibility/predicate rules are proved; runtime buff application scheduling, timer expiry and arena session buff cleanup are extension-owned; vectors pin the boolean matrices. Final L2Solo-policy non-C4 extension (handoff #332); extension model/vectors retained for optional separately scoped implementation; not part of the C4 clean-core target or Goal v13 runtime.",
       "currentLevel": "B"
     },
     "party.membership_invariants": {
@@ -146,7 +146,7 @@
       "owner": "spec-d4d5",
       "currentLevel": "B",
       "justification": "Target B reached: v2.1 party reward scope is attacker-party only with strict 3-D 1500 reward range (Eligibility.withinKillRange), >=20 bonus-count exclusion and 10-entry/1.72/truncation+remainder party allocation; public Lisvus 1600/1400 and frozen runtime 2500 2-D are recorded divergences; separate quest credit 2500/400 preserved. Runtime party-share wiring remains clean-core follow-up (#291/#363).",
-      "limit": "Filter/scope theorems are proved; strict 3-D 1500 range and 2-D 2500 quest range are separated; command-channel list membership, table values and shared-session state are covered by audit/vectors; frozen runtime uses 2500 2-D and old cutoff/shares. Party Aeneas refinement is intentionally deferred to Goal v12 clean-core runtime; do not bridge frozen legacy kernels. Death/party Aeneas refinement is intentionally deferred to Goal v12 clean-core runtime; do not bridge frozen legacy kernels. Goal v10 target freeze: C4 strict 3-D 1500 canonical target; quest kill-credit 2500/400 retained as L2Solo policy; runtime #291/#363."
+      "limit": "Filter/scope theorems are proved; strict 3-D 1500 range and 2-D 2500 quest range are separated; command-channel list membership, table values and shared-session state are covered by audit/vectors; frozen runtime uses 2500 2-D and old cutoff/shares. Party Aeneas refinement is intentionally deferred to Goal v13 clean-core runtime; do not bridge frozen legacy kernels. Goal v10 target freeze: C4 strict 3-D 1500 canonical target; quest kill-credit 2500/400 retained as L2Solo policy; runtime handoff #291/#363."
     },
     "party.distribution_mode": {
       "formalizability": "exact",
@@ -161,7 +161,7 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Target B reached: general predicate/transition components proved in PvpParty.lean (leanStatus proven-component, currentLevel B) with an explicit component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: recipient formulas, spoil gates, cursor advance and membership.",
+      "justification": "Target B reached: general predicate/transition components proved in PvpParty.lean (leanStatus proven-component, currentLevel B) with a recorded component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: recipient formulas, spoil gates, cursor advance and membership.",
       "currentLevel": "B",
       "limit": "Pure recipient formulas, fallback gates and membership/cursor specs are proved; loot RNG draw sequence, item eligibility lists and runtime party/loot state are runtime/vector owned."
     },
@@ -170,7 +170,7 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Target B reached: general predicate/transition components proved in PvpParty.lean (leanStatus proven-component, currentLevel B) with an explicit component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: command-channel FSM create/add/remove/oust/leader/bounds.",
+      "justification": "Target B reached: general predicate/transition components proved in PvpParty.lean (leanStatus proven-component, currentLevel B) with a recorded component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: command-channel FSM create/add/remove/oust/leader/bounds.",
       "currentLevel": "B",
       "limit": "Pure FSM/invariant semantics are proved; command-channel packet flow, clan/leader data and runtime channel registry are integration/data owned; vectors pin edge cases."
     }

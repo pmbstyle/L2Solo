@@ -662,12 +662,223 @@ function buildD67Siege(ctx) {
 
   // ---- olympiad-noblesse.json ----
   const olyVectors = [];
-  const pushO = (rule, id, inputs, expected, arithmetic, cits) => olyVectors.push(vec(rule, id, inputs, expected, arithmetic, cits, 'reference_data_audit'));
-  const olyCits = ['l2solo-data-npcs-tree', 'l2solo-data-items-tree', 'l2solo-js-npcs-data', 'l2solo-js-datacache'];
-  pushO('olympiad.competition', 'gap-audit', { npcIds: [8688, 8690], handlerCount: 0, modulePresent: false }, { templatesPresent: [8688, 8690], olympiadHandlers: 0, olympiadStateTables: 0, authority: 'unresolved' }, 'data_census', olyCits);
-  pushO('olympiad.hero_selection_and_status', 'hero-data-audit', { heroItemIds: [6611, 6621], heroFlag: false }, { heroItemsPresent: false, heroFlagByte: 0, heroSelectionAuthority: 'unresolved', pkDropHeroExclusionReference: 'PkDropPolicy' }, 'data_census', ['l2solo-data-items-tree', 'l2solo-data-npcs-tree']);
-  pushO('noblesse.grant_and_status', 'noblesse-state-audit', { thirdProfessionRoutes: 31, noblesseColumn: false, questRuntimeRegistered: false }, { routes: 31, noblesseStatePresent: false, thirdProfessionQuestRuntime: false, authority: 'unresolved' }, 'data_census', ['l2solo-data-npcs-tree', 'l2solo-rust-quest-second-prof']);
-  addFile('olympiad-noblesse.json', makeFile(['olympiad.competition', 'olympiad.hero_selection_and_status', 'noblesse.grant_and_status'], { generator: 'verification/c4/gen-oracle-vectors.mjs', referenceCommit: ctx.JS_REF_COMMIT, methods: ['reference_data_audit'], citationIds: [] }, olyVectors, { references: { note: 'Authority-blocked subsystems: spawns 8688/8690 exist, but no Olympiad/hero/Noblesse implementation or data; no numeric formulas were invented.' } }));
+  const pushO = (rule, id, inputs, expected, arithmetic, cits, method = 'reference_data_audit') => olyVectors.push(vec(rule, id, inputs, expected, arithmetic, cits, method));
+  const olyPatchCits = ['c4-patch-notes-heroes-olympiad', 'l2get-c4-patch-notes-noblesse', 'gamechosis-c4-heroes-olympiad'];
+  const nobPatchCits = ['c4-patch-notes-noblesse', 'l2get-c4-patch-notes-noblesse'];
+  const nobSkillCits = ['l2hub-c4-skill-325-strider-siege-assault', 'l2hub-c4-skill-326-build-advanced-headquarters', 'l2hub-c4-skill-327-wyvern-aegis', 'l2hub-c4-skill-1323-blessing-of-noblesse', 'l2hub-c4-skill-1324-summon-cp-potion', 'l2hub-c4-skill-1325-fortune-of-noblesse', 'l2hub-c4-skill-1326-harmony-of-noblesse', 'l2hub-c4-skill-1327-symphony-of-noblesse', 'l2hub-c4-skill-247-build-headquarters'];
+  const olyDataCits = [...olyPatchCits, 'l2solo-data-npcs-tree', 'l2solo-data-items-tree', 'l2solo-js-npcs-data', 'l2solo-js-datacache', 'l2solo-js-pk-drop-policy'];
+  const transferCits = [...olyPatchCits, 'lisvus-c4-olympiad', 'lisvus-c4-olympiad-game'];
+  const nobDataCits = [...nobPatchCits, 'l2hub-lu4-item-6621-infinity-spear', 'l2solo-data-npcs-tree', 'l2solo-data-items-tree', 'l2solo-rust-quest-second-prof'];
+  const olyAuthority = 'C4-internal-canonical: confirmed C4 target (public C4 patch notes + internal four-build cross-check)';
+  const nobAuthority = 'C4-internal-canonical: confirmed C4 target (public C4 patch notes + internal four-build cross-check)';
+  const nobDefaults = { minLevel: 75, requiresPathToNoblesse: true, requiresThirdClass: false };
+  const olyDefaults = {
+    minLevel: 76, requiresNoblesse: true, requiresThirdClass: true, requiresMainClass: true,
+    requirePositivePoints: true, initialPoints: 18, weeklyPoints: 3, weeklyBonusCount: 4,
+    winTransferDivisor: 3, heroCountPerClass: 1, heroDurationMonths: 1, heroMinMatches: 5,
+    heroMinWins: 1, windowStartHourLocal: 20, windowEndHourLocal: 24, prepSeconds: 45, matchSeconds: 180,
+  };
+  const olyConstants = { periodMonths: 1, nominationDayOfMonth: 1, preNoticeSeconds: 30, arenaCount: 22, exchangeThresholdPoints: 50, gatePassesPerPoint: 1000, nonClassedBonusGatePasses: 50 };
+  const nobSkillIds = [325, 326, 327, 1323, 1324, 1325, 1326, 1327];
+  const heroWeaponIds = [6611, 6612, 6613, 6614, 6615, 6616, 6617, 6618, 6619, 6620, 6621];
+  const refNoblesseEligible = (p, subclassLevel, thirdClass, pathQuestDone) =>
+    p.minLevel <= subclassLevel &&
+    (!p.requiresPathToNoblesse || pathQuestDone === true) &&
+    (!p.requiresThirdClass || thirdClass === true);
+  const refGrantNoblesse = (p, status, subclassLevel, thirdClass, pathQuestDone) => status === true || refNoblesseEligible(p, subclassLevel, thirdClass, pathQuestDone);
+  const refOlympiadEligible = (p, e) =>
+    (!p.requiresNoblesse || e.noblesse === true) &&
+    (!p.requiresThirdClass || e.thirdClass === true) &&
+    (!p.requiresMainClass || e.mainClass === true) &&
+    (!p.requirePositivePoints || 0 < e.points) &&
+    0 < e.level && p.minLevel <= e.level;
+  const refOlympiadHeroCandidate = (p, e) => refOlympiadEligible(p, e) && p.heroMinMatches <= e.matchCount && p.heroMinWins <= e.wins;
+  const refOlympiadPointsAtDay = (p, day) => p.initialPoints + p.weeklyPoints * Math.min(Math.floor(day / 7), p.weeklyBonusCount);
+  const refOlympiadWeeklyBonusDays = (p) => Array.from({ length: p.weeklyBonusCount }, (_, i) => 7 * (i + 1));
+  const refOlympiadPointTransfer = (p, p1, p2) => Math.min(Math.floor(p1 / p.winTransferDivisor), Math.floor(p2 / p.winTransferDivisor));
+  const refOlympiadApplyPointTransfer = (p, winner, loser) => { const d = refOlympiadPointTransfer(p, winner, loser); return [winner + d, loser - d]; };
+  const refOlympiadWindowOpen = (p, minuteOfDay) => p.windowStartHourLocal * 60 <= minuteOfDay && minuteOfDay < p.windowEndHourLocal * 60;
+  const refOlympiadCanExchange = (points) => olyConstants.exchangeThresholdPoints < points;
+  const refOlympiadGatePassesFor = (points) => points * olyConstants.gatePassesPerPoint;
+  const toModelEntry = (e) => ({ noblesse: e.noblesse, thirdClass: e.thirdClass, mainClass: e.mainClass, level: e.level, classId: e.classId, points: e.points, matchCount: e.matchCount, wins: e.wins });
+  const olyEntryEq = (a, b) => a.noblesse === b.noblesse && a.thirdClass === b.thirdClass && a.mainClass === b.mainClass && a.level === b.level && a.classId === b.classId && a.points === b.points && a.matchCount === b.matchCount && a.wins === b.wins;
+  const refHeroOutranks = (a, b) => b.points < a.points || (b.points === a.points && b.matchCount < a.matchCount);
+  const refOlympiadHeroTop = (p, entries, classId, x) => x.classId === classId && refOlympiadHeroCandidate(p, x) &&
+    entries.filter((e) => olyEntryEq(e, x)).length === 1 &&
+    entries.every((e) => !(e.classId === classId && refOlympiadHeroCandidate(p, e)) || olyEntryEq(e, x) || refHeroOutranks(x, e));
+  const refSelectedHeroIds = (p, entries, classId) => {
+    const model = entries.map(toModelEntry);
+    const top = model.find((e) => refOlympiadHeroTop(p, model, classId, e));
+    if (!top) return [];
+    const match = entries.find((e) => olyEntryEq(toModelEntry(e), top));
+    return match ? [match.id] : [];
+  };
+  const refHeroAwardedAtSelection = (cycle, classId) => ({ isHero: true, heroClassId: classId, heroCycle: cycle, heroWeaponGranted: true, standBy: true, abilitiesActive: false });
+  const refActivateHeroAtMonument = (st) => st.isHero ? { ...st, standBy: false, abilitiesActive: true } : { ...st };
+  const refImpoundHeroWeapon = (st) => ({ ...st, heroWeaponGranted: false, abilitiesActive: false, standBy: true });
+  const refHeroStatusAtSelection = (cycle, nextSelectionCycle, st) => nextSelectionCycle <= cycle
+    ? { isHero: false, heroClassId: 0, heroCycle: cycle, heroWeaponGranted: false, standBy: true, abilitiesActive: false }
+    : { ...st };
+  const nobEntitlementKinds = ['gatekeeperTeleport', 'selfTitle', 'monumentRecording', 'pvpAttackBonus'];
+  const refNoblesseAppliesToClasses = (status, isMainClass, isSubclass) => status === true && (isMainClass === true || isSubclass === true);
+  const baseEntry = { noblesse: true, thirdClass: true, mainClass: true, level: 76, classId: 1, points: 18, matchCount: 5, wins: 1 };
+  const baseHeroEntry = { ...baseEntry, points: 100, matchCount: 6, wins: 1 };
+
+  // ---- olympiad.competition ----
+  pushO('olympiad.competition', 'olympiad-default-params', {}, { ...olyDefaults, authority: olyAuthority }, 'integer+boolean', olyPatchCits, 'reference_data_audit');
+  const olyAllowCases = [
+    { id: 'default-entry', ...baseEntry },
+    { id: 'minimum-level-and-points', ...baseEntry, level: 76, points: 1, classId: 2 },
+  ];
+  pushO('olympiad.competition', 'olympiad-eligibility-allow', { defaultParams: olyDefaults, cases: olyAllowCases }, { results: olyAllowCases.map((c) => ({ id: c.id, eligible: refOlympiadEligible(olyDefaults, c) })), allMatch: true }, 'boolean', olyPatchCits, 'reference_formula');
+  const olyDenyCases = [
+    { id: 'non-noblesse', ...baseEntry, noblesse: false },
+    { id: 'no-third-class', ...baseEntry, thirdClass: false },
+    { id: 'non-main-class', ...baseEntry, mainClass: false },
+    { id: 'zero-points', ...baseEntry, points: 0 },
+    { id: 'level-75', ...baseEntry, level: 75 },
+  ];
+  pushO('olympiad.competition', 'olympiad-eligibility-deny', { defaultParams: olyDefaults, cases: olyDenyCases }, { results: olyDenyCases.map((c) => ({ id: c.id, eligible: refOlympiadEligible(olyDefaults, c) })), allMatch: true }, 'boolean', olyPatchCits, 'reference_formula');
+  pushO('olympiad.competition', 'olympiad-points-reset', { day: 0 }, { initialPoints: olyDefaults.initialPoints, day: 0, pointsAtDay: refOlympiadPointsAtDay(olyDefaults, 0) }, 'integer+state', olyPatchCits, 'reference_formula');
+  const olyBonusDays = refOlympiadWeeklyBonusDays(olyDefaults);
+  const olyBonusProbeDays = [...olyBonusDays, 35];
+  pushO('olympiad.competition', 'olympiad-weekly-bonus', { weeklyPoints: olyDefaults.weeklyPoints, weeklyBonusCount: olyDefaults.weeklyBonusCount, probeDays: olyBonusProbeDays }, { weeklyBonusDays: olyBonusDays, pointsAtProbeDays: olyBonusProbeDays.map((d) => refOlympiadPointsAtDay(olyDefaults, d)), bonusPerWeek: olyDefaults.weeklyPoints, bonusCount: olyDefaults.weeklyBonusCount }, 'integer+state', olyPatchCits, 'reference_formula');
+  const monthEndDays = [28, 29, 30, 31];
+  pushO('olympiad.competition', 'olympiad-month-end-nomination', { probeDays: monthEndDays }, { periodMonths: olyConstants.periodMonths, nominationDayOfMonth: olyConstants.nominationDayOfMonth, periodStart: 'first day of month 00:00 local server time', weeklyBonusDays: olyBonusDays, pointsAtProbeDays: monthEndDays.map((d) => refOlympiadPointsAtDay(olyDefaults, d)), heroDurationMonths: olyDefaults.heroDurationMonths, nominationAtMonthBoundary: true, nextSeasonBeginsAtNomination: true }, 'integer+state', olyPatchCits, 'reference_formula');
+  const windowProbes = [
+    { label: '19:59', minuteOfDay: 1199 },
+    { label: '20:00', minuteOfDay: 1200 },
+    { label: '23:59', minuteOfDay: 1439 },
+    { label: '00:00', minuteOfDay: 0 },
+  ];
+  pushO('olympiad.competition', 'olympiad-window-boundary', { windowStartHourLocal: olyDefaults.windowStartHourLocal, windowEndHourLocal: olyDefaults.windowEndHourLocal, probes: windowProbes }, { windowStartHourLocal: olyDefaults.windowStartHourLocal, windowEndHourLocal: olyDefaults.windowEndHourLocal, results: windowProbes.map((p) => ({ label: p.label, minuteOfDay: p.minuteOfDay, open: refOlympiadWindowOpen(olyDefaults, p.minuteOfDay) })) }, 'boolean+time', olyPatchCits, 'reference_formula');
+  for (const [id, winnerPoints, loserPoints] of [['olympiad-transfer-180-90', 180, 90], ['olympiad-transfer-90-180', 90, 180], ['olympiad-transfer-2-2', 2, 2], ['olympiad-transfer-5-2', 5, 2]]) {
+    const delta = refOlympiadPointTransfer(olyDefaults, winnerPoints, loserPoints);
+    const [winnerAfter, loserAfter] = refOlympiadApplyPointTransfer(olyDefaults, winnerPoints, loserPoints);
+    pushO('olympiad.competition', id, { winnerPoints, loserPoints, winTransferDivisor: olyDefaults.winTransferDivisor }, { delta, winnerAfter, loserAfter, winnerGainsDelta: true, loserLosesDelta: true, loserNonNegative: loserAfter >= 0 }, 'integer+state', transferCits, 'reference_formula');
+  }
+  const exchangeProbePoints = [0, 50, 51, 100];
+  pushO('olympiad.competition', 'olympiad-exchange', { probePoints: exchangeProbePoints }, { thresholdPoints: olyConstants.exchangeThresholdPoints, gatePassesPerPoint: olyConstants.gatePassesPerPoint, canExchange: exchangeProbePoints.map(refOlympiadCanExchange), gatePasses: exchangeProbePoints.map(refOlympiadGatePassesFor) }, 'integer+boolean', olyPatchCits, 'reference_formula');
+  pushO('olympiad.competition', 'olympiad-non-classed-bonus', { probe: 'non-classed win' }, { nonClassedBonusGatePasses: olyConstants.nonClassedBonusGatePasses, classlessBonusAppliesToNonClassedWin: true, classedMatchReward: 'data limit (no pinned numeric value)' }, 'integer+data', [...olyPatchCits, 'lisvus-c4-olympiad'], 'reference_data_audit');
+  pushO('olympiad.competition', 'olympiad-arena-and-forbidden-audit', { forbiddenWeaponCount: 11, forbiddenSkillCount: 17 }, { arenaCount: olyConstants.arenaCount, arenaIds: Array.from({ length: olyConstants.arenaCount }, (_, i) => i + 1), forbiddenWeaponCount: 11, forbiddenSkillCount: 17, forbiddenSkillCategories: ['recall', 'party recall', 'escape', 'resurrection', 'mass resurrection'], forbiddenItemListShape: 'large deny list (count not pinned)', publicAllowList: ['soulshots', 'spiritshots', 'Echo Crystals', 'energy stones', 'firecrackers'], publicAllowListVsDenyListDivergence: true, perThirdClassGiveSkills: 'haste2 / wind_walk1/2' }, 'data_census', olyDataCits, 'reference_data_audit');
+  pushO('olympiad.competition', 'olympiad-match-timing', {}, { prepSeconds: olyDefaults.prepSeconds, matchSeconds: olyDefaults.matchSeconds, preNoticeSeconds: olyConstants.preNoticeSeconds, maxMatchMinutes: 3 }, 'integer+state', olyPatchCits, 'reference_formula');
+
+  // ---- olympiad.hero_selection_and_status ----
+  pushO('olympiad.hero_selection_and_status', 'hero-default-params', {}, { heroCountPerClass: 1, heroDurationMonths: 1, heroMinMatches: 5, heroMinWins: 1, authority: olyAuthority }, 'integer+boolean', olyPatchCits, 'reference_data_audit');
+  const heroBoundaryCases = [
+    { id: 'match-5-wins-1', ...baseHeroEntry, matchCount: 5, wins: 1 },
+    { id: 'match-4-wins-1', ...baseHeroEntry, matchCount: 4, wins: 1 },
+    { id: 'match-5-wins-0', ...baseHeroEntry, matchCount: 5, wins: 0 },
+    { id: 'match-6-wins-1', ...baseHeroEntry, matchCount: 6, wins: 1 },
+    { id: 'match-6-wins-2', ...baseHeroEntry, matchCount: 6, wins: 2 },
+    { id: 'zero-points-match-6-wins-2', ...baseHeroEntry, points: 0, matchCount: 6, wins: 2 },
+    { id: 'non-noblesse-match-6-wins-1', ...baseHeroEntry, noblesse: false, matchCount: 6, wins: 1 },
+  ];
+  pushO('olympiad.hero_selection_and_status', 'hero-eligibility-boundary', { defaultParams: olyDefaults, cases: heroBoundaryCases }, { results: heroBoundaryCases.map((c) => ({ id: c.id, heroCandidate: refOlympiadHeroCandidate(olyDefaults, c) })), allMatch: true, minMatchesRule: 'matchCount >= 5 (internal canonical)', publicMatchRule: '> 5 matches (public C4 patch notes; recorded divergence +1)' }, 'boolean', olyPatchCits, 'reference_formula');
+  const heroClassEntries = [
+    { id: 'c1-top', ...baseHeroEntry, classId: 1, points: 300, matchCount: 6, wins: 1 },
+    { id: 'c1-second', ...baseHeroEntry, classId: 1, points: 250, matchCount: 6, wins: 1 },
+    { id: 'c2-top', ...baseHeroEntry, classId: 2, points: 200, matchCount: 6, wins: 1 },
+    { id: 'c2-second', ...baseHeroEntry, classId: 2, points: 180, matchCount: 6, wins: 1 },
+    { id: 'c3-ineligible', ...baseHeroEntry, classId: 3, level: 75, points: 500, matchCount: 6, wins: 2 },
+  ];
+  pushO('olympiad.hero_selection_and_status', 'hero-per-main-class-selection', { defaultParams: olyDefaults, entries: heroClassEntries, classIds: [1, 2, 3] }, { onePerClass: true, selections: [1, 2, 3].map((cid) => ({ classId: cid, selectedIds: refSelectedHeroIds(olyDefaults, heroClassEntries, cid) })) }, 'integer+state', olyPatchCits, 'reference_formula');
+  const heroPointsEntries = [
+    { id: 'points-top-fewer-matches', ...baseHeroEntry, points: 300, matchCount: 6, wins: 1 },
+    { id: 'points-mid', ...baseHeroEntry, points: 280, matchCount: 6, wins: 1 },
+    { id: 'points-lower-more-matches', ...baseHeroEntry, points: 250, matchCount: 12, wins: 5 },
+  ];
+  pushO('olympiad.hero_selection_and_status', 'hero-points-order', { defaultParams: olyDefaults, classId: 1, entries: heroPointsEntries }, { selectedIds: refSelectedHeroIds(olyDefaults, heroPointsEntries, 1), ordering: 'highest points first' }, 'integer+state', olyPatchCits, 'reference_formula');
+  const heroMatchesEntries = [
+    { id: 'equal-points-more-matches', ...baseHeroEntry, points: 300, matchCount: 9, wins: 2 },
+    { id: 'equal-points-fewer-matches', ...baseHeroEntry, points: 300, matchCount: 6, wins: 1 },
+    { id: 'lower-points-more-matches', ...baseHeroEntry, points: 290, matchCount: 12, wins: 5 },
+  ];
+  pushO('olympiad.hero_selection_and_status', 'hero-match-count-tiebreak', { defaultParams: olyDefaults, classId: 1, entries: heroMatchesEntries }, { selectedIds: refSelectedHeroIds(olyDefaults, heroMatchesEntries, 1), tieBreak: 'most matches after points' }, 'integer+state', olyPatchCits, 'reference_formula');
+  const heroTieCases = [
+    { id: 'distinct-entries-tie', entries: [
+      { id: 'tie-a', ...baseHeroEntry, points: 300, matchCount: 6, wins: 1 },
+      { id: 'tie-b', ...baseHeroEntry, points: 300, matchCount: 6, wins: 2 },
+      { id: 'lower-c', ...baseHeroEntry, points: 250, matchCount: 9, wins: 4 },
+    ] },
+    { id: 'identical-entries-tie', entries: [
+      { id: 'dup-a', ...baseHeroEntry, points: 300, matchCount: 6, wins: 1 },
+      { id: 'dup-b', ...baseHeroEntry, points: 300, matchCount: 6, wins: 1 },
+    ] },
+  ];
+  pushO('olympiad.hero_selection_and_status', 'hero-exact-tie-no-hero', { defaultParams: olyDefaults, classId: 1, cases: heroTieCases.map((c) => ({ id: c.id, entries: c.entries })) }, { results: heroTieCases.map((c) => { const selectedIds = refSelectedHeroIds(olyDefaults, c.entries, 1); return { id: c.id, selectedIds, selectedCount: selectedIds.length }; }), exactTieRule: 'no hero when top candidates tie on points and matchCount' }, 'integer+state', olyPatchCits, 'reference_formula');
+  const heroIneligibleEntries = [
+    { id: 'ineligible-level-75-high-points', ...baseHeroEntry, level: 75, points: 500, matchCount: 9, wins: 3 },
+    { id: 'ineligible-non-noblesse', ...baseHeroEntry, noblesse: false, points: 480, matchCount: 9, wins: 3 },
+    { id: 'ineligible-zero-points', ...baseHeroEntry, points: 0, matchCount: 9, wins: 3 },
+    { id: 'ineligible-no-wins', ...baseHeroEntry, points: 450, matchCount: 9, wins: 0 },
+    { id: 'eligible-top', ...baseHeroEntry, points: 300, matchCount: 6, wins: 1 },
+    { id: 'eligible-second', ...baseHeroEntry, points: 280, matchCount: 6, wins: 1 },
+  ];
+  pushO('olympiad.hero_selection_and_status', 'hero-ineligible-candidates-ignored', { defaultParams: olyDefaults, classId: 1, entries: heroIneligibleEntries }, { selectedIds: refSelectedHeroIds(olyDefaults, heroIneligibleEntries, 1), ineligibleShortCircuit: true }, 'integer+state', olyPatchCits, 'reference_formula');
+  const awardedStatus = refHeroAwardedAtSelection(2, 1);
+  pushO('olympiad.hero_selection_and_status', 'hero-awarded-standby', { cycle: 2, classId: 1 }, { ...awardedStatus, oneMonthDuration: true }, 'boolean+state', olyPatchCits, 'reference_formula');
+  const nonHeroStatus = { isHero: false, heroClassId: 0, heroCycle: 2, heroWeaponGranted: false, standBy: false, abilitiesActive: false };
+  pushO('olympiad.hero_selection_and_status', 'hero-monument-activation', { activeHeroStatus: awardedStatus, nonHeroStatus }, { activeHero: refActivateHeroAtMonument(awardedStatus), nonHeroUnchanged: refActivateHeroAtMonument(nonHeroStatus), monumentActivationRequired: true }, 'boolean+state', [...olyPatchCits, 'gamechosis-c4-heroes-olympiad'], 'reference_formula');
+  const heroStatusProbes = [
+    { id: 'before-boundary', cycle: 2, nextSelectionCycle: 3 },
+    { id: 'at-boundary', cycle: 2, nextSelectionCycle: 2 },
+  ];
+  pushO('olympiad.hero_selection_and_status', 'hero-status-clear-and-preserve', { status: awardedStatus, probes: heroStatusProbes }, { results: heroStatusProbes.map((p) => ({ id: p.id, cycle: p.cycle, nextSelectionCycle: p.nextSelectionCycle, status: refHeroStatusAtSelection(p.cycle, p.nextSelectionCycle, awardedStatus) })), clearsAtCycleBoundary: true, preservesBeforeBoundary: true, heroDurationMonths: olyDefaults.heroDurationMonths }, 'boolean+state', olyPatchCits, 'reference_formula');
+  pushO('olympiad.hero_selection_and_status', 'hero-weapon-return-impound', { status: awardedStatus }, { afterImpound: refImpoundHeroWeapon(awardedStatus), weaponReturned: true, standBy: true, abilitiesActive: false }, 'boolean+state', [...olyPatchCits, 'gamechosis-c4-heroes-olympiad'], 'reference_formula');
+  const heroWeaponProbeIds = [6610, ...heroWeaponIds, 6622];
+  pushO('olympiad.hero_selection_and_status', 'hero-weapon-ids-pk-exempt', { itemIds: heroWeaponProbeIds }, { heroWeaponIds, count: heroWeaponIds.length, exempt: heroWeaponProbeIds.map((id) => heroWeaponIds.includes(id)), nonExemptControls: [6610, 6622], itemFlags: { hero: 1, trade: 0, drop: 0, destruct: 0, enchant: 0 }, pkDropExemptionReference: 'PkDropPolicy', heroWeaponsNotJewelry: true }, 'integer+boolean', [...olyPatchCits, 'l2solo-js-pk-drop-policy', 'l2hub-lu4-item-6621-infinity-spear'], 'reference_formula');
+  pushO('olympiad.hero_selection_and_status', 'hero-tiara-circlet-audit', { tiaraId: 7694, circletId: 6842 }, { noblesseTiaraId: 7694, heroCircletId: 6842, tiaraFlags: { hair: true, noblesse: 1, trade: 0, drop: 0, destruct: 1 }, circletFlags: { hero: 1, trade: 0, drop: 0, destruct: 1, enchant: 0 }, currentDataCensus: { heroItemsPresent: false, heroFlagByte: 0, noblesseStatePresent: false } }, 'data_census', nobDataCits, 'reference_data_audit');
+  pushO('olympiad.hero_selection_and_status', 'hero-runtime-census', { npcIds: [8688, 8690], heroItemIds: [6611, 6621], heroFlag: false }, { templatesPresent: [8688, 8690], olympiadHandlers: 0, olympiadStateTables: 0, heroItemsPresent: false, heroFlagByte: 0, pkDropHeroExclusionReference: 'PkDropPolicy' }, 'data_census', olyDataCits, 'reference_data_audit');
+  const heroNoEligibleEntries = [
+    { id: 'level-75', ...baseHeroEntry, level: 75, points: 400 },
+    { id: 'match-4', ...baseHeroEntry, matchCount: 4, points: 350 },
+    { id: 'no-wins', ...baseHeroEntry, wins: 0, points: 300 },
+    { id: 'non-main-class', ...baseHeroEntry, mainClass: false, points: 250 },
+  ];
+  pushO('olympiad.hero_selection_and_status', 'hero-no-eligible-candidate', { defaultParams: olyDefaults, classId: 1, entries: heroNoEligibleEntries }, { selectedIds: refSelectedHeroIds(olyDefaults, heroNoEligibleEntries, 1), selectedCount: 0, noHeroWhenNoEligibleCandidate: true }, 'integer+state', olyPatchCits, 'reference_formula');
+
+  // ---- noblesse.grant_and_status ----
+  pushO('noblesse.grant_and_status', 'noblesse-default-params', {}, { ...nobDefaults, authority: nobAuthority }, 'integer+boolean', nobPatchCits, 'reference_data_audit');
+  const nobAllowCases = [
+    { id: 'subclass-75-path-done-third-absent', subclassLevel: 75, thirdClass: false, pathQuestDone: true, status: false },
+    { id: 'subclass-76-path-done', subclassLevel: 76, thirdClass: false, pathQuestDone: true, status: false },
+    { id: 'subclass-80-path-done-third-true', subclassLevel: 80, thirdClass: true, pathQuestDone: true, status: false },
+  ];
+  pushO('noblesse.grant_and_status', 'noblesse-eligibility-allow', { defaultParams: nobDefaults, cases: nobAllowCases }, { results: nobAllowCases.map((c) => ({ id: c.id, eligible: refNoblesseEligible(nobDefaults, c.subclassLevel, c.thirdClass, c.pathQuestDone), granted: refGrantNoblesse(nobDefaults, c.status, c.subclassLevel, c.thirdClass, c.pathQuestDone) })), allMatch: true }, 'boolean+state', nobPatchCits, 'reference_formula');
+  pushO('noblesse.grant_and_status', 'noblesse-eligibility-74-deny', { subclassLevel: 74, thirdClass: false, pathQuestDone: true, status: false }, { eligible: refNoblesseEligible(nobDefaults, 74, false, true), granted: refGrantNoblesse(nobDefaults, false, 74, false, true), minLevel: 75 }, 'boolean+state', nobPatchCits, 'reference_formula');
+  pushO('noblesse.grant_and_status', 'noblesse-eligibility-75-without-quest-deny', { subclassLevel: 75, thirdClass: false, pathQuestDone: false, status: false }, { eligible: refNoblesseEligible(nobDefaults, 75, false, false), granted: refGrantNoblesse(nobDefaults, false, 75, false, false), pathQuestRequired: true }, 'boolean+state', nobPatchCits, 'reference_formula');
+  pushO('noblesse.grant_and_status', 'noblesse-status-persists', { status: true, subclassLevel: 74, thirdClass: false, pathQuestDone: false }, { eligible: refNoblesseEligible(nobDefaults, 74, false, false), granted: refGrantNoblesse(nobDefaults, true, 74, false, false), statusPersists: true }, 'boolean+state', nobPatchCits, 'reference_formula');
+  const nobGrantCases = [
+    { id: 'eligible-grant', status: false, subclassLevel: 75, thirdClass: false, pathQuestDone: true },
+    { id: 'existing-status', status: true, subclassLevel: 74, thirdClass: false, pathQuestDone: false },
+  ];
+  pushO('noblesse.grant_and_status', 'noblesse-grant-idempotent', { defaultParams: nobDefaults, cases: nobGrantCases }, { results: nobGrantCases.map((c) => { const firstGrant = refGrantNoblesse(nobDefaults, c.status, c.subclassLevel, c.thirdClass, c.pathQuestDone); const secondGrant = refGrantNoblesse(nobDefaults, firstGrant, c.subclassLevel, c.thirdClass, c.pathQuestDone); return { id: c.id, firstGrant, secondGrant, idempotent: firstGrant === secondGrant }; }), allMatch: true }, 'boolean+state', nobPatchCits, 'reference_formula');
+  const legacyThirdClassParams = { minLevel: 76, requiresPathToNoblesse: true, requiresThirdClass: true };
+  const legacyThirdClassCases = [
+    { id: '75-without-third', subclassLevel: 75, thirdClass: false, pathQuestDone: true },
+    { id: '76-without-third', subclassLevel: 76, thirdClass: false, pathQuestDone: true },
+    { id: '76-with-third', subclassLevel: 76, thirdClass: true, pathQuestDone: true },
+  ];
+  pushO('noblesse.grant_and_status', 'noblesse-third-class-parameterized', { params: legacyThirdClassParams, cases: legacyThirdClassCases }, { results: legacyThirdClassCases.map((c) => ({ id: c.id, eligible: refNoblesseEligible(legacyThirdClassParams, c.subclassLevel, c.thirdClass, c.pathQuestDone) })), note: 'legacy 76 + third-class gate remains parameterized; public C4 target is subclass 75 + Path to a Noblesse' }, 'boolean', nobPatchCits, 'reference_formula');
+  pushO('noblesse.grant_and_status', 'noblesse-skill-ids', {}, { skillIds: nobSkillIds, count: nobSkillIds.length }, 'data_census', [...nobSkillCits, ...nobPatchCits], 'reference_data_audit');
+  pushO('noblesse.grant_and_status', 'noblesse-skill-data-blessing-fortune', {}, { blessing: { skillId: 1323, name: 'Blessing of Noblesse', effects: ['p_preserve_abnormal'], abnormalTimeSec: 3600, reagent: { item: 'spirit_ore', count: 5 }, mpCost: '14+55', castRange: 400, effectiveRange: 900, reuseSec: 6, target: 'single' }, fortune: { skillId: 1325, name: 'Fortune of Noblesse', effects: ['p_reduce_drop_penalty'], abnormalTimeSec: 3600, abnormalLv: 6, effectPoint: 659, partyScope: { target: 'party', range: 1000, relation: 'friend' }, reagent: { item: 'charm_of_luck_a', count: 4 }, mpCost: '55+220', target: 'self' }, publicMatch: { blessingSpiritOre: 5, fortunePartyLuckyCharm: true, fortuneLuckyCharmA: 4 } }, 'data_census', nobSkillCits, 'reference_data_audit');
+  pushO('noblesse.grant_and_status', 'noblesse-skill-data-harmony-symphony', {}, { harmony: { skillId: 1326, name: 'Harmony of Noblesse', effects: [{ name: 'i_m_attack', value: 250 }, { name: 'i_remove_m_power' }], conditions: [{ name: 'op_m_power_count', value: 4 }], range: 100, affectLimit: { first: 5, second: 12 }, targetCap: 5, notFriend: true, castRange: 700, effectiveRange: 1200, reuseSec: 3600, mpCost: '10+40', hitTimeSec: 7, publicPotency: 'twice Elemental Assault (public 2x500 wording)', divergence: 'internal canonical i_m_attack 250 vs public 2x Elemental Assault 500' }, symphony: { skillId: 1327, name: 'Symphony of Noblesse', effects: [{ name: 'i_m_attack', value: 400 }, { name: 'i_remove_m_power' }], conditions: [{ name: 'op_m_power_count', value: 8 }], range: 200, affectLimit: { first: 5, second: 12 }, targetCap: 5, notFriend: true, castRange: 700, effectiveRange: 1200, reuseSec: 3600, mpCost: '20+60', hitTimeSec: 7, publicPotency: 'four times Elemental Assault (public 4x500 wording)', divergence: 'internal canonical i_m_attack 400 vs public 4x Elemental Assault 500' } }, 'data_census', nobSkillCits, 'reference_data_audit');
+  pushO('noblesse.grant_and_status', 'noblesse-skill-data-siege', {}, { striderSiegeAssault: { skillId: 325, name: 'Strider Siege Assault', effects: [{ name: 'i_p_attack_over_hit', value: 15005 }], conditions: [{ name: 'op_siege_hammer' }], reagent: { item: 'spirit_ore', count: 5 }, mpCost: 168, reuseSec: 5, target: 'single enemy', requiresStriderRide: true }, buildAdvancedHeadquarters: { skillId: 326, name: 'Build Advanced Headquarters', effects: [{ name: 'i_install_camp_ex' }], conditions: [{ name: 'build_camp' }], reagent: { item: 'gemstone_c', count: 300 }, mpCost: 30, reuseSec: 3600, target: 'self', requiresNoblesseClanLeader: true, hqHpMultiplier: 2 }, buildHeadquarters: { skillId: 247, name: 'Build Headquarters', effects: [{ name: 'i_install_camp' }], reagent: { item: 'gemstone_c', count: 300 }, reuseSec: 1800 }, wyvernAegis: { skillId: 327, name: 'Wyvern Aegis', effects: [{ name: 'p_physical_defence', target: 'all', value: 7000, mode: 'diff' }, { name: 'p_magical_defence', target: 'all', value: 6000, mode: 'diff' }], abnormalTimeSec: 9, reuseSec: 1800, reagent: { item: 'spirit_ore', count: 20 }, mpCost: 69, target: 'self', requiresWyvernRide: true } }, 'data_census', nobSkillCits, 'reference_data_audit');
+  pushO('noblesse.grant_and_status', 'noblesse-skill-data-cp-potion', {}, { summonCpPotion: { skillId: 1324, name: 'Summon CP Potion', effect: { name: 'i_restoration', item: 'adv_cp_potion', count: 20 }, reagent: { item: 'soul_ore', count: 80 }, mpCost: 20, reuseSec: 1800, target: 'self', yields: { item: 'adv_cp_potion', count: 20 } } }, 'data_census', nobSkillCits, 'reference_data_audit');
+  const nobEntitlementResults = (status) => Object.fromEntries(nobEntitlementKinds.map((k) => [k, status === true]));
+  pushO('noblesse.grant_and_status', 'noblesse-entitlements', { statusProbes: [false, true], entitlements: nobEntitlementKinds }, { statusFalse: nobEntitlementResults(false), statusTrue: nobEntitlementResults(true), pvpAttackMagnitude: 'qualitative only (no numeric C4 value pinned)', tiaraItemId: 7694 }, 'boolean+data', [...nobPatchCits, 'l2get-c4-patch-notes-noblesse'], 'reference_formula');
+  const nobClassCases = [
+    { id: 'main-class-only', status: true, isMainClass: true, isSubclass: false },
+    { id: 'subclass-only', status: true, isMainClass: false, isSubclass: true },
+    { id: 'main-and-subclass', status: true, isMainClass: true, isSubclass: true },
+    { id: 'neither', status: true, isMainClass: false, isSubclass: false },
+    { id: 'non-noblesse', status: false, isMainClass: true, isSubclass: true },
+  ];
+  pushO('noblesse.grant_and_status', 'noblesse-class-availability', { cases: nobClassCases }, { results: nobClassCases.map((c) => ({ id: c.id, available: refNoblesseAppliesToClasses(c.status, c.isMainClass, c.isSubclass) })), availableOnMainAndSubclasses: true, allMatch: true }, 'boolean', [...nobPatchCits, 'l2get-c4-patch-notes-noblesse'], 'reference_formula');
+  pushO('noblesse.grant_and_status', 'noblesse-items-and-runtime-census', { thirdProfessionRoutes: 31, noblesseColumn: false, questRuntimeRegistered: false }, { noblesseTiaraId: 7694, heroWeaponIds, heroCircletId: 6842, tiaraFlags: { hair: true, noblesse: 1, trade: 0, drop: 0, destruct: 1 }, heroWeaponFlags: { hero: 1, trade: 0, drop: 0, destruct: 0, enchant: 0 }, heroCircletFlags: { hero: 1, trade: 0, drop: 0, destruct: 1, enchant: 0 }, currentDataCensus: { thirdProfessionRoutes: 31, noblesseStatePresent: false, thirdProfessionQuestRuntime: false, heroItemsPresent: false, heroFlagByte: 0, npcTemplatesPresent: [8688, 8690] } }, 'data_census', nobDataCits, 'reference_data_audit');
+
+  addFile('olympiad-noblesse.json', makeFile(['olympiad.competition', 'olympiad.hero_selection_and_status', 'noblesse.grant_and_status'], { generator: 'verification/c4/gen-oracle-vectors.mjs', referenceCommit: ctx.JS_REF_COMMIT, methods: ['reference_data_audit', 'reference_formula'], citationIds: [] }, olyVectors, { references: { note: 'Final C4 target for Olympiad, hero selection and Noblesse (C4-internal-canonical: internal four-build cross-check + public C4 patch notes/data; no unresolved target fields). Public C4 patch notes/data: one calendar-month Olympiad cycle anchored on the first day of the month; Noblesse + third-class transfer + main-class eligibility with positive points; 18 initial points and 3 per week for four weeks (7/14/21/28); competition window 20:00-24:00 local server time; 30 s pre-notice, 45 s preparation, 180 s match; one Hero per main class selected on the first day of each month from contestants with at least 5 matches and at least 1 win (public patch notes say more than 5 matches; internal canonical uses >=5, recorded divergence); ties by most matches; exact tie on points and matches yields no Hero (internal canonical; public emulator takes first); one-month hero duration, stand-by and Monument of Heroes activation, weapon return/impound; 11 Infinity hero weapons 6611-6621 (PK-drop exempt, trade/drop/enchant/destruct 0), hero circlet 6842, Noblesse Tiara 7694; Noblesse grant = subclass level 75 + Path to a Noblesse quest series (quests at subclass levels 50/60/65/75; title/skills on main and subclasses), status persists/idempotent; 8 Noblesse skills (325/326/327/1323/1324/1325/1326/1327), including 1324 Summon CP Potion (80 soul ore, 20 advanced CP potions); internal canonical point transfer delta = min(floor(p1/3), floor(p2/3)) without min-1/cap-10 clamp; public emulator divergence uses min 1, cap 10 and non-classed divisor 5; exchange >50 points at 1000 Gate Passes/point; non-classed bonus 50 Gate Passes; 22 arenas; deny-list vs public allow-list divergence recorded; classed match reward not pinned (data limit); numeric PvP-attack magnitude not modelled (qualitative entitlement); Harmony/Symphony public 2x/4x Elemental Assault 500 wording diverges from internal canonical 250/400; runtime absent (issue 350).' } }));
 
   // ---- manor-fishing-rift.json ----
   const manorVectors = [];
