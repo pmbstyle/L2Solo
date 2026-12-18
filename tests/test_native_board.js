@@ -107,6 +107,16 @@ async function main() {
     const live = mapped(cold, { fetchId: () => 9, fetchLocX: () => 41.1, fetchLocY: () => -2.9, fetchLocZ: () => 0 });
     assert.deepEqual(live.map, { position: [41, -3], destination: [0, 0], estimated: false });
     assert.equal(live.phase, 'Merchant at the meeting point');
+    const walker = { fetchId: () => 9, fetchLocX: () => 1500, fetchLocY: () => 300, fetchLocZ: () => 0,
+        session: { tradeMeetingPresence: meeting, moveTimer: 1, activeMoveGoal: { requestedTo: meeting } } };
+    const shopping = { ...cold, phase: 'hot', activity: 'shopping', stats: {} };
+    assert.equal(mapped(shopping, walker).phase, 'On the way to you');
+    assert.equal(mapped(shopping, walker).seconds, 0, 'a hot walker has no arrival clock');
+    walker.session.lastPathfinding = walker.session.activeMoveGoal;
+    walker.session.moveTimer = null;
+    assert.equal(mapped(shopping, walker).phase, 'Merchant stopped');
+    walker.session.pendingPathRequest = {};
+    assert.equal(mapped(shopping, walker).phase, 'Finding a route');
     assert.equal(mapped(null).map, undefined);
     assert.equal(mapped({ loc: { locX: NaN, locY: 1 } }).map, undefined);
     const status = state => Meeting.status({ actor: session.actor, tradeMeetingPresence: meeting }, { life: () => ({ cachedState: () => state }), now: 10000 });

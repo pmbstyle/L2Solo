@@ -18,12 +18,16 @@ function status(session, { life = () => invoke('GameServer/Bot/Population/BotLif
     const result = { name: state?.name || 'Merchant', town: meeting.town || '', phase: 'Waiting for the merchant', seconds: 0 };
     if (!state) return result;
     let location = state.loc;
+    let liveSession;
     if (session.nativeBoardVersion === 3) {
         // Only the player's current commitment may supply a merchant. A cold
         // trip's interpolated road point is illustrative, never an arrival test.
         const actor = merchant(meeting.otherId);
         const live = actor && Number(actor.fetchId()) === Number(meeting.otherId);
-        if (live) location = { locX: actor.fetchLocX(), locY: actor.fetchLocY(), locZ: actor.fetchLocZ() };
+        if (live) {
+            liveSession = actor.session;
+            location = { locX: actor.fetchLocX(), locY: actor.fetchLocY(), locZ: actor.fetchLocZ() };
+        }
         const travelling = !live && state.phase === 'cold' && state.stats?.travel;
         const position = point(travelling ? require('../Bot/Population/ColdTrip').positionAt(state, now) : location);
         const destination = point(meeting);
@@ -36,6 +40,19 @@ function status(session, { life = () => invoke('GameServer/Bot/Population/BotLif
         Number(loc.locY) - meeting.locY, Number(loc.locZ) - meeting.locZ) <= 200;
     if (atPoint(location)) return { ...result, phase: 'Merchant at the meeting point' };
     if (state.activity === 'fighting') return { ...result, phase: 'Finishing a fight' };
+    // Visible walkers use MoveTo, not the cold trip clock. The initial route
+    // duration stays constant and cannot serve as a countdown after departure.
+    if (liveSession?.tradeMeetingPresence?.id === meeting.id) {
+        const goal = liveSession.activeMoveGoal;
+        if (liveSession.moveTimer && goal) {
+            return { ...result, phase: atPoint(goal.requestedTo) ? 'On the way to you' : 'Travelling to the next stop' };
+        }
+        if (liveSession.pendingPathRequest) return { ...result, phase: 'Finding a route' };
+        if (liveSession.meetingTravel?.id === meeting.id) return { ...result, phase: 'Preparing to travel' };
+        if (state.activity === 'resting') return { ...result, phase: 'Recovering before departure' };
+        if (atPoint(liveSession.lastPathfinding?.requestedTo)) return { ...result, phase: 'Merchant stopped' };
+        return result;
+    }
     const travel = state.stats?.travel;
     if (travel && !atPoint(travel.to) && travel.meetingId !== meeting.id) return { ...result, phase: 'Finishing another journey' };
     const route = meeting.route || {};
