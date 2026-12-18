@@ -5830,7 +5830,7 @@ function buildShopSell() {
   addFile("shop-sell.json", makeFile(["shop.sell_price_and_guards"], { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_formula"], citationIds: [] }, vectors));
 }
 
-// D3a target/PvP/race/undead damage modifiers and modifier stat keys (#330/#293)
+// D3a target/PvP/race/undead damage modifiers and modifier stat keys (#293)
 // ---------------------------------------------------------------------------
 const DM_ATTACKER_KEYS = ['pAtkUndeadMul', 'pAtk-animals', 'pAtk-monsters', 'pAtk-mcreatures', 'pAtk-dragons', 'pAtk-giants', 'pAtk-insects', 'pAtk-plants'];
 const DM_VULN_KEYS = ['bowWpnVuln', 'bluntWpnVuln', 'daggerWpnVuln', 'fireVuln', 'waterVuln', 'windVuln', 'earthVuln', 'holyVuln', 'darkVuln'];
@@ -10587,17 +10587,21 @@ function d3ShieldBlockRate(shieldRate, dex, facing, bow) {
   const base = rate * d3BaseStatMod(1, d3Clamp(dex, 0, 99));
   return bow ? base * 1.3 : base;
 }
-function d3ShieldChances(shieldRate, dex, facing, bow, perfectRate = 5) {
+function d3ShieldChances(shieldRate, dex, facing, bow, conditionalRate = 4) {
   const rate = d3ShieldBlockRate(shieldRate, dex, facing, bow);
   if (!(rate > 0)) return { perfect: 0, succeed: 0 };
-  const perfect = d3Clamp(perfectRate / 100, 0, 1);
-  return { perfect, succeed: (1 - perfect) * Math.min(1, rate / 100) };
+  const block = Math.min(rate / 100, 1);
+  const conditional = conditionalRate / 100;
+  return { perfect: block * conditional, succeed: block * (1 - conditional) };
 }
-function d3ShieldOutcome(shieldRate, dex, facing, bow, perfectRate, rolls) {
+// Target MSD-02: roll shield block first (rate > rollBlock*100, strict); only
+// after a successful block roll the conditional perfect block (rollPerfect <
+// 4%, strict). rollPerfect is ignored when the block roll fails.
+function d3ShieldOutcome(shieldRate, dex, facing, bow, rolls, conditionalRate = 4) {
   const rate = d3ShieldBlockRate(shieldRate, dex, facing, bow);
   if (rate <= 0) return "failed";
-  if (100 - perfectRate < rolls[0] * 100) return "perfect";
-  return rate > rolls[1] * 100 ? "succeed" : "failed";
+  if (rate > rolls[0] * 100) return rolls[1] < conditionalRate / 100 ? "perfect" : "succeed";
+  return "failed";
 }
 function d3BlowLandChance(cond, dex, rateMul, behind, front) {
   if ((cond & 0x0008) !== 0 && !behind) return 0;
@@ -10624,6 +10628,16 @@ function d3MagicResistOutcome(attackerLevel, targetLevel, magicLevel, levelDepen
   const tgt = Number.isFinite(Number(targetLevel)) && Number(targetLevel) !== 0 ? Number(targetLevel) : 1;
   if ((tgt - atk) > 9) return "resisted";
   return rate >= roll2 * 100 ? "half" : "resisted";
+}
+// Target MSD-03: magic crit x4 is rolled before the two-stage success/resist
+// checks and applied to the outcome-scaled base in every branch. Full failure
+// base = 1, half = base / 2, full = base; half keeps the max(1, jsRound(raw))
+// floor, other branches use jsRound(raw) (crit + full-failure = 4).
+function d3MagicOutcomeDamage(damage, outcome, magicCritical = false) {
+  const scaled = outcome === "full" ? damage : outcome === "half" ? damage / 2 : 1;
+  const raw = magicCritical ? 4 * scaled : scaled;
+  if (outcome === "half") return Math.max(1, Math.round(raw));
+  return Math.round(raw);
 }
 function d3DebuffResistStat(traitName, effect) {
   const t = String(traitName || "").trim().toLowerCase();
@@ -10787,7 +10801,11 @@ function buildHitLand() {
       { kind: "mpCost", baseMp, mpMul, mpRate }, { mpCost: cost }, "f64+integer", citations, "reference_formula",
     ));
   }
-  // hit.shield_block
+  // hit.shield_block: target MSD-02 block-first conditional perfect block.
+  // Default conditionalRate is 4% after a successful block; exact factor/rate
+  // and special branches are an explicit ceiling (pre-cutover JS 5% unconditional
+  // perfect-first and Mobius 9% unconditional-first are recorded divergences).
+  const targetShieldCitations = [...citations, "mobius-formulas", "lisvus-alt-settings", "mobius-player-config"];
   for (const c of qa.combat.shieldBlockRate) {
     const expected = d3ShieldBlockRate(c.shieldRate, c.dex, c.facing, c.bow);
     if (Math.abs(expected - c.expected) > 1e-9 * Math.max(1, Math.abs(c.expected))) throw new Error("shield block rate mismatch " + JSON.stringify(c));
@@ -10798,24 +10816,50 @@ function buildHitLand() {
     ));
   }
   for (const c of qa.combat.shieldChances) {
-    const expected = d3ShieldChances(c.shieldRate, c.dex, c.facing, c.bow, c.perfectBlockRate);
-    if (Math.abs(expected.perfect - c.expected.perfect) > 1e-9 || Math.abs(expected.succeed - c.expected.succeed) > 1e-9) throw new Error("shield chances mismatch " + JSON.stringify(c));
+    const inputs = { shieldRate: c.shieldRate, dex: c.dex, facing: c.facing, bow: c.bow, conditionalRate: 4 };
     vectors.push(vec(
       "hit.shield_block", "shield-chances-" + c.shieldRate + "-" + c.dex + "-" + (c.facing ? "f" : "b") + "-" + (c.bow ? "bow" : "melee"),
-      { shieldRate: c.shieldRate, dex: c.dex, facing: c.facing, bow: c.bow, perfectBlockRate: c.perfectBlockRate }, expected,
-      "f64", citations, "reference_formula",
+      inputs, d3ShieldChances(c.shieldRate, c.dex, c.facing, c.bow, inputs.conditionalRate),
+      "f64", targetShieldCitations, "reference_formula",
     ));
   }
-  for (const [id, rate, dex, facing, bow, rolls] of [
-    ["perfect-first-roll", 20, 20, true, false, [0.96, 0.0]], ["succeed-second-roll", 20, 20, true, false, [0.94, 0.1]],
-    ["fail-second-roll", 20, 20, true, false, [0.94, 0.5]], ["not-facing-fails", 80, 30, false, false, [0.99, 0.0]],
-    ["bow-rate-x1.3", 20, 20, true, true, [0.94, 0.2]], ["dex-boundary-clamp", 20, 99, true, false, [0.94, 0.8]],
+  for (const [id, shieldRate, dex, facing, bow, conditionalRate] of [
+    ["cond-0", 20, 20, true, false, 0],
+    ["cond-8", 20, 20, true, false, 8],
+    ["cond-8-bow", 20, 20, true, true, 8],
+    ["cond-10", 20, 20, true, false, 10],
+    ["cond-100-boundary", 20, 20, true, false, 100],
+    ["rate-clamp-1", 200, 20, true, false, 4],
   ]) {
-    vectors.push(vec(
+    const expected = d3ShieldChances(shieldRate, dex, facing, bow, conditionalRate);
+    const v = vec(
+      "hit.shield_block", "shield-chances-" + id,
+      { shieldRate, dex, facing, bow, conditionalRate }, expected,
+      "f64", targetShieldCitations, "reference_formula",
+    );
+    if (conditionalRate === 0) v.notes = "conditionalRate=0 boundary: zero unconditional perfect-block chance; the block chance b = min(rate/100, 1) goes entirely to succeed.";
+    if (conditionalRate === 100) v.notes = "conditionalRate=100 boundary: after a successful block the perfect-block roll always succeeds, so the unconditional succeed chance is 0.";
+    if (id === "rate-clamp-1") v.notes = "Block rate above 100% clamps b = min(rate/100, 1) to 1 (rate 202% before clamp).";
+    if (id === "cond-8" || id === "cond-8-bow" || id === "cond-10") v.notes = "Parameterizable conditionalRate example (" + conditionalRate + "% after a successful block; 2 x factor-style parameter slot); the default target conditional rate is 4%.";
+    vectors.push(v);
+  }
+  for (const [id, shieldRate, dex, facing, bow, rolls, note] of [
+    ["block-miss-perfect-roll-0", 20, 20, true, false, [0.5, 0.0], "Block roll is made first: a failed block returns failed even when the conditional perfect roll is 0."],
+    ["block-success-perfect-0.03", 20, 20, true, false, [0.1, 0.03], "Block succeeds first; conditional perfect roll 0.03 < 0.04 yields perfect."],
+    ["block-success-perfect-0.04-boundary", 20, 20, true, false, [0.1, 0.04], "Conditional perfect boundary: strict rollPerfect < 0.04, so exactly 0.04 yields succeed, not perfect."],
+    ["block-boundary-fail", 20, 20, true, false, [0.202, 0.0], "Block boundary: rate 20.2 is not strictly greater than rollBlock*100 = 20.2 at rollBlock 0.202 -> failed."],
+    ["block-boundary-success", 20, 20, true, false, [0.201, 0.04], "Block boundary: rate 20.2 > 20.1 at rollBlock 0.201; perfect roll 0.04 is at the boundary -> succeed."],
+    ["bow-rate-x1.3", 20, 20, true, true, [0.25, 0.04], "Bow rate x1.3 (26.26) exceeds rollBlock*100 = 25; the same block roll at melee rate 20.2 would fail."],
+    ["not-facing-fails", 80, 30, false, false, [0.0, 0.0], "Not facing -> block rate 0 -> failed regardless of block/perfection rolls."],
+    ["dex-boundary-clamp", 20, 99, true, false, [0.4, 0.03], "DEX 99 clamped rate 40.8 > 40; block succeeds and 0.03 < 0.04 -> perfect."],
+  ]) {
+    const v = vec(
       "hit.shield_block", "shield-outcome-" + id,
-      { shieldRate: rate, dex, facing, bow, perfectBlockRate: 5, rolls }, { outcome: d3ShieldOutcome(rate, dex, facing, bow, 5, rolls) },
-      "boolean", citations, "reference_formula",
-    ));
+      { shieldRate, dex, facing, bow, rolls }, { outcome: d3ShieldOutcome(shieldRate, dex, facing, bow, rolls, 4) },
+      "boolean", targetShieldCitations, "reference_formula",
+    );
+    v.notes = note;
+    vectors.push(v);
   }
   // hit.blow_land
   const blowCases = [
@@ -10884,12 +10928,27 @@ function buildHitLand() {
       { outcome: d3MagicResistOutcome(attacker, target, magic, ld, r1, r2) }, "f64", citations, "reference_formula",
     ));
   }
-  for (const [id, damage, outcome] of [["half-round-down", 101, "half"], ["half-round-up", 103, "half"], ["resisted-zero", 100, "resisted"]]) {
-    const scaled = outcome === "half" ? Math.max(1, Math.round(damage * 0.5)) : 0;
-    vectors.push(vec(
+  // Target MSD-03 damage branches (R-D3a-2): magic crit x4 is rolled before
+  // the two-stage success/resist checks and applied to the outcome-scaled base
+  // in every branch. Full failure base = 1, half = base / 2, full = base;
+  // crit + full-failure = 4, crit + half = 2 * base, crit + full = 4 * base.
+  const targetMagicCitations = [...citations, "mobius-formulas"];
+  for (const [id, damage, outcome, magicCritical, note] of [
+    ["full", 100, "full", false, null],
+    ["half-round-down", 101, "half", false, "Non-crit half: max(1, jsRound(101 / 2)) = 51."],
+    ["half-round-up", 103, "half", false, "Non-crit half: max(1, jsRound(103 / 2)) = 52."],
+    ["resisted", 100, "resisted", false, "R-D3a-2 target: full-failure base damage is 1 (pre-cutover JS/native deals 0)."],
+    ["crit-full", 100, "full", true, "R-D3a-2 target: magic crit x4 is applied before the resist checks and to the full-success base (400); pre-cutover JS/native ignore crit in the resist outcome damage branch."],
+    ["crit-half", 101, "half", true, "R-D3a-2 target: crit x4 applied to the half-scaled base (101 / 2 = 50.5, 4 * 50.5 = 202); pre-cutover JS/native halve after crit."],
+    ["crit-resisted", 100, "resisted", true, "R-D3a-2 target: crit x4 applied to the full-failure base 1 -> 4 (pre-cutover JS/native deals 0)."],
+  ]) {
+    const inputs = magicCritical ? { damage, outcome, magicCritical } : { damage, outcome };
+    const v = vec(
       "magic.resist_outcome", "resist-damage-" + id,
-      { damage, outcome }, { damage: scaled }, "f64+integer", citations, "reference_formula",
-    ));
+      inputs, { damage: d3MagicOutcomeDamage(damage, outcome, magicCritical) }, "f64+integer", targetMagicCitations, "reference_formula",
+    );
+    if (note) v.notes = note;
+    vectors.push(v);
   }
   // hit.effect_land
   const effectCases = [
@@ -10979,6 +11038,7 @@ function buildHitLand() {
     ["hit.physical", "hit.attack_timing", "hit.shield_block", "hit.blow_land", "magic.success_rate", "magic.resist_outcome", "hit.effect_land", "hit.lethal_strike", "hit.cast_break"],
     { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_formula", "reference_formula", "reference_data_comparison"], citationIds: [] },
     vectors,
+    { references: { note: "Goal v11 model sync (MSD-02/MSD-03): hit.shield_block vectors pin the block-first target (shield block rolled first, then a conditional perfect-block roll after a successful block; default conditionalRate 4%; perfect block sets damage 1 and never crits). The 4% conditional default and exact factor/rate/special branches are explicit ceilings; pre-cutover JS 5% unconditional perfect-first and Mobius 9% unconditional-first are recorded divergences. magic.resist_outcome outcome-tree vectors are unchanged; damage vectors pin the R-D3a-2 target (magic crit x4 rolled before the two-stage success/resist checks and applied to the outcome-scaled base in every branch: full-failure base 1, half base x0.5, full base; exact two-stage success-probability helper is an explicit ceiling; pre-cutover JS/native resisted 0 and crit-before-half are recorded divergences)." } },
   ));
 }
 
@@ -11032,7 +11092,7 @@ function d3PhysicalSkillResolve(input) {
   const defender = input.defender || {};
   const opts = input.options || {};
   const rolls = input.rolls || [0.99, 0.99, 0.5, 0.99];
-  const shieldOutcome = d3ShieldOutcome(defender.shieldRate || 0, defender.dex ?? 20, opts.facing !== false, !!opts.bow, 5, [rolls[0], rolls[1]]);
+  const shieldOutcome = d3ShieldOutcome(defender.shieldRate || 0, defender.dex ?? 20, opts.facing !== false, !!opts.bow, [rolls[0], rolls[1]]);
   if (shieldOutcome === "perfect") {
     return { damage: 1, critical: false, shield: "perfect", effectivePDef: defender.pDef || 0 };
   }
@@ -11108,22 +11168,39 @@ function buildDamageFormulas() {
       c, { raw: expected.raw, damage: expected.nativeDamage }, "f64+integer", citations, "reference_formula",
     ));
   }
-  // damage.physical_skill_resolution
+  // damage.physical_skill_resolution: target MSD-02 rolls are ordered
+  // [blockRoll, perfectRoll, spreadRoll, critRoll]; shield block is rolled first
+  // and only a successful block can yield a conditional perfect block (< 4%).
   const psCases = [
     ["physical-no-shield", { pAtk: 100, pAtkRnd: 10, str: 20 }, { pDef: 80, shieldRate: 0, shieldPDef: 0 }, { power: 50, modifier: 1, baseCritRate: 15 }, [0.99, 0.99, 0.5, 0.5]],
-    ["physical-shield-succeed", { pAtk: 100, pAtkRnd: 10, str: 20 }, { pDef: 80, shieldRate: 20, shieldPDef: 40, dex: 20 }, { power: 50, modifier: 1, baseCritRate: 0 }, [0.94, 0.1, 0.5, 0.5]],
-    ["physical-perfect-block", { pAtk: 100, pAtkRnd: 10, str: 20 }, { pDef: 80, shieldRate: 20, shieldPDef: 40, dex: 20 }, { power: 50, modifier: 1, baseCritRate: 15 }, [0.96, 0.0, 0.5, 0.5]],
+    ["physical-shield-succeed", { pAtk: 100, pAtkRnd: 10, str: 20 }, { pDef: 80, shieldRate: 20, shieldPDef: 40, dex: 20 }, { power: 50, modifier: 1, baseCritRate: 0 }, [0.1, 0.94, 0.5, 0.5]],
+    ["physical-perfect-block", { pAtk: 100, pAtkRnd: 10, str: 20 }, { pDef: 80, shieldRate: 20, shieldPDef: 40, dex: 20 }, { power: 50, modifier: 1, baseCritRate: 15 }, [0.1, 0.0, 0.5, 0.5]],
     ["physical-modifier-pvp", { pAtk: 100, pAtkRnd: 10, str: 20 }, { pDef: 80, shieldRate: 0, shieldPDef: 0 }, { power: 50, modifier: 1.05, baseCritRate: 0 }, [0.99, 0.99, 0.5, 0.5]],
     ["physical-crit-base15", { pAtk: 100, pAtkRnd: 10, str: 40 }, { pDef: 80, shieldRate: 0, shieldPDef: 0 }, { power: 50, modifier: 1, baseCritRate: 15 }, [0.99, 0.99, 0.5, 0.01]],
     ["blow-crit-stats", { pAtk: 100, pAtkRnd: 10, str: 20, critDamageMul: 1.5, critDamageAdd: 100 }, { pDef: 80, shieldRate: 0, shieldPDef: 0 }, { power: 100, blow: true, modifier: 1, baseCritRate: 0 }, [0.99, 0.99, 0.5, 0.5]],
-    ["physical-not-facing", { pAtk: 100, pAtkRnd: 10, str: 20 }, { pDef: 80, shieldRate: 80, shieldPDef: 40, dex: 30 }, { power: 50, facing: false, modifier: 1, baseCritRate: 0 }, [0.94, 0.1, 0.5, 0.5]],
+    ["physical-not-facing", { pAtk: 100, pAtkRnd: 10, str: 20 }, { pDef: 80, shieldRate: 80, shieldPDef: 40, dex: 30 }, { power: 50, facing: false, modifier: 1, baseCritRate: 0 }, [0.1, 0.94, 0.5, 0.5]],
   ];
   for (const [id, attacker, defender, options, rolls] of psCases) {
     const input = { attacker, defender, options, rolls };
-    vectors.push(vec(
+    const v = vec(
       "damage.physical_skill_resolution", "physical-skill-" + id,
       input, d3PhysicalSkillResolve(input), "f64+integer+boolean", citations, "reference_formula",
-    ));
+    );
+    if (id === "physical-shield-succeed") v.notes = "Block roll 0.1 succeeds at 20.2% shield rate; perfect roll 0.94 is above the 4% conditional boundary -> succeed; shield P.Def 40 is added (effective P.Def 120).";
+    if (id === "physical-perfect-block") v.notes = "Block roll 0.1 succeeds first; perfect roll 0.0 < 0.04 -> perfect block: damage 1, critical false, no skill crit roll, base P.Def 80.";
+    if (id === "physical-not-facing") v.notes = "Not facing -> shield block rate 0 -> failed; base P.Def 80 is used.";
+    vectors.push(v);
+  }
+  for (const [id, input, note] of [
+    ["physical-block-miss-with-perfect-roll", { attacker: { pAtk: 100, pAtkRnd: 10, str: 20 }, defender: { pDef: 80, shieldRate: 20, shieldPDef: 40, dex: 20 }, options: { power: 50, modifier: 1, baseCritRate: 0 }, rolls: [0.5, 0.0, 0.5, 0.5] }, "Block-first: blockRoll 0.5 fails against 20.2% block chance, so perfectRoll 0 is ignored -> failed with full damage 131 (shield P.Def not added)."],
+    ["physical-perfect-boundary", { attacker: { pAtk: 100, pAtkRnd: 10, str: 20 }, defender: { pDef: 80, shieldRate: 20, shieldPDef: 40, dex: 20 }, options: { power: 50, modifier: 1, baseCritRate: 0 }, rolls: [0.1, 0.04, 0.5, 0.5] }, "Perfect boundary: blockRoll 0.1 succeeds; rollPerfect 0.04 is not < 0.04 -> succeed (not perfect), so shield P.Def 40 is added and damage is 88."],
+  ]) {
+    const v = vec(
+      "damage.physical_skill_resolution", id,
+      input, d3PhysicalSkillResolve(input), "f64+integer+boolean", citations, "reference_formula",
+    );
+    v.notes = note;
+    vectors.push(v);
   }
   // damage.blow_formula
   const blowCases = [
@@ -11164,15 +11241,18 @@ function buildDamageFormulas() {
       "f64+integer", citations, "reference_formula",
     );
     if (mDef <= 0) vector.notes = "Native-guard expectation: mDef <= 0 or non-finite -> 1 (hot/cold guard); pre-cutover JS Formulas.calcMagicDamage divides by raw mDef and would yield Infinity/NaN on this input.";
+    if (opts.magicCritical) vector.notes = "R-D3a-2 target: magic crit x4 is rolled before the two-stage success/resist checks and applied to the outcome-scaled base in every branch (full x4, half x2, full-failure x4); this raw/rounded full-success crit x4 calculation is unchanged.";
     vectors.push(vector);
   }
   for (const c of refFixtureParity().combat.magicDamage) {
     const expected = d3MagicDamage(c.mAtk, c.power, c.mDef, { spiritshot: c.spiritshot, blessedSpiritshot: c.blessedSpiritshot, magicCritical: c.magicCritical });
     if (Math.abs(expected.raw - c.expected) > 1e-9 * Math.max(1, Math.abs(c.expected))) throw new Error("magic QA mismatch " + JSON.stringify(c));
-    vectors.push(vec(
+    const vector = vec(
       "damage.magic_formula", "magic-qa-" + vectors.filter((v) => v.ruleId === "damage.magic_formula").length,
       c, { raw: expected.raw, damage: expected.nativeDamage }, "f64+integer", citations, "reference_formula",
-    ));
+    );
+    if (c.magicCritical) vector.notes = "R-D3a-2 target: magic crit x4 is rolled before the two-stage success/resist checks and applied to the outcome-scaled base in every branch (full x4, half x2, full-failure x4); this raw/rounded full-success crit x4 calculation is unchanged.";
+    vectors.push(vector);
   }
   // damage.reflection
   for (const [id, damage, percent, maxHp, bow] of [
@@ -11239,9 +11319,11 @@ function buildDamageFormulas() {
     if (kind === "perfectBlock") nativeDamage = 1;
     else if (kind === "magicHalf") nativeDamage = Math.max(1, Math.round(raw * 0.5));
     else nativeDamage = 0;
+    const expected = { nativeDamage, c4MagicFailureDamage: kind === "magicResist" ? 1 : null };
+    if (kind === "magicResist") expected.targetMagicFailureDamage = 1;
     vectors.push(vec(
       "damage.rounding_and_minimum", "edge-" + id,
-      { raw, kind }, { nativeDamage, c4MagicFailureDamage: kind === "magicResist" ? 1 : null },
+      { raw, kind }, expected,
       "integer", citations, "reference_formula",
     ));
   }
@@ -11249,6 +11331,7 @@ function buildDamageFormulas() {
     ["damage.physical_formula", "damage.physical_skill_resolution", "damage.blow_formula", "damage.magic_formula", "damage.reflection", "damage.life_steal", "damage.overhit_capture", "damage.rounding_and_minimum"],
     { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_formula", "reference_formula"], citationIds: [] },
     vectors,
+    { references: { note: "Goal v11 model sync: damage.physical_skill_resolution rolls are ordered [blockRoll, perfectRoll, spreadRoll, critRoll] for the block-first MSD-02 target (conditional perfect block 4% after a successful block, perfect damage 1 and never crit); physical-block-miss-with-perfect-roll pins block-first precedence and physical-perfect-boundary pins rollPerfect 0.04 -> succeed. damage.magic_formula raw/rounded full-success crit x4 vectors are unchanged (16); R-D3a-2 applies crit x4 to the outcome-scaled base in every branch (full/half/full-failure). damage.rounding_and_minimum keeps the JS/native defaults (13) and annotates the R-D3a-2 full-failure target damage 1 without changing nativeDamage." } },
   ));
 }
 // ---------------------------------------------------------------------------

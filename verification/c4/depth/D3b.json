@@ -170,7 +170,7 @@
       "priority": "P1",
       "owner": "spec-d3b",
       "justification": "Persist/prune/restore predicates and schema proved; restore stack re-application, packets, SQLite/JSON and DoT/toggle gaps pinned.",
-      "limit": "Component scope: persist/prune/restore predicates and serialized schema are proved; restore stack re-application, packet refresh, SQLite/JSON persistence and the DoT/toggle persistence gaps are vector/runtime-pinned (audit target A lowered to B). Goal v10 target freeze (A9-02/A10-15): L2Solo persistence policy; Goal v11 decision persist-all vs documented partial; #293."
+      "limit": "Component scope: persist/prune/restore predicates and serialized schema are proved; restore stack re-application, packet refresh, SQLite/JSON persistence and the DoT/toggle persistence gaps are vector/runtime-pinned (audit target A lowered to B). Goal v10 target freeze (A9-02/A10-15): L2Solo persistence policy; Goal v12 policy decision persist-all vs documented partial; #293."
     },
     "effect.periodic_ticks": {
       "formalizability": "state-pipeline",
@@ -195,7 +195,7 @@
       "priority": "P2",
       "owner": "spec-d3b",
       "justification": "Redirect-first reference split with maxHp cap (kept = damage - redirected), cap vector and general conservation/bounds; skill roll/redirect gates; melee split aligned to D3a C4Spec.Combat.reflectionSplit (sharing helper is known limit L1).",
-      "limit": "Math-model scope: redirect-first rational/integer split with maxHp cap, roll boundary and redirect gates; runtime f64 stat assembly and RNG draw order are oracle-pinned, hot melee reflection/skill redirect remain unwired (#330/#331). Known model limit L1: Reflection.lean keeps its own reference-aligned melee split; importing D3a C4Spec.Combat.reflectionSplit is a de-dup follow-up."
+      "limit": "Math-model scope: redirect-first rational/integer split with maxHp cap, roll boundary and redirect gates; runtime f64 stat assembly and RNG draw order are oracle-pinned, hot melee reflection/skill redirect remain unwired (#293/#331). Known model limit L1: Reflection.lean keeps its own reference-aligned melee split; importing D3a C4Spec.Combat.reflectionSplit is a de-dup follow-up."
     },
     "shot.cost_modifiers": {
       "formalizability": "rng-roll",
@@ -227,7 +227,7 @@
       "priority": "P2",
       "owner": "spec-d3b",
       "justification": "Merge precedence/gating/HP_DRAIN correction invariants; full catalog and runtime collector gaps pinned to issue 329.",
-      "limit": "Component scope: sampled SA catalog/corrections/passive/conditional/merge precedence; 443-row catalog, 77 conditionals, dropped stat keys (#330) and runtime collector/correction gaps are vector-pinned (#329)."
+      "limit": "Component scope: sampled SA catalog/corrections/passive/conditional/merge precedence; 443-row catalog, 77 conditionals, dropped stat keys (#293) and runtime collector/correction gaps are vector-pinned (#329)."
     },
     "sa.weapon_procs": {
       "formalizability": "rng-roll",
@@ -251,7 +251,7 @@
       "priority": "P2",
       "owner": "spec-d3b",
       "justification": "Activation predicate, selection and shield-piece semantics proven; full catalog/conditional runtime pinned to issue 329.",
-      "limit": "Component scope: sampled 8 sets activation/selection/shield/stats; full 45-set catalog and hardcoded data are vector-pinned, dropped set stat keys (#330), weapon-kind matching and HP-threshold conditionals are runtime gaps (#329)."
+      "limit": "Component scope: sampled 8 sets activation/selection/shield/stats; full 45-set catalog and hardcoded data are vector-pinned, dropped set stat keys (#293), weapon-kind matching and HP-threshold conditionals are runtime gaps (#329)."
     },
     "enchant.stat_scaling": {
       "formalizability": "exact",

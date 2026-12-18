@@ -8,13 +8,13 @@
       "mobiusC4": "0da629c65fb3a7cf01487c176fcfedccb6255305",
       "nodel2Lineage": "17b88fa8a5fc0e50ef5f8801976b42499abcd28c"
     },
-    "generated": "2026-12-17",
-    "scope": "C4 reference model state at ec1b426e348d698a262b8e57b9d325269859eb8d plus the M5 documentation pass and Goal v8 reference closure v2.2: D1 progression/rewards/death/resurrection, D2 economy/inventory/drop/warehouse/trade/shop, D3a/D3b combat/skills/shots, D4 world/actor (geodata/movement/zones/aggro/spawn/restart/NPC-AI), D5 PvP/karma/arena/party/command-channel, D6 social/events, D7 quests/NPC/content, D8 cross-cutting areas, plus out-of-scope implementation boundaries. Depth closure: 316/316 rules at target (0 not-modeled, 0 below-target; current = targets A 83 / B 116 / C 89 / D 28 / E 0). Lean audits: 4929 C4Spec clean-room theorems + 62 Aeneas refinement theorems across 8 modules (17 bridged rules: 15 proven, 2 partial; 9 rules classified refined); kernel counts Progression 13, C4Lean 20, Economy 9, Combat 7, Stat 7, Geodata 9, Planner 9, Wish 11. P2 closure: jsRef 2536/2536, 102 oracle-vector files / 7,287 vectors, 524 citations, 409 reference divergences across 220 rules and 29 decisions, 14 table schemas / 5 audits, catalog 298/298 proposed IDs, 377 coverage rows / 316 rules. Model/verification only; no runtime, data or live-save changes.",
+    "generated": "2026-12-18",
+    "scope": "C4 reference model state at ec1b426e348d698a262b8e57b9d325269859eb8d plus the M5 documentation pass, Goal v8 reference closure v2.2, Goal v9 residual closure, Goal v10 runtime-target freeze and Goal v11 model-sync freeze (2026-12-18): D1 progression/rewards/death/resurrection, D2 economy/inventory/drop/warehouse/trade/shop, D3a/D3b combat/skills/shots, D4 world/actor (geodata/movement/zones/aggro/spawn/restart/NPC-AI), D5 PvP/karma/arena/party/command-channel, D6 social/events, D7 quests/NPC/content, D8 cross-cutting areas, plus out-of-scope implementation boundaries. Depth closure: 316/316 rules at target (0 not-modeled, 0 below-target; current = targets A 83 / B 116 / C 89 / D 28 / E 0). Lean audits: 5,008 C4Spec clean-room theorems (4,699 rule theorem claims) + 62 Aeneas refinement theorems across 8 modules (17 bridged rules: 15 proven, 2 partial; 9 rules classified refined); kernel counts Progression 13, C4Lean 20, Economy 9, Combat 7, Stat 7, Geodata 9, Planner 9, Wish 11. P2 closure: jsRef 2536/2536, 102 oracle-vector files / 7,343 vectors, 531 citations, 411 reference divergences across 221 rules and 29 decisions, 14 table schemas / 5 audits, catalog 298/298 proposed IDs, 377 coverage rows / 316 rules. MSD-01/02/03 resolved; frozen runtime/adapter behavior remains Goal v12 clean-core runtime handoff. Model/verification only; no runtime, data or live-save changes.",
     "leanVerification": {
       "specCrate": "crates/l2-c4-spec-lean",
       "specRoot": "C4Spec.lean",
       "specAudit": "C4Spec/CheckAxioms.lean",
-      "specTheoremAudits": 4929,
+      "specTheoremAudits": 5008,
       "refinementCrate": "crates/l2-c4-refinement-lean",
       "refinementAudit": "C4Refinement/CheckAxioms.lean",
       "refinementTheoremAudits": 62,
@@ -33,7 +33,7 @@
         "Classical.choice",
         "Quot.sound"
       ],
-      "notes": "C4 reference model state at ec1b426e348d698a262b8e57b9d325269859eb8d plus the M5 documentation pass: C4Spec 4929 theorem audits (clean-room, no Aeneas/Mathlib; proof-module decomposition in COVERAGE.md section 8.5); C4Refinement 62 theorem audits across 8 modules (Economy, Enchant, Geodata, Progression, ShopPrice, Siege, Warehouse, WeightPenalty) bridging 17 rules (15 proven, 2 partial; 9 rules classified refined); kernel theorem counts Progression 13, C4Lean 20, Economy 9, Combat 7, Stat 7, Geodata 9, Planner 9, Wish 11. Depth closure: 316/316 rules at target (0 not-modeled, 0 below-target; current = targets A 83 / B 116 / C 89 / D 28 / E 0); D-rule data inventory 28 rules target D (D2 3, D5 1, D6 5, D7 18, D8 1), 28 with dataEvidence and 28 with dataAudit. P2 closure: jsRef 2536/2536, 102 files / 7,287 vectors, 524 citations, 409 divergences across 220 rules and 29 decisions, 14 tables / 5 audits, catalog 298/298, 377 rows / 316 rules. All declared/claimed theorems are audited in CheckAxioms with standard axioms only and no sorry/admit; 4,618 rule theorem claims across 6 projects are bound to their claimed module crate; no runtime, data or live-save change."
+      "notes": "C4 reference model state at ec1b426e348d698a262b8e57b9d325269859eb8d plus the M5 documentation pass, Goal v8/v9 closures, Goal v10 runtime-target freeze and Goal v11 model-sync freeze: C4Spec 5,008 theorem audits (clean-room, no Aeneas/Mathlib; proof-module decomposition in lean-assets.md section 8); C4Refinement 62 theorem audits across 8 modules (Economy, Enchant, Geodata, Progression, ShopPrice, Siege, Warehouse, WeightPenalty) bridging 17 rules (15 proven, 2 partial; 9 rules classified refined); kernel theorem counts Progression 13, C4Lean 20, Economy 9, Combat 7, Stat 7, Geodata 9, Planner 9, Wish 11. Depth closure: 316/316 rules at target (0 not-modeled, 0 below-target; current = targets A 83 / B 116 / C 89 / D 28 / E 0); D-rule data inventory 28 rules target D (D2 3, D5 1, D6 5, D7 18, D8 1), 28 with dataEvidence and 28 with dataAudit. P2 closure: jsRef 2536/2536, 102 files / 7,343 vectors, 531 citations, 411 divergences across 221 rules and 29 decisions, 14 tables / 5 audits, catalog 298/298, 377 rows / 316 rules. MSD-01/02/03 resolved (Combat +4 magic-crit outcome audits; Manor +27 C4 accounting/reserve/commission/settlement audits); frozen runtime/adapter behavior remains Goal v12 clean-core runtime handoff. All declared/claimed theorems are audited in CheckAxioms with standard axioms only and no sorry/admit; 4,699 rule theorem claims across 6 projects are bound to their claimed module crate; no runtime, data or live-save change."
     }
   },
   "authorityOrder": [
@@ -9738,7 +9738,7 @@
         {
           "classification": "policy",
           "severity": "low",
-          "summary": "Bot-vs-player trade limits are policy, not C4 receiver capacity (D2-12, issue 360): pre-cutover BotTradeService also enforces MIN_ADENA_RETAIN, MAX_ITEM_AMOUNT and MAX_TRADE_LINES = 8 and rejects empty trades. Native player-to-player trade is a general escrow with 64 lines and allows an empty swap (existing settlement test). This rule adopts the give-away allowance for both sides of the general player trade; the bot-trade policy limits are intentionally not applied, and native player-to-bot trade remains a feature gap (D2-9, adjacent issues 289 and 291)."
+          "summary": "Bot-vs-player trade limits are policy, not C4 receiver capacity (D2-12, issue 360): pre-cutover BotTradeService also enforces MIN_ADENA_RETAIN, MAX_ITEM_AMOUNT and MAX_TRADE_LINES = 8 and rejects empty trades. Native player-to-player trade is a general escrow with 64 lines and allows an empty swap (existing settlement test). This rule adopts the give-away allowance for both sides of the general player trade; the bot-trade policy limits are intentionally not applied, and native player-to-bot trade remains a feature gap (D2-9, adjacent issues 289 and 291). Signed-off A10-10: preserve the native player-trade superset and keep bot trade limits bot-only."
         }
       ],
       "citationIds": [
@@ -9786,10 +9786,10 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "D2-5 fixed in feat/c4-trade-capacity: over-capacity/overweight give-away is admitted when projected rows <= max(slotLimit, currentRows) and projected load <= max(maxLoad, currentLoad); raw-row projection, delivery-target (selfId, enchant, equipped=0, pet metadata NULL) stack projection, non-finite/zero maxLoad edges and slots -> weight -> stack error priority are aligned. Enchant/equipped/pet metadata projection and bot-vs-player policy divergences are documented. Trade offer eligibility, escrow lifecycle and settlement conservation are covered by trade.item_eligibility/trade.escrow_lifecycle/trade.settlement_conservation. Remaining trade settlement conservation modelling stays in the D2.trade-escrow open-gap row; D2-12 policy decision recorded in knownDivergences. Issue 320 remains open for merge/verification tracking; residual D2-12 policy deltas (issue 360) and the recorded JS selfId-only stack-key divergence keep this rule partial rather than closed. Goal v10 target freeze (A8-02/A10-10): receiver projection target = allow give-away while projected <= max(current,limit), raw-row slots, delivery-target stack merge, slots->weight->stack error priority; JS selfId-only stack key divergence; bot-vs-player limits are bot-only policy #360; runtime #320/#291.",
+      "gapNotes": "D2-5 fixed in feat/c4-trade-capacity: over-capacity/overweight give-away is admitted when projected rows <= max(slotLimit, currentRows) and projected load <= max(maxLoad, currentLoad); raw-row projection, delivery-target (selfId, enchant, equipped=0, pet metadata NULL) stack projection, non-finite/zero maxLoad edges and slots -> weight -> stack error priority are aligned. Enchant/equipped/pet metadata projection and bot-vs-player policy divergences are documented. Trade offer eligibility, escrow lifecycle and settlement conservation are covered by trade.item_eligibility/trade.escrow_lifecycle/trade.settlement_conservation. Remaining trade settlement conservation modelling stays in the D2.trade-escrow open-gap row; D2-12 policy signed off under A10-10: preserve the native player-trade superset and keep bot limits (retain 1000, amount cap 10000, 8 lines) bot-only; recorded in knownDivergences. Issue 320 remains open for merge/verification tracking; residual bot-vs-player policy deltas are documented policy (#360) and the recorded JS selfId-only stack-key divergence keep this rule partial rather than closed. Goal v10 target freeze (A8-02/A10-10): receiver projection target = allow give-away while projected <= max(current,limit), raw-row slots, delivery-target stack merge, slots->weight->stack error priority; JS selfId-only stack key divergence; bot-vs-player limits are bot-only policy #360; runtime #320/#291.",
       "owner": "m3-trade-capacity",
       "issue": "https://github.com/TON14/L2Solo/issues/320",
-      "plan": "Keep the give-away allowance and delivery-consistent stack projection; close issue 320 when the fix/verification merges; resolve the D2-12 bot-vs-player policy deltas (issue 360) and keep the JS selfId-only stack-key divergence documented."
+      "plan": "Keep the give-away allowance and delivery-consistent stack projection; close issue 320 when the fix/verification merges; signed-off A10-10: preserve the native player-trade superset and keep bot trade limits (retain 1000, amount cap 10000, 8 lines) bot-only; keep the JS selfId-only stack-key divergence documented; handoff TON14/L2Solo#320/#360."
     },
     {
       "id": "shop.castle_tax",
@@ -11229,9 +11229,9 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "closed",
-      "gapNotes": "The night -10% penalty is applied at the three hot position_context call sites (player melee, NPC melee, hot bot melee) and covered by hit-crit.json plus deterministic runtime day/night tests for player normal melee and hot bot melee; NPC melee passes the same is_game_night_now into position_context and is inspection-only. Remaining hit/crit residuals (head=0 facing edge, cold-bot/expected-hit context policy) stay under hit.physical and issue 330; cross-link issue 293 for the hot-skill follow-up list.",
+      "gapNotes": "The night -10% penalty is applied at the three hot position_context call sites (player melee, NPC melee, hot bot melee) and covered by hit-crit.json plus deterministic runtime day/night tests for player normal melee and hot bot melee; NPC melee passes the same is_game_night_now into position_context and is inspection-only. Remaining hit/crit residuals (head=0 facing edge, cold-bot/expected-hit context policy) stay under hit.physical and the hot-skill follow-up list on issue 293.",
       "owner": "m4-combat-crit",
-      "issue": "https://github.com/TON14/L2Solo/issues/330",
+      "issue": null,
       "oracleVectors": [
         "oracle-vectors/hit-crit.json"
       ]
@@ -11382,7 +11382,7 @@
         {
           "classification": "implementation_gap",
           "severity": "low",
-          "summary": "Situational behind-target crit rate (C4EquipmentItemSkills.pCritRateMul/Add and EffectStats.situationalMultiplier pCritRateMul/pCritDamageMul, G-D3a-9) is not applied; hot uses the collective crit rate and non-situational pCritDamageMul/Add. Tracked under issue 330 and cross-linked to issue 293."
+          "summary": "Situational behind-target crit rate (C4EquipmentItemSkills.pCritRateMul/Add and EffectStats.situationalMultiplier pCritRateMul/pCritDamageMul, G-D3a-9) is not applied; hot uses the collective crit rate and non-situational pCritDamageMul/Add. Tracked under issue 293."
         },
         {
           "classification": "implementation_gap",
@@ -11456,9 +11456,9 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Melee/NPC/bot crit-damage stats and player+hot-bot Critical Anger damage add are wired and tested (NPC melee passes no anger; bot tests inject cached view fields directly); situational behind-target crit stats and Critical Anger HP drain/on-crit procs remain open and are tracked under issue 330 (cross-link issue 293); target/PvP/weapon/undead/race damage multipliers are wired by the stacked D3a target/PvP slice (`damage.target_modifiers`, `pvp.damage_multiplier`), and soulshot flags by the D3b shot slice. The rule stays tested-only for f64 crit-rate/crit-damage arithmetic and RNG.",
+      "gapNotes": "Melee/NPC/bot crit-damage stats and player+hot-bot Critical Anger damage add are wired and tested (NPC melee passes no anger; bot tests inject cached view fields directly); situational behind-target crit stats and Critical Anger HP drain/on-crit procs remain open and are tracked under issue 293; target/PvP/weapon/undead/race damage multipliers are wired by the stacked D3a target/PvP slice (`damage.target_modifiers`, `pvp.damage_multiplier`), and soulshot flags by the D3b shot slice. The rule stays tested-only for f64 crit-rate/crit-damage arithmetic and RNG.",
       "owner": "m4-combat-crit",
-      "issue": "https://github.com/TON14/L2Solo/issues/330",
+      "issue": "https://github.com/TON14/L2Solo/issues/293",
       "oracleVectors": [
         "oracle-vectors/hit-crit.json"
       ]
@@ -11591,7 +11591,7 @@
         {
           "classification": "implementation_gap",
           "severity": "low",
-          "summary": "Generic physical skill resolution still uses the legacy fixed-angle shield path rather than the general shield/shieldDefAngle slice (G-D3a-5/6/7); target/PvP modifiers and soulshot flags are wired by the stacked D3a target/PvP and D3b shot slices. This rule covers the BaseCritRate critical roll and post-round double; shield/perfect-block remains open under issue 330 and cross-linked to issue 293."
+          "summary": "Generic physical skill resolution still uses the legacy fixed-angle shield path rather than the general shield/shieldDefAngle slice (G-D3a-5/6/7); target/PvP modifiers and soulshot flags are wired by the stacked D3a target/PvP and D3b shot slices. This rule covers the BaseCritRate critical roll and post-round double; shield/perfect-block remains open under issue 293."
         },
         {
           "classification": "documented_exception",
@@ -11647,7 +11647,7 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Physical skill and blow critical rolls are wired through skills.rs and blow_skills.rs with BaseCritRate loaded from data; 6 current data skills carry 15, no current blow skill carries a rate. Shield/perfect-block and shieldDefAngle handling in physical-skill resolution remain open in the shield slice (issue 330, cross-link issue 293); target/PvP modifiers and soulshot flags are wired by the stacked D3a target/PvP and D3b shot slices (`damage.target_modifiers`, `pvp.damage_multiplier`, `shot.*`).",
+      "gapNotes": "Physical skill and blow critical rolls are wired through skills.rs and blow_skills.rs with BaseCritRate loaded from data; 6 current data skills carry 15, no current blow skill carries a rate. Shield/perfect-block and shieldDefAngle handling in physical-skill resolution remain open in the shield slice (issue 293); target/PvP modifiers and soulshot flags are wired by the stacked D3a target/PvP and D3b shot slices (`damage.target_modifiers`, `pvp.damage_multiplier`, `shot.*`).",
       "owner": "m4-combat-crit",
       "issue": "https://github.com/TON14/L2Solo/issues/293",
       "oracleVectors": [
@@ -11657,8 +11657,8 @@
     {
       "id": "crit.magic",
       "title": "Magic critical rate/roll with mCritRateMul/Add and x4 damage",
-      "description": "Magic critical rate is clamp(8 * (armed ? WIT_mod : 1) * mCritRateMul + mCritRateAdd, 0, 300) per mille; a critical rolls rate > rng*1000 and multiplies the magic formula by 4. Hot compute_skill_damage and bot magic resolution now read m_crit_rate_mul/add from PlayerCombatStats / the cached bot view instead of hardcoded 1.0/0.0. Data has 10 mCritRateMul entries (for example Dance of Siren 365, Wild Magic 1303, Curse of Abyss 1337, Wizard Servitor 1347, Prophecy of Water 1355 and NPC variants 4631-4638) and no mCritRateAdd entries. Goal v10 target freeze (A6/R-D3a-2 adjacent): explicit-ceiling/default; frozen default = magic crit rate clamp(8*(armed?WIT_mod:1)*mCritRateMul+mCritRateAdd,0,300) per mille with x4 damage; crit/resist ordering target is R-D3a-2 (modelSyncDebt MSD-03).",
-      "formula": "magicCritRate = clamp(8 * (weapon ? WIT_mod : 1) * mCritRateMul + mCritRateAdd, 0, 300); critical = magicCritRate > rng*1000; magicDamage = magicCritical ? 4 * (91 * sqrt(mAtk * shot) * max(0, power) / max(1, mDef)) : (91 * sqrt(mAtk * shot) * max(0, power) / max(1, mDef))",
+      "description": "Magic critical rate is clamp(8 * (armed ? WIT_mod : 1) * mCritRateMul + mCritRateAdd, 0, 300) per mille; a critical rolls rate > rng*1000 and applies x4 to the outcome-scaled magic base in every branch per R-D3a-2. Hot compute_skill_damage and bot magic resolution now read m_crit_rate_mul/add from PlayerCombatStats / the cached bot view instead of hardcoded 1.0/0.0. Data has 10 mCritRateMul entries (for example Dance of Siren 365, Wild Magic 1303, Curse of Abyss 1337, Wizard Servitor 1347, Prophecy of Water 1355 and NPC variants 4631-4638) and no mCritRateAdd entries. Goal v10 target freeze (A6/R-D3a-2 adjacent): explicit-ceiling/default; frozen default = magic crit rate clamp(8*(armed?WIT_mod:1)*mCritRateMul+mCritRateAdd,0,300) per mille with x4 damage. Goal v11 model sync (MSD-03 resolved): magic.resist_outcome/damage.magic_formula now apply crit x4 to the outcome-scaled base in every branch per R-D3a-2; the crit-rate formula and hit-crit.json vectors (19) are unchanged; frozen runtime/adapter keep old JS/native crit/resist ordering -> runtime handoff TON14/L2Solo#293.",
+      "formula": "magicCritRate = clamp(8 * (weapon ? WIT_mod : 1) * mCritRateMul + mCritRateAdd, 0, 300); critical = magicCritRate > rng*1000; magic raw formula = 91 * sqrt(mAtk * shot) * max(0, power) / max(1, mDef); x4 magic critical applies to the outcome-scaled base in every branch per R-D3a-2 (full = base, half = base/2, resisted = 1; crit = 4*base, 2*base, 4)",
       "authority": "C4/L2J Lisvus CharStat.getMCriticalHit/FuncMAtkCritical (base 8, WIT bonus when armed, max 300) > pre-cutover L2Solo JS Formulas.magicCriticalRate, Attack.prepareSkillDamage and HitRules.magicSkill as parity reference",
       "referenceSources": [
         {
@@ -11761,7 +11761,7 @@
           "C4Spec.Proofs.Combat.magicCritRaw_crit_eq"
         ],
         "status": "math-model",
-        "notes": "New C4Spec model; WIT table values are outer-rule data (pinned by stats vectors) and passed as rationals."
+        "notes": "C4Spec.Combat magic-crit model: WIT table values are outer-rule data (pinned by stats vectors) and passed as rationals; R-D3a-2 outcome-scaled crit x4 is claimed under magic.resist_outcome/damage.magic_formula."
       },
       "knownDivergences": [
         {
@@ -11777,7 +11777,7 @@
         {
           "classification": "reference_divergence",
           "severity": "low",
-          "summary": "Magic full/half resist outcomes and magic-critical ordering (crit rolled after resist, half-resist then crit scaling, R-D3a-2) are unchanged from existing hot behavior; this slice changes only the mCritRateMul/Add inputs to magic_critical_rate."
+          "summary": "Magic full/half resist outcomes and magic-critical ordering (R-D3a-2: crit x4 before resist applied in all branches; full-failure base 1; half base 0.5) are owned by magic.resist_outcome/damage.magic_formula and were synced to the target in Goal v11 (MSD-03 resolved); crit.magic pins the rate/x4 inputs only, and frozen runtime/adapter still implement old JS/native ordering -> runtime handoff TON14/L2Solo#293."
         },
         {
           "classification": "testing_note",
@@ -11833,18 +11833,18 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "mCritRateMul/Add are read from the full stat snapshot in hot skills and bot magic; x4 damage is unchanged and tested. Residual: flat equipment item key mCritRate is dropped (items 6657/6616, skills 3557/3595), and magic resist/order divergences are separate; tracked under issue 330. Goal v10 target freeze (A6/R-D3a-2 adjacent): explicit-ceiling/default; frozen crit-rate/x4 default retained; crit/resist ordering target is R-D3a-2 (crit before resist applied all branches; modelSyncDebt MSD-03); flat item mCritRate key residual (6657/6616/3557/3595) and armed/ETC edge are explicit ceilings; runtime #293 (#330 closed).",
+      "gapNotes": "mCritRateMul/Add are read from the full stat snapshot in hot skills and bot magic; x4 damage and rate formula are unchanged and tested by hit-crit.json (19 vectors). Residual: flat equipment item key mCritRate is dropped (items 6657/6616, skills 3557/3595), and armed/ETC edge is an explicit ceiling; magic resist/ordering is owned by magic.resist_outcome/damage.magic_formula (Goal v11 model sync MSD-03 resolved); frozen runtime/adapter still implement old JS/native crit/resist ordering -> runtime handoff TON14/L2Solo#293.",
       "owner": "m4-combat-crit",
-      "issue": "https://github.com/TON14/L2Solo/issues/330",
+      "issue": "https://github.com/TON14/L2Solo/issues/293",
       "oracleVectors": [
         "oracle-vectors/hit-crit.json"
       ],
-      "plan": "Goal v10 target freeze (A6/R-D3a-2 adjacent): keep frozen crit-rate/x4 default; map the flat mCritRate key residual and align magic crit/resist ordering with R-D3a-2 model sync (modelSyncDebt MSD-03); runtime #293."
+      "plan": "Goal v10 target freeze (A6/R-D3a-2 adjacent): keep frozen crit-rate/x4 default; map the flat mCritRate key residual. Goal v11 model sync (MSD-03 resolved): crit/resist ordering is synced under magic.resist_outcome/damage.magic_formula; Goal v12 clean-core runtime: align runtime/adapter crit/resist ordering and map the flat mCritRate key residual; handoff TON14/L2Solo#293."
     },
     {
       "id": "stats.effect_stat_keys",
       "title": "Effect stat keys accumulated from effect/equipment sources (crit and target/PvP/race/undead/vulnerability/resist subsets)",
-      "description": "The crit and target/PvP/race/undead/vulnerability/resistance subsets of the C4 effect stat key domain. Crit keys pCritDamageMul, pCritDamageAdd, mCritRateMul and mCritRateAdd are accumulated by EffectStatModifiers (multiplicative default 1, additive default 0) and consumed by melee, blow, physical-skill and magic crit paths (hit-crit.json). Target/PvP/race/undead/vulnerability/resist keys are accumulated by the same apply_stat: pAtkUndeadMul, the seven race bonuses (pAtk-animals, pAtk-monsters, pAtk-mcreatures, pAtk-dragons, pAtk-giants, pAtk-insects, pAtk-plants), the nine target vulnerability multipliers (bowWpnVuln, bluntWpnVuln, daggerWpnVuln, fireVuln, waterVuln, windVuln, earthVuln, holyVuln, darkVuln), the three PvP damage multipliers (pvpPhysDmg, pvpPhysSkillsDmg, pvpMagicalDmg) and thirteen resistance additions (bleedResist, poisonResist, rootResist, sleepResist, mentalResist, stunResist, cancelResist, fireResist, waterResist, windResist, earthResist, holyResist, darkResist), exposed through PlayerCombatStats.damage_modifiers and NpcTemplate.passive_damage_modifiers (damage-modifiers.json). All keys accumulate from active effects, passive skills, armor sets, equipment item skills and weapon SAs (the Expertise grade penalty affects general snapshot keys, not the target/PvP subset); multiplicative keys multiply from 1.0 and resistance keys add from 0.0, matching EffectStats.multiplier/add. Remaining wider key-domain items (flat mCritRate on items 6657/6616, absorbDam/absorbDamMul, shieldDefAngle, atkReuseMul, reflectSkill*, cancelAdd, breathAdd/gainHpMul, valakasVuln/valakasPhysDmg and trait effect vulnerabilities) stay open under issue 330 / the effect-land, shield and reflection slices.",
+      "description": "The crit and target/PvP/race/undead/vulnerability/resistance subsets of the C4 effect stat key domain. Crit keys pCritDamageMul, pCritDamageAdd, mCritRateMul and mCritRateAdd are accumulated by EffectStatModifiers (multiplicative default 1, additive default 0) and consumed by melee, blow, physical-skill and magic crit paths (hit-crit.json). Target/PvP/race/undead/vulnerability/resist keys are accumulated by the same apply_stat: pAtkUndeadMul, the seven race bonuses (pAtk-animals, pAtk-monsters, pAtk-mcreatures, pAtk-dragons, pAtk-giants, pAtk-insects, pAtk-plants), the nine target vulnerability multipliers (bowWpnVuln, bluntWpnVuln, daggerWpnVuln, fireVuln, waterVuln, windVuln, earthVuln, holyVuln, darkVuln), the three PvP damage multipliers (pvpPhysDmg, pvpPhysSkillsDmg, pvpMagicalDmg) and thirteen resistance additions (bleedResist, poisonResist, rootResist, sleepResist, mentalResist, stunResist, cancelResist, fireResist, waterResist, windResist, earthResist, holyResist, darkResist), exposed through PlayerCombatStats.damage_modifiers and NpcTemplate.passive_damage_modifiers (damage-modifiers.json). All keys accumulate from active effects, passive skills, armor sets, equipment item skills and weapon SAs (the Expertise grade penalty affects general snapshot keys, not the target/PvP subset); multiplicative keys multiply from 1.0 and resistance keys add from 0.0, matching EffectStats.multiplier/add. Remaining wider key-domain items (flat mCritRate on items 6657/6616, absorbDam/absorbDamMul, shieldDefAngle, atkReuseMul, reflectSkill*, cancelAdd, breathAdd/gainHpMul, valakasVuln/valakasPhysDmg and trait effect vulnerabilities) stay open under issue 293 / the effect-land, shield and reflection slices.",
       "formula": "pCritDamageMul = product(pCritDamageMul sources, default 1); pCritDamageAdd = sum(pCritDamageAdd sources, default 0); mCritRateMul = product(mCritRateMul sources, default 1); mCritRateAdd = sum(mCritRateAdd sources, default 0); target/PvP/race/undead/vulnerability/resist subset: for each multiplicative key k: value(k) = product of finite values from all sources (default 1); for each resistance key r: value(r) = sum of finite values from all sources (default 0); snapshot exposes pAtkUndeadMul, 7 race bonuses, 9 target vulnerabilities, 3 PvP multipliers and 13 resistance additions",
       "authority": "pre-cutover L2Solo JS Effects/EffectStats.js multiplier/add snapshot, Attack.prepareMeleeHit/prepareNpcMeleeHit/prepareSkillDamage, C4WeaponSA.effect/criticalAnger, C4EquipmentItemSkills, and C4 skill/item data as parity reference; pre-cutover L2Solo JS Effects/EffectStats.js multiplier/add snapshot, C4WeaponSA.effect, C4EquipmentItemSkills and NpcSkills.passiveSkillsFor as parity reference; L2J Lisvus stat keywords and Formulas.calcElementalVulnerability as public C4 reference",
       "referenceSources": [
@@ -12097,7 +12097,7 @@
         {
           "classification": "implementation_gap",
           "severity": "medium",
-          "summary": "Remaining modifier-family keys are still ignored by EffectStatModifiers::apply_stat: armor-set absorbDam/bleedVuln/breathAdd/cancelAdd/gainHpMul/paralyzeVuln/poisonVuln/rootVuln/sleepVuln/stunVuln, absorbDamMul, shieldDefAngle, atkReuseMul, flat mCritRate (items 6657/6616, skills 3557/3595), reflectSkillPhysic/reflectSkillMagic, skill-rule valakasVuln/valakasPhysDmg, cancelVuln and trait effect vulnerabilities (stunVuln, rootVuln, sleepVuln, bleedVuln, poisonVuln, paralyzeVuln, confusionVuln, derangementVuln, debuffVuln, mentalVuln). reflectDam is already handled by apply_stat and is excluded from the unhandled lists; physicalDmg/magicalDmg do not occur in these data sources. They belong to the effect-land, shield and reflection slices and are tracked under https://github.com/TON14/L2Solo/issues/330 / cross-link https://github.com/TON14/L2Solo/issues/293; damage-modifiers.json exposes the full handled/unhandled target/PvP census and hit-crit.json records flat mCritRate residuals."
+          "summary": "Remaining modifier-family keys are still ignored by EffectStatModifiers::apply_stat: armor-set absorbDam/bleedVuln/breathAdd/cancelAdd/gainHpMul/paralyzeVuln/poisonVuln/rootVuln/sleepVuln/stunVuln, absorbDamMul, shieldDefAngle, atkReuseMul, flat mCritRate (items 6657/6616, skills 3557/3595), reflectSkillPhysic/reflectSkillMagic, skill-rule valakasVuln/valakasPhysDmg, cancelVuln and trait effect vulnerabilities (stunVuln, rootVuln, sleepVuln, bleedVuln, poisonVuln, paralyzeVuln, confusionVuln, derangementVuln, debuffVuln, mentalVuln). reflectDam is already handled by apply_stat and is excluded from the unhandled lists; physicalDmg/magicalDmg do not occur in these data sources. They belong to the effect-land, shield and reflection slices and are tracked under https://github.com/TON14/L2Solo/issues/293; damage-modifiers.json exposes the full handled/unhandled target/PvP census and hit-crit.json records flat mCritRate residuals."
         },
         {
           "classification": "simplification",
@@ -12184,9 +12184,9 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Crit modifier keys pCritDamageMul/Add and mCritRateMul/Add are accumulated through the full stat snapshot and consumed by melee, blow, physical-skill and magic paths; bot melee Critical Anger is derived from the cached view equipped 4681 and bot HP. Skill base Stats and SituationalStats are separated in the audit (355/357/1348/1357 pCritDamageMul is situational only). The wider stat-key domain remains open in the D3 stats/modifiers row; flat item key mCritRate (items 6657/6616) is a documented residual. Tracked under issue 330, cross-link issue 293. Target/PvP/race/undead/weapon+element vulnerability and data-present trait resist keys are accumulated by EffectStatModifiers and exposed through PlayerCombatStats.damage_modifiers and NpcTemplate passive modifiers; remaining modifier-family keys (armor-set absorbDam/bleedVuln/breathAdd/cancelAdd/gainHpMul/paralyzeVuln/poisonVuln/rootVuln/sleepVuln/stunVuln, shieldDefAngle, absorbDamMul, atkReuseMul, flat mCritRate, reflectSkill*, cancelAdd and trait effect vulnerabilities, skill-rule valakasVuln/valakasPhysDmg) stay residual under https://github.com/TON14/L2Solo/issues/330 and the effect-land/shield/reflection slices; reflectDam is already handled by apply_stat. Only 6 of 13 resist keys have a current data source (cancelResist and the six elemental resists do not); cross-link https://github.com/TON14/L2Solo/issues/293. C4Spec.Modifiers models the multiplicative/additive accumulation, 33-key classification and stacking/crit aggregates; f64 evaluation and the full source census remain vector/data-audit-pinned.",
+      "gapNotes": "Crit modifier keys pCritDamageMul/Add and mCritRateMul/Add are accumulated through the full stat snapshot and consumed by melee, blow, physical-skill and magic paths; bot melee Critical Anger is derived from the cached view equipped 4681 and bot HP. Skill base Stats and SituationalStats are separated in the audit (355/357/1348/1357 pCritDamageMul is situational only). The wider stat-key domain remains open in the D3 stats/modifiers row; flat item key mCritRate (items 6657/6616) is a documented residual. Tracked under issue 293. Target/PvP/race/undead/weapon+element vulnerability and data-present trait resist keys are accumulated by EffectStatModifiers and exposed through PlayerCombatStats.damage_modifiers and NpcTemplate passive modifiers; remaining modifier-family keys (armor-set absorbDam/bleedVuln/breathAdd/cancelAdd/gainHpMul/paralyzeVuln/poisonVuln/rootVuln/sleepVuln/stunVuln, shieldDefAngle, absorbDamMul, atkReuseMul, flat mCritRate, reflectSkill*, cancelAdd and trait effect vulnerabilities, skill-rule valakasVuln/valakasPhysDmg) stay residual under https://github.com/TON14/L2Solo/issues/293 and the effect-land/shield/reflection slices; reflectDam is already handled by apply_stat. Only 6 of 13 resist keys have a current data source (cancelResist and the six elemental resists do not). C4Spec.Modifiers models the multiplicative/additive accumulation, 33-key classification and stacking/crit aggregates; f64 evaluation and the full source census remain vector/data-audit-pinned.",
       "owner": "m4-combat-crit",
-      "issue": "https://github.com/TON14/L2Solo/issues/330",
+      "issue": "https://github.com/TON14/L2Solo/issues/293",
       "oracleVectors": [
         "oracle-vectors/damage-modifiers.json",
         "oracle-vectors/hit-crit.json"
@@ -14754,7 +14754,7 @@
       "gapStatus": "partial",
       "gapNotes": "Hot player melee, player physical/magic skills and drains, blow, charge-spender, bot melee/magic and NPC melee apply HitRules.targetModifier terms; NpcTemplate race/undead and bound passive vulnerabilities (including Grand Boss overlay templates and grand-boss c4_grand_bosses.json#skillRows; 960 loaded templates) are wired from data traits/skills; matrix/data vectors and runtime tests cover the consumer paths. Cold/expected-damage parity and a dedicated NPC-melee runtime test remain residual; cross-link https://github.com/TON14/L2Solo/issues/293 and issue 316 (NPC data). C4Spec.Modifiers models the magic/physical modifier families, lookup tables and all 53 functional vectors; f64 evaluation, stat-source loading and caller ordering remain vector-pinned.",
       "owner": "m4-target",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "pvp.damage_multiplier",
@@ -14984,7 +14984,7 @@
       "gapStatus": "partial",
       "gapNotes": "Playable-vs-playable PvP multipliers are wired on player melee, player physical/magic skills and drains, blow, charge-spender and bot melee/magic; NPC attackers and NPC targets never receive the multiplier and no blanket reduction exists. Summon/pet playable classification, PvP defence/flags/karma/relations and CP absorption (D5) and kill tallies (D1) are out of this slice; cross-link https://github.com/TON14/L2Solo/issues/293. C4Spec.Modifiers models playable gating, channel/default selection, known vectors and round-after ordering; D5 legality/CP, caller ordering and the data census remain out of this slice.",
       "owner": "m4-target",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "item.stackable_semantics",
@@ -17474,7 +17474,7 @@
         {
           "classification": "policy_decision",
           "severity": "low",
-          "summary": "D2-12: pre-cutover bot trade enforces MIN_ADENA_RETAIN=1000, MAX_ITEM_AMOUNT=10000 and MAX_TRADE_LINES=8 while native player trade has no retain/min cap and allows 64 lines; pre-cutover bot trade accumulates duplicate objectId while C4/native rejects duplicates for player trade.",
+          "summary": "D2-12: pre-cutover bot trade enforces MIN_ADENA_RETAIN=1000, MAX_ITEM_AMOUNT=10000 and MAX_TRADE_LINES=8 while native player trade has no retain/min cap and allows 64 lines; pre-cutover bot trade accumulates duplicate objectId while C4/native rejects duplicates for player trade. Signed-off A10-10: bot-trade retain/amount/line limits are bot-only policy; native player trade keeps the superset semantics.",
           "citations": [
             "l2solo-js-bot-trade-service"
           ]
@@ -17556,10 +17556,10 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Native player trade follows C4 duplicate-object rejection and blocks Other.PetCollar/class2 3/ambition seal; it does not check pet-locked or model quest/reserved flags (issue 337). Bot-vs-player policy deltas (D2-12): pre-cutover bot trade enforces retain 1000, item amount cap 10000 and 8 lines; native allows full stacks and 64 lines. Player-to-bot trade scope is issue 291. Item metadata/enchant key handling is covered by settlement vectors.",
+      "gapNotes": "Native player trade follows C4 duplicate-object rejection and blocks Other.PetCollar/class2 3/ambition seal; it does not check pet-locked or model quest/reserved flags (issue 337). Bot-vs-player policy deltas (D2-12; signed-off A10-10 bot-only policy): pre-cutover bot trade enforces retain 1000, item amount cap 10000 and 8 lines; native allows full stacks and 64 lines. Player-to-bot trade scope is issue 291. Item metadata/enchant key handling is covered by settlement vectors. Signed-off A10-10: preserve the native player-trade superset; keep the bot retain 1000 / amount cap 10000 / 8-line limits bot-only.",
       "owner": "cov-d2",
       "issue": "https://github.com/TON14/L2Solo/issues/337",
-      "plan": "Add the shared pet-locked predicate to is_tradeable_item and revalidation (issue 337); record the bot-vs-player retain/cap/line policy decision in the registry and implement either player alignment or an explicit bot-only policy (D2-12); add offer eligibility/duplicate/line-limit tests matching trade-settlement.json; keep player-to-bot trade scope in issue 291.",
+      "plan": "Add the shared pet-locked predicate to is_tradeable_item and revalidation (issue 337); signed-off A10-10: preserve the native player-trade superset and keep the bot-trade retain/amount/line limits bot-only (D2-12, issue 360); add offer eligibility/duplicate/line-limit tests matching trade-settlement.json; keep player-to-bot trade scope in issue 291.",
       "crossDomains": [
         "D5"
       ]
@@ -17676,7 +17676,7 @@
         {
           "classification": "policy_decision",
           "severity": "low",
-          "summary": "D2-12: native settlement allows an empty two-sided swap while pre-cutover JS BotTradeService.prepareCommit rejects an empty trade; decide and document the player-trade policy.",
+          "summary": "D2-12: native settlement allows an empty two-sided swap while pre-cutover JS BotTradeService.prepareCommit rejects an empty trade; signed-off A10-10 preserves the native player-trade superset and keeps bot limits bot-only.",
           "citations": [
             "l2solo-js-bot-trade-service",
             "l2solo-js-trade-done"
@@ -17738,10 +17738,10 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Native implements a general player-player trade richer than the pre-cutover JS bot-only trade: request TTL 15s, MAX_TRADE_LINES=64, duplicate objectId rejection, confirmation idempotency, partner/range/death/store cancellation and atomic settlement. Residual policy (D2-12, issue 360): native allows empty swaps while pre-cutover bot trade rejects empty trades; bot retain/amount/line limits differ (trade.item_eligibility); player-to-bot trade is issue 291 (relatedIssues); issue 308 is a parked AFK bot-market track outside player-trade scope (prose only, not a rule issue link); dedicated trade.rs unit/state-machine tests were absent and are now represented by oracle vectors. Goal v10 target freeze (A10-10): C4 trade offer/escrow/atomic swap conservation target; L2Solo native player-trade superset (empty swap, 64 lines, no bot retain) explicit policy; bot-trade limits bot-only #360; player-to-bot trade absent #291; runtime #360.",
+      "gapNotes": "Native implements a general player-player trade richer than the pre-cutover JS bot-only trade: request TTL 15s, MAX_TRADE_LINES=64, duplicate objectId rejection, confirmation idempotency, partner/range/death/store cancellation and atomic settlement. Signed-off A10-10 policy (D2-12): native player-trade superset allows empty swaps, 64 lines and no bot retain, while bot trade keeps its empty-trade rejection and retain/amount/line limits (bot-only policy, trade.item_eligibility); player-to-bot trade is issue 291 (relatedIssues); issue 308 is a parked AFK bot-market track outside player-trade scope (prose only, not a rule issue link); dedicated trade.rs unit/state-machine tests were absent and are now represented by oracle vectors. Goal v10 target freeze (A10-10): C4 trade offer/escrow/atomic swap conservation target; L2Solo native player-trade superset (empty swap, 64 lines, no bot retain) explicit policy; bot-trade limits bot-only #360; player-to-bot trade absent #291; runtime #360.",
       "owner": "cov-d2",
       "issue": "https://github.com/TON14/L2Solo/issues/360",
-      "plan": "Record the empty-trade policy decision (allow vs reject) and align tests/registry (D2-12, issue 360); add state-machine tests for timeout/cancel/duplicate/line-limit/partner-state/confirm-idempotency if not already covered; keep packet ordering in golden/live tests; cross-link queue telemetry issue 291.",
+      "plan": "Signed-off A10-10: preserve the native player-trade superset (empty swap allowed, 64 lines, no bot retain/min/amount caps) and keep bot-trade limits bot-only (#360); add state-machine tests for timeout/cancel/duplicate/line-limit/partner-state/confirm-idempotency if not already covered; keep packet ordering in golden/live tests; cross-link queue telemetry issue 291.",
       "crossDomains": [
         "D5"
       ],
@@ -17873,7 +17873,7 @@
         {
           "classification": "policy_decision",
           "severity": "low",
-          "summary": "D2-12: native allows an empty swap while pre-cutover bot trade rejects an empty trade; bot retain/amount/line limits differ from native player trade.",
+          "summary": "D2-12: native allows an empty swap while pre-cutover bot trade rejects an empty trade; bot retain/amount/line limits differ from native player trade. Signed-off A10-10: native player superset preserved; bot limits bot-only.",
           "citations": [
             "l2solo-js-bot-trade-service"
           ]
@@ -17933,10 +17933,10 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "No player-trade conservation bug found: both offers are removed before either delivery in one IMMEDIATE transaction, revalidation runs inside the transaction, stack merges respect MAX_STACK and rollback is tested. Differences from pre-cutover bot trade are policy/representation (empty swap allowed, native inserts delivered non-stackable rows at slot 0, bot retain/reservation policy) and are recorded under trade.escrow_lifecycle/trade.item_eligibility and D2-12 (issue 360); the SQL transaction and SELECT-target selection are runtime-tested, not Aeneas-refined. The AFK bot market (issue 308) is a parked bot-economy track outside player-trade scope (prose only; not a rule issue link). Goal v10 target freeze (A10-10): C4 atomic swap conservation target; bot-vs-player retain/line/amount deltas explicit L2Solo policy #360; runtime #360.",
+      "gapNotes": "No player-trade conservation bug found: both offers are removed before either delivery in one IMMEDIATE transaction, revalidation runs inside the transaction, stack merges respect MAX_STACK and rollback is tested. Differences from pre-cutover bot trade are policy/representation (empty swap allowed, native inserts delivered non-stackable rows at slot 0, bot retain/reservation policy) and are recorded under trade.escrow_lifecycle/trade.item_eligibility and D2-12 (issue 360); signed-off A10-10 preserves the native player-trade superset and keeps bot limits bot-only; the SQL transaction and SELECT-target selection are runtime-tested, not Aeneas-refined. The AFK bot market (issue 308) is a parked bot-economy track outside player-trade scope (prose only; not a rule issue link). Goal v10 target freeze (A10-10): C4 atomic swap conservation target; bot-vs-player retain/line/amount deltas explicit L2Solo policy #360; runtime #360.",
       "owner": "cov-d2",
       "issue": "https://github.com/TON14/L2Solo/issues/360",
-      "plan": "Keep the conservation model/vectors; add randomized property/settlement tests against the abstract model if desired; decide empty-trade and metadata-slot policy (D2-12, issue 360); keep #308 bot-market conservation separate; no runtime fix required for player trade."
+      "plan": "Keep the conservation model/vectors; add randomized property/settlement tests against the abstract model if desired; signed-off A10-10: preserve the native player-trade superset (empty swap allowed, 64 lines, no bot retain) and keep bot-trade limits bot-only (#360); keep #308 bot-market conservation separate; no runtime fix required for player trade."
     },
     {
       "id": "craft.craft_level_and_learning",
@@ -22568,7 +22568,7 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Canonical DEC-14 model/vectors applied (four-build cross-check + public C4): both clans level 3+ and 15+ members, return-declaration target waiver, admin member-count switch; frozen runtime manual exemption is a recorded parity divergence (crosswalk explained, clean-core follow-up). Player RequestStartPledgeWar/StopPledgeWar always fail natively and the pure predicate has no caller; cold bot pairing ignores level/ally/limit and caps at two wars (issue 334). Depth A scope: ok branch general (warDeclarationCheck_ok_iff) plus refusal/privilege cases; rejection-code ordering/values are vector-pinned (declare-* vectors). Goal v10 target freeze (A1): declaration predicate/state/relation/quartering frozen per DEC-14; runtime manual/target exemption parity lag fixed in Goal v11; handoff #334/#364.",
+      "gapNotes": "Canonical DEC-14 model/vectors applied (four-build cross-check + public C4): both clans level 3+ and 15+ members, return-declaration target waiver, admin member-count switch; frozen runtime manual exemption is a recorded parity divergence (crosswalk explained, clean-core follow-up). Player RequestStartPledgeWar/StopPledgeWar always fail natively and the pure predicate has no caller; cold bot pairing ignores level/ally/limit and caps at two wars (issue 334). Depth A scope: ok branch general (warDeclarationCheck_ok_iff) plus refusal/privilege cases; rejection-code ordering/values are vector-pinned (declare-* vectors). Goal v10 target freeze (A1): declaration predicate/state/relation/quartering frozen per DEC-14; runtime manual/target exemption parity lag is Goal v12 clean-core runtime handoff; handoff #334/#364.",
       "owner": "cov-d67",
       "issue": "https://github.com/TON14/L2Solo/issues/334",
       "plan": "Clean-core follow-up: apply the DEC-14 declaration canon in the runtime war_declaration kernel and player war wiring (no manual/target member exemption), add the admin switch, and keep the 5-day/24h timing policy per DEC-15; TON14/L2Solo#334/#364.",
@@ -23234,7 +23234,7 @@
       "gapNotes": "D-03 closed as a reference decision: internal provisional canonical = observed 24h timeout/no 5-day server check; public/client-intended 5-day cooldown recorded as an explicit out-of-target public divergence/ceiling. No automatic expiry/cooldown in Rust or pre-cutover JS; bot timers are simulation policy (issue 334). Goal v10 target freeze (A1): runtime target = 24h expiry and no server-enforced 5-day check; public 5-day enforcement layer is an explicit out-of-target ceiling (optional configurable layer only under a later decision); declaration model per DEC-14; runtime #334/#364.",
       "owner": "cov-d67",
       "issue": "https://github.com/TON14/L2Solo/issues/334",
-      "plan": "Goal v11 clean-core runtime: implement 24h war expiry and DEC-14 declaration/state/relation/quartering wiring; do not enforce a 5-day re-declaration cooldown server-side by default; public 5-day layer remains an explicit out-of-target ceiling; keep bot timers simulation-only (TON14/L2Solo#334/#364).",
+      "plan": "Goal v12 clean-core runtime: implement 24h war expiry and DEC-14 declaration/state/relation/quartering wiring; do not enforce a 5-day re-declaration cooldown server-side by default; public 5-day layer remains an explicit out-of-target ceiling; keep bot timers simulation-only (TON14/L2Solo#334/#364).",
       "crossDomains": [
         "D5"
       ],
@@ -25057,7 +25057,7 @@
       "gapNotes": "D-04 closed as a reference decision (DEC-20): canonical clan-hall auction/rent edges and data-level rent/deposit schedule are final; L2Solo 1-day round/round-bump/weekly repossess/two-week reserve are recorded simulation policy; Goal v10 explicit defaults/ceilings are recorded in knownDivergences (nDay default 7/{1,3,7}; 24h payment up to 8 failed days; static per-hall price/deposit/rent table; loader/DB-interval ceilings); runtime #349. Entire hall auction/rent state is absent natively; data/ClanHalls and NPC dialogs are unloaded/spawned without handlers; bid Adena debit from unreserved clan warehouse, ineligible-bidder refunds and reserve/round ledger bookkeeping remain runtime/vector-pinned (issue 349/334).",
       "owner": "cov-d67",
       "issue": "https://github.com/TON14/L2Solo/issues/349",
-      "plan": "Goal v11 clean-core runtime: implement canonical clan-hall auction/rent state (per-hall static price/deposit/rent table cached from the C4 schedule, DB-persisted dynamic state, seller nDay default 7/validation {1,3,7}, 24-hour payment processing up to 8 failed days, deposit flow, top-bid settlement, no-bid no-sale, 7-day lockout); keep L2Solo 1-day round/bump/weekly repossess/two-week reserve as labelled simulation policy/configurable layer (A10-01); TON14/L2Solo#349.",
+      "plan": "Goal v12 clean-core runtime: implement canonical clan-hall auction/rent state (per-hall static price/deposit/rent table cached from the C4 schedule, DB-persisted dynamic state, seller nDay default 7/validation {1,3,7}, 24-hour payment processing up to 8 failed days, deposit flow, top-bid settlement, no-bid no-sale, 7-day lockout); keep L2Solo 1-day round/bump/weekly repossess/two-week reserve as labelled simulation policy/configurable layer (A10-01); TON14/L2Solo#349.",
       "crossDomains": [
         "D2"
       ],
@@ -27298,10 +27298,10 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "open",
-      "gapNotes": "Unimplemented subsystem; spawns exist; player guide is silent. Exact C4/Lisvus/Mobius rules remain authority-blocked (R-D6-8). Goal v10 target freeze (A7-02): out-of-scope for the C4 target and Goal v11 runtime; numeric authority (cycle/eligibility/matchmaking/points/rewards) is an explicit ceiling; parameterized invariant model only; no invented values; issue #350.",
+      "gapNotes": "Unimplemented subsystem; spawns exist; player guide is silent. Exact C4/Lisvus/Mobius rules remain authority-blocked (R-D6-8). Goal v10 target freeze (A7-02): out-of-scope for the C4 target and Goal v12 runtime; numeric authority (cycle/eligibility/matchmaking/points/rewards) is an explicit ceiling; parameterized invariant model only; no invented values; issue #350.",
       "owner": "cov-d67",
       "issue": "https://github.com/TON14/L2Solo/issues/350",
-      "plan": "Pin C4/Lisvus/Mobius Olympiad rules and data; decide M5 scope; model eligibility/period/points with vectors; coordinate D7 (third-class), D5 (PvP), D3 (skills).",
+      "plan": "Signed-off A7-02 scope ruling: out-of-scope for the C4 target and Goal v12 clean-core runtime; do not invent numeric cycle/points/hero parameters; keep the parameterized eligibility/point-outcome/selection invariants and vectors recorded; handoff TON14/L2Solo#350.",
       "crossDomains": [
         "D5",
         "D7"
@@ -27429,10 +27429,10 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "open",
-      "gapNotes": "Unimplemented; hero items/skills absent from data; observer/UI has no hero status; authority unresolved (R-D6-8). Goal v10 target freeze (A7-02): out-of-scope for the C4 target and Goal v11 runtime; hero count/duration/skills/status effects are unpinned explicit ceiling; parameterized invariants only; no invented values; issue #350.",
+      "gapNotes": "Unimplemented; hero items/skills absent from data; observer/UI has no hero status; authority unresolved (R-D6-8). Goal v10 target freeze (A7-02): out-of-scope for the C4 target and Goal v12 runtime; hero count/duration/skills/status effects are unpinned explicit ceiling; parameterized invariants only; no invented values; issue #350.",
       "owner": "cov-d67",
       "issue": "https://github.com/TON14/L2Solo/issues/350",
-      "plan": "Pin authority; audit hero items/skills data; decide scope; model hero eligibility/status with E1; coordinate D1/D2 item protection, D3 skills, D5.",
+      "plan": "Signed-off A7-02 scope ruling: out-of-scope for the C4 target and Goal v12 clean-core runtime; do not invent hero count/duration/skills/status values; keep the proven PK-drop exemption/eligibility invariants and vectors recorded; handoff TON14/L2Solo#350.",
       "crossDomains": [
         "D2",
         "D3",
@@ -27547,10 +27547,10 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "open",
-      "gapNotes": "Unimplemented; depends on third-class transfer/quests (issues 292/327) and a character status model; authority unresolved (R-D6-8). Goal v10 target freeze (A7-02): out-of-scope for the C4 target and Goal v11 runtime; grant eligibility modelled as invariant; Noblesse entitlements/packets/persistence unpinned explicit ceiling; no invented values; issue #350.",
+      "gapNotes": "Unimplemented; depends on third-class transfer/quests (issues 292/327) and a character status model; authority unresolved (R-D6-8). Goal v10 target freeze (A7-02): out-of-scope for the C4 target and Goal v12 runtime; grant eligibility modelled as invariant; Noblesse entitlements/packets/persistence unpinned explicit ceiling; no invented values; issue #350.",
       "owner": "cov-d67",
       "issue": "https://github.com/TON14/L2Solo/issues/350",
-      "plan": "Pin authority and packet representation; audit data; model grant/eligibility invariants with E1/E2; coordinate D1/D7.",
+      "plan": "Signed-off A7-02 scope ruling: out-of-scope for the C4 target and Goal v12 clean-core runtime; do not invent Noblesse entitlements/packets/persistence; keep the proven grant gate/persistence invariants and vectors recorded; handoff TON14/L2Solo#350.",
       "crossDomains": [
         "D1",
         "D7"
@@ -28005,8 +28005,8 @@
     {
       "id": "manor.order_and_trade",
       "title": "Manor order configuration, turnover, buy/sell and harvest claim",
-      "description": "Manor order configuration, turnover, buy/sell and harvest claim. Castle owner configures manor orders for the next turnover: rows belong to that castle; action seed (buy seeds from players) or crop (crop procurement); quantity bounded by row seed limit (row[5]) or crop limit (row[6]); price 1..1,000,000; quantity requires positive price; crop requires rewardType 1 or 2; pending row starts at turnover(now) + DAY where turnover(now) = floor((now - 20:06)/DAY)*DAY + 20:06; on tick rows with starts <= now become active if quantity > 0 or are deleted; remaining = 0 before start, left if same turnover period else quantity. Buy: amount positive <= 50,000, <= remaining, cost bounded <= MAX_ADENA; take Adena and give seed item, credit treasury; decrement order left/set period. Sell: amount <= remaining, cost bounded, rewardType 2 uses secondary else primary, rewardCount = floor(cost / max(1, item(reward).price)); take crop, give reward, update harvest and treasury. Claim harvest: owner claims accumulated harvest items. Permissions: correct castle manor NPC, alive/not busy, within 250, owner clan; inventory capacity/weight; bounded amounts.",
-      "formula": "Castle owner configures manor orders for the next turnover: rows belong to that castle; action seed (buy seeds from players) or crop (crop procurement); quantity bounded by row seed limit (row[5]) or crop limit (row[6]); price 1..1,000,000; quantity requires positive price; crop requires rewardType 1 or 2; pending row starts at turnover(now) + DAY where turnover(now) = floor((now - 20:06)/DAY)*DAY + 20:06; on tick rows with starts <= now become active if quantity > 0 or are deleted; remaining = 0 before start, left if same turnover period else quantity. Buy: amount positive <= 50,000, <= remaining, cost bounded <= MAX_ADENA; take Adena and give seed item, credit treasury; decrement order left/set period. Sell: amount <= remaining, cost bounded, rewardType 2 uses secondary else primary, rewardCount = floor(cost / max(1, item(reward).price)); take crop, give reward, update harvest and treasury. Claim harvest: owner claims accumulated harvest items. Permissions: correct castle manor NPC, alive/not busy, within 250, owner clan; inventory capacity/weight; bounded amounts.",
+      "description": "Manor order configuration, turnover, buy/sell and harvest claim. Castle owner configures manor orders for the next turnover: rows belong to that castle; action seed (buy seeds from players) or crop (crop procurement); quantity bounded by row seed limit (row[5]) or crop limit (row[6]); price 1..1,000,000; quantity requires positive price; crop requires rewardType 1 or 2; pending row starts at turnover(now) + DAY where turnover(now) = floor((now - 20:06)/DAY)*DAY + 20:06 with the default 6-minute maintenance window anchored at 20:00 (boundary 72,360,000 ms); on tick rows with starts <= now become active if quantity > 0 or are deleted; remaining = 0 before start, left if same turnover period else quantity. C4 accounting target (A5/DEC-21): seed sales credit the castle treasury; at 06:00 the projected manor cost (seed purchase + crop procurement) is reserved and debited from the treasury; at 20:00 period turnover transfers 90% of purchased mature crops to the clan warehouse (10% crop-count reduction) and credits unspent reserved funds back; crop procurement debits the treasury plus a 5% floor-rounded commission on cross-territory sales; configuration is allowed only in the 20:00-06:00 window. Buy: amount positive <= 50,000, <= remaining, cost bounded <= MAX_ADENA; take Adena and give seed item, credit treasury; decrement order left/set period. Sell: amount <= remaining, cost+commission bounded and <= treasury, rewardType 2 uses secondary else primary, rewardCount = floor(cost / max(1, item(reward).price)); take crop, give reward, update harvest and debit treasury. Settlement/claim: 90% mature transfer + refund at 20:00; manorClaim is retained only as the legacy L2Solo 100% claim policy fallback. Permissions: correct castle manor NPC, alive/not busy, within 250, owner clan; inventory capacity/weight; bounded amounts. Goal v11 model sync (MSD-01 resolved): C4Spec/Manor + proofs and manor-fishing-rift.json vectors are synced to the C4 accounting target; frozen runtime/adapter still implement old JS per-sale/no-fee/100%-harvest behavior -> runtime handoff TON14/L2Solo#348.",
+      "formula": "turnover(now) = floor((now - 72,360,000)/86,400,000)*86,400,000 + 72,360,000 (20:06 = 20:00 anchor + 6-min maintenance; exact 20:00 deposit vs 20:06 ordering explicit ceiling); pending row starts at turnover(now) + DAY; on tick rows with starts <= now become active if quantity > 0 or are deleted; remaining = 0 before start, left if same turnover period else quantity. Configure: quantity <= quota, price <= 1,000,000, quantity=0 or price!=0, crop rewardType 1/2, and now in 20:00-06:00 window (manorConfigWindowAllowed: tod >= 72,000,000 or tod < 21,600,000). Buy: amount positive <= 50,000 <= remaining, cost <= MAX_ADENA; treasury += cost; give seed item. Sell: amount > 0 <= remaining, cost=amount*order.price, commission = crossTerritory ? floor(cost*5/100) : 0, debit = cost+commission, debit <= 2,147,483,647 and <= treasury; reward item = rewardType 2 ? secondary : primary; rewardCount = floor(cost / max(1, item(reward).price)); harvest += amount; treasury -= debit. Reserve (06:00): projected = seedCost + cropCost; if projected <= treasury then treasuryAfter = treasury - projected and reserved = projected else none. Settlement (20:00): refund = reserved >= spent ? reserved - spent : 0 (spent > reserved ceiling); transferred = floor(matureHarvest*90/100); retained = matureHarvest - transferred; treasuryAfter = treasury + refund; harvestAfter = 0. Legacy manorClaim (100% claim) is an L2Solo policy fallback only.",
       "authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
       "referenceSources": [
         {
@@ -28071,14 +28071,28 @@
           "C4Spec.Manor.ManorOrderConfig",
           "C4Spec.Manor.manorRemaining",
           "C4Spec.Manor.manorConfigureAllowed",
+          "C4Spec.Manor.manorConfigWindowStartMs",
+          "C4Spec.Manor.manorConfigWindowEndMs",
+          "C4Spec.Manor.manorConfigWindowAllowed",
+          "C4Spec.Manor.manorConfigureAllowedAt",
           "C4Spec.Manor.manorTick",
           "C4Spec.Manor.manorTradeAmountAllowed",
           "C4Spec.Manor.manorBuyAllowed",
           "C4Spec.Manor.manorBuy",
+          "C4Spec.Manor.manorProjectedCost",
+          "C4Spec.Manor.ManorReserveOutcome",
+          "C4Spec.Manor.manorReserveAllowed",
+          "C4Spec.Manor.manorReserve",
+          "C4Spec.Manor.manorSellCommission",
+          "C4Spec.Manor.manorSellTreasuryDebit",
           "C4Spec.Manor.manorSellReward",
           "C4Spec.Manor.manorSellRewardCount",
+          "C4Spec.Manor.ManorSellOutcome",
           "C4Spec.Manor.manorSell",
+          "C4Spec.Manor.ManorSettlementOutcome",
+          "C4Spec.Manor.manorSettlement",
           "C4Spec.Manor.manorClaim",
+          "C4Spec.Manor.manorBoundaryMs",
           "C4Spec.Manor.manorTurnover"
         ],
         "theorems": [
@@ -28117,17 +28131,44 @@
           "C4Spec.Proofs.Manor.manorSell_reward_source",
           "C4Spec.Proofs.Manor.manorClaim_none_of_absent",
           "C4Spec.Proofs.Manor.manorClaim_removes_entries",
-          "C4Spec.Proofs.Manor.manorClaim_known"
+          "C4Spec.Proofs.Manor.manorClaim_known",
+          "C4Spec.Proofs.Manor.manorConfigWindowAllowed_iff",
+          "C4Spec.Proofs.Manor.manorConfigWindowAllowed_known",
+          "C4Spec.Proofs.Manor.manorConfigureAllowedAt_iff",
+          "C4Spec.Proofs.Manor.manorConfigureAllowedAt_known",
+          "C4Spec.Proofs.Manor.manorProjectedCost_eq",
+          "C4Spec.Proofs.Manor.manorReserveAllowed_iff",
+          "C4Spec.Proofs.Manor.manorReserveAllowed_known",
+          "C4Spec.Proofs.Manor.manorReserve_isSome_iff",
+          "C4Spec.Proofs.Manor.manorReserve_fields",
+          "C4Spec.Proofs.Manor.manorReserve_conservation",
+          "C4Spec.Proofs.Manor.manorReserve_known",
+          "C4Spec.Proofs.Manor.manorSellCommission_same",
+          "C4Spec.Proofs.Manor.manorSellCommission_cross",
+          "C4Spec.Proofs.Manor.manorSellCommission_known",
+          "C4Spec.Proofs.Manor.manorSellCommission_le_cost",
+          "C4Spec.Proofs.Manor.manorSellTreasuryDebit_same",
+          "C4Spec.Proofs.Manor.manorSellTreasuryDebit_cross",
+          "C4Spec.Proofs.Manor.manorSellTreasuryDebit_known",
+          "C4Spec.Proofs.Manor.manorSellTreasuryDebit_bounds",
+          "C4Spec.Proofs.Manor.manorSell_treasury_conservation",
+          "C4Spec.Proofs.Manor.manorSell_debit_bounds",
+          "C4Spec.Proofs.Manor.manorSettlement_transfer_conservation",
+          "C4Spec.Proofs.Manor.manorSettlement_harvest_zero",
+          "C4Spec.Proofs.Manor.manorSettlement_refund_eq",
+          "C4Spec.Proofs.Manor.manorSettlement_refund_zero_of_over",
+          "C4Spec.Proofs.Manor.manorSettlement_treasury_ge",
+          "C4Spec.Proofs.Manor.manorSettlement_known"
         ],
         "status": "proven",
-        "notes": "Clean-room C4Spec model; 36 audited theorems; no Aeneas refinement. A5 target: treasury direction confirmed (seed sales credit treasury; 06:00 reserve/debit; 20:00 90% mature-crop transfer + unspent refund; 5% cross-territory fee); timing/ordering ceiling; frozen C4Spec/Manor + vectors encode JS per-sale/100% and a stale direction note and align in Goal v11 (modelSyncDebt MSD-01); runtime #348.",
+        "notes": "Clean-room C4Spec model; 63 audited theorems; no Aeneas refinement. Goal v10 A5 / Goal v11 model sync (MSD-01 resolved): C4 accounting target implemented (seed sales credit treasury; 06:00 projected-cost reserve/debit; 20:00 90% mature-crop transfer + unspent refund; 5% floor-rounded cross-territory commission; 20:00-06:00 config window; turnover boundary 72,360,000 ms = 20:06 anchored at 20:00 + 6-minute maintenance; timing/ordering and fee/reward rounding ceilings; manorClaim retained only as legacy L2Solo 100% policy fallback). Frozen runtime/adapter still implement old JS per-sale/no-fee/100%-harvest behavior -> runtime handoff TON14/L2Solo#348.",
         "refinement": null
       },
       "knownDivergences": [
         {
           "classification": "documented_behavior",
           "severity": "low",
-          "summary": "Treasury direction confirmed by public emulators and internal reference review: seed sales credit the castle treasury, crop procurement debits it, and unspent reserved amounts are credited back; the pre-cutover JS debit sign is correct. Confirmed accounting includes a 5% commission on crop sale and a 10% crop-count reduction in valuation/transfer (90% mature crop transfer); C4 reservation/refund schedule and JS per-sale/no-fee/100%-harvest differences are recorded as policy (DEC-21); runtime gap #348. Goal v10 target freeze (A5): C4 accounting target = seed credit treasury, 06:00 reserve/debit, 20:00 90% transfer + unspent refund, 5% cross-territory fee, config window 20:00-06:00; timing/ordering ceiling explicit; JS per-sale/100% = L2Solo policy fallback; frozen model/vectors align in Goal v11 (modelSyncDebt MSD-01); runtime #348.",
+          "summary": "Treasury direction confirmed by public emulators and internal reference review: seed sales credit the castle treasury, crop procurement debits it, and unspent reserved amounts are credited back; the pre-cutover JS debit sign is correct. Confirmed accounting includes a 5% commission on crop sale and a 10% crop-count reduction in valuation/transfer (90% mature crop transfer); C4 reservation/refund schedule and JS per-sale/no-fee/100%-harvest differences are recorded as policy (DEC-21). Goal v10 target freeze (A5): C4 accounting target = seed sales credit treasury; 06:00 projected-cost reserve/debit; 20:00 90% mature-crop transfer + unspent refund; 5% floor-rounded cross-territory commission; config window 20:00-06:00; daily turnover anchored 20:00 with 6-minute maintenance (default boundary 20:06); timing/ordering and fee/reward rounding ceilings explicit; JS per-sale/no-fee/100% = L2Solo policy fallback (A10-13). Goal v11 model+vectors synced to the C4 accounting target (MSD-01 resolved); frozen runtime/adapter still implement old JS behavior -> runtime handoff TON14/L2Solo#348.",
           "citations": [
             "l2solo-js-castle-manor",
             "lisvus-castle-manor-manager",
@@ -28146,7 +28187,7 @@
       "inScope": true,
       "semanticOwner": "l2-siege-core manor, l2-items-core enchant/extractable and l2-server item/diamond paths",
       "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "Clean-room C4Spec manor order/trade model: 20:06 turnover boundary, remaining-quantity rules, configure bounds (row quota, price<=1,000,000, positive price for positive qty, crop reward 1/2), tick activation/delete, 1..50,000 trade bounds, buy debits/treasury credit/left period, crop sell primary/secondary reward + floor reward count + harvest increment, harvest claim; 36 audited theorems.",
+      "model": "Clean-room C4Spec manor order/trade model synced to the C4 accounting target: 20:06 boundary (72,360,000 ms = 20:00 anchor + 6-minute maintenance) and turnover, remaining-quantity rules, configure bounds and 20:00-06:00 config window, tick activation/delete, 1..50,000 trade bounds, buy debits/treasury credit/left period, 06:00 projected-cost reserve/debit (seed+crop), crop procurement primary/secondary reward + floor reward count + harvest increment + 5% floor-rounded cross-territory commission/debit/treasury bounds, 20:00 settlement 90% transfer + retained 10% + unspent refund (spent>reserved refund 0 ceiling), legacy harvest claim fallback; 63 audited theorems.",
       "rustImpl": {
         "pureCore": [],
         "runtime": []
@@ -28168,17 +28209,17 @@
           "handle"
         ]
       },
-      "dataAudit": "No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.",
+      "dataAudit": "No dedicated data table; oracle-vectors/manor-fishing-rift.json vectors pin the C4 accounting target (buy seed sale treasury credit, crop sell 5% fee/treasury debit/bounds, 06:00 reserve, 20:00 90% settlement/refund, 20:00-06:00 config window, 20:06 maintenance turnover) and sow chance; source checks are recorded in the listed oracle vector files.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Manor.lean",
       "leanStatus": "proven",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "open",
-      "gapNotes": "Goal v10 target freeze (A5): C4 accounting target = seed credit treasury; 06:00 reserve/debit; 20:00 90% mature-crop transfer + unspent refund; 5% cross-territory fee; config window 20:00-06:00; timing/ordering ceilings; pre-cutover JS per-sale/no-fee/100%-harvest is explicit L2Solo policy fallback (A10-13); frozen C4Spec/Manor + vectors still encode JS behavior and align to the C4 target in Goal v11 (modelSyncDebt MSD-01); manor runtime/data loading absent (issue 348).",
+      "gapNotes": "Goal v10 target freeze (A5): C4 accounting target = seed sales credit treasury; 06:00 projected-cost reserve/debit; 20:00 90% mature-crop transfer + unspent refund; 5% floor-rounded cross-territory commission; config window 20:00-06:00; daily turnover boundary 72,360,000 ms = 20:06 anchored at 20:00 + 6-minute maintenance; timing/ordering and fee/reward rounding ceilings explicit; pre-cutover JS per-sale/no-fee/100%-harvest is explicit L2Solo policy fallback (A10-13). Goal v11 model sync (MSD-01 resolved): C4Spec/Manor + proofs and manor-fishing-rift.json vectors are synced to the C4 accounting target; manorClaim retained only as legacy L2Solo 100% policy fallback; frozen runtime/adapter still implement old JS behavior -> runtime handoff TON14/L2Solo#348.",
       "owner": "cov-d67",
       "issue": "https://github.com/TON14/L2Solo/issues/348",
-      "plan": "Goal v11 clean-core runtime: first update C4Spec/Manor definitions/proofs + manor-fishing-rift.json vectors + depth/registry/citations/conformance to the C4 accounting target (modelSyncDebt MSD-01); then implement manor order/trade/harvest runtime and data loading; timing/ordering ceiling remains explicit; TON14/L2Solo#348.",
+      "plan": "Goal v12 clean-core runtime: implement manor order/trade/harvest runtime and data loading, and align runtime/adapter to the C4 accounting target already synced in C4Spec/Manor + manor-fishing-rift.json (MSD-01 resolved); keep JS per-sale/no-fee/100%-harvest only as labelled L2Solo fallback/config; timing/ordering and fee/reward rounding ceilings remain explicit; handoff TON14/L2Solo#348.",
       "crossDomains": [
         "D2"
       ]
@@ -41437,7 +41478,7 @@
         {
           "classification": "feature_scope",
           "severity": "medium",
-          "summary": "Geometry resolved by Lisvus arenaZones.xml 11010 (bounds/restart/manager); pinned C4/Lisvus/Mobius have no formal duel manager/protocol, so Giran Arena duel behavior is an L2Solo custom extension and runtime port scope under #332. Duplicate geometry/extension pair with arena.giran_zone#1 should be merged/cross-linked.",
+          "summary": "Geometry resolved by Lisvus arenaZones.xml 11010 (bounds/restart/manager); pinned C4/Lisvus/Mobius have no formal duel manager/protocol, so Giran Arena duel behavior is an L2Solo custom extension out-of-scope for the C4 target and Goal v12 clean-core runtime (signed-off A10-06; no port commitment, #332). Duplicate geometry/extension pair with arena.giran_zone#1 should be merged/cross-linked.",
           "citations": [
             "lisvus-arena-zones",
             "l2solo-js-arena-duel-service"
@@ -41482,13 +41523,13 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "open",
-      "gapNotes": "Open gap (#332): no native arena zone/restart data or loader; ZoneIndex holds town/peace zones only; Arena Manager 8225 spawns as an inert citizen. Data/geometry is complete and replicated; Goal v10 A10-06 scope ruling (lead signed off): arena/duel extension is out-of-scope for the C4 target and Goal v11 runtime; no port commitment; Giran Arena remains an L2Solo extension. Shared predicate: aabbContains_iff is claimed by arena.giran_zone; this rule claims the arena bounds/known values and aabbContains_giranArena_iff. Shared predicate: general aabbContains_iff/aabbContains_giranArena_iff are claimed by arena.giran_zone; this rule claims the arena bounds/known values.",
+      "gapNotes": "Residual extension boundary (#332): no native arena zone/restart data or loader; ZoneIndex holds town/peace zones only; Arena Manager 8225 spawns as an inert citizen. Data/geometry is complete and replicated; signed-off A10-06 scope ruling: arena/duel extension is out-of-scope for the C4 target and Goal v12 clean-core runtime; no port commitment; Giran Arena remains an L2Solo extension. Shared predicate: aabbContains_iff is claimed by arena.giran_zone; this rule claims the arena bounds/known values and aabbContains_giranArena_iff. Shared predicate: general aabbContains_iff/aabbContains_giranArena_iff are claimed by arena.giran_zone; this rule claims the arena bounds/known values.",
       "owner": "m5-coverage",
       "issue": "https://github.com/TON14/L2Solo/issues/332",
       "crossDomains": [
         "D5"
       ],
-      "plan": "Decide Giran Arena scope in D5 (#332/#295): if porting, add arena zone/restart data + loader and the minimum runtime; if not, keep geometry/data audit and record the extension boundary without claiming C4 formal duel authority."
+      "plan": "Signed-off A10-06 scope ruling: arena/duel is an L2Solo extension out-of-scope for the C4 target and Goal v12 clean-core runtime; no port commitment; keep the arena geometry/data audit and extension boundary recorded and do not claim C4 formal duel authority; handoff TON14/L2Solo#332."
     },
     {
       "id": "aggro.detection",
@@ -47999,7 +48040,7 @@
         {
           "classification": "feature_scope",
           "severity": "medium",
-          "summary": "Geometry reference resolved by Lisvus arenaZones.xml 11010; runtime arena/duel behavior is an L2Solo extension and native gap under #332. Duplicate pair with zone.arena_giran#1: merge or cross-reference to keep one geometry owner.",
+          "summary": "Geometry reference resolved by Lisvus arenaZones.xml 11010; runtime arena/duel behavior is an L2Solo extension out-of-scope for the C4 target and Goal v12 clean-core runtime (signed-off A10-06; no port commitment) and is a native gap under #332. Duplicate pair with zone.arena_giran#1: merge or cross-reference to keep one geometry owner.",
           "citations": [
             "lisvus-arena-zones",
             "l2solo-js-arena-duel-service",
@@ -48048,13 +48089,13 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "open",
-      "gapNotes": "Open (#332/#295): no arena zone/restart data in l2-world-data, no loader; ZoneIndex holds town/peace only; Arena Manager 8225 spawns as a normal citizen. No C4 formal duel exists in the pinned references; product decision required on porting Giran Arena vs keeping the extension boundary. Shared predicate: aabbContains_giranArena_iff is also claimed by zone.arena_giran (arena bounds/known values); this rule owns the general aabbContains_iff.",
+      "gapNotes": "Residual extension boundary (#332/#295): no arena zone/restart data in l2-world-data, no loader; ZoneIndex holds town/peace only; Arena Manager 8225 spawns as a normal citizen. No C4 formal duel exists in the pinned references; signed-off A10-06 keeps Giran Arena out-of-scope for the C4 target and Goal v12 clean-core runtime with no port commitment. Shared predicate: aabbContains_giranArena_iff is also claimed by zone.arena_giran (arena bounds/known values); this rule owns the general aabbContains_iff.",
       "owner": "m5-coverage",
       "issue": "https://github.com/TON14/L2Solo/issues/332",
       "crossDomains": [
         "D4"
       ],
-      "plan": "Decide Giran Arena scope in D5 (#332/#295); if porting, add arena zone/restart data + loader and the minimum runtime; otherwise keep geometry/data audit and extension boundary."
+      "plan": "Signed-off A10-06 scope ruling: arena/duel is an L2Solo extension out-of-scope for the C4 target and Goal v12 clean-core runtime; no port commitment; keep the geometry/data audit and extension boundary recorded; handoff TON14/L2Solo#332."
     },
     {
       "id": "arena.duel_state_machine",
@@ -48167,7 +48208,7 @@
         {
           "classification": "feature_scope",
           "severity": "medium",
-          "summary": "L2Solo extension: no C4 formal duel exists in pinned emulators; Giran Arena ladder/state machine is a custom L2Solo extension and is unimplemented natively. Scope/port decision remains #332.",
+          "summary": "L2Solo extension: no C4 formal duel exists in pinned emulators; Giran Arena ladder/state machine is a custom L2Solo extension and is unimplemented natively. Signed-off A10-06: out-of-scope for the C4 target and Goal v12 clean-core runtime; no port commitment (#332).",
           "citations": [
             "l2solo-js-arena-duel-service",
             "lisvus-arena-zones",
@@ -48223,14 +48264,14 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "open",
-      "gapNotes": "Open (#332/#295): no native arena/duel service, state, manager bypass, selection/snapshot or release; arena/duel death contexts never set. L2Solo extension, not C4 formal duel. Bot-opponent AI/snapshot mechanics are extension implementation detail out of rule scope.",
+      "gapNotes": "Residual extension boundary (#332/#295): no native arena/duel service, state, manager bypass, selection/snapshot or release; arena/duel death contexts never set. L2Solo extension, not C4 formal duel; signed-off A10-06 keeps it out-of-scope for the C4 target and Goal v12 clean-core runtime with no port commitment. Bot-opponent AI/snapshot mechanics are extension implementation detail out of rule scope.",
       "owner": "m5-coverage",
       "issue": "https://github.com/TON14/L2Solo/issues/332",
       "crossDomains": [
         "D1",
         "D4"
       ],
-      "plan": "Decide scope (#332); if porting, implement the pure state/isolation first, then minimum native runtime (manager bypass, selection/snapshot, zone check, transitions, release, .go), wire death context/flag/tally/PK-drop suppression and tests; otherwise keep extension boundary documented."
+      "plan": "Signed-off A10-06 scope ruling: out-of-scope for the C4 target and Goal v12 clean-core runtime; no port commitment; keep the extension state-machine/data boundary and open-gap row recorded; if arena is ever separately scoped, revisit the pure state/isolation first; handoff TON14/L2Solo#332."
     },
     {
       "id": "arena.combat_isolation",
@@ -48381,7 +48422,7 @@
         {
           "classification": "documented_exception",
           "severity": "medium",
-          "summary": "L2Solo extension: no C4 formal duel manager/protocol exists in pinned emulators; arena interaction/isolation predicates are defined by pre-cutover JS and have no native implementation. Scope/port decision remains #332.",
+          "summary": "L2Solo extension: no C4 formal duel manager/protocol exists in pinned emulators; arena interaction/isolation predicates are defined by pre-cutover JS and have no native implementation. Signed-off A10-06: out-of-scope for the C4 target and Goal v12 clean-core runtime; no port commitment (#332).",
           "citations": [
             "l2solo-js-arena-combat-rules",
             "l2solo-js-attack",
@@ -48466,7 +48507,7 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "open",
-      "gapNotes": "Open (#332/#295): no native arena runtime; player-vs-player targeting absent so arena interaction is unreachable; PvP flag/tally/PK-drop/death-context suppression for arena participants is not wired.",
+      "gapNotes": "Residual extension boundary (#332/#295): no native arena runtime; player-vs-player targeting absent so arena interaction is unreachable; PvP flag/tally/PK-drop/death-context suppression for arena participants is not wired. Signed-off A10-06: out-of-scope for the C4 target and Goal v12 clean-core runtime; no port commitment.",
       "owner": "m5-coverage",
       "issue": "https://github.com/TON14/L2Solo/issues/332",
       "crossDomains": [
@@ -48474,7 +48515,7 @@
         "D3",
         "D4"
       ],
-      "plan": "Wire one shared arena suppression helper into flag/tally/PK-drop/death-context consumers when arena or player-vs-player is ported (#332/#295); otherwise keep as extension/open-gap."
+      "plan": "Signed-off A10-06 scope ruling: out-of-scope for the C4 target and Goal v12 clean-core runtime; no port commitment; keep the extension suppression-helper boundary and open-gap row recorded; if arena is ever separately scoped, wire one shared suppression helper into flag/tally/PK-drop/death-context consumers; handoff TON14/L2Solo#332."
     },
     {
       "id": "arena.buff_eligibility",
@@ -48557,7 +48598,7 @@
         {
           "classification": "documented_exception",
           "severity": "low",
-          "summary": "L2Solo extension: pinned C4/Lisvus/Mobius have arenaZones geometry only and no formal duel or automatic arena buff profile; vectors pin L2Solo behavior. Scope/port decision remains #332; consolidated issue comment.",
+          "summary": "L2Solo extension: pinned C4/Lisvus/Mobius have arenaZones geometry only and no formal duel or automatic arena buff profile; vectors pin L2Solo behavior. Signed-off A10-06: out-of-scope for the C4 target and Goal v12 clean-core runtime; no port commitment (#332); consolidated issue comment.",
           "citations": [
             "l2solo-js-arena-buff-eligibility",
             "lisvus-arena-zones"
@@ -48604,13 +48645,13 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "open",
-      "gapNotes": "Open (#332): extension-only, no native arena; overlaps D3b skill-effect data. Low priority; no runtime buff profile until arena is ported. If arena is not ported, keep as extension boundary with JS-parity vectors.",
+      "gapNotes": "Residual extension boundary (#332): extension-only, no native arena; overlaps D3b skill-effect data. Signed-off A10-06: out-of-scope for the C4 target and Goal v12 clean-core runtime; no port commitment. If arena is not ported, keep as extension boundary with JS-parity vectors.",
       "owner": "m5-coverage",
       "issue": "https://github.com/TON14/L2Solo/issues/332",
       "crossDomains": [
         "D3"
       ],
-      "plan": "Cross-link D3b; add native buff-profile selection only if Giran Arena is ported (#332); otherwise keep as documented extension."
+      "plan": "Signed-off A10-06 scope ruling: out-of-scope for the C4 target and Goal v12 clean-core runtime; no port commitment; keep the extension buff-profile boundary and open-gap row recorded; if arena is ever separately scoped, cross-link D3b and add native buff-profile selection; handoff TON14/L2Solo#332."
     },
     {
       "id": "party.membership_invariants",
@@ -49551,7 +49592,7 @@
     {
       "id": "command_channel.membership_invariants",
       "title": "Command-channel membership, activation, leader and non-hostility invariants",
-      "description": "C4/Lisvus command channel groups parties (not characters): channel leader (leader of creating/first party) and party list; creation/invite by a clan leader of clan level >4 (not already in a channel) or the existing channel leader (below 50 parties), target must be a party leader in a party not already in a channel and not the same party; max 50 parties; activation at AltChannelActivationCount parties (default 5; Config clamps to at least 2); below threshold the channel is formed but not active; leader-only oust; party leader change within a party holding the channel leader updates the channel leader; if a party drops to one member and holds channel leader, disband the channel, else remove the party; removing a party when fewer than 2 remain disbands; same-CC parties cannot auto-attack/PvP-skill each other; command-channel membership grants no EXP/SP/share/cutoff/loot change. Entirely absent in native and pre-cutover JS. Goal v10 A10-14 scope ruling (lead signed off): C4 has no command-channel rewards (party-only reward scope canonical); command-channel membership/list/invite runtime is deferred to issue 332; no Goal v11 commitment in this slice.",
+      "description": "C4/Lisvus command channel groups parties (not characters): channel leader (leader of creating/first party) and party list; creation/invite by a clan leader of clan level >4 (not already in a channel) or the existing channel leader (below 50 parties), target must be a party leader in a party not already in a channel and not the same party; max 50 parties; activation at AltChannelActivationCount parties (default 5; Config clamps to at least 2); below threshold the channel is formed but not active; leader-only oust; party leader change within a party holding the channel leader updates the channel leader; if a party drops to one member and holds channel leader, disband the channel, else remove the party; removing a party when fewer than 2 remain disbands; same-CC parties cannot auto-attack/PvP-skill each other; command-channel membership grants no EXP/SP/share/cutoff/loot change. Entirely absent in native and pre-cutover JS. Goal v10 A10-14 scope ruling (lead signed off): C4 has no command-channel rewards (party-only reward scope canonical); command-channel membership/list/invite runtime is deferred to issue 332; no Goal v12 commitment in this slice.",
       "formula": "max parties 50; activation = max(2, configured) <= parties (default 5); create: clanLeader && clanLevel>4 && !inChannel; add: channelLeader && targetPartyLeader && targetInParty && !targetInChannel && !sameParty && parties<50; oust: channelLeader only; remove: parties-1<2 || removedPartyHeldLeader -> disband; leader change propagates; same-CC non-hostile; rewards unaffected",
       "authority": "C4/Lisvus L2CommandChannel + MPCC request handlers + AltSettings AltChannelActivationCount > no pre-cutover JS command channel",
       "referenceSources": [
@@ -49664,7 +49705,7 @@
         {
           "classification": "implementation_gap",
           "severity": "medium",
-          "summary": "Command channel is absent end-to-end in native (and in pre-cutover JS); D0:0D/0E/0F, 50-party/activation rules, leader/oust/disband, same-CC non-hostility and no-reward invariant have no runtime. Goal v10 A10-14: no command-channel rewards (party-only canonical); membership runtime deferred to issue 332; no Goal v11 commitment.",
+          "summary": "Command channel is absent end-to-end in native (and in pre-cutover JS); D0:0D/0E/0F, 50-party/activation rules, leader/oust/disband, same-CC non-hostility and no-reward invariant have no runtime. Goal v10 A10-14: no command-channel rewards (party-only canonical); membership runtime deferred to issue 332; no Goal v12 commitment.",
           "citations": [
             "lisvus-command-channel",
             "lisvus-req-mpcc",
@@ -49703,7 +49744,7 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "open",
-      "gapNotes": "Confirmed gap (#332): no command-channel opcodes/decoders/handlers/state/config in native and none in pre-cutover JS; no party->channel field; activation count absent; D1 command-channel-rewards row remains open. Goal v10 A10-14 scope ruling (lead signed off): C4 has no command-channel rewards (party-only reward scope canonical); membership/list/invite runtime is deferred to issue 332; no Goal v11 commitment in this slice; model/vectors remain frozen reference.",
+      "gapNotes": "Confirmed gap (#332): no command-channel opcodes/decoders/handlers/state/config in native and none in pre-cutover JS; no party->channel field; activation count absent; D1 command-channel-rewards row remains open. Goal v10 A10-14 scope ruling (lead signed off): C4 has no command-channel rewards (party-only reward scope canonical); membership/list/invite runtime is deferred to issue 332; no Goal v12 commitment in this slice; model/vectors remain frozen reference.",
       "owner": "m5-coverage",
       "issue": "https://github.com/TON14/L2Solo/issues/332",
       "crossDomains": [
@@ -50040,9 +50081,9 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Hot composition is wired through apply_base_stat_mod and stat_sources. The 68-stat l2-stat-core evaluation path is not used by hot; a full data audit that every stat key emitted by active/passive/equipment data reaches the composition is tracked with stats.effect_stat_keys and issue 330.",
+      "gapNotes": "Hot composition is wired through apply_base_stat_mod and stat_sources. The 68-stat l2-stat-core evaluation path is not used by hot; a full data audit that every stat key emitted by active/passive/equipment data reaches the composition is tracked with stats.effect_stat_keys and issue 293.",
       "owner": "cov-d3",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "stats.hard_caps",
@@ -50436,7 +50477,7 @@
       "gapStatus": "partial",
       "gapNotes": "Hot ordering matches pre-cutover CalculateStats for player P.Atk/M.Atk/P.Def/M.Def and is pinned by vectors/tests. The unwired l2-stat-core eval_numbers_pass/eval_formula_power use a different rounding order and no caps; they are not the canonical stat engine and are tracked under issue 346.",
       "owner": "cov-d3",
-      "issue": "https://github.com/TON14/L2Solo/issues/330",
+      "issue": "https://github.com/TON14/L2Solo/issues/293",
       "plan": "Add a RED-to-GREEN parity test between hot compute_player_combat_stats_with_effects and the pre-cutover JS CalculateStats fixture; decide whether to retire or fix the unwired l2-stat-core eval path (issue 346)."
     },
     {
@@ -50637,7 +50678,7 @@
       "gapStatus": "partial",
       "gapNotes": "Hot computes the six collectives and applies the C4 caps; vectors pin accuracy/evasion/crit/atkSpd/castSpd/speed formulas and cap boundaries. Residual: hot crit is computed unrounded (matching JS wire truncation), and the magic-crit WIT weapon gate is checked in crit.magic; the unwired eval_formula_power omits caps and is tracked in issue 346.",
       "owner": "cov-d3",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "stats.vitals_and_load",
@@ -50814,9 +50855,9 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Vitals and max load are computed from C4 class-vitals data and effective CON/MEN on the hot path; Strong Type NPC max HP is handled by npc.strong_type_max_hp and effect-adjusted NPC/summon stats by npc_effect_adjusted. Residual: the l2-stat-core evaluation path (which also computes vitals/load) is unwired, and NPC effect-adjusted max HP beyond Strong Type is not modeled; tracked with issue 346/330.",
+      "gapNotes": "Vitals and max load are computed from C4 class-vitals data and effective CON/MEN on the hot path; Strong Type NPC max HP is handled by npc.strong_type_max_hp and effect-adjusted NPC/summon stats by npc_effect_adjusted. Residual: the l2-stat-core evaluation path (which also computes vitals/load) is unwired, and NPC effect-adjusted max HP beyond Strong Type is not modeled; tracked with issue 346/293.",
       "owner": "cov-d3",
-      "issue": "https://github.com/TON14/L2Solo/issues/330"
+      "issue": "https://github.com/TON14/L2Solo/issues/293"
     },
     {
       "id": "stats.conditional_stat_gating",
@@ -51200,9 +51241,9 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "open",
-      "gapNotes": "Confirmed runtime gap (G-D3a-9): stat_sources passes behind_target: None, so the 15 behind-target equipment/SA entries never match, and melee/skill attack paths never apply situational pCritRateMul/pCritDamageMul; only the pure evaluator and facing helpers exist. Tracked in issue 330, cross-link issue 293 (situational Dagger Focus 356/357 residual). C4Spec.Modifiers models the position-filtered crit multiplier/add path with clamp and known values; the G-D3a-9 runtime wiring remains open.",
+      "gapNotes": "Confirmed runtime gap (G-D3a-9): stat_sources passes behind_target: None, so the 15 behind-target equipment/SA entries never match, and melee/skill attack paths never apply situational pCritRateMul/pCritDamageMul; only the pure evaluator and facing helpers exist. Tracked in issue 293 (situational Dagger Focus 356/357 residual). C4Spec.Modifiers models the position-filtered crit multiplier/add path with clamp and known values; the G-D3a-9 runtime wiring remains open.",
       "owner": "cov-d3",
-      "issue": "https://github.com/TON14/L2Solo/issues/330",
+      "issue": "https://github.com/TON14/L2Solo/issues/293",
       "plan": "Pass behind_target/position into StatSituation/EvalContext (or evaluate situational stats at hit time), apply situational pCritRateMul/pCritDamageMul in melee and physical-skill critical calculation, add Back Blow SA behind-vs-front runtime tests and stats-base.json vectors; decide zero-heading facing parity with JS."
     },
     {
@@ -51440,9 +51481,9 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Base hit formula and position/night context are wired in hot player/NPC/bot melee; night penalty is separately registered and closed as hit.night. Residuals: cold-bot hit_chance ignores position/night and expected-hit/matchup uses context-free chance; JS treats falsy head as facing while hot is_facing computes heading 0; hot NPC-melee night/context test is inspection-only. Tracked under issue 330 and hit.night.",
+      "gapNotes": "Base hit formula and position/night context are wired in hot player/NPC/bot melee; night penalty is separately registered and closed as hit.night. Residuals: cold-bot hit_chance ignores position/night and expected-hit/matchup uses context-free chance; JS treats falsy head as facing while hot is_facing computes heading 0; hot NPC-melee night/context test is inspection-only. Tracked under issue 293 and hit.night.",
       "owner": "cov-d3",
-      "issue": "https://github.com/TON14/L2Solo/issues/330",
+      "issue": "https://github.com/TON14/L2Solo/issues/293",
       "plan": "Decide cold-bot/matchup context policy, add a head=0 facing boundary case, and keep runtime position-context tests for player/NPC/bot melee."
     },
     {
@@ -51677,8 +51718,8 @@
     {
       "id": "hit.shield_block",
       "title": "Shield block rate, facing angle, perfect block and shield P.Def contribution",
-      "description": "A defender with a shield can block only when facing the attacker and shield rate > 0: block rate = shieldRate * DEX_mod (DEX clamped 0..99), multiplied by 1.3 for a bow attacker; facing uses the target shieldDefAngle stat when > 0 else DEFAULT_SHIELD_DEFENCE_ANGLE=120. Outcomes are failed, succeed (add shield P.Def to defender P.Def) and perfect block (damage 1); pre-cutover JS rolls perfect block at 5% unconditionally whenever a shield can block, then the block roll, while Lisvus rolls block first and then a conditional perfect-block chance. A shield-bearing NPC without an explicit rate uses DEFAULT_SHIELD_RATE=20. Shield P.Def uses sDefMul/sDefAdd and shield rate uses rShldMul. Goal v10 target freeze (A6/R-D3a-1): block rolled first, then conditional perfect-block roll; perfect block deals 1; default conditional perfect 4% after block (parameterizable) or reference 2 x shield factor once mapped; exact factor/rate and special branches are an explicit ceiling; JS/native 5% unconditional perfect-first and Mobius 9% unconditional-first are recorded divergences. Frozen C4Spec/Combat + hit-land vectors encode JS parity and align to this target in Goal v11 (modelSyncDebt MSD-02).",
-      "formula": "if shieldRate<=0 or !facing -> 0; rate = shieldRate * DEX_mod(clamp(DEX,0,99)) * (bow ? 1.3 : 1); facingAngle = target.shieldDefAngle > 0 ? target.shieldDefAngle : 120; JS outcomes: if rate<=0 failed; else perfect if (100-5) < rng*100; else succeed if rate > rng*100; else failed; perfect block deals 1; succeed adds shieldPDef to P.Def",
+      "description": "A defender with a shield can block only when facing the attacker and shield rate > 0: block rate = shieldRate * DEX_mod (DEX clamped 0..99), multiplied by 1.3 for a bow attacker; facing uses the target shieldDefAngle stat when > 0 else DEFAULT_SHIELD_DEFENCE_ANGLE=120. Outcomes are failed, succeed (add shield P.Def to defender P.Def) and perfect block (damage 1, never crits). A shield-bearing NPC without an explicit rate uses DEFAULT_SHIELD_RATE=20. Shield P.Def uses sDefMul/sDefAdd and shield rate uses rShldMul. Goal v10 target freeze (A6/R-D3a-1): block is rolled first with strict rate > rollBlock*100; only after a successful block a conditional perfect-block roll (rollPerfect < conditionalRate, default 4% via shieldConditionalPerfectRate) upgrades the outcome to perfect; perfect block deals 1 and never crits; block rate is clamped to (0,1] in the unconditional chance decomposition (shieldChancesWith); exact factor/rate mapping and special branches are an explicit ceiling; JS/native 5% unconditional perfect-first and Mobius 9% unconditional-first are recorded divergences. Goal v11 model sync (MSD-02 resolved): C4Spec/Combat definitions/proofs and hit-land/damage-formulas vectors now encode the block-first conditional-perfect target; frozen runtime/adapter still implement old JS behavior -> runtime handoff TON14/L2Solo#293.",
+      "formula": "if shieldRate<=0 or !facing -> rate 0; rate = shieldRate * DEX_mod(clamp(DEX,0,99)) * (bow ? 1.3 : 1); facingAngle = target.shieldDefAngle > 0 ? target.shieldDefAngle : 120; target outcomes: rate<=0 -> failed; else if rate > rollBlock*100 -> perfect if rollPerfect < conditionalPerfectRate else succeed; else failed; conditionalPerfectRate default 4/100 (parameterizable); unconditional perfect/succeed chances with b = min(rate/100, 1): (b*conditionalRate, b*(1-conditionalRate)); perfect block deals 1 and never crits; succeed adds shieldPDef to P.Def; frozen JS/runtime still roll perfect first at 5% unconditional",
       "authority": "Lisvus Formulas.calcShldUse and calcPhysDam/calcBlowDamage shield blocks > pre-cutover L2Solo JS Formulas.shieldBlockRate/shieldChances/rollShieldUse and Attack.fetchShieldRate/fetchShieldPDef/isShieldFacing",
       "referenceSources": [
         {
@@ -51796,8 +51837,9 @@
         "module": "C4Spec/Combat.lean",
         "definitions": [
           "ShieldOutcome",
-          "shieldPerfectBlockRate",
+          "shieldConditionalPerfectRate",
           "shieldBlockRate",
+          "shieldChancesWith",
           "shieldChances",
           "rollShield",
           "shieldPerfectBlockDamage",
@@ -51817,7 +51859,7 @@
           "C4Spec.Proofs.Combat.shieldEffectivePDef_succeed",
           "C4Spec.Proofs.Combat.shieldEffectivePDef_perfect",
           "C4Spec.Proofs.Combat.shieldEffectivePDef_failed",
-          "C4Spec.Proofs.Combat.rollShield_perfect_takes_precedence",
+          "C4Spec.Proofs.Combat.rollShield_block_required_for_perfect",
           "C4Spec.Proofs.Combat.rollShield_succeed_mono_rate",
           "C4Spec.Proofs.Combat.shieldChances_zero",
           "C4Spec.Proofs.Combat.shieldChances_bounds",
@@ -51826,13 +51868,13 @@
           "C4Spec.Proofs.Combat.rollShield_known_outcomes"
         ],
         "status": "math-model",
-        "notes": "New C4Spec model; DEX_mod table value is passed as rational and pinned by vectors."
+        "notes": "C4Spec.Combat shield model synced to the block-first conditional-perfect target (MSD-02): block roll first, conditional perfect roll after a successful block (default conditionalRate 4/100, parameterizable via shieldChancesWith), perfect damage 1 and no crit, succeed adds shield P.Def; DEX_mod table value is passed as rational and pinned by vectors; RNG boundary and exact factor/rate mapping are explicit ceilings; f64/RNG pinned by vectors."
       },
       "knownDivergences": [
         {
           "classification": "reference_divergence",
           "severity": "medium",
-          "summary": "Lisvus rolls block first then a conditional perfect block (~4% effective from AltSettings.properties AltPerfectShieldBlockRate=5 and Rnd.get(100) 0..99 boundary math); pre-cutover JS rolls a 5% unconditional perfect block first; Mobius C4 config AltPerfectShieldBlockRate=10 gives effective 9% with (100-10) < Rnd.get(100) and rolls its unconditional perfect block first. DEC-24; runtime gap #330. Goal v10 target freeze (A6/R-D3a-1): block rolled first then conditional perfect block; perfect damage 1; default conditional 4% after block or reference 2 x shield factor (factor/rate/special branches explicit ceiling); JS 5% unconditional perfect-first and Mobius 9% unconditional-first are divergences; frozen model/vectors align in Goal v11 (modelSyncDebt MSD-02); handoff #293.",
+          "summary": "Lisvus rolls block first then a conditional perfect block (~4% effective from AltSettings.properties AltPerfectShieldBlockRate=5 and Rnd.get(100) 0..99 boundary math); pre-cutover JS rolls a 5% unconditional perfect block first; Mobius C4 config AltPerfectShieldBlockRate=10 gives effective 9% with (100-10) < Rnd.get(100) and rolls its unconditional perfect block first. DEC-24. Goal v10 target freeze (A6/R-D3a-1): block rolled first then conditional perfect block; perfect damage 1; default conditional 4% after block (parameterizable) or reference 2 x shield factor (factor/rate/special branches explicit ceiling); JS 5% unconditional perfect-first and Mobius 9% unconditional-first are recorded divergences. Goal v11 model+vectors synced to the block-first target (MSD-02 resolved); frozen runtime/adapter still implement old JS behavior -> runtime handoff TON14/L2Solo#293.",
           "citations": [
             "lisvus-formulas-combat",
             "mobius-formulas",
@@ -51860,7 +51902,7 @@
       "inScope": true,
       "semanticOwner": "l2-hot-combat-core shield_block_rate/roll_shield_use and resolve_melee_hit + l2-server melee/blow/skill defense callers",
       "c4Authority": "L2J Lisvus Formulas.calcShldUse and calcPhysDam/calcBlowDamage shield blocks > pre-cutover L2Solo JS Formulas shield helpers and Attack defender view",
-      "model": "C4Spec.Combat shield model: rate=0 when shieldRate<=0 or not facing, else shieldRate*DEX_mod*(bow?1.3:1); perfect = roll > 0.95 (checked first), else succeed iff rate > roll*100; perfect block damage 1 and no crit; succeed adds shield P.Def to effective P.Def; chance bounds perfect+succeed<=1; monotone succeed->perfect/succeed with rate; 7 chance known values (20/40 rate, bow x1.3, 5% perfect) and 6 outcome vectors.",
+      "model": "C4Spec.Combat shield model synced to the block-first conditional-perfect target: rate=0 when shieldRate<=0 or not facing, else shieldRate*DEX_mod*(bow?1.3:1); if rate > rollBlock*100 then perfect iff rollPerfect < shieldConditionalPerfectRate (default 4/100) else succeed, else failed; perfect block damage 1 and no crit; succeed adds shield P.Def to effective P.Def; shieldChancesWith decomposition b=min(rate/100,1): perfect=b*conditionalRate, succeed=b*(1-conditionalRate); chance bounds perfect+succeed<=1; monotone succeed->perfect/succeed with rate; 12 chance known values, 9 outcome known values and rate-case proofs (melee/bow/not-facing/nonpos).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-hot-combat-core/src/lib.rs::shield_block_rate",
@@ -51897,17 +51939,17 @@
           "DEFAULT_SHIELD_DEFENCE_ANGLE"
         ]
       },
-      "dataAudit": "oracle-vectors/hit-land.json shield vectors: rate 0/20/80, DEX 10/20/30/99/0, facing true/false, bow false/true, perfect-block chance 5% outcome boundaries (0.94/0.95/0.96), shield P.Def add and perfect block=1, plus NPC default-rate case; cross-checked against pre-cutover Formulas.shieldBlockRate/shieldChances; data audit notes 198 loaded NPC templates with shield equipment in the discovery census.",
+      "dataAudit": "oracle-vectors/hit-land.json shield vectors (46): 16 block-rate cases (rate 0/5/20/40/80, DEX 10/20/30/99/0, facing, bow), 22 chance cases (default conditionalRate=4 for the rate/facing/bow grid plus conditionalRate 0/8/10/100 and block-rate clamp boundaries), and 8 block-first outcome vectors (rolls [blockRoll, perfectRoll], 0.03/0.04 boundary, block boundaries, bow x1.3, not facing, DEX clamp); cross-checked against public reference formulas; data audit notes 198 loaded NPC templates with shield equipment in the discovery census.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Combat.lean",
       "leanStatus": "math-model",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Melee and blow shield rolls are wired (rate, DEX clamp, bow x1.3, facing, perfect block=1) and pinned by vectors. Confirmed gaps: generic physical skills skip shield/perfect block (G-D3a-5); hot NPC defenders get shield_rate 0 and no shield P.Def (G-D3a-6); shieldDefAngle stats (skills 316/318 = 360) are ignored because hot callers pass the fixed 120 default (G-D3a-7); shield block uses inline DEX clamp; Goal v10 target freeze (A6/R-D3a-1): block-first then conditional perfect-block target; exact factor/rate/special branches explicit ceiling; frozen JS parity model/vectors align in Goal v11 (modelSyncDebt MSD-02); handoff issue 293 (issue 330 closed).",
+      "gapNotes": "Melee and blow shield rolls are wired (rate, DEX clamp, bow x1.3, facing, perfect block=1) and pinned by vectors. Confirmed runtime gaps: generic physical skills skip shield/perfect block (G-D3a-5); hot NPC defenders get shield_rate 0 and no shield P.Def (G-D3a-6); shieldDefAngle stats (skills 316/318 = 360) are ignored because hot callers pass the fixed 120 default (G-D3a-7); shield block uses inline DEX clamp. Goal v11 model sync (MSD-02 resolved): C4Spec/Combat + proofs and hit-land/damage-formulas vectors are synced to the block-first conditional-perfect target (default 4% conditional; perfect damage 1 and no crit; factor/rate/special branches explicit ceiling); frozen runtime/adapter still implement old 5% unconditional perfect-first JS behavior -> runtime handoff TON14/L2Solo#293.",
       "owner": "cov-d3",
-      "issue": "https://github.com/TON14/L2Solo/issues/330",
-      "plan": "Goal v11 clean-core runtime/model: update C4Spec/Combat shield/sub-skill resolution, proofs and hit-land/damage-formulas vectors to the block-first conditional-perfect target (modelSyncDebt MSD-02); carry NPC shield rate/P.Def, shieldDefAngle stats and generic physical skill shield handling; align blocking/conformance with justification; handoff TON14/L2Solo#293."
+      "issue": "https://github.com/TON14/L2Solo/issues/293",
+      "plan": "Goal v12 clean-core runtime: align runtime/adapter to the block-first conditional-perfect target (C4Spec/Combat + hit-land/damage-formulas vectors already synced in Goal v11; MSD-02 resolved); carry NPC shield rate/P.Def, shieldDefAngle stats and generic physical skill shield handling; align blocking/conformance with justification; handoff TON14/L2Solo#293."
     },
     {
       "id": "hit.blow_land",
@@ -52093,7 +52135,7 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Hot blow land uses the condition/position/DEX/blowRateMul table and is vector-pinned. Goal v10 target freeze (A6/R-D3a-6): explicit-ceiling/default; frozen default = current JS/native blow-land table (COND_BEHIND/COND_CRIT, 70/60/50, DEX/blowRateMul, floor 0); Lisvus calcBlow BLOW_RATE*chance*(1+(DEX-20)/100) alternative is a recorded explicit ceiling (data blowChance 50/70 unused by JS); situational Dagger Focus blowRateMul (flat 355 value issue 293 item 7), head=0/facing and blow hit packet flags remain runtime handoff #293 (#330 closed).",
+      "gapNotes": "Hot blow land uses the condition/position/DEX/blowRateMul table and is vector-pinned. Goal v10 target freeze (A6/R-D3a-6): explicit-ceiling/default; frozen default = current JS/native blow-land table (COND_BEHIND/COND_CRIT, 70/60/50, DEX/blowRateMul, floor 0); Lisvus calcBlow BLOW_RATE*chance*(1+(DEX-20)/100) alternative is a recorded explicit ceiling (data blowChance 50/70 unused by JS); situational Dagger Focus blowRateMul (flat 355 value issue 293 item 7), head=0/facing and blow hit packet flags remain runtime handoff #293.",
       "owner": "cov-d3",
       "issue": "https://github.com/TON14/L2Solo/issues/293",
       "plan": "Goal v10 target freeze (A6/R-D3a-6): keep frozen JS/native blow-land default; add runtime blow-land/packet tests; wire situational Dagger Focus blowRateMul under issue 293; keep Lisvus alternative as explicit ceiling; runtime #293."
@@ -52232,7 +52274,7 @@
         {
           "classification": "reference_divergence",
           "severity": "medium",
-          "summary": "Lisvus/Mobius magic-success failure rolls ignore levelDepend; levelDepend belongs to effect-land (144 skills declare it, including magic NPC skills). JS/native include levelDepend in magic-success failure chance (DEC-24); runtime gap #330. Goal v10 target freeze (A6/R-D3a-5): explicit-ceiling/default; frozen default includes levelDepend (JS/native); Lisvus ignore-levelDepend is a recorded public divergence/alternative; runtime #293.",
+          "summary": "Lisvus/Mobius magic-success failure rolls ignore levelDepend; levelDepend belongs to effect-land (144 skills declare it, including magic NPC skills). JS/native include levelDepend in magic-success failure chance (DEC-24); runtime gap #293. Goal v10 target freeze (A6/R-D3a-5): explicit-ceiling/default; frozen default includes levelDepend (JS/native); Lisvus ignore-levelDepend is a recorded public divergence/alternative; runtime #293.",
           "citations": [
             "lisvus-formulas-combat",
             "mobius-formulas"
@@ -52289,16 +52331,16 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "The 1.3^diff failure formula and spoil threshold are implemented in l2-c4-rules-core/cold/hot and pinned by vectors. Goal v10 target freeze (A6/R-D3a-5): explicit-ceiling/default; frozen default includes levelDepend as in JS/native; Lisvus calcMagicSuccess ignoring levelDepend is a recorded public alternative; exact two-stage success-probability helper is an explicit ceiling; vectors include explicit levelDepend cases; spoil success uses shared path; runtime helper/row/packet tests #293 (#330 closed).",
+      "gapNotes": "The 1.3^diff failure formula and spoil threshold are implemented in l2-c4-rules-core/cold/hot and pinned by vectors. Goal v10 target freeze (A6/R-D3a-5): explicit-ceiling/default; frozen default includes levelDepend as in JS/native; Lisvus calcMagicSuccess ignoring levelDepend is a recorded public alternative; exact two-stage success-probability helper is an explicit ceiling; vectors include explicit levelDepend cases; spoil success uses shared path; runtime helper/row/packet tests #293.",
       "owner": "cov-d3",
-      "issue": "https://github.com/TON14/L2Solo/issues/330",
+      "issue": "https://github.com/TON14/L2Solo/issues/293",
       "plan": "Goal v10 target freeze (A6/R-D3a-5): keep the levelDepend-inclusive default and vectors; add magic-success/resist tests for explicit levelDepend rows, spoil parity and clamp boundaries; do not silently switch to Lisvus no-levelDepend; runtime #293."
     },
     {
       "id": "magic.resist_outcome",
       "title": "Magic-level FULL/HALF/RESISTED outcome and half-damage scaling",
-      "description": "For magic damage skills where rolls_magic_level holds (magic and offensive, excluding blow/effect/damageEffect/cancel/bane/aggro types): roll 1 passes against calc_magic_success_rate -> FULL; otherwise if targetLevel - attackerLevel > 9 -> RESISTED; else roll 2 -> HALF if it passes, else RESISTED. HALF scales final damage by 0.5 with min 1 (max(1, round(damage*0.5))); JS/native resisted deals no damage, while Lisvus sets damage 1 (R-D3a-2). Magic crit ordering differs: JS/native can roll magic crit and then half it; Lisvus applies mcrit only in the success branch. Goal v10 target freeze (A6/R-D3a-2): magic crit x4 is rolled before the two-stage magic-success/resist checks and applied in all branches; full failure sets base damage 1.0; half sets base x0.5; full success keeps base; failure checks called on the attack path without an observed player-only gate; exact two-stage magic-success probability helper is an explicit ceiling; public emulator model (resisted=1, mcrit only on success, player-only failure) and JS/native (resisted=0, crit-before-half) are divergences. Frozen C4Spec/Combat + vectors encode JS/native behavior and align to this target in Goal v11 (modelSyncDebt MSD-03); magic.resist_outcome is in blocking 80.",
-      "formula": "full if chance >= roll1*100; else if targetLevel - attackerLevel > 9 -> resisted; else half if chance >= roll2*100 else resisted; damage: FULL = round(base*modifier); HALF = max(1, round(base*modifier*0.5)); RESISTED = 0 (JS/native) or 1 (Lisvus)",
+      "description": "For magic damage skills where rolls_magic_level holds (magic and offensive, excluding blow/effect/damageEffect/cancel/bane/aggro types): roll 1 passes against calc_magic_success_rate -> FULL; otherwise if targetLevel - attackerLevel > 9 -> RESISTED; else roll 2 -> HALF if it passes, else RESISTED. Goal v10 target freeze (A6/R-D3a-2): magic crit x4 is rolled before the two-stage magic-success/resist checks and applied to the outcome-scaled base in every branch; full failure base = 1; half = base x 0.5; full success = base; so crit+full = 4*base, crit+half = 2*base, crit+resisted = 4; outcome tree is unchanged and independent of crit; failure checks called on the attack path without an observed player-only gate; exact two-stage magic-success probability helper is an explicit ceiling; public emulator model (resisted=1, mcrit only on success, player-only failure) and JS/native (resisted=0, crit-before-half) are recorded divergences. Goal v11 model sync (MSD-03 resolved): C4Spec/Combat definitions/proofs and hit-land.json vectors (14: 7 outcome-only + 7 damage-branch target vectors) are synced to the target; frozen runtime/adapter still implement old JS/native behavior and fail 4/14 target vectors -> runtime handoff TON14/L2Solo#293; magic.resist_outcome is advisory in the 79-rule blocking set (demoted from 80 with explicit justification, crosswalk explained, not a new semantic finding).",
+      "formula": "full if chance >= roll1*100; else if targetLevel - attackerLevel > 9 -> resisted; else half if chance >= roll2*100 else resisted; target damage: baseRaw = FULL base / HALF base*0.5 / RESISTED 1; crit x4 applied to baseRaw in every branch; damage: FULL = jsRound(base) (or jsRound(4*base) if crit); HALF = max(1, jsRound(base/2)) (or max(1, jsRound(2*base)) if crit); RESISTED = 1 (or 4 if crit); frozen JS/native still use resisted 0 and crit-before-half",
       "authority": "pre-cutover L2Solo JS HitRules.rollsMagicLevel/magicLevelOutcome, C4SkillEffects and Attack.applyRemoteCastEffect > Lisvus calcMagicDam (divergence R-D3a-2)",
       "referenceSources": [
         {
@@ -52390,6 +52432,7 @@
           "MagicOutcome",
           "magicSuccessChanceFromLevels",
           "magicOutcome",
+          "magicOutcomeBaseRaw",
           "magicOutcomeDamage"
         ],
         "theorems": [
@@ -52405,16 +52448,20 @@
           "C4Spec.Proofs.Combat.magicOutcomeDamage_full",
           "C4Spec.Proofs.Combat.magicOutcomeDamage_half",
           "C4Spec.Proofs.Combat.magicOutcomeDamage_resisted",
-          "C4Spec.Proofs.Combat.magicOutcomeDamage_half_ge_one"
+          "C4Spec.Proofs.Combat.magicOutcomeDamage_half_ge_one",
+          "C4Spec.Proofs.Combat.magicOutcomeDamage_crit_full",
+          "C4Spec.Proofs.Combat.magicOutcomeDamage_crit_half",
+          "C4Spec.Proofs.Combat.magicOutcomeDamage_crit_resisted",
+          "C4Spec.Proofs.Combat.magicOutcomeDamage_crit_known_values"
         ],
         "status": "math-model",
-        "notes": "New C4Spec model; diff 0/5/9/10 chance values reused from magic.success_rate; f64/RNG pinned by vectors."
+        "notes": "C4Spec.Combat model synced to the R-D3a-2 target (MSD-03): magicOutcome is crit-independent; magicOutcomeBaseRaw scales full/half/resisted to base, base/2, 1; magicOutcomeDamage applies magic crit x4 to the outcome-scaled base before rounding in every branch; 7 outcome + 7 damage target vectors; diff 0/5/9/10 chance values reused from magic.success_rate; exact success-probability helper and RNG mapping are explicit ceilings; f64/RNG pinned by vectors."
       },
       "knownDivergences": [
         {
           "classification": "reference_divergence",
           "severity": "medium",
-          "summary": "Lisvus/Mobius set full-failure magic damage to 1, apply x4 magic crit only on full success and skip the failure branch for non-player attackers. JS/native deal 0 on resistance and may roll crit before halving (DEC-24); runtime gap #330. Goal v10 target freeze (A6/R-D3a-2): target = crit x4 rolled before resist and applied in all branches; full-failure base 1; half base x0.5; full-success base; exact success-probability helper explicit ceiling; public emulator and JS/native behaviors are divergences; frozen model/vectors align in Goal v11 (modelSyncDebt MSD-03); handoff #293.",
+          "summary": "Lisvus/Mobius set full-failure magic damage to 1, apply x4 magic crit only on full success and skip the failure branch for non-player attackers. JS/native deal 0 on resistance and may roll crit before halving (DEC-24). Goal v10 target freeze (A6/R-D3a-2): target = crit x4 rolled before resist and applied in all branches; full-failure base 1; half base x0.5; full-success base; exact success-probability helper explicit ceiling; public emulator and JS/native behaviors are divergences. Goal v11 model+vectors synced to the target (MSD-03 resolved); frozen runtime/adapter still implement old JS/native behavior -> runtime handoff TON14/L2Solo#293; magic.resist_outcome demoted from blocking 80 to 79 with crosswalk explanation (explained runtime-lag, not a new finding; re-promote after runtime alignment).",
           "citations": [
             "lisvus-formulas-combat",
             "mobius-formulas"
@@ -52432,7 +52479,7 @@
       "inScope": true,
       "semanticOwner": "l2-hot-combat-core resolve_magic_skill_hit + l2-c4-rules-core magic_resist_outcome + hot skill/bot magic callers",
       "c4Authority": "pre-cutover L2Solo JS HitRules magic-level outcome and C4SkillEffects > Lisvus calcMagicDam (reference divergence R-D3a-2)",
-      "model": "C4Spec.Combat resist-outcome model: chance from attacker/target/magicLevel/levelDepend; FULL iff chance>=roll1*100 (full iff theorem), roll1 fail + gap>9 auto-resists regardless of roll2 (theorem), roll2 selects HALF/RESISTED; 7 oracle outcome vectors; damage scaling FULL=base, HALF=max(1,round(base/2)), RESISTED=0, HALF>=1.",
+      "model": "C4Spec.Combat resist-outcome model synced to R-D3a-2: chance from attacker/target/magicLevel/levelDepend; FULL iff chance>=roll1*100 (full iff theorem), roll1 fail + gap>9 auto-resists regardless of roll2 (theorem), roll2 selects HALF/RESISTED; magicOutcome is crit-independent; magicOutcomeBaseRaw returns base, base/2, 1 for full/half/resisted; magicOutcomeDamage applies crit x4 to the outcome-scaled base in every branch: non-crit full=jsRound(base), half=max(1,jsRound(base/2)), resisted=1; crit full=jsRound(4*base), crit half=max(1,jsRound(2*base)), crit resisted=4; 7 oracle outcome vectors + 7 damage-branch target vectors; known crit values (100 full -> 400, 101 half -> 202, 100 resisted -> 4); HALF>=1.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-c4-rules-core/src/lib.rs::magic_resist_outcome",
@@ -52459,17 +52506,17 @@
           "magicDamageScale"
         ]
       },
-      "dataAudit": "oracle-vectors/hit-land.json magic-resist vectors: level-difference matrix (+9/+10), magicLevel 0/set, levelDepend 0/1/2, roll1/roll2 boundary combinations, FULL/HALF/RESISTED with half rounding (0.5/1.5 ties and min 1), crit-with-half cases; independent reference formula from pre-cutover JS.",
+      "dataAudit": "oracle-vectors/hit-land.json magic-resist vectors (14): 7 outcome-tree vectors (level-difference matrix +9/+10, magicLevel 0/set, levelDepend 0/1/2, roll1/roll2 boundary combinations) and 7 target damage-branch vectors (full 100 -> 100, half 101 -> 51 / 103 -> 52, resisted 100 -> 1, crit-full 400, crit-half 202, crit-resisted 4); independent reference formula from the R-D3a-2 target; frozen adapter fails exactly the 4 target vectors (non-crit resisted, crit-full, crit-half, crit-resisted).",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Combat.lean",
       "leanStatus": "math-model",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "JS/native outcome tree (FULL/HALF/RESISTED with +9 level rule and min-1 half damage) is implemented in l2-c4-rules-core, hot resolve_magic_skill_hit and bot magic; vectors pin the decision tree and damage scaling. Goal v10 target freeze (A6/R-D3a-2): crit x4 before resist applied in all branches, full-failure base 1, half base x0.5, full-success base; exact success-probability helper explicit ceiling; JS/native and public-emulator models are recorded divergences; frozen model/vectors align in Goal v11 (modelSyncDebt MSD-03); handoff issue 293 (issue 330 closed).",
+      "gapNotes": "JS/native outcome tree (FULL/HALF/RESISTED with +9 level rule and min-1 half damage) is implemented in l2-c4-rules-core, hot resolve_magic_skill_hit and bot magic; vectors pin the decision tree and damage scaling. Goal v11 model sync (MSD-03 resolved): C4Spec/Combat + proofs and hit-land.json target vectors are synced to crit x4 before resist applied in all branches, full-failure base 1, half base 0.5, full-success base; exact success-probability helper explicit ceiling; JS/native and public-emulator models are recorded divergences. Frozen runtime/adapter still implement old JS/native behavior and fail exactly 4/14 target vectors; magic.resist_outcome is demoted from blocking 80 to 79 with crosswalk explained; runtime handoff TON14/L2Solo#293.",
       "owner": "cov-d3",
-      "issue": "https://github.com/TON14/L2Solo/issues/330",
-      "plan": "Goal v11 clean-core runtime/model: update C4Spec/Combat magic resist outcome/formula definitions, proofs and hit-land/damage-formulas vectors to the crit-before-resist target; align blocking 80 and conformance together with explicit justification (modelSyncDebt MSD-03); add runtime tests for resisted/half damage and packet order; handoff TON14/L2Solo#293."
+      "issue": "https://github.com/TON14/L2Solo/issues/293",
+      "plan": "Goal v12 clean-core runtime: implement crit x4 before resist applied in all branches, full-failure base 1, half base 0.5, full-success base, and packet order; C4Spec/Combat + vectors already synced in Goal v11 (MSD-03 resolved); magic.resist_outcome is advisory in the 79-rule blocking set (demoted from 80 with justification; re-promote after runtime alignment); handoff TON14/L2Solo#293."
     },
     {
       "id": "hit.effect_land",
@@ -52702,9 +52749,9 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Formula helpers and effect-land roll are implemented with save-stat, magic, shot, level and trait-resist terms and pinned by vectors. Confirmed residuals (G-D3a-11): save-stat token map lands 93 of 193 debuff entries on no-stat at the baseline; order is stat+trait then clamp vs Lisvus stat before clamp then trait; hot target stats come from active effects only (passive/equipment CON/MEN/WIT and resist/vuln ignored); hot NPC target uses unmodified template M.Def and bot targets use fixed 20/20/20/trait 1.0; caster stats resolve players only (NPC caster would auto-land); default BaseLandRate is unwrap_or(100) vs JS 80/50/40 for 6 entries; NPC-sourced effects and synth levelDepend=0 edge (R-D3b-1). Tracked under issue 330 and issue 343. C4Spec.Timing models save-stat tokens, level/shot/stat-resist rational pieces, immunity/clamp and exact known vectors; G-D3a-11 residuals and irrational factor values remain vector-pinned. Goal v10 target freeze (A6/R-D3a-6): explicit-ceiling/default; frozen default = current JS/native effect-land formula/order (save-stat+trait-resist before final [1,99] clamp); Lisvus stat-then-clamp-then-resist alternative is a recorded explicit ceiling; missing BaseLandRate defaults 80/50/40 vs hot 100 on 6 entries, save-stat mapping, passive/equipment target stats, NPC M.Def/bot target stats/NPC caster and packet tests remain runtime handoff #293/#343 (#330 closed).",
+      "gapNotes": "Formula helpers and effect-land roll are implemented with save-stat, magic, shot, level and trait-resist terms and pinned by vectors. Confirmed residuals (G-D3a-11): save-stat token map lands 93 of 193 debuff entries on no-stat at the baseline; order is stat+trait then clamp vs Lisvus stat before clamp then trait; hot target stats come from active effects only (passive/equipment CON/MEN/WIT and resist/vuln ignored); hot NPC target uses unmodified template M.Def and bot targets use fixed 20/20/20/trait 1.0; caster stats resolve players only (NPC caster would auto-land); default BaseLandRate is unwrap_or(100) vs JS 80/50/40 for 6 entries; NPC-sourced effects and synth levelDepend=0 edge (R-D3b-1). Tracked under issue 293 and issue 343. C4Spec.Timing models save-stat tokens, level/shot/stat-resist rational pieces, immunity/clamp and exact known vectors; G-D3a-11 residuals and irrational factor values remain vector-pinned. Goal v10 target freeze (A6/R-D3a-6): explicit-ceiling/default; frozen default = current JS/native effect-land formula/order (save-stat+trait-resist before final [1,99] clamp); Lisvus stat-then-clamp-then-resist alternative is a recorded explicit ceiling; missing BaseLandRate defaults 80/50/40 vs hot 100 on 6 entries, save-stat mapping, passive/equipment target stats, NPC M.Def/bot target stats/NPC caster and packet tests remain runtime handoff #293/#343.",
       "owner": "cov-d3",
-      "issue": "https://github.com/TON14/L2Solo/issues/330",
+      "issue": "https://github.com/TON14/L2Solo/issues/293",
       "plan": "Goal v10 target freeze (A6/R-D3a-6): keep frozen JS/native effect-land formula/order; fix BaseLandRate defaults on the 6 entries, canonical save-stat mapping/order and target-stat sources, NPC M.Def/bot stats/NPC caster, and add land-matrix/packet tests under runtime #293/#343; keep Lisvus alternative explicit ceiling."
     },
     {
@@ -52949,7 +52996,7 @@
         {
           "classification": "implementation_gap",
           "severity": "medium",
-          "summary": "Native hot has no cast-break chance helper or interruption-on-damage hook; cancelAdd is dropped by the current stat accumulation (issue 330)."
+          "summary": "Native hot has no cast-break chance helper or interruption-on-damage hook; cancelAdd is dropped by the current stat accumulation (issue 293)."
         },
         {
           "classification": "simplification",
@@ -52990,7 +53037,7 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "open",
-      "gapNotes": "Confirmed gap: no cast-break formula or interruption hook exists in native hot; active casts tick to completion under damage, and cancelAdd is not carried by EffectStatModifiers. JS only interrupts magic casts, while control/mute interruption already exists in effects.rs for the D3b slice. Tracked in issue 345 and cross-linked to issue 330/293/331. C4Spec.Timing models the rational/abstract chance, clamp and strict roll decision; the runtime interruption hook and cancelAdd wiring remain open under issue 345. Goal v10 target freeze (A9-02): C4/Lisvus cast-break reference model final; damage-triggered interruption/queued cast wiring runtime handoff #331/#293/#345.",
+      "gapNotes": "Confirmed gap: no cast-break formula or interruption hook exists in native hot; active casts tick to completion under damage, and cancelAdd is not carried by EffectStatModifiers. JS only interrupts magic casts, while control/mute interruption already exists in effects.rs for the D3b slice. Tracked in issue 345 and cross-linked to issue 293/331. C4Spec.Timing models the rational/abstract chance, clamp and strict roll decision; the runtime interruption hook and cancelAdd wiring remain open under issue 345. Goal v10 target freeze (A9-02): C4/Lisvus cast-break reference model final; damage-triggered interruption/queued cast wiring runtime handoff #331/#293/#345.",
       "owner": "cov-d3",
       "issue": "https://github.com/TON14/L2Solo/issues/345",
       "plan": "Add a pure calc_cast_break_chance helper and oracle vectors (damage 0/1/100, MEN 10/20/30, cancelAdd, clamp 1/99); wire the break roll into incoming damage application for casting/bow-attacking targets through the shared cast-abort helper; add deterministic tests; decide the bow-cancel config default and whether physical casts can break."
@@ -53140,7 +53187,7 @@
         {
           "classification": "reference_divergence",
           "severity": "medium",
-          "summary": "Lisvus physical damage applies 70 + 0..10% post-P.Def spread with minimum 1; JS/native use a symmetric percent pAtkRnd spread and floor 0; Mobius/NodeL2 formulas differ. DEC-24; runtime gap #330. Goal v10 target freeze (A6/R-D3a-3): symmetric per-weapon random-damage spread matches current JS/native pAtkRnd model; Lisvus fixed 0..10% spread and min-1 remain divergences; R-D3a-4 minimum-damage ceiling unchanged; handoff #293.",
+          "summary": "Lisvus physical damage applies 70 + 0..10% post-P.Def spread with minimum 1; JS/native use a symmetric percent pAtkRnd spread and floor 0; Mobius/NodeL2 formulas differ. DEC-24; runtime gap #293. Goal v10 target freeze (A6/R-D3a-3): symmetric per-weapon random-damage spread matches current JS/native pAtkRnd model; Lisvus fixed 0..10% spread and min-1 remain divergences; R-D3a-4 minimum-damage ceiling unchanged; handoff #293.",
           "citations": [
             "lisvus-formulas-combat",
             "mobius-formulas",
@@ -53210,16 +53257,16 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Hot melee/NPC/bot physical damage uses the JS-shaped formula with crit damage stats, Critical Anger, target/PvP modifiers and soulshot flags wired by the stacked slices; the native/hot pDef<=0/non-finite->1 guard is pinned by the pDef-edge vectors (pre-cutover JS divides by raw pDef; JS-vs-native divergence recorded). Vectors pin non-crit/crit/spread/soulshot cases. Goal v10 target freeze (A6/R-D3a-3): symmetric per-weapon random-damage spread matches the current model/vectors (no model change; Lisvus fixed 0..10% is a divergence); R-D3a-4 minimum damage remains an adjacent explicit ceiling; runtime gap and tests remain under issue 293 (issue 330 closed).",
+      "gapNotes": "Hot melee/NPC/bot physical damage uses the JS-shaped formula with crit damage stats, Critical Anger, target/PvP modifiers and soulshot flags wired by the stacked slices; the native/hot pDef<=0/non-finite->1 guard is pinned by the pDef-edge vectors (pre-cutover JS divides by raw pDef; JS-vs-native divergence recorded). Vectors pin non-crit/crit/spread/soulshot cases. Goal v10 target freeze (A6/R-D3a-3): symmetric per-weapon random-damage spread matches the current model/vectors (no model change; Lisvus fixed 0..10% is a divergence); R-D3a-4 minimum damage remains an adjacent explicit ceiling; runtime gap and tests remain under issue 293.",
       "owner": "cov-d3",
-      "issue": "https://github.com/TON14/L2Solo/issues/330",
-      "plan": "Goal v10 target freeze (A6/R-D3a-3): keep symmetric per-weapon random-damage spread target and current model/vectors; record Lisvus fixed 0..10% divergence; R-D3a-4 minimum-damage ceiling untouched; Goal v11 runtime tests for spread/min edges under issue 293."
+      "issue": "https://github.com/TON14/L2Solo/issues/293",
+      "plan": "Goal v10 target freeze (A6/R-D3a-3): keep symmetric per-weapon random-damage spread target and current model/vectors; record Lisvus fixed 0..10% divergence; R-D3a-4 minimum-damage ceiling untouched; Goal v12 runtime tests for spread/min edges under issue 293."
     },
     {
       "id": "damage.physical_skill_resolution",
       "title": "Physical skill hit resolution: shield roll, formula choice, modifiers, skill crit and rounding",
-      "description": "Pre-cutover HitRules.physicalSkill resolution: roll shield -> perfect block deals 1 with critical false; on shield succeed add shield P.Def to defender P.Def; choose calcPhysicalDamage for non-blow or calcBlowDamage for blow with skillPower; multiply by modifier = hitModifier(attacker,target) * pvpMultiplier(attacker,target,'skill'); round to integer; roll physical-skill crit rate (BaseCritRate x 10 x STR_mod); on crit double damage. Hot generic physical skills run compute_skill_damage and blow skills run blow_skills; crit rolls, target/PvP modifiers and soulshot flags are wired by stacked slices, but generic physical skills still skip shield/perfect block.",
-      "formula": "shield = roll_shield_use(defender, facing, bow); if perfect -> damage 1, critical false; pDef' = (pDef + (succeed ? shieldPDef : 0)) <= 0 or non-finite ? 1 : pDef + (succeed ? shieldPDef : 0); base = blow ? calcBlowDamage(pAtk,pAtkRnd,pDef',power_skill?) : calcMeleeDamage(pAtk,pAtkRnd,pDef',{skillPower:power}); modified = round(base * targetModifier * pvpMultiplier); skillCritRate = baseCritRate>0 ? baseCritRate*10*STRmod(max(1,round(STR))) : 0; critical = skillCritRate > rng*1000; damage = critical ? modified*2 : modified",
+      "description": "Physical skill hit resolution: roll shield block first, then a conditional perfect-block roll (default 4%; perfect block deals 1 with critical false and never crits); on shield succeed add shield P.Def to defender P.Def; choose calcPhysicalDamage for non-blow or calcBlowDamage for blow with skillPower; multiply by modifier = hitModifier(attacker,target) * pvpMultiplier(attacker,target,'skill'); round to integer; roll physical-skill crit rate (BaseCritRate x 10 x STR_mod); on crit double damage. Roll order is [blockRoll, perfectRoll, spreadRoll, critRoll]; the symmetric per-weapon spread target matches the current JS/native pAtkRnd model. Hot generic physical skills run compute_skill_damage and blow skills run blow_skills; crit rolls, target/PvP modifiers and soulshot flags are wired, but hot runtime still skips shield/perfect-block on generic physical skills (G-D3a-5) and frozen runtime/adapter still implement old JS behavior -> runtime handoff TON14/L2Solo#293.",
+      "formula": "rate = shieldBlockRate(shieldRate, dexMod, facing, bow); if rate<=0 -> failed; else if rate > blockRoll*100 -> perfect if perfectRoll < 0.04 (shieldConditionalPerfectRate) else succeed; else failed; frozen JS/runtime rolls perfect first at 5% unconditional. perfect -> damage 1, critical false; pDef' = (pDef + (succeed ? shieldPDef : 0)) <= 0 or non-finite ? 1 : pDef + (succeed ? shieldPDef : 0); base = blow ? calcBlowDamage(pAtk,pAtkRnd,pDef',power_skill?) : calcMeleeDamage(pAtk,pAtkRnd,pDef',{skillPower:power}); modified = round(base * targetModifier * pvpMultiplier); skillCritRate = baseCritRate>0 ? baseCritRate*10*STRmod(max(1,round(STR))) : 0; critical = skillCritRate > rng*1000; damage = critical ? modified*2 : modified; rolls order [blockRoll, perfectRoll, spreadRoll, critRoll]",
       "authority": "pre-cutover L2Solo JS HitRules.physicalSkill and Attack.prepareSkillDamage > cold hit_rules.rs::physical_skill parity; Lisvus calcPhysDam/calcBlowDamage with modifiers inside",
       "referenceSources": [
         {
@@ -53343,13 +53390,13 @@
           "C4Spec.Proofs.Combat.physicalSkill_perfect_block_known"
         ],
         "status": "math-model",
-        "notes": "C4Spec.Combat resolution model: perfect-block branch plus general non-perfect blow/melee branch theorems (guarded P.Def, raw selection, modifier, jsRound, skill-crit roll/damage), non-negativity and known perfect-block vector; runtime RNG stream and remaining pipeline vectors pinned by oracle vectors; no Aeneas refinement."
+        "notes": "C4Spec.Combat resolution model synced to the block-first conditional-perfect target (MSD-02): resolvePhysicalSkill takes rolls in [blockRoll, perfectRoll, spreadRoll, critRoll] order and calls rollShield block-first; perfect-block branch plus general non-perfect blow/melee branch theorems (guarded P.Def, raw selection, modifier, jsRound, skill-crit roll/damage), non-negativity and known perfect-block vector; runtime RNG stream and remaining pipeline vectors pinned by oracle vectors; no Aeneas refinement."
       },
       "knownDivergences": [
         {
           "classification": "implementation_gap",
           "severity": "high",
-          "summary": "G-D3a-5: generic physical skills skip shields and perfect blocks; only blow_skills handles shields. NPC defenders also expose no shield data."
+          "summary": "G-D3a-5: generic physical skills skip shields and perfect blocks; only blow_skills handles shields. NPC defenders also expose no shield data. Goal v11 model sync (MSD-02 resolved): sub-skill shield/perfect-block resolution and rolls order [blockRoll, perfectRoll, spreadRoll, critRoll] are synced in C4Spec/Combat + vectors; frozen runtime still skips generic physical skill shields -> runtime handoff TON14/L2Solo#293."
         },
         {
           "classification": "reference_divergence",
@@ -53375,7 +53422,7 @@
       "inScope": true,
       "semanticOwner": "l2-server skills compute_skill_damage/apply_skill_damage + blow_skills + l2-hot-combat-core physical skill helpers and l2-cold-world-core physical_skill",
       "c4Authority": "pre-cutover L2Solo JS HitRules.physicalSkill and Attack.prepareSkillDamage > cold hit_rules.rs::physical_skill parity; Lisvus calcPhysDam/calcBlowDamage",
-      "model": "C4Spec.Combat physical-skill resolution model: shield roll; perfect branch -> (1,false,perfect) (proven for all inputs); non-perfect branches are composed and proven for both blow=true (resolvePhysicalSkill_blow_branch) and blow=false (resolvePhysicalSkill_melee_branch): guarded P.Def, melee/blow raw selection, modifier multiplication, jsRound rounding, skill-crit roll and skillCritDamage post-round doubling; non-negativity for all inputs; known perfect-block vector.",
+      "model": "C4Spec.Combat physical-skill resolution model synced to block-first conditional perfect (MSD-02): rolls order [blockRoll, perfectRoll, spreadRoll, critRoll]; shield roll; perfect branch -> (1,false,perfect) (proven for all inputs); non-perfect branches are composed and proven for both blow=true (resolvePhysicalSkill_blow_branch) and blow=false (resolvePhysicalSkill_melee_branch): guarded P.Def, melee/blow raw selection, modifier multiplication, jsRound rounding, skill-crit roll and skillCritDamage post-round doubling; non-negativity for all inputs; known perfect-block vector.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-cold-world-core/src/hit_rules.rs::physical_skill",
@@ -53403,17 +53450,17 @@
           "prepareSkillDamage"
         ]
       },
-      "dataAudit": "oracle-vectors/damage-formulas.json physical-skill resolution vectors: shield failed/succeed/perfect-block, non-blow vs blow formula choice, power add, target modifier and PvP multiplier, skill crit on/off with post-round doubling, rounded damage examples; cross-checked against pre-cutover HitRules.physicalSkill.",
+      "dataAudit": "oracle-vectors/damage-formulas.json physical-skill resolution vectors (9): shield failed/succeed/perfect-block, block-miss-with-perfect-roll, perfect-boundary 0.04, not-facing, non-blow vs blow formula choice, power add, target modifier and PvP multiplier, skill crit on/off with post-round doubling; rolls order [blockRoll, perfectRoll, spreadRoll, critRoll]; cross-checked against the R-D3a-1 target.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Combat.lean",
       "leanStatus": "math-model",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Hot physical skill and blow paths roll BaseCritRate skill crits, apply crit-damage stats, target/PvP modifiers and soulshot flags; vectors pin the resolution pipeline. Residual: generic non-blow physical skills skip the shield/perfect-block roll and shield P.Def (G-D3a-5); skill_target_defense exposes no shield data; hot hit/miss packets differ from JS Attack flags for blows; R-D3a-3/R-D3a-4 apply. Tracked under issue 330 and issue 293. Depth round: perfect branch, general non-perfect blow/melee branch composition (guarded P.Def, raw selection, modifier, jsRound, skill-crit roll/damage) and non-negativity are proven; shield P.Def effects are owned by hit.shield_block; runtime RNG stream and remaining pipeline vectors are pinned by oracle vectors; target C. Goal v10 target freeze (A6/R-D3a-1/R-D3a-3): physical skill resolution uses the symmetric per-weapon spread target and aligns sub-skill shield/perfect-block ordering with the R-D3a-1 block-first conditional-perfect target in Goal v11 (modelSyncDebt MSD-02); runtime issues #293/#330.",
+      "gapNotes": "Hot physical skill and blow paths roll BaseCritRate skill crits, apply crit-damage stats, target/PvP modifiers and soulshot flags; vectors pin the resolution pipeline. Residual runtime gaps: generic non-blow physical skills skip the shield/perfect-block roll and shield P.Def (G-D3a-5); skill_target_defense exposes no shield data; hot hit/miss packets differ from JS Attack flags for blows; R-D3a-3/R-D3a-4 apply. Depth round: perfect branch, general non-perfect blow/melee branch composition (guarded P.Def, raw selection, modifier, jsRound, skill-crit roll/damage) and non-negativity are proven; shield P.Def effects are owned by hit.shield_block; runtime RNG stream and remaining pipeline vectors are pinned by oracle vectors; target C. Goal v10 target freeze (A6/R-D3a-1/R-D3a-3): physical skill resolution uses the symmetric per-weapon spread target and the R-D3a-1 block-first conditional-perfect shield ordering. Goal v11 model sync (MSD-02 resolved): C4Spec/Combat + proofs and damage-formulas vectors are synced to rolls order [blockRoll, perfectRoll, spreadRoll, critRoll] and block-first conditional perfect; frozen runtime still skips generic physical skill shields -> runtime handoff TON14/L2Solo#293.",
       "owner": "cov-d3",
-      "issue": "https://github.com/TON14/L2Solo/issues/330",
-      "plan": "Add shield/perfect-block to generic physical skill resolution (cross-link shield slice), expose target shield data in skill_target_defense, add runtime tests for skill 347/361 crit and physical skill vs shield, and align blow hit packets with JS/C4 flags. Goal v11 clean-core runtime/model: align sub-skill shield/perfect-block resolution and spread target during R-D3a-1 model sync; add shield to generic physical skills; handoff TON14/L2Solo#293."
+      "issue": "https://github.com/TON14/L2Solo/issues/293",
+      "plan": "Goal v12 clean-core runtime: add shield/perfect-block to generic physical skill resolution (cross-link shield slice), expose target shield data in skill_target_defense, add runtime tests for skill 347/361 crit and physical skill vs shield, and align blow hit packets with JS/C4 flags (C4Spec/Combat + vectors already synced in Goal v11; MSD-02 resolved); handoff TON14/L2Solo#293."
     },
     {
       "id": "damage.blow_formula",
@@ -53597,7 +53644,7 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Hot blow formula and crit-damage stats are wired with target/PvP modifiers, dagger vulnerability and soulshot flags; vectors pin formula/crit/spread. Residual: R-D3a-3 spread, R-D3a-4 min damage, no current blow skill BaseCritRate (code path supports it), NPC shield data and blow hit packet flags (ConsoleText vs Attack) to verify; Mobius constants are non-canonical. Tracked under issue 293 and issue 330. Goal v10 target freeze (A6/R-D3a-3/R-D3a-4): explicit-ceiling/default; frozen JS/native blow formula/default retained; R-D3a-3 symmetric per-weapon spread matches the current model; Lisvus min-1 alternative is an explicit ceiling; Mobius constants non-canonical; blow packets/NPC shield data runtime handoff #293 (#330 closed).",
+      "gapNotes": "Hot blow formula and crit-damage stats are wired with target/PvP modifiers, dagger vulnerability and soulshot flags; vectors pin formula/crit/spread. Residual: R-D3a-3 spread, R-D3a-4 min damage, no current blow skill BaseCritRate (code path supports it), NPC shield data and blow hit packet flags (ConsoleText vs Attack) to verify; Mobius constants are non-canonical. Tracked under issue 293. Goal v10 target freeze (A6/R-D3a-3/R-D3a-4): explicit-ceiling/default; frozen JS/native blow formula/default retained; R-D3a-3 symmetric per-weapon spread matches the current model; Lisvus min-1 alternative is an explicit ceiling; Mobius constants non-canonical; blow packets/NPC shield data runtime handoff #293.",
       "owner": "cov-d3",
       "issue": "https://github.com/TON14/L2Solo/issues/293",
       "plan": "Goal v10 target freeze (A6/R-D3a-3/R-D3a-4): keep frozen blow formula/symmetric spread and default min-0 behavior; add minimum-1 annotation/boundary vectors; keep Lisvus min-1 as explicit ceiling; verify blow packets/NPC shield and Dagger Focus blowRateMul at runtime (#293)."
@@ -53605,8 +53652,8 @@
     {
       "id": "damage.magic_formula",
       "title": "Magic damage formula with spiritshot/blessed M.Atk multipliers, mcrit x4 and resist scaling",
-      "description": "calcMagicDamage(mAtk, power, mDef, {spiritshot, blessedSpiritshot, magicCritical}): boosted M.Atk = mAtk * (blessed?4 : spiritshot?2 : 1); damage = 91 * sqrt(boosted) * max(0,power) / max(1,mDef); if magicCritical damage *= 4. Native/hot guards mDef <= 0/non-finite to 1; pre-cutover JS Formulas.calcMagicDamage divides by raw mDef (no guard; Infinity/NaN for mDef<=0/non-finite), so the mDef-edge vectors pin the native guard (recorded as a JS-vs-native divergence). JS multiplies the result by elementVulnerability * pvpMultiplier; Lisvus multiplies by calcElementalVulnerability and PVP_MAGICAL_DMG/MAGICAL_DMG. Native hot applies target/PvP modifiers, loaded shot flags and mCritRateMul/Add through the stacked crit/modifier/shot slices and scales full/half/resisted outcome; half-resist = max(1, round(damage*0.5)), resisted = 0 (JS/native) vs 1 (Lisvus).",
-      "formula": "boosted = mAtk * (blessedSpiritshot ? 4 : (spiritshot ? 2 : 1)); raw = 91 * sqrt(boosted) * max(0,power) / safeMDef(mDef), where safeMDef(mDef) = (mDef <= 0 or non-finite) ? 1 : mDef (Lean model over finite rationals: mDef <= 0 ? 1 : mDef); if magicCritical raw *= 4; modified = round(raw * targetModifier * pvpMultiplier); outcome FULL -> modified; HALF -> max(1, round(modified*0.5)); RESISTED -> 0 (JS/native) / 1 (Lisvus)",
+      "description": "calcMagicDamage(mAtk, power, mDef, {spiritshot, blessedSpiritshot, magicCritical}): boosted M.Atk = mAtk * (blessed?4 : spiritshot?2 : 1); damage = 91 * sqrt(boosted) * max(0,power) / max(1,mDef); magicCritical multiplies the result by 4. Native/hot guards mDef <= 0/non-finite to 1; pre-cutover JS Formulas.calcMagicDamage divides by raw mDef (no guard; Infinity/NaN for mDef<=0/non-finite), so the mDef-edge vectors pin the native guard (recorded as a JS-vs-native divergence). JS multiplies the result by elementVulnerability * pvpMultiplier; Lisvus multiplies by calcElementalVulnerability and PVP_MAGICAL_DMG/MAGICAL_DMG. Goal v10 target freeze (A6/R-D3a-2): magic crit x4 is rolled before the two-stage magic-success/resist checks and applied to the outcome-scaled base in every branch: full = jsRound(base), half = max(1, jsRound(base*0.5)), full failure = 1; crit full = jsRound(4*base), crit half = max(1, jsRound(2*base)), crit resisted = 4; exact success-probability helper is an explicit ceiling; public emulator model (resisted=1, mcrit only on success, player-only failure) and JS/native (resisted=0, crit-before-half) are recorded divergences. Goal v11 model sync (MSD-03 resolved): C4Spec/Combat outcome-crit definitions/proofs and hit-land.json magic.resist_outcome target vectors are synced; the 16 damage-formulas magic vectors remain the raw/rounded full-success formula; frozen runtime/adapter still implement old JS/native behavior -> runtime handoff TON14/L2Solo#293.",
+      "formula": "boosted = mAtk * (blessedSpiritshot ? 4 : (spiritshot ? 2 : 1)); raw = 91 * sqrt(boosted) * max(0,power) / safeMDef(mDef), where safeMDef(mDef) = (mDef <= 0 or non-finite) ? 1 : mDef (Lean model over finite rationals: mDef <= 0 ? 1 : mDef); modified = round(raw * targetModifier * pvpMultiplier), with raw multiplied by 4 when magicCritical for the full-success raw formula; outcome target (R-D3a-2): baseRaw = FULL base / HALF base*0.5 / RESISTED 1; crit x4 applied to baseRaw in every branch -> FULL = jsRound(base) (or jsRound(4*base) if crit), HALF = max(1, jsRound(base/2)) (or max(1, jsRound(2*base)) if crit), RESISTED = 1 (or 4 if crit); frozen JS/native still use resisted 0 and crit-before-half",
       "authority": "Lisvus Formulas.calcMagicDam (91/sqrt/mDef, x2/x4 shots, x4 mcrit, elemental vuln, PvP magic) > pre-cutover L2Solo JS Formulas.calcMagicDamage/HitRules.magicSkill/Attack.prepareSkillDamage parity reference",
       "referenceSources": [
         {
@@ -53727,13 +53774,13 @@
           "C4Spec.Proofs.Combat.magicRawDamage_known_values"
         ],
         "status": "math-model",
-        "notes": "C4Spec.Combat magic raw-damage model with safeMDef guard, nonneg, monotonicity in sqrtBoosted and power, crit x4/monotone, zero-power identity and 8 exact-rational known values (remaining vectors involve irrational sqrt or duplicate zeros); safeMDef is mDef<=0 ? 1 : mDef over finite rationals; non-finite inputs and exact f64 are pinned by vectors."
+        "notes": "C4Spec.Combat magic raw-damage model with safeMDef guard, nonneg, monotonicity in sqrtBoosted and power, crit x4/monotone, zero-power identity and 8 exact-rational known values (remaining vectors involve irrational sqrt or duplicate zeros); safeMDef is mDef<=0 ? 1 : mDef over finite rationals; non-finite inputs and exact f64 are pinned by vectors. Goal v11 model sync (MSD-03): magicOutcomeDamage applies crit x4 to the outcome-scaled base in every branch; magicRawDamage remains the full-success raw formula."
       },
       "knownDivergences": [
         {
           "classification": "reference_divergence",
           "severity": "medium",
-          "summary": "Lisvus/Mobius magic damage = 91*sqrt(mAtk)*power/mDef; magic critical x4 only on full success; full-failure damage = 1. JS/native crit-before-half and resisted 0 diverge (DEC-24); runtime gap #330. Goal v10 target freeze (A6/R-D3a-2): target crit x4 before resist applied all branches; full-failure base 1; half base x0.5; full-success base; public emulator and JS/native behaviors are divergences; frozen model/vectors align in Goal v11 (modelSyncDebt MSD-03); handoff #293.",
+          "summary": "Lisvus/Mobius magic damage = 91*sqrt(mAtk)*power/mDef; magic critical x4 only on full success; full-failure damage = 1. JS/native crit-before-half and resisted 0 diverge (DEC-24). Goal v10 target freeze (A6/R-D3a-2): target crit x4 before resist applied all branches; full-failure base 1; half base x0.5; full-success base; public emulator and JS/native behaviors are divergences. Goal v11 model+vectors synced to the target (MSD-03 resolved); frozen runtime/adapter still implement old JS/native behavior -> runtime handoff TON14/L2Solo#293.",
           "citations": [
             "lisvus-formulas-combat",
             "mobius-formulas"
@@ -53757,7 +53804,7 @@
       "inScope": true,
       "semanticOwner": "l2-hot-combat-core calc_magic_damage/resolve_magic_skill_hit + cold calc_magic_damage/magic_skill + hot skill/bot magic callers",
       "c4Authority": "Lisvus Formulas.calcMagicDam > pre-cutover L2Solo JS Formulas.calcMagicDamage, HitRules.magicSkill and Attack.prepareSkillDamage",
-      "model": "C4Spec.Combat magic raw-damage model: shot multiplier (blessed 4 > spiritshot 2), boosted M.Atk max(0,mAtk)*shot, raw = 91*sqrtBoosted*max(0,power)/safeMDef*4^crit with abstract sqrt parameter. Proven: safeMDef guard/nonneg/pos (mDef<=0 ->1), magicRawDamage nonneg (sqrtBoosted>=0), monotone in sqrtBoosted (unconditional) and power (sqrtBoosted>=0), crit x4/monotone, zero-power identity, and 8 exact-rational known values (182,364,728,1456,9100,0); the remaining magic vectors involve irrational sqrt or duplicate zeros. Non-finite inputs are outside the Lean rational domain and are handled by oracle vectors.",
+      "model": "C4Spec.Combat magic raw-damage model: shot multiplier (blessed 4 > spiritshot 2), boosted M.Atk max(0,mAtk)*shot, raw = 91*sqrtBoosted*max(0,power)/safeMDef*4^crit with abstract sqrt parameter. Proven: safeMDef guard/nonneg/pos (mDef<=0 ->1), magicRawDamage nonneg (sqrtBoosted>=0), monotone in sqrtBoosted (unconditional) and power (sqrtBoosted>=0), crit x4/monotone, zero-power identity, and 8 exact-rational known values (182,364,728,1456,9100,0); the remaining magic vectors involve irrational sqrt or duplicate zeros. Non-finite inputs are outside the Lean rational domain and are handled by oracle vectors. Goal v11 model sync (MSD-03): magicOutcomeDamage applies x4 crit to the outcome-scaled base in all branches; magicRawDamage remains the full-success raw formula.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-hot-combat-core/src/lib.rs::calc_magic_damage",
@@ -53784,17 +53831,17 @@
           "prepareSkillDamage"
         ]
       },
-      "dataAudit": "oracle-vectors/damage-formulas.json magic vectors: base 91*sqrt(mAtk)*power/mDef, spiritshot x2, blessed x4, mcrit x4, mDef min 1 (mDef-zero/negative vectors labeled as native-guard expectations: mDef<=0/non-finite -> 1, whereas raw JS divides without a guard), target element/PvP multiplier, half-resist min 1 and FULL/HALF/RESISTED outcomes; 6 QA magicDamage cases migrated and extended; cross-checked against pre-cutover Formulas.calcMagicDamage for the shared domain.",
+      "dataAudit": "oracle-vectors/damage-formulas.json magic vectors (16): base 91*sqrt(mAtk)*power/mDef, spiritshot x2, blessed x4, mcrit x4, mDef min 1 (mDef-zero/negative vectors labeled as native-guard expectations: mDef<=0/non-finite -> 1, whereas raw JS divides without a guard), target element/PvP multiplier, and 6 QA magicDamage cases; outcome/crit-branch target vectors live in hit-land.json magic.resist_outcome per R-D3a-2; cross-checked against pre-cutover Formulas.calcMagicDamage for the shared domain.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Combat.lean",
       "leanStatus": "math-model",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Hot magic damage applies spiritshot/blessed shots, x4 mcrit with mCritRateMul/Add, target element/PvP modifiers and FULL/HALF/RESISTED scaling; vectors pin damage/multipliers. Residual reference decisions R-D3a-2 (resisted 0 vs 1, half-resist mcrit ordering) and R-D3a-5 (magic-level levelDepend); magic full/half runtime packet ordering tests remain in the resist slice. Goal v10 target freeze (A6/R-D3a-2): magic damage base formula and crit ordering follow the crit-before-resist target (crit x4 before resist in all branches; full-failure base 1; half base x0.5; full-success base; exact success-probability helper explicit ceiling); frozen model/vectors align in Goal v11 (modelSyncDebt MSD-03); runtime #293 (issue 330 closed).",
+      "gapNotes": "Hot magic damage applies spiritshot/blessed shots, x4 mcrit with mCritRateMul/Add, target element/PvP modifiers and FULL/HALF/RESISTED scaling; vectors pin damage/multipliers. Goal v10 target freeze (A6/R-D3a-2): magic damage base formula and crit ordering follow the crit-before-resist target (crit x4 before resist in all branches; full-failure base 1; half base x0.5; full-success base; exact success-probability helper explicit ceiling). Goal v11 model sync (MSD-03 resolved): C4Spec/Combat outcome-crit definitions/proofs and hit-land/damage-formulas target vectors are synced; frozen runtime/adapter still implement old JS/native crit-before-half and resisted-0 behavior -> runtime handoff TON14/L2Solo#293; R-D3a-5 magic-level levelDepend remains an adjacent explicit ceiling under magic.success_rate.",
       "owner": "cov-d3",
-      "issue": "https://github.com/TON14/L2Solo/issues/330",
-      "plan": "Goal v11 clean-core runtime/model: align magic damage/crit ordering with R-D3a-2 target during model sync (modelSyncDebt MSD-03); add element/PvP/mcrit vectors and runtime tests; handoff TON14/L2Solo#293."
+      "issue": "https://github.com/TON14/L2Solo/issues/293",
+      "plan": "Goal v12 clean-core runtime: align runtime/adapter magic damage/crit ordering to the R-D3a-2 target (C4Spec/Combat + vectors already synced in Goal v11; MSD-03 resolved); add element/PvP/mcrit runtime tests and packet ordering; exact success-probability helper remains an explicit ceiling; handoff TON14/L2Solo#293."
     },
     {
       "id": "damage.reflection",
@@ -53966,9 +54013,9 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "open",
-      "gapNotes": "Confirmed runtime gap (G-D3a-10): hot melee callers pass reflect_pct=0.0 and never apply reflected damage; EffectStatModifiers carries reflect_dam but MeleeDefender/attack callers do not feed it; dead/petrified guards and reflected-damage packets are absent. The proven split helper is called by resolve_melee_hit but with zero percent. Cold fight_loop models reflect_dam. Tracked under issue 330; skill reflection/skill-reflection chance owned by D3b effect.damage_reflection. Depth round: Target B per audit: only the melee reflection split + f64 percent-to-int rounding are modeled; skill/effect reflection (D3b effect.damage_reflection) and caller RNG/effect path remain open/vector-pinned.",
+      "gapNotes": "Confirmed runtime gap (G-D3a-10): hot melee callers pass reflect_pct=0.0 and never apply reflected damage; EffectStatModifiers carries reflect_dam but MeleeDefender/attack callers do not feed it; dead/petrified guards and reflected-damage packets are absent. The proven split helper is called by resolve_melee_hit but with zero percent. Cold fight_loop models reflect_dam. Tracked under issue 293; skill reflection/skill-reflection chance owned by D3b effect.damage_reflection. Depth round: Target B per audit: only the melee reflection split + f64 percent-to-int rounding are modeled; skill/effect reflection (D3b effect.damage_reflection) and caller RNG/effect path remain open/vector-pinned.",
       "owner": "cov-d3",
-      "issue": "https://github.com/TON14/L2Solo/issues/330",
+      "issue": "https://github.com/TON14/L2Solo/issues/293",
       "plan": "Wire defender reflectDam/reflect_pct from the stat snapshot into hot melee (player, NPC, bot), apply reflected damage to the attacker with dead/petrified and HP-floor guards and correct packets, add runtime tests with armor set 3551/Infinity weapon reflect values and oracle vectors for the split; cross-link D3b effect.damage_reflection and D5 PvP reflection kills.",
       "relatedRules": [
         "effect.damage_reflection"
@@ -54065,7 +54112,7 @@
           "C4Spec.Proofs.Modifiers.lifeStealHeal_known_values"
         ],
         "status": "math-model",
-        "notes": "C4Spec.Modifiers life-steal model: lifeStealHeal percent hpDamage hp maxHp = if percent <= 0 then 0 else max 0 (min(max 0 (maxHp-hp), floor(percent/100 * max 0 hpDamage))); over integer HP/maxHp and rational percent/damage. Proves nonnegativity, missing-HP cap, full-HP and zero-damage zeroing, percent<=0 zeroing, damage monotonicity for positive percent and all 7 oracle known values (normal, missing-HP cap, full HP, overkill percent=100, percent 0/-5, zero damage). Limit: f64 evaluation/rounding, the hot application gap (G-D3a-10: absorbDam dropped, only cold helper/fight loop), HP/death ordering, bow/skill exclusions and the data SA/skill absorbDam census remain pinned by oracle vectors and issue 330."
+        "notes": "C4Spec.Modifiers life-steal model: lifeStealHeal percent hpDamage hp maxHp = if percent <= 0 then 0 else max 0 (min(max 0 (maxHp-hp), floor(percent/100 * max 0 hpDamage))); over integer HP/maxHp and rational percent/damage. Proves nonnegativity, missing-HP cap, full-HP and zero-damage zeroing, percent<=0 zeroing, damage monotonicity for positive percent and all 7 oracle known values (normal, missing-HP cap, full HP, overkill percent=100, percent 0/-5, zero damage). Limit: f64 evaluation/rounding, the hot application gap (G-D3a-10: absorbDam dropped, only cold helper/fight loop), HP/death ordering, bow/skill exclusions and the data SA/skill absorbDam census remain pinned by oracle vectors and issue 293."
       },
       "knownDivergences": [
         {
@@ -54119,9 +54166,9 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "open",
-      "gapNotes": "Confirmed runtime gap (G-D3a-10): hot has no life-steal application and absorbDam is dropped by EffectStatModifiers; only the cold absorbed_hp helper and cold bot fight loop use it. HP Drain SA 6584/6591/6598 are 3% melee drain not critical procs; skill drain (D3b skill/effect) is a different rule. Tracked under issue 330 and issue 329 (SA HP Drain), cross-link issue 293. C4Spec.Modifiers models the absorbed-HP formula, caps and monotonicity (7 known values); the hot application gap G-D3a-10 remains open.",
+      "gapNotes": "Confirmed runtime gap (G-D3a-10): hot has no life-steal application and absorbDam is dropped by EffectStatModifiers; only the cold absorbed_hp helper and cold bot fight loop use it. HP Drain SA 6584/6591/6598 are 3% melee drain not critical procs; skill drain (D3b skill/effect) is a different rule. Tracked under issue 293 and issue 329 (SA HP Drain). C4Spec.Modifiers models the absorbed-HP formula, caps and monotonicity (7 known values); the hot application gap G-D3a-10 remains open.",
       "owner": "cov-d3",
-      "issue": "https://github.com/TON14/L2Solo/issues/330",
+      "issue": "https://github.com/TON14/L2Solo/issues/293",
       "plan": "Add absorbDam/absorbDamMul to the hot stat-key domain, apply absorbed_hp after HP damage on non-bow normal melee for players and hot bots/NPCs with StatusUpdate, and add runtime tests for SA HP Drain 6584/6591/6598 and Vampiric Rage values; cross-link D3b sa.weapon_passives and the HP-drain proc slice."
     },
     {
@@ -54303,8 +54350,8 @@
     {
       "id": "damage.rounding_and_minimum",
       "title": "Damage rounding, minimum-damage floors and perfect-block/half-resist edge semantics",
-      "description": "Hit formulas produce f64 values that are converted to integer damage with JS Math.round (half-up toward +infinity) for non-negative values and clamped to i32. Perfect block deals 1. Pre-cutover JS/native physical/blow round then floor at 0, while C4/Lisvus returns at least 1 for positive physical/blow damage (negative -> 0); magic full failure is 1 in Lisvus vs 0 in JS/native; half-resist is max(1, round(damage*0.5)); magic crit x4 applies before rounding; reflection redirect uses integer floor; overhit capture uses pre-clamp requested damage. Goal v10 target freeze (A6/R-D3a-4): explicit-ceiling/default; for R-D3a-1/R-D3a-2 target rows, perfect block=1 and magic full-failure base=1 apply; remaining rounding/minimum edges keep the frozen JS/native default (physical/blow positive max(0,rounded), half-resist max(1,round(damage*0.5)), reflection floor); Lisvus min-1 for positive physical/blow and original magic failure is a recorded public alternative, not re-adjudicated.",
-      "formula": "rounded = js_round_half_up(raw) for non-negative raw; physical/blow: native max(0, rounded) vs C4 max(1, rounded) for positive raw; perfect block = 1; magic full resist: 0 (JS/native) vs 1 (Lisvus); half resist = max(1, round(raw*0.5)); reflection redirect = floor(damage*percent/100); non-finite inputs are treated as 0/1 per formula",
+      "description": "Hit formulas produce f64 values that are converted to integer damage with JS Math.round (half-up toward +infinity) for non-negative values and clamped to i32. Perfect block deals 1. Pre-cutover JS/native physical/blow round then floor at 0, while C4/Lisvus returns at least 1 for positive physical/blow damage (negative -> 0); half-resist is max(1, round(damage*0.5)); reflection redirect uses integer floor; overhit capture uses pre-clamp requested damage. Goal v10 target freeze (A6/R-D3a-4): explicit-ceiling/default; for R-D3a-1/R-D3a-2 target rows, perfect block=1 and magic full-failure base=1 apply (magic crit x4 applies to the outcome-scaled base before rounding in every branch); remaining rounding/minimum edges keep the frozen JS/native default (physical/blow positive max(0,rounded), half-resist max(1,round(damage*0.5)), reflection floor); Lisvus min-1 for positive physical/blow and original magic failure is a recorded public alternative, not re-adjudicated. Goal v11 model sync: magicResistedDamage = 1 and the renamed theorem magicResistedDamage_one pin the R-D3a-2 base; damage-formulas rounding vectors remain 13 (with targetMagicFailureDamage:1 annotation on edge-magic-full-resist); frozen runtime/adapter keep old JS/native full-resist 0 -> runtime handoff TON14/L2Solo#293.",
+      "formula": "rounded = js_round_half_up(raw) for non-negative raw; physical/blow: native max(0, rounded) vs C4 max(1, rounded) for positive raw; perfect block = 1; magic full-failure target base = 1 (JS/native frozen default 0; C4/Lisvus 1); half-resist = max(1, round(raw*0.5)); magic crit x4 is applied to the outcome-scaled base in every branch per R-D3a-2; reflection redirect = floor(damage*percent/100); non-finite inputs are treated as 0/1 per formula",
       "authority": "Lisvus calcPhysDam/calcBlowDamage/calcMagicDam (min 1, failure 1) > pre-cutover L2Solo JS Formulas/HitRules Math.round and l2-* js_round parity; Mobius min-1 as secondary cross-check",
       "referenceSources": [
         {
@@ -54416,19 +54463,19 @@
           "C4Spec.Proofs.Combat.nativeDamage_le_c4MinDamage",
           "C4Spec.Proofs.Combat.magicHalfDamage_ge_one",
           "C4Spec.Proofs.Combat.magicHalfDamage_known_values",
-          "C4Spec.Proofs.Combat.magicResistedDamage_zero",
+          "C4Spec.Proofs.Combat.magicResistedDamage_one",
           "C4Spec.Proofs.Combat.magicFailureDamageC4_one",
           "C4Spec.Proofs.Combat.reflectionRedirect_le",
           "C4Spec.Proofs.Combat.reflectionRedirect_known_values"
         ],
         "status": "math-model",
-        "notes": "New C4Spec model; non-finite handling and f64 last-bit rounding pinned by vectors."
+        "notes": "C4Spec.Combat rounding/minimum model; magicResistedDamage and magicFailureDamageC4 are 1 (R-D3a-2 target); non-finite handling and f64 last-bit rounding pinned by vectors."
       },
       "knownDivergences": [
         {
           "classification": "reference_divergence",
           "severity": "medium",
-          "summary": "Lisvus and Mobius return minimum 1 for positive physical/blow damage and 1 for full magic failure; pre-cutover JS/native round and floor at 0. DEC-24; runtime gap #330. Goal v10 target freeze (A6/R-D3a-4): explicit-ceiling/default; frozen JS/native minimum-damage/rounding default retained; Lisvus min-1 alternative is a recorded public divergence not re-adjudicated; magic full-failure base=1 applies on R-D3a-2 rows; runtime #293.",
+          "summary": "Lisvus and Mobius return minimum 1 for positive physical/blow damage and 1 for full magic failure; pre-cutover JS/native round and floor at 0. DEC-24. Goal v10 target freeze (A6/R-D3a-4): explicit-ceiling/default; frozen JS/native minimum-damage/rounding default retained; Lisvus min-1 alternative is a recorded public divergence not re-adjudicated; magic full-failure base=1 applies on R-D3a-2 rows. Goal v11 model sync: magicResistedDamage_one pins target base 1; frozen runtime/adapter still implement old JS/native full-resist 0 -> runtime handoff TON14/L2Solo#293.",
           "citations": [
             "lisvus-formulas-combat",
             "mobius-formulas"
@@ -54445,7 +54492,7 @@
       "inScope": true,
       "semanticOwner": "l2-hot-combat-core js_round/resolve_melee_hit + l2-cold-world-core rng::js_round and hit_rules + l2-server damage callers",
       "c4Authority": "Lisvus calcPhysDam/calcBlowDamage/calcMagicDam (min 1, failure 1) > pre-cutover L2Solo JS Math.round and js_round parity; Mobius secondary",
-      "model": "C4Spec.Combat rounding/minimum model: JS Math.round half-up ties (0.5->1, 1.5->2, 2.5->3, negative floor), native max(0,round) vs C4 min(1,round) for positive raw, native<=C4 for all raw, perfect block=1, half-resist max(1,round(raw/2)) with 0.5/1.5/2.4/101/103 known values, full-resist 0 vs C4 failure 1, reflection integer floor redirect known values and <=damage bound.",
+      "model": "C4Spec.Combat rounding/minimum model: JS Math.round half-up ties (0.5->1, 1.5->2, 2.5->3, negative floor), native max(0,round) vs C4 min(1,round) for positive raw, native<=C4 for all raw, perfect block=1, half-resist max(1,round(raw/2)) with 0.5/1.5/2.4/101/103 known values, full-failure target base 1 (magicResistedDamage=1; magicFailureDamageC4=1; frozen JS/native default 0), reflection integer floor redirect known values and <=damage bound.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-cold-world-core/src/rng.rs::js_round",
@@ -54476,17 +54523,17 @@
           "magicSkill"
         ]
       },
-      "dataAudit": "oracle-vectors/damage-formulas.json rounding vectors: raw 0.4/0.49/0.5/0.51/0.6/1.5/2.5/negative/non-finite, perfect block 1, magic half 0.5/1.5 ties and min 1, reflection floor cases, overhit pre-clamp damage; cross-checked against pre-cutover JS Math.round semantics.",
+      "dataAudit": "oracle-vectors/damage-formulas.json rounding vectors (13): raw 0.4/0.49/0.5/0.51/0.6/1.5/2.5/negative/non-finite, perfect block 1, magic half 0.5/1.5/2.4 ties and min 1, edge-magic-full-resist with nativeDamage 0 and targetMagicFailureDamage 1 (R-D3a-2), reflection floor cases, overhit pre-clamp damage; cross-checked against pre-cutover JS Math.round semantics.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Combat.lean",
       "leanStatus": "math-model",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Hot uses JS half-up rounding and max(0) floors across melee/skill/blow/magic; vectors pin rounding ties, perfect block=1, half-resist min 1 and min-damage edges. Goal v10 target freeze (A6/R-D3a-4): explicit-ceiling/default; default = frozen JS/native model (physical/blow positive max(0,rounded); perfect block=1; half-resist max(1,round(damage*0.5)); reflection floor); Lisvus min-1 for positive physical/blow is a recorded public alternative and not re-adjudicated; magic full-failure base=1 applies on R-D3a-2 target rows; vectors pin edges; runtime #293 (#330 closed).",
+      "gapNotes": "Hot uses JS half-up rounding and max(0) floors across melee/skill/blow/magic; vectors pin rounding ties, perfect block=1, half-resist min 1 and min-damage edges. Goal v10 target freeze (A6/R-D3a-4): explicit-ceiling/default; default = frozen JS/native model (physical/blow positive max(0,rounded); perfect block=1; half-resist max(1,round(damage*0.5)); reflection floor); Lisvus min-1 for positive physical/blow is a recorded public alternative and not re-adjudicated; magic full-failure base=1 applies on R-D3a-2 target rows. Goal v11 model sync: magicResistedDamage=1 / magicResistedDamage_one pin the target; frozen runtime/adapter still use old JS/native full-resist 0 -> runtime handoff TON14/L2Solo#293.",
       "owner": "cov-d3",
-      "issue": "https://github.com/TON14/L2Solo/issues/330",
-      "plan": "Goal v10 target freeze (A6/R-D3a-4): keep the recorded JS/native minimum-damage/rounding default; add boundary vectors/tests for 0/1 min, perfect block=1, half-resist and magic full-failure base=1 on R-D3a-2 rows; do not silently switch to Lisvus min-1; runtime #293."
+      "issue": "https://github.com/TON14/L2Solo/issues/293",
+      "plan": "Goal v10 target freeze (A6/R-D3a-4): keep the recorded JS/native minimum-damage/rounding default; add boundary vectors/tests for 0/1 min, perfect block=1, half-resist and magic full-failure base=1 on R-D3a-2 rows; do not silently switch to Lisvus min-1. Goal v11 model sync: magicResistedDamage=1 theorem/vector annotation applied; Goal v12 clean-core runtime: add runtime boundary tests and align frozen runtime/adapter full-resist behavior under R-D3a-2; handoff TON14/L2Solo#293."
     },
     {
       "id": "req.gear_requirements",
@@ -54818,7 +54865,7 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "open",
-      "gapNotes": "Confirmed dead/unwired path: requirements_bitmask_holds has no hot caller; l2-stat-core consumes it only through its unwired PassiveSpec evaluation; hot passive gear gating uses RequiresDef in stat_sources. The bitmask interface differs from hot gating. Tracked in issue 346 (wire-vs-retire and verification-claims alignment) and cross-linked to issue 330/287.",
+      "gapNotes": "Confirmed dead/unwired path: requirements_bitmask_holds has no hot caller; l2-stat-core consumes it only through its unwired PassiveSpec evaluation; hot passive gear gating uses RequiresDef in stat_sources. The bitmask interface differs from hot gating. Tracked in issue 346 (wire-vs-retire and verification-claims alignment) and cross-linked to issue 293/287.",
       "owner": "cov-d3",
       "issue": "https://github.com/TON14/L2Solo/issues/346",
       "plan": "Decide wire-vs-retire (issue 346): if retained, wire the C4Spec-verified bitmask semantics into hot gating (or generate gear bits from RequiresDef) and add a refinement/equivalence bridge; if retired, remove/quarantine the dead path and correct COVERAGE wiring claims. Keep the C4Spec model and truth-table vectors green either way."
@@ -58096,7 +58143,7 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Active/persist/prune/restore characterizations, schema field preservation, expired-boundary exclusion and restore-after-persist completeness are proved. Restore stack re-application ordering, periodic slots None, packet refresh triggers and SQLite/JSON parse remain runtime-tested; debuff/toggle/periodic tick persistence gaps remain open (#293 items 3/4/10, #331). Goal v10 target freeze (A9-02/A10-15): L2Solo persistence policy; current partial behavior (buffs persisted; debuffs/toggles/periodic ticks not fully); Goal v11 policy decision persist-all vs documented partial; handoff #293.",
+      "gapNotes": "Active/persist/prune/restore characterizations, schema field preservation, expired-boundary exclusion and restore-after-persist completeness are proved. Restore stack re-application ordering, periodic slots None, packet refresh triggers and SQLite/JSON parse remain runtime-tested; debuff/toggle/periodic tick persistence gaps remain open (#293 items 3/4/10, #331). Goal v10 target freeze (A9-02/A10-15): L2Solo persistence policy; current partial behavior (buffs persisted; debuffs/toggles/periodic ticks not fully); Goal v12 policy decision persist-all vs documented partial; handoff #293.",
       "owner": "cov-d3",
       "issue": "https://github.com/TON14/L2Solo/issues/293",
       "plan": "Decide debuff and periodic-tick persistence policy; if persisting, add remaining/next-tick/expires fields to schema and restore, plus tests for relogin with active buff+DoT/HoT and expiry while offline; if not persisting, encode the explicit policy in vectors/docs; correct regression-matrix wording; cross-link issue 293 items 3/4/10."
@@ -58729,7 +58776,7 @@
           "C4Spec.Proofs.Reflection.redirect_iff"
         ],
         "status": "math-model",
-        "notes": "Effect-side melee split/bow/conservation, strict skill-reflection roll boundary, raid-boss/self guards and redirect iff are proved; the D3a C4Spec.Combat.reflectionSplit split helper is the separate damage.reflection evidence and is not claimed here (no duplicate claim). Known model limit L1: Reflection.lean retains its own aligned melee split definitions; sharing the D3a helper is a follow-up. Runtime hot callers still pass reflect_pct=0 and lack skill reflection (#330/#331); f64 stat assembly and RNG stream pinned by vectors."
+        "notes": "Effect-side melee split/bow/conservation, strict skill-reflection roll boundary, raid-boss/self guards and redirect iff are proved; the D3a C4Spec.Combat.reflectionSplit split helper is the separate damage.reflection evidence and is not claimed here (no duplicate claim). Known model limit L1: Reflection.lean retains its own aligned melee split definitions; sharing the D3a helper is a follow-up. Runtime hot callers still pass reflect_pct=0 and lack skill reflection (#293/#331); f64 stat assembly and RNG stream pinned by vectors."
       },
       "knownDivergences": [
         {
@@ -58791,9 +58838,9 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "open",
-      "gapNotes": "Effect-side melee split/bow/conservation, strict skill-reflection roll boundary, raid-boss/self guards and redirect iff are proved; the D3a C4Spec.Combat.reflectionSplit split helper is the separate damage.reflection evidence and is not claimed here (no duplicate claim). Known model limit L1: Reflection.lean retains its own aligned melee split definitions; sharing the D3a helper is a follow-up. Runtime hot callers still pass reflect_pct=0 and lack skill reflection (#330/#331); f64 stat assembly and RNG stream pinned by vectors.",
+      "gapNotes": "Effect-side melee split/bow/conservation, strict skill-reflection roll boundary, raid-boss/self guards and redirect iff are proved; the D3a C4Spec.Combat.reflectionSplit split helper is the separate damage.reflection evidence and is not claimed here (no duplicate claim). Known model limit L1: Reflection.lean retains its own aligned melee split definitions; sharing the D3a helper is a follow-up. Runtime hot callers still pass reflect_pct=0 and lack skill reflection (#293/#331); f64 stat assembly and RNG stream pinned by vectors.",
       "owner": "cov-d3",
-      "issue": "https://github.com/TON14/L2Solo/issues/330",
+      "issue": "https://github.com/TON14/L2Solo/issues/293",
       "plan": "Feed defender reflectDam into MeleeDefender.reflect_pct and apply reflected damage to the attacker with HP/death refs, dead/petrified guards and packets; implement reflectsSkill for offensive skills and reflected effect targets (except raid bosses); add vectors for split and skill-reflection chance and runtime tests with armor set 3551/Infinity weapons; cross-link D3a damage.reflection and D5 PvP.",
       "relatedRules": [
         "damage.reflection"
@@ -59730,7 +59777,7 @@
           "C4Spec.Proofs.WeaponSets.mergeStats_known"
         ],
         "status": "proven-component",
-        "notes": "Name/catalog, HP_DRAIN correction/effective absorbDam, PvP multiplier, passive skills, conditional gate and inline-over-passive merge membership are proved. Full 443-row catalog, 77 conditionals and f64 stat merge into EffectStatModifiers remain vector/runtime-pinned; absorbDam/absorbDamMul and other dropped keys (#330), behind-target conditionals and the missing 6584 correction in runtime remain gaps (#329)."
+        "notes": "Name/catalog, HP_DRAIN correction/effective absorbDam, PvP multiplier, passive skills, conditional gate and inline-over-passive merge membership are proved. Full 443-row catalog, 77 conditionals and f64 stat merge into EffectStatModifiers remain vector/runtime-pinned; absorbDam/absorbDamMul and other dropped keys (#293), behind-target conditionals and the missing 6584 correction in runtime remain gaps (#329)."
       },
       "knownDivergences": [
         {
@@ -59786,10 +59833,10 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Name/catalog, HP_DRAIN correction/effective absorbDam, PvP multiplier, passive skills, conditional gate and inline-over-passive merge membership are proved. Full 443-row catalog, 77 conditionals and f64 stat merge into EffectStatModifiers remain vector/runtime-pinned; absorbDam/absorbDamMul and other dropped keys (#330), behind-target conditionals and the missing 6584 correction in runtime remain gaps (#329).",
+      "gapNotes": "Name/catalog, HP_DRAIN correction/effective absorbDam, PvP multiplier, passive skills, conditional gate and inline-over-passive merge membership are proved. Full 443-row catalog, 77 conditionals and f64 stat merge into EffectStatModifiers remain vector/runtime-pinned; absorbDam/absorbDamMul and other dropped keys (#293), behind-target conditionals and the missing 6584 correction in runtime remain gaps (#329).",
       "owner": "cov-d3",
       "issue": "https://github.com/TON14/L2Solo/issues/329",
-      "plan": "Add the HP Drain 6584 absorbDam correction; ensure absorbDam and other keys reach the hot stat engine (issue 330); audit all 443 weapon_sa rows against public data; add vectors for representative SA passives and equip/unequip/HP-crossing tests; cross-link sa.weapon_procs and sets.armor_set_bonus."
+      "plan": "Add the HP Drain 6584 absorbDam correction; ensure absorbDam and other keys reach the hot stat engine (issue 293); audit all 443 weapon_sa rows against public data; add vectors for representative SA passives and equip/unequip/HP-crossing tests; cross-link sa.weapon_procs and sets.armor_set_bonus."
     },
     {
       "id": "sa.weapon_procs",
@@ -60276,7 +60323,7 @@
           "C4Spec.Proofs.WeaponSets.setWeaponConditional_known"
         ],
         "status": "proven-component",
-        "notes": "Set names/skills/parts, activation iff/monotonicity/known, all set active on own parts, missing-head inactive, activeSets membership/subset, shield selection and stats/conditional markers are proved. Full 45-set/55-skill catalog is hardcoded vector-pinned; absorbDam/pvp/vuln dropped keys (#330), weapon-kind conditional runtime matching and conditional set HP thresholds remain gaps (#329)."
+        "notes": "Set names/skills/parts, activation iff/monotonicity/known, all set active on own parts, missing-head inactive, activeSets membership/subset, shield selection and stats/conditional markers are proved. Full 45-set/55-skill catalog is hardcoded vector-pinned; absorbDam/pvp/vuln dropped keys (#293), weapon-kind conditional runtime matching and conditional set HP thresholds remain gaps (#329)."
       },
       "knownDivergences": [],
       "citationIds": [
@@ -60328,10 +60375,10 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Set names/skills/parts, activation iff/monotonicity/known, all set active on own parts, missing-head inactive, activeSets membership/subset, shield selection and stats/conditional markers are proved. Full 45-set/55-skill catalog is hardcoded vector-pinned; absorbDam/pvp/vuln dropped keys (#330), weapon-kind conditional runtime matching and conditional set HP thresholds remain gaps (#329).",
+      "gapNotes": "Set names/skills/parts, activation iff/monotonicity/known, all set active on own parts, missing-head inactive, activeSets membership/subset, shield selection and stats/conditional markers are proved. Full 45-set/55-skill catalog is hardcoded vector-pinned; absorbDam/pvp/vuln dropped keys (#293), weapon-kind conditional runtime matching and conditional set HP thresholds remain gaps (#329).",
       "owner": "cov-d3",
-      "issue": "https://github.com/TON14/L2Solo/issues/330",
-      "plan": "Audit the 45 sets/55 skills against public C4 armor-set data (parts, stats, shield skills, conditional weapon kinds); add vectors for all 45 activations/shield pairing; ensure absorbDam/pvp/vuln set stats reach the hot stat engine (issue 330); cross-link D2 item taxonomy.",
+      "issue": "https://github.com/TON14/L2Solo/issues/293",
+      "plan": "Audit the 45 sets/55 skills against public C4 armor-set data (parts, stats, shield skills, conditional weapon kinds); add vectors for all 45 activations/shield pairing; ensure absorbDam/pvp/vuln set stats reach the hot stat engine (issue 293); cross-link D2 item taxonomy.",
       "nativeRef": [
         {
           "symbol": "activeSetsFor",
@@ -61289,7 +61336,7 @@
       ]
     },
     "oracle-vectors/damage-formulas.json": {
-      "sha256": "d71cb6d6d1809eba1633111a28e03d0c3a55d79ce28e40bdd3814983235e1113",
+      "sha256": "2a2d901fde5f03b4da99b910c1a2a598acc0f5b23a51a1b142562ff9a7e53c90",
       "rules": [
         "damage.physical_formula",
         "damage.physical_skill_resolution",
@@ -61668,7 +61715,7 @@
       ]
     },
     "oracle-vectors/hit-land.json": {
-      "sha256": "1f33488f82c16886842b7e23d57da6448565701a58bf76812a05edc2a1af413d",
+      "sha256": "d1d43fdf5944173ba4ae87c84d36f8ada7aab1c4c8994918452660c067f9929d",
       "rules": [
         "hit.physical",
         "hit.attack_timing",
@@ -61687,7 +61734,10 @@
         "l2solo-js-formulas",
         "l2solo-js-game-time",
         "l2solo-js-hit-rules",
-        "lisvus-formulas-combat"
+        "lisvus-alt-settings",
+        "lisvus-formulas-combat",
+        "mobius-formulas",
+        "mobius-player-config"
       ]
     },
     "oracle-vectors/inventory-capacity.json": {
@@ -61810,7 +61860,7 @@
       ]
     },
     "oracle-vectors/manor-fishing-rift.json": {
-      "sha256": "b7c1e370d21a55cd706c8790ce8aaf0205d6c4d117f9ee7d11187b4b4cf5ca30",
+      "sha256": "ae74046a72186f92789f029bbefb3387e5df95dbaa00103742f62a9ab85609c8",
       "rules": [
         "manor.seed_catalog",
         "manor.sow_chance",
@@ -61823,6 +61873,7 @@
         "rift.passage_access"
       ],
       "citationIds": [
+        "c4-patch-notes-manor-system",
         "l2solo-data-castle-services",
         "l2solo-data-dimensional-diamonds",
         "l2solo-data-extractable-items",
@@ -61832,14 +61883,14 @@
         "l2solo-js-backpack",
         "l2solo-js-c4-extractable",
         "l2solo-js-castle-manor",
-        "l2solo-js-castle-manor-bypass",
-        "l2solo-js-castle-services",
         "l2solo-js-datacache",
         "l2solo-js-diamond-catalog",
         "l2solo-js-diamond-exchange",
         "l2solo-js-manor-data",
         "l2solo-rust-c4-rules-core",
-        "l2solo-rust-quest-second-prof"
+        "l2solo-rust-quest-second-prof",
+        "lisvus-castle-manor-manager",
+        "mobius-castle-manor-manager"
       ]
     },
     "oracle-vectors/movement-destination.json": {

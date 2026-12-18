@@ -336,58 +336,64 @@ theorem shieldBlockRate_nonpos {s d : Rat} (h : s ≤ 0) (facing bow : Bool) :
     shieldBlockRate s d facing bow = 0 := by
   unfold shieldBlockRate; simp [h]
 
-theorem rollShield_eq_perfect_iff {sr d : Rat} {f b : Bool} {rp rb : Rat}
+theorem rollShield_eq_perfect_iff {sr d : Rat} {f b : Bool} {rb rp : Rat}
     (h : 0 < shieldBlockRate sr d f b) :
-    rollShield sr d f b rp rb = .perfect ↔ 95 < rp * 100 := by
+    rollShield sr d f b rb rp = .perfect ↔
+      rb * 100 < shieldBlockRate sr d f b ∧ rp < shieldConditionalPerfectRate := by
   unfold rollShield
   dsimp only
   have h' : ¬ (shieldBlockRate sr d f b ≤ 0) := by grind
   rw [if_neg h']
-  by_cases hp : 95 < rp * 100
-  · rw [if_pos hp]; simp [hp]
-  · rw [if_neg hp]
-    by_cases hr : rb * 100 < shieldBlockRate sr d f b
-    · rw [if_pos hr]; simp [hp]
-    · rw [if_neg hr]; simp [hp]
+  by_cases hb : rb * 100 < shieldBlockRate sr d f b
+  · rw [if_pos hb]
+    by_cases hp : rp < shieldConditionalPerfectRate
+    · rw [if_pos hp]; simp [hb, hp]
+    · rw [if_neg hp]; simp [hb, hp]
+  · rw [if_neg hb]; simp [hb]
 
-theorem rollShield_eq_succeed_iff {sr d : Rat} {f b : Bool} {rp rb : Rat}
-    (h : 0 < shieldBlockRate sr d f b) (hp : ¬ (95 < rp * 100)) :
-    rollShield sr d f b rp rb = .succeed ↔ rb * 100 < shieldBlockRate sr d f b := by
-  unfold rollShield
-  dsimp only
-  have h' : ¬ (shieldBlockRate sr d f b ≤ 0) := by grind
-  rw [if_neg h', if_neg hp]
-  by_cases hr : rb * 100 < shieldBlockRate sr d f b
-  · rw [if_pos hr]; simp [hr]
-  · rw [if_neg hr]; simp [hr]
-
-theorem rollShield_eq_failed_iff {sr d : Rat} {f b : Bool} {rp rb : Rat}
+theorem rollShield_eq_succeed_iff {sr d : Rat} {f b : Bool} {rb rp : Rat}
     (h : 0 < shieldBlockRate sr d f b) :
-    rollShield sr d f b rp rb = .failed ↔
-      rp * 100 ≤ 95 ∧ shieldBlockRate sr d f b ≤ rb * 100 := by
+    rollShield sr d f b rb rp = .succeed ↔
+      rb * 100 < shieldBlockRate sr d f b ∧
+        ¬ (rp < shieldConditionalPerfectRate) := by
   unfold rollShield
   dsimp only
   have h' : ¬ (shieldBlockRate sr d f b ≤ 0) := by grind
   rw [if_neg h']
-  by_cases hp : 95 < rp * 100
-  · rw [if_pos hp]; constructor
-    · intro heq; cases heq
-    · intro hh; grind
-  · rw [if_neg hp]
-    by_cases hr : rb * 100 < shieldBlockRate sr d f b
-    · rw [if_pos hr]; constructor
-      · intro heq; cases heq
-      · intro hh; grind
-    · rw [if_neg hr]; simp; grind
+  by_cases hb : rb * 100 < shieldBlockRate sr d f b
+  · rw [if_pos hb]
+    by_cases hp : rp < shieldConditionalPerfectRate
+    · rw [if_pos hp]; simp [hb, hp]
+    · rw [if_neg hp]; simp [hb, hp]
+  · rw [if_neg hb]; simp [hb]
 
-theorem rollShield_failed_of_not_facing (sr d rp rb : Rat) (bow : Bool) :
-    rollShield sr d false bow rp rb = .failed := by
+theorem rollShield_eq_failed_iff {sr d : Rat} {f b : Bool} {rb rp : Rat}
+    (h : 0 < shieldBlockRate sr d f b) :
+    rollShield sr d f b rb rp = .failed ↔ shieldBlockRate sr d f b ≤ rb * 100 := by
+  unfold rollShield
+  dsimp only
+  have h' : ¬ (shieldBlockRate sr d f b ≤ 0) := by grind
+  rw [if_neg h']
+  by_cases hb : rb * 100 < shieldBlockRate sr d f b
+  · rw [if_pos hb]
+    have hle : ¬ (shieldBlockRate sr d f b ≤ rb * 100) := by grind
+    simp only [hle, iff_false]
+    intro heq
+    by_cases hp : rp < shieldConditionalPerfectRate
+    · rw [if_pos hp] at heq; cases heq
+    · rw [if_neg hp] at heq; cases heq
+  · rw [if_neg hb]
+    have hle : shieldBlockRate sr d f b ≤ rb * 100 := by grind
+    simp [hle]
+
+theorem rollShield_failed_of_not_facing (sr d rb rp : Rat) (bow : Bool) :
+    rollShield sr d false bow rb rp = .failed := by
   unfold rollShield
   rw [shieldBlockRate_not_facing]
   simp
 
 theorem rollShield_failed_of_nonpos {sr d : Rat} (hs : sr ≤ 0) (f b : Bool)
-    (rp rb : Rat) : rollShield sr d f b rp rb = .failed := by
+    (rb rp : Rat) : rollShield sr d f b rb rp = .failed := by
   unfold rollShield
   rw [shieldBlockRate_nonpos hs f b]
   simp
@@ -406,32 +412,37 @@ theorem shieldEffectivePDef_failed (pDef sp : Rat) :
     shieldEffectivePDef pDef sp .failed = pDef := by
   unfold shieldEffectivePDef; simp; grind
 
-theorem rollShield_perfect_takes_precedence {sr d : Rat} {f b : Bool} {rp rb : Rat}
-    (h : 0 < shieldBlockRate sr d f b) (hp : 95 < rp * 100) :
-    rollShield sr d f b rp rb = .perfect :=
-  (rollShield_eq_perfect_iff (sr := sr) (d := d) (f := f) (b := b) (rp := rp) (rb := rb) h).mpr hp
+theorem rollShield_block_required_for_perfect {sr d : Rat} {f b : Bool} {rb rp : Rat}
+    (hp : rollShield sr d f b rb rp = .perfect) :
+    rb * 100 < shieldBlockRate sr d f b ∧ rp < shieldConditionalPerfectRate := by
+  unfold rollShield at hp
+  dsimp only at hp
+  by_cases h0 : shieldBlockRate sr d f b ≤ 0
+  · rw [if_pos h0] at hp; cases hp
+  · rw [if_neg h0] at hp
+    by_cases hb : rb * 100 < shieldBlockRate sr d f b
+    · rw [if_pos hb] at hp
+      by_cases hp' : rp < shieldConditionalPerfectRate
+      · rw [if_pos hp'] at hp
+        exact ⟨hb, hp'⟩
+      · rw [if_neg hp'] at hp; cases hp
+    · rw [if_neg hb] at hp; cases hp
 
-theorem rollShield_succeed_mono_rate {sr d : Rat} {f b : Bool} {rp rb : Rat}
-    (h1 : 0 < shieldBlockRate sr d f b) (hs : rollShield sr d f b rp rb = .succeed)
+theorem rollShield_succeed_mono_rate {sr d : Rat} {f b : Bool} {rb rp : Rat}
+    (h1 : 0 < shieldBlockRate sr d f b) (hs : rollShield sr d f b rb rp = .succeed)
     {sr2 : Rat} (hle : shieldBlockRate sr d f b ≤ shieldBlockRate sr2 d f b) :
-    rollShield sr2 d f b rp rb = .perfect ∨
-      rollShield sr2 d f b rp rb = .succeed := by
-  have hnotperfect : ¬ (95 < rp * 100) := by
-    intro hp
-    have := (rollShield_eq_perfect_iff (sr := sr) (d := d) (f := f) (b := b) (rp := rp) (rb := rb) h1).mpr hp
-    rw [hs] at this; cases this
-  have hgt : rb * 100 < shieldBlockRate sr d f b :=
-    (rollShield_eq_succeed_iff (sr := sr) (d := d) (f := f) (b := b) (rp := rp) (rb := rb) h1 hnotperfect).mp hs
+    rollShield sr2 d f b rb rp = .perfect ∨
+      rollShield sr2 d f b rb rp = .succeed := by
+  have hs' := (rollShield_eq_succeed_iff (sr := sr) (d := d) (f := f) (b := b)
+    (rb := rb) (rp := rp) h1).mp hs
   have h2 : 0 < shieldBlockRate sr2 d f b := by grind
-  by_cases hp : 95 < rp * 100
-  · left
-    exact (rollShield_eq_perfect_iff (sr := sr2) (d := d) (f := f) (b := b) (rp := rp) (rb := rb) h2).mpr hp
-  · right
-    exact (rollShield_eq_succeed_iff (sr := sr2) (d := d) (f := f) (b := b) (rp := rp) (rb := rb) h2 hp).mpr (by grind)
+  right
+  exact (rollShield_eq_succeed_iff (sr := sr2) (d := d) (f := f) (b := b)
+    (rb := rb) (rp := rp) h2).mpr ⟨by grind, hs'.2⟩
 
 theorem shieldChances_zero (d : Rat) (f b : Bool) :
     shieldChances 0 d f b = (0, 0) := by
-  unfold shieldChances
+  unfold shieldChances shieldChancesWith
   rw [shieldBlockRate_nonpos (show (0 : Rat) ≤ 0 by grind) f b]
   simp
 
@@ -439,91 +450,133 @@ theorem shieldChances_bounds (sr d : Rat) (f b : Bool) :
     0 ≤ (shieldChances sr d f b).1 ∧ (shieldChances sr d f b).1 ≤ 1 ∧
     0 ≤ (shieldChances sr d f b).2 ∧
     (shieldChances sr d f b).1 + (shieldChances sr d f b).2 ≤ 1 := by
-  unfold shieldChances shieldPerfectBlockRate
+  unfold shieldChances shieldChancesWith shieldConditionalPerfectRate
   dsimp only
   by_cases h : shieldBlockRate sr d f b ≤ 0
   · rw [if_pos h]; refine ⟨?_, ?_, ?_, ?_⟩ <;> grind
   · rw [if_neg h]
-    have hr : 0 < shieldBlockRate sr d f b := by grind
     refine ⟨?_, ?_, ?_, ?_⟩ <;> grind
 
 theorem shieldChances_melee_rate (sr : Rat) (h : 0 < sr) :
     shieldChances sr (101 / 100) true false =
-      (1 / 20, (19 / 20) * min (sr * (101 / 100) / 100) 1) := by
-  unfold shieldChances shieldPerfectBlockRate
+      (min (sr * (101 / 100) / 100) 1 * shieldConditionalPerfectRate,
+        min (sr * (101 / 100) / 100) 1 * (1 - shieldConditionalPerfectRate)) := by
+  unfold shieldChances shieldChancesWith
   dsimp only
   rw [shieldBlockRate_melee h]
-  have hr : (sr * (101 / 100) : Rat) = 101 * sr / 100 := by grind
-  rw [hr]
-  have hpos : ¬ (101 * sr / 100 ≤ 0) := by grind
+  have hpos : ¬ (sr * (101 / 100) ≤ 0) := by grind
   rw [if_neg hpos]
-  apply Prod.ext <;> grind
 
 theorem shieldChances_known_values :
     shieldChances 0 (101 / 100) true true = (0, 0) ∧
-    shieldChances 20 (101 / 100) true false = (1 / 20, 1919 / 10000) ∧
-    shieldChances 20 (101 / 100) true true = (1 / 20, 24947 / 100000) ∧
-    shieldChances 5 (101 / 100) true false = (1 / 20, 1919 / 40000) ∧
-    shieldChances 5 (101 / 100) true true = (1 / 20, 24947 / 400000) ∧
-    shieldChances 40 (101 / 100) true false = (1 / 20, 1919 / 5000) ∧
-    shieldChances 40 (101 / 100) true true = (1 / 20, 24947 / 50000) := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    shieldChances 20 (101 / 100) true false = (101 / 12500, 606 / 3125) ∧
+    shieldChances 20 (101 / 100) true true = (1313 / 125000, 3939 / 15625) ∧
+    shieldChances 5 (101 / 100) true false = (101 / 50000, 303 / 6250) ∧
+    shieldChances 5 (101 / 100) true true = (1313 / 500000, 3939 / 62500) ∧
+    shieldChances 40 (101 / 100) true false = (101 / 6250, 1212 / 3125) ∧
+    shieldChances 40 (101 / 100) true true = (1313 / 62500, 7878 / 15625) ∧
+    shieldChances 200 (101 / 100) true false = (1 / 25, 24 / 25) ∧
+    shieldChancesWith 0 20 (101 / 100) true false = (0, 101 / 500) ∧
+    shieldChancesWith 1 20 (101 / 100) true false = (101 / 500, 0) ∧
+    shieldChancesWith (8 / 100) 20 (101 / 100) true false = (101 / 6250, 2323 / 12500) ∧
+    shieldChancesWith (10 / 100) 20 (101 / 100) true false = (101 / 5000, 909 / 5000) := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · exact shieldChances_zero (101 / 100) true true
   · rw [shieldChances_melee_rate 20 (by grind : (0 : Rat) < 20)]
     have hmin : min ((20 * (101 / 100) : Rat) / 100) 1 = 101 / 500 := by grind
-    rw [hmin]; apply Prod.ext <;> grind
-  · unfold shieldChances
+    rw [hmin]; unfold shieldConditionalPerfectRate; apply Prod.ext <;> grind
+  · unfold shieldChances shieldChancesWith
     dsimp only
     rw [shieldBlockRate_bow (by grind : (0 : Rat) < 20)]
-    have hrate : ((20 * (101 / 100) * (13 / 10) : Rat)) = 1313 / 50 := by grind
-    rw [hrate]
-    have hpos : ¬ ((1313 / 50 : Rat) ≤ 0) := by grind
+    have hpos : ¬ ((20 * (101 / 100) * (13 / 10) : Rat) ≤ 0) := by grind
     rw [if_neg hpos]
-    have hmin : min (((1313 / 50 : Rat)) / 100) 1 = 1313 / 5000 := by grind
-    rw [hmin]; unfold shieldPerfectBlockRate; apply Prod.ext <;> grind
+    have hmin : min (((20 * (101 / 100) * (13 / 10) : Rat)) / 100) 1 = 1313 / 5000 := by grind
+    rw [hmin]; unfold shieldConditionalPerfectRate; apply Prod.ext <;> grind
   · rw [shieldChances_melee_rate 5 (by grind : (0 : Rat) < 5)]
     have hmin : min ((5 * (101 / 100) : Rat) / 100) 1 = 101 / 2000 := by grind
-    rw [hmin]; apply Prod.ext <;> grind
-  · unfold shieldChances
+    rw [hmin]; unfold shieldConditionalPerfectRate; apply Prod.ext <;> grind
+  · unfold shieldChances shieldChancesWith
     dsimp only
     rw [shieldBlockRate_bow (by grind : (0 : Rat) < 5)]
-    have hrate : ((5 * (101 / 100) * (13 / 10) : Rat)) = 1313 / 200 := by grind
-    rw [hrate]
-    have hpos : ¬ ((1313 / 200 : Rat) ≤ 0) := by grind
+    have hpos : ¬ ((5 * (101 / 100) * (13 / 10) : Rat) ≤ 0) := by grind
     rw [if_neg hpos]
-    have hmin : min (((1313 / 200 : Rat)) / 100) 1 = 1313 / 20000 := by grind
-    rw [hmin]; unfold shieldPerfectBlockRate; apply Prod.ext <;> grind
+    have hmin : min (((5 * (101 / 100) * (13 / 10) : Rat)) / 100) 1 = 1313 / 20000 := by grind
+    rw [hmin]; unfold shieldConditionalPerfectRate; apply Prod.ext <;> grind
   · rw [shieldChances_melee_rate 40 (by grind : (0 : Rat) < 40)]
     have hmin : min ((40 * (101 / 100) : Rat) / 100) 1 = 101 / 250 := by grind
-    rw [hmin]; apply Prod.ext <;> grind
-  · unfold shieldChances
+    rw [hmin]; unfold shieldConditionalPerfectRate; apply Prod.ext <;> grind
+  · unfold shieldChances shieldChancesWith
     dsimp only
     rw [shieldBlockRate_bow (by grind : (0 : Rat) < 40)]
-    have hrate : ((40 * (101 / 100) * (13 / 10) : Rat)) = 1313 / 25 := by grind
-    rw [hrate]
-    have hpos : ¬ ((1313 / 25 : Rat) ≤ 0) := by grind
+    have hpos : ¬ ((40 * (101 / 100) * (13 / 10) : Rat) ≤ 0) := by grind
     rw [if_neg hpos]
-    have hmin : min (((1313 / 25 : Rat)) / 100) 1 = 1313 / 2500 := by grind
-    rw [hmin]; unfold shieldPerfectBlockRate; apply Prod.ext <;> grind
+    have hmin : min (((40 * (101 / 100) * (13 / 10) : Rat)) / 100) 1 = 1313 / 2500 := by grind
+    rw [hmin]; unfold shieldConditionalPerfectRate; apply Prod.ext <;> grind
+  · unfold shieldChances shieldChancesWith
+    dsimp only
+    rw [shieldBlockRate_melee (by grind : (0 : Rat) < 200)]
+    have hpos : ¬ ((200 * (101 / 100) : Rat) ≤ 0) := by grind
+    rw [if_neg hpos]
+    have hmin : min (((200 * (101 / 100) : Rat)) / 100) 1 = 1 := by grind
+    rw [hmin]; unfold shieldConditionalPerfectRate; apply Prod.ext <;> grind
+  · unfold shieldChancesWith
+    dsimp only
+    rw [shieldBlockRate_melee (by grind : (0 : Rat) < 20)]
+    have hpos : ¬ ((20 * (101 / 100) : Rat) ≤ 0) := by grind
+    rw [if_neg hpos]
+    have hmin : min (((20 * (101 / 100) : Rat)) / 100) 1 = 101 / 500 := by grind
+    rw [hmin]; apply Prod.ext <;> grind
+  · unfold shieldChancesWith
+    dsimp only
+    rw [shieldBlockRate_melee (by grind : (0 : Rat) < 20)]
+    have hpos : ¬ ((20 * (101 / 100) : Rat) ≤ 0) := by grind
+    rw [if_neg hpos]
+    have hmin : min (((20 * (101 / 100) : Rat)) / 100) 1 = 101 / 500 := by grind
+    rw [hmin]; apply Prod.ext <;> grind
+  · unfold shieldChancesWith
+    dsimp only
+    rw [shieldBlockRate_melee (by grind : (0 : Rat) < 20)]
+    have hpos : ¬ ((20 * (101 / 100) : Rat) ≤ 0) := by grind
+    rw [if_neg hpos]
+    have hmin : min (((20 * (101 / 100) : Rat)) / 100) 1 = 101 / 500 := by grind
+    rw [hmin]; apply Prod.ext <;> grind
+  · unfold shieldChancesWith
+    dsimp only
+    rw [shieldBlockRate_melee (by grind : (0 : Rat) < 20)]
+    have hpos : ¬ ((20 * (101 / 100) : Rat) ≤ 0) := by grind
+    rw [if_neg hpos]
+    have hmin : min (((20 * (101 / 100) : Rat)) / 100) 1 = 101 / 500 := by grind
+    rw [hmin]; apply Prod.ext <;> grind
 
 theorem rollShield_known_outcomes :
-    rollShield 20 (101 / 100) true false (96 / 100) 0 = .perfect ∧
-    rollShield 20 (101 / 100) true false (94 / 100) (1 / 10) = .succeed ∧
-    rollShield 20 (101 / 100) true false (94 / 100) (1 / 2) = .failed ∧
-    rollShield 80 (11 / 10) false false (99 / 100) 0 = .failed ∧
-    rollShield 20 (101 / 100) true true (94 / 100) (1 / 5) = .succeed ∧
-    rollShield 20 (51 / 25) true false (94 / 100) (4 / 5) = .failed := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
-  · rw [rollShield_eq_perfect_iff (by rw [shieldBlockRate_melee (by grind)]; grind)]; grind
-  · rw [rollShield_eq_succeed_iff (by rw [shieldBlockRate_melee (by grind)]; grind) (by grind)]
-    rw [shieldBlockRate_melee (by grind)]; grind
-  · rw [rollShield_eq_failed_iff (by rw [shieldBlockRate_melee (by grind)]; grind)]
-    rw [shieldBlockRate_melee (by grind)]; constructor <;> grind
-  · exact rollShield_failed_of_not_facing 80 (11 / 10) (99 / 100) 0 false
-  · rw [rollShield_eq_succeed_iff (by rw [shieldBlockRate_bow (by grind)]; grind) (by grind)]
-    rw [shieldBlockRate_bow (by grind)]; grind
-  · rw [rollShield_eq_failed_iff (by rw [shieldBlockRate_melee (by grind)]; grind)]
-    rw [shieldBlockRate_melee (by grind)]; constructor <;> grind
+    rollShield 20 (101 / 100) true false (1 / 2) 0 = .failed ∧
+    rollShield 20 (101 / 100) true false (1 / 10) (3 / 100) = .perfect ∧
+    rollShield 20 (101 / 100) true false (1 / 10) (4 / 100) = .succeed ∧
+    rollShield 20 (101 / 100) true false (1 / 10) (96 / 100) = .succeed ∧
+    rollShield 20 (101 / 100) true false (101 / 500) 0 = .failed ∧
+    rollShield 20 (101 / 100) true false (1 / 10) (1 / 25) = .succeed ∧
+    rollShield 80 (11 / 10) false false 0 0 = .failed ∧
+    rollShield 20 (101 / 100) true true (1 / 5) (3 / 100) = .perfect ∧
+    rollShield 20 (51 / 25) true false (4 / 5) 0 = .failed := by
+  have hmelee : shieldBlockRate 20 (101 / 100) true false = 101 / 5 := by
+    rw [shieldBlockRate_melee (by grind : (0 : Rat) < 20)]; grind
+  have hmelee' : 0 < shieldBlockRate 20 (101 / 100) true false := by rw [hmelee]; grind
+  have hbow : shieldBlockRate 20 (101 / 100) true true = 1313 / 50 := by
+    rw [shieldBlockRate_bow (by grind : (0 : Rat) < 20)]; grind
+  have hbow' : 0 < shieldBlockRate 20 (101 / 100) true true := by rw [hbow]; grind
+  have hslow : shieldBlockRate 20 (51 / 25) true false = 204 / 5 := by
+    rw [shieldBlockRate_melee (by grind : (0 : Rat) < 20)]; grind
+  have hslow' : 0 < shieldBlockRate 20 (51 / 25) true false := by rw [hslow]; grind
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [rollShield_eq_failed_iff hmelee']; rw [hmelee]; grind
+  · rw [rollShield_eq_perfect_iff hmelee']; rw [hmelee]; unfold shieldConditionalPerfectRate; grind
+  · rw [rollShield_eq_succeed_iff hmelee']; rw [hmelee]; unfold shieldConditionalPerfectRate; grind
+  · rw [rollShield_eq_succeed_iff hmelee']; rw [hmelee]; unfold shieldConditionalPerfectRate; grind
+  · rw [rollShield_eq_failed_iff hmelee']; rw [hmelee]; grind
+  · rw [rollShield_eq_succeed_iff hmelee']; rw [hmelee]; unfold shieldConditionalPerfectRate; grind
+  · exact rollShield_failed_of_not_facing 80 (11 / 10) 0 0 false
+  · rw [rollShield_eq_perfect_iff hbow']; rw [hbow]; unfold shieldConditionalPerfectRate; grind
+  · rw [rollShield_eq_failed_iff hslow']; rw [hslow]; grind
 
 /-! ## Blow land (`hit.blow_land`) -/
 
@@ -758,7 +811,7 @@ theorem magicHalfDamage_known_values :
   · unfold magicHalfDamage; rw [jsRound_eq_of_bounds (n := 51) (by grind) (by grind)]; decide
   · unfold magicHalfDamage; rw [jsRound_eq_of_bounds (n := 52) (by grind) (by grind)]; decide
 
-theorem magicResistedDamage_zero : magicResistedDamage = 0 := rfl
+theorem magicResistedDamage_one : magicResistedDamage = 1 := rfl
 theorem magicFailureDamageC4_one : magicFailureDamageC4 = 1 := rfl
 
 theorem reflectionRedirect_le (damage percent : Nat) :
@@ -1570,26 +1623,83 @@ theorem magicOutcome_gap_auto_resist (attackerLevel targetLevel magicLevel level
   have hle : ¬ (targetLevel ≤ attackerLevel + 9) := by omega
   rw [if_neg hle]
 
-theorem magicOutcomeDamage_full (base : Int) :
-    magicOutcomeDamage base .full = base := rfl
-theorem magicOutcomeDamage_half (base : Int) :
-    magicOutcomeDamage base .half = magicHalfDamage (base : Rat) := by
-  unfold magicOutcomeDamage; rw [show magicHalfDamage (base : Rat) = max 1 (jsRound ((base : Rat) / 2)) from rfl]
-theorem magicOutcomeDamage_resisted (base : Int) :
-    magicOutcomeDamage base .resisted = 0 := rfl
-theorem magicOutcomeDamage_half_ge_one (base : Int) :
-    1 ≤ magicOutcomeDamage base .half := by
-  unfold magicOutcomeDamage; grind
+theorem magicOutcomeDamage_full (base : Rat) (c : Bool) :
+    magicOutcomeDamage base .full c = jsRound (if c then 4 * base else base) := rfl
+
+theorem magicOutcomeDamage_half (base : Rat) (c : Bool) :
+    magicOutcomeDamage base .half c =
+      max 1 (jsRound (if c then 2 * base else base / 2)) := by
+  unfold magicOutcomeDamage magicOutcomeBaseRaw
+  cases c
+  · simp
+  · simp
+    rw [show (4 : Rat) * (base / 2) = 2 * base by grind]
+
+theorem magicOutcomeDamage_resisted (base : Rat) (c : Bool) :
+    magicOutcomeDamage base .resisted c = if c then 4 else 1 := by
+  unfold magicOutcomeDamage magicOutcomeBaseRaw
+  cases c
+  · simp [magicFailureDamageC4]
+    exact jsRound_intCast 1
+  · simp [magicFailureDamageC4]
+    exact jsRound_intCast 4
+
+theorem magicOutcomeDamage_half_ge_one (base : Rat) (c : Bool) :
+    1 ≤ magicOutcomeDamage base .half c := by
+  unfold magicOutcomeDamage magicOutcomeBaseRaw
+  cases c <;> simp <;> grind
+
+theorem magicOutcomeDamage_crit_full (base : Rat) :
+    magicOutcomeDamage base .full true = jsRound (4 * base) := by
+  rw [magicOutcomeDamage_full]; simp
+
+theorem magicOutcomeDamage_crit_half (base : Rat) :
+    magicOutcomeDamage base .half true = max 1 (jsRound (2 * base)) := by
+  rw [magicOutcomeDamage_half]; simp
+
+theorem magicOutcomeDamage_crit_resisted (base : Rat) :
+    magicOutcomeDamage base .resisted true = 4 := by
+  rw [magicOutcomeDamage_resisted]; simp
+
+theorem magicOutcomeDamage_crit_known_values :
+    magicOutcomeDamage 100 .full true = 400 ∧
+    magicOutcomeDamage 101 .half true = 202 ∧
+    magicOutcomeDamage 100 .half true = 200 ∧
+    magicOutcomeDamage 100 .resisted true = 4 ∧
+    magicOutcomeDamage 100 .full false = 100 ∧
+    magicOutcomeDamage 100 .half false = 50 ∧
+    magicOutcomeDamage 100 .resisted false = 1 := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [magicOutcomeDamage_crit_full]
+    rw [jsRound_eq_of_bounds (n := 400) (by grind) (by grind)]
+  · rw [magicOutcomeDamage_crit_half]
+    rw [show (2 : Rat) * 101 = 202 by grind]
+    rw [jsRound_eq_of_bounds (n := 202) (by grind) (by grind)]
+    decide
+  · rw [magicOutcomeDamage_crit_half]
+    rw [show (2 : Rat) * 100 = 200 by grind]
+    rw [jsRound_eq_of_bounds (n := 200) (by grind) (by grind)]
+    decide
+  · rw [magicOutcomeDamage_crit_resisted]
+  · rw [magicOutcomeDamage_full]
+    simp
+    rw [jsRound_eq_of_bounds (n := 100) (by grind) (by grind)]
+  · rw [magicOutcomeDamage_half]
+    simp
+    rw [jsRound_eq_of_bounds (n := 50) (by grind) (by grind)]
+    decide
+  · rw [magicOutcomeDamage_resisted]
+    simp
 
 /-! ## Physical skill resolution (`damage.physical_skill_resolution`) -/
 
 theorem resolvePhysicalSkill_perfect (pAtk : Rat) (pAtkRnd : Nat) (pDef shieldPDef : Rat)
     (power critMul critAdd modifier : Rat) (soulshot bow facing : Bool)
     (shieldRate dexMod baseCritRate strMod : Rat) (blow : Bool)
-    (rp rb rsp rc : Rat)
-    (h : rollShield shieldRate dexMod facing bow rp rb = .perfect) :
+    (rb rp rsp rc : Rat)
+    (h : rollShield shieldRate dexMod facing bow rb rp = .perfect) :
     resolvePhysicalSkill pAtk pAtkRnd pDef shieldPDef power critMul critAdd modifier
-      soulshot bow facing shieldRate dexMod baseCritRate strMod blow rp rb rsp rc =
+      soulshot bow facing shieldRate dexMod baseCritRate strMod blow rb rp rsp rc =
       (1, false, .perfect) := by
   unfold resolvePhysicalSkill
   dsimp only
@@ -1598,23 +1708,23 @@ theorem resolvePhysicalSkill_perfect (pAtk : Rat) (pAtkRnd : Nat) (pDef shieldPD
 theorem resolvePhysicalSkill_nonneg (pAtk : Rat) (pAtkRnd : Nat) (pDef shieldPDef : Rat)
     (power critMul critAdd modifier : Rat) (soulshot bow facing : Bool)
     (shieldRate dexMod baseCritRate strMod : Rat) (blow : Bool)
-    (rp rb rsp rc : Rat) :
+    (rb rp rsp rc : Rat) :
     0 ≤ (resolvePhysicalSkill pAtk pAtkRnd pDef shieldPDef power critMul critAdd modifier
-      soulshot bow facing shieldRate dexMod baseCritRate strMod blow rp rb rsp rc).1 := by
+      soulshot bow facing shieldRate dexMod baseCritRate strMod blow rb rp rsp rc).1 := by
   unfold resolvePhysicalSkill
   dsimp only
-  by_cases h : rollShield shieldRate dexMod facing bow rp rb = .perfect
+  by_cases h : rollShield shieldRate dexMod facing bow rb rp = .perfect
   · rw [if_pos h]; grind
   · rw [if_neg h]
     exact skillCritDamage_nonneg _ _
 
 theorem resolvePhysicalSkill_blow_branch (pAtk : Rat) (pAtkRnd : Nat) (pDef shieldPDef : Rat)
     (power critMul critAdd modifier : Rat) (soulshot bow facing : Bool)
-    (shieldRate dexMod baseCritRate strMod : Rat) (rp rb rsp rc : Rat)
-    (h : rollShield shieldRate dexMod facing bow rp rb ≠ .perfect) :
+    (shieldRate dexMod baseCritRate strMod : Rat) (rb rp rsp rc : Rat)
+    (h : rollShield shieldRate dexMod facing bow rb rp ≠ .perfect) :
     resolvePhysicalSkill pAtk pAtkRnd pDef shieldPDef power critMul critAdd modifier
-      soulshot bow facing shieldRate dexMod baseCritRate strMod true rp rb rsp rc =
-      (let outcome := rollShield shieldRate dexMod facing bow rp rb
+      soulshot bow facing shieldRate dexMod baseCritRate strMod true rb rp rsp rc =
+      (let outcome := rollShield shieldRate dexMod facing bow rb rp
        let effPDef := shieldEffectivePDef pDef shieldPDef outcome
        let raw := blowRawDamage pAtk pAtkRnd effPDef power soulshot critMul critAdd rsp * modifier
        let rounded := jsRound raw
@@ -1627,11 +1737,11 @@ theorem resolvePhysicalSkill_blow_branch (pAtk : Rat) (pAtkRnd : Nat) (pDef shie
 
 theorem resolvePhysicalSkill_melee_branch (pAtk : Rat) (pAtkRnd : Nat) (pDef shieldPDef : Rat)
     (power critMul critAdd modifier : Rat) (soulshot bow facing : Bool)
-    (shieldRate dexMod baseCritRate strMod : Rat) (rp rb rsp rc : Rat)
-    (h : rollShield shieldRate dexMod facing bow rp rb ≠ .perfect) :
+    (shieldRate dexMod baseCritRate strMod : Rat) (rb rp rsp rc : Rat)
+    (h : rollShield shieldRate dexMod facing bow rb rp ≠ .perfect) :
     resolvePhysicalSkill pAtk pAtkRnd pDef shieldPDef power critMul critAdd modifier
-      soulshot bow facing shieldRate dexMod baseCritRate strMod false rp rb rsp rc =
-      (let outcome := rollShield shieldRate dexMod facing bow rp rb
+      soulshot bow facing shieldRate dexMod baseCritRate strMod false rb rp rsp rc =
+      (let outcome := rollShield shieldRate dexMod facing bow rb rp
        let effPDef := shieldEffectivePDef pDef shieldPDef outcome
        let raw := meleeRawDamage pAtk pAtkRnd effPDef false soulshot power critMul critAdd rsp * modifier
        let rounded := jsRound raw
@@ -1644,9 +1754,12 @@ theorem resolvePhysicalSkill_melee_branch (pAtk : Rat) (pAtkRnd : Nat) (pDef shi
 
 theorem physicalSkill_perfect_block_known :
     resolvePhysicalSkill 100 10 80 40 50 1 0 1 false false true 20 (101 / 100) 15 (59 / 100)
-      false (96 / 100) 0 (1 / 2) (1 / 2) = (1, false, .perfect) := by
+      false 0 (3 / 100) (1 / 2) (1 / 2) = (1, false, .perfect) := by
   apply resolvePhysicalSkill_perfect
-  exact rollShield_known_outcomes.1
+  rw [rollShield_eq_perfect_iff (by rw [shieldBlockRate_melee (by grind : (0 : Rat) < 20)]; grind)]
+  unfold shieldConditionalPerfectRate
+  rw [shieldBlockRate_melee (by grind : (0 : Rat) < 20)]
+  grind
 
 /-! ## Melee reflection (`damage.reflection`) -/
 

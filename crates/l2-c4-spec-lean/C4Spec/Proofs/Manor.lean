@@ -277,8 +277,12 @@ theorem harvestChance_le_100 (p t : Int) : harvestChance p t ≤ 100 := by
 /-! ## Manor order/trade proofs -/
 
 theorem manorTurnover_known :
-    manorTurnover 72361000 = 1206000 ∧ manorTurnover 87606000 = 87606000 ∧
-    manorTurnover 159366000 = 87606000 := by decide
+    manorTurnover 72001000 = -14040000 ∧
+    manorTurnover 72359999 = -14040000 ∧
+    manorTurnover 72360000 = 72360000 ∧
+    manorTurnover 72361000 = 72360000 ∧
+    manorTurnover 158760000 = 158760000 ∧
+    manorTurnover 159366000 = 158760000 := by decide
 
 theorem manorRemaining_none (now : Int) : manorRemaining none now = 0 := rfl
 theorem manorRemaining_before {c : ManorOrderConfig} {now : Int} (h : c.starts > now) :
@@ -303,6 +307,42 @@ theorem manorConfigureAllowed_known :
     manorConfigureAllowed false 0 0 0 10 = true ∧
     manorConfigureAllowed true 10 100 3 10 = false ∧
     manorConfigureAllowed true 10 100 2 10 = true := by decide
+
+theorem manorConfigWindowAllowed_iff (nowMs : Int) :
+    manorConfigWindowAllowed nowMs = true ↔
+      manorConfigWindowStartMs ≤ Int.emod nowMs manorDayMs ∨
+        Int.emod nowMs manorDayMs < manorConfigWindowEndMs := by
+  unfold manorConfigWindowAllowed
+  simp [decide_eq_true_eq]
+
+theorem manorConfigWindowAllowed_known :
+    manorConfigWindowAllowed 0 = true ∧
+    manorConfigWindowAllowed 21540000 = true ∧
+    manorConfigWindowAllowed 21600000 = false ∧
+    manorConfigWindowAllowed 43200000 = false ∧
+    manorConfigWindowAllowed 54000000 = false ∧
+    manorConfigWindowAllowed 71940000 = false ∧
+    manorConfigWindowAllowed 72000000 = true ∧
+    manorConfigWindowAllowed 72360000 = true ∧
+    manorConfigWindowAllowed 90000000 = true := by decide
+
+theorem manorConfigureAllowedAt_iff (nowMs : Int) (isCrop : Bool)
+    (quantity price rewardType quota : Nat) :
+    manorConfigureAllowedAt nowMs isCrop quantity price rewardType quota = true ↔
+      manorConfigureAllowed isCrop quantity price rewardType quota = true ∧
+        manorConfigWindowAllowed nowMs = true := by
+  unfold manorConfigureAllowedAt
+  simp [Bool.and_eq_true]
+
+theorem manorConfigureAllowedAt_known :
+    manorConfigureAllowedAt 72000000 false 10 100 0 10 = true ∧
+    manorConfigureAllowedAt 71940000 false 10 100 0 10 = false ∧
+    manorConfigureAllowedAt 21540000 false 10 100 0 10 = true ∧
+    manorConfigureAllowedAt 21600000 false 10 100 0 10 = false ∧
+    manorConfigureAllowedAt 72360000 false 10 100 0 10 = true ∧
+    manorConfigureAllowedAt 90000000 true 10 100 2 10 = true ∧
+    manorConfigureAllowedAt 72000000 false 11 100 0 10 = false := by decide
+
 theorem manorTick_none (now : Int) : manorTick none now = none := rfl
 theorem manorTick_before {c : ManorOrderConfig} {now : Int} (h : c.starts > now) :
     manorTick (some c) now = some c := by unfold manorTick; simp [h]
@@ -386,13 +426,91 @@ theorem manorBuy_left_conservation (adena treasury : Nat) (order : ManorOrderCon
   omega
 theorem manorBuy_known :
     manorBuy 1000 0 { quantity := 10, price := 100, starts := 0, left := 10, period := 0, rewardType := 0 } 10 1000 =
-      some { adenaAfter := 0, itemGain := 10, treasuryAfter := 1000, leftAfter := 0, periodAfter := -85194000 } := by decide
+      some { adenaAfter := 0, itemGain := 10, treasuryAfter := 1000, leftAfter := 0, periodAfter := -14040000 } := by decide
 theorem manorBuy_over_stock_none :
     manorBuy 1000 0 { quantity := 10, price := 100, starts := 0, left := 10, period := 0, rewardType := 0 } 11 1000 = none := by decide
 theorem manorBuy_over_50000_none :
     manorBuy 100000000 0 { quantity := 60000, price := 100, starts := 0, left := 60000, period := 0, rewardType := 0 } 50001 1000 = none := by decide
 theorem manorBuy_insufficient_adena_none :
     manorBuy 999 0 { quantity := 10, price := 100, starts := 0, left := 10, period := 0, rewardType := 0 } 10 1000 = none := by decide
+
+/-! ## Manor 06:00 reserve, crop procurement commission/debit and 20:00 settlement proofs -/
+
+theorem manorProjectedCost_eq (seedCost cropCost : Nat) :
+    manorProjectedCost seedCost cropCost = seedCost + cropCost := rfl
+
+theorem manorReserveAllowed_iff (treasury projectedCost : Nat) :
+    manorReserveAllowed treasury projectedCost = true ↔ projectedCost ≤ treasury := by
+  unfold manorReserveAllowed; simp
+theorem manorReserveAllowed_known :
+    manorReserveAllowed 1000 300 = true ∧
+    manorReserveAllowed 300 300 = true ∧
+    manorReserveAllowed 299 300 = false := by decide
+theorem manorReserve_isSome_iff (treasury seedCost cropCost : Nat) :
+    (manorReserve treasury seedCost cropCost).isSome = true ↔
+      manorProjectedCost seedCost cropCost ≤ treasury := by
+  unfold manorReserve manorReserveAllowed manorProjectedCost
+  by_cases h : seedCost + cropCost ≤ treasury <;> simp [h]
+theorem manorReserve_fields {treasury seedCost cropCost : Nat} {out : ManorReserveOutcome}
+    (h : manorReserve treasury seedCost cropCost = some out) :
+    out.treasuryAfter = treasury - manorProjectedCost seedCost cropCost ∧
+      out.reserved = manorProjectedCost seedCost cropCost := by
+  unfold manorReserve at h
+  dsimp only at h
+  split at h
+  · simp only [Option.some.injEq] at h
+    subst h
+    simp [manorProjectedCost]
+  · simp at h
+theorem manorReserve_conservation {treasury seedCost cropCost : Nat} {out : ManorReserveOutcome}
+    (h : manorReserve treasury seedCost cropCost = some out) :
+    out.treasuryAfter + out.reserved = treasury := by
+  have hf := manorReserve_fields h
+  have hsome : (manorReserve treasury seedCost cropCost).isSome = true := by rw [h]; rfl
+  have hle := (manorReserve_isSome_iff treasury seedCost cropCost).mp hsome
+  rw [hf.1, hf.2]
+  omega
+theorem manorReserve_known :
+    manorReserve 1000 100 200 = some { treasuryAfter := 700, reserved := 300 } ∧
+    manorReserve 300 100 200 = some { treasuryAfter := 0, reserved := 300 } ∧
+    manorReserve 1000 0 0 = some { treasuryAfter := 1000, reserved := 0 } ∧
+    manorReserve 100 200 0 = none ∧
+    manorReserve 100 0 101 = none := by decide
+
+theorem manorSellCommission_same (cost : Nat) : manorSellCommission cost false = 0 := rfl
+theorem manorSellCommission_cross (cost : Nat) :
+    manorSellCommission cost true = (cost * 5) / 100 := rfl
+theorem manorSellCommission_known :
+    manorSellCommission 0 true = 0 ∧
+    manorSellCommission 99 true = 4 ∧
+    manorSellCommission 100 false = 0 ∧
+    manorSellCommission 100 true = 5 ∧
+    manorSellCommission 101 true = 5 := by decide
+theorem manorSellCommission_le_cost (cost : Nat) (crossTerritory : Bool) :
+    manorSellCommission cost crossTerritory ≤ cost := by
+  cases crossTerritory with
+  | false => simp [manorSellCommission]
+  | true =>
+    simp only [manorSellCommission, if_true]
+    have h : cost * 5 ≤ cost * 100 := Nat.mul_le_mul_left cost (by decide)
+    calc (cost * 5) / 100 ≤ (cost * 100) / 100 := Nat.div_le_div_right h
+      _ = cost := by simp
+theorem manorSellTreasuryDebit_same (cost : Nat) :
+    manorSellTreasuryDebit cost false = cost := by
+  simp [manorSellTreasuryDebit, manorSellCommission]
+theorem manorSellTreasuryDebit_cross (cost : Nat) :
+    manorSellTreasuryDebit cost true = cost + (cost * 5) / 100 := rfl
+theorem manorSellTreasuryDebit_known :
+    manorSellTreasuryDebit 100 false = 100 ∧
+    manorSellTreasuryDebit 99 true = 103 ∧
+    manorSellTreasuryDebit 100 true = 105 ∧
+    manorSellTreasuryDebit 101 true = 106 := by decide
+theorem manorSellTreasuryDebit_bounds (cost : Nat) (crossTerritory : Bool) :
+    cost ≤ manorSellTreasuryDebit cost crossTerritory ∧
+      manorSellTreasuryDebit cost crossTerritory ≤ 2 * cost := by
+  have hle := manorSellCommission_le_cost cost crossTerritory
+  unfold manorSellTreasuryDebit
+  constructor <;> omega
 
 theorem manorSellReward_primary (order : ManorOrderConfig) (row : SeedRow) (h : order.rewardType ≠ 2) :
     manorSellReward order row = row.primaryReward := by
@@ -407,44 +525,140 @@ theorem manorSellRewardCount_zero_price (cost : Nat) :
 theorem manorSellRewardCount_known :
     manorSellRewardCount 1000 100 = 10 ∧ manorSellRewardCount 100 100 = 1 ∧
     manorSellRewardCount 99 100 = 0 := by decide
-theorem manorSell_isSome_iff (harvestBefore : Nat) (order : ManorOrderConfig) (row : SeedRow)
-    (now : Int) (amount rewardItemPrice : Nat) :
-    (manorSell harvestBefore order row now amount rewardItemPrice).isSome ↔
+theorem manorSell_isSome_iff (treasury harvestBefore : Nat) (order : ManorOrderConfig) (row : SeedRow)
+    (now : Int) (amount rewardItemPrice : Nat) (crossTerritory : Bool) :
+    (manorSell treasury harvestBefore order row now amount rewardItemPrice crossTerritory).isSome ↔
       0 < amount ∧ amount ≤ manorRemaining (some order) now ∧
       amount * order.price ≤ 2147483647 ∧
+      manorSellTreasuryDebit (amount * order.price) crossTerritory ≤ 2147483647 ∧
+      manorSellTreasuryDebit (amount * order.price) crossTerritory ≤ treasury ∧
       0 < manorSellRewardCount (amount * order.price) rewardItemPrice := by
   unfold manorSell
   dsimp only
-  split <;> simp_all
-theorem manorSell_fields {harvestBefore amount : Nat} {order : ManorOrderConfig} {row : SeedRow}
-    {now : Int} {rewardItemPrice : Nat} {out : ManorSellOutcome}
-    (h : manorSell harvestBefore order row now amount rewardItemPrice = some out) :
+  simp only [manorSellTreasuryDebit, manorSellCommission]
+  by_cases h : 0 < amount ∧ amount ≤ manorRemaining (some order) now ∧
+      amount * order.price ≤ 2147483647 ∧
+      (amount * order.price + (if crossTerritory then (amount * order.price * 5) / 100 else 0)) ≤ 2147483647 ∧
+      (amount * order.price + (if crossTerritory then (amount * order.price * 5) / 100 else 0)) ≤ treasury ∧
+      0 < manorSellRewardCount (amount * order.price) rewardItemPrice
+  · simp [h]
+  · simp [h]
+theorem manorSell_fields {treasury harvestBefore amount : Nat} {order : ManorOrderConfig}
+    {row : SeedRow} {now : Int} {rewardItemPrice : Nat} {crossTerritory : Bool}
+    {out : ManorSellOutcome}
+    (h : manorSell treasury harvestBefore order row now amount rewardItemPrice crossTerritory = some out) :
     out.rewardItem = manorSellReward order row ∧
     out.rewardCount = manorSellRewardCount (amount * order.price) rewardItemPrice ∧
-    out.cropTaken = amount ∧ out.harvestAfter = harvestBefore + amount := by
+    out.cropTaken = amount ∧ out.harvestAfter = harvestBefore + amount ∧
+    out.treasuryAfter = treasury - manorSellTreasuryDebit (amount * order.price) crossTerritory ∧
+    out.treasuryDebit = manorSellTreasuryDebit (amount * order.price) crossTerritory ∧
+    out.commission = manorSellCommission (amount * order.price) crossTerritory := by
   unfold manorSell at h
   dsimp only at h
   split at h
   · simp only [Option.some.injEq] at h
     subst h
-    simp
+    simp [manorSellTreasuryDebit, manorSellCommission]
   · simp at h
-theorem manorSell_zero_reward_none (harvestBefore : Nat) (order : ManorOrderConfig)
-    (row : SeedRow) (now : Int) (amount rewardItemPrice : Nat)
+theorem manorSell_zero_reward_none (treasury harvestBefore : Nat) (order : ManorOrderConfig)
+    (row : SeedRow) (now : Int) (amount rewardItemPrice : Nat) (crossTerritory : Bool)
     (h : manorSellRewardCount (amount * order.price) rewardItemPrice = 0) :
-    manorSell harvestBefore order row now amount rewardItemPrice = none := by
+    manorSell treasury harvestBefore order row now amount rewardItemPrice crossTerritory = none := by
   unfold manorSell
+  dsimp only
+  simp only [manorSellCommission]
   have hnot : ¬ (0 < manorSellRewardCount (amount * order.price) rewardItemPrice) := by omega
   have hcond : ¬ (0 < amount ∧ amount ≤ manorRemaining (some order) now ∧
       amount * order.price ≤ 2147483647 ∧
+      (amount * order.price + (if crossTerritory then (amount * order.price * 5) / 100 else 0)) ≤ 2147483647 ∧
+      (amount * order.price + (if crossTerritory then (amount * order.price * 5) / 100 else 0)) ≤ treasury ∧
       0 < manorSellRewardCount (amount * order.price) rewardItemPrice) := by
-    intro hh; exact hnot hh.2.2.2
+    rintro ⟨_, _, _, _, _, hpos⟩
+    exact hnot hpos
   simp [hcond]
-theorem manorSell_reward_source (order : ManorOrderConfig) (row : SeedRow)
-    (harvestBefore : Nat) (now : Int) (amount rewardItemPrice : Nat) {out : ManorSellOutcome}
-    (h : manorSell harvestBefore order row now amount rewardItemPrice = some out) :
+theorem manorSell_reward_source (treasury harvestBefore : Nat) (order : ManorOrderConfig)
+    (row : SeedRow) (now : Int) (amount rewardItemPrice : Nat) (crossTerritory : Bool)
+    {out : ManorSellOutcome}
+    (h : manorSell treasury harvestBefore order row now amount rewardItemPrice crossTerritory = some out) :
     out.rewardItem = (if order.rewardType = 2 then row.secondaryReward else row.primaryReward) := by
   rw [(manorSell_fields h).1]; rfl
+theorem manorSell_treasury_conservation (treasury harvestBefore : Nat) (order : ManorOrderConfig)
+    (row : SeedRow) (now : Int) (amount rewardItemPrice : Nat) (crossTerritory : Bool)
+    {out : ManorSellOutcome}
+    (h : manorSell treasury harvestBefore order row now amount rewardItemPrice crossTerritory = some out) :
+    out.treasuryAfter + out.treasuryDebit = treasury := by
+  have hf := manorSell_fields h
+  have hsome : (manorSell treasury harvestBefore order row now amount rewardItemPrice crossTerritory).isSome := by
+    rw [h]; rfl
+  have hcond := (manorSell_isSome_iff treasury harvestBefore order row now amount rewardItemPrice crossTerritory).mp hsome
+  have hle : out.treasuryDebit ≤ treasury := by
+    rw [hf.2.2.2.2.2.1]; exact hcond.2.2.2.2.1
+  rw [hf.2.2.2.2.1]
+  omega
+theorem manorSell_debit_bounds (treasury harvestBefore : Nat) (order : ManorOrderConfig)
+    (row : SeedRow) (now : Int) (amount rewardItemPrice : Nat) (crossTerritory : Bool)
+    {out : ManorSellOutcome}
+    (h : manorSell treasury harvestBefore order row now amount rewardItemPrice crossTerritory = some out) :
+    out.treasuryDebit = amount * order.price + out.commission ∧
+    amount * order.price ≤ out.treasuryDebit ∧
+    out.treasuryDebit ≤ treasury := by
+  have hf := manorSell_fields h
+  have hsome : (manorSell treasury harvestBefore order row now amount rewardItemPrice crossTerritory).isSome := by
+    rw [h]; rfl
+  have hcond := (manorSell_isSome_iff treasury harvestBefore order row now amount rewardItemPrice crossTerritory).mp hsome
+  have hle : out.treasuryDebit ≤ treasury := by
+    rw [hf.2.2.2.2.2.1]; exact hcond.2.2.2.2.1
+  refine ⟨?_, ?_, hle⟩
+  · rw [hf.2.2.2.2.2.1, hf.2.2.2.2.2.2]; rfl
+  · rw [hf.2.2.2.2.2.1]; exact Nat.le_add_right _ _
+
+theorem manorSettlement_transfer_conservation (treasury reserved spent matureHarvest : Nat) :
+    (manorSettlement treasury reserved spent matureHarvest).transferred +
+      (manorSettlement treasury reserved spent matureHarvest).retained = matureHarvest := by
+  unfold manorSettlement
+  dsimp only
+  have hle : (matureHarvest * 90) / 100 ≤ matureHarvest := by
+    have h : matureHarvest * 90 ≤ matureHarvest * 100 :=
+      Nat.mul_le_mul_left matureHarvest (by decide)
+    calc (matureHarvest * 90) / 100 ≤ (matureHarvest * 100) / 100 := Nat.div_le_div_right h
+      _ = matureHarvest := by simp
+  omega
+theorem manorSettlement_harvest_zero (treasury reserved spent matureHarvest : Nat) :
+    (manorSettlement treasury reserved spent matureHarvest).harvestAfter = 0 := rfl
+theorem manorSettlement_refund_eq {treasury reserved spent matureHarvest : Nat}
+    (h : spent ≤ reserved) :
+    (manorSettlement treasury reserved spent matureHarvest).refund = reserved - spent := by
+  unfold manorSettlement
+  dsimp only
+  simp [h]
+theorem manorSettlement_refund_zero_of_over {treasury reserved spent matureHarvest : Nat}
+    (h : reserved < spent) :
+    (manorSettlement treasury reserved spent matureHarvest).refund = 0 := by
+  unfold manorSettlement
+  dsimp only
+  have hnot : ¬ (reserved ≥ spent) := by omega
+  simp [hnot]
+theorem manorSettlement_treasury_ge (treasury reserved spent matureHarvest : Nat) :
+    treasury ≤ (manorSettlement treasury reserved spent matureHarvest).treasuryAfter := by
+  unfold manorSettlement
+  dsimp only
+  split <;> omega
+theorem manorSettlement_known :
+    manorSettlement 0 0 0 0 =
+      { treasuryAfter := 0, transferred := 0, retained := 0, refund := 0, harvestAfter := 0 } ∧
+    manorSettlement 0 0 0 100 =
+      { treasuryAfter := 0, transferred := 90, retained := 10, refund := 0, harvestAfter := 0 } ∧
+    manorSettlement 0 0 0 101 =
+      { treasuryAfter := 0, transferred := 90, retained := 11, refund := 0, harvestAfter := 0 } ∧
+    manorSettlement 500 1000 600 0 =
+      { treasuryAfter := 900, transferred := 0, retained := 0, refund := 400, harvestAfter := 0 } ∧
+    manorSettlement 500 1000 1000 0 =
+      { treasuryAfter := 500, transferred := 0, retained := 0, refund := 0, harvestAfter := 0 } ∧
+    manorSettlement 500 600 1000 0 =
+      { treasuryAfter := 500, transferred := 0, retained := 0, refund := 0, harvestAfter := 0 } := by decide
+
+/-! `manorClaim` is retained as the legacy L2Solo 100% harvest-claim policy fallback,
+not the C4 settlement target; its proofs are kept unchanged. -/
 
 theorem manorClaim_none_of_absent (harvest : List (Nat × Nat)) (itemId : Nat)
     (h : ∀ e ∈ harvest, e.1 ≠ itemId) : manorClaim harvest itemId = none := by

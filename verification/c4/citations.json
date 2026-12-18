@@ -7392,7 +7392,7 @@
       ]
     },
     "oracle-vectors/damage-formulas.json": {
-      "sha256": "d71cb6d6d1809eba1633111a28e03d0c3a55d79ce28e40bdd3814983235e1113",
+      "sha256": "2a2d901fde5f03b4da99b910c1a2a598acc0f5b23a51a1b142562ff9a7e53c90",
       "rules": [
         "damage.physical_formula",
         "damage.physical_skill_resolution",
@@ -7771,7 +7771,7 @@
       ]
     },
     "oracle-vectors/hit-land.json": {
-      "sha256": "1f33488f82c16886842b7e23d57da6448565701a58bf76812a05edc2a1af413d",
+      "sha256": "d1d43fdf5944173ba4ae87c84d36f8ada7aab1c4c8994918452660c067f9929d",
       "rules": [
         "hit.physical",
         "hit.attack_timing",
@@ -7790,7 +7790,10 @@
         "l2solo-js-formulas",
         "l2solo-js-game-time",
         "l2solo-js-hit-rules",
-        "lisvus-formulas-combat"
+        "lisvus-alt-settings",
+        "lisvus-formulas-combat",
+        "mobius-formulas",
+        "mobius-player-config"
       ]
     },
     "oracle-vectors/inventory-capacity.json": {
@@ -7913,7 +7916,7 @@
       ]
     },
     "oracle-vectors/manor-fishing-rift.json": {
-      "sha256": "b7c1e370d21a55cd706c8790ce8aaf0205d6c4d117f9ee7d11187b4b4cf5ca30",
+      "sha256": "ae74046a72186f92789f029bbefb3387e5df95dbaa00103742f62a9ab85609c8",
       "rules": [
         "manor.seed_catalog",
         "manor.sow_chance",
@@ -7926,6 +7929,7 @@
         "rift.passage_access"
       ],
       "citationIds": [
+        "c4-patch-notes-manor-system",
         "l2solo-data-castle-services",
         "l2solo-data-dimensional-diamonds",
         "l2solo-data-extractable-items",
@@ -7935,14 +7939,14 @@
         "l2solo-js-backpack",
         "l2solo-js-c4-extractable",
         "l2solo-js-castle-manor",
-        "l2solo-js-castle-manor-bypass",
-        "l2solo-js-castle-services",
         "l2solo-js-datacache",
         "l2solo-js-diamond-catalog",
         "l2solo-js-diamond-exchange",
         "l2solo-js-manor-data",
         "l2solo-rust-c4-rules-core",
-        "l2solo-rust-quest-second-prof"
+        "l2solo-rust-quest-second-prof",
+        "lisvus-castle-manor-manager",
+        "mobius-castle-manor-manager"
       ]
     },
     "oracle-vectors/movement-destination.json": {

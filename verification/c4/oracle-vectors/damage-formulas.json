@@ -28,6 +28,9 @@
       "lisvus-formulas-combat"
     ]
   },
+  "references": {
+    "note": "Goal v11 model sync: damage.physical_skill_resolution rolls are ordered [blockRoll, perfectRoll, spreadRoll, critRoll] for the block-first MSD-02 target (conditional perfect block 4% after a successful block, perfect damage 1 and never crit); physical-block-miss-with-perfect-roll pins block-first precedence and physical-perfect-boundary pins rollPerfect 0.04 -> succeed. damage.magic_formula raw/rounded full-success crit x4 vectors are unchanged (16); R-D3a-2 applies crit x4 to the outcome-scaled base in every branch (full/half/full-failure). damage.rounding_and_minimum keeps the JS/native defaults (13) and annotates the R-D3a-2 full-failure target damage 1 without changing nativeDamage."
+  },
   "vectors": [
     {
       "id": "melee-base-noncrit",
@@ -931,8 +934,8 @@
           "baseCritRate": 0
         },
         "rolls": [
-          0.94,
           0.1,
+          0.94,
           0.5,
           0.5
         ]
@@ -956,7 +959,8 @@
           "l2solo-js-skill-rules-data",
           "lisvus-formulas-combat"
         ]
-      }
+      },
+      "notes": "Block roll 0.1 succeeds at 20.2% shield rate; perfect roll 0.94 is above the 4% conditional boundary -> succeed; shield P.Def 40 is added (effective P.Def 120)."
     },
     {
       "id": "physical-skill-physical-perfect-block",
@@ -980,7 +984,7 @@
           "baseCritRate": 15
         },
         "rolls": [
-          0.96,
+          0.1,
           0,
           0.5,
           0.5
@@ -1004,7 +1008,8 @@
           "l2solo-js-skill-rules-data",
           "lisvus-formulas-combat"
         ]
-      }
+      },
+      "notes": "Block roll 0.1 succeeds first; perfect roll 0.0 < 0.04 -> perfect block: damage 1, critical false, no skill crit roll, base P.Def 80."
     },
     {
       "id": "physical-skill-physical-modifier-pvp",
@@ -1176,8 +1181,8 @@
           "baseCritRate": 0
         },
         "rolls": [
-          0.94,
           0.1,
+          0.94,
           0.5,
           0.5
         ]
@@ -1201,7 +1206,108 @@
           "l2solo-js-skill-rules-data",
           "lisvus-formulas-combat"
         ]
-      }
+      },
+      "notes": "Not facing -> shield block rate 0 -> failed; base P.Def 80 is used."
+    },
+    {
+      "id": "physical-block-miss-with-perfect-roll",
+      "ruleId": "damage.physical_skill_resolution",
+      "arithmetic": "f64+integer+boolean",
+      "inputs": {
+        "attacker": {
+          "pAtk": 100,
+          "pAtkRnd": 10,
+          "str": 20
+        },
+        "defender": {
+          "pDef": 80,
+          "shieldRate": 20,
+          "shieldPDef": 40,
+          "dex": 20
+        },
+        "options": {
+          "power": 50,
+          "modifier": 1,
+          "baseCritRate": 0
+        },
+        "rolls": [
+          0.5,
+          0,
+          0.5,
+          0.5
+        ]
+      },
+      "expected": {
+        "damage": 131,
+        "critical": false,
+        "shield": "failed",
+        "effectivePDef": 80,
+        "skillCritRate": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      },
+      "notes": "Block-first: blockRoll 0.5 fails against 20.2% block chance, so perfectRoll 0 is ignored -> failed with full damage 131 (shield P.Def not added)."
+    },
+    {
+      "id": "physical-perfect-boundary",
+      "ruleId": "damage.physical_skill_resolution",
+      "arithmetic": "f64+integer+boolean",
+      "inputs": {
+        "attacker": {
+          "pAtk": 100,
+          "pAtkRnd": 10,
+          "str": 20
+        },
+        "defender": {
+          "pDef": 80,
+          "shieldRate": 20,
+          "shieldPDef": 40,
+          "dex": 20
+        },
+        "options": {
+          "power": 50,
+          "modifier": 1,
+          "baseCritRate": 0
+        },
+        "rolls": [
+          0.1,
+          0.04,
+          0.5,
+          0.5
+        ]
+      },
+      "expected": {
+        "damage": 88,
+        "critical": false,
+        "shield": "succeed",
+        "effectivePDef": 120,
+        "skillCritRate": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      },
+      "notes": "Perfect boundary: blockRoll 0.1 succeeds; rollPerfect 0.04 is not < 0.04 -> succeed (not perfect), so shield P.Def 40 is added and damage is 88."
     },
     {
       "id": "blow-base",
@@ -1800,7 +1906,8 @@
           "l2solo-js-skill-rules-data",
           "lisvus-formulas-combat"
         ]
-      }
+      },
+      "notes": "R-D3a-2 target: magic crit x4 is rolled before the two-stage success/resist checks and applied to the outcome-scaled base in every branch (full x4, half x2, full-failure x4); this raw/rounded full-success crit x4 calculation is unchanged."
     },
     {
       "id": "magic-blessed-mcrit",
@@ -1830,7 +1937,8 @@
           "l2solo-js-skill-rules-data",
           "lisvus-formulas-combat"
         ]
-      }
+      },
+      "notes": "R-D3a-2 target: magic crit x4 is rolled before the two-stage success/resist checks and applied to the outcome-scaled base in every branch (full x4, half x2, full-failure x4); this raw/rounded full-success crit x4 calculation is unchanged."
     },
     {
       "id": "magic-spiritshot-mcrit",
@@ -1860,7 +1968,8 @@
           "l2solo-js-skill-rules-data",
           "lisvus-formulas-combat"
         ]
-      }
+      },
+      "notes": "R-D3a-2 target: magic crit x4 is rolled before the two-stage success/resist checks and applied to the outcome-scaled base in every branch (full x4, half x2, full-failure x4); this raw/rounded full-success crit x4 calculation is unchanged."
     },
     {
       "id": "magic-power-zero",
@@ -2098,7 +2207,8 @@
           "l2solo-js-skill-rules-data",
           "lisvus-formulas-combat"
         ]
-      }
+      },
+      "notes": "R-D3a-2 target: magic crit x4 is rolled before the two-stage success/resist checks and applied to the outcome-scaled base in every branch (full x4, half x2, full-failure x4); this raw/rounded full-success crit x4 calculation is unchanged."
     },
     {
       "id": "magic-qa-14",
@@ -2129,7 +2239,8 @@
           "l2solo-js-skill-rules-data",
           "lisvus-formulas-combat"
         ]
-      }
+      },
+      "notes": "R-D3a-2 target: magic crit x4 is rolled before the two-stage success/resist checks and applied to the outcome-scaled base in every branch (full x4, half x2, full-failure x4); this raw/rounded full-success crit x4 calculation is unchanged."
     },
     {
       "id": "magic-qa-15",
@@ -3129,7 +3240,8 @@
       },
       "expected": {
         "nativeDamage": 0,
-        "c4MagicFailureDamage": 1
+        "c4MagicFailureDamage": 1,
+        "targetMagicFailureDamage": 1
       },
       "provenance": {
         "method": "reference_formula",

@@ -427,6 +427,61 @@ function refHarvestChance(playerLevel, targetLevel) {
 function refStrongMultiplier(ids) {
   return ids.reduce((m, id) => (id >= 4303 && id <= 4311 ? m * (id - 4301) : m), 1);
 }
+// ---- Goal v11 MSD-01 manor C4 accounting reference formulas ----
+const MANOR_DAY_MS = 24 * 60 * 60 * 1000;
+const MANOR_BOUNDARY_MS = (20 * 60 + 6) * 60 * 1000; // 20:06 maintenance boundary
+const MANOR_CONFIG_WINDOW_START_MS = 20 * 60 * 60 * 1000; // 20:00
+const MANOR_CONFIG_WINDOW_END_MS = 6 * 60 * 60 * 1000; // 06:00
+function refManorTurnoverRelative(nowMs, dayMs, boundaryMs) {
+  const period = Math.floor((nowMs - boundaryMs) / dayMs);
+  return { turnover: period * dayMs, nextTurnover: (period + 1) * dayMs };
+}
+function refManorConfigWindowAllowed(nowMs) {
+  const tod = ((nowMs % MANOR_DAY_MS) + MANOR_DAY_MS) % MANOR_DAY_MS;
+  return tod >= MANOR_CONFIG_WINDOW_START_MS || tod < MANOR_CONFIG_WINDOW_END_MS;
+}
+function refManorConfigureAllowed(isCrop, quantity, price, rewardType, quota) {
+  return quantity <= quota && price <= 1000000 && (quantity === 0 || price !== 0) && (!isCrop || rewardType === 1 || rewardType === 2);
+}
+function refManorReserve(treasury, seedCost, cropCost) {
+  const projected = seedCost + cropCost;
+  if (projected <= treasury) return { ok: true, treasuryAfter: treasury - projected, reserved: projected };
+  return { ok: false, treasuryAfter: null, reserved: null };
+}
+function refManorCommission(cost, crossTerritory) {
+  return crossTerritory ? Math.floor((cost * 5) / 100) : 0;
+}
+function refManorTrade(i) {
+  const amount = i.amount, quantity = i.quantity, price = i.price;
+  const cost = amount * price;
+  const isCrop = i.action === 'crop';
+  const rewardItemPrice = i.rewardItemPrice ?? price;
+  const rewardType = i.rewardType === 2 ? 'secondary' : 'primary';
+  const rewardCount = isCrop ? Math.floor(cost / Math.max(1, rewardItemPrice)) : null;
+  const commission = isCrop ? refManorCommission(cost, !!i.crossTerritory) : 0;
+  const debit = cost + commission;
+  const configOk = Number.isInteger(quantity) && quantity >= 0 && Number.isInteger(price) && price >= 1 && price <= 1000000 && (!isCrop || i.rewardType === 1 || i.rewardType === 2);
+  const amountOk = Number.isInteger(amount) && amount > 0 && amount <= 50000 && amount <= quantity;
+  const boundsOk = cost <= 2147483647 && (!isCrop || debit <= 2147483647);
+  const ok = isCrop
+    ? configOk && amountOk && boundsOk && debit <= i.treasury && rewardCount > 0
+    : configOk && amountOk && boundsOk && cost <= i.maxAdena;
+  const treasuryDelta = ok ? (isCrop ? -debit : cost) : 0;
+  return {
+    ok, cost,
+    rewardType: isCrop ? rewardType : null,
+    rewardCount,
+    treasuryDelta,
+    commission,
+    treasuryAfter: i.treasury + treasuryDelta,
+  };
+}
+function refManorSettlement(treasury, reserved, spent, matureHarvest) {
+  const refund = reserved >= spent ? reserved - spent : 0;
+  const transferred = Math.floor((matureHarvest * 90) / 100);
+  const retained = matureHarvest - transferred;
+  return { treasuryAfter: treasury + refund, transferred, retained, refund, harvestAfter: 0 };
+}
 function buildD67Siege(ctx) {
   const { vec, makeFile, addFile, readRepoJson } = ctx;
   const services = readRepoJson('data/World/c4_castle_services.json');
@@ -637,13 +692,96 @@ function buildD67Siege(ctx) {
     const mult = refStrongMultiplier(skills); const bonus = Math.max(0, targetLevel - (seedLevel - 5)); const cropId = seeds.find((s) => s.seedId === seedId)?.cropId ?? null; pushM('manor.harvest_chance_and_yield', 'harvest-items-' + id, { seedId, seedLevel, targetLevel, skillIds: skills, cropId }, { cropId, amount: mult + bonus, multiplier: mult, targetBonus: bonus }, 'integer', ['l2solo-js-manor-data', 'l2solo-js-castle-manor', 'l2solo-data-castle-services']);
   }
   pushM('manor.harvest_chance_and_yield', 'unknown-seed', { seedId: 999999, targetLevel: 10, skillIds: [] }, { item: null }, 'boolean+integer', ['l2solo-js-manor-data']);
-  // order and trade
-  for (const [id, i] of [['buy-ok', { action: 'seed', row: [5016, 5073, 5103, 1864, 1878, 8100, 9000], amount: 10, quantity: 10, price: 100, rewardType: 0, maxAdena: 2147483647 }], ['amount-over-50000', { action: 'seed', row: [5016, 5073, 5103, 1864, 1878, 8100, 9000], amount: 50001, quantity: 50001, price: 100, rewardType: 0, maxAdena: 2147483647 }], ['crop-bad-reward-type', { action: 'crop', row: [5016, 5073, 5103, 1864, 1878, 8100, 9000], amount: 1, quantity: 1, price: 100, rewardType: 3, maxAdena: 2147483647 }], ['crop-ok-primary', { action: 'crop', row: [5016, 5073, 5103, 1864, 1878, 8100, 9000], amount: 10, quantity: 10, price: 100, rewardType: 1, maxAdena: 2147483647 }], ['price-over-1000000', { action: 'seed', row: [5016, 5073, 5103, 1864, 1878, 8100, 9000], amount: 1, quantity: 1, price: 1000001, rewardType: 0, maxAdena: 2147483647 }]]) {
-    const cost = i.amount * i.price; const effectivePrice = Math.max(1, i.price); const rewardType = i.rewardType === 2 ? 'secondary' : 'primary'; const rewardCount = Math.floor(cost / Math.max(1, effectivePrice)); const ok = Number.isInteger(i.amount) && i.amount > 0 && i.amount <= 50000 && i.amount <= i.quantity && Number.isInteger(i.price) && i.price >= 1 && i.price <= 1000000 && i.price <= 1000000 && cost <= i.maxAdena && (i.action !== 'crop' || i.rewardType === 1 || i.rewardType === 2); pushM('manor.order_and_trade', 'trade-' + id, i, { ok, cost, rewardType: i.action === 'crop' ? rewardType : null, rewardCount: i.action === 'crop' ? rewardCount : null, treasuryDelta: ok ? (i.action === 'seed' ? cost : -cost) : 0 }, 'integer+state', ['l2solo-js-castle-manor', 'l2solo-js-castle-manor-bypass', 'l2solo-js-castle-services']);
-  }
+  // order and trade: Goal v11 MSD-01 C4 manor accounting target.
+  // Public C4/emulator citations only: seed sales credit the castle treasury;
+  // crop procurement debits cost + 5% cross-territory commission; projected
+  // seed+crop cost is reserved at 06:00; 20:00 settlement transfers 90% of
+  // mature crops and refunds unspent reserve; configuration window 20:00-06:00.
+  const manorOrderCits = ['lisvus-castle-manor-manager', 'mobius-castle-manor-manager', 'c4-patch-notes-manor-system'];
+  const tradeRow = [5016, 5073, 5103, 1864, 1878, 8100, 9000];
+  const pushTrade = (id, i, notes) => {
+    const v = vec('manor.order_and_trade', id, i, refManorTrade(i), 'integer+state', manorOrderCits, 'reference_formula');
+    if (notes) v.notes = notes;
+    manorVectors.push(v);
+  };
+  // Buy (seed sale): player buys seeds; the castle treasury is credited cost.
+  for (const [id, i, notes] of [
+    ['trade-buy-ok', { action: 'seed', row: tradeRow, amount: 10, quantity: 10, price: 100, rewardType: 0, maxAdena: 2147483647, treasury: 500 }, 'Seed sale credits the castle treasury by cost = amount * price; no commission.'],
+    ['trade-buy-over-stock', { action: 'seed', row: tradeRow, amount: 10, quantity: 5, price: 100, rewardType: 0, maxAdena: 2147483647, treasury: 500 }, 'amount > remaining stock: rejected, treasury unchanged.'],
+    ['trade-buy-insufficient-adena', { action: 'seed', row: tradeRow, amount: 10, quantity: 10, price: 100, rewardType: 0, maxAdena: 999, treasury: 500 }, 'Cost 1000 exceeds buyer Adena 999: rejected, treasury unchanged.'],
+    ['trade-amount-over-50000', { action: 'seed', row: tradeRow, amount: 50001, quantity: 50001, price: 100, rewardType: 0, maxAdena: 2147483647, treasury: 500 }, 'Amount over the 50,000 trade bound: rejected, treasury unchanged.'],
+    ['trade-price-over-1000000', { action: 'seed', row: tradeRow, amount: 1, quantity: 1, price: 1000001, rewardType: 0, maxAdena: 2147483647, treasury: 500 }, 'Price over the 1,000,000 configure bound: rejected, treasury unchanged.'],
+  ]) pushTrade(id, i, notes);
+  // Sell (crop procurement): player sells crops; the castle treasury is debited
+  // cost + commission, commission = floor(cost * 5 / 100) only cross-territory.
+  for (const [id, i, notes] of [
+    ['trade-crop-ok-primary', { action: 'crop', row: tradeRow, amount: 10, quantity: 10, price: 100, rewardType: 1, maxAdena: 2147483647, treasury: 5000, crossTerritory: false, rewardItemPrice: 100 }, 'Same-territory crop procurement: no commission; treasury debited cost 1000.'],
+    ['trade-crop-ok-secondary', { action: 'crop', row: tradeRow, amount: 10, quantity: 10, price: 100, rewardType: 2, maxAdena: 2147483647, treasury: 5000, crossTerritory: false, rewardItemPrice: 100 }, 'rewardType 2 selects the secondary reward item.'],
+    ['trade-crop-cross-territory-fee', { action: 'crop', row: tradeRow, amount: 10, quantity: 10, price: 100, rewardType: 1, maxAdena: 2147483647, treasury: 5000, crossTerritory: true, rewardItemPrice: 100 }, 'Cross-territory crop sale: 5% commission = 50; treasury debited 1050.'],
+    ['trade-crop-fee-floor-rounding', { action: 'crop', row: tradeRow, amount: 1, quantity: 1, price: 101, rewardType: 1, maxAdena: 2147483647, treasury: 1000, crossTerritory: true, rewardItemPrice: 101 }, 'Fee floor rounding: cost 101 -> floor(101 * 5 / 100) = 5; treasury debited 106.'],
+    ['trade-crop-insufficient-treasury', { action: 'crop', row: tradeRow, amount: 10, quantity: 10, price: 100, rewardType: 1, maxAdena: 2147483647, treasury: 1049, crossTerritory: true, rewardItemPrice: 100 }, 'Insufficient treasury: cost 1000 <= treasury 1049 but debit 1050 > treasury; rejected with no treasury movement (cost/commission show the rejected quote).'],
+    ['trade-crop-amount-over-50000', { action: 'crop', row: tradeRow, amount: 50001, quantity: 50001, price: 100, rewardType: 1, maxAdena: 2147483647, treasury: 10000000, crossTerritory: false, rewardItemPrice: 100 }, 'Sell amount over the 50,000 trade bound: rejected, treasury unchanged.'],
+    ['trade-crop-over-stock', { action: 'crop', row: tradeRow, amount: 10, quantity: 5, price: 100, rewardType: 1, maxAdena: 2147483647, treasury: 5000, crossTerritory: false, rewardItemPrice: 100 }, 'amount > remaining stock: rejected, treasury unchanged.'],
+    ['trade-crop-nonpositive-reward', { action: 'crop', row: tradeRow, amount: 1, quantity: 1, price: 100, rewardType: 1, maxAdena: 2147483647, treasury: 1000, crossTerritory: false, rewardItemPrice: 200 }, 'Nonpositive reward: cost 100 / rewardItemPrice 200 -> rewardCount 0 -> rejected, treasury unchanged.'],
+    ['trade-crop-bad-reward-type', { action: 'crop', row: tradeRow, amount: 1, quantity: 1, price: 100, rewardType: 3, maxAdena: 2147483647, treasury: 1000, crossTerritory: false, rewardItemPrice: 100 }, 'Crop procurement requires rewardType 1 or 2: rejected; reward fields show the default primary selection of the rejected quote.'],
+  ]) pushTrade(id, i, notes);
   for (const [id, i] of [['pending', { now: 1000, starts: 1001, quantity: 10 }], ['active-zero-delete', { now: 1001, starts: 1001, quantity: 0 }], ['active', { now: 1001, starts: 1001, quantity: 10 }]]) pushM('manor.order_and_trade', 'tick-' + id, i, { active: i.starts <= i.now && i.quantity > 0, deleted: i.starts <= i.now && i.quantity === 0, pending: i.starts > i.now }, 'boolean+state', ['l2solo-js-castle-manor']);
-  pushM('manor.order_and_trade', 'turnover-daily-boundary', { nowMs: 20 * 3600 * 1000 + 6 * 60 * 1000 + 1000, dayMs: 86400000, boundaryMs: (20 * 60 + 6) * 60 * 1000 }, { turnover: 0, nextTurnover: 86400000 }, 'integer+time', ['l2solo-js-castle-manor']);
-  pushM('manor.order_and_trade', 'js-treasury-direction-audit', { seedBuyTreasuryDelta: +1, cropSellTreasuryDelta: -1 }, { seedBuy: 'owner treasury credited', cropSell: 'owner treasury debited in JS (direction needs C4 confirmation)', authority: 'unresolved' }, 'data', ['l2solo-js-castle-manor']);
+  // Reserve projected 06:00 cost (seed purchase + crop procurement) from treasury.
+  for (const [id, i, notes] of [
+    ['reserve-ok', { treasury: 1000, seedCost: 100, cropCost: 200 }, 'projectedCost 300 <= treasury 1000: reserve 300, treasuryAfter 700.'],
+    ['reserve-seed-plus-crop', { treasury: 5000, seedCost: 1200, cropCost: 800 }, 'projectedCost = seedCost + cropCost = 2000; reserve 2000, treasuryAfter 3000.'],
+    ['reserve-zero', { treasury: 0, seedCost: 0, cropCost: 0 }, 'projectedCost 0 <= treasury 0: reserve allowed with 0 reserved.'],
+    ['reserve-insufficient', { treasury: 100, seedCost: 100, cropCost: 1 }, 'projectedCost 101 > treasury 100: reserve rejected (Option none), no treasury change.'],
+  ]) {
+    const v = vec('manor.order_and_trade', id, i, refManorReserve(i.treasury, i.seedCost, i.cropCost), 'integer+state', manorOrderCits, 'reference_formula');
+    v.notes = notes;
+    manorVectors.push(v);
+  }
+  // 20:00 settlement: 90% mature-crop transfer (10% reduction) and unspent reserve refund.
+  for (const [id, i, notes] of [
+    ['settlement-90pct-even', { treasury: 1000, reserved: 1000, spent: 1000, matureHarvest: 100 }, '100 mature crops transfer 90 (90%) to the clan warehouse and retain 10; full spend leaves refund 0.'],
+    ['settlement-90pct-round-down', { treasury: 1000, reserved: 900, spent: 900, matureHarvest: 101 }, '101 mature crops -> transferred = floor(101 * 90 / 100) = 90, retained 11 (round down).'],
+    ['settlement-refund-unspent', { treasury: 500, reserved: 1000, spent: 600, matureHarvest: 100 }, 'Unspent reserve 1000 - 600 = 400 credited back; treasury 500 -> 900.'],
+    ['settlement-full-spend', { treasury: 500, reserved: 1000, spent: 1000, matureHarvest: 50 }, 'Full spend 1000 == reserved 1000: refund 0; 50 mature crops -> 45 transferred / 5 retained.'],
+    ['settlement-over-reserve', { treasury: 500, reserved: 600, spent: 700, matureHarvest: 100 }, 'Explicit ceiling: spent 700 > reserved 600 -> refund 0 (no negative refund); 100 mature crops -> 90 transferred / 10 retained.'],
+    ['settlement-zero', { treasury: 0, reserved: 0, spent: 0, matureHarvest: 0 }, 'Zero settlement: refund 0, treasury 0, transferred 0, retained 0, harvestAfter 0.'],
+  ]) {
+    const v = vec('manor.order_and_trade', id, i, refManorSettlement(i.treasury, i.reserved, i.spent, i.matureHarvest), 'integer+state', manorOrderCits, 'reference_formula');
+    v.notes = notes;
+    manorVectors.push(v);
+  }
+  // Configuration window 20:00-06:00 (day-wrapped), combined with configure bounds.
+  const windowConfig = { isCrop: true, quantity: 10, price: 100, rewardType: 1, quota: 9000 };
+  for (const [id, nowMs, note] of [
+    ['window-2000-allowed', 20 * 3600 * 1000, '20:00 is the inclusive start of the 20:00-06:00 configuration window.'],
+    ['window-1959-denied', 19 * 3600 * 1000 + 59 * 60 * 1000, '19:59 is outside 20:00-06:00: denied.'],
+    ['window-0559-allowed', 5 * 3600 * 1000 + 59 * 60 * 1000, '05:59 is inside 20:00-06:00: allowed.'],
+    ['window-0600-denied', 6 * 3600 * 1000, '06:00 is the exclusive end of the configuration window: denied.'],
+    ['window-2006-allowed', 20 * 3600 * 1000 + 6 * 60 * 1000, '20:06 is inside the window; 20:00 anchor vs 20:06 maintenance boundary is an explicit ceiling.'],
+    ['window-daywrap-0100-allowed', 25 * 3600 * 1000, 'Day wrap: 01:00 next day (time-of-day 01:00) is inside 20:00-06:00: allowed.'],
+    ['window-daywrap-1500-denied', 15 * 3600 * 1000, 'Day wrap control: 15:00 is outside 20:00-06:00: denied.'],
+  ]) {
+    const inputs = { nowMs, ...windowConfig };
+    const windowAllowed = refManorConfigWindowAllowed(nowMs);
+    const configured = refManorConfigureAllowed(inputs.isCrop, inputs.quantity, inputs.price, inputs.rewardType, inputs.quota) && windowAllowed;
+    const v = vec('manor.order_and_trade', id, inputs, { windowAllowed, configureAllowed: configured }, 'boolean+time', manorOrderCits, 'reference_formula');
+    v.notes = note;
+    manorVectors.push(v);
+  }
+  // Daily turnover anchored 20:00 + 6-minute maintenance default (20:06).
+  // Existing vector kept byte-identical; expected values are cycle-relative offsets.
+  pushM('manor.order_and_trade', 'turnover-daily-boundary', { nowMs: 20 * 3600 * 1000 + 6 * 60 * 1000 + 1000, dayMs: 86400000, boundaryMs: 72360000 }, { turnover: 0, nextTurnover: 86400000 }, 'integer+time', ['l2solo-js-castle-manor']);
+  for (const [id, nowMs, note] of [
+    ['turnover-maintenance-2000', 20 * 3600 * 1000 + 1000, '20:00:01 is during the 20:00-20:06 maintenance window: cycle-relative previous turnover -86400000 and next 20:06 boundary 0.'],
+    ['turnover-2006-exact', 20 * 3600 * 1000 + 6 * 60 * 1000, 'Exact 20:06 boundary: cycle-relative turnover 0 and next turnover 86400000.'],
+  ]) {
+    const dayMs = 86400000, boundaryMs = 72360000;
+    const v = vec('manor.order_and_trade', id, { nowMs, dayMs, boundaryMs }, refManorTurnoverRelative(nowMs, dayMs, boundaryMs), 'integer+time', manorOrderCits, 'reference_formula');
+    v.notes = note + ' Daily turnover is anchored at 20:00 with the 6-minute maintenance window (default boundary 20:06); exact 20:00 vs 20:06 deposit/maintenance ordering and fee/reward rounding edges are explicit ceilings. Lean manorBoundaryMs is 72,360,000 ms (20:06) and these expected values are cycle-relative offsets floor((nowMs - boundaryMs) / dayMs) * dayMs (next = turnover + dayMs): maintenance-2000 -> {turnover:-86400000, nextTurnover:0}; 2006-exact -> {turnover:0, nextTurnover:86400000}.';
+    manorVectors.push(v);
+  }
+  // Confirmed C4 treasury/accounting direction (replaces the stale unresolved audit vector).
+  pushM('manor.order_and_trade', 'treasury-direction-confirmed', { seedSaleTreasuryDelta: 1, cropProcurementTreasuryDelta: -1 }, { seedSaleTreasuryDelta: 1, cropProcurementTreasuryDelta: -1, commissionPct: 5, matureTransferPct: 90, configWindow: '20:00-06:00', authority: 'confirmed C4 target' }, 'data', manorOrderCits, 'reference_formula');
   // fishing rod and shots
   const rodIds = [6529, 6530, 6531, 6532, 6533, 6534, 7560];
   pushM('fishing.rod_and_shot', 'rod-grades', { rodIds, grades: { 6529: 'none', 6530: 'd', 6531: 'c', 6532: 'b', 6533: 'a', 6534: 's', 7560: 'none' }, itemTemplatesPresent: rodIds.filter((id) => itemIds.has(id)) }, { grades: { 6529: 'none', 6530: 'd', 6531: 'c', 6532: 'b', 6533: 'a', 6534: 's', 7560: 'none' }, missingRodItemTemplates: rodIds.filter((id) => !itemIds.has(id)) }, 'data_census', ['l2solo-js-backpack', 'l2solo-data-items-tree']);
@@ -673,7 +811,7 @@ function buildD67Siege(ctx) {
   const diamondCosts = diamonds.recipes.map((r) => r.cost);
   pushM('rift.diamond_exchange', 'conservation', { cases: diamonds.recipes.map((r) => ({ itemId: r.itemId, cost: r.cost, diamondsBefore: 8, diamondsAfter: 8 - r.cost, scrollsBefore: 0, scrollsAfter: 1 })) }, { allConserved: diamonds.recipes.every((r) => r.cost === 5 || r.cost === 8), noNegativeDiamonds: diamondCosts.every((c) => 8 - c >= 0), rewardCount: 1 }, 'integer', diamondCits);
   pushM('rift.passage_access', 'rift-gap-audit', { q635PureEngine: true, q635Registered: false, riftRoomState: false }, { implemented: false, questRegistered: false, riftRoomState: false, authority: 'unresolved' }, 'data_census', ['l2solo-rust-quest-second-prof', 'l2solo-js-datacache']);
-  addFile('manor-fishing-rift.json', makeFile(['manor.seed_catalog', 'manor.sow_chance', 'manor.harvest_chance_and_yield', 'manor.order_and_trade', 'fishing.rod_and_shot', 'fishing.extractable_catch', 'fishing.activity', 'rift.diamond_exchange', 'rift.passage_access'], { generator: 'verification/c4/gen-oracle-vectors.mjs', referenceCommit: ctx.JS_REF_COMMIT, methods: ['reference_formula', 'pre_cutover_js_transcribed', 'reference_data_comparison'], citationIds: [] }, manorVectors, { references: { note: 'Canonical manor sow uses the Rust/C4 per-level band penalty (issue 211); the pre-cutover JS flat -5 values are annotated as stale. Manor/fishing/rift runtimes are unwired (new issue).' } }));
+  addFile('manor-fishing-rift.json', makeFile(['manor.seed_catalog', 'manor.sow_chance', 'manor.harvest_chance_and_yield', 'manor.order_and_trade', 'fishing.rod_and_shot', 'fishing.extractable_catch', 'fishing.activity', 'rift.diamond_exchange', 'rift.passage_access'], { generator: 'verification/c4/gen-oracle-vectors.mjs', referenceCommit: ctx.JS_REF_COMMIT, methods: ['reference_formula', 'reference_data_comparison'], citationIds: [] }, manorVectors, { references: { note: 'Goal v11 MSD-01: manor.order_and_trade vectors encode the C4 accounting target: seed sales credit the castle treasury; projected seed+crop cost is reserved/debited at 06:00; 20:00 settlement transfers 90% of mature crops to the clan warehouse (10% reduction) and refunds unspent reserved funds; 5% commission on cross-territory crop procurement; configuration window 20:00-06:00; daily turnover anchored at 20:00 with a 6-minute maintenance window (default 20:06). Explicit ceilings: exact 20:00 vs 20:06 deposit/maintenance ordering, config-window boundary enforcement and fee/reward rounding edges; pre-cutover JS per-sale/no-fee/100%-harvest is a labelled L2Solo policy fallback (A10-13), not the C4 target. Canonical manor sow keeps the C4 per-level band penalty (base 90/20, -5 per target level outside seed +/-5 and beyond |player-target|-5, floor 1%; issue 211); pre-cutover JS flat -5 values are annotated as stale and Lisvus flat -5 is a recorded divergence. Manor/fishing/rift runtimes are unwired (issue 348).' } }));
 }
 
 const SEVEN_MIN = 60000;

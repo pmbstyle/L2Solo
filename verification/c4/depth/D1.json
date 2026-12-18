@@ -51,7 +51,7 @@
       "owner": "spec-d1d2d8",
       "currentLevel": "A",
       "justification": "Target A reached by clean-room C4Spec v2.1 proofs: 10-entry party table index 0..9 ending at 1.72 (count 1.0..1.72), empty or eligibleCount>9 fallback to exactly 1.0 without partyexprate, and 1..9 partyexprate multiplication all proved (partyBonusWithRate/partyBonus); vectors pin counts 0..12 with partyexprate 1/2. Frozen runtime keeps 1.71 and the 9-entry table (clean-core follow-up). Public corroboration: official C3.06 patch note lists 2-8 = 30/39/50/54/58/63/67% and public C4-era High Five pre-change tables list 2-9 including 72% (9th 1.72); L2 Classic (1.1..2.0) and High Five (1.1..2.2) use distinct chronicle tables. Table unchanged.",
-      "limit": "Table values and fallback are exact in C4Spec; runtime party roster/skill reads and frozen 1.71 table remain tested-only/clean-core follow-up. Death/party Aeneas refinement is intentionally deferred to Goal v11 clean-core runtime; do not bridge frozen legacy kernels."
+      "limit": "Table values and fallback are exact in C4Spec; runtime party roster/skill reads and frozen 1.71 table remain tested-only/clean-core follow-up. Death/party Aeneas refinement is intentionally deferred to Goal v12 clean-core runtime; do not bridge frozen legacy kernels."
     },
     "exp.party_valid_cutoff": {
       "formalizability": "f64-rational-rounding",
@@ -60,7 +60,7 @@
       "owner": "spec-d1d2d8",
       "currentLevel": "C",
       "justification": "Target C (math-model) reached: C4Spec.Party.lowLevelCount/bonusIndex/partyBonusForLevels models the >=20-level exclusion from bonus count only, with no marginal/sqLevel cutoff and low-level members retained in weightTotal/shares. Runtime f64 range/roster evaluation and frozen marginal cutoff remain vector-pinned/clean-core follow-up (no double-exactness claim).",
-      "limit": "Runtime f64 marginal/sqLevel cutoff and 2500 2-D radius remain frozen; v2.1 canonical has no cutoff and excludes >=20 members from bonus count only; range 1500 strict 3-D lives on exp.kill_reward_eligibility and party.reward_scope; duplicate/low-level exclusion boundary pinned by vectors. Death/party Aeneas refinement is intentionally deferred to Goal v11 clean-core runtime; do not bridge frozen legacy kernels."
+      "limit": "Runtime f64 marginal/sqLevel cutoff and 2500 2-D radius remain frozen; v2.1 canonical has no cutoff and excludes >=20 members from bonus count only; range 1500 strict 3-D lives on exp.kill_reward_eligibility and party.reward_scope; duplicate/low-level exclusion boundary pinned by vectors. Death/party Aeneas refinement is intentionally deferred to Goal v12 clean-core runtime; do not bridge frozen legacy kernels."
     },
     "exp.party_shares": {
       "formalizability": "f64-rational-rounding",
@@ -69,7 +69,7 @@
       "owner": "spec-d1d2d8",
       "currentLevel": "C",
       "justification": "Target C (math-model) reached: C4Spec.Party rewardPool (pool before bonus), truncShares, remainderCount (trunc(pool) - sum), distributeRemainder/allocateShares and truncRat floor proofs cover truncation plus random remainder; vectors pin bonus==1 positive remainders with explicit rolls, bonus>1 remainder=0/total>pool, low-level remainder recipients, partial damage and empty rosters. Runtime RNG stream and frozen round/cutoff remain tested-only/clean-core follow-up.",
-      "limit": "Bit-exact f64 evaluation and the random RNG stream remain pinned by oracle vectors; C4Spec proves exact-rational truncation/remainder bounds and lengths (no double-exactness claim); bonus>1 may make truncated total exceed pool (remainder 0); frozen runtime uses Math.round/cutoff. Death/party Aeneas refinement is intentionally deferred to Goal v11 clean-core runtime; do not bridge frozen legacy kernels."
+      "limit": "Bit-exact f64 evaluation and the random RNG stream remain pinned by oracle vectors; C4Spec proves exact-rational truncation/remainder bounds and lengths (no double-exactness claim); bonus>1 may make truncated total exceed pool (remainder 0); frozen runtime uses Math.round/cutoff. Death/party Aeneas refinement is intentionally deferred to Goal v12 clean-core runtime; do not bridge frozen legacy kernels."
     },
     "death.exp_loss_brackets": {
       "formalizability": "exact",
@@ -78,7 +78,7 @@
       "owner": "spec-d1d2d8",
       "currentLevel": "A",
       "justification": "Target A reached by clean-room C4Spec proofs (v2.1 internal provisional canonical, DEC-18/DEC-26): taper halfBps = max(800, 2000 - 25*(level-1)), percent/bps rational values, bounds/floor/known values and integer truncation loss are proved in C4Spec/Proofs/DeathPenalty.lean; the legacy Aeneas death refinement is retired and the frozen runtime still implements the retired 10/7/4 brackets (clean-core follow-up).",
-      "limit": "Death Aeneas refinement is intentionally retired and deferred to Goal v11 clean-core runtime; do not bridge frozen legacy kernels. Death/party Aeneas refinement is intentionally deferred to Goal v11 clean-core runtime; do not bridge frozen legacy kernels."
+      "limit": "Death Aeneas refinement is intentionally retired and deferred to Goal v12 clean-core runtime; do not bridge frozen legacy kernels. Death/party Aeneas refinement is intentionally deferred to Goal v12 clean-core runtime; do not bridge frozen legacy kernels."
     },
     "death.quarter_penalty": {
       "formalizability": "exact",
@@ -87,7 +87,7 @@
       "owner": "spec-d1d2d8",
       "currentLevel": "A",
       "justification": "Target A reached by clean-room C4Spec proofs: 25% quarter rate (bps/percent), enemy/war relation either direction or festival selector, gated peace-cell zero and special-zone precedence are proved; Aeneas death refinement retired with the legacy bracket Rust kernel; frozen runtime/context wiring is a clean-core follow-up (issue 295).",
-      "limit": "Death Aeneas refinement is intentionally retired and deferred to Goal v11 clean-core runtime; do not bridge frozen legacy kernels. Death/party Aeneas refinement is intentionally deferred to Goal v11 clean-core runtime; do not bridge frozen legacy kernels."
+      "limit": "Death Aeneas refinement is intentionally retired and deferred to Goal v12 clean-core runtime; do not bridge frozen legacy kernels. Death/party Aeneas refinement is intentionally deferred to Goal v12 clean-core runtime; do not bridge frozen legacy kernels."
     },
     "death.level_interval_rounding": {
       "formalizability": "exact",
@@ -96,7 +96,7 @@
       "owner": "spec-d1d2d8",
       "currentLevel": "A",
       "justification": "Target A reached by clean-room C4Spec proofs for interval selection, linear-taper truncation (normal/quarter/special-zone rational multiplier), gated enemy peace-cell zero, skip/zero bounds and known values; special-zone f64 exactness and runtime frozen old model remain tested-only/clean-core follow-up (no Aeneas bridge after refinement retirement).",
-      "limit": "Special-zone multiplier f64 exactness and the frozen runtime interval/loss implementation remain tested-only; runtime update is a clean-core follow-up. Death Aeneas refinement is intentionally retired and deferred to Goal v11 clean-core runtime; do not bridge frozen legacy kernels. Death/party Aeneas refinement is intentionally deferred to Goal v11 clean-core runtime; do not bridge frozen legacy kernels."
+      "limit": "Special-zone multiplier f64 exactness and the frozen runtime interval/loss implementation remain tested-only; runtime update is a clean-core follow-up. Death Aeneas refinement is intentionally retired and deferred to Goal v12 clean-core runtime; do not bridge frozen legacy kernels. Death/party Aeneas refinement is intentionally deferred to Goal v12 clean-core runtime; do not bridge frozen legacy kernels."
     },
     "death.lucky_protection": {
       "formalizability": "exact",
@@ -113,7 +113,7 @@
       "owner": "spec-d1d2d8",
       "currentLevel": "A",
       "justification": "Tiered skip priority (explicit > arena > event > dontDecexp > duel > lucky > pvp_zone > siege_participant) plus gated enemy peace-cell zero and special-zone branch are proved with clear/loss-bound lemmas; runtime context wiring remains clean-core follow-up (issue 295).",
-      "limit": "Death/party Aeneas refinement is intentionally deferred to Goal v11 clean-core runtime; do not bridge frozen legacy kernels."
+      "limit": "Death/party Aeneas refinement is intentionally deferred to Goal v12 clean-core runtime; do not bridge frozen legacy kernels."
     },
     "death.penalty_context_derivation": {
       "formalizability": "state-pipeline",
@@ -122,7 +122,7 @@
       "owner": "spec-d1d2d8",
       "currentLevel": "A",
       "justification": "Full functional spec of deriveDeathPenaltyContext fields (source resolution, either-direction enemy/war relation, realEnemy/victimFlags, dontDecexp, peaceCell, specialZone/zoneMultiplier, siege/arena/PvP flags, PK-drop suppression) and end-to-end known outcomes; runtime clean-core wiring tracked by issue 295; victim-flag/geo-cell/zone-lookup internals remain explicit open caveats.",
-      "limit": "Death/party Aeneas refinement is intentionally deferred to Goal v11 clean-core runtime; do not bridge frozen legacy kernels."
+      "limit": "Death/party Aeneas refinement is intentionally deferred to Goal v12 clean-core runtime; do not bridge frozen legacy kernels."
     },
     "death.karma_item_drop": {
       "formalizability": "rng-roll",
@@ -316,7 +316,7 @@
       "owner": "spec-d1d2d8",
       "currentLevel": "B",
       "justification": "Component v2.1 reward-scope model: scope wrappers over the party-only pipeline plus channel-independence and raid-boss ordinary pipeline equality; vectors pin full shares with deterministic rolls for ordinary/raid-boss/partial-damage/ten-member-fallback/low-level and channel-ignored cases.",
-      "limit": "Component scope wrappers + v2.1 party allocation; channel-zero and raid-boss scope are proved/vector-pinned; no non-definitional channel candidate derivation; runtime roster has no command-channel module and frozen runtime uses 1.71/2500/cutoff. Party Aeneas refinement is intentionally deferred to Goal v11 clean-core runtime; do not bridge frozen legacy kernels. Death/party Aeneas refinement is intentionally deferred to Goal v11 clean-core runtime; do not bridge frozen legacy kernels."
+      "limit": "Component scope wrappers + v2.1 party allocation; channel-zero and raid-boss scope are proved/vector-pinned; no non-definitional channel candidate derivation; runtime roster has no command-channel module and frozen runtime uses 1.71/2500/cutoff. Party Aeneas refinement is intentionally deferred to Goal v12 clean-core runtime; do not bridge frozen legacy kernels. Death/party Aeneas refinement is intentionally deferred to Goal v12 clean-core runtime; do not bridge frozen legacy kernels."
     },
     "death.npc_kill_item_drop": {
       "formalizability": "rng-roll",
