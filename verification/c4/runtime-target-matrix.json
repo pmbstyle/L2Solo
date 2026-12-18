@@ -3215,20 +3215,22 @@
           "title": "Effect/debuff/toggle/periodic persistence policy",
           "targetClass": "L2Solo-policy",
           "authorityLabel": "L2Solo-policy",
-          "status": "resolved",
+          "status": "runtime-handoff",
           "ruleIds": [
             "effect.expiry_persistence"
           ],
           "relatedRuleIds": [],
-          "evidenceConfidence": "high",
+          "evidenceConfidence": "medium",
           "canonicalRuleOverrides": {
             "effect.expiry_persistence": "Final L2Solo persistence policy: persist-all active effects (buffs, debuffs, toggles and periodic DoT/HoT/mana tick state with remaining expiry) across logout/relogin; C4 defines no relogin persistence schema; current runtime persists only partially, so alignment is handoff 293."
           },
-          "runtimeExpectation": "No runtime change required: keep the current partial persistence policy; correct regression-matrix wording and keep it labelled L2Solo policy.",
-          "handoffIssue": null,
-          "issueRefs": [],
-          "openIssue": null,
-          "canonicalRuleOrDefault": "Final L2Solo policy: preserve the current partial persistence policy (buffs persist; debuffs, toggles and periodic tick state are not persisted; C4 defines no relogin persistence schema); encoded in vectors/docs; no persist-all switch in Goal v13."
+          "runtimeExpectation": "Goal v13 clean-core runtime: implement persist-all active effects with remaining expiry across logout/relogin, add schema/restore fields and relogin tests, and align regression-matrix wording; handoff 293.",
+          "handoffIssue": "https://github.com/TON14/L2Solo/issues/293",
+          "issueRefs": [
+            "https://github.com/TON14/L2Solo/issues/293"
+          ],
+          "openIssue": "https://github.com/TON14/L2Solo/issues/293",
+          "canonicalRuleOrDefault": "Final L2Solo policy: persist-all active effects (buffs, debuffs, toggles and periodic state with remaining expiry) across logout/relogin; no C4 relogin schema; current runtime persists only partially, so full persistence and relogin tests are runtime handoff #293."
         },
         {
           "componentId": "A9-petrification-runtime",
@@ -4047,7 +4049,7 @@
           "relatedRuleIds": [
             "effect.expiry_persistence"
           ],
-          "scopeReference": "A10-15: C4 defines no relogin persistence schema; pre-cutover JS persists buffs but not full debuffs/toggles/periodic ticks; policy decision recorded for Goal v13: persist buffs+debuffs+toggles+periodic state or document partial policy.",
+          "scopeReference": "A10-15/A10-16/A10-17: C4 defines no relogin persistence schema; final lead policy is persist-all active effects (buffs/debuffs/toggles/periodic state with remaining expiry) across logout/relogin; runtime currently partial and tracked as Goal v13 clean-core runtime handoff #293.",
           "canonicalRuleOrDefault": "Final L2Solo policy: persist-all active effects (buffs, debuffs, toggles and periodic state with remaining expiry) across logout/relogin; no C4 relogin schema; regression-matrix wording and runtime persistence are handoff 293.",
           "runtimeExpectation": "Goal v13 clean-core runtime: implement persist-all active effects/remaining expiry across logout/relogin and align tests/regression wording; handoff 293.",
           "handoffIssue": "https://github.com/TON14/L2Solo/issues/293",
@@ -21432,7 +21434,7 @@
         "id": "policy-boundary",
         "scope": "A10 L2Solo policy/extensions boundary (A10-01..A10-17)",
         "title": "Lead sign-off: L2Solo policy/extensions boundary",
-        "decision": "Lead-decided final approvals: (A10-01) align player/hot clan-hall runtime to C4 edges and keep 1-day round/round-bump/weekly repossess/two-week reserve as labelled L2Solo simulation policy; (A10-02) preserve quest kill-credit 2500/400 as labelled L2Solo policy while EXP/SP scope stays 3-D 1500; (A10-03) preserve pet radius 2500/damage-share/level-penalty as labelled L2Solo policy; (A10-04) bot timers simulation-only; (A10-05) retain DEC-1 overcap policy; (A10-06) Giran Arena is a final L2Solo-policy non-C4 extension; (A10-07) cold bot clan 6-8 L2Solo extension, player C4 cap 5; (A10-08) preserve 15 s PvP flag with C4 40/20 s divergence recorded; (A10-09) default raw C4 Grand Boss overlay, optional 0.75 balance flag default off; (A10-10) preserve native player-trade superset, bot limits bot-only; (A10-11) preserve QA xN presets; (A10-12) servitor final target EXP-only owner penalty in solo and party paths with public EXP+SP party divergence recorded; (A10-13) manor final target C4 accounting with JS fallback/configurable; (A10-14) no channel rewards, membership runtime deferred to 332; (A10-15) confirm implementation overlays; (A10-16) pet profile rates/SP cap configurable overlay with C4 EXP-only default; (A10-17) effect expiry persistence final policy = preserve current partial persistence policy.",
+        "decision": "Lead-decided final approvals: (A10-01) align player/hot clan-hall runtime to C4 edges and keep 1-day round/round-bump/weekly repossess/two-week reserve as labelled L2Solo simulation policy; (A10-02) preserve quest kill-credit 2500/400 as labelled L2Solo policy while EXP/SP scope stays 3-D 1500; (A10-03) preserve pet radius 2500/damage-share/level-penalty as labelled L2Solo policy; (A10-04) bot timers simulation-only; (A10-05) retain DEC-1 overcap policy; (A10-06) Giran Arena is a final L2Solo-policy non-C4 extension; (A10-07) cold bot clan 6-8 L2Solo extension, player C4 cap 5; (A10-08) preserve 15 s PvP flag with C4 40/20 s divergence recorded; (A10-09) default raw C4 Grand Boss overlay, optional 0.75 balance flag default off; (A10-10) preserve native player-trade superset, bot limits bot-only; (A10-11) preserve QA xN presets; (A10-12) servitor final target EXP-only owner penalty in solo and party paths with public EXP+SP party divergence recorded; (A10-13) manor final target C4 accounting with JS fallback/configurable; (A10-14) no channel rewards, membership runtime deferred to 332; (A10-15) confirm implementation overlays; (A10-16) pet profile rates/SP cap configurable overlay with C4 EXP-only default; (A10-17) effect expiry persistence final policy = persist-all active effects (buffs/debuffs/toggles/periodic state with remaining expiry) across logout/relogin; runtime handoff 293.",
         "status": "signed-off",
         "signedBy": "lead",
         "date": "2026-12-18",
@@ -21452,7 +21454,7 @@
         "id": "A10",
         "scope": "A10 L2Solo policy/extensions boundary (A10-01..A10-17)",
         "title": "Lead sign-off: A10 policy boundary recommendations",
-        "decision": "Lead-decided final boundary: approve the A10 default policy and overlay list as final for Goal v13 runtime, including Giran Arena as a final L2Solo-policy non-C4 extension, servitor EXP-only final default, manor C4 accounting default with JS fallback, effect expiry partial-persistence final policy, and preserved simulation/QA/configurable overlays; no user sign-off is required.",
+        "decision": "Lead-decided final boundary: approve the A10 default policy and overlay list as final for Goal v13 runtime, including Giran Arena as a final L2Solo-policy non-C4 extension, servitor EXP-only final default, manor C4 accounting default with JS fallback, effect expiry persist-all active-effects final policy with remaining expiry across logout/relogin (runtime handoff 293), and preserved simulation/QA/configurable overlays; no user sign-off is required.",
         "status": "signed-off",
         "signedBy": "lead",
         "date": "2026-12-18",
