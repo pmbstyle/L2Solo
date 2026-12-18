@@ -395,4 +395,31 @@ theorem petShareAward_sp_applies_expMul :
   rw [h]
   exact truncRat_natCast 22
 
+/-! ## Goal v13 ineligible-pet reward edges -/
+
+theorem petRewardEligible_of {s : PetRewardState} (h1 : s.isCurrentPet = true)
+    (h2 : s.alive = true) (h3 : s.evolving = false) (h4 : s.expired = false)
+    (h5 : s.ownerMounted = false) : petRewardEligible s := ⟨h1, h2, h3, h4, h5⟩
+
+theorem petRewardEligible_dead_false {s : PetRewardState} (h : s.alive = false) :
+    ¬ petRewardEligible s := by intro hs; unfold petRewardEligible at hs; rw [h] at hs; exact Bool.false_ne_true hs.2.1
+
+theorem petRewardEligible_expired_false {s : PetRewardState} (h : s.expired = true) :
+    ¬ petRewardEligible s := by intro hs; unfold petRewardEligible at hs; rw [h] at hs; cases hs.2.2.2.1
+
+theorem petRewardEligible_ownerMounted_false {s : PetRewardState}
+    (h : s.ownerMounted = true) : ¬ petRewardEligible s := by
+  intro hs; unfold petRewardEligible at hs; rw [h] at hs; cases hs.2.2.2.2
+
+theorem petRewardEligible_not_current {s : PetRewardState} (h : s.isCurrentPet = false) :
+    ¬ petRewardEligible s := by intro hs; unfold petRewardEligible at hs; rw [h] at hs; exact Bool.false_ne_true hs.1
+
+theorem fixedSplitOwnerAward_eligible_independent (exp : Nat) (ownerShare servitorPenalty : Rat) :
+    fixedSplitOwnerAward exp ownerShare servitorPenalty true =
+      fixedSplitOwnerAward exp ownerShare servitorPenalty false := rfl
+
+theorem petAwardIfEligible_false (petBase : Rat) : petAwardIfEligible false petBase = 0 := rfl
+
+theorem petAwardIfEligible_true (petBase : Rat) : petAwardIfEligible true petBase = petBase := rfl
+
 end C4Spec.Proofs.Pet

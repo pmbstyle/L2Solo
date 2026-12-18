@@ -180,4 +180,32 @@ def petRewardPipelinePetBase (adjustedExp remaining petShare : Rat) : Rat :=
 def petAwardExpGain (exp : Nat) (expRate : Rat) : Nat :=
   roundHalfUpClamped ((exp : Rat) * expRate)
 
+/-! ## Goal v13 pet reward eligibility default -/
+
+/-- Pet reward eligibility state: current pet, alive, not evolving, not
+expired and owner not mounted. -/
+structure PetRewardState where
+  isCurrentPet : Bool
+  alive : Bool
+  evolving : Bool
+  expired : Bool
+  ownerMounted : Bool
+
+/-- Final eligibility default for pet rewards: all five conditions hold. An
+ineligible pet receives no award; a fixed split keeps the owner-retained share
+and the -1 party path treats the pet as absent. -/
+def petRewardEligible (s : PetRewardState) : Prop :=
+  s.isCurrentPet = true ∧ s.alive = true ∧ s.evolving = false ∧
+    s.expired = false ∧ s.ownerMounted = false
+
+/-- Pet award gated by eligibility: ineligible pets receive zero. -/
+def petAwardIfEligible (eligible : Bool) (petBase : Rat) : Rat :=
+  if eligible then petBase else 0
+
+/-- Fixed-split owner award is independent of pet eligibility: an ineligible
+pet forfeits only its own share, never the owner-retained share. -/
+def fixedSplitOwnerAward (exp : Nat) (ownerShare servitorPenalty : Rat)
+    (_eligible : Bool) : Rat :=
+  ownerAwardExpBase exp ownerShare servitorPenalty
+
 end C4Spec.Pet

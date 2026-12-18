@@ -196,9 +196,9 @@
   "totals": {
     "rules": 316,
     "byClass": {
-      "vector-executable": 183,
+      "vector-executable": 181,
       "known-divergence": 45,
-      "uncovered": 30,
+      "uncovered": 32,
       "runtime-path": 31,
       "data-only": 17,
       "model-only": 10
@@ -207,9 +207,9 @@
       "D1": {
         "rules": 51,
         "byClass": {
-          "vector-executable": 40,
+          "vector-executable": 38,
           "known-divergence": 7,
-          "uncovered": 3,
+          "uncovered": 5,
           "runtime-path": 1,
           "data-only": 0,
           "model-only": 0
@@ -293,19 +293,19 @@
         }
       }
     },
-    "oracleFiles": 102,
-    "oracleVectors": 7385,
+    "oracleFiles": 103,
+    "oracleVectors": 7428,
     "existingTestRules": 68,
     "adapterRules": 178,
-    "adapterRulesWithExecution": 147,
-    "adapterRulesAllUnsupported": 31,
-    "adapterSupportedVectors": 3416,
-    "adapterUnsupportedVectors": 880,
-    "adapterPass": 3314,
-    "adapterFail": 102,
-    "adapterHandledVectors": 4296,
-    "uncovered": 30,
-    "handoffP0": 15,
+    "adapterRulesWithExecution": 145,
+    "adapterRulesAllUnsupported": 33,
+    "adapterSupportedVectors": 3392,
+    "adapterUnsupportedVectors": 914,
+    "adapterPass": 3263,
+    "adapterFail": 129,
+    "adapterHandledVectors": 4306,
+    "uncovered": 32,
+    "handoffP0": 17,
     "handoffP1": 43,
     "handoffP2": 3,
     "existingOracleExecutedVectors": 549,
@@ -2906,10 +2906,10 @@
       "leanStatus": "math-model",
       "gapStatus": "open",
       "issue": "https://github.com/TON14/L2Solo/issues/295",
-      "conformanceClass": "vector-executable",
-      "reason": "vector-executable: l2-c4-conformance adapter supported 15/15 vectors (pass 15, fail 0, unsupported 0).",
+      "conformanceClass": "uncovered",
+      "reason": "uncovered: pure-core implementation exists (4 symbol(s)) and 15 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=open; adapter registered but all 15 vectors are Unsupported (shape/runtime limitation); falls back to uncovered.",
       "knownDivergences": 1,
-      "handoffPriority": "none",
+      "handoffPriority": "P0",
       "modelCorrection": {
         "decisionIds": [],
         "statuses": [],
@@ -2941,10 +2941,10 @@
         "adapterRegistered": true,
         "adapterVectors": 15,
         "adapterHandled": 15,
-        "adapterSupported": 15,
-        "adapterPass": 15,
+        "adapterSupported": 0,
+        "adapterPass": 0,
         "adapterFail": 0,
-        "adapterUnsupported": 0,
+        "adapterUnsupported": 15,
         "oracleVectors": 15,
         "oracleVectorsExecutable": 0,
         "oracleVectorsFileLevel": 0,
@@ -2961,10 +2961,10 @@
       "leanStatus": "math-model",
       "gapStatus": "open",
       "issue": "https://github.com/TON14/L2Solo/issues/295",
-      "conformanceClass": "vector-executable",
-      "reason": "vector-executable: l2-c4-conformance adapter supported 9/9 vectors (pass 9, fail 0, unsupported 0).",
+      "conformanceClass": "uncovered",
+      "reason": "uncovered: pure-core implementation exists (3 symbol(s)) and 13 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=open; adapter registered but all 13 vectors are Unsupported (shape/runtime limitation); falls back to uncovered.",
       "knownDivergences": 2,
-      "handoffPriority": "none",
+      "handoffPriority": "P0",
       "modelCorrection": {
         "decisionIds": [
           "D-11"
@@ -2990,20 +2990,20 @@
       "oracleFiles": [
         "oracle-vectors/resurrect-mass-pet.json"
       ],
-      "oracleVectors": 9,
+      "oracleVectors": 13,
       "oracleVectorsExecutable": 0,
       "oracleVectorsFileLevel": 0,
       "executor": {
         "existingTests": [],
         "adapter": true,
         "adapterRegistered": true,
-        "adapterVectors": 9,
-        "adapterHandled": 9,
-        "adapterSupported": 9,
-        "adapterPass": 9,
+        "adapterVectors": 13,
+        "adapterHandled": 13,
+        "adapterSupported": 0,
+        "adapterPass": 0,
         "adapterFail": 0,
-        "adapterUnsupported": 0,
-        "oracleVectors": 9,
+        "adapterUnsupported": 13,
+        "oracleVectors": 13,
         "oracleVectorsExecutable": 0,
         "oracleVectorsFileLevel": 0,
         "oracleFiles": [
@@ -3445,9 +3445,9 @@
       "ruleId": "craft.recipe_data",
       "domain": "D2",
       "title": "Recipe catalog CSV fields, parsing census and lookup data",
-      "classification": "open-gap",
+      "classification": "data-verified",
       "leanStatus": "data-invariant",
-      "gapStatus": "open",
+      "gapStatus": "closed",
       "issue": "https://github.com/TON14/L2Solo/issues/318",
       "conformanceClass": "vector-executable",
       "reason": "vector-executable: l2-c4-conformance adapter supported 8/8 vectors (pass 8, fail 0, unsupported 0).",
@@ -4333,9 +4333,9 @@
       "ruleId": "item.data_reference_integrity",
       "domain": "D2",
       "title": "Item catalog, recipe, reward and shop reference integrity (baseline audit)",
-      "classification": "open-gap",
+      "classification": "data-verified",
       "leanStatus": "data-invariant",
-      "gapStatus": "open",
+      "gapStatus": "closed",
       "issue": "https://github.com/TON14/L2Solo/issues/318",
       "conformanceClass": "vector-executable",
       "reason": "vector-executable: l2-c4-conformance adapter supported 8/8 vectors (pass 8, fail 0, unsupported 0).",
@@ -4615,7 +4615,7 @@
       "gapStatus": "partial",
       "issue": "https://github.com/TON14/L2Solo/issues/317",
       "conformanceClass": "vector-executable",
-      "reason": "vector-executable: l2-c4-conformance adapter supported 50/50 vectors (pass 50, fail 0, unsupported 0).",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 50/56 vectors (pass 50, fail 0, unsupported 6).",
       "knownDivergences": 10,
       "handoffPriority": "none",
       "modelCorrection": {
@@ -4652,20 +4652,20 @@
       "oracleFiles": [
         "oracle-vectors/shop-tax.json"
       ],
-      "oracleVectors": 50,
+      "oracleVectors": 56,
       "oracleVectorsExecutable": 0,
       "oracleVectorsFileLevel": 0,
       "executor": {
         "existingTests": [],
         "adapter": true,
         "adapterRegistered": true,
-        "adapterVectors": 50,
-        "adapterHandled": 50,
+        "adapterVectors": 56,
+        "adapterHandled": 56,
         "adapterSupported": 50,
         "adapterPass": 50,
         "adapterFail": 0,
-        "adapterUnsupported": 0,
-        "oracleVectors": 50,
+        "adapterUnsupported": 6,
+        "oracleVectors": 56,
         "oracleVectorsExecutable": 0,
         "oracleVectorsFileLevel": 0,
         "oracleFiles": [
@@ -4682,7 +4682,7 @@
       "gapStatus": "partial",
       "issue": "https://github.com/TON14/L2Solo/issues/359",
       "conformanceClass": "uncovered",
-      "reason": "uncovered: pure-core implementation exists (1 symbol(s)) and 18 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial.",
+      "reason": "uncovered: pure-core implementation exists (1 symbol(s)) and 32 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial.",
       "knownDivergences": 2,
       "handoffPriority": "P1",
       "modelCorrection": {
@@ -4702,9 +4702,10 @@
         ]
       },
       "oracleFiles": [
+        "oracle-vectors/d2-reconciliation.json",
         "oracle-vectors/shop-rules.json"
       ],
-      "oracleVectors": 18,
+      "oracleVectors": 32,
       "oracleVectorsExecutable": 0,
       "oracleVectorsFileLevel": 0,
       "executor": {
@@ -4717,10 +4718,11 @@
         "adapterPass": 0,
         "adapterFail": 0,
         "adapterUnsupported": 0,
-        "oracleVectors": 18,
+        "oracleVectors": 32,
         "oracleVectorsExecutable": 0,
         "oracleVectorsFileLevel": 0,
         "oracleFiles": [
+          "oracle-vectors/d2-reconciliation.json",
           "oracle-vectors/shop-rules.json"
         ]
       }
@@ -5966,9 +5968,9 @@
       "ruleId": "damage.reflection",
       "domain": "D3",
       "title": "Melee damage reflection split, max-HP cap and reflected-damage application",
-      "classification": "open-gap",
-      "leanStatus": "proven-component",
-      "gapStatus": "open",
+      "classification": "proven",
+      "leanStatus": "proven",
+      "gapStatus": "partial",
       "issue": "https://github.com/TON14/L2Solo/issues/293",
       "conformanceClass": "vector-executable",
       "reason": "vector-executable: l2-c4-conformance adapter supported 8/8 vectors (pass 8, fail 0, unsupported 0).",
@@ -6025,7 +6027,7 @@
       "gapStatus": "partial",
       "issue": "https://github.com/TON14/L2Solo/issues/293",
       "conformanceClass": "vector-executable",
-      "reason": "vector-executable: existing fixture-corpus test(s) combat_damage_and_support_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/13 oracle vectors executed).",
+      "reason": "vector-executable: existing fixture-corpus test(s) combat_damage_and_support_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/17 oracle vectors executed).",
       "knownDivergences": 1,
       "handoffPriority": "none",
       "modelCorrection": {
@@ -6051,7 +6053,7 @@
       "oracleFiles": [
         "oracle-vectors/damage-formulas.json"
       ],
-      "oracleVectors": 13,
+      "oracleVectors": 17,
       "oracleVectorsExecutable": 0,
       "oracleVectorsFileLevel": 0,
       "executor": {
@@ -6066,7 +6068,7 @@
         "adapterPass": 0,
         "adapterFail": 0,
         "adapterUnsupported": 0,
-        "oracleVectors": 13,
+        "oracleVectors": 17,
         "oracleVectorsExecutable": 0,
         "oracleVectorsFileLevel": 0,
         "oracleFiles": [
@@ -6286,7 +6288,7 @@
       "oracleFiles": [
         "oracle-vectors/effects.json"
       ],
-      "oracleVectors": 6,
+      "oracleVectors": 16,
       "oracleVectorsExecutable": 0,
       "oracleVectorsFileLevel": 0,
       "executor": {
@@ -6299,7 +6301,7 @@
         "adapterPass": 0,
         "adapterFail": 0,
         "adapterUnsupported": 0,
-        "oracleVectors": 6,
+        "oracleVectors": 16,
         "oracleVectorsExecutable": 0,
         "oracleVectorsFileLevel": 0,
         "oracleFiles": [
@@ -6481,9 +6483,9 @@
       "ruleId": "enchant.stat_scaling",
       "domain": "D3",
       "title": "Enchant stat bonuses for weapons and armor (P.Atk/M.Atk/P.Def/M.Def) and magic-weapon classification",
-      "classification": "modeled-invariant",
+      "classification": "proven",
       "leanStatus": "proven",
-      "gapStatus": "partial",
+      "gapStatus": "closed",
       "issue": "https://github.com/TON14/L2Solo/issues/287",
       "conformanceClass": "vector-executable",
       "reason": "vector-executable: existing fixture-corpus test(s) enchant_scaling_vectors_match_c4_reference exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/315 oracle vectors executed).",
@@ -6608,7 +6610,7 @@
       "gapStatus": "partial",
       "issue": "https://github.com/TON14/L2Solo/issues/293",
       "conformanceClass": "vector-executable",
-      "reason": "vector-executable: l2-c4-conformance adapter supported 20/20 vectors (pass 20, fail 0, unsupported 0).",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 20/20 vectors (pass 0, fail 20, unsupported 0).",
       "knownDivergences": 1,
       "handoffPriority": "none",
       "modelCorrection": {
@@ -6642,8 +6644,8 @@
         "adapterVectors": 20,
         "adapterHandled": 20,
         "adapterSupported": 20,
-        "adapterPass": 20,
-        "adapterFail": 0,
+        "adapterPass": 0,
+        "adapterFail": 20,
         "adapterUnsupported": 0,
         "oracleVectors": 20,
         "oracleVectorsExecutable": 0,
@@ -6996,7 +6998,7 @@
       "gapStatus": "partial",
       "issue": "https://github.com/TON14/L2Solo/issues/293",
       "conformanceClass": "vector-executable",
-      "reason": "vector-executable: l2-c4-conformance adapter supported 14/14 vectors (pass 10, fail 4, unsupported 0).",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 14/14 vectors (pass 3, fail 11, unsupported 0).",
       "knownDivergences": 1,
       "handoffPriority": "none",
       "modelCorrection": {
@@ -7029,8 +7031,8 @@
         "adapterVectors": 14,
         "adapterHandled": 14,
         "adapterSupported": 14,
-        "adapterPass": 10,
-        "adapterFail": 4,
+        "adapterPass": 3,
+        "adapterFail": 11,
         "adapterUnsupported": 0,
         "oracleVectors": 14,
         "oracleVectorsExecutable": 0,
@@ -7331,9 +7333,9 @@
       "ruleId": "req.bitmask_evaluator",
       "domain": "D3",
       "title": "Passive gear requirement bitmask evaluator and wire-vs-retire decision",
-      "classification": "modeled-invariant",
+      "classification": "proven",
       "leanStatus": "proven",
-      "gapStatus": "open",
+      "gapStatus": "partial",
       "issue": "https://github.com/TON14/L2Solo/issues/346",
       "conformanceClass": "vector-executable",
       "reason": "vector-executable: l2-c4-conformance adapter supported 17/17 vectors (pass 17, fail 0, unsupported 0).",
@@ -13640,7 +13642,7 @@
     {
       "ruleId": "fishing.activity",
       "domain": "D6",
-      "title": "Fishing activity (C4 public target; runtime/data handoff)",
+      "title": "Fishing activity (C4 public target; Goal v14 runtime handoff)",
       "classification": "modeled-invariant",
       "leanStatus": "proven-component",
       "gapStatus": "open",
@@ -14003,7 +14005,7 @@
       "oracleFiles": [
         "oracle-vectors/olympiad-noblesse.json"
       ],
-      "oracleVectors": 15,
+      "oracleVectors": 16,
       "oracleVectorsExecutable": 0,
       "oracleVectorsFileLevel": 0,
       "executor": {
@@ -14016,7 +14018,7 @@
         "adapterPass": 0,
         "adapterFail": 0,
         "adapterUnsupported": 0,
-        "oracleVectors": 15,
+        "oracleVectors": 16,
         "oracleVectorsExecutable": 0,
         "oracleVectorsFileLevel": 0,
         "oracleFiles": [
@@ -14049,7 +14051,7 @@
       "oracleFiles": [
         "oracle-vectors/olympiad-noblesse.json"
       ],
-      "oracleVectors": 15,
+      "oracleVectors": 16,
       "oracleVectorsExecutable": 0,
       "oracleVectorsFileLevel": 0,
       "executor": {
@@ -14062,7 +14064,7 @@
         "adapterPass": 0,
         "adapterFail": 0,
         "adapterUnsupported": 0,
-        "oracleVectors": 15,
+        "oracleVectors": 16,
         "oracleVectorsExecutable": 0,
         "oracleVectorsFileLevel": 0,
         "oracleFiles": [
@@ -14095,7 +14097,7 @@
       "oracleFiles": [
         "oracle-vectors/olympiad-noblesse.json"
       ],
-      "oracleVectors": 15,
+      "oracleVectors": 18,
       "oracleVectorsExecutable": 0,
       "oracleVectorsFileLevel": 0,
       "executor": {
@@ -14108,7 +14110,7 @@
         "adapterPass": 0,
         "adapterFail": 0,
         "adapterUnsupported": 0,
-        "oracleVectors": 15,
+        "oracleVectors": 18,
         "oracleVectorsExecutable": 0,
         "oracleVectorsFileLevel": 0,
         "oracleFiles": [
@@ -14838,7 +14840,7 @@
       "title": "Castle lord services, fees, regalia and recovery scope",
       "classification": "modeled-invariant",
       "leanStatus": "proven",
-      "gapStatus": "open",
+      "gapStatus": "partial",
       "issue": "https://github.com/TON14/L2Solo/issues/212",
       "conformanceClass": "vector-executable",
       "reason": "vector-executable: existing fixture-corpus test(s) economy_inventory_and_enchant_vectors_match_c4_reference exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/17 oracle vectors executed).",

@@ -150,13 +150,37 @@
       "issue": "https://github.com/TON14/L2Solo/issues/292",
       "note": "Goal v9 DEC-11 canonical Q501/Q503 floor/truncation (public emulator consensus + four-build cross-check) vs the frozen conformance adapter still hardcoding pre-cutover JS Q503 round; the fractional vector q503-rate0.000006-sp0 (expected 1 vs adapter round 2) is a documented frozen-JS/runtime-lag divergence, not a new finding. Clean-core runtime handoff TON14/L2Solo#292; blocking 79 unaffected."
     },
+    "hit.blow_land": {
+      "verdict": "explained",
+      "divergenceIds": [
+        "hit.blow_land#1"
+      ],
+      "issue": "https://github.com/TON14/L2Solo/issues/293",
+      "note": "Goal v13 final blow-land target vectors (chance = min(80, locBonus*heightBonus*DEX factor*blowRateFactor*((blowChanceParam+100)/100)*casterBlowMult); locBonus behind 1.3/side 1.1/front 1.0; heightBonus 1+(clamp(deltaZ,-25,25)*0.8+10)/100; land iff chance > roll*100) vs the frozen adapter/runtime still implementing the old public JS 70/60/50 table: the failing target vectors are the documented frozen-adapter/runtime-lag divergence hit.blow_land#1 (TON14/L2Solo#293), not a new semantic finding. hit.blow_land is demoted from blocking (79 to 77 rules); re-promote after the clean-core runtime/adapter applies the final blow-land formula and all 20 target vectors pass with zero fail/unsupported plus lead approval."
+    },
     "magic.resist_outcome": {
       "verdict": "explained",
       "divergenceIds": [
         "magic.resist_outcome#1"
       ],
       "issue": "https://github.com/TON14/L2Solo/issues/293",
-      "note": "Goal v11 MSD-03/R-D3a-2 target vectors (magic crit x4 rolled before the two-stage success/resist checks and applied in every branch; full-failure base 1; half base x0.5; full base) vs the frozen adapter/runtime still implementing JS/native magic damage (resisted 0, ignores magicCritical): the 4 failing target vectors (non-crit resisted expected 1 vs 0; crit-full 400 vs 100; crit-half 202 vs 51; crit-resisted 4 vs 0) are the documented frozen-adapter/runtime-lag divergence magic.resist_outcome#1 (TON14/L2Solo#293), not a new semantic finding. magic.resist_outcome is demoted from blocking (79 rules); re-promote after the clean-core runtime/adapter applies R-D3a-2 and all 14 target vectors pass with zero fail/unsupported plus lead approval."
+      "note": "Goal v13 final magic-resist target vectors: 7 two-stage outcome rows (r1 = clamp(((targetLevel-skillMagicLevel)*7-130+adjust)*(targetWIT/casterWIT)^2,0,95), full failure iff r1 > roll1*100; else r2 = clamp(((targetLevel-skillMagicLevel)*7-100+adjust)*(targetWIT/casterWIT)^2,1,95), half iff r2 > roll2*100; adjust 0 for caster state 0/1 and +160 otherwise) and 7 damage rows (crit x4 applied to the negative outcome-scaled base: full base, half base x0.5, full-failure base 1; truncation toward zero with no min-1 guard). The frozen adapter/runtime still implements the old JS/native 1.3^diff success rate and magic damage (resisted 0, half jsRound with min-1, crit ignored or halved after crit): 11 of 14 target vectors currently mismatch (outcome rows resist-full-roll1, resist-half-roll2, resist-first-stage-boundary-full, resist-second-stage-boundary-full, resist-state2-half report expected full/half vs adapter resisted; damage rows half-round-down 50 vs 51, half-round-up 51 vs 52, resisted 1 vs 0, crit-full 400 vs 100, crit-half 202 vs 51, crit-resisted 4 vs 0). These are the documented frozen-adapter/runtime-lag divergence magic.resist_outcome#1 (TON14/L2Solo#293), not a new semantic finding. magic.resist_outcome is advisory (demoted from blocking); re-promote after the clean-core runtime/adapter applies the final two-stage helper and all 14 target vectors pass with zero fail/unsupported plus lead approval."
+    },
+    "resurrect.mass": {
+      "verdict": "explained",
+      "divergenceIds": [
+        "resurrect.mass#1"
+      ],
+      "issue": "https://github.com/TON14/L2Solo/issues/295",
+      "note": "Goal v13 final Mass Resurrection 1254 selection vectors use fixed affect range 200 over dead pledge (same non-zero clan) or friend (same non-zero party partyId), self excluded. The frozen adapter still parses the legacy caster/candidate shape (allyId required) and parameterized radius, so all 15 vectors report unsupported (no pass) rather than a mismatch. This is the documented runtime-gap divergence resurrect.mass#1 (TON14/L2Solo#295: hot runtime rejects 1254 with ActionFailed and has no multi-target cast pipeline); adapter support for the final shape is a Goal v14 clean-core runtime/adapter follow-up. resurrect.mass is demoted from blocking (79 to 75 with hit.blow_land, magic.success_rate and resurrect.pet as well); re-promote after the adapter/runtime executes the final shape and all 15 vectors pass with zero fail/unsupported plus lead approval."
+    },
+    "resurrect.pet": {
+      "verdict": "explained",
+      "divergenceIds": [
+        "resurrect.pet#2"
+      ],
+      "issue": "https://github.com/TON14/L2Solo/issues/295",
+      "note": "Goal v13 final Pet Resurrection 2179 vectors replace the free recoveryPercent input with unclamped effect power plus caster WIT (recovery% = clamp(min(100, power+20, casterWITfactor*power), 0, 100), WIT factor 1 + WIT bonus/100, restoredExp = round(lostExp * recovery% / 100) with pet level recompute). The frozen adapter still requires the legacy free recoveryPercent input, so all 13 vectors report unsupported (no pass) rather than a mismatch. This is the documented runtime-gap divergence resurrect.pet#2 (TON14/L2Solo#295: hot runtime rejects 2179 with ActionFailed and has no hot pet/summon domain); the WIT-factor formula target and input-shape adoption are Goal v14 clean-core runtime/adapter follow-ups. resurrect.pet is demoted from blocking (79 to 75); re-promote after the adapter/runtime executes the final shape and all 13 vectors pass with zero fail/unsupported plus lead approval."
     }
   }
 }

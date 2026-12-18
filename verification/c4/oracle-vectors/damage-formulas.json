@@ -29,7 +29,7 @@
     ]
   },
   "references": {
-    "note": "Goal v11 model sync: damage.physical_skill_resolution rolls are ordered [blockRoll, perfectRoll, spreadRoll, critRoll] for the block-first MSD-02 target (conditional perfect block 4% after a successful block, perfect damage 1 and never crit); physical-block-miss-with-perfect-roll pins block-first precedence and physical-perfect-boundary pins rollPerfect 0.04 -> succeed. damage.magic_formula raw/rounded full-success crit x4 vectors are unchanged (16); R-D3a-2 applies crit x4 to the outcome-scaled base in every branch (full/half/full-failure). damage.rounding_and_minimum keeps the JS/native defaults (13) and annotates the R-D3a-2 full-failure target damage 1 without changing nativeDamage."
+    "note": "Final target combat targets: damage.physical_formula uses the continuous symmetric spreadMultiplier 1+(2r-1)*seed/100 (26 vectors; QA fixture inputs keep a note where the old discrete spread differs); damage.physical_skill_resolution rolls are ordered [blockRoll, perfectRoll, spreadRoll, critRoll] with block-first shield, conditional perfect block rollPerfect*100 <= 2*target DEX factor, perfect damage 1 and never crit, and truncation toward zero at application (9 vectors); damage.blow_formula uses the final internal blow raw formula with critAdd constant 6.0, no minimum-1 denominator guard and the DEX-factor blow crit roll (15 vectors); damage.magic_formula full-success raw/crit x4 vectors are unchanged (16). damage.rounding_and_minimum records public JS half-up defaults as notes (8 round rows), updates the magic-half/perfect-block/full-failure target edges (5 rows) and adds 4 truncation-toward-zero rows (17 total)."
   },
   "vectors": [
     {
@@ -46,7 +46,8 @@
         "raw": 140,
         "rounded": 140,
         "nativeDamage": 140,
-        "c4MinDamage": 140
+        "c4MinDamage": 140,
+        "truncTowardZero": 140
       },
       "provenance": {
         "method": "reference_formula",
@@ -77,7 +78,8 @@
         "raw": 280,
         "rounded": 280,
         "nativeDamage": 280,
-        "c4MinDamage": 280
+        "c4MinDamage": 280,
+        "truncTowardZero": 280
       },
       "provenance": {
         "method": "reference_formula",
@@ -110,7 +112,8 @@
         "raw": 1272.6,
         "rounded": 1273,
         "nativeDamage": 1273,
-        "c4MinDamage": 1273
+        "c4MinDamage": 1273,
+        "truncTowardZero": 1272
       },
       "provenance": {
         "method": "reference_formula",
@@ -141,7 +144,8 @@
         "raw": 280,
         "rounded": 280,
         "nativeDamage": 280,
-        "c4MinDamage": 280
+        "c4MinDamage": 280,
+        "truncTowardZero": 280
       },
       "provenance": {
         "method": "reference_formula",
@@ -173,7 +177,8 @@
         "raw": 560,
         "rounded": 560,
         "nativeDamage": 560,
-        "c4MinDamage": 560
+        "c4MinDamage": 560,
+        "truncTowardZero": 560
       },
       "provenance": {
         "method": "reference_formula",
@@ -203,7 +208,8 @@
         "raw": 70,
         "rounded": 70,
         "nativeDamage": 70,
-        "c4MinDamage": 70
+        "c4MinDamage": 70,
+        "truncTowardZero": 70
       },
       "provenance": {
         "method": "reference_formula",
@@ -233,7 +239,8 @@
         "raw": 78.75,
         "rounded": 79,
         "nativeDamage": 79,
-        "c4MinDamage": 79
+        "c4MinDamage": 79,
+        "truncTowardZero": 78
       },
       "provenance": {
         "method": "reference_formula",
@@ -263,7 +270,8 @@
         "raw": 87.5,
         "rounded": 88,
         "nativeDamage": 88,
-        "c4MinDamage": 88
+        "c4MinDamage": 88,
+        "truncTowardZero": 87
       },
       "provenance": {
         "method": "reference_formula",
@@ -293,7 +301,8 @@
         "raw": 96.25000000000001,
         "rounded": 96,
         "nativeDamage": 96,
-        "c4MinDamage": 96
+        "c4MinDamage": 96,
+        "truncTowardZero": 96
       },
       "provenance": {
         "method": "reference_formula",
@@ -320,10 +329,11 @@
         "spreadRoll": 0.999999
       },
       "expected": {
-        "raw": 105,
+        "raw": 104.99996499999999,
         "rounded": 105,
         "nativeDamage": 105,
-        "c4MinDamage": 105
+        "c4MinDamage": 105,
+        "truncTowardZero": 104
       },
       "provenance": {
         "method": "reference_formula",
@@ -353,7 +363,8 @@
         "raw": 7000,
         "rounded": 7000,
         "nativeDamage": 7000,
-        "c4MinDamage": 7000
+        "c4MinDamage": 7000,
+        "truncTowardZero": 7000
       },
       "provenance": {
         "method": "reference_formula",
@@ -384,7 +395,8 @@
         "raw": 7000,
         "rounded": 7000,
         "nativeDamage": 7000,
-        "c4MinDamage": 7000
+        "c4MinDamage": 7000,
+        "truncTowardZero": 7000
       },
       "provenance": {
         "method": "reference_formula",
@@ -416,7 +428,8 @@
         "raw": 140,
         "rounded": 140,
         "nativeDamage": 140,
-        "c4MinDamage": 140
+        "c4MinDamage": 140,
+        "truncTowardZero": 140
       },
       "provenance": {
         "method": "reference_formula",
@@ -447,7 +460,8 @@
         "raw": 252,
         "rounded": 252,
         "nativeDamage": 252,
-        "c4MinDamage": 252
+        "c4MinDamage": 252,
+        "truncTowardZero": 252
       },
       "provenance": {
         "method": "reference_formula",
@@ -478,7 +492,8 @@
         "raw": 0.7,
         "rounded": 1,
         "nativeDamage": 1,
-        "c4MinDamage": 1
+        "c4MinDamage": 1,
+        "truncTowardZero": 0
       },
       "provenance": {
         "method": "reference_formula",
@@ -508,7 +523,8 @@
         "raw": 50,
         "rounded": 50,
         "nativeDamage": 50,
-        "c4MinDamage": 50
+        "c4MinDamage": 50,
+        "truncTowardZero": 50
       },
       "provenance": {
         "method": "reference_formula",
@@ -542,7 +558,7 @@
       },
       "expected": {
         "raw": 87.5,
-        "damage": 88
+        "damage": 87
       },
       "provenance": {
         "method": "reference_formula",
@@ -678,7 +694,7 @@
       },
       "expected": {
         "raw": 402.5,
-        "damage": 403
+        "damage": 402
       },
       "provenance": {
         "method": "reference_formula",
@@ -746,7 +762,7 @@
       },
       "expected": {
         "raw": 78.75,
-        "damage": 79
+        "damage": 78
       },
       "provenance": {
         "method": "reference_formula",
@@ -779,8 +795,8 @@
         "expected": 105
       },
       "expected": {
-        "raw": 105,
-        "damage": 105
+        "raw": 104.64999999999999,
+        "damage": 104
       },
       "provenance": {
         "method": "reference_formula",
@@ -794,7 +810,8 @@
           "l2solo-js-skill-rules-data",
           "lisvus-formulas-combat"
         ]
-      }
+      },
+      "notes": "QA fixture input migrated from pre-cutover JS; the fixture spread expected 105 uses the old discrete spread, while this vector encodes the final continuous spreadMultiplier target 104.64999999999999 (documented divergence)."
     },
     {
       "id": "melee-qa-24",
@@ -848,7 +865,7 @@
       },
       "expected": {
         "raw": 87.5,
-        "damage": 88
+        "damage": 87
       },
       "provenance": {
         "method": "reference_formula",
@@ -941,7 +958,7 @@
         ]
       },
       "expected": {
-        "damage": 88,
+        "damage": 87,
         "critical": false,
         "shield": "succeed",
         "effectivePDef": 120,
@@ -960,7 +977,7 @@
           "lisvus-formulas-combat"
         ]
       },
-      "notes": "Block roll 0.1 succeeds at 20.2% shield rate; perfect roll 0.94 is above the 4% conditional boundary -> succeed; shield P.Def 40 is added (effective P.Def 120)."
+      "notes": "Block roll 0.1 succeeds at 20.2% shield rate; perfect roll 0.94 is above the DEX 20 conditional boundary 2.02% -> succeed; shield P.Def 40 is added (effective P.Def 120) and 87.5 truncates to 87."
     },
     {
       "id": "physical-skill-physical-perfect-block",
@@ -1009,7 +1026,7 @@
           "lisvus-formulas-combat"
         ]
       },
-      "notes": "Block roll 0.1 succeeds first; perfect roll 0.0 < 0.04 -> perfect block: damage 1, critical false, no skill crit roll, base P.Def 80."
+      "notes": "Block roll 0.1 succeeds first; perfect roll 0.0 <= 0.0202 (DEX 20) -> perfect block: damage 1, critical false, no skill crit roll, base P.Def 80."
     },
     {
       "id": "physical-skill-physical-modifier-pvp",
@@ -1039,7 +1056,7 @@
         ]
       },
       "expected": {
-        "damage": 138,
+        "damage": 137,
         "critical": false,
         "shield": "failed",
         "effectivePDef": 80,
@@ -1138,7 +1155,7 @@
         ]
       },
       "expected": {
-        "damage": 836,
+        "damage": 787,
         "critical": false,
         "shield": "failed",
         "effectivePDef": 80,
@@ -1257,7 +1274,7 @@
           "lisvus-formulas-combat"
         ]
       },
-      "notes": "Block-first: blockRoll 0.5 fails against 20.2% block chance, so perfectRoll 0 is ignored -> failed with full damage 131 (shield P.Def not added)."
+      "notes": "Block-first: blockRoll 0.5 fails against 20.2% block chance, so perfectRoll 0 is ignored -> failed with full damage 131 (131.25 truncated; shield P.Def not added)."
     },
     {
       "id": "physical-perfect-boundary",
@@ -1288,7 +1305,7 @@
         ]
       },
       "expected": {
-        "damage": 88,
+        "damage": 87,
         "critical": false,
         "shield": "succeed",
         "effectivePDef": 120,
@@ -1307,7 +1324,7 @@
           "lisvus-formulas-combat"
         ]
       },
-      "notes": "Perfect boundary: blockRoll 0.1 succeeds; rollPerfect 0.04 is not < 0.04 -> succeed (not perfect), so shield P.Def 40 is added and damage is 88."
+      "notes": "Perfect boundary: blockRoll 0.1 succeeds; DEX 20 threshold is 2 * 1.01 = 2.02, and rollPerfect 0.04 (4 > 2.02) -> succeed (not perfect), so shield P.Def 40 is added and 87.5 truncates to 87."
     },
     {
       "id": "blow-base",
@@ -1315,179 +1332,25 @@
       "arithmetic": "f64+integer",
       "inputs": {
         "pAtk": 100,
-        "pAtkRnd": 10,
-        "pDef": 50,
         "power": 50,
-        "rngRoll": 0.5
-      },
-      "expected": {
-        "raw": 215,
-        "rounded": 215,
-        "nativeDamage": 215,
-        "c4MinDamage": 215
-      },
-      "provenance": {
-        "method": "reference_formula",
-        "citationIds": [
-          "l2solo-js-formulas",
-          "l2solo-js-hit-rules",
-          "l2solo-js-attack",
-          "l2solo-js-c4-weapon-sa",
-          "l2solo-js-c4-skill-effects",
-          "l2solo-js-overhit",
-          "l2solo-js-skill-rules-data",
-          "lisvus-formulas-combat"
-        ]
-      }
-    },
-    {
-      "id": "blow-crit-stats",
-      "ruleId": "damage.blow_formula",
-      "arithmetic": "f64+integer",
-      "inputs": {
-        "pAtk": 100,
-        "pAtkRnd": 10,
+        "burst": 1,
+        "spread": 1,
+        "critDamage": 1,
+        "positionalCritMul": 1,
+        "positionalCritAdd": 0,
+        "critAdd": 0,
+        "targetMod": 1,
+        "attributeMod": 1,
+        "pvpMod": 1,
+        "shieldPDef": 0,
         "pDef": 50,
-        "power": 50,
-        "critDamageMul": 1.5,
-        "critDamageAdd": 100,
-        "rngRoll": 0.5
-      },
-      "expected": {
-        "raw": 1230,
-        "rounded": 1230,
-        "nativeDamage": 1230,
-        "c4MinDamage": 1230
-      },
-      "provenance": {
-        "method": "reference_formula",
-        "citationIds": [
-          "l2solo-js-formulas",
-          "l2solo-js-hit-rules",
-          "l2solo-js-attack",
-          "l2solo-js-c4-weapon-sa",
-          "l2solo-js-c4-skill-effects",
-          "l2solo-js-overhit",
-          "l2solo-js-skill-rules-data",
-          "lisvus-formulas-combat"
-        ]
-      }
-    },
-    {
-      "id": "blow-stacked",
-      "ruleId": "damage.blow_formula",
-      "arithmetic": "f64+integer",
-      "inputs": {
-        "pAtk": 100,
-        "pAtkRnd": 10,
-        "pDef": 50,
-        "power": 50,
-        "critDamageMul": 1.15,
-        "critDamageAdd": 857,
-        "rngRoll": 0.5
-      },
-      "expected": {
-        "raw": 8045.2,
-        "rounded": 8045,
-        "nativeDamage": 8045,
-        "c4MinDamage": 8045
-      },
-      "provenance": {
-        "method": "reference_formula",
-        "citationIds": [
-          "l2solo-js-formulas",
-          "l2solo-js-hit-rules",
-          "l2solo-js-attack",
-          "l2solo-js-c4-weapon-sa",
-          "l2solo-js-c4-skill-effects",
-          "l2solo-js-overhit",
-          "l2solo-js-skill-rules-data",
-          "lisvus-formulas-combat"
-        ]
-      }
-    },
-    {
-      "id": "blow-soulshot",
-      "ruleId": "damage.blow_formula",
-      "arithmetic": "f64+integer",
-      "inputs": {
-        "pAtk": 100,
-        "pAtkRnd": 10,
-        "pDef": 50,
-        "power": 50,
-        "soulshot": true,
-        "rngRoll": 0.5
-      },
-      "expected": {
-        "raw": 355,
-        "rounded": 355,
-        "nativeDamage": 355,
-        "c4MinDamage": 355
-      },
-      "provenance": {
-        "method": "reference_formula",
-        "citationIds": [
-          "l2solo-js-formulas",
-          "l2solo-js-hit-rules",
-          "l2solo-js-attack",
-          "l2solo-js-c4-weapon-sa",
-          "l2solo-js-c4-skill-effects",
-          "l2solo-js-overhit",
-          "l2solo-js-skill-rules-data",
-          "lisvus-formulas-combat"
-        ]
-      }
-    },
-    {
-      "id": "blow-soulshot-crit",
-      "ruleId": "damage.blow_formula",
-      "arithmetic": "f64+integer",
-      "inputs": {
-        "pAtk": 100,
-        "pAtkRnd": 10,
-        "pDef": 50,
-        "power": 50,
-        "soulshot": true,
-        "critDamageMul": 1.5,
-        "critDamageAdd": 100,
-        "rngRoll": 0.5
-      },
-      "expected": {
-        "raw": 1440,
-        "rounded": 1440,
-        "nativeDamage": 1440,
-        "c4MinDamage": 1440
-      },
-      "provenance": {
-        "method": "reference_formula",
-        "citationIds": [
-          "l2solo-js-formulas",
-          "l2solo-js-hit-rules",
-          "l2solo-js-attack",
-          "l2solo-js-c4-weapon-sa",
-          "l2solo-js-c4-skill-effects",
-          "l2solo-js-overhit",
-          "l2solo-js-skill-rules-data",
-          "lisvus-formulas-combat"
-        ]
-      }
-    },
-    {
-      "id": "blow-spread-0",
-      "ruleId": "damage.blow_formula",
-      "arithmetic": "f64+integer",
-      "inputs": {
-        "pAtk": 100,
-        "pAtkRnd": 10,
-        "pDef": 50,
-        "power": 50,
-        "rngRoll": 0
+        "targetIsPlayer": false,
+        "critical": false
       },
       "expected": {
         "raw": 210,
-        "rounded": 210,
-        "nativeDamage": 210,
-        "c4MinDamage": 210
+        "damage": 210,
+        "critical": false
       },
       "provenance": {
         "method": "reference_formula",
@@ -1501,24 +1364,34 @@
           "l2solo-js-skill-rules-data",
           "lisvus-formulas-combat"
         ]
-      }
+      },
+      "notes": "Base: ((100*1 + 50)*1*1*1 + 0)*70 / 50 = 210."
     },
     {
-      "id": "blow-spread-1",
+      "id": "blow-crit",
       "ruleId": "damage.blow_formula",
       "arithmetic": "f64+integer",
       "inputs": {
         "pAtk": 100,
-        "pAtkRnd": 10,
+        "power": 50,
+        "burst": 1,
+        "spread": 1,
+        "critDamage": 1,
+        "positionalCritMul": 1,
+        "positionalCritAdd": 0,
+        "critAdd": 0,
+        "targetMod": 1,
+        "attributeMod": 1,
+        "pvpMod": 1,
+        "shieldPDef": 0,
         "pDef": 50,
-        "power": 50,
-        "rngRoll": 1
+        "targetIsPlayer": false,
+        "critical": true
       },
       "expected": {
-        "raw": 220,
-        "rounded": 220,
-        "nativeDamage": 220,
-        "c4MinDamage": 220
+        "raw": 420,
+        "damage": 420,
+        "critical": true
       },
       "provenance": {
         "method": "reference_formula",
@@ -1532,24 +1405,34 @@
           "l2solo-js-skill-rules-data",
           "lisvus-formulas-combat"
         ]
-      }
+      },
+      "notes": "Critical flag doubles the final raw: 210 * 2 = 420."
     },
     {
-      "id": "blow-pdef-zero",
+      "id": "blow-target-is-player-pvp",
       "ruleId": "damage.blow_formula",
       "arithmetic": "f64+integer",
       "inputs": {
         "pAtk": 100,
-        "pAtkRnd": 10,
-        "pDef": 0,
         "power": 50,
-        "rngRoll": 0.5
+        "burst": 1,
+        "spread": 1,
+        "critDamage": 1,
+        "positionalCritMul": 1,
+        "positionalCritAdd": 0,
+        "critAdd": 0,
+        "targetMod": 1,
+        "attributeMod": 1,
+        "pvpMod": 0.5,
+        "shieldPDef": 0,
+        "pDef": 50,
+        "targetIsPlayer": true,
+        "critical": false
       },
       "expected": {
-        "raw": 10505,
-        "rounded": 10505,
-        "nativeDamage": 10505,
-        "c4MinDamage": 10505
+        "raw": 105,
+        "damage": 105,
+        "critical": false
       },
       "provenance": {
         "method": "reference_formula",
@@ -1564,7 +1447,376 @@
           "lisvus-formulas-combat"
         ]
       },
-      "notes": "pDef <= 0 guard max(1,pDef) is present in both pre-cutover JS Formulas.calcBlowDamage and native/hot; this vector pins the shared guard."
+      "notes": "Target is a player: raw 210 * pvpMod 0.5 = 105."
+    },
+    {
+      "id": "blow-crit-add-10",
+      "ruleId": "damage.blow_formula",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "pAtk": 100,
+        "power": 50,
+        "burst": 1,
+        "spread": 1,
+        "critDamage": 1,
+        "positionalCritMul": 1,
+        "positionalCritAdd": 0,
+        "critAdd": 10,
+        "targetMod": 1,
+        "attributeMod": 1,
+        "pvpMod": 1,
+        "shieldPDef": 0,
+        "pDef": 50,
+        "targetIsPlayer": false,
+        "critical": false
+      },
+      "expected": {
+        "raw": 294,
+        "damage": 294,
+        "critical": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      },
+      "notes": "critAdd 10 adds (0 + 10) * 6.0 = 60 inside the numerator: (150 + 60)*70/50 = 294 (constant 6.0, not 6.5)."
+    },
+    {
+      "id": "blow-positional-crit-mul-2",
+      "ruleId": "damage.blow_formula",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "pAtk": 100,
+        "power": 50,
+        "burst": 1,
+        "spread": 1,
+        "critDamage": 1,
+        "positionalCritMul": 2,
+        "positionalCritAdd": 0,
+        "critAdd": 0,
+        "targetMod": 1,
+        "attributeMod": 1,
+        "pvpMod": 1,
+        "shieldPDef": 0,
+        "pDef": 50,
+        "targetIsPlayer": false,
+        "critical": false
+      },
+      "expected": {
+        "raw": 420,
+        "damage": 420,
+        "critical": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      },
+      "notes": "positionalCritMul 2: (150*2)*70/50 = 420."
+    },
+    {
+      "id": "blow-shield-pdef-10-pdef-40",
+      "ruleId": "damage.blow_formula",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "pAtk": 100,
+        "power": 50,
+        "burst": 1,
+        "spread": 1,
+        "critDamage": 1,
+        "positionalCritMul": 1,
+        "positionalCritAdd": 0,
+        "critAdd": 0,
+        "targetMod": 1,
+        "attributeMod": 1,
+        "pvpMod": 1,
+        "shieldPDef": 10,
+        "pDef": 40,
+        "targetIsPlayer": false,
+        "critical": false
+      },
+      "expected": {
+        "raw": 210,
+        "damage": 210,
+        "critical": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      },
+      "notes": "Divisor uses shield P.Def + P.Def: 150*70/(10+40) = 210."
+    },
+    {
+      "id": "blow-pdef-half",
+      "ruleId": "damage.blow_formula",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "pAtk": 100,
+        "power": 50,
+        "burst": 1,
+        "spread": 1,
+        "critDamage": 1,
+        "positionalCritMul": 1,
+        "positionalCritAdd": 0,
+        "critAdd": 0,
+        "targetMod": 1,
+        "attributeMod": 1,
+        "pvpMod": 1,
+        "shieldPDef": 0,
+        "pDef": 0.5,
+        "targetIsPlayer": false,
+        "critical": false
+      },
+      "expected": {
+        "raw": 21000,
+        "damage": 21000,
+        "critical": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      },
+      "notes": "No minimum-1 denominator guard: 150*70/0.5 = 21000."
+    },
+    {
+      "id": "blow-burst-2-spread-half",
+      "ruleId": "damage.blow_formula",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "pAtk": 100,
+        "power": 50,
+        "burst": 2,
+        "spread": 0.5,
+        "critDamage": 1,
+        "positionalCritMul": 1,
+        "positionalCritAdd": 0,
+        "critAdd": 0,
+        "targetMod": 1,
+        "attributeMod": 1,
+        "pvpMod": 1,
+        "shieldPDef": 0,
+        "pDef": 50,
+        "targetIsPlayer": false,
+        "critical": false
+      },
+      "expected": {
+        "raw": 175,
+        "damage": 175,
+        "critical": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      },
+      "notes": "burst 2 and continuous spread 0.5: ((100*2 + 50)*0.5)*70/50 = 175."
+    },
+    {
+      "id": "blow-positional-crit-add-10",
+      "ruleId": "damage.blow_formula",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "pAtk": 100,
+        "power": 50,
+        "burst": 1,
+        "spread": 1,
+        "critDamage": 1,
+        "positionalCritMul": 1,
+        "positionalCritAdd": 10,
+        "critAdd": 0,
+        "targetMod": 1,
+        "attributeMod": 1,
+        "pvpMod": 1,
+        "shieldPDef": 0,
+        "pDef": 50,
+        "targetIsPlayer": false,
+        "critical": false
+      },
+      "expected": {
+        "raw": 294,
+        "damage": 294,
+        "critical": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      },
+      "notes": "positionalCritAdd 10 behaves like critAdd: (150 + 60)*70/50 = 294."
+    },
+    {
+      "id": "blow-crit-damage-mul-positional",
+      "ruleId": "damage.blow_formula",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "pAtk": 100,
+        "power": 50,
+        "burst": 1,
+        "spread": 1,
+        "critDamage": 1.5,
+        "positionalCritMul": 1.15,
+        "positionalCritAdd": 0,
+        "critAdd": 0,
+        "targetMod": 1,
+        "attributeMod": 1,
+        "pvpMod": 1,
+        "shieldPDef": 0,
+        "pDef": 50,
+        "targetIsPlayer": false,
+        "critical": false
+      },
+      "expected": {
+        "raw": 362.25,
+        "damage": 362,
+        "critical": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      },
+      "notes": "critDamage 1.5 and positionalCritMul 1.15: 150*1.5*1.15*70/50 = 362.25."
+    },
+    {
+      "id": "blow-attribute-mod-1.2",
+      "ruleId": "damage.blow_formula",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "pAtk": 100,
+        "power": 50,
+        "burst": 1,
+        "spread": 1,
+        "critDamage": 1,
+        "positionalCritMul": 1,
+        "positionalCritAdd": 0,
+        "critAdd": 0,
+        "targetMod": 1,
+        "attributeMod": 1.2,
+        "pvpMod": 1,
+        "shieldPDef": 0,
+        "pDef": 50,
+        "targetIsPlayer": false,
+        "critical": false
+      },
+      "expected": {
+        "raw": 252,
+        "damage": 252,
+        "critical": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      },
+      "notes": "attributeMod 1.2 multiplies after the divisor: 210*1.2 = 252."
+    },
+    {
+      "id": "blow-target-mod-0.9",
+      "ruleId": "damage.blow_formula",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "pAtk": 100,
+        "power": 50,
+        "burst": 1,
+        "spread": 1,
+        "critDamage": 1,
+        "positionalCritMul": 1,
+        "positionalCritAdd": 0,
+        "critAdd": 0,
+        "targetMod": 0.9,
+        "attributeMod": 1,
+        "pvpMod": 1,
+        "shieldPDef": 0,
+        "pDef": 50,
+        "targetIsPlayer": false,
+        "critical": false
+      },
+      "expected": {
+        "raw": 189,
+        "damage": 189,
+        "critical": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      },
+      "notes": "targetMod 0.9 multiplies after the divisor: 210*0.9 = 189."
     },
     {
       "id": "blow-power-zero",
@@ -1572,16 +1824,70 @@
       "arithmetic": "f64+integer",
       "inputs": {
         "pAtk": 100,
-        "pAtkRnd": 10,
+        "power": 0,
+        "burst": 1,
+        "spread": 1,
+        "critDamage": 1,
+        "positionalCritMul": 1,
+        "positionalCritAdd": 0,
+        "critAdd": 0,
+        "targetMod": 1,
+        "attributeMod": 1,
+        "pvpMod": 1,
+        "shieldPDef": 20,
+        "pDef": 30,
+        "targetIsPlayer": false,
+        "critical": false
+      },
+      "expected": {
+        "raw": 140,
+        "damage": 140,
+        "critical": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      },
+      "notes": "Zero power with shield P.Def + P.Def 50: 100*70/50 = 140."
+    },
+    {
+      "id": "blow-crit-roll-below",
+      "ruleId": "damage.blow_formula",
+      "arithmetic": "f64+integer+boolean",
+      "inputs": {
+        "pAtk": 100,
+        "power": 50,
+        "burst": 1,
+        "spread": 1,
+        "critDamage": 1,
+        "positionalCritMul": 1,
+        "positionalCritAdd": 0,
+        "critAdd": 0,
+        "targetMod": 1,
+        "attributeMod": 1,
+        "pvpMod": 1,
+        "shieldPDef": 0,
         "pDef": 50,
-        "power": 0,
-        "rngRoll": 0.5
+        "targetIsPlayer": false,
+        "critical": false,
+        "dexFactor": 1.01,
+        "critParam": 45,
+        "roll": 0.004
       },
       "expected": {
-        "raw": 145,
-        "rounded": 145,
-        "nativeDamage": 145,
-        "c4MinDamage": 145
+        "raw": 210,
+        "critChancePct": 0.4545,
+        "critical": true,
+        "damage": 420
       },
       "provenance": {
         "method": "reference_formula",
@@ -1595,24 +1901,38 @@
           "l2solo-js-skill-rules-data",
           "lisvus-formulas-combat"
         ]
-      }
+      },
+      "notes": "DEX factor 1.01 and critParam 45 give crit chance 1.01*45/100 = 0.4545%; roll*100 = 0.4 < 0.4545 -> blow critical doubles raw 210 to 420."
     },
     {
-      "id": "blow-power-200",
+      "id": "blow-crit-roll-above",
       "ruleId": "damage.blow_formula",
-      "arithmetic": "f64+integer",
+      "arithmetic": "f64+integer+boolean",
       "inputs": {
         "pAtk": 100,
-        "pAtkRnd": 10,
+        "power": 50,
+        "burst": 1,
+        "spread": 1,
+        "critDamage": 1,
+        "positionalCritMul": 1,
+        "positionalCritAdd": 0,
+        "critAdd": 0,
+        "targetMod": 1,
+        "attributeMod": 1,
+        "pvpMod": 1,
+        "shieldPDef": 0,
         "pDef": 50,
-        "power": 200,
-        "rngRoll": 0.5
+        "targetIsPlayer": false,
+        "critical": false,
+        "dexFactor": 1.01,
+        "critParam": 45,
+        "roll": 0.005
       },
       "expected": {
-        "raw": 425,
-        "rounded": 425,
-        "nativeDamage": 425,
-        "c4MinDamage": 425
+        "raw": 210,
+        "critChancePct": 0.4545,
+        "critical": false,
+        "damage": 210
       },
       "provenance": {
         "method": "reference_formula",
@@ -1626,172 +1946,8 @@
           "l2solo-js-skill-rules-data",
           "lisvus-formulas-combat"
         ]
-      }
-    },
-    {
-      "id": "blow-qa-10",
-      "ruleId": "damage.blow_formula",
-      "arithmetic": "f64+integer",
-      "inputs": {
-        "pAtk": 100,
-        "pAtkRnd": 20,
-        "pDef": 80,
-        "power": 0,
-        "soulshot": false,
-        "critMul": 1,
-        "critAdd": 0,
-        "rngRoll": 0.5,
-        "expected": 97.5
       },
-      "expected": {
-        "raw": 97.5,
-        "damage": 98
-      },
-      "provenance": {
-        "method": "reference_formula",
-        "citationIds": [
-          "l2solo-js-formulas",
-          "l2solo-js-hit-rules",
-          "l2solo-js-attack",
-          "l2solo-js-c4-weapon-sa",
-          "l2solo-js-c4-skill-effects",
-          "l2solo-js-overhit",
-          "l2solo-js-skill-rules-data",
-          "lisvus-formulas-combat"
-        ]
-      }
-    },
-    {
-      "id": "blow-qa-11",
-      "ruleId": "damage.blow_formula",
-      "arithmetic": "f64+integer",
-      "inputs": {
-        "pAtk": 100,
-        "pAtkRnd": 20,
-        "pDef": 80,
-        "power": 40,
-        "soulshot": false,
-        "critMul": 1.5,
-        "critAdd": 10,
-        "rngRoll": 0.25,
-        "expected": 245.625
-      },
-      "expected": {
-        "raw": 245.625,
-        "damage": 246
-      },
-      "provenance": {
-        "method": "reference_formula",
-        "citationIds": [
-          "l2solo-js-formulas",
-          "l2solo-js-hit-rules",
-          "l2solo-js-attack",
-          "l2solo-js-c4-weapon-sa",
-          "l2solo-js-c4-skill-effects",
-          "l2solo-js-overhit",
-          "l2solo-js-skill-rules-data",
-          "lisvus-formulas-combat"
-        ]
-      }
-    },
-    {
-      "id": "blow-qa-12",
-      "ruleId": "damage.blow_formula",
-      "arithmetic": "f64+integer",
-      "inputs": {
-        "pAtk": 100,
-        "pAtkRnd": 20,
-        "pDef": 80,
-        "power": 40,
-        "soulshot": true,
-        "critMul": 1.5,
-        "critAdd": 10,
-        "rngRoll": 0.99,
-        "expected": 391.675
-      },
-      "expected": {
-        "raw": 391.675,
-        "damage": 392
-      },
-      "provenance": {
-        "method": "reference_formula",
-        "citationIds": [
-          "l2solo-js-formulas",
-          "l2solo-js-hit-rules",
-          "l2solo-js-attack",
-          "l2solo-js-c4-weapon-sa",
-          "l2solo-js-c4-skill-effects",
-          "l2solo-js-overhit",
-          "l2solo-js-skill-rules-data",
-          "lisvus-formulas-combat"
-        ]
-      }
-    },
-    {
-      "id": "blow-qa-13",
-      "ruleId": "damage.blow_formula",
-      "arithmetic": "f64+integer",
-      "inputs": {
-        "pAtk": 50,
-        "pAtkRnd": 0,
-        "pDef": 40,
-        "power": 10,
-        "soulshot": false,
-        "critMul": 1,
-        "critAdd": 0,
-        "rngRoll": 0,
-        "expected": 105
-      },
-      "expected": {
-        "raw": 105,
-        "damage": 105
-      },
-      "provenance": {
-        "method": "reference_formula",
-        "citationIds": [
-          "l2solo-js-formulas",
-          "l2solo-js-hit-rules",
-          "l2solo-js-attack",
-          "l2solo-js-c4-weapon-sa",
-          "l2solo-js-c4-skill-effects",
-          "l2solo-js-overhit",
-          "l2solo-js-skill-rules-data",
-          "lisvus-formulas-combat"
-        ]
-      }
-    },
-    {
-      "id": "blow-qa-14",
-      "ruleId": "damage.blow_formula",
-      "arithmetic": "f64+integer",
-      "inputs": {
-        "pAtk": 100,
-        "pAtkRnd": 20,
-        "pDef": 80,
-        "power": 0,
-        "soulshot": false,
-        "critMul": 1,
-        "critAdd": 0,
-        "rngRoll": 0.75,
-        "expected": 102.5
-      },
-      "expected": {
-        "raw": 102.5,
-        "damage": 103
-      },
-      "provenance": {
-        "method": "reference_formula",
-        "citationIds": [
-          "l2solo-js-formulas",
-          "l2solo-js-hit-rules",
-          "l2solo-js-attack",
-          "l2solo-js-c4-weapon-sa",
-          "l2solo-js-c4-skill-effects",
-          "l2solo-js-overhit",
-          "l2solo-js-skill-rules-data",
-          "lisvus-formulas-combat"
-        ]
-      }
+      "notes": "Roll*100 = 0.5 is not < 0.4545 -> no blow crit, damage stays 210."
     },
     {
       "id": "magic-base",
@@ -2921,7 +3077,8 @@
       "expected": {
         "jsRounded": 0,
         "nativeDamage": 0,
-        "c4MinDamage": 1
+        "c4MinDamage": 1,
+        "truncTowardZero": 0
       },
       "provenance": {
         "method": "reference_formula",
@@ -2935,7 +3092,8 @@
           "l2solo-js-skill-rules-data",
           "lisvus-formulas-combat"
         ]
-      }
+      },
+      "notes": "Public JS half-up default note: jsRounded/nativeDamage/c4MinDamage record the public JS/native default; the final C4 target truncates toward zero at the application boundary (truncTowardZero, min 0; see trunc-* rows)."
     },
     {
       "id": "round-round-0.49",
@@ -2948,7 +3106,8 @@
       "expected": {
         "jsRounded": 0,
         "nativeDamage": 0,
-        "c4MinDamage": 1
+        "c4MinDamage": 1,
+        "truncTowardZero": 0
       },
       "provenance": {
         "method": "reference_formula",
@@ -2962,7 +3121,8 @@
           "l2solo-js-skill-rules-data",
           "lisvus-formulas-combat"
         ]
-      }
+      },
+      "notes": "Public JS half-up default note: jsRounded/nativeDamage/c4MinDamage record the public JS/native default; the final C4 target truncates toward zero at the application boundary (truncTowardZero, min 0; see trunc-* rows)."
     },
     {
       "id": "round-round-0.5",
@@ -2975,7 +3135,8 @@
       "expected": {
         "jsRounded": 1,
         "nativeDamage": 1,
-        "c4MinDamage": 1
+        "c4MinDamage": 1,
+        "truncTowardZero": 0
       },
       "provenance": {
         "method": "reference_formula",
@@ -2989,7 +3150,8 @@
           "l2solo-js-skill-rules-data",
           "lisvus-formulas-combat"
         ]
-      }
+      },
+      "notes": "Public JS half-up default note: jsRounded/nativeDamage/c4MinDamage record the public JS/native default; the final C4 target truncates toward zero at the application boundary (truncTowardZero, min 0; see trunc-* rows)."
     },
     {
       "id": "round-round-0.51",
@@ -3002,7 +3164,8 @@
       "expected": {
         "jsRounded": 1,
         "nativeDamage": 1,
-        "c4MinDamage": 1
+        "c4MinDamage": 1,
+        "truncTowardZero": 0
       },
       "provenance": {
         "method": "reference_formula",
@@ -3016,7 +3179,8 @@
           "l2solo-js-skill-rules-data",
           "lisvus-formulas-combat"
         ]
-      }
+      },
+      "notes": "Public JS half-up default note: jsRounded/nativeDamage/c4MinDamage record the public JS/native default; the final C4 target truncates toward zero at the application boundary (truncTowardZero, min 0; see trunc-* rows)."
     },
     {
       "id": "round-round-1.5",
@@ -3029,7 +3193,8 @@
       "expected": {
         "jsRounded": 2,
         "nativeDamage": 2,
-        "c4MinDamage": 2
+        "c4MinDamage": 2,
+        "truncTowardZero": 1
       },
       "provenance": {
         "method": "reference_formula",
@@ -3043,7 +3208,8 @@
           "l2solo-js-skill-rules-data",
           "lisvus-formulas-combat"
         ]
-      }
+      },
+      "notes": "Public JS half-up default note: jsRounded/nativeDamage/c4MinDamage record the public JS/native default; the final C4 target truncates toward zero at the application boundary (truncTowardZero, min 0; see trunc-* rows)."
     },
     {
       "id": "round-round-2.5",
@@ -3056,7 +3222,8 @@
       "expected": {
         "jsRounded": 3,
         "nativeDamage": 3,
-        "c4MinDamage": 3
+        "c4MinDamage": 3,
+        "truncTowardZero": 2
       },
       "provenance": {
         "method": "reference_formula",
@@ -3070,7 +3237,8 @@
           "l2solo-js-skill-rules-data",
           "lisvus-formulas-combat"
         ]
-      }
+      },
+      "notes": "Public JS half-up default note: jsRounded/nativeDamage/c4MinDamage record the public JS/native default; the final C4 target truncates toward zero at the application boundary (truncTowardZero, min 0; see trunc-* rows)."
     },
     {
       "id": "round-round-0.6",
@@ -3083,7 +3251,8 @@
       "expected": {
         "jsRounded": 1,
         "nativeDamage": 1,
-        "c4MinDamage": 1
+        "c4MinDamage": 1,
+        "truncTowardZero": 0
       },
       "provenance": {
         "method": "reference_formula",
@@ -3097,7 +3266,8 @@
           "l2solo-js-skill-rules-data",
           "lisvus-formulas-combat"
         ]
-      }
+      },
+      "notes": "Public JS half-up default note: jsRounded/nativeDamage/c4MinDamage record the public JS/native default; the final C4 target truncates toward zero at the application boundary (truncTowardZero, min 0; see trunc-* rows)."
     },
     {
       "id": "round-round-negative",
@@ -3110,7 +3280,8 @@
       "expected": {
         "jsRounded": -1,
         "nativeDamage": 0,
-        "c4MinDamage": 0
+        "c4MinDamage": 0,
+        "truncTowardZero": 0
       },
       "provenance": {
         "method": "reference_formula",
@@ -3124,7 +3295,8 @@
           "l2solo-js-skill-rules-data",
           "lisvus-formulas-combat"
         ]
-      }
+      },
+      "notes": "Public JS half-up default note: jsRounded/nativeDamage/c4MinDamage record the public JS/native default; the final C4 target truncates toward zero at the application boundary (truncTowardZero, min 0; see trunc-* rows)."
     },
     {
       "id": "edge-perfect-block",
@@ -3150,7 +3322,8 @@
           "l2solo-js-skill-rules-data",
           "lisvus-formulas-combat"
         ]
-      }
+      },
+      "notes": "Perfect block damage is exactly 1."
     },
     {
       "id": "edge-magic-half-0.5",
@@ -3161,8 +3334,9 @@
         "kind": "magicHalf"
       },
       "expected": {
-        "nativeDamage": 1,
-        "c4MagicFailureDamage": null
+        "nativeDamage": 0,
+        "c4MagicFailureDamage": null,
+        "publicDefaultDamage": 1
       },
       "provenance": {
         "method": "reference_formula",
@@ -3176,7 +3350,8 @@
           "l2solo-js-skill-rules-data",
           "lisvus-formulas-combat"
         ]
-      }
+      },
+      "notes": "Half-resist raw*0.5 truncates toward zero with no min-1 guard: 0.5*0.5 = 0.25 -> 0 (public max(1, round) default was 1)."
     },
     {
       "id": "edge-magic-half-1.5",
@@ -3187,8 +3362,9 @@
         "kind": "magicHalf"
       },
       "expected": {
-        "nativeDamage": 1,
-        "c4MagicFailureDamage": null
+        "nativeDamage": 0,
+        "c4MagicFailureDamage": null,
+        "publicDefaultDamage": 1
       },
       "provenance": {
         "method": "reference_formula",
@@ -3202,7 +3378,8 @@
           "l2solo-js-skill-rules-data",
           "lisvus-formulas-combat"
         ]
-      }
+      },
+      "notes": "Half-resist raw*0.5 truncates toward zero with no min-1 guard: 1.5*0.5 = 0.75 -> 0 (public max(1, round) default was 1)."
     },
     {
       "id": "edge-magic-half-2.4",
@@ -3214,7 +3391,8 @@
       },
       "expected": {
         "nativeDamage": 1,
-        "c4MagicFailureDamage": null
+        "c4MagicFailureDamage": null,
+        "publicDefaultDamage": 1
       },
       "provenance": {
         "method": "reference_formula",
@@ -3228,7 +3406,8 @@
           "l2solo-js-skill-rules-data",
           "lisvus-formulas-combat"
         ]
-      }
+      },
+      "notes": "Half-resist raw*0.5 truncates toward zero with no min-1 guard: 2.4*0.5 = 1.2 -> 1 (public max(1, round) default was 1)."
     },
     {
       "id": "edge-magic-full-resist",
@@ -3255,7 +3434,116 @@
           "l2solo-js-skill-rules-data",
           "lisvus-formulas-combat"
         ]
-      }
+      },
+      "notes": "Magic full failure: native default 0; final base damage 1."
+    },
+    {
+      "id": "trunc-0.5",
+      "ruleId": "damage.rounding_and_minimum",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "raw": 0.5,
+        "kind": "truncTowardZero"
+      },
+      "expected": {
+        "trunc": 0,
+        "nativeDamage": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      },
+      "notes": "Final C4 application boundary truncates toward zero then floors at 0: trunc(0.5) = 0, nativeDamage = 0."
+    },
+    {
+      "id": "trunc-1.5",
+      "ruleId": "damage.rounding_and_minimum",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "raw": 1.5,
+        "kind": "truncTowardZero"
+      },
+      "expected": {
+        "trunc": 1,
+        "nativeDamage": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      },
+      "notes": "Final C4 application boundary truncates toward zero then floors at 0: trunc(1.5) = 1, nativeDamage = 1."
+    },
+    {
+      "id": "trunc-2.4",
+      "ruleId": "damage.rounding_and_minimum",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "raw": 2.4,
+        "kind": "truncTowardZero"
+      },
+      "expected": {
+        "trunc": 2,
+        "nativeDamage": 2
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      },
+      "notes": "Final C4 application boundary truncates toward zero then floors at 0: trunc(2.4) = 2, nativeDamage = 2."
+    },
+    {
+      "id": "trunc-negative-0.6",
+      "ruleId": "damage.rounding_and_minimum",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "raw": -0.6,
+        "kind": "truncTowardZero"
+      },
+      "expected": {
+        "trunc": 0,
+        "nativeDamage": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-formulas",
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-overhit",
+          "l2solo-js-skill-rules-data",
+          "lisvus-formulas-combat"
+        ]
+      },
+      "notes": "Final C4 application boundary truncates toward zero then floors at 0: trunc(-0.6) = 0, nativeDamage = 0."
     }
   ]
 }

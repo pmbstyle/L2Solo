@@ -114,6 +114,30 @@
       "contentSha256": "cd8e25332d0ff43b9c1967aeaaa8d59d66b9d833f09ff316bba9fbfdd3647366",
       "notes": "L2J Lisvus WIT bonus table values (percent offsets)."
     },
+    "lisvus-c4-items-xml": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/datapack/data/stats/items",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "datapack/data/stats/items",
+      "symbols": [
+        "items"
+      ],
+      "notes": "L2J Lisvus C4 item XML reference (79 files, 7,838 item ids): public display names and is_stackable/weight/price cross-check for the full C4 item snapshot."
+    },
+    "lisvus-c4-recipes-csv": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/datapack/data/recipes.csv",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "datapack/data/recipes.csv",
+      "symbols": [
+        "recipeId",
+        "recipeItemId"
+      ],
+      "contentSha256": "834f858d4747960a161768fe47eddc6399f6355a2e34c24d29419d545293ec7f",
+      "notes": "L2J Lisvus C4 recipe CSV; byte-identical to the local/public 782-row recipe baseline and diverging only on the NPC-fee column from the internal four-build canonical fee data."
+    },
     "lisvus-experience": {
       "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/net/sf/l2j/gameserver/model/base/Experience.java",
       "kind": "public_reference_repo",
@@ -7518,6 +7542,20 @@
         "l2solo-js-weight-penalty"
       ]
     },
+    "oracle-vectors/d2-reconciliation.json": {
+      "sha256": "06b1243435fe433b1b8887bca3952b03f3a42948cad846c7789abe05b3c04187",
+      "rules": [
+        "shop.price_resolution"
+      ],
+      "citationIds": [
+        "l2solo-data-items-tree",
+        "l2solo-data-recipes-csv",
+        "l2solo-js-c4-recipe-items",
+        "l2solo-js-item-template-index",
+        "lisvus-c4-items-xml",
+        "lisvus-c4-recipes-csv"
+      ]
+    },
     "oracle-vectors/d4-prototype-boundary.json": {
       "sha256": "1606dd1c73040dd48b6e37c6a1dcd3618c278dd2a49e45c957d452182d847a2f",
       "rules": [
@@ -7535,7 +7573,7 @@
       ]
     },
     "oracle-vectors/damage-formulas.json": {
-      "sha256": "2a2d901fde5f03b4da99b910c1a2a598acc0f5b23a51a1b142562ff9a7e53c90",
+      "sha256": "cd3c4d06c1ecf06b4ca4ccb3fc0b683132d91638913441fd24363a54ed2d88ef",
       "rules": [
         "damage.physical_formula",
         "damage.physical_skill_resolution",
@@ -7688,7 +7726,7 @@
       ]
     },
     "oracle-vectors/effects.json": {
-      "sha256": "8f8ffb6c931936702585d454061228b0f027bfaf7987290eb81ff01715806265",
+      "sha256": "3eec94bca179fc96314a9becba72f64653152e035d9037c2c5a35a05d9e99f48",
       "rules": [
         "effect.stack_displacement",
         "effect.buff_slot_limits",
@@ -7892,7 +7930,7 @@
       ]
     },
     "oracle-vectors/hit-crit.json": {
-      "sha256": "38d5f40c0ce97a930843e6988672e17340fe195aecfff48bf583b65d807bec76",
+      "sha256": "f122629d45e0d79fd5aa592597497576ee9d9896d65532e97ebf485bd4ca13ed",
       "rules": [
         "crit.magic",
         "crit.physical",
@@ -7914,7 +7952,7 @@
       ]
     },
     "oracle-vectors/hit-land.json": {
-      "sha256": "d1d43fdf5944173ba4ae87c84d36f8ada7aab1c4c8994918452660c067f9929d",
+      "sha256": "d2f03ba50549096a61f806dd30fdf1e50008c86ef629718d847f379fa87ff3e8",
       "rules": [
         "hit.physical",
         "hit.attack_timing",
@@ -7935,8 +7973,10 @@
         "l2solo-js-hit-rules",
         "lisvus-alt-settings",
         "lisvus-formulas-combat",
+        "lisvus-rnd",
         "mobius-formulas",
-        "mobius-player-config"
+        "mobius-player-config",
+        "mobius-rnd"
       ]
     },
     "oracle-vectors/inventory-capacity.json": {
@@ -8268,7 +8308,7 @@
       ]
     },
     "oracle-vectors/olympiad-noblesse.json": {
-      "sha256": "d047821172178d6c8c914f5fc8616745ce287140d1183400d6809c99c8803660",
+      "sha256": "8830dabeb0711c47f274ae4b9b54d4222c68da1d7eb9a2ebdccd2b37b4725a3c",
       "rules": [
         "olympiad.competition",
         "olympiad.hero_selection_and_status",
@@ -8748,13 +8788,14 @@
       ]
     },
     "oracle-vectors/resurrect-mass-pet.json": {
-      "sha256": "6237afc53e6f52e551192262723c55369a4f946db19796fa899482c019917b0b",
+      "sha256": "91458ea532a072453624ad34f18fc6b9302c9bfb2d6a0ac0584da9b83a36d959",
       "rules": [
         "resurrect.skill_recovery",
         "resurrect.mass",
         "resurrect.pet"
       ],
       "citationIds": [
+        "l2hub-c4-skill-2179-pet-resurrect",
         "l2solo-js-active-skills-data",
         "l2solo-js-attack",
         "l2solo-js-backpack",
@@ -8918,11 +8959,12 @@
       ]
     },
     "oracle-vectors/shop-tax.json": {
-      "sha256": "cbfde5fc4647d1f3656853393d959d2ff89ba370b3f2d4bb0022965ecf0dc3b8",
+      "sha256": "2c4fe7223f50230806bfa57c5a27aef2561e5d711218e254512c0a1840996664",
       "rules": [
         "shop.castle_tax"
       ],
       "citationIds": [
+        "l2solo-data-castle-services",
         "l2solo-js-buy-shop",
         "l2solo-js-castle-finance",
         "l2solo-js-castle-services",
@@ -9213,7 +9255,7 @@
       ]
     },
     "oracle-vectors/weight-penalty.json": {
-      "sha256": "519bad9495faa1850d5f0fe244b43c640672948d7b4065d5da6fd04b9c5ee807",
+      "sha256": "5b59a25006b56f4d1a0258e7214edde65a4e822481c597d8e4674fec4b8dc057",
       "rules": [
         "weight.penalty_grade_and_effects"
       ],

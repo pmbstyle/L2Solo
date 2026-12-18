@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// C4 Runtime Target Matrix generator, drift guard and selftest (Goal v12 final
-// reference-certainty schema: status reference-complete, semanticUnresolved 0,
-// readyForRuntime + readyForGoalV13 true, lead-decided sign-off).
+// C4 Runtime Target Matrix generator, drift guard and selftest (Goal v13 final
+// reference-perfect schema: status reference-perfect, all reference zero fields 0,
+// readyForRuntime + readyForGoalV14 true, lead-decided sign-off, separate Goal v14
+// runtimeEquivalenceObligations).
 //
 // Public-safe reference-target freeze for all 316 C4 rules / 8 domains and
 // semantic/scope items A1-A11. Consumes:
@@ -34,13 +35,19 @@ const MATRIX_JSON = C4 + '/runtime-target-matrix.json';
 const MATRIX_MD = C4 + '/runtime-target-matrix.md';
 const DECISIONS_JSON = C4 + '/runtime-target-decisions.json';
 
-const SCHEMA_STATUS = 'reference-complete';
+const SCHEMA_STATUS = 'reference-perfect';
 const TARGET_CLASSES = ['C4-canonical-public', 'C4-canonical-internal', 'L2Solo-policy', 'configurable'];
 const AUTHORITY_LABELS = ['C4-public', 'C4-internal-canonical', 'L2Solo-policy'];
-const STATUSES = ['resolved', 'runtime-handoff', 'data-handoff'];
-const HANDOFF_STATUSES = ['runtime-handoff', 'data-handoff'];
+// Goal v13 reference-perfect: data gaps are closed, so data-handoff is no longer
+// a valid target status; runtime loading/DB remains runtime-handoff for Goal v14.
+const STATUSES = ['resolved', 'runtime-handoff'];
+const HANDOFF_STATUSES = ['runtime-handoff'];
 const PUBLIC_DIVERGENCE_STATUSES = ['none-recorded', 'recorded-divergence', 'policy-boundary'];
-const CONFIDENCES = ['high', 'medium-high', 'medium', 'low', 'not-applicable'];
+const KNOWN_CONFIDENCES = ['high', 'medium-high', 'medium', 'low', 'not-applicable'];
+const CONFIDENCES = ['high', 'medium-high'];
+const REFERENCE_PERFECT_ZERO_FIELDS = ['semanticUnresolved', 'referenceLimitations', 'dataGaps', 'openUnresolvedDivergences', 'referenceProofDebt', 'explicitCeiling', 'C4OutOfScope', 'mediumConfidenceOpen', 'modelSyncDebt'];
+const RUNTIME_OBLIGATION_SCOPES = ['runtime-equivalence'];
+const UNRESOLVED_DIVERGENCE_CLASSIFICATIONS = ['data_gap', 'unresolved_authority', 'data_audit_pending'];
 const AUTHORITY_BY_TARGET = {
   'C4-canonical-public': 'C4-public',
   'C4-canonical-internal': 'C4-internal-canonical',
@@ -111,6 +118,47 @@ const TARGET_OPEN_PATTERNS = [
   /\bpending\s+(?:decision|target|status)\b/i
 ];
 
+// Goal v13 reference-perfection scan: rows/items must not carry reference
+// limitation, data-gap, open-divergence, unresolved, unknown-target, open/TBD or
+// partial-reference-debt wording. Domain terms such as "level gap", "unknown
+// statKind -> 0", "registration open" and "door state open" remain allowed.
+const LIMITATION_TEXT_PATTERNS = [
+  /\blimitations?\b/i,
+  /\brecorded limitation\b/i,
+  /\bdata[- ]gaps?\b/i,
+  /\bdata[- ]snapshot gaps?\b/i,
+  /\breference[- ]gaps?\b/i,
+  /\bproof[- ]debt\b/i,
+  /\bpartial[- ](?:reference[- ])?(?:refinement|bridge)\b/i,
+  /\bneeds?[- ]evidence\b/i,
+  /\bunresolved\b/i,
+  /\bopen[- ]divergences?\b/i,
+  /\bunresolved[- ]divergences?\b/i,
+  /\bopen (?:question|reference|point)\b/i,
+  /\bunknown (?:target|default|behaviou?r|authority|value|answer)\b/i,
+  /\bretail[- ]unconfirmed\b/i,
+  /\bunconfirmed\b/i
+];
+const EXPLICIT_CEILING_TEXT_PATTERNS = [
+  /\bexplicit[- ]ceilings?(?:\/default)?\b/i,
+  /\bexplicit\s+(?:defaults?|ceilings?)(?:\s*\/\s*ceilings?)?\b/i
+];
+const OUT_OF_SCOPE_TEXT_PATTERNS = [
+  /\bout[- ]of[- ]scope\b/i,
+  /\bout[- ]of[- ]target\b/i
+];
+const DATA_GAP_TEXT_PATTERNS = [
+  /\bdata[- ]gaps?\b/i,
+  /\bdata[- ]snapshot gaps?\b/i,
+  /\breference[- ]gaps?\b/i
+];
+const PARTIAL_REFERENCE_DEBT_PATTERNS = [
+  /\bproof[- ]debt\b/i,
+  /\bpartial[- ](?:reference[- ])?(?:refinement|bridge)\b/i,
+  /\bpartial reference\b/i
+];
+const GOAL_STALE_RE = /\bGoal v1[23]\b/;
+
 function hasTargetOpenMarker(text) {
   return TARGET_OPEN_PATTERNS.some((re) => re.test(String(text || '')));
 }
@@ -119,22 +167,27 @@ function hasTargetOpenMarker(text) {
 // target wording. Negated phrases such as "no open/TBD target" are allowed.
 const UNRESOLVED_TEXT_PATTERNS = [
   ...TARGET_OPEN_PATTERNS,
-  /\bexplicit[- ]ceilings?(?:\/default)?\b/i,
-  /\bexplicit\s+(?:defaults?|ceilings?)(?:\s*\/\s*ceilings?)?\b/i,
-  /\bout[- ]of[- ]scope\b/i,
-  /\bout[- ]of[- ]target\b/i,
+  ...EXPLICIT_CEILING_TEXT_PATTERNS,
+  ...OUT_OF_SCOPE_TEXT_PATTERNS,
+  ...LIMITATION_TEXT_PATTERNS,
   /\benforcement\s+open\b/i,
   /\bprovisional\b/i,
   /\b(?:target|status|decision|classification|authority)\s+(?:is|remains?|still|currently)?\s*(?:unknown|unresolved)\b/i,
   /^\s*unknown\s*$/i
 ];
-const NEGATED_UNRESOLVED_RE = /\b(?:no|not|without|zero)\s+(?:explicit[- ]ceilings?(?:\/default)?|out[- ]of[- ]scope|provisional|open(?:\s*(?:\/|,|\bor\b|\band\b)\s*TBD)?(?:\s+targets?)?|TBD|unresolved|pending|unknown)\b/gi;
+const NEGATED_UNRESOLVED_RE = /\b(?:no|not|without|zero|none)\s+(?:(?:a|an|the)\s+)?(?:explicit[- ]ceilings?(?:\/default)?|out[- ]of[- ](?:scope|target)|provisional|limitations?|reference limitations?|data[- ]gaps?|data[- ]snapshot gaps?|reference[- ]gaps?|proof[- ]debt|reference proof debt|partial[- ](?:reference[- ])?(?:refinement|bridge)|needs?[- ]evidence|open(?:\s*(?:\/|,|\bor\b|\band\b)\s*TBD)?(?:\s+(?:targets?|divergences?|questions?))?|unresolved(?:\s+(?:divergences?|questions?|targets?))?|TBD|pending|unknown)\b/gi;
+const ZERO_COUNT_RE = /\b(?:pending|open|unresolved|limitations?|data[- ]gaps?|reference[- ]gaps?|proof[- ]debt|reference proof debt)\s+(?:count|items?|entries?)\s*(?:is|=|:)?\s*0\b/gi;
+const ZERO_LEADING_RE = /\b0\s+(?:unresolved|open divergences?|reference limitations?|data gaps?|proof debt)\b/gi;
 function stripNegatedUnresolved(text) {
-  return String(text || '').replace(NEGATED_UNRESOLVED_RE, ' ');
+  return String(text || '').replace(NEGATED_UNRESOLVED_RE, ' ').replace(ZERO_COUNT_RE, ' ').replace(ZERO_LEADING_RE, ' ');
 }
 function hasUnresolvedTextMarker(text) {
   const cleaned = stripNegatedUnresolved(text);
   return UNRESOLVED_TEXT_PATTERNS.some((re) => re.test(cleaned));
+}
+function matchesAny(text, patterns) {
+  const cleaned = stripNegatedUnresolved(text);
+  return patterns.some((re) => re.test(cleaned));
 }
 const USER_SIGNOFF_REQUIRED_RE = /\b(?:user[- ]required|(?:requires?|needs?|pending|await(?:ing)?|subject\s+to)\s+user\s+(?:sign[- ]?off|approval|confirmation|consent)|user\s+(?:sign[- ]?off|approval|confirmation|consent)\s+(?:is\s+|are\s+)?(?:required|needed|pending))\b/i;
 function sanitizeUserSignoffText(text) {
@@ -160,7 +213,7 @@ function rowUnresolvedReasons(row) {
   ]) {
     if (hasUnresolvedTextMarker(text)) reasons.push(label + ' contains unresolved/open/legacy wording');
   }
-  if (/\bGoal v12\b/.test(String(row.runtimeExpectation || ''))) reasons.push('runtimeExpectation still targets Goal v12 (use Goal v13)');
+  if (GOAL_STALE_RE.test(String(row.runtimeExpectation || ''))) reasons.push('runtimeExpectation still targets Goal v12/Goal v13 (use Goal v14)');
   return reasons;
 }
 const ITEM_TEXT_SKIP_KEYS = new Set(['id', 'componentId', 'targetClass', 'authorityLabel', 'status', 'evidenceConfidence', 'handoffIssue', 'openIssue', 'handoffIssues', 'openIssues', 'ruleIds', 'relatedRuleIds', 'semanticItemIds', 'signOffRef', 'issueRefs']);
@@ -190,7 +243,7 @@ function itemUnresolvedReasons(item) {
     if (!STATUSES.includes(comp.status)) reasons.push(cw + ' status=' + JSON.stringify(comp.status) + ' is not final');
   }
   scanItemTextReasons(item, '', reasons);
-  const chkRuntime=(o,p)=>{if(!o||typeof o!=='object')return;if(Array.isArray(o)){o.forEach((v,i)=>chkRuntime(v,p+'['+i+']'));return;}for(const [k,v] of Object.entries(o)){if(k==='runtimeExpectation'&&typeof v==='string'&&/\bGoal v12\b/.test(v))reasons.push((p?p+'.':'')+k+' still targets Goal v12 (use Goal v13)');else chkRuntime(v,p?p+'.'+k:k);}};chkRuntime(item,'');
+  const chkRuntime=(o,p)=>{if(!o||typeof o!=='object')return;if(Array.isArray(o)){o.forEach((v,i)=>chkRuntime(v,p+'['+i+']'));return;}for(const [k,v] of Object.entries(o)){if(k==='runtimeExpectation'&&typeof v==='string'&&GOAL_STALE_RE.test(v))reasons.push((p?p+'.':'')+k+' still targets Goal v12/Goal v13 (use Goal v14)');else chkRuntime(v,p?p+'.'+k:k);}};chkRuntime(item,'');
   return reasons;
 }
 // semanticUnresolved = number of unresolved rule rows + unresolved semantic
@@ -207,6 +260,169 @@ function computeSemanticUnresolved(rows, semanticItems) {
     if (reasons.length) items.push({ id: item && item.id ? item.id : '?', reasons });
   }
   return { count: rules.length + items.length, rules, items };
+}
+
+// Collect every current-truth text field of a row or semantic item (same skip
+// rules as scanItemTextReasons) for the reference-perfect zero-field scans.
+function collectTextFields(node, pathStr, out, skipKeys) {
+  if (typeof node === 'string') { out.push({ path: pathStr, text: node }); return; }
+  if (Array.isArray(node)) { node.forEach((v, i) => collectTextFields(v, pathStr + '[' + i + ']', out, skipKeys)); return; }
+  if (node && typeof node === 'object') {
+    for (const [k, v] of Object.entries(node)) {
+      if (skipKeys && skipKeys.has(k)) continue;
+      collectTextFields(v, pathStr ? pathStr + '.' + k : k, out, skipKeys);
+    }
+  }
+}
+const ZERO_SCAN_ITEM_SKIP = new Set(['id', 'componentId', 'targetClass', 'authorityLabel', 'status', 'evidenceConfidence', 'handoffIssue', 'openIssue', 'handoffIssues', 'openIssues', 'ruleIds', 'relatedRuleIds', 'semanticItemIds', 'signOffRef', 'issueRefs', 'appliedRuleIds', 'affectedRuleIds', 'componentCount']);
+const UNRESOLVED_DIVERGENCE_MARKERS = [
+  /\bunresolved\b/i,
+  /\bopen[- ]divergences?\b/i,
+  /\bopen (?:question|reference|point)\b/i,
+  /\bneeds?[- ]evidence\b/i,
+  /\bTBD\b/i,
+  /\bto be (?:decided|determined|confirmed|defined|resolved)\b/i,
+  /\bremains? (?:open|undecided|unresolved|pending)\b/i,
+  /\bcurrently open\b/i,
+  /\bstill open\b/i
+];
+function hasUnresolvedDivergenceMarker(text) {
+  return matchesAny(text, UNRESOLVED_DIVERGENCE_MARKERS);
+}
+function collectDivergenceUnresolved(divergences) {
+  const details = [];
+  for (const d of (divergences && divergences.divergences) || []) {
+    if (UNRESOLVED_DIVERGENCE_CLASSIFICATIONS.includes(d.classification)) {
+      details.push('divergence ' + d.id + ' classification=' + d.classification);
+    } else if (hasUnresolvedDivergenceMarker(String(d.summary || '') + ' ' + String(d.canonicalOutcome || ''))) {
+      details.push('divergence ' + d.id + ' carries unresolved/open wording');
+    }
+  }
+  for (const dec of (divergences && divergences.decisionRegister) || []) {
+    if (hasUnresolvedDivergenceMarker(String(dec.status || ''))) details.push('decision ' + dec.id + ' carries unresolved/open wording');
+  }
+  return details;
+}
+function collectReferencePerfectZeroInfo(rows, semanticItems, decisions, s) {
+  const out = {
+    semanticUnresolved: { count: 0, details: [] },
+    referenceLimitations: { count: 0, details: [] },
+    dataGaps: { count: 0, details: [] },
+    openUnresolvedDivergences: { count: 0, details: [] },
+    referenceProofDebt: { count: 0, details: [] },
+    explicitCeiling: { count: 0, details: [] },
+    C4OutOfScope: { count: 0, details: [] },
+    mediumConfidenceOpen: { count: 0, details: [] },
+    modelSyncDebt: { count: 0, details: [] }
+  };
+  const su = computeSemanticUnresolved(rows, semanticItems);
+  out.semanticUnresolved = { count: su.count, details: [...su.rules.map((r) => 'rule ' + r.ruleId + ' (' + r.reasons.join('; ') + ')'), ...su.items.map((i) => 'item ' + i.id + ' (' + i.reasons.join('; ') + ')')] };
+  const scanBucket = (field, patterns) => {
+    const b = { count: 0, details: [], patterns };
+    for (const row of rows || []) {
+      const fields = [{ path: 'title', text: row.title }, { path: 'canonicalRuleOrDefault', text: row.canonicalRuleOrDefault }, { path: 'runtimeExpectation', text: row.runtimeExpectation }, { path: 'publicDivergence.summary', text: row.publicDivergence && row.publicDivergence.summary }];
+      const bad = fields.filter((f) => matchesAny(f.text, patterns)).map((f) => f.path);
+      if (bad.length) b.details.push('rule ' + row.ruleId + ' [' + bad.join(',') + ']');
+    }
+    for (const item of semanticItems || []) {
+      const fields = [];
+      collectTextFields(item, '', fields, ZERO_SCAN_ITEM_SKIP);
+      const bad = fields.filter((f) => matchesAny(f.text, patterns)).map((f) => f.path);
+      if (bad.length) b.details.push('item ' + item.id + ' [' + [...new Set(bad)].slice(0, 6).join(',') + ']');
+    }
+    b.count = b.details.length;
+    out[field] = b;
+  };
+  scanBucket('referenceLimitations', LIMITATION_TEXT_PATTERNS);
+  // dataGaps: data-gap wording + legacy data-handoff rows/items/components + data_gap divergences.
+  {
+    const b = { count: 0, details: [] };
+    for (const row of rows || []) {
+      const text = [row.title, row.canonicalRuleOrDefault, row.runtimeExpectation, row.publicDivergence && row.publicDivergence.summary].join(' ');
+      if (row.status === 'data-handoff') b.details.push('rule ' + row.ruleId + ' status=data-handoff');
+      else if (matchesAny(text, DATA_GAP_TEXT_PATTERNS)) b.details.push('rule ' + row.ruleId + ' data-gap wording');
+    }
+    for (const item of semanticItems || []) {
+      const fields = [];
+      collectTextFields(item, '', fields, ZERO_SCAN_ITEM_SKIP);
+      if (item.status === 'data-handoff') b.details.push('item ' + item.id + ' status=data-handoff');
+      else if (fields.some((f) => matchesAny(f.text, DATA_GAP_TEXT_PATTERNS))) b.details.push('item ' + item.id + ' data-gap wording');
+      for (const comp of item.components || []) if (comp && comp.status === 'data-handoff') b.details.push('item ' + item.id + ' component ' + comp.componentId + ' status=data-handoff');
+    }
+    for (const d of (s && s.divergences && s.divergences.divergences) || []) {
+      if (d.classification === 'data_gap' || d.classification === 'data_audit_pending') b.details.push('divergence ' + d.id + ' classification=' + d.classification);
+    }
+    b.count = b.details.length;
+    out.dataGaps = b;
+  }
+  {
+    const details = collectDivergenceUnresolved(s && s.divergences);
+    out.openUnresolvedDivergences = { count: details.length, details };
+  }
+  {
+    const b = { count: 0, details: [] };
+    for (const row of rows || []) {
+      if (EXPLICIT_CEILING_TEXT_PATTERNS.some((re) => re.test(String(row.title || '') + ' ' + String(row.canonicalRuleOrDefault || '') + ' ' + String(row.runtimeExpectation || '') + ' ' + String((row.publicDivergence && row.publicDivergence.summary) || ''))) || /explicit[- ]?ceiling|explicit\/default|explicit-default/i.test([row.targetClass, row.authorityLabel, row.status].join(' '))) b.details.push('rule ' + row.ruleId);
+    }
+    for (const item of semanticItems || []) {
+      const fields = [];
+      collectTextFields(item, '', fields, ZERO_SCAN_ITEM_SKIP);
+      let bad = fields.some((f) => matchesAny(f.text, EXPLICIT_CEILING_TEXT_PATTERNS));
+      for (const comp of item.components || []) if (comp && /explicit[- ]?ceiling|explicit\/default|explicit-default/i.test([comp.targetClass, comp.authorityLabel, comp.status].join(' '))) bad = true;
+      if (bad || /explicit[- ]?ceiling|explicit\/default|explicit-default/i.test([item.targetClass, item.authorityLabel, item.status].join(' '))) b.details.push('item ' + item.id);
+    }
+    b.count = b.details.length;
+    out.explicitCeiling = b;
+  }
+  {
+    const b = { count: 0, details: [] };
+    for (const row of rows || []) {
+      if (OUT_OF_SCOPE_TEXT_PATTERNS.some((re) => re.test(String(row.title || '') + ' ' + String(row.canonicalRuleOrDefault || '') + ' ' + String(row.runtimeExpectation || '') + ' ' + String((row.publicDivergence && row.publicDivergence.summary) || ''))) || /out[- ]of[- ](?:scope|target)/i.test([row.targetClass, row.authorityLabel, row.status].join(' '))) b.details.push('rule ' + row.ruleId);
+    }
+    for (const item of semanticItems || []) {
+      const fields = [];
+      collectTextFields(item, '', fields, ZERO_SCAN_ITEM_SKIP);
+      let bad = fields.some((f) => matchesAny(f.text, OUT_OF_SCOPE_TEXT_PATTERNS));
+      for (const comp of item.components || []) if (comp && /out[- ]of[- ](?:scope|target)/i.test([comp.targetClass, comp.authorityLabel, comp.status].join(' '))) bad = true;
+      if (bad || /out[- ]of[- ](?:scope|target)/i.test([item.targetClass, item.authorityLabel, item.status].join(' '))) b.details.push('item ' + item.id);
+    }
+    b.count = b.details.length;
+    out.C4OutOfScope = b;
+  }
+  {
+    const b = { count: 0, details: [] };
+    for (const row of rows || []) if (!CONFIDENCES.includes(row.evidenceConfidence)) b.details.push('rule ' + row.ruleId + ' confidence=' + JSON.stringify(row.evidenceConfidence));
+    for (const item of semanticItems || []) {
+      if (!CONFIDENCES.includes(item.evidenceConfidence)) b.details.push('item ' + item.id + ' confidence=' + JSON.stringify(item.evidenceConfidence));
+      for (const comp of item.components || []) if (comp && comp.evidenceConfidence !== undefined && !CONFIDENCES.includes(comp.evidenceConfidence)) b.details.push('item ' + item.id + ' component ' + comp.componentId + ' confidence=' + JSON.stringify(comp.evidenceConfidence));
+    }
+    b.count = b.details.length;
+    out.mediumConfidenceOpen = b;
+  }
+  {
+    const b = { count: 0, details: [] };
+    const obligations = Array.isArray(decisions && decisions.runtimeEquivalenceObligations) ? decisions.runtimeEquivalenceObligations : [];
+    const covered = new Set();
+    for (const o of obligations) {
+      if (!o || typeof o !== 'object') { b.details.push('invalid runtime-equivalence obligation entry'); continue; }
+      for (const rid of Array.isArray(o.ruleIds) ? o.ruleIds : []) covered.add(rid);
+      if (!RUNTIME_OBLIGATION_SCOPES.includes(o.scope)) b.details.push('obligation ' + (o.id || '?') + ' scope=' + JSON.stringify(o.scope) + ' (reference proof-debt item)');
+    }
+    const partialRules = ((s && s.registry && s.registry.rules) || []).filter((r) => r.refinementStatus === 'partial').map((r) => r.id);
+    for (const rid of partialRules) if (!covered.has(rid)) b.details.push('rule ' + rid + ' partial refinement not covered by a runtime-equivalence obligation');
+    for (const rid of (Array.isArray(decisions && decisions.referenceProofDebtRuleIds) ? decisions.referenceProofDebtRuleIds : [])) b.details.push('referenceProofDebtRuleIds contains ' + rid);
+    b.count = b.details.length;
+    out.referenceProofDebt = b;
+  }
+  {
+    const b = { count: 0, details: [] };
+    const raw = decisions && decisions.modelSyncDebt;
+    if (typeof raw === 'number') { b.count = raw; if (raw !== 0) b.details.push('decisions.modelSyncDebt=' + raw); }
+    else if (Array.isArray(raw)) { const open = raw.filter((e) => e && e.status === 'model-sync-debt').length; b.count = open; if (open) b.details.push('model-sync-debt items: ' + open); else b.details.push('modelSyncDebt must be numeric 0 (resolved MSD history belongs in notes/docs)'); }
+    else if (raw !== undefined) { b.count = 1; b.details.push('modelSyncDebt must be numeric 0'); }
+    out.modelSyncDebt = b;
+  }
+  return out;
 }
 function scanForbiddenText(text, where, errors) {
   const lines = String(text).split(/\r?\n/);
@@ -423,8 +639,8 @@ function validateSources(s, errors) {
   if (counts.conformance.pass + counts.conformance.fail + counts.conformance.unsupported + counts.conformance.notExecuted !== 316) errors.push('conformance-report status buckets do not sum to 316');
   if (rep.adapters.executed !== s.adapter.totals.executed || rep.adapters.supported !== s.adapter.totals.supported || rep.adapters.pass !== s.adapter.totals.pass || rep.adapters.fail !== s.adapter.totals.fail) errors.push('conformance-report adapters disagree with adapter-results totals');
   if (s.adapter.totals.rules !== 316 || rep.adapters.vectors !== counts.oracleVectors) errors.push('adapter totals rules/vectors drift');
-  if (s.existingTests.totals.tests !== rep.existingTests.totals.tests || s.existingTests.totals.pass !== rep.existingTests.totals.pass) errors.push('existing-test-results disagree with conformance-report');
-  if (s.existingTests.totals.tests !== 40 || s.existingTests.totals.pass !== 40 || rep.existingTests.totals.fail !== 0) errors.push('existing tests must be 40/40 with 0 failures');
+  if (s.existingTests.totals.tests !== rep.existingTests.totals.tests || s.existingTests.totals.pass !== rep.existingTests.totals.pass || s.existingTests.totals.fail !== rep.existingTests.totals.fail) errors.push('existing-test-results disagree with conformance-report');
+  if (s.existingTests.totals.tests <= 0 || s.existingTests.totals.fail !== 0 || s.existingTests.totals.pass !== s.existingTests.totals.tests || rep.existingTests.totals.fail !== 0 || rep.existingTests.totals.pass !== rep.existingTests.totals.tests || rep.existingTests.complete !== true || (s.existingTests.cargoExitCode !== undefined && s.existingTests.cargoExitCode !== 0)) errors.push('existing tests must all pass with 0 failures and complete=true');
   if (s.blocking.rules.length !== rep.blocking.ruleIds.length) errors.push('blocking-rules list length differs from conformance-report');
   if (rep.blocking.status !== 'pass' || rep.blocking.violations.length !== 0 || rep.blocking.existingTestsPass !== true) errors.push('blocking gate is not PASS');
   if (rep.mismatchAnalysis.documented.length !== counts.mismatch.rules) errors.push('mismatchAnalysis.documented length differs from mismatch count');
@@ -521,29 +737,66 @@ function defaultPublicDivergenceSummary(row, count, classes) {
 function defaultRuntimeExpectation(row, rule) {
   const refs = row.issueRefs && row.issueRefs.length ? ' Tracked: ' + row.issueRefs.join(', ') + '.' : '';
   const title = String(rule.title || row.ruleId);
-  if (row.status === 'data-handoff') return 'Goal v13 clean-core runtime: complete the data-side handoff for this rule (' + title + ') before runtime alignment, and keep oracle/vector parity.' + refs;
-  if (row.status === 'runtime-handoff') return 'Goal v13 clean-core runtime: align runtime behavior to the frozen target for this rule (' + title + '), update runtime conformance/oracle parity, and close the handoff.' + refs;
-  return 'Goal v13 clean-core runtime: no target change required; keep existing runtime behavior aligned to the frozen target (' + title + ') and keep oracle/vector parity.' + refs;
+  if (row.status === 'runtime-handoff') return 'Goal v14 clean-core runtime: align runtime behavior to the final reference target for this rule (' + title + '), update runtime conformance/oracle parity, and close the handoff.' + refs;
+  return 'Goal v14 clean-core runtime: no target change required; keep existing runtime behavior aligned to the final reference target (' + title + ') and keep oracle/vector parity.' + refs;
+}
+
+function validateRuntimeEquivalenceObligations(obligations, s, errors, where) {
+  const ruleById = new Map(s.registry.rules.map((r) => [r.id, r]));
+  if (!Array.isArray(obligations) || obligations.length === 0) {
+    errors.push(where + ': runtimeEquivalenceObligations must be a non-empty array (separate Goal v14 runtime-equivalence obligations)');
+    return;
+  }
+  const ids = new Set();
+  for (const ob of obligations) {
+    const w = where + '[' + (ob && ob.id ? ob.id : '?') + ']';
+    if (!ob || typeof ob !== 'object' || Array.isArray(ob)) { errors.push(w + ': must be an object'); continue; }
+    for (const f of ['id', 'title', 'group', 'scope', 'goal', 'ruleIds', 'obligation', 'closure', 'handoffIssues', 'semanticItemIds']) {
+      if (!(f in ob)) errors.push(w + ': missing required field ' + f);
+    }
+    if (typeof ob.id !== 'string' || !ob.id.trim()) errors.push(w + ': id must be non-empty'); else if (ids.has(ob.id)) errors.push(w + ': duplicate id'); else ids.add(ob.id);
+    for (const f of ['title', 'group', 'obligation', 'closure']) {
+      if (typeof ob[f] !== 'string' || !ob[f].trim()) errors.push(w + ': ' + f + ' must be non-empty');
+    }
+    if (!RUNTIME_OBLIGATION_SCOPES.includes(ob.scope)) errors.push(w + ': scope must be one of ' + RUNTIME_OBLIGATION_SCOPES.join(', ') + ' (runtime-equivalence obligations only; reference proof-debt items are forbidden; got ' + JSON.stringify(ob.scope) + ')');
+    if (typeof ob.goal !== 'string' || !/\bGoal v14\b/i.test(ob.goal)) errors.push(w + ': goal must name Goal v14 clean-core runtime; got ' + JSON.stringify(ob.goal));
+    if (!Array.isArray(ob.ruleIds) || ob.ruleIds.length === 0) errors.push(w + ': ruleIds must be a non-empty array');
+    else for (const rid of ob.ruleIds) if (!ruleById.has(rid)) errors.push(w + ': unknown rule ' + rid);
+    for (const f of ['title', 'obligation', 'closure']) if (typeof ob[f] === 'string' && hasTargetOpenMarker(ob[f])) errors.push(w + ': ' + f + ' contains open/TBD target wording');
+    if (!Array.isArray(ob.handoffIssues)) errors.push(w + ': handoffIssues must be an array');
+    else for (const u of ob.handoffIssues) if (!isIssueUrl(u)) errors.push(w + ': bad handoff issue ' + u);
+    if (!Array.isArray(ob.semanticItemIds)) errors.push(w + ': semanticItemIds must be an array');
+    else for (const a of ob.semanticItemIds) if (!SEMANTIC_IDS.includes(a)) errors.push(w + ': unknown semantic item ' + a);
+  }
 }
 
 function validateDecisions(decisions, s, errors) {
   if (!decisions || typeof decisions !== 'object' || Array.isArray(decisions)) { errors.push('runtime-target-decisions.json: root must be an object'); return false; }
-  const requiredRoot = ['schemaVersion', 'schema', 'title', 'goal', 'status', 'readyForRuntime', 'readyForGoalV13', 'semanticUnresolved', 'publicSafe', 'date', 'baseCommit', 'branch', 'schemaNotes', 'targetClasses', 'authorityLabels', 'statusValues', 'evidenceConfidenceValues', 'baselineCounts', 'closedIssues', 'runtimeIssuePolicy', 'formalProofDebtPolicy', 'semanticItems', 'ruleOverrides', 'signOff', 'notes'];
+  const requiredRoot = ['schemaVersion', 'schema', 'title', 'goal', 'status', 'readyForRuntime', 'readyForGoalV14', ...REFERENCE_PERFECT_ZERO_FIELDS, 'publicSafe', 'date', 'baseCommit', 'branch', 'schemaNotes', 'targetClasses', 'authorityLabels', 'statusValues', 'evidenceConfidenceValues', 'baselineCounts', 'closedIssues', 'runtimeIssuePolicy', 'runtimeEquivalenceObligations', 'semanticItems', 'ruleOverrides', 'signOff', 'notes'];
   for (const k of requiredRoot) if (!(k in decisions)) errors.push('runtime-target-decisions.json: missing root field ' + k);
   if (decisions.schema !== 'c4-runtime-target-decisions/v1') errors.push('runtime-target-decisions.json: schema must be c4-runtime-target-decisions/v1');
-  if (decisions.status !== SCHEMA_STATUS) errors.push('runtime-target-decisions.json: status must be ' + SCHEMA_STATUS + ' in the Goal v12 final schema; got ' + JSON.stringify(decisions.status));
+  if (decisions.status !== SCHEMA_STATUS) errors.push('runtime-target-decisions.json: status must be ' + SCHEMA_STATUS + ' in the Goal v13 reference-perfect schema; got ' + JSON.stringify(decisions.status));
   if (decisions.readyForRuntime !== true) errors.push('runtime-target-decisions.json: readyForRuntime must be true');
-  if (decisions.readyForGoalV13 !== true) errors.push('runtime-target-decisions.json: readyForGoalV13 must be true');
-  if (decisions.semanticUnresolved !== 0) errors.push('runtime-target-decisions.json: semanticUnresolved must be 0; got ' + JSON.stringify(decisions.semanticUnresolved));
-  if (Object.prototype.hasOwnProperty.call(decisions, 'readyForGoalV12')) errors.push('runtime-target-decisions.json: readyForGoalV12 is stale; use readyForGoalV13');
+  if (decisions.readyForGoalV14 !== true) errors.push('runtime-target-decisions.json: readyForGoalV14 must be true');
+  for (const stale of ['readyForGoalV13', 'readyForGoalV12']) if (Object.prototype.hasOwnProperty.call(decisions, stale)) errors.push('runtime-target-decisions.json: ' + stale + ' is stale; use readyForGoalV14 (Goal v13 is reference-perfect, runtime is Goal v14)');
+  for (const field of REFERENCE_PERFECT_ZERO_FIELDS) {
+    if (typeof decisions[field] !== 'number' || decisions[field] !== 0) errors.push('runtime-target-decisions.json: ' + field + ' must be numeric 0 in the reference-perfect schema; got ' + JSON.stringify(decisions[field]));
+  }
+  if (Object.prototype.hasOwnProperty.call(decisions, 'formalProofDebtPolicy')) errors.push('runtime-target-decisions.json: formalProofDebtPolicy is stale; use runtimeEquivalenceObligations (Goal v14 runtime-equivalence obligations, referenceProofDebt=0)');
+  if (typeof decisions.goal !== 'string' || !/\bGoal v13\b/i.test(decisions.goal) || !/\bGoal v14\b/i.test(decisions.goal)) errors.push('runtime-target-decisions.json: goal must name Goal v13 reference perfection and the Goal v14 clean-core runtime handoff; got ' + JSON.stringify(decisions.goal));
   if (decisions.publicSafe !== true) errors.push('runtime-target-decisions.json: publicSafe must be true');
   if (!Array.isArray(decisions.schemaNotes) || decisions.schemaNotes.length === 0) errors.push('runtime-target-decisions.json: schemaNotes must be non-empty');
-  const definitionSets = { targetClasses: TARGET_CLASSES, authorityLabels: AUTHORITY_LABELS, statusValues: STATUSES, evidenceConfidenceValues: CONFIDENCES };
+  const definitionSets = { targetClasses: TARGET_CLASSES, authorityLabels: AUTHORITY_LABELS, statusValues: STATUSES };
   for (const key of ['targetClasses', 'authorityLabels', 'statusValues', 'evidenceConfidenceValues']) {
     const obj = decisions[key];
     if (!obj || typeof obj !== 'object' || Array.isArray(obj)) { errors.push('runtime-target-decisions.json: ' + key + ' must be an object'); continue; }
-    for (const v of definitionSets[key]) if (!obj[v]) errors.push('runtime-target-decisions.json: ' + key + ' missing definition ' + v);
-    for (const v of Object.keys(obj)) if (!definitionSets[key].includes(v)) errors.push('runtime-target-decisions.json: ' + key + ' contains unsupported/legacy key ' + JSON.stringify(v));
+    if (key === 'evidenceConfidenceValues') {
+      for (const v of CONFIDENCES) if (!obj[v]) errors.push('runtime-target-decisions.json: evidenceConfidenceValues missing definition ' + v);
+      for (const v of Object.keys(obj)) if (!KNOWN_CONFIDENCES.includes(v)) errors.push('runtime-target-decisions.json: evidenceConfidenceValues contains unsupported key ' + JSON.stringify(v));
+    } else {
+      for (const v of definitionSets[key]) if (!obj[v]) errors.push('runtime-target-decisions.json: ' + key + ' missing definition ' + v);
+      for (const v of Object.keys(obj)) if (!definitionSets[key].includes(v)) errors.push('runtime-target-decisions.json: ' + key + ' contains unsupported/legacy key ' + JSON.stringify(v));
+    }
   }
   const rr = decisions.runtimeReadiness;
   if (rr !== undefined) {
@@ -551,15 +804,15 @@ function validateDecisions(decisions, s, errors) {
     else {
       if (rr.status !== SCHEMA_STATUS) errors.push('runtime-target-decisions.json: runtimeReadiness.status must be ' + SCHEMA_STATUS + ' when runtimeReadiness is present; got ' + JSON.stringify(rr.status));
       if (rr.readyForRuntime !== true) errors.push('runtime-target-decisions.json: runtimeReadiness.readyForRuntime must be true when runtimeReadiness is present');
-      if (rr.readyForGoalV13 !== true) errors.push('runtime-target-decisions.json: runtimeReadiness.readyForGoalV13 must be true when runtimeReadiness is present');
-      if (Object.prototype.hasOwnProperty.call(rr, 'readyForGoalV12')) errors.push('runtime-target-decisions.json: runtimeReadiness.readyForGoalV12 is stale; use readyForGoalV13');
-      if (rr.modelSyncDebt !== undefined && rr.modelSyncDebt !== 0) errors.push('runtime-target-decisions.json: runtimeReadiness.modelSyncDebt must be 0 when present');
-      if (rr.semanticUnresolved !== undefined && rr.semanticUnresolved !== 0) errors.push('runtime-target-decisions.json: runtimeReadiness.semanticUnresolved must be 0 when present');
+      if (rr.readyForGoalV14 !== true) errors.push('runtime-target-decisions.json: runtimeReadiness.readyForGoalV14 must be true when runtimeReadiness is present');
+      for (const stale of ['readyForGoalV13', 'readyForGoalV12']) if (Object.prototype.hasOwnProperty.call(rr, stale)) errors.push('runtime-target-decisions.json: runtimeReadiness.' + stale + ' is stale; use readyForGoalV14');
+      if (Object.prototype.hasOwnProperty.call(rr, 'formalProofDebt')) errors.push('runtime-target-decisions.json: runtimeReadiness.formalProofDebt is stale; use runtimeEquivalenceObligations/formalAudit');
+      for (const field of REFERENCE_PERFECT_ZERO_FIELDS) if (rr[field] !== undefined && rr[field] !== 0) errors.push('runtime-target-decisions.json: runtimeReadiness.' + field + ' must be 0 when present');
     }
   }
   if (!Array.isArray(decisions.closedIssues) || !decisions.closedIssues.every((n) => Number.isInteger(n) && n > 0)) errors.push('runtime-target-decisions.json: closedIssues must be positive integers');
   if (!decisions.runtimeIssuePolicy || !Array.isArray(decisions.runtimeIssuePolicy.nonRuntimeIssues) || !Number.isInteger(decisions.runtimeIssuePolicy.fallbackHandoffIssue)) errors.push('runtime-target-decisions.json: runtimeIssuePolicy invalid');
-  if (!decisions.formalProofDebtPolicy || !Array.isArray(decisions.formalProofDebtPolicy.deathPartyAeneasRuleIds) || !Array.isArray(decisions.formalProofDebtPolicy.bridgeableFollowUpRuleIds)) errors.push('runtime-target-decisions.json: formalProofDebtPolicy invalid');
+  validateRuntimeEquivalenceObligations(decisions.runtimeEquivalenceObligations, s, errors, 'decisions.runtimeEquivalenceObligations');
   const ruleById = new Map(s.registry.rules.map((r) => [r.id, r]));
   // semantic items
   if (!Array.isArray(decisions.semanticItems) || decisions.semanticItems.length !== 11) errors.push('runtime-target-decisions.json: semanticItems must contain A1..A11 (11 items)');
@@ -574,12 +827,19 @@ function validateDecisions(decisions, s, errors) {
     }
     if (!TARGET_CLASSES.includes(item.targetClass)) errors.push(where + ': invalid targetClass ' + JSON.stringify(item.targetClass) + ' (final allowed: ' + TARGET_CLASSES.join(', ') + ')');
     if (!AUTHORITY_LABELS.includes(item.authorityLabel)) errors.push(where + ': invalid authorityLabel ' + JSON.stringify(item.authorityLabel) + ' (final allowed: ' + AUTHORITY_LABELS.join(', ') + ')');
-    if (!STATUSES.includes(item.status)) errors.push(where + ': invalid status ' + JSON.stringify(item.status) + ' (final allowed: ' + STATUSES.join(', ') + ')');
-    if (!CONFIDENCES.includes(item.evidenceConfidence)) errors.push(where + ': invalid evidenceConfidence ' + item.evidenceConfidence);
+    if (!STATUSES.includes(item.status)) errors.push(where + ': invalid status ' + JSON.stringify(item.status) + ' (final allowed: ' + STATUSES.join(', ') + ')' + (item.status === 'data-handoff' ? '; data-handoff is eliminated in reference-perfect (dataGaps=0)' : ''));
+    if (!CONFIDENCES.includes(item.evidenceConfidence)) errors.push(where + (item.evidenceConfidence === 'medium' ? ': evidenceConfidence medium is rejected in reference-perfect (mediumConfidenceOpen must be 0)' : ': invalid evidenceConfidence ' + JSON.stringify(item.evidenceConfidence) + ' (reference-perfect allowed: ' + CONFIDENCES.join(', ') + ')'));
     for (const f of ['title', 'canonicalRuleOrDefault', 'publicDivergence', 'runtimeExpectation', 'evidence', 'publicSafeNote']) {
       if (typeof item[f] !== 'string' || !item[f].trim()) errors.push(where + ': ' + f + ' must be non-empty');
     }
-    for (const f of ['canonicalRuleOrDefault', 'runtimeExpectation']) if (hasTargetOpenMarker(item[f])) errors.push(where + ': ' + f + ' contains open/TBD target wording');
+    {
+      const fields = [];
+      collectTextFields(item, '', fields, ZERO_SCAN_ITEM_SKIP);
+      for (const f of fields) {
+        if (hasUnresolvedTextMarker(f.text)) errors.push(where + '.' + f.path + ' contains reference limitation/data-gap/open/TBD/legacy target wording');
+        if (GOAL_STALE_RE.test(f.text)) errors.push(where + '.' + f.path + ' still targets Goal v12/Goal v13 (use Goal v14)');
+      }
+    }
     for (const f of ['handoffIssue', 'openIssue']) if (item[f] !== null && !isIssueUrl(item[f])) errors.push(where + ': ' + f + ' must be null or a public issue URL');
     for (const f of ['handoffIssues', 'openIssues', 'ruleIds', 'relatedRuleIds']) {
       if (!Array.isArray(item[f])) { errors.push(where + ': ' + f + ' must be an array'); continue; }
@@ -598,9 +858,9 @@ function validateDecisions(decisions, s, errors) {
       if (compIds.has(comp.componentId)) errors.push(cw + ': duplicate componentId'); compIds.add(comp.componentId);
       if (!TARGET_CLASSES.includes(comp.targetClass)) errors.push(cw + ': invalid targetClass ' + JSON.stringify(comp.targetClass) + ' (final allowed: ' + TARGET_CLASSES.join(', ') + ')');
       if (!AUTHORITY_LABELS.includes(comp.authorityLabel)) errors.push(cw + ': invalid authorityLabel ' + JSON.stringify(comp.authorityLabel) + ' (final allowed: ' + AUTHORITY_LABELS.join(', ') + ')');
-      if (!STATUSES.includes(comp.status)) errors.push(cw + ': invalid status ' + JSON.stringify(comp.status) + ' (final allowed: ' + STATUSES.join(', ') + ')');
+      if (!STATUSES.includes(comp.status)) errors.push(cw + ': invalid status ' + JSON.stringify(comp.status) + ' (final allowed: ' + STATUSES.join(', ') + ')' + (comp.status === 'data-handoff' ? '; data-handoff is eliminated in reference-perfect (dataGaps=0)' : ''));
       if (HANDOFF_STATUSES.includes(comp.status) && !comp.handoffIssue && !comp.openIssue && !(Array.isArray(comp.issueRefs) && comp.issueRefs.length > 0)) errors.push(cw + ': ' + comp.status + ' requires handoffIssue, openIssue or issueRefs');
-      if (comp.evidenceConfidence !== undefined && !CONFIDENCES.includes(comp.evidenceConfidence)) errors.push(cw + ': invalid evidenceConfidence ' + comp.evidenceConfidence);
+      if (comp.evidenceConfidence !== undefined && !CONFIDENCES.includes(comp.evidenceConfidence)) errors.push(cw + (comp.evidenceConfidence === 'medium' ? ': evidenceConfidence medium is rejected in reference-perfect (mediumConfidenceOpen must be 0)' : ': invalid evidenceConfidence ' + JSON.stringify(comp.evidenceConfidence) + ' (reference-perfect allowed: ' + CONFIDENCES.join(', ') + ')'));
       const rids = comp.ruleIds === undefined ? [] : comp.ruleIds;
       const rrel = comp.relatedRuleIds === undefined ? [] : comp.relatedRuleIds;
       if (!Array.isArray(rids) || !Array.isArray(rrel)) { errors.push(cw + ': ruleIds/relatedRuleIds must be arrays'); continue; }
@@ -609,7 +869,8 @@ function validateDecisions(decisions, s, errors) {
       if (rids.length === 0 && rrel.length === 0 && !(typeof comp.scopeReference === 'string' && comp.scopeReference.trim())) errors.push(cw + ': must reference ruleIds, relatedRuleIds or scopeReference');
       for (const f of ['canonicalRuleOrDefault', 'runtimeExpectation', 'publicDivergenceSummary']) {
         if (comp[f] !== undefined && (typeof comp[f] !== 'string' || !comp[f].trim())) errors.push(cw + ': ' + f + ' must be non-empty when present');
-        if (typeof comp[f] === 'string' && hasTargetOpenMarker(comp[f])) errors.push(cw + ': ' + f + ' contains open/TBD target wording');
+        if (typeof comp[f] === 'string' && hasUnresolvedTextMarker(comp[f])) errors.push(cw + ': ' + f + ' contains reference limitation/data-gap/open/TBD/legacy target wording');
+        if (typeof comp[f] === 'string' && GOAL_STALE_RE.test(comp[f])) errors.push(cw + ': ' + f + ' still targets Goal v12/Goal v13 (use Goal v14)');
       }
       for (const f of ['handoffIssue', 'openIssue']) if (comp[f] !== undefined && comp[f] !== null && !isIssueUrl(comp[f])) errors.push(cw + ': ' + f + ' must be null or issue URL');
       if (comp.issueRefs !== undefined) {
@@ -621,7 +882,17 @@ function validateDecisions(decisions, s, errors) {
         else for (const [rid, text] of Object.entries(comp.canonicalRuleOverrides)) {
           if (!ruleById.has(rid)) errors.push(cw + ': canonicalRuleOverrides unknown rule ' + rid);
           if (typeof text !== 'string' || !text.trim()) errors.push(cw + ': canonicalRuleOverrides[' + rid + '] must be non-empty');
-          if (hasTargetOpenMarker(text)) errors.push(cw + ': canonicalRuleOverrides[' + rid + '] contains open/TBD target wording');
+          if (hasUnresolvedTextMarker(text)) errors.push(cw + ': canonicalRuleOverrides[' + rid + '] contains reference limitation/data-gap/open/TBD/legacy target wording');
+          if (GOAL_STALE_RE.test(text)) errors.push(cw + ': canonicalRuleOverrides[' + rid + '] still targets Goal v12/Goal v13 (use Goal v14)');
+        }
+      }
+      {
+        const compSkip = new Set(['componentId', 'targetClass', 'authorityLabel', 'status', 'evidenceConfidence', 'handoffIssue', 'openIssue', 'issueRefs', 'ruleIds', 'relatedRuleIds', 'classification', 'signOffRef', 'canonicalRuleOrDefault', 'runtimeExpectation', 'publicDivergenceSummary', 'canonicalRuleOverrides']);
+        const fields = [];
+        collectTextFields(comp, '', fields, compSkip);
+        for (const f of fields) {
+          if (hasUnresolvedTextMarker(f.text)) errors.push(cw + '.' + f.path + ' contains reference limitation/data-gap/open/TBD/legacy target wording');
+          if (GOAL_STALE_RE.test(f.text)) errors.push(cw + '.' + f.path + ' still targets Goal v12/Goal v13 (use Goal v14)');
         }
       }
     }
@@ -638,11 +909,12 @@ function validateDecisions(decisions, s, errors) {
     if (typeof ov.reason !== 'string' || !ov.reason.trim()) errors.push(ow + ': reason must be non-empty');
     if (ov.targetClass !== undefined && !TARGET_CLASSES.includes(ov.targetClass)) errors.push(ow + ': invalid targetClass');
     if (ov.authorityLabel !== undefined && !AUTHORITY_LABELS.includes(ov.authorityLabel)) errors.push(ow + ': invalid authorityLabel');
-    if (ov.status !== undefined && !STATUSES.includes(ov.status)) errors.push(ow + ': invalid status');
-    if (ov.evidenceConfidence !== undefined && !CONFIDENCES.includes(ov.evidenceConfidence)) errors.push(ow + ': invalid evidenceConfidence');
+    if (ov.status !== undefined && !STATUSES.includes(ov.status)) errors.push(ow + ': invalid status ' + JSON.stringify(ov.status) + ' (final allowed: ' + STATUSES.join(', ') + ')' + (ov.status === 'data-handoff' ? '; data-handoff is eliminated in reference-perfect (dataGaps=0)' : ''));
+    if (ov.evidenceConfidence !== undefined && !CONFIDENCES.includes(ov.evidenceConfidence)) errors.push(ow + (ov.evidenceConfidence === 'medium' ? ': evidenceConfidence medium is rejected in reference-perfect (mediumConfidenceOpen must be 0)' : ': invalid evidenceConfidence ' + JSON.stringify(ov.evidenceConfidence) + ' (reference-perfect allowed: ' + CONFIDENCES.join(', ') + ')'));
     for (const f of ['canonicalRuleOrDefault', 'publicDivergenceSummary', 'runtimeExpectation']) {
       if (ov[f] !== undefined && (typeof ov[f] !== 'string' || !ov[f].trim())) errors.push(ow + ': ' + f + ' must be non-empty');
-      if (typeof ov[f] === 'string' && hasTargetOpenMarker(ov[f])) errors.push(ow + ': ' + f + ' contains open/TBD target wording');
+      if (typeof ov[f] === 'string' && hasUnresolvedTextMarker(ov[f])) errors.push(ow + ': ' + f + ' contains reference limitation/data-gap/open/TBD/legacy target wording');
+      if (typeof ov[f] === 'string' && GOAL_STALE_RE.test(ov[f])) errors.push(ow + ': ' + f + ' still targets Goal v12/Goal v13 (use Goal v14)');
     }
     for (const f of ['handoffIssue', 'openIssue']) if (ov[f] !== undefined && ov[f] !== null && !isIssueUrl(ov[f])) errors.push(ow + ': ' + f + ' must be null or issue URL');
     if (ov.issueRefs !== undefined) {
@@ -659,7 +931,7 @@ function validateDecisions(decisions, s, errors) {
   if (!so || typeof so !== 'object' || Array.isArray(so)) errors.push('runtime-target-decisions.json: signOff missing');
   else {
     if (so.required !== true) errors.push('decisions.signOff.required must be true');
-    if (so.userSignOffRequired !== false) errors.push('decisions.signOff.userSignOffRequired must be false (Goal v12 is lead-decided; no user sign-off required)');
+    if (so.userSignOffRequired !== false) errors.push('decisions.signOff.userSignOffRequired must be false (Goal v13 is lead-decided; no user sign-off required)');
     if (Object.prototype.hasOwnProperty.call(so, 'userRequired') && so.userRequired !== false) errors.push('decisions.signOff.userRequired must be false');
     if (Object.prototype.hasOwnProperty.call(so, 'decidedBy') && !LEAD_DECIDED_RE.test(String(so.decidedBy || ''))) errors.push('decisions.signOff.decidedBy must name lead when present');
     for (const [k, v] of Object.entries(so)) {
@@ -671,7 +943,7 @@ function validateDecisions(decisions, s, errors) {
     for (const item of so.items || []) {
       const iw = 'decisions.signOff.items[' + (item && item.id ? item.id : '?') + ']';
       for (const f of ['id', 'scope', 'title', 'decision', 'status', 'signedBy', 'date', 'rationale']) if (!(f in item)) errors.push(iw + ': missing field ' + f);
-      if (item.status !== 'signed-off') errors.push(iw + ': reference-complete requires every sign-off item to be signed-off; got ' + JSON.stringify(item.status));
+      if (item.status !== 'signed-off') errors.push(iw + ': reference-perfect requires every sign-off item to be signed-off; got ' + JSON.stringify(item.status));
       for (const f of ['title', 'decision', 'rationale']) if (typeof item[f] !== 'string' || !item[f].trim()) errors.push(iw + ': ' + f + ' must be non-empty');
       if (hasTargetOpenMarker(item.decision || '')) errors.push(iw + ': decision contains open/TBD target wording');
       if (typeof item.signedBy !== 'string' || !LEAD_DECIDED_RE.test(item.signedBy)) errors.push(iw + ': signed-off requires signedBy naming lead (lead-decided sign-off)');
@@ -836,13 +1108,15 @@ function buildMatrix(s, decisions, counts, errors) {
     // row-level target checks
     if (!TARGET_CLASSES.includes(row.targetClass)) errors.push('row ' + rid + ': invalid targetClass ' + JSON.stringify(row.targetClass) + ' (final allowed: ' + TARGET_CLASSES.join(', ') + ')');
     if (!AUTHORITY_LABELS.includes(row.authorityLabel)) errors.push('row ' + rid + ': invalid authorityLabel ' + JSON.stringify(row.authorityLabel) + ' (final allowed: ' + AUTHORITY_LABELS.join(', ') + ')');
-    if (!STATUSES.includes(row.status)) errors.push('row ' + rid + ': invalid status ' + JSON.stringify(row.status) + ' (final allowed: ' + STATUSES.join(', ') + ')');
-    if (!CONFIDENCES.includes(row.evidenceConfidence)) errors.push('row ' + rid + ': invalid evidenceConfidence ' + row.evidenceConfidence);
+    if (!STATUSES.includes(row.status)) errors.push('row ' + rid + ': invalid status ' + JSON.stringify(row.status) + ' (final allowed: ' + STATUSES.join(', ') + ')' + (row.status === 'data-handoff' ? '; data-handoff is eliminated in reference-perfect (dataGaps=0)' : ''));
+    if (!CONFIDENCES.includes(row.evidenceConfidence)) errors.push('row ' + rid + (row.evidenceConfidence === 'medium' ? ': evidenceConfidence medium is rejected in reference-perfect (mediumConfidenceOpen must be 0)' : ': invalid evidenceConfidence ' + JSON.stringify(row.evidenceConfidence) + ' (reference-perfect allowed: ' + CONFIDENCES.join(', ') + ')'));
     if (typeof row.canonicalRuleOrDefault !== 'string' || !row.canonicalRuleOrDefault.trim()) errors.push('row ' + rid + ': empty canonicalRuleOrDefault');
     if (typeof row.runtimeExpectation !== 'string' || !row.runtimeExpectation.trim()) errors.push('row ' + rid + ': empty runtimeExpectation');
-    if (hasTargetOpenMarker(row.canonicalRuleOrDefault)) errors.push('row ' + rid + ': canonicalRuleOrDefault contains open/TBD target wording');
-    if (hasTargetOpenMarker(row.runtimeExpectation)) errors.push('row ' + rid + ': runtimeExpectation contains open/TBD target wording');
-    if (!row.publicDivergence.summary || hasTargetOpenMarker(row.publicDivergence.summary)) errors.push('row ' + rid + ': bad publicDivergence summary');
+    if (hasUnresolvedTextMarker(row.canonicalRuleOrDefault)) errors.push('row ' + rid + ': canonicalRuleOrDefault contains reference limitation/data-gap/open/TBD/legacy target wording');
+    if (hasUnresolvedTextMarker(row.runtimeExpectation)) errors.push('row ' + rid + ': runtimeExpectation contains reference limitation/data-gap/open/TBD/legacy target wording');
+    if (GOAL_STALE_RE.test(row.runtimeExpectation)) errors.push('row ' + rid + ': runtimeExpectation still targets Goal v12/Goal v13 (use Goal v14)');
+    if (hasUnresolvedTextMarker(row.title || '')) errors.push('row ' + rid + ': title contains reference limitation/data-gap/open/TBD/legacy target wording');
+    if (!row.publicDivergence.summary || hasUnresolvedTextMarker(row.publicDivergence.summary)) errors.push('row ' + rid + ': bad publicDivergence summary');
     ensureUrlOrNull(row.handoffIssue, 'row ' + rid + ' handoffIssue', errors);
     ensureUrlOrNull(row.openIssue, 'row ' + rid + ' openIssue', errors);
     for (const u of row.issueRefs) if (!isIssueUrl(u)) errors.push('row ' + rid + ': bad issueRef');
@@ -882,79 +1156,42 @@ function buildMatrix(s, decisions, counts, errors) {
     errors.push('semanticUnresolved must be 0 in the reference-complete schema; computed ' + semanticUnresolved + ': ' + details.slice(0, 6).join(' | ') + (details.length > 6 ? ' | ...' : ''));
   }
   if (decisions.semanticUnresolved !== semanticUnresolved) errors.push('runtime-target-decisions.json: semanticUnresolved declares ' + JSON.stringify(decisions.semanticUnresolved) + ' but rows/items compute ' + semanticUnresolved);
-  // formal proof debt
-  const fp = decisions.formalProofDebtPolicy || {};
+  // Goal v13 reference-perfect zero fields + separate Goal v14 runtime-equivalence obligations.
+  const zeroInfo = collectReferencePerfectZeroInfo(rows, semanticItems, decisions, s);
+  const zeroFields = {};
+  for (const field of REFERENCE_PERFECT_ZERO_FIELDS) {
+    const val = zeroInfo[field].count;
+    zeroFields[field] = val;
+    if (val !== 0) {
+      const details = zeroInfo[field].details || [];
+      errors.push('reference-perfect zero field ' + field + ' must be 0; computed ' + val + ': ' + details.slice(0, 8).join(' | ') + (details.length > 8 ? ' | ...' : ''));
+    }
+    if (decisions[field] !== val) errors.push('runtime-target-decisions.json: ' + field + ' declares ' + JSON.stringify(decisions[field]) + ' but sources/rows/items compute ' + val);
+  }
+  // Separate Goal v14 runtime-equivalence obligations (not reference proof debt).
+  const runtimeEquivalenceObligations = Array.isArray(decisions.runtimeEquivalenceObligations) ? JSON.parse(JSON.stringify(decisions.runtimeEquivalenceObligations)) : [];
+  validateRuntimeEquivalenceObligations(runtimeEquivalenceObligations, s, errors, 'decisions.runtimeEquivalenceObligations');
   const bridgedIds = rows.filter((r) => r.formalStatus.refinementStatus !== 'none').map((r) => r.ruleId).sort();
   const partialIds = rows.filter((r) => r.formalStatus.refinementStatus === 'partial').map((r) => r.ruleId).sort();
   const refinedIds = rows.filter((r) => r.formalStatus.classification === 'refined').map((r) => r.ruleId).sort();
-  const deathPartyIds = fp.deathPartyAeneasRuleIds || [];
-  const bridgeableIds = fp.bridgeableFollowUpRuleIds || [];
-  for (const rid of deathPartyIds) { const r = rowByRule.get(rid); if (!r) errors.push('formalProofDebtPolicy.deathPartyAeneasRuleIds unknown rule ' + rid); else if (r.formalStatus.refinementStatus !== 'none') errors.push('death/party Aeneas rule ' + rid + ' must have refinementStatus none'); }
-  for (const rid of bridgeableIds) { const r = rowByRule.get(rid); if (!r) errors.push('formalProofDebtPolicy.bridgeableFollowUpRuleIds unknown rule ' + rid); else if (r.formalStatus.refinementStatus !== 'none') errors.push('bridgeable follow-up ' + rid + ' must have refinementStatus none'); }
-  const wc = rowByRule.get(fp.weightCanonicalRuleId), wf = rowByRule.get(fp.weightFrozenRuleId);
-  if (!wc || !wf) errors.push('formalProofDebtPolicy weight canonical/frozen rule ids missing');
-  const formalDebtItems = [];
-  for (const rid of bridgedIds) {
-    const r = rowByRule.get(rid);
-    const rule = ctx.ruleById.get(rid);
-    const isPartial = r.formalStatus.refinementStatus === 'partial';
-    formalDebtItems.push({
-      ruleId: rid, domain: r.domain, group: isPartial ? 'bridged-partial' : 'bridged-proven',
-      debtClass: isPartial ? 'runtime-dependent' : 'proof-debt', bridgeStatus: r.formalStatus.refinementStatus,
-      refinementModule: rule.refinementModule || null, refinementTheoremCount: (rule.refinementTheorems || []).length,
-      closure: isPartial ? 'partial refinement: extracted kernels only; runtime-dependent; not upgradable by pure Lean without fake refinement' : 'closed for claimed scope; keep the audited bridge and zero-warning/standard-axiom gate',
-      handoffIssues: r.issueRefs || [], semanticBlocker: false
-    });
-  }
-  if (wc) formalDebtItems.push({ ruleId: wc.ruleId, domain: wc.domain, group: 'partial-refinement', debtClass: 'runtime-dependent', bridgeStatus: 'none (partial refinement)', refinementModule: null, refinementTheoremCount: 0, closure: 'canonical clean-room C4Spec.Stats proven; frozen-parity WeightPenalty bridge stays on inventory.weight_limit_and_penalty; no fake bridge; #331/#340', handoffIssues: wc.issueRefs || [], semanticBlocker: false });
-  for (const rid of deathPartyIds) {
-    const r = rowByRule.get(rid);
-    formalDebtItems.push({ ruleId: rid, domain: r.domain, group: 'death-party-deferral', debtClass: 'runtime-dependent', bridgeStatus: 'none (Aeneas deferred)', refinementModule: null, refinementTheoremCount: 0, closure: 'deferred until Goal v13 clean-core runtime kernels/state exist; do not bridge frozen legacy kernels; C4Spec proofs + oracle vectors carry reference truth', handoffIssues: r.issueRefs || [], semanticBlocker: false });
-  }
-  for (const rid of bridgeableIds) {
-    const r = rowByRule.get(rid);
-    formalDebtItems.push({ ruleId: rid, domain: r.domain, group: 'bridgeable-follow-up', debtClass: 'proof-debt', bridgeStatus: 'none (bridgeable follow-up candidate)', refinementModule: null, refinementTheoremCount: 0, closure: 'optional post-v11 bridge candidate only where an extracted kernel exists; candidates may remain non-bridgeable; no fake refinement', handoffIssues: r.issueRefs || [], semanticBlocker: false });
-  }
-  const proofDebtCount = formalDebtItems.filter((i) => i.debtClass === 'proof-debt').length;
-  const runtimeDependentCount = formalDebtItems.filter((i) => i.debtClass === 'runtime-dependent').length;
-  if (formalDebtItems.length !== 33) errors.push('formalProofDebt: expected 33 formal debt items, derived ' + formalDebtItems.length);
-  if (proofDebtCount !== 22 || runtimeDependentCount !== 11) errors.push('formalProofDebt: expected 22 proof-debt / 11 runtime-dependent, derived ' + proofDebtCount + '/' + runtimeDependentCount);
-  const formalProofDebt = {
-    status: 'formal-only proof debt tracked separately; not a semantic blocker',
+  const coveredByObligations = new Set(runtimeEquivalenceObligations.flatMap((o) => (o && Array.isArray(o.ruleIds) ? o.ruleIds : [])));
+  const formalAudit = {
+    status: 'reference proof obligations 0; formal gates pass; runtime-equivalence obligations tracked separately for Goal v14',
     counts: {
       bridgedRules: counts.bridgedRules, bridgedProven: counts.bridgedProven, bridgedPartial: counts.bridgedPartial,
-      refinedRules: counts.refinedRules, refinementStatus: counts.refinementStatus,
-      formalDebtItems: formalDebtItems.length, proofDebt: proofDebtCount, runtimeDependent: runtimeDependentCount,
-      semanticBlockers: 0, c4SpecAudits: counts.formal.c4SpecAudits, c4RefinementAudits: counts.formal.c4RefinementAudits,
+      refinedRules: counts.refinedRules, refinementStatus: counts.refinementStatus, semanticBlockers: 0,
+      c4SpecAudits: counts.formal.c4SpecAudits, c4RefinementAudits: counts.formal.c4RefinementAudits,
       refinementModules: counts.formal.refinementModules, ruleTheoremClaims: counts.formal.ruleTheoremClaims
     },
     bridgedRuleIds: bridgedIds,
     refinedRuleIds: refinedIds,
-    partialCeilings: partialIds.map((rid) => ({ ruleId: rid, domain: rowByRule.get(rid).domain, module: ctx.ruleById.get(rid).refinementModule || null, ceiling: 'partial: extracted default-chance/kernel subset only; remaining components are unextracted runtime code or absent runtime state; not upgradable by pure Lean without fake refinement' })),
-    bridgeableFollowUps: bridgeableIds.map((rid) => ({ ruleId: rid, domain: rowByRule.get(rid).domain, closure: 'optional post-v11 bridge candidate only where an extracted kernel exists; candidates may remain non-bridgeable; no fake refinement' })),
-    weightCanonicalVsFrozenSplit: {
-      canonicalRuleId: fp.weightCanonicalRuleId, canonicalRefinementStatus: wc ? wc.formalStatus.refinementStatus : null, canonicalLeanStatus: wc ? wc.formalStatus.leanStatus : null,
-      frozenRuleId: fp.weightFrozenRuleId, frozenRefinementStatus: wf ? wf.formalStatus.refinementStatus : null, frozenRefinementModule: wf ? (ctx.ruleById.get(fp.weightFrozenRuleId).refinementModule || null) : null,
-      note: 'Canonical weight.penalty_grade_and_effects is clean-room proven with refinementStatus none (partial refinement); the C4Refinement.WeightPenalty bridge remains attached only to frozen-parity inventory.weight_limit_and_penalty; no fake bridge.'
-    },
-    deathPartyAeneasDeferral: {
-      status: 'deferred', deferredTo: 'Goal v13 clean-core runtime', doNotBridgeFrozenLegacyKernels: true,
-      ruleIds: deathPartyIds.slice().sort(), ruleCount: deathPartyIds.length,
-      rationale: 'The v2.1 death model and v2.1 party model have no Aeneas refinement; their runtime kernels are frozen legacy models. Refinement closes only after Goal v13 clean-core runtime kernels/state exist; C4Spec proofs and oracle vectors carry reference truth; no fake bridge is claimed.'
-    },
+    partialRefinementRuleIds: partialIds,
     gates: { zeroWarnings: true, standardAxiomsOnly: true, noSorryAdmit: true, c4SpecAudits: counts.formal.c4SpecAudits, c4RefinementAudits: counts.formal.c4RefinementAudits, refinementModules: counts.formal.refinementModules, ruleTheoremClaims: counts.formal.ruleTheoremClaims },
     semanticBlockers: [],
-    fakeBridgeAudit: { fakeBridges: 0, partialToProvenDrift: 0, note: 'All ' + counts.formal.c4RefinementAudits + ' refinement theorems are audited with standard axioms only; both partial rules remain partial (post-runtime formal proof debt); no bridge targets frozen legacy death/party kernels.' },
-    closurePriorities: [
-      { priority: 'P1', label: 'death/party Aeneas deferral + weight canonical/frozen split', ruleIds: [...deathPartyIds, fp.weightCanonicalRuleId, fp.weightFrozenRuleId].filter(Boolean).sort(), closure: 'after Goal v13 clean-core runtime kernels/state exist; no fake bridge' },
-      { priority: 'P2', label: 'partial refinement (post-runtime formal proof debt)', ruleIds: partialIds.slice().sort(), closure: 'only if the unextracted runtime kernels/state appear; keep partial otherwise' },
-      { priority: 'P3', label: 'pure-Lean bridgeable follow-ups', ruleIds: bridgeableIds.filter((id) => ['enchant.stat_scaling', 'req.bitmask_evaluator', 'damage.reflection'].includes(id)).sort(), closure: 'optional pure-Lean bridge candidates where an extracted kernel exists; may remain non-bridgeable; no fake refinement' },
-      { priority: 'P4', label: 'post-runtime extraction-dependent follow-ups', ruleIds: bridgeableIds.filter((id) => !['enchant.stat_scaling', 'req.bitmask_evaluator', 'damage.reflection'].includes(id)).sort(), closure: 'need runtime/extraction or f64 kernel work; post-runtime proof debt; not semantic unresolved' },
-      { priority: 'P5', label: 'non-bridge scope boundaries', closure: 'f64/RNG/data/SQL/pipeline rules remain vector/test-pinned; not formal bridge targets' },
-      { priority: 'P6', label: 'documentation reconciliation', closure: 'keep formal counts/post-runtime proof-debt wording in sync when closure work lands' }
-    ],
-    items: formalDebtItems,
-    semanticBlockersNote: 'Formal-only proof debt is tracked separately and does not block the semantic target freeze; explicit semantic/scope items live in A1-A11.'
+    fakeBridgeAudit: { fakeBridges: 0, partialToProvenDrift: 0, note: 'All ' + counts.formal.c4RefinementAudits + ' refinement theorems are audited with standard axioms only; partial refinement rules are listed in runtimeEquivalenceObligations for Goal v14; no fake bridge.' },
+    runtimeEquivalenceObligationCount: runtimeEquivalenceObligations.length,
+    runtimeEquivalenceObligationRuleCount: coveredByObligations.size,
+    note: 'Reference proof obligations are closed; formal gates remain as audit evidence. Proving the future clean-core runtime refines the reference model is a Goal v14 runtime-equivalence obligation, not a reference limitation.'
   };
   // runtime-only section
   const xwMap = s.crosswalk.rules || {};
@@ -989,13 +1226,12 @@ function buildMatrix(s, decisions, counts, errors) {
   const mismatchIssueGroups = Object.values(mismatchIssueGroupsMap).map((g) => ({ issue: g.issue, rules: g.rules.sort(), mismatchVectorCount: g.mismatchVectorCount })).sort((a, b) => issueNum(a.issue) - issueNum(b.issue));
   const allHandoffIssues = sortedUniqueStrings(rows.flatMap((r) => [r.handoffIssue || '', r.openIssue || '', ...(r.issueRefs || [])].filter(Boolean)));
   const runtimeHandoffRows = rows.filter((r) => r.status === 'runtime-handoff');
-  const dataHandoffRows = rows.filter((r) => r.status === 'data-handoff');
   const notExecutedRows = s.report.rules.filter((r) => r.status === 'not-executed');
   const runtimeOnly = {
-    status: 'runtime/data-only parity lag; separate from formal proof debt and the final reference target',
+    status: 'runtime-only parity lag; separate from Goal v14 runtime-equivalence obligations and the final reference target',
     sources: {
       mismatch: 'verification/c4/conformance/conformance-report.json mismatchAnalysis + rules[].divergenceAssessment; verification/c4/conformance/adapter-results.json',
-      note: 'verification/c4/conformance/vector-mismatches.json is absent in this tree; mismatch data is derived from conformance-report.json. No Rust runtime/data/live change is claimed in Goal v10.'
+      note: 'verification/c4/conformance/vector-mismatches.json is absent in this tree; mismatch data is derived from conformance-report.json. No Rust runtime/data/live change is claimed in Goal v13.'
     },
     counts: {
       mismatch: { rules: counts.mismatch.rules, vectors: counts.mismatch.vectors, newFindingRules: counts.mismatch.newFindingRules, newFindingVectors: counts.mismatch.newFindingVectors },
@@ -1010,8 +1246,7 @@ function buildMatrix(s, decisions, counts, errors) {
       handoffPriority: counts.handoffPriority,
       mismatchRuleCount: mismatchRules.length,
       mismatchVectorCount: mismatchRules.reduce((sum, m) => sum + m.mismatchCount, 0),
-      runtimeHandoffRules: runtimeHandoffRows.length,
-      dataHandoffRules: dataHandoffRows.length
+      runtimeHandoffRules: runtimeHandoffRows.length
     },
     mismatchRules,
     crosswalk: {
@@ -1033,26 +1268,9 @@ function buildMatrix(s, decisions, counts, errors) {
     runtimeOnlyHandoffIssues: mismatchIssueGroups,
     allRuntimeHandoffIssues: allHandoffIssues,
     runtimeHandoffRuleCount: runtimeHandoffRows.length,
-    dataHandoffRuleCount: dataHandoffRows.length,
     runtimeHandoffRuleIds: runtimeHandoffRows.map((r) => r.ruleId).sort(),
-    dataHandoffRuleIds: dataHandoffRows.map((r) => r.ruleId).sort(),
-    zeroNewFindingStatement: '0 new-finding: all ' + counts.mismatch.rules + ' mismatch rules / ' + counts.mismatch.vectors + ' mismatch vectors are documented divergence or runtime parity lag; no new semantic target is introduced in Goal v12 (target-vector mismatches such as magic.resist_outcome remain explained by the crosswalk as frozen adapter/runtime lag).',
-    formalProofDebtSeparate: true
-  };
-  // model sync debt (optional root decisions.modelSyncDebt)
-  const modelSyncRaw = Array.isArray(decisions.modelSyncDebt) ? decisions.modelSyncDebt : [];
-  const modelSyncOpen = modelSyncRaw.filter((e) => e.status === 'model-sync-debt');
-  const modelSyncResolved = modelSyncRaw.filter((e) => e.status === 'resolved');
-  const modelSyncDebt = {
-    status: modelSyncOpen.length === 0 ? 'resolved' : 'model-sync-debt',
-    definition: 'Goal v11 model-sync items: reference-model/vector rows whose target was frozen in Goal v10 and whose C4Spec/Proofs/vectors were synced in Goal v11; open debt count 0 means the reference model matches the frozen target. Goal v12 keeps modelSyncDebt resolved at 0; separate from formal proof debt and runtime/data-only lag.',
-    count: modelSyncOpen.length,
-    openCount: modelSyncOpen.length,
-    resolvedCount: modelSyncResolved.length,
-    ruleIds: sortedUniqueStrings(modelSyncOpen.flatMap((e) => e.ruleIds || [])),
-    resolvedRuleIds: sortedUniqueStrings(modelSyncResolved.flatMap((e) => e.ruleIds || [])),
-    semanticItemIds: sortedUniqueStrings(modelSyncRaw.flatMap((e) => e.semanticItemIds || [])),
-    items: modelSyncRaw
+    zeroNewFindingStatement: '0 new-finding: all ' + counts.mismatch.rules + ' mismatch rules / ' + counts.mismatch.vectors + ' mismatch vectors are documented divergence or runtime parity lag; no new semantic target is introduced in Goal v13 reference-perfect (target-vector mismatches such as magic.resist_outcome remain explained by the crosswalk as frozen adapter/runtime lag).',
+    runtimeEquivalenceObligationsSeparate: true
   };
   // authority ledger
   const byAuthority = sortedObject(countBy(rows, (r) => r.authorityLabel));
@@ -1116,7 +1334,7 @@ function buildMatrix(s, decisions, counts, errors) {
       signedOff: signOffItems.filter((i) => i.status === 'signed-off').length,
       rejected: signOffItems.filter((i) => i.status === 'rejected').length
     },
-    note: 'Lead-decided sign-off: policy-boundary, A7 and A10 are required; reference-complete requires userSignOffRequired=false and every item signed-off by lead.'
+    note: 'Lead-decided sign-off: policy-boundary, A7 and A10 are required; reference-perfect requires userSignOffRequired=false and every item signed-off by lead.'
   };
   // metadata
   const matrixCounts = {
@@ -1125,11 +1343,12 @@ function buildMatrix(s, decisions, counts, errors) {
       byTargetClass: byTargetClass, byAuthorityLabel: byAuthority, byStatus: sortedObject(countBy(rows, (r) => r.status)),
       byConfidence: sortedObject(countBy(rows, (r) => r.evidenceConfidence)),
       semanticItems: semanticItems.length, policyBoundaryItems: policyItems.length, scopeRulings: scopeRulings.length,
-      modelSyncDebtItems: modelSyncDebt.count, formalDebtItems: formalProofDebt.counts.formalDebtItems,
-      runtimeHandoffRules: runtimeOnly.counts.runtimeHandoffRules, dataHandoffRules: runtimeOnly.counts.dataHandoffRules,
-      resolvedRules: rows.filter((r) => r.status === 'resolved').length, semanticUnresolved
+      runtimeHandoffRules: runtimeOnly.counts.runtimeHandoffRules,
+      resolvedRules: rows.filter((r) => r.status === 'resolved').length,
+      runtimeEquivalenceObligations: runtimeEquivalenceObligations.length,
+      ...zeroFields
     },
-    formalDebt: formalProofDebt.counts,
+    formalAudit: formalAudit.counts,
     runtimeOnly: {
       mismatch: runtimeOnly.counts.mismatch, conformanceStatus: runtimeOnly.counts.conformanceStatus,
       adapter: runtimeOnly.counts.adapter, crosswalk: runtimeOnly.counts.crosswalk, blocking: runtimeOnly.counts.blocking,
@@ -1139,8 +1358,8 @@ function buildMatrix(s, decisions, counts, errors) {
   };
   const metadata = {
     schemaVersion: 1, schema: 'c4-runtime-target-matrix/v1',
-    title: 'C4 Runtime Target Matrix', goal: decisions.goal || 'GIGA GOAL v12 — C4 Reference Certainty Closure: all reference targets final; ready for Goal v13 clean-core runtime',
-    status: decisions.status, readyForRuntime: decisions.readyForRuntime === true, readyForGoalV13: decisions.readyForGoalV13 === true, semanticUnresolved, modelSyncDebt: modelSyncDebt.count, publicSafe: true, date: decisions.date, baseCommit: decisions.baseCommit, branch: decisions.branch,
+    title: 'C4 Runtime Target Matrix', goal: decisions.goal || 'GIGA GOAL v13 — C4 Reference Perfection: zero reference limitations; ready for Goal v14 clean-core runtime',
+    status: decisions.status, readyForRuntime: decisions.readyForRuntime === true, readyForGoalV14: decisions.readyForGoalV14 === true, ...zeroFields, publicSafe: true, date: decisions.date, baseCommit: decisions.baseCommit, branch: decisions.branch,
     generatedBy: 'verification/c4/check-runtime-target-matrix.mjs --write',
     sourceFiles: [
       'verification/c4/rule-registry.json', 'verification/c4/reference-divergences.json', 'verification/c4/citations.json',
@@ -1152,7 +1371,7 @@ function buildMatrix(s, decisions, counts, errors) {
     ],
     sourceNotes: [
       'Mismatch data is derived from conformance-report.json mismatchAnalysis + rules[].divergenceAssessment and adapter-results.json; verification/c4/conformance/vector-mismatches.json is absent in this tree.',
-      'Formal proof-debt counts derive from rule-registry refinement/classification fields, lean-assets.md audit counts and decisions.formalProofDebtPolicy.',
+      'Formal audit counts derive from rule-registry refinement/classification fields and lean-assets.md audit counts; runtime-equivalence obligations are validated from decisions.runtimeEquivalenceObligations and are separate from the reference target.',
       'All 316 rule rows and A1-A11 are drift-guarded against the listed sources; run --write after intentional source/decision updates.'
     ],
     labelMappingNote: LABEL_MAPPING_NOTE,
@@ -1162,40 +1381,11 @@ function buildMatrix(s, decisions, counts, errors) {
   };
   const matrix = {
     schemaVersion: 1, schema: 'c4-runtime-target-matrix/v1', title: 'C4 Runtime Target Matrix',
-    goal: metadata.goal, status: metadata.status, readyForRuntime: metadata.readyForRuntime, readyForGoalV13: metadata.readyForGoalV13, semanticUnresolved, metadata,
+    goal: metadata.goal, status: metadata.status, readyForRuntime: metadata.readyForRuntime, readyForGoalV14: metadata.readyForGoalV14, ...zeroFields, metadata,
     runtimeReadiness: decisions.runtimeReadiness || null,
-    authorityLedger, policyBoundary, semanticItems, formalProofDebt, runtimeOnly, modelSyncDebt, domains, rules: rows, signOff
+    authorityLedger, policyBoundary, semanticItems, runtimeEquivalenceObligations, formalAudit, runtimeOnly, domains, rules: rows, signOff
   };
   return { matrix, counts: matrixCounts, rowByRule, semanticItems };
-}
-
-function validateModelSyncEntries(entries, s, errors, where) {
-  const ruleById = new Map(s.registry.rules.map((r) => [r.id, r]));
-  const ids = new Set();
-  for (const e of entries) {
-    const w = where + '[' + (e && e.id ? e.id : '?') + ']';
-    if (!e || typeof e !== 'object') { errors.push(w + ': must be an object'); continue; }
-    for (const f of ['id', 'ruleIds', 'targetClass', 'authorityLabel', 'target', 'currentFrozenModel', 'modelSyncAction', 'handoffIssues', 'semanticItemIds', 'status']) if (!(f in e)) errors.push(w + ': missing field ' + f);
-    if (typeof e.id !== 'string' || !e.id.trim()) errors.push(w + ': id must be non-empty'); else if (ids.has(e.id)) errors.push(w + ': duplicate id'); else ids.add(e.id);
-    if (!Array.isArray(e.ruleIds) || e.ruleIds.length === 0) errors.push(w + ': ruleIds must be a non-empty array'); else for (const rid of e.ruleIds) if (!ruleById.has(rid)) errors.push(w + ': unknown rule ' + rid);
-    if (!TARGET_CLASSES.includes(e.targetClass)) errors.push(w + ': invalid targetClass ' + JSON.stringify(e.targetClass) + ' (final allowed: ' + TARGET_CLASSES.join(', ') + ')');
-    if (!AUTHORITY_LABELS.includes(e.authorityLabel)) errors.push(w + ': invalid authorityLabel ' + JSON.stringify(e.authorityLabel) + ' (final allowed: ' + AUTHORITY_LABELS.join(', ') + ')');
-    for (const f of ['target', 'currentFrozenModel', 'modelSyncAction']) {
-      if (typeof e[f] !== 'string' || !e[f].trim()) errors.push(w + ': ' + f + ' must be non-empty');
-      if (hasTargetOpenMarker(e[f] || '')) errors.push(w + ': ' + f + ' contains open/TBD target wording');
-    }
-    if (!Array.isArray(e.handoffIssues)) errors.push(w + ': handoffIssues must be an array'); else for (const u of e.handoffIssues) if (!isIssueUrl(u)) errors.push(w + ': bad handoff issue ' + u);
-    if (!Array.isArray(e.semanticItemIds)) errors.push(w + ': semanticItemIds must be an array'); else for (const a of e.semanticItemIds) if (!SEMANTIC_IDS.includes(a)) errors.push(w + ': unknown semantic item ' + a);
-    if (!['model-sync-debt', 'resolved'].includes(e.status)) errors.push(w + ': status must be model-sync-debt or resolved');
-    if (e.status === 'resolved') {
-      for (const f of ['resolvedIn', 'resolution']) if (typeof e[f] !== 'string' || !e[f].trim()) errors.push(w + ': resolved entry requires ' + f);
-    }
-  }
-}
-function validateModelSyncDebt(decisions, s, errors) {
-  if (decisions.modelSyncDebt === undefined) return;
-  if (!Array.isArray(decisions.modelSyncDebt)) { errors.push('runtime-target-decisions.json: modelSyncDebt must be an array when present'); return; }
-  validateModelSyncEntries(decisions.modelSyncDebt, s, errors, 'decisions.modelSyncDebt');
 }
 
 function validateMatrixShape(matrix, s, decisions, counts, errors) {
@@ -1206,8 +1396,17 @@ function validateMatrixShape(matrix, s, decisions, counts, errors) {
   if (matrix.status !== SCHEMA_STATUS) errors.push('matrix: status must be ' + SCHEMA_STATUS + '; got ' + JSON.stringify(matrix.status));
   if (md.status !== undefined && md.status !== SCHEMA_STATUS) errors.push('matrix.metadata.status must be ' + SCHEMA_STATUS + '; got ' + JSON.stringify(md.status));
   if (matrix.readyForRuntime !== true || md.readyForRuntime !== true) errors.push('matrix: readyForRuntime and metadata.readyForRuntime must be true');
-  if (matrix.readyForGoalV13 !== true || md.readyForGoalV13 !== true) errors.push('matrix: readyForGoalV13 and metadata.readyForGoalV13 must be true');
-  if (matrix.semanticUnresolved !== 0 || md.semanticUnresolved !== 0) errors.push('matrix: semanticUnresolved and metadata.semanticUnresolved must be 0; got ' + JSON.stringify(matrix.semanticUnresolved) + '/' + JSON.stringify(md.semanticUnresolved));
+  if (matrix.readyForGoalV14 !== true || md.readyForGoalV14 !== true) errors.push('matrix: readyForGoalV14 and metadata.readyForGoalV14 must be true');
+  for (const stale of ['readyForGoalV13', 'readyForGoalV12']) {
+    if (Object.prototype.hasOwnProperty.call(matrix, stale)) errors.push('matrix: ' + stale + ' is stale; use readyForGoalV14');
+    if (Object.prototype.hasOwnProperty.call(md, stale)) errors.push('matrix.metadata.' + stale + ' is stale; use readyForGoalV14');
+  }
+  for (const field of REFERENCE_PERFECT_ZERO_FIELDS) {
+    if (typeof matrix[field] !== 'number' || matrix[field] !== 0) errors.push('matrix: ' + field + ' must be numeric 0 in the reference-perfect schema; got ' + JSON.stringify(matrix[field]));
+    if (typeof md[field] !== 'number' || md[field] !== 0) errors.push('matrix.metadata: ' + field + ' must be numeric 0 in the reference-perfect schema; got ' + JSON.stringify(md[field]));
+  }
+  if (Object.prototype.hasOwnProperty.call(matrix, 'formalProofDebt')) errors.push('matrix: formalProofDebt is stale; use runtimeEquivalenceObligations + formalAudit (referenceProofDebt=0)');
+  if (typeof matrix.modelSyncDebt !== 'number') errors.push('matrix: modelSyncDebt must be numeric 0 (not a section object)');
   if (!Array.isArray(matrix.rules)) { errors.push('matrix: rules must be an array'); return; }
   const ctx = makeContext(s, decisions);
   const idSet = new Set(s.registry.rules.map((r) => r.id));
@@ -1226,11 +1425,13 @@ function validateMatrixShape(matrix, s, decisions, counts, errors) {
     if (row.title !== rule.title) errors.push(w + ': title does not match rule-registry');
     if (!TARGET_CLASSES.includes(row.targetClass)) errors.push(w + ': invalid targetClass ' + JSON.stringify(row.targetClass) + ' (final allowed: ' + TARGET_CLASSES.join(', ') + ')');
     if (!AUTHORITY_LABELS.includes(row.authorityLabel)) errors.push(w + ': invalid authorityLabel ' + JSON.stringify(row.authorityLabel) + ' (final allowed: ' + AUTHORITY_LABELS.join(', ') + ')');
-    if (!STATUSES.includes(row.status)) errors.push(w + ': invalid status ' + JSON.stringify(row.status) + ' (final allowed: ' + STATUSES.join(', ') + ')');
-    if (!CONFIDENCES.includes(row.evidenceConfidence)) errors.push(w + ': invalid evidenceConfidence ' + JSON.stringify(row.evidenceConfidence));
+    if (!STATUSES.includes(row.status)) errors.push(w + ': invalid status ' + JSON.stringify(row.status) + ' (final allowed: ' + STATUSES.join(', ') + ')' + (row.status === 'data-handoff' ? '; data-handoff is eliminated in reference-perfect (dataGaps=0)' : ''));
+    if (!CONFIDENCES.includes(row.evidenceConfidence)) errors.push(w + (row.evidenceConfidence === 'medium' ? ': evidenceConfidence medium is rejected in reference-perfect (mediumConfidenceOpen must be 0)' : ': invalid evidenceConfidence ' + JSON.stringify(row.evidenceConfidence) + ' (reference-perfect allowed: ' + CONFIDENCES.join(', ') + ')'));
     for (const f of ['canonicalRuleOrDefault', 'runtimeExpectation', 'evidenceConfidence']) if (typeof row[f] !== 'string' || !row[f].trim()) errors.push(w + ': ' + f + ' must be non-empty');
-    if (hasUnresolvedTextMarker(row.canonicalRuleOrDefault || '')) errors.push(w + ': canonicalRuleOrDefault contains unresolved/open/TBD/legacy target wording');
-    if (hasUnresolvedTextMarker(row.runtimeExpectation || '')) errors.push(w + ': runtimeExpectation contains unresolved/open/TBD/legacy target wording');
+    if (hasUnresolvedTextMarker(row.canonicalRuleOrDefault || '')) errors.push(w + ': canonicalRuleOrDefault contains reference limitation/data-gap/open/TBD/legacy target wording');
+    if (hasUnresolvedTextMarker(row.runtimeExpectation || '')) errors.push(w + ': runtimeExpectation contains reference limitation/data-gap/open/TBD/legacy target wording');
+    if (GOAL_STALE_RE.test(row.runtimeExpectation || '')) errors.push(w + ': runtimeExpectation still targets Goal v12/Goal v13 (use Goal v14)');
+    if (hasUnresolvedTextMarker(row.title || '')) errors.push(w + ': title contains reference limitation/data-gap/open/TBD/legacy target wording');
     ensureUrlOrNull(row.handoffIssue, w + '.handoffIssue', errors);
     ensureUrlOrNull(row.openIssue, w + '.openIssue', errors);
     if (!Array.isArray(row.issueRefs)) errors.push(w + ': issueRefs must be an array'); else for (const u of row.issueRefs) if (!isIssueUrl(u)) errors.push(w + ': bad issueRef ' + u);
@@ -1246,7 +1447,7 @@ function validateMatrixShape(matrix, s, decisions, counts, errors) {
       const expClasses = sortedUniqueStrings(divs.map((d) => d.classification));
       if (JSON.stringify(pd.classifications || []) !== JSON.stringify(expClasses)) errors.push(w + ': publicDivergence.classifications mismatch');
       if (typeof pd.summary !== 'string' || !pd.summary.trim()) errors.push(w + ': publicDivergence.summary must be non-empty');
-      if (hasUnresolvedTextMarker(pd.summary || '')) errors.push(w + ': publicDivergence.summary contains unresolved/open/TBD/legacy target wording');
+      if (hasUnresolvedTextMarker(pd.summary || '')) errors.push(w + ': publicDivergence.summary contains reference limitation/data-gap/open/TBD/legacy target wording');
       const expStatus = defaultPublicDivergenceStatus(row.targetClass, ids.length);
       if (pd.status !== expStatus) errors.push(w + ': publicDivergence.status expected ' + expStatus + ', got ' + pd.status);
     }
@@ -1276,10 +1477,17 @@ function validateMatrixShape(matrix, s, decisions, counts, errors) {
       if (!item || typeof item !== 'object') { errors.push(iw + ': must be an object'); continue; }
       if (!TARGET_CLASSES.includes(item.targetClass)) errors.push(iw + ': invalid targetClass ' + JSON.stringify(item.targetClass) + ' (final allowed: ' + TARGET_CLASSES.join(', ') + ')');
       if (!AUTHORITY_LABELS.includes(item.authorityLabel)) errors.push(iw + ': invalid authorityLabel ' + JSON.stringify(item.authorityLabel) + ' (final allowed: ' + AUTHORITY_LABELS.join(', ') + ')');
-      if (!STATUSES.includes(item.status)) errors.push(iw + ': invalid status ' + JSON.stringify(item.status) + ' (final allowed: ' + STATUSES.join(', ') + ')');
-      if (!CONFIDENCES.includes(item.evidenceConfidence)) errors.push(iw + ': invalid evidenceConfidence');
+      if (!STATUSES.includes(item.status)) errors.push(iw + ': invalid status ' + JSON.stringify(item.status) + ' (final allowed: ' + STATUSES.join(', ') + ')' + (item.status === 'data-handoff' ? '; data-handoff is eliminated in reference-perfect (dataGaps=0)' : ''));
+      if (!CONFIDENCES.includes(item.evidenceConfidence)) errors.push(iw + (item.evidenceConfidence === 'medium' ? ': evidenceConfidence medium is rejected in reference-perfect (mediumConfidenceOpen must be 0)' : ': invalid evidenceConfidence ' + JSON.stringify(item.evidenceConfidence) + ' (reference-perfect allowed: ' + CONFIDENCES.join(', ') + ')'));
       for (const f of ['title', 'canonicalRuleOrDefault', 'publicDivergence', 'runtimeExpectation', 'evidence', 'publicSafeNote']) if (typeof item[f] !== 'string' || !item[f].trim()) errors.push(iw + ': ' + f + ' must be non-empty');
-      for (const f of ['canonicalRuleOrDefault', 'runtimeExpectation']) if (hasUnresolvedTextMarker(item[f] || '')) errors.push(iw + ': ' + f + ' contains unresolved/open/TBD/legacy target wording');
+      {
+        const fields = [];
+        collectTextFields(item, '', fields, ZERO_SCAN_ITEM_SKIP);
+        for (const f of fields) {
+          if (hasUnresolvedTextMarker(f.text)) errors.push(iw + '.' + f.path + ' contains reference limitation/data-gap/open/TBD/legacy target wording');
+          if (GOAL_STALE_RE.test(f.text)) errors.push(iw + '.' + f.path + ' still targets Goal v12/Goal v13 (use Goal v14)');
+        }
+      }
       ensureUrlOrNull(item.handoffIssue, iw + '.handoffIssue', errors);
       ensureUrlOrNull(item.openIssue, iw + '.openIssue', errors);
       for (const f of ['handoffIssues', 'openIssues', 'ruleIds', 'relatedRuleIds']) {
@@ -1295,8 +1503,16 @@ function validateMatrixShape(matrix, s, decisions, counts, errors) {
         if (!comp || typeof comp !== 'object') { errors.push(cw + ': must be an object'); continue; }
         if (!TARGET_CLASSES.includes(comp.targetClass)) errors.push(cw + ': invalid targetClass ' + JSON.stringify(comp.targetClass) + ' (final allowed: ' + TARGET_CLASSES.join(', ') + ')');
         if (!AUTHORITY_LABELS.includes(comp.authorityLabel)) errors.push(cw + ': invalid authorityLabel ' + JSON.stringify(comp.authorityLabel) + ' (final allowed: ' + AUTHORITY_LABELS.join(', ') + ')');
-        if (!STATUSES.includes(comp.status)) errors.push(cw + ': invalid status ' + JSON.stringify(comp.status) + ' (final allowed: ' + STATUSES.join(', ') + ')');
-        if (comp.evidenceConfidence !== undefined && !CONFIDENCES.includes(comp.evidenceConfidence)) errors.push(cw + ': invalid evidenceConfidence');
+        if (!STATUSES.includes(comp.status)) errors.push(cw + ': invalid status ' + JSON.stringify(comp.status) + ' (final allowed: ' + STATUSES.join(', ') + ')' + (comp.status === 'data-handoff' ? '; data-handoff is eliminated in reference-perfect (dataGaps=0)' : ''));
+        if (comp.evidenceConfidence !== undefined && !CONFIDENCES.includes(comp.evidenceConfidence)) errors.push(cw + (comp.evidenceConfidence === 'medium' ? ': evidenceConfidence medium is rejected in reference-perfect (mediumConfidenceOpen must be 0)' : ': invalid evidenceConfidence ' + JSON.stringify(comp.evidenceConfidence) + ' (reference-perfect allowed: ' + CONFIDENCES.join(', ') + ')'));
+        {
+          const fields = [];
+          collectTextFields(comp, '', fields, ZERO_SCAN_ITEM_SKIP);
+          for (const f of fields) {
+            if (hasUnresolvedTextMarker(f.text)) errors.push(cw + '.' + f.path + ' contains reference limitation/data-gap/open/TBD/legacy target wording');
+            if (GOAL_STALE_RE.test(f.text)) errors.push(cw + '.' + f.path + ' still targets Goal v12/Goal v13 (use Goal v14)');
+          }
+        }
         if (HANDOFF_STATUSES.includes(comp.status) && !comp.handoffIssue && !comp.openIssue && !(Array.isArray(comp.issueRefs) && comp.issueRefs.length > 0)) errors.push(cw + ': ' + comp.status + ' requires handoffIssue, openIssue or issueRefs');
       }
       if (HANDOFF_STATUSES.includes(item.status) && !item.handoffIssue && !item.openIssue) errors.push(iw + ': ' + item.status + ' requires handoffIssue or openIssue');
@@ -1310,8 +1526,14 @@ function validateMatrixShape(matrix, s, decisions, counts, errors) {
     ];
     errors.push('matrix: computed semanticUnresolved from rows/items is ' + recomputedSU.count + ' (must be 0): ' + details.slice(0, 6).join(' | ') + (details.length > 6 ? ' | ...' : ''));
   }
-  if (matrix.semanticUnresolved !== recomputedSU.count) errors.push('matrix: semanticUnresolved (' + JSON.stringify(matrix.semanticUnresolved) + ') does not match computed rows/items count (' + recomputedSU.count + ')');
-  if (md.semanticUnresolved !== recomputedSU.count) errors.push('matrix.metadata.semanticUnresolved (' + JSON.stringify(md.semanticUnresolved) + ') does not match computed rows/items count (' + recomputedSU.count + ')');
+  const zeroDecisions = Object.assign({}, decisions || {}, { runtimeEquivalenceObligations: matrix.runtimeEquivalenceObligations, modelSyncDebt: matrix.modelSyncDebt });
+  const zeroInfo = collectReferencePerfectZeroInfo(matrix.rules, Array.isArray(matrix.semanticItems) ? matrix.semanticItems : [], zeroDecisions, s);
+  for (const field of REFERENCE_PERFECT_ZERO_FIELDS) {
+    const computed = zeroInfo[field].count;
+    if (matrix[field] !== computed) errors.push('matrix: ' + field + ' (' + JSON.stringify(matrix[field]) + ') does not match computed count (' + computed + '); details: ' + (zeroInfo[field].details || []).slice(0, 6).join(' | '));
+    if (md[field] !== computed) errors.push('matrix.metadata.' + field + ' (' + JSON.stringify(md[field]) + ') does not match computed count (' + computed + ')');
+  }
+  validateRuntimeEquivalenceObligations(matrix.runtimeEquivalenceObligations, s, errors, 'matrix.runtimeEquivalenceObligations');
   if (!matrix.signOff || typeof matrix.signOff !== 'object') errors.push('matrix: missing signOff');
   else {
     if (matrix.signOff.required !== true) errors.push('matrix.signOff.required must be true');
@@ -1322,7 +1544,7 @@ function validateMatrixShape(matrix, s, decisions, counts, errors) {
     for (const id of SIGN_OFF_IDS) if (!soIds.has(id)) errors.push('matrix.signOff: missing required sign-off ' + id + ' (policy/A7/A10 sign-off present)');
     for (const item of matrix.signOff.items || []) {
       const iw = 'matrix.signOff[' + (item && item.id ? item.id : '?') + ']';
-      if (item.status !== 'signed-off') errors.push(iw + ': reference-complete requires signed-off status; got ' + JSON.stringify(item.status));
+      if (item.status !== 'signed-off') errors.push(iw + ': reference-perfect requires signed-off status; got ' + JSON.stringify(item.status));
       if (typeof item.signedBy !== 'string' || !LEAD_DECIDED_RE.test(item.signedBy)) errors.push(iw + ': signedBy must name lead (lead-decided sign-off)');
       if (typeof item.date !== 'string' || !item.date.trim()) errors.push(iw + ': date must be non-empty');
       if (typeof item.decision !== 'string' || !item.decision.trim()) errors.push(iw + ': decision must be non-empty');
@@ -1347,31 +1569,29 @@ function validateMatrixShape(matrix, s, decisions, counts, errors) {
     if (JSON.stringify(mx.byStatus || {}) !== JSON.stringify(expSt)) errors.push('matrix.metadata.counts.matrix.byStatus drift');
     if (mx.semanticItems !== 11) errors.push('matrix.metadata.counts.matrix.semanticItems drift');
     if (mx.runtimeHandoffRules !== matrix.rules.filter((r) => r.status === 'runtime-handoff').length) errors.push('matrix.metadata.counts.matrix.runtimeHandoffRules drift');
-    if (mx.dataHandoffRules !== matrix.rules.filter((r) => r.status === 'data-handoff').length) errors.push('matrix.metadata.counts.matrix.dataHandoffRules drift');
     if (mx.resolvedRules !== matrix.rules.filter((r) => r.status === 'resolved').length) errors.push('matrix.metadata.counts.matrix.resolvedRules drift');
-    if (mx.semanticUnresolved !== recomputedSU.count) errors.push('matrix.metadata.counts.matrix.semanticUnresolved drift');
+    if (mx.runtimeEquivalenceObligations !== (matrix.runtimeEquivalenceObligations || []).length) errors.push('matrix.metadata.counts.matrix.runtimeEquivalenceObligations drift');
+    for (const field of REFERENCE_PERFECT_ZERO_FIELDS) if (mx[field] !== zeroInfo[field].count) errors.push('matrix.metadata.counts.matrix.' + field + ' drift: expected ' + zeroInfo[field].count + ', got ' + JSON.stringify(mx[field]));
   }
-  const fp = matrix.formalProofDebt;
-  if (!fp || typeof fp !== 'object') errors.push('matrix: missing formalProofDebt');
+  const fa = matrix.formalAudit;
+  if (!fa || typeof fa !== 'object') errors.push('matrix: missing formalAudit');
   else {
     const expBridged = matrix.rules.filter((r) => r.formalStatus && r.formalStatus.refinementStatus !== 'none').map((r) => r.ruleId).sort();
     const expPartial = matrix.rules.filter((r) => r.formalStatus && r.formalStatus.refinementStatus === 'partial').map((r) => r.ruleId).sort();
     const expRefined = matrix.rules.filter((r) => r.formalStatus && r.formalStatus.classification === 'refined').map((r) => r.ruleId).sort();
-    const fc = fp.counts || {};
-    for (const [k, exp] of [['bridgedRules', counts.bridgedRules], ['bridgedProven', counts.bridgedProven], ['bridgedPartial', counts.bridgedPartial], ['refinedRules', counts.refinedRules]]) if (fc[k] !== exp) errors.push('matrix.formalProofDebt.counts.' + k + ' drift: expected ' + exp + ', got ' + fc[k]);
-    if (JSON.stringify(fc.refinementStatus || {}) !== JSON.stringify(counts.refinementStatus)) errors.push('matrix.formalProofDebt.counts.refinementStatus drift');
-    if (!Array.isArray(fp.items) || fp.items.length !== 33) errors.push('matrix.formalProofDebt.items: expected 33 items, got ' + (fp.items ? fp.items.length : 'n/a'));
-    if (fc.formalDebtItems !== (fp.items || []).length) errors.push('matrix.formalProofDebt.counts.formalDebtItems drift');
-    const pdExp = (fp.items || []).filter((i) => i.debtClass === 'proof-debt').length;
-    const rdExp = (fp.items || []).filter((i) => i.debtClass === 'runtime-dependent').length;
-    if (fc.proofDebt !== pdExp || fc.runtimeDependent !== rdExp) errors.push('matrix.formalProofDebt.counts proof/runtime-dependent drift');
-    if (pdExp !== 22 || rdExp !== 11) errors.push('matrix.formalProofDebt: expected 22 proof-debt / 11 runtime-dependent, got ' + pdExp + '/' + rdExp);
-    if (fc.semanticBlockers !== 0 || (fp.semanticBlockers || []).length !== 0) errors.push('matrix.formalProofDebt.semanticBlockers must be 0');
-    if (!fp.deathPartyAeneasDeferral || fp.deathPartyAeneasDeferral.doNotBridgeFrozenLegacyKernels !== true) errors.push('matrix.formalProofDebt.deathPartyAeneasDeferral missing deferral flag');
-    if (JSON.stringify(fp.bridgedRuleIds || []) !== JSON.stringify(expBridged)) errors.push('matrix.formalProofDebt.bridgedRuleIds drift');
-    if (JSON.stringify(fp.refinedRuleIds || []) !== JSON.stringify(expRefined)) errors.push('matrix.formalProofDebt.refinedRuleIds drift');
-    if (JSON.stringify(fp.deathPartyAeneasDeferral ? fp.deathPartyAeneasDeferral.ruleIds || [] : []) !== JSON.stringify((decisions.formalProofDebtPolicy && decisions.formalProofDebtPolicy.deathPartyAeneasRuleIds || []).slice().sort())) errors.push('matrix.formalProofDebt.deathPartyAeneasDeferral.ruleIds drift');
-    if ((fp.partialCeilings || []).length !== 2 || JSON.stringify((fp.partialCeilings || []).map((x) => x.ruleId).sort()) !== JSON.stringify(expPartial)) errors.push('matrix.formalProofDebt.partialCeilings drift');
+    const fc = fa.counts || {};
+    for (const [k, exp] of [['bridgedRules', counts.bridgedRules], ['bridgedProven', counts.bridgedProven], ['bridgedPartial', counts.bridgedPartial], ['refinedRules', counts.refinedRules]]) if (fc[k] !== exp) errors.push('matrix.formalAudit.counts.' + k + ' drift: expected ' + exp + ', got ' + fc[k]);
+    if (JSON.stringify(fc.refinementStatus || {}) !== JSON.stringify(counts.refinementStatus)) errors.push('matrix.formalAudit.counts.refinementStatus drift');
+    if (fc.semanticBlockers !== 0 || (fa.semanticBlockers || []).length !== 0) errors.push('matrix.formalAudit.semanticBlockers must be 0');
+    if (JSON.stringify(fa.bridgedRuleIds || []) !== JSON.stringify(expBridged)) errors.push('matrix.formalAudit.bridgedRuleIds drift');
+    if (JSON.stringify(fa.refinedRuleIds || []) !== JSON.stringify(expRefined)) errors.push('matrix.formalAudit.refinedRuleIds drift');
+    if (JSON.stringify(fa.partialRefinementRuleIds || []) !== JSON.stringify(expPartial)) errors.push('matrix.formalAudit.partialRefinementRuleIds drift');
+    const gates = fa.gates || {};
+    if (gates.zeroWarnings !== true || gates.standardAxiomsOnly !== true || gates.noSorryAdmit !== true) errors.push('matrix.formalAudit.gates must keep zeroWarnings/standardAxiomsOnly/noSorryAdmit true');
+    for (const [k, exp] of [['c4SpecAudits', counts.formal.c4SpecAudits], ['c4RefinementAudits', counts.formal.c4RefinementAudits], ['refinementModules', counts.formal.refinementModules], ['ruleTheoremClaims', counts.formal.ruleTheoremClaims]]) if (gates[k] !== exp) errors.push('matrix.formalAudit.gates.' + k + ' drift');
+    if (!fa.fakeBridgeAudit || fa.fakeBridgeAudit.fakeBridges !== 0 || fa.fakeBridgeAudit.partialToProvenDrift !== 0) errors.push('matrix.formalAudit.fakeBridgeAudit must show fakeBridges 0 / partialToProvenDrift 0');
+    if (fa.runtimeEquivalenceObligationCount !== (matrix.runtimeEquivalenceObligations || []).length) errors.push('matrix.formalAudit.runtimeEquivalenceObligationCount drift');
+    if (!/\bGoal v14\b/i.test(String(fa.note || '') + ' ' + String(fa.status || ''))) errors.push('matrix.formalAudit must state the Goal v14 runtime-equivalence separation');
   }
   const ro = matrix.runtimeOnly;
   if (!ro || typeof ro !== 'object') errors.push('matrix: missing runtimeOnly');
@@ -1390,18 +1610,18 @@ function validateMatrixShape(matrix, s, decisions, counts, errors) {
     if ((ro.mismatchRules || []).some((m) => !m.runtimeExpectation)) errors.push('matrix.runtimeOnly.mismatchRules: each entry needs runtimeExpectation');
     if (JSON.stringify(ro.statusBuckets ? ro.statusBuckets.failRuleIds || [] : []) !== JSON.stringify(counts.failRuleIds)) errors.push('matrix.runtimeOnly.statusBuckets.failRuleIds drift');
     if (JSON.stringify((ro.crosswalk || {}).explainedLagRules || []) !== JSON.stringify(((s.crosswalk && s.crosswalk.rules) ? Object.entries(s.crosswalk.rules).filter((p) => p[1].verdict === 'explained' && p[1].issue).map((p) => p[0]).sort() : []))) errors.push('matrix.runtimeOnly.crosswalk.explainedLagRules drift');
-    if (ro.counts && ro.counts.crosswalk && ro.counts.crosswalk.explainedRuntimeLag !== 12) errors.push('matrix.runtimeOnly.crosswalk explainedRuntimeLag must be 12');
-    if (rc.blocking !== 79) errors.push('matrix.runtimeOnly.blocking count must be 79');
-    if ((ro.blocking || {}).rules !== 79 || (ro.blocking || {}).status !== 'pass') errors.push('matrix.runtimeOnly.blocking drift');
-    if (ro.existingTests && (ro.existingTests.tests !== 40 || ro.existingTests.pass !== 40 || ro.existingTests.fail !== 0)) errors.push('matrix.runtimeOnly.existingTests must be 40/40/0');
+    if (counts.mismatch.newFindingRules !== 0 || counts.mismatch.newFindingVectors !== 0) errors.push('conformance mismatch must have 0 new-finding rules/vectors');
+    if (counts.crosswalk.explainedRuntimeLag < 1) errors.push('crosswalk must contain at least one explained runtime-lag entry with a public issue link');
+    const xwSummary = ro.crosswalk || {};
+    if (xwSummary.entryCount !== counts.crosswalk.entries || xwSummary.explainedRuntimeLagCount !== counts.crosswalk.explainedRuntimeLag || xwSummary.unsupportedCount !== counts.crosswalk.unsupported || xwSummary.explainedCount !== counts.crosswalk.explained || xwSummary.unappliedCount !== counts.crosswalk.unapplied) errors.push('matrix.runtimeOnly.crosswalk summary drift from derived counts (' + counts.crosswalk.entries + '/' + counts.crosswalk.explainedRuntimeLag + '/' + counts.crosswalk.unsupported + ')');
+    if (rc.blocking !== counts.blocking.rules) errors.push('matrix.runtimeOnly.blocking count drift from derived ' + counts.blocking.rules);
+    if ((ro.blocking || {}).rules !== counts.blocking.rules || (ro.blocking || {}).status !== 'pass' || (ro.blocking || {}).violations !== 0 || (ro.blocking || {}).existingTestsPass !== true) errors.push('matrix.runtimeOnly.blocking drift from derived ' + counts.blocking.rules + ' PASS');
+    if (ro.existingTests && (ro.existingTests.tests !== counts.existingTests.tests || ro.existingTests.pass !== counts.existingTests.pass || ro.existingTests.fail !== counts.existingTests.fail || ro.existingTests.complete !== counts.existingTests.complete)) errors.push('matrix.runtimeOnly.existingTests drift from derived ' + counts.existingTests.pass + '/' + counts.existingTests.tests + '/fail ' + counts.existingTests.fail);
     const expRH = matrix.rules.filter((r) => r.status === 'runtime-handoff').map((r) => r.ruleId).sort();
-    const expDH = matrix.rules.filter((r) => r.status === 'data-handoff').map((r) => r.ruleId).sort();
     if (rc.runtimeHandoffRules !== expRH.length) errors.push('matrix.runtimeOnly.counts.runtimeHandoffRules drift');
-    if (rc.dataHandoffRules !== expDH.length) errors.push('matrix.runtimeOnly.counts.dataHandoffRules drift');
     if (ro.runtimeHandoffRuleCount !== expRH.length) errors.push('matrix.runtimeOnly.runtimeHandoffRuleCount drift');
-    if (ro.dataHandoffRuleCount !== expDH.length) errors.push('matrix.runtimeOnly.dataHandoffRuleCount drift');
     if (JSON.stringify(ro.runtimeHandoffRuleIds || []) !== JSON.stringify(expRH)) errors.push('matrix.runtimeOnly.runtimeHandoffRuleIds drift');
-    if (JSON.stringify(ro.dataHandoffRuleIds || []) !== JSON.stringify(expDH)) errors.push('matrix.runtimeOnly.dataHandoffRuleIds drift');
+    if (Object.prototype.hasOwnProperty.call(ro, 'dataHandoffRuleCount') || Object.prototype.hasOwnProperty.call(ro, 'dataHandoffRuleIds') || Object.prototype.hasOwnProperty.call(rc, 'dataHandoffRules')) errors.push('matrix.runtimeOnly still carries stale data-handoff fields (dataGaps=0; use resolved/runtime-handoff only)');
   }
   const al = matrix.authorityLedger;
   if (!al || typeof al !== 'object') errors.push('matrix: missing authorityLedger');
@@ -1427,24 +1647,16 @@ function validateMatrixShape(matrix, s, decisions, counts, errors) {
     if (pb.signOffPresent !== true) errors.push('matrix.policyBoundary.signOffPresent must be true');
     for (const id of ['policy-boundary', 'A7', 'A10']) if (!(pb.signOffRefs || []).includes(id)) errors.push('matrix.policyBoundary.signOffRefs missing ' + id);
   }
-  const msd = matrix.modelSyncDebt;
-  if (!msd || typeof msd !== 'object' || !Array.isArray(msd.items)) errors.push('matrix: missing modelSyncDebt section');
-  else {
-    if (msd.status !== 'resolved' || msd.count !== 0 || msd.openCount !== 0) errors.push('matrix.modelSyncDebt must be resolved with open count 0 in Goal v12');
-    if (msd.count !== msd.items.filter((e) => e.status === 'model-sync-debt').length) errors.push('matrix.modelSyncDebt.count drift');
-    if (msd.resolvedCount !== msd.items.filter((e) => e.status === 'resolved').length) errors.push('matrix.modelSyncDebt.resolvedCount drift');
-    validateModelSyncEntries(msd.items, s, errors, 'matrix.modelSyncDebt.items');
-  }
   const rrm = matrix.runtimeReadiness;
   if (rrm !== null && rrm !== undefined) {
     if (typeof rrm !== 'object' || Array.isArray(rrm)) errors.push('matrix.runtimeReadiness must be an object or null');
     else {
       if (rrm.status !== SCHEMA_STATUS) errors.push('matrix.runtimeReadiness.status must be ' + SCHEMA_STATUS + '; got ' + JSON.stringify(rrm.status));
       if (rrm.readyForRuntime !== true) errors.push('matrix.runtimeReadiness.readyForRuntime must be true when runtimeReadiness is present');
-      if (rrm.readyForGoalV13 !== true) errors.push('matrix.runtimeReadiness.readyForGoalV13 must be true when runtimeReadiness is present');
-      if (Object.prototype.hasOwnProperty.call(rrm, 'readyForGoalV12')) errors.push('matrix.runtimeReadiness.readyForGoalV12 is stale; use readyForGoalV13');
-      if (rrm.modelSyncDebt !== undefined && rrm.modelSyncDebt !== 0) errors.push('matrix.runtimeReadiness.modelSyncDebt must be 0 when present');
-      if (rrm.semanticUnresolved !== undefined && rrm.semanticUnresolved !== 0) errors.push('matrix.runtimeReadiness.semanticUnresolved must be 0 when present');
+      if (rrm.readyForGoalV14 !== true) errors.push('matrix.runtimeReadiness.readyForGoalV14 must be true when runtimeReadiness is present');
+      for (const stale of ['readyForGoalV13', 'readyForGoalV12']) if (Object.prototype.hasOwnProperty.call(rrm, stale)) errors.push('matrix.runtimeReadiness.' + stale + ' is stale; use readyForGoalV14');
+      if (Object.prototype.hasOwnProperty.call(rrm, 'formalProofDebt')) errors.push('matrix.runtimeReadiness.formalProofDebt is stale; use runtimeEquivalenceObligations/formalAudit');
+      for (const field of REFERENCE_PERFECT_ZERO_FIELDS) if (rrm[field] !== undefined && rrm[field] !== 0) errors.push('matrix.runtimeReadiness.' + field + ' must be 0 when present');
     }
   }
 }
@@ -1456,7 +1668,7 @@ function renderMarkdown(matrix) {
   p('# C4 Runtime Target Matrix');
   p('');
   p('> Goal: ' + matrix.goal);
-  p('> Status: **' + matrix.status + '** · readyForRuntime: **' + (matrix.readyForRuntime === true ? 'true' : 'false') + '** · readyForGoalV13: **' + (matrix.readyForGoalV13 === true ? 'true' : 'false') + '** · semanticUnresolved: **' + matrix.semanticUnresolved + '** · modelSyncDebt: **' + matrix.modelSyncDebt.count + '** · date: ' + matrix.metadata.date + ' · base: ' + matrix.metadata.baseCommit + ' · branch: ' + matrix.metadata.branch);
+  p('> Status: **' + matrix.status + '** · readyForRuntime: **' + (matrix.readyForRuntime === true ? 'true' : 'false') + '** · readyForGoalV14: **' + (matrix.readyForGoalV14 === true ? 'true' : 'false') + '** · semanticUnresolved: **' + matrix.semanticUnresolved + '** · referenceLimitations: **' + matrix.referenceLimitations + '** · dataGaps: **' + matrix.dataGaps + '** · openUnresolvedDivergences: **' + matrix.openUnresolvedDivergences + '** · referenceProofDebt: **' + matrix.referenceProofDebt + '** · explicitCeiling: **' + matrix.explicitCeiling + '** · C4OutOfScope: **' + matrix.C4OutOfScope + '** · mediumConfidenceOpen: **' + matrix.mediumConfidenceOpen + '** · modelSyncDebt: **' + matrix.modelSyncDebt + '** · date: ' + matrix.metadata.date + ' · base: ' + matrix.metadata.baseCommit + ' · branch: ' + matrix.metadata.branch);
   p('> Generated by: ' + matrix.metadata.generatedBy + ' (do not edit by hand; edit verification/c4/runtime-target-decisions.json and run --write).');
   p('> Public-safe: ' + matrix.metadata.labelMappingNote);
   p('> Sources: verification/c4/rule-registry.json, reference-divergences.json, citations.json, lean-depth-matrix.json, coverage-matrix.json, lean-assets.md, conformance/*, runtime-target-decisions.json. ' + matrix.metadata.sourceNotes[0]);
@@ -1472,8 +1684,8 @@ function renderMarkdown(matrix) {
   p('| Rule rows by status | ' + Object.entries(c.matrix.byStatus).map(([k, v]) => k + ' ' + v).join('; ') + ' |');
   p('| Rule rows by confidence | ' + Object.entries(c.matrix.byConfidence).map(([k, v]) => k + ' ' + v).join('; ') + ' |');
   p('| Semantic items | ' + matrix.semanticItems.length + ' (A1-A11) |');
-  p('| Semantic unresolved (rows + items) | ' + matrix.semanticUnresolved + ' (target 0) |');
-  p('| Formal proof debt | ' + matrix.formalProofDebt.counts.formalDebtItems + ' items: bridged ' + matrix.formalProofDebt.counts.bridgedRules + ' (' + matrix.formalProofDebt.counts.bridgedProven + ' proven / ' + matrix.formalProofDebt.counts.bridgedPartial + ' partial), refined ' + matrix.formalProofDebt.counts.refinedRules + '; refinement none ' + c.refinementStatus.none + ' / proven ' + c.refinementStatus.proven + ' / partial ' + c.refinementStatus.partial + '; semantic blockers 0 |');
+  p('| Reference-perfect zero fields | semanticUnresolved ' + matrix.semanticUnresolved + ' · referenceLimitations ' + matrix.referenceLimitations + ' · dataGaps ' + matrix.dataGaps + ' · openUnresolvedDivergences ' + matrix.openUnresolvedDivergences + ' · referenceProofDebt ' + matrix.referenceProofDebt + ' · explicitCeiling ' + matrix.explicitCeiling + ' · C4OutOfScope ' + matrix.C4OutOfScope + ' · mediumConfidenceOpen ' + matrix.mediumConfidenceOpen + ' · modelSyncDebt ' + matrix.modelSyncDebt + ' |');
+  p('| Formal audit / runtime-equivalence obligations | formal gates pass: bridged ' + matrix.formalAudit.counts.bridgedRules + ' (' + matrix.formalAudit.counts.bridgedProven + ' proven / ' + matrix.formalAudit.counts.bridgedPartial + ' partial), refined ' + matrix.formalAudit.counts.refinedRules + '; refinement none ' + c.refinementStatus.none + ' / proven ' + c.refinementStatus.proven + ' / partial ' + c.refinementStatus.partial + '; semantic blockers 0; Goal v14 runtime-equivalence obligations ' + matrix.runtimeEquivalenceObligations.length + ' |');
   p('| Runtime-only mismatch | ' + matrix.runtimeOnly.counts.mismatch.rules + ' rules / ' + matrix.runtimeOnly.counts.mismatch.vectors + ' vectors / ' + matrix.runtimeOnly.counts.mismatch.newFindingRules + ' new-finding |');
   p('| Conformance status | pass ' + c.conformanceStatus.pass + ' / fail ' + c.conformanceStatus.fail + ' / unsupported ' + c.conformanceStatus.unsupported + ' / not-executed ' + c.conformanceStatus['not-executed'] + ' |');
   p('| Adapter | handled ' + c.adapter.handled + ' / supported ' + c.adapter.supported + ' / pass ' + c.adapter.pass + ' / fail ' + c.adapter.fail + ' / unsupported ' + c.adapter.unsupported + ' |');
@@ -1534,7 +1746,7 @@ function renderMarkdown(matrix) {
     p('- **Target / authority / status / confidence**: ' + item.targetClass + ' / ' + item.authorityLabel + ' / ' + item.status + ' / ' + item.evidenceConfidence);
     p('- **Canonical rule or default**: ' + item.canonicalRuleOrDefault);
     p('- **Public divergence**: ' + item.publicDivergence);
-    p('- **Runtime expectation (Goal v13)**: ' + item.runtimeExpectation);
+    p('- **Runtime expectation (Goal v14)**: ' + item.runtimeExpectation);
     p('- **Handoff / open issue**: ' + (item.handoffIssue || '—') + ' / ' + (item.openIssue || '—') + (item.handoffIssues && item.handoffIssues.length ? '; handoff issues: ' + item.handoffIssues.join(', ') : ''));
     p('- **Rules**: ' + ((item.ruleIds || []).join(', ') || '—') + (item.relatedRuleIds && item.relatedRuleIds.length ? '; related: ' + item.relatedRuleIds.join(', ') : ''));
     p('- **Evidence**: ' + item.evidence);
@@ -1547,31 +1759,27 @@ function renderMarkdown(matrix) {
       p('');
     }
   }
-  p('## 7. Formal proof debt (separate from semantic target freeze)');
+  p('## 7. Formal audit and Goal v14 runtime-equivalence obligations (separate from the reference target)');
   p('');
-  p('- ' + matrix.formalProofDebt.status + '; semantic blockers: 0.');
-  p('- Counts: bridged ' + matrix.formalProofDebt.counts.bridgedRules + ' (' + matrix.formalProofDebt.counts.bridgedProven + ' proven / ' + matrix.formalProofDebt.counts.bridgedPartial + ' partial); refined ' + matrix.formalProofDebt.counts.refinedRules + '; formal debt items ' + matrix.formalProofDebt.counts.formalDebtItems + ' (' + matrix.formalProofDebt.counts.proofDebt + ' proof-debt / ' + matrix.formalProofDebt.counts.runtimeDependent + ' runtime-dependent); C4Spec audits ' + matrix.formalProofDebt.counts.c4SpecAudits + '; C4Refinement audits ' + matrix.formalProofDebt.counts.c4RefinementAudits + ' across ' + matrix.formalProofDebt.counts.refinementModules + ' modules; rule theorem claims ' + matrix.formalProofDebt.counts.ruleTheoremClaims + '.');
+  p('- ' + matrix.formalAudit.status + '; referenceProofDebt: **0**; semantic blockers: 0.');
+  p('- Counts: bridged ' + matrix.formalAudit.counts.bridgedRules + ' (' + matrix.formalAudit.counts.bridgedProven + ' proven / ' + matrix.formalAudit.counts.bridgedPartial + ' partial); refined ' + matrix.formalAudit.counts.refinedRules + '; C4Spec audits ' + matrix.formalAudit.counts.c4SpecAudits + '; C4Refinement audits ' + matrix.formalAudit.counts.c4RefinementAudits + ' across ' + matrix.formalAudit.counts.refinementModules + ' modules; rule theorem claims ' + matrix.formalAudit.counts.ruleTheoremClaims + '.');
   p('- Gates: zero warnings; standard axioms only; no sorry/admit; no fake bridge; partial-to-proven drift 0.');
-  p('- Weight split: canonical ' + matrix.formalProofDebt.weightCanonicalVsFrozenSplit.canonicalRuleId + ' refinement ' + matrix.formalProofDebt.weightCanonicalVsFrozenSplit.canonicalRefinementStatus + '; frozen-parity ' + matrix.formalProofDebt.weightCanonicalVsFrozenSplit.frozenRuleId + ' refinement ' + matrix.formalProofDebt.weightCanonicalVsFrozenSplit.frozenRefinementStatus + ' (' + (matrix.formalProofDebt.weightCanonicalVsFrozenSplit.frozenRefinementModule || '—') + ').');
-  p('- Death/party Aeneas deferral: ' + matrix.formalProofDebt.deathPartyAeneasDeferral.status + ' until ' + matrix.formalProofDebt.deathPartyAeneasDeferral.deferredTo + '; do not bridge frozen legacy kernels; rules: ' + matrix.formalProofDebt.deathPartyAeneasDeferral.ruleIds.join(', ') + '.');
-  p('- Partial ceilings: ' + matrix.formalProofDebt.partialCeilings.map((x) => x.ruleId + ' (' + x.module + ')').join('; ') + '.');
-  p('- Bridgeable follow-ups: ' + matrix.formalProofDebt.bridgeableFollowUps.map((x) => x.ruleId).join(', ') + '.');
-  p('- Closure priorities: ' + matrix.formalProofDebt.closurePriorities.map((x) => x.priority + ' ' + x.label).join('; ') + '.');
+  p('- Runtime-equivalence obligations (' + matrix.runtimeEquivalenceObligations.length + ') are Goal v14 clean-core runtime proof obligations; they are not reference limitations or reference proof debt.');
   p('');
-  p('### Formal debt items (' + matrix.formalProofDebt.items.length + ')');
+  p('### Runtime-equivalence obligations (' + matrix.runtimeEquivalenceObligations.length + ')');
   p('');
-  p('| Rule | Domain | Group | Debt class | Bridge status | Closure |');
-  p('|---|---|---|---|---|---|');
-  for (const it of matrix.formalProofDebt.items) p('| ' + escMd(it.ruleId) + ' | ' + escMd(it.domain) + ' | ' + escMd(it.group) + ' | ' + escMd(it.debtClass) + ' | ' + escMd(it.bridgeStatus) + ' | ' + escMd(it.closure) + ' |');
+  p('| Id | Group | Scope | Goal | Rules | Obligation | Closure | Handoff issues | Semantic items |');
+  p('|---|---|---|---|---|---|---|---|---|');
+  for (const ob of matrix.runtimeEquivalenceObligations) p('| ' + escMd(ob.id) + ' | ' + escMd(ob.group) + ' | ' + escMd(ob.scope) + ' | ' + escMd(ob.goal) + ' | ' + (ob.ruleIds || []).map(escMd).join(', ') + ' | ' + escMd(ob.obligation) + ' | ' + escMd(ob.closure) + ' | ' + (ob.handoffIssues || []).map(escMd).join(', ') + ' | ' + (ob.semanticItemIds || []).map(escMd).join(', ') + ' |');
   p('');
-  p('## 8. Runtime/data-only lag and conformance handoff (Goal v13)');
+  p('## 8. Runtime-only lag and conformance handoff (Goal v14)');
   p('');
   p('- ' + matrix.runtimeOnly.zeroNewFindingStatement);
   p('- Mismatch: ' + matrix.runtimeOnly.counts.mismatch.rules + ' rules / ' + matrix.runtimeOnly.counts.mismatch.vectors + ' vectors / ' + matrix.runtimeOnly.counts.mismatch.newFindingRules + ' new-finding; conformance: pass ' + matrix.runtimeOnly.counts.conformanceStatus.pass + ' / fail ' + matrix.runtimeOnly.counts.conformanceStatus.fail + ' / unsupported ' + matrix.runtimeOnly.counts.conformanceStatus.unsupported + ' / not-executed ' + matrix.runtimeOnly.counts.conformanceStatus['not-executed'] + '.');
   p('- Adapter: handled ' + matrix.runtimeOnly.counts.adapter.handled + ' / supported ' + matrix.runtimeOnly.counts.adapter.supported + '; existing-oracle executed ' + matrix.runtimeOnly.counts.existingOracle.executed + ' / file-level ' + matrix.runtimeOnly.counts.existingOracle.fileLevel + '; union ' + matrix.runtimeOnly.counts.existingOracle.unionLower + '..' + matrix.runtimeOnly.counts.existingOracle.unionUpper + ' / ' + matrix.runtimeOnly.counts.existingOracle.unionTotal + ' (' + matrix.runtimeOnly.counts.existingOracle.unionPct + '%).');
   p('- Crosswalk: ' + matrix.runtimeOnly.crosswalk.entryCount + ' entries / ' + matrix.runtimeOnly.crosswalk.explainedRuntimeLagCount + ' explained runtime-lag / ' + matrix.runtimeOnly.crosswalk.unsupportedCount + ' unsupported; explained runtime-lag rules: ' + matrix.runtimeOnly.crosswalk.explainedLagRules.join(', ') + '.');
   p('- Blocking: ' + matrix.runtimeOnly.blocking.rules + ' ' + matrix.runtimeOnly.blocking.status + '; existing tests: ' + matrix.runtimeOnly.existingTests.tests + '/' + matrix.runtimeOnly.existingTests.pass + ' pass (fail ' + matrix.runtimeOnly.existingTests.fail + ').');
-  p('- Handoff status rows: runtime-handoff ' + matrix.runtimeOnly.runtimeHandoffRuleCount + '; data-handoff ' + matrix.runtimeOnly.dataHandoffRuleCount + '.');
+  p('- Handoff status rows: runtime-handoff ' + matrix.runtimeOnly.runtimeHandoffRuleCount + '; data-handoff 0 (eliminated; dataGaps=0).');
   p('- Sources: ' + matrix.runtimeOnly.sources.mismatch + '. ' + matrix.runtimeOnly.sources.note);
   p('');
   p('### Mismatch rules (' + matrix.runtimeOnly.mismatchRules.length + ')');
@@ -1591,16 +1799,11 @@ function renderMarkdown(matrix) {
   p('- Not-executed: ' + matrix.runtimeOnly.notExecuted.count + '; by class: ' + Object.entries(matrix.runtimeOnly.notExecuted.byClass).map(([k, v]) => k + ' ' + v).join(', ') + '; by handoff priority: ' + Object.entries(matrix.runtimeOnly.notExecuted.byHandoffPriority).map(([k, v]) => k + ' ' + v).join(', ') + '.');
   p('- Handoff priority: ' + Object.entries(matrix.runtimeOnly.counts.handoffPriority).map(([k, v]) => k + ' ' + v).join(', ') + '.');
   p('');
-  p('## 9. Model sync status (resolved; separate from formal proof debt and runtime/data-only lag)');
+  p('## 9. Reference-perfect zero fields and model-sync closure');
   p('');
-  p('- Definition: ' + matrix.modelSyncDebt.definition);
-  p('- Status: **' + matrix.modelSyncDebt.status + '** · open debt: **' + matrix.modelSyncDebt.count + '** · resolved: **' + matrix.modelSyncDebt.resolvedCount + '**' + (matrix.modelSyncDebt.items.length === 0 ? ' (no model-sync debt items).' : ''));
-  if (matrix.modelSyncDebt.items.length) {
-    p('');
-    p('| Id | Status | Rules | Target class | Authority | Target | Goal v10 frozen model (historical) | Goal v11 sync action/resolution | Handoff issues | Semantic items |');
-    p('|---|---|---|---|---|---|---|---|---|---|');
-    for (const e of matrix.modelSyncDebt.items) p('| ' + escMd(e.id) + ' | ' + escMd(e.status) + ' | ' + (e.ruleIds || []).map(escMd).join(', ') + ' | ' + escMd(e.targetClass) + ' | ' + escMd(e.authorityLabel) + ' | ' + escMd(e.target) + ' | ' + escMd(e.currentFrozenModel) + ' | ' + escMd((e.status === 'resolved' ? (e.resolution || '') : '') + ' / ' + (e.modelSyncAction || '')) + ' | ' + (e.handoffIssues || []).map(escMd).join(', ') + ' | ' + (e.semanticItemIds || []).map(escMd).join(', ') + ' |');
-  }
+  p('- Zero fields: ' + REFERENCE_PERFECT_ZERO_FIELDS.map((f) => f + ' ' + matrix[f]).join(' · ') + ' (all 0; rejected non-zero).');
+  p('- Model-sync debt: **0** (MSD-01/02/03 resolved in Goal v11; history in verification docs, not an open target).');
+  p('- Data-handoff is eliminated: dataGaps=0; runtime loading/DB work remains runtime-handoff for Goal v14.');
   p('');
   p('## 10. Rule matrix (all 316 rules, 8 domains)');
   p('');
@@ -1609,7 +1812,7 @@ function renderMarkdown(matrix) {
     p('');
     p('Target class: ' + Object.entries(dom.byTargetClass).map(([k, v]) => k + ' ' + v).join('; ') + ' · Status: ' + Object.entries(dom.byStatus).map(([k, v]) => k + ' ' + v).join('; '));
     p('');
-    p('| Rule | Target class | Authority | Status | Conf | Formal status | Canonical target or default | Public divergence | Runtime expectation (Goal v13) | Issues |');
+    p('| Rule | Target class | Authority | Status | Conf | Formal status | Canonical target or default | Public divergence | Runtime expectation (Goal v14) | Issues |');
     p('|---|---|---|---|---|---|---|---|---|---|');
     for (const row of matrix.rules.filter((r) => r.domain === dom.id)) {
       const f = row.formalStatus;
@@ -1639,7 +1842,6 @@ function runWrite(root) {
   const decisions = readJson(root, DECISIONS_JSON, errors);
   if (decisions) {
     validateDecisions(decisions, s, errors);
-    validateModelSyncDebt(decisions, s, errors);
     if (counts && decisions.baselineCounts) compareBaseline(decisions.baselineCounts, counts, 'baselineCounts', errors);
   }
   let built = null;
@@ -1676,7 +1878,6 @@ function runCheck(root, opts) {
   const decisions = readJson(root, DECISIONS_JSON, errors);
   if (decisions) {
     validateDecisions(decisions, s, errors);
-    validateModelSyncDebt(decisions, s, errors);
     if (counts && decisions.baselineCounts) compareBaseline(decisions.baselineCounts, counts, 'baselineCounts', errors);
   }
   let expected = null;
@@ -1706,7 +1907,7 @@ function runCheck(root, opts) {
     try { decisionsText = fs.readFileSync(path.join(root, DECISIONS_JSON), 'utf8'); } catch (e) { /* handled */ }
     scanForbiddenText(decisionsText, DECISIONS_JSON, errors);
   }
-  if (!quiet && errors.length === 0) notes.push('matrix drift guard OK: 316 rules / 8 domains / A1-A11 / reference-complete / semanticUnresolved=0 / readyForGoalV13 / formalProofDebt / runtimeOnly / modelSyncDebt=0 / lead-decided sign-off');
+  if (!quiet && errors.length === 0) notes.push('matrix drift guard OK: 316 rules / 8 domains / A1-A11 / reference-perfect / all zero fields 0 / readyForGoalV14 / runtimeEquivalenceObligations / formalAudit / runtimeOnly / lead-decided sign-off');
   return { ok: errors.length === 0, errors, notes };
 }
 
@@ -1754,17 +1955,13 @@ function runSelftest() {
   const rowMut = (fn) => (dir) => mutateJson(dir, MATRIX_JSON, (m) => fn(m.rules[0], m));
   const decMut = (fn) => (dir) => mutateJson(dir, DECISIONS_JSON, (d) => fn(d));
   const matMut = (fn) => (dir) => mutateJson(dir, MATRIX_JSON, fn);
-  const msdEntry = (status) => ({
-    id: 'MSD-SELFTEST', ruleIds: ['death.exp_loss_brackets'], targetClass: 'C4-canonical-public', authorityLabel: 'C4-public',
-    target: 'selftest target', currentFrozenModel: 'selftest frozen model', modelSyncAction: 'selftest action',
-    handoffIssues: ['https://github.com/TON14/L2Solo/issues/295'], semanticItemIds: ['A1'],
-    status, resolvedIn: 'Goal v12 selftest', resolution: 'selftest resolution'
-  });
-  const resolvedMsd = (d, fn) => {
-    if (!Array.isArray(d.modelSyncDebt) || d.modelSyncDebt.length === 0) d.modelSyncDebt = [msdEntry('resolved')];
-    const entry = d.modelSyncDebt.find((e) => e.status === 'resolved') || d.modelSyncDebt[0];
-    fn(entry, d);
-  };
+  const obligationEntry = (over = {}) => Object.assign({
+    id: 'RTO-SELFTEST', title: 'Selftest runtime-equivalence obligation', group: 'runtime-kernel-equivalence',
+    scope: 'runtime-equivalence', goal: 'Goal v14 clean-core runtime', ruleIds: ['death.exp_loss_brackets'],
+    obligation: 'Prove the Goal v14 clean-core runtime kernel refines the reference model.',
+    closure: 'Goal v14 Aeneas/Lean runtime refinement proof over clean-core kernels/state.',
+    handoffIssues: ['https://github.com/TON14/L2Solo/issues/295'], semanticItemIds: ['A10']
+  }, over);
   const runGeneratedCase = (name, mutateDecisions) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'c4-runtime-target-gen-'));
     fs.cpSync(template, dir, { recursive: true });
@@ -1781,12 +1978,21 @@ function runSelftest() {
     }
   };
   runCase('positive: clean generated fixture passes --check');
-  runGeneratedCase('positive: data-handoff rule override accepted (write+check)', (d) => {
+  runGeneratedCase('positive: runtime-handoff rule override accepted (write+check)', (d) => {
     const rid = 'death.exp_loss_brackets';
-    d.ruleOverrides[rid] = Object.assign({}, d.ruleOverrides[rid] || { reason: 'selftest data-handoff override' }, {
-      status: 'data-handoff',
+    d.ruleOverrides[rid] = Object.assign({}, d.ruleOverrides[rid] || { reason: 'selftest runtime-handoff override' }, {
+      status: 'runtime-handoff',
       handoffIssue: 'https://github.com/TON14/L2Solo/issues/295',
       openIssue: 'https://github.com/TON14/L2Solo/issues/295'
+    });
+  });
+  runGeneratedCase('positive: extra Goal v14 runtime-equivalence obligation accepted (write+check)', (d) => {
+    d.runtimeEquivalenceObligations = [...d.runtimeEquivalenceObligations, obligationEntry({ id: 'RTO-SELFTEST' })];
+  });
+  runGeneratedCase('positive: negated zero-field wording accepted (write+check)', (d) => {
+    const rid = Object.keys(d.ruleOverrides)[0] || 'death.exp_loss_brackets';
+    d.ruleOverrides[rid] = Object.assign({}, d.ruleOverrides[rid] || { reason: 'selftest negated wording' }, {
+      canonicalRuleOrDefault: 'Selftest target: no reference limitations, zero data gaps, no open divergences, no open/TBD targets.'
     });
   });
   runGeneratedCase('positive: lead-decided sign-off with negated user-required wording accepted', (d) => {
@@ -1800,19 +2006,23 @@ function runSelftest() {
   runCase('negative: explicit defaults/ceilings wording in row', rowMut((row) => { row.canonicalRuleOrDefault = 'explicit defaults/ceilings frozen'; }));
   runCase('negative: out-of-target ceiling wording in row', rowMut((row) => { row.runtimeExpectation = 'out-of-target ceiling remains'; }));
   runCase('negative: runtimeExpectation still says Goal v12', rowMut((row) => { row.runtimeExpectation = 'Goal v12: do runtime work'; }));
+  runCase('negative: runtimeExpectation still says Goal v13 clean-core runtime', rowMut((row) => { row.runtimeExpectation = 'Goal v13 clean-core runtime: do runtime work'; }));
   runCase('negative: legacy explicit-ceiling status in row', rowMut((row) => { row.status = 'explicit-ceiling'; }));
   runCase('negative: legacy provisional authorityLabel in row', rowMut((row) => { row.authorityLabel = 'C4-internal-provisional'; }));
   runCase('negative: invalid authorityLabel', rowMut((row) => { row.authorityLabel = 'C4-mystery'; }));
   runCase('negative: invalid status', rowMut((row) => { row.status = 'open'; }));
-  runCase('negative: missing data-handoff issue in row', rowMut((row) => { row.status = 'data-handoff'; row.handoffIssue = null; row.openIssue = null; row.issueRefs = []; }));
-  runCase('negative: matrix status not reference-complete', matMut((m) => { m.status = 'ready-for-runtime'; }));
-  runCase('negative: matrix readyForGoalV13 false', matMut((m) => { m.readyForGoalV13 = false; m.metadata.readyForGoalV13 = false; }));
+  runCase('negative: data-handoff status rejected in row', rowMut((row) => { row.status = 'data-handoff'; row.handoffIssue = null; row.openIssue = null; row.issueRefs = []; }));
+  runCase('negative: matrix status not reference-perfect', matMut((m) => { m.status = 'ready-for-runtime'; m.metadata.status = 'ready-for-runtime'; }));
+  runCase('negative: matrix readyForGoalV14 false', matMut((m) => { m.readyForGoalV14 = false; m.metadata.readyForGoalV14 = false; }));
+  runCase('negative: stale matrix readyForGoalV13 property', matMut((m) => { m.readyForGoalV13 = true; }));
+  runCase('negative: stale metadata readyForGoalV13 property', matMut((m) => { m.metadata.readyForGoalV13 = true; }));
   runCase('negative: matrix semanticUnresolved > 0', matMut((m) => { m.semanticUnresolved = 1; m.metadata.semanticUnresolved = 1; m.metadata.counts.matrix.semanticUnresolved = 1; }));
   runCase('negative: matrix signOff userSignOffRequired true', matMut((m) => { m.signOff.userSignOffRequired = true; }));
   runCase('negative: matrix signOff item pending', matMut((m) => { m.signOff.items[0].status = 'pending-lead-sign-off'; }));
   runCase('negative: stale metadata count', (dir) => mutateJson(dir, MATRIX_JSON, (m) => { m.metadata.counts.rules = 315; }));
-  runCase('negative: stale formal proof debt count', (dir) => mutateJson(dir, MATRIX_JSON, (m) => { m.formalProofDebt.counts.bridgedRules = 16; }));
-  runCase('negative: stale runtime-only count', (dir) => mutateJson(dir, MATRIX_JSON, (m) => { m.runtimeOnly.counts.mismatch.rules = 15; }));
+  runCase('negative: stale formal audit count', (dir) => mutateJson(dir, MATRIX_JSON, (m) => { m.formalAudit.counts.bridgedRules = (m.formalAudit.counts.bridgedRules || 0) + 1; }));
+  runCase('negative: stale formalProofDebt reference section present', matMut((m) => { m.formalProofDebt = { status: 'legacy' }; }));
+  runCase('negative: stale runtime-only count', (dir) => mutateJson(dir, MATRIX_JSON, (m) => { m.runtimeOnly.counts.mismatch.rules = (m.runtimeOnly.counts.mismatch.rules || 0) + 1; }));
   runCase('negative: empty evidenceConfidence', rowMut((row) => { row.evidenceConfidence = ''; }));
   runCase('negative: empty runtimeExpectation', rowMut((row) => { row.runtimeExpectation = ''; }));
   runCase('negative: open/TBD target wording', rowMut((row) => { row.canonicalRuleOrDefault = 'TBD — open target'; }));
@@ -1828,26 +2038,85 @@ function runSelftest() {
   runCase('negative: missing signOff in decisions', decMut((d) => { delete d.signOff; }));
   runCase('negative: missing A item in decisions', decMut((d) => { d.semanticItems = d.semanticItems.filter((i) => i.id !== 'A10'); }));
   runCase('negative: open/TBD in decisions canonical', decMut((d) => { d.semanticItems[0].canonicalRuleOrDefault = 'TBD'; }));
-  runCase('negative: modelSyncDebt unknown rule', decMut((d) => { d.modelSyncDebt = [{ id: 'MSD-X', ruleIds: ['ghost.rule'], targetClass: 'C4-canonical-public', authorityLabel: 'C4-public', target: 'x', currentFrozenModel: 'y', modelSyncAction: 'z', handoffIssues: [], semanticItemIds: ['A5'], status: 'model-sync-debt' }]; }));
-  runCase('negative: modelSyncDebt open debt remains', decMut((d) => { resolvedMsd(d, (e) => { e.status = 'model-sync-debt'; }); }));
-  runCase('negative: resolved modelSyncDebt missing resolution', decMut((d) => { resolvedMsd(d, (e) => { delete e.resolution; }); }));
-  runCase('negative: modelSyncDebt legacy authorityLabel', decMut((d) => { resolvedMsd(d, (e) => { e.authorityLabel = 'C4-internal-provisional'; }); }));
+  runCase('negative: decisions modelSyncDebt non-zero number', decMut((d) => { d.modelSyncDebt = 3; }));
+  runCase('negative: decisions modelSyncDebt legacy array rejected', decMut((d) => { d.modelSyncDebt = [{ id: 'MSD-X', status: 'resolved' }]; }));
   runCase('negative: readyForRuntime false', decMut((d) => { d.readyForRuntime = false; }));
-  runCase('negative: readyForGoalV13 false in decisions', decMut((d) => { d.readyForGoalV13 = false; }));
-  runCase('negative: decisions status not reference-complete', decMut((d) => { d.status = 'ready-for-runtime'; }));
+  runCase('negative: readyForGoalV14 false in decisions', decMut((d) => { d.readyForGoalV14 = false; }));
+  runCase('negative: stale readyForGoalV13 in decisions', decMut((d) => { d.readyForGoalV13 = true; }));
+  runCase('negative: decisions status not reference-perfect', decMut((d) => { d.status = 'ready-for-runtime'; }));
   runCase('negative: decisions semanticUnresolved > 0', decMut((d) => { d.semanticUnresolved = 1; }));
   runCase('negative: decisions legacy targetClass definition key', decMut((d) => { d.targetClasses['explicit-ceiling/default'] = 'legacy key'; }));
   runCase('negative: decisions semantic item explicit-ceiling target', decMut((d) => { d.semanticItems[0].targetClass = 'explicit-ceiling/default'; }));
   runCase('negative: decisions component out-of-scope', decMut((d) => { d.semanticItems.find((i) => i.id === 'A10').components[0].targetClass = 'out-of-scope'; }));
-  runCase('negative: decisions missing data-handoff item issue', decMut((d) => { const it = d.semanticItems[0]; it.status = 'data-handoff'; it.handoffIssue = null; it.openIssue = null; }));
+  runCase('negative: decisions semantic item data-handoff status', decMut((d) => { const it = d.semanticItems[0]; it.status = 'data-handoff'; it.handoffIssue = null; it.openIssue = null; }));
   runCase('negative: decisions computed semanticUnresolved from item wording', decMut((d) => { d.semanticItems[0].evidence = 'target remains open for review'; }));
   runCase('negative: decisions signOff userSignOffRequired true', decMut((d) => { d.signOff.userSignOffRequired = true; }));
   runCase('negative: decisions signOff userSignOffRequired missing', decMut((d) => { delete d.signOff.userSignOffRequired; }));
   runCase('negative: decisions signOff item not signed-off', decMut((d) => { d.signOff.items[0].status = 'pending-lead-sign-off'; }));
   runCase('negative: decisions signOff user-required wording', decMut((d) => { d.signOff.items[0].rationale = d.signOff.items[0].rationale + ' User sign-off is required.'; }));
-  runCase('negative: decisions runtimeReadiness stale readyForGoalV12', decMut((d) => { d.runtimeReadiness = Object.assign({ status: 'reference-complete', readyForRuntime: true, readyForGoalV13: true }, d.runtimeReadiness || {}, { readyForGoalV12: true }); }));
+  runCase('negative: decisions runtimeReadiness stale readyForGoalV13', decMut((d) => { d.runtimeReadiness = Object.assign({ status: 'reference-perfect', readyForRuntime: true, readyForGoalV14: true }, d.runtimeReadiness || {}, { readyForGoalV13: true }); }));
   runCase('negative: source drift (rule title changed)', (dir) => mutateJson(dir, C4 + '/rule-registry.json', (r) => { r.rules[0].title = r.rules[0].title + ' drift'; }));
   runCase('negative: source count drift changes baseline', (dir) => mutateJson(dir, C4 + '/conformance/mapping.json', (m) => { m.rules[0].conformanceClass = m.rules[0].conformanceClass === 'model-only' ? 'data-only' : 'model-only'; }));
+  // Goal v13 reference-perfect zero fields.
+  for (const field of ['referenceLimitations', 'dataGaps', 'openUnresolvedDivergences', 'referenceProofDebt', 'explicitCeiling', 'C4OutOfScope', 'mediumConfidenceOpen', 'modelSyncDebt']) {
+    runCase('negative: non-zero matrix zero field ' + field, matMut((m) => { m[field] = 1; m.metadata[field] = 1; m.metadata.counts.matrix[field] = 1; }));
+  }
+  for (const field of ['referenceLimitations', 'dataGaps', 'openUnresolvedDivergences', 'referenceProofDebt', 'explicitCeiling', 'C4OutOfScope', 'mediumConfidenceOpen']) {
+    runCase('negative: non-zero decisions zero field ' + field, decMut((d) => { d[field] = 1; }));
+  }
+  // Medium confidence rejected (rows, items, components, overrides).
+  runCase('negative: medium confidence row', rowMut((row) => { row.evidenceConfidence = 'medium'; }));
+  runCase('negative: medium confidence decisions override', decMut((d) => { const rid = Object.keys(d.ruleOverrides)[0]; d.ruleOverrides[rid].evidenceConfidence = 'medium'; }));
+  runCase('negative: medium confidence semantic item', decMut((d) => { d.semanticItems[0].evidenceConfidence = 'medium'; }));
+  runCase('negative: medium confidence semantic component', decMut((d) => { d.semanticItems.find((i) => i.id === 'A6').components[0].evidenceConfidence = 'medium'; }));
+  runCase('negative: low confidence row', rowMut((row) => { row.evidenceConfidence = 'low'; }));
+  // Reference limitation / data-gap / open-divergence wording rejected.
+  runCase('negative: recorded limitation wording in row canonical', rowMut((row) => { row.canonicalRuleOrDefault = row.canonicalRuleOrDefault + ' (recorded limitation)'; }));
+  runCase('negative: data gap wording in row runtimeExpectation', rowMut((row) => { row.runtimeExpectation = row.runtimeExpectation + '; data gap remains'; }));
+  runCase('negative: open divergence wording in row summary', rowMut((row) => { row.publicDivergence.summary = row.publicDivergence.summary + '; open divergence'; }));
+  runCase('negative: limitation wording in decisions semantic item', decMut((d) => { d.semanticItems[0].evidence = d.semanticItems[0].evidence + ' recorded limitations'; }));
+  runCase('negative: reference proof debt wording in decisions override', decMut((d) => { const rid = Object.keys(d.ruleOverrides)[0]; d.ruleOverrides[rid].canonicalRuleOrDefault = (d.ruleOverrides[rid].canonicalRuleOrDefault || 'x') + ' reference proof debt'; }));
+  runCase('negative: needs-evidence wording in decisions component', decMut((d) => { const c = d.semanticItems.find((i) => i.id === 'A6').components[0]; c.scopeReference = (c.scopeReference || 'x') + ' needs evidence'; }));
+  runCase('negative: unresolved wording in divergence input', (dir) => mutateJson(dir, C4 + '/reference-divergences.json', (r) => { r.divergences[0].summary = r.divergences[0].summary + ' unresolved question'; }));
+  runCase('negative: data_gap divergence classification input', (dir) => mutateJson(dir, C4 + '/reference-divergences.json', (r) => { r.divergences[0].classification = 'data_gap'; }));
+  runCase('negative: unresolved wording in DEC register input', (dir) => mutateJson(dir, C4 + '/reference-divergences.json', (r) => { r.decisionRegister[0].status = r.decisionRegister[0].status + ' unresolved divergence'; }));
+  // data-handoff status eliminated.
+  runCase('negative: data-handoff decisions override', decMut((d) => { const rid = Object.keys(d.ruleOverrides)[0]; d.ruleOverrides[rid].status = 'data-handoff'; d.ruleOverrides[rid].handoffIssue = 'https://github.com/TON14/L2Solo/issues/295'; d.ruleOverrides[rid].openIssue = 'https://github.com/TON14/L2Solo/issues/295'; }));
+  runCase('negative: data-handoff decisions component', decMut((d) => { d.semanticItems.find((i) => i.id === 'A10').components[0].status = 'data-handoff'; }));
+  runCase('negative: data-handoff legacy statusValues definition', decMut((d) => { d.statusValues['data-handoff'] = 'legacy status'; }));
+  // Goal v14 runtime-equivalence obligations and referenceProofDebt.
+  runCase('negative: obligation reference scope counts as referenceProofDebt', decMut((d) => { d.runtimeEquivalenceObligations = [...d.runtimeEquivalenceObligations, obligationEntry({ id: 'RTO-REF', scope: 'reference' })]; }));
+  runCase('negative: obligation goal not Goal v14', decMut((d) => { d.runtimeEquivalenceObligations[0].goal = 'Goal v13 clean-core runtime'; }));
+  runCase('negative: obligation missing closure', decMut((d) => { delete d.runtimeEquivalenceObligations[0].closure; }));
+  runCase('negative: obligation unknown rule', decMut((d) => { d.runtimeEquivalenceObligations = [...d.runtimeEquivalenceObligations, obligationEntry({ id: 'RTO-UNKNOWN', ruleIds: ['ghost.rule'] })]; }));
+  runCase('negative: obligation duplicate id', decMut((d) => { d.runtimeEquivalenceObligations = [...d.runtimeEquivalenceObligations, obligationEntry({ id: d.runtimeEquivalenceObligations[0].id })]; }));
+  runCase('negative: obligation bad handoff issue', decMut((d) => { d.runtimeEquivalenceObligations[0].handoffIssues = ['not-a-url']; }));
+  runCase('negative: empty runtime-equivalence obligations', decMut((d) => { d.runtimeEquivalenceObligations = []; }));
+  runCase('negative: referenceProofDebtRuleIds present', decMut((d) => { d.referenceProofDebtRuleIds = ['death.exp_loss_brackets']; }));
+  {
+    const regForSelftest = JSON.parse(fs.readFileSync(path.join(template, C4 + '/rule-registry.json'), 'utf8'));
+    const templatePartial = (regForSelftest.rules || []).filter((r) => r.refinementStatus === 'partial').map((r) => r.id);
+    if (templatePartial.length > 0) {
+      runCase('negative: partial refinement not covered by runtime-equivalence obligation', decMut((d) => {
+        d.runtimeEquivalenceObligations = (d.runtimeEquivalenceObligations || []).map((o) => Object.assign({}, o, { ruleIds: (o.ruleIds || []).filter((rid) => !templatePartial.includes(rid)) })).filter((o) => o.ruleIds.length > 0);
+        d.runtimeEquivalenceObligations.push(obligationEntry({ id: 'RTO-COVER-OTHER', ruleIds: ['death.exp_loss_brackets'] }));
+      }));
+    }
+  }
+  runCase('negative: stale formalProofDebtPolicy in decisions', decMut((d) => { d.formalProofDebtPolicy = { deathPartyAeneasRuleIds: [], bridgeableFollowUpRuleIds: [] }; }));
+  runCase('negative: matrix referenceProofDebt > 0', matMut((m) => { m.referenceProofDebt = 1; m.metadata.referenceProofDebt = 1; m.metadata.counts.matrix.referenceProofDebt = 1; }));
+  // Stale Goal v13 / Goal v14 handoff wording.
+  runCase('negative: Goal v13 wording in decisions override', decMut((d) => { const rid = Object.keys(d.ruleOverrides)[0]; d.ruleOverrides[rid].runtimeExpectation = 'Goal v13 clean-core runtime: do runtime work'; }));
+  runCase('negative: Goal v13 wording in decisions semantic item', decMut((d) => { d.semanticItems[0].runtimeExpectation = 'Goal v13 clean-core runtime: do runtime work'; }));
+  runCase('negative: Goal v13 wording in decisions component', decMut((d) => { d.semanticItems.find((i) => i.id === 'A6').components[0].runtimeExpectation = 'Goal v13 clean-core runtime: do runtime work'; }));
+  // Gate fidelity: derived crosswalk/mismatch/blocking/existing-tests counts (source totals are verified by baselineCounts + drift).
+  runCase('negative: crosswalk entry count drift from source', matMut((m) => { m.runtimeOnly.crosswalk.entryCount = (m.runtimeOnly.crosswalk.entryCount || 0) + 1; m.runtimeOnly.counts.crosswalk.entries = (m.runtimeOnly.counts.crosswalk.entries || 0) + 1; }));
+  runCase('negative: crosswalk unsupported count drift from source', matMut((m) => { m.runtimeOnly.crosswalk.unsupportedCount = (m.runtimeOnly.crosswalk.unsupportedCount || 0) + 1; m.runtimeOnly.counts.crosswalk.unsupported = (m.runtimeOnly.counts.crosswalk.unsupported || 0) + 1; }));
+  runCase('negative: crosswalk explained runtime-lag count drift from source', matMut((m) => { m.runtimeOnly.crosswalk.explainedRuntimeLagCount = (m.runtimeOnly.crosswalk.explainedRuntimeLagCount || 0) - 1; m.runtimeOnly.counts.crosswalk.explainedRuntimeLag = (m.runtimeOnly.counts.crosswalk.explainedRuntimeLag || 0) - 1; }));
+  runCase('negative: blocking count drift from source', matMut((m) => { m.runtimeOnly.blocking.rules = (m.runtimeOnly.blocking.rules || 0) + 1; m.runtimeOnly.counts.blocking = (m.runtimeOnly.counts.blocking || 0) + 1; }));
+  runCase('negative: existing tests pass drift from source', matMut((m) => { m.runtimeOnly.existingTests.pass = (m.runtimeOnly.existingTests.pass || 0) - 1; }));
+  runCase('negative: mismatch rule count drift from source', matMut((m) => { m.runtimeOnly.counts.mismatch.rules = (m.runtimeOnly.counts.mismatch.rules || 0) + 1; }));
+  runCase('negative: new-finding mismatch', (dir) => mutateJson(dir, C4 + '/conformance/conformance-report.json', (r) => { r.mismatchAnalysis.counts.newFindingRules = 1; r.mismatchAnalysis.newFindings = [{ ruleId: 'selftest.new.finding' }]; }));
   let failed = 0;
   for (const c of cases) {
     const shouldFail = c.name.startsWith('negative:');
@@ -1859,7 +2128,7 @@ function runSelftest() {
   }
   try { fs.rmSync(template, { recursive: true, force: true }); } catch (e) { /* ignore */ }
   if (failed > 0) { console.error('SELFTEST FAILED: ' + failed + ' case(s)'); process.exit(1); }
-  console.log('SELFTEST PASSED: ' + cases.length + ' cases (positive clean/data-handoff fixtures + negative missing/extra/invalid/legacy-label/semanticUnresolved/readyForGoalV13/status/data-handoff-issue/sign-off/user-required/stale/open-TBD/missing-A/missing-sign-off/forbidden-token/source-drift/modelSyncDebt mutations)');
+  console.log('SELFTEST PASSED: ' + cases.length + ' cases (positive clean/runtime-handoff/obligation/negated-wording fixtures + negative missing/extra/invalid/legacy-label/non-zero zero fields/medium confidence/limitation-data-gap-open wording/data-handoff/obligations/referenceProofDebt/readyForGoalV13-stale/Goal-v13-handoff/sign-off/open-TBD/missing-A/missing-sign-off/forbidden-token/source-drift/crosswalk-blocking-tests gates)');
 }
 
 function main() {
@@ -1875,14 +2144,14 @@ function main() {
     const res = runWrite(root);
     if (!res.ok) { printErrors('FAIL: runtime target matrix --write failed', res.errors); process.exit(1); }
     for (const n of res.notes) console.log('info: ' + n);
-    console.log('OK: runtime target matrix written: 316 rules / 8 domains / A1-A11 / reference-complete / semanticUnresolved=0 / readyForRuntime / readyForGoalV13 / formalProofDebt / runtimeOnly / modelSyncDebt=0 / lead-decided sign-off');
+    console.log('OK: runtime target matrix written: 316 rules / 8 domains / A1-A11 / reference-perfect / all zero fields 0 / readyForRuntime / readyForGoalV14 / runtimeEquivalenceObligations / formalAudit / runtimeOnly / lead-decided sign-off');
     return;
   }
   if (args.includes('--check') || args.length === 0) {
     const res = runCheck(root);
     for (const n of res.notes) console.log('info: ' + n);
     if (!res.ok) { printErrors('FAIL: runtime target matrix drift guard', res.errors); process.exit(1); }
-    console.log('OK: runtime target matrix fresh and drift-guarded (316 rules, 8 domains, A1-A11, reference-complete, semanticUnresolved=0, formalProofDebt, runtimeOnly, modelSyncDebt=0, readyForRuntime, readyForGoalV13, lead-decided sign-off; forbidden-token scan clean)');
+    console.log('OK: runtime target matrix fresh and drift-guarded (316 rules, 8 domains, A1-A11, reference-perfect, all zero fields 0, formalAudit, runtimeEquivalenceObligations, runtimeOnly, readyForRuntime, readyForGoalV14, lead-decided sign-off; forbidden-token scan clean)');
     return;
   }
   console.error('unknown arguments: ' + args.join(' '));

@@ -28,6 +28,9 @@
       "l2solo-js-toggle-skills"
     ]
   },
+  "references": {
+    "note": "effect.expiry_persistence final L2Solo policy: persist-all active effect state across logout/relogin. Buffs, debuffs, toggles and periodic DoT/HoT/mana tick state serialize with exact remaining expiry/phase (periodic block periodicKind/intervalMs/remainingMs/phaseMs/nextTickAt/remainingTicks); toggles persist active state and MP-drain continuation with expiresAt=null; restore order is parse -> filterExpired (expiresAt <= now excluded) -> reapply stack displacement -> restore periodic phase -> restore before UserInfo -> refresh stats/packets; persisted periodic state is never None. Runtime serialization scope is a Goal v14 runtime-handoff."
+  },
   "vectors": [
     {
       "id": "stack-higher-existing-blocks",
@@ -2624,6 +2627,13 @@
             "dispellable": false,
             "kind": "buff",
             "toggle": true,
+            "toggleActive": true,
+            "toggleMpDrain": {
+              "amount": 5,
+              "intervalMs": 3000,
+              "nextTickAt": 4000,
+              "remainingTicks": 20
+            },
             "stats": {},
             "conditionalStats": [],
             "expiresAt": null,
@@ -2644,7 +2654,65 @@
             "stats": {},
             "conditionalStats": [],
             "expiresAt": 9000,
-            "sequence": 5
+            "sequence": 5,
+            "periodic": {
+              "periodicKind": "dot",
+              "intervalMs": 3000,
+              "remainingMs": 6000,
+              "phaseMs": 500,
+              "nextTickAt": 2000,
+              "remainingTicks": 2
+            }
+          },
+          {
+            "key": "hot1",
+            "id": 6,
+            "level": 1,
+            "type": "buff",
+            "name": "HoT",
+            "category": "hot",
+            "stackFamily": "hot",
+            "stackOrder": 1,
+            "dispellable": true,
+            "kind": "buff",
+            "toggle": false,
+            "stats": {},
+            "conditionalStats": [],
+            "expiresAt": 8000,
+            "sequence": 6,
+            "periodic": {
+              "periodicKind": "hot",
+              "intervalMs": 1000,
+              "remainingMs": 3000,
+              "phaseMs": 200,
+              "nextTickAt": 1500,
+              "remainingTicks": 3
+            }
+          },
+          {
+            "key": "manadot1",
+            "id": 7,
+            "level": 1,
+            "type": "debuff",
+            "name": "Mana DoT",
+            "category": "manadot",
+            "stackFamily": null,
+            "stackOrder": 1,
+            "dispellable": true,
+            "kind": "debuff",
+            "toggle": false,
+            "stats": {},
+            "conditionalStats": [],
+            "expiresAt": 9000,
+            "sequence": 7,
+            "periodic": {
+              "periodicKind": "mana_dot",
+              "intervalMs": 3000,
+              "remainingMs": 3000,
+              "phaseMs": 100,
+              "nextTickAt": 1200,
+              "remainingTicks": 1
+            }
           }
         ],
         "nowMs": 1000
@@ -2662,15 +2730,231 @@
             "stackOrder": 1,
             "dispellable": true,
             "toggle": false,
+            "toggleActive": false,
+            "toggleMpDrain": null,
             "stats": {
               "pAtkMul": 1.1
             },
             "conditionalStats": [],
             "expiresAt": 2000,
+            "periodic": null,
             "sequence": 1
+          },
+          {
+            "key": "debuff1",
+            "id": 3,
+            "level": 1,
+            "type": "debuff",
+            "name": "Poison",
+            "category": "poison",
+            "stackFamily": "poison",
+            "stackOrder": 1,
+            "dispellable": true,
+            "toggle": false,
+            "toggleActive": false,
+            "toggleMpDrain": null,
+            "stats": {},
+            "conditionalStats": [],
+            "expiresAt": 5000,
+            "periodic": null,
+            "sequence": 3
+          },
+          {
+            "key": "toggle1",
+            "id": 4,
+            "level": 1,
+            "type": "toggle",
+            "name": "Relax",
+            "category": "toggle",
+            "stackFamily": null,
+            "stackOrder": 1,
+            "dispellable": false,
+            "toggle": true,
+            "toggleActive": true,
+            "toggleMpDrain": {
+              "amount": 5,
+              "intervalMs": 3000,
+              "nextTickAt": 4000,
+              "remainingTicks": 20
+            },
+            "stats": {},
+            "conditionalStats": [],
+            "expiresAt": null,
+            "periodic": null,
+            "sequence": 4
+          },
+          {
+            "key": "dot1",
+            "id": 5,
+            "level": 1,
+            "type": "debuff",
+            "name": "DoT",
+            "category": "poison",
+            "stackFamily": "poison",
+            "stackOrder": 1,
+            "dispellable": true,
+            "toggle": false,
+            "toggleActive": false,
+            "toggleMpDrain": null,
+            "stats": {},
+            "conditionalStats": [],
+            "expiresAt": 9000,
+            "periodic": {
+              "periodicKind": "dot",
+              "intervalMs": 3000,
+              "remainingMs": 6000,
+              "phaseMs": 500,
+              "nextTickAt": 2000,
+              "remainingTicks": 2
+            },
+            "sequence": 5
+          },
+          {
+            "key": "hot1",
+            "id": 6,
+            "level": 1,
+            "type": "buff",
+            "name": "HoT",
+            "category": "hot",
+            "stackFamily": "hot",
+            "stackOrder": 1,
+            "dispellable": true,
+            "toggle": false,
+            "toggleActive": false,
+            "toggleMpDrain": null,
+            "stats": {},
+            "conditionalStats": [],
+            "expiresAt": 8000,
+            "periodic": {
+              "periodicKind": "hot",
+              "intervalMs": 1000,
+              "remainingMs": 3000,
+              "phaseMs": 200,
+              "nextTickAt": 1500,
+              "remainingTicks": 3
+            },
+            "sequence": 6
+          },
+          {
+            "key": "manadot1",
+            "id": 7,
+            "level": 1,
+            "type": "debuff",
+            "name": "Mana DoT",
+            "category": "manadot",
+            "stackFamily": null,
+            "stackOrder": 1,
+            "dispellable": true,
+            "toggle": false,
+            "toggleActive": false,
+            "toggleMpDrain": null,
+            "stats": {},
+            "conditionalStats": [],
+            "expiresAt": 9000,
+            "periodic": {
+              "periodicKind": "mana_dot",
+              "intervalMs": 3000,
+              "remainingMs": 3000,
+              "phaseMs": 100,
+              "nextTickAt": 1200,
+              "remainingTicks": 1
+            },
+            "sequence": 7
           }
         ],
-        "count": 1
+        "count": 6,
+        "includesBuffs": true,
+        "includesDebuffs": true,
+        "includesToggles": true,
+        "includesPeriodic": true,
+        "expiredExcluded": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-effect-store",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-received-hit",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-c4-armor-sets",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "persist-debuff-schema",
+      "ruleId": "effect.expiry_persistence",
+      "arithmetic": "integer+data",
+      "inputs": {
+        "effects": [
+          {
+            "key": "debuff1",
+            "id": 3,
+            "level": 1,
+            "type": "debuff",
+            "name": "Poison",
+            "category": "poison",
+            "stackFamily": "poison",
+            "stackOrder": 1,
+            "dispellable": true,
+            "kind": "debuff",
+            "toggle": false,
+            "stats": {},
+            "conditionalStats": [],
+            "expiresAt": 5000,
+            "sequence": 3
+          }
+        ],
+        "nowMs": 1000
+      },
+      "expected": {
+        "persisted": [
+          {
+            "key": "debuff1",
+            "id": 3,
+            "level": 1,
+            "type": "debuff",
+            "name": "Poison",
+            "category": "poison",
+            "stackFamily": "poison",
+            "stackOrder": 1,
+            "dispellable": true,
+            "toggle": false,
+            "toggleActive": false,
+            "toggleMpDrain": null,
+            "stats": {},
+            "conditionalStats": [],
+            "expiresAt": 5000,
+            "periodic": null,
+            "sequence": 3
+          }
+        ],
+        "fields": [
+          "key",
+          "id",
+          "level",
+          "type",
+          "name",
+          "category",
+          "stackFamily",
+          "stackOrder",
+          "dispellable",
+          "toggle",
+          "toggleActive",
+          "toggleMpDrain",
+          "stats",
+          "conditionalStats",
+          "expiresAt",
+          "periodic",
+          "sequence"
+        ],
+        "dispellable": true,
+        "stackFamily": "poison",
+        "stackOrder": 1,
+        "expiresAt": 5000
       },
       "provenance": {
         "method": "reference_formula",
@@ -2704,11 +2988,14 @@
             "stackOrder": 1,
             "dispellable": true,
             "toggle": false,
+            "toggleActive": false,
+            "toggleMpDrain": null,
             "stats": {
               "pAtkMul": 1.1
             },
             "conditionalStats": [],
             "expiresAt": 2000,
+            "periodic": null,
             "sequence": 1
           },
           {
@@ -2722,19 +3009,150 @@
             "stackOrder": 1,
             "dispellable": true,
             "toggle": false,
+            "toggleActive": false,
+            "toggleMpDrain": null,
             "stats": {
               "atkSpdMul": 1.2
             },
             "conditionalStats": [],
             "expiresAt": 500,
+            "periodic": null,
             "sequence": 2
+          },
+          {
+            "key": "debuff1",
+            "id": 3,
+            "level": 1,
+            "type": "debuff",
+            "name": "Poison",
+            "category": "poison",
+            "stackFamily": "poison",
+            "stackOrder": 1,
+            "dispellable": true,
+            "toggle": false,
+            "toggleActive": false,
+            "toggleMpDrain": null,
+            "stats": {},
+            "conditionalStats": [],
+            "expiresAt": 5000,
+            "periodic": null,
+            "sequence": 3
+          },
+          {
+            "key": "toggle1",
+            "id": 4,
+            "level": 1,
+            "type": "toggle",
+            "name": "Relax",
+            "category": "toggle",
+            "stackFamily": null,
+            "stackOrder": 1,
+            "dispellable": false,
+            "toggle": true,
+            "toggleActive": true,
+            "toggleMpDrain": {
+              "amount": 5,
+              "intervalMs": 3000,
+              "nextTickAt": 4000,
+              "remainingTicks": 20
+            },
+            "stats": {},
+            "conditionalStats": [],
+            "expiresAt": null,
+            "periodic": null,
+            "sequence": 4
+          },
+          {
+            "key": "dot1",
+            "id": 5,
+            "level": 1,
+            "type": "debuff",
+            "name": "DoT",
+            "category": "poison",
+            "stackFamily": "poison",
+            "stackOrder": 1,
+            "dispellable": true,
+            "toggle": false,
+            "toggleActive": false,
+            "toggleMpDrain": null,
+            "stats": {},
+            "conditionalStats": [],
+            "expiresAt": 9000,
+            "periodic": {
+              "periodicKind": "dot",
+              "intervalMs": 3000,
+              "remainingMs": 6000,
+              "phaseMs": 500,
+              "nextTickAt": 2000,
+              "remainingTicks": 2
+            },
+            "sequence": 5
+          },
+          {
+            "key": "hot1",
+            "id": 6,
+            "level": 1,
+            "type": "buff",
+            "name": "HoT",
+            "category": "hot",
+            "stackFamily": "hot",
+            "stackOrder": 1,
+            "dispellable": true,
+            "toggle": false,
+            "toggleActive": false,
+            "toggleMpDrain": null,
+            "stats": {},
+            "conditionalStats": [],
+            "expiresAt": 8000,
+            "periodic": {
+              "periodicKind": "hot",
+              "intervalMs": 1000,
+              "remainingMs": 3000,
+              "phaseMs": 200,
+              "nextTickAt": 1500,
+              "remainingTicks": 3
+            },
+            "sequence": 6
+          },
+          {
+            "key": "manadot1",
+            "id": 7,
+            "level": 1,
+            "type": "debuff",
+            "name": "Mana DoT",
+            "category": "manadot",
+            "stackFamily": null,
+            "stackOrder": 1,
+            "dispellable": true,
+            "toggle": false,
+            "toggleActive": false,
+            "toggleMpDrain": null,
+            "stats": {},
+            "conditionalStats": [],
+            "expiresAt": 9000,
+            "periodic": {
+              "periodicKind": "mana_dot",
+              "intervalMs": 3000,
+              "remainingMs": 3000,
+              "phaseMs": 100,
+              "nextTickAt": 1200,
+              "remainingTicks": 1
+            },
+            "sequence": 7
           }
         ],
         "nowMs": 1000
       },
       "expected": {
         "restoredKeys": [
-          "buff1"
+          "buff1",
+          "toggle1",
+          "dot1",
+          "hot1",
+          "manadot1"
+        ],
+        "expiredExcludedKeys": [
+          "buff2"
         ]
       },
       "provenance": {
@@ -2753,17 +3171,536 @@
       }
     },
     {
-      "id": "persist-gap-audit",
+      "id": "restore-expired-boundary",
       "ruleId": "effect.expiry_persistence",
-      "arithmetic": "boolean",
+      "arithmetic": "integer+boolean",
       "inputs": {
-        "audit": "documented persistence gaps"
+        "serialized": [
+          {
+            "key": "at-now",
+            "sequence": 1,
+            "expiresAt": 1000
+          },
+          {
+            "key": "future",
+            "sequence": 2,
+            "expiresAt": 1001
+          }
+        ],
+        "nowMs": 1000
       },
       "expected": {
-        "debuffsPersisted": false,
-        "togglesPersisted": false,
-        "periodicTickStatePersisted": false,
-        "expiredAtBoundaryExcluded": true
+        "restoredKeys": [
+          "future"
+        ],
+        "boundaryExcluded": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-effect-store",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-received-hit",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-c4-armor-sets",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "restore-order-stack-displacement",
+      "ruleId": "effect.expiry_persistence",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "serialized": [
+          {
+            "key": "low",
+            "id": 1,
+            "level": 1,
+            "type": "buff",
+            "category": "buff",
+            "stackFamily": "atk",
+            "stackOrder": 3,
+            "dispellable": true,
+            "debuff": false,
+            "toggle": false,
+            "stats": {
+              "pAtkMul": 1.1
+            },
+            "expiresAt": null,
+            "sequence": 1
+          },
+          {
+            "key": "high",
+            "id": 2,
+            "level": 1,
+            "type": "buff",
+            "category": "buff",
+            "stackFamily": "atk",
+            "stackOrder": 5,
+            "dispellable": true,
+            "debuff": false,
+            "toggle": false,
+            "stats": {
+              "pAtkMul": 1.2
+            },
+            "expiresAt": null,
+            "sequence": 2
+          }
+        ],
+        "nowMs": 1000
+      },
+      "expected": {
+        "restoredKeys": [
+          "high"
+        ],
+        "removedKeys": [
+          "low"
+        ],
+        "stackDisplacementReapplied": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-effect-store",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-received-hit",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-c4-armor-sets",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "restore-debuff-equal-stack-blocked",
+      "ruleId": "effect.expiry_persistence",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "serialized": [
+          {
+            "key": "debuffA",
+            "id": 10,
+            "level": 1,
+            "type": "debuff",
+            "category": "mental",
+            "stackFamily": "mental",
+            "stackOrder": 2,
+            "dispellable": true,
+            "debuff": true,
+            "toggle": false,
+            "stats": {},
+            "expiresAt": 5000,
+            "sequence": 1
+          },
+          {
+            "key": "debuffB",
+            "id": 11,
+            "level": 1,
+            "type": "debuff",
+            "category": "mental",
+            "stackFamily": "mental",
+            "stackOrder": 2,
+            "dispellable": true,
+            "debuff": true,
+            "toggle": false,
+            "stats": {},
+            "expiresAt": 5000,
+            "sequence": 2
+          }
+        ],
+        "nowMs": 1000
+      },
+      "expected": {
+        "restoredKeys": [
+          "debuffA"
+        ],
+        "blockedKeys": [
+          "debuffB"
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-effect-store",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-received-hit",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-c4-armor-sets",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "restore-periodic-dot-phase",
+      "ruleId": "effect.expiry_persistence",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "serialized": [
+          {
+            "key": "dot1",
+            "id": 5,
+            "level": 1,
+            "type": "debuff",
+            "name": "DoT",
+            "category": "poison",
+            "stackFamily": "poison",
+            "stackOrder": 1,
+            "dispellable": true,
+            "toggle": false,
+            "toggleActive": false,
+            "toggleMpDrain": null,
+            "stats": {},
+            "conditionalStats": [],
+            "expiresAt": 9000,
+            "periodic": {
+              "periodicKind": "dot",
+              "intervalMs": 3000,
+              "remainingMs": 6000,
+              "phaseMs": 500,
+              "nextTickAt": 2000,
+              "remainingTicks": 2
+            },
+            "sequence": 5
+          }
+        ],
+        "nowMs": 1000
+      },
+      "expected": {
+        "restoredKeys": [
+          "dot1"
+        ],
+        "periodicKind": "dot",
+        "intervalMs": 3000,
+        "remainingMs": 6000,
+        "phaseMs": 500,
+        "nextTickAt": 2000,
+        "remainingTicks": 2,
+        "periodicNeverNone": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-effect-store",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-received-hit",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-c4-armor-sets",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "restore-periodic-hot-phase",
+      "ruleId": "effect.expiry_persistence",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "serialized": [
+          {
+            "key": "hot1",
+            "id": 6,
+            "level": 1,
+            "type": "buff",
+            "name": "HoT",
+            "category": "hot",
+            "stackFamily": "hot",
+            "stackOrder": 1,
+            "dispellable": true,
+            "toggle": false,
+            "toggleActive": false,
+            "toggleMpDrain": null,
+            "stats": {},
+            "conditionalStats": [],
+            "expiresAt": 8000,
+            "periodic": {
+              "periodicKind": "hot",
+              "intervalMs": 1000,
+              "remainingMs": 3000,
+              "phaseMs": 200,
+              "nextTickAt": 1500,
+              "remainingTicks": 3
+            },
+            "sequence": 6
+          }
+        ],
+        "nowMs": 1000
+      },
+      "expected": {
+        "restoredKeys": [
+          "hot1"
+        ],
+        "periodicKind": "hot",
+        "intervalMs": 1000,
+        "remainingMs": 3000,
+        "phaseMs": 200,
+        "nextTickAt": 1500,
+        "remainingTicks": 3,
+        "periodicNeverNone": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-effect-store",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-received-hit",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-c4-armor-sets",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "restore-periodic-mana-dot",
+      "ruleId": "effect.expiry_persistence",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "serialized": [
+          {
+            "key": "manadot1",
+            "id": 7,
+            "level": 1,
+            "type": "debuff",
+            "name": "Mana DoT",
+            "category": "manadot",
+            "stackFamily": null,
+            "stackOrder": 1,
+            "dispellable": true,
+            "toggle": false,
+            "toggleActive": false,
+            "toggleMpDrain": null,
+            "stats": {},
+            "conditionalStats": [],
+            "expiresAt": 9000,
+            "periodic": {
+              "periodicKind": "mana_dot",
+              "intervalMs": 3000,
+              "remainingMs": 3000,
+              "phaseMs": 100,
+              "nextTickAt": 1200,
+              "remainingTicks": 1
+            },
+            "sequence": 7
+          }
+        ],
+        "nowMs": 1000
+      },
+      "expected": {
+        "restoredKeys": [
+          "manadot1"
+        ],
+        "periodicKind": "mana_dot",
+        "intervalMs": 3000,
+        "remainingMs": 3000,
+        "phaseMs": 100,
+        "nextTickAt": 1200,
+        "remainingTicks": 1,
+        "periodicNeverNone": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-effect-store",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-received-hit",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-c4-armor-sets",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "restore-toggle-active-mp-drain",
+      "ruleId": "effect.expiry_persistence",
+      "arithmetic": "boolean+integer",
+      "inputs": {
+        "serialized": [
+          {
+            "key": "toggle1",
+            "id": 4,
+            "level": 1,
+            "type": "toggle",
+            "name": "Relax",
+            "category": "toggle",
+            "stackFamily": null,
+            "stackOrder": 1,
+            "dispellable": false,
+            "toggle": true,
+            "toggleActive": true,
+            "toggleMpDrain": {
+              "amount": 5,
+              "intervalMs": 3000,
+              "nextTickAt": 4000,
+              "remainingTicks": 20
+            },
+            "stats": {},
+            "conditionalStats": [],
+            "expiresAt": null,
+            "periodic": null,
+            "sequence": 4
+          }
+        ],
+        "nowMs": 1000
+      },
+      "expected": {
+        "restoredKeys": [
+          "toggle1"
+        ],
+        "toggle": true,
+        "toggleActive": true,
+        "expiresAt": null,
+        "mpDrain": {
+          "amount": 5,
+          "intervalMs": 3000,
+          "nextTickAt": 4000,
+          "remainingTicks": 20
+        },
+        "mpDrainContinues": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-effect-store",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-received-hit",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-c4-armor-sets",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "restore-toggles-no-expiry",
+      "ruleId": "effect.expiry_persistence",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "serialized": [
+          {
+            "key": "toggle1",
+            "id": 4,
+            "level": 1,
+            "type": "toggle",
+            "name": "Relax",
+            "category": "toggle",
+            "stackFamily": null,
+            "stackOrder": 1,
+            "dispellable": false,
+            "toggle": true,
+            "toggleActive": true,
+            "toggleMpDrain": {
+              "amount": 5,
+              "intervalMs": 3000,
+              "nextTickAt": 4000,
+              "remainingTicks": 20
+            },
+            "stats": {},
+            "conditionalStats": [],
+            "expiresAt": null,
+            "periodic": null,
+            "sequence": 4
+          }
+        ],
+        "nowMs": 999999
+      },
+      "expected": {
+        "restoredKeys": [
+          "toggle1"
+        ],
+        "expiresAt": null,
+        "toggleActive": true,
+        "persistsWithoutExpiry": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-effect-store",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-received-hit",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-c4-armor-sets",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "restore-persist-all-policy-audit",
+      "ruleId": "effect.expiry_persistence",
+      "arithmetic": "boolean+data",
+      "inputs": {
+        "audit": "persist-all active effect state"
+      },
+      "expected": {
+        "persistAll": true,
+        "debuffsPersisted": true,
+        "togglesPersisted": true,
+        "periodicTickStatePersisted": true,
+        "expiredAtBoundaryExcluded": true,
+        "restoreOrder": [
+          "parse",
+          "filterExpired",
+          "reapplyStackDisplacement",
+          "restorePeriodicPhase",
+          "restoreBeforeUserInfo",
+          "refreshStatsAndPackets"
+        ],
+        "toggleExpiry": null,
+        "periodicNeverNoneForPersisted": true
+      },
+      "provenance": {
+        "method": "reference_data_comparison",
+        "citationIds": [
+          "l2solo-js-effect-store",
+          "l2solo-js-effect-ticker",
+          "l2solo-js-effect-restrictions",
+          "l2solo-js-received-hit",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-toggle-skills",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-c4-armor-sets",
+          "l2solo-js-skill-rules-data"
+        ]
+      }
+    },
+    {
+      "id": "restore-before-userinfo-order",
+      "ruleId": "effect.expiry_persistence",
+      "arithmetic": "data",
+      "inputs": {
+        "audit": "restore-before-UserInfo phase order"
+      },
+      "expected": {
+        "order": [
+          "parse",
+          "filterExpired",
+          "reapplyStackDisplacement",
+          "restorePeriodicPhase",
+          "restoreBeforeUserInfo",
+          "refreshStatsAndPackets"
+        ],
+        "userInfoAfterRestore": true,
+        "statsAndPacketsRefreshedAfterRestore": true
       },
       "provenance": {
         "method": "reference_data_comparison",

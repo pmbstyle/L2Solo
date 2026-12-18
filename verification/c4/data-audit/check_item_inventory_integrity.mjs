@@ -36,6 +36,8 @@ const DATA_LOADER_PATH = "crates/l2-server/src/data_loader.rs";
 const SHOP_DATA_PATH = "crates/l2-items-core/src/npc_shop_buy_lists_data.rs";
 const QUEST_NPCS_PATH = "data/Pets/c4-quest-npcs.json";
 const GRAND_BOSS_PATH = "data/RaidBoss/c4_grand_bosses.json";
+const FULL_ITEM_SNAPSHOT_PATH = "verification/c4/data-audit/c4-full-item-snapshot.json";
+const FULL_RECIPE_SNAPSHOT_PATH = "verification/c4/data-audit/c4-full-recipe-snapshot.json";
 const SOURCE_SCOPE = [
   "data/Items/{Armors,Weapons,Others}/*.json (native load order: base files before c4_* files, then alphabetical)",
   "data/RaidBoss/c4_grand_bosses.json items[] overlay (appended after the item catalogs)",
@@ -44,6 +46,8 @@ const SOURCE_SCOPE = [
   "data/Pets/c4-quest-npcs.json rewards[]",
   "crates/l2-items-core/src/npc_shop_buy_lists_data.rs (embedded buy-list data table, parsed as data)",
   "data/Npcs/*.json (65 top-level files), data/Pets/c4-quest-npcs.json and crates/l2-server/src/data_loader.rs for shop NPC reference closure, loader manifest closure and inline late-town NPC ids (the loader source and all read NPC files are hashed in sourceFiles)",
+  "verification/c4/data-audit/c4-full-item-snapshot.json (public-safe full C4 item snapshot: 7,849 four-build canonical items; 7,838 public C4 ids + 11 four-build-only)",
+  "verification/c4/data-audit/c4-full-recipe-snapshot.json (public-safe full C4 recipe snapshot: 782 canonical rows with four-build NPC fees and public CSV fee divergence)",
 ];
 
 function readText(rel) {
@@ -847,6 +851,53 @@ function auditShopBuyLists(fullCatalog) {
   };
 }
 
+// ---- full C4 reference snapshot cross-check (D2-11 reconciliation) ----
+function auditFullSnapshotReference(fullCatalog, localExpected) {
+  const itemDoc = readJson(FULL_ITEM_SNAPSHOT_PATH);
+  const recipeDoc = readJson(FULL_RECIPE_SNAPSHOT_PATH);
+  if (!isPlainObject(itemDoc) || !Array.isArray(itemDoc.items) || !isPlainObject(recipeDoc) || !Array.isArray(recipeDoc.rows)) throw new Error("full C4 reference snapshots are malformed");
+  const items = itemDoc.items;
+  const fullIds = new Set(items.map((it) => it.id));
+  const publicIds = new Set(items.filter((it) => it.public).map((it) => it.id));
+  const fullFourBuildOnly = items.filter((it) => !it.public).map((it) => it.id);
+  const localMissingIds = [...fullIds].filter((id) => !fullCatalog.has(id));
+  const localIdsNotInFull = [...fullCatalog.keys()].filter((id) => !fullIds.has(id));
+  const closeRecipes = (rows, getRefs) => {
+    let references = 0; let missing = 0;
+    for (const row of rows) for (const id of getRefs(row)) { references += 1; if (!fullIds.has(id)) missing += 1; }
+    return { references, missingReferences: missing };
+  };
+  const localRows = parseRecipesOnlyRows();
+  const recipePublicCsv = closeRecipes(localRows, (r) => [r.recipeItemId, ...r.materials.map((x) => x.selfId), r.productId, ...r.npcFee.map((x) => x.selfId)]);
+  const recipeCanonical = closeRecipes(recipeDoc.rows, (r) => [r.scrollId, ...r.materials.map((x) => x.id), r.productId, ...r.npcFeeCanonical.map((x) => x.id)]);
+  return {
+    referenceFiles: { [FULL_ITEM_SNAPSHOT_PATH]: sha256(FULL_ITEM_SNAPSHOT_PATH), [FULL_RECIPE_SNAPSHOT_PATH]: sha256(FULL_RECIPE_SNAPSHOT_PATH) },
+    expected: {
+      itemCount: items.length, idMin: items[0].id, idMax: items[items.length - 1].id,
+      idsContiguous: items.every((it, index) => it.id === index + 1),
+      publicItemCount: publicIds.size, fourBuildOnlyItemCount: fullFourBuildOnly.length, fourBuildOnlyIds: fullFourBuildOnly,
+      canonicalStackable: { true: items.filter((it) => it.stackable).length, false: items.filter((it) => !it.stackable).length },
+      publicStackableTrue: itemDoc.counts.publicStackableTrue, publicStackableUnspecified: itemDoc.counts.publicStackableUnspecified,
+      publicTrueFourBuildNormalIds: itemDoc.counts.publicTrueFourBuildNormalIds,
+      localSnapshot: { fullCatalogIds: fullCatalog.size, missingIds: localMissingIds.length, missingPublicIds: localMissingIds.filter((id) => publicIds.has(id)).length, missingFourBuildOnlyIds: localMissingIds.filter((id) => !publicIds.has(id)).length, localIdsNotInFull: localIdsNotInFull.length },
+      closureAgainstFullC4: {
+        recipePublicCsv, recipeCanonical,
+        rewards: { itemReferences: localExpected.rewards.itemReferences, missingReferences: localExpected.rewards.missingItemReferences },
+        questRewards: { itemReferences: localExpected.questRewards.itemReferences, missingReferences: localExpected.questRewards.missingItemReferences },
+        epicDrops: { count: localExpected.epicDrops.count, missingItemReferences: localExpected.epicDrops.missingItemReferences },
+        shopBuyLists: { entries: localExpected.shopBuyLists.entries, missingItemTemplates: localExpected.shopBuyLists.missingItemTemplates },
+      },
+      recipeSnapshotRows: recipeDoc.rows.length,
+      duplicateScroll5008: recipeDoc.duplicateScroll,
+    },
+  };
+}
+
+function parseRecipesOnlyRows() {
+  // parseRecipeCsv() is defined below in this module; the helper is called at audit time.
+  return parseRecipeCsv().recipes;
+}
+
 // ---- audit snapshot, baseline comparison and CLI ----
 export function collectD2Audit() {
   const items = auditItemCatalog();
@@ -859,27 +910,26 @@ export function collectD2Audit() {
   }
   const sourceFiles = {};
   for (const rel of Object.keys(merged).sort(compareNames)) sourceFiles[rel] = merged[rel];
-  return {
-    sourceFiles,
-    expected: {
-      itemCatalog: items.expected.itemCatalog,
-      itemStackableFlags: items.expected.itemStackableFlags,
-      itemPriceMass: items.expected.itemPriceMass,
-      recipes: recipes.recipeStats,
-      recipeReferenceClosure: recipes.closure,
-      rewards: rewards.rewardData,
-      questRewards: rewards.questRewardData,
-      epicDrops: rewards.epicDropData,
-      shopBuyLists: shops.expected,
-    },
+  const expected = {
+    itemCatalog: items.expected.itemCatalog,
+    itemStackableFlags: items.expected.itemStackableFlags,
+    itemPriceMass: items.expected.itemPriceMass,
+    recipes: recipes.recipeStats,
+    recipeReferenceClosure: recipes.closure,
+    rewards: rewards.rewardData,
+    questRewards: rewards.questRewardData,
+    epicDrops: rewards.epicDropData,
+    shopBuyLists: shops.expected,
   };
+  const fullRef = auditFullSnapshotReference(items.fullCatalog, expected);
+  return { sourceFiles, referenceFiles: fullRef.referenceFiles, fullC4Reference: fullRef.expected, expected };
 }
 
 export function baselineMetadata() {
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     baselineId: "d2-item-inventory-data-audit",
-    description: "Read-only D2 item, recipe, reward and shop data-invariant baseline; open gaps are tracked by issue 318. Counts and known-gap sets come from repository data, and sourceFiles pins the audited data snapshot with SHA-256.",
+    description: "Read-only D2 item, recipe, reward and shop data-invariant and C4 reference-closure baseline; local snapshot reconciliation/loading is a Goal v14 runtime-equivalence obligation (issue 318/359). Counts and known-gap sets come from repository data, and sourceFiles pins the audited data snapshot with SHA-256; referenceFiles pins the public-safe full C4 item/recipe snapshots.",
     issue: ISSUE_URL,
     auditedBy: "verification/c4/data-audit/check_item_inventory_integrity.mjs",
     updateCommand: "node verification/c4/data-audit/check_item_inventory_integrity.mjs --emit-baseline > verification/c4/data-audit/d2-baseline.json",
@@ -888,7 +938,7 @@ export function baselineMetadata() {
 }
 
 export function buildBaselineDocument(audit) {
-  return { ...baselineMetadata(), sourceFiles: audit.sourceFiles, expected: audit.expected };
+  return { ...baselineMetadata(), sourceFiles: audit.sourceFiles, referenceFiles: audit.referenceFiles, fullC4Reference: audit.fullC4Reference, expected: audit.expected };
 }
 
 function formatValue(value) {
@@ -966,7 +1016,7 @@ function diffSourceFiles(expected, actual, out) {
   }
 }
 
-function printSummary(expected) {
+function printSummary(expected, fullC4Reference) {
   const ic = expected.itemCatalog;
   const sf = expected.itemStackableFlags;
   const pm = expected.itemPriceMass;
@@ -983,6 +1033,8 @@ function printSummary(expected) {
   console.log("  rewards: " + rw.files + " files, " + rw.rows + " rows, " + rw.groups + " groups (" + rw.spoilGroups + " spoil), " + rw.itemReferences + " item refs, " + rw.missingItemReferences + " missing refs, " + (rw.badOverall + rw.badChance + rw.badMin + rw.badMax + rw.minGreaterThanMax + rw.missingOverall + rw.badGroupLists + rw.badGroups + rw.badItemsLists + rw.badItemEntries + rw.badItemSelfIds) + " bound/structure issues, " + rw.overallOver100.groups + " overall>100 (max " + rw.overallOver100.max + ")");
   console.log("  quest rewards: " + qr.rows + " rows, " + qr.groups + " groups (" + qr.spoilGroups + " spoil), " + qr.itemReferences + " refs, " + qr.missingItemReferences + " missing refs; epic drops: " + ed.count + " rows, " + ed.missingItemReferences + " missing item refs, " + ed.badBounds + " bound issues");
   console.log("  shops: " + sh.lists + " lists, " + sh.npcShops + " NPCs, " + sh.fallbackShops + " fallback keys, " + sh.entries + " entries, " + sh.uniqueItemSelfIds + " unique items, " + sh.missingItemTemplates + " missing templates, " + sh.basePriceNone + " fallback prices, " + sh.badBasePrices + " bad prices, " + sh.badListIndices + " bad list indices; NPC refs " + sh.resolvedNpcReferencesInData + " data + " + sh.resolvedNpcReferencesInline + " inline, " + sh.missingNpcReferences + " missing (" + sh.npcSourceFiles + " NPC data files hashed)");
+  const fr = fullC4Reference;
+  console.log("  full C4 reference: " + fr.itemCount + " items (" + fr.publicItemCount + " public + " + fr.fourBuildOnlyItemCount + " four-build-only), canonical stackable " + fr.canonicalStackable.true + "/" + fr.canonicalStackable.false + "; local " + fr.localSnapshot.fullCatalogIds + " ids, " + fr.localSnapshot.missingIds + " missing (" + fr.localSnapshot.missingPublicIds + " public + " + fr.localSnapshot.missingFourBuildOnlyIds + " four-build-only); closure missing: recipes " + fr.closureAgainstFullC4.recipePublicCsv.missingReferences + "/" + fr.closureAgainstFullC4.recipeCanonical.missingReferences + ", rewards " + fr.closureAgainstFullC4.rewards.missingReferences + ", shops " + fr.closureAgainstFullC4.shopBuyLists.missingItemTemplates);
 }
 
 function printUsage() {
@@ -1019,7 +1071,7 @@ function main(argv) {
     return 2;
   }
   if (mode === "--json") {
-    console.log(JSON.stringify({ sourceFiles: audit.sourceFiles, expected: audit.expected }, null, 2));
+    console.log(JSON.stringify({ sourceFiles: audit.sourceFiles, referenceFiles: audit.referenceFiles, fullC4Reference: audit.fullC4Reference, expected: audit.expected }, null, 2));
     return 0;
   }
   if (mode === "--emit-baseline") {
@@ -1034,13 +1086,15 @@ function main(argv) {
     console.error("Create the baseline from a reviewed snapshot with --emit-baseline.");
     return 2;
   }
-  if (!isPlainObject(baseline) || !isPlainObject(baseline.sourceFiles) || !isPlainObject(baseline.expected)) {
-    console.error("ERROR: verification/c4/data-audit/d2-baseline.json must contain sourceFiles and expected objects");
+  if (!isPlainObject(baseline) || !isPlainObject(baseline.sourceFiles) || !isPlainObject(baseline.referenceFiles) || !isPlainObject(baseline.fullC4Reference) || !isPlainObject(baseline.expected)) {
+    console.error("ERROR: verification/c4/data-audit/d2-baseline.json must contain sourceFiles, referenceFiles, fullC4Reference and expected objects");
     return 2;
   }
-  printSummary(audit.expected);
+  printSummary(audit.expected, audit.fullC4Reference);
   const diffs = [];
   diffSourceFiles(baseline.sourceFiles, audit.sourceFiles, diffs);
+  diffSourceFiles(baseline.referenceFiles, audit.referenceFiles, diffs);
+  diffValue(baseline.fullC4Reference, audit.fullC4Reference, "fullC4Reference", diffs);
   diffValue(baseline.expected, audit.expected, "expected", diffs);
   if (diffs.length) {
     console.error("");

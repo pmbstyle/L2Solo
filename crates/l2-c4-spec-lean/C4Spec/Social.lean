@@ -6,17 +6,43 @@ minimum clan level 5 for creation, a 10-day (864000 s) create-after-dissolution 
 and a 24-hour (86400 s) oust/dismiss penalty — alongside the parameterized structural
 formation/invite/leave/dissolve transitions (`AllianceParams`).
 
-Olympiad competition, hero selection and Noblesse grants carry final canonical C4 target
-defaults pinned from public C4 patch notes/data and the internal four-build cross-check:
-`olympiadDefaultParams` (level 76; Noblesse, third-class and main-class gates; positive
-points; 18 initial + 3 weekly points for four weeks; transfer divisor 3; one Hero per main
-class; one-month hero duration; at least 5 matches and 1 win; 20:00-24:00 window; 45 s
-preparation and 180 s match), unique-top hero selection with exact ties yielding no hero,
-`noblesseDefaultParams` (subclass level 75 plus Path to a Noblesse quest; third-class
-transfer not required) and `noblesseSkillIds` (325, 326, 327, 1323, 1324, 1325, 1326,
-1327), with the parameterized structural models retained for proofs. Runtime gaps for
-alliance/clan-war/Olympiad/hero/Noblesse remain tracked separately (issues 334/349/350);
-no runtime behavior is claimed here. -/
+Goal v13 reference-perfect Olympiad, hero selection and Noblesse targets are pinned from
+public C4 patch notes/data and the internal four-build reference cross-check (reference
+client dialog, setting and server data):
+
+* Olympiad (`olympiadDefaultParams`): level 76; Noblesse, third-class, main-class and
+  positive-point gates; 18 initial points plus 3 weekly points at days 7/14/21/28; transfer
+  divisor 3; 20:00-24:00 local window; 45 s preparation, 180 s match, 30 s pre-notice;
+  22 arenas; one Hero per main class; one-month hero duration; at least 5 matches and
+  1 win; exchange requires more than 40 points at 1000 Noblesse Gate Passes per point and
+  is capped at 2000 points per exchange; optional limited-time Hero/stand-by bonus of
+  100 points' worth of Gate Passes (default off); classless bonus 50 Gate Passes. Public
+  C4 patch notes state `> 50` without a cap; the reference client dialog's `> 40` with the
+  2000-point cap is the final target and the public wording is a recorded divergence.
+* Hero selection/status: unique top candidate per main class (`olympiadHeroesForClass`,
+  `olympiadHeroTop`), highest points then most matches, exact tie on both yields no hero;
+  winner `hero_type = 1` with the hero win count incremented (`olympiadSeasonReset`); all
+  rows set `previous_point = olympiad_point` and reset points, matches, match wins and
+  match losses to 0; hero status lasts one month, clears at the next selection, starts on
+  stand-by and activates abilities at the Monument of Heroes; Hero weapons 6611-6621 are
+  PK-drop exempt. C4 has no active hero-skill grant: skill ids 395, 396, 1374, 1375 and
+  1376 belong to a post-C4 extension and are excluded from the C4 model; hero numeric
+  effects are the Infinity weapon passives (items 6611-6621, passive skills 3578-3598:
+  +5% PvP physical attack, magical skill and physical skill damage bonus each).
+* Noblesse (`noblesseDefaultParams`): subclass level 75 plus the Path to a Noblesse quest
+  series, third-class transfer not required; status persists and grants are idempotent;
+  skills 325, 326, 327, 1323, 1324, 1325, 1326, 1327, with Harmony of Noblesse 1326 power
+  250 and Symphony of Noblesse 1327 power 400 as the final four-build values (public
+  "twice/four times Elemental Assault" wording is a recorded divergence); Noblesse Tiara
+  7694 and hero circlet 6842. Noblesse PvP attack is a qualitative entitlement; there is
+  no flat Noblesse scalar in the reference data, and the numeric PvP anchor is the
+  Infinity hero weapon passive set. Teleport entitlement structure: a Noblesse uses the
+  Noblesse-only gatekeeper branch and either uses a Noblesse Gate Pass or pays the fee;
+  non-Noblesse are refused; destinations are another town, a hunting ground and a Seven
+  Signs dungeon; the fee/Gate-Pass price table is configurable runtime data.
+
+Goal v14 runtime-equivalence obligations (runtime implementation, packets, visuals and
+configurable price data) are tracked separately; this module is the reference target. -/
 
 namespace C4Spec.Social
 
@@ -111,19 +137,23 @@ since the oust/dismiss event. -/
 def allianceOustDismissPenaltyActive (eventAt now : Nat) : Bool :=
   decide (now < eventAt + c4AllianceOustDismissPenaltySec)
 
-/-! ## Olympiad competition and hero selection (canonical C4 target defaults) -/
+/-! ## Olympiad competition and hero selection (Goal v13 reference-perfect defaults) -/
 
 /-- Olympiad parameters (level threshold, Noblesse/third-class/main-class/positive-point
-gates, period point schedule, transfer divisor, hero rule, local competition window and
-match timings). The canonical C4 target defaults are `olympiadDefaultParams`.
+gates, period point schedule, transfer divisor, hero rule, local competition window,
+match timings and exchange/hero-bonus/classless reward constants). The Goal v13
+reference-perfect defaults are `olympiadDefaultParams`.
 Public C4 patch notes: one calendar-month cycle anchored on the first day of the month;
 Noblesse + third-class transfer + main-class eligibility with positive points; 18 initial
 points and 3 per week for four weeks; one Hero per main class selected on the first day of
 each month from contestants with at least 5 matches and at least 1 win (ties by most
-matches; exact ties on points and matches yield no hero in the internal canonical rule);
+matches; exact ties on points and matches yield no hero in the reference rule);
 competition window 20:00-24:00 local server time; 45 s preparation and 180 s maximum
-match. Internal canonical point transfer is `min (floor p1/3) (floor p2/3)` (public
-emulator min-1/cap-10 and non-classed divisor-5 clamps recorded as divergence). -/
+match. Reference point transfer is `min (floor p1/3) (floor p2/3)` (public emulator
+min-1/cap-10 and non-classed divisor-5 clamps recorded as divergence). Exchange requires
+more than 40 points at 1000 Gate Passes per point with a 2000-point cap (public patch
+notes `> 50` without a cap recorded as divergence); the limited-time Hero/stand-by bonus
+is 100 points' worth of Gate Passes and the classless bonus is 50 Gate Passes. -/
 structure OlympiadParams where
   minLevel : Nat
   requiresNoblesse : Bool
@@ -142,9 +172,13 @@ structure OlympiadParams where
   windowEndHourLocal : Nat
   prepSeconds : Nat
   matchSeconds : Nat
+  exchangeThreshold : Nat
+  exchangeCapPoints : Nat
+  heroStandbyBonusPoints : Nat
+  classlessBonusPasses : Nat
   deriving DecidableEq, Repr
 
-/-- Canonical C4 target Olympiad defaults. -/
+/-- Goal v13 reference-perfect Olympiad defaults. -/
 def olympiadDefaultParams : OlympiadParams :=
   { minLevel := 76,
     requiresNoblesse := true,
@@ -162,16 +196,28 @@ def olympiadDefaultParams : OlympiadParams :=
     windowStartHourLocal := 20,
     windowEndHourLocal := 24,
     prepSeconds := 45,
-    matchSeconds := 180 }
+    matchSeconds := 180,
+    exchangeThreshold := 40,
+    exchangeCapPoints := 2000,
+    heroStandbyBonusPoints := 100,
+    classlessBonusPasses := 50 }
 
-/-- Canonical C4 target Olympiad calendar/data defaults. -/
+/-- Goal v13 reference-perfect Olympiad calendar/data defaults. -/
 def olympiadPeriodMonths : Nat := 1
 def olympiadNominationDayOfMonth : Nat := 1
 def olympiadPreNoticeSeconds : Nat := 30
 def olympiadArenaCount : Nat := 22
-def olympiadExchangeThresholdPoints : Nat := 50
+/-- Exchange threshold: strictly more than 40 points under the reference client dialog
+(public patch notes `> 50` recorded as public divergence). -/
+def olympiadExchangeThresholdPoints : Nat := olympiadDefaultParams.exchangeThreshold
+/-- Exchange cap: at most 2000 points per exchange under the reference client dialog. -/
+def olympiadExchangeCapPoints : Nat := olympiadDefaultParams.exchangeCapPoints
+/-- Gate Pass exchange rate: 1000 Noblesse Gate Passes per exchanged Olympiad point. -/
 def olympiadGatePassesPerPoint : Nat := 1000
-def olympiadNonClassedBonusGatePasses : Nat := 50
+/-- Limited-time Hero/stand-by bonus: 100 points' worth of Gate Passes. -/
+def olympiadHeroStandbyBonusPoints : Nat := olympiadDefaultParams.heroStandbyBonusPoints
+/-- Classless match-win bonus: 50 Noblesse Gate Passes from the reference setting. -/
+def olympiadNonClassedBonusGatePasses : Nat := olympiadDefaultParams.classlessBonusPasses
 
 /-- One Olympiad contestant entry. `classId` is the contestant's main class (hero
 selection is one Hero per main class). -/
@@ -220,13 +266,28 @@ def olympiadWindowOpen (p : OlympiadParams) (minuteOfDay : Nat) : Bool :=
   decide (p.windowStartHourLocal * 60 ≤ minuteOfDay ∧
     minuteOfDay < p.windowEndHourLocal * 60)
 
-/-- Gate Pass exchange eligibility: strictly more than 50 points under defaults. -/
+/-- Gate Pass exchange eligibility: strictly more than 40 points under the reference
+defaults (public patch notes `> 50` recorded as public divergence). -/
 def olympiadCanExchange (points : Nat) : Bool :=
   decide (olympiadExchangeThresholdPoints < points)
+
+/-- Exchange cap predicate: an exchange request of at most `olympiadExchangeCapPoints`
+(2000) points is within the reference cap. -/
+def olympiadExchangeCapOk (points : Nat) : Bool :=
+  decide (points ≤ olympiadExchangeCapPoints)
+
+/-- Points actually exchanged from a balance: capped at 2000 points per exchange. -/
+def olympiadExchangeablePoints (points : Nat) : Nat :=
+  min points olympiadExchangeCapPoints
 
 /-- Gate Passes obtained for an Olympiad point exchange (1000 per point under defaults). -/
 def olympiadGatePassesFor (points : Nat) : Nat :=
   points * olympiadGatePassesPerPoint
+
+/-- Gate Passes obtained by exchanging from a point balance: the balance is capped at
+2000 exchangeable points before applying the 1000 Gate Passes per point rate. -/
+def olympiadExchangeGatePasses (points : Nat) : Nat :=
+  olympiadGatePassesFor (olympiadExchangeablePoints points)
 
 /-- Hero rule parameters: one Hero per main class, one-month duration and minimum matches
 and wins. -/
@@ -267,7 +328,7 @@ def olympiadHeroTop (p : OlympiadParams) (entries : List OlympiadEntry)
     !(decide (e.classId = classId) && olympiadHeroCandidate p e) ||
       decide (e = x) || heroOutranks x e)
 
-/-- Hero selection for one main class: the unique top candidate under the canonical rule,
+/-- Hero selection for one main class: the unique top candidate under the reference rule,
 or no hero when there is no eligible candidate or an exact tie on points and matches. -/
 def olympiadHeroesForClass (p : OlympiadParams) (entries : List OlympiadEntry)
     (classId : Nat) : List OlympiadEntry :=
@@ -275,8 +336,45 @@ def olympiadHeroesForClass (p : OlympiadParams) (entries : List OlympiadEntry)
   | some e => [e]
   | none => []
 
-/-- Hero status: hero flag, class, selection cycle, hero-weapon grant and stand-by/ability
-activation state. -/
+/-- Reference hero flag value for a nominated Hero (`hero_type = 1`). -/
+def heroTypeValue : Nat := 1
+
+/-- Season-end row state used by hero nomination and the season reset: hero flag and hero
+win count, previous and current Olympiad points, match count and match wins/losses. -/
+structure OlympiadSeasonRow where
+  heroType : Nat
+  heroWinCount : Nat
+  previousPoint : Nat
+  olympiadPoint : Nat
+  matchCount : Nat
+  olympiadWinCount : Nat
+  olympiadLoseCount : Nat
+  deriving DecidableEq, Repr
+
+/-- Season-end nomination update for one row. A nominated winner has `hero_type = 1` and
+its hero win count incremented; every other row has `hero_type = 0`. Every row copies
+`previous_point = olympiad_point` and then resets Olympiad points, match count, match
+wins and match losses to 0. -/
+def olympiadSeasonReset (isWinner : Bool) (r : OlympiadSeasonRow) : OlympiadSeasonRow :=
+  { heroType := if isWinner then heroTypeValue else 0,
+    heroWinCount := if isWinner then r.heroWinCount + 1 else r.heroWinCount,
+    previousPoint := r.olympiadPoint,
+    olympiadPoint := 0,
+    matchCount := 0,
+    olympiadWinCount := 0,
+    olympiadLoseCount := 0 }
+
+/-! ### Hero status and abilities
+
+C4 has no active hero-skill grant: skill ids 395, 396, 1374, 1375 and 1376 belong to a
+post-C4 extension and are excluded from the C4 model. C4 hero abilities are the exclusive
+Infinity weapons (6611-6621), the hero aura, Hero Voice (10 s cooldown, chat-option toggle)
+and Monument of Heroes activation; hero numeric effects are the Infinity weapon passives.
+Hero lookup (`hero_type <> 0` for the hero's main class, ordered by hero win count),
+hero words and hero diary/history persistence are Goal v14 runtime-equivalence data. -/
+
+/-- Hero status: hero flag (`hero_type <> 0`), class, selection cycle, hero-weapon grant
+and stand-by/ability activation state. -/
 structure HeroStatus where
   isHero : Bool
   heroClassId : Nat
@@ -310,8 +408,35 @@ def heroStatusAtSelection (cycle nextSelectionCycle : Nat) (st : HeroStatus) : H
       heroWeaponGranted := false, standBy := true, abilitiesActive := false }
   else st
 
-/-- Hero exclusive weapon item ids 6611..6621 (11 Infinity weapons; public data calls them
-hero weapons, not jewelry). -/
+/-- Limited-time Hero/stand-by Gate Pass promotion: off by default (the 100-point bonus is
+an event promotion, not a permanent baseline). -/
+def olympiadHeroStandbyBonusDefaultEnabled : Bool := false
+
+/-- Hero/stand-by bonus eligibility: a current Hero (`hero_type <> 0`) or a character on
+hero stand-by. -/
+def olympiadHeroStandbyBonusEligible (isHero standBy : Bool) : Bool :=
+  decide (isHero = true ∨ standBy = true)
+
+/-- Whether the limited-time Hero/stand-by bonus applies for a promotion activation flag. -/
+def olympiadHeroStandbyBonusActive (promotionEnabled isHero standBy : Bool) : Bool :=
+  promotionEnabled && olympiadHeroStandbyBonusEligible isHero standBy
+
+/-- Gate Passes added by the limited-time Hero/stand-by bonus: 100 points at 1000 passes
+per point when active, otherwise 0. -/
+def olympiadHeroStandbyBonusGatePasses (promotionEnabled isHero standBy : Bool) : Nat :=
+  if olympiadHeroStandbyBonusActive promotionEnabled isHero standBy then
+    olympiadHeroStandbyBonusPoints * olympiadGatePassesPerPoint
+  else 0
+
+/-- Hero/stand-by eligibility on a `HeroStatus` value: current Hero or stand-by. -/
+def heroStatusStandbyBonusEligible (st : HeroStatus) : Bool :=
+  olympiadHeroStandbyBonusEligible st.isHero st.standBy
+
+/-- Hero exclusive weapon item ids 6611..6621 (11 Infinity weapons; reference data calls
+them hero weapons, not jewelry). The item data marks them trade/drop/destruct/enchant 0
+and hero 1; they are PK-drop exempt by id, and their passive skills 3578-3598 carry the
+numeric PvP anchor (+5% PvP physical attack, magical skill and physical skill damage bonus
+each). -/
 def heroWeaponIds : List Nat := (List.range 11).map (fun i => 6611 + i)
 def heroWeaponExemptFromPkDrop (itemId : Nat) : Bool :=
   decide (itemId ∈ heroWeaponIds)
@@ -321,23 +446,25 @@ def heroCircletId : Nat := 6842
 
 /-! ## Noblesse grant and status -/
 
-/-- Noblesse policy parameters. The canonical C4 target grant gate is subclass level 75
-plus completing the Path to a Noblesse quest series (`noblesseDefaultParams`); the
-third-class-transfer requirement is disabled by default and remains parameterized. -/
+/-- Noblesse policy parameters. The Goal v13 reference-perfect grant gate is subclass
+level 75 plus completing the Path to a Noblesse quest series (`noblesseDefaultParams`);
+the third-class-transfer requirement is disabled by default and remains parameterized. -/
 structure NoblesseParams where
   minLevel : Nat
   requiresPathToNoblesse : Bool
   requiresThirdClass : Bool
   deriving DecidableEq, Repr
 
-/-- Canonical C4 target Noblesse grant defaults: subclass level 75, Path to a Noblesse
-quest series required, third-class transfer not required. -/
+/-- Goal v13 reference-perfect Noblesse grant defaults: subclass level 75, Path to a
+Noblesse quest series required, third-class transfer not required. -/
 def noblesseDefaultParams : NoblesseParams :=
   { minLevel := 75, requiresPathToNoblesse := true, requiresThirdClass := false }
 
-/-- Canonical C4 Noblesse skill ids: Strider Siege Assault 325, Build Advanced HQ 326,
-Wyvern Aegis 327, Blessing 1323, Summon CP Potion 1324, Fortune 1325, Harmony 1326 and
-Symphony 1327. -/
+/-- Reference Noblesse skill ids: Strider Siege Assault 325, Build Advanced HQ 326,
+Wyvern Aegis 327, Blessing 1323, Summon CP Potion 1324, Fortune 1325, Harmony of Noblesse
+1326 and Symphony of Noblesse 1327. The final four-build power values are Harmony 1326 =
+250 and Symphony 1327 = 400 (Elemental Assault 1292-1294 uses 500); public
+"twice/four times Elemental Assault" wording is a recorded public divergence. -/
 def noblesseSkillIds : List Nat := [325, 326, 327, 1323, 1324, 1325, 1326, 1327]
 
 /-- Noblesse eligibility: subclass level at least `minLevel`, plus the configured Path
@@ -353,7 +480,10 @@ def grantNoblesse (p : NoblesseParams) (status : Bool) (subclassLevel : Nat)
     (thirdClass : Bool) (pathQuestDone : Bool) : Bool :=
   status || noblesseEligible p subclassLevel thirdClass pathQuestDone
 
-/-- Qualitative Noblesse entitlements; the numeric PvP-attack magnitude is not modelled. -/
+/-- Qualitative Noblesse entitlements. Noblesse PvP attack is an entitlement predicate;
+the reference data contains no flat Noblesse PvP scalar and the numeric PvP anchor is the
+Infinity hero weapon passive set (+5% physical attack, magical skill and physical skill
+damage bonus each, items 6611-6621). -/
 inductive NoblesseEntitlement where
   | gatekeeperTeleport
   | selfTitle
@@ -364,6 +494,16 @@ inductive NoblesseEntitlement where
 /-- A Noblesse status confers every qualitative entitlement. -/
 def noblesseEntitled (status : Bool) (_entitlement : NoblesseEntitlement) : Bool :=
   status
+
+/-! ### Noblesse teleport entitlement structure
+
+The reference client dialog defines the gate: a gatekeeper offers the Noblesse-only
+teleport branch; non-Noblesse get "Only a Noblesse can use the Noblesse
+Only Teleport"; a Noblesse chooses "Use the Noblesse Gate Pass" or "Do Not Use the
+Noblesse Gate Pass"; destinations are another town, a hunting ground and a Seven Signs
+dungeon; without a Gate Pass the player must pay a fee. `noblesseEntitled status
+.gatekeeperTeleport` captures the Noblesse status and menu-branch entitlement; the exact
+fee/Gate-Pass price table is configurable Goal v14 runtime-equivalence price data. -/
 
 /-- Noblesse title and skills apply to both the main class and subclasses. -/
 def noblesseAppliesToClasses (status isMainClass isSubclass : Bool) : Bool :=

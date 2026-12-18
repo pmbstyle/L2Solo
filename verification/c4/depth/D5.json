@@ -93,7 +93,7 @@
       "priority": "P2",
       "owner": "spec-d4d5",
       "justification": "Target B reached: general predicate/transition components proved in WorldRules.lean (leanStatus proven-component, currentLevel B) with a recorded component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: general AABB containment iff and arena bound iff (shared with zone.arena_giran).",
-      "limit": "Integer cuboid predicate and boundary coordinates are proved; arena zone registration and duel interaction are extension-owned. Final L2Solo-policy non-C4 extension (handoff #332); extension geometry/vectors retained for optional separately scoped implementation; not part of the C4 clean-core target or Goal v13 runtime.",
+      "limit": "Integer cuboid predicate and boundary coordinates are proved; arena zone registration and duel interaction are extension-owned. Final L2Solo-policy non-C4 extension (handoff #332); extension geometry/vectors retained for optional separately scoped implementation; not part of the C4 C4 reference target or Goal v14 runtime.",
       "currentLevel": "B"
     },
     "arena.duel_state_machine": {
@@ -102,7 +102,7 @@
       "priority": "P2",
       "owner": "spec-d4d5",
       "justification": "Target B reached: general predicate/transition components proved in PvpParty.lean (leanStatus proven-component, currentLevel B) with a recorded component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: duel FSM transition condition iffs.",
-      "limit": "Complete pure transition relation is proved; duel timer scheduling (10 min prepare timeout), player/bot event plumbing and arena session storage are extension-owned; vectors pin the transition table. Final L2Solo-policy non-C4 extension (handoff #332); extension model/vectors retained for optional separately scoped implementation; not part of the C4 clean-core target or Goal v13 runtime.",
+      "limit": "Complete pure transition relation is proved; duel timer scheduling (10 min prepare timeout), player/bot event plumbing and arena session storage are extension-owned; vectors pin the transition table. Final L2Solo-policy non-C4 extension (handoff #332); extension model/vectors retained for optional separately scoped implementation; not part of the C4 C4 reference target or Goal v14 runtime.",
       "currentLevel": "B"
     },
     "arena.combat_isolation": {
@@ -111,7 +111,7 @@
       "priority": "P2",
       "owner": "spec-d4d5",
       "justification": "Target B reached: general predicate/transition components proved in PvpParty.lean (leanStatus proven-component, currentLevel B) with a recorded component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: arena interaction iff and consequence suppression.",
-      "limit": "Pure interaction/suppression predicates are proved; packet dispatch, duel-session lifecycle and skill/AI target filtering are extension-owned; vectors pin the interaction matrix. Final L2Solo-policy non-C4 extension (handoff #332); extension model/vectors retained for optional separately scoped implementation; not part of the C4 clean-core target or Goal v13 runtime.",
+      "limit": "Pure interaction/suppression predicates are proved; packet dispatch, duel-session lifecycle and skill/AI target filtering are extension-owned; vectors pin the interaction matrix. Final L2Solo-policy non-C4 extension (handoff #332); extension model/vectors retained for optional separately scoped implementation; not part of the C4 C4 reference target or Goal v14 runtime.",
       "currentLevel": "B"
     },
     "arena.buff_eligibility": {
@@ -120,7 +120,7 @@
       "priority": "P2",
       "owner": "spec-d4d5",
       "justification": "Target B reached: general predicate/transition components proved in PvpParty.lean (leanStatus proven-component, currentLevel B) with a recorded component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: arena buff/heal eligibility, automatic buff predicate and preparation timeout.",
-      "limit": "Pure eligibility/predicate rules are proved; runtime buff application scheduling, timer expiry and arena session buff cleanup are extension-owned; vectors pin the boolean matrices. Final L2Solo-policy non-C4 extension (handoff #332); extension model/vectors retained for optional separately scoped implementation; not part of the C4 clean-core target or Goal v13 runtime.",
+      "limit": "Pure eligibility/predicate rules are proved; runtime buff application scheduling, timer expiry and arena session buff cleanup are extension-owned; vectors pin the boolean matrices. Final L2Solo-policy non-C4 extension (handoff #332); extension model/vectors retained for optional separately scoped implementation; not part of the C4 C4 reference target or Goal v14 runtime.",
       "currentLevel": "B"
     },
     "party.membership_invariants": {
@@ -145,8 +145,8 @@
       "priority": "P2",
       "owner": "spec-d4d5",
       "currentLevel": "B",
-      "justification": "Target B reached: v2.1 party reward scope is attacker-party only with strict 3-D 1500 reward range (Eligibility.withinKillRange), >=20 bonus-count exclusion and 10-entry/1.72/truncation+remainder party allocation; public Lisvus 1600/1400 and frozen runtime 2500 2-D are recorded divergences; separate quest credit 2500/400 preserved. Runtime party-share wiring remains clean-core follow-up (#291/#363).",
-      "limit": "Filter/scope theorems are proved; strict 3-D 1500 range and 2-D 2500 quest range are separated; command-channel list membership, table values and shared-session state are covered by audit/vectors; frozen runtime uses 2500 2-D and old cutoff/shares. Party Aeneas refinement is intentionally deferred to Goal v13 clean-core runtime; do not bridge frozen legacy kernels. Goal v10 target freeze: C4 strict 3-D 1500 canonical target; quest kill-credit 2500/400 retained as L2Solo policy; runtime handoff #291/#363."
+      "justification": "Target B reached: v2.1 party reward scope is attacker-party only with strict 3-D 1500 reward range (Eligibility.withinKillRange), >=20 bonus-count exclusion and 10-entry/1.72/truncation+remainder party allocation; public Lisvus 1600/1400 and frozen runtime 2500 2-D are recorded divergences; separate quest credit 2500/400 preserved. Runtime party-share wiring remains Goal v14 clean-core runtime handoff (#291/#363).",
+      "limit": "Filter/scope theorems are proved; strict 3-D 1500 range and 2-D 2500 quest range are separated; command-channel list membership, table values and shared-session state are covered by audit/vectors; frozen runtime uses 2500 2-D and old cutoff/shares. Party Aeneas refinement is intentionally deferred to Goal v14 clean-core runtime; do not bridge frozen legacy kernels. Goal v10 target freeze: C4 strict 3-D 1500 canonical target; quest kill-credit 2500/400 retained as L2Solo policy; runtime handoff #291/#363."
     },
     "party.distribution_mode": {
       "formalizability": "exact",
