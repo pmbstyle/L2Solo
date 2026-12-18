@@ -6380,7 +6380,7 @@ Goal scope: Clans/alliances, clan wars, sieges/castles/clan halls, Seven Signs, 
 - Cross domains: D1, D5
 - Plan: Clean-core follow-up: runtime relation checks both directions plus real-enemy/victim flags and uses the v2.1 taper quarter magnitude; player war/festival runtime gaps remain on issues #333/#334.
 
-##### `clan_war.period_and_cooldown` - Clan-war duration, phases and redeclaration cooldown (observed 24h timeout; public 5-day intended; enforcement open)
+##### `clan_war.period_and_cooldown` - Clan-war duration, phases and redeclaration cooldown (24h timeout; public 5-day divergence recorded)
 
 - Rule mapping: registry rule `clan_war.period_and_cooldown`
 - Area: Clan wars
@@ -8110,7 +8110,7 @@ Goal scope: C4 tables/schemas, authority/reference divergences, f64 mathematical
 - Oracle vectors: none - Not applicable: divergence catalog over registry metadata and public references, not numeric oracle vectors.
 - Rust implementation: Not applicable: reference-divergence catalog over public sources and registry metadata.
 - JS reference: Not applicable: reference-divergence catalog over public sources; JS paths are recorded per rule row.
-- Data audit: reference-divergences.json is generated/checked by gen-crosscutting-catalog.mjs from rule-registry knownDivergences plus the 29-entry decision register (411 entries across 221 rules); gap-report.md records emulator disagreements and public citations. Evidence: `verification/c4/reference-divergences.json`, `verification/c4/gen-crosscutting-catalog.mjs`, `verification/c4/gap-report.md`
+- Data audit: reference-divergences.json is generated/checked by gen-crosscutting-catalog.mjs from rule-registry knownDivergences plus the 29-entry decision register (417 entries across 224 rules); gap-report.md records emulator disagreements and public citations. Evidence: `verification/c4/reference-divergences.json`, `verification/c4/gen-crosscutting-catalog.mjs`, `verification/c4/gap-report.md`
 - Gap status: `partial` - Catalog covers all rule knownDivergences and the 29-entry decision register (DEC-1..DEC-29), including DEC-11 final (Q501/Q503 both floor/truncation), DEC-13 R4 party-radius/ownership, DEC-14/DEC-15 clan-war declaration/period decisions, DEC-16 final-fixed alliance cap 12 / creation level 5 / 10-day / 24-hour rules, DEC-17 D4 prototype-boundary scoping, DEC-28 Strong Type public resolution and DEC-29 second-class quest reward values. Runtime/open implementation items remain tracked in their owning issues (quest/reward reconciliation 335; NPC-killer drop 342; pet/restart/mass-pet 322/295; PvP/flag 332; f64 model 287; clan quest SP 292; party/R4 363; clan war/alliance 364; alliance/clan hall 349; weight/warehouse 331/340).
 - Issue: [#335](https://github.com/TON14/L2Solo/issues/335)
 - Cross domains: D1, D2, D3, D4, D6, D7
@@ -8131,7 +8131,7 @@ Goal scope: C4 tables/schemas, authority/reference divergences, f64 mathematical
 - Oracle vectors: none - Not applicable: checker/process evidence, no oracle vectors.
 - Rust implementation: Not applicable: verification tooling (Python checkers).
 - JS reference: Not applicable: verification tooling.
-- Data audit: Verified by verification/c4/check-citations.py --check (citation closure, public https URLs, hash metadata, 531 citations, 2,536 jsRef claims, forbidden-token scan across verification/c4 including reference-divergences.json, table-schema-inventory.json, coverage-requirements.json and gen-crosscutting-catalog.mjs) and verification/c4/check-coverage.py --check (forbidden-token scan of the matrix, coverage-requirements catalog and coverage-requirements doc). Evidence: `verification/c4/check-citations.py`, `verification/c4/check-coverage.py`, `verification/c4/gen-crosscutting-catalog.mjs`
+- Data audit: Verified by verification/c4/check-citations.py --check (citation closure, public https URLs, hash metadata, 547 citations, 2,536 jsRef claims, forbidden-token scan across verification/c4 including reference-divergences.json, table-schema-inventory.json, coverage-requirements.json and gen-crosscutting-catalog.mjs) and verification/c4/check-coverage.py --check (forbidden-token scan of the matrix, coverage-requirements catalog and coverage-requirements doc). Evidence: `verification/c4/check-citations.py`, `verification/c4/check-coverage.py`, `verification/c4/gen-crosscutting-catalog.mjs`
 - Gap status: `closed` - Catalog, inventory and oracle vectors must pass the public-citation/forbidden-token checks; verified closed on this branch (forbidden scan includes private archive/build/script tokens, private reference script-key names and the legacy tax-complement offset token).
 - Issue: none
 

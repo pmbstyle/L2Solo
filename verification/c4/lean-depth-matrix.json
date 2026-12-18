@@ -2645,7 +2645,7 @@
       "ruleId": "clan_war.period_and_cooldown",
       "domain": "D6",
       "shard": "D6",
-      "title": "Clan-war duration, phases and redeclaration cooldown (observed 24h timeout; public 5-day intended; enforcement open)",
+      "title": "Clan-war duration, phases and redeclaration cooldown (24h timeout; public 5-day divergence recorded)",
       "currentLeanStatus": "proven-component",
       "currentClassification": "modeled-invariant",
       "currentRefinementStatus": "none",

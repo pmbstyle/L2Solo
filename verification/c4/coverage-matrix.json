@@ -11948,7 +11948,7 @@
       "vectorRationale": "Not applicable: divergence catalog over registry metadata and public references, not numeric oracle vectors.",
       "rustImpl": "Not applicable: reference-divergence catalog over public sources and registry metadata.",
       "jsRef": "Not applicable: reference-divergence catalog over public sources; JS paths are recorded per rule row.",
-      "dataAudit": "reference-divergences.json is generated/checked by gen-crosscutting-catalog.mjs from rule-registry knownDivergences plus the 29-entry decision register (411 entries across 221 rules); gap-report.md records emulator disagreements and public citations.",
+      "dataAudit": "reference-divergences.json is generated/checked by gen-crosscutting-catalog.mjs from rule-registry knownDivergences plus the 29-entry decision register (417 entries across 224 rules); gap-report.md records emulator disagreements and public citations.",
       "gapStatus": "partial",
       "owner": "cov-d1d8",
       "issue": "https://github.com/TON14/L2Solo/issues/335",
@@ -12110,7 +12110,7 @@
       "vectorRationale": "Not applicable: checker/process evidence, no oracle vectors.",
       "rustImpl": "Not applicable: verification tooling (Python checkers).",
       "jsRef": "Not applicable: verification tooling.",
-      "dataAudit": "Verified by verification/c4/check-citations.py --check (citation closure, public https URLs, hash metadata, 531 citations, 2,536 jsRef claims, forbidden-token scan across verification/c4 including reference-divergences.json, table-schema-inventory.json, coverage-requirements.json and gen-crosscutting-catalog.mjs) and verification/c4/check-coverage.py --check (forbidden-token scan of the matrix, coverage-requirements catalog and coverage-requirements doc).",
+      "dataAudit": "Verified by verification/c4/check-citations.py --check (citation closure, public https URLs, hash metadata, 547 citations, 2,536 jsRef claims, forbidden-token scan across verification/c4 including reference-divergences.json, table-schema-inventory.json, coverage-requirements.json and gen-crosscutting-catalog.mjs) and verification/c4/check-coverage.py --check (forbidden-token scan of the matrix, coverage-requirements catalog and coverage-requirements doc).",
       "dataEvidence": [
         "verification/c4/check-citations.py",
         "verification/c4/check-coverage.py",
@@ -18023,7 +18023,7 @@
     {
       "domain": "D6",
       "inScope": true,
-      "title": "Clan-war duration, phases and redeclaration cooldown (observed 24h timeout; public 5-day intended; enforcement open)",
+      "title": "Clan-war duration, phases and redeclaration cooldown (24h timeout; public 5-day divergence recorded)",
       "formula": "Internal canonical (four-build cross-check; internal reference review, not a public citation): the observed server war timer is a 24-hour default timeout (war timeout config default 86400 s; reference DB timeout-end status with 24h comment) and no 5-day server-enforced re-declaration check/cooldown was found in the reviewed server paths. The 5-day re-declaration restriction stated by public C4 client strings 245/247/628 and guides (Gamechosis: neither clan can declare new wars for 5 days) is recorded as an recorded public public divergence/ceiling; the runtime target is 24h expiry and no server-enforced 5-day check (A1). Pre-cutover JS has no automatic war expiry; bot policy timers (redeclare 6h, quiet withdraw 1h, operation 15min) are simulation policy.",
       "model": "Parameterized war timing model (WarTiming) plus internal canonical constants: observed 24h timeout (warTimeoutSec = 86400 s, warTimeoutMs = 86400000) and public-intended 5-day cooldown (publicRedeclareCooldownSec = 432000 s = 5*86400); expiry/redeclare predicates proven for caller-supplied timing; 13 claimed theorem audits; no enforcement wired in runtime.",
       "c4Authority": "Public C4 client strings 245/247/628 + guides intend a 5-day re-declaration cooldown; internal reference review (four-build cross-check) observes a 24h timeout and no 5-day server enforcement (internal canonical); enforcement layer is an recorded public ceiling (runtime target 24h/no server 5-day check)",

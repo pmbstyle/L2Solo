@@ -46,7 +46,7 @@ Proven refinement theorems (all audited in `C4Refinement/CheckAxioms.lean`):
   the legacy brackets; D-01 is therefore tested-only against canonical C4Spec
   and oracle vectors. Do NOT resurrect or add replacement bridge theorems
   against the frozen legacy kernels: death Aeneas refinement is deferred to
-  Goal v10 clean-core runtime.)
+  Goal v13 clean-core runtime.)
 * Geodata: `block_index_in_region_refines`, `cell_in_block_refines`,
   `decode_cell_z_refines`, `decode_cell_nswe_refines`,
   `cell_step_allowed_refines`, `see_over_clear_refines`,
@@ -75,7 +75,7 @@ Aeneas subset), so they are characterized by the spec and exercised by oracle
 vectors rather than by an impl-vs-spec Lean theorem. The v2.1 death linear
 taper and party model also have no Aeneas bridge (the frozen Rust kernels keep
 the legacy death brackets and 1.71/2500 model); death and party Aeneas
-refinement are intentionally deferred to Goal v10 clean-core runtime — do not
+refinement are intentionally deferred to Goal v13 clean-core runtime — do not
 add bridge theorems against frozen legacy kernels, and let their C4Spec proofs
 and oracle vectors carry the reference truth until then. Enchant stat scaling
 bonuses, combat clamps/reflection and the requirements bitmask bridge remain

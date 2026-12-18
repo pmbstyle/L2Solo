@@ -268,8 +268,8 @@
       "authorityLabel": "C4-internal-canonical",
       "status": "resolved",
       "evidenceConfidence": "medium-high",
-      "canonicalRuleOrDefault": "Runtime target: active clan war expires at the 24-hour default timeout (86,400 s); no server-enforced 5-day re-declaration cooldown check is performed. Declaration/state/relation/quartering follow DEC-14/D-02. Bot war timers (redeclare 6 h, quiet withdraw 1 h, operation 15 min) are L2Solo simulation policy. The public 5-day client/guide rule is an explicit out-of-target public divergence/ceiling, not the runtime target.",
-      "publicDivergence": "Public C4 client strings 245/247/628 and guides state a 5-day re-declaration restriction; the observed C4-family reference behavior is a 24-hour timeout with no server-enforced 5-day check. Enforcement layer (client/DB/server) is an explicit out-of-target ceiling; frozen pre-cutover JS has no automatic expiry; bot timers are simulation policy.",
+      "canonicalRuleOrDefault": "Runtime target: active clan war expires at the 24-hour default timeout (86,400 s); no server-enforced 5-day re-declaration cooldown check is performed. Declaration/state/relation/quartering follow DEC-14/D-02. Bot war timers (redeclare 6 h, quiet withdraw 1 h, operation 15 min) are L2Solo simulation policy. The public 5-day client/guide rule is a recorded public divergence (enforcement layer unconfirmed), not the runtime target.",
+      "publicDivergence": "Public C4 client strings 245/247/628 and guides state a 5-day re-declaration restriction; the observed C4-family reference behavior is a 24-hour timeout with no server-enforced 5-day check. The enforcement layer (client/DB/server) is unconfirmed and recorded as a public divergence/limitation; frozen pre-cutover JS has no automatic expiry; bot timers are simulation policy.",
       "runtimeExpectation": "Goal v13 clean-core runtime: implement 24-hour war expiry (default 86,400 s) and DEC-14 declaration/state/relation/death-quartering wiring in the player clan-war runtime; do not implement a server-enforced 5-day re-declaration cooldown by default; keep bot timers simulation-only. Handoff issues 334 and 364.",
       "handoffIssue": "https://github.com/TON14/L2Solo/issues/334",
       "openIssue": "https://github.com/TON14/L2Solo/issues/364",
@@ -289,7 +289,7 @@
         "clan_war.relation_bits",
         "clan_war.quartering_input"
       ],
-      "evidence": "Goal v10 A1: targeted reference evidence observed a 24-hour default war timeout (86400 s) and no server-enforced 5-day re-declaration check; public 5-day client/guide rule recorded as an explicit out-of-target ceiling; C4Spec/Clan constants and clan-war vectors already match; runtime handoff #334/#364.",
+      "evidence": "Goal v10 A1 finalized in Goal v12: targeted reference evidence observed a 24-hour default war timeout (86400 s) and no server-enforced 5-day re-declaration check; public 5-day client/guide rule recorded as a public divergence with unconfirmed enforcement layer; C4Spec/Clan constants and clan-war vectors match; runtime handoff #334/#364.",
       "publicSafeNote": "Public-safe: internal canonical wording only; no private build names, paths or offsets.",
       "signOffRef": null,
       "components": [
@@ -307,7 +307,7 @@
           ],
           "evidenceConfidence": "medium-high",
           "canonicalRuleOverrides": {
-            "clan_war.period_and_cooldown": "Runtime target: active clan war expires at the 24-hour default timeout (86,400 s); no server-enforced 5-day re-declaration cooldown check is performed. Public 5-day client/guide rule is an explicit out-of-target ceiling; bot timers are L2Solo simulation policy."
+            "clan_war.period_and_cooldown": "Runtime target: active clan war expires at the 24-hour default timeout (86,400 s); no server-enforced 5-day re-declaration cooldown check is performed. Public 5-day client/guide rule is a recorded public divergence (enforcement unconfirmed); bot timers are L2Solo simulation policy."
           },
           "runtimeExpectation": "Goal v13 clean-core runtime: auto-expire clan wars at 24 h; do not enforce the public 5-day re-declaration cooldown server-side by default; keep bot timers simulation-only. Handoff #334/#364.",
           "handoffIssue": "https://github.com/TON14/L2Solo/issues/334",
@@ -371,7 +371,7 @@
       "relatedRuleIds": [
         "siege.castle_services_and_recovery"
       ],
-      "evidence": "Goal v10 A2: canonical auction/rent edges final; explicit defaults/ceilings frozen (seller nDay default 7/validation {1,3,7} with reference pass-through unvalidated; 24-hour payment processing up to 8 failed days with CostFailDayLeft 1..7; per-hall static price/deposit/rent table from C4 schedule with loader/cache and DB next_cost interval ceilings); L2Solo 1-day round/bump/weekly repossess/two-week reserve are explicit simulation policy; runtime #349.",
+      "evidence": "Goal v12 final A2: canonical auction/rent edges and defaults finalized (seller nDay pass-through default 7; 24h payment processing with up to 8 failed days and CostFailDayLeft 1..7; static per-hall price/deposit/rent table; DB next_cost default 24h); L2Solo 1-day round/bump/weekly repossess/two-week reserve are labelled L2Solo simulation policy; runtime handoff #349.",
       "publicSafeNote": "Public-safe: no private reference script keys, paths or offsets; canonical edges + recorded defaults and limitations only.",
       "signOffRef": null,
       "components": [
@@ -519,7 +519,7 @@
         "resurrect.restore_percent",
         "resurrect.skill_recovery"
       ],
-      "evidence": "Goal v10 A4: canonical pet core unchanged (get_exp_type fixed split truncation, death loss, D-07 EXP+SP expMul parity); caster-stat/WIT detail and ineligible-pet dead/expired/owner-mounted edges frozen as explicit defaults/ceilings; radius 2500/damage-share/level-penalty preserved as explicit L2Solo policy; runtime #322/#295/#387.",
+      "evidence": "Goal v12 final A4: canonical pet core finalized (get_exp_type fixed-split truncation, death loss, D-07 EXP+SP expMul parity); caster-stat/WIT detail and ineligible-pet dead/expired/owner-mounted edges finalized as lead defaults with recorded limitations; radius 2500/damage-share/level-penalty preserved as labelled L2Solo policy; runtime handoff #322/#295/#387.",
       "publicSafeNote": "Public-safe: pet model constants and public emulator divergence only; no private names, paths or offsets.",
       "signOffRef": null,
       "components": [
@@ -636,12 +636,12 @@
         "fishing.activity",
         "rift.diamond_exchange"
       ],
-      "evidence": "Goal v10 A5: C4 accounting target = seed credit treasury, 06:00 reserve/debit, 20:00 90% mature-crop transfer + unspent refund, 5% cross-territory fee, config window 20:00-06:00 with timing/ordering ceiling; sow per-level public formula target; pre-cutover JS per-sale/no-fee/100% = L2Solo policy fallback; Goal v11: C4Spec/Manor + Proofs and manor-fishing-rift.json vectors are synced to the C4 accounting target (MSD-01 resolved); frozen runtime/adapter remain old JS behavior and are runtime handoff #348; timing/ordering and fee/reward rounding ceilings remain explicit.",
+      "evidence": "Goal v12 final A5: C4 accounting target = seed credit treasury, 06:00 reserve/debit, 20:00 90% mature-crop transfer + unspent refund, 5% floor cross-territory fee, config window 20:00-06:00 with final defaults (20:06 boundary; floor 5% commission; floor 90% transfer); sow per-level public formula target; pre-cutover JS per-sale/no-fee/100% = labelled L2Solo policy fallback; Goal v11 synced C4Spec/Manor + Proofs and vectors (MSD-01 resolved); frozen runtime/adapter remains old JS behavior and is runtime handoff #348.",
       "publicSafeNote": "Public-safe: treasury direction/commission and public sow formula only; no private names, paths or offsets.",
       "signOffRef": null,
       "components": [
         {
-          "componentId": "A5-manor-order-ceiling",
+          "componentId": "A5-manor-order-default",
           "title": "Manor C4 accounting final defaults",
           "targetClass": "C4-canonical-public",
           "authorityLabel": "C4-public",
@@ -659,7 +659,8 @@
           "issueRefs": [
             "https://github.com/TON14/L2Solo/issues/348"
           ],
-          "openIssue": "https://github.com/TON14/L2Solo/issues/348"
+          "openIssue": "https://github.com/TON14/L2Solo/issues/348",
+          "scopeReference": "A10-13/A5: C4 accounting target confirmed; JS per-sale/no-fee/100%-harvest is labelled L2Solo policy fallback; timing/ordering/fee-rounding final defaults (20:06 boundary; floor commission/transfer); runtime #348."
         },
         {
           "componentId": "A5-manor-sow",
@@ -692,7 +693,7 @@
       "status": "runtime-handoff",
       "evidenceConfidence": "medium-high",
       "canonicalRuleOrDefault": "Final A6 target: (R-D3a-1) shield block rolled first, then conditional perfect block default 4% after a successful block, perfect damage 1 no crit, factor/special branches recorded limitations; (R-D3a-2) magic crit x4 rolled before the resist checks and applied to the outcome-scaled base in every branch (full-fail base 1, half x0.5, full base; crit full 4*base, crit half 2*base, crit resisted 4), outcome tree independent of crit, success probability uses the final magic.success_rate formula; (R-D3a-3) symmetric per-weapon physical spread matches the final model with min-0 default; adjacent defaults finalized: minimum physical/blow 0, magic levelDepend included, blow-land JS/native table 70/60/50, effect-land JS/native formula/order with BaseLandRate 80/50/40, magic crit rate formula with flat mCritRate keys ignored; all recorded internal/public divergences and limitations are documented per rule.",
-      "publicDivergence": "Shield: pre-cutover JS rolls 5% unconditional perfect block first; Mobius config 10 gives 9% unconditional-first; target = block-first then conditional perfect (default 4% conditional; factor/rate ceiling). Magic: public emulators set full-failure damage 1, mcrit only on full success, failure branch only player attacker; JS/native deal 0 on resist and may roll crit before halving; target = crit x4 before resist applied all branches, full-fail base 1, half x0.5, full-success base. Physical spread: Lisvus fixed 0..10% post-P.Def spread and min-1 differ; target symmetric per-weapon random-damage spread matches current JS/native spread model. R-D3a-4 minimum damage remains unchanged outside A6.",
+      "publicDivergence": "Shield: pre-cutover JS rolls 5% unconditional perfect block first; Mobius config 10 gives 9% unconditional-first; target = block-first then conditional perfect (default 4% conditional; factor/rate mapping recorded limitation). Magic: public emulators set full-failure damage 1, mcrit only on full success, failure branch only player attacker; JS/native deal 0 on resist and may roll crit before halving; target = crit x4 before resist applied all branches, full-fail base 1, half x0.5, full-success base. Physical spread: Lisvus fixed 0..10% post-P.Def spread and min-1 differ; target symmetric per-weapon random-damage spread matches current JS/native spread model. R-D3a-4 minimum damage remains unchanged outside A6.",
       "runtimeExpectation": "Goal v13 clean-core runtime: align shield perfect-block order, magic outcome ordering/scaling, physical spread/minimum, blow/effect land and magic crit-rate behavior to the final A6 targets; re-promote magic.resist_outcome to blocking after 14/14 target vectors pass plus lead approval; handoff 293 and 343.",
       "handoffIssue": "https://github.com/TON14/L2Solo/issues/293",
       "openIssue": "https://github.com/TON14/L2Solo/issues/293",
@@ -717,7 +718,7 @@
         "crit.magic"
       ],
       "relatedRuleIds": [],
-      "evidence": "Goal v10 A6 targeted check: R-D3a-1 block first then conditional perfect block (perfect damage 1; default 4% conditional or 2 x shield factor; factor/rate/special branches recorded default and limitation); R-D3a-2 magic crit x4 before resist applied in all branches, full failure base 1, half base x0.5, full success base (exact success-probability helper recorded default and limitation); R-D3a-3 symmetric per-weapon random-damage spread matches current JS/native model; R-D3a-4/5 adjacent ceilings remain; Goal v11 model-sync resolved (MSD-02/MSD-03): C4Spec/Combat + Proofs and hit-land/damage-formulas vectors encode the R-D3a-1/2 targets; frozen runtime/adapter still keep old JS behavior (runtime handoff #293); #293. Adjacent ceilings R-D3a-4 (minimum damage/blow formula), R-D3a-5 (magic levelDepend), R-D3a-6 (blow/effect land) and crit-magic rate residual are frozen as final lead default rows with stated JS/native defaults; Lisvus/public alternatives recorded; runtime #293.",
+      "evidence": "Goal v12 final A6: R-D3a-1 block first then conditional perfect block (perfect damage 1; default 4% conditional or 2 x shield factor; factor/rate/special branches recorded limitations); R-D3a-2 magic crit x4 before resist applied in all branches, full failure base 1, half base x0.5, full success base (exact success-probability helper recorded limitation); R-D3a-3 symmetric per-weapon random-damage spread matches current JS/native model; R-D3a-4/5/6 and crit-magic finalized as lead defaults with stated JS/native defaults and recorded Lisvus/public divergences; Goal v11 synced C4Spec/Combat + Proofs and hit-land/damage-formulas vectors to R-D3a-1/2/3; frozen runtime/adapter still keep old JS behavior (runtime handoff #293).",
       "publicSafeNote": "Public-safe: formula/ordering description only; no private names, paths or offsets.",
       "signOffRef": null,
       "components": [
@@ -791,7 +792,7 @@
           "openIssue": "https://github.com/TON14/L2Solo/issues/293"
         },
         {
-          "componentId": "A6-min-damage-ceiling",
+          "componentId": "A6-min-damage-default",
           "title": "R-D3a-4 minimum damage and blow formula final defaults",
           "targetClass": "C4-canonical-public",
           "authorityLabel": "C4-public",
@@ -816,7 +817,7 @@
           "canonicalRuleOrDefault": "Final R-D3a-4 defaults: physical/blow minimum 0; perfect block 1; magic full-failure base 1; half-resist max(1, round(raw*0.5)); js half-up rounding; reflection floor; Lisvus min-1 and internal blow-handler differences recorded as divergences/limitations."
         },
         {
-          "componentId": "A6-magic-leveldep-ceiling",
+          "componentId": "A6-magic-leveldep-default",
           "title": "R-D3a-5 magic success rate final default",
           "targetClass": "C4-canonical-public",
           "authorityLabel": "C4-public",
@@ -839,7 +840,7 @@
           "canonicalRuleOrDefault": "Final R-D3a-5 default: magic-success formula includes levelDepend; Lisvus ignore-levelDepend divergence and internal four-build helper difference are recorded limitations."
         },
         {
-          "componentId": "A6-blow-effect-land-ceiling",
+          "componentId": "A6-blow-effect-land-default",
           "title": "R-D3a-6 blow land and effect land final defaults",
           "targetClass": "C4-canonical-public",
           "authorityLabel": "C4-public",
@@ -865,7 +866,7 @@
           "canonicalRuleOrDefault": "Final R-D3a-6 defaults: blow-land JS/native table 70/60/50 with COND_BEHIND/COND_CRIT and blowRateMul; effect-land JS/native formula/order with BaseLandRate 80/50/40 and save-stat+trait-then-clamp; Lisvus/internal reference differences recorded as divergences/limitations."
         },
         {
-          "componentId": "A6-crit-magic-ceiling",
+          "componentId": "A6-crit-magic-default",
           "title": "Crit magic rate final default",
           "targetClass": "C4-canonical-public",
           "authorityLabel": "C4-public",
@@ -874,7 +875,7 @@
             "crit.magic"
           ],
           "relatedRuleIds": [],
-          "scopeReference": "Crit-magic rate residual adjacent to R-D3a-2: recorded default and limitation/default; frozen rate formula/x4 multiplier default; flat mCritRate key mapping and weapon-armed edge remain ceilings.",
+          "scopeReference": "Crit-magic rate residual adjacent to R-D3a-2: recorded final default and limitation; frozen rate formula/x4 multiplier default; flat mCritRate key mapping and weapon-armed edge recorded limitations.",
           "evidenceConfidence": "medium",
           "canonicalRuleOverrides": {
             "crit.magic": "Final magic crit target: rate = clamp(8*(armed ? WIT_mod : 1)*mCritRateMul + mCritRateAdd, 0, 300) per mille; critical when rate > rng*1000; magic crit multiplier x4 is applied to the outcome-scaled base in all branches (full-fail base 1, half x0.5, full base); flat item mCritRate keys are not canonical and are ignored (C4 skill data uses 10 mCritRateMul entries and 0 mCritRateAdd); armed/ETC default: an equipped weapon applies WIT_mod, unarmed uses 1."
@@ -937,7 +938,7 @@
         "quest.registry_activation",
         "karma.town_travel_bot"
       ],
-      "evidence": "Goal v10 A7: Seven Signs C4 canonical local-time cycle/target with runtime handoff #333; Olympiad/hero/Noblesse L2Solo extension for C4 target and Goal v13 runtime with explicit numeric ceiling and parameterized invariants only (#350); player/hot clan level-up C4 costs/cap 5 and cold-only bot 6-8 L2Solo policy (#326); siege scheduling platform configuration; bot clan economy/war/hall/Seven Signs L2Solo extension simulation platform.",
+      "evidence": "Goal v12 final A7: Seven Signs C4 canonical local-time cycle/target with runtime handoff #333; Noblesse/Olympiad brought into C4 scope with final C4-internal-canonical targets and runtime handoff #350; player/hot clan level-up C4 costs/cap 5 and cold-only bot 6-8 L2Solo policy (#326); siege scheduling platform configuration; bot clan economy/war/hall/Seven Signs L2Solo simulation policy.",
       "publicSafeNote": "Public-safe: scope rulings only; no private names, paths or offsets.",
       "signOffRef": "A7",
       "components": [
@@ -995,8 +996,8 @@
           "evidenceConfidence": "high",
           "canonicalRuleOverrides": {
             "noblesse.grant_and_status": "Final Noblesse target: grant = subclass level 75 plus completion of the Path to a Noblesse quest series (public C4 patch notes; supersedes the earlier 76 + third-class default, recorded divergence); Noblesse status persists and/or grants on eligibility (idempotent); the status grants the C4 Noblesse skills 1323 Blessing of Noblesse (preserve abnormal; 5 Spirit Ore; 3600 s), 1324 Summon CP Potion, 1325 Fortune of Noblesse (reduce drop penalty; party range 1000; 4 Lucky Charm A; 3600 s), 1326 Harmony of Noblesse (i_m_attack 250 + remove m_power; 4-wizard energy; range 100; 5 targets), 1327 Symphony of Noblesse (i_m_attack 400 + remove m_power; 8-wizard energy; range 200; 5 targets), 325 Strider Siege Assault, 326 Build Advanced Headquarters, 327 Wyvern Aegis (+7000 P.Def / +6000 M.Def; 9 s; 20 Spirit Ore); items: 7694 Noblesse Tiara, 6611-6621 Infinity Hero weapons, 6842 hero circlet; public C4 entitlements: exclusive gatekeeper teleports, self titles, Monument of Heroes, PvP ability boost and tiara (numeric PvP/teleport/price details not asserted as a limitation).",
-            "olympiad.competition": "Final Olympiad target: calendar-month competition period anchored day 1 00:00 local time; reset to 18 points at period start and award +3 points at weeks 1-4 (days 7/14/21/28); nominate at month end; local competition window 20:00-24:00; 22 arenas; eligible competitors are Noblesse who completed third-class transfer and compete in their main class with positive points (>0); one-on-one class and non-class matches with random pairing, 45 s preparation and 180 s maximum match; point transfer delta = min(floor(p1/3), floor(p2/3)): winner +delta, loser -delta; non-classed bonus 50; points above 50 exchange at 1000 Noblesse Gate Passes per point; lead-decided model defaults: minLevel 76, requiresNoblesse true, 18 initial +3/week, transfer divisor 3, 22 arenas, 45 s prep, 180 s match, 20:00-24:00 window, heroCountPerClass 1, heroDurationDays 30.",
-            "olympiad.hero_selection_and_status": "Final hero target: one hero per main class selected on the first day of each month after the month-long Olympiad; eligibility = Noblesse + main class + third-class transfer + match_count >= 5 + wins >= 1; highest Olympiad points wins, ties broken by most matches, and an exact tie on both points and matches produces no hero (four-build observed; public emulator first-row selection recorded divergence); hero status lasts one month, clears at the next selection, and hero abilities are activated at the Monument of Heroes; Hero weapons 6611-6621 are returned/impounded after one month and are exempt from PK drops; hero_type flag and reset state; items 6842 hero circlet and 7694 Noblesse Tiara flags; public hero abilities: exclusive weapons, aura, Hero Voice (10 s cooldown), Monument of Heroes; lead-decided model defaults: heroCountPerClass 1, heroDurationDays 30."
+            "olympiad.competition": "Final Olympiad target: calendar-month competition period anchored day 1 00:00 local time; reset to 18 points at period start and award +3 points at weeks 1-4 (days 7/14/21/28); nomination/selection on the first day of each month (olympiadNominationDayOfMonth = 1); local competition window 20:00-24:00; 22 arenas; eligible competitors are Noblesse who completed third-class transfer and compete in their main class with positive points (>0); one-on-one class and non-class matches with random pairing, 45 s preparation and 180 s maximum match; point transfer delta = min(floor(p1/3), floor(p2/3)): winner +delta, loser -delta; non-classed bonus 50; points above 50 exchange at 1000 Noblesse Gate Passes per point; lead-decided model defaults: minLevel 76, requiresNoblesse true, 18 initial +3/week, transfer divisor 3, 22 arenas, 45 s prep, 180 s match, 20:00-24:00 window, heroCountPerClass 1, heroDurationMonths 1 (one month; 30 days treated as one calendar month).",
+            "olympiad.hero_selection_and_status": "Final hero target: one hero per main class selected on the first day of each month after the month-long Olympiad; eligibility = Noblesse + main class + third-class transfer + match_count >= 5 + wins >= 1; highest Olympiad points wins, ties broken by most matches, and an exact tie on both points and matches produces no hero (four-build observed; public emulator first-row selection recorded divergence); hero status lasts one month, clears at the next selection, and hero abilities are activated at the Monument of Heroes; Hero weapons 6611-6621 are returned/impounded after one month and are exempt from PK drops; hero_type flag and reset state; items 6842 hero circlet and 7694 Noblesse Tiara flags; public hero abilities: exclusive weapons, aura, Hero Voice (10 s cooldown), Monument of Heroes; lead-decided model defaults: heroCountPerClass 1, heroDurationMonths 1 (one month; 30 days treated as one calendar month)."
           },
           "runtimeExpectation": "Goal v13 clean-core runtime: implement Noblesse grant/status/skills/items and Olympiad competition/hero selection/status per final internal canonical targets; handoff 350.",
           "handoffIssue": "https://github.com/TON14/L2Solo/issues/350",
@@ -1160,7 +1161,7 @@
         "content.hash_manifest",
         "rift.passage_access"
       ],
-      "evidence": "Goal v10 A8: #319 warehouse capacity reference-resolved with residual clan-warehouse runtime; #320 trade receiver capacity reference-resolved with merge/verify handoff and bot-trade policy #360; #337 pet-locked/metadata reference-resolved with pet-state ceiling; #328 raw C4 overlay canonical with 0.75 policy; #348 manor reference decisions plus timing/model-sync debt; #333 C4 canonical/runtime; #341 giveSp C4-public/runtime; #318/#359 frozen audited data ceiling; #336/#338/#342 reference-final/runtime.",
+      "evidence": "Goal v12 final A8: #319 warehouse capacity reference-resolved with residual clan-warehouse runtime; #320 trade receiver capacity reference-resolved with merge/verify handoff and bot-trade policy #360; #337 pet-locked/metadata reference-resolved with pet-state recorded limitation; #328 raw C4 overlay canonical with 0.75 policy; #348 manor final C4 accounting with runtime handoff; #333 C4 canonical/runtime; #341 giveSp C4-public/runtime; #318/#359 final audited data baseline (local snapshot reconciliation data-handoff); #336/#338/#342 reference-final/runtime.",
       "publicSafeNote": "Public-safe: issue numbers, counts and public data semantics only; no private names, paths or offsets.",
       "signOffRef": null,
       "components": [
@@ -1363,7 +1364,7 @@
           ]
         },
         {
-          "componentId": "A8-item-catalog-ceiling",
+          "componentId": "A8-item-catalog-baseline",
           "title": "Item catalog and recipe baseline final target",
           "targetClass": "C4-canonical-public",
           "authorityLabel": "C4-public",
@@ -1377,7 +1378,8 @@
           "evidenceConfidence": "medium-high",
           "canonicalRuleOverrides": {
             "craft.recipe_data": "Final recipe target: 782 C4 recipes (681 dwarven/101 common), first-match lookup; duplicate scroll 5008 maps recipes 138/436 (436 shadowed); recipe-source catalog 11 source quests, 7 contracts, 123 referenced item ids; all 179 missing recipe item ids confirmed present in full C4 item data (7848 items), so the local snapshot lacks those templates; Q1007-Q1013 unregistered; 133 recipes rely on the missing templates; npcFee parsed and audited but unused by the native craft runtime. Data baseline is final; reconciliation of the local snapshot and duplicate scroll is data-handoff 318.",
-            "item.data_reference_integrity": "Final item-data baseline: 195 source files / 9 audit sections; 133/782 recipes reference 179 item ids absent from the local snapshot (634 references; all 179 confirmed present in full C4 item data 7848); five duplicate selfIds 5550-5554 (class2 first-match 5); 1,670 data/Items + 3 grand-boss templates lack explicit stackable (strict/permissive defaults recorded in item.stackable_semantics); buy list 71 unreferenced; 11 reward groups overall>100 valid yield; reward/shop references clean. Data baseline is final; local snapshot reconciliation and numeric audit are data-handoff 318/359."
+            "item.data_reference_integrity": "Final item-data baseline: 195 source files / 9 audit sections; 133/782 recipes reference 179 item ids absent from the local snapshot (634 references; all 179 confirmed present in full C4 item data 7848); five duplicate selfIds 5550-5554 (class2 first-match 5); 1,670 data/Items + 3 grand-boss templates lack explicit stackable (strict/permissive defaults recorded in item.stackable_semantics); buy list 71 unreferenced; 11 reward groups overall>100 valid yield; reward/shop references clean. Data baseline is final; local snapshot reconciliation and numeric audit are data-handoff 318/359.",
+            "quest.recipe_field_contract": "Capacity-message and recipe-field contract rules final; recipe content closure remains a data-handoff baseline (133 recipes/179 missing item ids; 62 missing recipe-source item refs; Q1007-Q1013 unregistered); data closure and runtime quest adapters remain handoff #318/#327."
           },
           "runtimeExpectation": "Goal v13 data/runtime: reconcile local item snapshot (179 ids), duplicate selfIds/scroll, stackable flags and shop lists under issues 318 and 359; keep pinned baseline audits green.",
           "handoffIssue": "https://github.com/TON14/L2Solo/issues/318",
@@ -1414,7 +1416,7 @@
           ],
           "evidenceConfidence": "medium-high",
           "canonicalRuleOverrides": {
-            "quest.recipe_field_contract": "Capacity-message and recipe-field contract rules final; recipe content closure remains a frozen data ceiling (133 recipes/179 missing item ids; 62 missing recipe-source item refs; Q1007-Q1013 unregistered); data closure and runtime quest adapters remain handoff #318/#327."
+            "quest.recipe_field_contract": "Capacity-message and recipe-field contract rules final; recipe content closure remains a data-handoff baseline (133 recipes/179 missing item ids; 62 missing recipe-source item refs; Q1007-Q1013 unregistered); data closure and runtime quest adapters remain handoff #318/#327."
           },
           "runtimeExpectation": "Goal v13 clean-core runtime/data closure: keep reference rules; close item/recipe/shop data audit under #318/#359/#327; recipe content-closure census remains an adapter recorded default and limitation. Handoff #318/#359/#327.",
           "handoffIssue": "https://github.com/TON14/L2Solo/issues/318",
@@ -1586,7 +1588,7 @@
           ],
           "evidenceConfidence": "medium-high",
           "canonicalRuleOverrides": {
-            "effect.impairment_gates": "Gates/flags reference-final: disabled includes stun/sleep/paralyze/fear; afraid/confused flags; canMove = !fakeDeath && !any-boolean-immobile && !(disabled||rooted); canAttack = !disabled; approved TON14/L2Solo#193 physical/magic-mute split (physicalMute blocks physical casts only; magicMute blocks magic casts only; slow has no impairment field) is an L2Solo policy override; petrification is not in the disabling set (recorded default and limitation); confusion target/retarget and fear flee direction/speed/path are not C4Spec rules (runtime/pathfinder ceiling)."
+            "effect.impairment_gates": "Gates/flags reference-final: disabled includes stun/sleep/paralyze/fear; afraid/confused flags; canMove = !fakeDeath && !any-boolean-immobile && !(disabled||rooted); canAttack = !disabled; approved TON14/L2Solo#193 physical/magic-mute split (physicalMute blocks physical casts only; magicMute blocks magic casts only; slow has no impairment field) is an L2Solo policy override; petrification is not in the disabling set (recorded default and limitation); confusion target/retarget and fear flee direction/speed/path are not C4Spec rules (runtime/pathfinder limitation)."
           },
           "runtimeExpectation": "Goal v13 clean-core runtime: implement player fear/confusion flee movement and confusion-target semantics under the final gate model; reuse pathfinder; add runtime tests. Handoff #293/#352.",
           "handoffIssue": "https://github.com/TON14/L2Solo/issues/293",
@@ -1645,7 +1647,7 @@
           "canonicalRuleOrDefault": "Final L2Solo policy: preserve the current partial persistence policy (buffs persist; debuffs, toggles and periodic tick state are not persisted; C4 defines no relogin persistence schema); encoded in vectors/docs; no persist-all switch in Goal v13."
         },
         {
-          "componentId": "A9-petrification-ceiling",
+          "componentId": "A9-petrification-runtime",
           "title": "Petrification verification final target",
           "targetClass": "C4-canonical-public",
           "authorityLabel": "C4-public",
@@ -1786,7 +1788,7 @@
             "content.audit_coverage",
             "content.cross_reference_integrity"
           ],
-          "scopeReference": "A9-06/A9-08: recipe parser/schema/lookup/capacity messages final; frozen data ceiling (133 recipes/179 missing item ids; 62/123 missing recipe-source refs; Q1007-Q1013 unregistered); remaining recipe content-closure census vector is a conformance-adapter coverage limitation, not a reference mismatch.",
+          "scopeReference": "A9-06/A9-08: recipe parser/schema/lookup/capacity messages final; final data baseline (133 recipes/179 missing item ids; 62/123 missing recipe-source refs; Q1007-Q1013 unregistered); remaining recipe content-closure census vector is a conformance-adapter coverage limitation, not a reference mismatch.",
           "canonicalRuleOrDefault": "Final recipe/content closure target: recipe baseline 782 rows and item-data baseline are pinned; missing recipe item ids exist in full C4 item data (local snapshot gap); content/hash/registry checks are reference facts; reconciliation under issues 318 and 327.",
           "runtimeExpectation": "Goal v13 data/runtime: reconcile local item templates, duplicate scroll and content/registry references under issues 318 and 327; keep audit checks green.",
           "handoffIssue": "https://github.com/TON14/L2Solo/issues/318",
@@ -2430,7 +2432,7 @@
         },
         {
           "componentId": "A10-servitor-policy",
-          "title": "Servitor EXP penalty policy and binary scope ceiling",
+          "title": "Servitor EXP penalty final target (EXP-only; public divergence recorded)",
           "targetClass": "C4-canonical-public",
           "authorityLabel": "C4-public",
           "status": "runtime-handoff",
@@ -2471,7 +2473,7 @@
             "manor.seed_catalog",
             "manor.harvest_chance_and_yield"
           ],
-          "scopeReference": "A10-13/A5: C4 accounting target confirmed; JS per-sale/no-fee/100%-harvest is L2Solo policy fallback; timing/ordering ceiling; runtime #348.",
+          "scopeReference": "A10-13/A5: C4 accounting target confirmed; JS per-sale/no-fee/100%-harvest is labelled L2Solo policy fallback; timing/ordering/fee-rounding final defaults; runtime #348.",
           "evidenceConfidence": "high",
           "runtimeExpectation": "Goal v13 clean-core runtime: align manor to the final C4 accounting target; keep JS fallback labelled; handoff 348.",
           "handoffIssue": "https://github.com/TON14/L2Solo/issues/348",
@@ -2523,8 +2525,8 @@
       "authorityLabel": "C4-public",
       "status": "resolved",
       "evidenceConfidence": "high",
-      "canonicalRuleOrDefault": "Final authority ledger for all 316 rules and A1-A11: 261 C4-public, 39 C4-internal-canonical (the internal four-build canonical label), 16 L2Solo-policy; target classes 261 C4-canonical-public, 39 C4-canonical-internal, 15 L2Solo-policy, 1 configurable; statuses resolved / runtime-handoff / data-handoff; 100 sparse rule overrides + 216 component/default rows; every rule has final targetClass, authorityLabel, status, evidence confidence, public divergence/limitation and runtime expectation; all 316 targets are final and lead-decided with no legacy ceiling/default label and no L2Solo policy rule excluded from final targeting. Public-safe mapping: internal working acronym -> C4-internal-canonical / C4-canonical-internal; public citations only.",
-      "publicDivergence": "Authority labels do not claim retail certification; internal-final targets record public divergence; L2Solo-policy/configurable targets are not C4 coverage; final default targets state frozen defaults; L2Solo extension targets make no C4 claim. 411 reference divergences remain documented across 221 rules and 29 decisions; 531 public citations; public-safe forbidden-token scan clean.",
+      "canonicalRuleOrDefault": "Final authority ledger for all 316 rules and A1-A11: 261 C4-public, 39 C4-internal-canonical (the internal four-build canonical label), 16 L2Solo-policy; target classes 261 C4-canonical-public, 39 C4-canonical-internal, 15 L2Solo-policy, 1 configurable; statuses resolved 51 / runtime-handoff 263 / data-handoff 2; confidence high 71 / medium-high 193 / medium 52; 103 sparse rule overrides + 54 component + 159 default rows; every rule has final targetClass, authorityLabel, status, evidence confidence, public divergence/limitation and runtime expectation; all 316 targets are final and lead-decided with no legacy default-only or off-scope category. Public-safe mapping: internal working acronym -> C4-internal-canonical / C4-canonical-internal; public citations only.",
+      "publicDivergence": "Authority labels do not claim retail certification; internal-final targets record public divergence; L2Solo-policy/configurable targets are not C4 coverage; lead-decided defaults state frozen runtime expectations and recorded limitations.",
       "runtimeExpectation": "Goal v13 clean-core runtime: consume runtime-target-matrix.json as the single authority ledger and runtime expectation for all 316 rules and A1-A11; honour policyBoundary, the resolved model-sync status (open count 0) and the recorded runtime/data handoffs.",
       "handoffIssue": null,
       "openIssue": null,
@@ -2536,7 +2538,7 @@
         "rng.roll_semantics",
         "data.c4_table_schema"
       ],
-      "evidence": "Goal v12 lead-decided authority ledger: 261 C4-public / 39 C4-internal-canonical / 16 L2Solo-policy; 316/316 rules and A1-A11 with final target and status; semanticUnresolved 0.",
+      "evidence": "Goal v12 lead-decided authority ledger: 261 C4-public / 39 C4-internal-canonical / 16 L2Solo-policy; 261 C4-canonical-public / 39 C4-canonical-internal / 15 L2Solo-policy / 1 configurable; 51 resolved / 263 runtime-handoff / 2 data-handoff; 103 sparse overrides + 54 component + 159 default rows; 316/316 rules and A1-A11 with final target and status; semanticUnresolved 0.",
       "publicSafeNote": "Public-safe: only public URLs/counts and public-safe labels; no private archive/build names, private script keys, raw paths or offsets.",
       "signOffRef": null,
       "components": [
@@ -2552,8 +2554,8 @@
             "rng.roll_semantics",
             "data.c4_table_schema"
           ],
-          "scopeReference": "Authority ledger: 316/316 rules mapped exactly once; public-safe label counts C4-public 250 / C4-internal-canonical 36 / L2Solo-policy 10 / final default 11 / L2Solo extension 9; 100 sparse overrides + 216 component/default rows; pre-cutover public JS/ECMAScript sub-rules; no unlabeled target; no open/TBD target.",
-          "canonicalRuleOrDefault": "Ledger covers all 316 rules and A1-A11: C4-public 250, C4-internal-canonical 36, L2Solo-policy 10, final default 11, L2Solo extension 9; public-safe mapping note for internal canonical labels; pre-cutover public JS/ECMAScript sub-rules; every row has target/evidence/confidence/runtime expectation/handoff.",
+          "scopeReference": "Authority ledger: 316/316 rules mapped exactly once; public-safe label counts C4-public 261 / C4-internal-canonical 39 / L2Solo-policy 16; target classes 261 C4-canonical-public / 39 C4-canonical-internal / 15 L2Solo-policy / 1 configurable; statuses 51 resolved / 263 runtime-handoff / 2 data-handoff; 103 sparse rule overrides + 54 component + 159 default rows; semantic items A1-A11 mapped; public-safe mapping note for internal canonical labels.",
+          "canonicalRuleOrDefault": "Ledger covers all 316 rules and A1-A11: C4-public 261, C4-internal-canonical 39, L2Solo-policy 16 (target classes 261 / 39 / 15 / 1); statuses 51 resolved / 263 runtime-handoff / 2 data-handoff; every rule has exactly one public-safe authority label and final target.",
           "runtimeExpectation": "Goal v13 clean-core runtime: use runtime-target-matrix.json as the authority ledger and runtime expectation; no unlabeled or L2Solo extension implementation; honour policyBoundary, the resolved model-sync status (open count 0) and recorded runtime/data handoffs.",
           "handoffIssue": null,
           "issueRefs": []
@@ -3168,7 +3170,7 @@
       "issueRefs": [
         "https://github.com/TON14/L2Solo/issues/350"
       ],
-      "canonicalRuleOrDefault": "Final Olympiad target: calendar-month competition period anchored day 1 00:00 local time; reset to 18 points at period start and award +3 points at weeks 1-4 (days 7/14/21/28); nominate at month end; local competition window 20:00-24:00; 22 arenas; eligible competitors are Noblesse who completed third-class transfer and compete in their main class with positive points (>0); one-on-one class and non-class matches with random pairing, 45 s preparation and 180 s maximum match; point transfer delta = min(floor(p1/3), floor(p2/3)): winner +delta, loser -delta; non-classed bonus 50; points above 50 exchange at 1000 Noblesse Gate Passes per point; lead-decided model defaults: minLevel 76, requiresNoblesse true, 18 initial +3/week, transfer divisor 3, 22 arenas, 45 s prep, 180 s match, 20:00-24:00 window, heroCountPerClass 1, heroDurationDays 30.",
+      "canonicalRuleOrDefault": "Final Olympiad target: calendar-month competition period anchored day 1 00:00 local time; reset to 18 points at period start and award +3 points at weeks 1-4 (days 7/14/21/28); nomination/selection on the first day of each month (olympiadNominationDayOfMonth = 1); local competition window 20:00-24:00; 22 arenas; eligible competitors are Noblesse who completed third-class transfer and compete in their main class with positive points (>0); one-on-one class and non-class matches with random pairing, 45 s preparation and 180 s maximum match; point transfer delta = min(floor(p1/3), floor(p2/3)): winner +delta, loser -delta; non-classed bonus 50; points above 50 exchange at 1000 Noblesse Gate Passes per point; lead-decided model defaults: minLevel 76, requiresNoblesse true, 18 initial +3/week, transfer divisor 3, 22 arenas, 45 s prep, 180 s match, 20:00-24:00 window, heroCountPerClass 1, heroDurationMonths 1 (one month; 30 days treated as one calendar month).",
       "publicDivergenceSummary": "Public C4 patch notes define the monthly cycle, Noblesse/third-class/main-class eligibility, 20:00-24:00 window, match timing, 18+3/week points and loser-to-winner transfer; four-build reference observed transfer delta min(floor(p1/3), floor(p2/3)), no min-1/cap-10 clamp; Lisvus classed /3, non-classed /5, min 1, cap 10 is a recorded divergence; exact non-classed bonus 50 is a four-build/lead default.",
       "runtimeExpectation": "Goal v13 clean-core runtime: implement Olympiad registration/eligibility, monthly cycle, competition hours, matchmaking/duel timing, 18+3/week and loser-to-winner points, hero selection; handoff 350."
     },
@@ -3183,7 +3185,7 @@
       "issueRefs": [
         "https://github.com/TON14/L2Solo/issues/350"
       ],
-      "canonicalRuleOrDefault": "Final hero target: one hero per main class selected on the first day of each month after the month-long Olympiad; eligibility = Noblesse + main class + third-class transfer + match_count >= 5 + wins >= 1; highest Olympiad points wins, ties broken by most matches, and an exact tie on both points and matches produces no hero (four-build observed; public emulator first-row selection recorded divergence); hero status lasts one month, clears at the next selection, and hero abilities are activated at the Monument of Heroes; Hero weapons 6611-6621 are returned/impounded after one month and are exempt from PK drops; hero_type flag and reset state; items 6842 hero circlet and 7694 Noblesse Tiara flags; public hero abilities: exclusive weapons, aura, Hero Voice (10 s cooldown), Monument of Heroes; lead-decided model defaults: heroCountPerClass 1, heroDurationDays 30.",
+      "canonicalRuleOrDefault": "Final hero target: one hero per main class selected on the first day of each month after the month-long Olympiad; eligibility = Noblesse + main class + third-class transfer + match_count >= 5 + wins >= 1; highest Olympiad points wins, ties broken by most matches, and an exact tie on both points and matches produces no hero (four-build observed; public emulator first-row selection recorded divergence); hero status lasts one month, clears at the next selection, and hero abilities are activated at the Monument of Heroes; Hero weapons 6611-6621 are returned/impounded after one month and are exempt from PK drops; hero_type flag and reset state; items 6842 hero circlet and 7694 Noblesse Tiara flags; public hero abilities: exclusive weapons, aura, Hero Voice (10 s cooldown), Monument of Heroes; lead-decided model defaults: heroCountPerClass 1, heroDurationMonths 1 (one month; 30 days treated as one calendar month).",
       "publicDivergenceSummary": "Public C4 patch notes define monthly hero selection, Noblesse/main-class/third-class gate, >=5 matches and >=1 victory, most-points winner, tie-break by most matches, one-month duration, Monument activation and 6611-6621 Hero weapon PK-drop exemption; four-build reference observed exact tie on points+matches -> no hero while Lisvus selects the first row (recorded divergence); exact hero skill/stat numeric entitlements and packet runtime remain limitations.",
       "runtimeExpectation": "Goal v13 clean-core runtime: implement hero selection/stand-by, Monument activation, hero weapons/aura/voice and jewelry exemption; add announcement/packet tests; handoff 350."
     },
@@ -3471,7 +3473,7 @@
       "publicDivergenceSummary": "Final target applies crit x4 in all branches, full-failure base 1 and half x0.5; JS/native resisted 0/crit-before-half and public emulator mcrit-only-on-success/player-only failure are recorded divergences; frozen adapter fails 4/14 target vectors, so magic.resist_outcome is advisory in the 79-rule blocking set with crosswalk explanation magic.resist_outcome#1 (issue 293) and re-promotion after Goal v13 runtime alignment."
     },
     "damage.physical_formula": {
-      "reason": "A11 authority ledger / Goal v10 target: R-D3a-3 physical spread model ceiling tracked under A6; runtime #293",
+      "reason": "A11 authority ledger / Goal v10 target: R-D3a-3 physical spread final default tracked under A6; runtime #293",
       "targetClass": "C4-canonical-internal",
       "authorityLabel": "C4-internal-canonical",
       "status": "runtime-handoff",

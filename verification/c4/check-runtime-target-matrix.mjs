@@ -120,7 +120,10 @@ function hasTargetOpenMarker(text) {
 const UNRESOLVED_TEXT_PATTERNS = [
   ...TARGET_OPEN_PATTERNS,
   /\bexplicit[- ]ceilings?(?:\/default)?\b/i,
+  /\bexplicit\s+(?:defaults?|ceilings?)(?:\s*\/\s*ceilings?)?\b/i,
   /\bout[- ]of[- ]scope\b/i,
+  /\bout[- ]of[- ]target\b/i,
+  /\benforcement\s+open\b/i,
   /\bprovisional\b/i,
   /\b(?:target|status|decision|classification|authority)\s+(?:is|remains?|still|currently)?\s*(?:unknown|unresolved)\b/i,
   /^\s*unknown\s*$/i
@@ -897,11 +900,11 @@ function buildMatrix(s, decisions, counts, errors) {
       ruleId: rid, domain: r.domain, group: isPartial ? 'bridged-partial' : 'bridged-proven',
       debtClass: isPartial ? 'runtime-dependent' : 'proof-debt', bridgeStatus: r.formalStatus.refinementStatus,
       refinementModule: rule.refinementModule || null, refinementTheoremCount: (rule.refinementTheorems || []).length,
-      closure: isPartial ? 'explicit ceiling: extracted kernels only; runtime-dependent; not upgradable by pure Lean without fake refinement' : 'closed for claimed scope; keep the audited bridge and zero-warning/standard-axiom gate',
+      closure: isPartial ? 'partial refinement: extracted kernels only; runtime-dependent; not upgradable by pure Lean without fake refinement' : 'closed for claimed scope; keep the audited bridge and zero-warning/standard-axiom gate',
       handoffIssues: r.issueRefs || [], semanticBlocker: false
     });
   }
-  if (wc) formalDebtItems.push({ ruleId: wc.ruleId, domain: wc.domain, group: 'explicit-refinement-ceiling', debtClass: 'runtime-dependent', bridgeStatus: 'none (explicit refinement ceiling)', refinementModule: null, refinementTheoremCount: 0, closure: 'canonical clean-room C4Spec.Stats proven; frozen-parity WeightPenalty bridge stays on inventory.weight_limit_and_penalty; no fake bridge; #331/#340', handoffIssues: wc.issueRefs || [], semanticBlocker: false });
+  if (wc) formalDebtItems.push({ ruleId: wc.ruleId, domain: wc.domain, group: 'partial-refinement', debtClass: 'runtime-dependent', bridgeStatus: 'none (partial refinement)', refinementModule: null, refinementTheoremCount: 0, closure: 'canonical clean-room C4Spec.Stats proven; frozen-parity WeightPenalty bridge stays on inventory.weight_limit_and_penalty; no fake bridge; #331/#340', handoffIssues: wc.issueRefs || [], semanticBlocker: false });
   for (const rid of deathPartyIds) {
     const r = rowByRule.get(rid);
     formalDebtItems.push({ ruleId: rid, domain: r.domain, group: 'death-party-deferral', debtClass: 'runtime-dependent', bridgeStatus: 'none (Aeneas deferred)', refinementModule: null, refinementTheoremCount: 0, closure: 'deferred until Goal v13 clean-core runtime kernels/state exist; do not bridge frozen legacy kernels; C4Spec proofs + oracle vectors carry reference truth', handoffIssues: r.issueRefs || [], semanticBlocker: false });
@@ -930,7 +933,7 @@ function buildMatrix(s, decisions, counts, errors) {
     weightCanonicalVsFrozenSplit: {
       canonicalRuleId: fp.weightCanonicalRuleId, canonicalRefinementStatus: wc ? wc.formalStatus.refinementStatus : null, canonicalLeanStatus: wc ? wc.formalStatus.leanStatus : null,
       frozenRuleId: fp.weightFrozenRuleId, frozenRefinementStatus: wf ? wf.formalStatus.refinementStatus : null, frozenRefinementModule: wf ? (ctx.ruleById.get(fp.weightFrozenRuleId).refinementModule || null) : null,
-      note: 'Canonical weight.penalty_grade_and_effects is clean-room proven with refinementStatus none (explicit refinement ceiling); the C4Refinement.WeightPenalty bridge remains attached only to frozen-parity inventory.weight_limit_and_penalty; no fake bridge.'
+      note: 'Canonical weight.penalty_grade_and_effects is clean-room proven with refinementStatus none (partial refinement); the C4Refinement.WeightPenalty bridge remains attached only to frozen-parity inventory.weight_limit_and_penalty; no fake bridge.'
     },
     deathPartyAeneasDeferral: {
       status: 'deferred', deferredTo: 'Goal v13 clean-core runtime', doNotBridgeFrozenLegacyKernels: true,
@@ -939,13 +942,14 @@ function buildMatrix(s, decisions, counts, errors) {
     },
     gates: { zeroWarnings: true, standardAxiomsOnly: true, noSorryAdmit: true, c4SpecAudits: counts.formal.c4SpecAudits, c4RefinementAudits: counts.formal.c4RefinementAudits, refinementModules: counts.formal.refinementModules, ruleTheoremClaims: counts.formal.ruleTheoremClaims },
     semanticBlockers: [],
-    fakeBridgeAudit: { fakeBridges: 0, partialToProvenDrift: 0, note: 'All 62 refinement theorems are audited with standard axioms only; both partial rules remain partial with explicit ceilings; no bridge targets frozen legacy death/party kernels.' },
+    fakeBridgeAudit: { fakeBridges: 0, partialToProvenDrift: 0, note: 'All ' + counts.formal.c4RefinementAudits + ' refinement theorems are audited with standard axioms only; both partial rules remain partial (post-runtime formal proof debt); no bridge targets frozen legacy death/party kernels.' },
     closurePriorities: [
       { priority: 'P1', label: 'death/party Aeneas deferral + weight canonical/frozen split', ruleIds: [...deathPartyIds, fp.weightCanonicalRuleId, fp.weightFrozenRuleId].filter(Boolean).sort(), closure: 'after Goal v13 clean-core runtime kernels/state exist; no fake bridge' },
-      { priority: 'P2', label: 'partial refinement ceilings', ruleIds: partialIds.slice().sort(), closure: 'only if the unextracted runtime kernels/state appear; keep partial otherwise' },
-      { priority: 'P3', label: 'pure-Lean bridgeable follow-ups', ruleIds: bridgeableIds.slice().sort(), closure: 'optional post-v11 bridge candidates where an extracted kernel exists; candidates may remain non-bridgeable; no fake refinement' },
-      { priority: 'P4', label: 'non-bridge scope boundaries', closure: 'f64/RNG/data/SQL/pipeline rules remain vector/test-pinned; not formal bridge targets' },
-      { priority: 'P5', label: 'documentation reconciliation', closure: 'keep formal counts/ceilings/deferral wording in sync when closure work lands' }
+      { priority: 'P2', label: 'partial refinement (post-runtime formal proof debt)', ruleIds: partialIds.slice().sort(), closure: 'only if the unextracted runtime kernels/state appear; keep partial otherwise' },
+      { priority: 'P3', label: 'pure-Lean bridgeable follow-ups', ruleIds: bridgeableIds.filter((id) => ['enchant.stat_scaling', 'req.bitmask_evaluator', 'damage.reflection'].includes(id)).sort(), closure: 'optional pure-Lean bridge candidates where an extracted kernel exists; may remain non-bridgeable; no fake refinement' },
+      { priority: 'P4', label: 'post-runtime extraction-dependent follow-ups', ruleIds: bridgeableIds.filter((id) => !['enchant.stat_scaling', 'req.bitmask_evaluator', 'damage.reflection'].includes(id)).sort(), closure: 'need runtime/extraction or f64 kernel work; post-runtime proof debt; not semantic unresolved' },
+      { priority: 'P5', label: 'non-bridge scope boundaries', closure: 'f64/RNG/data/SQL/pipeline rules remain vector/test-pinned; not formal bridge targets' },
+      { priority: 'P6', label: 'documentation reconciliation', closure: 'keep formal counts/post-runtime proof-debt wording in sync when closure work lands' }
     ],
     items: formalDebtItems,
     semanticBlockersNote: 'Formal-only proof debt is tracked separately and does not block the semantic target freeze; explicit semantic/scope items live in A1-A11.'
@@ -1791,6 +1795,8 @@ function runSelftest() {
   runCase('negative: invalid targetClass', rowMut((row) => { row.targetClass = 'C4-canonical-unknown'; }));
   runCase('negative: legacy explicit-ceiling targetClass in row', rowMut((row) => { row.targetClass = 'explicit-ceiling/default'; }));
   runCase('negative: legacy out-of-scope row', rowMut((row) => { row.targetClass = 'out-of-scope'; row.authorityLabel = 'out-of-scope'; row.status = 'out-of-scope'; }));
+  runCase('negative: explicit defaults/ceilings wording in row', rowMut((row) => { row.canonicalRuleOrDefault = 'explicit defaults/ceilings frozen'; }));
+  runCase('negative: out-of-target ceiling wording in row', rowMut((row) => { row.runtimeExpectation = 'out-of-target ceiling remains'; }));
   runCase('negative: legacy explicit-ceiling status in row', rowMut((row) => { row.status = 'explicit-ceiling'; }));
   runCase('negative: legacy provisional authorityLabel in row', rowMut((row) => { row.authorityLabel = 'C4-internal-provisional'; }));
   runCase('negative: invalid authorityLabel', rowMut((row) => { row.authorityLabel = 'C4-mystery'; }));
