@@ -26,8 +26,14 @@
       "l2solo-js-formulas",
       "l2solo-js-game-time",
       "l2solo-js-hit-rules",
-      "lisvus-formulas-combat"
+      "lisvus-alt-settings",
+      "lisvus-formulas-combat",
+      "mobius-formulas",
+      "mobius-player-config"
     ]
+  },
+  "references": {
+    "note": "Goal v11 model sync (MSD-02/MSD-03): hit.shield_block vectors pin the block-first target (shield block rolled first, then a conditional perfect-block roll after a successful block; default conditionalRate 4%; perfect block sets damage 1 and never crits). The 4% conditional default and exact factor/rate/special branches are explicit ceilings; pre-cutover JS 5% unconditional perfect-first and Mobius 9% unconditional-first are recorded divergences. magic.resist_outcome outcome-tree vectors are unchanged; damage vectors pin the R-D3a-2 target (magic crit x4 rolled before the two-stage success/resist checks and applied to the outcome-scaled base in every branch: full-failure base 1, half base x0.5, full base; exact two-stage success-probability helper is an explicit ceiling; pre-cutover JS/native resisted 0 and crit-before-half are recorded divergences)."
   },
   "vectors": [
     {
@@ -1628,7 +1634,7 @@
         "dex": 20,
         "facing": true,
         "bow": true,
-        "perfectBlockRate": 5
+        "conditionalRate": 4
       },
       "expected": {
         "perfect": 0,
@@ -1643,7 +1649,10 @@
           "l2solo-js-game-time",
           "l2solo-js-c4-skill-effects",
           "l2solo-js-cold-combat-profile",
-          "lisvus-formulas-combat"
+          "lisvus-formulas-combat",
+          "mobius-formulas",
+          "lisvus-alt-settings",
+          "mobius-player-config"
         ]
       }
     },
@@ -1656,7 +1665,7 @@
         "dex": 20,
         "facing": true,
         "bow": false,
-        "perfectBlockRate": 5
+        "conditionalRate": 4
       },
       "expected": {
         "perfect": 0,
@@ -1671,7 +1680,10 @@
           "l2solo-js-game-time",
           "l2solo-js-c4-skill-effects",
           "l2solo-js-cold-combat-profile",
-          "lisvus-formulas-combat"
+          "lisvus-formulas-combat",
+          "mobius-formulas",
+          "lisvus-alt-settings",
+          "mobius-player-config"
         ]
       }
     },
@@ -1684,7 +1696,7 @@
         "dex": 20,
         "facing": false,
         "bow": true,
-        "perfectBlockRate": 5
+        "conditionalRate": 4
       },
       "expected": {
         "perfect": 0,
@@ -1699,7 +1711,10 @@
           "l2solo-js-game-time",
           "l2solo-js-c4-skill-effects",
           "l2solo-js-cold-combat-profile",
-          "lisvus-formulas-combat"
+          "lisvus-formulas-combat",
+          "mobius-formulas",
+          "lisvus-alt-settings",
+          "mobius-player-config"
         ]
       }
     },
@@ -1712,7 +1727,7 @@
         "dex": 20,
         "facing": false,
         "bow": false,
-        "perfectBlockRate": 5
+        "conditionalRate": 4
       },
       "expected": {
         "perfect": 0,
@@ -1727,7 +1742,10 @@
           "l2solo-js-game-time",
           "l2solo-js-c4-skill-effects",
           "l2solo-js-cold-combat-profile",
-          "lisvus-formulas-combat"
+          "lisvus-formulas-combat",
+          "mobius-formulas",
+          "lisvus-alt-settings",
+          "mobius-player-config"
         ]
       }
     },
@@ -1740,11 +1758,11 @@
         "dex": 20,
         "facing": true,
         "bow": true,
-        "perfectBlockRate": 5
+        "conditionalRate": 4
       },
       "expected": {
-        "perfect": 0.05,
-        "succeed": 0.0623675
+        "perfect": 0.002626,
+        "succeed": 0.063024
       },
       "provenance": {
         "method": "reference_formula",
@@ -1755,7 +1773,10 @@
           "l2solo-js-game-time",
           "l2solo-js-c4-skill-effects",
           "l2solo-js-cold-combat-profile",
-          "lisvus-formulas-combat"
+          "lisvus-formulas-combat",
+          "mobius-formulas",
+          "lisvus-alt-settings",
+          "mobius-player-config"
         ]
       }
     },
@@ -1768,11 +1789,11 @@
         "dex": 20,
         "facing": true,
         "bow": false,
-        "perfectBlockRate": 5
+        "conditionalRate": 4
       },
       "expected": {
-        "perfect": 0.05,
-        "succeed": 0.047975
+        "perfect": 0.00202,
+        "succeed": 0.048479999999999995
       },
       "provenance": {
         "method": "reference_formula",
@@ -1783,7 +1804,10 @@
           "l2solo-js-game-time",
           "l2solo-js-c4-skill-effects",
           "l2solo-js-cold-combat-profile",
-          "lisvus-formulas-combat"
+          "lisvus-formulas-combat",
+          "mobius-formulas",
+          "lisvus-alt-settings",
+          "mobius-player-config"
         ]
       }
     },
@@ -1796,7 +1820,7 @@
         "dex": 20,
         "facing": false,
         "bow": true,
-        "perfectBlockRate": 5
+        "conditionalRate": 4
       },
       "expected": {
         "perfect": 0,
@@ -1811,7 +1835,10 @@
           "l2solo-js-game-time",
           "l2solo-js-c4-skill-effects",
           "l2solo-js-cold-combat-profile",
-          "lisvus-formulas-combat"
+          "lisvus-formulas-combat",
+          "mobius-formulas",
+          "lisvus-alt-settings",
+          "mobius-player-config"
         ]
       }
     },
@@ -1824,7 +1851,7 @@
         "dex": 20,
         "facing": false,
         "bow": false,
-        "perfectBlockRate": 5
+        "conditionalRate": 4
       },
       "expected": {
         "perfect": 0,
@@ -1839,7 +1866,10 @@
           "l2solo-js-game-time",
           "l2solo-js-c4-skill-effects",
           "l2solo-js-cold-combat-profile",
-          "lisvus-formulas-combat"
+          "lisvus-formulas-combat",
+          "mobius-formulas",
+          "lisvus-alt-settings",
+          "mobius-player-config"
         ]
       }
     },
@@ -1852,11 +1882,11 @@
         "dex": 20,
         "facing": true,
         "bow": true,
-        "perfectBlockRate": 5
+        "conditionalRate": 4
       },
       "expected": {
-        "perfect": 0.05,
-        "succeed": 0.24947
+        "perfect": 0.010504,
+        "succeed": 0.252096
       },
       "provenance": {
         "method": "reference_formula",
@@ -1867,7 +1897,10 @@
           "l2solo-js-game-time",
           "l2solo-js-c4-skill-effects",
           "l2solo-js-cold-combat-profile",
-          "lisvus-formulas-combat"
+          "lisvus-formulas-combat",
+          "mobius-formulas",
+          "lisvus-alt-settings",
+          "mobius-player-config"
         ]
       }
     },
@@ -1880,11 +1913,11 @@
         "dex": 20,
         "facing": true,
         "bow": false,
-        "perfectBlockRate": 5
+        "conditionalRate": 4
       },
       "expected": {
-        "perfect": 0.05,
-        "succeed": 0.1919
+        "perfect": 0.00808,
+        "succeed": 0.19391999999999998
       },
       "provenance": {
         "method": "reference_formula",
@@ -1895,7 +1928,10 @@
           "l2solo-js-game-time",
           "l2solo-js-c4-skill-effects",
           "l2solo-js-cold-combat-profile",
-          "lisvus-formulas-combat"
+          "lisvus-formulas-combat",
+          "mobius-formulas",
+          "lisvus-alt-settings",
+          "mobius-player-config"
         ]
       }
     },
@@ -1908,7 +1944,7 @@
         "dex": 20,
         "facing": false,
         "bow": true,
-        "perfectBlockRate": 5
+        "conditionalRate": 4
       },
       "expected": {
         "perfect": 0,
@@ -1923,7 +1959,10 @@
           "l2solo-js-game-time",
           "l2solo-js-c4-skill-effects",
           "l2solo-js-cold-combat-profile",
-          "lisvus-formulas-combat"
+          "lisvus-formulas-combat",
+          "mobius-formulas",
+          "lisvus-alt-settings",
+          "mobius-player-config"
         ]
       }
     },
@@ -1936,7 +1975,7 @@
         "dex": 20,
         "facing": false,
         "bow": false,
-        "perfectBlockRate": 5
+        "conditionalRate": 4
       },
       "expected": {
         "perfect": 0,
@@ -1951,7 +1990,10 @@
           "l2solo-js-game-time",
           "l2solo-js-c4-skill-effects",
           "l2solo-js-cold-combat-profile",
-          "lisvus-formulas-combat"
+          "lisvus-formulas-combat",
+          "mobius-formulas",
+          "lisvus-alt-settings",
+          "mobius-player-config"
         ]
       }
     },
@@ -1964,11 +2006,11 @@
         "dex": 20,
         "facing": true,
         "bow": true,
-        "perfectBlockRate": 5
+        "conditionalRate": 4
       },
       "expected": {
-        "perfect": 0.05,
-        "succeed": 0.49894
+        "perfect": 0.021008,
+        "succeed": 0.504192
       },
       "provenance": {
         "method": "reference_formula",
@@ -1979,7 +2021,10 @@
           "l2solo-js-game-time",
           "l2solo-js-c4-skill-effects",
           "l2solo-js-cold-combat-profile",
-          "lisvus-formulas-combat"
+          "lisvus-formulas-combat",
+          "mobius-formulas",
+          "lisvus-alt-settings",
+          "mobius-player-config"
         ]
       }
     },
@@ -1992,11 +2037,11 @@
         "dex": 20,
         "facing": true,
         "bow": false,
-        "perfectBlockRate": 5
+        "conditionalRate": 4
       },
       "expected": {
-        "perfect": 0.05,
-        "succeed": 0.3838
+        "perfect": 0.01616,
+        "succeed": 0.38783999999999996
       },
       "provenance": {
         "method": "reference_formula",
@@ -2007,7 +2052,10 @@
           "l2solo-js-game-time",
           "l2solo-js-c4-skill-effects",
           "l2solo-js-cold-combat-profile",
-          "lisvus-formulas-combat"
+          "lisvus-formulas-combat",
+          "mobius-formulas",
+          "lisvus-alt-settings",
+          "mobius-player-config"
         ]
       }
     },
@@ -2020,7 +2068,7 @@
         "dex": 20,
         "facing": false,
         "bow": true,
-        "perfectBlockRate": 5
+        "conditionalRate": 4
       },
       "expected": {
         "perfect": 0,
@@ -2035,7 +2083,10 @@
           "l2solo-js-game-time",
           "l2solo-js-c4-skill-effects",
           "l2solo-js-cold-combat-profile",
-          "lisvus-formulas-combat"
+          "lisvus-formulas-combat",
+          "mobius-formulas",
+          "lisvus-alt-settings",
+          "mobius-player-config"
         ]
       }
     },
@@ -2048,7 +2099,7 @@
         "dex": 20,
         "facing": false,
         "bow": false,
-        "perfectBlockRate": 5
+        "conditionalRate": 4
       },
       "expected": {
         "perfect": 0,
@@ -2063,12 +2114,207 @@
           "l2solo-js-game-time",
           "l2solo-js-c4-skill-effects",
           "l2solo-js-cold-combat-profile",
-          "lisvus-formulas-combat"
+          "lisvus-formulas-combat",
+          "mobius-formulas",
+          "lisvus-alt-settings",
+          "mobius-player-config"
         ]
       }
     },
     {
-      "id": "shield-outcome-perfect-first-roll",
+      "id": "shield-chances-cond-0",
+      "ruleId": "hit.shield_block",
+      "arithmetic": "f64",
+      "inputs": {
+        "shieldRate": 20,
+        "dex": 20,
+        "facing": true,
+        "bow": false,
+        "conditionalRate": 0
+      },
+      "expected": {
+        "perfect": 0,
+        "succeed": 0.20199999999999999
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat",
+          "mobius-formulas",
+          "lisvus-alt-settings",
+          "mobius-player-config"
+        ]
+      },
+      "notes": "conditionalRate=0 boundary: zero unconditional perfect-block chance; the block chance b = min(rate/100, 1) goes entirely to succeed."
+    },
+    {
+      "id": "shield-chances-cond-8",
+      "ruleId": "hit.shield_block",
+      "arithmetic": "f64",
+      "inputs": {
+        "shieldRate": 20,
+        "dex": 20,
+        "facing": true,
+        "bow": false,
+        "conditionalRate": 8
+      },
+      "expected": {
+        "perfect": 0.01616,
+        "succeed": 0.18584
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat",
+          "mobius-formulas",
+          "lisvus-alt-settings",
+          "mobius-player-config"
+        ]
+      },
+      "notes": "Parameterizable conditionalRate example (8% after a successful block; 2 x factor-style parameter slot); the default target conditional rate is 4%."
+    },
+    {
+      "id": "shield-chances-cond-8-bow",
+      "ruleId": "hit.shield_block",
+      "arithmetic": "f64",
+      "inputs": {
+        "shieldRate": 20,
+        "dex": 20,
+        "facing": true,
+        "bow": true,
+        "conditionalRate": 8
+      },
+      "expected": {
+        "perfect": 0.021008,
+        "succeed": 0.241592
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat",
+          "mobius-formulas",
+          "lisvus-alt-settings",
+          "mobius-player-config"
+        ]
+      },
+      "notes": "Parameterizable conditionalRate example (8% after a successful block; 2 x factor-style parameter slot); the default target conditional rate is 4%."
+    },
+    {
+      "id": "shield-chances-cond-10",
+      "ruleId": "hit.shield_block",
+      "arithmetic": "f64",
+      "inputs": {
+        "shieldRate": 20,
+        "dex": 20,
+        "facing": true,
+        "bow": false,
+        "conditionalRate": 10
+      },
+      "expected": {
+        "perfect": 0.0202,
+        "succeed": 0.1818
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat",
+          "mobius-formulas",
+          "lisvus-alt-settings",
+          "mobius-player-config"
+        ]
+      },
+      "notes": "Parameterizable conditionalRate example (10% after a successful block; 2 x factor-style parameter slot); the default target conditional rate is 4%."
+    },
+    {
+      "id": "shield-chances-cond-100-boundary",
+      "ruleId": "hit.shield_block",
+      "arithmetic": "f64",
+      "inputs": {
+        "shieldRate": 20,
+        "dex": 20,
+        "facing": true,
+        "bow": false,
+        "conditionalRate": 100
+      },
+      "expected": {
+        "perfect": 0.20199999999999999,
+        "succeed": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat",
+          "mobius-formulas",
+          "lisvus-alt-settings",
+          "mobius-player-config"
+        ]
+      },
+      "notes": "conditionalRate=100 boundary: after a successful block the perfect-block roll always succeeds, so the unconditional succeed chance is 0."
+    },
+    {
+      "id": "shield-chances-rate-clamp-1",
+      "ruleId": "hit.shield_block",
+      "arithmetic": "f64",
+      "inputs": {
+        "shieldRate": 200,
+        "dex": 20,
+        "facing": true,
+        "bow": false,
+        "conditionalRate": 4
+      },
+      "expected": {
+        "perfect": 0.04,
+        "succeed": 0.96
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat",
+          "mobius-formulas",
+          "lisvus-alt-settings",
+          "mobius-player-config"
+        ]
+      },
+      "notes": "Block rate above 100% clamps b = min(rate/100, 1) to 1 (rate 202% before clamp)."
+    },
+    {
+      "id": "shield-outcome-block-miss-perfect-roll-0",
       "ruleId": "hit.shield_block",
       "arithmetic": "boolean",
       "inputs": {
@@ -2076,10 +2322,43 @@
         "dex": 20,
         "facing": true,
         "bow": false,
-        "perfectBlockRate": 5,
         "rolls": [
-          0.96,
+          0.5,
           0
+        ]
+      },
+      "expected": {
+        "outcome": "failed"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat",
+          "mobius-formulas",
+          "lisvus-alt-settings",
+          "mobius-player-config"
+        ]
+      },
+      "notes": "Block roll is made first: a failed block returns failed even when the conditional perfect roll is 0."
+    },
+    {
+      "id": "shield-outcome-block-success-perfect-0.03",
+      "ruleId": "hit.shield_block",
+      "arithmetic": "boolean",
+      "inputs": {
+        "shieldRate": 20,
+        "dex": 20,
+        "facing": true,
+        "bow": false,
+        "rolls": [
+          0.1,
+          0.03
         ]
       },
       "expected": {
@@ -2094,12 +2373,16 @@
           "l2solo-js-game-time",
           "l2solo-js-c4-skill-effects",
           "l2solo-js-cold-combat-profile",
-          "lisvus-formulas-combat"
+          "lisvus-formulas-combat",
+          "mobius-formulas",
+          "lisvus-alt-settings",
+          "mobius-player-config"
         ]
-      }
+      },
+      "notes": "Block succeeds first; conditional perfect roll 0.03 < 0.04 yields perfect."
     },
     {
-      "id": "shield-outcome-succeed-second-roll",
+      "id": "shield-outcome-block-success-perfect-0.04-boundary",
       "ruleId": "hit.shield_block",
       "arithmetic": "boolean",
       "inputs": {
@@ -2107,10 +2390,9 @@
         "dex": 20,
         "facing": true,
         "bow": false,
-        "perfectBlockRate": 5,
         "rolls": [
-          0.94,
-          0.1
+          0.1,
+          0.04
         ]
       },
       "expected": {
@@ -2125,12 +2407,16 @@
           "l2solo-js-game-time",
           "l2solo-js-c4-skill-effects",
           "l2solo-js-cold-combat-profile",
-          "lisvus-formulas-combat"
+          "lisvus-formulas-combat",
+          "mobius-formulas",
+          "lisvus-alt-settings",
+          "mobius-player-config"
         ]
-      }
+      },
+      "notes": "Conditional perfect boundary: strict rollPerfect < 0.04, so exactly 0.04 yields succeed, not perfect."
     },
     {
-      "id": "shield-outcome-fail-second-roll",
+      "id": "shield-outcome-block-boundary-fail",
       "ruleId": "hit.shield_block",
       "arithmetic": "boolean",
       "inputs": {
@@ -2138,40 +2424,8 @@
         "dex": 20,
         "facing": true,
         "bow": false,
-        "perfectBlockRate": 5,
         "rolls": [
-          0.94,
-          0.5
-        ]
-      },
-      "expected": {
-        "outcome": "failed"
-      },
-      "provenance": {
-        "method": "reference_formula",
-        "citationIds": [
-          "l2solo-js-hit-rules",
-          "l2solo-js-attack",
-          "l2solo-js-formulas",
-          "l2solo-js-game-time",
-          "l2solo-js-c4-skill-effects",
-          "l2solo-js-cold-combat-profile",
-          "lisvus-formulas-combat"
-        ]
-      }
-    },
-    {
-      "id": "shield-outcome-not-facing-fails",
-      "ruleId": "hit.shield_block",
-      "arithmetic": "boolean",
-      "inputs": {
-        "shieldRate": 80,
-        "dex": 30,
-        "facing": false,
-        "bow": false,
-        "perfectBlockRate": 5,
-        "rolls": [
-          0.99,
+          0.202,
           0
         ]
       },
@@ -2187,23 +2441,26 @@
           "l2solo-js-game-time",
           "l2solo-js-c4-skill-effects",
           "l2solo-js-cold-combat-profile",
-          "lisvus-formulas-combat"
+          "lisvus-formulas-combat",
+          "mobius-formulas",
+          "lisvus-alt-settings",
+          "mobius-player-config"
         ]
-      }
+      },
+      "notes": "Block boundary: rate 20.2 is not strictly greater than rollBlock*100 = 20.2 at rollBlock 0.202 -> failed."
     },
     {
-      "id": "shield-outcome-bow-rate-x1.3",
+      "id": "shield-outcome-block-boundary-success",
       "ruleId": "hit.shield_block",
       "arithmetic": "boolean",
       "inputs": {
         "shieldRate": 20,
         "dex": 20,
         "facing": true,
-        "bow": true,
-        "perfectBlockRate": 5,
+        "bow": false,
         "rolls": [
-          0.94,
-          0.2
+          0.201,
+          0.04
         ]
       },
       "expected": {
@@ -2218,23 +2475,60 @@
           "l2solo-js-game-time",
           "l2solo-js-c4-skill-effects",
           "l2solo-js-cold-combat-profile",
-          "lisvus-formulas-combat"
+          "lisvus-formulas-combat",
+          "mobius-formulas",
+          "lisvus-alt-settings",
+          "mobius-player-config"
         ]
-      }
+      },
+      "notes": "Block boundary: rate 20.2 > 20.1 at rollBlock 0.201; perfect roll 0.04 is at the boundary -> succeed."
     },
     {
-      "id": "shield-outcome-dex-boundary-clamp",
+      "id": "shield-outcome-bow-rate-x1.3",
       "ruleId": "hit.shield_block",
       "arithmetic": "boolean",
       "inputs": {
         "shieldRate": 20,
-        "dex": 99,
+        "dex": 20,
         "facing": true,
-        "bow": false,
-        "perfectBlockRate": 5,
+        "bow": true,
         "rolls": [
-          0.94,
-          0.8
+          0.25,
+          0.04
+        ]
+      },
+      "expected": {
+        "outcome": "succeed"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat",
+          "mobius-formulas",
+          "lisvus-alt-settings",
+          "mobius-player-config"
+        ]
+      },
+      "notes": "Bow rate x1.3 (26.26) exceeds rollBlock*100 = 25; the same block roll at melee rate 20.2 would fail."
+    },
+    {
+      "id": "shield-outcome-not-facing-fails",
+      "ruleId": "hit.shield_block",
+      "arithmetic": "boolean",
+      "inputs": {
+        "shieldRate": 80,
+        "dex": 30,
+        "facing": false,
+        "bow": false,
+        "rolls": [
+          0,
+          0
         ]
       },
       "expected": {
@@ -2249,9 +2543,47 @@
           "l2solo-js-game-time",
           "l2solo-js-c4-skill-effects",
           "l2solo-js-cold-combat-profile",
-          "lisvus-formulas-combat"
+          "lisvus-formulas-combat",
+          "mobius-formulas",
+          "lisvus-alt-settings",
+          "mobius-player-config"
         ]
-      }
+      },
+      "notes": "Not facing -> block rate 0 -> failed regardless of block/perfection rolls."
+    },
+    {
+      "id": "shield-outcome-dex-boundary-clamp",
+      "ruleId": "hit.shield_block",
+      "arithmetic": "boolean",
+      "inputs": {
+        "shieldRate": 20,
+        "dex": 99,
+        "facing": true,
+        "bow": false,
+        "rolls": [
+          0.4,
+          0.03
+        ]
+      },
+      "expected": {
+        "outcome": "perfect"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat",
+          "mobius-formulas",
+          "lisvus-alt-settings",
+          "mobius-player-config"
+        ]
+      },
+      "notes": "DEX 99 clamped rate 40.8 > 40; block succeeds and 0.03 < 0.04 -> perfect."
     },
     {
       "id": "blow-none-behind",
@@ -3417,6 +3749,31 @@
       }
     },
     {
+      "id": "resist-damage-full",
+      "ruleId": "magic.resist_outcome",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "damage": 100,
+        "outcome": "full"
+      },
+      "expected": {
+        "damage": 100
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat",
+          "mobius-formulas"
+        ]
+      }
+    },
+    {
       "id": "resist-damage-half-round-down",
       "ruleId": "magic.resist_outcome",
       "arithmetic": "f64+integer",
@@ -3436,9 +3793,11 @@
           "l2solo-js-game-time",
           "l2solo-js-c4-skill-effects",
           "l2solo-js-cold-combat-profile",
-          "lisvus-formulas-combat"
+          "lisvus-formulas-combat",
+          "mobius-formulas"
         ]
-      }
+      },
+      "notes": "Non-crit half: max(1, jsRound(101 / 2)) = 51."
     },
     {
       "id": "resist-damage-half-round-up",
@@ -3460,12 +3819,14 @@
           "l2solo-js-game-time",
           "l2solo-js-c4-skill-effects",
           "l2solo-js-cold-combat-profile",
-          "lisvus-formulas-combat"
+          "lisvus-formulas-combat",
+          "mobius-formulas"
         ]
-      }
+      },
+      "notes": "Non-crit half: max(1, jsRound(103 / 2)) = 52."
     },
     {
-      "id": "resist-damage-resisted-zero",
+      "id": "resist-damage-resisted",
       "ruleId": "magic.resist_outcome",
       "arithmetic": "f64+integer",
       "inputs": {
@@ -3473,7 +3834,7 @@
         "outcome": "resisted"
       },
       "expected": {
-        "damage": 0
+        "damage": 1
       },
       "provenance": {
         "method": "reference_formula",
@@ -3484,9 +3845,92 @@
           "l2solo-js-game-time",
           "l2solo-js-c4-skill-effects",
           "l2solo-js-cold-combat-profile",
-          "lisvus-formulas-combat"
+          "lisvus-formulas-combat",
+          "mobius-formulas"
         ]
-      }
+      },
+      "notes": "R-D3a-2 target: full-failure base damage is 1 (pre-cutover JS/native deals 0)."
+    },
+    {
+      "id": "resist-damage-crit-full",
+      "ruleId": "magic.resist_outcome",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "damage": 100,
+        "outcome": "full",
+        "magicCritical": true
+      },
+      "expected": {
+        "damage": 400
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat",
+          "mobius-formulas"
+        ]
+      },
+      "notes": "R-D3a-2 target: magic crit x4 is applied before the resist checks and to the full-success base (400); pre-cutover JS/native ignore crit in the resist outcome damage branch."
+    },
+    {
+      "id": "resist-damage-crit-half",
+      "ruleId": "magic.resist_outcome",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "damage": 101,
+        "outcome": "half",
+        "magicCritical": true
+      },
+      "expected": {
+        "damage": 202
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat",
+          "mobius-formulas"
+        ]
+      },
+      "notes": "R-D3a-2 target: crit x4 applied to the half-scaled base (101 / 2 = 50.5, 4 * 50.5 = 202); pre-cutover JS/native halve after crit."
+    },
+    {
+      "id": "resist-damage-crit-resisted",
+      "ruleId": "magic.resist_outcome",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "damage": 100,
+        "outcome": "resisted",
+        "magicCritical": true
+      },
+      "expected": {
+        "damage": 4
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-formulas",
+          "l2solo-js-game-time",
+          "l2solo-js-c4-skill-effects",
+          "l2solo-js-cold-combat-profile",
+          "lisvus-formulas-combat",
+          "mobius-formulas"
+        ]
+      },
+      "notes": "R-D3a-2 target: crit x4 applied to the full-failure base 1 -> 4 (pre-cutover JS/native deals 0)."
     },
     {
       "id": "effect-land-base-no-modifiers",

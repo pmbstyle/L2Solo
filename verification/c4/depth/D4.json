@@ -185,7 +185,7 @@
       "priority": "P2",
       "owner": "spec-d4d5",
       "justification": "Target B reached: general predicate/transition components proved in WorldRules.lean (leanStatus proven-component, currentLevel B) with an explicit component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: Giran Arena bounds, known/restart/NPC values and arena bound iff.",
-      "limit": "Integer cuboid predicate and boundary coordinates are proved; arena runtime zone registration and duel interaction are covered by arena.* rules / runtime-owned; boundary values vector-pinned. Goal v10 target freeze (A10-06): out-of-scope L2Solo extension; no Goal v11 runtime commitment; #332.",
+      "limit": "Integer cuboid predicate and boundary coordinates are proved; arena runtime zone registration and duel interaction are covered by arena.* rules / runtime-owned; boundary values vector-pinned. Goal v10 target freeze (A10-06): out-of-scope L2Solo extension; no Goal v12 runtime commitment; #332.",
       "currentLevel": "B"
     },
     "aggro.detection": {
@@ -324,7 +324,7 @@
       "priority": "P2",
       "owner": "spec-d4d5",
       "justification": "Target B reached: general predicate/transition components proved in PvpParty.lean (leanStatus proven-component, currentLevel B) with an explicit component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: arena-death active/destination/flags and suppression components.",
-      "limit": "Pure arena-death decision/flags/destination and arena suppression components are proved; native-only arena restart path, duel-session lifecycle and DeathPacket wiring are integration-owned (gap notes). Goal v10 target freeze (A10-06): out-of-scope L2Solo extension; no Goal v11 runtime commitment; #332/#295.",
+      "limit": "Pure arena-death decision/flags/destination and arena suppression components are proved; native-only arena restart path, duel-session lifecycle and DeathPacket wiring are integration-owned (gap notes). Goal v10 target freeze (A10-06): out-of-scope L2Solo extension; no Goal v12 runtime commitment; #332/#295.",
       "currentLevel": "B"
     },
     "restart.escape_recall": {

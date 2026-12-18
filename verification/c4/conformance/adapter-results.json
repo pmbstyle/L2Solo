@@ -2589,6 +2589,61 @@
     },
     {
       "expected": {
+        "damage": 1
+      },
+      "file": "hit-land.json",
+      "inputs": {
+        "damage": 100,
+        "outcome": "resisted"
+      },
+      "message": "damage: expected 1, actual 0",
+      "ruleId": "magic.resist_outcome",
+      "vectorId": "resist-damage-resisted"
+    },
+    {
+      "expected": {
+        "damage": 400
+      },
+      "file": "hit-land.json",
+      "inputs": {
+        "damage": 100,
+        "magicCritical": true,
+        "outcome": "full"
+      },
+      "message": "damage: expected 400, actual 100",
+      "ruleId": "magic.resist_outcome",
+      "vectorId": "resist-damage-crit-full"
+    },
+    {
+      "expected": {
+        "damage": 202
+      },
+      "file": "hit-land.json",
+      "inputs": {
+        "damage": 101,
+        "magicCritical": true,
+        "outcome": "half"
+      },
+      "message": "damage: expected 202, actual 51",
+      "ruleId": "magic.resist_outcome",
+      "vectorId": "resist-damage-crit-half"
+    },
+    {
+      "expected": {
+        "damage": 4
+      },
+      "file": "hit-land.json",
+      "inputs": {
+        "damage": 100,
+        "magicCritical": true,
+        "outcome": "resisted"
+      },
+      "message": "damage: expected 4, actual 0",
+      "ruleId": "magic.resist_outcome",
+      "vectorId": "resist-damage-crit-resisted"
+    },
+    {
+      "expected": {
         "appliedKarmaLost": 500,
         "expMagnitude": 1000000000000,
         "karmaAfter": 0,
@@ -3688,7 +3743,7 @@
       "ruleId": "damage.physical_skill_resolution",
       "supported": 0,
       "unsupported": 0,
-      "vectors": 7
+      "vectors": 9
     },
     {
       "executed": 8,
@@ -4278,7 +4333,7 @@
       "ruleId": "hit.shield_block",
       "supported": 0,
       "unsupported": 0,
-      "vectors": 38
+      "vectors": 46
     },
     {
       "executed": 23,
@@ -4421,14 +4476,14 @@
       "vectors": 6
     },
     {
-      "executed": 10,
-      "fail": 0,
+      "executed": 14,
+      "fail": 4,
       "hasAdapter": true,
       "pass": 10,
       "ruleId": "magic.resist_outcome",
-      "supported": 10,
+      "supported": 14,
       "unsupported": 0,
-      "vectors": 10
+      "vectors": 14
     },
     {
       "executed": 16,
@@ -4458,7 +4513,7 @@
       "ruleId": "manor.order_and_trade",
       "supported": 0,
       "unsupported": 0,
-      "vectors": 10
+      "vectors": 38
     },
     {
       "executed": 1,
@@ -6354,15 +6409,15 @@
   "schemaVersion": 1,
   "tool": "l2-c4-conformance",
   "totals": {
-    "executed": 4292,
-    "fail": 98,
+    "executed": 4296,
+    "fail": 102,
     "pass": 3314,
     "rules": 316,
     "rulesWithAdapter": 178,
     "rulesWithAdapterExecution": 147,
-    "supported": 3412,
+    "supported": 3416,
     "unsupported": 880,
-    "vectors": 7301
+    "vectors": 7343
   },
   "unsupported": [
     {

@@ -15,6 +15,18 @@ and `l2-items-core/src/enchant_rules.rs`:
 * harvest success chance `max(1, 100 - 5 * max(0, |player - target| - 5))`;
 * Strong Type NPC yield multiplier: each skill 4303..=4311 multiplies by
   `skillId - 4301`, then target levels above `seedLevel - 5` add one each;
+* C4 manor accounting target: seed sales credit the castle treasury; at 06:00
+  the projected manor cost (seed purchase + crop procurement) is reserved and
+  debited from the treasury; at 20:00 turnover purchased mature crops transfer
+  to the clan warehouse at 90% of bought count (10% reduction) and unspent
+  reserved funds are credited back; crop procurement debits the treasury plus
+  a 5% floor-rounded commission on cross-territory sales; configuration is
+  limited to the 20:00-06:00 window; daily turnover is anchored at 20:00 with
+  a 6-minute maintenance window (default boundary 20:06). Exact 20:00 deposit
+  vs 20:06 maintenance ordering, config-window boundary enforcement and
+  fee/reward rounding edges are explicit ceilings;
+* `manorClaim` retains only the legacy L2Solo 100% claim policy fallback, not
+  the C4 settlement target;
 * Dimensional Diamond exchange conserves diamonds (cost consumed) and grants
   exactly one Scroll of Escape; fishing rods are enchant-immune for
   6529..=6534, 7560 and 7816..=7831.
@@ -134,8 +146,11 @@ def harvestResultForSeed (catalog : ManorCatalog) (seedId : Nat) (targetLevel : 
   | none => none
   | some seed => some (seed.cropId, harvestCount (strongMultiplier skillIds) seed.level.toNat targetLevel)
 
-/-- Manor turnover boundary: 20:06 local time, daily (`floor((now - 20:06) / DAY) * DAY + 20:06`). -/
-def manorBoundaryMs : Int := 1206000
+/-- Manor turnover boundary: 20:06 local time, anchored at 20:00 plus the default
+6-minute maintenance window (`72,360,000` ms); daily
+(`floor((now - 20:06) / DAY) * DAY + 20:06`).
+The exact 20:00 deposit vs 20:06 maintenance ordering is an explicit ceiling. -/
+def manorBoundaryMs : Int := 72360000
 def manorDayMs : Int := 86400000
 def manorTurnover (now : Int) : Int :=
   ((now - manorBoundaryMs).fdiv manorDayMs) * manorDayMs + manorBoundaryMs
@@ -164,6 +179,23 @@ def manorConfigureAllowed (isCrop : Bool) (quantity price rewardType : Nat)
     (quota : Nat) : Bool :=
   decide (quantity ≤ quota ∧ price ≤ 1000000 ∧ (quantity = 0 ∨ price ≠ 0) ∧
     (isCrop = false ∨ rewardType = 1 ∨ rewardType = 2))
+
+/-- C4 configuration window opens at 20:00 (`72,000,000` ms) and closes at 06:00
+(`21,600,000` ms) local time; the window wraps across midnight. -/
+def manorConfigWindowStartMs : Int := 72000000
+def manorConfigWindowEndMs : Int := 21600000
+
+/-- Configuration is allowed during the 20:00-06:00 window (`tod ≥ 20:00 ∨ tod < 06:00`)
+using Euclidean time-of-day modulo one day. Exact boundary enforcement is an explicit
+ceiling. -/
+def manorConfigWindowAllowed (nowMs : Int) : Bool :=
+  let tod := Int.emod nowMs manorDayMs
+  decide (manorConfigWindowStartMs ≤ tod ∨ tod < manorConfigWindowEndMs)
+
+/-- Configure validation gated by the 20:00-06:00 configuration window. -/
+def manorConfigureAllowedAt (nowMs : Int) (isCrop : Bool) (quantity price rewardType quota : Nat) :
+    Bool :=
+  manorConfigureAllowed isCrop quantity price rewardType quota && manorConfigWindowAllowed nowMs
 
 /-- Tick one pending order row at `now`: before `starts` it stays pending; from `starts`
 an order with positive quantity becomes active and a zero-quantity order is deleted. -/
@@ -200,6 +232,36 @@ def manorBuy (adena treasury : Nat) (order : ManorOrderConfig) (amount : Nat) (n
            leftAfter := remaining - amount, periodAfter := manorTurnover now }
   else none
 
+/-- Projected manor cost reserved at 06:00: seed purchase plus crop procurement. -/
+def manorProjectedCost (seedCost cropCost : Nat) : Nat :=
+  seedCost + cropCost
+
+/-- Outcome of the 06:00 projected manor cost reservation/debit. -/
+structure ManorReserveOutcome where
+  treasuryAfter : Nat
+  reserved : Nat
+  deriving DecidableEq, Repr
+
+/-- Reserve is allowed when the projected cost fits in the castle treasury. -/
+def manorReserveAllowed (treasury projectedCost : Nat) : Bool :=
+  decide (projectedCost ≤ treasury)
+
+/-- At 06:00 reserve and debit the projected cost from the treasury; `none` when the
+treasury cannot cover it. -/
+def manorReserve (treasury seedCost cropCost : Nat) : Option ManorReserveOutcome :=
+  let projected := manorProjectedCost seedCost cropCost
+  if manorReserveAllowed treasury projected then
+    some { treasuryAfter := treasury - projected, reserved := projected }
+  else none
+
+/-- 5% floor-rounded commission on cross-territory crop procurement; zero otherwise. -/
+def manorSellCommission (cost : Nat) (crossTerritory : Bool) : Nat :=
+  if crossTerritory then (cost * 5) / 100 else 0
+
+/-- Crop procurement treasury debit: cost plus cross-territory commission. -/
+def manorSellTreasuryDebit (cost : Nat) (crossTerritory : Bool) : Nat :=
+  cost + manorSellCommission cost crossTerritory
+
 /-- Crop sell reward selection: rewardType 2 uses the secondary reward item, otherwise primary. -/
 def manorSellReward (order : ManorOrderConfig) (row : SeedRow) : Nat :=
   if order.rewardType = 2 then row.secondaryReward else row.primaryReward
@@ -213,22 +275,54 @@ structure ManorSellOutcome where
   rewardCount : Nat
   cropTaken : Nat
   harvestAfter : Nat
+  treasuryAfter : Nat
+  treasuryDebit : Nat
+  commission : Nat
   deriving DecidableEq, Repr
 
-/-- Manor crop sell: take `amount` crops, give the reward item count and add `amount`
-to the mature-crop harvest counter. Treasury direction for crop procurement is
-authority-unresolved and intentionally not modelled. -/
-def manorSell (harvestBefore : Nat) (order : ManorOrderConfig) (row : SeedRow) (now : Int)
-    (amount rewardItemPrice : Nat) : Option ManorSellOutcome :=
+/-- Manor crop procurement (players sell crops to the castle): take `amount` crops, give
+the reward item count, add `amount` to the mature-crop harvest counter and debit
+`cost + cross-territory commission` from the castle treasury. `none` when amount/stock
+caps, the debit/Adena cap, treasury funds or the reward count fail. -/
+def manorSell (treasury harvestBefore : Nat) (order : ManorOrderConfig) (row : SeedRow)
+    (now : Int) (amount rewardItemPrice : Nat) (crossTerritory : Bool) :
+    Option ManorSellOutcome :=
   let cost := amount * order.price
+  let commission := manorSellCommission cost crossTerritory
+  let debit := cost + commission
   let rewardCount := manorSellRewardCount cost rewardItemPrice
   if decide (0 < amount ∧ amount ≤ manorRemaining (some order) now ∧
-      cost ≤ 2147483647 ∧ 0 < rewardCount) then
+      cost ≤ 2147483647 ∧ debit ≤ 2147483647 ∧ debit ≤ treasury ∧ 0 < rewardCount) then
     some { rewardItem := manorSellReward order row, rewardCount := rewardCount,
-           cropTaken := amount, harvestAfter := harvestBefore + amount }
+           cropTaken := amount, harvestAfter := harvestBefore + amount,
+           treasuryAfter := treasury - debit, treasuryDebit := debit,
+           commission := commission }
   else none
 
-/-- Claim a mature harvest entry: removes the entry and grants its count when positive. -/
+/-- Outcome of the 20:00 turnover settlement: mature-harvest transfer, retained crop
+count, unspent-reserve refund and the post-settlement treasury/harvest state. -/
+structure ManorSettlementOutcome where
+  treasuryAfter : Nat
+  transferred : Nat
+  retained : Nat
+  refund : Nat
+  harvestAfter : Nat
+  deriving DecidableEq, Repr
+
+/-- At 20:00 turnover settlement: refund unspent reserve (`reserved - spent`, or 0 when
+`spent > reserved` — explicit ceiling), transfer `floor(90% * matureHarvest)` mature
+crops to the clan warehouse, retain the remaining 10% reduction and clear the harvest
+counter. -/
+def manorSettlement (treasury reserved spent matureHarvest : Nat) : ManorSettlementOutcome :=
+  let refund := if reserved ≥ spent then reserved - spent else 0
+  let transferred := (matureHarvest * 90) / 100
+  let retained := matureHarvest - transferred
+  { treasuryAfter := treasury + refund, transferred := transferred,
+    retained := retained, refund := refund, harvestAfter := 0 }
+
+/-- Legacy L2Solo 100% harvest-claim policy fallback only (not the C4 settlement target):
+removes the entry and grants its full count when positive. C4 turnover settlement is
+modelled by `manorSettlement`. -/
 def manorClaim (harvest : List (Nat × Nat)) (itemId : Nat) :
     Option (Nat × List (Nat × Nat)) :=
   match harvest.find? (fun entry => entry.1 == itemId) with

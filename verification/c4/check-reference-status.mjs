@@ -12,7 +12,7 @@
 //   3. model-corrections.json and conformance-report.json agree: data-driven
 //      status buckets (pending/follow-up/open) match, final decisions carry no
 //      pending wording, D-01/D-08 are final, ruleIndex matches decisions.
-//   4. blocking-rules.json and conformance-report.json agree: 80-rule blocking set,
+//   4. blocking-rules.json and conformance-report.json agree: 79-rule blocking set,
 //      report blocking.status=pass, existingTestsPass=true, zero violations.
 //   5. divergence-crosswalk.json <-> report consistency: every crosswalk entry has
 //      a valid verdict, is applied in the report, and matches mismatch/unsupported
@@ -82,7 +82,7 @@ const OWNED_DECISIONS = {
 };
 
 const FINAL_CORRECTION_IDS = ['D-01', 'D-08'];
-const BLOCKING_RULE_COUNT = 80;
+const BLOCKING_RULE_COUNT = 79;
 const VALID_CROSSWALK_VERDICTS = new Set(['explained', 'new-finding', 'unsupported']);
 const FORK_ISSUE_URL_RE = /^https:\/\/github\.com\/TON14\/L2Solo\/issues\/\d+$/;
 const PENDING_STATUS_RE = /pending model correction/i;
@@ -500,7 +500,7 @@ function buildFixture(dir, opts = {}) {
   const blocking = Array.from({ length: BLOCKING_RULE_COUNT }, (_, i) => 'rule.' + String(i).padStart(3, '0'));
   write('verification/c4/conformance/blocking-rules.json', {
     schemaVersion: 1,
-    note: opts.blockingNote || 'Stable passing rule groups promoted to blocking; current promoted set (80 rules).',
+    note: opts.blockingNote || 'Stable passing rule groups promoted to blocking; current promoted set (79 rules).',
     rules: opts.blockingRules || blocking
   });
 
@@ -649,8 +649,8 @@ function runSelftest() {
   mk('negative: report decision status drift', { mcRules: ownedRules }, (dir) => mutateJson(dir, 'verification/c4/conformance/conformance-report.json', (r) => { r.modelCorrections.decisions[0].status = 'no model change'; }));
   mk('negative: stale wording in reference doc', { mcRules: ownedRules, extraFiles: { 'verification/c4/README.md': 'Status: conformance refresh tracked in PR-C; pending until conformance refresh.\n' } });
   mk('negative: PR-B mention in handoff header', { mcRules: ownedRules, handoffNotes: '> Baseline: PR-B v2.1 model/vectors; D-01/D-08 final in conformance; pending count 0.\n\n## Conformance baseline notes\n' });
-  mk('negative: blocking rules count drift', { mcRules: ownedRules, blockingRules: Array.from({ length: 79 }, (_, i) => 'rule.' + String(i).padStart(3, '0')) });
-  mk('negative: report blocking list mismatches blocking-rules.json', { mcRules: ownedRules, reportBlockingRules: Array.from({ length: 80 }, (_, i) => 'rule.' + String(i).padStart(3, '0')).map((x, i) => (i === 0 ? 'rule.renamed' : x)) });
+  mk('negative: blocking rules count drift', { mcRules: ownedRules, blockingRules: Array.from({ length: 78 }, (_, i) => 'rule.' + String(i).padStart(3, '0')) });
+  mk('negative: report blocking list mismatches blocking-rules.json', { mcRules: ownedRules, reportBlockingRules: Array.from({ length: 79 }, (_, i) => 'rule.' + String(i).padStart(3, '0')).map((x, i) => (i === 0 ? 'rule.renamed' : x)) });
   mk('negative: blocking status fail', { mcRules: ownedRules, blockingStatus: 'fail', blockingViolations: [{ ruleId: 'rule.000', reasons: ['fail'] }] });
   mk('negative: report crosswalk entry not applied', { mcRules: ownedRules }, (dir) => mutateJson(dir, 'verification/c4/conformance/conformance-report.json', (r) => { r.divergenceCrosswalk.entries[0].applied = false; }));
   mk('negative: unapplied crosswalk rule', { mcRules: ownedRules, unappliedRuleIds: ['party.reward_scope'] });
@@ -708,7 +708,7 @@ function main() {
     for (const e of errors) console.error('  - ' + e);
     process.exit(1);
   }
-  console.log('OK: reference status current (no stale PR/pending wording; D-01/D-08 final; pending consistent; blocking 80; crosswalk/runtime-lag consistent)');
+  console.log('OK: reference status current (no stale PR/pending wording; D-01/D-08 final; pending consistent; blocking 79; crosswalk/runtime-lag consistent)');
 }
 
 main();

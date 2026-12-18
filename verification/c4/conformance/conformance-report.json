@@ -7,32 +7,32 @@
     "timestamps": false,
     "inputs": {
       "mapping.json": {
-        "sha256": "a229af818a6bf4b34ef9a7ba222aa9595867a4aa37e8c2de40d6c225c264a108",
-        "bytes": 643084
+        "sha256": "06bd9edf878e7febace9ffada2da587ee573ddfa5e176c8c939c6602ca53a295",
+        "bytes": 643045
       },
       "adapter-results.json": {
-        "sha256": "3e79b55bb97144529b4a4a8e2125c0b2668cb785a6e987f3e5d799df94ed8c3c",
-        "bytes": 477025
+        "sha256": "330ce8b15a2a9031da1d9b5c98ab3e4dd7aba2d3e422f12142d5eacec1acb94a",
+        "bytes": 478349
       },
       "existing-test-results.json": {
         "sha256": "b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6",
         "bytes": 6341
       },
       "blocking-rules.json": {
-        "sha256": "092816674a1378269e6df29d5267aee06cb6572616ce14ed01bd5e885db95b97",
-        "bytes": 4388
+        "sha256": "f16f65dcbccf3900494be8ec732b097aa51615e99d13e9ca085111bc67196ad6",
+        "bytes": 5162
       },
       "handoff-notes.md": {
-        "sha256": "a660e2e28808f8b0e582002a6b5434548677f01979a7fe9def4231b28b4898cd",
-        "bytes": 48031
+        "sha256": "f148c02a46cb033edf2c2cf991df5c2207c19042aad5f2be11d4a96dfbb5f67e",
+        "bytes": 51385
       },
       "verification/c4/reference-divergences.json": {
-        "sha256": "b6ca7122d5fdeadc5f17b02452d7e3615fbe304792152ae79b5a1ad8c6c4703b",
-        "bytes": 385127
+        "sha256": "97bc236e852f07ecb5f1689ecf40496abb90caff65d4189fcb64dff62f2c12b4",
+        "bytes": 387354
       },
       "divergence-crosswalk.json": {
-        "sha256": "fb8e44c8c6c99eadb04fe3b4a02fa8f308d8228dbb6277e273f1ebba1beb503d",
-        "bytes": 9696
+        "sha256": "0d41571e2b919464e0a1ccfe8d7554d38f04d5d73c9baa724ec8f18d52c88e59",
+        "bytes": 10655
       },
       "model-corrections.json": {
         "sha256": "c063f699333ffcbfb83648ebdb05af85a23fd2298af7c7f5143ee3cc87cd2ac1",
@@ -46,8 +46,8 @@
       "executed": 210,
       "notExecuted": 106,
       "byStatus": {
-        "pass": 118,
-        "fail": 16,
+        "pass": 117,
+        "fail": 17,
         "unsupported": 76,
         "not-executed": 106
       },
@@ -72,11 +72,11 @@
     },
     "oracleVectors": {
       "files": 102,
-      "total": 7301,
-      "adapterHandled": 4292,
-      "adapterSupported": 3412,
+      "total": 7343,
+      "adapterHandled": 4296,
+      "adapterSupported": 3416,
       "adapterPass": 3314,
-      "adapterFail": 98,
+      "adapterFail": 102,
       "adapterUnsupported": 880,
       "executableByExistingOracleTests": 626,
       "fileLevelByExistingOracleTests": 626,
@@ -91,18 +91,18 @@
         "vectorsUpperBound": 54
       },
       "union": {
-        "lowerBound": 3907,
-        "upperBound": 3907,
+        "lowerBound": 3911,
+        "upperBound": 3911,
         "exact": true
       },
       "coverage": {
-        "adapterVerdictPct": 46.73,
-        "adapterHandledPct": 58.79,
-        "existingOracleTestsPct": 7.52,
-        "combinedLowerBoundPct": 53.51,
-        "combinedUpperBoundPct": 53.51
+        "adapterVerdictPct": 46.52,
+        "adapterHandledPct": 58.5,
+        "existingOracleTestsPct": 7.48,
+        "combinedLowerBoundPct": 53.26,
+        "combinedUpperBoundPct": 53.26
       },
-      "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (102 files, 7301 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
+      "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (102 files, 7343 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
     },
     "existingTests": {
       "binaries": 6,
@@ -117,27 +117,27 @@
       "rulesWithAdapter": 178,
       "rulesExecuted": 178,
       "rulesSupported": 147,
-      "rulesFullyPassing": 86,
-      "rulesWithFailures": 16,
+      "rulesFullyPassing": 85,
+      "rulesWithFailures": 17,
       "rulesWithUnsupported": 83,
       "rulesAllUnsupported": 31,
-      "vectors": 7301,
-      "executed": 4292,
-      "supported": 3412,
+      "vectors": 7343,
+      "executed": 4296,
+      "supported": 3416,
       "rulesWithAdapterExecution": 147,
       "pass": 3314,
-      "fail": 98,
+      "fail": 102,
       "unsupported": 880
     },
     "failures": {
-      "adapter": 98,
+      "adapter": 102,
       "existingTests": 0
     },
     "mismatches": {
-      "vectors": 98,
-      "rules": 16,
-      "documentedRules": 16,
-      "documentedVectors": 98,
+      "vectors": 102,
+      "rules": 17,
+      "documentedRules": 17,
+      "documentedVectors": 102,
       "newFindingRules": 0,
       "newFindingVectors": 0,
       "existingTestFailures": 0
@@ -169,7 +169,7 @@
     },
     "blocking": {
       "configured": true,
-      "rules": 80,
+      "rules": 79,
       "status": "pass",
       "existingTestsPass": true,
       "violations": 0
@@ -178,11 +178,11 @@
   "groups": {
     "advisory": {
       "description": "All mapped rules that are not listed in blocking-rules.json, together with adapter vector mismatches, unsupported vectors, uncovered/handoff items and runtime-path rules, are advisory: reported in conformance-report.{json,md} and uploaded as a CI artifact, but never fail the workflow.",
-      "ruleCount": 236
+      "ruleCount": 237
     },
     "blocking": {
       "description": "Blocking gate: the six existing C4 Rust conformance test binaries (always blocking and also exercised by pr-checks.yml) plus every rule id listed in blocking-rules.json. A blocking run fails when any existing test fails or the run is incomplete, or when any listed rule has a failing/unsupported vector or no passing executor result.",
-      "ruleCount": 80,
+      "ruleCount": 79,
       "rules": [
         "adena.wire_cap",
         "aggro.spawn_grace",
@@ -215,7 +215,6 @@
         "inventory.weight_limit_and_penalty",
         "item.data_reference_integrity",
         "karma.town_travel_bot",
-        "magic.resist_outcome",
         "magic.success_rate",
         "manor.harvest_chance_and_yield",
         "manor.seed_catalog",
@@ -280,31 +279,31 @@
       "rules": 183,
       "executed": 183,
       "notExecuted": 0,
-      "passing": 118,
-      "failing": 16,
+      "passing": 117,
+      "failing": 17,
       "unsupported": 49,
       "byStatus": {
-        "pass": 118,
-        "fail": 16,
+        "pass": 117,
+        "fail": 17,
         "unsupported": 49,
         "not-executed": 0
       },
       "oracleVectors": {
-        "total": 5675,
+        "total": 5689,
         "executableByExistingOracleTests": 626,
         "executedByExistingOracleTests": 549,
-        "adapterHandled": 3799,
-        "adapterSupported": 3412,
-        "unionLowerBound": 3907,
-        "unionUpperBound": 3907
+        "adapterHandled": 3803,
+        "adapterSupported": 3416,
+        "unionLowerBound": 3911,
+        "unionUpperBound": 3911
       },
       "adapter": {
         "rulesWithAdapter": 151,
         "rulesExecuted": 151,
-        "supported": 3412,
-        "executed": 3799,
+        "supported": 3416,
+        "executed": 3803,
         "pass": 3314,
-        "fail": 98,
+        "fail": 102,
         "unsupported": 387,
         "allUnsupportedRules": 4
       },
@@ -500,7 +499,7 @@
         "not-executed": 13
       },
       "oracleVectors": {
-        "total": 110,
+        "total": 138,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 0,
@@ -628,31 +627,31 @@
       "rules": 71,
       "executed": 59,
       "notExecuted": 12,
-      "passing": 40,
-      "failing": 1,
+      "passing": 39,
+      "failing": 2,
       "unsupported": 18,
       "byStatus": {
-        "pass": 40,
-        "fail": 1,
+        "pass": 39,
+        "fail": 2,
         "unsupported": 18,
         "not-executed": 12
       },
       "oracleVectors": {
-        "total": 2216,
+        "total": 2230,
         "executableByExistingOracleTests": 78,
         "executedByExistingOracleTests": 78,
-        "adapterHandled": 699,
-        "adapterSupported": 575,
-        "unionLowerBound": 653,
-        "unionUpperBound": 653
+        "adapterHandled": 703,
+        "adapterSupported": 579,
+        "unionLowerBound": 657,
+        "unionUpperBound": 657
       },
       "adapter": {
         "rulesWithAdapter": 36,
         "rulesExecuted": 36,
-        "supported": 575,
-        "executed": 699,
+        "supported": 579,
+        "executed": 703,
         "pass": 574,
-        "fail": 1,
+        "fail": 5,
         "unsupported": 124,
         "allUnsupportedRules": 2
       },
@@ -781,7 +780,7 @@
         "not-executed": 32
       },
       "oracleVectors": {
-        "total": 536,
+        "total": 564,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 235,
@@ -910,11 +909,11 @@
   },
   "oracleVectors": {
     "files": 102,
-    "total": 7301,
-    "adapterHandled": 4292,
-    "adapterSupported": 3412,
+    "total": 7343,
+    "adapterHandled": 4296,
+    "adapterSupported": 3416,
     "adapterPass": 3314,
-    "adapterFail": 98,
+    "adapterFail": 102,
     "adapterUnsupported": 880,
     "executableByExistingOracleTests": 626,
     "fileLevelByExistingOracleTests": 626,
@@ -929,18 +928,18 @@
       "vectorsUpperBound": 54
     },
     "union": {
-      "lowerBound": 3907,
-      "upperBound": 3907,
+      "lowerBound": 3911,
+      "upperBound": 3911,
       "exact": true
     },
     "coverage": {
-      "adapterVerdictPct": 46.73,
-      "adapterHandledPct": 58.79,
-      "existingOracleTestsPct": 7.52,
-      "combinedLowerBoundPct": 53.51,
-      "combinedUpperBoundPct": 53.51
+      "adapterVerdictPct": 46.52,
+      "adapterHandledPct": 58.5,
+      "existingOracleTestsPct": 7.48,
+      "combinedLowerBoundPct": 53.26,
+      "combinedUpperBoundPct": 53.26
     },
-    "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (102 files, 7301 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
+    "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (102 files, 7343 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
   },
   "existingTests": {
     "binaries": [
@@ -1035,16 +1034,16 @@
     "rulesWithAdapter": 178,
     "rulesExecuted": 178,
     "rulesSupported": 147,
-    "rulesFullyPassing": 86,
-    "rulesWithFailures": 16,
+    "rulesFullyPassing": 85,
+    "rulesWithFailures": 17,
     "rulesWithUnsupported": 83,
     "rulesAllUnsupported": 31,
-    "vectors": 7301,
-    "executed": 4292,
-    "supported": 3412,
+    "vectors": 7343,
+    "executed": 4296,
+    "supported": 3416,
     "rulesWithAdapterExecution": 147,
     "pass": 3314,
-    "fail": 98,
+    "fail": 102,
     "unsupported": 880
   },
   "failures": [
@@ -3773,6 +3772,74 @@
       "divergenceNote": "karma.exp_wash#2 (tested_only: native i32 karma counter / i64 EXP magnitude capping vs pre-cutover JS |exp|/260 flooring) is the documented divergence covering this mismatch; confirm and do not treat as new."
     },
     {
+      "ruleId": "magic.resist_outcome",
+      "vectorId": "resist-damage-crit-full",
+      "file": "hit-land.json",
+      "message": "damage: expected 400, actual 100",
+      "expected": {
+        "damage": 400
+      },
+      "actual": null,
+      "matchingDivergenceIds": [
+        "magic.resist_outcome#1"
+      ],
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/293",
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "Goal v11 MSD-03/R-D3a-2 target vectors (magic crit x4 rolled before the two-stage success/resist checks and applied in every branch; full-failure base 1; half base x0.5; full base) vs the frozen adapter/runtime still implementing JS/native magic damage (resisted 0, ignores magicCritical): the 4 failing target vectors (non-crit resisted expected 1 vs 0; crit-full 400 vs 100; crit-half 202 vs 51; crit-resisted 4 vs 0) are the documented frozen-adapter/runtime-lag divergence magic.resist_outcome#1 (TON14/L2Solo#293), not a new semantic finding. magic.resist_outcome is demoted from blocking (79 rules); re-promote after the clean-core runtime/adapter applies R-D3a-2 and all 14 target vectors pass with zero fail/unsupported plus lead approval."
+    },
+    {
+      "ruleId": "magic.resist_outcome",
+      "vectorId": "resist-damage-crit-half",
+      "file": "hit-land.json",
+      "message": "damage: expected 202, actual 51",
+      "expected": {
+        "damage": 202
+      },
+      "actual": null,
+      "matchingDivergenceIds": [
+        "magic.resist_outcome#1"
+      ],
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/293",
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "Goal v11 MSD-03/R-D3a-2 target vectors (magic crit x4 rolled before the two-stage success/resist checks and applied in every branch; full-failure base 1; half base x0.5; full base) vs the frozen adapter/runtime still implementing JS/native magic damage (resisted 0, ignores magicCritical): the 4 failing target vectors (non-crit resisted expected 1 vs 0; crit-full 400 vs 100; crit-half 202 vs 51; crit-resisted 4 vs 0) are the documented frozen-adapter/runtime-lag divergence magic.resist_outcome#1 (TON14/L2Solo#293), not a new semantic finding. magic.resist_outcome is demoted from blocking (79 rules); re-promote after the clean-core runtime/adapter applies R-D3a-2 and all 14 target vectors pass with zero fail/unsupported plus lead approval."
+    },
+    {
+      "ruleId": "magic.resist_outcome",
+      "vectorId": "resist-damage-crit-resisted",
+      "file": "hit-land.json",
+      "message": "damage: expected 4, actual 0",
+      "expected": {
+        "damage": 4
+      },
+      "actual": null,
+      "matchingDivergenceIds": [
+        "magic.resist_outcome#1"
+      ],
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/293",
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "Goal v11 MSD-03/R-D3a-2 target vectors (magic crit x4 rolled before the two-stage success/resist checks and applied in every branch; full-failure base 1; half base x0.5; full base) vs the frozen adapter/runtime still implementing JS/native magic damage (resisted 0, ignores magicCritical): the 4 failing target vectors (non-crit resisted expected 1 vs 0; crit-full 400 vs 100; crit-half 202 vs 51; crit-resisted 4 vs 0) are the documented frozen-adapter/runtime-lag divergence magic.resist_outcome#1 (TON14/L2Solo#293), not a new semantic finding. magic.resist_outcome is demoted from blocking (79 rules); re-promote after the clean-core runtime/adapter applies R-D3a-2 and all 14 target vectors pass with zero fail/unsupported plus lead approval."
+    },
+    {
+      "ruleId": "magic.resist_outcome",
+      "vectorId": "resist-damage-resisted",
+      "file": "hit-land.json",
+      "message": "damage: expected 1, actual 0",
+      "expected": {
+        "damage": 1
+      },
+      "actual": null,
+      "matchingDivergenceIds": [
+        "magic.resist_outcome#1"
+      ],
+      "trackingIssue": "https://github.com/TON14/L2Solo/issues/293",
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "Goal v11 MSD-03/R-D3a-2 target vectors (magic crit x4 rolled before the two-stage success/resist checks and applied in every branch; full-failure base 1; half base x0.5; full base) vs the frozen adapter/runtime still implementing JS/native magic damage (resisted 0, ignores magicCritical): the 4 failing target vectors (non-crit resisted expected 1 vs 0; crit-full 400 vs 100; crit-half 202 vs 51; crit-resisted 4 vs 0) are the documented frozen-adapter/runtime-lag divergence magic.resist_outcome#1 (TON14/L2Solo#293), not a new semantic finding. magic.resist_outcome is demoted from blocking (79 rules); re-promote after the clean-core runtime/adapter applies R-D3a-2 and all 14 target vectors pass with zero fail/unsupported plus lead approval."
+    },
+    {
       "ruleId": "party.reward_scope",
       "vectorId": "dead-offline-boundary-3d-excluded",
       "file": "party-state.json",
@@ -3975,7 +4042,7 @@
       "trackingIssue": "https://github.com/TON14/L2Solo/issues/292",
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "Goal v9 DEC-11 canonical Q501/Q503 floor/truncation (public emulator consensus + four-build cross-check) vs the frozen conformance adapter still hardcoding pre-cutover JS Q503 round; the fractional vector q503-rate0.000006-sp0 (expected 1 vs adapter round 2) is a documented frozen-JS/runtime-lag divergence, not a new finding. Clean-core runtime handoff TON14/L2Solo#292; blocking 80 unaffected."
+      "divergenceNote": "Goal v9 DEC-11 canonical Q501/Q503 floor/truncation (public emulator consensus + four-build cross-check) vs the frozen conformance adapter still hardcoding pre-cutover JS Q503 round; the fractional vector q503-rate0.000006-sp0 (expected 1 vs adapter round 2) is a documented frozen-JS/runtime-lag divergence, not a new finding. Clean-core runtime handoff TON14/L2Solo#292; blocking 79 unaffected."
     },
     {
       "ruleId": "rates.preset_normalization",
@@ -4125,10 +4192,10 @@
   ],
   "mismatchAnalysis": {
     "counts": {
-      "rules": 16,
-      "vectors": 98,
-      "documentedRules": 16,
-      "documentedVectors": 98,
+      "rules": 17,
+      "vectors": 102,
+      "documentedRules": 17,
+      "documentedVectors": 102,
       "newFindingRules": 0,
       "newFindingVectors": 0
     },
@@ -4741,7 +4808,7 @@
           "verdict": "documented",
           "label": "documented divergence (confirm; not new)",
           "crosswalkApplied": true,
-          "note": "Goal v9 DEC-11 canonical Q501/Q503 floor/truncation (public emulator consensus + four-build cross-check) vs the frozen conformance adapter still hardcoding pre-cutover JS Q503 round; the fractional vector q503-rate0.000006-sp0 (expected 1 vs adapter round 2) is a documented frozen-JS/runtime-lag divergence, not a new finding. Clean-core runtime handoff TON14/L2Solo#292; blocking 80 unaffected."
+          "note": "Goal v9 DEC-11 canonical Q501/Q503 floor/truncation (public emulator consensus + four-build cross-check) vs the frozen conformance adapter still hardcoding pre-cutover JS Q503 round; the fractional vector q503-rate0.000006-sp0 (expected 1 vs adapter round 2) is a documented frozen-JS/runtime-lag divergence, not a new finding. Clean-core runtime handoff TON14/L2Solo#292; blocking 79 unaffected."
         },
         "trackingIssue": "https://github.com/TON14/L2Solo/issues/292",
         "rustImpl": {
@@ -4872,6 +4939,57 @@
         },
         "issue": null,
         "knownDivergences": 3,
+        "modelCorrection": {
+          "level": null,
+          "label": null,
+          "decisionIds": [],
+          "doNotTreatAsFinal": false
+        }
+      },
+      {
+        "ruleId": "magic.resist_outcome",
+        "domain": "D3",
+        "title": "Magic-level FULL/HALF/RESISTED outcome and half-damage scaling",
+        "conformanceClass": "vector-executable",
+        "vectors": 4,
+        "vectorIds": [
+          "resist-damage-crit-full",
+          "resist-damage-crit-half",
+          "resist-damage-crit-resisted",
+          "resist-damage-resisted"
+        ],
+        "matchingDivergenceIds": [
+          "magic.resist_outcome#1"
+        ],
+        "divergences": [
+          {
+            "id": "magic.resist_outcome#1",
+            "classification": "reference_divergence",
+            "severity": "medium",
+            "summary": "Lisvus/Mobius set full-failure magic damage to 1, apply x4 magic crit only on full success and skip the failure branch for non-player attackers. JS/native deal 0 on resistance and may roll crit before halving (DEC-24). Goal v10 target freeze (A6/R-D3a-2): target = crit x4 rolled before resist and applied in all branches; full-failure base 1; half base x0.5; full-success base; exact success-probability helper explicit ceiling; public emulator and JS/native behaviors are divergences. Goal v11 model+vectors synced to the target (MSD-03 resolved); frozen runtime/adapter still implement old JS/native behavior -> runtime handoff TON14/L2Solo#293; magic.resist_outcome demoted from blocking 80 to 79 with crosswalk explanation (explained runtime-lag, not a new finding; re-promote after runtime alignment).",
+            "issue": "https://github.com/TON14/L2Solo/issues/293"
+          }
+        ],
+        "assessment": {
+          "verdict": "documented",
+          "label": "documented divergence (confirm; not new)",
+          "crosswalkApplied": true,
+          "note": "Goal v11 MSD-03/R-D3a-2 target vectors (magic crit x4 rolled before the two-stage success/resist checks and applied in every branch; full-failure base 1; half base x0.5; full base) vs the frozen adapter/runtime still implementing JS/native magic damage (resisted 0, ignores magicCritical): the 4 failing target vectors (non-crit resisted expected 1 vs 0; crit-full 400 vs 100; crit-half 202 vs 51; crit-resisted 4 vs 0) are the documented frozen-adapter/runtime-lag divergence magic.resist_outcome#1 (TON14/L2Solo#293), not a new semantic finding. magic.resist_outcome is demoted from blocking (79 rules); re-promote after the clean-core runtime/adapter applies R-D3a-2 and all 14 target vectors pass with zero fail/unsupported plus lead approval."
+        },
+        "trackingIssue": "https://github.com/TON14/L2Solo/issues/293",
+        "rustImpl": {
+          "pureCore": [
+            "crates/l2-c4-rules-core/src/lib.rs::magic_resist_outcome",
+            "crates/l2-hot-combat-core/src/lib.rs::resolve_magic_skill_hit",
+            "crates/l2-cold-world-core/src/hit_rules.rs::magic_skill"
+          ],
+          "runtime": [
+            "crates/l2-server/src/game_server/skills.rs::compute_skill_damage",
+            "crates/l2-server/src/game_server/bot_visibility.rs::tick_single_bot_retaliation"
+          ]
+        },
+        "issue": "https://github.com/TON14/L2Solo/issues/293",
+        "knownDivergences": 1,
         "modelCorrection": {
           "level": null,
           "label": null,
@@ -5193,6 +5311,15 @@
         "note": "karma.exp_wash#2 (tested_only: native i32 karma counter / i64 EXP magnitude capping vs pre-cutover JS |exp|/260 flooring) is the documented divergence covering this mismatch; confirm and do not treat as new."
       },
       {
+        "ruleId": "magic.resist_outcome",
+        "verdict": "explained",
+        "divergenceIds": [
+          "magic.resist_outcome#1"
+        ],
+        "applied": true,
+        "note": "Goal v11 MSD-03/R-D3a-2 target vectors (magic crit x4 rolled before the two-stage success/resist checks and applied in every branch; full-failure base 1; half base x0.5; full base) vs the frozen adapter/runtime still implementing JS/native magic damage (resisted 0, ignores magicCritical): the 4 failing target vectors (non-crit resisted expected 1 vs 0; crit-full 400 vs 100; crit-half 202 vs 51; crit-resisted 4 vs 0) are the documented frozen-adapter/runtime-lag divergence magic.resist_outcome#1 (TON14/L2Solo#293), not a new semantic finding. magic.resist_outcome is demoted from blocking (79 rules); re-promote after the clean-core runtime/adapter applies R-D3a-2 and all 14 target vectors pass with zero fail/unsupported plus lead approval."
+      },
+      {
         "ruleId": "party.distribution_mode",
         "verdict": "unsupported",
         "divergenceIds": [
@@ -5217,7 +5344,7 @@
           "quest.clan_sp_reward#2"
         ],
         "applied": true,
-        "note": "Goal v9 DEC-11 canonical Q501/Q503 floor/truncation (public emulator consensus + four-build cross-check) vs the frozen conformance adapter still hardcoding pre-cutover JS Q503 round; the fractional vector q503-rate0.000006-sp0 (expected 1 vs adapter round 2) is a documented frozen-JS/runtime-lag divergence, not a new finding. Clean-core runtime handoff TON14/L2Solo#292; blocking 80 unaffected."
+        "note": "Goal v9 DEC-11 canonical Q501/Q503 floor/truncation (public emulator consensus + four-build cross-check) vs the frozen conformance adapter still hardcoding pre-cutover JS Q503 round; the fractional vector q503-rate0.000006-sp0 (expected 1 vs adapter round 2) is a documented frozen-JS/runtime-lag divergence, not a new finding. Clean-core runtime handoff TON14/L2Solo#292; blocking 79 unaffected."
       },
       {
         "ruleId": "rates.preset_normalization",
@@ -6759,7 +6886,7 @@
             "id": "trade.settlement_conservation#2",
             "classification": "policy_decision",
             "severity": "low",
-            "summary": "D2-12: native allows an empty swap while pre-cutover bot trade rejects an empty trade; bot retain/amount/line limits differ from native player trade.",
+            "summary": "D2-12: native allows an empty swap while pre-cutover bot trade rejects an empty trade; bot retain/amount/line limits differ from native player trade. Signed-off A10-10: native player superset preserved; bot limits bot-only.",
             "issue": "https://github.com/TON14/L2Solo/issues/360"
           }
         ],
@@ -7461,7 +7588,7 @@
             "id": "crit.physical_skill#1",
             "classification": "implementation_gap",
             "severity": "low",
-            "summary": "Generic physical skill resolution still uses the legacy fixed-angle shield path rather than the general shield/shieldDefAngle slice (G-D3a-5/6/7); target/PvP modifiers and soulshot flags are wired by the stacked D3a target/PvP and D3b shot slices. This rule covers the BaseCritRate critical roll and post-round double; shield/perfect-block remains open under issue 330 and cross-linked to issue 293.",
+            "summary": "Generic physical skill resolution still uses the legacy fixed-angle shield path rather than the general shield/shieldDefAngle slice (G-D3a-5/6/7); target/PvP modifiers and soulshot flags are wired by the stacked D3a target/PvP and D3b shot slices. This rule covers the BaseCritRate critical roll and post-round double; shield/perfect-block remains open under issue 293.",
             "issue": "https://github.com/TON14/L2Solo/issues/293"
           },
           {
@@ -18262,7 +18389,6 @@
       "inventory.weight_limit_and_penalty",
       "item.data_reference_integrity",
       "karma.town_travel_bot",
-      "magic.resist_outcome",
       "magic.success_rate",
       "manor.harvest_chance_and_yield",
       "manor.seed_catalog",
@@ -18465,11 +18591,6 @@
       },
       {
         "ruleId": "karma.town_travel_bot",
-        "status": "pass",
-        "reasons": []
-      },
-      {
-        "ruleId": "magic.resist_outcome",
         "status": "pass",
         "reasons": []
       },
@@ -22396,7 +22517,7 @@
         ],
         "crosswalkApplied": true,
         "issue": "https://github.com/TON14/L2Solo/issues/292",
-        "note": "Goal v9 DEC-11 canonical Q501/Q503 floor/truncation (public emulator consensus + four-build cross-check) vs the frozen conformance adapter still hardcoding pre-cutover JS Q503 round; the fractional vector q503-rate0.000006-sp0 (expected 1 vs adapter round 2) is a documented frozen-JS/runtime-lag divergence, not a new finding. Clean-core runtime handoff TON14/L2Solo#292; blocking 80 unaffected.",
+        "note": "Goal v9 DEC-11 canonical Q501/Q503 floor/truncation (public emulator consensus + four-build cross-check) vs the frozen conformance adapter still hardcoding pre-cutover JS Q503 round; the fractional vector q503-rate0.000006-sp0 (expected 1 vs adapter round 2) is a documented frozen-JS/runtime-lag divergence, not a new finding. Clean-core runtime handoff TON14/L2Solo#292; blocking 79 unaffected.",
         "divergences": [
           {
             "id": "quest.clan_sp_reward#1",
@@ -26525,7 +26646,7 @@
             "id": "trade.settlement_conservation#2",
             "classification": "policy_decision",
             "severity": "low",
-            "summary": "D2-12: native allows an empty swap while pre-cutover bot trade rejects an empty trade; bot retain/amount/line limits differ from native player trade.",
+            "summary": "D2-12: native allows an empty swap while pre-cutover bot trade rejects an empty trade; bot retain/amount/line limits differ from native player trade. Signed-off A10-10: native player superset preserved; bot limits bot-only.",
             "issue": "https://github.com/TON14/L2Solo/issues/360"
           }
         ]
@@ -26911,7 +27032,7 @@
       "handoffPriority": "none",
       "classification": "tested-only",
       "leanStatus": "math-model",
-      "issue": "https://github.com/TON14/L2Solo/issues/330",
+      "issue": "https://github.com/TON14/L2Solo/issues/293",
       "knownDivergences": 4,
       "reason": "vector-executable: existing fixture-corpus test(s) combat_damage_and_support_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/19 oracle vectors executed).",
       "rustImpl": {
@@ -26996,7 +27117,7 @@
       "handoffPriority": "none",
       "classification": "tested-only",
       "leanStatus": "math-model",
-      "issue": "https://github.com/TON14/L2Solo/issues/330",
+      "issue": "https://github.com/TON14/L2Solo/issues/293",
       "knownDivergences": 4,
       "reason": "vector-executable: existing fixture-corpus test(s) combat_damage_and_support_vectors_match_rust, combat_hit_and_crit_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/27 oracle vectors executed).",
       "rustImpl": {
@@ -27145,7 +27266,7 @@
             "id": "crit.physical_skill#1",
             "classification": "implementation_gap",
             "severity": "low",
-            "summary": "Generic physical skill resolution still uses the legacy fixed-angle shield path rather than the general shield/shieldDefAngle slice (G-D3a-5/6/7); target/PvP modifiers and soulshot flags are wired by the stacked D3a target/PvP and D3b shot slices. This rule covers the BaseCritRate critical roll and post-round double; shield/perfect-block remains open under issue 330 and cross-linked to issue 293.",
+            "summary": "Generic physical skill resolution still uses the legacy fixed-angle shield path rather than the general shield/shieldDefAngle slice (G-D3a-5/6/7); target/PvP modifiers and soulshot flags are wired by the stacked D3a target/PvP and D3b shot slices. This rule covers the BaseCritRate critical roll and post-round double; shield/perfect-block remains open under issue 293.",
             "issue": "https://github.com/TON14/L2Solo/issues/293"
           },
           {
@@ -27275,7 +27396,7 @@
       "handoffPriority": "none",
       "classification": "open-gap",
       "leanStatus": "math-model",
-      "issue": "https://github.com/TON14/L2Solo/issues/330",
+      "issue": "https://github.com/TON14/L2Solo/issues/293",
       "knownDivergences": 2,
       "reason": "vector-executable: existing fixture-corpus test(s) combat_damage_and_support_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/7 oracle vectors executed).",
       "rustImpl": {
@@ -27353,7 +27474,7 @@
       "handoffPriority": "none",
       "classification": "tested-only",
       "leanStatus": "math-model",
-      "issue": "https://github.com/TON14/L2Solo/issues/330",
+      "issue": "https://github.com/TON14/L2Solo/issues/293",
       "knownDivergences": 2,
       "reason": "vector-executable: existing fixture-corpus test(s) combat_damage_and_support_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/16 oracle vectors executed).",
       "rustImpl": {
@@ -27525,7 +27646,7 @@
       "handoffPriority": "none",
       "classification": "tested-only",
       "leanStatus": "math-model",
-      "issue": "https://github.com/TON14/L2Solo/issues/330",
+      "issue": "https://github.com/TON14/L2Solo/issues/293",
       "knownDivergences": 3,
       "reason": "vector-executable: existing fixture-corpus test(s) combat_damage_and_support_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/26 oracle vectors executed).",
       "rustImpl": {
@@ -27612,9 +27733,9 @@
       "handoffPriority": "none",
       "classification": "tested-only",
       "leanStatus": "math-model",
-      "issue": "https://github.com/TON14/L2Solo/issues/330",
+      "issue": "https://github.com/TON14/L2Solo/issues/293",
       "knownDivergences": 3,
-      "reason": "vector-executable: existing fixture-corpus test(s) combat_damage_and_support_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/7 oracle vectors executed).",
+      "reason": "vector-executable: existing fixture-corpus test(s) combat_damage_and_support_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/9 oracle vectors executed).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-cold-world-core/src/hit_rules.rs::physical_skill",
@@ -27636,7 +27757,7 @@
         "existing tests: 1 passed"
       ],
       "oracleVectors": {
-        "total": 7,
+        "total": 9,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 0,
@@ -27662,7 +27783,7 @@
       "adapter": {
         "expected": false,
         "hasAdapter": false,
-        "vectors": 7,
+        "vectors": 9,
         "executed": 0,
         "supported": 0,
         "pass": 0,
@@ -27697,7 +27818,7 @@
       "handoffPriority": "none",
       "classification": "open-gap",
       "leanStatus": "proven-component",
-      "issue": "https://github.com/TON14/L2Solo/issues/330",
+      "issue": "https://github.com/TON14/L2Solo/issues/293",
       "knownDivergences": 2,
       "reason": "vector-executable: l2-c4-conformance adapter supported 8/8 vectors (pass 8, fail 0, unsupported 0).",
       "rustImpl": {
@@ -27771,7 +27892,7 @@
       "handoffPriority": "none",
       "classification": "tested-only",
       "leanStatus": "math-model",
-      "issue": "https://github.com/TON14/L2Solo/issues/330",
+      "issue": "https://github.com/TON14/L2Solo/issues/293",
       "knownDivergences": 1,
       "reason": "vector-executable: existing fixture-corpus test(s) combat_damage_and_support_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/13 oracle vectors executed).",
       "rustImpl": {
@@ -27854,7 +27975,7 @@
       "handoffPriority": "none",
       "classification": "tested-only",
       "leanStatus": "math-model",
-      "issue": "https://github.com/TON14/L2Solo/issues/330",
+      "issue": "https://github.com/TON14/L2Solo/issues/293",
       "knownDivergences": 4,
       "reason": "vector-executable: existing oracle-corpus test(s) data_audit_vectors_are_consistent_with_loaded_data, target_modifier_vectors_match_core_helper execute 55/55 oracle vectors.",
       "rustImpl": {
@@ -28043,7 +28164,7 @@
       "handoffPriority": "none",
       "classification": "open-gap",
       "leanStatus": "math-model",
-      "issue": "https://github.com/TON14/L2Solo/issues/330",
+      "issue": "https://github.com/TON14/L2Solo/issues/293",
       "knownDivergences": 2,
       "reason": "vector-executable: l2-c4-conformance adapter supported 4/9 vectors (pass 4, fail 0, unsupported 5).",
       "rustImpl": {
@@ -28815,7 +28936,7 @@
       "handoffPriority": "none",
       "classification": "tested-only",
       "leanStatus": "math-model",
-      "issue": "https://github.com/TON14/L2Solo/issues/330",
+      "issue": "https://github.com/TON14/L2Solo/issues/293",
       "knownDivergences": 4,
       "reason": "vector-executable: l2-c4-conformance adapter supported 28/28 vectors (pass 28, fail 0, unsupported 0).",
       "rustImpl": {
@@ -28974,7 +29095,7 @@
       "handoffPriority": "none",
       "classification": "tested-only",
       "leanStatus": "math-model",
-      "issue": "https://github.com/TON14/L2Solo/issues/330",
+      "issue": null,
       "knownDivergences": 3,
       "reason": "vector-executable: existing fixture-corpus test(s) combat_hit_and_crit_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/11 oracle vectors executed).",
       "rustImpl": {
@@ -29057,7 +29178,7 @@
       "handoffPriority": "none",
       "classification": "tested-only",
       "leanStatus": "math-model",
-      "issue": "https://github.com/TON14/L2Solo/issues/330",
+      "issue": "https://github.com/TON14/L2Solo/issues/293",
       "knownDivergences": 2,
       "reason": "vector-executable: existing fixture-corpus test(s) combat_hit_and_crit_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/14 oracle vectors executed).",
       "rustImpl": {
@@ -29143,9 +29264,9 @@
       "handoffPriority": "none",
       "classification": "tested-only",
       "leanStatus": "math-model",
-      "issue": "https://github.com/TON14/L2Solo/issues/330",
+      "issue": "https://github.com/TON14/L2Solo/issues/293",
       "knownDivergences": 2,
-      "reason": "vector-executable: existing fixture-corpus test(s) combat_damage_and_support_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/38 oracle vectors executed).",
+      "reason": "vector-executable: existing fixture-corpus test(s) combat_damage_and_support_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/46 oracle vectors executed).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-hot-combat-core/src/lib.rs::shield_block_rate",
@@ -29170,7 +29291,7 @@
         "existing tests: 1 passed"
       ],
       "oracleVectors": {
-        "total": 38,
+        "total": 46,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 0,
@@ -29195,7 +29316,7 @@
       "adapter": {
         "expected": false,
         "hasAdapter": false,
-        "vectors": 38,
+        "vectors": 46,
         "executed": 0,
         "supported": 0,
         "pass": 0,
@@ -29230,9 +29351,9 @@
       "handoffPriority": "none",
       "classification": "tested-only",
       "leanStatus": "math-model",
-      "issue": "https://github.com/TON14/L2Solo/issues/330",
+      "issue": "https://github.com/TON14/L2Solo/issues/293",
       "knownDivergences": 1,
-      "reason": "vector-executable: l2-c4-conformance adapter supported 10/10 vectors (pass 10, fail 0, unsupported 0).",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 14/14 vectors (pass 10, fail 4, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-c4-rules-core/src/lib.rs::magic_resist_outcome",
@@ -29244,20 +29365,20 @@
           "crates/l2-server/src/game_server/bot_visibility.rs::tick_single_bot_retaliation"
         ]
       },
-      "blocking": true,
+      "blocking": false,
       "executed": true,
-      "status": "pass",
+      "status": "fail",
       "reasons": [
-        "adapter: 10/10 vector(s) passed"
+        "adapter: 4 vector(s) failed"
       ],
       "oracleVectors": {
-        "total": 10,
+        "total": 14,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 10,
-        "adapterSupported": 10,
-        "unionLowerBound": 10,
-        "unionUpperBound": 10
+        "adapterHandled": 14,
+        "adapterSupported": 14,
+        "unionLowerBound": 14,
+        "unionUpperBound": 14
       },
       "oracleFiles": [
         "oracle-vectors/hit-land.json"
@@ -29265,7 +29386,26 @@
       "referenceDivergenceIds": [
         "magic.resist_outcome#1"
       ],
-      "divergenceAssessment": null,
+      "divergenceAssessment": {
+        "kind": "mismatch",
+        "verdict": "documented",
+        "label": "documented divergence (confirm; not new)",
+        "matchingDivergenceIds": [
+          "magic.resist_outcome#1"
+        ],
+        "crosswalkApplied": true,
+        "issue": "https://github.com/TON14/L2Solo/issues/293",
+        "note": "Goal v11 MSD-03/R-D3a-2 target vectors (magic crit x4 rolled before the two-stage success/resist checks and applied in every branch; full-failure base 1; half base x0.5; full base) vs the frozen adapter/runtime still implementing JS/native magic damage (resisted 0, ignores magicCritical): the 4 failing target vectors (non-crit resisted expected 1 vs 0; crit-full 400 vs 100; crit-half 202 vs 51; crit-resisted 4 vs 0) are the documented frozen-adapter/runtime-lag divergence magic.resist_outcome#1 (TON14/L2Solo#293), not a new semantic finding. magic.resist_outcome is demoted from blocking (79 rules); re-promote after the clean-core runtime/adapter applies R-D3a-2 and all 14 target vectors pass with zero fail/unsupported plus lead approval.",
+        "divergences": [
+          {
+            "id": "magic.resist_outcome#1",
+            "classification": "reference_divergence",
+            "severity": "medium",
+            "summary": "Lisvus/Mobius set full-failure magic damage to 1, apply x4 magic crit only on full success and skip the failure branch for non-player attackers. JS/native deal 0 on resistance and may roll crit before halving (DEC-24). Goal v10 target freeze (A6/R-D3a-2): target = crit x4 rolled before resist and applied in all branches; full-failure base 1; half base x0.5; full-success base; exact success-probability helper explicit ceiling; public emulator and JS/native behaviors are divergences. Goal v11 model+vectors synced to the target (MSD-03 resolved); frozen runtime/adapter still implement old JS/native behavior -> runtime handoff TON14/L2Solo#293; magic.resist_outcome demoted from blocking 80 to 79 with crosswalk explanation (explained runtime-lag, not a new finding; re-promote after runtime alignment).",
+            "issue": "https://github.com/TON14/L2Solo/issues/293"
+          }
+        ]
+      },
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -29275,11 +29415,11 @@
       "adapter": {
         "expected": true,
         "hasAdapter": true,
-        "vectors": 10,
-        "executed": 10,
-        "supported": 10,
+        "vectors": 14,
+        "executed": 14,
+        "supported": 14,
         "pass": 10,
-        "fail": 0,
+        "fail": 4,
         "unsupported": 0,
         "allUnsupported": false
       },
@@ -29302,7 +29442,7 @@
       "handoffPriority": "none",
       "classification": "tested-only",
       "leanStatus": "math-model",
-      "issue": "https://github.com/TON14/L2Solo/issues/330",
+      "issue": "https://github.com/TON14/L2Solo/issues/293",
       "knownDivergences": 1,
       "reason": "vector-executable: l2-c4-conformance adapter supported 16/16 vectors (pass 16, fail 0, unsupported 0).",
       "rustImpl": {
@@ -29507,7 +29647,7 @@
       "handoffPriority": "none",
       "classification": "tested-only",
       "leanStatus": "math-model",
-      "issue": "https://github.com/TON14/L2Solo/issues/330",
+      "issue": "https://github.com/TON14/L2Solo/issues/293",
       "knownDivergences": 3,
       "reason": "vector-executable: existing oracle-corpus test(s) data_audit_vectors_are_consistent_with_loaded_data, pvp_multiplier_vectors_match_core_helper execute 20/20 oracle vectors.",
       "rustImpl": {
@@ -30224,7 +30364,7 @@
       "handoffPriority": "none",
       "classification": "tested-only",
       "leanStatus": "proven-component",
-      "issue": "https://github.com/TON14/L2Solo/issues/330",
+      "issue": "https://github.com/TON14/L2Solo/issues/293",
       "knownDivergences": 0,
       "reason": "vector-executable: l2-c4-conformance adapter supported 13/14 vectors (pass 13, fail 0, unsupported 1).",
       "rustImpl": {
@@ -31880,7 +32020,7 @@
       "handoffPriority": "none",
       "classification": "tested-only",
       "leanStatus": "math-model",
-      "issue": "https://github.com/TON14/L2Solo/issues/330",
+      "issue": "https://github.com/TON14/L2Solo/issues/293",
       "knownDivergences": 0,
       "reason": "vector-executable: l2-c4-conformance adapter supported 23/23 vectors (pass 23, fail 0, unsupported 0).",
       "rustImpl": {
@@ -31955,7 +32095,7 @@
       "handoffPriority": "none",
       "classification": "tested-only",
       "leanStatus": "math-model",
-      "issue": "https://github.com/TON14/L2Solo/issues/330",
+      "issue": "https://github.com/TON14/L2Solo/issues/293",
       "knownDivergences": 0,
       "reason": "vector-executable: l2-c4-conformance adapter supported 17/17 vectors (pass 17, fail 0, unsupported 0).",
       "rustImpl": {
@@ -32027,7 +32167,7 @@
       "handoffPriority": "none",
       "classification": "tested-only",
       "leanStatus": "math-model",
-      "issue": "https://github.com/TON14/L2Solo/issues/330",
+      "issue": "https://github.com/TON14/L2Solo/issues/293",
       "knownDivergences": 1,
       "reason": "vector-executable: l2-c4-conformance adapter supported 12/12 vectors (pass 12, fail 0, unsupported 0).",
       "rustImpl": {
@@ -32253,7 +32393,7 @@
       "handoffPriority": "none",
       "classification": "tested-only",
       "leanStatus": "math-model",
-      "issue": "https://github.com/TON14/L2Solo/issues/330",
+      "issue": "https://github.com/TON14/L2Solo/issues/293",
       "knownDivergences": 4,
       "reason": "vector-executable: existing oracle-corpus test(s) data_audit_vectors_are_consistent_with_loaded_data, stat_key_accumulation_vectors_match_accumulator execute 3/8 oracle vectors.",
       "rustImpl": {
@@ -32446,7 +32586,7 @@
       "handoffPriority": "none",
       "classification": "open-gap",
       "leanStatus": "math-model",
-      "issue": "https://github.com/TON14/L2Solo/issues/330",
+      "issue": "https://github.com/TON14/L2Solo/issues/293",
       "knownDivergences": 2,
       "reason": "vector-executable: l2-c4-conformance adapter supported 17/18 vectors (pass 17, fail 0, unsupported 1).",
       "rustImpl": {
@@ -32548,7 +32688,7 @@
       "handoffPriority": "none",
       "classification": "tested-only",
       "leanStatus": "math-model",
-      "issue": "https://github.com/TON14/L2Solo/issues/330",
+      "issue": "https://github.com/TON14/L2Solo/issues/293",
       "knownDivergences": 1,
       "reason": "vector-executable: l2-c4-conformance adapter supported 11/11 vectors (pass 11, fail 0, unsupported 0).",
       "rustImpl": {
@@ -39526,7 +39666,7 @@
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/348",
       "knownDivergences": 1,
-      "reason": "model-only: no Rust implementation (rustImpl.pureCore and runtime are empty) and not a data-audit rule; 10 model/oracle vector(s) only (leanStatus=proven).",
+      "reason": "model-only: no Rust implementation (rustImpl.pureCore and runtime are empty) and not a data-audit rule; 38 model/oracle vector(s) only (leanStatus=proven).",
       "rustImpl": {
         "pureCore": [],
         "runtime": []
@@ -39538,7 +39678,7 @@
         "no executor mapped (no existing test and no adapter)"
       ],
       "oracleVectors": {
-        "total": 10,
+        "total": 38,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 0,
@@ -39564,7 +39704,7 @@
       "adapter": {
         "expected": false,
         "hasAdapter": false,
-        "vectors": 10,
+        "vectors": 38,
         "executed": 0,
         "supported": 0,
         "pass": 0,

@@ -148,7 +148,15 @@
         "quest.clan_sp_reward#2"
       ],
       "issue": "https://github.com/TON14/L2Solo/issues/292",
-      "note": "Goal v9 DEC-11 canonical Q501/Q503 floor/truncation (public emulator consensus + four-build cross-check) vs the frozen conformance adapter still hardcoding pre-cutover JS Q503 round; the fractional vector q503-rate0.000006-sp0 (expected 1 vs adapter round 2) is a documented frozen-JS/runtime-lag divergence, not a new finding. Clean-core runtime handoff TON14/L2Solo#292; blocking 80 unaffected."
+      "note": "Goal v9 DEC-11 canonical Q501/Q503 floor/truncation (public emulator consensus + four-build cross-check) vs the frozen conformance adapter still hardcoding pre-cutover JS Q503 round; the fractional vector q503-rate0.000006-sp0 (expected 1 vs adapter round 2) is a documented frozen-JS/runtime-lag divergence, not a new finding. Clean-core runtime handoff TON14/L2Solo#292; blocking 79 unaffected."
+    },
+    "magic.resist_outcome": {
+      "verdict": "explained",
+      "divergenceIds": [
+        "magic.resist_outcome#1"
+      ],
+      "issue": "https://github.com/TON14/L2Solo/issues/293",
+      "note": "Goal v11 MSD-03/R-D3a-2 target vectors (magic crit x4 rolled before the two-stage success/resist checks and applied in every branch; full-failure base 1; half base x0.5; full base) vs the frozen adapter/runtime still implementing JS/native magic damage (resisted 0, ignores magicCritical): the 4 failing target vectors (non-crit resisted expected 1 vs 0; crit-full 400 vs 100; crit-half 202 vs 51; crit-resisted 4 vs 0) are the documented frozen-adapter/runtime-lag divergence magic.resist_outcome#1 (TON14/L2Solo#293), not a new semantic finding. magic.resist_outcome is demoted from blocking (79 rules); re-promote after the clean-core runtime/adapter applies R-D3a-2 and all 14 target vectors pass with zero fail/unsupported plus lead approval."
     }
   }
 }

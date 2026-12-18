@@ -16,10 +16,10 @@
     "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
     "methods": [
       "reference_formula",
-      "pre_cutover_js_transcribed",
       "reference_data_comparison"
     ],
     "citationIds": [
+      "c4-patch-notes-manor-system",
       "l2solo-data-castle-services",
       "l2solo-data-dimensional-diamonds",
       "l2solo-data-extractable-items",
@@ -29,18 +29,18 @@
       "l2solo-js-backpack",
       "l2solo-js-c4-extractable",
       "l2solo-js-castle-manor",
-      "l2solo-js-castle-manor-bypass",
-      "l2solo-js-castle-services",
       "l2solo-js-datacache",
       "l2solo-js-diamond-catalog",
       "l2solo-js-diamond-exchange",
       "l2solo-js-manor-data",
       "l2solo-rust-c4-rules-core",
-      "l2solo-rust-quest-second-prof"
+      "l2solo-rust-quest-second-prof",
+      "lisvus-castle-manor-manager",
+      "mobius-castle-manor-manager"
     ]
   },
   "references": {
-    "note": "Canonical manor sow uses the Rust/C4 per-level band penalty (issue 211); the pre-cutover JS flat -5 values are annotated as stale. Manor/fishing/rift runtimes are unwired (new issue)."
+    "note": "Goal v11 MSD-01: manor.order_and_trade vectors encode the C4 accounting target: seed sales credit the castle treasury; projected seed+crop cost is reserved/debited at 06:00; 20:00 settlement transfers 90% of mature crops to the clan warehouse (10% reduction) and refunds unspent reserved funds; 5% commission on cross-territory crop procurement; configuration window 20:00-06:00; daily turnover anchored at 20:00 with a 6-minute maintenance window (default 20:06). Explicit ceilings: exact 20:00 vs 20:06 deposit/maintenance ordering, config-window boundary enforcement and fee/reward rounding edges; pre-cutover JS per-sale/no-fee/100%-harvest is a labelled L2Solo policy fallback (A10-13), not the C4 target. Canonical manor sow keeps the C4 per-level band penalty (base 90/20, -5 per target level outside seed +/-5 and beyond |player-target|-5, floor 1%; issue 211); pre-cutover JS flat -5 values are annotated as stale and Lisvus flat -5 is a recorded divergence. Manor/fishing/rift runtimes are unwired (issue 348)."
   },
   "vectors": [
     {
@@ -765,23 +765,109 @@
         "quantity": 10,
         "price": 100,
         "rewardType": 0,
-        "maxAdena": 2147483647
+        "maxAdena": 2147483647,
+        "treasury": 500
       },
       "expected": {
         "ok": true,
         "cost": 1000,
         "rewardType": null,
         "rewardCount": null,
-        "treasuryDelta": 1000
+        "treasuryDelta": 1000,
+        "commission": 0,
+        "treasuryAfter": 1500
       },
       "provenance": {
         "method": "reference_formula",
         "citationIds": [
-          "l2solo-js-castle-manor",
-          "l2solo-js-castle-manor-bypass",
-          "l2solo-js-castle-services"
+          "lisvus-castle-manor-manager",
+          "mobius-castle-manor-manager",
+          "c4-patch-notes-manor-system"
         ]
-      }
+      },
+      "notes": "Seed sale credits the castle treasury by cost = amount * price; no commission."
+    },
+    {
+      "id": "trade-buy-over-stock",
+      "ruleId": "manor.order_and_trade",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "action": "seed",
+        "row": [
+          5016,
+          5073,
+          5103,
+          1864,
+          1878,
+          8100,
+          9000
+        ],
+        "amount": 10,
+        "quantity": 5,
+        "price": 100,
+        "rewardType": 0,
+        "maxAdena": 2147483647,
+        "treasury": 500
+      },
+      "expected": {
+        "ok": false,
+        "cost": 1000,
+        "rewardType": null,
+        "rewardCount": null,
+        "treasuryDelta": 0,
+        "commission": 0,
+        "treasuryAfter": 500
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-castle-manor-manager",
+          "mobius-castle-manor-manager",
+          "c4-patch-notes-manor-system"
+        ]
+      },
+      "notes": "amount > remaining stock: rejected, treasury unchanged."
+    },
+    {
+      "id": "trade-buy-insufficient-adena",
+      "ruleId": "manor.order_and_trade",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "action": "seed",
+        "row": [
+          5016,
+          5073,
+          5103,
+          1864,
+          1878,
+          8100,
+          9000
+        ],
+        "amount": 10,
+        "quantity": 10,
+        "price": 100,
+        "rewardType": 0,
+        "maxAdena": 999,
+        "treasury": 500
+      },
+      "expected": {
+        "ok": false,
+        "cost": 1000,
+        "rewardType": null,
+        "rewardCount": null,
+        "treasuryDelta": 0,
+        "commission": 0,
+        "treasuryAfter": 500
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-castle-manor-manager",
+          "mobius-castle-manor-manager",
+          "c4-patch-notes-manor-system"
+        ]
+      },
+      "notes": "Cost 1000 exceeds buyer Adena 999: rejected, treasury unchanged."
     },
     {
       "id": "trade-amount-over-50000",
@@ -802,97 +888,27 @@
         "quantity": 50001,
         "price": 100,
         "rewardType": 0,
-        "maxAdena": 2147483647
+        "maxAdena": 2147483647,
+        "treasury": 500
       },
       "expected": {
         "ok": false,
         "cost": 5000100,
         "rewardType": null,
         "rewardCount": null,
-        "treasuryDelta": 0
+        "treasuryDelta": 0,
+        "commission": 0,
+        "treasuryAfter": 500
       },
       "provenance": {
         "method": "reference_formula",
         "citationIds": [
-          "l2solo-js-castle-manor",
-          "l2solo-js-castle-manor-bypass",
-          "l2solo-js-castle-services"
+          "lisvus-castle-manor-manager",
+          "mobius-castle-manor-manager",
+          "c4-patch-notes-manor-system"
         ]
-      }
-    },
-    {
-      "id": "trade-crop-bad-reward-type",
-      "ruleId": "manor.order_and_trade",
-      "arithmetic": "integer+state",
-      "inputs": {
-        "action": "crop",
-        "row": [
-          5016,
-          5073,
-          5103,
-          1864,
-          1878,
-          8100,
-          9000
-        ],
-        "amount": 1,
-        "quantity": 1,
-        "price": 100,
-        "rewardType": 3,
-        "maxAdena": 2147483647
       },
-      "expected": {
-        "ok": false,
-        "cost": 100,
-        "rewardType": "primary",
-        "rewardCount": 1,
-        "treasuryDelta": 0
-      },
-      "provenance": {
-        "method": "reference_formula",
-        "citationIds": [
-          "l2solo-js-castle-manor",
-          "l2solo-js-castle-manor-bypass",
-          "l2solo-js-castle-services"
-        ]
-      }
-    },
-    {
-      "id": "trade-crop-ok-primary",
-      "ruleId": "manor.order_and_trade",
-      "arithmetic": "integer+state",
-      "inputs": {
-        "action": "crop",
-        "row": [
-          5016,
-          5073,
-          5103,
-          1864,
-          1878,
-          8100,
-          9000
-        ],
-        "amount": 10,
-        "quantity": 10,
-        "price": 100,
-        "rewardType": 1,
-        "maxAdena": 2147483647
-      },
-      "expected": {
-        "ok": true,
-        "cost": 1000,
-        "rewardType": "primary",
-        "rewardCount": 10,
-        "treasuryDelta": -1000
-      },
-      "provenance": {
-        "method": "reference_formula",
-        "citationIds": [
-          "l2solo-js-castle-manor",
-          "l2solo-js-castle-manor-bypass",
-          "l2solo-js-castle-services"
-        ]
-      }
+      "notes": "Amount over the 50,000 trade bound: rejected, treasury unchanged."
     },
     {
       "id": "trade-price-over-1000000",
@@ -913,23 +929,414 @@
         "quantity": 1,
         "price": 1000001,
         "rewardType": 0,
-        "maxAdena": 2147483647
+        "maxAdena": 2147483647,
+        "treasury": 500
       },
       "expected": {
         "ok": false,
         "cost": 1000001,
         "rewardType": null,
         "rewardCount": null,
-        "treasuryDelta": 0
+        "treasuryDelta": 0,
+        "commission": 0,
+        "treasuryAfter": 500
       },
       "provenance": {
         "method": "reference_formula",
         "citationIds": [
-          "l2solo-js-castle-manor",
-          "l2solo-js-castle-manor-bypass",
-          "l2solo-js-castle-services"
+          "lisvus-castle-manor-manager",
+          "mobius-castle-manor-manager",
+          "c4-patch-notes-manor-system"
         ]
-      }
+      },
+      "notes": "Price over the 1,000,000 configure bound: rejected, treasury unchanged."
+    },
+    {
+      "id": "trade-crop-ok-primary",
+      "ruleId": "manor.order_and_trade",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "action": "crop",
+        "row": [
+          5016,
+          5073,
+          5103,
+          1864,
+          1878,
+          8100,
+          9000
+        ],
+        "amount": 10,
+        "quantity": 10,
+        "price": 100,
+        "rewardType": 1,
+        "maxAdena": 2147483647,
+        "treasury": 5000,
+        "crossTerritory": false,
+        "rewardItemPrice": 100
+      },
+      "expected": {
+        "ok": true,
+        "cost": 1000,
+        "rewardType": "primary",
+        "rewardCount": 10,
+        "treasuryDelta": -1000,
+        "commission": 0,
+        "treasuryAfter": 4000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-castle-manor-manager",
+          "mobius-castle-manor-manager",
+          "c4-patch-notes-manor-system"
+        ]
+      },
+      "notes": "Same-territory crop procurement: no commission; treasury debited cost 1000."
+    },
+    {
+      "id": "trade-crop-ok-secondary",
+      "ruleId": "manor.order_and_trade",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "action": "crop",
+        "row": [
+          5016,
+          5073,
+          5103,
+          1864,
+          1878,
+          8100,
+          9000
+        ],
+        "amount": 10,
+        "quantity": 10,
+        "price": 100,
+        "rewardType": 2,
+        "maxAdena": 2147483647,
+        "treasury": 5000,
+        "crossTerritory": false,
+        "rewardItemPrice": 100
+      },
+      "expected": {
+        "ok": true,
+        "cost": 1000,
+        "rewardType": "secondary",
+        "rewardCount": 10,
+        "treasuryDelta": -1000,
+        "commission": 0,
+        "treasuryAfter": 4000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-castle-manor-manager",
+          "mobius-castle-manor-manager",
+          "c4-patch-notes-manor-system"
+        ]
+      },
+      "notes": "rewardType 2 selects the secondary reward item."
+    },
+    {
+      "id": "trade-crop-cross-territory-fee",
+      "ruleId": "manor.order_and_trade",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "action": "crop",
+        "row": [
+          5016,
+          5073,
+          5103,
+          1864,
+          1878,
+          8100,
+          9000
+        ],
+        "amount": 10,
+        "quantity": 10,
+        "price": 100,
+        "rewardType": 1,
+        "maxAdena": 2147483647,
+        "treasury": 5000,
+        "crossTerritory": true,
+        "rewardItemPrice": 100
+      },
+      "expected": {
+        "ok": true,
+        "cost": 1000,
+        "rewardType": "primary",
+        "rewardCount": 10,
+        "treasuryDelta": -1050,
+        "commission": 50,
+        "treasuryAfter": 3950
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-castle-manor-manager",
+          "mobius-castle-manor-manager",
+          "c4-patch-notes-manor-system"
+        ]
+      },
+      "notes": "Cross-territory crop sale: 5% commission = 50; treasury debited 1050."
+    },
+    {
+      "id": "trade-crop-fee-floor-rounding",
+      "ruleId": "manor.order_and_trade",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "action": "crop",
+        "row": [
+          5016,
+          5073,
+          5103,
+          1864,
+          1878,
+          8100,
+          9000
+        ],
+        "amount": 1,
+        "quantity": 1,
+        "price": 101,
+        "rewardType": 1,
+        "maxAdena": 2147483647,
+        "treasury": 1000,
+        "crossTerritory": true,
+        "rewardItemPrice": 101
+      },
+      "expected": {
+        "ok": true,
+        "cost": 101,
+        "rewardType": "primary",
+        "rewardCount": 1,
+        "treasuryDelta": -106,
+        "commission": 5,
+        "treasuryAfter": 894
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-castle-manor-manager",
+          "mobius-castle-manor-manager",
+          "c4-patch-notes-manor-system"
+        ]
+      },
+      "notes": "Fee floor rounding: cost 101 -> floor(101 * 5 / 100) = 5; treasury debited 106."
+    },
+    {
+      "id": "trade-crop-insufficient-treasury",
+      "ruleId": "manor.order_and_trade",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "action": "crop",
+        "row": [
+          5016,
+          5073,
+          5103,
+          1864,
+          1878,
+          8100,
+          9000
+        ],
+        "amount": 10,
+        "quantity": 10,
+        "price": 100,
+        "rewardType": 1,
+        "maxAdena": 2147483647,
+        "treasury": 1049,
+        "crossTerritory": true,
+        "rewardItemPrice": 100
+      },
+      "expected": {
+        "ok": false,
+        "cost": 1000,
+        "rewardType": "primary",
+        "rewardCount": 10,
+        "treasuryDelta": 0,
+        "commission": 50,
+        "treasuryAfter": 1049
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-castle-manor-manager",
+          "mobius-castle-manor-manager",
+          "c4-patch-notes-manor-system"
+        ]
+      },
+      "notes": "Insufficient treasury: cost 1000 <= treasury 1049 but debit 1050 > treasury; rejected with no treasury movement (cost/commission show the rejected quote)."
+    },
+    {
+      "id": "trade-crop-amount-over-50000",
+      "ruleId": "manor.order_and_trade",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "action": "crop",
+        "row": [
+          5016,
+          5073,
+          5103,
+          1864,
+          1878,
+          8100,
+          9000
+        ],
+        "amount": 50001,
+        "quantity": 50001,
+        "price": 100,
+        "rewardType": 1,
+        "maxAdena": 2147483647,
+        "treasury": 10000000,
+        "crossTerritory": false,
+        "rewardItemPrice": 100
+      },
+      "expected": {
+        "ok": false,
+        "cost": 5000100,
+        "rewardType": "primary",
+        "rewardCount": 50001,
+        "treasuryDelta": 0,
+        "commission": 0,
+        "treasuryAfter": 10000000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-castle-manor-manager",
+          "mobius-castle-manor-manager",
+          "c4-patch-notes-manor-system"
+        ]
+      },
+      "notes": "Sell amount over the 50,000 trade bound: rejected, treasury unchanged."
+    },
+    {
+      "id": "trade-crop-over-stock",
+      "ruleId": "manor.order_and_trade",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "action": "crop",
+        "row": [
+          5016,
+          5073,
+          5103,
+          1864,
+          1878,
+          8100,
+          9000
+        ],
+        "amount": 10,
+        "quantity": 5,
+        "price": 100,
+        "rewardType": 1,
+        "maxAdena": 2147483647,
+        "treasury": 5000,
+        "crossTerritory": false,
+        "rewardItemPrice": 100
+      },
+      "expected": {
+        "ok": false,
+        "cost": 1000,
+        "rewardType": "primary",
+        "rewardCount": 10,
+        "treasuryDelta": 0,
+        "commission": 0,
+        "treasuryAfter": 5000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-castle-manor-manager",
+          "mobius-castle-manor-manager",
+          "c4-patch-notes-manor-system"
+        ]
+      },
+      "notes": "amount > remaining stock: rejected, treasury unchanged."
+    },
+    {
+      "id": "trade-crop-nonpositive-reward",
+      "ruleId": "manor.order_and_trade",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "action": "crop",
+        "row": [
+          5016,
+          5073,
+          5103,
+          1864,
+          1878,
+          8100,
+          9000
+        ],
+        "amount": 1,
+        "quantity": 1,
+        "price": 100,
+        "rewardType": 1,
+        "maxAdena": 2147483647,
+        "treasury": 1000,
+        "crossTerritory": false,
+        "rewardItemPrice": 200
+      },
+      "expected": {
+        "ok": false,
+        "cost": 100,
+        "rewardType": "primary",
+        "rewardCount": 0,
+        "treasuryDelta": 0,
+        "commission": 0,
+        "treasuryAfter": 1000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-castle-manor-manager",
+          "mobius-castle-manor-manager",
+          "c4-patch-notes-manor-system"
+        ]
+      },
+      "notes": "Nonpositive reward: cost 100 / rewardItemPrice 200 -> rewardCount 0 -> rejected, treasury unchanged."
+    },
+    {
+      "id": "trade-crop-bad-reward-type",
+      "ruleId": "manor.order_and_trade",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "action": "crop",
+        "row": [
+          5016,
+          5073,
+          5103,
+          1864,
+          1878,
+          8100,
+          9000
+        ],
+        "amount": 1,
+        "quantity": 1,
+        "price": 100,
+        "rewardType": 3,
+        "maxAdena": 2147483647,
+        "treasury": 1000,
+        "crossTerritory": false,
+        "rewardItemPrice": 100
+      },
+      "expected": {
+        "ok": false,
+        "cost": 100,
+        "rewardType": "primary",
+        "rewardCount": 1,
+        "treasuryDelta": 0,
+        "commission": 0,
+        "treasuryAfter": 1000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-castle-manor-manager",
+          "mobius-castle-manor-manager",
+          "c4-patch-notes-manor-system"
+        ]
+      },
+      "notes": "Crop procurement requires rewardType 1 or 2: rejected; reward fields show the default primary selection of the rejected quote."
     },
     {
       "id": "tick-pending",
@@ -995,6 +1402,446 @@
       }
     },
     {
+      "id": "reserve-ok",
+      "ruleId": "manor.order_and_trade",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "treasury": 1000,
+        "seedCost": 100,
+        "cropCost": 200
+      },
+      "expected": {
+        "ok": true,
+        "treasuryAfter": 700,
+        "reserved": 300
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-castle-manor-manager",
+          "mobius-castle-manor-manager",
+          "c4-patch-notes-manor-system"
+        ]
+      },
+      "notes": "projectedCost 300 <= treasury 1000: reserve 300, treasuryAfter 700."
+    },
+    {
+      "id": "reserve-seed-plus-crop",
+      "ruleId": "manor.order_and_trade",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "treasury": 5000,
+        "seedCost": 1200,
+        "cropCost": 800
+      },
+      "expected": {
+        "ok": true,
+        "treasuryAfter": 3000,
+        "reserved": 2000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-castle-manor-manager",
+          "mobius-castle-manor-manager",
+          "c4-patch-notes-manor-system"
+        ]
+      },
+      "notes": "projectedCost = seedCost + cropCost = 2000; reserve 2000, treasuryAfter 3000."
+    },
+    {
+      "id": "reserve-zero",
+      "ruleId": "manor.order_and_trade",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "treasury": 0,
+        "seedCost": 0,
+        "cropCost": 0
+      },
+      "expected": {
+        "ok": true,
+        "treasuryAfter": 0,
+        "reserved": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-castle-manor-manager",
+          "mobius-castle-manor-manager",
+          "c4-patch-notes-manor-system"
+        ]
+      },
+      "notes": "projectedCost 0 <= treasury 0: reserve allowed with 0 reserved."
+    },
+    {
+      "id": "reserve-insufficient",
+      "ruleId": "manor.order_and_trade",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "treasury": 100,
+        "seedCost": 100,
+        "cropCost": 1
+      },
+      "expected": {
+        "ok": false,
+        "treasuryAfter": null,
+        "reserved": null
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-castle-manor-manager",
+          "mobius-castle-manor-manager",
+          "c4-patch-notes-manor-system"
+        ]
+      },
+      "notes": "projectedCost 101 > treasury 100: reserve rejected (Option none), no treasury change."
+    },
+    {
+      "id": "settlement-90pct-even",
+      "ruleId": "manor.order_and_trade",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "treasury": 1000,
+        "reserved": 1000,
+        "spent": 1000,
+        "matureHarvest": 100
+      },
+      "expected": {
+        "treasuryAfter": 1000,
+        "transferred": 90,
+        "retained": 10,
+        "refund": 0,
+        "harvestAfter": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-castle-manor-manager",
+          "mobius-castle-manor-manager",
+          "c4-patch-notes-manor-system"
+        ]
+      },
+      "notes": "100 mature crops transfer 90 (90%) to the clan warehouse and retain 10; full spend leaves refund 0."
+    },
+    {
+      "id": "settlement-90pct-round-down",
+      "ruleId": "manor.order_and_trade",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "treasury": 1000,
+        "reserved": 900,
+        "spent": 900,
+        "matureHarvest": 101
+      },
+      "expected": {
+        "treasuryAfter": 1000,
+        "transferred": 90,
+        "retained": 11,
+        "refund": 0,
+        "harvestAfter": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-castle-manor-manager",
+          "mobius-castle-manor-manager",
+          "c4-patch-notes-manor-system"
+        ]
+      },
+      "notes": "101 mature crops -> transferred = floor(101 * 90 / 100) = 90, retained 11 (round down)."
+    },
+    {
+      "id": "settlement-refund-unspent",
+      "ruleId": "manor.order_and_trade",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "treasury": 500,
+        "reserved": 1000,
+        "spent": 600,
+        "matureHarvest": 100
+      },
+      "expected": {
+        "treasuryAfter": 900,
+        "transferred": 90,
+        "retained": 10,
+        "refund": 400,
+        "harvestAfter": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-castle-manor-manager",
+          "mobius-castle-manor-manager",
+          "c4-patch-notes-manor-system"
+        ]
+      },
+      "notes": "Unspent reserve 1000 - 600 = 400 credited back; treasury 500 -> 900."
+    },
+    {
+      "id": "settlement-full-spend",
+      "ruleId": "manor.order_and_trade",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "treasury": 500,
+        "reserved": 1000,
+        "spent": 1000,
+        "matureHarvest": 50
+      },
+      "expected": {
+        "treasuryAfter": 500,
+        "transferred": 45,
+        "retained": 5,
+        "refund": 0,
+        "harvestAfter": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-castle-manor-manager",
+          "mobius-castle-manor-manager",
+          "c4-patch-notes-manor-system"
+        ]
+      },
+      "notes": "Full spend 1000 == reserved 1000: refund 0; 50 mature crops -> 45 transferred / 5 retained."
+    },
+    {
+      "id": "settlement-over-reserve",
+      "ruleId": "manor.order_and_trade",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "treasury": 500,
+        "reserved": 600,
+        "spent": 700,
+        "matureHarvest": 100
+      },
+      "expected": {
+        "treasuryAfter": 500,
+        "transferred": 90,
+        "retained": 10,
+        "refund": 0,
+        "harvestAfter": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-castle-manor-manager",
+          "mobius-castle-manor-manager",
+          "c4-patch-notes-manor-system"
+        ]
+      },
+      "notes": "Explicit ceiling: spent 700 > reserved 600 -> refund 0 (no negative refund); 100 mature crops -> 90 transferred / 10 retained."
+    },
+    {
+      "id": "settlement-zero",
+      "ruleId": "manor.order_and_trade",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "treasury": 0,
+        "reserved": 0,
+        "spent": 0,
+        "matureHarvest": 0
+      },
+      "expected": {
+        "treasuryAfter": 0,
+        "transferred": 0,
+        "retained": 0,
+        "refund": 0,
+        "harvestAfter": 0
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-castle-manor-manager",
+          "mobius-castle-manor-manager",
+          "c4-patch-notes-manor-system"
+        ]
+      },
+      "notes": "Zero settlement: refund 0, treasury 0, transferred 0, retained 0, harvestAfter 0."
+    },
+    {
+      "id": "window-2000-allowed",
+      "ruleId": "manor.order_and_trade",
+      "arithmetic": "boolean+time",
+      "inputs": {
+        "nowMs": 72000000,
+        "isCrop": true,
+        "quantity": 10,
+        "price": 100,
+        "rewardType": 1,
+        "quota": 9000
+      },
+      "expected": {
+        "windowAllowed": true,
+        "configureAllowed": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-castle-manor-manager",
+          "mobius-castle-manor-manager",
+          "c4-patch-notes-manor-system"
+        ]
+      },
+      "notes": "20:00 is the inclusive start of the 20:00-06:00 configuration window."
+    },
+    {
+      "id": "window-1959-denied",
+      "ruleId": "manor.order_and_trade",
+      "arithmetic": "boolean+time",
+      "inputs": {
+        "nowMs": 71940000,
+        "isCrop": true,
+        "quantity": 10,
+        "price": 100,
+        "rewardType": 1,
+        "quota": 9000
+      },
+      "expected": {
+        "windowAllowed": false,
+        "configureAllowed": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-castle-manor-manager",
+          "mobius-castle-manor-manager",
+          "c4-patch-notes-manor-system"
+        ]
+      },
+      "notes": "19:59 is outside 20:00-06:00: denied."
+    },
+    {
+      "id": "window-0559-allowed",
+      "ruleId": "manor.order_and_trade",
+      "arithmetic": "boolean+time",
+      "inputs": {
+        "nowMs": 21540000,
+        "isCrop": true,
+        "quantity": 10,
+        "price": 100,
+        "rewardType": 1,
+        "quota": 9000
+      },
+      "expected": {
+        "windowAllowed": true,
+        "configureAllowed": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-castle-manor-manager",
+          "mobius-castle-manor-manager",
+          "c4-patch-notes-manor-system"
+        ]
+      },
+      "notes": "05:59 is inside 20:00-06:00: allowed."
+    },
+    {
+      "id": "window-0600-denied",
+      "ruleId": "manor.order_and_trade",
+      "arithmetic": "boolean+time",
+      "inputs": {
+        "nowMs": 21600000,
+        "isCrop": true,
+        "quantity": 10,
+        "price": 100,
+        "rewardType": 1,
+        "quota": 9000
+      },
+      "expected": {
+        "windowAllowed": false,
+        "configureAllowed": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-castle-manor-manager",
+          "mobius-castle-manor-manager",
+          "c4-patch-notes-manor-system"
+        ]
+      },
+      "notes": "06:00 is the exclusive end of the configuration window: denied."
+    },
+    {
+      "id": "window-2006-allowed",
+      "ruleId": "manor.order_and_trade",
+      "arithmetic": "boolean+time",
+      "inputs": {
+        "nowMs": 72360000,
+        "isCrop": true,
+        "quantity": 10,
+        "price": 100,
+        "rewardType": 1,
+        "quota": 9000
+      },
+      "expected": {
+        "windowAllowed": true,
+        "configureAllowed": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-castle-manor-manager",
+          "mobius-castle-manor-manager",
+          "c4-patch-notes-manor-system"
+        ]
+      },
+      "notes": "20:06 is inside the window; 20:00 anchor vs 20:06 maintenance boundary is an explicit ceiling."
+    },
+    {
+      "id": "window-daywrap-0100-allowed",
+      "ruleId": "manor.order_and_trade",
+      "arithmetic": "boolean+time",
+      "inputs": {
+        "nowMs": 90000000,
+        "isCrop": true,
+        "quantity": 10,
+        "price": 100,
+        "rewardType": 1,
+        "quota": 9000
+      },
+      "expected": {
+        "windowAllowed": true,
+        "configureAllowed": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-castle-manor-manager",
+          "mobius-castle-manor-manager",
+          "c4-patch-notes-manor-system"
+        ]
+      },
+      "notes": "Day wrap: 01:00 next day (time-of-day 01:00) is inside 20:00-06:00: allowed."
+    },
+    {
+      "id": "window-daywrap-1500-denied",
+      "ruleId": "manor.order_and_trade",
+      "arithmetic": "boolean+time",
+      "inputs": {
+        "nowMs": 54000000,
+        "isCrop": true,
+        "quantity": 10,
+        "price": 100,
+        "rewardType": 1,
+        "quota": 9000
+      },
+      "expected": {
+        "windowAllowed": false,
+        "configureAllowed": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-castle-manor-manager",
+          "mobius-castle-manor-manager",
+          "c4-patch-notes-manor-system"
+        ]
+      },
+      "notes": "Day wrap control: 15:00 is outside 20:00-06:00: denied."
+    },
+    {
       "id": "turnover-daily-boundary",
       "ruleId": "manor.order_and_trade",
       "arithmetic": "integer+time",
@@ -1015,22 +1862,73 @@
       }
     },
     {
-      "id": "js-treasury-direction-audit",
+      "id": "turnover-maintenance-2000",
       "ruleId": "manor.order_and_trade",
-      "arithmetic": "data",
+      "arithmetic": "integer+time",
       "inputs": {
-        "seedBuyTreasuryDelta": 1,
-        "cropSellTreasuryDelta": -1
+        "nowMs": 72001000,
+        "dayMs": 86400000,
+        "boundaryMs": 72360000
       },
       "expected": {
-        "seedBuy": "owner treasury credited",
-        "cropSell": "owner treasury debited in JS (direction needs C4 confirmation)",
-        "authority": "unresolved"
+        "turnover": -86400000,
+        "nextTurnover": 0
       },
       "provenance": {
         "method": "reference_formula",
         "citationIds": [
-          "l2solo-js-castle-manor"
+          "lisvus-castle-manor-manager",
+          "mobius-castle-manor-manager",
+          "c4-patch-notes-manor-system"
+        ]
+      },
+      "notes": "20:00:01 is during the 20:00-20:06 maintenance window: cycle-relative previous turnover -86400000 and next 20:06 boundary 0. Daily turnover is anchored at 20:00 with the 6-minute maintenance window (default boundary 20:06); exact 20:00 vs 20:06 deposit/maintenance ordering and fee/reward rounding edges are explicit ceilings. Lean manorBoundaryMs is 72,360,000 ms (20:06) and these expected values are cycle-relative offsets floor((nowMs - boundaryMs) / dayMs) * dayMs (next = turnover + dayMs): maintenance-2000 -> {turnover:-86400000, nextTurnover:0}; 2006-exact -> {turnover:0, nextTurnover:86400000}."
+    },
+    {
+      "id": "turnover-2006-exact",
+      "ruleId": "manor.order_and_trade",
+      "arithmetic": "integer+time",
+      "inputs": {
+        "nowMs": 72360000,
+        "dayMs": 86400000,
+        "boundaryMs": 72360000
+      },
+      "expected": {
+        "turnover": 0,
+        "nextTurnover": 86400000
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-castle-manor-manager",
+          "mobius-castle-manor-manager",
+          "c4-patch-notes-manor-system"
+        ]
+      },
+      "notes": "Exact 20:06 boundary: cycle-relative turnover 0 and next turnover 86400000. Daily turnover is anchored at 20:00 with the 6-minute maintenance window (default boundary 20:06); exact 20:00 vs 20:06 deposit/maintenance ordering and fee/reward rounding edges are explicit ceilings. Lean manorBoundaryMs is 72,360,000 ms (20:06) and these expected values are cycle-relative offsets floor((nowMs - boundaryMs) / dayMs) * dayMs (next = turnover + dayMs): maintenance-2000 -> {turnover:-86400000, nextTurnover:0}; 2006-exact -> {turnover:0, nextTurnover:86400000}."
+    },
+    {
+      "id": "treasury-direction-confirmed",
+      "ruleId": "manor.order_and_trade",
+      "arithmetic": "data",
+      "inputs": {
+        "seedSaleTreasuryDelta": 1,
+        "cropProcurementTreasuryDelta": -1
+      },
+      "expected": {
+        "seedSaleTreasuryDelta": 1,
+        "cropProcurementTreasuryDelta": -1,
+        "commissionPct": 5,
+        "matureTransferPct": 90,
+        "configWindow": "20:00-06:00",
+        "authority": "confirmed C4 target"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "lisvus-castle-manor-manager",
+          "mobius-castle-manor-manager",
+          "c4-patch-notes-manor-system"
         ]
       }
     },

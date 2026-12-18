@@ -8,8 +8,9 @@ Clean-room exact rational/integer model of the D3a combat rules:
 
 * hit chance with z-difference, behind/side/front and night modifiers and the
   [200, 980] per-mille clamp (`hit.physical`, `hit.night`);
-* shield block rate (DEX bonus, bow x1.3, facing), perfect/succeed/fail
-  ordering and the shield P.Def contribution (`hit.shield_block`);
+* shield block rate (DEX bonus, bow x1.3, facing), block-first roll with a
+  conditional perfect block after a successful block and the shield P.Def
+  contribution (`hit.shield_block`);
 * blow land table (`hit.blow_land`);
 * damage rounding, minimum-damage and half-resist semantics
   (`damage.rounding_and_minimum`);
@@ -19,8 +20,9 @@ Clean-room exact rational/integer model of the D3a combat rules:
 * collective/skill/magic critical rate composition, strict >1000-per-mille roll,
   Critical Anger 4681 and x4 magic critical (`crit.physical`,
   `crit.physical_skill`, `crit.magic`);
-* magic-level success rate (1.3^diff cap/clamp) and the FULL/HALF/RESISTED
-  outcome tree (`magic.success_rate`, `magic.resist_outcome`);
+* magic-level success rate (1.3^diff cap/clamp), the FULL/HALF/RESISTED
+  outcome tree and x4 magic critical applied to the outcome-scaled base in
+  every branch (`magic.success_rate`, `magic.resist_outcome`);
 * physical skill resolution (shield roll, pDef guard, formula choice, modifier,
   skill crit and post-round doubling) (`damage.physical_skill_resolution`);
 * melee reflection split (`damage.reflection`);
@@ -72,7 +74,9 @@ inductive ShieldOutcome where
   | failed | succeed | perfect
   deriving DecidableEq, Repr
 
-def shieldPerfectBlockRate : Rat := 5 / 100
+/-- Conditional perfect-block rate applied only after a successful block
+(default 4%). -/
+def shieldConditionalPerfectRate : Rat := 4 / 100
 
 /-- Shield block percentage: zero when no shield rate or not facing, otherwise
 `shieldRate * DEX_mod`, multiplied by 1.3 for bow attacks. -/
@@ -80,20 +84,34 @@ def shieldBlockRate (shieldRate dexMod : Rat) (facing bow : Bool) : Rat :=
   if shieldRate ≤ 0 ∨ !facing then 0
   else shieldRate * dexMod * (if bow then 13 / 10 else 1)
 
-/-- Perfect (5%) and conditional succeed probabilities (`shieldChances`). -/
-def shieldChances (shieldRate dexMod : Rat) (facing bow : Bool) : Rat × Rat :=
+/-- Unconditional perfect and succeed probabilities for a configurable
+conditional perfect-block rate: with `b = min (rate / 100) 1` the perfect
+probability is `b * conditionalRate` and the succeed probability is
+`b * (1 - conditionalRate)`; both are `0` when the block rate is non-positive. -/
+def shieldChancesWith (conditionalRate : Rat) (shieldRate dexMod : Rat)
+    (facing bow : Bool) : Rat × Rat :=
   let rate := shieldBlockRate shieldRate dexMod facing bow
   if rate ≤ 0 then (0, 0)
-  else (shieldPerfectBlockRate, (1 - shieldPerfectBlockRate) * min (rate / 100) 1)
+  else
+    let b := min (rate / 100) 1
+    (b * conditionalRate, b * (1 - conditionalRate))
 
-/-- Perfect block (roll > 0.95) is checked before the block-rate roll; perfect
-block deals exactly 1 damage and never crits. -/
+/-- Perfect and conditional succeed probabilities (`shieldChances`) using the
+default conditional perfect-block rate. -/
+def shieldChances (shieldRate dexMod : Rat) (facing bow : Bool) : Rat × Rat :=
+  shieldChancesWith shieldConditionalPerfectRate shieldRate dexMod facing bow
+
+/-- Block-first shield roll: the block-rate roll uses strict `rate > rollBlock * 100`;
+only after a successful block does the conditional perfect roll
+`rollPerfect < shieldConditionalPerfectRate` upgrade the result to perfect.
+Perfect block deals exactly 1 damage and never crits. -/
 def rollShield (shieldRate dexMod : Rat) (facing bow : Bool)
-    (rollPerfect rollBlock : Rat) : ShieldOutcome :=
+    (rollBlock rollPerfect : Rat) : ShieldOutcome :=
   let rate := shieldBlockRate shieldRate dexMod facing bow
   if rate ≤ 0 then .failed
-  else if 95 < rollPerfect * 100 then .perfect
-  else if rate > rollBlock * 100 then .succeed else .failed
+  else if rate > rollBlock * 100 then
+    (if rollPerfect < shieldConditionalPerfectRate then .perfect else .succeed)
+  else .failed
 
 def shieldPerfectBlockDamage : Int := 1
 
@@ -139,7 +157,8 @@ def c4MinDamage (raw : Rat) : Int := if 0 < raw then max 1 (roundDamage raw) els
 /-- Half-resist scaling: `max(1, round(raw * 0.5))` (0.5 inclusive and non-negative). -/
 def magicHalfDamage (raw : Rat) : Int := max 1 (jsRound (raw / 2))
 
-def magicResistedDamage : Int := 0
+/-- C4 full-failure magic damage base (`magicOutcomeDamage` resisted branch). -/
+def magicResistedDamage : Int := 1
 def magicFailureDamageC4 : Int := 1
 
 /-- Reflection redirect: integer floor of `damage * percent / 100`, capped at
@@ -262,13 +281,25 @@ def magicOutcome (attackerLevel targetLevel magicLevel levelDepend : Nat)
     (if chance ≥ roll2 * 100 then .half else .resisted)
   else .resisted
 
-/-- Outcome damage scaling: FULL keeps the rounded damage, HALF uses
-`max(1, round(damage * 0.5))`, RESISTED deals 0 (JS/native; C4 uses 1). -/
-def magicOutcomeDamage (base : Int) (outcome : MagicOutcome) : Int :=
+/-- Pre-crit magic outcome scaling: FULL keeps `base`, HALF uses `base / 2`,
+RESISTED uses the full-failure base of 1. -/
+def magicOutcomeBaseRaw (base : Rat) (outcome : MagicOutcome) : Rat :=
   match outcome with
   | .full => base
-  | .half => max 1 (jsRound ((base : Rat) / 2))
-  | .resisted => 0
+  | .half => base / 2
+  | .resisted => (magicFailureDamageC4 : Rat)
+
+/-- Magic critical x4 is applied to the outcome-scaled base in every branch
+(full, half and resisted) before rounding; HALF keeps the minimum of 1, so
+non-critical outcomes are `base`, `max(1, round(base / 2))` and 1, while
+critical outcomes are `round(4 * base)`, `max(1, round(2 * base))` and 4. -/
+def magicOutcomeDamage (base : Rat) (outcome : MagicOutcome)
+    (magicCritical : Bool) : Int :=
+  let scaled := magicOutcomeBaseRaw base outcome
+  let raw := if magicCritical then 4 * scaled else scaled
+  match outcome with
+  | .half => max 1 (jsRound raw)
+  | _ => jsRound raw
 
 /-! ## Physical skill resolution (`damage.physical_skill_resolution`) -/
 
@@ -278,8 +309,8 @@ roll and post-round doubling. -/
 def resolvePhysicalSkill (pAtk : Rat) (pAtkRnd : Nat) (pDef shieldPDef : Rat)
     (power critMul critAdd modifier : Rat) (soulshot bow facing : Bool)
     (shieldRate dexMod : Rat) (baseCritRate strMod : Rat) (blow : Bool)
-    (rollPerfect rollBlock rollSpread rollCrit : Rat) : Int × Bool × ShieldOutcome :=
-  let outcome := rollShield shieldRate dexMod facing bow rollPerfect rollBlock
+    (rollBlock rollPerfect rollSpread rollCrit : Rat) : Int × Bool × ShieldOutcome :=
+  let outcome := rollShield shieldRate dexMod facing bow rollBlock rollPerfect
   if outcome = .perfect then (1, false, outcome)
   else
     let effPDef := shieldEffectivePDef pDef shieldPDef outcome

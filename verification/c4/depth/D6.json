@@ -127,7 +127,7 @@
       "owner": "spec-d6",
       "justification": "Full ordered refusal decision tree and privilege composition proven (ok iff all conditions, each refusal reason tested, manual member-minimum policy and reply exemption modelled); A scope: ok branch general, rejection codes vector-pinned; cold SimClan/DB persistence and command handlers runtime-pinned (issue 334).",
       "currentLevel": "A",
-      "limit": "Goal v10 target freeze (A1): DEC-14 declaration predicate target final; runtime manual/target exemption parity lag fixed in Goal v11; #334/#364."
+      "limit": "Goal v10 target freeze (A1): DEC-14 declaration predicate target final; runtime manual/target exemption parity lag is Goal v12 clean-core runtime handoff; #334/#364."
     },
     "clan_war.direction_and_state": {
       "formalizability": "state-pipeline",
@@ -367,7 +367,7 @@
       "priority": "P2",
       "owner": "spec-d6",
       "justification": "B with explicit limit: C4 Olympiad cycle schedule, scoring values, matchmaking, hero count and duration are authority-blocked (issues 334/349); `OlympiadParams` supplies minLevel/requiresNoblesse/points/heroCount/heroDuration as caller parameters. Only eligibility, point-outcome and selection-subset/count invariants are proven — no canonical numeric schedule or hero count is asserted, and the competition runtime is absent.",
-      "limit": "Authority-blocked: no canonical cycle/points/hero params; runtime absent. Goal v10 target freeze (A7-02): out-of-scope for C4 target and Goal v11 runtime; numeric authority explicit ceiling; parameterized invariants only; no invented values; #350.",
+      "limit": "Authority-blocked: no canonical cycle/points/hero params; runtime absent. Goal v10 target freeze (A7-02): out-of-scope for C4 target and Goal v12 runtime; numeric authority explicit ceiling; parameterized invariants only; no invented values; #350.",
       "currentLevel": "B"
     },
     "olympiad.hero_selection_and_status": {
@@ -385,7 +385,7 @@
       "priority": "P2",
       "owner": "spec-d6",
       "justification": "B with explicit limit: the C4-stated grant gate (level 76 + third-class transfer), persistence/idempotence and the Olympiad prerequisite are proven; Noblesse effect entitlements (stat/skill/teleport/price modifiers) are authority-blocked and not asserted, and the grant runtime/item path is absent (issues 334/349).",
-      "limit": "Effect entitlements authority-blocked; grant runtime absent. Goal v10 target freeze (A7-02): out-of-scope for C4 target and Goal v11 runtime; entitlements/packets/persistence unpinned explicit ceiling; no invented values; #350.",
+      "limit": "Effect entitlements authority-blocked; grant runtime absent. Goal v10 target freeze (A7-02): out-of-scope for C4 target and Goal v12 runtime; entitlements/packets/persistence unpinned explicit ceiling; no invented values; #350.",
       "currentLevel": "B"
     },
     "manor.seed_catalog": {
@@ -420,9 +420,9 @@
       "targetLevel": "B",
       "priority": "P1",
       "owner": "spec-d6",
-      "justification": "B with explicit limit: order/turnover/remaining, configure bounds, tick, buy/sell gates, reward selection/count, harvest increment and claim transitions are proven; Goal v10 A5 target confirms treasury direction (seed sales credit the castle treasury; 06:00 reserve/debit; 20:00 90% mature-crop transfer + unspent refund; 5% cross-territory fee; config window 20:00-06:00; timing/ordering ceiling), while frozen C4Spec/Manor + manor-fishing-rift.json still encode JS per-sale/100% behavior and a stale direction note and align in Goal v11 (modelSyncDebt MSD-01); runtime manor NPC/trade/harvest paths absent (issues 348/211).",
+      "justification": "B with explicit limit: order/turnover/remaining, configure bounds and 20:00-06:00 config window, tick, buy/sell gates, reward selection/count, harvest increment, 06:00 projected-cost reserve/debit, 5% floor-rounded cross-territory commission/debit, 20:00 90% transfer/10% retained/unspent refund settlement and legacy claim fallback are proven; Goal v10 A5 target confirms C4 accounting (seed sales credit castle treasury; 06:00 projected-cost reserve/debit; 20:00 90% mature-crop transfer + unspent refund; 5% floor-rounded cross-territory fee; config window 20:00-06:00; turnover boundary 72,360,000 ms = 20:06 anchored at 20:00 + 6-minute maintenance; timing/ordering and fee/reward rounding ceiling); Goal v11 model sync (MSD-01 resolved): C4Spec/Manor + proofs and manor-fishing-rift.json vectors are synced to the target (manorClaim retained only as legacy L2Solo 100% policy fallback); frozen runtime/adapter keep old JS per-sale/no-fee/100% behavior; runtime manor NPC/trade/harvest paths absent (issues 348/211).",
       "currentLevel": "B",
-      "limit": "Goal v10 target freeze (A5): C4 accounting target = seed credit treasury, 06:00 reserve/debit, 20:00 90% transfer + unspent refund, 5% fee, config window 20:00-06:00; timing/ordering ceiling explicit; JS per-sale/100% = L2Solo policy fallback (A10-13); frozen model/vectors align in Goal v11 (modelSyncDebt MSD-01); runtime #348."
+      "limit": "Goal v10 target freeze (A5): C4 accounting target = seed sales credit treasury, 06:00 projected-cost reserve/debit, 20:00 90% transfer + unspent refund, 5% floor-rounded cross-territory commission, config window 20:00-06:00, turnover boundary 72,360,000 ms = 20:06 anchored at 20:00 + 6-minute maintenance; timing/ordering/fee-rounding ceilings explicit; JS per-sale/no-fee/100%-harvest = L2Solo policy fallback (A10-13); Goal v11 model sync (MSD-01 resolved): C4Spec/Manor + vectors are synced to the C4 target; frozen runtime/adapter old JS -> runtime handoff TON14/L2Solo#348."
     },
     "fishing.rod_and_shot": {
       "formalizability": "state-pipeline",

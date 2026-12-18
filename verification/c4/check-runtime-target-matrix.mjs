@@ -430,10 +430,10 @@ function defaultPublicDivergenceSummary(row, count, classes) {
 function defaultRuntimeExpectation(row, rule) {
   const refs = row.issueRefs && row.issueRefs.length ? ' Tracked: ' + row.issueRefs.join(', ') + '.' : '';
   const title = String(rule.title || row.ruleId);
-  if (row.status === 'out-of-scope') return 'Goal v11 clean-core runtime: out-of-scope; do not implement or invent values for this target; keep the scope boundary recorded.' + refs;
-  if (row.status === 'explicit-ceiling') return 'Goal v11 clean-core runtime: implement or preserve the recorded explicit default/ceiling for this rule; do not infer beyond the ceiling; keep oracle/vector parity.' + refs;
-  if (row.status === 'runtime-handoff') return 'Goal v11 clean-core runtime: align runtime behavior to the frozen target for this rule (' + title + '), update runtime conformance/oracle parity, and close the handoff.' + refs;
-  return 'Goal v11 clean-core runtime: no target change required; keep existing runtime behavior aligned to the frozen target (' + title + ') and keep oracle/vector parity.' + refs;
+  if (row.status === 'out-of-scope') return 'Goal v12 clean-core runtime: out-of-scope; do not implement or invent values for this target; keep the scope boundary recorded.' + refs;
+  if (row.status === 'explicit-ceiling') return 'Goal v12 clean-core runtime: implement or preserve the recorded explicit default/ceiling for this rule; do not infer beyond the ceiling; keep oracle/vector parity.' + refs;
+  if (row.status === 'runtime-handoff') return 'Goal v12 clean-core runtime: align runtime behavior to the frozen target for this rule (' + title + '), update runtime conformance/oracle parity, and close the handoff.' + refs;
+  return 'Goal v12 clean-core runtime: no target change required; keep existing runtime behavior aligned to the frozen target (' + title + ') and keep oracle/vector parity.' + refs;
 }
 
 function validateDecisions(decisions, s, errors) {
@@ -441,7 +441,9 @@ function validateDecisions(decisions, s, errors) {
   const requiredRoot = ['schemaVersion', 'schema', 'title', 'goal', 'status', 'publicSafe', 'date', 'baseCommit', 'branch', 'schemaNotes', 'targetClasses', 'authorityLabels', 'statusValues', 'evidenceConfidenceValues', 'baselineCounts', 'closedIssues', 'runtimeIssuePolicy', 'formalProofDebtPolicy', 'semanticItems', 'ruleOverrides', 'signOff', 'notes'];
   for (const k of requiredRoot) if (!(k in decisions)) errors.push('runtime-target-decisions.json: missing root field ' + k);
   if (decisions.schema !== 'c4-runtime-target-decisions/v1') errors.push('runtime-target-decisions.json: schema must be c4-runtime-target-decisions/v1');
-  if (!['preliminary', 'frozen'].includes(decisions.status)) errors.push('runtime-target-decisions.json: status must be preliminary or frozen');
+  if (!['preliminary', 'frozen', 'ready-for-runtime'].includes(decisions.status)) errors.push('runtime-target-decisions.json: status must be preliminary, frozen or ready-for-runtime');
+  if (decisions.status === 'ready-for-runtime' && decisions.readyForRuntime !== true) errors.push('runtime-target-decisions.json: ready-for-runtime status requires readyForRuntime=true');
+  if (decisions.readyForRuntime !== undefined && typeof decisions.readyForRuntime !== 'boolean') errors.push('runtime-target-decisions.json: readyForRuntime must be boolean when present');
   if (decisions.publicSafe !== true) errors.push('runtime-target-decisions.json: publicSafe must be true');
   if (!Array.isArray(decisions.schemaNotes) || decisions.schemaNotes.length === 0) errors.push('runtime-target-decisions.json: schemaNotes must be non-empty');
   for (const key of ['targetClasses', 'authorityLabels', 'statusValues', 'evidenceConfidenceValues']) {
@@ -797,7 +799,7 @@ function buildMatrix(s, decisions, counts, errors) {
   if (wc) formalDebtItems.push({ ruleId: wc.ruleId, domain: wc.domain, group: 'explicit-refinement-ceiling', debtClass: 'runtime-dependent', bridgeStatus: 'none (explicit refinement ceiling)', refinementModule: null, refinementTheoremCount: 0, closure: 'canonical clean-room C4Spec.Stats proven; frozen-parity WeightPenalty bridge stays on inventory.weight_limit_and_penalty; no fake bridge; #331/#340', handoffIssues: wc.issueRefs || [], semanticBlocker: false });
   for (const rid of deathPartyIds) {
     const r = rowByRule.get(rid);
-    formalDebtItems.push({ ruleId: rid, domain: r.domain, group: 'death-party-deferral', debtClass: 'runtime-dependent', bridgeStatus: 'none (Aeneas deferred)', refinementModule: null, refinementTheoremCount: 0, closure: 'deferred until Goal v11 clean-core runtime kernels/state exist; do not bridge frozen legacy kernels; C4Spec proofs + oracle vectors carry reference truth', handoffIssues: r.issueRefs || [], semanticBlocker: false });
+    formalDebtItems.push({ ruleId: rid, domain: r.domain, group: 'death-party-deferral', debtClass: 'runtime-dependent', bridgeStatus: 'none (Aeneas deferred)', refinementModule: null, refinementTheoremCount: 0, closure: 'deferred until Goal v12 clean-core runtime kernels/state exist; do not bridge frozen legacy kernels; C4Spec proofs + oracle vectors carry reference truth', handoffIssues: r.issueRefs || [], semanticBlocker: false });
   }
   for (const rid of bridgeableIds) {
     const r = rowByRule.get(rid);
@@ -826,15 +828,15 @@ function buildMatrix(s, decisions, counts, errors) {
       note: 'Canonical weight.penalty_grade_and_effects is clean-room proven with refinementStatus none (explicit refinement ceiling); the C4Refinement.WeightPenalty bridge remains attached only to frozen-parity inventory.weight_limit_and_penalty; no fake bridge.'
     },
     deathPartyAeneasDeferral: {
-      status: 'deferred', deferredTo: 'Goal v11 clean-core runtime', doNotBridgeFrozenLegacyKernels: true,
+      status: 'deferred', deferredTo: 'Goal v12 clean-core runtime', doNotBridgeFrozenLegacyKernels: true,
       ruleIds: deathPartyIds.slice().sort(), ruleCount: deathPartyIds.length,
-      rationale: 'The v2.1 death model and v2.1 party model have no Aeneas refinement; their runtime kernels are frozen legacy models. Refinement closes only after Goal v11 clean-core runtime kernels/state exist; C4Spec proofs and oracle vectors carry reference truth; no fake bridge is claimed.'
+      rationale: 'The v2.1 death model and v2.1 party model have no Aeneas refinement; their runtime kernels are frozen legacy models. Refinement closes only after Goal v12 clean-core runtime kernels/state exist; C4Spec proofs and oracle vectors carry reference truth; no fake bridge is claimed.'
     },
     gates: { zeroWarnings: true, standardAxiomsOnly: true, noSorryAdmit: true, c4SpecAudits: counts.formal.c4SpecAudits, c4RefinementAudits: counts.formal.c4RefinementAudits, refinementModules: counts.formal.refinementModules, ruleTheoremClaims: counts.formal.ruleTheoremClaims },
     semanticBlockers: [],
     fakeBridgeAudit: { fakeBridges: 0, partialToProvenDrift: 0, note: 'All 62 refinement theorems are audited with standard axioms only; both partial rules remain partial with explicit ceilings; no bridge targets frozen legacy death/party kernels.' },
     closurePriorities: [
-      { priority: 'P1', label: 'death/party Aeneas deferral + weight canonical/frozen split', ruleIds: [...deathPartyIds, fp.weightCanonicalRuleId, fp.weightFrozenRuleId].filter(Boolean).sort(), closure: 'after Goal v11 clean-core runtime kernels/state exist; no fake bridge' },
+      { priority: 'P1', label: 'death/party Aeneas deferral + weight canonical/frozen split', ruleIds: [...deathPartyIds, fp.weightCanonicalRuleId, fp.weightFrozenRuleId].filter(Boolean).sort(), closure: 'after Goal v12 clean-core runtime kernels/state exist; no fake bridge' },
       { priority: 'P2', label: 'partial refinement ceilings', ruleIds: partialIds.slice().sort(), closure: 'only if the unextracted runtime kernels/state appear; keep partial otherwise' },
       { priority: 'P3', label: 'pure-Lean bridgeable follow-ups', ruleIds: bridgeableIds.slice().sort(), closure: 'optional post-v11 bridge candidates where an extracted kernel exists; candidates may remain non-bridgeable; no fake refinement' },
       { priority: 'P4', label: 'non-bridge scope boundaries', closure: 'f64/RNG/data/SQL/pipeline rules remain vector/test-pinned; not formal bridge targets' },
@@ -921,16 +923,21 @@ function buildMatrix(s, decisions, counts, errors) {
     allRuntimeHandoffIssues: allHandoffIssues,
     runtimeHandoffRuleCount: runtimeHandoffRows.length,
     explicitCeilingRuleCount: explicitCeilingRows.length,
-    zeroNewFindingStatement: '0 new-finding: all 16 mismatch rules / 98 mismatch vectors are documented divergence or runtime parity lag; no new semantic target is introduced in Goal v10.',
+    zeroNewFindingStatement: '0 new-finding: all ' + counts.mismatch.rules + ' mismatch rules / ' + counts.mismatch.vectors + ' mismatch vectors are documented divergence or runtime parity lag; no new semantic target is introduced in Goal v11 (magic.resist_outcome target vectors are explained by the crosswalk as Goal v11 model sync vs frozen adapter/runtime).',
     formalProofDebtSeparate: true
   };
   // model sync debt (optional root decisions.modelSyncDebt)
   const modelSyncRaw = Array.isArray(decisions.modelSyncDebt) ? decisions.modelSyncDebt : [];
+  const modelSyncOpen = modelSyncRaw.filter((e) => e.status === 'model-sync-debt');
+  const modelSyncResolved = modelSyncRaw.filter((e) => e.status === 'resolved');
   const modelSyncDebt = {
-    status: 'model-sync-debt',
-    definition: 'Goal v11 alignment debt for frozen reference-model/vector rows whose target is frozen but the current Lean/vector still encodes old JS-parity behavior; separate from formal proof debt and runtime-only lag.',
-    count: modelSyncRaw.length,
-    ruleIds: sortedUniqueStrings(modelSyncRaw.flatMap((e) => e.ruleIds || [])),
+    status: modelSyncOpen.length === 0 ? 'resolved' : 'model-sync-debt',
+    definition: 'Goal v11 model-sync items: reference-model/vector rows whose target was frozen in Goal v10 and whose C4Spec/Proofs/vectors were synced in Goal v11; open debt count 0 means the reference model matches the frozen target. Separate from formal proof debt and runtime-only lag.',
+    count: modelSyncOpen.length,
+    openCount: modelSyncOpen.length,
+    resolvedCount: modelSyncResolved.length,
+    ruleIds: sortedUniqueStrings(modelSyncOpen.flatMap((e) => e.ruleIds || [])),
+    resolvedRuleIds: sortedUniqueStrings(modelSyncResolved.flatMap((e) => e.ruleIds || [])),
     semanticItemIds: sortedUniqueStrings(modelSyncRaw.flatMap((e) => e.semanticItemIds || [])),
     items: modelSyncRaw
   };
@@ -1017,8 +1024,8 @@ function buildMatrix(s, decisions, counts, errors) {
   };
   const metadata = {
     schemaVersion: 1, schema: 'c4-runtime-target-matrix/v1',
-    title: 'C4 Runtime Target Matrix', goal: 'GIGA GOAL v10 — C4 Reference Target Freeze: one unambiguous machine-checkable reference target for Goal v11 clean-core runtime',
-    status: decisions.status, publicSafe: true, date: decisions.date, baseCommit: decisions.baseCommit, branch: decisions.branch,
+    title: 'C4 Runtime Target Matrix', goal: decisions.goal || 'GIGA GOAL v11 — C4 Reference Model-Sync Freeze: reference model/vectors synced to the frozen target; ready for Goal v12 clean-core runtime',
+    status: decisions.status, readyForRuntime: decisions.readyForRuntime === true, modelSyncDebt: modelSyncDebt.count, publicSafe: true, date: decisions.date, baseCommit: decisions.baseCommit, branch: decisions.branch,
     generatedBy: 'verification/c4/check-runtime-target-matrix.mjs --write',
     sourceFiles: [
       'verification/c4/rule-registry.json', 'verification/c4/reference-divergences.json', 'verification/c4/citations.json',
@@ -1040,7 +1047,8 @@ function buildMatrix(s, decisions, counts, errors) {
   };
   const matrix = {
     schemaVersion: 1, schema: 'c4-runtime-target-matrix/v1', title: 'C4 Runtime Target Matrix',
-    goal: metadata.goal, status: metadata.status, metadata,
+    goal: metadata.goal, status: metadata.status, readyForRuntime: metadata.readyForRuntime, metadata,
+    runtimeReadiness: decisions.runtimeReadiness || null,
     authorityLedger, policyBoundary, semanticItems, formalProofDebt, runtimeOnly, modelSyncDebt, domains, rules: rows, signOff
   };
   return { matrix, counts: matrixCounts, rowByRule, semanticItems };
@@ -1063,7 +1071,10 @@ function validateModelSyncEntries(entries, s, errors, where) {
     }
     if (!Array.isArray(e.handoffIssues)) errors.push(w + ': handoffIssues must be an array'); else for (const u of e.handoffIssues) if (!isIssueUrl(u)) errors.push(w + ': bad handoff issue ' + u);
     if (!Array.isArray(e.semanticItemIds)) errors.push(w + ': semanticItemIds must be an array'); else for (const a of e.semanticItemIds) if (!SEMANTIC_IDS.includes(a)) errors.push(w + ': unknown semantic item ' + a);
-    if (e.status !== 'model-sync-debt') errors.push(w + ': status must be model-sync-debt');
+    if (!['model-sync-debt', 'resolved'].includes(e.status)) errors.push(w + ': status must be model-sync-debt or resolved');
+    if (e.status === 'resolved') {
+      for (const f of ['resolvedIn', 'resolution']) if (typeof e[f] !== 'string' || !e[f].trim()) errors.push(w + ': resolved entry requires ' + f);
+    }
   }
 }
 function validateModelSyncDebt(decisions, s, errors) {
@@ -1076,6 +1087,7 @@ function validateMatrixShape(matrix, s, decisions, counts, errors) {
   if (!matrix || typeof matrix !== 'object' || Array.isArray(matrix)) { errors.push('matrix: root must be an object'); return; }
   if (matrix.schema !== 'c4-runtime-target-matrix/v1') errors.push('matrix: schema must be c4-runtime-target-matrix/v1');
   if (!matrix.metadata || typeof matrix.metadata !== 'object') errors.push('matrix: missing metadata');
+  if (matrix.readyForRuntime !== true || (matrix.metadata && matrix.metadata.readyForRuntime !== true)) errors.push('matrix: readyForRuntime must be true (Goal v12 readiness)');
   if (!Array.isArray(matrix.rules)) { errors.push('matrix: rules must be an array'); return; }
   const ctx = makeContext(s, decisions);
   const idSet = new Set(s.registry.rules.map((r) => r.id));
@@ -1235,9 +1247,9 @@ function validateMatrixShape(matrix, s, decisions, counts, errors) {
     if ((ro.mismatchRules || []).some((m) => !m.runtimeExpectation)) errors.push('matrix.runtimeOnly.mismatchRules: each entry needs runtimeExpectation');
     if (JSON.stringify(ro.statusBuckets ? ro.statusBuckets.failRuleIds || [] : []) !== JSON.stringify(counts.failRuleIds)) errors.push('matrix.runtimeOnly.statusBuckets.failRuleIds drift');
     if (JSON.stringify((ro.crosswalk || {}).explainedLagRules || []) !== JSON.stringify(((s.crosswalk && s.crosswalk.rules) ? Object.entries(s.crosswalk.rules).filter((p) => p[1].verdict === 'explained' && p[1].issue).map((p) => p[0]).sort() : []))) errors.push('matrix.runtimeOnly.crosswalk.explainedLagRules drift');
-    if (ro.counts && ro.counts.crosswalk && ro.counts.crosswalk.explainedRuntimeLag !== 11) errors.push('matrix.runtimeOnly.crosswalk explainedRuntimeLag must be 11');
-    if (rc.blocking !== 80) errors.push('matrix.runtimeOnly.blocking count must be 80');
-    if ((ro.blocking || {}).rules !== 80 || (ro.blocking || {}).status !== 'pass') errors.push('matrix.runtimeOnly.blocking drift');
+    if (ro.counts && ro.counts.crosswalk && ro.counts.crosswalk.explainedRuntimeLag !== 12) errors.push('matrix.runtimeOnly.crosswalk explainedRuntimeLag must be 12');
+    if (rc.blocking !== 79) errors.push('matrix.runtimeOnly.blocking count must be 79');
+    if ((ro.blocking || {}).rules !== 79 || (ro.blocking || {}).status !== 'pass') errors.push('matrix.runtimeOnly.blocking drift');
     if (ro.existingTests && (ro.existingTests.tests !== 40 || ro.existingTests.pass !== 40 || ro.existingTests.fail !== 0)) errors.push('matrix.runtimeOnly.existingTests must be 40/40/0');
   }
   const al = matrix.authorityLedger;
@@ -1264,7 +1276,9 @@ function validateMatrixShape(matrix, s, decisions, counts, errors) {
   const msd = matrix.modelSyncDebt;
   if (!msd || typeof msd !== 'object' || !Array.isArray(msd.items)) errors.push('matrix: missing modelSyncDebt section');
   else {
-    if (msd.count !== msd.items.length) errors.push('matrix.modelSyncDebt.count drift');
+    if (msd.status !== 'resolved' || msd.count !== 0 || msd.openCount !== 0) errors.push('matrix.modelSyncDebt must be resolved with count 0 in Goal v11');
+    if (msd.count !== msd.items.filter((e) => e.status === 'model-sync-debt').length) errors.push('matrix.modelSyncDebt.count drift');
+    if (msd.resolvedCount !== msd.items.filter((e) => e.status === 'resolved').length) errors.push('matrix.modelSyncDebt.resolvedCount drift');
     validateModelSyncEntries(msd.items, s, errors, 'matrix.modelSyncDebt.items');
   }
 }
@@ -1276,7 +1290,7 @@ function renderMarkdown(matrix) {
   p('# C4 Runtime Target Matrix');
   p('');
   p('> Goal: ' + matrix.goal);
-  p('> Status: **' + matrix.status + '** · date: ' + matrix.metadata.date + ' · base: ' + matrix.metadata.baseCommit + ' · branch: ' + matrix.metadata.branch);
+  p('> Status: **' + matrix.status + '** · readyForRuntime: **' + (matrix.readyForRuntime === true ? 'true' : 'false') + '** · modelSyncDebt: **' + matrix.modelSyncDebt.count + '** · date: ' + matrix.metadata.date + ' · base: ' + matrix.metadata.baseCommit + ' · branch: ' + matrix.metadata.branch);
   p('> Generated by: ' + matrix.metadata.generatedBy + ' (do not edit by hand; edit verification/c4/runtime-target-decisions.json and run --write).');
   p('> Public-safe: ' + matrix.metadata.labelMappingNote);
   p('> Sources: verification/c4/rule-registry.json, reference-divergences.json, citations.json, lean-depth-matrix.json, coverage-matrix.json, lean-assets.md, conformance/*, runtime-target-decisions.json. ' + matrix.metadata.sourceNotes[0]);
@@ -1351,7 +1365,7 @@ function renderMarkdown(matrix) {
     p('- **Target / authority / status / confidence**: ' + item.targetClass + ' / ' + item.authorityLabel + ' / ' + item.status + ' / ' + item.evidenceConfidence);
     p('- **Canonical rule or default**: ' + item.canonicalRuleOrDefault);
     p('- **Public divergence**: ' + item.publicDivergence);
-    p('- **Runtime expectation (Goal v11)**: ' + item.runtimeExpectation);
+    p('- **Runtime expectation (Goal v12)**: ' + item.runtimeExpectation);
     p('- **Handoff / open issue**: ' + (item.handoffIssue || '—') + ' / ' + (item.openIssue || '—') + (item.handoffIssues && item.handoffIssues.length ? '; handoff issues: ' + item.handoffIssues.join(', ') : ''));
     p('- **Rules**: ' + ((item.ruleIds || []).join(', ') || '—') + (item.relatedRuleIds && item.relatedRuleIds.length ? '; related: ' + item.relatedRuleIds.join(', ') : ''));
     p('- **Evidence**: ' + item.evidence);
@@ -1381,7 +1395,7 @@ function renderMarkdown(matrix) {
   p('|---|---|---|---|---|---|');
   for (const it of matrix.formalProofDebt.items) p('| ' + escMd(it.ruleId) + ' | ' + escMd(it.domain) + ' | ' + escMd(it.group) + ' | ' + escMd(it.debtClass) + ' | ' + escMd(it.bridgeStatus) + ' | ' + escMd(it.closure) + ' |');
   p('');
-  p('## 8. Runtime-only lag and conformance handoff (Goal v11)');
+  p('## 8. Runtime-only lag and conformance handoff (Goal v12)');
   p('');
   p('- ' + matrix.runtimeOnly.zeroNewFindingStatement);
   p('- Mismatch: ' + matrix.runtimeOnly.counts.mismatch.rules + ' rules / ' + matrix.runtimeOnly.counts.mismatch.vectors + ' vectors / ' + matrix.runtimeOnly.counts.mismatch.newFindingRules + ' new-finding; conformance: pass ' + matrix.runtimeOnly.counts.conformanceStatus.pass + ' / fail ' + matrix.runtimeOnly.counts.conformanceStatus.fail + ' / unsupported ' + matrix.runtimeOnly.counts.conformanceStatus.unsupported + ' / not-executed ' + matrix.runtimeOnly.counts.conformanceStatus['not-executed'] + '.');
@@ -1407,15 +1421,15 @@ function renderMarkdown(matrix) {
   p('- Not-executed: ' + matrix.runtimeOnly.notExecuted.count + '; by class: ' + Object.entries(matrix.runtimeOnly.notExecuted.byClass).map(([k, v]) => k + ' ' + v).join(', ') + '; by handoff priority: ' + Object.entries(matrix.runtimeOnly.notExecuted.byHandoffPriority).map(([k, v]) => k + ' ' + v).join(', ') + '.');
   p('- Handoff priority: ' + Object.entries(matrix.runtimeOnly.counts.handoffPriority).map(([k, v]) => k + ' ' + v).join(', ') + '.');
   p('');
-  p('## 9. Model sync debt (Goal v11 alignment, separate from formal proof debt and runtime-only lag)');
+  p('## 9. Model sync status (Goal v11; resolved items, separate from formal proof debt and runtime-only lag)');
   p('');
   p('- Definition: ' + matrix.modelSyncDebt.definition);
-  p('- Seeded items: ' + matrix.modelSyncDebt.count + (matrix.modelSyncDebt.items.length === 0 ? ' (lead to populate A5/A6 entries: manor accounting; R-D3a-1/R-D3a-2; R-D3a-3 no debt).' : ''));
+  p('- Status: **' + matrix.modelSyncDebt.status + '** · open debt: **' + matrix.modelSyncDebt.count + '** · resolved: **' + matrix.modelSyncDebt.resolvedCount + '**' + (matrix.modelSyncDebt.items.length === 0 ? ' (no model-sync debt items).' : ''));
   if (matrix.modelSyncDebt.items.length) {
     p('');
-    p('| Id | Rules | Target class | Authority | Target | Current frozen model | Model sync action | Handoff issues | Semantic items |');
-    p('|---|---|---|---|---|---|---|---|---|');
-    for (const e of matrix.modelSyncDebt.items) p('| ' + escMd(e.id) + ' | ' + (e.ruleIds || []).map(escMd).join(', ') + ' | ' + escMd(e.targetClass) + ' | ' + escMd(e.authorityLabel) + ' | ' + escMd(e.target) + ' | ' + escMd(e.currentFrozenModel) + ' | ' + escMd(e.modelSyncAction) + ' | ' + (e.handoffIssues || []).map(escMd).join(', ') + ' | ' + (e.semanticItemIds || []).map(escMd).join(', ') + ' |');
+    p('| Id | Status | Rules | Target class | Authority | Target | Goal v10 frozen model (historical) | Goal v11 sync action/resolution | Handoff issues | Semantic items |');
+    p('|---|---|---|---|---|---|---|---|---|---|');
+    for (const e of matrix.modelSyncDebt.items) p('| ' + escMd(e.id) + ' | ' + escMd(e.status) + ' | ' + (e.ruleIds || []).map(escMd).join(', ') + ' | ' + escMd(e.targetClass) + ' | ' + escMd(e.authorityLabel) + ' | ' + escMd(e.target) + ' | ' + escMd(e.currentFrozenModel) + ' | ' + escMd((e.status === 'resolved' ? (e.resolution || '') : '') + ' / ' + (e.modelSyncAction || '')) + ' | ' + (e.handoffIssues || []).map(escMd).join(', ') + ' | ' + (e.semanticItemIds || []).map(escMd).join(', ') + ' |');
   }
   p('');
   p('## 10. Rule matrix (all 316 rules, 8 domains)');
@@ -1425,7 +1439,7 @@ function renderMarkdown(matrix) {
     p('');
     p('Target class: ' + Object.entries(dom.byTargetClass).map(([k, v]) => k + ' ' + v).join('; ') + ' · Status: ' + Object.entries(dom.byStatus).map(([k, v]) => k + ' ' + v).join('; '));
     p('');
-    p('| Rule | Target class | Authority | Status | Conf | Formal status | Canonical target or default | Public divergence | Runtime expectation (Goal v11) | Issues |');
+    p('| Rule | Target class | Authority | Status | Conf | Formal status | Canonical target or default | Public divergence | Runtime expectation (Goal v12) | Issues |');
     p('|---|---|---|---|---|---|---|---|---|---|');
     for (const row of matrix.rules.filter((r) => r.domain === dom.id)) {
       const f = row.formalStatus;
@@ -1594,6 +1608,9 @@ function runSelftest() {
   runCase('negative: missing A item in decisions', decMut((d) => { d.semanticItems = d.semanticItems.filter((i) => i.id !== 'A10'); }));
   runCase('negative: open/TBD in decisions canonical', decMut((d) => { d.semanticItems[0].canonicalRuleOrDefault = 'TBD'; }));
   runCase('negative: modelSyncDebt unknown rule', decMut((d) => { d.modelSyncDebt = [{ id: 'MSD-X', ruleIds: ['ghost.rule'], targetClass: 'C4-canonical-public', authorityLabel: 'C4-public', target: 'x', currentFrozenModel: 'y', modelSyncAction: 'z', handoffIssues: [], semanticItemIds: ['A5'], status: 'model-sync-debt' }]; }));
+  runCase('negative: modelSyncDebt open debt remains', decMut((d) => { d.modelSyncDebt[0].status = 'model-sync-debt'; }));
+  runCase('negative: resolved modelSyncDebt missing resolution', decMut((d) => { delete d.modelSyncDebt[0].resolution; }));
+  runCase('negative: readyForRuntime false', decMut((d) => { d.readyForRuntime = false; }));
   runCase('negative: source drift (rule title changed)', (dir) => mutateJson(dir, C4 + '/rule-registry.json', (r) => { r.rules[0].title = r.rules[0].title + ' drift'; }));
   runCase('negative: source count drift changes baseline', (dir) => mutateJson(dir, C4 + '/conformance/mapping.json', (m) => { m.rules[0].conformanceClass = m.rules[0].conformanceClass === 'model-only' ? 'data-only' : 'model-only'; }));
   let failed = 0;
@@ -1607,7 +1624,7 @@ function runSelftest() {
   }
   try { fs.rmSync(template, { recursive: true, force: true }); } catch (e) { /* ignore */ }
   if (failed > 0) { console.error('SELFTEST FAILED: ' + failed + ' case(s)'); process.exit(1); }
-  console.log('SELFTEST PASSED: ' + cases.length + ' cases (positive clean fixture + negative missing/extra/invalid/stale/empty/open-TBD/missing-A/missing-sign-off/forbidden-token/source-drift/modelSyncDebt mutations)');
+  console.log('SELFTEST PASSED: ' + cases.length + ' cases (positive clean fixture + negative missing/extra/invalid/stale/empty/open-TBD/missing-A/missing-sign-off/forbidden-token/source-drift/modelSyncDebt-open/ready-for-runtime mutations)');
 }
 
 function main() {
@@ -1623,14 +1640,14 @@ function main() {
     const res = runWrite(root);
     if (!res.ok) { printErrors('FAIL: runtime target matrix --write failed', res.errors); process.exit(1); }
     for (const n of res.notes) console.log('info: ' + n);
-    console.log('OK: runtime target matrix written: 316 rules / 8 domains / A1-A11 / formalProofDebt / runtimeOnly / modelSyncDebt / sign-off');
+    console.log('OK: runtime target matrix written: 316 rules / 8 domains / A1-A11 / formalProofDebt / runtimeOnly / modelSyncDebt=0 / readyForRuntime / sign-off');
     return;
   }
   if (args.includes('--check') || args.length === 0) {
     const res = runCheck(root);
     for (const n of res.notes) console.log('info: ' + n);
     if (!res.ok) { printErrors('FAIL: runtime target matrix drift guard', res.errors); process.exit(1); }
-    console.log('OK: runtime target matrix fresh and drift-guarded (316 rules, 8 domains, A1-A11, formalProofDebt, runtimeOnly, modelSyncDebt, sign-off; forbidden-token scan clean)');
+    console.log('OK: runtime target matrix fresh and drift-guarded (316 rules, 8 domains, A1-A11, formalProofDebt, runtimeOnly, modelSyncDebt=0, readyForRuntime, sign-off; forbidden-token scan clean)');
     return;
   }
   console.error('unknown arguments: ' + args.join(' '));
