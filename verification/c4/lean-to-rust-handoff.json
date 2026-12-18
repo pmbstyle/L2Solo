@@ -213039,7 +213039,7 @@
           "c4Spec": 5084,
           "c4Refinement": 68,
           "total": 5152,
-          "note": "5,084 C4Spec = 4,773 baseline + 311 new claims; 68 C4Refinement = 48 baseline + 20 new bridge claims"
+          "note": "5,084 C4Spec = 4,773 baseline + 311 new claims; 68 C4Refinement = 48 baseline + 20 rule-level bridge attachments; 50 unique claimed refinement theorems"
         },
         "declaredC4SpecAdditions": {
           "claimedRuleTheorems": 311,
