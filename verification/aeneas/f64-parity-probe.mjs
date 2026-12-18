@@ -5,7 +5,7 @@
 // Compares the pinned JS MobExperience gap factor `(5/6)^k` for k = gap - 5 = 0..77 with:
 //   1. the exact rational 5^k / 6^k converted to f64 via BigInt, and
 //   2. a 1e12 fixed-point factor with Math.round(exp * factor) on a sampled EXP range.
-// Run: node verification/f64-parity-probe.mjs
+// Run: node verification/aeneas/f64-parity-probe.mjs
 
 function jsPow(k) {
   return (5 / 6) ** k;

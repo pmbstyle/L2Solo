@@ -3,8 +3,8 @@
 #   canonical: progression, c4-rules, economy
 #   promoted:  combat, stat, geodata, planner, wish
 #
-#   verification/verify.sh
-#   VERIFY_KEYS="progression c4-rules economy" verification/verify.sh   # subset
+#   verification/aeneas/verify.sh
+#   VERIFY_KEYS="progression c4-rules economy" verification/aeneas/verify.sh   # subset
 #
 # Runs, in order:
 #   1. cargo tests for the verified crates selected by VERIFY_KEYS
@@ -27,7 +27,7 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO="$(cd "$HERE/.." && pwd)"
+REPO="$(cd "$HERE/../.." && pwd)"
 export VERIFY_CARGO_TARGET_DIR="${VERIFY_CARGO_TARGET_DIR:-$REPO/target/verify-aeneas}"
 NODE_BIN="${NODE_BIN:-node}"
 JS_REF_COMMIT="b7df731ac2c00d773611f4e354ed4615398aa414"
@@ -84,7 +84,7 @@ done
 
 echo "== 4/4 Lean proofs and axiom audit ($VERIFY_KEYS) =="
 for key in $VERIFY_KEYS; do
-  "$HERE/check-proofs.sh" "$key"
+  "$HERE/../check-proofs.sh" "$key"
 done
 
 echo "ALL VERIFICATION CHECKS PASSED"

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Re-extract an Aeneas/Lean 4 model from a verified Rust crate via Charon + Aeneas.
 #
-#   verification/extract-lean.sh <key>            # regenerate model
-#   verification/extract-lean.sh <key> --check    # drift check
-#   verification/extract-lean.sh --help           # list supported keys
+#   verification/aeneas/extract-lean.sh <key>            # regenerate model
+#   verification/aeneas/extract-lean.sh <key> --check    # drift check
+#   verification/aeneas/extract-lean.sh --help           # list supported keys
 #
 # Supported keys (all 8 promoted verified/Lean pairs):
 #   progression   l2-progression-verified -> formal/aeneas/progression/ProgressionLean
@@ -24,11 +24,11 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO="$(cd "$HERE/.." && pwd)"
+REPO="$(cd "$HERE/../.." && pwd)"
 
 usage() {
   cat <<'EOF'
-usage: verification/extract-lean.sh <key> [extract|--check]
+usage: verification/aeneas/extract-lean.sh <key> [extract|--check]
 
 Keys (8 promoted verified/Lean pairs):
   progression  c4-rules  economy  combat  stat  geodata  planner  wish
@@ -150,7 +150,7 @@ case "$MODE" in
   --check|check)
     if ! diff -u "$OUT_DIR/$LLBC_NAME.lean" "$GEN"; then
       echo "DRIFT: checked-in Lean model differs from Aeneas extraction of the Rust crate." >&2
-      echo "Run verification/extract-lean.sh $KEY and commit the regenerated file." >&2
+      echo "Run verification/aeneas/extract-lean.sh $KEY and commit the regenerated file." >&2
       exit 1
     fi
     echo "OK: checked-in $LLBC_NAME Lean model matches Aeneas extraction byte-for-byte"

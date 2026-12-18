@@ -6,7 +6,7 @@ wish planning, clan/population/siege rules, combat stats/matchup, item/skill/
 quest rules, geodata pathfinding/LOS, protocol framing, and the tokio network
 layer. Core crates keep `#![forbid(unsafe_code)]` and have no N-API/JS
 dependency; eight kernels are backed by Aeneas-extracted Lean 4 proofs for
-integer and bounds primitives, all eight now gated by `verification/verify.sh`
+integer and bounds primitives, all eight now gated by `verification/aeneas/verify.sh`
 and the path-filtered Lean verification workflow.
 
 ## Building & Running
@@ -82,7 +82,7 @@ and JS parity vectors for all eight verified pairs have their own scripts and pa
 workflow:
 
 ```bash
-VERIFY_KEYS="combat" bash verification/verify.sh    # one promoted pair (crate tests, drift, build, axioms)
+VERIFY_KEYS="combat" bash verification/aeneas/verify.sh    # one promoted pair (crate tests, drift, build, axioms)
 bash verification/check-proofs.sh all-promoted      # all 8 pairs (Lean build + axiom audit)
 bash verification/check-proofs.sh geodata           # one pair
 ```
