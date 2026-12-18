@@ -116,7 +116,7 @@
       "priority": "P2",
       "owner": "spec-d6",
       "justification": "B with explicit limit: C4 canonical alliance cap = 12 clans including the leader clan; creation requires clan level >= 5; 10-day create-after-dissolution cooldown; 24-hour oust/dismiss penalties (Goal v9 DEC-16 final; four-build cross-check + public C4-era guide + pinned Mobius C4/Lisvus defaults; later chronicles differ: C1 5, C5+ 3). C4Spec.Social models canonical c4AllianceParams.maxClans = 12 plus parameterized caps, creation-level and cooldown predicates, and structural formation/invite/leave/dissolve invariants; no pre-cutover JS or native handler exists (R-D6-4, issues 334/349), so no wire/DB behaviour is claimed.",
-      "limit": "Canonical C4 cap 12 / creation level 5 / 10-day / 24-hour rules are reference-fixed; runtime handlers, state and wire/DB transport remain absent (#349/#364). Independent retail certification unavailable (explicit ceiling; confidence high for the C4 reference family, medium-high retail).",
+      "limit": "Canonical C4 cap 12 / creation level 5 / 10-day / 24-hour rules are reference-fixed; runtime handlers, state and wire/DB transport remain absent (#349/#364). Independent retail certification unavailable (explicit ceiling; confidence high for the C4 reference family, medium-high retail). Boundary convention: create-after-dissolution allowed at/after 10 days and oust/dismiss penalty active before 24 hours; exact-boundary comparator evidence is an explicit low detail ceiling.",
       "currentLevel": "B"
     },
     "clan_war.declaration_requirements": {

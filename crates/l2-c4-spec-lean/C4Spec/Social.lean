@@ -5,9 +5,10 @@ constants and predicates — a 12-clan alliance cap including the leader (`c4All
 minimum clan level 5 for creation, a 10-day (864000 s) create-after-dissolution lockout
 and a 24-hour (86400 s) oust/dismiss penalty — alongside the parameterized structural
 formation/invite/leave/dissolve transitions (`AllianceParams`). Olympiad competition/hero
-rules and Noblesse effect entitlements remain authority-blocked (issues 334/349/350): no
-pinned C4 values exist for the Olympiad cycle/scoring/hero count/duration or the Noblesse
-entitlements, so those model only structural gates with caller-supplied parameters. The
+rules and Noblesse effect entitlements remain authority-blocked (issue 350; alliance and
+clan-war runtime gaps are tracked in issues 334/349): no pinned C4 values exist for the
+Olympiad cycle/scoring/hero count/duration or the Noblesse entitlements, so those model
+only structural gates with caller-supplied parameters. The
 Noblesse eligibility condition (level 76 and third-class transfer) is the C4-stated grant
 rule and is modelled explicitly. -/
 

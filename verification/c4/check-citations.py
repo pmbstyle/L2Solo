@@ -47,6 +47,9 @@ FORBIDDEN = [
     _rx(_join("npc", "pos"), "private script filename"),
     _rx(_join("manor", r"data\.txt"), "private script filename"),
     _rx(_join("ai", r"\.obj"), "private compiled script filename"),
+    _rx(_join("tax_", "sysget_rate"), "private reference script key"),
+    _rx(_join("tribute_", "rate"), "private reference script key"),
+    _rx("\\+0x" + "87c" + r"\b", "private reference struct offset"),
     _rx(_join("hu", "zaro"), "forbidden reference token"),
 ]
 

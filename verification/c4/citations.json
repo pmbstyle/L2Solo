@@ -7657,7 +7657,7 @@
       ]
     },
     "oracle-vectors/exp-mul-application.json": {
-      "sha256": "d830c1eead2dc92aa87c1e96fd03bac5ec2a468f2786857569dcb178f6bb421f",
+      "sha256": "ad196fc786108d42ffdce24ea15b4e51ecf7771370032aef668d967ed817ad40",
       "rules": [
         "exp.exp_mul_application"
       ],
@@ -8193,7 +8193,7 @@
       ]
     },
     "oracle-vectors/pet-rewards.json": {
-      "sha256": "4824d3738b1f2d735eb04a0fc59a37a86e55641c898bc8f99509a5fa508c5bca",
+      "sha256": "6dc4d780cde8713bb4d8fec418318aeb5b774a0e948e07c59a60eefcf48b6254",
       "rules": [
         "pet.owner_share",
         "pet.damage_share",

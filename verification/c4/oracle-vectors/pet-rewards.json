@@ -13,8 +13,7 @@
     "methods": [
       "reference_formula",
       "reference_formula_checked_against_js",
-      "reference_formula_checked_against_data",
-      "pre_cutover_js_transcribed"
+      "reference_formula_checked_against_data"
     ],
     "citationIds": [
       "l2solo-js-c4-rules-native",
@@ -2569,7 +2568,7 @@
         ]
       },
       "provenance": {
-        "method": "pre_cutover_js_transcribed",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-pet-rules",
           "l2solo-js-pet-runtime",
@@ -2579,7 +2578,8 @@
           "lisvus-pet-instance",
           "lisvus-pcstat"
         ]
-      }
+      },
+      "notes": "Canonical D-07 pet pipeline: integer truncation on the fixed split with shared EXP+SP expMul; L2Solo pet damage-share/radius policy stages are reference-formula pinned; frozen pre-cutover JS EXP-only/round is a recorded parity divergence."
     },
     {
       "id": "pipeline-solo-damage-pet",
@@ -2668,7 +2668,7 @@
         ]
       },
       "provenance": {
-        "method": "pre_cutover_js_transcribed",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-pet-rules",
           "l2solo-js-pet-runtime",
@@ -2678,7 +2678,8 @@
           "lisvus-pet-instance",
           "lisvus-pcstat"
         ]
-      }
+      },
+      "notes": "Canonical D-07 pet pipeline: integer truncation on the fixed split with shared EXP+SP expMul; L2Solo pet damage-share/radius policy stages are reference-formula pinned; frozen pre-cutover JS EXP-only/round is a recorded parity divergence."
     },
     {
       "id": "pipeline-solo-owner-share-baby",
@@ -2749,7 +2750,7 @@
         ]
       },
       "provenance": {
-        "method": "pre_cutover_js_transcribed",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-pet-rules",
           "l2solo-js-pet-runtime",
@@ -2759,7 +2760,8 @@
           "lisvus-pet-instance",
           "lisvus-pcstat"
         ]
-      }
+      },
+      "notes": "Canonical D-07 pet pipeline: integer truncation on the fixed split with shared EXP+SP expMul; L2Solo pet damage-share/radius policy stages are reference-formula pinned; frozen pre-cutover JS EXP-only/round is a recorded parity divergence."
     },
     {
       "id": "pipeline-party2-one-owner-share",
@@ -2852,7 +2854,7 @@
         ]
       },
       "provenance": {
-        "method": "pre_cutover_js_transcribed",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-pet-rules",
           "l2solo-js-pet-runtime",
@@ -2862,7 +2864,8 @@
           "lisvus-pet-instance",
           "lisvus-pcstat"
         ]
-      }
+      },
+      "notes": "Canonical D-07 pet pipeline: integer truncation on the fixed split with shared EXP+SP expMul; L2Solo pet damage-share/radius policy stages are reference-formula pinned; frozen pre-cutover JS EXP-only/round is a recorded parity divergence."
     },
     {
       "id": "pipeline-solo-servitor-penalty",
@@ -2933,7 +2936,7 @@
         ]
       },
       "provenance": {
-        "method": "pre_cutover_js_transcribed",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-pet-rules",
           "l2solo-js-pet-runtime",
@@ -2943,7 +2946,8 @@
           "lisvus-pet-instance",
           "lisvus-pcstat"
         ]
-      }
+      },
+      "notes": "Canonical D-07 pet pipeline: integer truncation on the fixed split with shared EXP+SP expMul; L2Solo pet damage-share/radius policy stages are reference-formula pinned; frozen pre-cutover JS EXP-only/round is a recorded parity divergence."
     },
     {
       "id": "pipeline-solo-overhit-damage-pet",
@@ -3034,7 +3038,7 @@
         ]
       },
       "provenance": {
-        "method": "pre_cutover_js_transcribed",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-pet-rules",
           "l2solo-js-pet-runtime",
@@ -3044,7 +3048,8 @@
           "lisvus-pet-instance",
           "lisvus-pcstat"
         ]
-      }
+      },
+      "notes": "Canonical D-07 pet pipeline: integer truncation on the fixed split with shared EXP+SP expMul; L2Solo pet damage-share/radius policy stages are reference-formula pinned; frozen pre-cutover JS EXP-only/round is a recorded parity divergence."
     },
     {
       "id": "pipeline-solo-rates-and-expmul",
@@ -3108,14 +3113,14 @@
             "ownerShare": 0.1,
             "servitorPenalty": 0,
             "playerExp": 594,
-            "playerSp": 40,
+            "playerSp": 39,
             "petExpGain": 66,
             "petSpGain": 4
           }
         ]
       },
       "provenance": {
-        "method": "pre_cutover_js_transcribed",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-pet-rules",
           "l2solo-js-pet-runtime",
@@ -3125,7 +3130,8 @@
           "lisvus-pet-instance",
           "lisvus-pcstat"
         ]
-      }
+      },
+      "notes": "Canonical D-07 pet pipeline: integer truncation on the fixed split with shared EXP+SP expMul; L2Solo pet damage-share/radius policy stages are reference-formula pinned; frozen pre-cutover JS EXP-only/round is a recorded parity divergence."
     },
     {
       "id": "pipeline-solo-owner-share-expmul",
@@ -3191,12 +3197,12 @@
             "playerExp": 308,
             "playerSp": 46,
             "petExpGain": 132,
-            "petSpGain": 20
+            "petSpGain": 19
           }
         ]
       },
       "provenance": {
-        "method": "pre_cutover_js_transcribed",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-pet-rules",
           "l2solo-js-pet-runtime",
@@ -3206,7 +3212,8 @@
           "lisvus-pet-instance",
           "lisvus-pcstat"
         ]
-      }
+      },
+      "notes": "Canonical D-07 pet pipeline: integer truncation on the fixed split with shared EXP+SP expMul; L2Solo pet damage-share/radius policy stages are reference-formula pinned; frozen pre-cutover JS EXP-only/round is a recorded parity divergence."
     },
     {
       "id": "pipeline-party2-owner-share-expmul",
@@ -3280,10 +3287,10 @@
             "shareSp": 130,
             "ownerShare": 0.1,
             "servitorPenalty": 0,
-            "playerExp": 515,
+            "playerExp": 514,
             "playerSp": 77,
             "petExpGain": 57,
-            "petSpGain": 9
+            "petSpGain": 8
           },
           {
             "index": 1,
@@ -3292,14 +3299,14 @@
             "ownerShare": 0,
             "servitorPenalty": 0,
             "playerExp": 572,
-            "playerSp": 86,
+            "playerSp": 85,
             "petExpGain": 0,
             "petSpGain": 0
           }
         ]
       },
       "provenance": {
-        "method": "pre_cutover_js_transcribed",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-pet-rules",
           "l2solo-js-pet-runtime",
@@ -3309,7 +3316,8 @@
           "lisvus-pet-instance",
           "lisvus-pcstat"
         ]
-      }
+      },
+      "notes": "Canonical D-07 pet pipeline: integer truncation on the fixed split with shared EXP+SP expMul; L2Solo pet damage-share/radius policy stages are reference-formula pinned; frozen pre-cutover JS EXP-only/round is a recorded parity divergence."
     }
   ]
 }

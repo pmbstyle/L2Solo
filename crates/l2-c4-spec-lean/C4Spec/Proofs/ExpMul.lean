@@ -1,5 +1,6 @@
 import C4Spec.ExpMul
 import C4Spec.Proofs.Rewards
+import C4Spec.Proofs.Party
 
 set_option linter.unusedVariables false
 set_option linter.deprecated false
@@ -10,6 +11,7 @@ namespace C4Spec.Proofs.ExpMul
 open C4Spec.ExpMul
 open C4Spec.Rewards
 open C4Spec.Proofs.Rewards
+open C4Spec.Proofs.Party
 
 theorem killSp_expertise_penalty_100 :
     killSp 100 1 (22 / 100) = 22 := by
@@ -133,28 +135,28 @@ theorem questExp_expertise_penalty_100 (questExpRate : Rat) :
   rw [← h]
 
 theorem petOwnerExp_expertise_penalty_100 : petOwnerExp 100 1 1 (22 / 100) = 22 := by
-  unfold petOwnerExp
+  unfold petOwnerExp petTrunc
   have h : ((100 : Nat) : Rat) * 1 * 1 * (22 / 100) = ((22 : Nat) : Rat) := by grind
   rw [h]
-  exact roundHalfUpClamped_natCast 22
+  exact truncRat_natCast 22
 
 theorem petOwnerSp_expertise_penalty_100 : petOwnerSp 100 1 1 (22 / 100) = 22 := by
-  unfold petOwnerSp
+  unfold petOwnerSp petTrunc
   have h : ((100 : Nat) : Rat) * 1 * 1 * (22 / 100) = ((22 : Nat) : Rat) := by grind
   rw [h]
-  exact roundHalfUpClamped_natCast 22
+  exact truncRat_natCast 22
 
 theorem petShareExp_expertise_penalty_100 : petShareExp 100 1 1 (22 / 100) = 22 := by
-  unfold petShareExp
+  unfold petShareExp petTrunc
   have h : ((100 : Nat) : Rat) * 1 * 1 * (22 / 100) = ((22 : Nat) : Rat) := by grind
   rw [h]
-  exact roundHalfUpClamped_natCast 22
+  exact truncRat_natCast 22
 
 theorem petShareSp_expertise_penalty_100 : petShareSp 100 1 1 (22 / 100) = 22 := by
-  unfold petShareSp
+  unfold petShareSp petTrunc
   have h : ((100 : Nat) : Rat) * 1 * 1 * (22 / 100) = ((22 : Nat) : Rat) := by grind
   rw [h]
-  exact roundHalfUpClamped_natCast 22
+  exact truncRat_natCast 22
 
 theorem petOwnerAward_sp_applies_expMul :
     (petOwnerAward 100 100 1 1 1 (22 / 100)).2 = 22 :=
@@ -166,30 +168,32 @@ theorem petShareAward_sp_applies_expMul :
 
 theorem petOwnerSp_zero_mul (sp : Nat) (ownerShare spRate : Rat) :
     petOwnerSp sp ownerShare spRate 0 = 0 := by
-  unfold petOwnerSp
+  unfold petOwnerSp petTrunc
   have h0 : (sp : Rat) * ownerShare * spRate * 0 = 0 := by grind
   rw [h0]
-  exact roundHalfUpClamped_zero
+  exact truncRat_zero
 
 theorem petShareSp_zero_mul (sp : Nat) (petShare spRate : Rat) :
     petShareSp sp petShare spRate 0 = 0 := by
-  unfold petShareSp
+  unfold petShareSp petTrunc
   have h0 : (sp : Rat) * petShare * spRate * 0 = 0 := by grind
   rw [h0]
-  exact roundHalfUpClamped_zero
+  exact truncRat_zero
 
 theorem petOwnerSp_mono_mul {m₁ m₂ : Rat} (h : m₁ ≤ m₂) (sp : Nat) {ownerShare spRate : Rat}
     (ho : 0 ≤ ownerShare) (hr : 0 ≤ spRate) :
     petOwnerSp sp ownerShare spRate m₁ ≤ petOwnerSp sp ownerShare spRate m₂ := by
-  unfold petOwnerSp
-  apply roundHalfUpClamped_monotone
+  unfold petOwnerSp petTrunc C4Spec.Party.truncRat
+  apply Int.toNat_le_toNat
+  apply Rat.floor_monotone
   exact Rat.mul_le_mul_of_nonneg_left h (Rat.mul_nonneg (Rat.mul_nonneg Rat.natCast_nonneg ho) hr)
 
 theorem petShareSp_mono_mul {m₁ m₂ : Rat} (h : m₁ ≤ m₂) (sp : Nat) {petShare spRate : Rat}
     (ho : 0 ≤ petShare) (hr : 0 ≤ spRate) :
     petShareSp sp petShare spRate m₁ ≤ petShareSp sp petShare spRate m₂ := by
-  unfold petShareSp
-  apply roundHalfUpClamped_monotone
+  unfold petShareSp petTrunc C4Spec.Party.truncRat
+  apply Int.toNat_le_toNat
+  apply Rat.floor_monotone
   exact Rat.mul_le_mul_of_nonneg_left h (Rat.mul_nonneg (Rat.mul_nonneg Rat.natCast_nonneg ho) hr)
 
 end C4Spec.Proofs.ExpMul

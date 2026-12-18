@@ -7796,13 +7796,15 @@ function refPetRewardPipeline(input) {
     const member = (input.members || []).find((m) => m.index === share.index) || {};
     const ownerShare = member.ownerShare || 0;
     const servitorPenalty = member.servitorPenalty || 0;
-    const playerExp = refKillExp(share.exp * (1 - ownerShare) * (1 - servitorPenalty), expRate, expMul);
     // D-07 canonical parity: the shared EXP/EXPSP expMul applies to both EXP and
-    // SP in the pet reward pipeline too (owner and pet sides). Frozen pre-cutover
-    // JS/runtime keeps EXP-only expMul; that is a recorded parity divergence.
-    const playerSp = refKillSpCanonical(share.sp * (1 - ownerShare), spRate, expMul);
-    const petExpGain = ownerShare > 0 ? Math.max(0, Math.round(share.exp * ownerShare * expRate * expMul)) : 0;
-    const petSpGain = ownerShare > 0 ? Math.max(0, Math.round(share.sp * ownerShare * spRate * expMul)) : 0;
+    // SP in the pet reward pipeline too (owner and pet sides), with integer
+    // truncation on the fixed split (four-build casts). Frozen pre-cutover
+    // JS/runtime keeps EXP-only expMul and round; that is a recorded parity
+    // divergence.
+    const playerExp = ownerShare > 0 || servitorPenalty > 0 ? Math.max(0, Math.trunc(share.exp * (1 - ownerShare) * (1 - servitorPenalty) * expRate * expMul)) : Math.max(0, Math.trunc(share.exp * expRate * expMul));
+    const playerSp = Math.max(0, Math.trunc(share.sp * (1 - ownerShare) * spRate * expMul));
+    const petExpGain = ownerShare > 0 ? Math.max(0, Math.trunc(share.exp * ownerShare * expRate * expMul)) : 0;
+    const petSpGain = ownerShare > 0 ? Math.max(0, Math.trunc(share.sp * ownerShare * spRate * expMul)) : 0;
     return { index: share.index, shareExp: share.exp, shareSp: share.sp, ownerShare, servitorPenalty, playerExp, playerSp, petExpGain, petSpGain };
   });
   return { rewardLevel, gapExp: gap.exp, gapSp: gap.sp, overhit: oh, petDamage, shares, memberAwards };
@@ -7930,10 +7932,10 @@ function buildExpMulApplication() {
     const exp = Number(i.exp), sp = Number(i.sp), ownerShare = Number(i.ownerShare);
     const expRate = Number(i.expRate), spRate = Number(i.spRate);
     const one = (mul) => ({
-      petOwnerExp: Math.max(0, Math.round(exp * ownerShare * expRate * mul)),
-      petOwnerSp: Math.max(0, Math.round(sp * ownerShare * spRate * mul)),
-      petShareExp: Math.max(0, Math.round(exp * (1 - ownerShare) * expRate * mul)),
-      petShareSp: Math.max(0, Math.round(sp * (1 - ownerShare) * spRate * mul)),
+      petOwnerExp: Math.max(0, Math.trunc(exp * ownerShare * expRate * mul)),
+      petOwnerSp: Math.max(0, Math.trunc(sp * ownerShare * spRate * mul)),
+      petShareExp: Math.max(0, Math.trunc(exp * (1 - ownerShare) * expRate * mul)),
+      petShareSp: Math.max(0, Math.trunc(sp * (1 - ownerShare) * spRate * mul)),
     });
     const a = one(i.expMul), b = one(i.expMulAlt);
     return {
@@ -7946,7 +7948,7 @@ function buildExpMulApplication() {
   pushPet('pet-split-expmul-0022', { exp: 1000, sp: 100, ownerShare: 0.7, expRate: 1, spRate: 1, expMul: 0.22, expMulAlt: 1 });
   pushPet('pet-split-rates-022', { exp: 1000, sp: 100, ownerShare: 0.9, expRate: 2, spRate: 3, expMul: 0.22, expMulAlt: 1 });
   pushPet('pet-split-half-tie', { exp: 5, sp: 5, ownerShare: 0.5, expRate: 1, spRate: 1, expMul: 0.1, expMulAlt: 1 });
-  addFile('exp-mul-application.json', makeFile(['exp.exp_mul_application'], { generator: 'verification/c4/gen-oracle-vectors.mjs', referenceCommit: JS_REF_COMMIT, methods: ['reference_formula', 'pre_cutover_js_transcribed'], citationIds: [] }, vectors));
+  addFile('exp-mul-application.json', makeFile(['exp.exp_mul_application'], { generator: 'verification/c4/gen-oracle-vectors.mjs', referenceCommit: JS_REF_COMMIT, methods: ['reference_formula'], citationIds: [] }, vectors));
 }
 function buildSpGiveSp() {
   const citations = ['l2solo-js-c4-skill-effects','l2solo-js-active-skills-data','l2solo-js-skill-exec','l2solo-js-backpack'];
@@ -8251,8 +8253,12 @@ function buildPetRewards() {
     { id: 'solo-owner-share-expmul', npcLevel: 40, baseExp: 1000, baseSp: 100, killerLevel: 40, participants: [40], members: [{ index: 0, ownerShare: 0.3, servitorPenalty: 0 }], npcMaxHp: 1000, pets: [], overhit: { overHitEligible: false }, expRate: 2, spRate: 3, expMul: 0.22 },
     { id: 'party2-owner-share-expmul', npcLevel: 40, baseExp: 2000, baseSp: 200, killerLevel: 40, participants: [40, 40], members: [{ index: 0, ownerShare: 0.1, servitorPenalty: 0 }, { index: 1, ownerShare: 0, servitorPenalty: 0 }], npcMaxHp: 1000, pets: [], overhit: { overHitEligible: false }, expRate: 2, spRate: 3, expMul: 0.22 },
   ];
-  for (const c of pipelineCases) vectors.push(vec('pet.reward_pipeline', 'pipeline-' + c.id, c, refPetRewardPipeline(c), 'f64+integer', citations, 'pre_cutover_js_transcribed'));
-  addFile('pet-rewards.json', makeFile(['pet.owner_share','pet.damage_share','pet.level_penalty','pet.xp_rates_and_caps','pet.reward_pipeline'], { generator: 'verification/c4/gen-oracle-vectors.mjs', referenceCommit: JS_REF_COMMIT, methods: ['reference_formula','reference_formula_checked_against_js','reference_formula_checked_against_data','pre_cutover_js_transcribed'], citationIds: [] }, vectors));
+  for (const c of pipelineCases) {
+    const v = vec('pet.reward_pipeline', 'pipeline-' + c.id, c, refPetRewardPipeline(c), 'f64+integer', citations, 'reference_formula');
+    v.notes = 'Canonical D-07 pet pipeline: integer truncation on the fixed split with shared EXP+SP expMul; L2Solo pet damage-share/radius policy stages are reference-formula pinned; frozen pre-cutover JS EXP-only/round is a recorded parity divergence.';
+    vectors.push(v);
+  }
+  addFile('pet-rewards.json', makeFile(['pet.owner_share','pet.damage_share','pet.level_penalty','pet.xp_rates_and_caps','pet.reward_pipeline'], { generator: 'verification/c4/gen-oracle-vectors.mjs', referenceCommit: JS_REF_COMMIT, methods: ['reference_formula','reference_formula_checked_against_js','reference_formula_checked_against_data'], citationIds: [] }, vectors));
 }
 function buildPetDeathLoss() {
   const citations = ['l2solo-js-pet-rules','l2solo-js-pet-runtime','l2solo-js-pet-stats-data','lisvus-pet-instance','lineage2wiki-c4-skill-2179-pet-resurrect'];
@@ -9955,10 +9961,10 @@ function crossCheck() {
         const exp = Number(i.exp), sp = Number(i.sp), ownerShare = Number(i.ownerShare);
         const expRate = Number(i.expRate), spRate = Number(i.spRate);
         const one = (mul) => ({
-          ownerExp: Math.max(0, Math.round(exp * ownerShare * expRate * mul)),
-          ownerSp: Math.max(0, Math.round(sp * ownerShare * spRate * mul)),
-          petExp: Math.max(0, Math.round(exp * (1 - ownerShare) * expRate * mul)),
-          petSp: Math.max(0, Math.round(sp * (1 - ownerShare) * spRate * mul)),
+          ownerExp: Math.max(0, Math.trunc(exp * ownerShare * expRate * mul)),
+          ownerSp: Math.max(0, Math.trunc(sp * ownerShare * spRate * mul)),
+          petExp: Math.max(0, Math.trunc(exp * (1 - ownerShare) * expRate * mul)),
+          petSp: Math.max(0, Math.trunc(sp * (1 - ownerShare) * spRate * mul)),
         });
         const a = one(i.expMul), b = one(i.expMulAlt);
         const expected = {

@@ -1,4 +1,5 @@
 import C4Spec.Rewards
+import C4Spec.Party
 
 /-! # Chronicle 4 EXP/EXPSP multiplier application specification
 
@@ -13,8 +14,10 @@ emulators apply `Stat.EXPSP_RATE` to both):
 * quest EXP: `max(0, round((stepExp * questExpRate) * expMul))`;
 * quest SP: `max(0, round((stepSp * questSpRate) * expMul))`;
 * pet fixed split owner/pet EXP and SP: each side takes `expRate`/`spRate` and
-  the shared `expMul` (four-build cross-check: `[event] exprate` multiplies
-  owner and pet EXP/SP alike).
+  the shared `expMul`, with integer truncation toward zero (`max 0 ⌊x⌋`) as in
+  the four-build split (the four builds apply `[event] exprate` to owner and
+  pet EXP/SP alike and cast the positive product to int); kill/quest keep the
+  round-half-up convention above.
 
 `spRate` remains the separate L2Solo SP-rate parameter; in C4 the shared event
 exprate feeds both EXP and SP. The frozen L2Solo runtime applies `expMul` to EXP
@@ -26,6 +29,7 @@ and tested-only; exact-rational identities are proved here. -/
 namespace C4Spec.ExpMul
 
 open C4Spec.Rewards
+open C4Spec.Party
 
 /-- Kill EXP grant: `max(0, round(share * expRate * expMul))`. -/
 def killExp (shareExp : Nat) (expRate expMul : Rat) : Nat :=
@@ -58,23 +62,28 @@ def questPipeline (stepExp stepSp : Nat) (questExpRate questSpRate expMul : Rat)
 For `get_exp_type >= 0` the C4 pet split gives the owner `get_exp_type/100` and
 the pet the remainder. Both sides take the per-pipeline rate and the shared
 EXP/EXPSP `expMul` on EXP and SP; the four builds apply the event exprate to
-owner and pet EXP and SP alike. -/
+owner and pet EXP and SP alike and cast the positive product to int, so the
+pet fixed split truncates (`max 0 ⌊x⌋`) while kill/quest use round-half-up. -/
 
-/-- Pet fixed-split owner EXP: `max(0, round(exp * ownerShare * expRate * expMul))`. -/
+/-- Truncation toward zero clamped at 0 (`max 0 ⌊x⌋`), used by the C4 pet
+fixed split. -/
+def petTrunc (x : Rat) : Nat := truncRat x
+
+/-- Pet fixed-split owner EXP: `max(0, trunc(exp * ownerShare * expRate * expMul))`. -/
 def petOwnerExp (exp : Nat) (ownerShare expRate expMul : Rat) : Nat :=
-  roundHalfUpClamped ((exp : Rat) * ownerShare * expRate * expMul)
+  petTrunc ((exp : Rat) * ownerShare * expRate * expMul)
 
-/-- Pet fixed-split owner SP: `max(0, round(sp * ownerShare * spRate * expMul))`. -/
+/-- Pet fixed-split owner SP: `max(0, trunc(sp * ownerShare * spRate * expMul))`. -/
 def petOwnerSp (sp : Nat) (ownerShare spRate expMul : Rat) : Nat :=
-  roundHalfUpClamped ((sp : Rat) * ownerShare * spRate * expMul)
+  petTrunc ((sp : Rat) * ownerShare * spRate * expMul)
 
-/-- Pet fixed-split pet-side EXP: `max(0, round(exp * petShare * expRate * expMul))`. -/
+/-- Pet fixed-split pet-side EXP: `max(0, trunc(exp * petShare * expRate * expMul))`. -/
 def petShareExp (exp : Nat) (petShare expRate expMul : Rat) : Nat :=
-  roundHalfUpClamped ((exp : Rat) * petShare * expRate * expMul)
+  petTrunc ((exp : Rat) * petShare * expRate * expMul)
 
-/-- Pet fixed-split pet-side SP: `max(0, round(sp * petShare * spRate * expMul))`. -/
+/-- Pet fixed-split pet-side SP: `max(0, trunc(sp * petShare * spRate * expMul))`. -/
 def petShareSp (sp : Nat) (petShare spRate expMul : Rat) : Nat :=
-  roundHalfUpClamped ((sp : Rat) * petShare * spRate * expMul)
+  petTrunc ((sp : Rat) * petShare * spRate * expMul)
 
 /-- One fixed-split owner award pair `(exp, sp)`. -/
 def petOwnerAward (exp sp : Nat) (ownerShare expRate spRate expMul : Rat) : Nat × Nat :=

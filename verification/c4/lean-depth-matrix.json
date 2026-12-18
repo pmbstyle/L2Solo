@@ -975,12 +975,12 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Target B reached: C4Lean.Proofs.servitor_exp_penalty_spec over the Aeneas-extracted pure table proves only the <=90% bound and value-set membership {0,5,10,15,30,90} (provenScope component); the exact skill-id table mapping is defined by the extracted function and pinned by oracle-vectors/servitor-exp-penalty.json plus the Lisvus expPenalty audit. Owner EXP multiplier/SP semantics are documented as an unwired runtime pipeline. Component/data scope limit: C4Lean servitor_exp_penalty_spec proves pct<=90 and the allowed set {0,5,10,15,30,90}; the exact skill-id -> penalty table is not proven, so B is the ceiling. Tracked gap: issue 322. D-11 final policy: canonical clean-core semantics = EXP-only solo, EXP+SP party (both public emulators); frozen blocking vectors stay EXP-only (unchanged); internal reference binary review scope not traced.",
+      "justification": "Target B reached: C4Lean.Proofs.servitor_exp_penalty_spec over the Aeneas-extracted pure table proves only the <=90% bound and value-set membership {0,5,10,15,30,90} (provenScope component); the exact skill-id table mapping is defined by the extracted function and pinned by oracle-vectors/servitor-exp-penalty.json plus the Lisvus expPenalty audit. Owner EXP multiplier/SP semantics are documented as an unwired runtime pipeline. Component/data scope limit: C4Lean servitor_exp_penalty_spec proves pct<=90 and the allowed set {0,5,10,15,30,90}; the exact skill-id -> penalty table is not proven, so B is the ceiling. Tracked gap: issue 322. D-11/Goal v9 final policy: canonical clean-core semantics = EXP-only solo, EXP+SP party (both public emulators); frozen blocking vectors stay EXP-only (unchanged); targeted four-build reward-path review found no servitor skill-id EXP/SP penalty in the observed distributor, so reference-server binary scope remains an explicit ceiling.",
       "leanSpecModule": "crates/l2-c4-rules-lean/C4Lean/Proofs.lean",
       "leanTheoremCount": 1,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "C4Lean servitor_exp_penalty_spec proves pct<=90 and the allowed set {0,5,10,15,30,90}; the exact skill-id -> penalty table is not proven, so B is the ceiling."
+      "limit": "C4Lean servitor_exp_penalty_spec proves pct<=90 and the allowed set {0,5,10,15,30,90}; the exact skill-id -> penalty table is not proven, so B is the ceiling. Reference-server binary scope is an explicit open ceiling (no servitor skill-id penalty found in the observed reward distributor)."
     },
     {
       "ruleId": "drop.deep_blue",
@@ -1302,7 +1302,7 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Honest B ceiling (audit A upgrade not completed): 29 tax/treasury/tribute/distribution invariants proven, but the exact taxQuote quotient and a general quoteChanged spec are not yet proven; runtime tax wiring tested-only. D-11/Goal v9 provenance: current parent tax rate, requested/to-change parent tax rate, current child tax rate and requested/to-change child tax rate, shop income/treasury and temporary shop income mapped by four-build cross-check; the reference shop-tax reporter derives nTax from the DB tax-report packet, gross = trunc(max(0,100 - system_tax_rate)/100*nTax), parent tribute = trunc(tribute_rate/100*gross), remainder to temporary shop income. The tax-complement field is loaded from the reference castle data script by the castle script parser (system tax-take rate; not a builder/DB command); exact grammar keyword/token name is not embedded (explicit ceiling); blocking shop-tax vectors unchanged.",
+      "justification": "Honest B ceiling (audit A upgrade not completed): 29 tax/treasury/tribute/distribution invariants proven, but the exact taxQuote quotient and a general quoteChanged spec are not yet proven; runtime tax wiring tested-only. D-11/Goal v9 provenance: current parent tax rate, requested/to-change parent tax rate, current child tax rate and requested/to-change child tax rate, shop income/treasury and temporary shop income mapped by four-build cross-check; the reference shop-tax reporter derives nTax from the DB tax-report packet, gross = trunc(max(0,100 - system tax-take rate)/100*nTax), parent tribute = trunc(child tribute rate/100*gross), remainder to temporary shop income. The tax-complement field is loaded from the reference castle data script by the castle script parser (system tax-take rate; not a builder/DB command); exact grammar keyword/token name is not embedded (explicit ceiling); blocking shop-tax vectors unchanged.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Economy.lean",
       "leanTheoremCount": 29,
       "refinementModule": null,
@@ -2547,7 +2547,7 @@
       "leanTheoremCount": 44,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Canonical C4 cap 12 / creation level 5 / 10-day / 24-hour rules are reference-fixed; runtime handlers, state and wire/DB transport remain absent (#349/#364). Independent retail certification unavailable (explicit ceiling; confidence high for the C4 reference family, medium-high retail)."
+      "limit": "Canonical C4 cap 12 / creation level 5 / 10-day / 24-hour rules are reference-fixed; runtime handlers, state and wire/DB transport remain absent (#349/#364). Independent retail certification unavailable (explicit ceiling; confidence high for the C4 reference family, medium-high retail). Boundary convention: create-after-dissolution allowed at/after 10 days and oust/dismiss penalty active before 24 hours; exact-boundary comparator evidence is an explicit low detail ceiling."
     },
     {
       "ruleId": "clan_war.declaration_requirements",
@@ -4197,12 +4197,12 @@
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Target C (math-model) reached: C4Spec/ExpMul.lean killExp/killSp/questExp/questSp + pet always paired petOwnerExp/petOwnerSp/petShareExp/petShareSp and petOwnerAward/petShareAward: the shared EXP/EXPSP expMul applies to both EXP and SP in kill/quest and the pet fixed split (owner and pet side); expMul=0/1 identities, expertise 0.22 and half-tie rounding; runtime f64 and Expertise stat sources tested-only. Actor-Expertise-on-pets is an explicit open limitation (four-build cross-check establishes the shared event exprate on owner/pet EXP and SP; no separate actor Expertise term observed in the distributor). The f64/RNG evaluation and rounding boundary remains oracle-vector pinned (no double-exactness claim).",
+      "justification": "Target C (math-model) reached: C4Spec/ExpMul.lean killExp/killSp/questExp/questSp (round-half-up) + pet fixed-split petOwnerExp/petOwnerSp/petShareExp/petShareSp and petOwnerAward/petShareAward (integer truncation toward zero via petTrunc): the shared EXP/EXPSP expMul applies to both EXP and SP in kill/quest and the pet fixed split (owner and pet side); expMul=0/1 identities, expertise 0.22, half-tie and truncation arithmetic; runtime f64 and Expertise stat sources tested-only. Actor-Expertise-on-pets is an explicit open limitation (four-build cross-check establishes the shared event exprate on owner/pet EXP and SP; no separate actor Expertise term observed in the distributor). The f64/RNG evaluation and rounding boundary remains oracle-vector pinned (no double-exactness claim).",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/ExpMul.lean",
       "leanTheoremCount": 29,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim). D-07/Goal v9: canonical pet fixed-split EXP+SP expMul parity is closed (no scope exception); frozen pre-cutover JS/runtime EXP-only expMul is a recorded parity divergence with clean-core handoff #322/#387."
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim). D-07/Goal v9: canonical pet fixed-split EXP+SP expMul parity is closed (no scope exception); kill/quest use round-half-up, the pet fixed split truncates toward zero (four-build int casts); frozen pre-cutover JS/runtime EXP-only/round expMul is a recorded parity divergence with clean-core handoff #322/#387."
     },
     {
       "ruleId": "sp.give_sp_skill",
@@ -4394,7 +4394,7 @@
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Target C (math-model) reached: C4Spec/Pet.lean getExpTypePct/ownerSharePct/petSharePct/partyOwnerShare and owner-share split bases (Sin Eater 0, baby 70 L1-19 -> 90 L20-81, normal -1 solo/party semantics, pet presence, servitor penalty, truncation ordering) plus D-07 fixed-split EXP+SP expMul parity (C4Spec.ExpMul.petOwnerAward/petShareAward; Pet.petOwnerAward_sp_applies_expMul/petShareAward_sp_applies_expMul) with exact-rational proofs; data table and f64 truncation pinned by pet-rewards.json vectors. D-11: four-build cross-check canonical model; public emulator divergences recorded; frozen runtime/data handoff #322.",
+      "justification": "Target C (math-model) reached: C4Spec/Pet.lean getExpTypePct/ownerSharePct/petSharePct/partyOwnerShare and owner-share split bases (Sin Eater 0, baby 70 L1-19 -> 90 L20-81, normal -1 solo/party semantics, pet presence, servitor penalty, truncation ordering) plus D-07 fixed-split EXP+SP expMul parity (C4Spec.ExpMul.petOwnerAward/petShareAward; Pet.petOwnerAward_sp_applies_expMul/petShareAward_sp_applies_expMul) with exact-rational proofs; data table and f64 truncation pinned by pet-rewards.json vectors. D-11: four-build cross-check canonical model; public emulator divergences recorded; frozen runtime/data handoff #322. Fixed-split arithmetic is integer truncation toward zero (C4Spec.ExpMul.petTrunc/petOwnerAward/petShareAward); frozen pre-cutover JS round is a parity divergence.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Pet.lean",
       "leanTheoremCount": 34,
       "refinementModule": null,
@@ -4504,12 +4504,12 @@
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Target C (math-model) reached: C4Spec/Pet owner-share/damage-share/party-base composition plus C4Spec.Party v2.1 allocation for member shares; end-to-end vectors pin gap -> overhit -> pet damage -> v2.1 party shares (truncation+remainder rolls) -> owner/pet awards. D-07/Goal v9: canonical pet reward pipeline applies the shared EXP/EXPSP expMul to owner and pet EXP and SP (C4Spec.ExpMul.petOwnerAward/petShareAward; pet-rewards/exp-mul-application vectors); frozen pre-cutover JS/runtime EXP-only expMul is a recorded parity divergence, not a canonical scope exception. Pet reward eligibility radius remains the separate 2500 policy; runtime SQLite/table reads and frozen party pipeline remain runtime/vector-pinned (issue #322).",
+      "justification": "Target C (math-model) reached: C4Spec/Pet owner-share/damage-share/party-base composition plus C4Spec.Party v2.1 allocation for member shares; end-to-end vectors pin gap -> overhit -> pet damage -> v2.1 party shares (truncation+remainder rolls) -> owner/pet awards. D-07/Goal v9: canonical pet reward pipeline applies the shared EXP/EXPSP expMul to owner and pet EXP and SP and integer truncation toward zero on owner/pet awards (C4Spec.ExpMul.petTrunc/petOwnerAward/petShareAward; pet-rewards/exp-mul-application vectors); frozen pre-cutover JS/runtime EXP-only expMul is a recorded parity divergence, not a canonical scope exception. Pet reward eligibility radius remains the separate 2500 policy; runtime SQLite/table reads and frozen party pipeline remain runtime/vector-pinned (issue #322).",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Pet.lean",
       "leanTheoremCount": 19,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Bit-exact f64 gap -> overhit -> pet damage-share -> v2.1 party share -> owner/pet share ordering and runtime SQLite/table reads remain runtime/vector-pinned; pet reward radius stays 2500 separate from the 1500 3-D party range; C4Spec pet pipeline composition and damage/owner base lemmas are definition-unfold/known-value proofs."
+      "limit": "Bit-exact f64 gap -> overhit -> pet damage-share -> v2.1 party share -> owner/pet share ordering and runtime SQLite/table reads remain runtime/vector-pinned; pet reward radius stays 2500 separate from the 1500 3-D party range; C4Spec pet pipeline composition and damage/owner base lemmas are definition-unfold/known-value proofs. Frozen pre-cutover JS round/EXP-only pipeline remains a parity divergence."
     },
     {
       "ruleId": "event.seven_signs_festival_kill",

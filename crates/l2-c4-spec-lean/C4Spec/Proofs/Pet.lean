@@ -1,5 +1,6 @@
 import C4Spec.Pet
 import C4Spec.Proofs.Rewards
+import C4Spec.Proofs.Party
 import C4Spec.ExpMul
 
 set_option linter.unusedVariables false
@@ -11,6 +12,7 @@ namespace C4Spec.Proofs.Pet
 open C4Spec.Pet
 open C4Spec.Rewards
 open C4Spec.Proofs.Rewards
+open C4Spec.Proofs.Party
 
 theorem maxLevel_eq : maxLevel = 80 := rfl
 
@@ -379,18 +381,18 @@ theorem petAwardExp_gain_when_uncapped (exp : Nat) (expRate : Rat) (maxExpMinusO
 expMul (100 at 22% Expertise penalty -> 22). -/
 theorem petOwnerAward_sp_applies_expMul :
     (C4Spec.ExpMul.petOwnerAward 100 100 1 1 1 (22 / 100)).2 = 22 := by
-  unfold C4Spec.ExpMul.petOwnerAward C4Spec.ExpMul.petOwnerSp
+  unfold C4Spec.ExpMul.petOwnerAward C4Spec.ExpMul.petOwnerSp C4Spec.ExpMul.petTrunc
   have h : ((100 : Nat) : Rat) * 1 * 1 * (22 / 100) = ((22 : Nat) : Rat) := by grind
   rw [h]
-  exact roundHalfUpClamped_natCast 22
+  exact truncRat_natCast 22
 
 /-- D-07 pet fixed-split parity: the pet-side SP award takes the shared EXP/EXPSP
 expMul as well. -/
 theorem petShareAward_sp_applies_expMul :
     (C4Spec.ExpMul.petShareAward 100 100 1 1 1 (22 / 100)).2 = 22 := by
-  unfold C4Spec.ExpMul.petShareAward C4Spec.ExpMul.petShareSp
+  unfold C4Spec.ExpMul.petShareAward C4Spec.ExpMul.petShareSp C4Spec.ExpMul.petTrunc
   have h : ((100 : Nat) : Rat) * 1 * 1 * (22 / 100) = ((22 : Nat) : Rat) := by grind
   rw [h]
-  exact roundHalfUpClamped_natCast 22
+  exact truncRat_natCast 22
 
 end C4Spec.Proofs.Pet

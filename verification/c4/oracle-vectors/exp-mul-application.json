@@ -7,8 +7,7 @@
     "generator": "verification/c4/gen-oracle-vectors.mjs",
     "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
     "methods": [
-      "reference_formula",
-      "pre_cutover_js_transcribed"
+      "reference_formula"
     ],
     "citationIds": [
       "l2solo-js-effect-stats",
@@ -396,7 +395,7 @@
         "ownerExp": 154,
         "ownerSp": 15,
         "petExp": 66,
-        "petSp": 7,
+        "petSp": 6,
         "ownerExpWithAlt": 700,
         "ownerSpWithAlt": 70,
         "petExpWithAlt": 300,
@@ -430,12 +429,12 @@
       "expected": {
         "ownerExp": 396,
         "ownerSp": 59,
-        "petExp": 44,
-        "petSp": 7,
+        "petExp": 43,
+        "petSp": 6,
         "ownerExpWithAlt": 1800,
         "ownerSpWithAlt": 270,
-        "petExpWithAlt": 200,
-        "petSpWithAlt": 30,
+        "petExpWithAlt": 199,
+        "petSpWithAlt": 29,
         "spUnaffectedByExpMul": false
       },
       "provenance": {
@@ -467,10 +466,10 @@
         "ownerSp": 0,
         "petExp": 0,
         "petSp": 0,
-        "ownerExpWithAlt": 3,
-        "ownerSpWithAlt": 3,
-        "petExpWithAlt": 3,
-        "petSpWithAlt": 3,
+        "ownerExpWithAlt": 2,
+        "ownerSpWithAlt": 2,
+        "petExpWithAlt": 2,
+        "petSpWithAlt": 2,
         "spUnaffectedByExpMul": false
       },
       "provenance": {
