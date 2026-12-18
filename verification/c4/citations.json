@@ -7557,7 +7557,7 @@
       ]
     },
     "oracle-vectors/d4-prototype-boundary.json": {
-      "sha256": "1606dd1c73040dd48b6e37c6a1dcd3618c278dd2a49e45c957d452182d847a2f",
+      "sha256": "0c2fb7d68a7863b5575c203c67eff5d71e715fe913786d48bfd570c797a60c40",
       "rules": [
         "prototype.geodata_model"
       ],

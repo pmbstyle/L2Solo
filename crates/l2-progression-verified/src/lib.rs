@@ -4,7 +4,7 @@
 //! accounting, and level resolution from the 0-indexed experience table).
 //!
 //! Written in the Aeneas-supported Rust subset and translated directly via
-//! Charon + Aeneas to Lean 4 (`crates/l2-progression-lean`). The runtime EXP
+//! Charon + Aeneas to Lean 4 (`formal/aeneas/progression`). The runtime EXP
 //! award paths (kill rewards, quest rewards, cold-bot progression) call these
 //! functions so the verified core is the single source of truth; see
 //! `verification/README.md` for extraction, proof, and parity commands.

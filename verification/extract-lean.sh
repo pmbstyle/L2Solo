@@ -6,14 +6,14 @@
 #   verification/extract-lean.sh --help           # list supported keys
 #
 # Supported keys (all 8 promoted verified/Lean pairs):
-#   progression   l2-progression-verified -> l2-progression-lean/ProgressionLean
-#   c4-rules      l2-c4-rules-verified    -> l2-c4-rules-lean/C4Lean
-#   economy       l2-economy-verified     -> l2-economy-lean/EconomyLean
-#   combat        l2-combat-verified      -> l2-combat-lean/CombatLean
-#   stat          l2-stat-verified        -> l2-stat-lean/StatLean
-#   geodata       l2-geodata-verified     -> l2-geodata-lean/GeodataLean
-#   planner       l2-planner-verified     -> l2-planner-lean/PlannerLean
-#   wish          l2-wish-verified        -> l2-wish-lean/WishLean
+#   progression   l2-progression-verified -> formal/aeneas/progression/ProgressionLean
+#   c4-rules      l2-c4-rules-verified    -> formal/aeneas/c4-rules/C4Lean
+#   economy       l2-economy-verified     -> formal/aeneas/economy/EconomyLean
+#   combat        l2-combat-verified      -> formal/aeneas/combat/CombatLean
+#   stat          l2-stat-verified        -> formal/aeneas/stat/StatLean
+#   geodata       l2-geodata-verified     -> formal/aeneas/geodata/GeodataLean
+#   planner       l2-planner-verified     -> formal/aeneas/planner/PlannerLean
+#   wish          l2-wish-verified        -> formal/aeneas/wish/WishLean
 #
 # Portable overrides (no paths are hard-coded):
 #   AENEAS_TOOLCHAIN_DIR  directory holding charon, aeneas and backends/lean
@@ -52,42 +52,42 @@ case "$KEY" in
   progression)
     LLBC_NAME="L2ProgressionVerified"
     CRATE_DIR="$REPO/crates/l2-progression-verified"
-    OUT_DIR="$REPO/crates/l2-progression-lean/ProgressionLean"
+    OUT_DIR="$REPO/formal/aeneas/progression/ProgressionLean"
     ;;
   c4-rules)
     LLBC_NAME="L2C4RulesVerified"
     CRATE_DIR="$REPO/crates/l2-c4-rules-verified"
-    OUT_DIR="$REPO/crates/l2-c4-rules-lean/C4Lean"
+    OUT_DIR="$REPO/formal/aeneas/c4-rules/C4Lean"
     ;;
   economy)
     LLBC_NAME="L2EconomyVerified"
     CRATE_DIR="$REPO/crates/l2-economy-verified"
-    OUT_DIR="$REPO/crates/l2-economy-lean/EconomyLean"
+    OUT_DIR="$REPO/formal/aeneas/economy/EconomyLean"
     ;;
   combat)
     LLBC_NAME="L2CombatVerified"
     CRATE_DIR="$REPO/crates/l2-combat-verified"
-    OUT_DIR="$REPO/crates/l2-combat-lean/CombatLean"
+    OUT_DIR="$REPO/formal/aeneas/combat/CombatLean"
     ;;
   stat)
     LLBC_NAME="L2StatVerified"
     CRATE_DIR="$REPO/crates/l2-stat-verified"
-    OUT_DIR="$REPO/crates/l2-stat-lean/StatLean"
+    OUT_DIR="$REPO/formal/aeneas/stat/StatLean"
     ;;
   geodata)
     LLBC_NAME="L2GeodataVerified"
     CRATE_DIR="$REPO/crates/l2-geodata-verified"
-    OUT_DIR="$REPO/crates/l2-geodata-lean/GeodataLean"
+    OUT_DIR="$REPO/formal/aeneas/geodata/GeodataLean"
     ;;
   planner)
     LLBC_NAME="L2PlannerVerified"
     CRATE_DIR="$REPO/crates/l2-planner-verified"
-    OUT_DIR="$REPO/crates/l2-planner-lean/PlannerLean"
+    OUT_DIR="$REPO/formal/aeneas/planner/PlannerLean"
     ;;
   wish)
     LLBC_NAME="L2WishVerified"
     CRATE_DIR="$REPO/crates/l2-wish-verified"
-    OUT_DIR="$REPO/crates/l2-wish-lean/WishLean"
+    OUT_DIR="$REPO/formal/aeneas/wish/WishLean"
     ;;
   *)
     usage >&2

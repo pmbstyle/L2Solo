@@ -18,19 +18,19 @@ AXIOM_RE = re.compile(r'^#print axioms\s+([A-Za-z0-9_.\'!?]+)\s*$')
 DECL_RE = re.compile(r'^((?:@\[[^\]]*\]\s*)*)((?:(?:private|protected|noncomputable|unsafe|partial|scoped)\s+)*)(theorem|lemma)\s+([A-Za-z_][A-Za-z0-9_.\'!?]*)')
 
 def dir_files(crate, module):
-    return [f'crates/{crate}/{module}/*.lean']
+    return [f'{crate}/{module}/*.lean']
 
 PROJECTS = [
-    {'name': 'C4Spec', 'prefix': 'C4Spec.', 'crate': 'l2-c4-spec-lean', 'module': 'C4Spec', 'axioms': 'crates/l2-c4-spec-lean/C4Spec/CheckAxioms.lean'},
-    {'name': 'C4Refinement', 'prefix': 'C4Refinement.', 'crate': 'l2-c4-refinement-lean', 'module': 'C4Refinement', 'axioms': 'crates/l2-c4-refinement-lean/C4Refinement/CheckAxioms.lean'},
-    {'name': 'C4Lean', 'prefix': 'C4Lean.', 'crate': 'l2-c4-rules-lean', 'module': 'C4Lean', 'axioms': 'crates/l2-c4-rules-lean/C4Lean/CheckAxioms.lean'},
-    {'name': 'ProgressionLean', 'prefix': 'ProgressionLean.', 'crate': 'l2-progression-lean', 'module': 'ProgressionLean', 'axioms': 'crates/l2-progression-lean/ProgressionLean/CheckAxioms.lean'},
-    {'name': 'EconomyLean', 'prefix': 'EconomyLean.', 'crate': 'l2-economy-lean', 'module': 'EconomyLean', 'axioms': 'crates/l2-economy-lean/EconomyLean/CheckAxioms.lean'},
-    {'name': 'CombatLean', 'prefix': 'CombatLean.', 'crate': 'l2-combat-lean', 'module': 'CombatLean', 'axioms': 'crates/l2-combat-lean/CombatLean/CheckAxioms.lean'},
-    {'name': 'StatLean', 'prefix': 'StatLean.', 'crate': 'l2-stat-lean', 'module': 'StatLean', 'axioms': 'crates/l2-stat-lean/StatLean/CheckAxioms.lean'},
-    {'name': 'GeodataLean', 'prefix': 'GeodataLean.', 'crate': 'l2-geodata-lean', 'module': 'GeodataLean', 'axioms': 'crates/l2-geodata-lean/GeodataLean/CheckAxioms.lean'},
-    {'name': 'PlannerLean', 'prefix': 'PlannerLean.', 'crate': 'l2-planner-lean', 'module': 'PlannerLean', 'axioms': 'crates/l2-planner-lean/PlannerLean/CheckAxioms.lean'},
-    {'name': 'WishLean', 'prefix': 'WishLean.', 'crate': 'l2-wish-lean', 'module': 'WishLean', 'axioms': 'crates/l2-wish-lean/WishLean/CheckAxioms.lean'},
+    {'name': 'C4Spec', 'prefix': 'C4Spec.', 'crate': 'formal/c4-spec', 'module': 'C4Spec', 'axioms': 'formal/c4-spec/C4Spec/CheckAxioms.lean'},
+    {'name': 'C4Refinement', 'prefix': 'C4Refinement.', 'crate': 'formal/c4-refinement', 'module': 'C4Refinement', 'axioms': 'formal/c4-refinement/C4Refinement/CheckAxioms.lean'},
+    {'name': 'C4Lean', 'prefix': 'C4Lean.', 'crate': 'formal/aeneas/c4-rules', 'module': 'C4Lean', 'axioms': 'formal/aeneas/c4-rules/C4Lean/CheckAxioms.lean'},
+    {'name': 'ProgressionLean', 'prefix': 'ProgressionLean.', 'crate': 'formal/aeneas/progression', 'module': 'ProgressionLean', 'axioms': 'formal/aeneas/progression/ProgressionLean/CheckAxioms.lean'},
+    {'name': 'EconomyLean', 'prefix': 'EconomyLean.', 'crate': 'formal/aeneas/economy', 'module': 'EconomyLean', 'axioms': 'formal/aeneas/economy/EconomyLean/CheckAxioms.lean'},
+    {'name': 'CombatLean', 'prefix': 'CombatLean.', 'crate': 'formal/aeneas/combat', 'module': 'CombatLean', 'axioms': 'formal/aeneas/combat/CombatLean/CheckAxioms.lean'},
+    {'name': 'StatLean', 'prefix': 'StatLean.', 'crate': 'formal/aeneas/stat', 'module': 'StatLean', 'axioms': 'formal/aeneas/stat/StatLean/CheckAxioms.lean'},
+    {'name': 'GeodataLean', 'prefix': 'GeodataLean.', 'crate': 'formal/aeneas/geodata', 'module': 'GeodataLean', 'axioms': 'formal/aeneas/geodata/GeodataLean/CheckAxioms.lean'},
+    {'name': 'PlannerLean', 'prefix': 'PlannerLean.', 'crate': 'formal/aeneas/planner', 'module': 'PlannerLean', 'axioms': 'formal/aeneas/planner/PlannerLean/CheckAxioms.lean'},
+    {'name': 'WishLean', 'prefix': 'WishLean.', 'crate': 'formal/aeneas/wish', 'module': 'WishLean', 'axioms': 'formal/aeneas/wish/WishLean/CheckAxioms.lean'},
 ]
 PROJECT_BY_NAME = {p['name']: p for p in PROJECTS}
 
@@ -98,7 +98,7 @@ def ns_parts(stack):
 def parse_declarations(project, errors):
     decls = []
     sources = []
-    for pattern in [f"crates/{project['crate']}/{project['module']}/**/*.lean"]:
+    for pattern in [f"{project['crate']}/{project['module']}/**/*.lean"]:
         sources.extend(sorted(ROOT.glob(pattern)))
     seen_files = set()
     for path in sources:
@@ -270,7 +270,7 @@ def main():
         if not isinstance(module_rel, str):
             return None
         for proj in PROJECTS:
-            if module_rel.startswith(f"crates/{proj['crate']}/"):
+            if module_rel.startswith(f"{proj['crate']}/"):
                 return proj
         return None
 

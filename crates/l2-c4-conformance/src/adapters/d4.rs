@@ -1551,7 +1551,7 @@ fn prototype_geodata_model(vector: &Value) -> Outcome {
         return Outcome::Unsupported("missing inputs/expected".to_string());
     }
     Outcome::Unsupported(
-        "prototype.geodata_model: proof-inventory audit vector over crates/l2-geodata-lean/GeodataLean/Proofs.lean and the geodata manifest; no public pure Rust function produces theorem/rule/unproven inventory lists (the pureCore geodata functions are exercised by the geodata.* rules)"
+        "prototype.geodata_model: proof-inventory audit vector over formal/aeneas/geodata/GeodataLean/Proofs.lean and the geodata manifest; no public pure Rust function produces theorem/rule/unproven inventory lists (the pureCore geodata functions are exercised by the geodata.* rules)"
             .to_string(),
     )
 }

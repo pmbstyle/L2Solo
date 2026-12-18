@@ -32,22 +32,22 @@ on:
     paths:
       # Canonical verified/Lean trees.
       - 'crates/l2-progression-verified/**'
-      - 'crates/l2-progression-lean/**'
+      - 'formal/aeneas/progression/**'
       - 'crates/l2-c4-rules-verified/**'
-      - 'crates/l2-c4-rules-lean/**'
+      - 'formal/aeneas/c4-rules/**'
       - 'crates/l2-economy-verified/**'
-      - 'crates/l2-economy-lean/**'
+      - 'formal/aeneas/economy/**'
       # Promoted prototype verified/Lean trees.
       - 'crates/l2-combat-verified/**'
-      - 'crates/l2-combat-lean/**'
+      - 'formal/aeneas/combat/**'
       - 'crates/l2-stat-verified/**'
-      - 'crates/l2-stat-lean/**'
+      - 'formal/aeneas/stat/**'
       - 'crates/l2-geodata-verified/**'
-      - 'crates/l2-geodata-lean/**'
+      - 'formal/aeneas/geodata/**'
       - 'crates/l2-planner-verified/**'
-      - 'crates/l2-planner-lean/**'
+      - 'formal/aeneas/planner/**'
       - 'crates/l2-wish-verified/**'
-      - 'crates/l2-wish-lean/**'
+      - 'formal/aeneas/wish/**'
       # Runtime consumers of the verified cores.
       - 'crates/l2-c4-rules-core/src/lib.rs'
       - 'crates/l2-cold-world-core/src/hit_rules.rs'
@@ -119,14 +119,14 @@ jobs:
       - name: Static sorry/admit scan (all 8 Lean crates)
         run: |
           ! grep -rnE '\b(sorry|admit)\b' \
-            crates/l2-progression-lean/ProgressionLean crates/l2-progression-lean/ProgressionLean.lean \
-            crates/l2-c4-rules-lean/C4Lean crates/l2-c4-rules-lean/C4Lean.lean \
-            crates/l2-economy-lean/EconomyLean crates/l2-economy-lean/EconomyLean.lean \
-            crates/l2-combat-lean/CombatLean crates/l2-combat-lean/CombatLean.lean \
-            crates/l2-stat-lean/StatLean crates/l2-stat-lean/StatLean.lean \
-            crates/l2-geodata-lean/GeodataLean crates/l2-geodata-lean/GeodataLean.lean \
-            crates/l2-planner-lean/PlannerLean crates/l2-planner-lean/PlannerLean.lean \
-            crates/l2-wish-lean/WishLean crates/l2-wish-lean/WishLean.lean
+            formal/aeneas/progression/ProgressionLean formal/aeneas/progression/ProgressionLean.lean \
+            formal/aeneas/c4-rules/C4Lean formal/aeneas/c4-rules/C4Lean.lean \
+            formal/aeneas/economy/EconomyLean formal/aeneas/economy/EconomyLean.lean \
+            formal/aeneas/combat/CombatLean formal/aeneas/combat/CombatLean.lean \
+            formal/aeneas/stat/StatLean formal/aeneas/stat/StatLean.lean \
+            formal/aeneas/geodata/GeodataLean formal/aeneas/geodata/GeodataLean.lean \
+            formal/aeneas/planner/PlannerLean formal/aeneas/planner/PlannerLean.lean \
+            formal/aeneas/wish/WishLean formal/aeneas/wish/WishLean.lean
 
       - name: Cross-crate theorem-audit closure check
         run: python3 verification/c4/check-theorem-audits.py --check

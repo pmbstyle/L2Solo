@@ -159,8 +159,8 @@ def resolve_repo_file(rel, where, label, errors, suffix=None):
 
 def resolve_lean_module(rel, where, label, errors):
     full = resolve_repo_file(rel, where, label, errors, suffix='.lean')
-    if full is not None and 'crates' not in Path(rel).parts:
-        errors.append(f'{where}: {label} must live under crates/: {rel}')
+    if full is not None and (not Path(rel).parts or Path(rel).parts[0] != 'formal'):
+        errors.append(f'{where}: {label} must live under formal/: {rel}')
     return full
 
 
@@ -269,12 +269,18 @@ def parse_lean_source(rel, text):
 
 
 def module_scope(module_rel):
-    '''Return (crate dir, claimed module path parts) for a crates/<crate>/<Module>.lean path.'''
+    '''Return (project dir, claimed module path parts) for a formal/.../<Module>.lean path.'''
     parts = Path(module_rel).parts
-    if len(parts) < 3 or parts[0] != 'crates' or not parts[-1].endswith('.lean'):
+    if len(parts) < 3 or parts[0] != 'formal' or not parts[-1].endswith('.lean'):
         return None
-    crate_dir = '/'.join(parts[:2])
-    claimed_parts = list(parts[2:])
+    if parts[1] == 'aeneas':
+        if len(parts) < 4:
+            return None
+        crate_dir = '/'.join(parts[:3])
+        claimed_parts = list(parts[3:])
+    else:
+        crate_dir = '/'.join(parts[:2])
+        claimed_parts = list(parts[2:])
     claimed_parts[-1] = claimed_parts[-1][:-len('.lean')]
     if not claimed_parts[-1]:
         return None
@@ -283,11 +289,13 @@ def module_scope(module_rel):
 
 def collect_lean_declarations(errors):
     declarations = {}
-    root = REPO_ROOT / 'crates'
+    root = REPO_ROOT / 'formal'
     if not root.is_dir():
-        errors.append('crates/: directory missing; cannot validate Lean theorem evidence')
+        errors.append('formal/: directory missing; cannot validate Lean theorem evidence')
         return declarations
     for path in sorted(root.rglob('*.lean')):
+        if '.lake' in path.parts:
+            continue
         rel = path.relative_to(REPO_ROOT).as_posix()
         try:
             text = path.read_text(encoding='utf-8', errors='replace')
@@ -311,7 +319,7 @@ def validate_theorem_evidence(theorems, module_rel, module_label, declarations, 
         return
     scope = module_scope(module_rel)
     if scope is None:
-        errors.append(f'{where}: {module_label} {module_rel!r} is not a Lean module path under crates/; cannot tie theorem evidence')
+        errors.append(f'{where}: {module_label} {module_rel!r} is not a Lean module path under formal/; cannot tie theorem evidence')
         return
     crate_dir, claimed_parts = scope
     normalized_claimed = [part for part in claimed_parts if part != 'Proofs']

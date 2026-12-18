@@ -10,13 +10,13 @@ def aeneasLeanPath : System.FilePath :=
   | none => "../aeneas/backends/lean"
 
 require aeneas from aeneasLeanPath
-require «l2-c4-spec-lean» from "../l2-c4-spec-lean"
-require «l2-progression-lean» from "../l2-progression-lean"
-require «l2-c4-rules-lean» from "../l2-c4-rules-lean"
-require «l2-economy-lean» from "../l2-economy-lean"
-require «l2-geodata-lean» from "../l2-geodata-lean"
-require «l2-stat-lean» from "../l2-stat-lean"
-require «l2-combat-lean» from "../l2-combat-lean"
+require «l2-c4-spec-lean» from "../c4-spec"
+require «l2-progression-lean» from "../aeneas/progression"
+require «l2-c4-rules-lean» from "../aeneas/c4-rules"
+require «l2-economy-lean» from "../aeneas/economy"
+require «l2-geodata-lean» from "../aeneas/geodata"
+require «l2-stat-lean» from "../aeneas/stat"
+require «l2-combat-lean» from "../aeneas/combat"
 
 package «l2-c4-refinement-lean» where
 

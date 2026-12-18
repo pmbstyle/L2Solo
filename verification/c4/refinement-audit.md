@@ -3,7 +3,7 @@
 # C4 refinement bridge audit (M4)
 
 Audit of the Aeneas implementation-to-specification (Impl=Spec) bridge in
-`crates/l2-c4-refinement-lean`, covering the pre-existing bridge, the new
+`formal/c4-refinement`, covering the pre-existing bridge, the new
 geodata/weight/economy/warehouse/enchant/shop/siege refinements, the 42
 `nativeRef` Rust mappings and the Aeneas-verified pure-core kernels. Runtime and
 data are untouched; this is a model-only artifact.
@@ -16,7 +16,7 @@ data are untouched; this is a model-only artifact.
   from M0): 9 refinement theorems, 6 rules with `refinementStatus: proven` and
   1 with `partial`.
 * **Historical M4/M5 snapshot (pre-v2.1; superseded by the current 96 audits across 13 modules, 22 bridged rules: 20 proven / 2 runtime-equivalence, 9 classified refined — the audit count matches M4 coincidentally because the retired death module's two theorems were replaced by two enchant default-chance constant refinements; see §3.5):** at that snapshot after the M4/M5 pass there were **62 refinement theorems** (all audited in `C4Refinement/CheckAxioms.lean`, standard axioms only: `propext`, `Classical.choice`, `Quot.sound`) and **21 rules with a non-`none` bridge**: 18 `proven` (12 of them `classification: refined`) and 3 `partial` — a historical M4/M5 figure superseded by the current 22 bridged rules (20 proven, 2 runtime-equivalence) and 9 refined after the v2.1 death retirement and Goal v12 bridges.
-* `crates/l2-c4-spec-lean` gains `C4Spec/BridgeKernels.lean` and
+* `formal/c4-spec` gains `C4Spec/BridgeKernels.lean` and
   `C4Spec/Proofs/BridgeKernels.lean` (46 new theorem/lemma declarations, all 46
   listed in `C4Spec/CheckAxioms.lean`; c4-spec grows from 2,060 theorems on
   `b68725835` (2,054 after D7 + 6 theorem-audit governance) to 2,106) with
@@ -26,10 +26,10 @@ data are untouched; this is a model-only artifact.
   penalty table. Existing C4Spec models are reused for progression, death
   penalty, weight grade/regen/blocks, geodata, siege delay and enchant base
   chance.
-* New extraction dependency: `crates/l2-c4-refinement-lean/lakefile.lean`
+* New extraction dependency: `formal/c4-refinement/lakefile.lean`
   requires `l2-geodata-lean` (the other new modules use the already-required
   `l2-progression-lean`, `l2-c4-rules-lean`, `l2-economy-lean`); the
-  `c4-verification.yml` path filters now include `crates/l2-geodata-lean/**` and
+  `c4-verification.yml` path filters now include `formal/aeneas/geodata/**` and
   `crates/l2-geodata-verified/**`. No Rust crate or extraction was modified, so
   no `extract-lean.sh --check` key changed.
 
