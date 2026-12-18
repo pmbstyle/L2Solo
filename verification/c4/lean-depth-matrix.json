@@ -370,7 +370,7 @@
       "leanTheoremCount": 9,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Bit-exact f64 ordering, RNG remainder stream and overhit rounding/halving policy remain runtime/vector-pinned (DEC-27 open); C4Spec proves post-share nested truncation known values and EXP-only overhit; frozen runtime keeps old order/rounding."
+      "limit": "Bit-exact f64 ordering, RNG remainder stream and overhit rounding/halving policy remain runtime/vector-pinned (DEC-27 final: canonical double+truncate; public emulators/runtime half-up divergence #361); C4Spec proves post-share nested truncation known values and EXP-only overhit; frozen runtime keeps old order/rounding."
     },
     {
       "ruleId": "exp.party_bonus_table",
@@ -387,7 +387,7 @@
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Target A reached by clean-room C4Spec v2.1 proofs: 10-entry party table index 0..9 ending at 1.72 (count 1.0..1.72), empty or eligibleCount>9 fallback to exactly 1.0 without partyexprate, and 1..9 partyexprate multiplication all proved (partyBonusWithRate/partyBonus); vectors pin counts 0..12 with partyexprate 1/2. Frozen runtime keeps 1.71 and the 9-entry table (clean-core follow-up).",
+      "justification": "Target A reached by clean-room C4Spec v2.1 proofs: 10-entry party table index 0..9 ending at 1.72 (count 1.0..1.72), empty or eligibleCount>9 fallback to exactly 1.0 without partyexprate, and 1..9 partyexprate multiplication all proved (partyBonusWithRate/partyBonus); vectors pin counts 0..12 with partyexprate 1/2. Frozen runtime keeps 1.71 and the 9-entry table (clean-core follow-up). Public corroboration: official C3.06 patch note lists 2-8 = 30/39/50/54/58/63/67% and public C4-era High Five pre-change tables list 2-9 including 72% (9th 1.72); L2 Classic (1.1..2.0) and High Five (1.1..2.2) use distinct chronicle tables. Table unchanged.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Party.lean",
       "leanTheoremCount": 8,
       "refinementModule": null,
@@ -457,7 +457,8 @@
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/DeathPenalty.lean",
       "leanTheoremCount": 7,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Death Aeneas refinement is intentionally retired and deferred to Goal v10 clean-core runtime; do not bridge frozen legacy kernels."
     },
     {
       "ruleId": "death.quarter_penalty",
@@ -478,7 +479,8 @@
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/DeathPenalty.lean",
       "leanTheoremCount": 3,
       "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementTheoremCount": 0,
+      "limit": "Death Aeneas refinement is intentionally retired and deferred to Goal v10 clean-core runtime; do not bridge frozen legacy kernels."
     },
     {
       "ruleId": "death.level_interval_rounding",
@@ -500,7 +502,7 @@
       "leanTheoremCount": 16,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Special-zone multiplier f64 exactness and the frozen runtime interval/loss implementation remain tested-only; runtime update is a clean-core follow-up."
+      "limit": "Special-zone multiplier f64 exactness and the frozen runtime interval/loss implementation remain tested-only; runtime update is a clean-core follow-up. Death Aeneas refinement is intentionally retired and deferred to Goal v10 clean-core runtime; do not bridge frozen legacy kernels."
     },
     {
       "ruleId": "death.lucky_protection",
@@ -691,12 +693,12 @@
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Target C (math-model) reached: C4Spec.Resurrect petReviveRestoredExp = roundHalfUpClamped(lostExp * clamp(recovery,0,100) / 100); pet level scan and data table are tested-only. The f64/RNG evaluation and rounding boundary remains oracle-vector pinned (no double-exactness claim); limit: Bit-exact f64 recovery/rounding and pet level table scan remain runtime/table-pinned; oracle vectors pin; C4Spec rational model proves clamp/rounding/identity cases. Gap: issue 295. D-11: C4 skill 2179 effect param 200 vs emulator/data power 100 both clamp to 100% effective; binary clamp for 200 open; blocking vectors unchanged.",
+      "justification": "Target C (math-model) reached: C4Spec.Resurrect petReviveRestoredExp = roundHalfUpClamped(lostExp * clamp(recovery,0,100) / 100); pet level scan and data table are tested-only. The f64/RNG evaluation and rounding boundary remains oracle-vector pinned (no double-exactness claim); C4Spec rational model proves clamp/rounding/identity cases. Gap: issue 295. D-11/Goal v9: C4 skill 2179 effect param 200 is read unclamped by the reference handler; the restore formula caps effective recovery at full lost EXP (min(100%, (power+20)%, caster-stat factor x power%)), so 200 restores full lost EXP under normal caster stats and never exceeds 100%; exact caster-stat/WIT detail is a residual ceiling; blocking vectors unchanged.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Resurrect.lean",
-      "leanTheoremCount": 10,
+      "leanTheoremCount": 12,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Bit-exact f64 recovery/rounding and pet level table scan remain runtime/table-pinned; oracle vectors pin; C4Spec rational model proves clamp/rounding/identity cases."
+      "limit": "Bit-exact f64 recovery/rounding and pet level table scan remain runtime/table-pinned; oracle vectors pin; C4Spec rational model proves clamp/rounding/identity cases. Blocking vectors unchanged; exact caster-stat/WIT factor residual ceiling."
     },
     {
       "ruleId": "resurrect.death_restoration",
@@ -973,12 +975,12 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Target B reached: C4Lean.Proofs.servitor_exp_penalty_spec over the Aeneas-extracted pure table proves only the <=90% bound and value-set membership {0,5,10,15,30,90} (provenScope component); the exact skill-id table mapping is defined by the extracted function and pinned by oracle-vectors/servitor-exp-penalty.json plus the Lisvus expPenalty audit. Owner EXP multiplier/SP semantics are documented as an unwired runtime pipeline. Component/data scope limit: C4Lean servitor_exp_penalty_spec proves pct<=90 and the allowed set {0,5,10,15,30,90}; the exact skill-id -> penalty table is not proven, so B is the ceiling. Tracked gap: issue 322. D-11 final policy: canonical clean-core semantics = EXP-only solo, EXP+SP party (both public emulators); frozen blocking vectors stay EXP-only (unchanged); internal reference binary review scope not traced.",
+      "justification": "Target B reached: C4Lean.Proofs.servitor_exp_penalty_spec over the Aeneas-extracted pure table proves only the <=90% bound and value-set membership {0,5,10,15,30,90} (provenScope component); the exact skill-id table mapping is defined by the extracted function and pinned by oracle-vectors/servitor-exp-penalty.json plus the Lisvus expPenalty audit. Owner EXP multiplier/SP semantics are documented as an unwired runtime pipeline. Component/data scope limit: C4Lean servitor_exp_penalty_spec proves pct<=90 and the allowed set {0,5,10,15,30,90}; the exact skill-id -> penalty table is not proven, so B is the ceiling. Tracked gap: issue 322. D-11/Goal v9 final policy: canonical clean-core semantics = EXP-only solo, EXP+SP party (both public emulators); frozen blocking vectors stay EXP-only (unchanged); targeted four-build reward-path review found no servitor skill-id EXP/SP penalty in the observed distributor, so reference-server binary scope remains an explicit ceiling.",
       "leanSpecModule": "crates/l2-c4-rules-lean/C4Lean/Proofs.lean",
       "leanTheoremCount": 1,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "C4Lean servitor_exp_penalty_spec proves pct<=90 and the allowed set {0,5,10,15,30,90}; the exact skill-id -> penalty table is not proven, so B is the ceiling."
+      "limit": "C4Lean servitor_exp_penalty_spec proves pct<=90 and the allowed set {0,5,10,15,30,90}; the exact skill-id -> penalty table is not proven, so B is the ceiling. Reference-server binary scope is an explicit open ceiling (no servitor skill-id penalty found in the observed reward distributor)."
     },
     {
       "ruleId": "drop.deep_blue",
@@ -995,7 +997,7 @@
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Target C (math-model) reached: C4Spec.Drops deepBlueRule/deepBlueChanceMultiplier/deepBlueRate/groupChance exact rational model; runtime f64 penalty and RNG hit draw stay tested-only. The f64/RNG evaluation and rounding boundary remains oracle-vector pinned (no double-exactness claim); limit: Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim). Gap: issue 336.",
+      "justification": "Target C (math-model) reached: C4Spec.Drops deepBlueRule/deepBlueChanceMultiplier/deepBlueRate/groupChance exact rational model; runtime f64 penalty and RNG hit draw stay tested-only. The f64/RNG evaluation and rounding boundary remains oracle-vector pinned (no double-exactness claim). Final reference disposition: ordinary NPC Deep Blue attacker-level handling pinned (D2-2); Grand-Boss Deep Blue context (main in-range damage contributor as killer level + attacker levels filtered <= npcLevel+8) and DoT attacker-level recording remain runtime gaps (#336/#293).",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Drops.lean",
       "leanTheoremCount": 18,
       "refinementModule": null,
@@ -1104,7 +1106,7 @@
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Target C (math-model) reached: C4Spec.Drops spoilChanceUnits/spoilScaledChance/spoilGuaranteed/spoilRemainderUnits/spoilYieldMin/spoilYieldMax exact integer/rational model with 4-decimal round-half-up and 0.0001% floor; RNG draws stay tested-only. The f64/RNG evaluation and rounding boundary remains oracle-vector pinned (no double-exactness claim); limit: Bit-exact f64 chance/rounding and RNG draws remain runtime; oracle vectors pin; C4Spec exact model proves 4-decimal half-up, 0.0001% floor and yield bounds. Gap: issue 338.",
+      "justification": "Target C (math-model) reached: C4Spec.Drops spoilChanceUnits/spoilScaledChance/spoilGuaranteed/spoilRemainderUnits/spoilYieldMin/spoilYieldMax exact integer/rational model with 4-decimal round-half-up and 0.0001% floor; RNG draws stay tested-only. The f64/RNG evaluation and rounding boundary remains oracle-vector pinned (no double-exactness claim). Final reference disposition: full-bag/award-failure spoil conservation is an inherited pre-cutover JS ordering edge recorded as a runtime conservation gap (#338); normal refusal/yield math is modelled and vector-pinned.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Drops.lean",
       "leanTheoremCount": 23,
       "refinementModule": null,
@@ -1300,12 +1302,12 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Honest B ceiling (audit A upgrade not completed): 29 tax/treasury/tribute/distribution invariants proven, but the exact taxQuote quotient and a general quoteChanged spec are not yet proven; runtime tax wiring tested-only. D-11 provenance: current parent tax rate, requested/to-change parent tax rate, current child tax rate and requested/to-change child tax rate, shop income/treasury and temporary shop income mapped by four-build cross-check; the shop-tax reporting handler derives nTax from the DB tax-report packet, gross = trunc(max(0,100 - tax-complement term)/100*nTax), parent tribute = trunc(current child tax rate/100*gross), remainder to temporary shop income; the tax-complement term command origin remains a residual probe; blocking shop-tax vectors unchanged.",
+      "justification": "Honest B ceiling (audit A upgrade not completed): 29 tax/treasury/tribute/distribution invariants proven, but the exact taxQuote quotient and a general quoteChanged spec are not yet proven; runtime tax wiring tested-only. D-11/Goal v9 provenance: current parent tax rate, requested/to-change parent tax rate, current child tax rate and requested/to-change child tax rate, shop income/treasury and temporary shop income mapped by four-build cross-check; the reference shop-tax reporter derives nTax from the DB tax-report packet, gross = trunc(max(0,100 - system tax-take rate)/100*nTax), parent tribute = trunc(child tribute rate/100*gross), remainder to temporary shop income. The tax-complement field is loaded from the reference castle data script by the castle script parser (system tax-take rate; not a builder/DB command); exact grammar keyword/token name is not embedded (explicit ceiling); blocking shop-tax vectors unchanged.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Economy.lean",
       "leanTheoremCount": 29,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "29 tax/treasury/tribute/distribution invariants proven, but the exact taxQuote quotient and a general quoteChanged spec are not yet proven; runtime tax wiring tested-only. D-11: blocking vectors unchanged; tax-complement term is not part of DB load/save paths (next probe: reference builder command mapping); runtime/DB settlement #317."
+      "limit": "29 tax/treasury/tribute/distribution invariants proven, but the exact taxQuote quotient and a general quoteChanged spec are not yet proven; runtime tax wiring tested-only. D-11: blocking vectors unchanged; tax-complement field identity resolved as the reference-castle-data system tax-take rate loaded by the castle script parser (exact keyword/token name explicit ceiling); runtime/DB nTax sender and settlement #317."
     },
     {
       "ruleId": "npc.strong_type_max_hp",
@@ -1344,12 +1346,12 @@
       "targetLevel": "D",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Data inventory/reference closure: Lean integrity predicate (catalog id disjointness, referenced item ids exist, stackable census) + data-audit evidence; canonical data audit open (issue 318); no row-by-row Lean. D-11: baseline pins known data gaps (133/782 recipes / 179 missing ids; 5 duplicate selfIds; 1,670 + 3 missing stackable flags; buy list 71; 11 reward groups overall>100 valid yield); catalog fixes and canonical C4 numeric audit remain data-process follow-ups (#318/#359) with data/** frozen.",
+      "justification": "Data inventory/reference closure: Lean integrity predicate (catalog id disjointness, referenced item ids exist, stackable census) + data-audit evidence; canonical data audit open (issue 318); no row-by-row Lean. D-11: baseline pins known data gaps (133/782 recipes / 179 missing ids; 5 duplicate selfIds; 1,670 + 3 missing stackable flags; buy list 71); reward-group overall>100 (11 groups, max 200) is valid yield semantics (knownDivergence #7), not the resolved #143 legacy-NPC extra-drop issue (#143 was fixed by c6394b7de: 66 unspawned legacy NPCs cleared; current baseline verified); catalog fixes and canonical C4 numeric audit remain data-process follow-ups (#318/#359) with data/** frozen.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/ItemSchema.lean",
       "leanTheoremCount": 11,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Data-invariant: Lean schema/closure/census predicates only; concrete 6,087-item catalog, 7,779 recipe refs and 634 missing ids audited by d2-baseline/vectors; canonical C4 numeric audit remains open (issue 318)."
+      "limit": "Data-invariant: Lean schema/closure/census predicates only; concrete 6,087-item catalog, 7,779 recipe refs and 634 missing ids audited by d2-baseline/vectors; canonical C4 numeric audit remains open (issue 318); #143 resolved (c6394b7de), reward-group overall>100 valid yield."
     },
     {
       "ruleId": "craft.recipe_data",
@@ -1371,7 +1373,7 @@
       "leanTheoremCount": 17,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Data-invariant: Lean parse/lookup/bounds schema and census anchors only; concrete 782 recipe rows and loader/CSV wiring remain data-audited/tested-only (issue 318)."
+      "limit": "Data-invariant: Lean parse/lookup/bounds schema and census anchors only; concrete 782 recipe rows and loader/CSV wiring remain data-audited/tested-only (issue 318). Recipe content-closure/data reconciliation remains #318/#327 (separate from resolved #143 rewards cleanup)."
     },
     {
       "ruleId": "hit.night",
@@ -1871,7 +1873,7 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Honest B ceiling (audit A upgrade not completed): Pickup refusal order and slot/weight cases proven, but the weight case is conditional on finite maxLoad and the full amount/finite guard model is runtime-tested; B is the honest ceiling.",
+      "justification": "Honest B ceiling (audit A upgrade not completed): Pickup refusal order and slot/weight cases proven, but the weight case is conditional on finite maxLoad and the full amount/finite guard model is runtime-tested; B is the honest ceiling. Final reference disposition: pickup claim-before-award/MAX_STACK loss (and full-bag spoil conservation) is an inherited pre-cutover JS ordering edge recorded as a runtime conservation gap (#338); normal slot/weight refusal math is modelled/vector-pinned; runtime fix remains open.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Inventory.lean",
       "leanTheoremCount": 7,
       "refinementModule": null,
@@ -2518,18 +2520,18 @@
       "targetLevel": "B",
       "priority": "P1",
       "owner": "spec-d6",
-      "justification": "B with explicit limit: only identity fields, same-alliance war prohibition and castle-owner propagation are modelled; general alliance management (formation/invite/leave/dissolve and size cap) is authority-blocked and out of scope (issues 334/349); packet serialization/DB column transport are vector-pinned.",
+      "justification": "B with explicit limit: only identity fields, same-alliance war prohibition and castle-owner propagation are modelled; general alliance management (formation/invite/leave/dissolve and canonical cap 12) is modelled separately in C4Spec.Social (DEC-16 final) while runtime state/handlers/transport remain absent (issues 334/349); packet serialization/DB column transport are vector-pinned.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Clan.lean",
       "leanTheoremCount": 15,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Only identity/relation predicates are proven; management and wire/DB transport are outside this model (authority-blocked)."
+      "limit": "Only identity/relation predicates are proven here; C4Spec.Social carries the canonical cap 12/creation/cooldown model; runtime management and wire/DB transport remain absent (#349/#364)."
     },
     {
       "ruleId": "alliance.management",
       "domain": "D6",
       "shard": "D6",
-      "title": "General alliance management (formation, invite, leave, dissolve, cap)",
+      "title": "General alliance management (formation, invite, leave, dissolve, canonical C4 cap 12)",
       "currentLeanStatus": "proven-component",
       "currentClassification": "modeled-invariant",
       "currentRefinementStatus": "none",
@@ -2540,12 +2542,12 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d6",
-      "justification": "B with explicit limit: the canonical C4 alliance cap is not pinned (public sources disagree: 3/5/12) and no pre-cutover JS or native handler exists (R-D6-4, issues 334/349). `maxClans` is a caller parameter; only structural invariants (cap preservation, invite/leave/dissolve effects) are proven — no numeric cap or wire/DB behaviour is claimed.",
+      "justification": "B with explicit limit: C4 canonical alliance cap = 12 clans including the leader clan; creation requires clan level >= 5; 10-day create-after-dissolution cooldown; 24-hour oust/dismiss penalties (Goal v9 DEC-16 final; four-build cross-check + public C4-era guide + pinned Mobius C4/Lisvus defaults; later chronicles differ: C1 5, C5+ 3). C4Spec.Social models canonical c4AllianceParams.maxClans = 12 plus parameterized caps, creation-level and cooldown predicates, and structural formation/invite/leave/dissolve invariants; no pre-cutover JS or native handler exists (R-D6-4, issues 334/349), so no wire/DB behaviour is claimed.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Social.lean",
-      "leanTheoremCount": 22,
+      "leanTheoremCount": 44,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Authority-blocked; parameterized model only, no canonical cap or handler."
+      "limit": "Canonical C4 cap 12 / creation level 5 / 10-day / 24-hour rules are reference-fixed; runtime handlers, state and wire/DB transport remain absent (#349/#364). Independent retail certification unavailable (explicit ceiling; confidence high for the C4 reference family, medium-high retail). Boundary convention: create-after-dissolution allowed at/after 10 days and oust/dismiss penalty active before 24 hours; exact-boundary comparator evidence is an explicit low detail ceiling."
     },
     {
       "ruleId": "clan_war.declaration_requirements",
@@ -2648,12 +2650,12 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d6",
-      "justification": "B with explicit limit: the public Gamechosis C4 clan-wars guide and client strings 245/247/628 support a 5-day restriction on declaring new wars as the canonical C4 rule (DEC-15); a 24-hour internal default timeout and absent server-side 5-day check are recorded as an implementation difference, and the enforcement mechanism remains open. Pre-cutover JS never expires declarations and bot timers (6h/1h/15min) are simulation policy. `autoExpiry`, `durationMs` and `redeclareCooldownMs` stay caller parameters; the 5-day canonical cooldown is not yet encoded as a fixed constant.",
+      "justification": "B with explicit limit: internal provisional canonical from the four-build cross-check = 24-hour default war timeout (warTimeoutSec = 86400 s) and no server-enforced 5-day re-declaration check; public/client-intended rule = 5-day re-declaration cooldown (publicIntendedRedeclareCooldownSec = 432000 s), recorded as an open public divergence/enforcement layer (DEC-15). Pre-cutover JS never expires declarations and bot timers (6h/1h/15min) are simulation policy. `autoExpiry`, `durationMs` and `redeclareCooldownMs` stay caller parameters; both canonical constants are encoded while enforcement remains open.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Clan.lean",
       "leanTheoremCount": 13,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Authority-limited: 5-day public C4 re-declaration rule recorded; enforcement mechanism and any finite war period remain open; parameterized timing policy only."
+      "limit": "Final internal reference decision (24h timeout / no server 5-day check) with public-intended 5-day enforcement layer and any finite retail war period as explicit open ceilings; runtime #334/#364; parameterized timing policy only for caller inputs."
     },
     {
       "ruleId": "siege.registration_eligibility",
@@ -2863,12 +2865,12 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d6",
-      "justification": "B with explicit limit: bid eligibility/settle, floor(0.9) refund, weekly rent/repossession, two-week service reserve and settle/repossess transitions are proven; 27-hall catalog composition (grades/towns/auctioneers), SQLite/auction timers, door/teleport side effects, bid Adena debit from unreserved clan warehouse Adena, ineligible-bidder refunds, reserve/round ledger bookkeeping and owner-dissolve handler are runtime/vector-pinned (issue 334). Public C4 DB resolves the per-hall rent schedule at data level (Dion/Gludio/Giran representative grades), while auction-round/deposit edge details remain open.",
+      "justification": "B with explicit limit: canonical clan-hall auction/rent edges final (DEC-20/D-04): seller-chosen nDay duration (auto-sale 7 days / 10% tax), per-hall deposit from the clan warehouse at listing (returned on sale, forfeited on cancel/no-bids), 10% manual bid-cancel tax and 10% sale tax, no reserve floor, seller-set minimum bid, top-bid settlement (amount desc, attend_id asc), no bids = no sale, 7-day sale-cancel lockout, rent cost-fail<8 vs >=8 auto-sale, unowned auto-sale from state 1 or state-4 timer; per-hall C/B/A rent/deposit/standard-price data resolved. L2Solo 1-day round/round-bump/weekly repossess/two-week service reserve are simulation policy. Residual open implementation details: nDay default/range, exact cost-fail timing/24h processing, per-hall data/cache source; runtime/DB handlers absent (#349).",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Siege.lean",
       "leanTheoremCount": 67,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Catalog composition, persistence/auction timers and side-effect handlers plus bid Adena debit from unreserved clan warehouse, ineligible-bidder refunds and reserve/round ledger bookkeeping are runtime/vector-pinned."
+      "limit": "Runtime/DB state, timers and side-effect handlers plus residual nDay/fail-timing/per-hall-data-source details remain explicit ceilings/clean-core handoff #349; C4Spec/Siege proves the canonical edge model and vectors pin it."
     },
     {
       "ruleId": "clan_hall.functions",
@@ -4195,12 +4197,12 @@
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Target C (math-model) reached: C4Spec/ExpMul.lean killExp/killSp/questExp/questSp + pipeline pairs: SP independence of expMul, expMul=0/1 identities, expertise 0.22 and half-tie rounding; runtime f64 and Expertise stat sources tested-only. The f64/RNG evaluation and rounding boundary remains oracle-vector pinned (no double-exactness claim); limit: Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim).",
+      "justification": "Target C (math-model) reached: C4Spec/ExpMul.lean killExp/killSp/questExp/questSp (round-half-up) + pet fixed-split petOwnerExp/petOwnerSp/petShareExp/petShareSp and petOwnerAward/petShareAward (integer truncation toward zero via petTrunc): the shared EXP/EXPSP expMul applies to both EXP and SP in kill/quest and the pet fixed split (owner and pet side); expMul=0/1 identities, expertise 0.22, half-tie and truncation arithmetic; runtime f64 and Expertise stat sources tested-only. Actor-Expertise-on-pets is an explicit open limitation (four-build cross-check establishes the shared event exprate on owner/pet EXP and SP; no separate actor Expertise term observed in the distributor). The f64/RNG evaluation and rounding boundary remains oracle-vector pinned (no double-exactness claim).",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/ExpMul.lean",
-      "leanTheoremCount": 19,
+      "leanTheoremCount": 29,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim)."
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim). D-07/Goal v9: canonical pet fixed-split EXP+SP expMul parity is closed (no scope exception); kill/quest use round-half-up, the pet fixed split truncates toward zero (four-build int casts); frozen pre-cutover JS/runtime EXP-only/round expMul is a recorded parity divergence with clean-core handoff #322/#387."
     },
     {
       "ruleId": "sp.give_sp_skill",
@@ -4244,7 +4246,7 @@
       "leanTheoremCount": 8,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Component scope wrappers + v2.1 party allocation; channel-zero and raid-boss scope are proved/vector-pinned; no non-definitional channel candidate derivation; runtime roster has no command-channel module and frozen runtime uses 1.71/2500/cutoff."
+      "limit": "Component scope wrappers + v2.1 party allocation; channel-zero and raid-boss scope are proved/vector-pinned; no non-definitional channel candidate derivation; runtime roster has no command-channel module and frozen runtime uses 1.71/2500/cutoff. Party Aeneas refinement is intentionally deferred to Goal v10 clean-core runtime; do not bridge frozen legacy kernels."
     },
     {
       "ruleId": "death.npc_kill_item_drop",
@@ -4370,12 +4372,12 @@
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Target C (math-model) reached: C4Spec/Sp.lean allianceSpReward/ambitionSpReward + clanAllianceSpReward (floor)/clanAmbitionSpReward (round)/addClanQuestSp model with constants, monotonicity, zero-rate and additive proofs; native pure constants audited in crossCheck. The f64/RNG evaluation and rounding boundary remains oracle-vector pinned (no double-exactness claim); limit: Bit-exact f64 questSpRate product and floor/round remain runtime; oracle vectors pin Q501/Q503; C4Spec rational model proves constants, monotonicity and additive behaviour. Gap: issue 292.",
+      "justification": "Target C (math-model) reached: C4Spec/Sp.lean allianceSpReward/ambitionSpReward + clanAllianceSpReward (floor) and clanAmbitionSpReward (floor/truncation, Goal v9 DEC-11) + addClanQuestSp model with constants, monotonicity, zero-rate, truncation-bound and additive proofs; native pure constants audited in crossCheck. Canonical reference: Q501 floor(120000*questSpRate), Q503 floor(250000*questSpRate) (both pinned public emulators truncate; four-build cross-check shows flat 120000/250000 additive SP with no round/EXP/expMul); pre-cutover JS Q503 Math.round is a frozen-runtime/JS-only divergence. Frozen conformance adapter still rounds Q503 (crosswalk-documented).",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Sp.lean",
-      "leanTheoremCount": 10,
+      "leanTheoremCount": 15,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Bit-exact f64 questSpRate product and floor/round remain runtime; oracle vectors pin Q501/Q503; C4Spec rational model proves constants, monotonicity and additive behaviour."
+      "limit": "Bit-exact f64 questSpRate product and truncation remain runtime-pinned; oracle vectors pin Q501/Q503 including a fractional truncation case; C4Spec rational model proves constants, monotonicity, truncation and additive behaviour. Runtime handlers and clan-level SP spend absent (#292); frozen adapter Q503 round divergence recorded."
     },
     {
       "ruleId": "pet.owner_share",
@@ -4392,12 +4394,12 @@
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Target C (math-model) reached: C4Spec/Pet.lean getExpTypePct/ownerSharePct/petSharePct/partyOwnerShare and owner-share split bases (Sin Eater 0, baby 70 L1-19 -> 90 L20-81, normal -1 solo/party semantics, pet presence, servitor penalty, truncation ordering) with exact-rational proofs; data table and f64 truncation pinned by pet-rewards.json vectors. D-11: four-build cross-check canonical model; public emulator divergences recorded; frozen runtime/data handoff #322.",
+      "justification": "Target C (math-model) reached: C4Spec/Pet.lean getExpTypePct/ownerSharePct/petSharePct/partyOwnerShare and owner-share split bases (Sin Eater 0, baby 70 L1-19 -> 90 L20-81, normal -1 solo/party semantics, pet presence, servitor penalty, truncation ordering) plus D-07 fixed-split EXP+SP expMul parity (C4Spec.ExpMul.petOwnerAward/petShareAward; Pet.petOwnerAward_sp_applies_expMul/petShareAward_sp_applies_expMul) with exact-rational proofs; data table and f64 truncation pinned by pet-rewards.json vectors. D-11: four-build cross-check canonical model; public emulator divergences recorded; frozen runtime/data handoff #322. Fixed-split arithmetic is integer truncation toward zero (C4Spec.ExpMul.petTrunc/petOwnerAward/petShareAward); frozen pre-cutover JS round is a parity divergence.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Pet.lean",
-      "leanTheoremCount": 32,
+      "leanTheoremCount": 34,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Bit-exact f64 evaluation and truncation ordering remain pinned by oracle vectors; the Lean model proves exact-rational/abstract values and known cases over the stated domain (no double-exactness claim); dead/expired/owner-mounted full edge behavior and runtime adoption remain clean-core #322."
+      "limit": "Bit-exact f64 evaluation and truncation ordering remain pinned by oracle vectors; the Lean model proves exact-rational/abstract values and known cases over the stated domain (no double-exactness claim); dead/expired/owner-mounted full edge behavior and runtime adoption remain clean-core #322. Frozen pre-cutover runtime applies expMul to EXP only (parity divergence #322/#387); actor-Expertise-on-pets unconfirmed limitation."
     },
     {
       "ruleId": "pet.damage_share",
@@ -4480,12 +4482,12 @@
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Target C (math-model) reached: C4Spec/Pet.lean doubledDeathPercentBps/deathLoss/deathLossQuartered/deathLossForZone/expAfterDeathLoss/reviveRestored with proofs for zero delta, level-1 636 -> 127, level-2 950 -> 187, level-49 1000 -> 80, quarter 127 -> 31, peace-zone zero, PvP quarter, safe-cell zero, normal full, loss clamp and revive identities (including 200 -> 100%); 80-level audit plus 12780/12564 samples and zone cases pinned by pet-death-loss.json vectors; D-11 four-build cross-check canonical (2x linear taper, peace-zone zero, PvP/war quarter, safe-cell zero, no PvP/Siege exemption).",
+      "justification": "Target C (math-model) reached: C4Spec/Pet.lean doubledDeathPercentBps/deathLoss/deathLossQuartered/deathLossForZone/expAfterDeathLoss/reviveRestored with proofs for zero delta, level-1 636 -> 127, level-2 950 -> 187, level-49 1000 -> 80, quarter 127 -> 31, peace-zone zero, PvP quarter, safe-cell zero, normal full, loss clamp and revive identities (recovery 100 / >=100 and 200 -> full restore; D-11 four-build cross-check canonical 2x linear taper, peace-zone zero, PvP/war quarter, safe-cell zero, no PvP/Siege exemption). Four-build cross-check of 2179: effect param 200 is read unclamped; reference restore formula caps effective recovery at 100% of lost EXP = min(100%, (power+20)%, caster-stat factor x power%), so 200 restores full lost EXP for normal caster stats and never exceeds 100%; caster-stat/WIT detail remains a residual ceiling.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Pet.lean",
-      "leanTheoremCount": 18,
+      "leanTheoremCount": 20,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Bit-exact f64 death-loss arithmetic and recovery clamp remain runtime; oracle vectors pin; C4Spec integer/rational model proves the canonical formula/zone cases and revive identities; restore-200 binary clamp and frozen runtime/data adoption remain clean-core #322/#295."
+      "limit": "Bit-exact f64 death-loss arithmetic and effective restore formula remain runtime-pinned; oracle vectors pin; C4Spec integer/rational model proves the canonical formula/zone cases and revive identities; caster-stat/WIT factor for the binary restore formula and frozen runtime/data adoption remain clean-core #322/#295."
     },
     {
       "ruleId": "pet.reward_pipeline",
@@ -4502,12 +4504,12 @@
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Target C (math-model) reached: C4Spec/Pet owner-share/damage-share/party-base composition plus C4Spec.Party v2.1 allocation for member shares; end-to-end vectors pin gap -> overhit -> pet damage -> v2.1 party shares (truncation+remainder rolls) -> owner/pet awards. Pet reward eligibility radius remains the separate 2500 policy; runtime SQLite/table reads and frozen party pipeline remain runtime/vector-pinned (issue #322).",
+      "justification": "Target C (math-model) reached: C4Spec/Pet owner-share/damage-share/party-base composition plus C4Spec.Party v2.1 allocation for member shares; end-to-end vectors pin gap -> overhit -> pet damage -> v2.1 party shares (truncation+remainder rolls) -> owner/pet awards. D-07/Goal v9: canonical pet reward pipeline applies the shared EXP/EXPSP expMul to owner and pet EXP and SP and integer truncation toward zero on owner/pet awards (C4Spec.ExpMul.petTrunc/petOwnerAward/petShareAward; pet-rewards/exp-mul-application vectors); frozen pre-cutover JS/runtime EXP-only expMul is a recorded parity divergence, not a canonical scope exception. Pet reward eligibility radius remains the separate 2500 policy; runtime SQLite/table reads and frozen party pipeline remain runtime/vector-pinned (issue #322).",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Pet.lean",
-      "leanTheoremCount": 17,
+      "leanTheoremCount": 19,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Bit-exact f64 gap -> overhit -> pet damage-share -> v2.1 party share -> owner/pet share ordering and runtime SQLite/table reads remain runtime/vector-pinned; pet reward radius stays 2500 separate from the 1500 3-D party range; C4Spec pet pipeline composition and damage/owner base lemmas are definition-unfold/known-value proofs."
+      "limit": "Bit-exact f64 gap -> overhit -> pet damage-share -> v2.1 party share -> owner/pet share ordering and runtime SQLite/table reads remain runtime/vector-pinned; pet reward radius stays 2500 separate from the 1500 3-D party range; C4Spec pet pipeline composition and damage/owner base lemmas are definition-unfold/known-value proofs. Frozen pre-cutover JS round/EXP-only pipeline remains a parity divergence."
     },
     {
       "ruleId": "event.seven_signs_festival_kill",
@@ -5763,7 +5765,7 @@
       "leanTheoremCount": 11,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Filter/scope theorems are proved; strict 3-D 1500 range and 2-D 2500 quest range are separated; command-channel list membership, table values and shared-session state are covered by audit/vectors; frozen runtime uses 2500 2-D and old cutoff/shares."
+      "limit": "Filter/scope theorems are proved; strict 3-D 1500 range and 2-D 2500 quest range are separated; command-channel list membership, table values and shared-session state are covered by audit/vectors; frozen runtime uses 2500 2-D and old cutoff/shares. Party Aeneas refinement is intentionally deferred to Goal v10 clean-core runtime; do not bridge frozen legacy kernels."
     },
     {
       "ruleId": "party.distribution_mode",
@@ -6943,7 +6945,7 @@
       "leanTheoremCount": 39,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Math-model scope: exact rational formula and table values; f64 evaluation order/last bits are oracle-pinned; hall/castle recovery runtime and the weight-grade helper are outside this model (#297/#331)."
+      "limit": "Math-model scope: exact rational formula and table values; f64 evaluation order/last bits are oracle-pinned; hall/castle recovery runtime and the weight-grade helper are outside this model (#297/#331). Weight-grade regen helper stays frozen-parity with C4Refinement.WeightPenalty; canonical weight regen (50 at Lv3, 10 at Lv4) is in C4Spec.Stats with refinement ceiling (#331/#340)."
     },
     {
       "ruleId": "regen.posture_residence",
@@ -6984,10 +6986,10 @@
       "owner": "spec-d3a",
       "justification": "Canonical D-11 four-build cross-check C4Spec.Stats weight-penalty model: full 0..4 grade iff characterization over rational load/maxLoad (zero cases, inclusive 50% / 66.6% exact (333/500) / 80% / 100% thresholds, 66.5 vs 66.6 boundary), grade monotonicity in load, blocks general, and effect tables exhaustive as known values on grades 0..4 (grade>4 unreachable): runSpdPct [100,100,50,50,0], wireRunSpdPct [100,100,50,50,0], regenPct [100,50,50,50,10], blocksCombat false, blocksMove grade==4; 16 weight-penalty.json vectors. p_weight_penalty bonus reduction and p_weight_limit max-load scaling are runtime pointer inputs; grade-2-4 binary int threshold truncation is a recorded edge. C4Refinement.WeightPenalty remains attached only to inventory.weight_limit_and_penalty (frozen-runtime parity), an explicit refinement ceiling for this canonical model.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Stats.lean",
-      "leanTheoremCount": 21,
+      "leanTheoremCount": 26,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Canonical model is clean-room proven in C4Spec.Stats (no Aeneas refinement; C4Refinement.WeightPenalty covers frozen-parity C4Spec.Inventory/BridgeKernels only). Runtime frozen at legacy parity parameters; p_weight_penalty bonus reduction / p_weight_limit scaling and binary int threshold truncation are runtime-tested; server quest gating absent in binary (client text/emulators differ); clean-core handoff #331/#340."
+      "limit": "Canonical model is clean-room proven in C4Spec.Stats (no Aeneas refinement; C4Refinement.WeightPenalty covers frozen-parity C4Spec.Inventory/BridgeKernels only). Runtime frozen at legacy parity parameters; p_weight_penalty bonus reduction / p_weight_limit scaling and binary int threshold truncation are runtime-tested. Goal v9 complete reference-server review: weight grade is consumed only for movement-speed/regeneration multipliers and status reporting; no server-side grade-gated combat, quest or action check beyond the Lv4 zero-speed movement penalty was observed; client/emulator quest/class/NPC gates remain a documented public divergence/explicit ceiling; clean-core handoff #331/#340."
     },
     {
       "ruleId": "sa.weapon_passives",

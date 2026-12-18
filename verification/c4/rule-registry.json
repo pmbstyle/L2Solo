@@ -951,9 +951,9 @@
     {
       "id": "exp.party_bonus_table",
       "title": "Party EXP/SP bonus table (10 entries; 1.72 ninth-member row; empty/>9 fallback)",
-      "description": "Internal provisional canonical (DEC-25; internal reference review, not a public citation, with four-build cross-check): bonus table index 0..9 = [1.0, 1.0, 1.3, 1.39, 1.5, 1.54, 1.58, 1.63, 1.67, 1.72]; index = max(0, eligibleCount - lowLevelCount). Eligible counts 1..9 use bonus = partyexprate * table[index]; an empty eligible list or eligibleCount > 9 falls back to exactly 1.0 with NO partyexprate factor (distinct from lowCount=n, which yields table[0]*partyexprate = partyexprate). Public emulators/JS contradict the 9th row 1.72 (Lisvus/pre-cutover JS end at 1.71; Mobius has 8 entries ending 1.67); the frozen runtime keeps 1.71 until the clean-core follow-up.",
+      "description": "Internal provisional canonical (DEC-25; four-build cross-check; entries 2-9 publicly corroborated): bonus table index 0..9 = [1.0, 1.0, 1.3, 1.39, 1.5, 1.54, 1.58, 1.63, 1.67, 1.72]; index = max(0, eligibleCount - lowLevelCount). Eligible counts 1..9 use bonus = partyexprate * table[index]; an empty eligible list or eligibleCount > 9 falls back to exactly 1.0 with NO partyexprate factor (distinct from lowCount=n, which yields table[0]*partyexprate = partyexprate). Public corroboration: the official C3.06 patch note lists entries 2-8 as 30/39/50/54/58/63/67%, and public C4-era before-tables in the High Five Part 3 patch-notes translation and High Five guide list 2-9 as 30/39/50/54/58/63/67/72%, matching the retained table and publicly corroborating the 9th row 1.72 (the official C3.06 page itself stops at 8; the 9th row is also verified in the internal reference table). L2 Classic (+10..+100% -> 1.1..2.0) and High Five (+10..+120% -> 1.1..1.5, 2.0, 2.1, 2.2) use different tables and are recorded separately. Public emulators/JS still differ at the 9th row (Lisvus/pre-cutover JS end at 1.71; Mobius has 8 entries ending 1.67); the frozen runtime keeps 1.71 until the clean-core follow-up.",
       "formula": "bonus = 1 if eligibleCount=0 or eligibleCount>9; else partyexprate * table[max(0, eligibleCount-lowLevelCount)], table=[1.0,1.0,1.30,1.39,1.50,1.54,1.58,1.63,1.67,1.72]; count-based vectors use lowLevelCount=0.",
-      "authority": "Internal provisional canonical (internal reference review; not a public citation; four-build cross-check) > public C4 reference emulators/pre-cutover JS (contradict 1.72); frozen runtime keeps 1.71",
+      "authority": "Internal provisional canonical (four-build cross-check; entries 2-9 publicly corroborated by the C3.06 patch note and High Five pre-change table) > public emulators/pre-cutover JS (Lisvus/JS 1.71, Mobius 1.67 at the 9th row); frozen runtime keeps 1.71",
       "referenceSources": [
         {
           "citationId": "l2solo-js-party-math",
@@ -1038,18 +1038,26 @@
         {
           "classification": "reference_divergence",
           "severity": "low",
-          "summary": "Public emulators and pre-cutover JS disagree with the internal canonical table: Mobius C4 has 8 entries ending 1.67; Lisvus and pre-cutover JS use 9 entries ending 1.71. Internal reference review (not a public citation; four-build cross-check) adopts the 10-entry table ending at 1.72 (goodwill/retail data), with empty/>9 fallback to exactly 1.0 (no partyexprate). Frozen runtime still uses 1.71; clean-core follow-up (DEC-25).",
+          "summary": "Public emulators and pre-cutover JS disagree at the 9th row: Mobius C4 has 8 entries ending 1.67; Lisvus and pre-cutover JS use 9 entries ending 1.71. The retained 10-entry table (index 0..9 ending at 1.72) is publicly corroborated for entries 2-9: the official C3.06 patch note lists 2-8 = 30/39/50/54/58/63/67%, and public C4-era before-tables in the High Five Part 3 patch-notes translation and the High Five guide list 2-9 = 30/39/50/54/58/63/67/72% (publicly corroborating the 9th row 1.72; the C3.06 page stops at 8 and the 9th row is also verified in the internal reference table). L2 Classic (+10/+20/+30/+50/+60/+70/+80/+100% -> 1.1..2.0) and High Five (+10/+20/+30/+40/+50/+100/+110/+120% -> 1.1..1.5/2.0/2.1/2.2) use distinct tables recorded separately. Empty/>9 falls back to exactly 1.0 (no partyexprate). Frozen runtime still uses 1.71; clean-core follow-up (DEC-25).",
           "citations": [
             "lisvus-party",
             "mobius-party",
-            "l2solo-js-party-math"
+            "l2solo-js-party-math",
+            "c4-patch-notes-c3-06-party-bonus",
+            "l2-classic-party-exp-bonus",
+            "l2-high-five-party-exp-bonus",
+            "l2-high-five-part3-party-bonus"
           ]
         }
       ],
       "citationIds": [
         "l2solo-js-party-math",
         "lisvus-party",
-        "mobius-party"
+        "mobius-party",
+        "c4-patch-notes-c3-06-party-bonus",
+        "l2-classic-party-exp-bonus",
+        "l2-high-five-party-exp-bonus",
+        "l2-high-five-part3-party-bonus"
       ],
       "domain": "D1",
       "inScope": true,
@@ -1074,14 +1082,14 @@
           "partyBonus"
         ]
       },
-      "dataAudit": "No data table; 9-entry bonus table transcribed from Lisvus and pre-cutover JS.",
+      "dataAudit": "No data table; 10-entry bonus table; official C3.06 patch note (2-8) and High Five pre-change table (2-9) corroborate entries 2-9; Lisvus/pre-cutover JS 9-entry/1.71 and Mobius 8-entry/1.67 are emulator divergences.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Party.lean",
       "leanStatus": "proven",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Internal provisional canonical v2.1 (DEC-25; internal reference review, not a public citation): 10-entry table ending at 1.72, empty/>9 fallback exactly 1.0 without partyexprate. Public emulators/JS end at 1.71 or 1.67; frozen runtime keeps 1.71 (clean-core follow-up). Vectors pin counts 0..12 and partyexprate 2 on fallback/single/low cases.",
+      "gapNotes": "Internal provisional canonical v2.1 (DEC-25; four-build cross-check; entries 2-9 publicly corroborated): 10-entry table ending at 1.72, empty/>9 fallback exactly 1.0 without partyexprate. The official C3.06 patch note corroborates entries 2-8 and public C4-era before-tables (High Five Part 3 translation + High Five guide) corroborate 2-9 (including 1.72); L2 Classic (1.1..2.0) and High Five (1.1..1.5/2.0/2.1/2.2) differ. Public emulators/JS end at 1.71 or 1.67; frozen runtime keeps 1.71 (clean-core follow-up). Vectors pin counts 0..12 and partyexprate 2 on fallback/single/low cases.",
       "owner": "lead",
       "issue": null,
       "plan": "Clean-core follow-up: update runtime PartyRewardMath to the 10-entry table/fallback and regenerate runtime fixtures/tests."
@@ -3219,7 +3227,7 @@
     {
       "id": "resurrect.skill_recovery",
       "title": "Resurrection skill base-power table and WIT-scaling scope",
-      "description": "Resurrection skill recovery base power by skill and level, and the WIT-scaling scope: Resurrection 1016 levels 1..9 = 0/20/30/40/50/55/60/65/70 and Mass Resurrection 1254 levels 1..6 = 0/20/30/40/50/55 are WIT-scaled through resurrect.restore_percent; Scroll of Resurrection 2014 = 0, Blessed Scroll of Resurrection 2049 = 100, L2Day Blessed Scroll of Resurrection 2062 = 100 and pet scroll 2179 = 100 use raw base power with no WIT scaling. WIT 20 has modifier 1.0 so the base table is pinned without scaling; the WIT-scaled formula keeps the base floor and the min(base+20,100) cap.",
+      "description": "Resurrection skill recovery base power by skill and level, and the WIT-scaling scope: Resurrection 1016 levels 1..9 = 0/20/30/40/50/55/60/65/70 and Mass Resurrection 1254 levels 1..6 = 0/20/30/40/50/55 are WIT-scaled through resurrect.restore_percent; Scroll of Resurrection 2014 = 0, Blessed Scroll of Resurrection 2049 = 100, L2Day Blessed Scroll of Resurrection 2062 = 100 and pet scroll 2179 = 100 use raw base power with no WIT scaling. WIT 20 has modifier 1.0 so the base table is pinned without scaling; the WIT-scaled formula keeps the base floor and the min(base+20,100) cap. Goal v9 four-build note: the reference 2179 handler reads effect param 200 unclamped and applies the reference restore formula (min(100%, (power+20)%, caster-stat factor x power%)), so 2179 is not purely raw under canonical C4; the frozen data/model keeps raw power 100 / effective 0..100 clamp, and blocking resurrect vectors are unchanged.",
       "formula": "basePower = table[skillId][level]; witScoped = skillId in {1016, 1254}; recoveryPercent = witScoped ? clamp(basePower * witMod, basePower, min(basePower+20, 100)) : basePower",
       "authority": "C4 public skill data and Lisvus skill XML power tables > pre-cutover L2Solo C4SkillEffects/Backpack scope and data/Skills/Active/active.json",
       "referenceSources": [
@@ -3666,7 +3674,7 @@
     {
       "id": "resurrect.pet",
       "title": "Pet resurrection (2179) revive lost-EXP restore and pet level recompute",
-      "description": "Pet scroll 2179 (Blessed Scroll of Resurrection: For Pets) has raw power 100 with no WIT scaling and consumes item 6387. On a dead, non-expired pet it restores round(lostExp * PetRules.clamp(recovery, 0, 100) / 100) EXP, where PetRules.clamp maps non-finite recovery (NaN/Infinity) to 0; it recomputes the pet level as the highest level <= 80 whose c4-stats exp threshold is <= the restored EXP, clears dead/deadUntil/lostExp and restores HP/MP to max. The hot pet domain is absent in native Rust, so 2179 remains explicitly rejected; this rule covers the pure revive formula and the pinned data table. C4 skill data for 2179 uses effect i_resurrection;200 while Lisvus/Mobius XML and the frozen data table use power 100; the 0..100 recovery clamp makes both 100% effective for full restore. The binary clamp behavior for 200 is an open probe; frozen blocking vectors are unchanged.",
+      "description": "Pet scroll 2179 (Blessed Scroll of Resurrection: For Pets) consumes item 6387; C4 skill data uses effect i_resurrection with effect param 200 while emulator/frozen data power is 100. The four-build handler reads the effect parameter unclamped and the reference restore formula caps effective recovery at 100% of lost EXP = min(100%, (power+20)%, caster-stat factor x power%); for normal caster stats power 200 restores full lost EXP and never exceeds 100%, while exact caster-stat/WIT detail is a residual explicit ceiling. In the canonical effective model, a dead, non-expired pet restores round(lostExp * PetRules.clamp(recovery, 0, 100) / 100) EXP, where PetRules.clamp maps non-finite recovery (NaN/Infinity) to 0; it recomputes the pet level as the highest level <= 80 whose c4-stats exp threshold is <= the restored EXP, clears dead/deadUntil/lostExp and restores HP/MP to max. The hot pet domain is absent in native Rust, so 2179 remains explicitly rejected; this rule covers the pure revive formula and the pinned data table. C4 skill data for 2179 uses effect i_resurrection;200 while Lisvus/Mobius XML and the frozen data table use power 100; the 0..100 recovery clamp makes both 100% effective for full restore. Four-build cross-check: the handler reads the effect parameter unclamped and the reference restore formula caps effective recovery at 100% of lost EXP = min(100%, (power+20)%, caster-stat factor x power%), so 200 restores full lost EXP under normal caster stats and never exceeds 100%; exact caster-stat/WIT detail is a residual explicit ceiling; frozen blocking vectors are unchanged.",
       "formula": "recovery = PetRules.clamp(power, 0, 100) (non-finite -> 0); restoredExp = round(lostExp * recovery / 100); expAfter = exp + restoredExp; level = max{level <= 80 : petStats[npcId][level].exp <= expAfter}",
       "authority": "C4 public skill 2179 / Lisvus skill XML 2100-2199 and L2PetInstance.doRevive/restoreExp > pre-cutover L2Solo PetRuntime.revive/PetRules.levelFor/SummonControl.revivePet and data/Pets/c4-stats.json",
       "referenceSources": [
@@ -3813,7 +3821,9 @@
           "C4Spec.Proofs.Resurrect.petReviveRestoredExp_of_le_zero",
           "C4Spec.Proofs.Resurrect.petReviveRestoredExp_of_ge_hundred",
           "C4Spec.Proofs.Resurrect.petReviveRestoredExp_le_lost",
-          "C4Spec.Proofs.Resurrect.petReviveRestoredExp_half_tie"
+          "C4Spec.Proofs.Resurrect.petReviveRestoredExp_half_tie",
+          "C4Spec.Proofs.Resurrect.petReviveRestoredExp_mono_recovery",
+          "C4Spec.Proofs.Resurrect.reviveRestored_eq_petReviveRestoredExp"
         ],
         "status": "math-model",
         "notes": "C4Spec/Resurrect.lean models petReviveRestoredExp and the recovery clamp with bounds/tie proofs; the pet exp table lookup (data/Pets/c4-stats.json), f64 rounding, the PetRules.clamp non-finite -> 0 edge and the absent native pet domain remain tested-only."
@@ -3822,7 +3832,7 @@
         {
           "classification": "documented_behavior",
           "severity": "low",
-          "summary": "Skill 2179 pet resurrection: C4 skill data effect param is 200 vs Lisvus/Mobius XML and frozen data power 100; clamp(recovery, 0, 100) makes both 100% effective for full restore (binary clamp for 200 open). Pet death-loss formulas do NOT match across public emulators or the internal provisional canonical model (see pet.death_loss / DEC-4 / DEC-22): Mobius C4 30%-of-linear with !PVP||SIEGE, Lisvus un-scaled TODO with !PVP&&!SIEGE, internal reference review 2x linear taper with peace-zone zero; the previous same-formula claim is retired. Runtime gap #295/#322; tie to DEC-4/DEC-22.",
+          "summary": "Skill 2179 pet resurrection: C4 skill data effect param is 200 vs Lisvus/Mobius XML and frozen data power 100; clamp(recovery, 0, 100) makes both 100% effective for full restore (four-build cross-check: 200 read unclamped; restore formula caps effective recovery at full lost EXP; 200 restores full lost EXP for normal caster stats and never exceeds 100%; exact caster-stat/WIT detail residual ceiling). Pet death-loss formulas do NOT match across public emulators or the internal provisional canonical model (see pet.death_loss / DEC-4 / DEC-22): Mobius C4 30%-of-linear with !PVP||SIEGE, Lisvus un-scaled TODO with !PVP&&!SIEGE, internal reference review 2x linear taper with peace-zone zero; the previous same-formula claim is retired. Runtime gap #295/#322; tie to DEC-4/DEC-22.",
           "citations": [
             "lisvus-pet-instance",
             "lisvus-skills-xml-2100-2199",
@@ -3891,7 +3901,7 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "open",
-      "gapNotes": "The native server has no hot pet domain (client pet requests have no native domain yet), so 2179 remains explicitly rejected with ActionFailed (G-08, issue 295). The pure revive restore formula and pet level recompute are covered by vectors/tests; item 6387 and pet packets/persistence remain follow-up work. D-11 evidence note: C4 data effect param 200 vs emulator/data power 100 both clamp to 100% effective; binary clamp for 200 open; frozen blocking resurrect-mass-pet vectors unchanged.",
+      "gapNotes": "The native server has no hot pet domain (client pet requests have no native domain yet), so 2179 remains explicitly rejected with ActionFailed (G-08, issue 295). The pure revive restore formula and pet level recompute are covered by vectors/tests; item 6387 and pet packets/persistence remain follow-up work. D-11/Goal v9 evidence note: C4 data effect param 200 vs emulator/data power 100; four-build cross-check: handler reads 200 unclamped; reference restore formula caps effective recovery at full lost EXP (min(100%, (power+20)%, caster-stat factor x power%)); 200 restores full lost EXP under normal caster stats and never exceeds 100%; exact caster-stat/WIT detail remains a residual explicit ceiling; frozen blocking resurrect-mass-pet vectors unchanged.",
       "owner": "m2-3-resurrect",
       "issue": "https://github.com/TON14/L2Solo/issues/295",
       "plan": "Add the hot pet domain (pet requests, 2179 revive restore, level recompute, item 6387 and packets/persistence) under issue 295; keep pure revive vectors; do not advertise 2179 until the pet lifecycle exists."
@@ -6482,7 +6492,7 @@
     {
       "id": "servitor.exp_penalty",
       "title": "Servitor EXP penalty by summon skill id",
-      "description": "Active servitor summon penalties (percent of owner kill EXP consumed): 1331-1333 -> 5%; 1276-1278 -> 10%; 25, 283, 1129, 1334 -> 15%; 301, 1111, 1128, 1226 -> 30%; 1154, 1225, 1227, 1228 -> 90%; otherwise 0% (including siege summons 13/299 and unknown ids). Owner EXP is multiplied by (1 - pct/100) before rate/expMul rounding; pre-cutover JS leaves SP unaffected. Canonical policy for the missing native pipeline: both pinned public emulators (Lisvus and Mobius) apply the servitor penalty to EXP only in solo paths and to both EXP and SP in party paths; frozen pre-cutover vectors model the EXP-only path and stay unchanged (blocking). The canonical value set and <=90% bound are Lean-proven and the exact skill-id mapping is vector/data-audited (provenScope component); no native runtime call site exists yet (G-05).",
+      "description": "Active servitor summon penalties (percent of owner kill EXP consumed): 1331-1333 -> 5%; 1276-1278 -> 10%; 25, 283, 1129, 1334 -> 15%; 301, 1111, 1128, 1226 -> 30%; 1154, 1225, 1227, 1228 -> 90%; otherwise 0% (including siege summons 13/299 and unknown ids). Owner EXP is multiplied by (1 - pct/100) before rate/expMul rounding; pre-cutover JS leaves SP unaffected. Canonical policy for the missing native pipeline: both pinned public emulators (Lisvus and Mobius) apply the servitor penalty to EXP only in solo paths and to both EXP and SP in party paths; frozen pre-cutover vectors model the EXP-only path and stay unchanged (blocking). A targeted four-build reward-path review found no servitor skill-id EXP/SP penalty in the observed distributor (contribution merging/pet split only), so reference-server binary scope for the emulator-style penalty remains an explicit ceiling; canonical policy = public-emulator consensus EXP-only solo, EXP+SP party; frozen blocking vectors remain EXP-only. The canonical value set and <=90% bound are Lean-proven and the exact skill-id mapping is vector/data-audited (provenScope component); no native runtime call site exists yet (G-05).",
       "formula": "pct = table(skillId): 1331..1333=5; 1276..1278=10; {25,283,1129,1334}=15; {301,1111,1128,1226}=30; {1154,1225,1227,1228}=90; else 0. Owner EXP = baseShareExp * (1 - pct/100) before rate/expMul rounding; SP unaffected in JS.",
       "authority": "C4/Lisvus skill expPenalty data (pinned skill XML ranges; L2SkillSummon/L2SummonInstance) > pre-cutover L2Solo JS C4RulesNative + NpcDied owner multiplier",
       "referenceSources": [
@@ -6635,7 +6645,7 @@
         {
           "classification": "reference_divergence",
           "severity": "medium",
-          "summary": "D-11 final policy: both Lisvus and Mobius apply the servitor EXP penalty to EXP only in solo paths and to both EXP and SP in party paths; canonical policy is EXP-only solo, EXP+SP party. Pre-cutover JS and the frozen blocking servitor.exp_penalty vectors keep EXP-only in both paths (vectors unchanged); native has no call site and SummonState lacks the summon skill id (clean-core handoff #322). internal reference binary review solo/party application scope was not traced (residual open probe, no conflicting evidence).",
+          "summary": "D-11 final policy: both Lisvus and Mobius apply the servitor EXP penalty to EXP only in solo paths and to both EXP and SP in party paths; canonical policy is EXP-only solo, EXP+SP party. Pre-cutover JS and the frozen blocking servitor.exp_penalty vectors keep EXP-only in both paths (vectors unchanged); native has no call site and SummonState lacks the summon skill id (clean-core handoff #322). A targeted four-build reward-path review found no servitor skill-id EXP/SP penalty in the observed distributor (only contribution merging/pet split); reference-server binary solo/party scope for the emulator-style penalty remains an explicit ceiling; canonical policy = public-emulator consensus EXP-only solo, EXP+SP party.",
           "citations": [
             "lisvus-attackable",
             "lisvus-party",
@@ -6695,11 +6705,11 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "open",
-      "gapNotes": "provenScope component: the Lean theorem proves pct <= 90 and value-set membership {0,5,10,15,30,90}; the exact skill-id table mapping is pinned by vectors/Lisvus audit, not by the theorem. Runtime hook absent (G-05, tracked in https://github.com/TON14/L2Solo/issues/322) and SummonState lacks the summon skill id. Owner EXP penalty application/rounding is documented but not wired. Plan: add the summon skill id to SummonState and apply the proven/pinned penalty before rate/expMul rounding under issue 322; keep SP unaffected per pre-cutover JS. Pet/servitor rule family F1-F5/F7 is now registered separately (pet.owner_share, pet.damage_share, pet.level_penalty, pet.xp_rates_and_caps, pet.death_loss, pet.reward_pipeline) as tested-only models with issue 322. D-11 policy: EXP-only solo / EXP+SP party per both public emulators is canonical for the clean-core pipeline; frozen vectors remain EXP-only (unchanged, blocking).",
+      "gapNotes": "provenScope component: the Lean theorem proves pct <= 90 and value-set membership {0,5,10,15,30,90}; the exact skill-id table mapping is pinned by vectors/Lisvus audit, not by the theorem. Runtime hook absent (G-05, tracked in https://github.com/TON14/L2Solo/issues/322) and SummonState lacks the summon skill id. Owner EXP penalty application/rounding is documented but not wired. Plan: add the summon skill id to SummonState and apply the proven/pinned penalty before rate/expMul rounding under issue 322; keep SP unaffected per pre-cutover JS. Pet/servitor rule family F1-F5/F7 is now registered separately (pet.owner_share, pet.damage_share, pet.level_penalty, pet.xp_rates_and_caps, pet.death_loss, pet.reward_pipeline) as tested-only models with issue 322. D-11/Goal v9 policy: EXP-only solo / EXP+SP party per both public emulators is canonical for the clean-core pipeline; a targeted four-build reward-path review found no servitor skill-id penalty in the observed distributor, so reference-server binary scope remains an explicit ceiling; frozen vectors remain EXP-only (unchanged, blocking).",
       "owner": "m2-d1",
       "issue": "https://github.com/TON14/L2Solo/issues/322",
       "provenScope": "component",
-      "plan": "Track the missing native pet/servitor reward pipeline (G-05) under issue 322; add the summon skill id to SummonState and apply the proven/vector-pinned penalty before rate/expMul rounding; keep SP unaffected per pre-cutover JS; keep the exact skill-id table covered by servitor-exp-penalty.json and the Lisvus audit."
+      "plan": "Track the missing native pet/servitor reward pipeline (G-05) under issue 322; add the summon skill id to SummonState and apply the proven/vector-pinned penalty before rate/expMul rounding (canonical public-emulator policy: EXP-only solo, EXP+SP party if clean-core adopts the emulator split); keep SP unaffected in the frozen pre-cutover path; keep the exact skill-id table covered by servitor-exp-penalty.json and the Lisvus audit; reference-server binary scope remains an explicit ceiling."
     },
     {
       "id": "drop.deep_blue",
@@ -6951,7 +6961,7 @@
         {
           "classification": "implementation_gap",
           "severity": "low",
-          "summary": "Pre-cutover JS EffectTicker DoT ticks call ReceivedHit, so the DoT source/owner levels are recorded in dropAttackerLevels; native effects.rs periodic NPC DoT ticks update HP directly and do not call record_drop_attacker_levels. A DoT contributor level can therefore be missing from the Deep Blue attacker set when another player lands the killing hit (hot-skill tracking follow-up, issue 293).",
+          "summary": "Pre-cutover JS EffectTicker DoT ticks call ReceivedHit, so the DoT source/owner levels are recorded in dropAttackerLevels; native effects.rs periodic NPC DoT ticks update HP directly and do not call record_drop_attacker_levels. A DoT contributor level can therefore be missing from the Deep Blue attacker set when another player lands the killing hit (hot-skill tracking follow-up, issue 293; Grand-Boss context issue #336 / knownDivergence above).",
           "citations": [
             "l2solo-js-effect-ticker",
             "l2solo-js-npc-received-hit",
@@ -9784,8 +9794,8 @@
     {
       "id": "shop.castle_tax",
       "title": "Castle shop tax quote, aggregate charge and treasury distribution",
-      "description": "When a merchant NPC is in a castle territory whose castle has an owner and a non-zero residence tax, the displayed purchase-list price for each entry is base + floor(base * min(tax, SevenSigns.taxLimit) / 100) (per-item floor), while a purchase charges baseSubtotal + floor(baseSubtotal * min(tax, taxLimit) / 100) (one aggregate floor) and credits the tax to the selling castle treasury. When Aden is a different owned castle, tribute = floor(tax * min(adenTax, taxLimit) / 100) is redirected to Aden; seller and Aden treasuries are each capped at MAX_ADENA and a capped share is not redirected. A buy-list quote snapshots castle, owner and effective rate; it is invalidated by shop/talk/window change, player death or leaving range, owner change, or effective-rate change including Seven Signs Strife limit changes. The Seven Signs Strife ceiling is [15, 5, 25] for none/Dusk/Dawn. NPC sales are not taxed. Tax income is recorded in minute buckets for the 24h observer total.",
-      "formula": "taxQuote(price, tax, limit) = floor(price * min(max(tax,0), max(limit,0)) / 100); rate = min(tax, taxLimitPct(strife)) with taxLimitPct = [15,5,25][strife]; displayPrice(base) = base + taxQuote(base, tax, limit); purchaseCharge(subtotal) = subtotal + taxQuote(subtotal, tax, limit) <= MAX_ADENA; tribute = (aden owned && aden != seller) ? taxQuote(tax, adenTax, limit) : 0; sellerCredit = min(tax - tribute, MAX_ADENA - sellerTreasury); adenCredit = min(tribute, MAX_ADENA - adenTreasury); quoteChanged = (owner/rate snapshot != current) including untaxed->taxed and taxed->untaxed",
+      "description": "When a merchant NPC is in a castle territory whose castle has an owner and a non-zero residence tax, the displayed purchase-list price for each entry is base + floor(base * min(tax, SevenSigns.taxLimit) / 100) (per-item floor), while a purchase charges baseSubtotal + floor(baseSubtotal * min(tax, taxLimit) / 100) (one aggregate floor) and credits the tax to the selling castle treasury. When Aden is a different owned castle, tribute = floor(tax * min(adenTax, taxLimit) / 100) is redirected to Aden; seller and Aden treasuries are each capped at MAX_ADENA and a capped share is not redirected. A buy-list quote snapshots castle, owner and effective rate; it is invalidated by shop/talk/window change, player death or leaving range, owner change, or effective-rate change including Seven Signs Strife limit changes. The Seven Signs Strife ceiling is [15, 5, 25] for none/Dusk/Dawn. NPC sales are not taxed. Tax income is recorded in minute buckets for the 24h observer total. Goal v9 provenance: the residence tax-complement field used by the reference shop-tax reporter is the system tax-take rate loaded from the reference castle data script by the castle script parser (not a builder/DB command); reporter gross = trunc(max(0,100 - system tax-take rate)/100*nTax), parent tribute = trunc(child tribute rate/100*gross), remainder to temporary income; exact parser keyword/token name is not embedded (explicit ceiling).",
+      "formula": "taxQuote(price, tax, limit) = floor(price * min(max(tax,0), max(limit,0)) / 100); rate = min(tax, taxLimitPct(strife)) with taxLimitPct = [15,5,25][strife]; displayPrice(base) = base + taxQuote(base, tax, limit); purchaseCharge(subtotal) = subtotal + taxQuote(subtotal, tax, limit) <= MAX_ADENA; tribute = (aden owned && aden != seller) ? taxQuote(tax, adenTax, limit) : 0; sellerCredit = min(tax - tribute, MAX_ADENA - sellerTreasury); adenCredit = min(tribute, MAX_ADENA - adenTreasury); quoteChanged = (owner/rate snapshot != current) including untaxed->taxed and taxed->untaxed Reference reporter: gross = trunc(max(0,100 - system tax-take rate)/100*nTax); parent tribute = trunc(child tribute rate/100*gross); remainder -> temporary income; system tax-take rate and child tribute rate are loaded from the reference castle data script.",
       "authority": "C4 castle tax rules via public L2J Lisvus Castle.setTaxPercent Strife ceilings (Dawn 25, Dusk 5, no owner 15), Castle.addToTreasury Aden share and MAX_ADENA treasury cap, and RequestBuyItem aggregate subtotal tax; pre-cutover L2Solo JS CastleFinance/CastleServices/BuyShop/Purchase/SevenSigns as parity reference for per-item display tax, quote invalidation and Aden-owned-only tribute",
       "referenceSources": [
         {
@@ -10069,7 +10079,7 @@
         {
           "classification": "documented_behavior",
           "severity": "low",
-          "summary": "D-11 shop-tax field mapping (internal reference review; four-build cross-check): the residence record carries the current parent tax rate and the requested/to-change parent tax rate (parent tax-rate setter / reference castle-tax DB save type 1; DB load -1 maps to current), the current child tax rate and requested/to-change child tax rate (child tax-rate setter / type 2; -1 maps to current), and the shop-income treasury balance and temporary shop-income balance (both persisted; the income save persists both). The shop-tax reporting handler derives nTax from the DB tax-report packet (DB reply handler case 5), gross = trunc(max(0, 100 - tax-complement term)/100 * nTax), parent tribute = trunc(current child tax rate/100 * gross) recursively, and the remainder goes to the temporary shop-income balance. The tax-complement term is not loaded by the reference agit/castle DB load nor saved by tax writes; it is written by a command-dispatcher case (a reference builder command handler) whose command origin remains an open next probe. No blocking vector change; runtime/DB settlement remains TON14/L2Solo#317."
+          "summary": "D-11/Goal v9 shop-tax field mapping (internal reference review; four-build cross-check): the residence record carries the current parent tax rate and the requested/to-change parent tax rate (parent tax-rate setter / reference castle-tax DB save type 1; DB load -1 maps to current), the current child tax rate and requested/to-change child tax rate (child tax-rate setter / type 2; -1 maps to current), and the shop-income treasury balance and temporary shop-income balance (both persisted; the income save persists both). The shop-tax reporting handler derives nTax from the DB tax-report packet (DB reply handler case 5), gross = trunc(max(0, 100 - system tax-take rate)/100 * nTax), parent tribute = trunc(child tribute rate/100 * gross) recursively, and the remainder goes to the temporary shop-income balance. Goal v9 resolved the tax-complement provenance: the field is the system tax-take rate loaded from the reference castle data script by the castle script parser, not a builder or DB command; the exact grammar keyword/token name is not embedded in the stripped binary (explicit ceiling). No blocking vector change; runtime/DB nTax sender and settlement remain TON14/L2Solo#317."
         }
       ],
       "citationIds": [
@@ -10154,10 +10164,10 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "D2-1 native shop tax/treasury path is implemented: per-item display tax, aggregate charge, quote snapshot and invalidation (owner/tax/Strife limit/range), treasury and Aden tribute caps, atomic persistence in castle_sieges/castle_tax_income, in-memory castle updates and observer taxRate/treasury/taxIncome24h reporting. Native buy-guard admission and purchase-cost bounds are covered by shop.buy_guards. Remaining gaps: native has no castle-service setTax/treasury-spend dialog (tax state is seeded at STARTING_TAX 15 and loaded/updated via state+persistence), castle ownership/schedule persistence remains in-memory (pre-existing), and NPC sales stay untaxed by design; shop buy-guard/price-resolution registration and canonical shop data audit remain in the residual D2 shops open-gap row. Residual/documentation notes: JS CastleServices.near is a 3D <=250 no-merchant check vs native is_nearby_npc_talk 300/|dz|<=300 require_merchant; JS transactionBusy/castleServicePending/characterLeaving checks are absent natively; malformed-packet guard order/messages differ (see knownDivergences); C4Spec/Economy is unrefined Nat-domain with Some-0 owner, taxLimit>100 and observer is_some edge differences; malformed castle_sieges state is reset on write. D-11 shop-tax provenance (internal reference review, four-build cross-check): the residence record carries the current parent tax rate (persisted current rate) and requested/to-change parent tax rate (written by the parent tax-rate setter; the reference castle-tax DB save persists the type-1 current/requested pair; DB load -1 maps to current; builder/NPC tax commands call the parent tax-rate setter), the current child tax rate and requested/to-change child tax rate (child tax-rate setter; type 2; -1 maps to current), the shop-income treasury balance (persisted; written by the builder income command and the NPC move-tax-to-residence-bank path) and the temporary shop-income balance (persisted; remainder accumulator of the shop-tax reporting handler). The shop-tax reporting handler takes nTax from the DB tax-report packet (DB reply handler case 5); gross = trunc(max(0, 100 - tax-complement term)/100 * nTax); parent tribute = trunc(current child tax rate/100 * gross) recursively; remainder added to the temporary shop-income balance; the income save persists both the treasury and temporary balances. The tax-complement term is not loaded by the reference agit/castle DB load nor saved by tax writes; it is written by a command-dispatcher case (a reference builder command handler) whose command origin remains an open next probe. Blocking shop.castle_tax vectors unchanged.",
+      "gapNotes": "D2-1 native shop tax/treasury path is implemented: per-item display tax, aggregate charge, quote snapshot and invalidation (owner/tax/Strife limit/range), treasury and Aden tribute caps, atomic persistence in castle_sieges/castle_tax_income, in-memory castle updates and observer taxRate/treasury/taxIncome24h reporting. Native buy-guard admission and purchase-cost bounds are covered by shop.buy_guards. Remaining gaps: native has no castle-service setTax/treasury-spend dialog (tax state is seeded at STARTING_TAX 15 and loaded/updated via state+persistence), castle ownership/schedule persistence remains in-memory (pre-existing), and NPC sales stay untaxed by design; shop buy-guard/price-resolution registration and canonical shop data audit remain in the residual D2 shops open-gap row. Residual/documentation notes: JS CastleServices.near is a 3D <=250 no-merchant check vs native is_nearby_npc_talk 300/|dz|<=300 require_merchant; JS transactionBusy/castleServicePending/characterLeaving checks are absent natively; malformed-packet guard order/messages differ (see knownDivergences); C4Spec/Economy is unrefined Nat-domain with Some-0 owner, taxLimit>100 and observer is_some edge differences; malformed castle_sieges state is reset on write. D-11/Goal v9 shop-tax provenance (internal reference review, four-build cross-check): the residence record carries the current parent tax rate and requested/to-change parent tax rate (parent tax-rate setter / reference castle-tax DB save type 1; DB load -1 maps to current), current child tax rate and requested/to-change child tax rate (child tax-rate setter / type 2; -1 maps to current), shop-income treasury balance and temporary shop-income balance (both persisted; income save persists both). The shop-tax reporting handler derives nTax from the DB tax-report packet (DB reply handler case 5), gross = trunc(max(0, 100 - system tax-take rate)/100 * nTax), parent tribute = trunc(child tribute rate/100 * gross) recursively, and remainder to the temporary shop-income balance. Goal v9 resolves the tax-complement field identity: it is the system tax-take rate loaded from the reference castle data script by the castle script parser (not a builder/DB command); exact grammar keyword/token name is not embedded (explicit ceiling). Blocking shop.castle_tax vectors unchanged; runtime/DB nTax sender and settlement remain TON14/L2Solo#317.",
       "owner": "m3-shop-tax",
       "issue": "https://github.com/TON14/L2Solo/issues/317",
-      "plan": "Keep blocking shop-tax vectors unchanged; runtime/DB settlement follow-up (#317). Open next probe: map the a reference builder command handler command case that writes residence the tax-complement term and confirm nTax DB-side sender semantics."
+      "plan": "Keep blocking shop-tax vectors unchanged; runtime/DB settlement follow-up (#317). Field identity resolved (Goal v9): tax-complement is the system tax-take rate loaded from the reference castle data script by the castle script parser, not a builder/DB command; exact parser keyword/token name is not embedded (explicit ceiling); confirm DB-side nTax sender/settlement under #317."
     },
     {
       "id": "npc.strong_type_max_hp",
@@ -10735,7 +10745,7 @@
         {
           "classification": "documented_exception",
           "severity": "low",
-          "summary": "Reward groups with overall > 100 (11 groups, max 200) are valid yield semantics (guaranteed repeats) and must not be rejected as bound errors; the audit pins them as data entries."
+          "summary": "Reward groups with overall > 100 (11 groups, max 200) are valid yield semantics (guaranteed repeats) and must not be rejected as bound errors; the audit pins them as data entries. This is separate from #143 (legacy-NPC extra drops/spoils), which was resolved by commit c6394b7de (66 unspawned legacy NPCs cleared; #143 closed; current baseline verified)."
         }
       ],
       "citationIds": [
@@ -10819,7 +10829,7 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "open",
-      "gapNotes": "Schema/closure/census predicates and pinned anchors modeled; read-only data audit and C4 numeric audit remain tracked in issue 318. D-11 item-provenance disposition: the read-only D2 baseline pins the known data gaps (133/782 recipes reference 179 missing ids / 634 refs; five duplicate selfIds 5550-5554; 1,670 data/Items templates + 3 grand-boss items lack explicit stackable; buy list 71 unreferenced; 11 reward groups overall>100 valid yield; reward/shop references clean). Internal invariants and the baseline audit are green; canonical public C4 numeric reconciliation (price/mass/stackable/shop lists) remains D2-11/#359 and is a data-process/catalog follow-up under #318, while data/** is frozen and runtime stays separate.",
+      "gapNotes": "Schema/closure/census predicates and pinned anchors modeled; read-only data audit and C4 numeric audit remain tracked in issue 318. D-11 item-provenance disposition: the read-only D2 baseline pins the known data gaps (133/782 recipes reference 179 missing ids / 634 refs; five duplicate selfIds 5550-5554; 1,670 data/Items templates + 3 grand-boss items lack explicit stackable; buy list 71 unreferenced; 11 reward groups overall>100 valid yield; reward/shop references clean). Internal invariants and the baseline audit are green; canonical public C4 numeric reconciliation (price/mass/stackable/shop lists) remains D2-11/#359 and is a data-process/catalog follow-up under #318, while data/** is frozen and runtime stays separate. Goal v9 cleanup: #143 (legacy-NPC extra drops/spoils) was resolved by commit c6394b7de (66 unspawned legacy NPCs cleared; current data-audit baseline verified) and is closed; reward-group overall>100 (11 groups, max 200) is separate valid yield semantics (knownDivergence #7).",
       "owner": "m3-data-audit",
       "issue": "https://github.com/TON14/L2Solo/issues/318",
       "plan": "Remaining (issue 318): resolve duplicate selfIds 5550-5554 and decide the effective template.class2; add explicit etc.stackable flags (the strict vs permissive defaults are documented in item.stackable_semantics) for the 1,670 data/Items templates and 3 grand-boss items; import the 179 missing recipe items or prune/flag the 133 affected recipes; remove or justify unreferenced buy list 71 and track the buy-list data generator provenance; then run the canonical C4 item/shop price/weight/stackable audit (D2-11, issue 359), refresh d2-baseline.json with --emit-baseline and regenerate item-data-invariants.json. extend the rule and audit to other relation catalogs (starter items, exchange/SA catalogs, PK/player-drop eligibility lists) when those are reconciled; D2-6 pet-metadata guards are tracked in issue 337.",
@@ -22194,10 +22204,10 @@
     },
     {
       "id": "alliance.management",
-      "title": "General alliance management (formation, invite, leave, dissolve, cap)",
-      "description": "General alliance management (formation, invite, leave, dissolve, cap). C4 alliance formation/invite/leave/dissolve, alliance leader/crest, ally chat and relation bits, and any size cap are unimplemented in pre-cutover JS and native; public C4-era sources disagree on the maximum allied clans (3/5/12), so the canonical limit and management rules are authority-blocked.",
-      "formula": "C4 alliance formation/invite/leave/dissolve, alliance leader/crest, ally chat and relation bits, and any size cap are unimplemented in pre-cutover JS and native; public C4-era sources disagree on the maximum allied clans (3/5/12), so the canonical limit and management rules are authority-blocked.",
-      "authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
+      "title": "General alliance management (formation, invite, leave, dissolve, canonical C4 cap 12)",
+      "description": "General alliance management (formation, invite, leave, dissolve, canonical C4 cap 12). C4 canonical: an alliance contains up to 12 clans including the leader clan; creation requires clan level >= 5; 10-day create-after-dissolution cooldown; 24-hour oust/dismiss penalties (four-build cross-check + public C4-era guide + pinned Mobius C4/Lisvus defaults; later chronicles differ: C1 emulator default 5, C5+/Classic default 3, so the earlier 3/5/12 conflict reflects chronicle mixing). Pre-cutover JS and native implement no general alliance management/state/handlers (only ally identity/display columns and Q501 quest data).",
+      "formula": "allianceFormOk: 2<=maxClans, 2<=members.length<=maxClans, leader!=0, members.Nodup, leader in members, all members non-zero; canonical c4AllianceParams = {maxClans := 12}; allianceInviteOk: !dissolved && !member && clan!=0 && members.length < maxClans; allianceCreationLevelOk level := 5 <= level; allianceCreateAfterDissolveOk dissolvedAt now := dissolvedAt + 864000 <= now; allianceOustDismissPenaltyActive eventAt now := now < eventAt + 86400. C4 canonical: cap 12 including leader, creation clan level >= 5, 10-day create-after-dissolution, 24-hour oust/dismiss penalties.",
+      "authority": "four-build cross-check (12-slot member array; join refusal of a 13th clan; creation level 5; 10-day/24-hour timers) + public C4-era guide + pinned Mobius C4/Lisvus defaults (12) > pre-cutover L2Solo JS/native (no alliance management)",
       "referenceSources": [
         {
           "citationId": "l2solo-js-clan-alliance-rules",
@@ -22246,7 +22256,17 @@
           "C4Spec.Social.allianceInviteOk",
           "C4Spec.Social.allianceInvite",
           "C4Spec.Social.allianceLeave",
-          "C4Spec.Social.allianceDissolve"
+          "C4Spec.Social.allianceDissolve",
+          "C4Spec.Social.c4AllianceMaxClans",
+          "C4Spec.Social.c4AllianceParams",
+          "C4Spec.Social.c4AllianceMinClanLevel",
+          "C4Spec.Social.c4AllianceCreateAfterDissolveDays",
+          "C4Spec.Social.c4AllianceCreateAfterDissolveSec",
+          "C4Spec.Social.c4AllianceOustDismissPenaltyHours",
+          "C4Spec.Social.c4AllianceOustDismissPenaltySec",
+          "C4Spec.Social.allianceCreationLevelOk",
+          "C4Spec.Social.allianceCreateAfterDissolveOk",
+          "C4Spec.Social.allianceOustDismissPenaltyActive"
         ],
         "theorems": [
           "C4Spec.Proofs.Social.allianceFormOk_iff",
@@ -22270,22 +22290,70 @@
           "C4Spec.Proofs.Social.allianceLeave_leader_removed",
           "C4Spec.Proofs.Social.allianceDissolve_empties",
           "C4Spec.Proofs.Social.allianceDissolve_dissolved",
-          "C4Spec.Proofs.Social.allianceDissolve_size_zero"
+          "C4Spec.Proofs.Social.allianceDissolve_size_zero",
+          "C4Spec.Proofs.Social.allianceForm_below_two_none",
+          "C4Spec.Proofs.Social.allianceFormOk_mono_cap",
+          "C4Spec.Proofs.Social.allianceInviteOk_mono_cap",
+          "C4Spec.Proofs.Social.allianceForm_candidate_caps",
+          "C4Spec.Proofs.Social.c4AllianceMaxClans_eq",
+          "C4Spec.Proofs.Social.c4AllianceParams_maxClans",
+          "C4Spec.Proofs.Social.c4AllianceMinClanLevel_eq",
+          "C4Spec.Proofs.Social.c4AllianceCreateAfterDissolveDays_eq",
+          "C4Spec.Proofs.Social.c4AllianceCreateAfterDissolveSec_eq",
+          "C4Spec.Proofs.Social.c4AllianceCreateAfterDissolveSec_eq_days",
+          "C4Spec.Proofs.Social.c4AllianceOustDismissPenaltyHours_eq",
+          "C4Spec.Proofs.Social.c4AllianceOustDismissPenaltySec_eq",
+          "C4Spec.Proofs.Social.c4AllianceOustDismissPenaltySec_eq_hours",
+          "C4Spec.Proofs.Social.allianceCreationLevelOk_iff",
+          "C4Spec.Proofs.Social.allianceCreationLevelOk_known",
+          "C4Spec.Proofs.Social.allianceCreateAfterDissolveOk_iff",
+          "C4Spec.Proofs.Social.allianceCreateAfterDissolveOk_boundary",
+          "C4Spec.Proofs.Social.allianceOustDismissPenaltyActive_iff",
+          "C4Spec.Proofs.Social.allianceOustDismissPenaltyActive_boundary",
+          "C4Spec.Proofs.Social.c4Alliance_cap12_accepted",
+          "C4Spec.Proofs.Social.c4Alliance_cap13_refused",
+          "C4Spec.Proofs.Social.c4Alliance_invite_at_cap_none"
         ],
         "status": "proven-component",
-        "notes": "Clean-room C4Spec model; 22 audited theorems; no Aeneas refinement. Limit: Authority-blocked; parameterized model only, no canonical cap or handler.",
+        "notes": "Clean-room C4Spec model; 44 claimed theorem audits; no Aeneas refinement. Canonical C4 cap 12 / creation level 5 / 10-day / 24-hour rules pinned in C4Spec.Social and vectors; later chronicles remain parameterized; runtime handler absent (explicit authority/retail ceiling).",
         "refinement": null
       },
-      "knownDivergences": [],
+      "knownDivergences": [
+        {
+          "classification": "runtime_gap",
+          "severity": "medium",
+          "summary": "No pre-cutover JS or native alliance management/state/handlers; only ally display columns and Q501 exist. Canonical C4 cap 12 / creation level 5 / 10-day / 24-hour rules are reference-fixed; clean-core handoff #349/#364.",
+          "citations": [
+            "l2solo-js-clan-alliance-rules",
+            "l2solo-js-clan-service",
+            "c4-alliance-guide-estranky",
+            "mobius-c4-alliance-config",
+            "lisvus-c4-alliance-config"
+          ]
+        },
+        {
+          "classification": "reference_divergence",
+          "severity": "low",
+          "summary": "C4-era canonical cap = 12 clans including leader (four-build cross-check + public C4-era guide + pinned Mobius C4/Lisvus defaults); later chronicles differ (C1 emulator default 5; C5+/Classic default 3) and some later-guide snippets say 3, so the earlier 3/5/12 conflict reflects chronicle/guide mixing. Independent retail certification unavailable (explicit ceiling). Boundary convention: creation allowed at/after 10 days (elapsed >= 864000 s) and oust/dismiss penalty active before 24 hours (elapsed < 86400 s); exact-boundary comparator evidence was not independently recovered and is recorded as an explicit low detail ceiling.",
+          "citations": [
+            "c4-alliance-guide-estranky",
+            "mobius-c4-alliance-config",
+            "lisvus-c4-alliance-config"
+          ]
+        }
+      ],
       "citationIds": [
         "l2solo-js-clan-alliance-rules",
-        "l2solo-js-clan-service"
+        "l2solo-js-clan-service",
+        "c4-alliance-guide-estranky",
+        "mobius-c4-alliance-config",
+        "lisvus-c4-alliance-config"
       ],
       "domain": "D6",
       "inScope": true,
       "semanticOwner": "l2-clan-core membership/privilege/war kernels and l2-server clan paths",
-      "c4Authority": "C4 client/public C4 (https://l2hub.info/c4/...) > public C4 reference emulators at pinned commits > pre-cutover L2Solo JS reference at commit b7df731ac2c00d773611f4e354ed4615398aa414",
-      "model": "Parameterized clean-room alliance management model: formation (2..maxClans distinct non-zero members containing the leader), invite/leave/dissolve transitions and cap invariants with caller-supplied `maxClans`; 22 audited theorems.",
+      "c4Authority": "four-build cross-check (12-slot member array; join refusal of a 13th clan; creation level 5; 10-day/24-hour timers) + public C4-era guide + pinned Mobius C4/Lisvus defaults (12) > pre-cutover L2Solo JS/native (no alliance management)",
+      "model": "C4Spec/Social.lean parameterized alliance structural/formation/invite/leave/dissolve invariants plus canonical c4AllianceParams.maxClans = 12, c4AllianceMinClanLevel = 5, 10-day create-after-dissolution and 24-hour oust/dismiss predicates; neutrality/candidate-cap and instantiated cap-12 accepted / cap-13 refused / creation-level / cooldown-boundary proofs; 44 claimed theorem audits; no Aeneas refinement, no runtime handler.",
       "rustImpl": {
         "pureCore": [],
         "runtime": []
@@ -22301,17 +22369,17 @@
           "canInvite"
         ]
       },
-      "dataAudit": "No dedicated data table; vectors and source checks are recorded in the listed oracle vector files.",
+      "dataAudit": "No dedicated data table; alliance.management vectors pin gap-audit metadata (implemented false, canonical cap 12 / creation level 5 / 10d / 24h, chronicle differing limits {c1:5,c5plus:3}) plus cap-12 accepted, cap-13 refused, creation level-4/5 and cooldown boundary cases.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Social.lean",
       "leanStatus": "proven-component",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "open",
-      "gapNotes": "No general alliance request/handler or state in JS/native; only ally display columns and the Q501 quest exist. Authority audit required before modelling a cap (R-D6-4).",
+      "gapNotes": "No general alliance request/handler/state in pre-cutover JS or native; only ally display columns and Q501 quest exist. Goal v9 DEC-16 final: C4 canonical cap = 12 clans including the leader; creation clan level >= 5; 10-day create-after-dissolution; 24-hour oust/dismiss penalties (four-build cross-check + public C4-era guide + pinned Mobius C4/Lisvus defaults; later chronicles differ: C1 5, C5+ 3). Runtime/DB/wire implementation remains clean-core handoff #349/#364; independent retail certification unavailable (explicit ceiling). Boundary convention: create-after-dissolution allowed at/after 10 days and oust/dismiss penalty active before 24 hours; exact-boundary comparator evidence is an explicit low detail ceiling.",
       "owner": "cov-d67",
       "issue": "https://github.com/TON14/L2Solo/issues/349",
-      "plan": "Pin C4/Lisvus/Mobius alliance rules and size limits; model identity/relations/size invariants with vectors and implement management if scoped (issue 349).",
+      "plan": "Clean-core runtime follow-up (#349/#364): implement alliance state/handlers with canonical C4 cap 12 / creation level 5 / 10-day / 24-hour timers; keep the parameterized model for other chronicles; frozen runtime unchanged.",
       "crossDomains": [
         "D7"
       ],
@@ -35073,9 +35141,9 @@
     {
       "id": "exp.exp_mul_application",
       "title": "EXP/EXPSP multiplier (expMul) application to EXP and SP",
-      "description": "Actor expMul (Expertise grade penalty when equipped rank exceeds Expertise, plus EXP/EXPSP buffs) is a shared EXP/EXPSP multiplier: internal provisional canonical C4 applies it to both EXP and SP (four-build cross-check: the [event] exprate multiplier applies to both EXP and SP; public emulators apply Stat.EXPSP_RATE to both; C4 Grade Penalty 4267 is the rExp source). Kill EXP = max(0, round(shareExp * expRate * expMul)); kill SP = max(0, round(shareSp * spRate * expMul)); quest EXP = max(0, round((stepExp * questExpRate) * expMul)); quest SP = max(0, round((stepSp * questSpRate) * expMul)). Non-finite or negative scalings collapse to 0 in the rate paths. The frozen L2Solo runtime applies expMul to EXP only (SP uses spRate/questSpRate and never expMul); that is a recorded parity divergence with clean-core follow-up (DEC-19, TON14/L2Solo#295/#383). D-07 scope: the canonical EXP+SP rule covers the kill, party and quest reward pipelines; the pet reward pipeline keeps the frozen EXP-only expMul parity model as an explicit scope exception (see pet.reward_pipeline).",
-      "formula": "killExp = max(0, round(shareExp * expRate * expMul)); killSp = max(0, round(shareSp * spRate * expMul)); questExp = max(0, round(stepExp * questExpRate * expMul)); questSp = max(0, round(stepSp * questSpRate * expMul))",
-      "authority": "Internal provisional canonical (four-build cross-check; internal reference review, not a public citation) shared EXP/EXPSP multiplier on EXP and SP > L2Solo pre-cutover JS/frozen runtime EXP-only (recorded parity divergence); Expertise grade penalty 0.22 data is D3",
+      "description": "Internal provisional canonical C4: the shared EXP/EXPSP multiplier (C4 [event] exprate / Grade Penalty rExp / public emulator Stat.EXPSP_RATE) applies to both EXP and SP in the kill, party, quest AND pet fixed-split reward pipelines (four-build cross-check: the [event] exprate multiplier applies to owner/pet EXP and SP alike; public emulators apply Stat.EXPSP_RATE to both; C4 Grade Penalty 4267 is the rExp source). Kill EXP = max(0, round(shareExp * expRate * expMul)); kill SP = max(0, round(shareSp * spRate * expMul)); quest EXP = max(0, round((stepExp * questExpRate) * expMul)); quest SP = max(0, round((stepSp * questSpRate) * expMul)); pet owner EXP/SP = max(0, trunc(exp_or_sp * ownerShare * expRate_or_spRate * expMul)); pet side = max(0, trunc(exp_or_sp * petShare * expRate_or_spRate * expMul)), where the pet fixed split uses integer truncation toward zero (four-build int casts) while kill/quest keep round-half-up. Non-finite or negative scalings collapse to 0 in the rate paths. The frozen L2Solo runtime applies expMul to EXP only (SP uses spRate/questSpRate and never expMul, including the pet pipeline); that is a recorded parity divergence with clean-core follow-up (DEC-19, TON14/L2Solo#295/#322/#387). No canonical pet scope exception remains: the earlier EXP-only pet pipeline was frozen pre-cutover JS parity, not canonical C4.",
+      "formula": "killExp = max(0, round(shareExp * expRate * expMul)); killSp = max(0, round(shareSp * spRate * expMul)); questExp = max(0, round(stepExp * questExpRate * expMul)); questSp = max(0, round(stepSp * questSpRate * expMul)); petOwnerExp = max(0, trunc(exp * ownerShare * expRate * expMul)); petOwnerSp = max(0, trunc(sp * ownerShare * spRate * expMul)); petShareExp = max(0, trunc(exp * petShare * expRate * expMul)); petShareSp = max(0, trunc(sp * petShare * spRate * expMul)); pet fixed split truncates toward zero (four-build int casts), kill/quest round half-up",
+      "authority": "Internal provisional canonical (four-build cross-check; internal reference review, not a public citation) shared EXP/EXPSP multiplier on EXP and SP (kill/party/quest/pet fixed split) > L2Solo pre-cutover JS/frozen runtime EXP-only (recorded parity divergence); Expertise grade penalty 0.22 data is D3",
       "referenceSources": [
         {
           "citationId": "l2solo-js-experience-reward",
@@ -35164,7 +35232,13 @@
           "C4Spec.ExpMul.questExp",
           "C4Spec.ExpMul.questSp",
           "C4Spec.ExpMul.killPipeline",
-          "C4Spec.ExpMul.questPipeline"
+          "C4Spec.ExpMul.questPipeline",
+          "C4Spec.ExpMul.petOwnerExp",
+          "C4Spec.ExpMul.petOwnerSp",
+          "C4Spec.ExpMul.petShareExp",
+          "C4Spec.ExpMul.petShareSp",
+          "C4Spec.ExpMul.petOwnerAward",
+          "C4Spec.ExpMul.petShareAward"
         ],
         "theorems": [
           "C4Spec.Proofs.ExpMul.killSp_expertise_penalty_100",
@@ -35185,16 +35259,26 @@
           "C4Spec.Proofs.ExpMul.killSp_one_mul",
           "C4Spec.Proofs.ExpMul.killExp_expertise_penalty_100",
           "C4Spec.Proofs.ExpMul.killExp_half_tie_rounds_up",
-          "C4Spec.Proofs.ExpMul.questExp_expertise_penalty_100"
+          "C4Spec.Proofs.ExpMul.questExp_expertise_penalty_100",
+          "C4Spec.Proofs.ExpMul.petOwnerExp_expertise_penalty_100",
+          "C4Spec.Proofs.ExpMul.petOwnerSp_expertise_penalty_100",
+          "C4Spec.Proofs.ExpMul.petShareExp_expertise_penalty_100",
+          "C4Spec.Proofs.ExpMul.petShareSp_expertise_penalty_100",
+          "C4Spec.Proofs.ExpMul.petOwnerAward_sp_applies_expMul",
+          "C4Spec.Proofs.ExpMul.petShareAward_sp_applies_expMul",
+          "C4Spec.Proofs.ExpMul.petOwnerSp_zero_mul",
+          "C4Spec.Proofs.ExpMul.petShareSp_zero_mul",
+          "C4Spec.Proofs.ExpMul.petOwnerSp_mono_mul",
+          "C4Spec.Proofs.ExpMul.petShareSp_mono_mul"
         ],
         "status": "math-model",
-        "notes": "Exact-rational identities: the shared EXP/EXPSP expMul applies to EXP and SP (kill/quest SP depend on expMul); expMul=0/1; monotonic non-negative multiplication; half-tie and Expertise 0.22 arithmetic. f64 products remain tested-only."
+        "notes": "Exact-rational identities: the shared EXP/EXPSP expMul applies to EXP and SP in kill/quest (round-half-up) and to the owner/pet fixed split (petOwnerExp/petOwnerSp/petShareExp/petShareSp via petTrunc = truncation toward zero, matching the four-build int casts); expMul=0/1; monotonic non-negative multiplication; half-tie/truncation and Expertise 0.22 arithmetic. f64 products remain tested-only."
       },
       "knownDivergences": [
         {
           "classification": "reference_divergence",
           "severity": "medium",
-          "summary": "Internal provisional canonical (four-build cross-check; internal reference review, not a public citation) and public references agree: the shared EXP/EXPSP multiplier applies to both EXP and SP (the four builds apply [event] exprate to both EXP and SP; Lisvus L2Attackable/L2Party/QuestState, Mobius Attackable/Party and NodeL2 apply the rate/EXPSP_RATE multiplier to both; C4 Grade Penalty skill 4267 is the rExp source). The frozen L2Solo runtime applies expMul to EXP only (kill/party/quest SP omit it); recorded parity divergence with clean-core follow-up (DEC-19, TON14/L2Solo#387). D-07 canonical scope covers the kill, party and quest reward pipelines; the pet reward pipeline keeps EXP-only expMul as an explicit scope exception recorded on pet.reward_pipeline (TON14/L2Solo#322/#387).",
+          "summary": "Internal provisional canonical (four-build cross-check; internal reference review, not a public citation) and public references agree: the shared EXP/EXPSP multiplier applies to both EXP and SP (the four builds apply [event] exprate to both EXP and SP; Lisvus L2Attackable/L2Party/QuestState, Mobius Attackable/Party and NodeL2 apply the rate/EXPSP_RATE multiplier to both; C4 Grade Penalty skill 4267 is the rExp source). For the fixed pet split, the same event exprate multiplies owner and pet EXP and SP alike (C4Spec.ExpMul.petOwnerAward/petShareAward; pet-rewards and exp-mul-application pet-split vectors), using integer truncation toward zero (four-build int casts; shared with pet.owner_share). Frozen pre-cutover JS uses round and EXP-only SP for pet rewards, a recorded parity divergence. The four-build cross-check establishes the shared event exprate on owner/pet EXP and SP; a separate actor-Expertise-on-pets multiplier is not observed in the distributor and remains an unconfirmed explicit limitation. The frozen L2Solo runtime applies expMul to EXP only (kill/party/quest and pet pipeline SP omit it); recorded parity divergence with clean-core follow-up (DEC-19, TON14/L2Solo#387; pet pipeline TON14/L2Solo#322/#387).",
           "citations": [
             "l2solo-js-experience-reward",
             "l2solo-js-quest-step",
@@ -35225,7 +35309,7 @@
       "inScope": true,
       "semanticOwner": "l2-cold-world-core rewards + l2-server progression/party/quest reward paths + stat_sources exp_mul",
       "c4Authority": "C4 reference review ([event] exprate applied to both EXP and SP) + public C4 emulators (Stat.EXPSP_RATE to both) > pre-cutover L2Solo JS/frozen runtime EXP-only",
-      "model": "C4Spec.ExpMul killExp/killSp/questExp/questSp + pipeline pairs: the shared EXP/EXPSP expMul applies to both EXP and SP; expMul=0/1 identities, expertise 0.22, half-tie rounding and monotonicity; runtime f64 and Expertise stat sources tested-only.",
+      "model": "C4Spec.ExpMul killExp/killSp/questExp/questSp + pet fixed-split petOwnerExp/petOwnerSp/petShareExp/petShareSp and pipeline pairs: the shared EXP/EXPSP expMul applies to both EXP and SP (kill/party/quest/pet split); expMul=0/1 identities, expertise 0.22, half-tie rounding and monotonicity; runtime f64 and Expertise stat sources tested-only.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-cold-world-core/src/rewards.rs::scale_kill_reward"
@@ -35257,14 +35341,14 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "Internal provisional canonical v2.2 (DEC-19; four-build cross-check; internal reference review, not a public citation): the shared EXP/EXPSP expMul applies to both EXP and SP in kill, party and quest rewards; C4Spec/ExpMul and C4Spec/Party.postShareSp model it, and exp-mul-application and exp-kill-pipeline vectors pin it. C4Spec/Quest and the blocking quest.reward_scaling rule/vectors remain on the frozen runtime EXP-only quest SP parity model, annotated with the canonical D-07 divergence; exp.exp_mul_application vectors and C4Spec.ExpMul model canonical quest SP. The pet reward pipeline keeps the frozen EXP-only expMul parity model as an explicit D-07 scope exception (see pet.reward_pipeline; clean-core follow-up TON14/L2Solo#322/#387). Frozen runtime applies expMul to EXP only (kill, party and quest SP omit it); clean-core parity follow-up TON14/L2Solo#387. Expertise grade penalty (0.22 when equipped rank exceeds Expertise) is implemented in stat_sources/effects and covered by D3 tests.",
+      "gapNotes": "Internal provisional canonical v2.3 (DEC-19/D-07 closure; four-build cross-check; internal reference review, not a public citation): the shared EXP/EXPSP expMul applies to both EXP and SP in kill, party, quest and pet fixed-split rewards (kill/quest use round-half-up; the pet fixed split uses integer truncation toward zero, matching C4Spec.ExpMul.petTrunc/petOwnerAward/petShareAward and pet.owner_share); C4Spec/ExpMul (kill/quest + petOwnerAward/petShareAward), C4Spec/Party.postShareSp and C4Spec/Pet model it; exp-mul-application (kill/quest/pet-split) and pet-rewards vectors pin it. C4Spec/Quest and the blocking quest.reward_scaling rule/vectors remain on the frozen runtime EXP-only quest SP parity model, annotated with the canonical D-07 divergence; exp.exp_mul_application vectors and C4Spec.ExpMul model canonical quest SP. The pet reward pipeline (pet.reward_pipeline) now applies the canonical shared EXP+SP expMul; frozen pre-cutover JS/runtime EXP-only pet SP is a recorded parity divergence with clean-core follow-up TON14/L2Solo#322/#387. There is no canonical pet scope exception. Expertise grade penalty (0.22 when equipped rank exceeds Expertise) is implemented in stat_sources/effects and covered by D3 tests.",
       "owner": "cov-d1d8",
       "issue": "https://github.com/TON14/L2Solo/issues/295",
       "crossDomains": [
         "D3",
         "D5"
       ],
-      "plan": "Clean-core follow-up: apply the shared EXP/EXPSP expMul to SP in the frozen runtime kill/party/quest award paths and regenerate runtime fixtures/tests (TON14/L2Solo#295/#383)."
+      "plan": "Clean-core follow-up: apply the shared EXP/EXPSP expMul to SP in runtime kill/party/quest and pet reward paths and regenerate runtime fixtures/tests (TON14/L2Solo#295/#322/#387)."
     },
     {
       "id": "sp.give_sp_skill",
@@ -36539,9 +36623,9 @@
     {
       "id": "quest.clan_sp_reward",
       "title": "Clan quest SP rewards (Q501/Q503) and clan-level SP spend",
-      "description": "Clan quest SP rewards are SP-only sources outside QuestStep: Q501 (Proof of Clan Alliance) finish awards floor(ALLIANCE_SP_REWARD 120000 * questSpRate) SP additively to the leader and gives item 3874 (taking 3873); Q503 (Pursuit of Clan Ambition) finish awards round(AMBITION_SP_REWARD 250000 * questSpRate) SP additively, and no EXP is granted; questSpRate is preset * questSp (fallback questRewardRate). Neither path applies expMul. Clan level-up costs are paid from the leader character SP. Native l2-clan-core holds the 120000/250000 pure constants, but Q501/Q503 handlers are not registered in the native quest runtime.",
-      "formula": "Q501: spAfter = sp + floor(120000 * questSpRate); Q503: spAfter = sp + round(250000 * questSpRate); exp = 0; expMul never applied; questSpRate = preset * (questSpRate ?? questRewardRate)",
-      "authority": "Pre-cutover L2Solo ClanAllianceService/ClanAllianceRepository/ClanAmbitionService at commit b7df731ac (Q501 floor/120000, Q503 round/250000 additive SP, no EXP); native l2-clan-core constants",
+      "description": "Clan quest SP rewards are SP-only sources outside QuestStep: Q501 (Proof of Clan Alliance) finish awards floor(ALLIANCE_SP_REWARD 120000 * questSpRate) SP additively to the leader and gives item 3874 (taking 3873); Q503 (Pursuit of Clan Ambition) finish awards floor(AMBITION_SP_REWARD 250000 * questSpRate) SP additively, and no EXP is granted; questSpRate is preset * questSp (fallback questRewardRate). Neither path applies expMul. Canonical reference (Goal v9 DEC-11): both pinned public emulators (Lisvus/Mobius) cast the shared-rate product to int (truncation/floor for non-negative rates) and four-build cross-check scripts add flat 120000/250000 additive SP with no round/EXP; pre-cutover JS Q503 Math.round is a frozen-runtime/JS-only divergence recorded below. Clan level-up costs are paid from the leader character SP. Native l2-clan-core holds the 120000/250000 pure constants, but Q501/Q503 handlers are not registered in the native quest runtime.",
+      "formula": "Q501: spAfter = sp + floor(120000 * questSpRate); Q503: spAfter = sp + floor(250000 * questSpRate); exp = 0; expMul never applied; questSpRate = preset * (questSpRate ?? questRewardRate)",
+      "authority": "Canonical public-emulator/four-build cross-check: both Lisvus and Mobius cast (int) after the shared-rate multiply (truncation/floor); four-build cross-check scripts add flat 120000/250000 additive SP; pre-cutover L2Solo JS Q503 Math.round is a frozen-runtime/JS-only divergence > native l2-clan-core constants (handlers absent)",
       "referenceSources": [
         {
           "citationId": "l2solo-js-clan-alliance-service",
@@ -36644,10 +36728,15 @@
           "C4Spec.Proofs.Sp.clanAllianceSpReward_mono",
           "C4Spec.Proofs.Sp.clanAmbitionSpReward_mono",
           "C4Spec.Proofs.Sp.addClanQuestSp_eq",
-          "C4Spec.Proofs.Sp.addClanQuestSp_ge_sp"
+          "C4Spec.Proofs.Sp.addClanQuestSp_ge_sp",
+          "C4Spec.Proofs.Sp.clanAllianceSpReward_half",
+          "C4Spec.Proofs.Sp.clanAmbitionSpReward_half",
+          "C4Spec.Proofs.Sp.clanAllianceSpReward_floor_half_tie",
+          "C4Spec.Proofs.Sp.clanAmbitionSpReward_fractional_truncation",
+          "C4Spec.Proofs.Sp.clanAllianceSpReward_le_clanAmbitionSpReward"
         ],
         "status": "math-model",
-        "notes": "Exact-rational floor/round clan SP formulas and constants; f64 rate data and missing runtime handlers are pinned by vectors/runtime gap #292."
+        "notes": "Exact-rational floor clan SP formula (Q501 and Q503) and constants; constants, monotonicity, zero-rate, fractional truncation (6/1000000 -> Q503 1) and additive proofs; f64 rate data, frozen adapter Q503 round and missing runtime handlers are pinned by vectors/runtime gap #292."
       },
       "knownDivergences": [
         {
@@ -36663,7 +36752,7 @@
         {
           "classification": "implementation_detail",
           "severity": "low",
-          "summary": "Both Lisvus and Mobius use addExpAndSp(0, 120000/250000) with shared rate multiplication and integer truncation; pre-cutover JS Q503 round is a JS-only inconsistency. Reference authority resolved; runtime handlers remain #292.",
+          "summary": "Canonical public-emulator truncation (both Lisvus and Mobius cast (int) after the shared-rate multiply) and four-build cross-check flat additive SP; pre-cutover JS Q503 Math.round is a frozen-runtime/JS-only divergence. The frozen conformance adapter still rounds Q503 (crosswalk-documented divergence); runtime handlers remain #292.",
           "citations": [
             "l2solo-js-clan-alliance-repository",
             "l2solo-js-clan-ambition-service",
@@ -36688,8 +36777,8 @@
       "domain": "D1",
       "inScope": true,
       "semanticOwner": "l2-clan-core Q501/Q503 pure constants + missing clan quest runtime handlers (l2-server quests/Clan)",
-      "c4Authority": "Pre-cutover L2Solo JS Q501/Q503 clan quest reward logic at commit b7df731ac > native l2-clan-core constants (handlers absent)",
-      "model": "C4Spec/Sp.lean allianceSpReward/ambitionSpReward + clanAllianceSpReward (floor)/clanAmbitionSpReward (round)/addClanQuestSp model with constants, monotonicity, zero-rate and additive proofs; native pure constants audited in crossCheck.",
+      "c4Authority": "Canonical public-emulator/four-build cross-check: both Lisvus and Mobius cast (int) after the shared-rate multiply (truncation/floor); four-build cross-check scripts add flat 120000/250000 additive SP; pre-cutover L2Solo JS Q503 Math.round is a frozen-runtime/JS-only divergence > native l2-clan-core constants (handlers absent)",
+      "model": "C4Spec/Sp.lean allianceSpReward/ambitionSpReward + clanAllianceSpReward (floor)/clanAmbitionSpReward (floor)/addClanQuestSp model with constants, monotonicity, zero-rate, fractional truncation and additive proofs; native pure constants audited in crossCheck.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-clan-core/src/clan_rules_ext.rs::ALLIANCE_SP_REWARD",
@@ -36715,17 +36804,17 @@
           "questSp"
         ]
       },
-      "dataAudit": "Vectors pin constants 120000/250000 (cross-checked against crates/l2-clan-core/src/clan_rules_ext.rs), Q501 floor vs Q503 round for rates 0/0.5/1/1.25/1.5/2.5/3/10, additive SP (spBefore + reward), no EXP and no expMul; Q501 takes 3873/gives 3874.",
+      "dataAudit": "Vectors pin constants 120000/250000 (cross-checked against crates/l2-clan-core/src/clan_rules_ext.rs), Q501/Q503 floor truncation for rates 0/0.5/1/1.25/1.5/2.5/3/10 plus fractional boundary rate 0.000006 (Q501 0.72 -> 0; Q503 1.5 -> 1), additive SP (spBefore + reward), no EXP and no expMul; Q501 takes 3873/gives 3874.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Sp.lean",
       "leanStatus": "math-model",
       "refinementStatus": "none",
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "open",
-      "gapNotes": "Native does not register Q501/Q503 handlers; clan quest SP rewards and clan-level SP spend are absent from the runtime (#292, quest breadth #327). Pure constants exist in l2-clan-core (ALLIANCE_SP_REWARD=120000, AMBITION_SP_REWARD=250000) and vectors/models are ready. Q501 in JS adds floor(rewardSp) through the repository (not setSp); Q503 adds rounded rewardSp.",
+      "gapNotes": "Native does not register Q501/Q503 handlers; clan quest SP rewards and clan-level SP spend are absent from the runtime (#292, quest breadth #327). Pure constants exist in l2-clan-core (ALLIANCE_SP_REWARD=120000, AMBITION_SP_REWARD=250000) and vectors/models are ready. Canonical reference (Goal v9 DEC-11): Q501 and Q503 both use floor/truncation of the shared-rate product (public emulators truncate; four-build cross-check scripts add flat additive SP); pre-cutover JS Q503 round is a frozen-runtime/JS-only divergence; frozen conformance adapter still rounds Q503 (crosswalk-documented).",
       "owner": "cov-d1d8",
       "issue": "https://github.com/TON14/L2Solo/issues/292",
-      "plan": "When the second-profession/clan quest port (#292) runs, add Q501/Q503 handlers and clan-level SP spend: Q501 additive floor(120000*questSpRate) on finish, Q503 additive round(250000*questSpRate), both with no EXP/expMul, persisted SP and ConsoleText 95/status update; add runtime tests for rates/rounding.",
+      "plan": "Clean-core #292: add Q501/Q503 handlers (Q501 takes 3873/gives 3874; Q503 gives 3870/deletes 3869) with additive SP = floor(base*questSpRate) for both Q501 and Q503, no EXP/expMul, persisted SP/status and clan-level SP spend; update the frozen conformance adapter Q503 rounding only when runtime changes are allowed; add runtime tests for rates/truncation.",
       "crossDomains": [
         "D6",
         "D7"
@@ -36734,8 +36823,8 @@
     {
       "id": "pet.owner_share",
       "title": "Pet owner-share EXP/SP split and servitor penalty on the owner share",
-      "description": "Per-member pet owner-share EXP/SP split using C4 get_exp_type (owner-retained EXP/SP percentage by pet npc id and level; four-build cross-check). C4 data: Sin Eater 12564 -> 0 (owner 0 / pet 100); baby pets 12780/12782/12781 -> 70 at L1-19 and 90 at L20-81 (owner 70/90, pet 30/10); normal pets/hatchlings/striders/wyvern -> -1 sentinel. Fixed split for get_exp_type >= 0: owner = trunc(ownerShare * pool * expRate), pet = trunc(petShare * pool * expRate) with ownerShare = get_exp_type/100 and petShare = 1 - ownerShare, EXP and SP separately; no owner<->pet range check and no alive check in the split (GetSummon returns the active summon regardless of dead state). For the -1 sentinel there is no fixed share: solo keeps 100% on the owner; the party path uses ownerShare = 1 - min(1, petDamage / (partyDamage / memberCount)) with the pet receiving the remainder, and the pet's own contribution is rewarded directly through the pet contributor path. When no summon/pet is present (or absent in the split), the owner keeps 100%. Servitor EXP penalty applies to the owner EXP base only: ownerExpBase = exp * ownerShare * (1 - servitorPenalty), ownerSpBase = sp * ownerShare. pet.damage_share, pet.level_penalty and pet.reward_pipeline remain documented L2Solo policy (DEC-7); pre-cutover JS flat baby 0.1 and damage-share normal-pet owner share are superseded by the C4 owner-retained model for this rule.",
-      "formula": "get_exp_type(npcId,level) = some 0 (Sin Eater 12564) | some 70 for L1-19, some 90 for L20-81 (baby 12780/12782/12781) | none/-1 sentinel (normal pets/hatchlings/striders/wyvern). Fixed split: effectiveOwnerShare = petPresent ? ownerShare : 1; ownerShare = get_exp_type/100; petShare = 1 - ownerShare; ownerExpBase = exp*effectiveOwnerShare*(1-servitorPenalty); ownerSpBase = sp*effectiveOwnerShare; petExpBase = exp*(1-effectiveOwnerShare); petSpBase = sp*(1-effectiveOwnerShare); C4 truncation: owner=trunc(get_exp_type/100*pool*expRate), pet=trunc((100-get_exp_type)/100*pool*expRate). -1 sentinel: solo effectiveOwnerShare = 1, petShare = 0; party ownerShare = 1 - min(1, petDamage/(partyDamage/memberCount)), petShare = 1 - ownerShare.",
+      "description": "Per-member pet owner-share EXP/SP split using C4 get_exp_type (owner-retained EXP/SP percentage by pet npc id and level; four-build cross-check). C4 data: Sin Eater 12564 -> 0 (owner 0 / pet 100); baby pets 12780/12782/12781 -> 70 at L1-19 and 90 at L20-81 (owner 70/90, pet 30/10); normal pets/hatchlings/striders/wyvern -> -1 sentinel. Fixed split for get_exp_type >= 0: owner = trunc(ownerShare * pool * expRate * expMul), pet = trunc(petShare * pool * expRate * expMul) with ownerShare = get_exp_type/100 and petShare = 1 - ownerShare, EXP and SP separately; the shared EXP/EXPSP expMul applies to both owner and pet EXP and SP (D-07/DEC-19; frozen pre-cutover runtime EXP-only is a parity divergence); no owner<->pet range check and no alive check in the split (GetSummon returns the active summon regardless of dead state). For the -1 sentinel there is no fixed share: solo keeps 100% on the owner; the party path uses ownerShare = 1 - min(1, petDamage / (partyDamage / memberCount)) with the pet receiving the remainder, and the pet's own contribution is rewarded directly through the pet contributor path. When no summon/pet is present (or absent in the split), the owner keeps 100%. Servitor EXP penalty applies to the owner EXP base only: ownerExpBase = exp * ownerShare * (1 - servitorPenalty), ownerSpBase = sp * ownerShare. pet.damage_share, pet.level_penalty and pet.reward_pipeline remain documented L2Solo policy (DEC-7); pre-cutover JS flat baby 0.1 and damage-share normal-pet owner share are superseded by the C4 owner-retained model for this rule.",
+      "formula": "get_exp_type(npcId,level) = some 0 (Sin Eater 12564) | some 70 for L1-19, some 90 for L20-81 (baby 12780/12782/12781) | none/-1 sentinel (normal pets/hatchlings/striders/wyvern). Fixed split: effectiveOwnerShare = petPresent ? ownerShare : 1; ownerShare = get_exp_type/100; petShare = 1 - ownerShare; ownerExpBase = exp*effectiveOwnerShare*(1-servitorPenalty); ownerSpBase = sp*effectiveOwnerShare; petExpBase = exp*(1-effectiveOwnerShare); petSpBase = sp*(1-effectiveOwnerShare); C4 truncation: owner=trunc(get_exp_type/100*pool*expRate*expMul), pet=trunc((100-get_exp_type)/100*pool*expRate*expMul) for EXP and SP separately; the shared EXP/EXPSP expMul applies to both owner and pet EXP and SP (C4Spec.ExpMul.petOwnerAward/petShareAward). -1 sentinel: solo effectiveOwnerShare = 1, petShare = 0; party ownerShare = 1 - min(1, petDamage/(partyDamage/memberCount)), petShare = 1 - ownerShare.",
       "authority": "C4 pet script data get_exp_type + four-build cross-check (pet share distribution) > public Mobius C4/Lisvus pet owner-share code (reference cross-checks; divergences recorded) > pre-cutover L2Solo JS PetRules/PetRuntime/NpcDied and native l2-cold-world-core rewards/party queues (no hot pet/summon reward domain yet)",
       "referenceSources": [
         {
@@ -36817,7 +36906,13 @@
           "C4Spec.Pet.petOwnerAwardExpBase",
           "C4Spec.Pet.petOwnerAwardSpBase",
           "C4Spec.Pet.ownerAwardExpBase",
-          "C4Spec.Pet.ownerAwardSpBase"
+          "C4Spec.Pet.ownerAwardSpBase",
+          "C4Spec.ExpMul.petOwnerExp",
+          "C4Spec.ExpMul.petOwnerSp",
+          "C4Spec.ExpMul.petShareExp",
+          "C4Spec.ExpMul.petShareSp",
+          "C4Spec.ExpMul.petOwnerAward",
+          "C4Spec.ExpMul.petShareAward"
         ],
         "theorems": [
           "C4Spec.Proofs.Pet.getExpType_buffalo_l1",
@@ -36851,10 +36946,12 @@
           "C4Spec.Proofs.Pet.ownerAwardSpBase_zero_share",
           "C4Spec.Proofs.Pet.ownerAwardSpBase_full_share",
           "C4Spec.Proofs.Pet.ownerAwardExpBase_nonneg",
-          "C4Spec.Proofs.Pet.ownerAwardSpBase_nonneg"
+          "C4Spec.Proofs.Pet.ownerAwardSpBase_nonneg",
+          "C4Spec.Proofs.Pet.petOwnerAward_sp_applies_expMul",
+          "C4Spec.Proofs.Pet.petShareAward_sp_applies_expMul"
         ],
         "status": "math-model",
-        "notes": "Exact-rational share split identities; runtime f64/rules and pet type table pinned by vectors; hot pet domain absent (#322)."
+        "notes": "Exact-rational share split identities plus D-07 owner/pet EXP+SP expMul parity theorems (petOwnerAward_sp_applies_expMul/petShareAward_sp_applies_expMul); runtime f64/rules and pet type table pinned by vectors; frozen runtime EXP-only expMul is a parity divergence; hot pet domain absent (#322)."
       },
       "knownDivergences": [
         {
@@ -36870,7 +36967,7 @@
         {
           "classification": "reference_divergence",
           "severity": "medium",
-          "summary": "D-11 final internal provisional canonical (four-build cross-check; medium-high): get_exp_type is owner-retained % by pet level: Sin Eater 0, baby 70 L1-19 / 90 L20-81, normal pets/hatchlings/striders/wyvern -1 sentinel. Fixed split owner=trunc(get%*pool/100*expRate), pet=trunc((100-get%)*pool/100*expRate); no owner<->pet range check and no alive check in the split; -1 solo no split (owner 100%); -1 party owner 1 - min(1, petDamage/(partyDamage/memberCount)), pet remainder; pet own contribution rewarded directly. Public/emulator divergence: Mobius C4 owner 73 (Wolf), 77->84 Wind, 80->85 Star, 95->97 Twilight (same across Mobius chronicles, not C4-specific) and baby 95 at L50+; Lisvus pet-taken 0.10 for normal pets and 0.30->0.10 baby; C4 data has 90 at L20-81 and no L50+ band; pre-cutover JS flat baby 0.10 and damage-share model superseded. Frozen runtime/data unchanged; clean-core handoff #322.",
+          "summary": "D-11 final internal provisional canonical (four-build cross-check; medium-high): get_exp_type is owner-retained % by pet level: Sin Eater 0, baby 70 L1-19 / 90 L20-81, normal pets/hatchlings/striders/wyvern -1 sentinel. Fixed split owner=trunc(get%*pool/100*expRate*expMul), pet=trunc((100-get%)*pool/100*expRate*expMul) for EXP and SP separately; the shared EXP/EXPSP expMul applies to both sides (four-build [event] exprate evidence; frozen pre-cutover runtime EXP-only is a parity divergence #322/#387); no owner<->pet range check and no alive check in the split; -1 solo no split (owner 100%); -1 party owner 1 - min(1, petDamage/(partyDamage/memberCount)), pet remainder; pet own contribution rewarded directly. Public/emulator divergence: Mobius C4 owner 73 (Wolf), 77->84 Wind, 80->85 Star, 95->97 Twilight (same across Mobius chronicles, not C4-specific) and baby 95 at L50+; Lisvus pet-taken 0.10 for normal pets and 0.30->0.10 baby; C4 data has 90 at L20-81 and no L50+ band; pre-cutover JS flat baby 0.10 and damage-share model superseded. Frozen runtime/data unchanged; clean-core handoff #322. Fixed-split arithmetic is integer truncation toward zero in C4Spec.ExpMul (petTrunc; petOwnerAward/petShareAward) and in pet-rewards/exp-mul-application vectors; frozen pre-cutover JS round is a recorded parity divergence.",
           "citations": [
             "lisvus-pcstat",
             "l2solo-js-pet-rules",
@@ -36894,7 +36991,7 @@
       "inScope": true,
       "semanticOwner": "D1 owns pet/servitor reward formulas; missing hot pet/summon domain is D3 / issue #322",
       "c4Authority": "C4 pet script data get_exp_type + four-build cross-check (owner-retained split and -1 sentinel semantics) > public Mobius/Lisvus pet owner-share code (divergences recorded) > pre-cutover L2Solo JS PetRules/PetRuntime/NpcDied (flat baby 0.1, damage-share policies)",
-      "model": "C4Spec/Pet.lean getExpTypePct/ownerSharePct/petSharePct/partyOwnerShare and owner-share split bases (Sin Eater 0, baby 70 L1-19 -> 90 L20-81, normal -1 solo/party semantics, pet presence, servitor penalty) with exact-rational proofs; data table and C4 truncation ordering pinned by pet-rewards.json vectors. petDamageShare/levelPenalty/reward pipeline remain L2Solo policy (DEC-7).",
+      "model": "C4Spec/Pet.lean getExpTypePct/ownerSharePct/petSharePct/partyOwnerShare and owner-share split bases (Sin Eater 0, baby 70 L1-19 -> 90 L20-81, normal -1 solo/party semantics, pet presence, servitor penalty) with exact-rational proofs; data table and C4 truncation ordering pinned by pet-rewards.json vectors. D-07: fixed-split owner and pet EXP/SP each take the shared expMul (C4Spec.ExpMul.petOwnerAward/petShareAward); frozen runtime EXP-only expMul is a parity divergence (#322/#387). petDamageShare/levelPenalty/reward pipeline remain L2Solo policy (DEC-7). Owner/pet fixed-split awards use integer truncation toward zero via C4Spec.ExpMul.petTrunc/petOwnerAward/petShareAward (same arithmetic as pet-rewards/exp-mul-application pet-split vectors).",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -36931,7 +37028,7 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "open",
-      "gapNotes": "No hot pet domain exists in native l2-server (pet control items and pet state are absent; SummonState is servitor-only with no exp/share fields); NpcDied owner-share hooks are unimplemented (G-05, issue #322). D-11: C4Spec/Pet and pet-rewards.json now model the four-build cross-check canonical owner-retained get_exp_type split (baby level bands, Sin Eater, -1 solo/party semantics, no range/alive check, truncation ordering) and vectors pin it; public emulator values are recorded divergences. Frozen runtime/data unchanged; clean-core handoff #322.",
+      "gapNotes": "No hot pet domain exists in native l2-server (pet control items and pet state are absent; SummonState is servitor-only with no exp/share fields); NpcDied owner-share hooks are unimplemented (G-05, issue #322). D-11: C4Spec/Pet and pet-rewards.json now model the four-build cross-check canonical owner-retained get_exp_type split (baby level bands, Sin Eater, -1 solo/party semantics, no range/alive check, truncation ordering) and vectors pin it; public emulator values are recorded divergences. D-07: the shared EXP/EXPSP expMul applies to owner and pet EXP and SP in the fixed split (C4Spec.ExpMul.petOwnerAward/petShareAward); frozen pre-cutover runtime EXP-only is a recorded parity divergence (#322/#387). Frozen runtime/data unchanged; clean-core handoff #322. Fixed-split arithmetic is integer truncation toward zero (C4Spec.ExpMul.petTrunc/petOwnerAward/petShareAward; vectors); frozen pre-cutover JS round is a recorded parity divergence.",
       "owner": "cov-d1d8",
       "issue": "https://github.com/TON14/L2Solo/issues/322",
       "plan": "When the hot pet/summon domain lands (#322), add the owner-share split to the kill reward pipeline using the C4 get_exp_type model and vectors, persist pet exp/sp/level, and add runtime tests for level bands, Sin Eater, -1 solo/party semantics and servitor penalty composition.",
@@ -37473,7 +37570,7 @@
     {
       "id": "pet.death_loss",
       "title": "Pet death EXP loss and revive restoration (with C4 zone exemption)",
-      "description": "On pet death (four-build cross-check): baseLoss = trunc((petExp[level+1]-petExp[level]) * max(4, 10 - 0.125*(level-1))/100 * 2.0) (negative EXP change truncated toward zero; equivalently floor(delta * doubledDeathPercentBps(level) / 10000) with doubledDeathPercentBps = max(800, 2000 - 25*(level-1)) for level >= 1). Zone conditions: peace/town zone -> 0; enemy-user owner war-list, pet PvP/war zone flag or owner flag -> trunc(baseLoss/4) unless safe geo cell -> 0; otherwise full baseLoss. No PvP/Siege zone exemption (public emulators differ: Mobius C4 30%-of-linear round(delta*(6.5-0.07L)*0.3/100) with !PVP||SIEGE; Lisvus un-scaled TODO with !PVP&&!SIEGE; pre-cutover JS unconditional). lostExp = min(expBefore, deathLoss); expAfter = expBefore - lostExp; pet level recomputed; deadUntil = now + POLICY.corpseMs (20 minutes, constant modelled but expiry timer not vector-pinned); lostExp stored. On revive: restored = round(lostExp * clamp(recovery, 0, 100) / 100) (C4 skill 2179 effect param 200 clamps to 100% effective; emulator/frozen data power 100; binary clamp for 200 open); expAfterRevive = expAfter + restored; level recomputed.",
+      "description": "On pet death (four-build cross-check): baseLoss = trunc((petExp[level+1]-petExp[level]) * max(4, 10 - 0.125*(level-1))/100 * 2.0) (negative EXP change truncated toward zero; equivalently floor(delta * doubledDeathPercentBps(level) / 10000) with doubledDeathPercentBps = max(800, 2000 - 25*(level-1)) for level >= 1). Zone conditions: peace/town zone -> 0; enemy-user owner war-list, pet PvP/war zone flag or owner flag -> trunc(baseLoss/4) unless safe geo cell -> 0; otherwise full baseLoss. No PvP/Siege zone exemption (public emulators differ: Mobius C4 30%-of-linear round(delta*(6.5-0.07L)*0.3/100) with !PVP||SIEGE; Lisvus un-scaled TODO with !PVP&&!SIEGE; pre-cutover JS unconditional). lostExp = min(expBefore, deathLoss); expAfter = expBefore - lostExp; pet level recomputed; deadUntil = now + POLICY.corpseMs (20 minutes, constant modelled but expiry timer not vector-pinned); lostExp stored. On revive: restored = round(lostExp * clamp(recovery, 0, 100) / 100) in the canonical effective model (C4 skill 2179 effect param 200 vs emulator/frozen data power 100; four-build cross-check: handler reads 200 unclamped and the reference restore formula caps effective recovery at 100% of lost EXP = min(100%, (power+20)%, caster-stat factor x power%), so 200 restores full lost EXP under normal caster stats and never exceeds 100%; exact caster-stat/WIT detail is a residual explicit ceiling); expAfterRevive = expAfter + restored; level recomputed.",
       "formula": "baseLoss = floor((delta(level) * max(800, 2000 - 25*(level-1))) / 10000); deathLoss = peaceZone ? 0 : (pvpFlag ? (safeCell ? 0 : floor(baseLoss/4)) : baseLoss); lostExp = min(expBefore, deathLoss); expAfter = expBefore - lostExp; reviveRestored = round(lostExp * clamp(recovery,0,100) / 100); expAfterRevive = expAfter + reviveRestored; doubledDeathPercentBps(level) = level=0 ? 2000 : max(800, 2000-25*(level-1))",
       "authority": "C4 pet script data exp table + four-build cross-check (pet death loss formula/zone gating) > public Mobius C4/Lisvus L2PetInstance deathPenalty/restoreExp (divergences recorded) > pre-cutover L2Solo JS PetRules/PetRuntime/NpcDied and native l2-cold-world-core rewards/party queues (no hot pet/summon reward domain yet)",
       "referenceSources": [
@@ -37581,7 +37678,9 @@
           "C4Spec.Proofs.Pet.reviveRestored_zero_recovery",
           "C4Spec.Proofs.Pet.reviveRestored_100",
           "C4Spec.Proofs.Pet.reviveRestored_200",
-          "C4Spec.Proofs.Pet.reviveRestored_zero_lost"
+          "C4Spec.Proofs.Pet.reviveRestored_zero_lost",
+          "C4Spec.Proofs.Pet.reviveRestored_of_ge_hundred",
+          "C4Spec.Proofs.Pet.reviveRestored_le_lost"
         ],
         "status": "math-model",
         "notes": "Exact-rational death-loss and revive formulas with selected concrete/data identities; full 80-level audit is data-driven via vectors; f64 rounding tested-only."
@@ -37590,7 +37689,7 @@
         {
           "classification": "reference_divergence",
           "severity": "medium",
-          "summary": "D-11 final internal provisional canonical (four-build cross-check; medium-high): baseLoss = trunc(delta(level) * max(4, 10 - 0.125*(level-1))/100 * 2.0) (negative, trunc toward zero); peace/town zone -> 0; enemy-user owner war-list, pet PvP/war flag or owner flag -> trunc(baseLoss/4) unless safe geo cell -> 0; otherwise full; no PvP/Siege zone exemption. Public divergence: Mobius C4 applies 30%-of-linear round(delta*(6.5-0.07L)*0.3/100) when !PVP||SIEGE; Lisvus applies un-scaled round(delta*(6.5-0.07L)/100) (TODO) only when !PVP&&!SIEGE; pre-cutover JS applies the un-scaled formula unconditionally. C4 skill 2179 restores EXP completely (C4 effect param 200, emulator/frozen data power 100; both clamp to 100% effective; binary clamp for 200 open). Frozen runtime/data unchanged; clean-core handoff #322/#295.",
+          "summary": "D-11 final internal provisional canonical (four-build cross-check; medium-high): baseLoss = trunc(delta(level) * max(4, 10 - 0.125*(level-1))/100 * 2.0) (negative, trunc toward zero); peace/town zone -> 0; enemy-user owner war-list, pet PvP/war flag or owner flag -> trunc(baseLoss/4) unless safe geo cell -> 0; otherwise full; no PvP/Siege zone exemption. Public divergence: Mobius C4 applies 30%-of-linear round(delta*(6.5-0.07L)*0.3/100) when !PVP||SIEGE; Lisvus applies un-scaled round(delta*(6.5-0.07L)/100) (TODO) only when !PVP&&!SIEGE; pre-cutover JS applies the un-scaled formula unconditionally. C4 skill 2179 restores EXP completely (C4 effect param 200, emulator/frozen data power 100; four-build cross-check: 200 read unclamped; reference restore formula caps effective recovery at full lost EXP, so 200 restores full lost EXP under normal caster stats and never exceeds 100%; exact caster-stat/WIT detail residual ceiling). Frozen runtime/data unchanged; clean-core handoff #322/#295.",
           "citations": [
             "l2solo-js-pet-runtime",
             "lisvus-pet-instance",
@@ -37660,7 +37759,7 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "open",
-      "gapNotes": "Native has no pet death/lostExp/revive path (G-05/G-08, issue #322); 2179 pet resurrection remains rejected by the hot skill runtime (resurrect.pet, issue #295). D-11: C4Spec/Pet and pet-death-loss.json now model the four-build cross-check canonical formula and zone gating (2x linear taper, peace-zone zero, PvP/war quarter, safe-cell zero, no PvP/Siege emulator exemption); public emulator divergence is recorded; 2179 param 200 clamps to 100% effective; frozen runtime/data unchanged, clean-core handoff #322/#295.",
+      "gapNotes": "Native has no pet death/lostExp/revive path (G-05/G-08, issue #322); 2179 pet resurrection remains rejected by the hot skill runtime (resurrect.pet, issue #295). D-11: C4Spec/Pet and pet-death-loss.json now model the four-build cross-check canonical formula and zone gating (2x linear taper, peace-zone zero, PvP/war quarter, safe-cell zero, no PvP/Siege emulator exemption); public emulator divergence is recorded; 2179 param 200 is read unclamped and the reference restore formula caps effective recovery at full lost EXP (200 -> full restore under normal caster stats, never >100%); exact caster-stat/WIT detail remains a residual explicit ceiling; frozen runtime/data unchanged, clean-core handoff #322/#295.",
       "owner": "cov-d1d8",
       "issue": "https://github.com/TON14/L2Solo/issues/322",
       "plan": "Implement pet death/revive with the C4 zone gating in the hot pet/summon domain when it exists (#322); reuse C4Spec/Pet deathLoss/deathLossForZone and revive models; wire 2179 pet resurrection (#295) with runtime tests for peace/PvP/safe-cell zones, 20-minute expiry, rounding ties and restore-200 clamp.",
@@ -37672,9 +37771,9 @@
     {
       "id": "pet.reward_pipeline",
       "title": "Kill reward ordering with pet damage shares, owner shares and servitor penalty",
-      "description": "Kill EXP/SP order with pets: (1) template rewards * Strong Type -> level-gap factor; (2) overhit bonus on gap-adjusted EXP; (3) pet damage shares (rewardDamage) on gap-adjusted EXP/SP produce remainingShare, and the party base becomes remainingShare; (4) shares of the party base use the v2.1 party allocation (pool before bonus, 10-entry table, >=20 bonus-only exclusion, truncation + deterministic remainder rolls); (5) pet owner shares / servitor penalty / player awards. Pet reward eligibility radius remains the separate 2500 L2Solo pet policy; this rule does not change pet radius.",
-      "formula": "gap = MobExperience.rewards(baseExp, baseSp, rewardLevel, npcLevel); overhit = resolveOverhit(context, gap.exp); petDamage = rewardDamage(overhit.adjustedExp, gap.sp); shares = Party.allocateShares(participants, petDamage.partyExpBase/partySpBase, partyExprate, rolls); ownerShare/servitorPenalty then playerExp/Sp and petExp/Sp gains. Pet radius stays 2500 separate from the 1500 3-D party reward range.",
-      "authority": "Pre-cutover L2Solo JS PetRules/PetRuntime/NpcDied at commit b7df731ac > native l2-cold-world-core rewards/party queues (no hot pet/summon reward domain yet); C4/Lisvus L2PetInstance/PcStat owner-share and death rules are reference cross-checks",
+      "description": "Kill EXP/SP order with pets: (1) template rewards * Strong Type -> level-gap factor; (2) overhit bonus on gap-adjusted EXP; (3) pet damage shares (rewardDamage) on gap-adjusted EXP/SP produce remainingShare, and the party base becomes remainingShare; (4) shares of the party base use the v2.1 party allocation (pool before bonus, 10-entry table, >=20 bonus-only exclusion, truncation + deterministic remainder rolls); (5) pet owner shares / servitor penalty / player awards, with the shared EXP/EXPSP expMul applied to both EXP and SP on the owner and pet sides and integer truncation toward zero on the owner/pet awards (canonical D-07/DEC-19; frozen pre-cutover JS/runtime EXP-only expMul and round are recorded parity divergences, not a canonical scope exception). Pet reward eligibility radius remains the separate 2500 L2Solo pet policy; this rule does not change pet radius.",
+      "formula": "gap = MobExperience.rewards(baseExp, baseSp, rewardLevel, npcLevel); overhit = resolveOverhit(context, gap.exp); petDamage = rewardDamage(overhit.adjustedExp, gap.sp); shares = Party.allocateShares(participants, petDamage.partyExpBase/partySpBase, partyExprate, rolls); ownerShare/servitorPenalty then playerExp = max(0, trunc(share.exp*(1-ownerShare)*(1-servitorPenalty)*expRate*expMul)), playerSp = max(0, trunc(share.sp*(1-ownerShare)*spRate*expMul)), petExpGain = max(0, trunc(share.exp*ownerShare*expRate*expMul)), petSpGain = max(0, trunc(share.sp*ownerShare*spRate*expMul)). Pet radius stays 2500 separate from the 1500 3-D party reward range.",
+      "authority": "Pre-cutover L2Solo JS PetRules/PetRuntime/NpcDied at commit b7df731ac > native l2-cold-world-core rewards/party queues (no hot pet/summon reward domain yet) for the L2Solo pet damage-share/radius policy; D-07 canonical shared EXP+SP expMul (four-build cross-check) overrides the frozen pre-cutover EXP-only pet SP parity; C4/Lisvus L2PetInstance/PcStat owner-share and death rules are reference cross-checks",
       "referenceSources": [
         {
           "citationId": "l2solo-js-npc-died",
@@ -37772,7 +37871,9 @@
           "C4Spec.Pet.damageShareStep",
           "C4Spec.Pet.remainingShare",
           "C4Spec.Pet.partyBaseExp",
-          "C4Spec.Pet.partyBaseSp"
+          "C4Spec.Pet.partyBaseSp",
+          "C4Spec.ExpMul.petOwnerAward",
+          "C4Spec.ExpMul.petShareAward"
         ],
         "theorems": [
           "C4Spec.Proofs.Pet.petOwnerAwardExpBase_zero",
@@ -37791,10 +37892,12 @@
           "C4Spec.Proofs.Pet.damageShareStep_share_eq",
           "C4Spec.Proofs.Pet.partyBaseExp_eq",
           "C4Spec.Proofs.Pet.partyBaseSp_eq",
-          "C4Spec.Proofs.Pet.ownerAwardExpBase_nonneg"
+          "C4Spec.Proofs.Pet.ownerAwardExpBase_nonneg",
+          "C4Spec.Proofs.Pet.petOwnerAward_sp_applies_expMul",
+          "C4Spec.Proofs.Pet.petShareAward_sp_applies_expMul"
         ],
         "status": "math-model",
-        "notes": "M5 evidence + L4 review fix: pipeline composition lemmas now compose adjusted base EXP with remaining share and owner/pet shares (petRewardPipelineOwnerBase/PetBase); those two equalities are definition-unfold over ownerAwardExpBase/partyBaseExp, while damage-share/remaining/party-base factors are proven separately; end-to-end gap -> overhit -> awards numerical ordering remains oracle-vector pinned."
+        "notes": "M5 evidence + L4 review fix: pipeline composition lemmas compose adjusted base EXP with remaining share and owner/pet shares (petRewardPipelineOwnerBase/PetBase); those equalities are definition-unfold over ownerAwardExpBase/partyBaseExp, while damage-share/remaining/party-base factors are proven separately; D-07 adds C4Spec.ExpMul petOwnerAward/petShareAward EXP+SP expMul parity theorems; end-to-end gap -> overhit -> awards numerical ordering remains oracle-vector pinned."
       },
       "knownDivergences": [
         {
@@ -37821,7 +37924,7 @@
         {
           "classification": "runtime_gap",
           "severity": "low",
-          "summary": "D-07 scope exception (frozen EXP-only expMul parity): the canonical shared EXP/EXPSP expMul applies to both EXP and SP in the kill, party and quest reward pipelines, while the pet reward pipeline (C4Spec/Pet and pet-rewards vectors; frozen pre-cutover pipeline) applies expMul to owner EXP only and passes owner/pet SP through spRate without expMul. Four-build pet-split evidence establishes the get_exp_type owner/pet share applied after the event rate for EXP and SP separately; an actor expMul on pet SP is not separately confirmed. Pet EXP+SP expMul parity remains a clean-core follow-up (TON14/L2Solo#322/#387).",
+          "summary": "D-07 canonical parity (frozen EXP-only/round expMul divergence): the shared EXP/EXPSP expMul applies to both EXP and SP in the pet reward pipeline (owner and pet sides) and owner/pet awards use integer truncation toward zero (four-build int casts), matching C4Spec.ExpMul.petTrunc/petOwnerAward/petShareAward and pet.owner_share. The frozen pre-cutover JS/runtime pipeline applies expMul to owner EXP only, passes player/pet SP through spRate/questSpRate without expMul, and rounds; that EXP-only/round behavior is a recorded parity divergence, not a canonical scope exception. Pet EXP+SP expMul parity remains a clean-core follow-up (TON14/L2Solo#322/#387).",
           "citations": [
             "l2solo-js-npc-died",
             "l2solo-js-pet-runtime",
@@ -37842,7 +37945,7 @@
       "inScope": true,
       "semanticOwner": "D1 owns pet/servitor reward formulas; missing hot pet/summon domain is D3 / issue #322",
       "c4Authority": "Pre-cutover L2Solo JS PetRules/PetRuntime/NpcDied at commit b7df731ac > native l2-cold-world-core rewards/party queues (no hot pet/summon reward domain yet); C4/Lisvus L2PetInstance/PcStat owner-share and death rules are reference cross-checks",
-      "model": "C4Spec/Pet owner-share/damage-share models + C4Spec/Party v2.1 allocation for member shares; vectors pin the end-to-end pipeline with deterministic remainder rolls and per-member ownerShare (pet-taken policy fraction); pet reward radius remains 2500 (L2Solo policy). D-11: pipeline member input key remains ownerShare (pet-taken policy fraction); C4 party -1 normal pets use the damage-fraction owner share in pet.owner_share vectors, while this pipeline stays the documented L2Solo per-pet policy (DEC-7). D-07 scope exception: expMul applies to owner EXP only in this pipeline; owner/pet SP use spRate without expMul (canonical EXP+SP expMul is recorded for kill/party/quest pipelines; pet parity remains clean-core follow-up TON14/L2Solo#322/#387).",
+      "model": "C4Spec/Pet owner-share/damage-share models + C4Spec/Party v2.1 allocation for member shares; vectors pin the end-to-end pipeline with deterministic remainder rolls and per-member ownerShare (pet-taken policy fraction); pet reward radius remains 2500 (L2Solo policy). D-11: pipeline member input key remains ownerShare (pet-taken policy fraction); C4 party -1 normal pets use the damage-fraction owner share in pet.owner_share vectors, while this pipeline stays the documented L2Solo per-pet policy (DEC-7). D-07: the shared EXP+SP expMul applies to owner and pet EXP and SP in this pipeline and owner/pet awards truncate toward zero (C4Spec.ExpMul.petTrunc/petOwnerAward/petShareAward; vectors updated); frozen pre-cutover JS/runtime EXP-only/round expMul is a recorded parity divergence with clean-core follow-up TON14/L2Solo#322/#387; no canonical scope exception remains.",
       "rustImpl": {
         "pureCore": [
           "crates/l2-cold-world-core/src/rewards.rs::kill_base_rewards",
@@ -37876,7 +37979,7 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "open",
-      "gapNotes": "Pipeline composition is definition-unfold over ownerAwardExpBase/partyBaseExp; damage-share/remaining/party-base factors are proven separately; end-to-end gap -> overhit -> pet damage -> v2.1 party shares -> awards is vector-pinned (7 pipeline vectors with explicit remainder rolls). Pet reward radius stays 2500 (separate from the v2.1 1500 3-D party range); runtime pet milestone remains issue #322/clean-core follow-up. D-11: pipeline member key remains ownerShare (pet-taken policy fraction; fixed-split owner base = share*(1-ownerShare), pet base = share*ownerShare); C4 party -1 normal-pet damage-fraction semantics are pinned in pet.owner_share. D-07 scope exception: expMul is applied to owner EXP only; owner/pet SP pass through spRate only (see knownDivergences); canonical EXP+SP expMul parity for pets remains clean-core follow-up TON14/L2Solo#322/#387.",
+      "gapNotes": "Pipeline composition is definition-unfold over ownerAwardExpBase/partyBaseExp; damage-share/remaining/party-base factors are proven separately; end-to-end gap -> overhit -> pet damage -> v2.1 party shares -> awards is vector-pinned (9 pipeline vectors with explicit remainder rolls). Pet reward radius stays 2500 (separate from the v2.1 1500 3-D party range); runtime pet milestone remains issue #322/clean-core follow-up. D-11: pipeline member key remains ownerShare (pet-taken policy fraction; fixed-split owner base = share*(1-ownerShare), pet base = share*ownerShare); C4 party -1 normal-pet damage-fraction semantics are pinned in pet.owner_share. D-07: canonical shared EXP+SP expMul applies to owner and pet EXP and SP in this pipeline and owner/pet awards use integer truncation toward zero (vectors updated); frozen pre-cutover JS/runtime EXP-only/round expMul is a recorded parity divergence, clean-core follow-up TON14/L2Solo#322/#387; no canonical scope exception remains. Actor-Expertise-on-pets is an unconfirmed explicit limitation (four-build cross-check establishes the shared event exprate on owner/pet EXP and SP; no separate actor Expertise term observed in the distributor).",
       "owner": "cov-d1d8",
       "issue": "https://github.com/TON14/L2Solo/issues/322",
       "plan": "Implement the pet/servitor stages as a pure pipeline function with the C4Spec model/vectors before wiring: record/reward pet damage, split owner share, apply servitor EXP penalty, award pet rates/caps, then feed remaining shares into the existing player pipeline; coordinate D3 hot pet/summon domain (#322, #293).",
@@ -59252,7 +59355,7 @@
     {
       "id": "weight.penalty_grade_and_effects",
       "title": "Weight Penalty (4270) load thresholds, grade effects and action blocks",
-      "description": "Weight Penalty (skill 4270) canonical model from the four-build cross-check. Effective max load = base load * stat load multiplier * weight-limit skill (p_weight_limit) scale; the p_weight_penalty bonus reduction is added to each threshold. Grade: zero max load or zero load -> 0; load >= 100% -> 4; load >= 80% -> 3; load >= 66.6% (exact 333/500) -> 2; load >= 50% -> 1; else 0 (inclusive lower bounds; the client/emulator reads 66.6%, not 2/3; the binary truncates grade-2-4 thresholds to int). Effects by grade 0..4: speed multiplier 100/100/50/50/0%; HP and MP regeneration multipliers 100/50/50/50/10%; Lv4 movement block via speed 0. No physical/magic combat mute is applied by the weight-penalty handler, and no server-side grade-gated combat or quest check was observed (grade is otherwise only reported in the ETC status packet); C4 client text mentions quests suspended at Lv3 and both public emulators gate quest/class/NPC services at grade >= 3. The frozen L2Solo parity model differs (2/3 cut, regen 100/50/50/10/10, physical/magic mute grade >= 3, Lv4 wire run speed 50 + movement block) and remains in inventory.weight_limit_and_penalty / regen.tick_formula / C4Spec.Inventory / C4Refinement.WeightPenalty (blocking vectors unchanged).",
+      "description": "Weight Penalty (skill 4270) canonical model from the four-build cross-check. Effective max load = base load * stat load multiplier * weight-limit skill (p_weight_limit) scale; the p_weight_penalty bonus reduction is added to each threshold. Grade: zero max load or zero load -> 0; load >= 100% -> 4; load >= 80% -> 3; load >= 66.6% (exact 333/500) -> 2; load >= 50% -> 1; else 0 (inclusive lower bounds; the client/emulator reads 66.6%, not 2/3; the binary truncates grade-2-4 thresholds to int). Effects by grade 0..4: speed multiplier 100/100/50/50/0%; HP and MP regeneration multipliers 100/50/50/50/10%; Lv4 movement block via speed 0. No physical/magic combat mute is applied by the weight-penalty handler, and a complete reference-server instruction review confirmed the grade is consumed only for movement-speed/regeneration multipliers and ETC status reporting; no server-side grade-gated combat, quest or action check beyond the Lv4 zero-speed movement penalty was observed; C4 client text mentions quests suspended at Lv3 and both public emulators gate quest/class/NPC services at grade >= 3. The frozen L2Solo parity model differs (2/3 cut, regen 100/50/50/10/10, physical/magic mute grade >= 3, Lv4 wire run speed 50 + movement block) and remains in inventory.weight_limit_and_penalty / regen.tick_formula / C4Spec.Inventory / C4Refinement.WeightPenalty (blocking vectors unchanged).",
       "formula": "grade(load,maxLoad): maxLoad==0||load==0 -> 0; load>=maxLoad -> 4; 5*load>=4*maxLoad -> 3; 500*load>=333*maxLoad -> 2; 2*load>=maxLoad -> 1; else 0. effects by grade 0..4: runSpdPct = [100,100,50,50,0]; wireRunSpdPct = [100,100,50,50,0]; regenPct (HP/MP) = [100,50,50,50,10]; blocksCombat = false; blocksMove = grade==4. Thresholds are inclusive at 50/66.6/80/100%; p_weight_penalty bonus reduction is added to thresholds and p_weight_limit scales max load in the runtime pointer; grade-2-4 thresholds are truncated to int in the binary.",
       "authority": "four-build cross-check of the C4 weight-penalty handler (thresholds, speed, HP/MP regen multipliers, grade consumption) + C4 client descriptions (50/66.6/80/100, Lv3 quests/Lv4 move text) + public emulator tables as cross-checks; clean-room C4Spec.Stats proofs",
       "referenceSources": [
@@ -59398,10 +59501,15 @@
           "C4Spec.Proofs.Stats.weightRegenPct_known_values",
           "C4Spec.Proofs.Stats.weightBlocks_known_values",
           "C4Spec.Proofs.Stats.weightGrade_666_boundary",
-          "C4Spec.Proofs.Stats.weightGrade_known_values"
+          "C4Spec.Proofs.Stats.weightGrade_known_values",
+          "C4Spec.Proofs.Stats.weightRunSpdPct_eq_zero_iff",
+          "C4Spec.Proofs.Stats.weightBlocksMove_eq_true_iff",
+          "C4Spec.Proofs.Stats.weightGrade_lv4_gating",
+          "C4Spec.Proofs.Stats.weightGrade_below_lv4_effects",
+          "C4Spec.Proofs.Stats.weight_canonical_parity_divergence"
         ],
         "status": "proven",
-        "notes": "leanSpec evidence is now the clean-room C4Spec.Stats rational grade/effect model (full grade partition iff, load monotonicity, exhaustive known-value tables on grades 0..4); legacy C4Lean grade_thresholds/effect membership proofs remain in crates/l2-c4-rules-lean/C4Lean/Proofs.lean but are not claimed by this rule. C4Refinement.WeightPenalty proves the extracted kernels equal C4Spec.Inventory (grade thresholds, regen on 0..4, blocks) and C4Spec.BridgeKernels.weightPenaltyRunSpdPct; f64 load/max-load arithmetic and the runtime grade wrapper are tested-only."
+        "notes": "leanSpec evidence is the clean-room C4Spec.Stats rational grade/effect model (full grade partition iff, load monotonicity, exhaustive known-value tables on grades 0..4) plus Goal v9 Lv4 gating/boundary theorems (weightRunSpdPct_eq_zero_iff, weightBlocksMove_eq_true_iff, weightGrade_lv4_gating, weightGrade_below_lv4_effects) and the canonical-vs-frozen divergence witness (weight_canonical_parity_divergence); legacy C4Lean grade_thresholds/effect membership proofs remain in crates/l2-c4-rules-lean/C4Lean/Proofs.lean but are not claimed by this rule. C4Refinement.WeightPenalty proves the extracted kernels equal C4Spec.Inventory (grade thresholds, regen on 0..4, blocks) and C4Spec.BridgeKernels.weightPenaltyRunSpdPct; f64 load/max-load arithmetic and the runtime grade wrapper are tested-only."
       },
       "knownDivergences": [
         {
@@ -59412,7 +59520,7 @@
         {
           "classification": "reference_divergence",
           "severity": "medium",
-          "summary": "D-11 four-build cross-check canonical (internal reference review; medium-high): inclusive thresholds 50% / 66.6% exact / 80% / 100%, speed 100/100/50/50/0%, HP regen 100/50/50/50/10%, MP regen 100/50/50/50/10%, no grade-gated combat mute, no server-side quest gate in the binary (client text says quests suspended at Lv3); p_weight_penalty adds bonus reduction to thresholds and p_weight_limit scales max load. Public emulator divergence: both give regen 50% at all grades, no combat mute in 4270, overloaded >=100% action block, quest/class/NPC checks at grade>=3. Frozen L2Solo parity model differs: 2/3 cut, regen 100/50/50/10/10, physical/magic mute grade>=3, Lv4 wire run speed 50. 82% attack/cast block is later-chronicle, not C4. Blocking inventory.weight_limit_and_penalty and regen.tick_formula vectors unchanged; clean-core handoff #331/#340.",
+          "summary": "D-11 four-build cross-check canonical (internal reference review; medium-high): inclusive thresholds 50% / 66.6% exact / 80% / 100%, speed 100/100/50/50/0%, HP regen 100/50/50/50/10%, MP regen 100/50/50/50/10%, no grade-gated combat mute, complete reference-server instruction review: grade consumed only for movement/regen multipliers and status reporting; no server-side grade-gated combat, quest or action check beyond the Lv4 zero-speed movement penalty (client text says quests suspended at Lv3; explicit public divergence/ceiling); p_weight_penalty adds bonus reduction to thresholds and p_weight_limit scales max load. Public emulator divergence: both give regen 50% at all grades, no combat mute in 4270, overloaded >=100% action block, quest/class/NPC checks at grade>=3. Frozen L2Solo parity model differs: 2/3 cut, regen 100/50/50/10/10, physical/magic mute grade>=3, Lv4 wire run speed 50. 82% attack/cast block is later-chronicle, not C4. Blocking inventory.weight_limit_and_penalty and regen.tick_formula vectors unchanged; clean-core handoff #331/#340.",
           "citations": [
             "l2solo-js-weight-penalty",
             "l2solo-js-inventory-limits",
@@ -59481,7 +59589,7 @@
       "refinementModule": null,
       "refinementTheorems": [],
       "gapStatus": "partial",
-      "gapNotes": "provenScope full: canonical C4Spec.Stats grade partition iff and load monotonicity over all rational load/maxLoad, general blocks, and effect tables exhaustive on grades 0..4; 16 oracle vectors pin inclusive 50/66.6/80/100 boundaries (66.5 vs 66.6), effects and the no-combat-mute/no-server-quest-gate policy. The frozen L2Solo runtime and blocking inventory.weight_limit_and_penalty/regen.tick_formula vectors remain at the legacy parity model; C4Refinement.WeightPenalty stays with inventory.weight_limit_and_penalty (explicit ceiling). p_weight_penalty bonus reduction and p_weight_limit max-load scaling are runtime pointer inputs (not part of the pure grade function); grade-2-4 integer threshold truncation is a binary edge not modelled by rational vectors. Clean-core handoff #331/#340.",
+      "gapNotes": "provenScope full: canonical C4Spec.Stats grade partition iff and load monotonicity over all rational load/maxLoad, general blocks, and effect tables exhaustive on grades 0..4; 16 oracle vectors pin inclusive 50/66.6/80/100 boundaries (66.5 vs 66.6), effects and the no-combat-mute/no-server-grade-gated-combat-quest-action policy beyond Lv4 speed 0 (complete server-code review; client/emulator quest gating remains explicit public divergence). The frozen L2Solo runtime and blocking inventory.weight_limit_and_penalty/regen.tick_formula vectors remain at the legacy parity model; C4Refinement.WeightPenalty stays with inventory.weight_limit_and_penalty (explicit ceiling). p_weight_penalty bonus reduction and p_weight_limit max-load scaling are runtime pointer inputs (not part of the pure grade function); grade-2-4 integer threshold truncation is a binary edge not modelled by rational vectors. Clean-core handoff #331/#340.",
       "owner": "cov-d3",
       "issue": "https://github.com/TON14/L2Solo/issues/331",
       "plan": "Clean-core runtime follow-up (#331/#340): adopt the canonical four-build cross-check weight parameters in the hot runtime (66.6 cut, speed 100/100/50/50/0, HP/MP regen 100/50/50/50/10, no grade-gated combat mute, Lv4 speed 0, p_weight_penalty bonus reduction/p_weight_limit scaling), replace the f64 duplicate grade helper, and re-refine the canonical model against new kernels. Keep blocking vectors unchanged until then.",
@@ -61076,7 +61184,7 @@
       ]
     },
     "oracle-vectors/clan-war.json": {
-      "sha256": "beca3392350da3b290298a404a4931e9d0e3b14e5025586d17e42deea6afd188",
+      "sha256": "b96656c9477ca043803b6ac8f0f14819e95585723be7452b59784aa7ec9a59b4",
       "rules": [
         "clan_war.declaration_requirements",
         "clan_war.direction_and_state",
@@ -61087,6 +61195,7 @@
         "alliance.management"
       ],
       "citationIds": [
+        "c4-alliance-guide-estranky",
         "gamechosis-c4-clan-wars",
         "l2solo-js-castle-siege",
         "l2solo-js-clan-alliance-rules",
@@ -61104,6 +61213,8 @@
         "l2solo-js-response-index",
         "l2solo-js-seven-signs-dialog",
         "l2solo-rust-c4-rules-verified",
+        "lisvus-c4-alliance-config",
+        "mobius-c4-alliance-config",
         "mobius-system-messages"
       ]
     },
@@ -61442,7 +61553,7 @@
       ]
     },
     "oracle-vectors/exp-mul-application.json": {
-      "sha256": "3b92db0443c98aa04659e646114b7a3775b8490022aef2eb23cebcd6ee019b44",
+      "sha256": "ad196fc786108d42ffdce24ea15b4e51ecf7771370032aef668d967ed817ad40",
       "rules": [
         "exp.exp_mul_application"
       ],
@@ -61978,7 +62089,7 @@
       ]
     },
     "oracle-vectors/pet-rewards.json": {
-      "sha256": "054d685767ab62d57badff3c4de2662f77d8bbb7dcdced59ef5ad29ec8af0e4f",
+      "sha256": "6dc4d780cde8713bb4d8fec418318aeb5b774a0e948e07c59a60eefcf48b6254",
       "rules": [
         "pet.owner_share",
         "pet.damage_share",
@@ -62120,7 +62231,7 @@
       ]
     },
     "oracle-vectors/quest-clan-sp.json": {
-      "sha256": "d14e1daf43a9cd80e6e2f104c454980c1a85d306021fbcdca21fa2d536fc8aae",
+      "sha256": "adf4257d6be1302b7849999cd95a3e6ff5b204c972ee583c6332b3fe4afd1dd6",
       "rules": [
         "quest.clan_sp_reward"
       ],

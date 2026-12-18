@@ -133,6 +133,93 @@ theorem allianceDissolve_size_zero (st : AllianceState) :
 theorem allianceDissolve_clears_crest (st : AllianceState) :
     (allianceDissolve st).crestId = st.crestId := rfl
 
+theorem allianceForm_below_two_none {p : AllianceParams} {leader : Nat} {members : List Nat}
+    (h : p.maxClans < 2) : allianceForm p leader members = none := by
+  unfold allianceForm
+  have hok : allianceFormOk p leader members = false := by
+    unfold allianceFormOk
+    have h1 : ¬ (2 ≤ p.maxClans) := by omega
+    simp [h1]
+  simp [hok]
+
+theorem allianceFormOk_mono_cap {p q : AllianceParams} (h : p.maxClans ≤ q.maxClans)
+    {leader : Nat} {members : List Nat} (hok : allianceFormOk p leader members = true) :
+    allianceFormOk q leader members = true := by
+  rw [allianceFormOk_iff] at hok ⊢
+  rcases hok with ⟨h2, hlen, hle, hlead, hnodup, hmem, hnz⟩
+  exact ⟨by omega, hlen, by omega, hlead, hnodup, hmem, hnz⟩
+
+theorem allianceInviteOk_mono_cap {p q : AllianceParams} (h : p.maxClans ≤ q.maxClans)
+    {st : AllianceState} {clan : Nat} (hok : allianceInviteOk p st clan = true) :
+    allianceInviteOk q st clan = true := by
+  rw [allianceInviteOk_iff] at hok ⊢
+  rcases hok with ⟨hdis, hnot, hnz, hlt⟩
+  exact ⟨hdis, hnot, hnz, by omega⟩
+
+theorem allianceForm_candidate_caps :
+    allianceFormOk { maxClans := 3 } 1 [1, 2, 3] = true ∧
+    allianceFormOk { maxClans := 5 } 1 [1, 2, 3, 4, 5] = true ∧
+    allianceFormOk { maxClans := 12 } 1 ((List.range 12).map (fun i => i + 1)) = true ∧
+    allianceFormOk { maxClans := 3 } 1 [1, 2, 3, 4] = false ∧
+    allianceFormOk { maxClans := 5 } 1 [1, 2, 3, 4, 5, 6] = false := by decide
+
+/-! ## DEC-16 canonical alliance policy proofs -/
+
+theorem c4AllianceMaxClans_eq : c4AllianceMaxClans = 12 := rfl
+
+theorem c4AllianceParams_maxClans : c4AllianceParams.maxClans = 12 := rfl
+
+theorem c4AllianceMinClanLevel_eq : c4AllianceMinClanLevel = 5 := rfl
+
+theorem c4AllianceCreateAfterDissolveDays_eq : c4AllianceCreateAfterDissolveDays = 10 := rfl
+
+theorem c4AllianceCreateAfterDissolveSec_eq : c4AllianceCreateAfterDissolveSec = 864000 := rfl
+
+theorem c4AllianceCreateAfterDissolveSec_eq_days :
+    c4AllianceCreateAfterDissolveSec = c4AllianceCreateAfterDissolveDays * 86400 := by decide
+
+theorem c4AllianceOustDismissPenaltyHours_eq : c4AllianceOustDismissPenaltyHours = 24 := rfl
+
+theorem c4AllianceOustDismissPenaltySec_eq : c4AllianceOustDismissPenaltySec = 86400 := rfl
+
+theorem c4AllianceOustDismissPenaltySec_eq_hours :
+    c4AllianceOustDismissPenaltySec = c4AllianceOustDismissPenaltyHours * 3600 := by decide
+
+theorem allianceCreationLevelOk_iff (clanLevel : Nat) :
+    allianceCreationLevelOk clanLevel = true ↔ c4AllianceMinClanLevel ≤ clanLevel := by
+  unfold allianceCreationLevelOk; simp [decide_eq_true_eq]
+
+theorem allianceCreationLevelOk_known :
+    allianceCreationLevelOk 5 = true ∧ allianceCreationLevelOk 4 = false := by decide
+
+theorem allianceCreateAfterDissolveOk_iff (dissolvedAt now : Nat) :
+    allianceCreateAfterDissolveOk dissolvedAt now = true ↔
+      dissolvedAt + c4AllianceCreateAfterDissolveSec ≤ now := by
+  unfold allianceCreateAfterDissolveOk; simp [decide_eq_true_eq]
+
+theorem allianceCreateAfterDissolveOk_boundary :
+    allianceCreateAfterDissolveOk 1000 (1000 + 864000) = true ∧
+      allianceCreateAfterDissolveOk 1000 (1000 + 863999) = false := by decide
+
+theorem allianceOustDismissPenaltyActive_iff (eventAt now : Nat) :
+    allianceOustDismissPenaltyActive eventAt now = true ↔
+      now < eventAt + c4AllianceOustDismissPenaltySec := by
+  unfold allianceOustDismissPenaltyActive; simp [decide_eq_true_eq]
+
+theorem allianceOustDismissPenaltyActive_boundary :
+    allianceOustDismissPenaltyActive 1000 (1000 + 86399) = true ∧
+      allianceOustDismissPenaltyActive 1000 (1000 + 86400) = false := by decide
+
+theorem c4Alliance_cap12_accepted :
+    allianceFormOk c4AllianceParams 1 ((List.range 12).map (fun i => i + 1)) = true := by decide
+
+theorem c4Alliance_cap13_refused :
+    allianceForm c4AllianceParams 1 ((List.range 13).map (fun i => i + 1)) = none := by decide
+
+theorem c4Alliance_invite_at_cap_none :
+    allianceInvite c4AllianceParams
+      { members := (List.range 12).map (fun i => i + 1), leaderClanId := 1, crestId := 0, dissolved := false } 13 = none := by decide
+
 /-! ## Olympiad, hero and Noblesse proofs -/
 
 theorem olympiadEligible_iff (p : OlympiadParams) (e : OlympiadEntry) :

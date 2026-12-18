@@ -1,5 +1,6 @@
 import C4Spec.Stats
 import C4Spec.Proofs.Rewards
+import C4Spec.Inventory
 
 set_option linter.unusedVariables false
 set_option linter.deprecated false
@@ -1022,6 +1023,39 @@ theorem weightGrade_known_values :
   · exact weightGrade_eq_two_of (by grind) (by grind) (by grind)
   · exact weightGrade_eq_zero_of_lt (by grind) (by grind)
   · exact weightGrade_eq_two_of (by grind) (by grind) (by grind)
+
+/-! ## Weight Lv4 gating and canonical-vs-frozen-parity split -/
+
+theorem weightRunSpdPct_eq_zero_iff {grade : Nat} (h : grade ≤ 4) :
+    weightRunSpdPct grade = 0 ↔ grade = 4 := by
+  have hc : grade = 0 ∨ grade = 1 ∨ grade = 2 ∨ grade = 3 ∨ grade = 4 := by omega
+  rcases hc with rfl | rfl | rfl | rfl | rfl <;> decide
+
+theorem weightBlocksMove_eq_true_iff {grade : Nat} (h : grade ≤ 4) :
+    weightBlocksMove grade = true ↔ grade = 4 := by
+  unfold weightBlocksMove
+  rw [decide_eq_true_eq]
+  omega
+
+theorem weightGrade_lv4_gating {load maxLoad : Rat} (h : weightGrade load maxLoad = 4) :
+    weightRunSpdPct (weightGrade load maxLoad) = 0 ∧
+    weightBlocksMove (weightGrade load maxLoad) = true ∧
+    weightBlocksCombat (weightGrade load maxLoad) = false ∧
+    weightRegenPct (weightGrade load maxLoad) = 10 := by
+  rw [h]; decide
+
+theorem weightGrade_below_lv4_effects {load maxLoad : Rat} (h : weightGrade load maxLoad < 4) :
+    0 < weightRunSpdPct (weightGrade load maxLoad) ∧
+    weightBlocksMove (weightGrade load maxLoad) = false := by
+  have hle := weightGrade_le_four load maxLoad
+  have hc : weightGrade load maxLoad = 0 ∨ weightGrade load maxLoad = 1 ∨
+      weightGrade load maxLoad = 2 ∨ weightGrade load maxLoad = 3 := by omega
+  rcases hc with h' | h' | h' | h' <;> rw [h'] <;> decide
+
+theorem weight_canonical_parity_divergence :
+    weightRegenPct 3 ≠ C4Spec.Inventory.weightPenaltyRegenPct 3 ∧
+    weightBlocksCombat 3 ≠ C4Spec.Inventory.weightPenaltyBlocksCombat 3 ∧
+    weightWireRunSpdPct 4 ≠ C4Spec.Inventory.weightPenaltyWireRunSpdPct 4 := by decide
 
 /-! ## Passive / conditional stat gating -/
 

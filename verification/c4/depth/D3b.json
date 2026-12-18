@@ -209,7 +209,7 @@
       "priority": "P1",
       "owner": "spec-d3b",
       "justification": "Exact rational formula/tables proved; f64 last bits, hall/castle runtime and weight helper pinned.",
-      "limit": "Math-model scope: exact rational formula and table values; f64 evaluation order/last bits are oracle-pinned; hall/castle recovery runtime and the weight-grade helper are outside this model (#297/#331)."
+      "limit": "Math-model scope: exact rational formula and table values; f64 evaluation order/last bits are oracle-pinned; hall/castle recovery runtime and the weight-grade helper are outside this model (#297/#331). Weight-grade regen helper stays frozen-parity with C4Refinement.WeightPenalty; canonical weight regen (50 at Lv3, 10 at Lv4) is in C4Spec.Stats with refinement ceiling (#331/#340)."
     },
     "regen.posture_residence": {
       "formalizability": "f64-rational-rounding",

@@ -7,8 +7,7 @@
     "generator": "verification/c4/gen-oracle-vectors.mjs",
     "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
     "methods": [
-      "reference_formula",
-      "pre_cutover_js_transcribed"
+      "reference_formula"
     ],
     "citationIds": [
       "l2solo-js-effect-stats",
@@ -366,6 +365,111 @@
         "sp": 81,
         "expWithAlt": 50,
         "spWithAlt": 54,
+        "spUnaffectedByExpMul": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-experience-reward",
+          "l2solo-js-quest-step",
+          "l2solo-js-effect-stats",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "pet-split-expmul-0022",
+      "ruleId": "exp.exp_mul_application",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "mode": "pet-split",
+        "exp": 1000,
+        "sp": 100,
+        "ownerShare": 0.7,
+        "expRate": 1,
+        "spRate": 1,
+        "expMul": 0.22,
+        "expMulAlt": 1
+      },
+      "expected": {
+        "ownerExp": 154,
+        "ownerSp": 15,
+        "petExp": 66,
+        "petSp": 6,
+        "ownerExpWithAlt": 700,
+        "ownerSpWithAlt": 70,
+        "petExpWithAlt": 300,
+        "petSpWithAlt": 30,
+        "spUnaffectedByExpMul": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-experience-reward",
+          "l2solo-js-quest-step",
+          "l2solo-js-effect-stats",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "pet-split-rates-022",
+      "ruleId": "exp.exp_mul_application",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "mode": "pet-split",
+        "exp": 1000,
+        "sp": 100,
+        "ownerShare": 0.9,
+        "expRate": 2,
+        "spRate": 3,
+        "expMul": 0.22,
+        "expMulAlt": 1
+      },
+      "expected": {
+        "ownerExp": 396,
+        "ownerSp": 59,
+        "petExp": 43,
+        "petSp": 6,
+        "ownerExpWithAlt": 1800,
+        "ownerSpWithAlt": 270,
+        "petExpWithAlt": 199,
+        "petSpWithAlt": 29,
+        "spUnaffectedByExpMul": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-experience-reward",
+          "l2solo-js-quest-step",
+          "l2solo-js-effect-stats",
+          "lisvus-attackable"
+        ]
+      }
+    },
+    {
+      "id": "pet-split-half-tie",
+      "ruleId": "exp.exp_mul_application",
+      "arithmetic": "f64+integer",
+      "inputs": {
+        "mode": "pet-split",
+        "exp": 5,
+        "sp": 5,
+        "ownerShare": 0.5,
+        "expRate": 1,
+        "spRate": 1,
+        "expMul": 0.1,
+        "expMulAlt": 1
+      },
+      "expected": {
+        "ownerExp": 0,
+        "ownerSp": 0,
+        "petExp": 0,
+        "petSp": 0,
+        "ownerExpWithAlt": 2,
+        "ownerSpWithAlt": 2,
+        "petExpWithAlt": 2,
+        "petSpWithAlt": 2,
         "spUnaffectedByExpMul": false
       },
       "provenance": {

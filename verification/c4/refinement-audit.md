@@ -1,4 +1,4 @@
-> **Historical M5 refinement audit (pre-v2.1).** In the v2.1 model update the C4Refinement death module (`C4Refinement/DeathPenalty.lean`, two theorems) was retired with the v2.1 death-model correction. Current bridge state: C4Refinement is 62 theorems across 8 modules, 17 bridged rules (15 proven, 2 partial; both partials have explicit ceilings in sections 3.5/3.7), 9 rules classified refined. The `death.*` rows below are historical and are not part of the current refinement bridge; see `lean-assets.md` and `rule-registry.json` for current state.
+> **Historical M5 refinement audit (pre-v2.1).** In the v2.1 model update the C4Refinement death module (`C4Refinement/DeathPenalty.lean`, two theorems) was retired with the v2.1 death-model correction. Current bridge state: C4Refinement is 62 theorems across 8 modules, 17 bridged rules (15 proven, 2 partial; both partials have explicit ceilings in sections 3.5/3.7), 9 rules classified refined. Death v2.1 and party Aeneas refinement are intentionally retired/deferred to Goal v10 clean-core runtime (runtime frozen); do not add bridge theorems against frozen legacy kernels — C4Spec proofs and oracle vectors carry reference truth (#295/#291/#363/#375). Weight refinement is none (explicit ceiling: canonical `weight.penalty_grade_and_effects` is clean-room `C4Spec.Stats`; frozen-parity `C4Refinement.WeightPenalty` stays on `inventory.weight_limit_and_penalty`). Enchant/Siege partials remain explicit ceilings and are not upgradable by pure Lean without fake refinement. The `death.*` rows below are historical and are not part of the current refinement bridge; see `lean-assets.md` and `rule-registry.json` for current state.
 
 # C4 refinement bridge audit (M4)
 
@@ -8,23 +8,14 @@ geodata/weight/economy/warehouse/enchant/shop/siege refinements, the 42
 `nativeRef` Rust mappings and the Aeneas-verified pure-core kernels. Runtime and
 data are untouched; this is a model-only artifact.
 
-> **Current lean-hardening update.** C4Refinement audits 62 theorems across 8
-> modules, with 17 bridged rules (15 `proven`, 2 `partial`) and 9 rules
-> classified `refined`. The two partial rules
-> (`enchant.chance_and_safe`, `siege.castle_services_and_recovery`) are closed to
-> explicit ceilings in §3.5 and §3.7: every available Aeneas-extracted kernel is
-> bridged, and the remaining components are unextracted runtime code or absent
-> runtime state. No fake refinement is claimed.
+> **Current lean-hardening update (Goal v9).** C4Refinement audits 62 theorems across 8 modules, with 17 bridged rules (15 `proven`, 2 `partial`) and 9 rules classified `refined`. The two partial rules (`enchant.chance_and_safe`, `siege.castle_services_and_recovery`) are closed to explicit ceilings in §3.5 and §3.7: every available Aeneas-extracted kernel is bridged, and the remaining components are unextracted runtime code or absent runtime state; they are not upgradable by pure Lean without fake refinement. Weight refinement is none (explicit ceiling; canonical clean-room proven, frozen-parity `WeightPenalty` only on `inventory.weight_limit_and_penalty`). Death v2.1 and party Aeneas refinement are intentionally retired/deferred to Goal v10 clean-core runtime — do not bridge frozen legacy kernels. No fake refinement is claimed.
 
 ## 1. Baseline and result
 
 * Baseline (`develop` b68725835, D7 + theorem-audit governance merged; the refinement baseline is unchanged
   from M0): 9 refinement theorems, 6 rules with `refinementStatus: proven` and
   1 with `partial`.
-* **Historical M5 result (pre-v2.1; current bridge is 62 audits across 8 modules, 17 bridged rules: 15 proven / 2 partial, 9 classified refined - the count matches M4 coincidentally because the retired death module's two theorems were replaced by two enchant default-chance constant refinements; see §3.5):** after this round: **62 refinement theorems** (all audited in
-  `C4Refinement/CheckAxioms.lean`, standard axioms only: `propext`,
-  `Classical.choice`, `Quot.sound`) and **21 rules with a non-`none` bridge**:
-  18 `proven` (12 of them `classification: refined`) and 3 `partial`.
+* **Historical M4/M5 snapshot (pre-v2.1; superseded by the current 62 audits across 8 modules, 17 bridged rules: 15 proven / 2 partial, 9 classified refined — the audit count matches M4 coincidentally because the retired death module's two theorems were replaced by two enchant default-chance constant refinements; see §3.5):** at that snapshot after the M4/M5 pass there were **62 refinement theorems** (all audited in `C4Refinement/CheckAxioms.lean`, standard axioms only: `propext`, `Classical.choice`, `Quot.sound`) and **21 rules with a non-`none` bridge**: 18 `proven` (12 of them `classification: refined`) and 3 `partial` — a historical M4/M5 figure superseded by the current 17 bridged rules (15 proven, 2 partial) and 9 refined after the v2.1 death retirement and hardening.
 * `crates/l2-c4-spec-lean` gains `C4Spec/BridgeKernels.lean` and
   `C4Spec/Proofs/BridgeKernels.lean` (46 new theorem/lemma declarations, all 46
   listed in `C4Spec/CheckAxioms.lean`; c4-spec grows from 2,060 theorems on
@@ -144,7 +135,7 @@ block-type dispatch and barriers remain tested-only. Rules stay
 `tested-only`/`modeled-invariant` (`leanStatus proven-component`); the exact
 kernel bridge is recorded in `refinementTheorems`.
 
-### 3.2 `C4Refinement.WeightPenalty.lean` (5 theorems; rules `weight.penalty_grade_and_effects`, `inventory.weight_limit_and_penalty`)
+### 3.2 `C4Refinement.WeightPenalty.lean` (5 theorems; frozen-parity rule `inventory.weight_limit_and_penalty` only; canonical `weight.penalty_grade_and_effects` is clean-room only)
 
 * `weight_penalty_grade_refines`: exact 0..4 grade for all `u64` load/capacity
   pairs, matching the C4Spec cross-multiplied thresholds 50% / 2:3 / 80% / 100%
@@ -153,19 +144,11 @@ kernel bridge is recorded in `refinementTheorems`.
   `[100,100,50,50,0]` for every `u8` grade against
   `C4Spec.BridgeKernels.weightPenaltyRunSpdPct`.
 * `weight_penalty_regen_pct_refines`: exact `[100,50,50,10,10]` on the reachable
-  `grade <= 4` domain. Divergence: for unreachable grades > 4 the extracted
-  default is 10 while `C4Spec.Inventory.weightPenaltyRegenPct` defaults to 100;
-  recorded in `knownDivergences`.
+  `grade <= 4` domain. Note: for unreachable grades > 4 the extracted default is 10 while `C4Spec.Inventory.weightPenaltyRegenPct` defaults to 100; grades above 4 are unreachable so this is recorded only as a historical ledger/comment note in `C4Refinement/WeightPenalty.lean` — it is not a `knownDivergences` entry (`weight.penalty_grade_and_effects#3` is the refinement ceiling, not a regen edge).
 * `weight_penalty_blocks_combat_refines`, `weight_penalty_blocks_move_refines`:
   exact `grade >= 3` / `grade >= 4` gates for all `u8`.
 
-`weight.penalty_grade_and_effects` becomes `classification: refined`
-(`provenScope: component`: f64 load/max-load wrapper and the hot f64 duplicate
-in `l2-bot-party-core` remain tested-only, issue 340).
-`inventory.weight_limit_and_penalty` gets the same five theorems but stays
-`tested-only` because the runtime f64 load/max-load projection, the bot Lv4
-exception and the f64 duplicate remain tested-only/open; its pure verified
-kernels are now refined.
+**Historical M4/M5 note (superseded by the D-11 split below):** at that snapshot `weight.penalty_grade_and_effects` was briefly `classification: refined` (`provenScope: component`) while `inventory.weight_limit_and_penalty` received the same five theorems and stayed `tested-only`; the current registry assigns the five theorems only to the frozen-parity `inventory.weight_limit_and_penalty` and keeps the canonical rule clean-room proven with `refinementStatus: none` (explicit ceiling).
 
 **D-11 canonical split (weight):** the five `C4Refinement.WeightPenalty`
 theorems now belong only to `inventory.weight_limit_and_penalty` and cover the
@@ -176,9 +159,7 @@ cross-check canonical model in `C4Spec.Stats` (inclusive 50 / 66.6 exact / 80 /
 100 thresholds, speed 100/100/50/50/0, HP/MP regen 100/50/50/50/10, no
 grade-gated combat mute, Lv4 speed 0; `p_weight_penalty` bonus reduction and
 `p_weight_limit` max-load scaling noted) as `classification: proven`,
-`refinementStatus: none`. This is an explicit refinement ceiling: no extracted
-kernel matches the canonical parameters; re-refinement is a clean-core
-follow-up (#331/#340).
+`refinementStatus: none`. This is an explicit refinement ceiling: no extracted kernel matches the canonical parameters; re-refinement is a clean-core follow-up (#331/#340). Complete server review found the grade consumed only for movement/regeneration multipliers and status reporting; no server-side grade-gated combat, quest or action check exists beyond the Lv4 zero-speed movement penalty (client/emulator quest gates are a documented public divergence; #331/#340).
 
 ### 3.3 `C4Refinement.Economy.lean` (6 theorems; rules `adena.wire_cap`, `stack.split_merge_cap`)
 
@@ -303,9 +284,7 @@ C4Spec-model + vector tested-only, and the ceiling is recorded in
 
 All rule updates are mirrored in `rule-registry.json` and
 `coverage-matrix.json`; the exact per-rule patch is exported in
-`verification/c4/refinement-rule-updates.json` (tracked; includes
-`depthRecommendations`). Its `rules` array covers the 21 rules whose registry
-entries changed in this PR (20 bridged rules plus `enchant.stat_scaling`, whose
+`verification/c4/refinement-rule-updates.json` (tracked; historical M4/M5 ledger; includes `depthRecommendations` and a superseded note on the weight entry). Its `rules` array covers the 21 rules whose registry entries changed in that historical PR (20 bridged rules plus `enchant.stat_scaling`, whose
 gapNotes changed while `refinementStatus` stays `none`); `exp.experience_table`
 is an unchanged baseline proven bridge (5 refinement theorems) and is listed in
 the table below, not in the ledger.
@@ -319,7 +298,7 @@ the table below, not in the ledger.
 | `death.quarter_penalty` | existing proven | `proven` -> `refined`; scope full | `DeathPenalty.lean` |
 | `exp.experience_table` | existing proven | kept `tested-only` (proven-component) | `Progression.lean` |
 | `death.level_interval_rounding` | existing partial | kept `tested-only`; scope note extended | `DeathPenalty.lean` |
-| `weight.penalty_grade_and_effects` | none -> proven | `proven` -> `refined`; scope component | `WeightPenalty.lean` |
+| `weight.penalty_grade_and_effects` | none -> proven | **historical M4/M5 row, superseded by D-11 split:** current `proven`/clean-room with `refinementStatus: none`; `C4Refinement.WeightPenalty` belongs only to `inventory.weight_limit_and_penalty` | `WeightPenalty.lean` (frozen parity only) |
 | `inventory.weight_limit_and_penalty` | none -> proven | kept `tested-only` (runtime f64/dup gap) | `WeightPenalty.lean` |
 | `adena.wire_cap` | none -> proven | `proven` -> `refined`; scope full | `Economy.lean` |
 | `stack.split_merge_cap` | none -> proven | `proven` -> `refined`; scope full | `Economy.lean` |
@@ -361,11 +340,7 @@ the table below, not in the ledger.
    `req.bitmask_evaluator` (needs `l2-stat-lean` require and raw-u32/record
    mapping), `hit.physical` clamp and `melee_reflection_split`
    (`l2-combat-lean` require + new C4Spec combat defs).
-3. **Not tractable as Impl=Spec**: `l2-cold-world-core` handlers/f64 pipelines
-   (including `death_level_interval` -> `death.level_interval_rounding` stays
-   partial), `l2-hot-combat-core` f64 formulas, `l2-quest-core` declarative
-   engine, `l2-items-core` armor sets/enchant rules, and `l2-server` SQL/I/O
-   handlers. These should stay at their C4Spec/component or vector tests.
+3. **Not tractable as Impl=Spec**: `l2-cold-world-core` handlers/f64 pipelines (including `death_level_interval` -> `death.level_interval_rounding` stays partial), `l2-hot-combat-core` f64 formulas, `l2-quest-core` declarative engine, `l2-items-core` armor sets/enchant rules, and `l2-server` SQL/I/O handlers. These should stay at their C4Spec/component or vector tests. **Death v2.1 and party Aeneas refinement are intentionally retired/deferred to Goal v10 clean-core runtime** (runtime frozen; do not bridge frozen legacy kernels; C4Spec proofs + oracle vectors carry reference truth; #295/#291/#363/#375). Enchant/Siege partials and the weight refinement split are explicit ceilings; no partial->proven change is implied.
 4. **Axiom/CI governance (closed by the theorem-audit governance pass, merged as #464 / `b68725835`)**: C4Lean is now 20/20 (`i32_saturating_add_eq` audited), ProgressionLean 13/13, the five formerly private C4Spec helper lemmas and the `C4Spec/Rounding` model theorem are audited, and `check-theorem-audits.py` enforces static cross-crate audit closure in the c4-spec and progression-core CI jobs. This round's new C4Refinement modules are fully covered by `C4Refinement/CheckAxioms.lean` (62/62) and `C4Spec/Proofs/BridgeKernels.lean` is fully listed in `C4Spec/CheckAxioms.lean` (46/46; the +48 diff lines in that file include the import and a blank line beyond the 46 entries).
 5. **Docs deltas for lead** (not edited here): README proof-scope table should
    add the refined rules and move `shop.sell_price_and_guards` from bounds to

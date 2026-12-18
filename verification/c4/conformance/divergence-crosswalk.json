@@ -141,6 +141,14 @@
       ],
       "note": "D-02/DEC-14 canonical declaration requires level>=3 and 15+ members on both sides, waiving the target member minimum only for a return declaration, with the admin member-count switch; clan_war.declaration_requirements#1 documents the frozen-runtime manual/target exemption lag. Clean-core follow-up TON14/L2Solo#364/#334.",
       "issue": "https://github.com/TON14/L2Solo/issues/364"
+    },
+    "quest.clan_sp_reward": {
+      "verdict": "explained",
+      "divergenceIds": [
+        "quest.clan_sp_reward#2"
+      ],
+      "issue": "https://github.com/TON14/L2Solo/issues/292",
+      "note": "Goal v9 DEC-11 canonical Q501/Q503 floor/truncation (public emulator consensus + four-build cross-check) vs the frozen conformance adapter still hardcoding pre-cutover JS Q503 round; the fractional vector q503-rate0.000006-sp0 (expected 1 vs adapter round 2) is a documented frozen-JS/runtime-lag divergence, not a new finding. Clean-core runtime handoff TON14/L2Solo#292; blocking 80 unaffected."
     }
   }
 }

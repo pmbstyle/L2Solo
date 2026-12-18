@@ -1915,7 +1915,7 @@ function refClanAllianceSp(sp, questSpRate) {
   return { reward, spAfter: sp + reward };
 }
 function refClanAmbitionSp(sp, questSpRate) {
-  const reward = Math.round(CLAN_AMBITION_SP_REWARD * questSpRate);
+  const reward = Math.max(0, Math.floor(CLAN_AMBITION_SP_REWARD * questSpRate));
   return { reward, spAfter: sp + reward };
 }
 const PARTY_REWARD_RADIUS_REF = 2500;
@@ -7796,10 +7796,15 @@ function refPetRewardPipeline(input) {
     const member = (input.members || []).find((m) => m.index === share.index) || {};
     const ownerShare = member.ownerShare || 0;
     const servitorPenalty = member.servitorPenalty || 0;
-    const playerExp = refKillExp(share.exp * (1 - ownerShare) * (1 - servitorPenalty), expRate, expMul);
-    const playerSp = refKillSp(share.sp * (1 - ownerShare), spRate);
-    const petExpGain = ownerShare > 0 ? Math.max(0, Math.round(share.exp * ownerShare * expRate)) : 0;
-    const petSpGain = ownerShare > 0 ? Math.max(0, Math.round(share.sp * ownerShare * spRate)) : 0;
+    // D-07 canonical parity: the shared EXP/EXPSP expMul applies to both EXP and
+    // SP in the pet reward pipeline too (owner and pet sides), with integer
+    // truncation on the fixed split (four-build casts). Frozen pre-cutover
+    // JS/runtime keeps EXP-only expMul and round; that is a recorded parity
+    // divergence.
+    const playerExp = ownerShare > 0 || servitorPenalty > 0 ? Math.max(0, Math.trunc(share.exp * (1 - ownerShare) * (1 - servitorPenalty) * expRate * expMul)) : Math.max(0, Math.trunc(share.exp * expRate * expMul));
+    const playerSp = Math.max(0, Math.trunc(share.sp * (1 - ownerShare) * spRate * expMul));
+    const petExpGain = ownerShare > 0 ? Math.max(0, Math.trunc(share.exp * ownerShare * expRate * expMul)) : 0;
+    const petSpGain = ownerShare > 0 ? Math.max(0, Math.trunc(share.sp * ownerShare * spRate * expMul)) : 0;
     return { index: share.index, shareExp: share.exp, shareSp: share.sp, ownerShare, servitorPenalty, playerExp, playerSp, petExpGain, petSpGain };
   });
   return { rewardLevel, gapExp: gap.exp, gapSp: gap.sp, overhit: oh, petDamage, shares, memberAwards };
@@ -7923,7 +7928,27 @@ function buildExpMulApplication() {
   pushQuest('quest-zero-expmul', { stepExp: 1000, stepSp: 500, questExpRate: 3, questSpRate: 3, expMul: 0, expMulAlt: 1 });
   pushQuest('quest-half-tie', { stepExp: 5, stepSp: 5, questExpRate: 0.1, questSpRate: 0.1, expMul: 1, expMulAlt: 0.22 });
   pushQuest('quest-fractional-mul', { stepExp: 33, stepSp: 27, questExpRate: 1.5, questSpRate: 2, expMul: 1.5, expMulAlt: 1 });
-  addFile('exp-mul-application.json', makeFile(['exp.exp_mul_application'], { generator: 'verification/c4/gen-oracle-vectors.mjs', referenceCommit: JS_REF_COMMIT, methods: ['reference_formula', 'pre_cutover_js_transcribed'], citationIds: [] }, vectors));
+  const petSplit = (i) => {
+    const exp = Number(i.exp), sp = Number(i.sp), ownerShare = Number(i.ownerShare);
+    const expRate = Number(i.expRate), spRate = Number(i.spRate);
+    const one = (mul) => ({
+      petOwnerExp: Math.max(0, Math.trunc(exp * ownerShare * expRate * mul)),
+      petOwnerSp: Math.max(0, Math.trunc(sp * ownerShare * spRate * mul)),
+      petShareExp: Math.max(0, Math.trunc(exp * (1 - ownerShare) * expRate * mul)),
+      petShareSp: Math.max(0, Math.trunc(sp * (1 - ownerShare) * spRate * mul)),
+    });
+    const a = one(i.expMul), b = one(i.expMulAlt);
+    return {
+      ownerExp: a.petOwnerExp, ownerSp: a.petOwnerSp, petExp: a.petShareExp, petSp: a.petShareSp,
+      ownerExpWithAlt: b.petOwnerExp, ownerSpWithAlt: b.petOwnerSp, petExpWithAlt: b.petShareExp, petSpWithAlt: b.petShareSp,
+      spUnaffectedByExpMul: false,
+    };
+  };
+  const pushPet = (id, i) => vectors.push(vec('exp.exp_mul_application', id, { mode: 'pet-split', ...i }, petSplit(i), 'f64+integer', citations, 'reference_formula'));
+  pushPet('pet-split-expmul-0022', { exp: 1000, sp: 100, ownerShare: 0.7, expRate: 1, spRate: 1, expMul: 0.22, expMulAlt: 1 });
+  pushPet('pet-split-rates-022', { exp: 1000, sp: 100, ownerShare: 0.9, expRate: 2, spRate: 3, expMul: 0.22, expMulAlt: 1 });
+  pushPet('pet-split-half-tie', { exp: 5, sp: 5, ownerShare: 0.5, expRate: 1, spRate: 1, expMul: 0.1, expMulAlt: 1 });
+  addFile('exp-mul-application.json', makeFile(['exp.exp_mul_application'], { generator: 'verification/c4/gen-oracle-vectors.mjs', referenceCommit: JS_REF_COMMIT, methods: ['reference_formula'], citationIds: [] }, vectors));
 }
 function buildSpGiveSp() {
   const citations = ['l2solo-js-c4-skill-effects','l2solo-js-active-skills-data','l2solo-js-skill-exec','l2solo-js-backpack'];
@@ -8125,7 +8150,7 @@ function buildQuestClanSp() {
   const citations = ['l2solo-js-clan-alliance-service','l2solo-js-clan-ambition-service','l2solo-js-clan-alliance-repository','l2solo-js-clan-bypass','l2solo-js-progression-rates','l2solo-js-quest-service','lisvus-rates-properties'];
   const vectors = [];
   vectors.push(vec('quest.clan_sp_reward', 'constants', { source: 'ClanAllianceRules.SP_REWARD / ClanAmbitionRules.SP_REWARD' },
-    { q501AllianceSpReward: CLAN_ALLIANCE_SP_REWARD, q503AmbitionSpReward: CLAN_AMBITION_SP_REWARD, q503AppliesTo: 'round', q501AppliesTo: 'floor', expAwarded: 0 }, 'integer', citations, 'reference_data_comparison'));
+    { q501AllianceSpReward: CLAN_ALLIANCE_SP_REWARD, q503AmbitionSpReward: CLAN_AMBITION_SP_REWARD, q503AppliesTo: 'floor', q501AppliesTo: 'floor', expAwarded: 0 }, 'integer', citations, 'reference_data_comparison'));
   for (const [rate, sp] of [[1, 0], [1, 5000], [1.5, 1000], [3, 0], [10, 0], [0.5, 200], [0, 0], [1.25, 123]]) {
     const out = refClanAllianceSp(sp, rate);
     vectors.push(vec('quest.clan_sp_reward', 'q501-rate' + rate + '-sp' + sp, { questId: 501, questSpRate: rate, spBefore: sp, takes: [[3873, 1]], gives: [[3874, 1]] },
@@ -8136,6 +8161,12 @@ function buildQuestClanSp() {
     vectors.push(vec('quest.clan_sp_reward', 'q503-rate' + rate + '-sp' + sp, { questId: 503, questSpRate: rate, spBefore: sp },
       { ...out, expGranted: 0, expMulApplied: false }, 'integer+f64', citations, 'pre_cutover_js_transcribed'));
   }
+  // Canonical public-emulator truncation boundary: Q501 120000*0.000006 = 0.72 -> 0;
+  // Q503 250000*0.000006 = 1.5 -> 1 (pre-cutover JS round would give 2).
+  vectors.push(vec('quest.clan_sp_reward', 'q501-rate0.000006-sp0', { questId: 501, questSpRate: 0.000006, spBefore: 0, takes: [[3873, 1]], gives: [[3874, 1]] },
+    { reward: 0, spAfter: 0, expGranted: 0, expMulApplied: false, takes: [[3873, 1]], gives: [[3874, 1]] }, 'integer+f64', citations, 'reference_formula'));
+  vectors.push(vec('quest.clan_sp_reward', 'q503-rate0.000006-sp0', { questId: 503, questSpRate: 0.000006, spBefore: 0 },
+    { reward: 1, spAfter: 1, expGranted: 0, expMulApplied: false }, 'integer+f64', citations, 'reference_formula'));
   addFile('quest-clan-sp.json', makeFile(['quest.clan_sp_reward'], { generator: 'verification/c4/gen-oracle-vectors.mjs', referenceCommit: JS_REF_COMMIT, methods: ['reference_formula', 'pre_cutover_js_transcribed', 'reference_data_comparison'], citationIds: [] }, vectors));
 }
 
@@ -8179,6 +8210,8 @@ function buildPetRewards() {
   for (const c of splitCases) vectors.push(vec('pet.owner_share', 'split-' + c.id, c, refPetOwnerSplit(c), 'f64', citations, 'reference_formula'));
   vectors.push(vec('pet.owner_share', 'split-c4-truncation-order', { exp: 33, sp: 11, ownerShare: 0.7, servitorPenalty: 0, petPresent: true, expRate: 3, spRate: 3 },
     { ownerExp: Math.trunc(0.7 * 33 * 3), petExp: Math.trunc(0.3 * 33 * 3), ownerSp: Math.trunc(0.7 * 11 * 3), petSp: Math.trunc(0.3 * 11 * 3) }, 'integer+f64', citations, 'reference_formula'));
+  vectors.push(vec('pet.owner_share', 'split-c4-expRate-expMul', { exp: 1000, sp: 100, ownerShare: 0.7, servitorPenalty: 0, petPresent: true, expRate: 2, spRate: 3, expMul: 0.22 },
+    { ownerExp: Math.trunc(0.7 * 1000 * 2 * 0.22), petExp: Math.trunc(0.3 * 1000 * 2 * 0.22), ownerSp: Math.trunc(0.7 * 100 * 3 * 0.22), petSp: Math.trunc(0.3 * 100 * 3 * 0.22) }, 'integer+f64', citations, 'reference_formula'));
   const damageCases = [
     { id: 'single-pet-10pct', npcMaxHp: 1000, mobLevel: 40, adjustedExp: 1000, baseSp: 100, pets: [{ npcId: 12077, petLevel: 40, damage: 100, distance: 100 }] },
     { id: 'two-pets-cap-used-at-1', npcMaxHp: 1000, mobLevel: 40, adjustedExp: 1000, baseSp: 100, pets: [{ npcId: 12077, petLevel: 40, damage: 600, distance: 100 }, { npcId: 12077, petLevel: 40, damage: 600, distance: 100 }] },
@@ -8217,9 +8250,15 @@ function buildPetRewards() {
     { id: 'solo-servitor-penalty', npcLevel: 40, baseExp: 1000, baseSp: 100, killerLevel: 40, participants: [40], members: [{ index: 0, petShare: 0, servitorPenalty: 0.3 }], npcMaxHp: 1000, pets: [], overhit: { overHitEligible: false }, expRate: 1, spRate: 1, expMul: 1 },
     { id: 'solo-overhit-damage-pet', npcLevel: 40, baseExp: 1000, baseSp: 100, killerLevel: 40, participants: [40], members: [{ index: 0, ownerShare: 0, servitorPenalty: 0 }], npcMaxHp: 1000, pets: [{ npcId: 12077, petLevel: 40, damage: 100, distance: 100 }], overhit: { overHitEligible: true, overhitDamage: 250, targetMaxHp: 1000 }, expRate: 1, spRate: 1, expMul: 1 },
     { id: 'solo-rates-and-expmul', npcLevel: 40, baseExp: 1000, baseSp: 100, killerLevel: 40, participants: [40], members: [{ index: 0, ownerShare: 0.1, servitorPenalty: 0 }], npcMaxHp: 1000, pets: [], overhit: { overHitEligible: false }, expRate: 3, spRate: 2, expMul: 0.22 },
+    { id: 'solo-owner-share-expmul', npcLevel: 40, baseExp: 1000, baseSp: 100, killerLevel: 40, participants: [40], members: [{ index: 0, ownerShare: 0.3, servitorPenalty: 0 }], npcMaxHp: 1000, pets: [], overhit: { overHitEligible: false }, expRate: 2, spRate: 3, expMul: 0.22 },
+    { id: 'party2-owner-share-expmul', npcLevel: 40, baseExp: 2000, baseSp: 200, killerLevel: 40, participants: [40, 40], members: [{ index: 0, ownerShare: 0.1, servitorPenalty: 0 }, { index: 1, ownerShare: 0, servitorPenalty: 0 }], npcMaxHp: 1000, pets: [], overhit: { overHitEligible: false }, expRate: 2, spRate: 3, expMul: 0.22 },
   ];
-  for (const c of pipelineCases) vectors.push(vec('pet.reward_pipeline', 'pipeline-' + c.id, c, refPetRewardPipeline(c), 'f64+integer', citations, 'pre_cutover_js_transcribed'));
-  addFile('pet-rewards.json', makeFile(['pet.owner_share','pet.damage_share','pet.level_penalty','pet.xp_rates_and_caps','pet.reward_pipeline'], { generator: 'verification/c4/gen-oracle-vectors.mjs', referenceCommit: JS_REF_COMMIT, methods: ['reference_formula','reference_formula_checked_against_js','reference_formula_checked_against_data','pre_cutover_js_transcribed'], citationIds: [] }, vectors));
+  for (const c of pipelineCases) {
+    const v = vec('pet.reward_pipeline', 'pipeline-' + c.id, c, refPetRewardPipeline(c), 'f64+integer', citations, 'reference_formula');
+    v.notes = 'Canonical D-07 pet pipeline: integer truncation on the fixed split with shared EXP+SP expMul; L2Solo pet damage-share/radius policy stages are reference-formula pinned; frozen pre-cutover JS EXP-only/round is a recorded parity divergence.';
+    vectors.push(v);
+  }
+  addFile('pet-rewards.json', makeFile(['pet.owner_share','pet.damage_share','pet.level_penalty','pet.xp_rates_and_caps','pet.reward_pipeline'], { generator: 'verification/c4/gen-oracle-vectors.mjs', referenceCommit: JS_REF_COMMIT, methods: ['reference_formula','reference_formula_checked_against_js','reference_formula_checked_against_data'], citationIds: [] }, vectors));
 }
 function buildPetDeathLoss() {
   const citations = ['l2solo-js-pet-rules','l2solo-js-pet-runtime','l2solo-js-pet-stats-data','lisvus-pet-instance','lineage2wiki-c4-skill-2179-pet-resurrect'];
@@ -9918,6 +9957,24 @@ function crossCheck() {
       const i = v.inputs;
       // Canonical EXP+SP expMul (DEC-19); frozen runtime applies expMul to EXP
       // only (recorded parity divergence, #295/#383).
+      if (i.mode === 'pet-split') {
+        const exp = Number(i.exp), sp = Number(i.sp), ownerShare = Number(i.ownerShare);
+        const expRate = Number(i.expRate), spRate = Number(i.spRate);
+        const one = (mul) => ({
+          ownerExp: Math.max(0, Math.trunc(exp * ownerShare * expRate * mul)),
+          ownerSp: Math.max(0, Math.trunc(sp * ownerShare * spRate * mul)),
+          petExp: Math.max(0, Math.trunc(exp * (1 - ownerShare) * expRate * mul)),
+          petSp: Math.max(0, Math.trunc(sp * (1 - ownerShare) * spRate * mul)),
+        });
+        const a = one(i.expMul), b = one(i.expMulAlt);
+        const expected = {
+          ownerExp: a.ownerExp, ownerSp: a.ownerSp, petExp: a.petExp, petSp: a.petSp,
+          ownerExpWithAlt: b.ownerExp, ownerSpWithAlt: b.ownerSp, petExpWithAlt: b.petExp, petSpWithAlt: b.petSp,
+          spUnaffectedByExpMul: a.ownerSp === b.ownerSp && a.petSp === b.petSp,
+        };
+        assertClose(expected, v.expected, 'expMul pet ' + v.id);
+        continue;
+      }
       const killSp = refKillSpCanonical(i.shareSp, i.spRate, i.expMul);
       const killSpAlt = refKillSpCanonical(i.shareSp, i.spRate, i.expMulAlt);
       const questSp = refQuestSpCanonical(i.stepSp, i.questSpRate, i.expMul);
@@ -10053,6 +10110,8 @@ function crossCheck() {
         assertClose({ ownerShare, petShare: 1 - ownerShare }, v.expected, 'pet party share ref ' + v.id);
       } else if (v.ruleId === 'pet.owner_share' && v.id === 'split-c4-truncation-order') {
         assertClose({ ownerExp: Math.trunc(v.inputs.ownerShare * v.inputs.exp * v.inputs.expRate), petExp: Math.trunc((1 - v.inputs.ownerShare) * v.inputs.exp * v.inputs.expRate), ownerSp: Math.trunc(v.inputs.ownerShare * v.inputs.sp * v.inputs.spRate), petSp: Math.trunc((1 - v.inputs.ownerShare) * v.inputs.sp * v.inputs.spRate) }, v.expected, 'pet split truncation order ' + v.id);
+      } else if (v.ruleId === 'pet.owner_share' && v.id === 'split-c4-expRate-expMul') {
+        assertClose({ ownerExp: Math.trunc(v.inputs.ownerShare * v.inputs.exp * v.inputs.expRate * v.inputs.expMul), petExp: Math.trunc((1 - v.inputs.ownerShare) * v.inputs.exp * v.inputs.expRate * v.inputs.expMul), ownerSp: Math.trunc(v.inputs.ownerShare * v.inputs.sp * v.inputs.spRate * v.inputs.expMul), petSp: Math.trunc((1 - v.inputs.ownerShare) * v.inputs.sp * v.inputs.spRate * v.inputs.expMul) }, v.expected, 'pet split expRate expMul ' + v.id);
       } else if (v.ruleId === 'pet.owner_share') {
         assertClose(refPetOwnerSplit(v.inputs), v.expected, 'pet owner split ' + v.id);
       } else if (v.ruleId === 'pet.damage_share') {

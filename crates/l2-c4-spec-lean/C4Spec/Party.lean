@@ -3,7 +3,7 @@ import C4Spec.Rewards
 /-! # Chronicle 4 party reward specification (reference model v2.1)
 
 Clean-room exact-rational/integer model of the internal provisional canonical C4
-party EXP/SP rules established by the internal reference review (not a public citation; four-build cross-check) and lead v2.1 decision:
+party EXP/SP rules established by the internal reference review (four-build cross-check; entries 2-9 publicly corroborated by the C3.06 patch note and the High Five pre-change table) and lead v2.1 decision:
 
 * 10-entry bonus table index 0..9 = [1.0, 1.0, 1.3, 1.39, 1.5, 1.54, 1.58,
   1.63, 1.67, 1.72]; bonus index = max(0, eligibleCount - lowLevelCount), where
@@ -26,9 +26,14 @@ party EXP/SP rules established by the internal reference review (not a public ci
   nested truncations (overhit never applies to SP).
 
 Public C4 supports the 1500 range, level^2 shares and the >=20 exclusion
-concept; 1.72/no-cutoff/truncation+random-remainder are internal-only and
-contradict pinned public emulators (see knownDivergences). The frozen runtime
-remains on the 1.71/2500/cutoff model until the clean-core follow-up. -/
+concept; the official C3.06 patch note corroborates entries 2-8
+(30/39/50/54/58/63/67%) and the High Five pre-change table corroborates entries
+2-9 including 1.72 (72%). L2 Classic (+10..+100% -> 1.1..2.0) and High Five
+(+10..+120% -> 1.1..1.5, 2.0, 2.1, 2.2) use different tables. No-cutoff and
+truncation+random-remainder remain internal-only and pin the canonical model;
+Lisvus/pre-cutover JS 1.71 and Mobius 1.67 are recorded emulator divergences
+(see knownDivergences). The frozen runtime remains on the 1.71/2500/cutoff
+model until the clean-core follow-up. -/
 
 namespace C4Spec.Party
 

@@ -6778,6 +6778,53 @@
       "kind": "public_c4_patch_notes",
       "notes": "C4 patch notes Changes in Quest Awards section."
     },
+    "c4-patch-notes-c3-06-party-bonus": {
+      "url": "https://legacy-lineage2.com/news/chronicle3_06.html",
+      "kind": "public_c4_patch_notes",
+      "notes": "Official C3.06 Rise of Darkness patch note: party EXP bonus changed for 2-8 members to 30/39/50/54/58/63/67% (from 7/14/23/31/40/50/61%); C4 retains this table. The page lists 2-8 members only."
+    },
+    "l2-classic-party-exp-bonus": {
+      "url": "https://l2-classic.blogspot.com/2015/06/la-experiencia-en-lineage-2-classic.html",
+      "kind": "public_guide",
+      "notes": "Lineage 2 Classic public guide party bonus table: +10% (2), +20% (3), +30% (4), +50% (5), +60% (6), +70% (7), +80% (8), +100% (9) -> multipliers 1.1/1.2/1.3/1.5/1.6/1.7/1.8/2.0; distinct from C4 (notably 5th +54% vs +50%, 9th 1.72 vs 2.0)."
+    },
+    "l2-high-five-party-exp-bonus": {
+      "url": "https://guia-l2-h5.webnode.es/puntos-de-experiencia-y-parties/",
+      "kind": "public_guide",
+      "notes": "Lineage 2 High Five public guide: current ('Ahora') party EXP bonus +10% (2), +20% (3), +30% (4), +40% (5), +50% (6), +100% (7), +110% (8), +120% (9) -> multipliers 1.1..1.5, 2.0, 2.1, 2.2; the pre-change ('Antes') table lists 30/39/50/54/58/63/67/72% for 2-9 members, corroborating the C4 9th row 1.72."
+    },
+    "l2-high-five-part3-party-bonus": {
+      "url": "https://divineclan.at.ua/publ/lineage_2_chaotic_throne_high_five_part_3_izmenenija_personazhej/1-1-0-16",
+      "kind": "public_patch_notes_translation",
+      "notes": "High Five Part 3 patch-notes translation (source cited l2.ru): the 'before' table gives C4-era party bonus 2:30%, 3:39%, 4:50%, 5:54%, 6:58%, 7:63%, 8:67%, 9:72%; the 'after' High Five table gives 2:10%, 3:20%, 4:30%, 5:40%, 6:50%, 7:100%, 8:110%, 9:120%. Publicly corroborates the C4 9th row 72% (1.72) and the C4-vs-High-Five distinction."
+    },
+    "c4-alliance-guide-estranky": {
+      "url": "https://scionsofdestiny.estranky.cz/clanky/klany-a-aliance.html",
+      "kind": "public_guide",
+      "notes": "C4-era clan/alliance guide (Scions of Destiny): alliance creation requires clan level 5; an alliance may contain up to 12 clans including the leader clan; a leader cannot create a new alliance for 10 days after dissolution; an expelled/dismissed clan cannot rejoin for 24 hours."
+    },
+    "mobius-c4-alliance-config": {
+      "url": "https://gitlab.com/MobiusDevelopment/L2J_Mobius/-/blob/0da629c65fb3a7cf01487c176fcfedccb6255305/L2J_Mobius_C4_ScionsOfDestiny/dist/game/config/Player.ini",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/MobiusDevelopment/L2J_Mobius",
+      "commit": "0da629c65fb3a7cf01487c176fcfedccb6255305",
+      "path": "L2J_Mobius_C4_ScionsOfDestiny/dist/game/config/Player.ini",
+      "symbols": [
+        "AltMaxNumOfClansInAlly"
+      ],
+      "notes": "Mobius C4 default AltMaxNumOfClansInAlly = 12 (comment: default 12, needs verification); pinned Clan checkAllyJoinCondition rejects at the cap and SystemMessageId 466/505/549 cover limit/dissolution/level-5 messages."
+    },
+    "lisvus-c4-alliance-config": {
+      "url": "https://gitlab.com/TheDnR/l2j-lisvus/-/blob/fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975/core/java/config/AltSettings.properties",
+      "kind": "public_reference_repo",
+      "repository": "https://gitlab.com/TheDnR/l2j-lisvus",
+      "commit": "fdc7e33af5d69067b41a6ee7cc7c07fe7aa35975",
+      "path": "core/java/config/AltSettings.properties",
+      "symbols": [
+        "AltMaxNumOfClansInAlly"
+      ],
+      "notes": "Lisvus C4 (Scions of Destiny) default AltMaxNumOfClansInAlly = 12; L2Clan CheckAllyJoinCondition enforces the cap."
+    },
     "l2elo-c4-quest-402": {
       "url": "https://l2elo.com/database/quests/402-path-to-a-human-knight",
       "kind": "public_guide",
@@ -7241,7 +7288,7 @@
       ]
     },
     "oracle-vectors/clan-war.json": {
-      "sha256": "beca3392350da3b290298a404a4931e9d0e3b14e5025586d17e42deea6afd188",
+      "sha256": "b96656c9477ca043803b6ac8f0f14819e95585723be7452b59784aa7ec9a59b4",
       "rules": [
         "clan_war.declaration_requirements",
         "clan_war.direction_and_state",
@@ -7252,6 +7299,7 @@
         "alliance.management"
       ],
       "citationIds": [
+        "c4-alliance-guide-estranky",
         "gamechosis-c4-clan-wars",
         "l2solo-js-castle-siege",
         "l2solo-js-clan-alliance-rules",
@@ -7269,6 +7317,8 @@
         "l2solo-js-response-index",
         "l2solo-js-seven-signs-dialog",
         "l2solo-rust-c4-rules-verified",
+        "lisvus-c4-alliance-config",
+        "mobius-c4-alliance-config",
         "mobius-system-messages"
       ]
     },
@@ -7607,7 +7657,7 @@
       ]
     },
     "oracle-vectors/exp-mul-application.json": {
-      "sha256": "3b92db0443c98aa04659e646114b7a3775b8490022aef2eb23cebcd6ee019b44",
+      "sha256": "ad196fc786108d42ffdce24ea15b4e51ecf7771370032aef668d967ed817ad40",
       "rules": [
         "exp.exp_mul_application"
       ],
@@ -8143,7 +8193,7 @@
       ]
     },
     "oracle-vectors/pet-rewards.json": {
-      "sha256": "054d685767ab62d57badff3c4de2662f77d8bbb7dcdced59ef5ad29ec8af0e4f",
+      "sha256": "6dc4d780cde8713bb4d8fec418318aeb5b774a0e948e07c59a60eefcf48b6254",
       "rules": [
         "pet.owner_share",
         "pet.damage_share",
@@ -8285,7 +8335,7 @@
       ]
     },
     "oracle-vectors/quest-clan-sp.json": {
-      "sha256": "d14e1daf43a9cd80e6e2f104c454980c1a85d306021fbcdca21fa2d536fc8aae",
+      "sha256": "adf4257d6be1302b7849999cd95a3e6ff5b204c972ee583c6332b3fe4afd1dd6",
       "rules": [
         "quest.clan_sp_reward"
       ],

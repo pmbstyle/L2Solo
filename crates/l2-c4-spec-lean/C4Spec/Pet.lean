@@ -13,7 +13,11 @@ policy details:
   the -1 sentinel (no fixed share);
 * fixed split (owner-retained `get_exp_type` >= 0): owner = trunc(ownerShare *
   pool * expRate), pet = trunc(petShare * pool * expRate) with EXP and SP
-  separately (vectors pin the truncation ordering); the pet -1 sentinel has
+  separately; the shared EXP/EXPSP `expMul` applies to both EXP and SP on the
+  owner and pet side (C4Spec.ExpMul.petOwnerAward/petShareAward; vectors pin
+  the truncation ordering), while the frozen pre-cutover runtime keeps
+  EXP-only expMul as a recorded parity divergence (D-07/DEC-19; #322/#387);
+  the pet -1 sentinel has
   no fixed share: solo keeps 100% on the owner, the party path splits the
   member share by `1 - min(1, petDamage / (partyDamage / memberCount))`;
 * no owner/pet range check and no alive check in the split; the owner's

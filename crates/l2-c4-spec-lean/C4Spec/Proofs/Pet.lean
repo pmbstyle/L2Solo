@@ -1,5 +1,7 @@
 import C4Spec.Pet
 import C4Spec.Proofs.Rewards
+import C4Spec.Proofs.Party
+import C4Spec.ExpMul
 
 set_option linter.unusedVariables false
 set_option linter.deprecated false
@@ -10,6 +12,7 @@ namespace C4Spec.Proofs.Pet
 open C4Spec.Pet
 open C4Spec.Rewards
 open C4Spec.Proofs.Rewards
+open C4Spec.Proofs.Party
 
 theorem maxLevel_eq : maxLevel = 80 := rfl
 
@@ -292,6 +295,22 @@ theorem reviveRestored_100 (lostExp : Nat) : reviveRestored lostExp 100 = lostEx
   rw [hx]
   exact roundHalfUpClamped_natCast lostExp
 
+/-- Any recovery at or above 100 clamps to 100% and restores the full lost EXP
+(the C4 2179 effect param 200 shares this full-restore clamp). -/
+theorem reviveRestored_of_ge_hundred (lostExp : Nat) {recovery : Rat}
+    (h : 100 ≤ recovery) : reviveRestored lostExp recovery = lostExp := by
+  unfold reviveRestored
+  have h1 : ¬ (recovery < 0) := by grind
+  have hclamp : (if recovery < 0 then (0 : Rat) else if 100 < recovery then 100 else recovery) = 100 := by
+    rw [if_neg h1]
+    by_cases hgt : 100 < recovery
+    · rw [if_pos hgt]
+    · rw [if_neg hgt]; grind
+  rw [hclamp]
+  have hx : (lostExp : Rat) * 100 / 100 = (lostExp : Rat) := by grind
+  rw [hx]
+  exact roundHalfUpClamped_natCast lostExp
+
 theorem reviveRestored_zero_lost (recovery : Rat) : reviveRestored 0 recovery = 0 := by
   unfold reviveRestored
   have h : ((0 : Nat) : Rat) *
@@ -301,6 +320,31 @@ theorem reviveRestored_zero_lost (recovery : Rat) : reviveRestored 0 recovery = 
     · by_cases h2 : 100 < recovery <;> simp [h1, h2] <;> grind
   rw [h]
   exact roundHalfUpClamped_zero
+
+theorem reviveRestored_le_lost (lostExp : Nat) (recovery : Rat) :
+    reviveRestored lostExp recovery ≤ lostExp := by
+  unfold reviveRestored
+  have hnn : (0 : Rat) ≤ (lostExp : Rat) := by exact_mod_cast Nat.zero_le lostExp
+  have hcle : (if recovery < 0 then (0 : Rat) else if 100 < recovery then 100 else recovery) ≤ 100 := by
+    by_cases h1 : recovery < 0
+    · simp [h1]; grind
+    · by_cases h2 : 100 < recovery
+      · simp [h1, h2]
+      · simp [h1, h2]; grind
+  have hmul : (lostExp : Rat) * (if recovery < 0 then (0 : Rat) else if 100 < recovery then 100 else recovery) ≤
+      (lostExp : Rat) * 100 :=
+    Rat.mul_le_mul_of_nonneg_left hcle hnn
+  have h1 := Rat.mul_le_mul_of_nonneg_right hmul (by grind : (0 : Rat) ≤ 1 / 100)
+  have hdiv : (lostExp : Rat) * (if recovery < 0 then (0 : Rat) else if 100 < recovery then 100 else recovery) / 100 ≤
+      (lostExp : Rat) := by
+    calc
+      (lostExp : Rat) * (if recovery < 0 then (0 : Rat) else if 100 < recovery then 100 else recovery) / 100 =
+          (lostExp : Rat) * (if recovery < 0 then (0 : Rat) else if 100 < recovery then 100 else recovery) * (1 / 100) := by grind
+      _ ≤ (lostExp : Rat) * 100 * (1 / 100) := h1
+      _ = (lostExp : Rat) := by grind
+  have hmono := roundHalfUpClamped_monotone hdiv
+  rw [roundHalfUpClamped_natCast] at hmono
+  exact hmono
 
 -- Pet reward pipeline composition and non-tautological cap/gain spec
 theorem petRewardPipelineOwnerBase_eq (adjustedExp remaining ownerShare servitorPenalty : Rat) :
@@ -332,5 +376,23 @@ theorem petAwardExp_gain_when_uncapped (exp : Nat) (expRate : Rat) (maxExpMinusO
     petAwardExp exp expRate maxExpMinusOne = exp + petAwardExpGain exp expRate := by
   unfold petAwardExp petAwardExpGain at *
   exact Nat.min_eq_right h
+
+/-- D-07 pet fixed-split parity: the owner's SP award takes the shared EXP/EXPSP
+expMul (100 at 22% Expertise penalty -> 22). -/
+theorem petOwnerAward_sp_applies_expMul :
+    (C4Spec.ExpMul.petOwnerAward 100 100 1 1 1 (22 / 100)).2 = 22 := by
+  unfold C4Spec.ExpMul.petOwnerAward C4Spec.ExpMul.petOwnerSp C4Spec.ExpMul.petTrunc
+  have h : ((100 : Nat) : Rat) * 1 * 1 * (22 / 100) = ((22 : Nat) : Rat) := by grind
+  rw [h]
+  exact truncRat_natCast 22
+
+/-- D-07 pet fixed-split parity: the pet-side SP award takes the shared EXP/EXPSP
+expMul as well. -/
+theorem petShareAward_sp_applies_expMul :
+    (C4Spec.ExpMul.petShareAward 100 100 1 1 1 (22 / 100)).2 = 22 := by
+  unfold C4Spec.ExpMul.petShareAward C4Spec.ExpMul.petShareSp C4Spec.ExpMul.petTrunc
+  have h : ((100 : Nat) : Rat) * 1 * 1 * (22 / 100) = ((22 : Nat) : Rat) := by grind
+  rw [h]
+  exact truncRat_natCast 22
 
 end C4Spec.Proofs.Pet

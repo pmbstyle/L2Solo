@@ -1,19 +1,24 @@
-/-! # Chronicle 4 alliance, Olympiad, hero and Noblesse parameterized models
+/-! # Chronicle 4 alliance, Olympiad, hero and Noblesse models
 
-Alliance management, Olympiad competition/hero rules and Noblesse effect entitlements are
-authority-blocked (issues 334/349/350): no pinned C4 values exist for the alliance clan cap
-(public sources disagree: 3/5/12), the Olympiad cycle/scoring/hero count/duration, or the
-Noblesse entitlements. This module therefore models the structural gates and transitions
-with caller-supplied parameters and proves only parameterized invariants — no canonical
-numeric value is asserted as proven. The Noblesse eligibility condition (level 76 and
-third-class transfer) is the C4-stated grant rule and is modelled explicitly. -/
+Alliance management: the DEC-16 final-fixed canonical C4 policy is modelled with explicit
+constants and predicates — a 12-clan alliance cap including the leader (`c4AllianceParams`),
+minimum clan level 5 for creation, a 10-day (864000 s) create-after-dissolution lockout
+and a 24-hour (86400 s) oust/dismiss penalty — alongside the parameterized structural
+formation/invite/leave/dissolve transitions (`AllianceParams`). Olympiad competition/hero
+rules and Noblesse effect entitlements remain authority-blocked (issue 350; alliance and
+clan-war runtime gaps are tracked in issues 334/349): no pinned C4 values exist for the
+Olympiad cycle/scoring/hero count/duration or the Noblesse entitlements, so those model
+only structural gates with caller-supplied parameters. The
+Noblesse eligibility condition (level 76 and third-class transfer) is the C4-stated grant
+rule and is modelled explicitly. -/
 
 namespace C4Spec.Social
 
-/-! ## Alliance management (authority-blocked cap) -/
+/-! ## Alliance management (structural transitions + DEC-16 canonical policy) -/
 
-/-- Authority-blocked alliance policy parameter: a per-alliance clan cap supplied by the
-caller (the canonical C4 cap is not pinned). -/
+/-- Alliance policy parameter: a per-alliance clan cap supplied by the caller. The
+canonical C4 value is `c4AllianceParams` (`maxClans = 12`, including the leader); callers
+may still instantiate other caps for structural proofs. -/
 structure AllianceParams where
   maxClans : Nat
   deriving DecidableEq, Repr
@@ -62,6 +67,43 @@ def allianceLeave (st : AllianceState) (clan : Nat) : AllianceState :=
 /-- Dissolve: clear all members and mark dissolved. -/
 def allianceDissolve (st : AllianceState) : AllianceState :=
   { st with members := [], dissolved := true }
+
+/-! ## DEC-16 canonical C4 alliance policy -/
+
+/-- Canonical C4 alliance clan cap: 12 clans including the leader. -/
+def c4AllianceMaxClans : Nat := 12
+
+/-- Canonical C4 alliance formation parameters: 12-clan cap including the leader. -/
+def c4AllianceParams : AllianceParams := { maxClans := c4AllianceMaxClans }
+
+/-- Canonical C4 minimum clan level for alliance creation: 5. -/
+def c4AllianceMinClanLevel : Nat := 5
+
+/-- Canonical C4 create-after-dissolution lockout: 10 days. -/
+def c4AllianceCreateAfterDissolveDays : Nat := 10
+
+/-- Canonical C4 create-after-dissolution lockout in seconds: 10 days = 864000 s. -/
+def c4AllianceCreateAfterDissolveSec : Nat := 864000
+
+/-- Canonical C4 oust/dismiss penalty duration: 24 hours. -/
+def c4AllianceOustDismissPenaltyHours : Nat := 24
+
+/-- Canonical C4 oust/dismiss penalty duration in seconds: 24 h = 86400 s. -/
+def c4AllianceOustDismissPenaltySec : Nat := 86400
+
+/-- Alliance creation level gate: clan level at least 5. -/
+def allianceCreationLevelOk (clanLevel : Nat) : Bool :=
+  decide (c4AllianceMinClanLevel ≤ clanLevel)
+
+/-- Create-after-dissolution gate: 10 days (864000 s) must have elapsed since the
+clan's dissolution before a new alliance can be created. -/
+def allianceCreateAfterDissolveOk (dissolvedAt now : Nat) : Bool :=
+  decide (dissolvedAt + c4AllianceCreateAfterDissolveSec ≤ now)
+
+/-- Oust/dismiss 24-hour penalty gate: active until 24 h (86400 s) have elapsed
+since the oust/dismiss event. -/
+def allianceOustDismissPenaltyActive (eventAt now : Nat) : Bool :=
+  decide (now < eventAt + c4AllianceOustDismissPenaltySec)
 
 /-! ## Olympiad competition and hero selection (authority-blocked parameters) -/
 
