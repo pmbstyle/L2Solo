@@ -2012,21 +2012,20 @@
       }
     },
     {
-      "id": "magic-rate-unarmed-base",
+      "id": "magic-rate-wit20-base",
       "ruleId": "crit.magic",
       "arithmetic": "f64",
       "inputs": {
-        "id": "unarmed-base",
-        "multiplier": 1,
-        "add": 0,
-        "wit": 20,
-        "weapon": false
+        "id": "wit20-base",
+        "casterWitFactor": 1,
+        "mul": 1,
+        "add": 0
       },
       "expected": {
-        "magicCritRate": 8
+        "magicCritRate": 0.5
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-hit-rules",
           "l2solo-js-attack",
@@ -2042,21 +2041,20 @@
       }
     },
     {
-      "id": "magic-rate-unarmed-wild-magic-x4",
+      "id": "magic-rate-wit20-wild-magic-x4",
       "ruleId": "crit.magic",
       "arithmetic": "f64",
       "inputs": {
-        "id": "unarmed-wild-magic-x4",
-        "multiplier": 4,
-        "add": 0,
-        "wit": 20,
-        "weapon": false
+        "id": "wit20-wild-magic-x4",
+        "casterWitFactor": 1,
+        "mul": 4,
+        "add": 0
       },
       "expected": {
-        "magicCritRate": 32
+        "magicCritRate": 2
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-hit-rules",
           "l2solo-js-attack",
@@ -2072,21 +2070,20 @@
       }
     },
     {
-      "id": "magic-rate-unarmed-add-10",
+      "id": "magic-rate-wit20-add-10",
       "ruleId": "crit.magic",
       "arithmetic": "f64",
       "inputs": {
-        "id": "unarmed-add-10",
-        "multiplier": 1,
-        "add": 10,
-        "wit": 20,
-        "weapon": false
+        "id": "wit20-add-10",
+        "casterWitFactor": 1,
+        "mul": 1,
+        "add": 10
       },
       "expected": {
-        "magicCritRate": 18
+        "magicCritRate": 10.5
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-hit-rules",
           "l2solo-js-attack",
@@ -2102,21 +2099,50 @@
       }
     },
     {
-      "id": "magic-rate-armed-wit20-base",
+      "id": "magic-rate-wit20-legacy-armed-same",
       "ruleId": "crit.magic",
       "arithmetic": "f64",
       "inputs": {
-        "id": "armed-wit20-base",
-        "multiplier": 1,
-        "add": 0,
-        "wit": 20,
-        "weapon": true
+        "id": "wit20-legacy-armed-same",
+        "casterWitFactor": 1,
+        "mul": 1,
+        "add": 0
       },
       "expected": {
-        "magicCritRate": 8
+        "magicCritRate": 0.5
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      },
+      "notes": "The armed/weapon gate of the pre-cutover per-mille formula is removed: the same WIT factor/mul/add yields the same chance with or without a weapon."
+    },
+    {
+      "id": "magic-rate-wit30-base",
+      "ruleId": "crit.magic",
+      "arithmetic": "f64",
+      "inputs": {
+        "id": "wit30-base",
+        "casterWitFactor": 1.63,
+        "mul": 1,
+        "add": 0
+      },
+      "expected": {
+        "magicCritRate": 0.815
+      },
+      "provenance": {
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-hit-rules",
           "l2solo-js-attack",
@@ -2132,21 +2158,20 @@
       }
     },
     {
-      "id": "magic-rate-armed-wit30-base",
+      "id": "magic-rate-wit30-wild-magic",
       "ruleId": "crit.magic",
       "arithmetic": "f64",
       "inputs": {
-        "id": "armed-wit30-base",
-        "multiplier": 1,
-        "add": 0,
-        "wit": 30,
-        "weapon": true
+        "id": "wit30-wild-magic",
+        "casterWitFactor": 1.63,
+        "mul": 4,
+        "add": 0
       },
       "expected": {
-        "magicCritRate": 13.04
+        "magicCritRate": 3.26
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-hit-rules",
           "l2solo-js-attack",
@@ -2162,21 +2187,20 @@
       }
     },
     {
-      "id": "magic-rate-armed-wit30-wild-magic",
+      "id": "magic-rate-wit30-wild-magic-add",
       "ruleId": "crit.magic",
       "arithmetic": "f64",
       "inputs": {
-        "id": "armed-wit30-wild-magic",
-        "multiplier": 4,
-        "add": 0,
-        "wit": 30,
-        "weapon": true
+        "id": "wit30-wild-magic-add",
+        "casterWitFactor": 1.63,
+        "mul": 4,
+        "add": 10
       },
       "expected": {
-        "magicCritRate": 52.16
+        "magicCritRate": 13.26
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-hit-rules",
           "l2solo-js-attack",
@@ -2192,51 +2216,20 @@
       }
     },
     {
-      "id": "magic-rate-armed-wit30-wild-magic-add",
+      "id": "magic-rate-wit40-base",
       "ruleId": "crit.magic",
       "arithmetic": "f64",
       "inputs": {
-        "id": "armed-wit30-wild-magic-add",
-        "multiplier": 4,
-        "add": 10,
-        "wit": 30,
-        "weapon": true
+        "id": "wit40-base",
+        "casterWitFactor": 2.65,
+        "mul": 1,
+        "add": 0
       },
       "expected": {
-        "magicCritRate": 62.16
+        "magicCritRate": 1.325
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
-        "citationIds": [
-          "l2solo-js-hit-rules",
-          "l2solo-js-attack",
-          "l2solo-js-c4-weapon-sa",
-          "l2solo-js-game-time",
-          "l2solo-js-formulas",
-          "l2solo-js-effect-stats",
-          "l2solo-js-skill-rules-data",
-          "l2solo-js-equipment-skills-data",
-          "l2solo-js-weapon-sa-data",
-          "l2solo-rust-c4-rules-verified"
-        ]
-      }
-    },
-    {
-      "id": "magic-rate-armed-wit40-base",
-      "ruleId": "crit.magic",
-      "arithmetic": "f64",
-      "inputs": {
-        "id": "armed-wit40-base",
-        "multiplier": 1,
-        "add": 0,
-        "wit": 40,
-        "weapon": true
-      },
-      "expected": {
-        "magicCritRate": 21.2
-      },
-      "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-hit-rules",
           "l2solo-js-attack",
@@ -2257,16 +2250,15 @@
       "arithmetic": "f64",
       "inputs": {
         "id": "curse-of-abyss-0p7",
-        "multiplier": 0.7,
-        "add": 0,
-        "wit": 20,
-        "weapon": true
+        "casterWitFactor": 1,
+        "mul": 0.7,
+        "add": 0
       },
       "expected": {
-        "magicCritRate": 5.6
+        "magicCritRate": 0.35
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-hit-rules",
           "l2solo-js-attack",
@@ -2282,21 +2274,20 @@
       }
     },
     {
-      "id": "magic-rate-armed-wit99-cap",
+      "id": "magic-rate-wit99-no-cap",
       "ruleId": "crit.magic",
       "arithmetic": "f64",
       "inputs": {
-        "id": "armed-wit99-cap",
-        "multiplier": 1,
-        "add": 0,
-        "wit": 99,
-        "weapon": true
+        "id": "wit99-no-cap",
+        "casterWitFactor": 47.2,
+        "mul": 1,
+        "add": 0
       },
       "expected": {
-        "magicCritRate": 300
+        "magicCritRate": 23.6
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-hit-rules",
           "l2solo-js-attack",
@@ -2309,24 +2300,24 @@
           "l2solo-js-weapon-sa-data",
           "l2solo-rust-c4-rules-verified"
         ]
-      }
+      },
+      "notes": "No upper clamp: WIT 99 factor 47.2 gives 23.6% (pre-cutover formula clamped the per-mille rate at 300)."
     },
     {
-      "id": "magic-rate-multiplier-cap",
+      "id": "magic-rate-mul100-wit30",
       "ruleId": "crit.magic",
       "arithmetic": "f64",
       "inputs": {
-        "id": "multiplier-cap",
-        "multiplier": 100,
-        "add": 0,
-        "wit": 30,
-        "weapon": true
+        "id": "mul100-wit30",
+        "casterWitFactor": 1.63,
+        "mul": 100,
+        "add": 0
       },
       "expected": {
-        "magicCritRate": 300
+        "magicCritRate": 81.5
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-hit-rules",
           "l2solo-js-attack",
@@ -2339,24 +2330,24 @@
           "l2solo-js-weapon-sa-data",
           "l2solo-rust-c4-rules-verified"
         ]
-      }
+      },
+      "notes": "No upper clamp: WIT 30 factor 1.63 with mul 100 gives 81.5%."
     },
     {
-      "id": "magic-rate-add-floor",
+      "id": "magic-rate-add-negative-wit20",
       "ruleId": "crit.magic",
       "arithmetic": "f64",
       "inputs": {
-        "id": "add-floor",
-        "multiplier": 1,
-        "add": -100,
-        "wit": 20,
-        "weapon": true
+        "id": "add-negative-wit20",
+        "casterWitFactor": 1,
+        "mul": 1,
+        "add": -100
       },
       "expected": {
-        "magicCritRate": 0
+        "magicCritRate": -99.5
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-hit-rules",
           "l2solo-js-attack",
@@ -2369,26 +2360,25 @@
           "l2solo-js-weapon-sa-data",
           "l2solo-rust-c4-rules-verified"
         ]
-      }
+      },
+      "notes": "No lower clamp: add -100 gives -99.5%."
     },
     {
-      "id": "magic-roll-at-rate",
+      "id": "magic-roll-chance2-at",
       "ruleId": "crit.magic",
       "arithmetic": "f64+boolean",
       "inputs": {
-        "id": "roll-at-rate",
-        "multiplier": 4,
+        "casterWitFactor": 1,
+        "mul": 4,
         "add": 0,
-        "wit": 20,
-        "weapon": false,
-        "roll": 0.032
+        "roll": 0.02
       },
       "expected": {
-        "magicCritRate": 32,
+        "magicCritRate": 2,
         "critical": false
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-hit-rules",
           "l2solo-js-attack",
@@ -2404,23 +2394,21 @@
       }
     },
     {
-      "id": "magic-roll-below-rate",
+      "id": "magic-roll-chance2-below",
       "ruleId": "crit.magic",
       "arithmetic": "f64+boolean",
       "inputs": {
-        "id": "roll-below-rate",
-        "multiplier": 4,
+        "casterWitFactor": 1,
+        "mul": 4,
         "add": 0,
-        "wit": 20,
-        "weapon": false,
-        "roll": 0.031
+        "roll": 0.0199
       },
       "expected": {
-        "magicCritRate": 32,
+        "magicCritRate": 2,
         "critical": true
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-hit-rules",
           "l2solo-js-attack",
@@ -2436,55 +2424,51 @@
       }
     },
     {
-      "id": "magic-roll-base-below",
+      "id": "magic-roll-chance0p5-at",
       "ruleId": "crit.magic",
       "arithmetic": "f64+boolean",
       "inputs": {
-        "id": "roll-base-below",
-        "multiplier": 1,
+        "casterWitFactor": 1,
+        "mul": 1,
         "add": 0,
-        "wit": 20,
-        "weapon": false,
-        "roll": 0.007
+        "roll": 0.005
       },
       "expected": {
-        "magicCritRate": 8,
-        "critical": true
-      },
-      "provenance": {
-        "method": "reference_formula_checked_against_js",
-        "citationIds": [
-          "l2solo-js-hit-rules",
-          "l2solo-js-attack",
-          "l2solo-js-c4-weapon-sa",
-          "l2solo-js-game-time",
-          "l2solo-js-formulas",
-          "l2solo-js-effect-stats",
-          "l2solo-js-skill-rules-data",
-          "l2solo-js-equipment-skills-data",
-          "l2solo-js-weapon-sa-data",
-          "l2solo-rust-c4-rules-verified"
-        ]
-      }
-    },
-    {
-      "id": "magic-roll-base-at",
-      "ruleId": "crit.magic",
-      "arithmetic": "f64+boolean",
-      "inputs": {
-        "id": "roll-base-at",
-        "multiplier": 1,
-        "add": 0,
-        "wit": 20,
-        "weapon": false,
-        "roll": 0.008
-      },
-      "expected": {
-        "magicCritRate": 8,
+        "magicCritRate": 0.5,
         "critical": false
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-hit-rules",
+          "l2solo-js-attack",
+          "l2solo-js-c4-weapon-sa",
+          "l2solo-js-game-time",
+          "l2solo-js-formulas",
+          "l2solo-js-effect-stats",
+          "l2solo-js-skill-rules-data",
+          "l2solo-js-equipment-skills-data",
+          "l2solo-js-weapon-sa-data",
+          "l2solo-rust-c4-rules-verified"
+        ]
+      }
+    },
+    {
+      "id": "magic-roll-chance0p5-below",
+      "ruleId": "crit.magic",
+      "arithmetic": "f64+boolean",
+      "inputs": {
+        "casterWitFactor": 1,
+        "mul": 1,
+        "add": 0,
+        "roll": 0.0049
+      },
+      "expected": {
+        "magicCritRate": 0.5,
+        "critical": true
+      },
+      "provenance": {
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-hit-rules",
           "l2solo-js-attack",
@@ -2505,19 +2489,22 @@
       "arithmetic": "f64+integer",
       "inputs": {
         "id": "magic-noncrit",
+        "casterWitFactor": 1,
+        "mul": 1,
+        "add": 0,
         "mAtk": 100,
         "power": 12,
         "mDef": 40,
-        "magicCritRate": 8,
         "critRoll": 0.5
       },
       "expected": {
+        "magicCritRate": 0.5,
         "critical": false,
         "rawDamage": 273,
         "damage": 273
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-hit-rules",
           "l2solo-js-attack",
@@ -2538,19 +2525,22 @@
       "arithmetic": "f64+integer",
       "inputs": {
         "id": "magic-crit",
+        "casterWitFactor": 1,
+        "mul": 1,
+        "add": 0,
         "mAtk": 100,
         "power": 12,
         "mDef": 40,
-        "magicCritRate": 32,
-        "critRoll": 0.0005
+        "critRoll": 0.004
       },
       "expected": {
+        "magicCritRate": 0.5,
         "critical": true,
         "rawDamage": 1092,
         "damage": 1092
       },
       "provenance": {
-        "method": "reference_formula_checked_against_js",
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-hit-rules",
           "l2solo-js-attack",
@@ -2637,7 +2627,7 @@
       "arithmetic": "integer+data",
       "inputs": {
         "source": "crates/l2-skills-core/src/skill_rules_data.rs @ b7df731ac2c00d773611f4e354ed4615398aa414",
-        "relation": "magicCriticalRate = clamp(8 * WIT_mod(when armed) * mCritRateMul + mCritRateAdd, 0, 300)"
+        "relation": "final magicCritRate = casterWITfactor * 0.5 * mCritRateMul + mCritRateAdd (no armed/weapon gate, no clamp); these skill rows provide the mCritRateMul/mCritRateAdd stat inputs"
       },
       "expected": {
         "mCritRateMulSkillCount": 10,

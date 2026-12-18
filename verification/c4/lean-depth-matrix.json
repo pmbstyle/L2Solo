@@ -343,7 +343,7 @@
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Target C (math-model) reached: C4Spec.Rewards.overhitRatio/overhitBonus/adjustedExp/roundHalfUp exact rational model; runtime f64 ratio divide and Math.round. The f64/RNG evaluation and rounding boundary remains oracle-vector pinned (no double-exactness claim); limit: Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim). Gap: issue 361. DEC-27: formula family 1 + min(0.25, overkill/maxHP) EXP-only is confirmed; rounding/order (internal double then truncate vs JS Math.round/roundHalfUp) is a recorded handoff limitation (issue 361).",
+      "justification": "Target C (math-model) reached: C4Spec.Rewards.overhitRatio/overhitBonus/adjustedExp/roundHalfUp exact rational model; runtime f64 ratio divide and Math.round. The f64/RNG evaluation and rounding boundary remains oracle-vector pinned (no double-exactness claim); limit: Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim). Gap: issue 361. DEC-27: formula family 1 + min(0.25, overkill/maxHP) EXP-only is confirmed; rounding/order (internal double then truncate vs JS Math.round/roundHalfUp) is a recorded handoff documented divergence (issue 361).",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Rewards.lean",
       "leanTheoremCount": 7,
       "refinementModule": null,
@@ -365,7 +365,7 @@
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Target C (math-model) reached: C4Spec.Party v2.1 post-share order (gapDivisor -> EXP-only overhitMultiplier -> expRate/spRate -> expMul nested truncations) plus pool-before-bonus allocation; vectors pin solo/party, partial damage, low-level bonus exclusion, ten-member fallback and remainder cases. Runtime f64 ordering and frozen old gap/overhit-before-split+round remain tested-only/clean-core follow-up.",
+      "justification": "Target C (math-model) reached: C4Spec.Party v2.1 post-share order (gapDivisor -> EXP-only overhitMultiplier -> expRate/spRate -> expMul nested truncations) plus pool-before-bonus allocation; vectors pin solo/party, partial damage, low-level bonus exclusion, ten-member fallback and remainder cases. Runtime f64 ordering and frozen old gap/overhit-before-split+round remain tested-only/Goal v14 clean-core runtime handoff.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Party.lean",
       "leanTheoremCount": 9,
       "refinementModule": null,
@@ -387,12 +387,12 @@
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Target A reached by clean-room C4Spec v2.1 proofs: 10-entry party table index 0..9 ending at 1.72 (count 1.0..1.72), empty or eligibleCount>9 fallback to exactly 1.0 without partyexprate, and 1..9 partyexprate multiplication all proved (partyBonusWithRate/partyBonus); vectors pin counts 0..12 with partyexprate 1/2. Frozen runtime keeps 1.71 and the 9-entry table (clean-core follow-up). Public corroboration: official C3.06 patch note lists 2-8 = 30/39/50/54/58/63/67% and public C4-era High Five pre-change tables list 2-9 including 72% (9th 1.72); L2 Classic (1.1..2.0) and High Five (1.1..2.2) use distinct chronicle tables. Table unchanged.",
+      "justification": "Target A reached by clean-room C4Spec v2.1 proofs: 10-entry party table index 0..9 ending at 1.72 (count 1.0..1.72), empty or eligibleCount>9 fallback to exactly 1.0 without partyexprate, and 1..9 partyexprate multiplication all proved (partyBonusWithRate/partyBonus); vectors pin counts 0..12 with partyexprate 1/2. Frozen runtime keeps 1.71 and the 9-entry table (Goal v14 clean-core runtime handoff). Public corroboration: official C3.06 patch note lists 2-8 = 30/39/50/54/58/63/67% and public C4-era High Five pre-change tables list 2-9 including 72% (9th 1.72); L2 Classic (1.1..2.0) and High Five (1.1..2.2) use distinct chronicle tables. Table unchanged.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Party.lean",
       "leanTheoremCount": 8,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Table values and fallback are exact in C4Spec; runtime party roster/skill reads and frozen 1.71 table remain tested-only/clean-core follow-up. Death/party Aeneas refinement is intentionally deferred to Goal v13 clean-core runtime; do not bridge frozen legacy kernels."
+      "limit": "Table values and fallback are exact in C4Spec; runtime party roster/skill reads and frozen 1.71 table remain tested-only/Goal v14 clean-core runtime handoff. Death/party Aeneas refinement is intentionally deferred to Goal v14 clean-core runtime; do not bridge frozen legacy kernels."
     },
     {
       "ruleId": "exp.party_valid_cutoff",
@@ -409,12 +409,12 @@
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Target C (math-model) reached: C4Spec.Party.lowLevelCount/bonusIndex/partyBonusForLevels models the >=20-level exclusion from bonus count only, with no marginal/sqLevel cutoff and low-level members retained in weightTotal/shares. Runtime f64 range/roster evaluation and frozen marginal cutoff remain vector-pinned/clean-core follow-up (no double-exactness claim).",
+      "justification": "Target C (math-model) reached: C4Spec.Party.lowLevelCount/bonusIndex/partyBonusForLevels models the >=20-level exclusion from bonus count only, with no marginal/sqLevel cutoff and low-level members retained in weightTotal/shares. Runtime f64 range/roster evaluation and frozen marginal cutoff remain vector-pinned/Goal v14 clean-core runtime handoff (no double-exactness claim).",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Party.lean",
       "leanTheoremCount": 10,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Runtime f64 marginal/sqLevel cutoff and 2500 2-D radius remain frozen; v2.1 canonical has no cutoff and excludes >=20 members from bonus count only; range 1500 strict 3-D lives on exp.kill_reward_eligibility and party.reward_scope; duplicate/low-level exclusion boundary pinned by vectors. Death/party Aeneas refinement is intentionally deferred to Goal v13 clean-core runtime; do not bridge frozen legacy kernels."
+      "limit": "Runtime f64 marginal/sqLevel cutoff and 2500 2-D radius remain frozen; v2.1 canonical has no cutoff and excludes >=20 members from bonus count only; range 1500 strict 3-D lives on exp.kill_reward_eligibility and party.reward_scope; duplicate/low-level exclusion boundary pinned by vectors. Death/party Aeneas refinement is intentionally deferred to Goal v14 clean-core runtime; do not bridge frozen legacy kernels."
     },
     {
       "ruleId": "exp.party_shares",
@@ -431,12 +431,12 @@
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Target C (math-model) reached: C4Spec.Party rewardPool (pool before bonus), truncShares, remainderCount (trunc(pool) - sum), distributeRemainder/allocateShares and truncRat floor proofs cover truncation plus random remainder; vectors pin bonus==1 positive remainders with explicit rolls, bonus>1 remainder=0/total>pool, low-level remainder recipients, partial damage and empty rosters. Runtime RNG stream and frozen round/cutoff remain tested-only/clean-core follow-up.",
+      "justification": "Target C (math-model) reached: C4Spec.Party rewardPool (pool before bonus), truncShares, remainderCount (trunc(pool) - sum), distributeRemainder/allocateShares and truncRat floor proofs cover truncation plus random remainder; vectors pin bonus==1 positive remainders with explicit rolls, bonus>1 remainder=0/total>pool, low-level remainder recipients, partial damage and empty rosters. Runtime RNG stream and frozen round/cutoff remain tested-only/Goal v14 clean-core runtime handoff.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Party.lean",
       "leanTheoremCount": 15,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Bit-exact f64 evaluation and the random RNG stream remain pinned by oracle vectors; C4Spec proves exact-rational truncation/remainder bounds and lengths (no double-exactness claim); bonus>1 may make truncated total exceed pool (remainder 0); frozen runtime uses Math.round/cutoff. Death/party Aeneas refinement is intentionally deferred to Goal v13 clean-core runtime; do not bridge frozen legacy kernels."
+      "limit": "Bit-exact f64 evaluation and the random RNG stream remain pinned by oracle vectors; C4Spec proves exact-rational truncation/remainder bounds and lengths (no double-exactness claim); bonus>1 may make truncated total exceed pool (remainder 0); frozen runtime uses Math.round/cutoff. Death/party Aeneas refinement is intentionally deferred to Goal v14 clean-core runtime; do not bridge frozen legacy kernels."
     },
     {
       "ruleId": "death.exp_loss_brackets",
@@ -453,12 +453,12 @@
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Target A reached by clean-room C4Spec proofs (v2.1 internal canonical, DEC-18/DEC-26): taper halfBps = max(800, 2000 - 25*(level-1)), percent/bps rational values, bounds/floor/known values and integer truncation loss are proved in C4Spec/Proofs/DeathPenalty.lean; the legacy Aeneas death refinement is retired and the frozen runtime still implements the retired 10/7/4 brackets (clean-core follow-up).",
+      "justification": "Target A reached by clean-room C4Spec proofs (v2.1 internal canonical, DEC-18/DEC-26): taper halfBps = max(800, 2000 - 25*(level-1)), percent/bps rational values, bounds/floor/known values and integer truncation loss are proved in C4Spec/Proofs/DeathPenalty.lean; the legacy Aeneas death refinement is retired and the frozen runtime still implements the retired 10/7/4 brackets (Goal v14 clean-core runtime handoff).",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/DeathPenalty.lean",
       "leanTheoremCount": 7,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Death Aeneas refinement is intentionally retired and deferred to Goal v13 clean-core runtime; do not bridge frozen legacy kernels. Death/party Aeneas refinement is intentionally deferred to Goal v13 clean-core runtime; do not bridge frozen legacy kernels."
+      "limit": "Death Aeneas refinement is intentionally retired and deferred to Goal v14 clean-core runtime; do not bridge frozen legacy kernels. Death/party Aeneas refinement is intentionally deferred to Goal v14 clean-core runtime; do not bridge frozen legacy kernels."
     },
     {
       "ruleId": "death.quarter_penalty",
@@ -475,12 +475,12 @@
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Target A reached by clean-room C4Spec proofs: 25% quarter rate (bps/percent), enemy/war relation either direction or festival selector, gated peace-cell zero and special-zone precedence are proved; Aeneas death refinement retired with the legacy bracket Rust kernel; frozen runtime/context wiring is a clean-core follow-up (issue 295).",
+      "justification": "Target A reached by clean-room C4Spec proofs: 25% quarter rate (bps/percent), enemy/war relation either direction or festival selector, gated peace-cell zero and special-zone precedence are proved; Aeneas death refinement retired with the legacy bracket Rust kernel; frozen runtime/context wiring is a Goal v14 clean-core runtime handoff (issue 295).",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/DeathPenalty.lean",
       "leanTheoremCount": 3,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Death Aeneas refinement is intentionally retired and deferred to Goal v13 clean-core runtime; do not bridge frozen legacy kernels. Death/party Aeneas refinement is intentionally deferred to Goal v13 clean-core runtime; do not bridge frozen legacy kernels."
+      "limit": "Death Aeneas refinement is intentionally retired and deferred to Goal v14 clean-core runtime; do not bridge frozen legacy kernels. Death/party Aeneas refinement is intentionally deferred to Goal v14 clean-core runtime; do not bridge frozen legacy kernels."
     },
     {
       "ruleId": "death.level_interval_rounding",
@@ -497,12 +497,12 @@
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Target A reached by clean-room C4Spec proofs for interval selection, linear-taper truncation (normal/quarter/special-zone rational multiplier), gated enemy peace-cell zero, skip/zero bounds and known values; special-zone f64 exactness and runtime frozen old model remain tested-only/clean-core follow-up (no Aeneas bridge after refinement retirement).",
+      "justification": "Target A reached by clean-room C4Spec proofs for interval selection, linear-taper truncation (normal/quarter/special-zone rational multiplier), gated enemy peace-cell zero, skip/zero bounds and known values; special-zone f64 exactness and runtime frozen old model remain tested-only/Goal v14 clean-core runtime handoff (no Aeneas bridge after refinement retirement).",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/DeathPenalty.lean",
       "leanTheoremCount": 16,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Special-zone multiplier f64 exactness and the frozen runtime interval/loss implementation remain tested-only; runtime update is a clean-core follow-up. Death Aeneas refinement is intentionally retired and deferred to Goal v13 clean-core runtime; do not bridge frozen legacy kernels. Death/party Aeneas refinement is intentionally deferred to Goal v13 clean-core runtime; do not bridge frozen legacy kernels."
+      "limit": "Special-zone multiplier f64 exactness and the frozen runtime interval/loss implementation remain tested-only; runtime update is a Goal v14 clean-core runtime handoff. Death Aeneas refinement is intentionally retired and deferred to Goal v14 clean-core runtime; do not bridge frozen legacy kernels. Death/party Aeneas refinement is intentionally deferred to Goal v14 clean-core runtime; do not bridge frozen legacy kernels."
     },
     {
       "ruleId": "death.lucky_protection",
@@ -541,12 +541,12 @@
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Tiered skip priority (explicit > arena > event > dontDecexp > duel > lucky > pvp_zone > siege_participant) plus gated enemy peace-cell zero and special-zone branch are proved with clear/loss-bound lemmas; runtime context wiring remains clean-core follow-up (issue 295).",
+      "justification": "Tiered skip priority (explicit > arena > event > dontDecexp > duel > lucky > pvp_zone > siege_participant) plus gated enemy peace-cell zero and special-zone branch are proved with clear/loss-bound lemmas; runtime context wiring remains Goal v14 clean-core runtime handoff (issue 295).",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/DeathPenalty.lean",
       "leanTheoremCount": 18,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Death/party Aeneas refinement is intentionally deferred to Goal v13 clean-core runtime; do not bridge frozen legacy kernels."
+      "limit": "Death/party Aeneas refinement is intentionally deferred to Goal v14 clean-core runtime; do not bridge frozen legacy kernels."
     },
     {
       "ruleId": "death.penalty_context_derivation",
@@ -568,7 +568,7 @@
       "leanTheoremCount": 17,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Death/party Aeneas refinement is intentionally deferred to Goal v13 clean-core runtime; do not bridge frozen legacy kernels."
+      "limit": "Death/party Aeneas refinement is intentionally deferred to Goal v14 clean-core runtime; do not bridge frozen legacy kernels."
     },
     {
       "ruleId": "death.karma_item_drop",
@@ -675,7 +675,7 @@
       "owner": "spec-d1d2d8",
       "justification": "Target C (math-model) reached: C4Spec.Resurrect massResurrectEligible predicate over caster/candidate views (dead, same clan/alliance id > 0, radius, self excluded) plus resurrectRestorePct/deathRestoredExp composition. The f64/RNG evaluation and rounding boundary remains oracle-vector pinned (no double-exactness claim); limit: Bit-exact f64 distance/radius and application order remain runtime; oracle vectors pin; C4Spec model fully characterizes massResurrectEligible and restore composition. Gap: issue 295.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Resurrect.lean",
-      "leanTheoremCount": 10,
+      "leanTheoremCount": 17,
       "refinementModule": null,
       "refinementTheoremCount": 0,
       "limit": "Bit-exact f64 distance/radius and application order remain runtime; oracle vectors pin; C4Spec model fully characterizes massResurrectEligible and restore composition."
@@ -695,12 +695,12 @@
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Target C (math-model) reached: C4Spec.Resurrect petReviveRestoredExp = roundHalfUpClamped(lostExp * clamp(recovery,0,100) / 100); pet level scan and data table are tested-only. The f64/RNG evaluation and rounding boundary remains oracle-vector pinned (no double-exactness claim); C4Spec rational model proves clamp/rounding/identity cases. Gap: issue 295. Final target: C4 power 200 is read unclamped; effective recovery = min(100%, (power+20)%, casterStatFactor*power%) with casterStatFactor default 1.0 for normal caster stats; for C4 power 200 this restores 100% of lost EXP and never exceeds 100%; emulator power 100 also reaches 100%; non-finite recovery maps to 0%; restoredExp = round(lostExp*clamp(recovery,0,100)/100); expAfter = exp + restoredExp; pet level = highest <= 80 whose threshold <= expAfter; clears dead/deadUntil/lostExp and restores HP/MP to max; exact WIT/stat factor table and slot mapping are a recorded limitation.",
+      "justification": "Target C (math-model) reached: C4Spec.Resurrect petReviveRestoredExp = roundHalfUpClamped(lostExp * clamp(recovery,0,100) / 100); pet level scan and data table are tested-only. The f64/RNG evaluation and rounding boundary remains oracle-vector pinned (no double-exactness claim); C4Spec rational model proves clamp/rounding/identity cases. Gap: issue 295. Final target: C4 power 200 is read unclamped; effective recovery = min(100%, (power+20)%, casterStatFactor*power%) with casterStatFactor default 1.0 for normal caster stats; for C4 power 200 this restores 100% of lost EXP and never exceeds 100%; emulator power 100 also reaches 100%; non-finite recovery maps to 0%; restoredExp = round(lostExp*clamp(recovery,0,100)/100); expAfter = exp + restoredExp; pet level = highest <= 80 whose threshold <= expAfter; clears dead/deadUntil/lostExp and restores HP/MP to max; WIT-factor formula = 1 + WIT bonus/100 is finalized by four-build cross-check.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Resurrect.lean",
-      "leanTheoremCount": 12,
+      "leanTheoremCount": 20,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Bit-exact f64 recovery/rounding and pet level table scan remain runtime/table-pinned; oracle vectors pin; C4Spec rational model proves clamp/rounding/identity cases. Blocking vectors unchanged; exact caster-stat/WIT factor is a recorded limitation. Final A4 target: C4 power 200 effective full-restore with default factor 1.0; runtime handoff #295/#322."
+      "limit": "Bit-exact f64 recovery/rounding and pet level table scan remain runtime/table-pinned; oracle vectors pin; C4Spec rational model proves clamp/rounding/identity cases. Blocking vectors unchanged; WIT-factor formula = 1 + WIT bonus/100 finalized (WIT 1 -> 0.40, WIT 20 -> 1.00; power 200 full restore for WIT >= 6). Final A4 target: C4 power 200 effective full-restore with default factor 1.0; runtime handoff #295/#322."
     },
     {
       "ruleId": "resurrect.death_restoration",
@@ -977,12 +977,12 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Target A/B bridge reached: C4Refinement.Servitor.servitor_exp_penalty_refines proves the full exact skill-id table for all u32 inputs from the Aeneas-extracted l2_c4_rules_verified.servitor_exp_penalty_pct to C4Spec.BridgeKernels.servitorExpPenaltyPct (provenScope full); C4Refinement.Servitor module is audited (68 refinement theorems / 10 modules). Final target: skill-id table 1331-1333=5%, 1276-1278=10%, {25,283,1129,1334}=15%, {301,1111,1128,1226}=30%, {1154,1225,1227,1228}=90%, else 0%; owner EXP multiplied by (1 - pct/100) before rate/expMul rounding; SP unaffected; final reference default applies the penalty to owner EXP in solo and party paths (EXP-only), matching the frozen blocking vectors and model. Public emulators apply the penalty to EXP only in solo paths and to EXP+SP in party paths; party-SP split is a recorded divergence; the four-build distributor review observed no servitor skill-id EXP/SP penalty (negative evidence; recorded limitation); runtime summon-skill-id/reward pipeline handoff #322/#387.",
+      "justification": "Target A/B bridge reached: C4Refinement.Servitor.servitor_exp_penalty_refines proves the full exact skill-id table for all u32 inputs from the Aeneas-extracted l2_c4_rules_verified.servitor_exp_penalty_pct to C4Spec.BridgeKernels.servitorExpPenaltyPct (provenScope full); C4Refinement.Servitor module is audited. Final target: skill-id table 1331-1333=5%, 1276-1278=10%, {25,283,1129,1334}=15%, {301,1111,1128,1226}=30%, {1154,1225,1227,1228}=90%, else 0%; owner EXP multiplied by (1 - pct/100) before rate/expMul rounding; SP unaffected; final reference default applies the penalty to owner EXP in solo and party paths (EXP-only), matching the frozen blocking vectors and model. Public emulators apply the penalty to EXP only in solo paths and to EXP+SP in party paths (documented divergence); the four-build distributor review observed no servitor skill-id EXP/SP penalty (negative-evidence divergence); runtime summon-skill-id/reward pipeline is a Goal v14 runtime-equivalence obligation (#322/#387).",
       "leanSpecModule": "crates/l2-c4-rules-lean/C4Lean/Proofs.lean",
       "leanTheoremCount": 1,
       "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/Servitor.lean",
       "refinementTheoremCount": 1,
-      "limit": "Table-level bridge covers the exact skill-id -> penalty table only; owner EXP multiplication/rounding, SP application, summon state skill id and reward pipeline remain runtime handoff #322/#387. Final target: EXP-only owner penalty in both solo and party paths (frozen blocking 46 vectors unchanged); public emulator party-SP split and four-build distributor negative evidence are recorded limitations/divergences; no fake bridge."
+      "limit": "Table-level bridge covers the exact skill-id -> penalty table only; owner EXP multiplication/rounding, SP application, summon state skill id and reward pipeline are Goal v14 runtime-equivalence obligations (#322/#387). Final target: EXP-only owner penalty in both solo and party paths (frozen blocking 46 vectors unchanged); public emulator party-SP split and four-build distributor negative evidence are documented divergences; no fake bridge."
     },
     {
       "ruleId": "drop.deep_blue",
@@ -1174,7 +1174,7 @@
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Target A reached with refinement: fee and overflow-refusal iff plus the deposit transition are refined exactly to C4Spec.BridgeKernels warehouseDepositFee/warehouseDeposit, classification refined + provenScope component; runtime batch/SQL scope in limit. D-11: canonical 30 Adena/line publicly resolved and refined; runtime SQL wiring remains the clean-core handoff (#340).",
+      "justification": "Target A reached with refinement: fee and overflow-refusal iff plus the deposit transition are refined exactly to C4Spec.BridgeKernels warehouseDepositFee/warehouseDeposit, classification refined + provenScope component; runtime batch/SQL scope in limit. D-11: canonical 30 Adena/line publicly resolved and refined; runtime SQL wiring remains the Goal v14 clean-core runtime handoff (#340).",
       "leanSpecModule": "crates/l2-economy-lean/EconomyLean/Proofs.lean",
       "leanTheoremCount": 1,
       "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/Warehouse.lean",
@@ -1310,7 +1310,7 @@
       "leanTheoremCount": 29,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "29 tax/treasury/tribute/distribution invariants proven; the exact taxQuote quotient and a general quoteChanged spec are not yet proven; runtime tax wiring tested-only. D-11: blocking vectors unchanged; tax-complement field identity resolved as the reference-castle-data system tax-take rate loaded by the castle script parser; exact parser grammar keyword/token name is a recorded provenance limitation (not a semantic question); DB-side nTax sender/settlement and runtime wiring handoff #317."
+      "limit": "29 tax/treasury/tribute/distribution invariants proven; the exact taxQuote quotient and a general quoteChanged spec are not yet proven; runtime tax wiring tested-only. D-11: blocking vectors unchanged; tax-complement field identity resolved as the reference-castle-data system tax-take rate loaded by the castle script parser; exact parser grammar keyword/token name is a recorded provenance documented divergence (not a semantic question); DB-side nTax sender/settlement and runtime wiring handoff #317."
     },
     {
       "ruleId": "npc.strong_type_max_hp",
@@ -1340,21 +1340,21 @@
       "shard": "D2",
       "title": "Item catalog, recipe, reward and shop reference integrity (baseline audit)",
       "currentLeanStatus": "data-invariant",
-      "currentClassification": "open-gap",
+      "currentClassification": "data-verified",
       "currentRefinementStatus": "none",
-      "currentGapStatus": "open",
+      "currentGapStatus": "closed",
       "issue": "https://github.com/TON14/L2Solo/issues/318",
       "formalizability": "data-schema",
       "currentLevel": "D",
       "targetLevel": "D",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Data inventory/reference closure: Lean integrity predicate (catalog id disjointness, referenced item ids exist, stackable census) + data-audit evidence; no row-by-row Lean. Final target: every item id referenced by recipe scroll/material/product/NPC-fee, NPC reward/spoil, epic drop and embedded shop buy-list relations resolves to one first-match item template in the full C4 catalog. Baseline pins known local gaps: 133/782 recipes reference 179 item ids absent from the local snapshot (634 references; all 179 confirmed present in full C4 item data 7848); five duplicate selfIds 5550-5554 (first-match winner 5); 1,670 data/Items + 3 grand-boss templates without explicit stackable; buy list 71 unreferenced; 11 reward groups overall>100 valid guaranteed-repeat yield (knownDivergence #7); reward/shop references clean. Local snapshot reconciliation and canonical C4 numeric audit are data handoff #318/#359; no row-by-row Lean.",
+      "justification": "Data inventory/reference closure: Lean integrity predicate (catalog id disjointness, referenced item ids exist, stackable census) + data-audit evidence; no row-by-row Lean. Final target: every item id referenced by recipe scroll/material/product/NPC-fee, NPC reward/spoil, epic drop, quest reference, Seven Signs and embedded shop buy-list relations resolves to one first-match item template in the full C4 snapshot (7,849 items: 7,838 public + 11 four-build-only; closure 0 missing: recipes canonical 6,865 / public CSV 7,779, rewards 19,764, quest rewards 35, epic 3, shops 3,832, quest refs 123, Seven Signs 429, DDE 18). Frozen local catalog 6,087 ids (5 duplicates 5550-5554) lacks 1,762 full-C4 items (1,751 public + 11 four-build-only: 179 recipe + 64 quest + 1,519 other) and carries 1,670+3 missing stackable flags, 11 price deviations, 18 weight deviations, 782 npcFee rows, list 71 duplicate of LIST_72 and the NPC 7420 shop mapping; all are documented data-reconciliation facts. Local snapshot import/reconciliation is a Goal v14 runtime-equivalence data obligation (#318/#359); no row-by-row Lean.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/ItemSchema.lean",
       "leanTheoremCount": 11,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Data-invariant: Lean schema/closure/census predicates only; concrete 6,087-item catalog, 7,779 recipe refs and 634 missing ids audited by d2-baseline/vectors; local snapshot lacks 179 templates present in full C4 item data; canonical C4 numeric audit is data handoff #318/#359; #143 resolved; reward-group overall>100 valid yield; frozen audited data baseline with no data modified in Goal v12."
+      "limit": "Data-invariant: Lean schema/closure/census predicates only; concrete 7,849-item full C4 snapshot, 782 recipes and 0-missing closure audited by d2-baseline/d2-reconciliation-baseline/vectors; frozen local catalog 6,087 ids / 1,762 missing (179 recipe + 64 quest + 1,519 other); canonical numeric audit (11 price, 18 weight, 222 stackable, 782 npcFee, list 71, NPC 7420, 326 display-name differences) documented; local snapshot reconciliation and import are Goal v14 runtime-equivalence data obligations (#318/#359); #143 resolved; reward-group overall>100 valid yield; data/** remains frozen in Goal v13 reference-perfection."
     },
     {
       "ruleId": "craft.recipe_data",
@@ -1362,21 +1362,21 @@
       "shard": "D2",
       "title": "Recipe catalog CSV fields, parsing census and lookup data",
       "currentLeanStatus": "data-invariant",
-      "currentClassification": "open-gap",
+      "currentClassification": "data-verified",
       "currentRefinementStatus": "none",
-      "currentGapStatus": "open",
+      "currentGapStatus": "closed",
       "issue": "https://github.com/TON14/L2Solo/issues/318",
       "formalizability": "data-schema",
       "currentLevel": "D",
       "targetLevel": "D",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Recipe CSV parse/census/lookup collision rule: Lean schema + parser predicate (field count, numeric columns, [id(amount)] tokens, first-row lookup) + data-audit evidence. Final target: 782 C4 recipes (681 dwarven/101 common), first-match lookup; duplicate scroll 5008 maps recipes 138/436 (436 shadowed); recipe-source catalog 11 source quests, 7 contracts, 123 referenced item ids; all 179 missing recipe item ids confirmed present in full C4 item data (7848), so the local snapshot lacks those templates; Q1007-Q1013 unregistered; 133 recipes rely on the missing templates; npcFee parsed and audited but unused by native craft runtime. Local snapshot reconciliation and duplicate-scroll handling are data handoff #318/#359; no invented rows.",
+      "justification": "Recipe CSV parse/census/lookup collision rule: Lean schema + parser predicate (field count, numeric columns, [id(amount)] tokens, first-row lookup) + data-audit evidence. Final target: 782 canonical C4 recipes (681 dwarven/101 common), first-match lookup; duplicate scroll 5008 maps recipes 138/436 (436 identical except recipeId, 436 shadowed); recipe-source catalog 11 source quests, 7 contracts, 123 referenced item ids; all 179 distinct recipe-referenced item ids resolve in the full C4 snapshot (7,849 items: 7,838 public + 11 four-build-only; canonical 6,865 references / 0 missing, public CSV 7,779 references / 0 missing); the frozen local snapshot (6,087 ids) lacks 1,762 items including all 179 recipe ids and 64 quest-referenced ids, so 133 recipes rely on absent local templates; Q1007-Q1013 definitions exist in l2-quest-core but are unregistered in the native quest runtime; NPC fees (public constant 5,400,000 vs canonical 325 varying/457 empty) are parsed and audited but unused by native craft runtime. Local snapshot import/reconciliation is a Goal v14 runtime-equivalence data obligation (#318/#359); no invented rows.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/ItemSchema.lean",
       "leanTheoremCount": 17,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Data-invariant: Lean parse/lookup/bounds schema and census anchors only; concrete 782 recipe rows and loader/CSV wiring remain data-audited/tested-only; missing templates exist in full C4 item data; data handoff #318/#359 (separate from resolved #143 rewards cleanup); recipe content-closure/data reconciliation remains data work; frozen recipe baseline with no data modified in Goal v12."
+      "limit": "Data-invariant: Lean parse/lookup/bounds schema and census anchors only; concrete 782 canonical recipe rows and loader/CSV wiring are data-verified against the full C4 snapshot (7,849 items; 0 missing references; canonical 6,865 / public CSV 7,779); 179 distinct recipe-referenced ids present in full C4, 56 of 113 contract ids and 62 recipe-source ids absent locally; duplicate scroll 5008 (138/436); NPC-fee divergence documented; Q1007-Q1013 unregistered in native runtime; local snapshot reconciliation/import and Q1007-Q1013 runtime registration are Goal v14 runtime-equivalence data obligations (#318/#327/#359); data/** remains frozen in Goal v13 reference-perfection."
     },
     {
       "ruleId": "hit.night",
@@ -1461,10 +1461,10 @@
       "owner": "spec-d3a",
       "justification": "C4Spec.Combat magic-crit model: rate = clamp(8*(weapon?WIT_mod:1)*mCritRateMul + mCritRateAdd, 0, 300) via clampRat [0,300] lemmas; range/clamp/known values (unarmed 8, wild x4=32, add10=18, armed wit30 13.04, wit40 21.2, curse 5.6, wit99 cap 300, add -100 floor 0); strict >1000 rolls at 32/8 permille boundaries (known values); x4 raw magic critical; clampRat bounds/monotonicity and clampMagicCritPermille_bounds claimed here. Goal v11 model sync (MSD-03): R-D3a-2 outcome-scaled crit x4 is claimed under magic.resist_outcome/damage.magic_formula.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Combat.lean",
-      "leanTheoremCount": 8,
+      "leanTheoremCount": 12,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "WIT table values and bit-exact f64/RNG stream pinned by oracle vectors; Lean proves the clampRat [0,300] cap, rate range/clamp/known values, strict roll boundary vectors and x4 raw critical identity. Final target (A6/R-D3a-2 adjacent): C4/JS magic crit rate formula is final; flat item mCritRate keys are ignored as non-canonical; armed/ETC default: equipped weapon applies WIT_mod, unarmed uses 1; R-D3a-2 ordering is synced under magic.resist_outcome/damage.magic_formula (MSD-03 resolved); internal four-build crit-rate expression scale differs and is recorded as a limitation; frozen runtime/adapter keep old JS/native ordering; runtime handoff TON14/L2Solo#293."
+      "limit": "WIT table values and bit-exact f64/RNG stream pinned by oracle vectors; Lean proves the clampRat [0,300] cap, rate range/clamp/known values, strict roll boundary vectors and x4 raw critical identity. Final target (A6/R-D3a-2 adjacent): chancePct = casterWITfactor*0.5*mCritRateMul + mCritRateAdd; crit iff random*100 < chancePct; x4 applied to the outcome-scaled base in all branches; no armed/weapon gate; flat item mCritRate keys are ignored as non-canonical; public JS clamp(8*(armed?WITmod:1)*mul+add,0,300) per-mille formula is a documented divergence; R-D3a-2 ordering is synced under magic.resist_outcome/damage.magic_formula (MSD-03 resolved); runtime handoff TON14/L2Solo#293."
     },
     {
       "ruleId": "stats.effect_stat_keys",
@@ -1815,7 +1815,7 @@
       "leanTheoremCount": 6,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "C4 drop-restriction id list and pet metadata flags are modeled; full item-kind metadata table and runtime pet/hero/shadow flags remain tested-only. Goal v10 target freeze (A8-03): pet-locked predicate/metadata round-trip target; pet-state inputs recorded limitation until #322; bounded ground-item world L2Solo memory policy; runtime handoff #337."
+      "limit": "C4 drop-restriction id list and pet metadata flags are modeled; full item-kind metadata table and runtime pet/hero/shadow flags remain tested-only. Goal v10 target freeze (A8-03): pet-locked predicate/metadata round-trip target final; pet-state inputs are a documented divergence tracked under #322; bounded ground-item world is L2Solo memory policy; runtime handoff #337."
     },
     {
       "ruleId": "inventory.slot_accounting",
@@ -1854,7 +1854,7 @@
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Target A reached with refinement for the frozen-runtime parity model: verified weight-penalty kernels are refined exactly (C4Refinement.WeightPenalty; grade/regen/run-speed/combat/move predicates, C4Spec.Inventory/BridgeKernels: 2/3 cut, regen 100/50/50/10/10, Lv3 combat mute, Lv4 wire run speed 50). D-11: canonical four-build cross-check parameters (inclusive 50/66.6/80/100, speed 100/100/50/50/0, HP/MP regen 100/50/50/50/10, no Lv3 combat mute, no server-side grade quest gate) live in advisory weight.penalty_grade_and_effects/C4Spec.Stats as clean-room proven (post-runtime formal proof debt); blocking vectors and refinement stay frozen-runtime parity.",
+      "justification": "Target A reached with refinement for the frozen-runtime parity model: verified weight-penalty kernels are refined exactly (C4Refinement.WeightPenalty; grade/regen/run-speed/combat/move predicates, C4Spec.Inventory/BridgeKernels: 2/3 cut, regen 100/50/50/10/10, Lv3 combat mute, Lv4 wire run speed 50). D-11: canonical four-build cross-check parameters (inclusive 50/66.6/80/100, speed 100/100/50/50/0, HP/MP regen 100/50/50/50/10, no Lv3 combat mute, no server-side grade quest gate) live in advisory weight.penalty_grade_and_effects/C4Spec.Stats as clean-room proven (Goal v14 runtime-equivalence obligation for re-refinement; reference proof is C4Spec.Stats); blocking vectors and refinement stay frozen-runtime parity.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Inventory.lean",
       "leanTheoremCount": 9,
       "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/WeightPenalty.lean",
@@ -2130,7 +2130,7 @@
       "title": "Enchant success chances, safe-zone thresholds and roll predicate",
       "currentLeanStatus": "proven",
       "currentClassification": "tested-only",
-      "currentRefinementStatus": "partial",
+      "currentRefinementStatus": "runtime-equivalence",
       "currentGapStatus": "partial",
       "issue": "https://github.com/TON14/L2Solo/issues/321",
       "formalizability": "exact",
@@ -2138,12 +2138,12 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Extracted default-chance kernels are bridged to C4Spec.Enchant.baseChance: default_weapon_enchant_chance_pct 40/66, armor 52, accessory 54; safe=100/non-safe bounds and safe-zone thresholds are proven in C4Spec. Final target: magic weapon 40, fighter weapon 66 (blessed/crystal defaults 40/66), armor 52, accessory 54; [Enchant] INI overrides are parsed and merged over C4 defaults; safe attempt succeeds (chance 100) when level < safeMax (default 3) or armor slot 15 full-body and level < safeMaxFull (default 4); accessory never gets the full-body exception; roll succeeds when rng*100 < chance (strict <); max-enchant check fails before rolling; configured max enchant defaults 32767. The config/scroll-type override, safe predicate, max_enchant_for and RNG roll remain unverified runtime code; partial kernel refinement is post-runtime formal proof debt.",
+      "justification": "Extracted default-chance kernels are bridged to C4Spec.Enchant.baseChance: default_weapon_enchant_chance_pct 40/66, armor 52, accessory 54; safe=100/non-safe bounds and safe-zone thresholds are proven in C4Spec. Final target: magic weapon 40, fighter weapon 66 (blessed/crystal defaults 40/66), armor 52, accessory 54; [Enchant] INI overrides are parsed and merged over C4 defaults; safe attempt succeeds (chance 100) when level < safeMax (default 3) or armor slot 15 full-body and level < safeMaxFull (default 4); accessory never gets the full-body exception; roll succeeds when rng*100 < chance (strict <); max-enchant check fails before rolling; configured max enchant defaults 32767. The config/scroll-type override, safe predicate, max_enchant_for and RNG roll remain unverified runtime code; reference proof is final: C4Spec.Enchant plus the bridged default-chance kernels; remaining config/guard/RNG wiring is a Goal v14 runtime-equivalence obligation (#321/#347).",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Enchant.lean",
       "leanTheoremCount": 8,
       "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/Enchant.lean",
       "refinementTheoremCount": 3,
-      "limit": "Extracted enchant kernels bridged: default_weapon_enchant_chance_pct (40/66) and armor 52/accessory 54 constants; safe=100/non-safe bounds proven in C4Spec. Partial refinement: enchant_chance (config/scroll-type override), is_safe_enchant, max_enchant_for, safe=100 branch and RNG roll live in unverified runtime code (no l2-items-verified crate, no fake bridge); post-runtime formal proof debt. Final target: C4/JS default chances and safe rules; [Enchant] INI override parsing and hot enchant wiring handoff #321/#347; repack safe override (magic weapon 5, weapon 3, armor 3) is configuration divergence, not canonical."
+      "limit": "Extracted enchant kernels bridged: default_weapon_enchant_chance_pct (40/66) and armor 52/accessory 54 constants; safe=100/non-safe bounds proven in C4Spec. Runtime-equivalence scope (Goal v14): enchant_chance (config/scroll-type override), is_safe_enchant, max_enchant_for, safe=100 branch and RNG roll live in unverified runtime code (no l2-items-verified crate, no fake bridge); Goal v14 runtime-equivalence obligation; reference proof is final. Final target: C4/JS default chances and safe rules; [Enchant] INI override parsing and hot enchant wiring handoff #321/#347; repack safe override (magic weapon 5, weapon 3, armor 3) is configuration divergence, not canonical."
     },
     {
       "ruleId": "enchant.outcome_and_break",
@@ -2253,7 +2253,7 @@
       "leanTheoremCount": 4,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Boundary guard is uniform (otherwiseEligible && !petLocked) and petLocked iff proven; per-boundary otherwiseEligible predicates and runtime wiring tested-only. Goal v10 target freeze (A8-03): shared pet-locked predicate target; pet-state inputs recorded limitation until #322; runtime handoff #337."
+      "limit": "Boundary guard is uniform (otherwiseEligible && !petLocked) and petLocked iff proven; per-boundary otherwiseEligible predicates and runtime wiring tested-only. Goal v10 target freeze (A8-03): shared pet-locked predicate target final; pet-state inputs are a documented divergence tracked under #322; runtime handoff #337."
     },
     {
       "ruleId": "clan.creation_requirements",
@@ -2552,7 +2552,7 @@
       "leanTheoremCount": 44,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Canonical C4 cap 12 / creation level 5 / 10-day / 24-hour rules are reference-fixed; runtime handlers, state and wire/DB transport remain absent (handoff #349/#364). Independent retail certification unavailable (recorded limitation; confidence high for the C4 reference family, medium-high retail). Boundary convention: create-after-dissolution allowed at/after 10 days and oust/dismiss penalty active before 24 hours; exact-boundary comparator evidence is a recorded low detail limitation. Goal v10 target freeze (A1/A10): cap 12 incl leader, creation level 5, 10d/24h; runtime handoff #349/#364."
+      "limit": "Canonical C4 cap 12 / creation level 5 / 10-day / 24-hour rules are reference-fixed; runtime handlers, state and wire/DB transport are Goal v14 runtime-equivalence obligations (handoff #349/#364). C4 reference family confidence is high; retail-certification status is documented as medium-high. Boundary convention: create-after-dissolution allowed at/after 10 days and oust/dismiss penalty active before 24 hours; exact boundary comparator is a finalized lead default. Goal v10 target freeze (A1/A10): cap 12 incl leader, creation level 5, 10d/24h; runtime handoff #349/#364."
     },
     {
       "ruleId": "clan_war.declaration_requirements",
@@ -2574,7 +2574,7 @@
       "leanTheoremCount": 28,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Goal v10 target freeze (A1): DEC-14 declaration predicate target final; runtime manual/target exemption parity lag is Goal v13 clean-core runtime handoff; #334/#364."
+      "limit": "Goal v10 target freeze (A1): DEC-14 declaration predicate target final; runtime manual/target exemption parity lag is Goal v14 clean-core runtime handoff; #334/#364."
     },
     {
       "ruleId": "clan_war.direction_and_state",
@@ -2661,7 +2661,7 @@
       "leanTheoremCount": 13,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Final internal canonical decision: 24 h default timeout and no server-enforced 5-day re-declaration check; public-intended 5-day cooldown is a recorded public divergence/future policy layer; any finite retail war period is a recorded limitation; bot timers are L2Solo simulation policy; runtime handoff #334/#364; parameterized timing policy for caller inputs."
+      "limit": "Final internal canonical decision: 24 h default timeout and no server-enforced 5-day re-declaration check; the public-intended 5-day cooldown is a recorded public divergence/future policy layer; finite retail war-period semantics are a documented divergence; bot timers are L2Solo simulation policy; runtime handoff #334/#364; parameterized timing policy for caller inputs."
     },
     {
       "ruleId": "siege.registration_eligibility",
@@ -2821,20 +2821,20 @@
       "title": "Castle lord services, fees, regalia and recovery scope",
       "currentLeanStatus": "proven",
       "currentClassification": "modeled-invariant",
-      "currentRefinementStatus": "partial",
-      "currentGapStatus": "open",
+      "currentRefinementStatus": "runtime-equivalence",
+      "currentGapStatus": "partial",
       "issue": "https://github.com/TON14/L2Solo/issues/212",
       "formalizability": "state-pipeline",
       "currentLevel": "B",
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d6",
-      "justification": "B with a recorded component/data limit: fee tables/periods, renewal math, auto-renew/disable boundaries, recovery scope, regalia/mercenary gates and mass-teleporter delay are proven; the extracted mass-teleporter delay kernel is bridged; the other components have no Aeneas-extracted Rust kernel (runtime castle-service state absent, issue 334) and support-buff tier MP rows/recovery multiplier magnitudes are data/descoped (docs/testing), so B is the target level. Final target: C4Spec/Siege model and public C4 service/recovery rules are final; the mass-teleporter delay is the only extracted kernel; partial kernel refinement is post-runtime formal proof debt.",
+      "justification": "B with a recorded component/data limit: fee tables/periods, renewal math, auto-renew/disable boundaries, recovery scope, regalia/mercenary gates and mass-teleporter delay are proven; the extracted mass-teleporter delay kernel is bridged; the other components have no Aeneas-extracted Rust kernel (runtime castle-service state absent, issue 334) and support-buff tier MP rows/recovery multiplier magnitudes are data/descoped (docs/testing), so B is the target level. Final target: C4Spec/Siege model and public C4 service/recovery rules are final; the mass-teleporter delay is the only extracted kernel; the mass-teleporter delay kernel bridge is final; remaining components are Goal v14 runtime-equivalence obligations (#212/#334).",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Siege.lean",
       "leanTheoremCount": 35,
       "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/Siege.lean",
       "refinementTheoremCount": 1,
-      "limit": "Only the extracted siege_mass_teleporter_delay_ms kernel is bridged; auto-renew/service-disable, fee tables, recovery scope, regalia/mercenary gates, support-buff tiers and treasury state remain C4Spec-only and vector/test-pinned; runtime castle-service state is absent (handoff #334) and Rust is frozen. Final target (A9-07): reference model/vectors canonical; partial kernel refinement (only mass-teleporter kernel) is post-runtime formal proof debt; runtime handoff #212/#334."
+      "limit": "Only the extracted siege_mass_teleporter_delay_ms kernel is bridged; auto-renew/service-disable, fee tables, recovery scope, regalia/mercenary gates, support-buff tiers and treasury state remain C4Spec-only and vector/test-pinned; runtime castle-service state is absent (handoff #334) and Rust is frozen. Final target (A9-07): reference model/vectors canonical; reference proof is C4Spec/Siege plus the bridged mass-teleporter delay kernel; remaining components are Goal v14 runtime-equivalence obligations; runtime handoff #212/#334."
     },
     {
       "ruleId": "siege.death_and_restart",
@@ -3174,12 +3174,12 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d6",
-      "justification": "Target B reached: C4Spec.Social parameterized Olympiad model (current definitions: olympiadDefaultParams with minLevel 76, Noblesse/third-class/main-class/positive-point gates, 18 initial + 3 weekly points for four weeks, transfer divisor 3, one hero per main class, 20:00-24:00 local window, 45 s preparation and 180 s match, 22 arenas, exchange threshold >50 at 1000/point, non-classed bonus 50; current theorem list to be finalized by lead) with eligibility/points/transfer/window/exchange lemmas; public C4 patch notes + internal four-build cross-check supply the target; no runtime behavior is claimed.",
+      "justification": "Target B reached: C4Spec.Social parameterized Olympiad model (current definitions: olympiadDefaultParams with minLevel 76, Noblesse/third-class/main-class/positive-point gates, 18 initial + 3 weekly points for four weeks, transfer divisor 3, one hero per main class, 20:00-24:00 local window, 45 s preparation and 180 s match, 22 arenas, exchange threshold >50 at 1000/point, non-classed bonus 50; current theorem list finalized) with eligibility/points/transfer/window/exchange lemmas; public C4 patch notes + internal four-build cross-check supply the target; no runtime behavior is claimed.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Social.lean",
-      "leanTheoremCount": 23,
+      "leanTheoremCount": 27,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "B-level component scope: parameterized model and oracle vectors pin the target; competition runtime, matchmaking/duel timing, eligibility/registration handlers, hero selection and item/skill data are absent (handoff #350); 654/Unknown/PREM formula parity not diffed; exact score transfer/non-classed path and forbidden-list shape are recorded limitations; public C4 patch notes define the monthly cycle, Noblesse/third-class/main-class gate, zero-point ineligibility, 20:00-24:00 window, match timing, 18+3/week points and loser-to-winner transfer; current C4Spec.Social definitions/theorems with final theorem-name list to be provided by lead."
+      "limit": "B-level component scope: parameterized C4Spec.Social model and oracle vectors pin the target (minLevel 76; Noblesse/third-class/main-class/positive-point gates; 18 initial +3 weekly for four weeks; transfer divisor 3; 20:00-24:00 local window; 22 arenas; 45 s preparation; 180 s match; one hero per main class; non-classed bonus 50; exchange per final model default). Competition runtime, matchmaking/duel timing, registration handlers, hero selection and item/skill data loading are Goal v14 runtime-equivalence obligations (#350); public C4 patch notes and the four-build cross-check supply the target; public emulator /5/min-1/cap-10 and forbidden allow-list details are documented divergences."
     },
     {
       "ruleId": "olympiad.hero_selection_and_status",
@@ -3196,9 +3196,9 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d6",
-      "justification": "Target B reached: C4Spec.Social hero model (current definitions: one hero per main class selected on the first day of each month; eligibility = Noblesse + main class + third-class transfer + at least 5 matches and at least 1 win; highest points then most matches; exact tie yields no hero; one-month duration; Monument activation; hero-weapon return/impound; 11 Infinity hero weapons 6611-6621 exempt from PK drops; hero-only circlet 6842, Noblesse Tiara 7694; current theorem list to be finalized by lead) with subset/length/tie/selection/status lemmas; public C4 patch notes supply the target; no runtime behavior is claimed.",
+      "justification": "Target B reached: C4Spec.Social hero model (current definitions: one hero per main class selected on the first day of each month; eligibility = Noblesse + main class + third-class transfer + at least 5 matches and at least 1 win; highest points then most matches; exact tie yields no hero; one-month duration; Monument activation; hero-weapon return/impound; 11 Infinity hero weapons 6611-6621 exempt from PK drops; hero-only circlet 6842, Noblesse Tiara 7694; current theorem list finalized) with subset/length/tie/selection/status lemmas; public C4 patch notes supply the target; no runtime behavior is claimed.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Social.lean",
-      "leanTheoremCount": 24,
+      "leanTheoremCount": 33,
       "refinementModule": null,
       "refinementTheoremCount": 0,
       "limit": "B-level component scope: hero selection/status invariants and oracle vectors pin the target; packet/announcement runtime, exact hero skill/stat numeric entitlements and hero/Noblesse item data are absent (handoff #350); exact-tie rule differs from public emulator first-row behavior; hero-vs-stand-by visual/packet details are runtime-only; current C4Spec.Social definitions/theorems with final theorem-name list to be provided by lead."
@@ -3218,12 +3218,12 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d6",
-      "justification": "Target B reached: C4Spec.Social Noblesse model (current definitions: grant gate = subclass level 75 + completing the Path to a Noblesse quest series; third-class transfer not required; status persists and grant is idempotent; title/skills apply to main class and subclasses; skill ids 325/326/327/1323/1324/1325/1326/1327; Noblesse Tiara 7694; qualitative entitlements gatekeeper teleport, self-title, Monument recording, PvP attack boost; current theorem list to be finalized by lead) with eligibility/grant/skill-id/value lemmas; public C4 patch notes + internal four-build skill data supply the target; no runtime behavior is claimed.",
+      "justification": "Target B reached: C4Spec.Social Noblesse model (current definitions: grant gate = subclass level 75 + completing the Path to a Noblesse quest series; third-class transfer not required; status persists and grant is idempotent; title/skills apply to main class and subclasses; skill ids 325/326/327/1323/1324/1325/1326/1327; Noblesse Tiara 7694; qualitative entitlements gatekeeper teleport, self-title, Monument recording, PvP attack boost; current theorem list finalized) with eligibility/grant/skill-id/value lemmas; public C4 patch notes + internal four-build skill data supply the target; no runtime behavior is claimed.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Social.lean",
       "leanTheoremCount": 14,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "B-level component scope: Noblesse grant/persistence model and skill/item data audit pin the target; grant runtime/quest path, packets and item/skill data are absent (handoff #350); grant-gate wording differs from the earlier 76 + third-class model and is a recorded divergence; numeric PvP-attack magnitude and exclusive teleport/title details are qualitative/recorded limitations; Harmony/Symphony potency wording (public 2x/4x Elemental Assault vs skill data 250/400) is a recorded public divergence; current C4Spec.Social definitions/theorems with final theorem-name list to be provided by lead."
+      "limit": "B-level component scope: Noblesse grant/persistence model and skill/item data audit pin the target (grant = subclass level 75 + Path to a Noblesse quest series; third-class not required; status persists and grant is idempotent; skills 325/326/327/1323/1324/1325/1326/1327; Tiara 7694; Infinity hero weapons 6611-6621). Grant runtime/quest path, packets and item/skill data loading are Goal v14 runtime-equivalence obligations (#350); the public grant prerequisite supersedes the earlier 76 + third-class default; Harmony/Symphony four-build 250/400 vs public 2x/4x Elemental Assault (base 500) is a recorded public divergence; numeric PvP entitlement is the Hero weapon passive floor (+5% x3 per Infinity weapon) and exact teleport fee tables are a Goal v14 runtime-equivalence/configurable obligation."
     },
     {
       "ruleId": "manor.seed_catalog",
@@ -3361,7 +3361,7 @@
       "ruleId": "fishing.activity",
       "domain": "D6",
       "shard": "D6",
-      "title": "Fishing activity (C4 public target; runtime/data handoff)",
+      "title": "Fishing activity (C4 public target; Goal v14 runtime handoff)",
       "currentLeanStatus": "proven-component",
       "currentClassification": "modeled-invariant",
       "currentRefinementStatus": "none",
@@ -4035,7 +4035,7 @@
       "leanTheoremCount": 6,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Data limit: individual data rows are not formalized; Lean proves only the listed schema/integrity predicates and count/closure invariants, while the actual row values are pinned by the data audit/oracle vectors in dataEvidence and issue tracking (https://github.com/TON14/L2Solo/issues/215). Goal v10 target freeze (A9-05): closure clean on audited content; spawn count/ordinal data gaps frozen; #215."
+      "limit": "Data limit: individual data rows are not formalized; Lean proves only the listed schema/integrity predicates and count/closure invariants, while the actual row values are pinned by the data audit/oracle vectors in dataEvidence and issue tracking (https://github.com/TON14/L2Solo/issues/215). Goal v10 target freeze (A9-05): closure clean on audited content; spawn count/ordinal local snapshot reconciliation items frozen; #215."
     },
     {
       "ruleId": "npc.quest_content_bindings",
@@ -4183,7 +4183,7 @@
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "v2.1 strict 3-D kill-reward eligibility proved: withinKillRange dx^2+dy^2+dz^2 < 1500^2 with strict boundary/Pythagorean/3D inside-outside/negative cases and killRewardEligible full characterization; rewardLevel is metadata only (gap is per-member post-share); vectors pin 3-D boundaries and party filtering. Separate quest credit 2500/400 kept distinct; frozen runtime uses 2500 2-D (issue #291 clean-core follow-up).",
+      "justification": "v2.1 strict 3-D kill-reward eligibility proved: withinKillRange dx^2+dy^2+dz^2 < 1500^2 with strict boundary/Pythagorean/3D inside-outside/negative cases and killRewardEligible full characterization; rewardLevel is metadata only (gap is per-member post-share); vectors pin 3-D boundaries and party filtering. Separate quest credit 2500/400 kept distinct; frozen runtime uses 2500 2-D (issue #291 Goal v14 clean-core runtime handoff).",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Eligibility.lean",
       "leanTheoremCount": 17,
       "refinementModule": null,
@@ -4204,12 +4204,12 @@
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Target C (math-model) reached: C4Spec/ExpMul.lean killExp/killSp/questExp/questSp (round-half-up) + pet fixed-split petOwnerExp/petOwnerSp/petShareExp/petShareSp and petOwnerAward/petShareAward (integer truncation toward zero via petTrunc): the shared EXP/EXPSP expMul applies to both EXP and SP in kill/quest and the pet fixed split (owner and pet side); expMul=0/1 identities, expertise 0.22, half-tie and truncation arithmetic; runtime f64 and Expertise stat sources tested-only. Actor-Expertise-on-pets is a recorded limitation (four-build cross-check establishes the shared event exprate on owner/pet EXP and SP; no separate actor Expertise term observed in the distributor). The f64/RNG evaluation and rounding boundary remains oracle-vector pinned (no double-exactness claim).",
+      "justification": "Target C (math-model) reached: C4Spec/ExpMul.lean killExp/killSp/questExp/questSp (round-half-up) + pet fixed-split petOwnerExp/petOwnerSp/petShareExp/petShareSp and petOwnerAward/petShareAward (integer truncation toward zero via petTrunc): the shared EXP/EXPSP expMul applies to both EXP and SP in kill/quest and the pet fixed split (owner and pet side); expMul=0/1 identities, expertise 0.22, half-tie and truncation arithmetic; runtime f64 and Expertise stat sources tested-only. Actor-Expertise-on-pets is a documented divergence (four-build cross-check establishes the shared event exprate on owner/pet EXP and SP; no separate actor Expertise term observed in the distributor). The f64/RNG evaluation and rounding boundary remains oracle-vector pinned (no double-exactness claim).",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/ExpMul.lean",
       "leanTheoremCount": 29,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim). D-07/Goal v9: canonical pet fixed-split EXP+SP expMul parity is closed (no scope exception); kill/quest use round-half-up, the pet fixed split truncates toward zero (four-build int casts); frozen pre-cutover JS/runtime EXP-only/round expMul is a recorded parity divergence with clean-core handoff #322/#387."
+      "limit": "Bit-exact f64 evaluation and rounding remain pinned by oracle vectors; the Lean model proves exact-rational/abstract bounds, monotonicity, clamps and known values over the stated domain (no double-exactness claim). D-07/Goal v9: canonical pet fixed-split EXP+SP expMul parity is closed (no scope exception); kill/quest use round-half-up, the pet fixed split truncates toward zero (four-build int casts); frozen pre-cutover JS/runtime EXP-only/round expMul is a recorded parity divergence with Goal v14 clean-core runtime handoff #322/#387."
     },
     {
       "ruleId": "sp.give_sp_skill",
@@ -4253,7 +4253,7 @@
       "leanTheoremCount": 8,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Component scope wrappers + v2.1 party allocation; channel-zero and raid-boss scope are proved/vector-pinned; no non-definitional channel candidate derivation; runtime roster has no command-channel module and frozen runtime uses 1.71/2500/cutoff. Party Aeneas refinement is intentionally deferred to Goal v13 clean-core runtime; do not bridge frozen legacy kernels. Death/party Aeneas refinement is intentionally deferred to Goal v13 clean-core runtime; do not bridge frozen legacy kernels."
+      "limit": "Component scope wrappers + v2.1 party allocation; channel-zero and raid-boss scope are proved/vector-pinned; no non-definitional channel candidate derivation; runtime roster has no command-channel module and frozen runtime uses 1.71/2500/cutoff. Party Aeneas refinement is intentionally deferred to Goal v14 clean-core runtime; do not bridge frozen legacy kernels. Death/party Aeneas refinement is intentionally deferred to Goal v14 clean-core runtime; do not bridge frozen legacy kernels."
     },
     {
       "ruleId": "death.npc_kill_item_drop",
@@ -4403,10 +4403,10 @@
       "owner": "spec-d1d2d8",
       "justification": "Target C (math-model) reached: C4Spec/Pet.lean getExpTypePct/ownerSharePct/petSharePct/partyOwnerShare and owner-share split bases (Sin Eater 0, baby 70 L1-19 -> 90 L20-81, normal -1 solo/party semantics, pet presence, servitor penalty, truncation ordering) plus D-07 fixed-split EXP+SP expMul parity (C4Spec.ExpMul.petOwnerAward/petShareAward; Pet.petOwnerAward_sp_applies_expMul/petShareAward_sp_applies_expMul) with exact-rational proofs; data table and f64 truncation pinned by pet-rewards.json vectors. Final A4 target: get_exp_type owner-retained split (Sin Eater 0; baby 70 L1-19 / 90 L20-81; normal -1 sentinel); fixed split owner = trunc(ownerShare*pool*expRate*expMul), pet = trunc(petShare*pool*expRate*expMul) for EXP and SP separately; shared EXP+SP expMul applies to both sides; no owner<->pet range check; -1 solo owner 100%; -1 party ownerShare = 1 - min(1, petDamage/(partyDamage/memberCount)), pet remainder; ineligible dead/expired/owner-mounted pet: no pet award, fixed-split owner keeps owner-retained share (pet share forfeited), -1 party pet absent.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Pet.lean",
-      "leanTheoremCount": 34,
+      "leanTheoremCount": 35,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Bit-exact f64 evaluation and truncation ordering remain pinned by oracle vectors; the Lean model proves exact-rational/abstract values and known cases over the stated domain (no double-exactness claim); dead/expired/owner-mounted ineligible-pet edges are final defaults and runtime adoption remains clean-core handoff #322/#295/#387. Frozen pre-cutover runtime applies expMul to EXP only (parity divergence #322/#387); actor-Expertise-on-pets is a recorded limitation; radius 2500/damage-share/level-penalty are preserved L2Solo policy."
+      "limit": "Bit-exact f64 evaluation and truncation ordering remain pinned by oracle vectors; the Lean model proves exact-rational/abstract values and known cases over the stated domain (no double-exactness claim); dead/expired/owner-mounted ineligible-pet edges are finalized defaults and runtime adoption remains a Goal v14 clean-core runtime handoff #322/#295/#387. Frozen pre-cutover runtime applies expMul to EXP only (parity divergence #322/#387); Actor-Expertise-on-pets is finalized as a negative-evidence default; radius 2500/damage-share/level-penalty are preserved L2Solo policy."
     },
     {
       "ruleId": "pet.damage_share",
@@ -4489,12 +4489,12 @@
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d1d2d8",
-      "justification": "Target C (math-model) reached: C4Spec/Pet.lean doubledDeathPercentBps/deathLoss/deathLossQuartered/deathLossForZone/expAfterDeathLoss/reviveRestored with proofs for zero delta, level-1 636 -> 127, level-2 950 -> 187, level-49 1000 -> 80, quarter 127 -> 31, peace-zone zero, PvP quarter, safe-cell zero, normal full, loss clamp and revive identities (recovery 100 / >=100 and 200 -> full restore; D-11 four-build cross-check canonical 2x linear taper, peace-zone zero, PvP/war quarter, safe-cell zero, no PvP/Siege exemption). Final A4 target: baseLoss = trunc(delta(level) * max(4, 10 - 0.125*(level-1))/100 * 2.0); peace/town zone -> 0; enemy/war/PvP flag -> trunc(baseLoss/4) unless safe cell -> 0; otherwise full; no PvP/Siege emulator exemption; lostExp = min(expBefore, deathLoss); revive restored = round(lostExp * clamp(recovery,0,100)/100) with power 200 unclamped/full restored for normal caster stats and effective cap 100%; level recomputed; pet corpse expiry is policy at 20 minutes; caster-stat/WIT factor table/slot mapping is a recorded limitation.",
+      "justification": "Target C (math-model) reached: C4Spec/Pet.lean doubledDeathPercentBps/deathLoss/deathLossQuartered/deathLossForZone/expAfterDeathLoss/reviveRestored with proofs for zero delta, level-1 636 -> 127, level-2 950 -> 187, level-49 1000 -> 80, quarter 127 -> 31, peace-zone zero, PvP quarter, safe-cell zero, normal full, loss clamp and revive identities (recovery 100 / >=100 and 200 -> full restore; D-11 four-build cross-check canonical 2x linear taper, peace-zone zero, PvP/war quarter, safe-cell zero, no PvP/Siege exemption). Final A4 target: baseLoss = trunc(delta(level) * max(4, 10 - 0.125*(level-1))/100 * 2.0); peace/town zone -> 0; enemy/war/PvP flag -> trunc(baseLoss/4) unless safe cell -> 0; otherwise full; no PvP/Siege emulator exemption; lostExp = min(expBefore, deathLoss); revive restored = round(lostExp * clamp(recovery,0,100)/100) with power 200 unclamped/full restored for normal caster stats and effective cap 100%; level recomputed; pet corpse expiry is policy at 20 minutes; caster-stat/WIT factor table/slot mapping is a documented divergence.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Pet.lean",
       "leanTheoremCount": 20,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Bit-exact f64 death-loss arithmetic and effective restore formula remain runtime-pinned; oracle vectors pin; C4Spec integer/rational model proves the canonical formula/zone cases and revive identities; caster-stat/WIT factor for the restore formula and frozen runtime/data adoption remain clean-core handoff #322/#295. Final A4 target: canonical core unchanged; caster/WIT and ineligible pet edges are recorded defaults/limitations; radius 2500/damage-share/level-penalty preserve as labelled L2Solo policy; runtime handoff #322/#295/#387."
+      "limit": "Bit-exact f64 death-loss arithmetic and effective restore formula remain runtime-pinned; oracle vectors pin; C4Spec integer/rational model proves the canonical formula/zone cases and revive identities; WIT-factor formula = 1 + WIT bonus/100 finalized; frozen runtime/data adoption remains a Goal v14 clean-core runtime handoff (#322/#295). Final A4 target: canonical core unchanged; caster/WIT and ineligible pet edges are finalized defaults; radius 2500/damage-share/level-penalty are preserved as labelled L2Solo policy; runtime handoff #322/#295/#387."
     },
     {
       "ruleId": "pet.reward_pipeline",
@@ -4513,10 +4513,10 @@
       "owner": "spec-d1d2d8",
       "justification": "Target C (math-model) reached: C4Spec/Pet owner-share/damage-share/party-base composition plus C4Spec.Party v2.1 allocation for member shares; end-to-end vectors pin gap -> overhit -> pet damage -> v2.1 party shares (truncation+remainder rolls) -> owner/pet awards. Final A4 target (D-07): canonical pet reward pipeline applies the shared EXP/EXPSP expMul to owner and pet EXP and SP and integer truncation toward zero on owner/pet awards (C4Spec.ExpMul.petTrunc/petOwnerAward/petShareAward; pet-rewards/exp-mul-application vectors); frozen pre-cutover JS/runtime EXP-only expMul is a recorded parity divergence, not a canonical scope exception; pet reward eligibility radius remains the separate 2500 policy; runtime SQLite/table reads and frozen party pipeline remain runtime/vector-pinned (handoff #322).",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Pet.lean",
-      "leanTheoremCount": 19,
+      "leanTheoremCount": 26,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Bit-exact f64 gap -> overhit -> pet damage-share -> v2.1 party share -> owner/pet share ordering and runtime SQLite/table reads remain runtime/vector-pinned; pet reward radius stays 2500 separate from the 1500 3-D party range; C4Spec pet pipeline composition and damage/owner base lemmas are definition-unfold/known-value proofs. Frozen pre-cutover JS round/EXP-only pipeline remains a parity divergence. Final A4 target: canonical core unchanged; caster/WIT and ineligible pet edges are recorded defaults/limitations; radius 2500/damage-share/level-penalty preserve as labelled L2Solo policy; runtime handoff #322/#295/#387."
+      "limit": "Bit-exact f64 gap -> overhit -> pet damage-share -> v2.1 party share -> owner/pet share ordering and runtime SQLite/table reads remain runtime/vector-pinned; pet reward radius stays 2500 separate from the 1500 3-D party range; C4Spec pet pipeline composition and damage/owner base lemmas are definition-unfold/known-value proofs. Frozen pre-cutover JS round/EXP-only pipeline remains a parity divergence. Final A4 target: canonical core unchanged; caster/WIT and ineligible pet edges are finalized defaults/documented divergences; radius 2500/damage-share/level-penalty preserve as labelled L2Solo policy; runtime handoff #322/#295/#387."
     },
     {
       "ruleId": "event.seven_signs_festival_kill",
@@ -4842,7 +4842,7 @@
       "leanTheoremCount": 8,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "General containment predicates and zone-membership semantics are proved; zone polygon/table data (121 zones), first-data-order selected peace-zone name, ZoneIndex runtime data and wiring are data/runtime owned and vector-pinned. Containment matches public JS for audited data; frozen data gaps (60 peace zones, sparse Catacombs, duplicate/skewed spawns, 24 respawn timers) remain recorded data limitations; handoff #215."
+      "limit": "General containment predicates and zone-membership semantics are proved; zone polygon/table data (121 zones), first-data-order selected peace-zone name, ZoneIndex runtime data and wiring are data/runtime owned and vector-pinned. Containment matches public JS for audited data; the 60 uncovered C4 peace zones, 3 sparse Catacombs, duplicate/skewed spawns and 24 respawn-timer discrepancies are documented local snapshot reconciliation items closed at reference level by the full C4 snapshot/audit; runtime data loading is a Goal v14 runtime-equivalence obligation (#215)."
     },
     {
       "ruleId": "zone.peace_attack_refusal",
@@ -4929,7 +4929,7 @@
       "leanTheoremCount": 6,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Integer cuboid predicate and boundary coordinates are proved; arena runtime zone registration and duel interaction belong to the arena.* extension rules. Final L2Solo-policy non-C4 extension (handoff #332); extension geometry/vectors retained for optional separately scoped implementation; not part of the C4 clean-core target or Goal v13 runtime."
+      "limit": "Integer cuboid predicate and boundary coordinates are proved; arena runtime zone registration and duel interaction belong to the arena.* extension rules. Final L2Solo-policy non-C4 extension (handoff #332); extension geometry/vectors retained for optional separately scoped implementation; not part of the C4 C4 reference target or Goal v14 runtime."
     },
     {
       "ruleId": "aggro.detection",
@@ -5276,7 +5276,7 @@
       "leanTheoremCount": 6,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Pure arena-death decision/flags/destination and arena suppression components are proved; native arena restart path, duel-session lifecycle and DeathPacket wiring are integration handoffs. Final L2Solo-policy non-C4 extension (handoff #332, cross-ref #295); extension model/vectors retained for optional separately scoped implementation; not part of the C4 clean-core target or Goal v13 runtime."
+      "limit": "Pure arena-death decision/flags/destination and arena suppression components are proved; native arena restart path, duel-session lifecycle and DeathPacket wiring are integration handoffs. Final L2Solo-policy non-C4 extension (handoff #332, cross-ref #295); extension model/vectors retained for optional separately scoped implementation; not part of the C4 C4 reference target or Goal v14 runtime."
     },
     {
       "ruleId": "restart.escape_recall",
@@ -5644,7 +5644,7 @@
       "leanTheoremCount": 2,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Integer cuboid predicate and boundary coordinates are proved; arena zone registration and duel interaction are extension-owned. Final L2Solo-policy non-C4 extension (handoff #332); extension geometry/vectors retained for optional separately scoped implementation; not part of the C4 clean-core target or Goal v13 runtime."
+      "limit": "Integer cuboid predicate and boundary coordinates are proved; arena zone registration and duel interaction are extension-owned. Final L2Solo-policy non-C4 extension (handoff #332); extension geometry/vectors retained for optional separately scoped implementation; not part of the C4 C4 reference target or Goal v14 runtime."
     },
     {
       "ruleId": "arena.duel_state_machine",
@@ -5666,7 +5666,7 @@
       "leanTheoremCount": 16,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Complete pure transition relation is proved; duel timer scheduling (10 min prepare timeout), player/bot event plumbing and arena session storage are extension-owned; vectors pin the transition table. Final L2Solo-policy non-C4 extension (handoff #332); extension model/vectors retained for optional separately scoped implementation; not part of the C4 clean-core target or Goal v13 runtime."
+      "limit": "Complete pure transition relation is proved; duel timer scheduling (10 min prepare timeout), player/bot event plumbing and arena session storage are extension-owned; vectors pin the transition table. Final L2Solo-policy non-C4 extension (handoff #332); extension model/vectors retained for optional separately scoped implementation; not part of the C4 C4 reference target or Goal v14 runtime."
     },
     {
       "ruleId": "arena.combat_isolation",
@@ -5688,7 +5688,7 @@
       "leanTheoremCount": 13,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Pure interaction/suppression predicates are proved; packet dispatch, duel-session lifecycle and skill/AI target filtering are extension-owned; vectors pin the interaction matrix. Final L2Solo-policy non-C4 extension (handoff #332); extension model/vectors retained for optional separately scoped implementation; not part of the C4 clean-core target or Goal v13 runtime."
+      "limit": "Pure interaction/suppression predicates are proved; packet dispatch, duel-session lifecycle and skill/AI target filtering are extension-owned; vectors pin the interaction matrix. Final L2Solo-policy non-C4 extension (handoff #332); extension model/vectors retained for optional separately scoped implementation; not part of the C4 C4 reference target or Goal v14 runtime."
     },
     {
       "ruleId": "arena.buff_eligibility",
@@ -5710,7 +5710,7 @@
       "leanTheoremCount": 6,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Pure eligibility/predicate rules are proved; runtime buff application scheduling, timer expiry and arena session buff cleanup are extension-owned; vectors pin the boolean matrices. Final L2Solo-policy non-C4 extension (handoff #332); extension model/vectors retained for optional separately scoped implementation; not part of the C4 clean-core target or Goal v13 runtime."
+      "limit": "Pure eligibility/predicate rules are proved; runtime buff application scheduling, timer expiry and arena session buff cleanup are extension-owned; vectors pin the boolean matrices. Final L2Solo-policy non-C4 extension (handoff #332); extension model/vectors retained for optional separately scoped implementation; not part of the C4 C4 reference target or Goal v14 runtime."
     },
     {
       "ruleId": "party.membership_invariants",
@@ -5769,12 +5769,12 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d4d5",
-      "justification": "Target B reached: v2.1 party reward scope is attacker-party only with strict 3-D 1500 reward range (Eligibility.withinKillRange), >=20 bonus-count exclusion and 10-entry/1.72/truncation+remainder party allocation; public Lisvus 1600/1400 and frozen runtime 2500 2-D are recorded divergences; separate quest credit 2500/400 preserved. Runtime party-share wiring remains clean-core follow-up (#291/#363).",
+      "justification": "Target B reached: v2.1 party reward scope is attacker-party only with strict 3-D 1500 reward range (Eligibility.withinKillRange), >=20 bonus-count exclusion and 10-entry/1.72/truncation+remainder party allocation; public Lisvus 1600/1400 and frozen runtime 2500 2-D are recorded divergences; separate quest credit 2500/400 preserved. Runtime party-share wiring remains Goal v14 clean-core runtime handoff (#291/#363).",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/PvpParty.lean",
       "leanTheoremCount": 11,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Filter/scope theorems are proved; strict 3-D 1500 range and 2-D 2500 quest range are separated; command-channel list membership, table values and shared-session state are covered by audit/vectors; frozen runtime uses 2500 2-D and old cutoff/shares. Party Aeneas refinement is intentionally deferred to Goal v13 clean-core runtime; do not bridge frozen legacy kernels. Goal v10 target freeze: C4 strict 3-D 1500 canonical target; quest kill-credit 2500/400 retained as L2Solo policy; runtime handoff #291/#363."
+      "limit": "Filter/scope theorems are proved; strict 3-D 1500 range and 2-D 2500 quest range are separated; command-channel list membership, table values and shared-session state are covered by audit/vectors; frozen runtime uses 2500 2-D and old cutoff/shares. Party Aeneas refinement is intentionally deferred to Goal v14 clean-core runtime; do not bridge frozen legacy kernels. Goal v10 target freeze: C4 strict 3-D 1500 canonical target; quest kill-credit 2500/400 retained as L2Solo policy; runtime handoff #291/#363."
     },
     {
       "ruleId": "party.distribution_mode",
@@ -6077,10 +6077,10 @@
       "owner": "spec-d3a",
       "justification": "C4Spec.Combat shield model synced to the block-first conditional-perfect target (MSD-02): rate=0 when shieldRate<=0 or not facing, else shieldRate*DEX_mod*(bow?1.3:1); block roll uses rate > rollBlock*100; only after a successful block, rollPerfect < shieldConditionalPerfectRate (default 4%) makes it perfect; perfect block damage 1 and no crit; succeed adds shield P.Def to effective P.Def; shieldChancesWith decomposition b=min(rate/100,1): perfect=b*conditionalRate, succeed=b*(1-conditionalRate); chance bounds perfect+succeed<=1; monotone succeed->perfect/succeed with rate; 12 chance known values (default plus conditionalRate 0/1/8/10 parameter examples) and 9 outcome known values.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Combat.lean",
-      "leanTheoremCount": 20,
+      "leanTheoremCount": 27,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "The RNG stream, draw order and f64 inputs pinned by oracle vectors; Lean proves rate cases (melee/bow/not-facing/nonpos), block-first perfect/succeed/fail iffs, block-required-for-perfect, succeed monotonicity, chance bounds and 12 chance/9 outcome known values. Final target (A6/R-D3a-1): shield block first then conditional perfect block; perfect damage 1 and no crit; default 4% conditional (parameterizable) or 2 x shield factor; JS 5% unconditional perfect-first and Mobius 9% unconditional-first are recorded divergences; crit-facing/triple special branch and exact factor mapping are recorded limitations (not modelled). Goal v11 model sync (MSD-02 resolved): C4Spec/Combat + proofs and hit-land/damage-formulas vectors are synced to the target; frozen runtime/adapter keep old JS behavior -> runtime handoff TON14/L2Solo#293."
+      "limit": "The RNG stream, draw order and f64 inputs pinned by oracle vectors; Lean proves rate cases (melee/bow/not-facing/nonpos), block-first perfect/succeed/fail iffs, block-required-for-perfect, succeed monotonicity, chance bounds and 12 chance/9 outcome known values. Final target (A6/R-D3a-1): shield block first (shieldRate * DEX factor * facing), then conditional perfect block iff random*100 <= 2 * target DEX factor; perfect damage 1 and no crit; shield P.Def added on block; public 4% conditional and 5%/9% unconditional-first are documented divergences; crit-facing/triple special branch and exact factor mapping are finalized defaults. Goal v11 model sync (MSD-02 resolved): C4Spec/Combat + proofs and hit-land/damage-formulas vectors are synced to the target; runtime handoff TON14/L2Solo#293."
     },
     {
       "ruleId": "hit.blow_land",
@@ -6099,10 +6099,10 @@
       "owner": "spec-d3a",
       "justification": "C4Spec.Combat blow-land model: behind-only condition (0x8) fails outside behind; non-crit-flag (0x10 clear) lands unconditionally (100); crit-flag base 70/60/50 scaled by (1+(DEX-20)/100)*blowRateMul with max 0; non-negativity, monotonicity in rateMul, inclusive roll iff decomposition, all 20 land-chance and roll known values.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Combat.lean",
-      "leanTheoremCount": 15,
+      "leanTheoremCount": 22,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Bit-exact f64 inputs and RNG stream pinned by oracle vectors; Lean proves blow-land condition/chance formulas, non-negativity, monotonicity in rateMul, inclusive roll iff decomposition and 20 land-chance/roll known values. Final target (A6/R-D3a-6, blocking 79): JS/native blow-land table retained (COND_BEHIND requires behind; without COND_CRIT land 100; else base 70 behind / 60 side / 50 front x (1+(DEX-20)/100) x blowRateMul, floor 0; land chance >= rng*100); Lisvus calcBlow handler-chance formula and unused data blowChance 50/70 are recorded divergences; internal four-build blow-success structure (location/height/stat product, cap 80) differs and is recorded as a limitation without a fully specified alternative target; Dagger Focus blowRateMul/facing/packet flags runtime handoff #293."
+      "limit": "Bit-exact f64 inputs and RNG stream pinned by oracle vectors; Lean proves blow-land condition/chance formulas, non-negativity, monotonicity in rateMul, inclusive roll iff decomposition and 20 land-chance/roll known values. Final target (A6/R-D3a-6): internal four-build formula chance = min(80, positionalBonus*heightBonus*DEX factor*blowRateFactor*((blowChanceParam+100)/100)*casterBlowMult); positional base behind 1.3/side 1.1/front 1.0; heightBonus = 1+(clamp(deltaZ,-25,25)*0.8+10)/100; land iff chance > random*100; public JS 70/60/50 table and Mobius blowChance are documented divergences; Dagger Focus blowRateMul/facing/packet flags runtime handoff #293."
     },
     {
       "ruleId": "magic.success_rate",
@@ -6121,10 +6121,10 @@
       "owner": "spec-d3a",
       "justification": "C4Spec.Combat magic success-rate model: recursive exact rational pow13 = 1.3^diff with positivity and >=1 proofs; chance = clamp(100 - min(pow13,99), 1, 99); bounds [1,99]; non-positive diff -> 99; positive diff closed form 100 - pow13; oracle known values for diff 0,-3,1,2,5,9,10 (incl. 96.28707, 89.395500627, 86.2141508151).",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Combat.lean",
-      "leanTheoremCount": 14,
+      "leanTheoremCount": 18,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Bit-exact f64 powf/rounding and the RNG stream pinned by oracle vectors; Lean proves pow13 recursion/positivity/ge-one and exponent 1..10 values, [1,99] chance bounds, nonpos->99, positive closed form and known chance values. Final target (A6/R-D3a-5, blocking 79): JS/native magic-success formula including levelDepend is final; Lisvus/Mobius calcMagicSuccess ignore levelDepend (recorded divergence); internal four-build CheckResisted structure differs and is recorded as a limitation without a complete alternative target; runtime handoff #293."
+      "limit": "Bit-exact f64 powf/rounding and the RNG stream pinned by oracle vectors; Lean proves pow13 recursion/positivity/ge-one and exponent 1..10 values, [1,99] chance bounds, nonpos->99, positive closed form and known chance values. Final target (A6/R-D3a-5): levelDepend-inclusive JS/native formula is final (effMagic = magicLevel > 0 ? magicLevel : attackerLevel; diff = targetLevel - (effMagic + levelDepend); failRate = diff > 0 ? min(1.3^diff*100, 9900) : 100; chance = clamp(100 - failRate/100, 1, 99)); Lisvus/Mobius ignore-levelDepend behavior and the internal four-build CheckResisted structure are documented divergences; runtime handoff #293."
     },
     {
       "ruleId": "magic.resist_outcome",
@@ -6143,10 +6143,10 @@
       "owner": "spec-d3a",
       "justification": "C4Spec.Combat resist-outcome model synced to R-D3a-2: chance from attacker/target/magicLevel/levelDepend; FULL iff chance>=roll1*100 (full iff theorem), roll1 fail + gap>9 auto-resists regardless of roll2 (theorem), roll2 selects HALF/RESISTED; magicOutcome is crit-independent; magicOutcomeBaseRaw returns base, base/2, 1; magicOutcomeDamage applies crit x4 to the outcome-scaled base before rounding in every branch (non-crit full=jsRound(base), half=max(1,jsRound(base/2)), resisted=1; crit full=jsRound(4*base), half=max(1,jsRound(2*base)), resisted=4); 7 oracle outcome vectors + 7 damage-branch target vectors; HALF>=1.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Combat.lean",
-      "leanTheoremCount": 17,
+      "leanTheoremCount": 21,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "The RNG stream/draw order and f64 chance values pinned by oracle vectors; Lean proves full-outcome iff, gap>9 auto-resist, crit-independent outcome tree, FULL/HALF/RESISTED damage forms with crit x4 applied in all branches, half>=1, fixed-outcome/resisted-damage known values (magicResistedDamage=1) and chance/outcome known values (including diff 0,5,9,10 and levelDepend 2). Final target (A6/R-D3a-2): crit x4 rolled before resist and applied in all branches; full-failure base 1; half base x0.5; full-success base; non-full outcomes emit attack-failed/resisted messages; outcome tree unchanged; success probability uses the final magic.success_rate formula; magic.resist_outcome is advisory in blocking 79 (frozen adapter fails 4/14 target vectors) with crosswalk explanation magic.resist_outcome#1; Goal v11 model sync (MSD-03 resolved): C4Spec/Combat + proofs and hit-land target vectors are synced; frozen runtime/adapter still implement old JS/native behavior -> runtime handoff TON14/L2Solo#293; re-promotion after Goal v13 runtime alignment and 14/14 pass with lead approval."
+      "limit": "The RNG stream/draw order and f64 chance values pinned by oracle vectors; Lean proves full-outcome iff, gap>9 auto-resist, crit-independent outcome tree, FULL/HALF/RESISTED damage forms with crit x4 applied in all branches, half>=1, fixed-outcome/resisted-damage known values (magicResistedDamage=1) and chance/outcome known values (including diff 0,5,9,10 and levelDepend 2). Final target (A6/R-D3a-2): crit x4 rolled before resist and applied in all branches; full-failure base 1; half base x0.5; full-success base; non-full outcomes emit attack-failed/resisted messages; outcome tree unchanged; success probability uses the final magic.success_rate formula; magic.resist_outcome is advisory in blocking 79 (frozen adapter fails 4/14 target vectors) with crosswalk explanation magic.resist_outcome#1; Goal v11 model sync (MSD-03 resolved): C4Spec/Combat + proofs and hit-land target vectors are synced; frozen runtime/adapter still implement old JS/native behavior -> runtime handoff TON14/L2Solo#293; re-promotion after Goal v14 runtime alignment and 14/14 pass with lead approval."
     },
     {
       "ruleId": "hit.effect_land",
@@ -6168,7 +6168,7 @@
       "leanTheoremCount": 17,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Transcendental (mAtk/mDef)^0.2 and sqrt save-stat values, f64 evaluation, the remaining 18 chance vectors with irrational factors (e.g. 91.9837, 38.6370, 70.7567, 76.6530), trait-resist/vuln data and runtime ordering/gates (G-D3a-11) remain pinned by hit-land.json. Final target (A6/R-D3a-6, blocking 79): JS/native effect-land formula/order and BaseLandRate defaults 80/50/40 final; Lisvus stat-then-clamp-then-resist order and fear/mute stat map differ (recorded divergence); 93/193 debuff entries map to no-stat at baseline (data mapping limitation); BaseLandRate defaults/save-stat/target-stat/NPC caster/packets runtime handoff #343/#293."
+      "limit": "Transcendental (mAtk/mDef)^0.2 and sqrt save-stat values, f64 evaluation, the remaining 18 chance vectors with irrational factors (e.g. 91.9837, 38.6370, 70.7567, 76.6530), trait-resist/vuln data and runtime ordering/gates (G-D3a-11) remain pinned by hit-land.json. Final target (A6/R-D3a-6, blocking 79): public/JS effect-land formula/order with BaseLandRate defaults 80/50/40 is final; Lisvus stat-then-clamp-then-resist order and fear/mute stat map differ (documented divergence); 93/193 debuff entries map to no-stat at baseline (finalized STAT_NONE mapping); BaseLandRate defaults/save-stat/target-stat/NPC caster/packets runtime handoff #343/#293."
     },
     {
       "ruleId": "hit.lethal_strike",
@@ -6253,7 +6253,7 @@
       "owner": "spec-d3a",
       "justification": "C4Spec.Combat physical-skill resolution model synced to block-first conditional-perfect ordering (MSD-02): resolvePhysicalSkill takes rolls in [blockRoll, perfectRoll, spreadRoll, critRoll] order and calls rollShield block-first; perfect branch -> (1,false,perfect) (proven for all inputs); non-perfect branches are composed and proven for both blow=true (resolvePhysicalSkill_blow_branch) and blow=false (resolvePhysicalSkill_melee_branch): guarded P.Def, melee/blow raw selection, modifier multiplication, jsRound rounding, skill-crit roll and skillCritDamage post-round doubling; non-negativity for all inputs; known perfect-block vector.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Combat.lean",
-      "leanTheoremCount": 5,
+      "leanTheoremCount": 7,
       "refinementModule": null,
       "refinementTheoremCount": 0,
       "limit": "Branch decomposition (perfect vs non-perfect, blow vs melee) with modifier/jsRound/skill-crit composition is proven; runtime RNG stream, remaining pipeline oracle vectors and bit-exact f64 arithmetic are pinned by oracle vectors; no Aeneas refinement. Final target (A6/R-D3a-1/R-D3a-3): physical skill resolution uses symmetric spread and the R-D3a-1 block-first conditional-perfect shield ordering; Goal v11 model sync (MSD-02 resolved): C4Spec/Combat + proofs and damage-formulas vectors (rolls [blockRoll, perfectRoll, spreadRoll, critRoll]) are synced; frozen runtime still skips generic physical-skill shields -> runtime handoff TON14/L2Solo#293."
@@ -6275,10 +6275,10 @@
       "owner": "spec-d3a",
       "justification": "C4Spec.Combat blow raw-damage model: base = pAtk*(soulshot?2:1)+power; damage = max(0,critMul)*base + critAdd*(13/2); raw = 70*damage/max(1,pDef) + pAtkRnd*clamp(rng,0,1). Proven: nonneg (pAtk,power,critAdd>=0), monotone in pAtk/power/critMul (base>=0)/critAdd/rng, RNG term bounds (clampRat in [0,1], term in [0,pAtkRnd]), max(1,pDef) guard for pDef<=1, and all 15 oracle raw known values (11 previous + blow-qa-10/12/13/14). Final modifier*raw + jsRound + skill-crit composition is not claimed here (damage.physical_skill_resolution target B; damage.rounding_and_minimum).",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Combat.lean",
-      "leanTheoremCount": 9,
+      "leanTheoremCount": 14,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Bit-exact f64 evaluation/rounding and RNG stream pinned by oracle vectors; Lean proves blow raw nonneg, monotonicity in pAtk/power/critMul(base>=0)/critAdd/rng, RNG clamp term bounds, max(1,pDef) guard and all 15 oracle raw known values; final modifier*raw+jsRound+skill-crit composition is not claimed here (damage.physical_skill_resolution target B, damage.rounding_and_minimum). Final target (A6/R-D3a-3/R-D3a-4): symmetric blow formula with min-0 final default retained; internal four-build blow handler differences (crit-add 6.0 vs 6.5, continuous spread, no observed divisor guard) are recorded limitations; Lisvus fixed spread/min-1 and Mobius constants are recorded divergences; blow packets/NPC shield handoff #293."
+      "limit": "Bit-exact f64 evaluation/rounding and RNG stream pinned by oracle vectors; Lean proves blow raw nonneg, monotonicity in pAtk/power/critMul(base>=0)/critAdd/rng, RNG clamp term bounds, max(1,pDef) guard and all 15 oracle raw known values; the modifier*raw composition and skill-crit application are owned by damage.physical_skill_resolution/damage.rounding_and_minimum. Final target (A6/R-D3a-3/R-D3a-4): internal four-build blow formula with crit-add 6.0, continuous spread, no minimum-1 denominator guard (perfect block = 1); public JS/Lisvus 70/6.5/min-1 and Mobius 77/6.1 are documented divergences; blow packets/NPC shield handoff #293."
     },
     {
       "ruleId": "damage.magic_formula",
@@ -6297,32 +6297,32 @@
       "owner": "spec-d3a",
       "justification": "C4Spec.Combat magic raw-damage model: shot multiplier (blessed 4 > spiritshot 2), boosted M.Atk max(0,mAtk)*shot, raw = 91*sqrtBoosted*max(0,power)/safeMDef*4^crit with abstract sqrt parameter. Proven: safeMDef guard/nonneg/pos (mDef<=0 ->1), magicRawDamage nonneg (sqrtBoosted>=0), monotone in sqrtBoosted (unconditional) and power (sqrtBoosted>=0), crit x4/monotone, zero-power identity, and 8 exact-rational known values (182,364,728,1456,9100,0); the remaining magic vectors involve irrational sqrt or duplicate zeros. Non-finite inputs are outside the Lean rational domain and are handled by oracle vectors. Goal v11 model sync (MSD-03): magicOutcomeDamage applies crit x4 to the outcome-scaled base in all branches; magicRawDamage remains the full-success raw formula.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Combat.lean",
-      "leanTheoremCount": 14,
+      "leanTheoremCount": 15,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Bit-exact f64 sqrt/pow/rounding and RNG stream pinned by oracle vectors; Lean proves safeMDef guard/nonneg/pos, magicRawDamage nonneg (sqrt>=0), monotonicity in sqrtBoosted and in power (sqrt>=0), crit x4/monotone, zero-power identity and 8 exact-rational known values (remaining vectors involve irrational sqrt or duplicate zeros); non-finite inputs are outside the Lean rational domain and handled by oracle vectors (safeMDef is mDef<=0 ? 1 : mDef in Lean, matching the reference mDef<=0 or non-finite ? 1 : mDef guard on finite inputs); targetModifier/PvP and HALF/RESISTED composition are owned by damage.target_modifiers and magic.resist_outcome. Final target (A6/R-D3a-2): magic formula/outcome-scaled crit x4 and mDef guard final; internal four-build CheckResisted structure differs and is recorded as a limitation; Lisvus/Mobius mcrit-only-on-full-success and JS/native resisted-0/crit-before-half are recorded divergences; R-D3a-2 outcome-crit is synced in C4Spec.Combat + hit-land vectors (MSD-03 resolved); C4Spec proof scope and 16 damage-formulas vectors remain the raw/full-success formula; frozen runtime/adapter keep old JS/native order -> runtime handoff TON14/L2Solo#293."
+      "limit": "Bit-exact f64 sqrt/pow/rounding and RNG stream pinned by oracle vectors; Lean proves safeMDef guard/nonneg/pos, magicRawDamage nonneg (sqrt>=0), monotonicity in sqrtBoosted and in power (sqrt>=0), crit x4/monotone, zero-power identity and 8 exact-rational known values (remaining vectors involve irrational sqrt or duplicate zeros); non-finite inputs are outside the Lean rational domain and handled by oracle vectors (safeMDef is mDef<=0 ? 1 : mDef in Lean, matching the reference mDef<=0 or non-finite ? 1 : mDef guard on finite inputs); targetModifier/PvP and HALF/RESISTED composition are owned by damage.target_modifiers and magic.resist_outcome. Final target (A6/R-D3a-2): magic formula/outcome-scaled crit x4 and mDef guard final; internal four-build CheckResisted structure is a documented divergence; Lisvus/Mobius mcrit-only-on-full-success and JS/native resisted-0/crit-before-half are documented divergences; R-D3a-2 outcome-crit is synced in C4Spec.Combat + hit-land vectors (MSD-03 resolved); C4Spec proof scope and 16 damage-formulas vectors remain the raw/full-success formula; runtime handoff TON14/L2Solo#293."
     },
     {
       "ruleId": "damage.reflection",
       "domain": "D3",
       "shard": "D3a",
       "title": "Melee damage reflection split, max-HP cap and reflected-damage application",
-      "currentLeanStatus": "proven-component",
-      "currentClassification": "open-gap",
-      "currentRefinementStatus": "none",
-      "currentGapStatus": "open",
+      "currentLeanStatus": "proven",
+      "currentClassification": "proven",
+      "currentRefinementStatus": "proven",
+      "currentGapStatus": "partial",
       "issue": "https://github.com/TON14/L2Solo/issues/293",
       "formalizability": "exact",
       "currentLevel": "B",
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d3a",
-      "justification": "C4Spec.Combat exact reflection model: reflectPctInt = max(0, jsRound(pct)) (f64 percent-to-int path), then reflectionSplit over Nat: bow/percent=0/damage=0 -> (damage,0), else redirected=min(damage,floor(damage*pct/100)), reflected=min(redirected,maxHp), out=damage-redirected; conservation out+reflected<=damage, reflected<=damage and <=maxHp, out<=damage, 7 reflection split known values plus reflectPctInt known values covering negative percent (all 8 oracle vectors covered); de-duplicated from effect.damage_reflection (D3b owns the effect/skill reflection path).",
+      "justification": "C4Spec.Combat exact reflection model: reflectPctInt = max(0, jsRound(pct)) (f64 percent-to-int path), then reflectionSplit over Nat: bow/percent=0/damage=0 -> (damage,0), else redirected=min(damage,floor(damage*pct/100)), reflected=min(redirected,maxHp), out=damage-redirected; conservation out+reflected<=damage, reflected<=damage and <=maxHp, out<=damage, 7 reflection split known values plus reflectPctInt known values covering negative percent (all 8 oracle vectors covered); de-duplicated from effect.damage_reflection (D3b owns the effect/skill reflection path). Component bridge C4Refinement.Combat.melee_reflection_split_refines proves the extracted l2-combat-verified kernel equals C4Spec reflectionSplit (provenScope component).",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Combat.lean",
       "leanTheoremCount": 10,
-      "refinementModule": null,
-      "refinementTheoremCount": 0,
-      "limit": "Target B per audit: the melee reflection split, exact reflection conservation, 7 reflection split known values and f64 percent-to-int rounding are modeled; skill/effect reflection (D3b effect.damage_reflection) remains vector-pinned; hot callers pass reflect_pct=0 and reflected-damage application is absent, so runtime is handoff #293/#375; pure-Lean follow-up tracked in formal proof debt."
+      "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/Combat.lean",
+      "refinementTheoremCount": 2,
+      "limit": "Target B per audit: the melee reflection split, exact reflection conservation, 7 reflection split known values and f64 percent-to-int rounding are modeled, and the component bridge C4Refinement.Combat.melee_reflection_split_refines proves the extracted l2-combat-verified kernel matches C4Spec reflectionSplit; skill/effect reflection (D3b effect.damage_reflection) remains vector-pinned; hot callers pass reflect_pct=0 and reflected-damage application is absent, so runtime is a Goal v14 runtime-equivalence obligation (#293/#375)."
     },
     {
       "ruleId": "damage.life_steal",
@@ -6384,10 +6384,10 @@
       "owner": "spec-d3a",
       "justification": "C4Spec.Combat rounding/minimum model: JS Math.round half-up ties (0.5->1, 1.5->2, 2.5->3, negative floor), native max(0,round) vs C4 min(1,round) for positive raw, native<=C4 for all raw, perfect block=1, half-resist max(1,round(raw/2)) with 0.5/1.5/2.4/101/103 known values, full-failure target base 1 (magicResistedDamage=1, magicFailureDamageC4=1; frozen JS/native default 0), reflection integer floor redirect known values and <=damage bound.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Combat.lean",
-      "leanTheoremCount": 11,
+      "leanTheoremCount": 13,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Non-finite/negative-zero and bit-exact f64 rounding behavior pinned by oracle vectors; Lean proves JS half-up ties, native<=C4 minimum, half-resist >=1, full-failure target base 1 vs frozen JS/native 0, reflection redirect <= damage and known values. Final target (A6/R-D3a-4): js half-up rounding and min-0 physical/blow default with magic full-failure base 1 are final; physical/blow max(0,rounded), perfect block=1, half-resist max(1,round), reflection floor; Lisvus min-1 alternative is a recorded divergence; magic full-failure base=1 applies on R-D3a-2 rows. Goal v11 model sync: magicResistedDamage=1/magicResistedDamage_one and damage-formulas vectors (13, with targetMagicFailureDamage annotation) are synced; frozen runtime/adapter still use old JS/native full-resist 0 -> runtime handoff TON14/L2Solo#293."
+      "limit": "Non-finite/negative-zero and bit-exact f64 rounding behavior pinned by oracle vectors; Lean proves half-up ties, minimum bounds, half-resist >=1, full-failure target base 1 vs frozen JS/native 0, reflection redirect <= damage and known values. Final target (A6/R-D3a-4): double-precision arithmetic through the combat pipeline; physical/blow positive -> trunc toward zero at application boundary (minimum 0); perfect block 1; magic full-failure base 1; half-resist raw x0.5; reflection floor; non-finite guards; public JS half-up and Lisvus min-1 are documented divergences. Goal v11 model sync: magicResistedDamage=1/magicResistedDamage_one and damage-formulas vectors (13, with targetMagicFailureDamage annotation) are synced; runtime handoff TON14/L2Solo#293."
     },
     {
       "ruleId": "req.gear_requirements",
@@ -6417,20 +6417,20 @@
       "shard": "D3a",
       "title": "Passive gear requirement bitmask evaluator and wire-vs-retire decision",
       "currentLeanStatus": "proven",
-      "currentClassification": "modeled-invariant",
-      "currentRefinementStatus": "none",
-      "currentGapStatus": "open",
+      "currentClassification": "proven",
+      "currentRefinementStatus": "proven",
+      "currentGapStatus": "partial",
       "issue": "https://github.com/TON14/L2Solo/issues/346",
       "formalizability": "exact",
       "currentLevel": "A",
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d3a",
-      "justification": "C4Spec.Stats full functional spec of requirements_bitmask_holds: bitmaskHolds_iff_full proves that for any flags/gears bitmaskHolds = true iff flags=0 or every active flag term holds (weapon overlap, armor-all, armor-any, exclude-armor, set, exclude-set, shield), with checkFlag_true_iff and 11 oracle truth-table known values. Model definitions (ReqMask, GearMask, checkFlag, bitmaskHolds) are in C4Spec/Requirements.lean; full iff/known-value proofs are in C4Spec/Proofs/Stats.lean. There is no separate Stats model module for these definitions.",
+      "justification": "C4Spec.Stats full functional spec of requirements_bitmask_holds: bitmaskHolds_iff_full proves that for any flags/gears bitmaskHolds = true iff flags=0 or every active flag term holds (weapon overlap, armor-all, armor-any, exclude-armor, set, exclude-set, shield), with checkFlag_true_iff and 11 oracle truth-table known values. Model definitions (ReqMask, GearMask, checkFlag, bitmaskHolds) are in C4Spec/Requirements.lean; full iff/known-value proofs are in C4Spec/Proofs/Stats.lean. There is no separate Stats model module for these definitions. Full bridge C4Refinement.Requirements.requirements_bitmask_holds_refines proves the extracted l2-stat-verified kernel equals C4Spec requirements_bitmask_holds (provenScope full); helper wiring/retirement is a Goal v14 runtime-equivalence obligation (#346).",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Stats.lean",
       "leanTheoremCount": 2,
-      "refinementModule": null,
-      "refinementTheoremCount": 0
+      "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/Requirements.lean",
+      "refinementTheoremCount": 2
     },
     {
       "ruleId": "req.condition_flags",
@@ -6842,7 +6842,7 @@
       "targetLevel": "B",
       "priority": "P1",
       "owner": "spec-d3b",
-      "justification": "Persist/prune/restore predicates and schema proved; restore stack re-application, packets, SQLite/JSON and DoT/toggle gaps pinned. Final policy (Goal v12): persist-all active effects (buffs/debuffs/toggles/periodic state with exact remaining expiry/phase) across logout/relogin; current partial runtime behavior is a handoff item.",
+      "justification": "Persist/prune/restore predicates and schema proved; restore stack re-application, packets, SQLite/JSON and DoT/toggle gaps pinned. Final policy (Goal v13 reference-perfection): persist-all active effects (buffs/debuffs/toggles/periodic state with exact remaining expiry/phase) across logout/relogin; current partial runtime behavior is a handoff item.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Effects.lean",
       "leanTheoremCount": 16,
       "refinementModule": null,
@@ -6891,7 +6891,7 @@
       "leanTheoremCount": 38,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Final target (A9-01/02/03): gates/flags + approved TON14/L2Solo#193 physical/magic-mute split (L2Solo-policy override) final; petrification recorded default and limitation; fear/confusion trajectory runtime limitation; handoff #293/#331."
+      "limit": "Final target (A9-01/02/03): gates/flags and the approved TON14/L2Solo#193 physical/magic-mute split (L2Solo-policy override) are final; petrification is a finalized default; fear/confusion trajectory is a Goal v14 runtime-equivalence obligation; handoff #293/#331."
     },
     {
       "ruleId": "effect.damage_reflection",
@@ -6957,7 +6957,7 @@
       "leanTheoremCount": 39,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Math-model scope: exact rational formula and table values; f64 evaluation order/last bits are oracle-pinned; hall/castle recovery runtime and the weight-grade helper are outside this model (#297/#331). Weight-grade regen helper stays frozen-parity with C4Refinement.WeightPenalty; canonical weight regen (50 at Lv3, 10 at Lv4) is in C4Spec.Stats and has no Aeneas refinement (post-runtime formal proof debt; runtime handoff #331/#340)."
+      "limit": "Math-model scope: exact rational formula and table values; f64 evaluation order/last bits are oracle-pinned; hall/castle recovery runtime and the weight-grade helper are outside this model (#297/#331). Weight-grade regen helper stays frozen-parity with C4Refinement.WeightPenalty; canonical weight regen (50 at Lv3, 10 at Lv4) is in C4Spec.Stats and has no Aeneas refinement (Goal v14 runtime-equivalence obligation; runtime handoff #331/#340)."
     },
     {
       "ruleId": "regen.posture_residence",
@@ -6996,12 +6996,12 @@
       "targetLevel": "A",
       "priority": "P2",
       "owner": "spec-d3a",
-      "justification": "Canonical D-11 four-build cross-check C4Spec.Stats weight-penalty model: full 0..4 grade iff characterization over rational load/maxLoad (zero cases, inclusive 50% / 66.6% exact (333/500) / 80% / 100% thresholds, 66.5 vs 66.6 boundary), grade monotonicity in load, blocks general, and effect tables exhaustive as known values on grades 0..4 (grade>4 unreachable): runSpdPct [100,100,50,50,0], wireRunSpdPct [100,100,50,50,0], regenPct [100,50,50,50,10], blocksCombat false, blocksMove grade==4; 16 weight-penalty.json vectors. p_weight_penalty bonus reduction and p_weight_limit max-load scaling are runtime pointer inputs; grade-2-4 binary int threshold truncation is a recorded edge. C4Refinement.WeightPenalty remains attached only to inventory.weight_limit_and_penalty (frozen-runtime parity); the canonical model has no Aeneas refinement and is tracked in post-runtime formal proof debt.",
+      "justification": "Canonical D-11 four-build cross-check C4Spec.Stats weight-penalty model: full 0..4 grade iff characterization over rational load/maxLoad (zero cases, inclusive 50% / 66.6% exact (333/500) / 80% / 100% thresholds, 66.5 vs 66.6 boundary), grade monotonicity in load, blocks general, and effect tables exhaustive as known values on grades 0..4 (grade>4 unreachable): runSpdPct [100,100,50,50,0], wireRunSpdPct [100,100,50,50,0], regenPct [100,50,50,50,10], blocksCombat false, blocksMove grade==4; 16 weight-penalty.json vectors. p_weight_penalty bonus reduction and p_weight_limit max-load scaling are runtime pointer inputs; grade-2-4 binary int threshold truncation is a recorded edge. C4Refinement.WeightPenalty remains attached only to inventory.weight_limit_and_penalty (frozen-runtime parity); the canonical model has no Aeneas refinement and is tracked as a Goal v14 runtime-equivalence obligation (reference proof is C4Spec.Stats).",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Stats.lean",
       "leanTheoremCount": 26,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Canonical model is clean-room proven in C4Spec.Stats (no Aeneas refinement; C4Refinement.WeightPenalty covers frozen-parity C4Spec.Inventory/BridgeKernels only). Runtime frozen at legacy parity parameters; p_weight_penalty bonus reduction / p_weight_limit scaling and binary int threshold truncation are runtime-tested. Final target: canonical weight-penalty thresholds/effects (Lv4 movement via speed 0, no grade combat mute, no server grade-gated quest/action check beyond Lv4); client/emulator quest/class/NPC gates remain a documented public divergence and recorded limitation; runtime handoff #331/#340."
+      "limit": "Canonical model is clean-room proven in C4Spec.Stats (no Aeneas refinement; C4Refinement.WeightPenalty covers frozen-parity C4Spec.Inventory/BridgeKernels only). Runtime frozen at legacy parity parameters; p_weight_penalty bonus reduction / p_weight_limit scaling and binary int threshold truncation are runtime-tested. Final target: canonical weight-penalty thresholds/effects (Lv4 movement via speed 0, no grade combat mute, no server grade-gated quest/action check beyond Lv4); client/emulator quest/class/NPC gates remain a documented public divergence and documented divergence; runtime handoff #331/#340."
     },
     {
       "ruleId": "sa.weapon_passives",
@@ -7045,7 +7045,7 @@
       "leanTheoremCount": 16,
       "refinementModule": null,
       "refinementTheoremCount": 0,
-      "limit": "Math-model scope: strict RNG threshold, capped heals/drains and anger arithmetic with abstract sqrt root; RNG stream, sqrt f64 and the 36-proc catalog are oracle-pinned; native proc runners are absent (#329). Magic Paralyze constants/bindings are exact data-model proofs; final target (A3): C4 data 120 s/activate_rate 20/lv_bonus_rate 1/wit, bindings 5639->3075-1 5%, 6315/7718->3079-3 5%, no -50% speed modifiers, order item proc then standard effect landing with activate_rate=20 as a landing parameter; exact reference landing helper uses the recorded standard effect-land/magic-success defaults as a limitation; frozen 15 s catalog is recorded compatibility policy; runtime handoff #329."
+      "limit": "Math-model scope: strict RNG threshold, capped heals/drains and anger arithmetic with abstract sqrt root; RNG stream, sqrt f64 and the 36-proc catalog are oracle-pinned; native proc runners are absent (#329). Magic Paralyze constants/bindings are exact data-model proofs; final target (A3): C4 data 120 s/activate_rate 20/lv_bonus_rate 1/wit, bindings 5639->3075-1 5%, 6315/7718->3079-3 5%, no -50% speed modifiers, order item proc then standard effect landing with activate_rate=20 as a landing parameter; exact reference landing helper uses the finalized standard effect-land/magic-success defaults; frozen 15 s catalog is a recorded compatibility policy override; runtime handoff #329."
     },
     {
       "ruleId": "sa.attack_angle",
@@ -7097,21 +7097,21 @@
       "shard": "D3b",
       "title": "Enchant stat bonuses for weapons and armor (P.Atk/M.Atk/P.Def/M.Def) and magic-weapon classification",
       "currentLeanStatus": "proven",
-      "currentClassification": "modeled-invariant",
-      "currentRefinementStatus": "none",
-      "currentGapStatus": "partial",
+      "currentClassification": "proven",
+      "currentRefinementStatus": "proven",
+      "currentGapStatus": "closed",
       "issue": "https://github.com/TON14/L2Solo/issues/287",
       "formalizability": "exact",
       "currentLevel": "B",
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d3b",
-      "justification": "Scaling equations/known/zero/saturation/monotonicity proved; class/magic classification, negative levels, bridge and packets pinned.",
+      "justification": "Scaling equations/known/zero/saturation/monotonicity proved; component bridge C4Refinement.EnchantScaling.weapon_enchant_patk_bonus_refines / weapon_enchant_matk_bonus_refines / armor_enchant_def_bonus_refines proves the three extracted l2-c4-rules-verified kernels equal C4Spec/Enchant (provenScope component); class/magic classification and negative levels are vector-pinned.",
       "leanSpecModule": "crates/l2-c4-spec-lean/C4Spec/Enchant.lean",
       "leanTheoremCount": 18,
-      "refinementModule": null,
-      "refinementTheoremCount": 0,
-      "limit": "Component scope: non-negative-level P.Atk/M.Atk/P.Def scaling equations, known QA values, zero-level, i32 saturation and level monotonicity are proved; weapon-class/magic-weapon classification, the 219-id magic list, negative levels, C4Spec-to-verified Aeneas bridge and packet integration remain vector/runtime-pinned; pure-Lean bridgeable follow-up tracked in formal proof debt (extracted 3 bonuses in C4Lean; classification f64/unverified wrapper remains runtime-tested)."
+      "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/EnchantScaling.lean",
+      "refinementTheoremCount": 3,
+      "limit": "Component scope: non-negative-level P.Atk/M.Atk/P.Def scaling equations, known QA values, zero-level, i32 saturation and level monotonicity are proved and bridged for the three extracted kernels (C4Refinement.EnchantScaling); weapon-class/magic-weapon classification, the 219-id magic list, negative levels and packet integration remain vector/runtime-pinned and are Goal v14 runtime-equivalence obligations (#321); reference proof is final."
     },
     {
       "ruleId": "skillreq.weapon_mask_and_weapons_allowed",

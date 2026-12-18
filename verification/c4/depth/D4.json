@@ -151,7 +151,7 @@
       "owner": "spec-d4d5",
       "justification": "Target B reached: general predicate/transition components proved in Geodata.lean (leanStatus proven-component, currentLevel B) with a recorded component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: zone Z gate, bbox/polygon containment and peace/town membership.",
       "currentLevel": "B",
-      "limit": "General containment predicates and zone-membership semantics are proved; zone polygon/table data (121 zones), first-data-order selected peace-zone name, ZoneIndex runtime data and wiring are data/runtime owned and vector-pinned. Containment matches public JS for audited data; frozen data gaps (60 peace zones, sparse Catacombs, duplicate/skewed spawns, 24 respawn timers) remain recorded data limitations; handoff #215."
+      "limit": "General containment predicates and zone-membership semantics are proved; zone polygon/table data (121 zones), first-data-order selected peace-zone name, ZoneIndex runtime data and wiring are data/runtime owned and vector-pinned. Containment matches public JS for audited data; the 60 uncovered C4 peace zones, 3 sparse Catacombs, duplicate/skewed spawns and 24 respawn-timer discrepancies are documented local snapshot reconciliation items closed at reference level by the full C4 snapshot/audit; runtime data loading is a Goal v14 runtime-equivalence obligation (#215)."
     },
     "zone.peace_attack_refusal": {
       "formalizability": "exact",
@@ -185,7 +185,7 @@
       "priority": "P2",
       "owner": "spec-d4d5",
       "justification": "Target B reached: general predicate/transition components proved in WorldRules.lean (leanStatus proven-component, currentLevel B) with a recorded component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: Giran Arena bounds, known/restart/NPC values and arena bound iff.",
-      "limit": "Integer cuboid predicate and boundary coordinates are proved; arena runtime zone registration and duel interaction belong to the arena.* extension rules. Final L2Solo-policy non-C4 extension (handoff #332); extension geometry/vectors retained for optional separately scoped implementation; not part of the C4 clean-core target or Goal v13 runtime.",
+      "limit": "Integer cuboid predicate and boundary coordinates are proved; arena runtime zone registration and duel interaction belong to the arena.* extension rules. Final L2Solo-policy non-C4 extension (handoff #332); extension geometry/vectors retained for optional separately scoped implementation; not part of the C4 C4 reference target or Goal v14 runtime.",
       "currentLevel": "B"
     },
     "aggro.detection": {
@@ -324,7 +324,7 @@
       "priority": "P2",
       "owner": "spec-d4d5",
       "justification": "Target B reached: general predicate/transition components proved in PvpParty.lean (leanStatus proven-component, currentLevel B) with a recorded component/data limit; runtime RNG/timer/persistence boundaries recorded in limit. Focus: arena-death active/destination/flags and suppression components.",
-      "limit": "Pure arena-death decision/flags/destination and arena suppression components are proved; native arena restart path, duel-session lifecycle and DeathPacket wiring are integration handoffs. Final L2Solo-policy non-C4 extension (handoff #332, cross-ref #295); extension model/vectors retained for optional separately scoped implementation; not part of the C4 clean-core target or Goal v13 runtime.",
+      "limit": "Pure arena-death decision/flags/destination and arena suppression components are proved; native arena restart path, duel-session lifecycle and DeathPacket wiring are integration handoffs. Final L2Solo-policy non-C4 extension (handoff #332, cross-ref #295); extension model/vectors retained for optional separately scoped implementation; not part of the C4 C4 reference target or Goal v14 runtime.",
       "currentLevel": "B"
     },
     "restart.escape_recall": {

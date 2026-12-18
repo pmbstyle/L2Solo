@@ -2589,6 +2589,502 @@
     },
     {
       "expected": {
+        "chance": 2.4986390000000003
+      },
+      "file": "hit-land.json",
+      "inputs": {
+        "behind": true,
+        "blowChanceParam": 73,
+        "blowRateFactor": 1,
+        "casterBlowMult": 1,
+        "dexFactor": 1.01,
+        "front": false,
+        "zDiff": 0
+      },
+      "message": "chance: expected 2.4986390000000003, actual 100",
+      "ruleId": "hit.blow_land",
+      "vectorId": "blow-behind-dex20-p73"
+    },
+    {
+      "expected": {
+        "chance": 2.1142330000000005
+      },
+      "file": "hit-land.json",
+      "inputs": {
+        "behind": false,
+        "blowChanceParam": 73,
+        "blowRateFactor": 1,
+        "casterBlowMult": 1,
+        "dexFactor": 1.01,
+        "front": false,
+        "zDiff": 0
+      },
+      "message": "chance: expected 2.1142330000000005, actual 100",
+      "ruleId": "hit.blow_land",
+      "vectorId": "blow-side-dex20-p73"
+    },
+    {
+      "expected": {
+        "chance": 1.9220300000000003
+      },
+      "file": "hit-land.json",
+      "inputs": {
+        "behind": false,
+        "blowChanceParam": 73,
+        "blowRateFactor": 1,
+        "casterBlowMult": 1,
+        "dexFactor": 1.01,
+        "front": true,
+        "zDiff": 0
+      },
+      "message": "chance: expected 1.9220300000000003, actual 100",
+      "ruleId": "hit.blow_land",
+      "vectorId": "blow-front-dex20-p73"
+    },
+    {
+      "expected": {
+        "chance": 2.7212900000000007
+      },
+      "file": "hit-land.json",
+      "inputs": {
+        "behind": true,
+        "blowChanceParam": 73,
+        "blowRateFactor": 1,
+        "casterBlowMult": 1,
+        "dexFactor": 1.1,
+        "front": false,
+        "zDiff": 0
+      },
+      "message": "chance: expected 2.7212900000000007, actual 100",
+      "ruleId": "hit.blow_land",
+      "vectorId": "blow-behind-dex30-p73"
+    },
+    {
+      "expected": {
+        "chance": 2.3026300000000006
+      },
+      "file": "hit-land.json",
+      "inputs": {
+        "behind": false,
+        "blowChanceParam": 73,
+        "blowRateFactor": 1,
+        "casterBlowMult": 1,
+        "dexFactor": 1.1,
+        "front": false,
+        "zDiff": 0
+      },
+      "message": "chance: expected 2.3026300000000006, actual 100",
+      "ruleId": "hit.blow_land",
+      "vectorId": "blow-side-dex30-p73"
+    },
+    {
+      "expected": {
+        "chance": 2.0933
+      },
+      "file": "hit-land.json",
+      "inputs": {
+        "behind": false,
+        "blowChanceParam": 73,
+        "blowRateFactor": 1,
+        "casterBlowMult": 1,
+        "dexFactor": 1.1,
+        "front": true,
+        "zDiff": 0
+      },
+      "message": "chance: expected 2.0933, actual 100",
+      "ruleId": "hit.blow_land",
+      "vectorId": "blow-front-dex30-p73"
+    },
+    {
+      "expected": {
+        "chance": 5.046756
+      },
+      "file": "hit-land.json",
+      "inputs": {
+        "behind": true,
+        "blowChanceParam": 73,
+        "blowRateFactor": 1,
+        "casterBlowMult": 1,
+        "dexFactor": 2.04,
+        "front": false,
+        "zDiff": 0
+      },
+      "message": "chance: expected 5.046756, actual 100",
+      "ruleId": "hit.blow_land",
+      "vectorId": "blow-behind-dex99-p73"
+    },
+    {
+      "expected": {
+        "chance": 1.7507600000000003
+      },
+      "file": "hit-land.json",
+      "inputs": {
+        "behind": false,
+        "blowChanceParam": 73,
+        "blowRateFactor": 1,
+        "casterBlowMult": 1,
+        "dexFactor": 0.92,
+        "front": true,
+        "zDiff": 0
+      },
+      "message": "chance: expected 1.7507600000000003, actual 100",
+      "ruleId": "hit.blow_land",
+      "vectorId": "blow-front-dex10-p73"
+    },
+    {
+      "expected": {
+        "chance": 1.57257
+      },
+      "file": "hit-land.json",
+      "inputs": {
+        "behind": false,
+        "blowChanceParam": 73,
+        "blowRateFactor": 1,
+        "casterBlowMult": 1,
+        "dexFactor": 1.01,
+        "front": true,
+        "zDiff": -25
+      },
+      "message": "chance: expected 1.57257, actual 100",
+      "ruleId": "hit.blow_land",
+      "vectorId": "blow-front-zneg25-dex20"
+    },
+    {
+      "expected": {
+        "chance": 2.2714900000000005
+      },
+      "file": "hit-land.json",
+      "inputs": {
+        "behind": false,
+        "blowChanceParam": 73,
+        "blowRateFactor": 1,
+        "casterBlowMult": 1,
+        "dexFactor": 1.01,
+        "front": true,
+        "zDiff": 25
+      },
+      "message": "chance: expected 2.2714900000000005, actual 100",
+      "ruleId": "hit.blow_land",
+      "vectorId": "blow-front-zpos25-dex20"
+    },
+    {
+      "expected": {
+        "chance": 1.57257
+      },
+      "file": "hit-land.json",
+      "inputs": {
+        "behind": false,
+        "blowChanceParam": 73,
+        "blowRateFactor": 1,
+        "casterBlowMult": 1,
+        "dexFactor": 1.01,
+        "front": true,
+        "zDiff": -60
+      },
+      "message": "chance: expected 1.57257, actual 100",
+      "ruleId": "hit.blow_land",
+      "vectorId": "blow-front-zclamp-neg60-dex20"
+    },
+    {
+      "expected": {
+        "chance": 2.2714900000000005
+      },
+      "file": "hit-land.json",
+      "inputs": {
+        "behind": false,
+        "blowChanceParam": 73,
+        "blowRateFactor": 1,
+        "casterBlowMult": 1,
+        "dexFactor": 1.01,
+        "front": true,
+        "zDiff": 60
+      },
+      "message": "chance: expected 2.2714900000000005, actual 100",
+      "ruleId": "hit.blow_land",
+      "vectorId": "blow-front-zclamp-pos60-dex20"
+    },
+    {
+      "expected": {
+        "chance": 80
+      },
+      "file": "hit-land.json",
+      "inputs": {
+        "behind": true,
+        "blowChanceParam": 7300,
+        "blowRateFactor": 1,
+        "casterBlowMult": 1,
+        "dexFactor": 1.01,
+        "front": false,
+        "zDiff": 0
+      },
+      "message": "chance: expected 80, actual 100",
+      "ruleId": "hit.blow_land",
+      "vectorId": "blow-cap-p7300-dex20-behind"
+    },
+    {
+      "expected": {
+        "chance": 4.9972780000000006
+      },
+      "file": "hit-land.json",
+      "inputs": {
+        "behind": true,
+        "blowChanceParam": 73,
+        "blowRateFactor": 2,
+        "casterBlowMult": 1,
+        "dexFactor": 1.01,
+        "front": false,
+        "zDiff": 0
+      },
+      "message": "chance: expected 4.9972780000000006, actual 100",
+      "ruleId": "hit.blow_land",
+      "vectorId": "blow-ratefactor2-dex20-behind"
+    },
+    {
+      "expected": {
+        "chance": 4.9972780000000006
+      },
+      "file": "hit-land.json",
+      "inputs": {
+        "behind": true,
+        "blowChanceParam": 73,
+        "blowRateFactor": 1,
+        "casterBlowMult": 2,
+        "dexFactor": 1.01,
+        "front": false,
+        "zDiff": 0
+      },
+      "message": "chance: expected 4.9972780000000006, actual 100",
+      "ruleId": "hit.blow_land",
+      "vectorId": "blow-casterblowmult2-dex20-behind"
+    },
+    {
+      "expected": {
+        "chance": 2.4986390000000003,
+        "lands": false
+      },
+      "file": "hit-land.json",
+      "inputs": {
+        "behind": true,
+        "blowChanceParam": 73,
+        "blowRateFactor": 1,
+        "casterBlowMult": 1,
+        "dexFactor": 1.01,
+        "front": false,
+        "roll": 0.02498639,
+        "zDiff": 0
+      },
+      "message": "chance: expected 2.4986390000000003, actual 100; lands: expected false, actual true",
+      "ruleId": "hit.blow_land",
+      "vectorId": "blow-roll-behind-dex20-p73-boundary-false"
+    },
+    {
+      "expected": {
+        "chance": 2.4986390000000003,
+        "lands": true
+      },
+      "file": "hit-land.json",
+      "inputs": {
+        "behind": true,
+        "blowChanceParam": 73,
+        "blowRateFactor": 1,
+        "casterBlowMult": 1,
+        "dexFactor": 1.01,
+        "front": false,
+        "roll": 0.02498638,
+        "zDiff": 0
+      },
+      "message": "chance: expected 2.4986390000000003, actual 100",
+      "ruleId": "hit.blow_land",
+      "vectorId": "blow-roll-behind-dex20-p73-below-true"
+    },
+    {
+      "expected": {
+        "chance": 2.1142330000000005,
+        "lands": true
+      },
+      "file": "hit-land.json",
+      "inputs": {
+        "behind": false,
+        "blowChanceParam": 73,
+        "blowRateFactor": 1,
+        "casterBlowMult": 1,
+        "dexFactor": 1.01,
+        "front": false,
+        "roll": 0.02114233,
+        "zDiff": 0
+      },
+      "message": "chance: expected 2.1142330000000005, actual 100",
+      "ruleId": "hit.blow_land",
+      "vectorId": "blow-roll-side-dex20-p73-boundary-false"
+    },
+    {
+      "expected": {
+        "chance": 80,
+        "lands": true
+      },
+      "file": "hit-land.json",
+      "inputs": {
+        "behind": true,
+        "blowChanceParam": 7300,
+        "blowRateFactor": 1,
+        "casterBlowMult": 1,
+        "dexFactor": 1.01,
+        "front": false,
+        "roll": 0.7999,
+        "zDiff": 0
+      },
+      "message": "chance: expected 80, actual 100",
+      "ruleId": "hit.blow_land",
+      "vectorId": "blow-roll-cap-p7300-dex20-behind-below"
+    },
+    {
+      "expected": {
+        "chance": 80,
+        "lands": false
+      },
+      "file": "hit-land.json",
+      "inputs": {
+        "behind": true,
+        "blowChanceParam": 7300,
+        "blowRateFactor": 1,
+        "casterBlowMult": 1,
+        "dexFactor": 1.01,
+        "front": false,
+        "roll": 0.8,
+        "zDiff": 0
+      },
+      "message": "chance: expected 80, actual 100; lands: expected false, actual true",
+      "ruleId": "hit.blow_land",
+      "vectorId": "blow-roll-cap-p7300-dex20-behind-at"
+    },
+    {
+      "expected": {
+        "outcome": "full",
+        "r1": 10,
+        "r2": 40
+      },
+      "file": "hit-land.json",
+      "inputs": {
+        "casterState": 0,
+        "casterWitFactor": 1,
+        "roll1": 0.15,
+        "roll2": 0.5,
+        "skillMagicLevel": 50,
+        "targetLevel": 70,
+        "targetWitFactor": 1
+      },
+      "message": "outcome: expected \"full\", actual \"resisted\"",
+      "ruleId": "magic.resist_outcome",
+      "vectorId": "resist-full-roll1"
+    },
+    {
+      "expected": {
+        "outcome": "half",
+        "r1": 10,
+        "r2": 40
+      },
+      "file": "hit-land.json",
+      "inputs": {
+        "casterState": 0,
+        "casterWitFactor": 1,
+        "roll1": 0.1,
+        "roll2": 0.2,
+        "skillMagicLevel": 50,
+        "targetLevel": 70,
+        "targetWitFactor": 1
+      },
+      "message": "outcome: expected \"half\", actual \"resisted\"",
+      "ruleId": "magic.resist_outcome",
+      "vectorId": "resist-half-roll2"
+    },
+    {
+      "expected": {
+        "outcome": "full",
+        "r1": 10,
+        "r2": 40
+      },
+      "file": "hit-land.json",
+      "inputs": {
+        "casterState": 0,
+        "casterWitFactor": 1,
+        "roll1": 0.1,
+        "roll2": 0.5,
+        "skillMagicLevel": 50,
+        "targetLevel": 70,
+        "targetWitFactor": 1
+      },
+      "message": "outcome: expected \"full\", actual \"resisted\"",
+      "ruleId": "magic.resist_outcome",
+      "vectorId": "resist-first-stage-boundary-full"
+    },
+    {
+      "expected": {
+        "outcome": "full",
+        "r1": 10,
+        "r2": 40
+      },
+      "file": "hit-land.json",
+      "inputs": {
+        "casterState": 0,
+        "casterWitFactor": 1,
+        "roll1": 0.1,
+        "roll2": 0.4,
+        "skillMagicLevel": 50,
+        "targetLevel": 70,
+        "targetWitFactor": 1
+      },
+      "message": "outcome: expected \"full\", actual \"resisted\"",
+      "ruleId": "magic.resist_outcome",
+      "vectorId": "resist-second-stage-boundary-full"
+    },
+    {
+      "expected": {
+        "outcome": "half",
+        "r1": 30,
+        "r2": 60
+      },
+      "file": "hit-land.json",
+      "inputs": {
+        "casterState": 2,
+        "casterWitFactor": 1,
+        "roll1": 0.5,
+        "roll2": 0.5,
+        "skillMagicLevel": 50,
+        "targetLevel": 50,
+        "targetWitFactor": 1
+      },
+      "message": "outcome: expected \"half\", actual \"resisted\"",
+      "ruleId": "magic.resist_outcome",
+      "vectorId": "resist-state2-half"
+    },
+    {
+      "expected": {
+        "damage": 50
+      },
+      "file": "hit-land.json",
+      "inputs": {
+        "damage": 101,
+        "outcome": "half"
+      },
+      "message": "damage: expected 50, actual 51",
+      "ruleId": "magic.resist_outcome",
+      "vectorId": "resist-damage-half-round-down"
+    },
+    {
+      "expected": {
+        "damage": 51
+      },
+      "file": "hit-land.json",
+      "inputs": {
+        "damage": 103,
+        "outcome": "half"
+      },
+      "message": "damage: expected 51, actual 52",
+      "ruleId": "magic.resist_outcome",
+      "vectorId": "resist-damage-half-round-up"
+    },
+    {
+      "expected": {
         "damage": 1
       },
       "file": "hit-land.json",
@@ -3243,7 +3739,7 @@
       "vectorId": "sa-weapon-6584"
     }
   ],
-  "files": 102,
+  "files": 103,
   "rules": [
     {
       "executed": 12,
@@ -3763,7 +4259,7 @@
       "ruleId": "damage.rounding_and_minimum",
       "supported": 0,
       "unsupported": 0,
-      "vectors": 13
+      "vectors": 17
     },
     {
       "executed": 0,
@@ -3953,7 +4449,7 @@
       "ruleId": "effect.expiry_persistence",
       "supported": 0,
       "unsupported": 0,
-      "vectors": 6
+      "vectors": 16
     },
     {
       "executed": 16,
@@ -4267,9 +4763,9 @@
     },
     {
       "executed": 20,
-      "fail": 0,
+      "fail": 20,
       "hasAdapter": true,
-      "pass": 20,
+      "pass": 0,
       "ruleId": "hit.blow_land",
       "supported": 20,
       "unsupported": 0,
@@ -4477,9 +4973,9 @@
     },
     {
       "executed": 14,
-      "fail": 4,
+      "fail": 11,
       "hasAdapter": true,
-      "pass": 10,
+      "pass": 3,
       "ruleId": "magic.resist_outcome",
       "supported": 14,
       "unsupported": 0,
@@ -4613,7 +5109,7 @@
       "ruleId": "noblesse.grant_and_status",
       "supported": 0,
       "unsupported": 0,
-      "vectors": 15
+      "vectors": 16
     },
     {
       "executed": 0,
@@ -4783,7 +5279,7 @@
       "ruleId": "olympiad.competition",
       "supported": 0,
       "unsupported": 0,
-      "vectors": 15
+      "vectors": 16
     },
     {
       "executed": 0,
@@ -4793,7 +5289,7 @@
       "ruleId": "olympiad.hero_selection_and_status",
       "supported": 0,
       "unsupported": 0,
-      "vectors": 15
+      "vectors": 18
     },
     {
       "executed": 5,
@@ -5479,21 +5975,21 @@
       "executed": 15,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 15,
+      "pass": 0,
       "ruleId": "resurrect.mass",
-      "supported": 15,
-      "unsupported": 0,
+      "supported": 0,
+      "unsupported": 15,
       "vectors": 15
     },
     {
-      "executed": 9,
+      "executed": 13,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 9,
+      "pass": 0,
       "ruleId": "resurrect.pet",
-      "supported": 9,
-      "unsupported": 0,
-      "vectors": 9
+      "supported": 0,
+      "unsupported": 13,
+      "vectors": 13
     },
     {
       "executed": 990,
@@ -5726,14 +6222,14 @@
       "vectors": 17
     },
     {
-      "executed": 50,
+      "executed": 56,
       "fail": 0,
       "hasAdapter": true,
       "pass": 50,
       "ruleId": "shop.castle_tax",
       "supported": 50,
-      "unsupported": 0,
-      "vectors": 50
+      "unsupported": 6,
+      "vectors": 56
     },
     {
       "executed": 0,
@@ -5743,7 +6239,7 @@
       "ruleId": "shop.price_resolution",
       "supported": 0,
       "unsupported": 0,
-      "vectors": 18
+      "vectors": 32
     },
     {
       "executed": 30,
@@ -6409,15 +6905,15 @@
   "schemaVersion": 1,
   "tool": "l2-c4-conformance",
   "totals": {
-    "executed": 4296,
-    "fail": 102,
-    "pass": 3314,
+    "executed": 4306,
+    "fail": 129,
+    "pass": 3263,
     "rules": 316,
     "rulesWithAdapter": 178,
-    "rulesWithAdapterExecution": 147,
-    "supported": 3416,
-    "unsupported": 880,
-    "vectors": 7385
+    "rulesWithAdapterExecution": 145,
+    "supported": 3392,
+    "unsupported": 914,
+    "vectors": 7428
   },
   "unsupported": [
     {
@@ -10609,6 +11105,174 @@
       "vectorId": "castle-restart-no-companions"
     },
     {
+      "file": "resurrect-mass-pet.json",
+      "message": "unsupported caster shape",
+      "ruleId": "resurrect.mass",
+      "vectorId": "mass-clan-and-party-dead-in-radius"
+    },
+    {
+      "file": "resurrect-mass-pet.json",
+      "message": "unsupported caster shape",
+      "ruleId": "resurrect.mass",
+      "vectorId": "mass-out-of-range-201-excluded"
+    },
+    {
+      "file": "resurrect-mass-pet.json",
+      "message": "unsupported caster shape",
+      "ruleId": "resurrect.mass",
+      "vectorId": "mass-boundary-200-included"
+    },
+    {
+      "file": "resurrect-mass-pet.json",
+      "message": "unsupported caster shape",
+      "ruleId": "resurrect.mass",
+      "vectorId": "mass-alive-same-clan-excluded"
+    },
+    {
+      "file": "resurrect-mass-pet.json",
+      "message": "unsupported caster shape",
+      "ruleId": "resurrect.mass",
+      "vectorId": "mass-other-clan-and-party-excluded"
+    },
+    {
+      "file": "resurrect-mass-pet.json",
+      "message": "unsupported caster shape",
+      "ruleId": "resurrect.mass",
+      "vectorId": "mass-self-excluded"
+    },
+    {
+      "file": "resurrect-mass-pet.json",
+      "message": "unsupported caster shape",
+      "ruleId": "resurrect.mass",
+      "vectorId": "mass-range-fixed-200-ignores-parameter"
+    },
+    {
+      "file": "resurrect-mass-pet.json",
+      "message": "unsupported caster shape",
+      "ruleId": "resurrect.mass",
+      "vectorId": "mass-no-clan-no-party-matches-nobody"
+    },
+    {
+      "file": "resurrect-mass-pet.json",
+      "message": "unsupported caster shape",
+      "ruleId": "resurrect.mass",
+      "vectorId": "mass-clan-zero-not-same-clan"
+    },
+    {
+      "file": "resurrect-mass-pet.json",
+      "message": "unsupported caster shape",
+      "ruleId": "resurrect.mass",
+      "vectorId": "mass-party-zero-not-same-party"
+    },
+    {
+      "file": "resurrect-mass-pet.json",
+      "message": "unsupported caster shape",
+      "ruleId": "resurrect.mass",
+      "vectorId": "mass-duplicate-id-once"
+    },
+    {
+      "file": "resurrect-mass-pet.json",
+      "message": "unsupported caster shape",
+      "ruleId": "resurrect.mass",
+      "vectorId": "mass-restore-1254-level4-wit23"
+    },
+    {
+      "file": "resurrect-mass-pet.json",
+      "message": "unsupported caster shape",
+      "ruleId": "resurrect.mass",
+      "vectorId": "mass-restore-1254-level1-zero"
+    },
+    {
+      "file": "resurrect-mass-pet.json",
+      "message": "unsupported caster shape",
+      "ruleId": "resurrect.mass",
+      "vectorId": "mass-restore-1254-level6-wit30-cap"
+    },
+    {
+      "file": "resurrect-mass-pet.json",
+      "message": "unsupported caster shape",
+      "ruleId": "resurrect.mass",
+      "vectorId": "mass-restore-excluded-targets-untouched"
+    },
+    {
+      "file": "resurrect-mass-pet.json",
+      "message": "pet needs recoveryPercent",
+      "ruleId": "resurrect.pet",
+      "vectorId": "pet-2179-power200-wit1"
+    },
+    {
+      "file": "resurrect-mass-pet.json",
+      "message": "pet needs recoveryPercent",
+      "ruleId": "resurrect.pet",
+      "vectorId": "pet-2179-power200-wit2"
+    },
+    {
+      "file": "resurrect-mass-pet.json",
+      "message": "pet needs recoveryPercent",
+      "ruleId": "resurrect.pet",
+      "vectorId": "pet-2179-power200-wit3"
+    },
+    {
+      "file": "resurrect-mass-pet.json",
+      "message": "pet needs recoveryPercent",
+      "ruleId": "resurrect.pet",
+      "vectorId": "pet-2179-power200-wit4"
+    },
+    {
+      "file": "resurrect-mass-pet.json",
+      "message": "pet needs recoveryPercent",
+      "ruleId": "resurrect.pet",
+      "vectorId": "pet-2179-power200-wit5"
+    },
+    {
+      "file": "resurrect-mass-pet.json",
+      "message": "pet needs recoveryPercent",
+      "ruleId": "resurrect.pet",
+      "vectorId": "pet-2179-power200-wit6"
+    },
+    {
+      "file": "resurrect-mass-pet.json",
+      "message": "pet needs recoveryPercent",
+      "ruleId": "resurrect.pet",
+      "vectorId": "pet-2179-power200-wit99"
+    },
+    {
+      "file": "resurrect-mass-pet.json",
+      "message": "pet needs recoveryPercent",
+      "ruleId": "resurrect.pet",
+      "vectorId": "pet-2179-power100-wit20"
+    },
+    {
+      "file": "resurrect-mass-pet.json",
+      "message": "pet needs recoveryPercent",
+      "ruleId": "resurrect.pet",
+      "vectorId": "pet-2179-power100-wit1"
+    },
+    {
+      "file": "resurrect-mass-pet.json",
+      "message": "pet needs recoveryPercent",
+      "ruleId": "resurrect.pet",
+      "vectorId": "pet-2179-half-tie-power50-wit20"
+    },
+    {
+      "file": "resurrect-mass-pet.json",
+      "message": "pet needs recoveryPercent",
+      "ruleId": "resurrect.pet",
+      "vectorId": "pet-2179-power0"
+    },
+    {
+      "file": "resurrect-mass-pet.json",
+      "message": "pet needs recoveryPercent",
+      "ruleId": "resurrect.pet",
+      "vectorId": "pet-2179-negative-power"
+    },
+    {
+      "file": "resurrect-mass-pet.json",
+      "message": "pet needs recoveryPercent",
+      "ruleId": "resurrect.pet",
+      "vectorId": "pet-baby-buffalo-50-level-up"
+    },
+    {
       "file": "sa-sets-enchant.json",
       "message": "sets.armor_set_bonus: conditional/audit shape",
       "ruleId": "sets.armor_set_bonus",
@@ -10679,6 +11343,42 @@
       "message": "seven_signs strife state, door-damage scaling and mercenary rows are runtime/data-only; only tax_limit_pct exists in pure core",
       "ruleId": "seven_signs.strife_effects",
       "vectorId": "strife-no-owner"
+    },
+    {
+      "file": "shop-tax.json",
+      "message": "shop.castle_tax: unrecognized vector shape",
+      "ruleId": "shop.castle_tax",
+      "vectorId": "residence-tax-complement-audit"
+    },
+    {
+      "file": "shop-tax.json",
+      "message": "shop.castle_tax: unrecognized vector shape",
+      "ruleId": "shop.castle_tax",
+      "vectorId": "residence-reporter-giran-75-no-parent"
+    },
+    {
+      "file": "shop-tax.json",
+      "message": "shop.castle_tax: unrecognized vector shape",
+      "ruleId": "shop.castle_tax",
+      "vectorId": "residence-reporter-gludio-40-child-aden"
+    },
+    {
+      "file": "shop-tax.json",
+      "message": "shop.castle_tax: unrecognized vector shape",
+      "ruleId": "shop.castle_tax",
+      "vectorId": "residence-reporter-innadrile-0-child-aden"
+    },
+    {
+      "file": "shop-tax.json",
+      "message": "shop.castle_tax: unrecognized vector shape",
+      "ruleId": "shop.castle_tax",
+      "vectorId": "residence-reporter-bandits-50-parent-tribute50"
+    },
+    {
+      "file": "shop-tax.json",
+      "message": "shop.castle_tax: unrecognized vector shape",
+      "ruleId": "shop.castle_tax",
+      "vectorId": "residence-reporter-giran-75-child-aden-tribute50"
     },
     {
       "file": "shots.json",

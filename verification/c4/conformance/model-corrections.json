@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "source": "Lead decisions 2026-12-17 (public summary; authoritative wording lives in verification/c4/reference-arbitration.md, rule-registry/divergences and the DEC register).",
-  "baselineNote": "Baseline: Goal v12 C4 Reference Certainty Closure (2026-12-18; lead-decided; reference-complete): D-01..D-11 final/resolved/no-change with canonical model/vector updates and recorded Goal v13 clean-core runtime handoffs; pending count 0; modelSyncDebt 0.",
+  "baselineNote": "Baseline: Goal v13 C4 Reference Perfection (2026-12-18; lead-decided; reference-perfect): D-01..D-11 final/resolved/no-change with canonical model/vector updates and recorded Goal v14 clean-core runtime handoffs; pending count 0; modelSyncDebt 0.",
   "decisions": [
     {
       "id": "D-01",
@@ -17,7 +17,7 @@
         "death.no_penalty_contexts",
         "death.karma_item_drop"
       ],
-      "summary": "v2.1 death model finalized in C4Spec/vectors/registry (internal four-build reference review; not a public citation): linear taper percent=max(4,10-(level-1)/8) with integer truncation normal floor(span*halfBps/20000) and quarter floor(span*halfBps/80000); enemy/war relation in either direction or festival quarters to 25%, same pledge/alliance is friendly and not quartered; gated enemy peaceCell zero only when enemy relation and peaceCell; special-zone rational multiplier; global [event] dontDecexp skip; Lucky level<5 with known skill (second user-info counter semantics); retired 10/7/4 brackets. Frozen runtime/context wiring keeps the legacy model; the v2.1 model is final in conformance and the Goal v13 clean-core runtime update is tracked separately (#295/#375)."
+      "summary": "v2.1 death model finalized in C4Spec/vectors/registry (internal four-build reference review; not a public citation): linear taper percent=max(4,10-(level-1)/8) with integer truncation normal floor(span*halfBps/20000) and quarter floor(span*halfBps/80000); enemy/war relation in either direction or festival quarters to 25%, same pledge/alliance is friendly and not quartered; gated enemy peaceCell zero only when enemy relation and peaceCell; special-zone rational multiplier; global [event] dontDecexp skip; Lucky level<5 with known skill (second user-info counter semantics); retired 10/7/4 brackets. Frozen runtime/context wiring keeps the legacy model; the v2.1 model is final in conformance and the Goal v14 clean-core runtime update is tracked separately (#295/#375)."
     },
     {
       "id": "D-02",
@@ -26,7 +26,7 @@
       "rules": [
         "clan_war.declaration_requirements"
       ],
-      "summary": "D-02/DEC-14 final: both declarer and target require clan level >= 3 and >= 15 members; target member minimum is waived only for a return declaration; declarer minimum is never waived; max 30 outgoing wars; admin switch can disable member-count check. C4Spec/Clan, proofs, clan-war vectors and rule are final. Frozen runtime still exempts manual declarations/target on manual declarations; recorded Goal v13 clean-core parity handoff (#364/#334).",
+      "summary": "D-02/DEC-14 final: both declarer and target require clan level >= 3 and >= 15 members; target member minimum is waived only for a return declaration; declarer minimum is never waived; max 30 outgoing wars; admin switch can disable member-count check. C4Spec/Clan, proofs, clan-war vectors and rule are final. Frozen runtime still exempts manual declarations/target on manual declarations; recorded Goal v14 clean-core parity handoff (#364/#334).",
       "doNotTreatAsFinal": false
     },
     {
@@ -36,7 +36,7 @@
       "rules": [
         "clan_war.period_and_cooldown"
       ],
-      "summary": "D-03/DEC-15 final: internal canonical = observed 24h default war timeout (warTimeoutSec 86400 s; reference DB timeout-end status) and no server-enforced 5-day re-declaration check. The public 5-day client/guide restriction is a recorded public divergence with unconfirmed enforcement layer; bot timers remain L2Solo simulation policy. C4Spec/Clan constants, proofs, vectors and DEC updated; frozen runtime has no auto-expiry (Goal v13 clean-core runtime handoff #334/#364).",
+      "summary": "D-03/DEC-15 final: internal canonical = observed 24h default war timeout (warTimeoutSec 86400 s; reference DB timeout-end status) and no server-enforced 5-day re-declaration check. The public 5-day client/guide restriction is a recorded public divergence with unconfirmed enforcement layer; bot timers remain L2Solo simulation policy. C4Spec/Clan constants, proofs, vectors and DEC updated; frozen runtime has no auto-expiry (Goal v14 clean-core runtime handoff #334/#364).",
       "doNotTreatAsFinal": false
     },
     {
@@ -46,17 +46,17 @@
       "rules": [
         "clan_hall.auction_and_rent"
       ],
-      "summary": "D-04 final: clan-hall auction/rent edges and rent/deposit schedule finalized (seller-chosen nDay pass-through default 7; auto-sale 7d/10% tax; deposit from warehouse at listing, returned on sale, forfeited cancel/no-bids; 10% bid-cancel/sale tax; no reserve floor; 7-day sale-cancel lockout; seller-set minimum bid; top-bid settlement attend_id asc; no bids = no sale/no round bump; rent cost-fail<8 deadline+fail vs fail>=8 auto-sale; unowned auto-sale timer; per-hall static table; 24h payment with up to 8 failed days). C4Spec/Siege and clan-hall vectors are final; L2Solo 1-day round/round-bump/weekly repossess/two-week reserve are labelled L2Solo simulation policy; runtime hall state remains handoff #349.",
+      "summary": "D-04 final: clan-hall auction/rent edges and rent/deposit schedule finalized (seller-chosen nDay pass-through default 7; auto-sale 7d/10% tax; deposit from warehouse at listing, returned on sale, forfeited cancel/no-bids; 10% bid-cancel/sale tax; no reserve floor; 7-day sale-cancel lockout; seller-set minimum bid; top-bid settlement attend_id asc; no bids = no sale/no round bump; rent cost-fail<8 deadline+fail vs fail>=8 auto-sale; unowned auto-sale timer; per-hall static table; 24h payment with up to 8 failed days). C4Spec/Siege and clan-hall vectors are final; L2Solo 1-day round/round-bump/weekly repossess/two-week reserve are labelled L2Solo simulation policy; runtime hall state remains handoff #349. Goal v14 clean-core runtime handoff.",
       "doNotTreatAsFinal": false
     },
     {
       "id": "D-05",
       "topic": "manor.order_and_trade",
-      "status": "model correction applied - final (C4-public C4 accounting target; Goal v12 defaults; runtime handoff #348)",
+      "status": "model correction applied - final (C4-public C4 accounting target; reference-perfect defaults; runtime handoff #348)",
       "rules": [
         "manor.order_and_trade"
       ],
-      "summary": "D-05 final: C4 accounting target = seed sales credit treasury; 06:00 projected seed+crop cost reserve/debit; 20:00 90% mature-crop transfer with 10% retained and unspent-reserve refund; crop procurement debit plus 5% floor cross-territory commission; 20:00-06:00 config window; 20:06 turnover boundary (72,360,000 ms). Goal v11 synced C4Spec/Manor + Proofs and manor vectors (MSD-01 resolved); JS per-sale/no-fee/100%-harvest/any-time is labelled L2Solo policy fallback only; runtime/data handoff #348.",
+      "summary": "D-05 final: C4 accounting target = seed sales credit treasury; 06:00 projected seed+crop cost reserve/debit; 20:00 90% mature-crop transfer with 10% retained and unspent-reserve refund; crop procurement debit plus 5% floor cross-territory commission; 20:00-06:00 config window; 20:06 turnover boundary (72,360,000 ms). Goal v11 synced C4Spec/Manor + Proofs and manor vectors (MSD-01 resolved); JS per-sale/no-fee/100%-harvest/any-time is labelled L2Solo policy fallback only; runtime/data handoff #348. Goal v14 clean-core runtime handoff.",
       "doNotTreatAsFinal": false
     },
     {
@@ -66,7 +66,7 @@
       "rules": [
         "death.lucky_protection"
       ],
-      "summary": "No model change; Lucky protection level<5 when skill 194 is known (second user-info counter semantics) is carried by the v2.1 D-01 wording; D-06 records no additional model change.",
+      "summary": "No model change; Lucky protection level<5 when skill 194 is known (second user-info counter semantics) is carried by the v2.1 D-01 wording; D-06 records no additional model change. Goal v14 clean-core runtime handoff.",
       "doNotTreatAsFinal": false
     },
     {
@@ -76,7 +76,7 @@
       "rules": [
         "exp.exp_mul_application"
       ],
-      "summary": "D-07 final: shared EXP/EXPSP multiplier applies to both EXP and SP in kill, party, quest and pet fixed-split pipelines (four-build reference review; public emulators align). C4Spec/ExpMul (kill/quest round-half-up; pet fixed split integer truncation via petTrunc/petOwnerAward/petShareAward), C4Spec/Party.postShareSp and C4Spec/Pet model it; exp-mul-application/exp-kill-pipeline/pet-rewards vectors pin EXP+SP. C4Spec/Quest and blocking quest.reward_scaling remain on the frozen runtime EXP-only quest SP parity model with annotated divergence. Frozen pre-cutover JS/runtime EXP-only expMul (including pet SP) is a recorded parity divergence with Goal v13 clean-core runtime handoff (#322/#387).",
+      "summary": "D-07 final: shared EXP/EXPSP multiplier applies to both EXP and SP in kill, party, quest and pet fixed-split pipelines (four-build reference review; public emulators align). C4Spec/ExpMul (kill/quest round-half-up; pet fixed split integer truncation via petTrunc/petOwnerAward/petShareAward), C4Spec/Party.postShareSp and C4Spec/Pet model it; exp-mul-application/exp-kill-pipeline/pet-rewards vectors pin EXP+SP. C4Spec/Quest and blocking quest.reward_scaling remain on the frozen runtime EXP-only quest SP parity model with annotated divergence. Frozen pre-cutover JS/runtime EXP-only expMul (including pet SP) is a recorded parity divergence with Goal v14 clean-core runtime handoff (#322/#387).",
       "doNotTreatAsFinal": false
     },
     {
@@ -91,7 +91,7 @@
         "party.reward_scope",
         "party.group_scope"
       ],
-      "summary": "v2.1 party model finalized in C4Spec/vectors/registry (internal four-build reference review; not a public citation): 10-entry bonus table [1.0,1.0,1.3,1.39,1.5,1.54,1.58,1.63,1.67,1.72]; empty or eligibleCount>9 falls back to 1.0; lowLevelCount excludes maxLevel-level>=20 members from bonus count only; low-level members remain in level^2 weights/shares/remainder; strict 3-D reward range dx^2+dy^2+dz^2 < 1500^2; pool=(partyDamage/totalDamage)*base without bonus; per-member trunc with remainder distributed one unit at a time; post-share gap -> EXP-only overhit -> expRate/spRate -> expMul nested truncations. Quest kill-credit 2500/400 and pet radius 2500 kept separate. Frozen runtime keeps 1.71/2500 2-D/cutoff/round; the model is final in conformance and the Goal v13 clean-core runtime update is tracked separately (#291/#363/#375)."
+      "summary": "v2.1 party model finalized in C4Spec/vectors/registry (internal four-build reference review; not a public citation): 10-entry bonus table [1.0,1.0,1.3,1.39,1.5,1.54,1.58,1.63,1.67,1.72]; empty or eligibleCount>9 falls back to 1.0; lowLevelCount excludes maxLevel-level>=20 members from bonus count only; low-level members remain in level^2 weights/shares/remainder; strict 3-D reward range dx^2+dy^2+dz^2 < 1500^2; pool=(partyDamage/totalDamage)*base without bonus; per-member trunc with remainder distributed one unit at a time; post-share gap -> EXP-only overhit -> expRate/spRate -> expMul nested truncations. Quest kill-credit 2500/400 and pet radius 2500 kept separate. Frozen runtime keeps 1.71/2500 2-D/cutoff/round; the model is final in conformance and the Goal v14 clean-core runtime update is tracked separately (#291/#363/#375)."
     },
     {
       "id": "D-09",
@@ -100,7 +100,7 @@
       "rules": [
         "exp.overhit_bonus"
       ],
-      "summary": "D-09 final: EXP-only multiplier 1 + min(0.25, overkill/maxHP) (cap 1.25, hit type 7); rounding/order = double+truncate (four-build reference review). C4Spec/Rewards overhitBonus/adjustedExp/applyOverhitRatio truncate the double product; exp-overhit vectors pin truncation including a half-tie case; exp.kill_pipeline_rounding truncation is consistent. Public emulators round half-up and pre-cutover JS/frozen runtime use Math.round; recorded public/runtime divergence with Goal v13 clean-core runtime handoff #361.",
+      "summary": "D-09 final: EXP-only multiplier 1 + min(0.25, overkill/maxHP) (cap 1.25, hit type 7); rounding/order = double+truncate (four-build reference review). C4Spec/Rewards overhitBonus/adjustedExp/applyOverhitRatio truncate the double product; exp-overhit vectors pin truncation including a half-tie case; exp.kill_pipeline_rounding truncation is consistent. Public emulators round half-up and pre-cutover JS/frozen runtime use Math.round; recorded public/runtime divergence with Goal v14 clean-core runtime handoff #361.",
       "doNotTreatAsFinal": false
     },
     {
@@ -111,13 +111,13 @@
         "exp.strong_type_reward",
         "npc.strong_type_max_hp"
       ],
-      "summary": "Strong Type publicly resolved: lineage2wiki C4 skill pages document 4303 = 2x HP, 4304 = 3x HP and Feeble Type 4311 = 1/2 HP; l2hub covers the 4302-4311 family and the l2get 4303 page confirms 2x HP. The public/emulator-backed model already matches; the internal naming-scan limitation is closed. No C4Spec/vector change.",
+      "summary": "Strong Type publicly resolved: lineage2wiki C4 skill pages document 4303 = 2x HP, 4304 = 3x HP and Feeble Type 4311 = 1/2 HP; l2hub covers the 4302-4311 family and the l2get 4303 page confirms 2x HP. The public/emulator-backed model already matches; the internal naming-scan question is closed. No C4Spec/vector change. Goal v14 clean-core runtime handoff.",
       "doNotTreatAsFinal": false
     },
     {
       "id": "D-11",
       "topic": "D-11 reference closure: pet, SA Magic Paralyze, weight penalty, shop-tax, drop/warehouse/death-drop/item provenance, servitor/overcap",
-      "status": "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)",
+      "status": "resolved (reference/policy final; Goal 13 reference-perfect targets recorded in runtime-target-matrix; Goal v14 clean-core runtime handoff; reference proof obligations 0)",
       "rules": [
         "pet.owner_share",
         "pet.death_loss",
@@ -142,7 +142,7 @@
         "progression.overcap_policy",
         "clan_hall.auction_and_rent"
       ],
-      "summary": "D-11 final (Goal v8 closure; Goal v12 final targets): pet owner-retained split/death/2179 effective full-restore cap (WIT factor/slot recorded limitation; #295/#322); SA Magic Paralyze C4 data 120 s/20/wit/bindings 5% with 15 s compatibility policy (#329); weight penalty canonical C4Spec.Stats with frozen-parity WeightPenalty split (post-runtime formal proof debt; #331/#340); shop tax-complement provenance final with parser keyword/token recorded limitation (#317); warehouse 30 Adena/line with SQL wiring handoff (#340); death NPC-kill drop runtime handoff (#342); item/recipe data baseline with local snapshot reconciliation data-handoff (#318/#359); drop/table handoffs (#336/#338; #143 resolved by c6394b7de); servitor final EXP-only owner penalty with public EXP+SP party divergence and distributor limitation (#322/#387); overcap DEC-1 L2Solo policy final. No blocking vectors changed; frozen runtime/data untouched.",
+      "summary": "D-11 final reference-perfect targets: pet owner-retained split/death/2179 WIT-factor effective restore (WIT factor 1+bonus/100; power 200 WIT>=6 full; power100 WIT>=20; #295/#322); SA Magic Paralyze 120 s/20/wit/bindings 5% with 15 s compatibility policy (#329); weight canonical C4Spec.Stats with frozen-parity runtime split (#331/#340); shop tax-complement parser keyword/fields confirmed with final formulas and values (#317); warehouse 30 Adena/line with SQL wiring Goal 14 (#340); death NPC-kill drop runtime Goal 14 (#342); full C4 data baseline 7,849 items/782 recipes with local reconciliation Goal 14 (#318/#359); drop/table Goal 14 (#336/#338; #143 resolved by c6394b7de); servitor EXP-only owner penalty with public EXP+SP party divergence (#322/#387); overcap DEC-1 L2Solo policy final. No blocking vectors changed; frozen runtime/data untouched; runtime work is Goal v14 clean-core runtime.",
       "doNotTreatAsFinal": false
     }
   ],
@@ -155,7 +155,7 @@
       },
       {
         "id": "D-11",
-        "status": "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)",
+        "status": "resolved (reference/policy final; Goal 13 reference-perfect targets recorded in runtime-target-matrix; Goal v14 clean-core runtime handoff; reference proof obligations 0)",
         "doNotTreatAsFinal": false
       }
     ],
@@ -230,7 +230,7 @@
     "drop.amount_roll": [
       {
         "id": "D-11",
-        "status": "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)",
+        "status": "resolved (reference/policy final; Goal 13 reference-perfect targets recorded in runtime-target-matrix; Goal v14 clean-core runtime handoff; reference proof obligations 0)",
         "doNotTreatAsFinal": false
       }
     ],
@@ -279,7 +279,7 @@
     "manor.order_and_trade": [
       {
         "id": "D-05",
-        "status": "model correction applied - final (C4-public C4 accounting target; Goal v12 defaults; runtime handoff #348)",
+        "status": "model correction applied - final (C4-public C4 accounting target; reference-perfect defaults; runtime handoff #348)",
         "doNotTreatAsFinal": false
       }
     ],
@@ -307,140 +307,140 @@
     "pet.death_loss": [
       {
         "id": "D-11",
-        "status": "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)",
+        "status": "resolved (reference/policy final; Goal 13 reference-perfect targets recorded in runtime-target-matrix; Goal v14 clean-core runtime handoff; reference proof obligations 0)",
         "doNotTreatAsFinal": false
       }
     ],
     "pet.owner_share": [
       {
         "id": "D-11",
-        "status": "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)",
+        "status": "resolved (reference/policy final; Goal 13 reference-perfect targets recorded in runtime-target-matrix; Goal v14 clean-core runtime handoff; reference proof obligations 0)",
         "doNotTreatAsFinal": false
       }
     ],
     "sa.weapon_procs": [
       {
         "id": "D-11",
-        "status": "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)",
+        "status": "resolved (reference/policy final; Goal 13 reference-perfect targets recorded in runtime-target-matrix; Goal v14 clean-core runtime handoff; reference proof obligations 0)",
         "doNotTreatAsFinal": false
       }
     ],
     "shop.castle_tax": [
       {
         "id": "D-11",
-        "status": "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)",
+        "status": "resolved (reference/policy final; Goal 13 reference-perfect targets recorded in runtime-target-matrix; Goal v14 clean-core runtime handoff; reference proof obligations 0)",
         "doNotTreatAsFinal": false
       }
     ],
     "warehouse.deposit_fee": [
       {
         "id": "D-11",
-        "status": "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)",
+        "status": "resolved (reference/policy final; Goal 13 reference-perfect targets recorded in runtime-target-matrix; Goal v14 clean-core runtime handoff; reference proof obligations 0)",
         "doNotTreatAsFinal": false
       }
     ],
     "pet.damage_share": [
       {
         "id": "D-11",
-        "status": "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)",
+        "status": "resolved (reference/policy final; Goal 13 reference-perfect targets recorded in runtime-target-matrix; Goal v14 clean-core runtime handoff; reference proof obligations 0)",
         "doNotTreatAsFinal": false
       }
     ],
     "pet.level_penalty": [
       {
         "id": "D-11",
-        "status": "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)",
+        "status": "resolved (reference/policy final; Goal 13 reference-perfect targets recorded in runtime-target-matrix; Goal v14 clean-core runtime handoff; reference proof obligations 0)",
         "doNotTreatAsFinal": false
       }
     ],
     "pet.reward_pipeline": [
       {
         "id": "D-11",
-        "status": "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)",
+        "status": "resolved (reference/policy final; Goal 13 reference-perfect targets recorded in runtime-target-matrix; Goal v14 clean-core runtime handoff; reference proof obligations 0)",
         "doNotTreatAsFinal": false
       }
     ],
     "pet.xp_rates_and_caps": [
       {
         "id": "D-11",
-        "status": "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)",
+        "status": "resolved (reference/policy final; Goal 13 reference-perfect targets recorded in runtime-target-matrix; Goal v14 clean-core runtime handoff; reference proof obligations 0)",
         "doNotTreatAsFinal": false
       }
     ],
     "resurrect.pet": [
       {
         "id": "D-11",
-        "status": "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)",
+        "status": "resolved (reference/policy final; Goal 13 reference-perfect targets recorded in runtime-target-matrix; Goal v14 clean-core runtime handoff; reference proof obligations 0)",
         "doNotTreatAsFinal": false
       }
     ],
     "weight.penalty_grade_and_effects": [
       {
         "id": "D-11",
-        "status": "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)",
+        "status": "resolved (reference/policy final; Goal 13 reference-perfect targets recorded in runtime-target-matrix; Goal v14 clean-core runtime handoff; reference proof obligations 0)",
         "doNotTreatAsFinal": false
       }
     ],
     "inventory.weight_limit_and_penalty": [
       {
         "id": "D-11",
-        "status": "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)",
+        "status": "resolved (reference/policy final; Goal 13 reference-perfect targets recorded in runtime-target-matrix; Goal v14 clean-core runtime handoff; reference proof obligations 0)",
         "doNotTreatAsFinal": false
       }
     ],
     "regen.tick_formula": [
       {
         "id": "D-11",
-        "status": "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)",
+        "status": "resolved (reference/policy final; Goal 13 reference-perfect targets recorded in runtime-target-matrix; Goal v14 clean-core runtime handoff; reference proof obligations 0)",
         "doNotTreatAsFinal": false
       }
     ],
     "drop.deep_blue": [
       {
         "id": "D-11",
-        "status": "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)",
+        "status": "resolved (reference/policy final; Goal 13 reference-perfect targets recorded in runtime-target-matrix; Goal v14 clean-core runtime handoff; reference proof obligations 0)",
         "doNotTreatAsFinal": false
       }
     ],
     "spoil.chance_and_amount": [
       {
         "id": "D-11",
-        "status": "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)",
+        "status": "resolved (reference/policy final; Goal 13 reference-perfect targets recorded in runtime-target-matrix; Goal v14 clean-core runtime handoff; reference proof obligations 0)",
         "doNotTreatAsFinal": false
       }
     ],
     "inventory.pickup_capacity": [
       {
         "id": "D-11",
-        "status": "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)",
+        "status": "resolved (reference/policy final; Goal 13 reference-perfect targets recorded in runtime-target-matrix; Goal v14 clean-core runtime handoff; reference proof obligations 0)",
         "doNotTreatAsFinal": false
       }
     ],
     "death.npc_kill_item_drop": [
       {
         "id": "D-11",
-        "status": "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)",
+        "status": "resolved (reference/policy final; Goal 13 reference-perfect targets recorded in runtime-target-matrix; Goal v14 clean-core runtime handoff; reference proof obligations 0)",
         "doNotTreatAsFinal": false
       }
     ],
     "item.data_reference_integrity": [
       {
         "id": "D-11",
-        "status": "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)",
+        "status": "resolved (reference/policy final; Goal 13 reference-perfect targets recorded in runtime-target-matrix; Goal v14 clean-core runtime handoff; reference proof obligations 0)",
         "doNotTreatAsFinal": false
       }
     ],
     "servitor.exp_penalty": [
       {
         "id": "D-11",
-        "status": "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)",
+        "status": "resolved (reference/policy final; Goal 13 reference-perfect targets recorded in runtime-target-matrix; Goal v14 clean-core runtime handoff; reference proof obligations 0)",
         "doNotTreatAsFinal": false
       }
     ],
     "progression.overcap_policy": [
       {
         "id": "D-11",
-        "status": "resolved (reference/policy final; Goal v12 authority ledger and final targets recorded in runtime-target-matrix; formal proof debt and runtime-only lag separated)",
+        "status": "resolved (reference/policy final; Goal 13 reference-perfect targets recorded in runtime-target-matrix; Goal v14 clean-core runtime handoff; reference proof obligations 0)",
         "doNotTreatAsFinal": false
       }
     ]

@@ -7,9 +7,11 @@
     "generator": "verification/c4/gen-oracle-vectors.mjs",
     "referenceCommit": "b7df731ac2c00d773611f4e354ed4615398aa414",
     "methods": [
-      "reference_formula"
+      "reference_formula",
+      "reference_data_audit"
     ],
     "citationIds": [
+      "l2solo-data-castle-services",
       "l2solo-js-buy-shop",
       "l2solo-js-castle-finance",
       "l2solo-js-castle-services",
@@ -20,6 +22,9 @@
       "lisvus-castle",
       "lisvus-request-buy-item"
     ]
+  },
+  "references": {
+    "note": "Final castle tax target: taxQuote = floor(price * min(max(tax,0), max(limit,0)) / 100); rate = min(tax, taxLimitPct(strife)); display price is per-item floor while purchase tax is one aggregate floor; Aden tribute = taxQuote(tax, adenTax, limit); reporter gross = trunc((100 - residence tax-complement)/100 * nTax), parent tribute = trunc(tributeRate/100 * gross), child temporary income += gross - parentTribute. Residence tax-complement values from the reference castle data script: gludio 40, dion 40, giran 75, oren 40, aden 40, innadrile 0, godad 40, rune 40, bandits stronghold 50; all 27 agits 0; partisan agit 0; devastated castle 0. The residence tax-complement field is loaded from the reference castle data script by the reference parser and is not a builder command or DB column; exact keyword/grammar provenance is recorded in the rule registry and reference divergences."
   },
   "vectors": [
     {
@@ -1718,6 +1723,271 @@
           "lisvus-request-buy-item"
         ]
       }
+    },
+    {
+      "id": "residence-tax-complement-audit",
+      "ruleId": "shop.castle_tax",
+      "arithmetic": "integer+data",
+      "inputs": {
+        "source": "reference castle data script: residence tax-complement field and related residence rates (values audit)",
+        "castleIds": [
+          "gludio",
+          "dion",
+          "giran",
+          "oren",
+          "aden",
+          "innadrile",
+          "godad",
+          "rune",
+          "banditsStronghold"
+        ]
+      },
+      "expected": {
+        "residenceTaxComplement": {
+          "gludio": 40,
+          "dion": 40,
+          "giran": 75,
+          "oren": 40,
+          "aden": 40,
+          "innadrile": 0,
+          "godad": 40,
+          "rune": 40,
+          "banditsStronghold": 50
+        },
+        "castleCount": 9,
+        "complementRange": [
+          0,
+          75
+        ],
+        "agitCount": 27,
+        "agitsZeroCount": 27,
+        "allAgitsZero": true,
+        "partisanAgit": 0,
+        "devastatedCastle": 0,
+        "taxRates": {
+          "castles": 15,
+          "agits": 10,
+          "partisanAgit": 0,
+          "devastatedCastle": 0
+        },
+        "tributeRates": {
+          "castles": {
+            "gludio": 25,
+            "dion": 25,
+            "giran": 50,
+            "oren": 25,
+            "aden": 0,
+            "innadrile": 25,
+            "godad": 25,
+            "rune": 0,
+            "banditsStronghold": 0
+          },
+          "agits": 50,
+          "partisanAgit": 50,
+          "devastatedCastle": 50
+        },
+        "parserProvenance": "residence tax-complement field is read from the reference castle data script by the reference script parser (residence tax-complement grammar action), not a builder command or DB column"
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "l2solo-js-castle-finance",
+          "l2solo-js-castle-services",
+          "l2solo-js-buy-shop",
+          "l2solo-js-purchase",
+          "l2solo-js-seven-signs",
+          "l2solo-js-seven-signs-rules",
+          "l2solo-js-npc-sell-rules",
+          "lisvus-castle",
+          "lisvus-request-buy-item",
+          "l2solo-data-castle-services"
+        ]
+      }
+    },
+    {
+      "id": "residence-reporter-giran-75-no-parent",
+      "ruleId": "shop.castle_tax",
+      "arithmetic": "integer",
+      "inputs": {
+        "nTax": 1000,
+        "residenceTaxComplement": 75,
+        "parentId": 0,
+        "tributeRate": 50
+      },
+      "expected": {
+        "nTax": 1000,
+        "residenceTaxComplement": 75,
+        "gross": 250,
+        "parentId": 0,
+        "tributeRate": 50,
+        "parentTribute": 0,
+        "childTemporaryIncome": 250,
+        "parentIncome": 0,
+        "reportedToParent": false
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-castle-finance",
+          "l2solo-js-castle-services",
+          "l2solo-js-buy-shop",
+          "l2solo-js-purchase",
+          "l2solo-js-seven-signs",
+          "l2solo-js-seven-signs-rules",
+          "l2solo-js-npc-sell-rules",
+          "lisvus-castle",
+          "lisvus-request-buy-item"
+        ]
+      },
+      "notes": "Giran complement 75 gives gross = trunc((100-75)/100 * 1000) = 250 and the full 25% share (250) stays with Giran."
+    },
+    {
+      "id": "residence-reporter-gludio-40-child-aden",
+      "ruleId": "shop.castle_tax",
+      "arithmetic": "integer",
+      "inputs": {
+        "nTax": 1000,
+        "residenceTaxComplement": 40,
+        "parentId": 5,
+        "tributeRate": 25
+      },
+      "expected": {
+        "nTax": 1000,
+        "residenceTaxComplement": 40,
+        "gross": 600,
+        "parentId": 5,
+        "tributeRate": 25,
+        "parentTribute": 150,
+        "childTemporaryIncome": 450,
+        "parentIncome": 150,
+        "reportedToParent": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-castle-finance",
+          "l2solo-js-castle-services",
+          "l2solo-js-buy-shop",
+          "l2solo-js-purchase",
+          "l2solo-js-seven-signs",
+          "l2solo-js-seven-signs-rules",
+          "l2solo-js-npc-sell-rules",
+          "lisvus-castle",
+          "lisvus-request-buy-item"
+        ]
+      },
+      "notes": "Gludio complement 40 gives gross 600; parent Aden takes 25% tribute = 150; Gludio temporary income += 450."
+    },
+    {
+      "id": "residence-reporter-innadrile-0-child-aden",
+      "ruleId": "shop.castle_tax",
+      "arithmetic": "integer",
+      "inputs": {
+        "nTax": 900,
+        "residenceTaxComplement": 0,
+        "parentId": 5,
+        "tributeRate": 25
+      },
+      "expected": {
+        "nTax": 900,
+        "residenceTaxComplement": 0,
+        "gross": 900,
+        "parentId": 5,
+        "tributeRate": 25,
+        "parentTribute": 225,
+        "childTemporaryIncome": 675,
+        "parentIncome": 225,
+        "reportedToParent": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-castle-finance",
+          "l2solo-js-castle-services",
+          "l2solo-js-buy-shop",
+          "l2solo-js-purchase",
+          "l2solo-js-seven-signs",
+          "l2solo-js-seven-signs-rules",
+          "l2solo-js-npc-sell-rules",
+          "lisvus-castle",
+          "lisvus-request-buy-item"
+        ]
+      },
+      "notes": "Innadrile complement 0 gives gross 900 (100% share); parent Aden takes 25% tribute = 225; child temporary income += 675."
+    },
+    {
+      "id": "residence-reporter-bandits-50-parent-tribute50",
+      "ruleId": "shop.castle_tax",
+      "arithmetic": "integer",
+      "inputs": {
+        "nTax": 1001,
+        "residenceTaxComplement": 50,
+        "parentId": 9,
+        "tributeRate": 50
+      },
+      "expected": {
+        "nTax": 1001,
+        "residenceTaxComplement": 50,
+        "gross": 500,
+        "parentId": 9,
+        "tributeRate": 50,
+        "parentTribute": 250,
+        "childTemporaryIncome": 250,
+        "parentIncome": 250,
+        "reportedToParent": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-castle-finance",
+          "l2solo-js-castle-services",
+          "l2solo-js-buy-shop",
+          "l2solo-js-purchase",
+          "l2solo-js-seven-signs",
+          "l2solo-js-seven-signs-rules",
+          "l2solo-js-npc-sell-rules",
+          "lisvus-castle",
+          "lisvus-request-buy-item"
+        ]
+      },
+      "notes": "Bandits stronghold complement 50: gross = trunc(0.5 * 1001) = 500; parent tribute 50% = 250; child temporary income += 250."
+    },
+    {
+      "id": "residence-reporter-giran-75-child-aden-tribute50",
+      "ruleId": "shop.castle_tax",
+      "arithmetic": "integer",
+      "inputs": {
+        "nTax": 1000,
+        "residenceTaxComplement": 75,
+        "parentId": 5,
+        "tributeRate": 50
+      },
+      "expected": {
+        "nTax": 1000,
+        "residenceTaxComplement": 75,
+        "gross": 250,
+        "parentId": 5,
+        "tributeRate": 50,
+        "parentTribute": 125,
+        "childTemporaryIncome": 125,
+        "parentIncome": 125,
+        "reportedToParent": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-castle-finance",
+          "l2solo-js-castle-services",
+          "l2solo-js-buy-shop",
+          "l2solo-js-purchase",
+          "l2solo-js-seven-signs",
+          "l2solo-js-seven-signs-rules",
+          "l2solo-js-npc-sell-rules",
+          "lisvus-castle",
+          "lisvus-request-buy-item"
+        ]
+      },
+      "notes": "Giran complement 75 gives gross 250; Giran tribute rate 50 routes 125 to parent Aden via the parent reporter; child temporary income += 125."
     }
   ]
 }

@@ -38,7 +38,7 @@
     ]
   },
   "references": {
-    "note": "Final C4 target for Olympiad, hero selection and Noblesse (C4-internal-canonical: internal four-build cross-check + public C4 patch notes/data; no unresolved target fields). Public C4 patch notes/data: one calendar-month Olympiad cycle anchored on the first day of the month; Noblesse + third-class transfer + main-class eligibility with positive points; 18 initial points and 3 per week for four weeks (7/14/21/28); competition window 20:00-24:00 local server time; 30 s pre-notice, 45 s preparation, 180 s match; one Hero per main class selected on the first day of each month from contestants with at least 5 matches and at least 1 win (public patch notes say more than 5 matches; internal canonical uses >=5, recorded divergence); ties by most matches; exact tie on points and matches yields no Hero (internal canonical; public emulator takes first); one-month hero duration, stand-by and Monument of Heroes activation, weapon return/impound; 11 Infinity hero weapons 6611-6621 (PK-drop exempt, trade/drop/enchant/destruct 0), hero circlet 6842, Noblesse Tiara 7694; Noblesse grant = subclass level 75 + Path to a Noblesse quest series (quests at subclass levels 50/60/65/75; title/skills on main and subclasses), status persists/idempotent; 8 Noblesse skills (325/326/327/1323/1324/1325/1326/1327), including 1324 Summon CP Potion (80 soul ore, 20 advanced CP potions); internal canonical point transfer delta = min(floor(p1/3), floor(p2/3)) without min-1/cap-10 clamp; public emulator divergence uses min 1, cap 10 and non-classed divisor 5; exchange >50 points at 1000 Gate Passes/point; non-classed bonus 50 Gate Passes; 22 arenas; deny-list vs public allow-list divergence recorded; classed match reward not pinned (data limit); numeric PvP-attack magnitude not modelled (qualitative entitlement); Harmony/Symphony public 2x/4x Elemental Assault 500 wording diverges from internal canonical 250/400; runtime absent (issue 350)."
+    "note": "Final C4 target for Olympiad, hero selection and Noblesse (C4-internal-canonical: internal four-build cross-check + public C4 patch notes/data; no unresolved target fields). Public C4 patch notes/data: one calendar-month Olympiad cycle anchored on the first day of the month; Noblesse + third-class transfer + main-class eligibility with positive points; 18 initial points and 3 per week for four weeks (7/14/21/28); competition window 20:00-24:00 local server time; 30 s pre-notice, 45 s preparation, 180 s match; one Hero per main class selected on the first day of each month from contestants with at least 5 matches and at least 1 win (public patch notes say more than 5 matches; internal canonical uses >=5, recorded divergence); ties by most matches; exact tie on points and matches yields no Hero (internal canonical; public emulator takes first); one-month hero duration, stand-by and Monument of Heroes activation, weapon return/impound; 11 Infinity hero weapons 6611-6621 (PK-drop exempt, trade/drop/enchant/destruct 0), hero circlet 6842, Noblesse Tiara 7694; Noblesse grant = subclass level 75 + Path to a Noblesse quest series (quests at subclass levels 50/60/65/75; title/skills on main and subclasses), status persists/idempotent; 8 Noblesse skills (325/326/327/1323/1324/1325/1326/1327), including 1324 Summon CP Potion (80 soul ore, 20 advanced CP potions); internal canonical point transfer delta = min(floor(p1/3), floor(p2/3)) without min-1/cap-10 clamp; public emulator divergence uses min 1, cap 10 and non-classed divisor 5; exchange requires more than 40 points at 1000 Gate Passes/point with a 2000-point cap; limited-time Hero/stand-by bonus of 100 points of Gate Passes (default off); non-classed bonus 50 Gate Passes; hero season reset copies previous_point and zeroes points/matches/wins/losses for every row; C4 has no active hero-skill grant (395/396/1374-1376 are a post-C4 extension and excluded), hero numeric effects are the 11 Infinity weapon passives 3578-3598 (+5% PvP physical attack, magical skill and physical skill damage bonus each); Noblesse PvP is a qualitative entitlement predicate and the teleport model is entitlement + Gate Pass/fee branch with a configurable runtime fee table; 22 arenas; deny-list vs public allow-list divergence recorded; classed match reward not pinned (data limit); numeric PvP-attack magnitude not modelled (qualitative entitlement); Harmony/Symphony public 2x/4x Elemental Assault 500 wording diverges from internal canonical 250/400; runtime absent (issue 350)."
   },
   "vectors": [
     {
@@ -64,6 +64,10 @@
         "windowEndHourLocal": 24,
         "prepSeconds": 45,
         "matchSeconds": 180,
+        "exchangeThreshold": 40,
+        "exchangeCapPoints": 2000,
+        "heroStandbyBonusPoints": 100,
+        "classlessBonusPasses": 50,
         "authority": "C4-internal-canonical: confirmed C4 target (public C4 patch notes + internal four-build cross-check)"
       },
       "provenance": {
@@ -97,7 +101,11 @@
           "windowStartHourLocal": 20,
           "windowEndHourLocal": 24,
           "prepSeconds": 45,
-          "matchSeconds": 180
+          "matchSeconds": 180,
+          "exchangeThreshold": 40,
+          "exchangeCapPoints": 2000,
+          "heroStandbyBonusPoints": 100,
+          "classlessBonusPasses": 50
         },
         "cases": [
           {
@@ -168,7 +176,11 @@
           "windowStartHourLocal": 20,
           "windowEndHourLocal": 24,
           "prepSeconds": 45,
-          "matchSeconds": 180
+          "matchSeconds": 180,
+          "exchangeThreshold": 40,
+          "exchangeCapPoints": 2000,
+          "heroStandbyBonusPoints": 100,
+          "classlessBonusPasses": 50
         },
         "cases": [
           {
@@ -545,26 +557,138 @@
       "inputs": {
         "probePoints": [
           0,
+          40,
+          41,
           50,
-          51,
-          100
+          100,
+          2000,
+          2500
         ]
       },
       "expected": {
-        "thresholdPoints": 50,
+        "thresholdPoints": 40,
+        "exchangeCapPoints": 2000,
         "gatePassesPerPoint": 1000,
         "canExchange": [
           false,
           false,
           true,
+          true,
+          true,
+          true,
           true
+        ],
+        "exchangeablePoints": [
+          0,
+          40,
+          41,
+          50,
+          100,
+          2000,
+          2000
         ],
         "gatePasses": [
           0,
+          40000,
+          41000,
           50000,
-          51000,
-          100000
+          100000,
+          2000000,
+          2000000
+        ],
+        "strictThreshold": true,
+        "capApplied": true
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "c4-patch-notes-heroes-olympiad",
+          "l2get-c4-patch-notes-noblesse",
+          "gamechosis-c4-heroes-olympiad"
         ]
+      }
+    },
+    {
+      "id": "olympiad-hero-standby-bonus",
+      "ruleId": "olympiad.competition",
+      "arithmetic": "integer+boolean",
+      "inputs": {
+        "probes": [
+          {
+            "promotionEnabled": false,
+            "isHero": true,
+            "standBy": true
+          },
+          {
+            "promotionEnabled": true,
+            "isHero": true,
+            "standBy": false
+          },
+          {
+            "promotionEnabled": true,
+            "isHero": false,
+            "standBy": true
+          },
+          {
+            "promotionEnabled": true,
+            "isHero": false,
+            "standBy": false
+          },
+          {
+            "promotionEnabled": false,
+            "isHero": true,
+            "standBy": false
+          }
+        ]
+      },
+      "expected": {
+        "defaultEnabled": false,
+        "heroStandbyBonusPoints": 100,
+        "gatePassesPerPoint": 1000,
+        "results": [
+          {
+            "promotionEnabled": false,
+            "isHero": true,
+            "standBy": true,
+            "eligible": true,
+            "active": false,
+            "gatePasses": 0
+          },
+          {
+            "promotionEnabled": true,
+            "isHero": true,
+            "standBy": false,
+            "eligible": true,
+            "active": true,
+            "gatePasses": 100000
+          },
+          {
+            "promotionEnabled": true,
+            "isHero": false,
+            "standBy": true,
+            "eligible": true,
+            "active": true,
+            "gatePasses": 100000
+          },
+          {
+            "promotionEnabled": true,
+            "isHero": false,
+            "standBy": false,
+            "eligible": false,
+            "active": false,
+            "gatePasses": 0
+          },
+          {
+            "promotionEnabled": false,
+            "isHero": true,
+            "standBy": false,
+            "eligible": true,
+            "active": false,
+            "gatePasses": 0
+          }
+        ],
+        "limitedTimePromotion": true,
+        "heroOrStandbyOnly": true
       },
       "provenance": {
         "method": "reference_formula",
@@ -585,6 +709,7 @@
       "expected": {
         "nonClassedBonusGatePasses": 50,
         "classlessBonusAppliesToNonClassedWin": true,
+        "classlessBonusPasses": 50,
         "classedMatchReward": "data limit (no pinned numeric value)"
       },
       "provenance": {
@@ -728,7 +853,11 @@
           "windowStartHourLocal": 20,
           "windowEndHourLocal": 24,
           "prepSeconds": 45,
-          "matchSeconds": 180
+          "matchSeconds": 180,
+          "exchangeThreshold": 40,
+          "exchangeCapPoints": 2000,
+          "heroStandbyBonusPoints": 100,
+          "classlessBonusPasses": 50
         },
         "cases": [
           {
@@ -876,7 +1005,11 @@
           "windowStartHourLocal": 20,
           "windowEndHourLocal": 24,
           "prepSeconds": 45,
-          "matchSeconds": 180
+          "matchSeconds": 180,
+          "exchangeThreshold": 40,
+          "exchangeCapPoints": 2000,
+          "heroStandbyBonusPoints": 100,
+          "classlessBonusPasses": 50
         },
         "entries": [
           {
@@ -993,7 +1126,11 @@
           "windowStartHourLocal": 20,
           "windowEndHourLocal": 24,
           "prepSeconds": 45,
-          "matchSeconds": 180
+          "matchSeconds": 180,
+          "exchangeThreshold": 40,
+          "exchangeCapPoints": 2000,
+          "heroStandbyBonusPoints": 100,
+          "classlessBonusPasses": 50
         },
         "classId": 1,
         "entries": [
@@ -1069,7 +1206,11 @@
           "windowStartHourLocal": 20,
           "windowEndHourLocal": 24,
           "prepSeconds": 45,
-          "matchSeconds": 180
+          "matchSeconds": 180,
+          "exchangeThreshold": 40,
+          "exchangeCapPoints": 2000,
+          "heroStandbyBonusPoints": 100,
+          "classlessBonusPasses": 50
         },
         "classId": 1,
         "entries": [
@@ -1145,7 +1286,11 @@
           "windowStartHourLocal": 20,
           "windowEndHourLocal": 24,
           "prepSeconds": 45,
-          "matchSeconds": 180
+          "matchSeconds": 180,
+          "exchangeThreshold": 40,
+          "exchangeCapPoints": 2000,
+          "heroStandbyBonusPoints": 100,
+          "classlessBonusPasses": 50
         },
         "classId": 1,
         "cases": [
@@ -1262,7 +1407,11 @@
           "windowStartHourLocal": 20,
           "windowEndHourLocal": 24,
           "prepSeconds": 45,
-          "matchSeconds": 180
+          "matchSeconds": 180,
+          "exchangeThreshold": 40,
+          "exchangeCapPoints": 2000,
+          "heroStandbyBonusPoints": 100,
+          "classlessBonusPasses": 50
         },
         "classId": 1,
         "entries": [
@@ -1712,7 +1861,11 @@
           "windowStartHourLocal": 20,
           "windowEndHourLocal": 24,
           "prepSeconds": 45,
-          "matchSeconds": 180
+          "matchSeconds": 180,
+          "exchangeThreshold": 40,
+          "exchangeCapPoints": 2000,
+          "heroStandbyBonusPoints": 100,
+          "classlessBonusPasses": 50
         },
         "classId": 1,
         "entries": [
@@ -1773,6 +1926,203 @@
           "c4-patch-notes-heroes-olympiad",
           "l2get-c4-patch-notes-noblesse",
           "gamechosis-c4-heroes-olympiad"
+        ]
+      }
+    },
+    {
+      "id": "hero-season-reset-all-rows",
+      "ruleId": "olympiad.hero_selection_and_status",
+      "arithmetic": "integer+state",
+      "inputs": {
+        "rows": [
+          {
+            "id": "winner",
+            "isWinner": true,
+            "heroType": 0,
+            "heroWinCount": 0,
+            "previousPoint": 0,
+            "olympiadPoint": 300,
+            "matchCount": 9,
+            "olympiadWinCount": 6,
+            "olympiadLoseCount": 3
+          },
+          {
+            "id": "former-hero",
+            "isWinner": false,
+            "heroType": 1,
+            "heroWinCount": 2,
+            "previousPoint": 0,
+            "olympiadPoint": 120,
+            "matchCount": 7,
+            "olympiadWinCount": 3,
+            "olympiadLoseCount": 4
+          }
+        ]
+      },
+      "expected": {
+        "results": [
+          {
+            "id": "winner",
+            "heroType": 1,
+            "heroWinCount": 1,
+            "previousPoint": 300,
+            "olympiadPoint": 0,
+            "matchCount": 0,
+            "olympiadWinCount": 0,
+            "olympiadLoseCount": 0
+          },
+          {
+            "id": "former-hero",
+            "heroType": 0,
+            "heroWinCount": 2,
+            "previousPoint": 120,
+            "olympiadPoint": 0,
+            "matchCount": 0,
+            "olympiadWinCount": 0,
+            "olympiadLoseCount": 0
+          }
+        ],
+        "globalResetAppliesToAllRows": true,
+        "previousPointCopied": true,
+        "winnerHeroType": 1,
+        "winnerWinCountIncrement": 1
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "c4-patch-notes-heroes-olympiad",
+          "l2get-c4-patch-notes-noblesse",
+          "gamechosis-c4-heroes-olympiad"
+        ]
+      }
+    },
+    {
+      "id": "hero-skill-exclusion-audit",
+      "ruleId": "olympiad.hero_selection_and_status",
+      "arithmetic": "data_census",
+      "inputs": {
+        "candidateSkillIds": [
+          395,
+          396,
+          1374,
+          1375,
+          1376
+        ]
+      },
+      "expected": {
+        "c4ActiveHeroSkillGrant": false,
+        "activeHeroSkillIdsPresentInReferenceData": [],
+        "postC4ExtensionSkillIdsExcluded": [
+          395,
+          396,
+          1374,
+          1375,
+          1376
+        ],
+        "heroNumericEffects": "11 Infinity weapon passives (skills 3578-3598)",
+        "heroAbilities": [
+          "exclusiveWeaponry",
+          "aura",
+          "heroVoice",
+          "monumentOfHeroes"
+        ],
+        "heroVoiceCooldownSeconds": 10,
+        "heroVoiceToggleInChatOptions": true,
+        "postC4FixExcluded": true
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "c4-patch-notes-heroes-olympiad",
+          "l2get-c4-patch-notes-noblesse",
+          "gamechosis-c4-heroes-olympiad",
+          "l2solo-data-npcs-tree",
+          "l2solo-data-items-tree",
+          "l2solo-js-npcs-data",
+          "l2solo-js-datacache",
+          "l2solo-js-pk-drop-policy"
+        ]
+      }
+    },
+    {
+      "id": "hero-weapon-passive-pvp-audit",
+      "ruleId": "olympiad.hero_selection_and_status",
+      "arithmetic": "data_census",
+      "inputs": {
+        "weaponIds": [
+          6611,
+          6612,
+          6613,
+          6614,
+          6615,
+          6616,
+          6617,
+          6618,
+          6619,
+          6620,
+          6621
+        ]
+      },
+      "expected": {
+        "weaponCount": 11,
+        "passiveSkillIds": {
+          "6611": 3578,
+          "6612": 3582,
+          "6613": 3580,
+          "6614": 3597,
+          "6615": 3583,
+          "6616": 3595,
+          "6617": 3589,
+          "6618": 3587,
+          "6619": 3593,
+          "6620": 3585,
+          "6621": 3591
+        },
+        "critSideSkillIds": {
+          "6611": 3579,
+          "6613": 3581,
+          "6614": 3598,
+          "6615": 3584,
+          "6616": 3596,
+          "6617": 3590,
+          "6618": 3588,
+          "6619": 3594,
+          "6620": 3586,
+          "6621": 3592
+        },
+        "pvpBonusesPct": {
+          "physicalAttack": 5,
+          "magicalSkill": 5,
+          "physicalSkill": 5
+        },
+        "pvpBonusKeys": [
+          "p_pvp_physical_attack_dmg_bonus",
+          "p_pvp_magical_skill_dmg_bonus",
+          "p_pvp_physical_skill_dmg_bonus"
+        ],
+        "allWeaponsCarryAllThreePvpBonuses": true,
+        "itemFlags": {
+          "hero": 1,
+          "trade": 0,
+          "drop": 0,
+          "destruct": 0,
+          "enchant": 0
+        },
+        "pkDropExempt": true,
+        "oneWeaponAtATime": true
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "c4-patch-notes-heroes-olympiad",
+          "l2get-c4-patch-notes-noblesse",
+          "gamechosis-c4-heroes-olympiad",
+          "c4-patch-notes-noblesse",
+          "l2get-c4-patch-notes-noblesse",
+          "l2hub-lu4-item-6621-infinity-spear",
+          "l2solo-data-npcs-tree",
+          "l2solo-data-items-tree",
+          "l2solo-rust-quest-second-prof"
         ]
       }
     },
@@ -2484,6 +2834,68 @@
           "c4-patch-notes-noblesse",
           "l2get-c4-patch-notes-noblesse",
           "l2get-c4-patch-notes-noblesse"
+        ]
+      }
+    },
+    {
+      "id": "noblesse-pvp-teleport-model",
+      "ruleId": "noblesse.grant_and_status",
+      "arithmetic": "boolean+data",
+      "inputs": {
+        "statusProbes": [
+          false,
+          true
+        ],
+        "menuBranch": true,
+        "gatePassAvailableProbes": [
+          true,
+          false
+        ],
+        "destinations": [
+          "anotherTown",
+          "huntingGround",
+          "sevenSignsDungeon"
+        ]
+      },
+      "expected": {
+        "pvpAttack": {
+          "kind": "entitlementPredicate",
+          "numericNoblesseScalar": null,
+          "heroWeaponNumericAnchor": {
+            "weaponCount": 11,
+            "pvpBonusesPct": {
+              "physicalAttack": 5,
+              "magicalSkill": 5,
+              "physicalSkill": 5
+            }
+          }
+        },
+        "teleport": {
+          "entitledForStatus": [
+            false,
+            true
+          ],
+          "nonNoblesseRefused": true,
+          "gatePassChoiceBranch": true,
+          "paymentModes": [
+            "gatePass",
+            "fee"
+          ],
+          "destinations": [
+            "anotherTown",
+            "huntingGround",
+            "sevenSignsDungeon"
+          ],
+          "exactFeeTable": "configurable runtime price data (Goal v14 runtime-equivalence)"
+        }
+      },
+      "provenance": {
+        "method": "reference_data_audit",
+        "citationIds": [
+          "c4-patch-notes-noblesse",
+          "l2get-c4-patch-notes-noblesse",
+          "l2get-c4-patch-notes-noblesse",
+          "gamechosis-c4-heroes-olympiad"
         ]
       }
     },

@@ -338,39 +338,39 @@ theorem shieldBlockRate_nonpos {s d : Rat} (h : s ≤ 0) (facing bow : Bool) :
 
 theorem rollShield_eq_perfect_iff {sr d : Rat} {f b : Bool} {rb rp : Rat}
     (h : 0 < shieldBlockRate sr d f b) :
-    rollShield sr d f b rb rp = .perfect ↔
-      rb * 100 < shieldBlockRate sr d f b ∧ rp < shieldConditionalPerfectRate := by
-  unfold rollShield
+    legacyRollShield sr d f b rb rp = .perfect ↔
+      rb * 100 < shieldBlockRate sr d f b ∧ rp < legacyShieldConditionalPerfectRate := by
+  unfold legacyRollShield
   dsimp only
   have h' : ¬ (shieldBlockRate sr d f b ≤ 0) := by grind
   rw [if_neg h']
   by_cases hb : rb * 100 < shieldBlockRate sr d f b
   · rw [if_pos hb]
-    by_cases hp : rp < shieldConditionalPerfectRate
+    by_cases hp : rp < legacyShieldConditionalPerfectRate
     · rw [if_pos hp]; simp [hb, hp]
     · rw [if_neg hp]; simp [hb, hp]
   · rw [if_neg hb]; simp [hb]
 
 theorem rollShield_eq_succeed_iff {sr d : Rat} {f b : Bool} {rb rp : Rat}
     (h : 0 < shieldBlockRate sr d f b) :
-    rollShield sr d f b rb rp = .succeed ↔
+    legacyRollShield sr d f b rb rp = .succeed ↔
       rb * 100 < shieldBlockRate sr d f b ∧
-        ¬ (rp < shieldConditionalPerfectRate) := by
-  unfold rollShield
+        ¬ (rp < legacyShieldConditionalPerfectRate) := by
+  unfold legacyRollShield
   dsimp only
   have h' : ¬ (shieldBlockRate sr d f b ≤ 0) := by grind
   rw [if_neg h']
   by_cases hb : rb * 100 < shieldBlockRate sr d f b
   · rw [if_pos hb]
-    by_cases hp : rp < shieldConditionalPerfectRate
+    by_cases hp : rp < legacyShieldConditionalPerfectRate
     · rw [if_pos hp]; simp [hb, hp]
     · rw [if_neg hp]; simp [hb, hp]
   · rw [if_neg hb]; simp [hb]
 
 theorem rollShield_eq_failed_iff {sr d : Rat} {f b : Bool} {rb rp : Rat}
     (h : 0 < shieldBlockRate sr d f b) :
-    rollShield sr d f b rb rp = .failed ↔ shieldBlockRate sr d f b ≤ rb * 100 := by
-  unfold rollShield
+    legacyRollShield sr d f b rb rp = .failed ↔ shieldBlockRate sr d f b ≤ rb * 100 := by
+  unfold legacyRollShield
   dsimp only
   have h' : ¬ (shieldBlockRate sr d f b ≤ 0) := by grind
   rw [if_neg h']
@@ -379,7 +379,7 @@ theorem rollShield_eq_failed_iff {sr d : Rat} {f b : Bool} {rb rp : Rat}
     have hle : ¬ (shieldBlockRate sr d f b ≤ rb * 100) := by grind
     simp only [hle, iff_false]
     intro heq
-    by_cases hp : rp < shieldConditionalPerfectRate
+    by_cases hp : rp < legacyShieldConditionalPerfectRate
     · rw [if_pos hp] at heq; cases heq
     · rw [if_neg hp] at heq; cases heq
   · rw [if_neg hb]
@@ -387,14 +387,14 @@ theorem rollShield_eq_failed_iff {sr d : Rat} {f b : Bool} {rb rp : Rat}
     simp [hle]
 
 theorem rollShield_failed_of_not_facing (sr d rb rp : Rat) (bow : Bool) :
-    rollShield sr d false bow rb rp = .failed := by
-  unfold rollShield
+    legacyRollShield sr d false bow rb rp = .failed := by
+  unfold legacyRollShield
   rw [shieldBlockRate_not_facing]
   simp
 
 theorem rollShield_failed_of_nonpos {sr d : Rat} (hs : sr ≤ 0) (f b : Bool)
-    (rb rp : Rat) : rollShield sr d f b rb rp = .failed := by
-  unfold rollShield
+    (rb rp : Rat) : legacyRollShield sr d f b rb rp = .failed := by
+  unfold legacyRollShield
   rw [shieldBlockRate_nonpos hs f b]
   simp
 
@@ -413,26 +413,26 @@ theorem shieldEffectivePDef_failed (pDef sp : Rat) :
   unfold shieldEffectivePDef; simp; grind
 
 theorem rollShield_block_required_for_perfect {sr d : Rat} {f b : Bool} {rb rp : Rat}
-    (hp : rollShield sr d f b rb rp = .perfect) :
-    rb * 100 < shieldBlockRate sr d f b ∧ rp < shieldConditionalPerfectRate := by
-  unfold rollShield at hp
+    (hp : legacyRollShield sr d f b rb rp = .perfect) :
+    rb * 100 < shieldBlockRate sr d f b ∧ rp < legacyShieldConditionalPerfectRate := by
+  unfold legacyRollShield at hp
   dsimp only at hp
   by_cases h0 : shieldBlockRate sr d f b ≤ 0
   · rw [if_pos h0] at hp; cases hp
   · rw [if_neg h0] at hp
     by_cases hb : rb * 100 < shieldBlockRate sr d f b
     · rw [if_pos hb] at hp
-      by_cases hp' : rp < shieldConditionalPerfectRate
+      by_cases hp' : rp < legacyShieldConditionalPerfectRate
       · rw [if_pos hp'] at hp
         exact ⟨hb, hp'⟩
       · rw [if_neg hp'] at hp; cases hp
     · rw [if_neg hb] at hp; cases hp
 
 theorem rollShield_succeed_mono_rate {sr d : Rat} {f b : Bool} {rb rp : Rat}
-    (h1 : 0 < shieldBlockRate sr d f b) (hs : rollShield sr d f b rb rp = .succeed)
+    (h1 : 0 < shieldBlockRate sr d f b) (hs : legacyRollShield sr d f b rb rp = .succeed)
     {sr2 : Rat} (hle : shieldBlockRate sr d f b ≤ shieldBlockRate sr2 d f b) :
-    rollShield sr2 d f b rb rp = .perfect ∨
-      rollShield sr2 d f b rb rp = .succeed := by
+    legacyRollShield sr2 d f b rb rp = .perfect ∨
+      legacyRollShield sr2 d f b rb rp = .succeed := by
   have hs' := (rollShield_eq_succeed_iff (sr := sr) (d := d) (f := f) (b := b)
     (rb := rb) (rp := rp) h1).mp hs
   have h2 : 0 < shieldBlockRate sr2 d f b := by grind
@@ -441,16 +441,16 @@ theorem rollShield_succeed_mono_rate {sr d : Rat} {f b : Bool} {rb rp : Rat}
     (rb := rb) (rp := rp) h2).mpr ⟨by grind, hs'.2⟩
 
 theorem shieldChances_zero (d : Rat) (f b : Bool) :
-    shieldChances 0 d f b = (0, 0) := by
-  unfold shieldChances shieldChancesWith
+    legacyShieldChances 0 d f b = (0, 0) := by
+  unfold legacyShieldChances shieldChancesWith
   rw [shieldBlockRate_nonpos (show (0 : Rat) ≤ 0 by grind) f b]
   simp
 
 theorem shieldChances_bounds (sr d : Rat) (f b : Bool) :
-    0 ≤ (shieldChances sr d f b).1 ∧ (shieldChances sr d f b).1 ≤ 1 ∧
-    0 ≤ (shieldChances sr d f b).2 ∧
-    (shieldChances sr d f b).1 + (shieldChances sr d f b).2 ≤ 1 := by
-  unfold shieldChances shieldChancesWith shieldConditionalPerfectRate
+    0 ≤ (legacyShieldChances sr d f b).1 ∧ (legacyShieldChances sr d f b).1 ≤ 1 ∧
+    0 ≤ (legacyShieldChances sr d f b).2 ∧
+    (legacyShieldChances sr d f b).1 + (legacyShieldChances sr d f b).2 ≤ 1 := by
+  unfold legacyShieldChances shieldChancesWith legacyShieldConditionalPerfectRate
   dsimp only
   by_cases h : shieldBlockRate sr d f b ≤ 0
   · rw [if_pos h]; refine ⟨?_, ?_, ?_, ?_⟩ <;> grind
@@ -458,24 +458,24 @@ theorem shieldChances_bounds (sr d : Rat) (f b : Bool) :
     refine ⟨?_, ?_, ?_, ?_⟩ <;> grind
 
 theorem shieldChances_melee_rate (sr : Rat) (h : 0 < sr) :
-    shieldChances sr (101 / 100) true false =
-      (min (sr * (101 / 100) / 100) 1 * shieldConditionalPerfectRate,
-        min (sr * (101 / 100) / 100) 1 * (1 - shieldConditionalPerfectRate)) := by
-  unfold shieldChances shieldChancesWith
+    legacyShieldChances sr (101 / 100) true false =
+      (min (sr * (101 / 100) / 100) 1 * legacyShieldConditionalPerfectRate,
+        min (sr * (101 / 100) / 100) 1 * (1 - legacyShieldConditionalPerfectRate)) := by
+  unfold legacyShieldChances shieldChancesWith
   dsimp only
   rw [shieldBlockRate_melee h]
   have hpos : ¬ (sr * (101 / 100) ≤ 0) := by grind
   rw [if_neg hpos]
 
 theorem shieldChances_known_values :
-    shieldChances 0 (101 / 100) true true = (0, 0) ∧
-    shieldChances 20 (101 / 100) true false = (101 / 12500, 606 / 3125) ∧
-    shieldChances 20 (101 / 100) true true = (1313 / 125000, 3939 / 15625) ∧
-    shieldChances 5 (101 / 100) true false = (101 / 50000, 303 / 6250) ∧
-    shieldChances 5 (101 / 100) true true = (1313 / 500000, 3939 / 62500) ∧
-    shieldChances 40 (101 / 100) true false = (101 / 6250, 1212 / 3125) ∧
-    shieldChances 40 (101 / 100) true true = (1313 / 62500, 7878 / 15625) ∧
-    shieldChances 200 (101 / 100) true false = (1 / 25, 24 / 25) ∧
+    legacyShieldChances 0 (101 / 100) true true = (0, 0) ∧
+    legacyShieldChances 20 (101 / 100) true false = (101 / 12500, 606 / 3125) ∧
+    legacyShieldChances 20 (101 / 100) true true = (1313 / 125000, 3939 / 15625) ∧
+    legacyShieldChances 5 (101 / 100) true false = (101 / 50000, 303 / 6250) ∧
+    legacyShieldChances 5 (101 / 100) true true = (1313 / 500000, 3939 / 62500) ∧
+    legacyShieldChances 40 (101 / 100) true false = (101 / 6250, 1212 / 3125) ∧
+    legacyShieldChances 40 (101 / 100) true true = (1313 / 62500, 7878 / 15625) ∧
+    legacyShieldChances 200 (101 / 100) true false = (1 / 25, 24 / 25) ∧
     shieldChancesWith 0 20 (101 / 100) true false = (0, 101 / 500) ∧
     shieldChancesWith 1 20 (101 / 100) true false = (101 / 500, 0) ∧
     shieldChancesWith (8 / 100) 20 (101 / 100) true false = (101 / 6250, 2323 / 12500) ∧
@@ -484,41 +484,41 @@ theorem shieldChances_known_values :
   · exact shieldChances_zero (101 / 100) true true
   · rw [shieldChances_melee_rate 20 (by grind : (0 : Rat) < 20)]
     have hmin : min ((20 * (101 / 100) : Rat) / 100) 1 = 101 / 500 := by grind
-    rw [hmin]; unfold shieldConditionalPerfectRate; apply Prod.ext <;> grind
-  · unfold shieldChances shieldChancesWith
+    rw [hmin]; unfold legacyShieldConditionalPerfectRate; apply Prod.ext <;> grind
+  · unfold legacyShieldChances shieldChancesWith
     dsimp only
     rw [shieldBlockRate_bow (by grind : (0 : Rat) < 20)]
     have hpos : ¬ ((20 * (101 / 100) * (13 / 10) : Rat) ≤ 0) := by grind
     rw [if_neg hpos]
     have hmin : min (((20 * (101 / 100) * (13 / 10) : Rat)) / 100) 1 = 1313 / 5000 := by grind
-    rw [hmin]; unfold shieldConditionalPerfectRate; apply Prod.ext <;> grind
+    rw [hmin]; unfold legacyShieldConditionalPerfectRate; apply Prod.ext <;> grind
   · rw [shieldChances_melee_rate 5 (by grind : (0 : Rat) < 5)]
     have hmin : min ((5 * (101 / 100) : Rat) / 100) 1 = 101 / 2000 := by grind
-    rw [hmin]; unfold shieldConditionalPerfectRate; apply Prod.ext <;> grind
-  · unfold shieldChances shieldChancesWith
+    rw [hmin]; unfold legacyShieldConditionalPerfectRate; apply Prod.ext <;> grind
+  · unfold legacyShieldChances shieldChancesWith
     dsimp only
     rw [shieldBlockRate_bow (by grind : (0 : Rat) < 5)]
     have hpos : ¬ ((5 * (101 / 100) * (13 / 10) : Rat) ≤ 0) := by grind
     rw [if_neg hpos]
     have hmin : min (((5 * (101 / 100) * (13 / 10) : Rat)) / 100) 1 = 1313 / 20000 := by grind
-    rw [hmin]; unfold shieldConditionalPerfectRate; apply Prod.ext <;> grind
+    rw [hmin]; unfold legacyShieldConditionalPerfectRate; apply Prod.ext <;> grind
   · rw [shieldChances_melee_rate 40 (by grind : (0 : Rat) < 40)]
     have hmin : min ((40 * (101 / 100) : Rat) / 100) 1 = 101 / 250 := by grind
-    rw [hmin]; unfold shieldConditionalPerfectRate; apply Prod.ext <;> grind
-  · unfold shieldChances shieldChancesWith
+    rw [hmin]; unfold legacyShieldConditionalPerfectRate; apply Prod.ext <;> grind
+  · unfold legacyShieldChances shieldChancesWith
     dsimp only
     rw [shieldBlockRate_bow (by grind : (0 : Rat) < 40)]
     have hpos : ¬ ((40 * (101 / 100) * (13 / 10) : Rat) ≤ 0) := by grind
     rw [if_neg hpos]
     have hmin : min (((40 * (101 / 100) * (13 / 10) : Rat)) / 100) 1 = 1313 / 2500 := by grind
-    rw [hmin]; unfold shieldConditionalPerfectRate; apply Prod.ext <;> grind
-  · unfold shieldChances shieldChancesWith
+    rw [hmin]; unfold legacyShieldConditionalPerfectRate; apply Prod.ext <;> grind
+  · unfold legacyShieldChances shieldChancesWith
     dsimp only
     rw [shieldBlockRate_melee (by grind : (0 : Rat) < 200)]
     have hpos : ¬ ((200 * (101 / 100) : Rat) ≤ 0) := by grind
     rw [if_neg hpos]
     have hmin : min (((200 * (101 / 100) : Rat)) / 100) 1 = 1 := by grind
-    rw [hmin]; unfold shieldConditionalPerfectRate; apply Prod.ext <;> grind
+    rw [hmin]; unfold legacyShieldConditionalPerfectRate; apply Prod.ext <;> grind
   · unfold shieldChancesWith
     dsimp only
     rw [shieldBlockRate_melee (by grind : (0 : Rat) < 20)]
@@ -549,15 +549,15 @@ theorem shieldChances_known_values :
     rw [hmin]; apply Prod.ext <;> grind
 
 theorem rollShield_known_outcomes :
-    rollShield 20 (101 / 100) true false (1 / 2) 0 = .failed ∧
-    rollShield 20 (101 / 100) true false (1 / 10) (3 / 100) = .perfect ∧
-    rollShield 20 (101 / 100) true false (1 / 10) (4 / 100) = .succeed ∧
-    rollShield 20 (101 / 100) true false (1 / 10) (96 / 100) = .succeed ∧
-    rollShield 20 (101 / 100) true false (101 / 500) 0 = .failed ∧
-    rollShield 20 (101 / 100) true false (1 / 10) (1 / 25) = .succeed ∧
-    rollShield 80 (11 / 10) false false 0 0 = .failed ∧
-    rollShield 20 (101 / 100) true true (1 / 5) (3 / 100) = .perfect ∧
-    rollShield 20 (51 / 25) true false (4 / 5) 0 = .failed := by
+    legacyRollShield 20 (101 / 100) true false (1 / 2) 0 = .failed ∧
+    legacyRollShield 20 (101 / 100) true false (1 / 10) (3 / 100) = .perfect ∧
+    legacyRollShield 20 (101 / 100) true false (1 / 10) (4 / 100) = .succeed ∧
+    legacyRollShield 20 (101 / 100) true false (1 / 10) (96 / 100) = .succeed ∧
+    legacyRollShield 20 (101 / 100) true false (101 / 500) 0 = .failed ∧
+    legacyRollShield 20 (101 / 100) true false (1 / 10) (1 / 25) = .succeed ∧
+    legacyRollShield 80 (11 / 10) false false 0 0 = .failed ∧
+    legacyRollShield 20 (101 / 100) true true (1 / 5) (3 / 100) = .perfect ∧
+    legacyRollShield 20 (51 / 25) true false (4 / 5) 0 = .failed := by
   have hmelee : shieldBlockRate 20 (101 / 100) true false = 101 / 5 := by
     rw [shieldBlockRate_melee (by grind : (0 : Rat) < 20)]; grind
   have hmelee' : 0 < shieldBlockRate 20 (101 / 100) true false := by rw [hmelee]; grind
@@ -569,20 +569,20 @@ theorem rollShield_known_outcomes :
   have hslow' : 0 < shieldBlockRate 20 (51 / 25) true false := by rw [hslow]; grind
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [rollShield_eq_failed_iff hmelee']; rw [hmelee]; grind
-  · rw [rollShield_eq_perfect_iff hmelee']; rw [hmelee]; unfold shieldConditionalPerfectRate; grind
-  · rw [rollShield_eq_succeed_iff hmelee']; rw [hmelee]; unfold shieldConditionalPerfectRate; grind
-  · rw [rollShield_eq_succeed_iff hmelee']; rw [hmelee]; unfold shieldConditionalPerfectRate; grind
+  · rw [rollShield_eq_perfect_iff hmelee']; rw [hmelee]; unfold legacyShieldConditionalPerfectRate; grind
+  · rw [rollShield_eq_succeed_iff hmelee']; rw [hmelee]; unfold legacyShieldConditionalPerfectRate; grind
+  · rw [rollShield_eq_succeed_iff hmelee']; rw [hmelee]; unfold legacyShieldConditionalPerfectRate; grind
   · rw [rollShield_eq_failed_iff hmelee']; rw [hmelee]; grind
-  · rw [rollShield_eq_succeed_iff hmelee']; rw [hmelee]; unfold shieldConditionalPerfectRate; grind
+  · rw [rollShield_eq_succeed_iff hmelee']; rw [hmelee]; unfold legacyShieldConditionalPerfectRate; grind
   · exact rollShield_failed_of_not_facing 80 (11 / 10) 0 0 false
-  · rw [rollShield_eq_perfect_iff hbow']; rw [hbow]; unfold shieldConditionalPerfectRate; grind
+  · rw [rollShield_eq_perfect_iff hbow']; rw [hbow]; unfold legacyShieldConditionalPerfectRate; grind
   · rw [rollShield_eq_failed_iff hslow']; rw [hslow]; grind
 
 /-! ## Blow land (`hit.blow_land`) -/
 
 theorem blowLandChance_cond0 (dex rateMul : Rat) (behind front : Bool) :
-    blowLandChance 0 dex rateMul behind front = 100 := by
-  unfold blowLandChance blowCondBehind blowCondCrit
+    legacyBlowLandChance 0 dex rateMul behind front = 100 := by
+  unfold legacyBlowLandChance blowCondBehind blowCondCrit
   have h1 : ¬ ((0 &&& 8) ≠ 0 ∧ !behind) := by
     have h0 : (0 &&& 8) = 0 := by decide
     simp [h0]
@@ -590,22 +590,22 @@ theorem blowLandChance_cond0 (dex rateMul : Rat) (behind front : Bool) :
   rw [if_neg h1, if_pos h2]
 
 theorem blowLandChance_cond8_behind (dex rateMul : Rat) (front : Bool) :
-    blowLandChance 8 dex rateMul true front = 100 := by
-  unfold blowLandChance blowCondBehind blowCondCrit
+    legacyBlowLandChance 8 dex rateMul true front = 100 := by
+  unfold legacyBlowLandChance blowCondBehind blowCondCrit
   have h1 : ¬ ((8 &&& 8) ≠ 0 ∧ !true) := by decide
   have h2 : (8 &&& 16) = 0 := by decide
   rw [if_neg h1, if_pos h2]
 
 theorem blowLandChance_cond8_front (dex rateMul : Rat) :
-    blowLandChance 8 dex rateMul false false = 0 := by
-  unfold blowLandChance blowCondBehind blowCondCrit
+    legacyBlowLandChance 8 dex rateMul false false = 0 := by
+  unfold legacyBlowLandChance blowCondBehind blowCondCrit
   have h1 : ((8 &&& 8) ≠ 0 ∧ !false) := by decide
   rw [if_pos h1]
 
 theorem blowLandChance_cond16 (dex rateMul : Rat) (behind front : Bool) :
-    blowLandChance 16 dex rateMul behind front =
-      max 0 (blowBaseChance behind front * (1 + (dex - 20) / 100) * rateMul) := by
-  unfold blowLandChance blowCondBehind blowCondCrit
+    legacyBlowLandChance 16 dex rateMul behind front =
+      max 0 (legacyBlowBaseChance behind front * (1 + (dex - 20) / 100) * rateMul) := by
+  unfold legacyBlowLandChance blowCondBehind blowCondCrit
   have h1 : ¬ ((16 &&& 8) ≠ 0 ∧ !behind) := by
     have h0 : (16 &&& 8) = 0 := by decide
     simp [h0]
@@ -613,22 +613,22 @@ theorem blowLandChance_cond16 (dex rateMul : Rat) (behind front : Bool) :
   rw [if_neg h1, if_neg h2]
 
 theorem blowLandChance_cond24_behind (dex rateMul : Rat) (front : Bool) :
-    blowLandChance 24 dex rateMul true front =
-      max 0 (blowBaseChance true front * (1 + (dex - 20) / 100) * rateMul) := by
-  unfold blowLandChance blowCondBehind blowCondCrit
+    legacyBlowLandChance 24 dex rateMul true front =
+      max 0 (legacyBlowBaseChance true front * (1 + (dex - 20) / 100) * rateMul) := by
+  unfold legacyBlowLandChance blowCondBehind blowCondCrit
   have h1 : ¬ ((24 &&& 8) ≠ 0 ∧ !true) := by decide
   have h2 : ¬ ((24 &&& 16) = 0) := by decide
   rw [if_neg h1, if_neg h2]
 
 theorem blowLandChance_cond24_side (dex rateMul : Rat) :
-    blowLandChance 24 dex rateMul false false = 0 := by
-  unfold blowLandChance blowCondBehind blowCondCrit
+    legacyBlowLandChance 24 dex rateMul false false = 0 := by
+  unfold legacyBlowLandChance blowCondBehind blowCondCrit
   have h1 : ((24 &&& 8) ≠ 0 ∧ !false) := by decide
   rw [if_pos h1]
 
 theorem blowLandChance_nonneg (cond : Nat) (dex rateMul : Rat) (behind front : Bool) :
-    0 ≤ blowLandChance cond dex rateMul behind front := by
-  unfold blowLandChance
+    0 ≤ legacyBlowLandChance cond dex rateMul behind front := by
+  unfold legacyBlowLandChance
   by_cases h1 : (cond &&& blowCondBehind) ≠ 0 ∧ !behind
   · rw [if_pos h1]; grind
   · rw [if_neg h1]
@@ -636,8 +636,8 @@ theorem blowLandChance_nonneg (cond : Nat) (dex rateMul : Rat) (behind front : B
     · rw [if_pos h2]; grind
     · rw [if_neg h2]; grind
 
-theorem blowBaseChance_nonneg (behind front : Bool) : 0 ≤ blowBaseChance behind front := by
-  unfold blowBaseChance
+theorem blowBaseChance_nonneg (behind front : Bool) : 0 ≤ legacyBlowBaseChance behind front := by
+  unfold legacyBlowBaseChance
   by_cases hb : behind = true <;> by_cases hf : front = true <;> simp [hb, hf] <;> grind
 
 theorem max0_mul_mono {B r1 r2 : Rat} (hB : 0 ≤ B) (h : r1 ≤ r2) :
@@ -654,64 +654,64 @@ theorem max0_mul_mono {B r1 r2 : Rat} (hB : 0 ≤ B) (h : r1 ≤ r2) :
     exact (show (0 : Rat) ≤ max 0 (B * r2) by grind)
 
 theorem blowLandChance_mono_rateMul {cond : Nat} {dex r1 r2 : Rat} {behind front : Bool}
-    (h : r1 ≤ r2) (hbase : 0 ≤ blowBaseChance behind front * (1 + (dex - 20) / 100)) :
-    blowLandChance cond dex r1 behind front ≤ blowLandChance cond dex r2 behind front := by
-  unfold blowLandChance
+    (h : r1 ≤ r2) (hbase : 0 ≤ legacyBlowBaseChance behind front * (1 + (dex - 20) / 100)) :
+    legacyBlowLandChance cond dex r1 behind front ≤ legacyBlowLandChance cond dex r2 behind front := by
+  unfold legacyBlowLandChance
   by_cases h1 : (cond &&& blowCondBehind) ≠ 0 ∧ !behind
   · rw [if_pos h1, if_pos h1]; grind
   · rw [if_neg h1, if_neg h1]
     by_cases h2 : (cond &&& blowCondCrit) = 0
     · rw [if_pos h2, if_pos h2]; grind
     · rw [if_neg h2, if_neg h2]
-      have hm := max0_mul_mono (B := blowBaseChance behind front * (1 + (dex - 20) / 100)) hbase h
-      have e1 : blowBaseChance behind front * (1 + (dex - 20) / 100) * r1 =
-          (blowBaseChance behind front * (1 + (dex - 20) / 100)) * r1 := by grind
-      have e2 : blowBaseChance behind front * (1 + (dex - 20) / 100) * r2 =
-          (blowBaseChance behind front * (1 + (dex - 20) / 100)) * r2 := by grind
+      have hm := max0_mul_mono (B := legacyBlowBaseChance behind front * (1 + (dex - 20) / 100)) hbase h
+      have e1 : legacyBlowBaseChance behind front * (1 + (dex - 20) / 100) * r1 =
+          (legacyBlowBaseChance behind front * (1 + (dex - 20) / 100)) * r1 := by grind
+      have e2 : legacyBlowBaseChance behind front * (1 + (dex - 20) / 100) * r2 =
+          (legacyBlowBaseChance behind front * (1 + (dex - 20) / 100)) * r2 := by grind
       rw [e1, e2]; exact hm
 
 theorem blowLandChance_known_values :
-    blowLandChance 0 20 1 true false = 100 ∧
-    blowLandChance 8 20 1 true false = 100 ∧
-    blowLandChance 8 20 1 false true = 0 ∧
-    blowLandChance 16 20 1 true false = 70 ∧
-    blowLandChance 16 20 1 false false = 60 ∧
-    blowLandChance 16 20 1 false true = 50 ∧
-    blowLandChance 24 20 1 true false = 70 ∧
-    blowLandChance 24 20 1 false false = 0 ∧
-    blowLandChance 16 30 1 true false = 77 ∧
-    blowLandChance 16 30 1 false false = 66 ∧
-    blowLandChance 16 30 1 false true = 55 ∧
-    blowLandChance 16 10 1 true false = 63 ∧
-    blowLandChance 16 30 (3 / 2) true false = 231 / 2 := by
+    legacyBlowLandChance 0 20 1 true false = 100 ∧
+    legacyBlowLandChance 8 20 1 true false = 100 ∧
+    legacyBlowLandChance 8 20 1 false true = 0 ∧
+    legacyBlowLandChance 16 20 1 true false = 70 ∧
+    legacyBlowLandChance 16 20 1 false false = 60 ∧
+    legacyBlowLandChance 16 20 1 false true = 50 ∧
+    legacyBlowLandChance 24 20 1 true false = 70 ∧
+    legacyBlowLandChance 24 20 1 false false = 0 ∧
+    legacyBlowLandChance 16 30 1 true false = 77 ∧
+    legacyBlowLandChance 16 30 1 false false = 66 ∧
+    legacyBlowLandChance 16 30 1 false true = 55 ∧
+    legacyBlowLandChance 16 10 1 true false = 63 ∧
+    legacyBlowLandChance 16 30 (3 / 2) true false = 231 / 2 := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · exact blowLandChance_cond0 20 1 true false
   · exact blowLandChance_cond8_behind 20 1 false
   · exact blowLandChance_cond8_front 20 1
-  · rw [blowLandChance_cond16]; unfold blowBaseChance; simp; grind
-  · rw [blowLandChance_cond16]; unfold blowBaseChance; simp; grind
-  · rw [blowLandChance_cond16]; unfold blowBaseChance; simp; grind
-  · rw [blowLandChance_cond24_behind]; unfold blowBaseChance; simp; grind
+  · rw [blowLandChance_cond16]; unfold legacyBlowBaseChance; simp; grind
+  · rw [blowLandChance_cond16]; unfold legacyBlowBaseChance; simp; grind
+  · rw [blowLandChance_cond16]; unfold legacyBlowBaseChance; simp; grind
+  · rw [blowLandChance_cond24_behind]; unfold legacyBlowBaseChance; simp; grind
   · exact blowLandChance_cond24_side 20 1
-  · rw [blowLandChance_cond16]; unfold blowBaseChance; simp; grind
-  · rw [blowLandChance_cond16]; unfold blowBaseChance; simp; grind
-  · rw [blowLandChance_cond16]; unfold blowBaseChance; simp; grind
-  · rw [blowLandChance_cond16]; unfold blowBaseChance; simp; grind
-  · rw [blowLandChance_cond16]; unfold blowBaseChance; simp; grind
+  · rw [blowLandChance_cond16]; unfold legacyBlowBaseChance; simp; grind
+  · rw [blowLandChance_cond16]; unfold legacyBlowBaseChance; simp; grind
+  · rw [blowLandChance_cond16]; unfold legacyBlowBaseChance; simp; grind
+  · rw [blowLandChance_cond16]; unfold legacyBlowBaseChance; simp; grind
+  · rw [blowLandChance_cond16]; unfold legacyBlowBaseChance; simp; grind
 
 theorem blowLands_eq_true_iff (cond : Nat) (dex rateMul : Rat) (behind front : Bool)
     (roll : Rat) :
-    blowLands cond dex rateMul behind front roll = true ↔
-      blowLandChance cond dex rateMul behind front > 0 ∧
+    legacyBlowLands cond dex rateMul behind front roll = true ↔
+      legacyBlowLandChance cond dex rateMul behind front > 0 ∧
         ((cond &&& blowCondCrit) = 0 ∨
-          blowLandChance cond dex rateMul behind front ≥ roll * 100) := by
-  unfold blowLands
-  by_cases h : blowLandChance cond dex rateMul behind front ≤ 0
+          legacyBlowLandChance cond dex rateMul behind front ≥ roll * 100) := by
+  unfold legacyBlowLands
+  by_cases h : legacyBlowLandChance cond dex rateMul behind front ≤ 0
   · rw [if_pos h]; constructor
     · intro hf; cases hf
     · intro hh; have := hh.1; grind
   · rw [if_neg h]
-    have hpos : 0 < blowLandChance cond dex rateMul behind front := by grind
+    have hpos : 0 < legacyBlowLandChance cond dex rateMul behind front := by grind
     by_cases hc : (cond &&& blowCondCrit) = 0
     · rw [if_pos hc]; simp [hpos, hc]
     · rw [if_neg hc, decide_eq_true_iff]
@@ -722,25 +722,25 @@ theorem blowLands_eq_true_iff (cond : Nat) (dex rateMul : Rat) (behind front : B
         · exact hge
 
 theorem blowLands_none_auto (dex rateMul roll : Rat) (behind front : Bool) :
-    blowLands 0 dex rateMul behind front roll = true := by
+    legacyBlowLands 0 dex rateMul behind front roll = true := by
   rw [blowLands_eq_true_iff, blowLandChance_cond0]
   constructor <;> grind
 
 theorem blowLands_behind_only_front_fails (dex rateMul roll : Rat) :
-    blowLands 8 dex rateMul false false roll = false := by
-  unfold blowLands
+    legacyBlowLands 8 dex rateMul false false roll = false := by
+  unfold legacyBlowLands
   rw [blowLandChance_cond8_front]
   simp
 
 theorem blowLands_crit_roll_known :
-    blowLands 16 30 1 true false (769 / 1000) = true ∧
-    blowLands 16 30 1 true false (771 / 1000) = false ∧
-    blowLands 16 30 1 true false (77 / 100) = true := by
-  have hc : blowLandChance 16 30 1 true false = 77 := by
-    rw [blowLandChance_cond16]; unfold blowBaseChance; simp; grind
+    legacyBlowLands 16 30 1 true false (769 / 1000) = true ∧
+    legacyBlowLands 16 30 1 true false (771 / 1000) = false ∧
+    legacyBlowLands 16 30 1 true false (77 / 100) = true := by
+  have hc : legacyBlowLandChance 16 30 1 true false = 77 := by
+    rw [blowLandChance_cond16]; unfold legacyBlowBaseChance; simp; grind
   refine ⟨?_, ?_, ?_⟩
   · rw [blowLands_eq_true_iff, hc]; constructor <;> grind
-  · cases h : blowLands 16 30 1 true false (771 / 1000) with
+  · cases h : legacyBlowLands 16 30 1 true false (771 / 1000) with
     | false => rfl
     | true =>
       rw [blowLands_eq_true_iff, hc] at h
@@ -833,40 +833,22 @@ theorem ratFloor_eq_of_bounds {x : Rat} {n : Int}
 
 theorem spreadMultiplier_half (n : Nat) : spreadMultiplier n (1 / 2) = 1 := by
   unfold spreadMultiplier
-  dsimp only
-  have hr : clampRat (1 / 2) 0 (999999999999 / 1000000000000) = 1 / 2 :=
-    clampRat_eq_of_mem (by grind) (by grind)
-  rw [hr]
-  have hf : Rat.floor ((1 / 2 : Rat) * (2 * ((n : Nat) : Rat) + 1)) = (n : Int) := by
-    apply ratFloor_eq_of_bounds <;> push_cast <;> grind
-  rw [hf]
+  rw [clampRat_eq_of_mem (by grind : (0 : Rat) ≤ 1 / 2) (by grind : (1 / 2 : Rat) ≤ 1)]
   push_cast; grind
 
 theorem spreadMultiplier_0 (n : Nat) : spreadMultiplier n 0 = 1 - (n : Rat) / 100 := by
   unfold spreadMultiplier
-  dsimp only
-  rw [clampRat_eq_of_mem (by grind) (by grind)]
-  have hf : Rat.floor ((0 : Rat) * (2 * ((n : Nat) : Rat) + 1)) = 0 := by
-    apply ratFloor_eq_of_bounds <;> push_cast <;> grind
-  rw [hf]
+  rw [clampRat_eq_of_mem (by grind : (0 : Rat) ≤ 0) (by grind : (0 : Rat) ≤ 1)]
   push_cast; grind
 
 theorem spreadMultiplier_quarter_20 : spreadMultiplier 20 (1 / 4) = 9 / 10 := by
   unfold spreadMultiplier
-  dsimp only
-  rw [clampRat_eq_of_mem (by grind) (by grind)]
-  have hf : Rat.floor ((1 / 4 : Rat) * (2 * ((20 : Nat) : Rat) + 1)) = 10 := by
-    apply ratFloor_eq_of_bounds <;> push_cast <;> grind
-  rw [hf]
+  rw [clampRat_eq_of_mem (by grind : (0 : Rat) ≤ 1 / 4) (by grind : (1 / 4 : Rat) ≤ 1)]
   push_cast; grind
 
 theorem spreadMultiplier_threequarter_20 : spreadMultiplier 20 (3 / 4) = 11 / 10 := by
   unfold spreadMultiplier
-  dsimp only
-  rw [clampRat_eq_of_mem (by grind) (by grind)]
-  have hf : Rat.floor ((3 / 4 : Rat) * (2 * ((20 : Nat) : Rat) + 1)) = 30 := by
-    apply ratFloor_eq_of_bounds <;> push_cast <;> grind
-  rw [hf]
+  rw [clampRat_eq_of_mem (by grind : (0 : Rat) ≤ 3 / 4) (by grind : (3 / 4 : Rat) ≤ 1)]
   push_cast; grind
 
 theorem meleeRawDamage_half (pAtk : Rat) (pAtkRnd : Nat) (pDef : Rat) (critical : Bool)
@@ -928,40 +910,40 @@ theorem clamp01_eq {r : Rat} (h0 : 0 ≤ r) (h1 : r ≤ 1) : clampRat r 0 1 = r 
   clampRat_eq_of_mem h0 h1
 
 theorem blowRawDamage_known_values :
-    blowRawDamage 100 10 50 50 false 1 0 (1 / 2) = 215 ∧
-    blowRawDamage 100 10 50 50 false (3 / 2) 100 (1 / 2) = 1230 ∧
-    blowRawDamage 100 10 50 50 false (23 / 20) 857 (1 / 2) = 40226 / 5 ∧
-    blowRawDamage 100 10 50 50 true 1 0 (1 / 2) = 355 ∧
-    blowRawDamage 100 10 50 50 true (3 / 2) 100 (1 / 2) = 1440 ∧
-    blowRawDamage 100 10 50 50 false 1 0 0 = 210 ∧
-    blowRawDamage 100 10 50 50 false 1 0 1 = 220 ∧
-    blowRawDamage 100 10 0 50 false 1 0 (1 / 2) = 10505 ∧
-    blowRawDamage 100 10 50 0 false 1 0 (1 / 2) = 145 ∧
-    blowRawDamage 100 10 50 200 false 1 0 (1 / 2) = 425 ∧
-    blowRawDamage 100 20 80 40 false (3 / 2) 10 (1 / 4) = 393 / 160 * 100 ∧
-    blowRawDamage 100 20 80 0 false 1 0 (1 / 2) = 195 / 2 ∧
-    blowRawDamage 100 20 80 40 true (3 / 2) 10 (99 / 100) = 15667 / 40 ∧
-    blowRawDamage 50 0 40 10 false 1 0 0 = 105 ∧
-    blowRawDamage 100 20 80 0 false 1 0 (3 / 4) = 205 / 2 := by
+    legacyBlowRawDamage 100 10 50 50 false 1 0 (1 / 2) = 215 ∧
+    legacyBlowRawDamage 100 10 50 50 false (3 / 2) 100 (1 / 2) = 1230 ∧
+    legacyBlowRawDamage 100 10 50 50 false (23 / 20) 857 (1 / 2) = 40226 / 5 ∧
+    legacyBlowRawDamage 100 10 50 50 true 1 0 (1 / 2) = 355 ∧
+    legacyBlowRawDamage 100 10 50 50 true (3 / 2) 100 (1 / 2) = 1440 ∧
+    legacyBlowRawDamage 100 10 50 50 false 1 0 0 = 210 ∧
+    legacyBlowRawDamage 100 10 50 50 false 1 0 1 = 220 ∧
+    legacyBlowRawDamage 100 10 0 50 false 1 0 (1 / 2) = 10505 ∧
+    legacyBlowRawDamage 100 10 50 0 false 1 0 (1 / 2) = 145 ∧
+    legacyBlowRawDamage 100 10 50 200 false 1 0 (1 / 2) = 425 ∧
+    legacyBlowRawDamage 100 20 80 40 false (3 / 2) 10 (1 / 4) = 393 / 160 * 100 ∧
+    legacyBlowRawDamage 100 20 80 0 false 1 0 (1 / 2) = 195 / 2 ∧
+    legacyBlowRawDamage 100 20 80 40 true (3 / 2) 10 (99 / 100) = 15667 / 40 ∧
+    legacyBlowRawDamage 50 0 40 10 false 1 0 0 = 105 ∧
+    legacyBlowRawDamage 100 20 80 0 false 1 0 (3 / 4) = 205 / 2 := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   all_goals first
-    | (unfold blowRawDamage; rw [clamp01_eq (by grind) (by grind)]; simp; grind)
-    | (unfold blowRawDamage; rw [clamp01_eq (by grind) (by grind)]; simp; grind)
-    | (unfold blowRawDamage; rw [clamp01_eq (by grind) (by grind)]; simp; grind)
-    | (unfold blowRawDamage; rw [clamp01_eq (by grind) (by grind)]; simp; grind)
-    | (unfold blowRawDamage; rw [clamp01_eq (by grind) (by grind)]; simp; grind)
-    | (unfold blowRawDamage; simp; grind)
-    | (unfold blowRawDamage; simp; grind)
-    | (unfold blowRawDamage; rw [clamp01_eq (by grind) (by grind)]; simp; grind)
-    | (unfold blowRawDamage; rw [clamp01_eq (by grind) (by grind)]; simp; grind)
-    | (unfold blowRawDamage; rw [clamp01_eq (by grind) (by grind)]; simp; grind)
-    | (unfold blowRawDamage; rw [clamp01_eq (by grind) (by grind)]; simp; grind)
+    | (unfold legacyBlowRawDamage; rw [clamp01_eq (by grind) (by grind)]; simp; grind)
+    | (unfold legacyBlowRawDamage; rw [clamp01_eq (by grind) (by grind)]; simp; grind)
+    | (unfold legacyBlowRawDamage; rw [clamp01_eq (by grind) (by grind)]; simp; grind)
+    | (unfold legacyBlowRawDamage; rw [clamp01_eq (by grind) (by grind)]; simp; grind)
+    | (unfold legacyBlowRawDamage; rw [clamp01_eq (by grind) (by grind)]; simp; grind)
+    | (unfold legacyBlowRawDamage; simp; grind)
+    | (unfold legacyBlowRawDamage; simp; grind)
+    | (unfold legacyBlowRawDamage; rw [clamp01_eq (by grind) (by grind)]; simp; grind)
+    | (unfold legacyBlowRawDamage; rw [clamp01_eq (by grind) (by grind)]; simp; grind)
+    | (unfold legacyBlowRawDamage; rw [clamp01_eq (by grind) (by grind)]; simp; grind)
+    | (unfold legacyBlowRawDamage; rw [clamp01_eq (by grind) (by grind)]; simp; grind)
 
 theorem blowRawDamage_nonneg {pAtk pDef power : Rat} {pAtkRnd : Nat} {soulshot : Bool}
     {critMul critAdd rngRoll : Rat}
     (hAtk : 0 ≤ pAtk) (hPower : 0 ≤ power) (hCritAdd : 0 ≤ critAdd) :
-    0 ≤ blowRawDamage pAtk pAtkRnd pDef power soulshot critMul critAdd rngRoll := by
-  unfold blowRawDamage
+    0 ≤ legacyBlowRawDamage pAtk pAtkRnd pDef power soulshot critMul critAdd rngRoll := by
+  unfold legacyBlowRawDamage
   dsimp only
   have hbase : 0 ≤ pAtk * (if soulshot = true then 2 else 1) + power := by
     have h2 : (0 : Rat) ≤ (if soulshot = true then 2 else 1) := by split <;> grind
@@ -989,9 +971,9 @@ theorem blowRawDamage_nonneg {pAtk pDef power : Rat} {pAtkRnd : Nat} {soulshot :
   grind
 
 theorem blowRawDamage_mono_pAtk {pAtk1 pAtk2 pDef power : Rat} (pAtkRnd : Nat) (soulshot : Bool) {critMul critAdd rngRoll : Rat} (h : pAtk1 ≤ pAtk2) :
-    blowRawDamage pAtk1 pAtkRnd pDef power soulshot critMul critAdd rngRoll ≤
-    blowRawDamage pAtk2 pAtkRnd pDef power soulshot critMul critAdd rngRoll := by
-  unfold blowRawDamage
+    legacyBlowRawDamage pAtk1 pAtkRnd pDef power soulshot critMul critAdd rngRoll ≤
+    legacyBlowRawDamage pAtk2 pAtkRnd pDef power soulshot critMul critAdd rngRoll := by
+  unfold legacyBlowRawDamage
   dsimp only
   have h2 : (0 : Rat) ≤ (if soulshot = true then 2 else 1) := by split <;> grind
   have hbase : pAtk1 * (if soulshot = true then 2 else 1) + power ≤
@@ -1013,9 +995,9 @@ theorem blowRawDamage_mono_pAtk {pAtk1 pAtk2 pDef power : Rat} (pAtkRnd : Nat) (
 
 theorem blowRawDamage_mono_power {pAtk pDef power1 power2 : Rat} (pAtkRnd : Nat)
     (soulshot : Bool) {critMul critAdd rngRoll : Rat} (h : power1 ≤ power2) :
-    blowRawDamage pAtk pAtkRnd pDef power1 soulshot critMul critAdd rngRoll ≤
-    blowRawDamage pAtk pAtkRnd pDef power2 soulshot critMul critAdd rngRoll := by
-  unfold blowRawDamage
+    legacyBlowRawDamage pAtk pAtkRnd pDef power1 soulshot critMul critAdd rngRoll ≤
+    legacyBlowRawDamage pAtk pAtkRnd pDef power2 soulshot critMul critAdd rngRoll := by
+  unfold legacyBlowRawDamage
   dsimp only
   have hbase : pAtk * (if soulshot = true then 2 else 1) + power1 ≤
       pAtk * (if soulshot = true then 2 else 1) + power2 := by grind
@@ -1036,9 +1018,9 @@ theorem blowRawDamage_mono_critMul {pAtk pDef power : Rat} (pAtkRnd : Nat)
     (soulshot : Bool) {critAdd rngRoll critMul1 critMul2 : Rat}
     (hbase : 0 ≤ pAtk * (if soulshot = true then 2 else 1) + power)
     (h : critMul1 ≤ critMul2) :
-    blowRawDamage pAtk pAtkRnd pDef power soulshot critMul1 critAdd rngRoll ≤
-    blowRawDamage pAtk pAtkRnd pDef power soulshot critMul2 critAdd rngRoll := by
-  unfold blowRawDamage
+    legacyBlowRawDamage pAtk pAtkRnd pDef power soulshot critMul1 critAdd rngRoll ≤
+    legacyBlowRawDamage pAtk pAtkRnd pDef power soulshot critMul2 critAdd rngRoll := by
+  unfold legacyBlowRawDamage
   dsimp only
   have hmax : max 0 critMul1 ≤ max 0 critMul2 := by grind
   have hdmg : max 0 critMul1 * (pAtk * (if soulshot = true then 2 else 1) + power) +
@@ -1055,9 +1037,9 @@ theorem blowRawDamage_mono_critMul {pAtk pDef power : Rat} (pAtkRnd : Nat)
 
 theorem blowRawDamage_mono_critAdd {pAtk pDef power : Rat} (pAtkRnd : Nat)
     (soulshot : Bool) {critMul rngRoll critAdd1 critAdd2 : Rat} (h : critAdd1 ≤ critAdd2) :
-    blowRawDamage pAtk pAtkRnd pDef power soulshot critMul critAdd1 rngRoll ≤
-    blowRawDamage pAtk pAtkRnd pDef power soulshot critMul critAdd2 rngRoll := by
-  unfold blowRawDamage
+    legacyBlowRawDamage pAtk pAtkRnd pDef power soulshot critMul critAdd1 rngRoll ≤
+    legacyBlowRawDamage pAtk pAtkRnd pDef power soulshot critMul critAdd2 rngRoll := by
+  unfold legacyBlowRawDamage
   dsimp only
   have hadd : critAdd1 * (13 / 2) ≤ critAdd2 * (13 / 2) := by
     have := Rat.mul_le_mul_of_nonneg_right h (show (0 : Rat) ≤ 13 / 2 by grind)
@@ -1075,9 +1057,9 @@ theorem blowRawDamage_mono_critAdd {pAtk pDef power : Rat} (pAtkRnd : Nat)
 
 theorem blowRawDamage_mono_rng {pAtk pDef power : Rat} (pAtkRnd : Nat) (soulshot : Bool)
     {critMul critAdd r1 r2 : Rat} (h : r1 ≤ r2) :
-    blowRawDamage pAtk pAtkRnd pDef power soulshot critMul critAdd r1 ≤
-    blowRawDamage pAtk pAtkRnd pDef power soulshot critMul critAdd r2 := by
-  unfold blowRawDamage
+    legacyBlowRawDamage pAtk pAtkRnd pDef power soulshot critMul critAdd r1 ≤
+    legacyBlowRawDamage pAtk pAtkRnd pDef power soulshot critMul critAdd r2 := by
+  unfold legacyBlowRawDamage
   dsimp only
   have hc : clampRat r1 0 1 ≤ clampRat r2 0 1 := clampRat_mono (by grind) h
   have hnat : (0 : Rat) ≤ (pAtkRnd : Rat) := by exact_mod_cast Nat.zero_le pAtkRnd
@@ -1096,9 +1078,9 @@ theorem blowRawDamage_rng_bounds (pAtkRnd : Nat) (rngRoll : Rat) :
 
 theorem blowRawDamage_pdef_guard (pAtk : Rat) (pAtkRnd : Nat) (pDef power : Rat)
     (soulshot : Bool) (critMul critAdd rngRoll : Rat) (h : pDef ≤ 1) :
-    blowRawDamage pAtk pAtkRnd pDef power soulshot critMul critAdd rngRoll =
-    blowRawDamage pAtk pAtkRnd 1 power soulshot critMul critAdd rngRoll := by
-  unfold blowRawDamage
+    legacyBlowRawDamage pAtk pAtkRnd pDef power soulshot critMul critAdd rngRoll =
+    legacyBlowRawDamage pAtk pAtkRnd 1 power soulshot critMul critAdd rngRoll := by
+  unfold legacyBlowRawDamage
   rw [show max 1 pDef = 1 by grind, show max (1 : Rat) 1 = 1 by grind]
 
 /-! ## Magic raw damage (`damage.magic_formula`) -/
@@ -1372,36 +1354,36 @@ theorem skillCritDamage_crit_double (rounded : Int) :
 theorem magicCritRate_eq_of_mem {wit mul add : Rat} {w : Bool}
     (h1 : 0 ≤ 8 * (if w then wit else 1) * mul + add)
     (h2 : 8 * (if w then wit else 1) * mul + add ≤ 300) :
-    magicCritRate wit mul add w = 8 * (if w then wit else 1) * mul + add := by
-  unfold magicCritRate; exact clampRat_eq_of_mem h1 h2
+    legacyMagicCritRate wit mul add w = 8 * (if w then wit else 1) * mul + add := by
+  unfold legacyMagicCritRate; exact clampRat_eq_of_mem h1 h2
 
 theorem magicCritRate_eq_zero {wit mul add : Rat} {w : Bool}
     (h : 8 * (if w then wit else 1) * mul + add ≤ 0) :
-    magicCritRate wit mul add w = 0 := by
-  unfold magicCritRate; exact clampRat_eq_low (by grind) h
+    legacyMagicCritRate wit mul add w = 0 := by
+  unfold legacyMagicCritRate; exact clampRat_eq_low (by grind) h
 
 theorem magicCritRate_eq_cap {wit mul add : Rat} {w : Bool}
     (h : 300 ≤ 8 * (if w then wit else 1) * mul + add) :
-    magicCritRate wit mul add w = 300 := by
-  unfold magicCritRate; exact clampRat_eq_high (by grind) h
+    legacyMagicCritRate wit mul add w = 300 := by
+  unfold legacyMagicCritRate; exact clampRat_eq_high (by grind) h
 
 theorem magicCritRate_bounds (wit mul add : Rat) (w : Bool) :
-    0 ≤ magicCritRate wit mul add w ∧ magicCritRate wit mul add w ≤ 300 :=
+    0 ≤ legacyMagicCritRate wit mul add w ∧ legacyMagicCritRate wit mul add w ≤ 300 :=
   clampRat_bounds _ 0 300 (by grind)
 
 theorem magicCritRate_known_values :
-    magicCritRate 20 1 0 false = 8 ∧
-    magicCritRate 20 4 0 false = 32 ∧
-    magicCritRate 20 1 10 false = 18 ∧
-    magicCritRate 1 1 0 true = 8 ∧
-    magicCritRate (163 / 100) 1 0 true = 326 / 25 ∧
-    magicCritRate (163 / 100) 4 0 true = 1304 / 25 ∧
-    magicCritRate (163 / 100) 4 10 true = 1554 / 25 ∧
-    magicCritRate (265 / 100) 1 0 true = 106 / 5 ∧
-    magicCritRate 1 (7 / 10) 0 true = 28 / 5 ∧
-    magicCritRate (236 / 5) 1 0 true = 300 ∧
-    magicCritRate (163 / 100) 100 0 true = 300 ∧
-    magicCritRate 20 1 (-100) false = 0 := by
+    legacyMagicCritRate 20 1 0 false = 8 ∧
+    legacyMagicCritRate 20 4 0 false = 32 ∧
+    legacyMagicCritRate 20 1 10 false = 18 ∧
+    legacyMagicCritRate 1 1 0 true = 8 ∧
+    legacyMagicCritRate (163 / 100) 1 0 true = 326 / 25 ∧
+    legacyMagicCritRate (163 / 100) 4 0 true = 1304 / 25 ∧
+    legacyMagicCritRate (163 / 100) 4 10 true = 1554 / 25 ∧
+    legacyMagicCritRate (265 / 100) 1 0 true = 106 / 5 ∧
+    legacyMagicCritRate 1 (7 / 10) 0 true = 28 / 5 ∧
+    legacyMagicCritRate (236 / 5) 1 0 true = 300 ∧
+    legacyMagicCritRate (163 / 100) 100 0 true = 300 ∧
+    legacyMagicCritRate 20 1 (-100) false = 0 := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [magicCritRate_eq_of_mem (by simp <;> grind) (by simp <;> grind)]; simp; grind
   · rw [magicCritRate_eq_of_mem (by simp <;> grind) (by simp <;> grind)]; simp; grind
@@ -1532,43 +1514,43 @@ theorem magicSuccessChance_known_values :
   · rw [magicSuccessChance_of_pos_val (d := 10) (n := 10) (by omega) (by decide) (by rw [pow13_10]; grind)]
     rw [pow13_10]; grind
 
-theorem magicChance_50_50 : magicSuccessChanceFromLevels 50 50 0 0 = 99 := by
-  unfold magicSuccessChanceFromLevels; dsimp only
+theorem magicChance_50_50 : legacyMagicSuccessChanceFromLevels 50 50 0 0 = 99 := by
+  unfold legacyMagicSuccessChanceFromLevels; dsimp only
   change magicSuccessChance ((50 : Int) - (50 + 0)) = 99
   have hd : ((50 : Int) - (50 + 0)) = 0 := by decide
   rw [hd]
   exact magicSuccessChance_of_nonpos (by omega)
 
-theorem magicChance_50_55 : magicSuccessChanceFromLevels 50 55 0 0 = 9628707 / 100000 := by
-  unfold magicSuccessChanceFromLevels; dsimp only
+theorem magicChance_50_55 : legacyMagicSuccessChanceFromLevels 50 55 0 0 = 9628707 / 100000 := by
+  unfold legacyMagicSuccessChanceFromLevels; dsimp only
   change magicSuccessChance ((55 : Int) - (50 + 0)) = 9628707 / 100000
   have hd : ((55 : Int) - (50 + 0)) = 5 := by decide
   rw [hd]
   exact magicSuccessChance_known_values.2.2.2.2.1
 
-theorem magicChance_50_59 : magicSuccessChanceFromLevels 50 59 0 0 = 89395500627 / 1000000000 := by
-  unfold magicSuccessChanceFromLevels; dsimp only
+theorem magicChance_50_59 : legacyMagicSuccessChanceFromLevels 50 59 0 0 = 89395500627 / 1000000000 := by
+  unfold legacyMagicSuccessChanceFromLevels; dsimp only
   change magicSuccessChance ((59 : Int) - (50 + 0)) = 89395500627 / 1000000000
   have hd : ((59 : Int) - (50 + 0)) = 9 := by decide
   rw [hd]
   exact magicSuccessChance_known_values.2.2.2.2.2.1
 
-theorem magicChance_50_60 : magicSuccessChanceFromLevels 50 60 0 0 = 862141508151 / 10000000000 := by
-  unfold magicSuccessChanceFromLevels; dsimp only
+theorem magicChance_50_60 : legacyMagicSuccessChanceFromLevels 50 60 0 0 = 862141508151 / 10000000000 := by
+  unfold legacyMagicSuccessChanceFromLevels; dsimp only
   change magicSuccessChance ((60 : Int) - (50 + 0)) = 862141508151 / 10000000000
   have hd : ((60 : Int) - (50 + 0)) = 10 := by decide
   rw [hd]
   exact magicSuccessChance_known_values.2.2.2.2.2.2
 
-theorem magicChance_50_52_dep2 : magicSuccessChanceFromLevels 50 52 0 2 = 99 := by
-  unfold magicSuccessChanceFromLevels; dsimp only
+theorem magicChance_50_52_dep2 : legacyMagicSuccessChanceFromLevels 50 52 0 2 = 99 := by
+  unfold legacyMagicSuccessChanceFromLevels; dsimp only
   change magicSuccessChance ((52 : Int) - (50 + 2)) = 99
   have hd : ((52 : Int) - (50 + 2)) = 0 := by decide
   rw [hd]
   exact magicSuccessChance_of_nonpos (by omega)
 
-theorem magicChance_60_magic60 : magicSuccessChanceFromLevels 50 60 60 0 = 99 := by
-  unfold magicSuccessChanceFromLevels; dsimp only
+theorem magicChance_60_magic60 : legacyMagicSuccessChanceFromLevels 50 60 60 0 = 99 := by
+  unfold legacyMagicSuccessChanceFromLevels; dsimp only
   change magicSuccessChance ((60 : Int) - (60 + 0)) = 99
   have hd : ((60 : Int) - (60 + 0)) = 0 := by decide
   rw [hd]
@@ -1576,68 +1558,68 @@ theorem magicChance_60_magic60 : magicSuccessChanceFromLevels 50 60 60 0 = 99 :=
 
 theorem magicOutcome_full_iff (attackerLevel targetLevel magicLevel levelDepend : Nat)
     (roll1 roll2 : Rat) :
-    magicOutcome attackerLevel targetLevel magicLevel levelDepend roll1 roll2 = .full ↔
-      magicSuccessChanceFromLevels attackerLevel targetLevel magicLevel levelDepend ≥ roll1 * 100 := by
-  unfold magicOutcome
-  by_cases h : magicSuccessChanceFromLevels attackerLevel targetLevel magicLevel levelDepend ≥ roll1 * 100
+    legacyMagicOutcome attackerLevel targetLevel magicLevel levelDepend roll1 roll2 = .full ↔
+      legacyMagicSuccessChanceFromLevels attackerLevel targetLevel magicLevel levelDepend ≥ roll1 * 100 := by
+  unfold legacyMagicOutcome
+  by_cases h : legacyMagicSuccessChanceFromLevels attackerLevel targetLevel magicLevel levelDepend ≥ roll1 * 100
   · rw [if_pos h]; simp [h]
   · rw [if_neg h]
     by_cases h2 : targetLevel ≤ attackerLevel + 9
     · rw [if_pos h2]
-      by_cases h3 : magicSuccessChanceFromLevels attackerLevel targetLevel magicLevel levelDepend ≥ roll2 * 100
+      by_cases h3 : legacyMagicSuccessChanceFromLevels attackerLevel targetLevel magicLevel levelDepend ≥ roll2 * 100
       · rw [if_pos h3]; simp [h]
       · rw [if_neg h3]; simp [h]
     · rw [if_neg h2]; simp [h]
 
 theorem magicOutcome_known_values :
-    magicOutcome 50 50 0 0 (1 / 10) (9 / 10) = .full ∧
-    magicOutcome 50 55 0 0 (99 / 100) (1 / 10) = .half ∧
-    magicOutcome 50 55 0 0 (99 / 100) (99 / 100) = .resisted ∧
-    magicOutcome 50 60 0 0 (99 / 100) (1 / 100) = .resisted ∧
-    magicOutcome 50 59 0 0 (99 / 100) (1 / 100) = .half ∧
-    magicOutcome 50 60 60 0 (1 / 10) (9 / 10) = .full ∧
-    magicOutcome 50 52 0 2 (99 / 100) (1 / 10) = .full := by
+    legacyMagicOutcome 50 50 0 0 (1 / 10) (9 / 10) = .full ∧
+    legacyMagicOutcome 50 55 0 0 (99 / 100) (1 / 10) = .half ∧
+    legacyMagicOutcome 50 55 0 0 (99 / 100) (99 / 100) = .resisted ∧
+    legacyMagicOutcome 50 60 0 0 (99 / 100) (1 / 100) = .resisted ∧
+    legacyMagicOutcome 50 59 0 0 (99 / 100) (1 / 100) = .half ∧
+    legacyMagicOutcome 50 60 60 0 (1 / 10) (9 / 10) = .full ∧
+    legacyMagicOutcome 50 52 0 2 (99 / 100) (1 / 10) = .full := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [magicOutcome_full_iff, magicChance_50_50]; grind
-  · unfold magicOutcome; rw [magicChance_50_55]
+  · unfold legacyMagicOutcome; rw [magicChance_50_55]
     rw [if_neg (by grind), if_pos (by grind), if_pos (by grind)]
-  · unfold magicOutcome; rw [magicChance_50_55]
+  · unfold legacyMagicOutcome; rw [magicChance_50_55]
     rw [if_neg (by grind), if_pos (by grind), if_neg (by grind)]
-  · unfold magicOutcome; rw [magicChance_50_60]
+  · unfold legacyMagicOutcome; rw [magicChance_50_60]
     rw [if_neg (by grind), if_neg (by grind)]
-  · unfold magicOutcome; rw [magicChance_50_59]
+  · unfold legacyMagicOutcome; rw [magicChance_50_59]
     rw [if_neg (by grind), if_pos (by grind), if_pos (by grind)]
   · rw [magicOutcome_full_iff, magicChance_60_magic60]; grind
   · rw [magicOutcome_full_iff, magicChance_50_52_dep2]; grind
 
 theorem magicOutcome_gap_auto_resist (attackerLevel targetLevel magicLevel levelDepend : Nat)
     (roll1 roll2 : Rat) (hgap : attackerLevel + 9 < targetLevel)
-    (hfail : ¬ (magicSuccessChanceFromLevels attackerLevel targetLevel magicLevel levelDepend ≥ roll1 * 100)) :
-    magicOutcome attackerLevel targetLevel magicLevel levelDepend roll1 roll2 = .resisted := by
-  have hfull : magicOutcome attackerLevel targetLevel magicLevel levelDepend roll1 roll2 ≠ .full := by
+    (hfail : ¬ (legacyMagicSuccessChanceFromLevels attackerLevel targetLevel magicLevel levelDepend ≥ roll1 * 100)) :
+    legacyMagicOutcome attackerLevel targetLevel magicLevel levelDepend roll1 roll2 = .resisted := by
+  have hfull : legacyMagicOutcome attackerLevel targetLevel magicLevel levelDepend roll1 roll2 ≠ .full := by
     intro heq
     have := (magicOutcome_full_iff attackerLevel targetLevel magicLevel levelDepend roll1 roll2).mp heq
     exact hfail this
-  unfold magicOutcome at hfull ⊢
+  unfold legacyMagicOutcome at hfull ⊢
   rw [if_neg hfail]
   have hle : ¬ (targetLevel ≤ attackerLevel + 9) := by omega
   rw [if_neg hle]
 
 theorem magicOutcomeDamage_full (base : Rat) (c : Bool) :
-    magicOutcomeDamage base .full c = jsRound (if c then 4 * base else base) := rfl
+    legacyMagicOutcomeDamage base .full c = jsRound (if c then 4 * base else base) := rfl
 
 theorem magicOutcomeDamage_half (base : Rat) (c : Bool) :
-    magicOutcomeDamage base .half c =
+    legacyMagicOutcomeDamage base .half c =
       max 1 (jsRound (if c then 2 * base else base / 2)) := by
-  unfold magicOutcomeDamage magicOutcomeBaseRaw
+  unfold legacyMagicOutcomeDamage legacyMagicOutcomeBaseRaw
   cases c
   · simp
   · simp
     rw [show (4 : Rat) * (base / 2) = 2 * base by grind]
 
 theorem magicOutcomeDamage_resisted (base : Rat) (c : Bool) :
-    magicOutcomeDamage base .resisted c = if c then 4 else 1 := by
-  unfold magicOutcomeDamage magicOutcomeBaseRaw
+    legacyMagicOutcomeDamage base .resisted c = if c then 4 else 1 := by
+  unfold legacyMagicOutcomeDamage legacyMagicOutcomeBaseRaw
   cases c
   · simp [magicFailureDamageC4]
     exact jsRound_intCast 1
@@ -1645,30 +1627,30 @@ theorem magicOutcomeDamage_resisted (base : Rat) (c : Bool) :
     exact jsRound_intCast 4
 
 theorem magicOutcomeDamage_half_ge_one (base : Rat) (c : Bool) :
-    1 ≤ magicOutcomeDamage base .half c := by
-  unfold magicOutcomeDamage magicOutcomeBaseRaw
+    1 ≤ legacyMagicOutcomeDamage base .half c := by
+  unfold legacyMagicOutcomeDamage legacyMagicOutcomeBaseRaw
   cases c <;> simp <;> grind
 
 theorem magicOutcomeDamage_crit_full (base : Rat) :
-    magicOutcomeDamage base .full true = jsRound (4 * base) := by
+    legacyMagicOutcomeDamage base .full true = jsRound (4 * base) := by
   rw [magicOutcomeDamage_full]; simp
 
 theorem magicOutcomeDamage_crit_half (base : Rat) :
-    magicOutcomeDamage base .half true = max 1 (jsRound (2 * base)) := by
+    legacyMagicOutcomeDamage base .half true = max 1 (jsRound (2 * base)) := by
   rw [magicOutcomeDamage_half]; simp
 
 theorem magicOutcomeDamage_crit_resisted (base : Rat) :
-    magicOutcomeDamage base .resisted true = 4 := by
+    legacyMagicOutcomeDamage base .resisted true = 4 := by
   rw [magicOutcomeDamage_resisted]; simp
 
 theorem magicOutcomeDamage_crit_known_values :
-    magicOutcomeDamage 100 .full true = 400 ∧
-    magicOutcomeDamage 101 .half true = 202 ∧
-    magicOutcomeDamage 100 .half true = 200 ∧
-    magicOutcomeDamage 100 .resisted true = 4 ∧
-    magicOutcomeDamage 100 .full false = 100 ∧
-    magicOutcomeDamage 100 .half false = 50 ∧
-    magicOutcomeDamage 100 .resisted false = 1 := by
+    legacyMagicOutcomeDamage 100 .full true = 400 ∧
+    legacyMagicOutcomeDamage 101 .half true = 202 ∧
+    legacyMagicOutcomeDamage 100 .half true = 200 ∧
+    legacyMagicOutcomeDamage 100 .resisted true = 4 ∧
+    legacyMagicOutcomeDamage 100 .full false = 100 ∧
+    legacyMagicOutcomeDamage 100 .half false = 50 ∧
+    legacyMagicOutcomeDamage 100 .resisted false = 1 := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [magicOutcomeDamage_crit_full]
     rw [jsRound_eq_of_bounds (n := 400) (by grind) (by grind)]
@@ -1697,11 +1679,11 @@ theorem resolvePhysicalSkill_perfect (pAtk : Rat) (pAtkRnd : Nat) (pDef shieldPD
     (power critMul critAdd modifier : Rat) (soulshot bow facing : Bool)
     (shieldRate dexMod baseCritRate strMod : Rat) (blow : Bool)
     (rb rp rsp rc : Rat)
-    (h : rollShield shieldRate dexMod facing bow rb rp = .perfect) :
-    resolvePhysicalSkill pAtk pAtkRnd pDef shieldPDef power critMul critAdd modifier
+    (h : legacyRollShield shieldRate dexMod facing bow rb rp = .perfect) :
+    legacyResolvePhysicalSkill pAtk pAtkRnd pDef shieldPDef power critMul critAdd modifier
       soulshot bow facing shieldRate dexMod baseCritRate strMod blow rb rp rsp rc =
       (1, false, .perfect) := by
-  unfold resolvePhysicalSkill
+  unfold legacyResolvePhysicalSkill
   dsimp only
   rw [h]; simp
 
@@ -1709,11 +1691,11 @@ theorem resolvePhysicalSkill_nonneg (pAtk : Rat) (pAtkRnd : Nat) (pDef shieldPDe
     (power critMul critAdd modifier : Rat) (soulshot bow facing : Bool)
     (shieldRate dexMod baseCritRate strMod : Rat) (blow : Bool)
     (rb rp rsp rc : Rat) :
-    0 ≤ (resolvePhysicalSkill pAtk pAtkRnd pDef shieldPDef power critMul critAdd modifier
+    0 ≤ (legacyResolvePhysicalSkill pAtk pAtkRnd pDef shieldPDef power critMul critAdd modifier
       soulshot bow facing shieldRate dexMod baseCritRate strMod blow rb rp rsp rc).1 := by
-  unfold resolvePhysicalSkill
+  unfold legacyResolvePhysicalSkill
   dsimp only
-  by_cases h : rollShield shieldRate dexMod facing bow rb rp = .perfect
+  by_cases h : legacyRollShield shieldRate dexMod facing bow rb rp = .perfect
   · rw [if_pos h]; grind
   · rw [if_neg h]
     exact skillCritDamage_nonneg _ _
@@ -1721,16 +1703,16 @@ theorem resolvePhysicalSkill_nonneg (pAtk : Rat) (pAtkRnd : Nat) (pDef shieldPDe
 theorem resolvePhysicalSkill_blow_branch (pAtk : Rat) (pAtkRnd : Nat) (pDef shieldPDef : Rat)
     (power critMul critAdd modifier : Rat) (soulshot bow facing : Bool)
     (shieldRate dexMod baseCritRate strMod : Rat) (rb rp rsp rc : Rat)
-    (h : rollShield shieldRate dexMod facing bow rb rp ≠ .perfect) :
-    resolvePhysicalSkill pAtk pAtkRnd pDef shieldPDef power critMul critAdd modifier
+    (h : legacyRollShield shieldRate dexMod facing bow rb rp ≠ .perfect) :
+    legacyResolvePhysicalSkill pAtk pAtkRnd pDef shieldPDef power critMul critAdd modifier
       soulshot bow facing shieldRate dexMod baseCritRate strMod true rb rp rsp rc =
-      (let outcome := rollShield shieldRate dexMod facing bow rb rp
+      (let outcome := legacyRollShield shieldRate dexMod facing bow rb rp
        let effPDef := shieldEffectivePDef pDef shieldPDef outcome
-       let raw := blowRawDamage pAtk pAtkRnd effPDef power soulshot critMul critAdd rsp * modifier
+       let raw := legacyBlowRawDamage pAtk pAtkRnd effPDef power soulshot critMul critAdd rsp * modifier
        let rounded := jsRound raw
        let critical := skillCritRolls (physicalSkillCritRate baseCritRate strMod) rc
        (skillCritDamage rounded critical, critical, outcome)) := by
-  unfold resolvePhysicalSkill
+  unfold legacyResolvePhysicalSkill
   dsimp only
   rw [if_neg h]
   simp
@@ -1738,26 +1720,26 @@ theorem resolvePhysicalSkill_blow_branch (pAtk : Rat) (pAtkRnd : Nat) (pDef shie
 theorem resolvePhysicalSkill_melee_branch (pAtk : Rat) (pAtkRnd : Nat) (pDef shieldPDef : Rat)
     (power critMul critAdd modifier : Rat) (soulshot bow facing : Bool)
     (shieldRate dexMod baseCritRate strMod : Rat) (rb rp rsp rc : Rat)
-    (h : rollShield shieldRate dexMod facing bow rb rp ≠ .perfect) :
-    resolvePhysicalSkill pAtk pAtkRnd pDef shieldPDef power critMul critAdd modifier
+    (h : legacyRollShield shieldRate dexMod facing bow rb rp ≠ .perfect) :
+    legacyResolvePhysicalSkill pAtk pAtkRnd pDef shieldPDef power critMul critAdd modifier
       soulshot bow facing shieldRate dexMod baseCritRate strMod false rb rp rsp rc =
-      (let outcome := rollShield shieldRate dexMod facing bow rb rp
+      (let outcome := legacyRollShield shieldRate dexMod facing bow rb rp
        let effPDef := shieldEffectivePDef pDef shieldPDef outcome
        let raw := meleeRawDamage pAtk pAtkRnd effPDef false soulshot power critMul critAdd rsp * modifier
        let rounded := jsRound raw
        let critical := skillCritRolls (physicalSkillCritRate baseCritRate strMod) rc
        (skillCritDamage rounded critical, critical, outcome)) := by
-  unfold resolvePhysicalSkill
+  unfold legacyResolvePhysicalSkill
   dsimp only
   rw [if_neg h]
   simp
 
 theorem physicalSkill_perfect_block_known :
-    resolvePhysicalSkill 100 10 80 40 50 1 0 1 false false true 20 (101 / 100) 15 (59 / 100)
+    legacyResolvePhysicalSkill 100 10 80 40 50 1 0 1 false false true 20 (101 / 100) 15 (59 / 100)
       false 0 (3 / 100) (1 / 2) (1 / 2) = (1, false, .perfect) := by
   apply resolvePhysicalSkill_perfect
   rw [rollShield_eq_perfect_iff (by rw [shieldBlockRate_melee (by grind : (0 : Rat) < 20)]; grind)]
-  unfold shieldConditionalPerfectRate
+  unfold legacyShieldConditionalPerfectRate
   rw [shieldBlockRate_melee (by grind : (0 : Rat) < 20)]
   grind
 
@@ -1977,5 +1959,268 @@ theorem consume_twice_second_none (state : OverhitState) (attacker target : Nat)
     (consumeOverhit (consumeOverhit state attacker target).2 attacker target).1 = none := by
   have h1 := (consumeOverhit_matching state attacker target ctx h).2
   exact (consumeOverhit_none _ attacker target h1).1
+
+/-! ## Goal v13 final four-build combat proofs -/
+
+theorem shieldConditionalPerfectRate_eq (df : Rat) :
+    shieldConditionalPerfectRate df = 2 * df / 100 := rfl
+
+theorem shieldConditionalPerfectRate_known_values :
+    shieldConditionalPerfectRate 1 = 1 / 50 ∧
+    shieldConditionalPerfectRate (101 / 100) = 101 / 5000 ∧
+    shieldConditionalPerfectRate 2 = 1 / 25 := by
+  unfold shieldConditionalPerfectRate; refine ⟨?_, ?_, ?_⟩ <;> grind
+
+theorem rollShield_pts_eq_perfect_iff {df sr d : Rat} {f b : Bool} {rb rp : Rat}
+    (h : 0 < shieldBlockRate sr d f b) :
+    rollShield df sr d f b rb rp = .perfect ↔
+      rb * 100 < shieldBlockRate sr d f b ∧ rp * 100 ≤ 2 * df := by
+  unfold rollShield
+  dsimp only
+  have h' : ¬ (shieldBlockRate sr d f b ≤ 0) := by grind
+  rw [if_neg h']
+  by_cases hb : rb * 100 < shieldBlockRate sr d f b
+  · rw [if_pos hb]
+    by_cases hp : rp * 100 ≤ 2 * df
+    · rw [if_pos hp]; simp [hb, hp]
+    · rw [if_neg hp]; simp [hb, hp]
+  · rw [if_neg hb]; simp [hb]
+
+theorem rollShield_pts_eq_failed_iff {df sr d : Rat} {f b : Bool} {rb rp : Rat}
+    (h : 0 < shieldBlockRate sr d f b) :
+    rollShield df sr d f b rb rp = .failed ↔ shieldBlockRate sr d f b ≤ rb * 100 := by
+  unfold rollShield
+  dsimp only
+  have h' : ¬ (shieldBlockRate sr d f b ≤ 0) := by grind
+  rw [if_neg h']
+  by_cases hb : rb * 100 < shieldBlockRate sr d f b
+  · rw [if_pos hb]
+    have hle : ¬ (shieldBlockRate sr d f b ≤ rb * 100) := by grind
+    simp only [hle, iff_false]
+    intro heq
+    by_cases hp : rp * 100 ≤ 2 * df
+    · rw [if_pos hp] at heq; cases heq
+    · rw [if_neg hp] at heq; cases heq
+  · rw [if_neg hb]
+    have hle : shieldBlockRate sr d f b ≤ rb * 100 := by grind
+    simp [hle]
+
+theorem rollShield_pts_failed_of_not_facing (df sr d rb rp : Rat) (bow : Bool) :
+    rollShield df sr d false bow rb rp = .failed := by
+  unfold rollShield
+  rw [shieldBlockRate_not_facing]
+  simp
+
+theorem rollShield_pts_known_outcomes :
+    rollShield 1 20 (101 / 100) true false (1 / 10) (2 / 100) = .perfect ∧
+    rollShield 1 20 (101 / 100) true false (1 / 10) (201 / 10000) = .succeed ∧
+    rollShield (101 / 100) 20 (101 / 100) true false (1 / 10) (202 / 10000) = .perfect := by
+  have hb : 0 < shieldBlockRate 20 (101 / 100) true false := by
+    rw [shieldBlockRate_melee (by grind : (0 : Rat) < 20)]; grind
+  refine ⟨?_, ?_, ?_⟩
+  · rw [rollShield_pts_eq_perfect_iff hb]; rw [shieldBlockRate_melee (by grind : (0 : Rat) < 20)]; grind
+  · unfold rollShield; rw [shieldBlockRate_melee (by grind : (0 : Rat) < 20)]; simp; grind
+  · rw [rollShield_pts_eq_perfect_iff hb]; rw [shieldBlockRate_melee (by grind : (0 : Rat) < 20)]; grind
+
+theorem shieldChances_pts_known_values :
+    shieldChances 1 0 (101 / 100) true true = (0, 0) ∧
+    shieldChances 1 20 (101 / 100) true false = (101 / 25000, 4949 / 25000) ∧
+    shieldChances 2 20 (101 / 100) true false = (101 / 12500, 2424 / 12500) := by
+  unfold shieldChances shieldChancesWith shieldConditionalPerfectRate shieldBlockRate
+  refine ⟨?_, ?_, ?_⟩ <;> grind
+
+theorem blowLocBonus_known_values :
+    blowLocBonus true false = 13 / 10 ∧ blowLocBonus false false = 11 / 10 ∧
+    blowLocBonus false true = 1 := by
+  unfold blowLocBonus; simp
+
+theorem blowHeightBonus_known_values :
+    blowHeightBonus 0 = 11 / 10 ∧ blowHeightBonus (-25) = 9 / 10 ∧
+    blowHeightBonus 25 = 13 / 10 ∧ blowHeightBonus (-100) = 9 / 10 ∧
+    blowHeightBonus 100 = 13 / 10 := by
+  unfold blowHeightBonus clampRat; refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> grind
+
+theorem blowHeightBonus_bounds (z : Rat) :
+    9 / 10 ≤ blowHeightBonus z ∧ blowHeightBonus z ≤ 13 / 10 := by
+  have hb := clampRat_bounds z (-25) 25 (by grind)
+  unfold blowHeightBonus; grind
+
+theorem blowLandChance_le_80 (df brf bcp cbm : Rat) (z : Rat) (behind front : Bool) :
+    blowLandChance df brf bcp cbm z behind front ≤ 80 := by
+  unfold blowLandChance
+  rw [Rat.min_def]
+  split <;> grind
+
+theorem blowLandChance_pts_known_values :
+    blowLandChance (101 / 100) 1 73 1 0 true false = 2498639 / 1000000 ∧
+    blowLandChance (101 / 100) 1 73 1 0 false true = 192203 / 100000 ∧
+    blowLandChance (101 / 100) 1 7300 1 0 true false = 80 := by
+  unfold blowLandChance blowLocBonus blowHeightBonus clampRat; refine ⟨?_, ?_, ?_⟩ <;> grind
+
+theorem blowLands_pts_iff (df brf bcp cbm z roll : Rat) (behind front : Bool) :
+    blowLands df brf bcp cbm z behind front roll = true ↔
+      roll * 100 < blowLandChance df brf bcp cbm z behind front := by
+  unfold blowLands; simp [decide_eq_true_eq]
+
+theorem blowLands_pts_boundary :
+    blowLands (101 / 100) 1 73 1 0 true false (2498639 / 100000000) = false := by
+  have hch := (blowLandChance_pts_known_values).1
+  unfold blowLands
+  rw [decide_eq_false_iff_not, hch]
+  grind
+
+theorem blowCritAddConstant_eq : blowCritAddConstant = 6 := rfl
+
+theorem blowCritRolls_pts_iff (df c roll : Rat) :
+    blowCritRolls df c roll = true ↔ roll * 100 < df * c / 100 := by
+  unfold blowCritRolls blowCritChancePct; simp [decide_eq_true_eq]
+
+theorem applyBlowCrit_known_values :
+    applyBlowCrit 100 (101 / 100) 45 0 = 200 ∧
+    applyBlowCrit 100 (101 / 100) 45 (1 / 200) = 100 := by
+  unfold applyBlowCrit blowCritRolls blowCritChancePct; simp; constructor <;> grind
+
+theorem blowRawDamage_pts_known_values :
+    blowRawDamage 100 50 1 1 1 1 0 0 1 1 1 0 50 false false = 210 ∧
+    blowRawDamage 100 50 1 1 1 1 0 0 1 1 1 0 50 false true = 420 ∧
+    blowRawDamage 100 50 1 1 1 1 0 0 1 1 (1 / 2) 0 50 true false = 105 ∧
+    blowRawDamage 100 50 1 1 1 1 0 10 1 1 1 0 50 false false = 294 ∧
+    blowRawDamage 100 50 1 1 1 2 0 0 1 1 1 0 50 false false = 420 ∧
+    blowRawDamage 100 50 1 1 1 1 0 0 1 1 1 10 40 false false = 210 ∧
+    blowRawDamage 100 50 1 1 1 1 0 0 1 1 1 0 (1 / 2) false false = 21000 ∧
+    blowRawDamage 100 50 2 (1 / 2) 1 1 0 0 1 1 1 0 50 false false = 175 := by
+  unfold blowRawDamage blowCritAddConstant
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> grind
+
+theorem blowRawDamage_pts_pvp (pAtk power burst spread critDamage posMul posAdd critAdd
+    targetMod attributeMod pvpMod shieldPDef pDef : Rat) :
+    blowRawDamage pAtk power burst spread critDamage posMul posAdd critAdd
+      targetMod attributeMod pvpMod shieldPDef pDef true false =
+    pvpMod * blowRawDamage pAtk power burst spread critDamage posMul posAdd critAdd
+      targetMod attributeMod pvpMod shieldPDef pDef false false := by
+  unfold blowRawDamage; simp; grind
+
+theorem magicCritRate_pts_eq (w mul add : Rat) :
+    magicCritRate w mul add = w * (1 / 2) * mul + add := rfl
+
+theorem magicCritRate_pts_known_values :
+    magicCritRate 1 1 0 = 1 / 2 ∧
+    magicCritRate (163 / 100) 4 0 = 163 / 50 ∧
+    magicCritRate (163 / 100) 4 10 = 663 / 50 ∧
+    magicCritRate 1 0 5 = 5 := by
+  unfold magicCritRate; refine ⟨?_, ?_, ?_, ?_⟩ <;> grind
+
+theorem magicCritRolls_pts_iff (w mul add roll : Rat) :
+    magicCritRolls w mul add roll = true ↔
+      roll * 100 < magicCritRate w mul add := by
+  unfold magicCritRolls; simp [decide_eq_true_eq]
+
+theorem magicCritRolls_pts_known_values :
+    magicCritRolls 1 64 0 (319 / 1000) = true ∧
+    magicCritRolls 1 64 0 (32 / 100) = false ∧
+    magicCritRolls (163 / 100) 4 10 (1325 / 10000) = true ∧
+    magicCritRolls (163 / 100) 4 10 (1326 / 10000) = false := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · rw [magicCritRolls_pts_iff]; unfold magicCritRate; grind
+  · unfold magicCritRolls magicCritRate; rw [decide_eq_false_iff_not]; grind
+  · rw [magicCritRolls_pts_iff]; unfold magicCritRate; grind
+  · unfold magicCritRolls magicCritRate; rw [decide_eq_false_iff_not]; grind
+
+theorem magicCasterStateAdjust_known_values :
+    magicCasterStateAdjust 0 = 0 ∧ magicCasterStateAdjust 1 = 0 ∧
+    magicCasterStateAdjust 2 = 160 ∧ magicCasterStateAdjust 5 = 160 := by
+  unfold magicCasterStateAdjust; refine ⟨?_, ?_, ?_, ?_⟩ <;> decide
+
+theorem magicFullFailChance_bounds (tl ml : Int) (tw cw : Rat) (st : Int) :
+    0 ≤ magicFullFailChance tl ml tw cw st ∧
+      magicFullFailChance tl ml tw cw st ≤ 95 := by
+  unfold magicFullFailChance magicResistChance
+  exact clampRat_bounds _ 0 95 (by grind)
+
+theorem magicHalfResistChance_bounds (tl ml : Int) (tw cw : Rat) (st : Int) :
+    1 ≤ magicHalfResistChance tl ml tw cw st ∧
+      magicHalfResistChance tl ml tw cw st ≤ 95 := by
+  unfold magicHalfResistChance magicResistChance
+  exact clampRat_bounds _ 1 95 (by grind)
+
+theorem magicResistChance_known_values :
+    magicFullFailChance 70 50 1 1 0 = 10 ∧
+    magicHalfResistChance 70 50 1 1 0 = 40 ∧
+    magicFullFailChance 50 50 1 1 0 = 0 ∧
+    magicHalfResistChance 50 50 1 1 0 = 1 ∧
+    magicFullFailChance 90 50 1 1 0 = 95 ∧
+    magicHalfResistChance 90 50 1 1 0 = 95 ∧
+    magicFullFailChance 70 50 2 1 0 = 40 ∧
+    magicFullFailChance 50 50 1 1 2 = 30 ∧
+    magicHalfResistChance 50 50 1 1 2 = 60 := by
+  unfold magicFullFailChance magicHalfResistChance magicResistChance magicCasterStateAdjust clampRat
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> grind
+
+theorem magicOutcome_pts_full_iff (tl ml : Int) (tw cw : Rat) (st : Int) (r1 r2 : Rat)
+    (h1 : ¬ magicResistRolls (magicFullFailChance tl ml tw cw st) r1)
+    (h2 : ¬ magicResistRolls (magicHalfResistChance tl ml tw cw st) r2) :
+    magicOutcome tl ml tw cw st r1 r2 = .full := by
+  unfold magicOutcome; rw [if_neg h1, if_neg h2]
+
+theorem magicOutcome_pts_resisted (tl ml : Int) (tw cw : Rat) (st : Int) (r1 r2 : Rat)
+    (h : magicResistRolls (magicFullFailChance tl ml tw cw st) r1 = true) :
+    magicOutcome tl ml tw cw st r1 r2 = .resisted := by
+  unfold magicOutcome; rw [if_pos h]
+
+theorem magicOutcome_pts_not_resisted (tl ml : Int) (tw cw : Rat) (st : Int) (r1 r2 : Rat)
+    (h : ¬ magicResistRolls (magicFullFailChance tl ml tw cw st) r1 = true) :
+    magicOutcome tl ml tw cw st r1 r2 ≠ .resisted := by
+  unfold magicOutcome; rw [if_neg h]; split <;> decide
+
+theorem magicOutcome_pts_known_values :
+    magicOutcome 70 50 1 1 0 (9 / 100) (1 / 10) = .resisted ∧
+    magicOutcome 70 50 1 1 0 (1 / 10) (39 / 100) = .half ∧
+    magicOutcome 70 50 1 1 0 (1 / 10) (40 / 100) = .full ∧
+    magicOutcome 50 50 1 1 2 (29 / 100) (1 / 10) = .resisted ∧
+    magicOutcome 50 50 1 1 2 (3 / 10) (59 / 100) = .half := by
+  unfold magicOutcome magicResistRolls magicFullFailChance magicHalfResistChance
+    magicResistChance magicCasterStateAdjust clampRat
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> grind
+
+theorem truncTowardZero_of_nonneg_eq_floor {x : Rat} (hx : 0 ≤ x) :
+    truncTowardZero x = Rat.floor x := by
+  unfold truncTowardZero; rw [if_pos hx]
+
+theorem truncTowardZero_known_values :
+    truncTowardZero 0 = 0 ∧ truncTowardZero (5 / 2) = 2 ∧
+    truncTowardZero (1 / 2) = 0 ∧ truncTowardZero 100 = 100 := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · rw [truncTowardZero_of_nonneg_eq_floor (by grind)]; apply ratFloor_eq_of_bounds <;> grind
+  · rw [truncTowardZero_of_nonneg_eq_floor (by grind)]; apply ratFloor_eq_of_bounds <;> grind
+  · rw [truncTowardZero_of_nonneg_eq_floor (by grind)]; apply ratFloor_eq_of_bounds <;> grind
+  · rw [truncTowardZero_of_nonneg_eq_floor (by grind)]; apply ratFloor_eq_of_bounds <;> grind
+
+theorem magicOutcomeDamage_pts_known_values :
+    magicOutcomeDamage 100 .full false = 100 ∧
+    magicOutcomeDamage 100 .full true = 400 ∧
+    magicOutcomeDamage 100 .half false = 50 ∧
+    magicOutcomeDamage 101 .half true = 202 ∧
+    magicOutcomeDamage 1 .half false = 0 ∧
+    magicOutcomeDamage 100 .resisted false = 1 ∧
+    magicOutcomeDamage 100 .resisted true = 4 ∧
+    magicOutcomeDamage (1009 / 10) .full false = 100 := by
+  unfold magicOutcomeDamage magicOutcomeBaseRaw
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+    (rw [truncTowardZero_of_nonneg_eq_floor (by grind)]; apply ratFloor_eq_of_bounds <;> grind)
+
+theorem resolvePhysicalSkillPts_perfect (df sr d : Rat) (f b : Bool) (rb rp : Rat)
+    (blow : Bool) (rawBlow rawMelee bdf bcp rbc : Rat)
+    (h : rollShield df sr d f b rb rp = .perfect) :
+    resolvePhysicalSkillPts df sr d f b rb rp blow rawBlow rawMelee bdf bcp rbc =
+      (1, false, .perfect) := by
+  unfold resolvePhysicalSkillPts; rw [h]; simp
+
+theorem resolvePhysicalSkillPts_blocks_before_damage (df sr d : Rat) (f b : Bool)
+    (rb rp : Rat) (blow : Bool) (rawBlow rawMelee bdf bcp rbc : Rat)
+    (h : rollShield df sr d f b rb rp = .failed) :
+    resolvePhysicalSkillPts df sr d f b rb rp blow rawBlow rawMelee bdf bcp rbc =
+      (truncTowardZero (if blow then applyBlowCrit rawBlow bdf bcp rbc else rawMelee),
+        false, .failed) := by
+  unfold resolvePhysicalSkillPts; rw [h]; simp
 
 end C4Spec.Proofs.Combat

@@ -575,4 +575,192 @@ theorem reviveRestored_eq_petReviveRestoredExp (lost : Nat) (recovery : Rat) :
   unfold C4Spec.Pet.reviveRestored C4Spec.Resurrect.petReviveRestoredExp C4Spec.Resurrect.clampRestorePercent
   rfl
 
+/-! ## Goal v13 WIT-factor pet resurrection and final mass resurrection -/
+
+theorem witAttributeBonus_known_values :
+    witAttributeBonus 1 = -60 ∧ witAttributeBonus 6 = -49 ∧
+    witAttributeBonus 20 = 0 ∧ witAttributeBonus 99 = 4620 := by
+  unfold witAttributeBonus; refine ⟨?_, ?_, ?_, ?_⟩ <;> decide
+
+theorem witFactor_known_values :
+    witFactor 1 = 2 / 5 ∧ witFactor 2 = 21 / 50 ∧ witFactor 3 = 11 / 25 ∧
+    witFactor 4 = 23 / 50 ∧ witFactor 5 = 12 / 25 ∧ witFactor 6 = 51 / 100 ∧
+    witFactor 20 = 1 ∧ witFactor 99 = 236 / 5 := by
+  have b1 : witAttributeBonus 1 = -60 := by unfold witAttributeBonus; decide
+  have b2 : witAttributeBonus 2 = -58 := by unfold witAttributeBonus; decide
+  have b3 : witAttributeBonus 3 = -56 := by unfold witAttributeBonus; decide
+  have b4 : witAttributeBonus 4 = -54 := by unfold witAttributeBonus; decide
+  have b5 : witAttributeBonus 5 = -52 := by unfold witAttributeBonus; decide
+  have b6 : witAttributeBonus 6 = -49 := by unfold witAttributeBonus; decide
+  have b20 : witAttributeBonus 20 = 0 := by unfold witAttributeBonus; decide
+  have b99 : witAttributeBonus 99 = 4620 := by unfold witAttributeBonus; decide
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · unfold witFactor; rw [b1]; grind
+  · unfold witFactor; rw [b2]; grind
+  · unfold witFactor; rw [b3]; grind
+  · unfold witFactor; rw [b4]; grind
+  · unfold witFactor; rw [b5]; grind
+  · unfold witFactor; rw [b6]; grind
+  · unfold witFactor; rw [b20]; grind
+  · unfold witFactor; rw [b99]; grind
+
+theorem resurrectRecoveryPct_power200_of_factor_ge_half {f : Rat}
+    (h0 : 0 ≤ f) (h : 1 / 2 ≤ f) : resurrectRecoveryPct 200 f = 100 := by
+  unfold resurrectRecoveryPct
+  have h200 : ((200 : Int) : Rat) = 200 := by grind
+  rw [h200]
+  have hm1 : min (200 + 20 : Rat) 100 = 100 := by rw [Rat.min_def]; split <;> grind
+  have hm2 : min (100 : Rat) (f * 200) = 100 := by
+    rw [Rat.min_def]
+    split
+    · rfl
+    · exfalso
+      have hle : (100 : Rat) ≤ f * 200 := by
+        have := Rat.mul_le_mul_of_nonneg_right h (by grind : (0 : Rat) ≤ 200)
+        grind
+      grind
+  rw [hm1, hm2]
+  exact clampRestorePercent_of_ge_hundred Rat.le_refl
+
+theorem resurrectRecoveryPct_power200_of_factor_le_half {f : Rat}
+    (h0 : 0 ≤ f) (h : f ≤ 1 / 2) : resurrectRecoveryPct 200 f = f * 200 := by
+  unfold resurrectRecoveryPct
+  have h200 : ((200 : Int) : Rat) = 200 := by grind
+  rw [h200]
+  have hm1 : min (200 + 20 : Rat) 100 = 100 := by rw [Rat.min_def]; split <;> grind
+  have hm2 : min (100 : Rat) (f * 200) = f * 200 := by
+    rw [Rat.min_def]
+    have hle : f * 200 ≤ 100 := by
+      have := Rat.mul_le_mul_of_nonneg_right h (by grind : (0 : Rat) ≤ 200)
+      grind
+    split
+    · rename_i hx
+      have heq : f * 200 = 100 := by grind
+      rw [heq]
+    · rfl
+  rw [hm1, hm2]
+  unfold clampRestorePercent
+  rw [if_neg (by grind : ¬ f * 200 < 0), if_neg (by grind : ¬ (100 : Rat) < f * 200)]
+
+theorem resurrectRecoveryPct_power100_of_factor_ge_one {f : Rat} (h : 1 ≤ f) :
+    resurrectRecoveryPct 100 f = 100 := by
+  unfold resurrectRecoveryPct
+  have h100 : ((100 : Int) : Rat) = 100 := by grind
+  rw [h100]
+  have hm1 : min (100 + 20 : Rat) 100 = 100 := by rw [Rat.min_def]; split <;> grind
+  have hm2 : min (100 : Rat) (f * 100) = 100 := by
+    rw [Rat.min_def]
+    split
+    · rfl
+    · exfalso
+      have hle : (100 : Rat) ≤ f * 100 := by
+        have := Rat.mul_le_mul_of_nonneg_right h (by grind : (0 : Rat) ≤ 100)
+        grind
+      grind
+  rw [hm1, hm2]
+  exact clampRestorePercent_of_ge_hundred Rat.le_refl
+
+theorem petResurrectRecoveryPct_power200_known_values :
+    petResurrectRecoveryPct 200 1 = 80 ∧
+    petResurrectRecoveryPct 200 2 = 84 ∧
+    petResurrectRecoveryPct 200 3 = 88 ∧
+    petResurrectRecoveryPct 200 4 = 92 ∧
+    petResurrectRecoveryPct 200 5 = 96 ∧
+    petResurrectRecoveryPct 200 6 = 100 := by
+  have h := witFactor_known_values
+  rcases h with ⟨h1, h2, h3, h4, h5, h6, h20, h99⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · unfold petResurrectRecoveryPct; rw [h1]
+    rw [resurrectRecoveryPct_power200_of_factor_le_half (by grind) (by grind : (2 / 5 : Rat) ≤ 1 / 2)]; grind
+  · unfold petResurrectRecoveryPct; rw [h2]
+    rw [resurrectRecoveryPct_power200_of_factor_le_half (by grind) (by grind : (21 / 50 : Rat) ≤ 1 / 2)]; grind
+  · unfold petResurrectRecoveryPct; rw [h3]
+    rw [resurrectRecoveryPct_power200_of_factor_le_half (by grind) (by grind : (11 / 25 : Rat) ≤ 1 / 2)]; grind
+  · unfold petResurrectRecoveryPct; rw [h4]
+    rw [resurrectRecoveryPct_power200_of_factor_le_half (by grind) (by grind : (23 / 50 : Rat) ≤ 1 / 2)]; grind
+  · unfold petResurrectRecoveryPct; rw [h5]
+    rw [resurrectRecoveryPct_power200_of_factor_le_half (by grind) (by grind : (12 / 25 : Rat) ≤ 1 / 2)]; grind
+  · unfold petResurrectRecoveryPct; rw [h6]
+    rw [resurrectRecoveryPct_power200_of_factor_ge_half (by grind) (by grind : (1 / 2 : Rat) ≤ 51 / 100)]
+
+theorem petResurrectRecoveryPct_power100_known_values :
+    petResurrectRecoveryPct 100 20 = 100 ∧
+    petResurrectRecoveryPct 100 99 = 100 := by
+  have h := witFactor_known_values
+  rcases h with ⟨h1, h2, h3, h4, h5, h6, h20, h99⟩
+  constructor
+  · unfold petResurrectRecoveryPct; rw [h20]
+    rw [resurrectRecoveryPct_power100_of_factor_ge_one (by grind)]
+  · unfold petResurrectRecoveryPct; rw [h99]
+    rw [resurrectRecoveryPct_power100_of_factor_ge_one (by grind)]
+
+theorem petReviveRestoredExpWit_known_values :
+    petReviveRestoredExpWit 1000 200 1 = 800 ∧
+    petReviveRestoredExpWit 1000 200 5 = 960 ∧
+    petReviveRestoredExpWit 1000 200 6 = 1000 := by
+  have h := petResurrectRecoveryPct_power200_known_values
+  rcases h with ⟨h1, h2, h3, h4, h5, h6⟩
+  refine ⟨?_, ?_, ?_⟩
+  · unfold petReviveRestoredExpWit petReviveRestoredExp; rw [h1]
+    rw [clampRestorePercent_eq_of_between (by grind : (0 : Rat) ≤ 80) (by grind : (80 : Rat) ≤ 100)]
+    have hx : ((1000 : Nat) : Rat) * 80 / 100 = ((800 : Nat) : Rat) := by grind
+    rw [hx]; exact roundHalfUpClamped_natCast 800
+  · unfold petReviveRestoredExpWit petReviveRestoredExp; rw [h5]
+    rw [clampRestorePercent_eq_of_between (by grind : (0 : Rat) ≤ 96) (by grind : (96 : Rat) ≤ 100)]
+    have hx : ((1000 : Nat) : Rat) * 96 / 100 = ((960 : Nat) : Rat) := by grind
+    rw [hx]; exact roundHalfUpClamped_natCast 960
+  · unfold petReviveRestoredExpWit petReviveRestoredExp; rw [h6]
+    rw [clampRestorePercent_eq_of_between (by grind : (0 : Rat) ≤ 100) (by grind : (100 : Rat) ≤ 100)]
+    have hx : ((1000 : Nat) : Rat) * 100 / 100 = ((1000 : Nat) : Rat) := by grind
+    rw [hx]; exact roundHalfUpClamped_natCast 1000
+
+theorem massResurrectAffectRange_eq : massResurrectAffectRange = 200 := rfl
+
+theorem massResurrectPtsEligible_range {c : MassResurrectPtsCaster}
+    {t : MassResurrectPtsCandidate} (h : massResurrectPtsEligible c t) :
+    massPtsSquaredDistance c t ≤ 40000 := by
+  have hle := h.2.2.2
+  unfold massResurrectAffectRange at hle
+  grind
+
+theorem massResurrectPtsEligible_boundary_clan :
+    massResurrectPtsEligible
+      { id := 1, clanId := 7, partyId := 0, x := 0, y := 0 }
+      { id := 2, clanId := 7, partyId := 0, dead := true, x := 200, y := 0 } := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · decide
+  · rfl
+  · left; constructor <;> decide
+  · unfold massPtsSquaredDistance massResurrectAffectRange; grind
+
+theorem massResurrectPtsEligible_boundary_out_of_range :
+    ¬ massResurrectPtsEligible
+      { id := 1, clanId := 7, partyId := 0, x := 0, y := 0 }
+      { id := 2, clanId := 7, partyId := 0, dead := true, x := 201, y := 0 } := by
+  intro h
+  have hr := massResurrectPtsEligible_range h
+  unfold massPtsSquaredDistance at hr
+  grind
+
+theorem massResurrectPtsEligible_of_same_party {c : MassResurrectPtsCaster}
+    {t : MassResurrectPtsCandidate} (hself : t.id ≠ c.id) (hdead : t.dead = true)
+    (hparty : 0 < c.partyId) (hsame : t.partyId = c.partyId)
+    (hrange : massPtsSquaredDistance c t ≤ 40000) :
+    massResurrectPtsEligible c t := by
+  refine ⟨hself, hdead, Or.inr ⟨hparty, hsame⟩, ?_⟩
+  unfold massResurrectAffectRange; grind
+
+theorem massResurrectPtsEligible_not_alive {c : MassResurrectPtsCaster}
+    {t : MassResurrectPtsCandidate} (halive : t.dead = false) :
+    ¬ massResurrectPtsEligible c t := by
+  intro h
+  have hd := h.2.1
+  rw [halive] at hd
+  exact Bool.false_ne_true hd
+
+theorem massResurrectPtsEligible_self_excluded (c : MassResurrectPtsCaster)
+    (t : MassResurrectPtsCandidate) (hid : t.id = c.id) :
+    ¬ massResurrectPtsEligible c t := by
+  intro h; exact h.1 hid
+
 end C4Spec.Proofs.Resurrect

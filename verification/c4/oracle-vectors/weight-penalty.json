@@ -447,7 +447,7 @@
         "audit": "grade effects"
       },
       "expected": {
-        "canonicalSource": "four-build cross-check weight penalty (654+656)",
+        "canonicalSource": "four-build reference cross-check weight penalty",
         "runSpdPct": [
           100,
           100,

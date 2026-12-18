@@ -21,7 +21,7 @@ REQUIREMENTS_MD_PATH = HERE / 'coverage-requirements.md'
 DOMAIN_IDS = ['D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'D8']
 CLASSIFICATIONS = ['proven', 'refined', 'tested-only', 'modeled-invariant', 'data-verified', 'out-of-scope', 'open-gap']
 LEAN_STATUSES = ['proven', 'proven-component', 'math-model', 'data-invariant', 'modeled-invariant', 'not-modeled', 'not-applicable']
-REFINEMENT_STATUSES = ['proven', 'partial', 'none', 'open', 'not-applicable']
+REFINEMENT_STATUSES = ['proven', 'partial', 'runtime-equivalence', 'none', 'open', 'not-applicable']
 GAP_STATUSES = ['closed', 'partial', 'open', 'planned', 'not-applicable']
 VOCABULARY = {
     'classification': CLASSIFICATIONS,
@@ -475,7 +475,7 @@ def validate_registry_rule(rule, rule_id, citation_ids, recorded, declarations, 
     ref_theorems = rule.get('refinementTheorems') if isinstance(rule.get('refinementTheorems'), list) else []
     validate_theorem_evidence(ref_theorems, ref_module, 'refinementModule', declarations, where + ' refinementTheorems', errors)
     ref_spec = lean_spec.get('refinement') if isinstance(lean_spec.get('refinement'), dict) else None
-    if refinement_status in {'proven', 'partial'}:
+    if refinement_status in {'proven', 'partial', 'runtime-equivalence'}:
         if not is_text(ref_module):
             errors.append(f'{where}: refinementStatus {refinement_status} requires refinementModule')
         if not ref_theorems:
@@ -846,7 +846,7 @@ def validate_matrix(matrix, registry_by_id, citation_ids, recorded, declarations
         elif lean_status == 'modeled-invariant':
             if not is_text(lean_module):
                 errors.append(f'{rwhere}: leanStatus modeled-invariant requires leanSpecModule')
-        if refinement_status in {'proven', 'partial'}:
+        if refinement_status in {'proven', 'partial', 'runtime-equivalence'}:
             if not is_text(ref_module) or not ref_theorems:
                 errors.append(f'{rwhere}: refinementStatus {refinement_status} requires refinementModule and non-empty refinementTheorems')
         elif refinement_status in {'none', 'not-applicable'}:

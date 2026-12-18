@@ -239,12 +239,17 @@ theorem olympiadDefaultParams_known :
     C4Spec.Social.olympiadDefaultParams.windowStartHourLocal = 20 ∧
     C4Spec.Social.olympiadDefaultParams.windowEndHourLocal = 24 ∧
     C4Spec.Social.olympiadDefaultParams.prepSeconds = 45 ∧
-    C4Spec.Social.olympiadDefaultParams.matchSeconds = 180 := by decide
+    C4Spec.Social.olympiadDefaultParams.matchSeconds = 180 ∧
+    C4Spec.Social.olympiadDefaultParams.exchangeThreshold = 40 ∧
+    C4Spec.Social.olympiadDefaultParams.exchangeCapPoints = 2000 ∧
+    C4Spec.Social.olympiadDefaultParams.heroStandbyBonusPoints = 100 ∧
+    C4Spec.Social.olympiadDefaultParams.classlessBonusPasses = 50 := by decide
 
 theorem olympiadConstants_known :
     olympiadPeriodMonths = 1 ∧ olympiadNominationDayOfMonth = 1 ∧
     olympiadPreNoticeSeconds = 30 ∧ olympiadArenaCount = 22 ∧
-    olympiadExchangeThresholdPoints = 50 ∧ olympiadGatePassesPerPoint = 1000 ∧
+    olympiadExchangeThresholdPoints = 40 ∧ olympiadExchangeCapPoints = 2000 ∧
+    olympiadGatePassesPerPoint = 1000 ∧ olympiadHeroStandbyBonusPoints = 100 ∧
     olympiadNonClassedBonusGatePasses = 50 := by decide
 
 theorem olympiadEligible_iff (p : OlympiadParams) (e : OlympiadEntry) :
@@ -350,8 +355,31 @@ theorem olympiadCanExchange_iff (points : Nat) :
     olympiadCanExchange points = true ↔ olympiadExchangeThresholdPoints < points := by
   unfold olympiadCanExchange; simp only [decide_eq_true_eq]
 theorem olympiadExchange_known :
-    olympiadCanExchange 50 = false ∧ olympiadCanExchange 51 = true ∧
-    olympiadGatePassesFor 50 = 50000 ∧ olympiadGatePassesFor 51 = 51000 := by decide
+    olympiadCanExchange 40 = false ∧ olympiadCanExchange 41 = true ∧
+    olympiadCanExchange 50 = true ∧ olympiadCanExchange 51 = true ∧
+    olympiadExchangeCapOk 2000 = true ∧ olympiadExchangeCapOk 2001 = false ∧
+    olympiadGatePassesFor 40 = 40000 ∧ olympiadGatePassesFor 41 = 41000 := by decide
+theorem olympiadExchangeCapOk_iff (points : Nat) :
+    olympiadExchangeCapOk points = true ↔ points ≤ olympiadExchangeCapPoints := by
+  unfold olympiadExchangeCapOk; simp only [decide_eq_true_eq]
+theorem olympiadExchangeablePoints_le_cap (points : Nat) :
+    olympiadExchangeablePoints points ≤ olympiadExchangeCapPoints := by
+  unfold olympiadExchangeablePoints
+  exact Nat.min_le_right _ _
+theorem olympiadExchangeablePoints_eq_of_le {points : Nat}
+    (h : points ≤ olympiadExchangeCapPoints) :
+    olympiadExchangeablePoints points = points := by
+  unfold olympiadExchangeablePoints
+  exact Nat.min_eq_left h
+theorem olympiadExchangeablePoints_known :
+    olympiadExchangeablePoints 40 = 40 ∧
+    olympiadExchangeablePoints 2000 = 2000 ∧
+    olympiadExchangeablePoints 2001 = 2000 ∧
+    olympiadExchangeablePoints 5000 = 2000 ∧
+    olympiadExchangeGatePasses 40 = 40000 ∧
+    olympiadExchangeGatePasses 2000 = 2000000 ∧
+    olympiadExchangeGatePasses 2001 = 2000000 ∧
+    olympiadExchangeGatePasses 5000 = 2000000 := by decide
 
 theorem heroDefaultParams_known :
     heroDefaultParams.heroCountPerClass = 1 ∧
@@ -466,6 +494,49 @@ theorem olympiadHeroesForClass_exact_tie_empty (p : OlympiadParams)
     unfold heroOutranks at hout
     simp only [decide_eq_true_eq] at hout
     omega
+theorem olympiadHeroesForClass_top_tie_empty (p : OlympiadParams)
+    (entries : List OlympiadEntry) (classId : Nat) {e f : OlympiadEntry}
+    (he : e ∈ entries) (hf : f ∈ entries) (hne : e ≠ f)
+    (heclass : e.classId = classId) (hfclass : f.classId = classId)
+    (hecand : olympiadHeroCandidate p e = true)
+    (hfcand : olympiadHeroCandidate p f = true)
+    (hftie : f.points = e.points ∧ f.matchCount = e.matchCount)
+    (hetop : ∀ g ∈ entries, g.classId = classId → olympiadHeroCandidate p g = true →
+      g.points ≤ e.points ∧ (g.points = e.points → g.matchCount ≤ e.matchCount)) :
+    olympiadHeroesForClass p entries classId = [] := by
+  unfold olympiadHeroesForClass
+  cases hfind : entries.find? (fun e => olympiadHeroTop p entries classId e) with
+  | none => rfl
+  | some z =>
+    exfalso
+    have hzmem : z ∈ entries := List.mem_of_find?_eq_some hfind
+    have hztop : olympiadHeroTop p entries classId z = true := List.find?_some hfind
+    rcases olympiadHeroTop_facts hztop with ⟨hzclass, hzcand, _, hall⟩
+    have hrank : ∀ w ∈ entries, w.classId = classId →
+        olympiadHeroCandidate p w = true → w ≠ z → heroOutranks z w = true := by
+      intro w hw hwclass hwcand hwne
+      have hcond := hall w hw
+      have hconj : (decide (w.classId = classId) && olympiadHeroCandidate p w) = true := by
+        simp [hwclass, hwcand]
+      have hwz : decide (w = z) = false := by simp [hwne]
+      rw [hconj, hwz] at hcond
+      simpa using hcond
+    have htop_z := hetop z hzmem hzclass hzcand
+    by_cases hze : z = e
+    · subst hze
+      have hrank_ef := hrank f hf hfclass hfcand (fun h => hne h.symm)
+      unfold heroOutranks at hrank_ef
+      simp only [decide_eq_true_eq] at hrank_ef
+      rcases hftie with ⟨hp, hm⟩
+      rcases hrank_ef with hlt | ⟨heq, hlt2⟩ <;> omega
+    · have hrank_ez := hrank e he heclass hecand (fun h => hze h.symm)
+      unfold heroOutranks at hrank_ez
+      simp only [decide_eq_true_eq] at hrank_ez
+      rcases htop_z with ⟨hle, hlt⟩
+      rcases hrank_ez with hlt1 | ⟨heq, hlt2⟩
+      · omega
+      · have hm : z.matchCount ≤ e.matchCount := hlt (by omega)
+        omega
 theorem olympiadHeroesForClass_known :
     olympiadHeroesForClass olympiadDefaultParams
       [ { noblesse := true, thirdClass := true, mainClass := true, level := 75, classId := 1, points := 500, matchCount := 6, wins := 2 },
@@ -478,6 +549,32 @@ theorem olympiadHeroesForClass_tie_known :
       [ { noblesse := true, thirdClass := true, mainClass := true, level := 76, classId := 1, points := 300, matchCount := 6, wins := 1 },
         { noblesse := true, thirdClass := true, mainClass := true, level := 76, classId := 1, points := 300, matchCount := 6, wins := 2 },
         { noblesse := true, thirdClass := true, mainClass := true, level := 76, classId := 1, points := 200, matchCount := 6, wins := 3 } ] 1 = [] := by decide
+
+theorem olympiadSeasonReset_winner (r : OlympiadSeasonRow) :
+    (olympiadSeasonReset true r).heroType = 1 ∧
+    (olympiadSeasonReset true r).heroWinCount = r.heroWinCount + 1 ∧
+    (olympiadSeasonReset true r).previousPoint = r.olympiadPoint ∧
+    (olympiadSeasonReset true r).olympiadPoint = 0 ∧
+    (olympiadSeasonReset true r).matchCount = 0 ∧
+    (olympiadSeasonReset true r).olympiadWinCount = 0 ∧
+    (olympiadSeasonReset true r).olympiadLoseCount = 0 := by
+  simp [olympiadSeasonReset, heroTypeValue, and_assoc]
+theorem olympiadSeasonReset_nonwinner (r : OlympiadSeasonRow) :
+    (olympiadSeasonReset false r).heroType = 0 ∧
+    (olympiadSeasonReset false r).heroWinCount = r.heroWinCount ∧
+    (olympiadSeasonReset false r).previousPoint = r.olympiadPoint ∧
+    (olympiadSeasonReset false r).olympiadPoint = 0 ∧
+    (olympiadSeasonReset false r).matchCount = 0 ∧
+    (olympiadSeasonReset false r).olympiadWinCount = 0 ∧
+    (olympiadSeasonReset false r).olympiadLoseCount = 0 := by
+  simp [olympiadSeasonReset, and_assoc]
+theorem olympiadSeasonReset_all_rows_reset (isWinner : Bool) (r : OlympiadSeasonRow) :
+    (olympiadSeasonReset isWinner r).previousPoint = r.olympiadPoint ∧
+    (olympiadSeasonReset isWinner r).olympiadPoint = 0 ∧
+    (olympiadSeasonReset isWinner r).matchCount = 0 ∧
+    (olympiadSeasonReset isWinner r).olympiadWinCount = 0 ∧
+    (olympiadSeasonReset isWinner r).olympiadLoseCount = 0 := by
+  cases isWinner <;> simp [olympiadSeasonReset]
 
 theorem heroAwardedAtSelection_known (cycle classId : Nat) :
     (heroAwardedAtSelection cycle classId).isHero = true ∧
@@ -520,6 +617,37 @@ theorem heroStatusAtSelection_known :
     heroStatusAtSelection 2 2 (heroAwardedAtSelection 2 1) =
       { isHero := false, heroClassId := 0, heroCycle := 2, heroWeaponGranted := false,
         standBy := true, abilitiesActive := false } := by decide
+
+theorem olympiadHeroStandbyBonusEligible_iff (isHero standBy : Bool) :
+    olympiadHeroStandbyBonusEligible isHero standBy = true ↔
+      isHero = true ∨ standBy = true := by
+  unfold olympiadHeroStandbyBonusEligible; simp only [decide_eq_true_eq]
+theorem olympiadHeroStandbyBonusActive_iff (promotionEnabled isHero standBy : Bool) :
+    olympiadHeroStandbyBonusActive promotionEnabled isHero standBy = true ↔
+      promotionEnabled = true ∧ (isHero = true ∨ standBy = true) := by
+  unfold olympiadHeroStandbyBonusActive
+  simp [Bool.and_eq_true, olympiadHeroStandbyBonusEligible, decide_eq_true_eq]
+theorem olympiadHeroStandbyBonusActive_requires_hero_or_standby
+    {promotionEnabled isHero standBy : Bool}
+    (h : olympiadHeroStandbyBonusActive promotionEnabled isHero standBy = true) :
+    isHero = true ∨ standBy = true := by
+  rcases (olympiadHeroStandbyBonusActive_iff promotionEnabled isHero standBy).mp h with ⟨_, hst⟩
+  exact hst
+theorem olympiadHeroStandbyBonusGatePasses_known :
+    olympiadHeroStandbyBonusDefaultEnabled = false ∧
+    olympiadHeroStandbyBonusGatePasses true true false = 100000 ∧
+    olympiadHeroStandbyBonusGatePasses true false true = 100000 ∧
+    olympiadHeroStandbyBonusGatePasses true true true = 100000 ∧
+    olympiadHeroStandbyBonusGatePasses true false false = 0 ∧
+    olympiadHeroStandbyBonusGatePasses false true true = 0 ∧
+    olympiadHeroStandbyBonusGatePasses false true false = 0 := by decide
+theorem heroStatusStandbyBonusEligible_known :
+    heroStatusStandbyBonusEligible (heroAwardedAtSelection 2 1) = true ∧
+    heroStatusStandbyBonusEligible
+      { isHero := false, heroClassId := 0, heroCycle := 2, heroWeaponGranted := false,
+        standBy := false, abilitiesActive := false } = false ∧
+    heroStatusStandbyBonusEligible
+      (heroStatusAtSelection 2 2 (heroAwardedAtSelection 2 1)) = true := by decide
 
 theorem heroWeaponIds_length : heroWeaponIds.length = 11 := by decide
 theorem heroWeaponExempt_iff (itemId : Nat) :

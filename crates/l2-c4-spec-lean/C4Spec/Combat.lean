@@ -4,33 +4,40 @@ import C4Spec.Rewards
 
 /-! # Chronicle 4 combat: hit, shield, crit, magic, damage and overhit
 
-Clean-room exact rational/integer model of the D3a combat rules:
+Clean-room exact rational/integer model of the D3a combat rules. Goal v13
+final C4-internal-canonical definitions are the final four-build reference model below:
 
 * hit chance with z-difference, behind/side/front and night modifiers and the
   [200, 980] per-mille clamp (`hit.physical`, `hit.night`);
-* shield block rate (DEX bonus, bow x1.3, facing), block-first roll with a
-  conditional perfect block after a successful block and the shield P.Def
-  contribution (`hit.shield_block`);
-* blow land table (`hit.blow_land`);
-* damage rounding, minimum-damage and half-resist semantics
-  (`damage.rounding_and_minimum`);
-* melee, blow and magic raw damage formulas with pDef/mDef guards, spread,
-  crit-damage stats and shots (`damage.physical_formula`, `damage.blow_formula`,
+* shield block-first with a conditional perfect block evaluated at
+  `2 × target DEX factor` (inclusive roll), perfect damage 1 and no crit
+  (`hit.shield_block`);
+* blow land `min(80, locBonus × heightBonus × DEX factor × blowRateFactor ×
+  ((blowChanceParam+100)/100) × casterBlowMult)` and strict `chance > rng×100`
+  (`hit.blow_land`);
+* blow/melee/magic raw damage with the 6.0 blow crit-add constant, continuous
+  symmetric spread `1 + (2r−1)×seed/100`, positional crit tables, target,
+  attribute and PvP modifiers, and an unguarded `shieldP.Def + P.Def` blow
+  divisor (`damage.physical_formula`, `damage.blow_formula`,
   `damage.magic_formula`);
-* collective/skill/magic critical rate composition, strict >1000-per-mille roll,
-  Critical Anger 4681 and x4 magic critical (`crit.physical`,
-  `crit.physical_skill`, `crit.magic`);
-* magic-level success rate (1.3^diff cap/clamp), the FULL/HALF/RESISTED
-  outcome tree and x4 magic critical applied to the outcome-scaled base in
-  every branch (`magic.success_rate`, `magic.resist_outcome`);
-* physical skill resolution (shield roll, pDef guard, formula choice, modifier,
+* magic critical chance `casterWITfactor×0.5×mCritRateMul + mCritRateAdd` with
+  no armed gate and strict `rng×100 < chance`; magic critical ×4 applied to the
+  outcome-scaled base in every branch (`crit.magic`);
+* two-stage magic resist with `((targetLevel−skillMagicLevel)×7 + offset +
+  casterStateAdjust) × targetWIT²/casterWIT²`, offsets −130/−100, clamps 0/1..95
+  and casterStateAdjust 0 for state 0/1 and +160 otherwise
+  (`magic.success_rate`, `magic.resist_outcome`);
+* double-precision-style intermediates with truncation toward zero at the
+  application boundary (`damage.rounding_and_minimum`);
+* physical skill resolution (block-first shield roll, formula choice, modifier,
   skill crit and post-round doubling) (`damage.physical_skill_resolution`);
 * melee reflection split (`damage.reflection`);
 * overhit capture/clear/consume state machine (`damage.overhit_capture`).
 
-The model is over exact rationals and integers. Runtime f64 inputs/last-bit
-rounding, the RNG stream and non-finite guards remain pinned by the oracle
-vectors; no floating-point exactness is claimed. -/
+Legacy public/default definitions (fixed 4% conditional perfect, 5%/9%
+unconditional-first shield, 70/60/50 blow table, 6.5 crit-add, min-1 blow
+denominator, per-mille magic critical rate, `1.3^diff` magic success) are kept
+under `legacy...` names as documented public/JS/Lisvus/emulator divergences. -/
 
 namespace C4Spec.Combat
 
@@ -76,7 +83,7 @@ inductive ShieldOutcome where
 
 /-- Conditional perfect-block rate applied only after a successful block
 (default 4%). -/
-def shieldConditionalPerfectRate : Rat := 4 / 100
+def legacyShieldConditionalPerfectRate : Rat := 4 / 100
 
 /-- Shield block percentage: zero when no shield rate or not facing, otherwise
 `shieldRate * DEX_mod`, multiplied by 1.3 for bow attacks. -/
@@ -96,21 +103,21 @@ def shieldChancesWith (conditionalRate : Rat) (shieldRate dexMod : Rat)
     let b := min (rate / 100) 1
     (b * conditionalRate, b * (1 - conditionalRate))
 
-/-- Perfect and conditional succeed probabilities (`shieldChances`) using the
+/-- Perfect and conditional succeed probabilities (`legacyShieldChances`) using the
 default conditional perfect-block rate. -/
-def shieldChances (shieldRate dexMod : Rat) (facing bow : Bool) : Rat × Rat :=
-  shieldChancesWith shieldConditionalPerfectRate shieldRate dexMod facing bow
+def legacyShieldChances (shieldRate dexMod : Rat) (facing bow : Bool) : Rat × Rat :=
+  shieldChancesWith legacyShieldConditionalPerfectRate shieldRate dexMod facing bow
 
 /-- Block-first shield roll: the block-rate roll uses strict `rate > rollBlock * 100`;
 only after a successful block does the conditional perfect roll
-`rollPerfect < shieldConditionalPerfectRate` upgrade the result to perfect.
+`rollPerfect < legacyShieldConditionalPerfectRate` upgrade the result to perfect.
 Perfect block deals exactly 1 damage and never crits. -/
-def rollShield (shieldRate dexMod : Rat) (facing bow : Bool)
+def legacyRollShield (shieldRate dexMod : Rat) (facing bow : Bool)
     (rollBlock rollPerfect : Rat) : ShieldOutcome :=
   let rate := shieldBlockRate shieldRate dexMod facing bow
   if rate ≤ 0 then .failed
   else if rate > rollBlock * 100 then
-    (if rollPerfect < shieldConditionalPerfectRate then .perfect else .succeed)
+    (if rollPerfect < legacyShieldConditionalPerfectRate then .perfect else .succeed)
   else .failed
 
 def shieldPerfectBlockDamage : Int := 1
@@ -125,21 +132,21 @@ def shieldEffectivePDef (pDef shieldPDef : Rat) (outcome : ShieldOutcome) : Rat 
 def blowCondBehind : Nat := 0x0008
 def blowCondCrit : Nat := 0x0010
 
-def blowBaseChance (behind front : Bool) : Rat :=
+def legacyBlowBaseChance (behind front : Bool) : Rat :=
   if behind then 70 else if front then 50 else 60
 
 /-- Blow land chance in percent: behind-only condition forces a behind hit; a
 crit-flag blow lands by 70/60/50 base scaled by DEX and blowRateMul; other
 blows land unconditionally. -/
-def blowLandChance (cond : Nat) (dex rateMul : Rat) (behind front : Bool) : Rat :=
+def legacyBlowLandChance (cond : Nat) (dex rateMul : Rat) (behind front : Bool) : Rat :=
   if (cond &&& blowCondBehind) ≠ 0 ∧ !behind then 0
   else if (cond &&& blowCondCrit) = 0 then 100
-  else max 0 (blowBaseChance behind front * (1 + (dex - 20) / 100) * rateMul)
+  else max 0 (legacyBlowBaseChance behind front * (1 + (dex - 20) / 100) * rateMul)
 
 /-- Blow land roll: non-crit-flag blows land automatically; crit-flag blows
 land on `chance >= rng * 100`. -/
-def blowLands (cond : Nat) (dex rateMul : Rat) (behind front : Bool) (roll : Rat) : Bool :=
-  let chance := blowLandChance cond dex rateMul behind front
+def legacyBlowLands (cond : Nat) (dex rateMul : Rat) (behind front : Bool) (roll : Rat) : Bool :=
+  let chance := legacyBlowLandChance cond dex rateMul behind front
   if chance ≤ 0 then false
   else if (cond &&& blowCondCrit) = 0 then true
   else decide (chance ≥ roll * 100)
@@ -157,7 +164,7 @@ def c4MinDamage (raw : Rat) : Int := if 0 < raw then max 1 (roundDamage raw) els
 /-- Half-resist scaling: `max(1, round(raw * 0.5))` (0.5 inclusive and non-negative). -/
 def magicHalfDamage (raw : Rat) : Int := max 1 (jsRound (raw / 2))
 
-/-- C4 full-failure magic damage base (`magicOutcomeDamage` resisted branch). -/
+/-- C4 full-failure magic damage base (`legacyMagicOutcomeDamage` resisted branch). -/
 def magicResistedDamage : Int := 1
 def magicFailureDamageC4 : Int := 1
 
@@ -170,13 +177,11 @@ def reflectionRedirect (damage percent : Nat) : Nat := min damage (damage * perc
 def safePDef (pDef : Rat) : Rat := if pDef ≤ 0 then 1 else pDef
 def safeMDef (mDef : Rat) : Rat := if mDef ≤ 0 then 1 else mDef
 
-/-- Spread multiplier from `pAtkRnd` and a [0, 1) roll:
-`variation = floor(r * (2*n + 1)) - n`, `spread = 1 + variation/100`.
-`n = pAtkRnd` is an integer weapon random-damage span. -/
+/-- Continuous symmetric spread `1 + (2r − 1) × seed / 100` with `r` clamped
+to `[0, 1]`; `seed = pAtkRnd` is the weapon random-damage stat (C4 values
+1/5/10/20). The public JS discrete-step spread is a documented divergence. -/
 def spreadMultiplier (pAtkRnd : Nat) (spreadRoll : Rat) : Rat :=
-  let r := clampRat spreadRoll 0 (999999999999 / 1000000000000)
-  let variation : Int := Rat.floor (r * (2 * (pAtkRnd : Rat) + 1)) - (pAtkRnd : Int)
-  1 + (variation : Rat) / 100
+  1 + (2 * clampRat spreadRoll 0 1 - 1) * (pAtkRnd : Rat) / 100
 
 def meleeBase (pAtk skillPower : Rat) (soulshot : Bool) : Rat :=
   pAtk * (if soulshot then 2 else 1) + max 0 skillPower
@@ -192,7 +197,7 @@ def meleeRawDamage (pAtk : Rat) (pAtkRnd : Nat) (pDef : Rat) (critical : Bool)
   dmg * spreadMultiplier pAtkRnd spreadRoll
 
 /-- `Formulas.calcBlowDamage` raw value (before `Math.round`). -/
-def blowRawDamage (pAtk : Rat) (pAtkRnd : Nat) (pDef power : Rat)
+def legacyBlowRawDamage (pAtk : Rat) (pAtkRnd : Nat) (pDef power : Rat)
     (soulshot : Bool) (critMul critAdd : Rat) (rngRoll : Rat) : Rat :=
   let base := pAtk * (if soulshot then 2 else 1) + power
   let damage := max 0 critMul * base + critAdd * (13 / 2)
@@ -239,7 +244,7 @@ def skillCritDamage (rounded : Int) (critical : Bool) : Int :=
 
 /-- Magic critical rate (`Formulas.magicCriticalRate`): `clamp(8 * (weapon ?
 WIT_mod : 1) * mCritRateMul + mCritRateAdd, 0, 300)` per mille. -/
-def magicCritRate (witMod mul add : Rat) (weapon : Bool) : Rat :=
+def legacyMagicCritRate (witMod mul add : Rat) (weapon : Bool) : Rat :=
   clampRat (8 * (if weapon then witMod else 1) * mul + add) 0 300
 
 /-- Magic critical damage: x4 on the raw magic damage. -/
@@ -262,7 +267,7 @@ def magicFailRate (diff : Int) : Rat :=
 def magicSuccessChance (diff : Int) : Rat :=
   clampRat (100 - min (pow13 (if 0 < diff then diff.toNat else 0)) 99) 1 99
 
-def magicSuccessChanceFromLevels (attackerLevel targetLevel magicLevel levelDepend : Nat) : Rat :=
+def legacyMagicSuccessChanceFromLevels (attackerLevel targetLevel magicLevel levelDepend : Nat) : Rat :=
   let eff := if 0 < magicLevel then magicLevel else attackerLevel
   magicSuccessChance ((targetLevel : Int) - (eff + levelDepend : Int))
 
@@ -273,9 +278,9 @@ inductive MagicOutcome where
 /-- FULL/HALF/RESISTED decision tree: full on roll1; otherwise a target more
 than 9 levels above the caster always resists; otherwise roll2 selects half
 or resisted. -/
-def magicOutcome (attackerLevel targetLevel magicLevel levelDepend : Nat)
+def legacyMagicOutcome (attackerLevel targetLevel magicLevel levelDepend : Nat)
     (roll1 roll2 : Rat) : MagicOutcome :=
-  let chance := magicSuccessChanceFromLevels attackerLevel targetLevel magicLevel levelDepend
+  let chance := legacyMagicSuccessChanceFromLevels attackerLevel targetLevel magicLevel levelDepend
   if chance ≥ roll1 * 100 then .full
   else if targetLevel ≤ attackerLevel + 9 then
     (if chance ≥ roll2 * 100 then .half else .resisted)
@@ -283,7 +288,7 @@ def magicOutcome (attackerLevel targetLevel magicLevel levelDepend : Nat)
 
 /-- Pre-crit magic outcome scaling: FULL keeps `base`, HALF uses `base / 2`,
 RESISTED uses the full-failure base of 1. -/
-def magicOutcomeBaseRaw (base : Rat) (outcome : MagicOutcome) : Rat :=
+def legacyMagicOutcomeBaseRaw (base : Rat) (outcome : MagicOutcome) : Rat :=
   match outcome with
   | .full => base
   | .half => base / 2
@@ -293,9 +298,9 @@ def magicOutcomeBaseRaw (base : Rat) (outcome : MagicOutcome) : Rat :=
 (full, half and resisted) before rounding; HALF keeps the minimum of 1, so
 non-critical outcomes are `base`, `max(1, round(base / 2))` and 1, while
 critical outcomes are `round(4 * base)`, `max(1, round(2 * base))` and 4. -/
-def magicOutcomeDamage (base : Rat) (outcome : MagicOutcome)
+def legacyMagicOutcomeDamage (base : Rat) (outcome : MagicOutcome)
     (magicCritical : Bool) : Int :=
-  let scaled := magicOutcomeBaseRaw base outcome
+  let scaled := legacyMagicOutcomeBaseRaw base outcome
   let raw := if magicCritical then 4 * scaled else scaled
   match outcome with
   | .half => max 1 (jsRound raw)
@@ -306,16 +311,16 @@ def magicOutcomeDamage (base : Rat) (outcome : MagicOutcome)
 /-- Full physical skill resolution: shield roll (perfect block = 1, no crit),
 guarded P.Def, blow vs melee raw formula and modifier, rounding, skill crit
 roll and post-round doubling. -/
-def resolvePhysicalSkill (pAtk : Rat) (pAtkRnd : Nat) (pDef shieldPDef : Rat)
+def legacyResolvePhysicalSkill (pAtk : Rat) (pAtkRnd : Nat) (pDef shieldPDef : Rat)
     (power critMul critAdd modifier : Rat) (soulshot bow facing : Bool)
     (shieldRate dexMod : Rat) (baseCritRate strMod : Rat) (blow : Bool)
     (rollBlock rollPerfect rollSpread rollCrit : Rat) : Int × Bool × ShieldOutcome :=
-  let outcome := rollShield shieldRate dexMod facing bow rollBlock rollPerfect
+  let outcome := legacyRollShield shieldRate dexMod facing bow rollBlock rollPerfect
   if outcome = .perfect then (1, false, outcome)
   else
     let effPDef := shieldEffectivePDef pDef shieldPDef outcome
     let raw := (if blow then
-        blowRawDamage pAtk pAtkRnd effPDef power soulshot critMul critAdd rollSpread
+        legacyBlowRawDamage pAtk pAtkRnd effPDef power soulshot critMul critAdd rollSpread
       else meleeRawDamage pAtk pAtkRnd effPDef false soulshot power critMul critAdd rollSpread)
       * modifier
     let rounded := jsRound raw
@@ -377,5 +382,171 @@ def consumeOverhit (state : OverhitState) (attackerId targetId : Nat) :
   match state targetId with
   | some (a, ctx) => (if a = attackerId then some ctx else none, cleared)
   | none => (none, cleared)
+
+/-! ## Goal v13 final four-build combat model
+
+The canonical definitions below implement the final C4-internal-canonical
+combat targets. The `legacy...` definitions above are the recorded public/JS
+and emulator divergences (fixed 4% conditional perfect block, 5%/9%
+unconditional-first shield, 70/60/50 blow table, 6.5 crit-add, min-1 blow
+denominator, per-mille magic critical rate and 1.3^diff magic success). -/
+
+/-- Conditional perfect-block probability from a target DEX factor: the
+reference rolls `rng*100 ≤ 2 × targetDEXfactor`, i.e. probability
+`2 × dexFactor / 100`. -/
+def shieldConditionalPerfectRate (dexFactor : Rat) : Rat := 2 * dexFactor / 100
+
+/-- Final block-first shield chances: after a successful block, the conditional
+perfect probability is `2 × dexFactor / 100`. -/
+def shieldChances (dexFactor shieldRate dexMod : Rat) (facing bow : Bool) : Rat × Rat :=
+  shieldChancesWith (shieldConditionalPerfectRate dexFactor) shieldRate dexMod facing bow
+
+/-- Final block-first shield roll: the block rate uses strict
+`rate > rng*100`; after a successful block the conditional perfect roll is
+inclusive `rng*100 ≤ 2 × dexFactor`; perfect block deals exactly 1 and never
+crits. -/
+def rollShield (dexFactor shieldRate dexMod : Rat) (facing bow : Bool)
+    (rollBlock rollPerfect : Rat) : ShieldOutcome :=
+  let rate := shieldBlockRate shieldRate dexMod facing bow
+  if rate ≤ 0 then .failed
+  else if rate > rollBlock * 100 then
+    (if rollPerfect * 100 ≤ 2 * dexFactor then .perfect else .succeed)
+  else .failed
+
+/-! ### Blow land (`hit.blow_land`) -/
+
+/-- Positional blow base: behind 1.3, side 1.1, front 1.0. -/
+def blowLocBonus (behind front : Bool) : Rat :=
+  if behind then 13 / 10 else if front then 1 else 11 / 10
+
+/-- Height bonus `1 + (clamp(ΔZ, −25, 25) × 0.8 + 10) / 100`. -/
+def blowHeightBonus (zDiff : Rat) : Rat :=
+  1 + (clampRat zDiff (-25) 25 * (8 / 10) + 10) / 100
+
+/-- Final blow land chance in percent:
+`min 80 (locBonus × heightBonus × DEX factor × blowRateFactor ×
+((blowChanceParam+100)/100) × casterBlowMult)`. -/
+def blowLandChance (dexFactor blowRateFactor blowChanceParam casterBlowMult : Rat)
+    (zDiff : Rat) (behind front : Bool) : Rat :=
+  min 80 (blowLocBonus behind front * blowHeightBonus zDiff * dexFactor *
+    blowRateFactor * ((blowChanceParam + 100) / 100) * casterBlowMult)
+
+/-- Blow land roll: lands iff `chance > rng*100` (strict). -/
+def blowLands (dexFactor blowRateFactor blowChanceParam casterBlowMult : Rat)
+    (zDiff : Rat) (behind front : Bool) (roll : Rat) : Bool :=
+  decide (roll * 100 < blowLandChance dexFactor blowRateFactor blowChanceParam
+    casterBlowMult zDiff behind front)
+
+/-! ### Blow damage (`damage.blow_formula`) and magic critical (`crit.magic`) -/
+
+/-- Final blow critical-damage add constant is 6.0 (not 6.5). -/
+def blowCritAddConstant : Rat := 6
+
+/-- Blow critical chance in percent: `(DEX factor × critParam) / 100`. -/
+def blowCritChancePct (dexFactor critParam : Rat) : Rat := dexFactor * critParam / 100
+
+/-- Blow critical roll: strict `rng*100 < (DEX factor × critParam) / 100`. -/
+def blowCritRolls (dexFactor critParam roll : Rat) : Bool :=
+  decide (roll * 100 < blowCritChancePct dexFactor critParam)
+
+/-- Apply the blow critical doubling after the base formula. -/
+def applyBlowCrit (raw dexFactor critParam roll : Rat) : Rat :=
+  if blowCritRolls dexFactor critParam roll then 2 * raw else raw
+
+/-- Final blow raw damage before truncation at application. The divisor is
+`shieldP.Def + P.Def` with no minimum-1 guard; `positionalCritMul` is the
+effective positional critical multiplier and `critAdd` is the actor critical
+add. Burst is 1.0 normally and `shotBurst + 1.0` in shot state; target,
+attribute and PvP modifiers apply after the divisor. -/
+def blowRawDamage (pAtk power burst spread critDamage positionalCritMul
+    positionalCritAdd critAdd targetMod attributeMod pvpMod : Rat)
+    (shieldPDef pDef : Rat) (targetIsPlayer critical : Bool) : Rat :=
+  let base := pAtk * burst + power
+  let raw :=
+    (((base * spread * critDamage * positionalCritMul +
+        (positionalCritAdd + critAdd) * blowCritAddConstant) * 70) /
+      (shieldPDef + pDef)) * targetMod * attributeMod
+  let withPvp := if targetIsPlayer then raw * pvpMod else raw
+  if critical then 2 * withPvp else withPvp
+
+/-- Final magic critical chance in percent:
+`casterWITfactor × 0.5 × mCritRateMul + mCritRateAdd`, with no armed/weapon
+gate and no clamp. -/
+def magicCritRate (casterWitFactor mul add : Rat) : Rat :=
+  casterWitFactor * (1 / 2) * mul + add
+
+/-- Magic critical roll: strict `rng*100 < chance`. -/
+def magicCritRolls (casterWitFactor mul add roll : Rat) : Bool :=
+  decide (roll * 100 < magicCritRate casterWitFactor mul add)
+
+/-! ### Two-stage magic resist (`magic.success_rate`, `magic.resist_outcome`) -/
+
+/-- Caster-state adjust: 0 for states 0 and 1, +160 otherwise. -/
+def magicCasterStateAdjust (state : Int) : Rat :=
+  if state = 0 ∨ state = 1 then 0 else 160
+
+/-- Shared resist helper:
+`clamp(((targetLevel − skillMagicLevel)×7 + offset + adjust) × targetWIT² /
+casterWIT², lower, upper)`. -/
+def magicResistChance (targetLevel skillMagicLevel : Int) (targetWit casterWit offset lower
+    upper : Rat) (state : Int) : Rat :=
+  let adjust := magicCasterStateAdjust state
+  clampRat (((((targetLevel : Rat) - (skillMagicLevel : Rat)) * 7 + offset + adjust) *
+      targetWit * targetWit) / (casterWit * casterWit)) lower upper
+
+/-- First stage: full-failure chance, offset −130 and clamp `[0, 95]`. -/
+def magicFullFailChance (targetLevel skillMagicLevel : Int) (targetWit casterWit : Rat)
+    (state : Int) : Rat :=
+  magicResistChance targetLevel skillMagicLevel targetWit casterWit (-130) 0 95 state
+
+/-- Second stage: half-resist chance, offset −100 and clamp `[1, 95]`. -/
+def magicHalfResistChance (targetLevel skillMagicLevel : Int) (targetWit casterWit : Rat)
+    (state : Int) : Rat :=
+  magicResistChance targetLevel skillMagicLevel targetWit casterWit (-100) 1 95 state
+
+/-- Strict resist roll: `chance > rng*100`. -/
+def magicResistRolls (chance roll : Rat) : Bool := decide (chance > roll * 100)
+
+/-- Two-stage magic outcome: full failure iff `r1 > rng1×100`; otherwise half
+resist iff `r2 > rng2×100`; otherwise full. -/
+def magicOutcome (targetLevel skillMagicLevel : Int) (targetWit casterWit : Rat)
+    (state : Int) (roll1 roll2 : Rat) : MagicOutcome :=
+  if magicResistRolls (magicFullFailChance targetLevel skillMagicLevel targetWit casterWit state) roll1 then
+    .resisted
+  else if magicResistRolls (magicHalfResistChance targetLevel skillMagicLevel targetWit casterWit state) roll2 then
+    .half
+  else .full
+
+/-- Outcome-scaled magic base: full keeps `base`, half uses `base / 2`, and
+full failure uses base 1. -/
+def magicOutcomeBaseRaw (base : Rat) (outcome : MagicOutcome) : Rat :=
+  match outcome with
+  | .full => base
+  | .half => base / 2
+  | .resisted => 1
+
+/-- Double-precision-style truncation toward zero at the application boundary. -/
+def truncTowardZero (x : Rat) : Int :=
+  if 0 ≤ x then Rat.floor x else -Rat.floor (-x)
+
+/-- Magic critical ×4 is applied to the outcome-scaled base in every branch;
+final conversion truncates toward zero with no minimum-1 guard. -/
+def magicOutcomeDamage (base : Rat) (outcome : MagicOutcome) (magicCritical : Bool) : Int :=
+  let scaled := magicOutcomeBaseRaw base outcome
+  let raw := if magicCritical then 4 * scaled else scaled
+  truncTowardZero raw
+
+/-- Final physical-skill resolution order: block-first shield roll (2×DEX
+factor conditional perfect), perfect block = 1 with no crit; otherwise four-build blow
+or melee raw damage with blow crit doubling and truncation at application. -/
+def resolvePhysicalSkillPts (dexFactor shieldRate dexMod : Rat) (facing bow : Bool)
+    (rollBlock rollPerfect : Rat) (blow : Bool) (rawBlow rawMelee : Rat)
+    (blowDexFactor blowCritParam rollBlowCrit : Rat) : Int × Bool × ShieldOutcome :=
+  let outcome := rollShield dexFactor shieldRate dexMod facing bow rollBlock rollPerfect
+  if outcome = .perfect then (1, false, outcome)
+  else
+    let raw := if blow then applyBlowCrit rawBlow blowDexFactor blowCritParam rollBlowCrit
+      else rawMelee
+    (truncTowardZero raw, false, outcome)
 
 end C4Spec.Combat

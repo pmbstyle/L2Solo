@@ -8,6 +8,9 @@ import C4Refinement.ShopPrice
 import C4Refinement.Siege
 import C4Refinement.Servitor
 import C4Refinement.HardCaps
+import C4Refinement.Combat
+import C4Refinement.EnchantScaling
+import C4Refinement.Requirements
 
 /-! Machine-checked axiom audit for every public refinement theorem. Each
     theorem must depend only on Lean standard axioms (`propext`,
@@ -81,3 +84,31 @@ import C4Refinement.HardCaps
 #print axioms C4Refinement.HardCaps.clamp_cast_spd_refines
 #print axioms C4Refinement.HardCaps.clamp_run_spd_refines
 #print axioms C4Refinement.HardCaps.clamp_base_stat_index_refines
+#print axioms C4Refinement.Combat.u64_mul_ok_bound
+#print axioms C4Refinement.Combat.melee_reflection_split_wp
+#print axioms C4Refinement.Combat.melee_reflection_split_refines
+#print axioms C4Refinement.EnchantScaling.i32max_val
+#print axioms C4Refinement.EnchantScaling.cast_i32_i64_val
+#print axioms C4Refinement.EnchantScaling.clamp_enchant_bonus_wp
+#print axioms C4Refinement.EnchantScaling.enchant_bonus_steps_wp
+#print axioms C4Refinement.EnchantScaling.mul_bounds_lt3
+#print axioms C4Refinement.EnchantScaling.mul_bounds_ge3
+#print axioms C4Refinement.EnchantScaling.enchant_bonus_mul_tail
+#print axioms C4Refinement.EnchantScaling.weapon_enchant_matk_bonus_wp
+#print axioms C4Refinement.EnchantScaling.weapon_enchant_matk_bonus_refines
+#print axioms C4Refinement.EnchantScaling.armor_tail
+#print axioms C4Refinement.EnchantScaling.armor_enchant_def_bonus_wp
+#print axioms C4Refinement.EnchantScaling.armor_enchant_def_bonus_refines
+#print axioms C4Refinement.EnchantScaling.enchant_bonus_cast_mul_tail
+#print axioms C4Refinement.EnchantScaling.weapon_enchant_patk_bonus_wp
+#print axioms C4Refinement.EnchantScaling.weapon_enchant_patk_bonus_refines
+#print axioms C4Refinement.Requirements.and_pow_two_eq
+#print axioms C4Refinement.Requirements.flag_weapon_eq
+#print axioms C4Refinement.Requirements.flag_armor_any_eq
+#print axioms C4Refinement.Requirements.flag_set_eq
+#print axioms C4Refinement.Requirements.flag_excl_armor_eq
+#print axioms C4Refinement.Requirements.flag_excl_set_eq
+#print axioms C4Refinement.Requirements.flag_armor_all_eq
+#print axioms C4Refinement.Requirements.requirements_bitmask_holds_eq
+#print axioms C4Refinement.Requirements.requirements_bitmask_holds_wp
+#print axioms C4Refinement.Requirements.requirements_bitmask_holds_refines

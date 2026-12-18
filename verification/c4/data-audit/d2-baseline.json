@@ -1,7 +1,7 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "baselineId": "d2-item-inventory-data-audit",
-  "description": "Read-only D2 item, recipe, reward and shop data-invariant baseline; open gaps are tracked by issue 318. Counts and known-gap sets come from repository data, and sourceFiles pins the audited data snapshot with SHA-256.",
+  "description": "Read-only D2 item, recipe, reward and shop data-invariant and C4 reference-closure baseline; local snapshot reconciliation/loading is a Goal v14 runtime-equivalence obligation (issue 318/359). Counts and known-gap sets come from repository data, and sourceFiles pins the audited data snapshot with SHA-256; referenceFiles pins the public-safe full C4 item/recipe snapshots.",
   "issue": "https://github.com/TON14/L2Solo/issues/318",
   "auditedBy": "verification/c4/data-audit/check_item_inventory_integrity.mjs",
   "updateCommand": "node verification/c4/data-audit/check_item_inventory_integrity.mjs --emit-baseline > verification/c4/data-audit/d2-baseline.json",
@@ -12,7 +12,9 @@
     "data/Npcs/Rewards/*.json (51 files: rewards.json plus the 50 zone reward files in the loader manifest)",
     "data/Pets/c4-quest-npcs.json rewards[]",
     "crates/l2-items-core/src/npc_shop_buy_lists_data.rs (embedded buy-list data table, parsed as data)",
-    "data/Npcs/*.json (65 top-level files), data/Pets/c4-quest-npcs.json and crates/l2-server/src/data_loader.rs for shop NPC reference closure, loader manifest closure and inline late-town NPC ids (the loader source and all read NPC files are hashed in sourceFiles)"
+    "data/Npcs/*.json (65 top-level files), data/Pets/c4-quest-npcs.json and crates/l2-server/src/data_loader.rs for shop NPC reference closure, loader manifest closure and inline late-town NPC ids (the loader source and all read NPC files are hashed in sourceFiles)",
+    "verification/c4/data-audit/c4-full-item-snapshot.json (public-safe full C4 item snapshot: 7,849 four-build canonical items; 7,838 public C4 ids + 11 four-build-only)",
+    "verification/c4/data-audit/c4-full-recipe-snapshot.json (public-safe full C4 recipe snapshot: 782 canonical rows with four-build NPC fees and public CSV fee divergence)"
   ],
   "sourceFiles": {
     "crates/l2-items-core/src/npc_shop_buy_lists_data.rs": "7a2afb04719dea467d05c54cc9faacc75e5a2b991de2bb9823285e3a2d9e74f9",
@@ -210,6 +212,92 @@
     "data/Pets/c4-quest-npcs.json": "f43a6c71943398d18446efff039770eba451b043e159701be892e3cd62110ad2",
     "data/RaidBoss/c4_grand_bosses.json": "5cb195450d2c71f633804549444dec805f6596364950a687760eef095e9bf292",
     "data/Recipes/recipes.csv": "834f858d4747960a161768fe47eddc6399f6355a2e34c24d29419d545293ec7f"
+  },
+  "referenceFiles": {
+    "verification/c4/data-audit/c4-full-item-snapshot.json": "16bf55cd01cecabf14ef58ad3493ea28ae6b7f33d1cdbcd26964e46fb5250f1b",
+    "verification/c4/data-audit/c4-full-recipe-snapshot.json": "60585ce62b639223d04a9d2c254b2a7e48db3209fd4ddb3073b34f9204cd0873"
+  },
+  "fullC4Reference": {
+    "itemCount": 7849,
+    "idMin": 1,
+    "idMax": 7849,
+    "idsContiguous": true,
+    "publicItemCount": 7838,
+    "fourBuildOnlyItemCount": 11,
+    "fourBuildOnlyIds": [
+      7839,
+      7840,
+      7841,
+      7842,
+      7843,
+      7844,
+      7845,
+      7846,
+      7847,
+      7848,
+      7849
+    ],
+    "canonicalStackable": {
+      "true": 5455,
+      "false": 2394
+    },
+    "publicStackableTrue": 5465,
+    "publicStackableUnspecified": 2373,
+    "publicTrueFourBuildNormalIds": [
+      6623,
+      6624,
+      6625,
+      6626,
+      6627,
+      6628,
+      6629,
+      6630,
+      6631,
+      6632
+    ],
+    "localSnapshot": {
+      "fullCatalogIds": 6087,
+      "missingIds": 1762,
+      "missingPublicIds": 1751,
+      "missingFourBuildOnlyIds": 11,
+      "localIdsNotInFull": 0
+    },
+    "closureAgainstFullC4": {
+      "recipePublicCsv": {
+        "references": 7779,
+        "missingReferences": 0
+      },
+      "recipeCanonical": {
+        "references": 6865,
+        "missingReferences": 0
+      },
+      "rewards": {
+        "itemReferences": 19764,
+        "missingReferences": 0
+      },
+      "questRewards": {
+        "itemReferences": 35,
+        "missingReferences": 0
+      },
+      "epicDrops": {
+        "count": 3,
+        "missingItemReferences": 0
+      },
+      "shopBuyLists": {
+        "entries": 3832,
+        "missingItemTemplates": 0
+      }
+    },
+    "recipeSnapshotRows": 782,
+    "duplicateScroll5008": {
+      "itemId": 5008,
+      "recipeIds": [
+        138,
+        436
+      ],
+      "winnerRecipeId": 138,
+      "identicalExceptRecipeId": true
+    }
   },
   "expected": {
     "itemCatalog": {

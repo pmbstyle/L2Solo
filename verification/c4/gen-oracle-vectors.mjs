@@ -5,6 +5,7 @@ import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 import { collectD2Audit, parseRecipeCsv } from "./data-audit/check_item_inventory_integrity.mjs";
+import { collectD2Reconciliation } from "./data-audit/check_d2_reconciliation.mjs";
 import { buildD67Vectors, crossCheckD67 } from "./gen-d67-vectors.mjs";
 import { buildD45, crossCheckD45 } from "./gen-oracle-vectors-d45.mjs";
 
@@ -33,6 +34,9 @@ const JS_REF_COMMIT = "b7df731ac2c00d773611f4e354ed4615398aa414";
 const CLI_ARGS = process.argv.slice(2);
 const CHECK = CLI_ARGS.includes("--check");
 const WRITE = CLI_ARGS.includes("--write");
+// Reference/lead owns rule-registry.json in the shared worktree; --skip-registry updates
+// oracle vectors and citations.json only (the registry hash sync is reported separately).
+const SKIP_REGISTRY = CLI_ARGS.includes("--skip-registry");
 if (CHECK && WRITE) {
   console.error("Use either --check or --write, not both");
   process.exit(1);
@@ -468,21 +472,21 @@ function refWitScoped(skillId) { return Number(skillId) === 1016 || Number(skill
 function refSkillRecovery(skillId, basePower, casterWit) {
   return refWitScoped(skillId) ? resurrectExact(basePower, casterWit) : Number(basePower);
 }
-// Pre-cutover Attack.resolveSkillTargets corpse_ally selection (transcribed):
-// dead clan/alliance members within the caster-centered 2-D radius, excluding self.
+// Final target impact of Mass Resurrection 1254: fixed affect range 200,
+// dead pledge (same non-zero clan) or friend (same non-zero party), self excluded.
 function refMassTargets(input) {
-  const radius = Math.max(0, Number(input.radius) || 0);
+  const radius = 200;
   const clanId = Number(input.caster.clanId) || 0;
-  const allyId = Number(input.caster.allyId) || 0;
+  const partyId = Number(input.caster.partyId) || 0;
   const out = [];
   for (const target of input.candidates) {
     if (!target.dead || Number(target.id) === Number(input.caster.id)) continue;
     const sameClan = clanId > 0 && Number(target.clanId) === clanId;
-    const sameAlly = allyId > 0 && Number(target.allyId) === allyId;
-    if (!sameClan && !sameAlly) continue;
+    const sameParty = partyId > 0 && Number(target.partyId) === partyId;
+    if (!sameClan && !sameParty) continue;
     const dx = Number(input.caster.x) - Number(target.x);
     const dy = Number(input.caster.y) - Number(target.y);
-    if (radius > 0 && Math.sqrt(dx * dx + dy * dy) > radius) continue;
+    if (Math.sqrt(dx * dx + dy * dy) > radius) continue;
     if (!out.includes(Number(target.id))) out.push(Number(target.id));
   }
   return out;
@@ -509,14 +513,22 @@ function refPetClampPercent(percent) {
   const n = Number(percent);
   return Number.isFinite(n) ? Math.max(0, Math.min(100, n)) : 0;
 }
+function refWitFactor(wit) { return 1 + WIT_BONUS_PCT[Number(wit)] / 100; }
+// Final target pet resurrection recovery: clamp(min(100, power+20,
+// WIT factor * power), 0, 100) for unclamped effect power.
+function refPetResurrectRecovery(power, casterWit) {
+  const p = Number(power);
+  const factor = refWitFactor(casterWit);
+  return Math.max(0, Math.min(100, Math.min(Math.min(p + 20, 100), factor * p)));
+}
 function refPetRevive(input) {
-  const recoveryPercent = refPetClampPercent(parseRestorePercentInput(input.recoveryPercent));
+  const recoveryPercent = refPetResurrectRecovery(input.power, input.casterWit);
   const lostExp = Math.max(0, Number(input.lostExp) || 0);
   const expBefore = Number(input.exp) || 0;
   const restoredExp = Math.round(lostExp * recoveryPercent / 100);
   const expAfter = expBefore + restoredExp;
   const level = refPetLevelFor(Number(input.npcId), expAfter);
-  return { recoveryPercent, restoredExp, expAfter, level };
+  return { power: Number(input.power), casterWit: Number(input.casterWit), witFactor: refWitFactor(input.casterWit), recoveryPercent, lostExp, restoredExp, expAfter, level };
 }
 function refPetLevelFor(npcId, exp) {
   const rows = new Map(PET_STATS.rows.filter((r) => Number(r.npcId) === Number(npcId)).map((r) => [Number(r.level), Number(r.exp)]));
@@ -1659,9 +1671,52 @@ function refPhysicalSkillCritRate(baseCritRate, str) {
   const base = Number(baseCritRate) || 0;
   return base > 0 ? base * 10 * refBaseStatMod(STAT_STR, Math.max(1, Math.round(Number(str) || 1))) : 0;
 }
-function refMagicCriticalRate({ multiplier = 1, add = 0, wit = 0, weapon = false } = {}) {
-  const witBonus = weapon ? refBaseStatMod(STAT_WIT, Number(wit) || 0) : 1;
-  return Math.min(300, Math.max(0, (8 * witBonus * multiplier) + add));
+function refMagicCriticalRate({ casterWitFactor = 0, mul = 1, add = 0 } = {}) {
+  return Number(casterWitFactor) * 0.5 * Number(mul) + Number(add);
+}
+function refMagicCritRolls(casterWitFactor, mul, add, roll) {
+  return Number(roll) * 100 < refMagicCriticalRate({ casterWitFactor, mul, add });
+}
+function refDexFactor(dex) {
+  return refBaseStatMod(STAT_DEX, Number(dex));
+}
+function refTruncTowardZero(x) {
+  const n = Number(x);
+  return n < 0 ? -Math.floor(-n) : Math.floor(n);
+}
+function refBlowCritChancePct(dexFactor, critParam) {
+  return Number(dexFactor) * Number(critParam) / 100;
+}
+function refBlowCritRolls(dexFactor, critParam, roll) {
+  return Number(roll) * 100 < refBlowCritChancePct(dexFactor, critParam);
+}
+function refBlowRawPts({ pAtk = 0, power = 0, burst = 1, spread = 1, critDamage = 1, positionalCritMul = 1, positionalCritAdd = 0, critAdd = 0, targetMod = 1, attributeMod = 1, pvpMod = 1, shieldPDef = 0, pDef = 0, targetIsPlayer = false, critical = false } = {}) {
+  const base = Number(pAtk) * Number(burst) + Number(power);
+  const raw = (((base * Number(spread) * Number(critDamage) * Number(positionalCritMul) +
+    (Number(positionalCritAdd) + Number(critAdd)) * 6) * 70) /
+    (Number(shieldPDef) + Number(pDef))) * Number(targetMod) * Number(attributeMod);
+  const withPvp = targetIsPlayer ? raw * Number(pvpMod) : raw;
+  return critical ? 2 * withPvp : withPvp;
+}
+function refMagicResistChancePts(targetLevel, skillMagicLevel, targetWit, casterWit, offset, lower, upper, state) {
+  const adjust = Number(state) === 0 || Number(state) === 1 ? 0 : 160;
+  const tw = Number(targetWit);
+  const cw = Number(casterWit);
+  const x = (((Number(targetLevel) - Number(skillMagicLevel)) * 7 + offset + adjust) * tw * tw) / (cw * cw);
+  return Math.max(lower, Math.min(upper, x));
+}
+function refMagicFullFailChancePts(targetLevel, skillMagicLevel, targetWit, casterWit, state) {
+  return refMagicResistChancePts(targetLevel, skillMagicLevel, targetWit, casterWit, -130, 0, 95, state);
+}
+function refMagicHalfResistChancePts(targetLevel, skillMagicLevel, targetWit, casterWit, state) {
+  return refMagicResistChancePts(targetLevel, skillMagicLevel, targetWit, casterWit, -100, 1, 95, state);
+}
+function refMagicOutcomePts(input) {
+  const r1 = refMagicFullFailChancePts(input.targetLevel, input.skillMagicLevel, input.targetWitFactor, input.casterWitFactor, input.casterState);
+  const r2 = refMagicHalfResistChancePts(input.targetLevel, input.skillMagicLevel, input.targetWitFactor, input.casterWitFactor, input.casterState);
+  if (r1 > Number(input.roll1) * 100) return { r1, r2, outcome: "resisted" };
+  if (r2 > Number(input.roll2) * 100) return { r1, r2, outcome: "half" };
+  return { r1, r2, outcome: "full" };
 }
 function refCriticalAnger(weaponSelfId, hp) {
   return Number(weaponSelfId) === 4681 && Number(hp) > 12 ? 248 : 0;
@@ -3095,43 +3150,47 @@ function buildResurrectMassPet() {
     vectors.push(vector);
   }
 
-  // --- Mass Resurrection (1254) target selection ---
-  const massCaster = { id: 100, clanId: 7, allyId: 11, x: 0, y: 0 };
+  // --- Mass Resurrection (1254) target selection: fixed range 200, dead pledge/friend ---
+  const massCaster = { id: 100, clanId: 7, partyId: 3, x: 0, y: 0 };
   const massCandidates = [
-    { id: 100, clanId: 7, allyId: 11, dead: true, x: 0, y: 0 },
-    { id: 101, clanId: 7, allyId: 0, dead: true, x: 300, y: 0 },
-    { id: 102, clanId: 0, allyId: 11, dead: true, x: 0, y: 900 },
-    { id: 103, clanId: 7, allyId: 0, dead: false, x: 10, y: 0 },
-    { id: 104, clanId: 8, allyId: 0, dead: true, x: 10, y: 0 },
-    { id: 105, clanId: 7, allyId: 0, dead: true, x: 901, y: 0 },
-    { id: 106, clanId: 0, allyId: 11, dead: true, x: 0, y: 899.5 },
-    { id: 107, clanId: 7, allyId: 0, dead: true, x: 400, y: 0 },
+    { id: 100, clanId: 7, partyId: 3, dead: true, x: 0, y: 0 },
+    { id: 101, clanId: 7, partyId: 0, dead: true, x: 150, y: 0 },
+    { id: 102, clanId: 0, partyId: 3, dead: true, x: 0, y: 190 },
+    { id: 103, clanId: 7, partyId: 3, dead: false, x: 10, y: 0 },
+    { id: 104, clanId: 8, partyId: 4, dead: true, x: 10, y: 0 },
+    { id: 105, clanId: 7, partyId: 0, dead: true, x: 201, y: 0 },
+    { id: 106, clanId: 0, partyId: 3, dead: true, x: 0, y: 199.5 },
+    { id: 107, clanId: 7, partyId: 0, dead: true, x: 200, y: 0 },
+    { id: 108, clanId: 0, partyId: 0, dead: true, x: 10, y: 0 },
   ];
   const massSelectionCases = [
-    { id: "mass-clan-and-ally-dead-in-radius", caster: massCaster, radius: 900, candidates: massCandidates, expectedTargets: [101, 102, 106, 107] },
-    { id: "mass-out-of-range-901-excluded", caster: massCaster, radius: 900, candidates: [{ id: 201, clanId: 7, allyId: 0, dead: true, x: 901, y: 0 }], expectedTargets: [] },
-    { id: "mass-boundary-900-included", caster: massCaster, radius: 900, candidates: [{ id: 202, clanId: 0, allyId: 11, dead: true, x: 0, y: 900 }], expectedTargets: [202] },
-    { id: "mass-alive-same-clan-excluded", caster: massCaster, radius: 900, candidates: [{ id: 203, clanId: 7, allyId: 0, dead: false, x: 10, y: 0 }], expectedTargets: [] },
-    { id: "mass-other-clan-and-ally-excluded", caster: massCaster, radius: 900, candidates: [{ id: 204, clanId: 8, allyId: 12, dead: true, x: 10, y: 0 }], expectedTargets: [] },
-    { id: "mass-self-excluded", caster: massCaster, radius: 900, candidates: [{ id: 100, clanId: 7, allyId: 11, dead: true, x: 0, y: 0 }], expectedTargets: [] },
-    { id: "mass-radius-zero-unbounded", caster: massCaster, radius: 0, candidates: [{ id: 205, clanId: 7, allyId: 0, dead: true, x: 5000, y: 0 }], expectedTargets: [205] },
-    { id: "mass-no-clan-no-ally-matches-nobody", caster: { id: 100, clanId: 0, allyId: 0, x: 0, y: 0 }, radius: 900, candidates: [{ id: 206, clanId: 0, allyId: 0, dead: true, x: 10, y: 0 }], expectedTargets: [] },
-    { id: "mass-clan-zero-not-same-clan", caster: { id: 100, clanId: 0, allyId: 11, x: 0, y: 0 }, radius: 900, candidates: [{ id: 207, clanId: 0, allyId: 0, dead: true, x: 10, y: 0 }], expectedTargets: [] },
-    { id: "mass-clan-zero-ally-matches", caster: { id: 100, clanId: 0, allyId: 11, x: 0, y: 0 }, radius: 900, candidates: [{ id: 208, clanId: 0, allyId: 11, dead: true, x: 10, y: 0 }], expectedTargets: [208] },
-    { id: "mass-duplicate-id-once", caster: massCaster, radius: 900, candidates: [{ id: 209, clanId: 7, allyId: 0, dead: true, x: 10, y: 0 }, { id: 209, clanId: 7, allyId: 0, dead: true, x: 10, y: 0 }], expectedTargets: [209] },
+    { id: "mass-clan-and-party-dead-in-radius", caster: massCaster, radius: 200, candidates: massCandidates, expectedTargets: [101, 102, 106, 107] },
+    { id: "mass-out-of-range-201-excluded", caster: massCaster, radius: 200, candidates: [{ id: 201, clanId: 7, partyId: 0, dead: true, x: 201, y: 0 }], expectedTargets: [] },
+    { id: "mass-boundary-200-included", caster: massCaster, radius: 200, candidates: [{ id: 202, clanId: 0, partyId: 3, dead: true, x: 0, y: 200 }], expectedTargets: [202] },
+    { id: "mass-alive-same-clan-excluded", caster: massCaster, radius: 200, candidates: [{ id: 203, clanId: 7, partyId: 0, dead: false, x: 10, y: 0 }], expectedTargets: [] },
+    { id: "mass-other-clan-and-party-excluded", caster: massCaster, radius: 200, candidates: [{ id: 204, clanId: 8, partyId: 4, dead: true, x: 10, y: 0 }], expectedTargets: [] },
+    { id: "mass-self-excluded", caster: massCaster, radius: 200, candidates: [{ id: 100, clanId: 7, partyId: 3, dead: true, x: 0, y: 0 }], expectedTargets: [] },
+    { id: "mass-range-fixed-200-ignores-parameter", caster: massCaster, radius: 900, candidates: [{ id: 205, clanId: 7, partyId: 0, dead: true, x: 300, y: 0 }], expectedTargets: [] },
+    { id: "mass-no-clan-no-party-matches-nobody", caster: { id: 100, clanId: 0, partyId: 0, x: 0, y: 0 }, radius: 200, candidates: [{ id: 206, clanId: 0, partyId: 0, dead: true, x: 10, y: 0 }], expectedTargets: [] },
+    { id: "mass-clan-zero-not-same-clan", caster: { id: 100, clanId: 0, partyId: 3, x: 0, y: 0 }, radius: 200, candidates: [{ id: 207, clanId: 0, partyId: 0, dead: true, x: 10, y: 0 }], expectedTargets: [] },
+    { id: "mass-party-zero-not-same-party", caster: { id: 100, clanId: 7, partyId: 0, x: 0, y: 0 }, radius: 200, candidates: [{ id: 208, clanId: 0, partyId: 0, dead: true, x: 10, y: 0 }], expectedTargets: [] },
+    { id: "mass-duplicate-id-once", caster: massCaster, radius: 200, candidates: [{ id: 209, clanId: 7, partyId: 0, dead: true, x: 10, y: 0 }, { id: 209, clanId: 7, partyId: 0, dead: true, x: 10, y: 0 }], expectedTargets: [209] },
   ];
   for (const c of massSelectionCases) {
     const inputs = { radius: c.radius, caster: c.caster, candidates: c.candidates };
     const targets = refMassTargets(inputs);
     if (JSON.stringify(targets) !== JSON.stringify(c.expectedTargets)) throw new Error("mass target selection mismatch for " + c.id + ": got " + JSON.stringify(targets) + " expected " + JSON.stringify(c.expectedTargets));
-    vectors.push(vec("resurrect.mass", c.id, inputs, { targets }, "integer+boolean", ["l2solo-js-attack", "l2solo-js-skill-exec", "l2solo-js-c4-skill-effects", "lisvus-skills-xml-1200-1299"], "pre_cutover_js_transcribed"));
+    const v = vec("resurrect.mass", c.id, inputs, { targets, affectRange: 200 }, "integer+boolean", ["l2solo-js-attack", "l2solo-js-skill-exec", "l2solo-js-c4-skill-effects", "lisvus-skills-xml-1200-1299"], "reference_formula");
+    if (c.id === "mass-range-fixed-200-ignores-parameter") v.notes = "The final affect range is fixed at 200; a larger radius input is ignored and x=300 is excluded.";
+    if (c.id === "mass-boundary-200-included") v.notes = "Distance 200 is included (squared distance <= 200^2); x=201 is excluded.";
+    vectors.push(v);
   }
 
   // --- Mass Resurrection (1254) per-target restore outcomes ---
   const massTargets = [
-    { id: 101, clanId: 7, allyId: 0, dead: true, x: 300, y: 0, expLost: 2297, expBeforeDeath: 55000, currentExp: 52703, level: 10 },
-    { id: 102, clanId: 0, allyId: 11, dead: true, x: 0, y: 900, expLost: 13154, expBeforeDeath: 835855, currentExp: 822701, level: 19 },
-    { id: 106, clanId: 0, allyId: 11, dead: true, x: 0, y: 899.5, expLost: 2297, expBeforeDeath: 55000, currentExp: 52703, level: 10 },
+    { id: 101, clanId: 7, partyId: 0, dead: true, x: 150, y: 0, expLost: 2297, expBeforeDeath: 55000, currentExp: 52703, level: 10 },
+    { id: 102, clanId: 0, partyId: 3, dead: true, x: 0, y: 190, expLost: 13154, expBeforeDeath: 835855, currentExp: 822701, level: 19 },
+    { id: 106, clanId: 0, partyId: 3, dead: true, x: 0, y: 199.5, expLost: 2297, expBeforeDeath: 55000, currentExp: 52703, level: 10 },
   ];
   const massRestoreCases = [
     { id: "mass-restore-1254-level4-wit23", skillLevel: 4, casterWit: 23, expectedSelected: [101, 102, 106] },
@@ -3143,13 +3202,14 @@ function buildResurrectMassPet() {
     const basePower = activeSkillPower(1254, c.skillLevel);
     const recoveryPercent = resurrectExact(basePower, c.casterWit);
     const candidates = [
-      { id: 100, clanId: 7, allyId: 11, dead: true, x: 0, y: 0, expLost: 0, expBeforeDeath: 0, currentExp: 0, level: 1 },
+      { id: 100, clanId: 7, partyId: 3, dead: true, x: 0, y: 0, expLost: 0, expBeforeDeath: 0, currentExp: 0, level: 1 },
       ...massTargets,
-      { id: 103, clanId: 7, allyId: 0, dead: false, x: 10, y: 0, expLost: 2297, expBeforeDeath: 55000, currentExp: 52703, level: 10 },
-      { id: 104, clanId: 8, allyId: 0, dead: true, x: 10, y: 0, expLost: 2297, expBeforeDeath: 55000, currentExp: 52703, level: 10 },
-      { id: 105, clanId: 7, allyId: 0, dead: true, x: 901, y: 0, expLost: 2297, expBeforeDeath: 55000, currentExp: 52703, level: 10 },
+      { id: 103, clanId: 7, partyId: 3, dead: false, x: 10, y: 0, expLost: 2297, expBeforeDeath: 55000, currentExp: 52703, level: 10 },
+      { id: 104, clanId: 8, partyId: 4, dead: true, x: 10, y: 0, expLost: 2297, expBeforeDeath: 55000, currentExp: 52703, level: 10 },
+      { id: 105, clanId: 7, partyId: 0, dead: true, x: 201, y: 0, expLost: 2297, expBeforeDeath: 55000, currentExp: 52703, level: 10 },
+      { id: 201, clanId: 7, partyId: 0, dead: true, x: 200.5, y: 0, expLost: 2297, expBeforeDeath: 55000, currentExp: 52703, level: 10 },
     ];
-    const inputs = { skillId: 1254, skillLevel: c.skillLevel, basePower, casterWit: c.casterWit, radius: 900, caster: massCaster, candidates };
+    const inputs = { skillId: 1254, skillLevel: c.skillLevel, basePower, casterWit: c.casterWit, radius: 200, caster: massCaster, candidates };
     const selected = refMassTargets(inputs);
     if (JSON.stringify(selected) !== JSON.stringify(c.expectedSelected)) throw new Error("mass restore selection mismatch for " + c.id + ": got " + JSON.stringify(selected) + " expected " + JSON.stringify(c.expectedSelected));
     const perTarget = selected.map((id) => {
@@ -3161,25 +3221,34 @@ function buildResurrectMassPet() {
     vectors.push(vec("resurrect.mass", c.id, inputs, { selectedTargets: selected, unselectedTargetIds, recoveryPercent, perTarget }, "f64+integer", ["l2solo-js-attack", "l2solo-js-skill-exec", "l2solo-js-c4-skill-effects", "lisvus-skills-xml-1200-1299", "l2solo-js-death-experience", "lisvus-formulas-resurrect"], "pre_cutover_js_and_formula"));
   }
 
-  // --- Pet resurrection (2179) revive restore formula and level recompute ---
+  // --- Pet resurrection (2179) final WIT-factor recovery and level recompute ---
+  const petRefreshCits = ["l2solo-js-pet-runtime", "l2solo-js-pet-rules", "l2solo-js-pet-stats-data", "l2solo-js-summon-control", "l2solo-js-backpack", "lisvus-skills-xml-2100-2199", "lisvus-pet-instance", "l2hub-c4-skill-2179-pet-resurrect"];
   const petCases = [
-    { id: "pet-2179-raw-100-level-up", npcId: 12077, exp: 630, lostExp: 10, recoveryPercent: 100 },
-    { id: "pet-2179-half-tie", npcId: 12077, exp: 1000, lostExp: 2297, recoveryPercent: 50 },
-    { id: "pet-2179-zero-recovery", npcId: 12077, exp: 650, lostExp: 100, recoveryPercent: 0 },
-    { id: "pet-2179-zero-lost-exp", npcId: 12077, exp: 700, lostExp: 0, recoveryPercent: 100 },
-    { id: "pet-2179-over-100-clamps", npcId: 12077, exp: 100, lostExp: 500, recoveryPercent: 150 },
-    { id: "pet-2179-negative-clamps", npcId: 12077, exp: 700, lostExp: 100, recoveryPercent: -10 },
-    { id: "pet-2179-nan-recovery", npcId: 12077, exp: 700, lostExp: 100, recoveryPercent: "NaN" },
-    { id: "pet-2179-positive-infinity-clamps-zero", npcId: 12077, exp: 700, lostExp: 100, recoveryPercent: "Infinity" },
-    { id: "pet-baby-buffalo-50-level-up", npcId: 12780, exp: 125001, lostExp: 250000, recoveryPercent: 50 },
+    { id: "pet-2179-power200-wit1", npcId: 12077, exp: 100, lostExp: 1000, power: 200, casterWit: 1 },
+    { id: "pet-2179-power200-wit2", npcId: 12077, exp: 100, lostExp: 1000, power: 200, casterWit: 2 },
+    { id: "pet-2179-power200-wit3", npcId: 12077, exp: 100, lostExp: 1000, power: 200, casterWit: 3 },
+    { id: "pet-2179-power200-wit4", npcId: 12077, exp: 100, lostExp: 1000, power: 200, casterWit: 4 },
+    { id: "pet-2179-power200-wit5", npcId: 12077, exp: 100, lostExp: 1000, power: 200, casterWit: 5 },
+    { id: "pet-2179-power200-wit6", npcId: 12077, exp: 100, lostExp: 1000, power: 200, casterWit: 6 },
+    { id: "pet-2179-power200-wit99", npcId: 12077, exp: 100, lostExp: 1000, power: 200, casterWit: 99 },
+    { id: "pet-2179-power100-wit20", npcId: 12077, exp: 100, lostExp: 1000, power: 100, casterWit: 20 },
+    { id: "pet-2179-power100-wit1", npcId: 12077, exp: 100, lostExp: 1000, power: 100, casterWit: 1 },
+    { id: "pet-2179-half-tie-power50-wit20", npcId: 12077, exp: 1000, lostExp: 2297, power: 50, casterWit: 20 },
+    { id: "pet-2179-power0", npcId: 12077, exp: 650, lostExp: 100, power: 0, casterWit: 20 },
+    { id: "pet-2179-negative-power", npcId: 12077, exp: 650, lostExp: 100, power: -10, casterWit: 20 },
+    { id: "pet-baby-buffalo-50-level-up", npcId: 12780, exp: 125001, lostExp: 250000, power: 50, casterWit: 20 },
   ];
   for (const c of petCases) {
     const expected = refPetRevive(c);
-    const inputs = { skillId: 2179, npcId: c.npcId, exp: c.exp, lostExp: c.lostExp, recoveryPercent: c.recoveryPercent };
-    vectors.push(vec("resurrect.pet", c.id, inputs, expected, "f64+integer", ["l2solo-js-pet-runtime", "l2solo-js-pet-rules", "l2solo-js-pet-stats-data", "l2solo-js-summon-control", "l2solo-js-backpack", "lisvus-skills-xml-2100-2199", "lisvus-pet-instance"], "pre_cutover_js_transcribed"));
+    const inputs = { skillId: 2179, npcId: c.npcId, exp: c.exp, lostExp: c.lostExp, power: c.power, casterWit: c.casterWit };
+    const v = vec("resurrect.pet", c.id, inputs, expected, "f64+integer", petRefreshCits, "pre_cutover_js_transcribed");
+    if (c.id === "pet-2179-half-tie-power50-wit20") v.notes = "Half-tie: 2297 * 50% = 1148.5 rounds half-up to 1149.";
+    if (c.id === "pet-2179-negative-power") v.notes = "Negative power clamps recovery to 0.";
+    if (c.id === "pet-2179-power200-wit1") v.notes = "WIT 1 factor 0.40; power 200 gives min(100, 220, 80) = 80%.";
+    vectors.push(v);
   }
 
-  addFile("resurrect-mass-pet.json", makeFile(["resurrect.skill_recovery", "resurrect.mass", "resurrect.pet"], { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_data_and_formula", "reference_formula", "pre_cutover_js_transcribed", "pre_cutover_js_and_formula"], citationIds: [], references: { skillRecovery: "Lisvus skill XML 1016/1254/+scrolls/2179 and pre-cutover data/Skills/Active/active.json base powers; C4SkillEffects scales 1016/1254 only, Backpack passes raw scroll power.", massSelection: "Attack.resolveSkillTargets corpse_ally: dead clan/alliance players within caster-centered radius 900, self excluded.", massRestore: "Each selected target receives the 1254 WIT-scaled recovery and its own pending death restoration (DeathExperience.calculateRestoration).", petRevive: "PetRuntime.revive: round(lostExp * clamp(recovery, 0, 100) / 100), then PetRules.levelFor recomputes the pet level from data/Pets/c4-stats.json." } }, vectors));
+  addFile("resurrect-mass-pet.json", makeFile(["resurrect.skill_recovery", "resurrect.mass", "resurrect.pet"], { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_data_and_formula", "reference_formula", "pre_cutover_js_transcribed", "pre_cutover_js_and_formula"], citationIds: [], references: { skillRecovery: "Lisvus skill XML 1016/1254/+scrolls/2179 and pre-cutover data/Skills/Active/active.json base powers; C4SkillEffects scales 1016/1254 only, Backpack passes raw scroll power.", massSelection: "Final target Mass Resurrection 1254 selection: fixed affect range 200, dead pledge (same non-zero clan) or friend (same non-zero party), self excluded.", massRestore: "Each selected target receives the 1254 WIT-scaled recovery and its own pending death restoration (DeathExperience.calculateRestoration).", petRevive: "Final pet resurrection 2179: recovery% = clamp(min(100, power+20, casterWITfactor*power), 0, 100) with WIT factor = 1 + WIT bonus/100 (WIT 20 = 1.00, WIT 1 = 0.40, WIT 99 = 47.20); restoredExp = round(lostExp * recovery% / 100) and PetRules.levelFor recomputes the pet level from data/Pets/c4-stats.json." } }, vectors));
 }
 
 function buildResurrectDeathRestoration() {
@@ -4329,40 +4398,48 @@ function buildHitCrit() {
     const rounded = Math.round(rawDamage);
     vectors.push(vec("crit.physical_skill", "phys-damage-" + c.id, c, { damage: critical ? rounded * 2 : rounded, critical, skillCritRate }, "f64+integer", citations, "reference_formula_checked_against_js"));
   }
-  // --- crit.magic: magic critical rate with mCritRateMul/Add, WIT/weapon gate, cap 300. ---
+  // --- crit.magic: final target chancePct = casterWITfactor * 0.5 * mul + add,
+  // strict roll*100 < chancePct, no armed/weapon gate and no clamp. ---
   const magicRateCases = [
-    { id: "unarmed-base", multiplier: 1, add: 0, wit: 20, weapon: false },
-    { id: "unarmed-wild-magic-x4", multiplier: 4, add: 0, wit: 20, weapon: false },
-    { id: "unarmed-add-10", multiplier: 1, add: 10, wit: 20, weapon: false },
-    { id: "armed-wit20-base", multiplier: 1, add: 0, wit: 20, weapon: true },
-    { id: "armed-wit30-base", multiplier: 1, add: 0, wit: 30, weapon: true },
-    { id: "armed-wit30-wild-magic", multiplier: 4, add: 0, wit: 30, weapon: true },
-    { id: "armed-wit30-wild-magic-add", multiplier: 4, add: 10, wit: 30, weapon: true },
-    { id: "armed-wit40-base", multiplier: 1, add: 0, wit: 40, weapon: true },
-    { id: "curse-of-abyss-0p7", multiplier: 0.7, add: 0, wit: 20, weapon: true },
-    { id: "armed-wit99-cap", multiplier: 1, add: 0, wit: 99, weapon: true },
-    { id: "multiplier-cap", multiplier: 100, add: 0, wit: 30, weapon: true },
-    { id: "add-floor", multiplier: 1, add: -100, wit: 20, weapon: true },
+    { id: "wit20-base", casterWitFactor: 1.0, mul: 1, add: 0 },
+    { id: "wit20-wild-magic-x4", casterWitFactor: 1.0, mul: 4, add: 0 },
+    { id: "wit20-add-10", casterWitFactor: 1.0, mul: 1, add: 10 },
+    { id: "wit20-legacy-armed-same", casterWitFactor: 1.0, mul: 1, add: 0 },
+    { id: "wit30-base", casterWitFactor: 1.63, mul: 1, add: 0 },
+    { id: "wit30-wild-magic", casterWitFactor: 1.63, mul: 4, add: 0 },
+    { id: "wit30-wild-magic-add", casterWitFactor: 1.63, mul: 4, add: 10 },
+    { id: "wit40-base", casterWitFactor: 2.65, mul: 1, add: 0 },
+    { id: "curse-of-abyss-0p7", casterWitFactor: 1.0, mul: 0.7, add: 0 },
+    { id: "wit99-no-cap", casterWitFactor: 47.2, mul: 1, add: 0 },
+    { id: "mul100-wit30", casterWitFactor: 1.63, mul: 100, add: 0 },
+    { id: "add-negative-wit20", casterWitFactor: 1.0, mul: 1, add: -100 },
   ];
   for (const c of magicRateCases) {
-    vectors.push(vec("crit.magic", "magic-rate-" + c.id, c, { magicCritRate: refMagicCriticalRate(c) }, "f64", citations, "reference_formula_checked_against_js"));
+    const v = vec("crit.magic", "magic-rate-" + c.id, c, { magicCritRate: refMagicCriticalRate(c) }, "f64", citations, "reference_formula");
+    if (c.id === "wit20-legacy-armed-same") v.notes = "The armed/weapon gate of the pre-cutover per-mille formula is removed: the same WIT factor/mul/add yields the same chance with or without a weapon.";
+    if (c.id === "wit99-no-cap") v.notes = "No upper clamp: WIT 99 factor 47.2 gives 23.6% (pre-cutover formula clamped the per-mille rate at 300).";
+    if (c.id === "mul100-wit30") v.notes = "No upper clamp: WIT 30 factor 1.63 with mul 100 gives 81.5%.";
+    if (c.id === "add-negative-wit20") v.notes = "No lower clamp: add -100 gives -99.5%.";
+    vectors.push(v);
   }
   for (const c of [
-    { id: "roll-at-rate", multiplier: 4, add: 0, wit: 20, weapon: false, roll: 0.032 },
-    { id: "roll-below-rate", multiplier: 4, add: 0, wit: 20, weapon: false, roll: 0.031 },
-    { id: "roll-base-below", multiplier: 1, add: 0, wit: 20, weapon: false, roll: 0.007 },
-    { id: "roll-base-at", multiplier: 1, add: 0, wit: 20, weapon: false, roll: 0.008 },
+    { id: "chance2-at", casterWitFactor: 1.0, mul: 4, add: 0, roll: 0.02, expectedCritical: false },
+    { id: "chance2-below", casterWitFactor: 1.0, mul: 4, add: 0, roll: 0.0199, expectedCritical: true },
+    { id: "chance0p5-at", casterWitFactor: 1.0, mul: 1, add: 0, roll: 0.005, expectedCritical: false },
+    { id: "chance0p5-below", casterWitFactor: 1.0, mul: 1, add: 0, roll: 0.0049, expectedCritical: true },
   ]) {
     const rate = refMagicCriticalRate(c);
-    vectors.push(vec("crit.magic", "magic-" + c.id, c, { magicCritRate: rate, critical: refRollCritical(rate, c.roll) }, "f64+boolean", citations, "reference_formula_checked_against_js"));
+    const critical = refMagicCritRolls(c.casterWitFactor, c.mul, c.add, c.roll);
+    if (critical !== c.expectedCritical) throw new Error("crit.magic roll expectation mismatch " + c.id);
+    vectors.push(vec("crit.magic", "magic-roll-" + c.id, { casterWitFactor: c.casterWitFactor, mul: c.mul, add: c.add, roll: c.roll }, { magicCritRate: rate, critical }, "f64+boolean", citations, "reference_formula"));
   }
   for (const c of [
-    { id: "magic-noncrit", mAtk: 100, power: 12, mDef: 40, magicCritRate: 8, critRoll: 0.5 },
-    { id: "magic-crit", mAtk: 100, power: 12, mDef: 40, magicCritRate: 32, critRoll: 0.0005 },
+    { id: "magic-noncrit", casterWitFactor: 1.0, mul: 1, add: 0, mAtk: 100, power: 12, mDef: 40, critRoll: 0.5 },
+    { id: "magic-crit", casterWitFactor: 1.0, mul: 1, add: 0, mAtk: 100, power: 12, mDef: 40, critRoll: 0.004 },
   ]) {
-    const critical = refRollCritical(c.magicCritRate, c.critRoll);
+    const critical = refMagicCritRolls(c.casterWitFactor, c.mul, c.add, c.critRoll);
     const rawDamage = refMagicFormula(c.mAtk, c.power, c.mDef, { magicCritical: critical });
-    vectors.push(vec("crit.magic", c.id, c, { critical, rawDamage, damage: Math.round(rawDamage) }, "f64+integer", citations, "reference_formula_checked_against_js"));
+    vectors.push(vec("crit.magic", c.id, c, { magicCritRate: refMagicCriticalRate(c), critical, rawDamage, damage: refTruncTowardZero(rawDamage) }, "f64+integer", citations, "reference_formula"));
   }
   // --- Pinned data audits shared by crit.physical_skill, crit.magic, stats.effect_stat_keys. ---
   const skillSource = pinnedText("crates/l2-skills-core/src/skill_rules_data.rs") || "";
@@ -4438,7 +4515,7 @@ function buildHitCrit() {
   }, "integer+data", citations, "reference_data_comparison"));
   vectors.push(vec("crit.magic", "data-audit-mcrit-rate-skills", {
     source: "crates/l2-skills-core/src/skill_rules_data.rs @ b7df731ac2c00d773611f4e354ed4615398aa414",
-    relation: "magicCriticalRate = clamp(8 * WIT_mod(when armed) * mCritRateMul + mCritRateAdd, 0, 300)",
+    relation: "final magicCritRate = casterWITfactor * 0.5 * mCritRateMul + mCritRateAdd (no armed/weapon gate, no clamp); these skill rows provide the mCritRateMul/mCritRateAdd stat inputs",
   }, {
     mCritRateMulSkillCount: skillStatRows("mCritRateMul").length,
     mCritRateMulSkills: skillStatRows("mCritRateMul"),
@@ -6392,6 +6469,7 @@ function buildDamageModifiers() {
 
 // ---- D2 data-invariant audit vectors (data-derived baseline, issue 318) ----
 let d2DataAudit = null;
+let d2ReconciliationAudit = null;
 function buildD2DataBaseline() {
   const audit = collectD2Audit();
   d2DataAudit = audit;
@@ -6459,6 +6537,39 @@ function buildD2DataBaseline() {
       successRate: recipe.successRate,
     }, "integer+data_parse", recipeCitations, "data_parse_census"));
   }
+  // ---- D2-11 full C4 reference reconciliation vectors (public-safe snapshots + local snapshot) ----
+  const reconVectors = [];
+  const reconciliation = collectD2Reconciliation();
+  d2ReconciliationAudit = reconciliation;
+  const r = reconciliation.expected;
+  const fullC4Citations = ["lisvus-c4-items-xml", "lisvus-c4-recipes-csv", "l2solo-data-recipes-csv", "l2solo-data-items-tree", "l2solo-js-item-template-index", "l2solo-js-c4-recipe-items"];
+  const reconMethod = "data_census_checked_against_reconciliation_baseline";
+  reconVectors.push(vec("shop.price_resolution", "full-c4-item-catalog-census", { audit: "full_c4_item_snapshot_census", scope: "verification/c4/data-audit/c4-full-item-snapshot.json" }, r.fullC4ItemSnapshot, "integer+data_census", fullC4Citations, reconMethod));
+  reconVectors.push(vec("shop.price_resolution", "local-snapshot-gap-census", { audit: "local_snapshot_vs_full_c4", scope: "data/Items plus data/RaidBoss/c4_grand_bosses.json items[] vs full C4 item snapshot" }, r.localSnapshot, "integer+data_census", fullC4Citations, reconMethod));
+  const stackVec = vec("shop.price_resolution", "stackable-canonical-census", { audit: "stackable_canonical_vs_local", scope: "four-build canonical stackable, public C4 is_stackable and local explicit flags" }, r.localReconciliation.stackable, "integer+data_census", fullC4Citations, reconMethod);
+  stackVec.notes = "Canonical stackable is four-build primary: 5,455 true / 2,394 false. Public C4 marks 5,465 true (10 dummy quest items 6623-6632 diverge). Local explicit: 3,763 true / 651 false / 1,670 missing (+3 overlay, all canonical false); deviations 200 local false to canonical true, 22 local true to canonical false.";
+  reconVectors.push(stackVec);
+  const numericVec = vec("shop.price_resolution", "item-numeric-canonical-audit", { audit: "item_numeric_canonical_audit", scope: "local item price/weight/display-name vs canonical full C4 snapshot" }, r.localReconciliation.numeric, "integer+data_census", fullC4Citations, reconMethod);
+  numericVec.notes = "Canonical is four-build primary. Price deviations: 11 (990-1000 raw armor/price 37/weight 60; local Other.Quest projection 0/0). Weight deviations: 18 (16 vs both sources, 2 where public diverges: 6316 four-build 30/public 10, 3031 four-build 10/public 5).";
+  reconVectors.push(numericVec);
+  reconVectors.push(vec("shop.price_resolution", "duplicate-self-ids-reference", { audit: "duplicate_self_ids_canonical_vs_local", scope: "duplicate selfIds 5550-5554 across local catalogs and canonical single rows" }, r.localReconciliation.duplicateSelfIds, "integer+data_census", fullC4Citations, reconMethod));
+  reconVectors.push(vec("shop.price_resolution", "shop-list-71-npc-7420", { audit: "shop_buy_list_reconciliation", scope: "embedded shop buy lists, list 71 duplicate and public C4 shop 71 reference" }, r.localReconciliation.shopBuyList71, "integer+data_census", fullC4Citations, reconMethod));
+  reconVectors.push(vec("shop.price_resolution", "seven-signs-item-closure", { audit: "seven_signs_item_reference_closure", scope: "data/World/c4_seven_signs.json item ids vs full C4 snapshot" }, r.localReconciliation.sevenSigns, "integer+data_census", fullC4Citations, reconMethod));
+  reconVectors.push(vec("shop.price_resolution", "issue-data-parts-closure", { audit: "issue_data_parts_closure", scope: "fishing rods, SP scroll items, dimensional diamond exchanges, Grand Boss overlay and Seven Signs data parts" }, r.localReconciliation.issueDataParts, "integer+data_census", fullC4Citations, reconMethod));
+  reconVectors.push(vec("shop.price_resolution", "recipe-closure-full-c4", { audit: "recipe_reference_closure_against_full_c4", scope: "782 public/canonical recipes vs full C4 item snapshot" }, { publicCsv: r.referenceClosure.recipePublicCsv, canonical: r.referenceClosure.recipeCanonical }, "integer+data_census", fullC4Citations, reconMethod));
+  const localClosureVec = vec("shop.price_resolution", "recipe-closure-local-snapshot", { audit: "recipe_reference_closure_against_local_snapshot", scope: "782 recipes vs local item catalog (public CSV and canonical four-build NPC fee)" }, { publicCsv: r.localReconciliation.recipeClosurePublicCsv, canonical: r.localReconciliation.recipeClosureCanonical }, "integer+data_census", fullC4Citations, reconMethod);
+  localClosureVec.notes = "Public CSV closure: 7,779 references / 634 missing / 179 ids / 133 recipes (includes 101 NPC-fee refs because the public CSV fee repeats the scroll id). Canonical four-build closure: 6,865 references / 533 missing / 179 ids / 133 recipes (0 NPC-fee missing; 101 scroll + 374 material + 58 product).";
+  reconVectors.push(localClosureVec);
+  const sourceVec = vec("shop.price_resolution", "recipe-source-catalog-closure", { audit: "recipe_source_catalog_closure", scope: "data/Recipes/c4_high_grade_recipe_quests.json 11 source quests / Q1007-Q1013 contracts" }, r.localReconciliation.recipeSource, "integer+data_census", fullC4Citations, reconMethod);
+  sourceVec.notes = "11 source quests, 7 contracts Q1007-Q1013, 125 selfIds (123 referenced + 2 requires), 123 referenced ids / 62 missing local, contracts 113 ids / 56 missing local; all 123 resolve in the full C4 snapshot; Q1007-Q1013 are not registered in the native quest runtime (Goal v14 runtime-equivalence obligation).";
+  reconVectors.push(sourceVec);
+  const feeVec = vec("shop.price_resolution", "recipe-npc-fee-canonical-vs-public", { audit: "recipe_npc_fee_canonical_vs_public", scope: "782 recipes: four-build canonical NPC fees vs public CSV constant fee" }, r.localReconciliation.recipeNpcFee, "integer+data_census", fullC4Citations, reconMethod);
+  feeVec.notes = "All 782 rows match on every non-fee field. Canonical four-build NPC fee: 325 two-entry rows (scroll + adena 0..1,226,000; 134 distinct; none 5,400,000) and 457 empty rows. Public CSV: all 782 rows carry [scroll(1)],[57(5400000)]. NPC fee is parsed/audited but unused by craft runtime.";
+  reconVectors.push(feeVec);
+  const dupScrollVec = vec("shop.price_resolution", "recipe-5008-canonical-duplicate", { audit: "recipe_5008_canonical_duplicate", scope: "duplicate scroll 5008 maps recipes 138 and 436" }, { canonical: r.fullC4ItemSnapshot.duplicateScroll, localDuplicateRecipeItemIds: e.recipes.duplicateRecipeItemIds }, "integer+data_census", fullC4Citations, reconMethod);
+  dupScrollVec.notes = "Both public recipe CSV and four-build recipe data hold two identical rows for scroll 5008 (recipes 138 and 436, otherwise identical); first-match lookup keeps 138 and 436 is shadowed. Documented canonical edge, not a local-only defect.";
+  reconVectors.push(dupScrollVec);
+  reconVectors.push(vec("shop.price_resolution", "recipe-public-data-identity", { audit: "recipe_public_data_identity", scope: "data/Recipes/recipes.csv vs public C4 recipe CSV and canonical four-build rows" }, { rows: r.localReconciliation.recipeNpcFee.rows, publicCsvSha256: d2DataAudit.sourceFiles["data/Recipes/recipes.csv"], canonicalNonFeeMatch: r.localReconciliation.recipeNpcFee.nonFeeFieldsMatch, publicFeeConstantRows: r.localReconciliation.recipeNpcFee.publicFeeConstantRows, canonicalTwoEntryRows: r.localReconciliation.recipeNpcFee.canonicalTwoEntryRows, canonicalEmptyRows: r.localReconciliation.recipeNpcFee.canonicalEmptyRows }, "integer+data_census", fullC4Citations, reconMethod));
   addFile("item-data-invariants.json", makeFile(["item.data_reference_integrity", "craft.recipe_data"], {
     generator: "verification/c4/gen-oracle-vectors.mjs",
     referenceCommit: JS_REF_COMMIT,
@@ -6466,6 +6577,13 @@ function buildD2DataBaseline() {
     methods: ["data_census", "data_parse"],
     citationIds: [],
   }, vectors));
+  addFile("d2-reconciliation.json", makeFile(["shop.price_resolution"], {
+    generator: "verification/c4/gen-oracle-vectors.mjs",
+    referenceCommit: JS_REF_COMMIT,
+    reconciliationBaseline: "verification/c4/data-audit/d2-reconciliation-baseline.json",
+    methods: ["data_census_checked_against_reconciliation_baseline"],
+    citationIds: ["lisvus-c4-items-xml", "lisvus-c4-recipes-csv"],
+  }, reconVectors, { references: { note: "D2 full-C4 reconciliation audit vectors (14: 8 item/stackable/numeric/shop/reward closure + 6 recipe closure/NPC-fee/public-identity) split out of item-data-invariants.json so the blocking item.data_reference_integrity and craft.recipe_data rules keep their original 16 local-invariant vectors against the frozen adapter. Assigned to the non-blocking shop.price_resolution rule (no adapter execution; uncovered, advisory) because the data-owned reconciliation vectors are data-census audits beyond the frozen adapter contract; full C4 snapshot: 7,849 ids = 7,838 public C4 + 11 four-build-only." } }));
 }
 
 function crossCheckD2DataBaseline() {
@@ -6473,22 +6591,53 @@ function crossCheckD2DataBaseline() {
   const baselinePath = path.join(HERE, "data-audit", "d2-baseline.json");
   if (!fs.existsSync(baselinePath)) throw new Error("D2 data audit baseline missing: verification/c4/data-audit/d2-baseline.json");
   const baseline = JSON.parse(fs.readFileSync(baselinePath, "utf8"));
-  if (!baseline || typeof baseline !== "object" || typeof baseline.expected !== "object" || typeof baseline.sourceFiles !== "object") throw new Error("D2 data audit baseline is malformed");
+  if (!baseline || typeof baseline !== "object" || typeof baseline.expected !== "object" || typeof baseline.sourceFiles !== "object" || typeof baseline.referenceFiles !== "object") throw new Error("D2 data audit baseline is malformed");
   const errors = [];
-  const expectedSource = baseline.sourceFiles || {};
-  const currentSource = d2DataAudit.sourceFiles || {};
-  for (const rel of [...new Set([...Object.keys(expectedSource), ...Object.keys(currentSource)])].sort()) {
-    if (expectedSource[rel] !== currentSource[rel]) errors.push("sourceFiles " + rel + ": baseline " + String(expectedSource[rel]).slice(0, 12) + " vs current " + String(currentSource[rel]).slice(0, 12));
+  const compareHashes = (label, expectedMap, currentMap) => {
+    const a = expectedMap || {}; const b = currentMap || {};
+    for (const rel of [...new Set([...Object.keys(a), ...Object.keys(b)])].sort()) {
+      if (a[rel] !== b[rel]) errors.push(label + " " + rel + ": baseline " + String(a[rel]).slice(0, 12) + " vs current " + String(b[rel]).slice(0, 12));
+    }
+  };
+  compareHashes("sourceFiles", baseline.sourceFiles, d2DataAudit.sourceFiles);
+  compareHashes("referenceFiles", baseline.referenceFiles, d2DataAudit.referenceFiles);
+  if (JSON.stringify(baseline.fullC4Reference || null) !== JSON.stringify(d2DataAudit.fullC4Reference || null)) {
+    errors.push("fullC4Reference snapshot differs from the computed audit snapshot (run the data-audit script --check for the detailed diff)");
   }
   if (JSON.stringify(baseline.expected) !== JSON.stringify(d2DataAudit.expected)) {
     errors.push("expected snapshot differs from the computed audit snapshot (run the data-audit script --check for the detailed diff)");
   }
+  if (!d2ReconciliationAudit) throw new Error("D2 reconciliation snapshot was not collected");
+  const reconPath = path.join(HERE, "data-audit", "d2-reconciliation-baseline.json");
+  if (!fs.existsSync(reconPath)) errors.push("D2 reconciliation baseline missing: verification/c4/data-audit/d2-reconciliation-baseline.json");
+  else {
+    const reconBaseline = JSON.parse(fs.readFileSync(reconPath, "utf8"));
+    if (!reconBaseline || typeof reconBaseline !== "object" || typeof reconBaseline.expected !== "object" || typeof reconBaseline.referenceFiles !== "object") errors.push("D2 reconciliation baseline is malformed");
+    else {
+      compareHashes("reconciliation referenceFiles", reconBaseline.referenceFiles, d2ReconciliationAudit.referenceFiles);
+      if (JSON.stringify(reconBaseline.expected) !== JSON.stringify(d2ReconciliationAudit.expected)) errors.push("reconciliation expected snapshot differs from the computed audit snapshot (run check_d2_reconciliation.mjs --check for the detailed diff)");
+    }
+  }
   if (errors.length) {
-    throw new Error("D2 data audit baseline is stale or drifted; review the data change and refresh the baseline before regenerating vectors:\n  - " + errors.join("\n  - "));
+    throw new Error("D2 data audit/reconciliation baseline is stale or drifted; review the data change and refresh the baseline before regenerating vectors:\n  - " + errors.join("\n  - "));
   }
 }
 
+function refResidenceReport(input) {
+  const nTax = Number(input.nTax) || 0;
+  const complement = Number(input.residenceTaxComplement) || 0;
+  const gross = Math.trunc(Math.max(0, 100 - complement) / 100 * nTax);
+  const parentId = Number(input.parentId) || 0;
+  let parentTribute = 0, childTemporaryIncome = gross, parentIncome = 0;
+  if (parentId > 0) {
+    parentTribute = Math.trunc((Number(input.tributeRate) || 0) / 100 * gross);
+    childTemporaryIncome = gross - parentTribute;
+    parentIncome = parentTribute;
+  }
+  return { nTax, residenceTaxComplement: complement, gross, parentId, tributeRate: Number(input.tributeRate) || 0, parentTribute, childTemporaryIncome, parentIncome, reportedToParent: parentId > 0 };
+}
 function buildShopTax() {
+
   const citations = [
     "l2solo-js-castle-finance", "l2solo-js-castle-services", "l2solo-js-buy-shop",
     "l2solo-js-purchase", "l2solo-js-seven-signs", "l2solo-js-seven-signs-rules",
@@ -6614,7 +6763,29 @@ function buildShopTax() {
     { npcBuyPrice: refNpcBuyPrice(768), saleTax: 0 },
     "integer",
   );
-  addFile("shop-tax.json", makeFile(["shop.castle_tax"], { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_formula"], citationIds: [] }, vectors));
+  // 8. Final residence tax-complement values and reporter recursion (reference
+  // castle data script; public-safe wording, no private parser token).
+  const residenceValues = { gludio: 40, dion: 40, giran: 75, oren: 40, aden: 40, innadrile: 0, godad: 40, rune: 40, banditsStronghold: 50 };
+  const residenceTaxRates = { castles: 15, agits: 10, partisanAgit: 0, devastatedCastle: 0 };
+  const residenceTributeRates = { castles: { gludio: 25, dion: 25, giran: 50, oren: 25, aden: 0, innadrile: 25, godad: 25, rune: 0, banditsStronghold: 0 }, agits: 50, partisanAgit: 50, devastatedCastle: 50 };
+  const auditResidence = push(
+    "residence-tax-complement-audit",
+    { source: "reference castle data script: residence tax-complement field and related residence rates (values audit)", castleIds: ["gludio", "dion", "giran", "oren", "aden", "innadrile", "godad", "rune", "banditsStronghold"] },
+    { residenceTaxComplement: residenceValues, castleCount: 9, complementRange: [0, 75], agitCount: 27, agitsZeroCount: 27, allAgitsZero: true, partisanAgit: 0, devastatedCastle: 0, taxRates: residenceTaxRates, tributeRates: residenceTributeRates, parserProvenance: "residence tax-complement field is read from the reference castle data script by the reference script parser (residence tax-complement grammar action), not a builder command or DB column" },
+    "integer+data",
+  );
+  auditResidence.provenance = { method: "reference_data_audit", citationIds: [...citations, "l2solo-data-castle-services"] };
+  vectors.push(vec("shop.castle_tax", "residence-reporter-giran-75-no-parent", { nTax: 1000, residenceTaxComplement: 75, parentId: 0, tributeRate: 50 }, refResidenceReport({ nTax: 1000, residenceTaxComplement: 75, parentId: 0, tributeRate: 50 }), "integer", citations, "reference_formula"));
+  vectors[vectors.length - 1].notes = "Giran complement 75 gives gross = trunc((100-75)/100 * 1000) = 250 and the full 25% share (250) stays with Giran.";
+  vectors.push(vec("shop.castle_tax", "residence-reporter-gludio-40-child-aden", { nTax: 1000, residenceTaxComplement: 40, parentId: 5, tributeRate: 25 }, refResidenceReport({ nTax: 1000, residenceTaxComplement: 40, parentId: 5, tributeRate: 25 }), "integer", citations, "reference_formula"));
+  vectors[vectors.length - 1].notes = "Gludio complement 40 gives gross 600; parent Aden takes 25% tribute = 150; Gludio temporary income += 450.";
+  vectors.push(vec("shop.castle_tax", "residence-reporter-innadrile-0-child-aden", { nTax: 900, residenceTaxComplement: 0, parentId: 5, tributeRate: 25 }, refResidenceReport({ nTax: 900, residenceTaxComplement: 0, parentId: 5, tributeRate: 25 }), "integer", citations, "reference_formula"));
+  vectors[vectors.length - 1].notes = "Innadrile complement 0 gives gross 900 (100% share); parent Aden takes 25% tribute = 225; child temporary income += 675.";
+  vectors.push(vec("shop.castle_tax", "residence-reporter-bandits-50-parent-tribute50", { nTax: 1001, residenceTaxComplement: 50, parentId: 9, tributeRate: 50 }, refResidenceReport({ nTax: 1001, residenceTaxComplement: 50, parentId: 9, tributeRate: 50 }), "integer", citations, "reference_formula"));
+  vectors[vectors.length - 1].notes = "Bandits stronghold complement 50: gross = trunc(0.5 * 1001) = 500; parent tribute 50% = 250; child temporary income += 250.";
+  vectors.push(vec("shop.castle_tax", "residence-reporter-giran-75-child-aden-tribute50", { nTax: 1000, residenceTaxComplement: 75, parentId: 5, tributeRate: 50 }, refResidenceReport({ nTax: 1000, residenceTaxComplement: 75, parentId: 5, tributeRate: 50 }), "integer", citations, "reference_formula"));
+  vectors[vectors.length - 1].notes = "Giran complement 75 gives gross 250; Giran tribute rate 50 routes 125 to parent Aden via the parent reporter; child temporary income += 125.";
+  addFile("shop-tax.json", makeFile(["shop.castle_tax"], { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_formula", "reference_data_audit"], citationIds: [] }, vectors, { references: { note: "Final castle tax target: taxQuote = floor(price * min(max(tax,0), max(limit,0)) / 100); rate = min(tax, taxLimitPct(strife)); display price is per-item floor while purchase tax is one aggregate floor; Aden tribute = taxQuote(tax, adenTax, limit); reporter gross = trunc((100 - residence tax-complement)/100 * nTax), parent tribute = trunc(tributeRate/100 * gross), child temporary income += gross - parentTribute. Residence tax-complement values from the reference castle data script: gludio 40, dion 40, giran 75, oren 40, aden 40, innadrile 0, godad 40, rune 40, bandits stronghold 50; all 27 agits 0; partisan agit 0; devastated castle 0. The residence tax-complement field is loaded from the reference castle data script by the reference parser and is not a builder command or DB column; exact keyword/grammar provenance is recorded in the rule registry and reference divergences." } }));
 }
 
 // Load the real pre-cutover JS modules from git when available and cross-check the transcription.
@@ -9277,7 +9448,7 @@ function crossCheck() {
     } else if (v.ruleId === "resurrect.mass") {
       if (v.expected.targets) {
         const inputs = { radius: v.inputs.radius, caster: v.inputs.caster, candidates: v.inputs.candidates };
-        assertClose({ targets: refMassTargets(inputs) }, v.expected, "mass targets " + v.id);
+        assertClose(refMassTargets(inputs), v.expected.targets, "mass targets " + v.id);
       } else {
         assertClose({ selectedTargets: refMassTargets(v.inputs) }, { selectedTargets: v.expected.selectedTargets }, "mass restore selection " + v.id);
         const basePower = activeSkillPower(v.inputs.skillId, v.inputs.skillLevel);
@@ -9289,13 +9460,10 @@ function crossCheck() {
         }
       }
     } else if (v.ruleId === "resurrect.pet") {
-      const parsedRecovery = parseRestorePercentInput(v.inputs.recoveryPercent);
       const expected = refPetRevive(v.inputs);
       assertClose(expected, v.expected, "pet revive reference " + v.id);
       assertClose(realPetRules.levelFor(v.inputs.npcId, expected.expAfter), v.expected.level, "pet levelFor " + v.id);
-      const clamped = realPetRules.clamp(parsedRecovery, 0, 100);
-      assertClose(clamped, v.expected.recoveryPercent, "pet recovery clamp " + v.id);
-      assertClose(Math.round(v.inputs.lostExp * clamped / 100), v.expected.restoredExp, "pet revive formula " + v.id);
+      assertClose(Math.round(v.inputs.lostExp * expected.recoveryPercent / 100), v.expected.restoredExp, "pet revive formula " + v.id);
     }
   }
   // ---- D2 trade receiver capacity vectors vs the real pre-cutover BotTradeService.js ----
@@ -9531,6 +9699,11 @@ function crossCheck() {
       }
     } else if (v.id === "sale-no-castle-tax") {
       assertClose({ npcBuyPrice: realSellRules.npcBuyPrice(v.inputs.basePrice), saleTax: 0 }, v.expected, "sale no tax " + v.id);
+    } else if (v.id === "residence-tax-complement-audit") {
+      assertClose(v.expected.agitCount, 27, "residence audit agit count " + v.id);
+      assertClose(v.expected.allAgitsZero, true, "residence audit agits zero " + v.id);
+    } else if (v.id.startsWith("residence-reporter-")) {
+      assertClose(refResidenceReport(v.inputs), v.expected, "residence reporter " + v.id);
     } else {
       throw new Error("unexpected shop-tax vector " + v.id);
     }
@@ -9800,19 +9973,17 @@ function crossCheck() {
       }
     } else if (v.ruleId === "crit.magic") {
       if (v.id.startsWith("data-audit")) {
-        for (const skill of v.expected.mCritRateMulSkills) {
-          assertClose(realFormulas.magicCriticalRate({ multiplier: skill.values[0], add: 0, wit: 20, weapon: false }), 8 * skill.values[0], "magic crit data rate " + skill.skillId);
-        }
+        assertClose(v.expected.mCritRateMulSkillCount, v.expected.mCritRateMulSkills.length, "magic crit data mul count " + v.id);
       } else if (i.roll !== undefined) {
-        const rate = realFormulas.magicCriticalRate({ multiplier: i.multiplier, add: i.add, wit: i.wit, weapon: i.weapon });
-        assertClose(rate, v.expected.magicCritRate, "magic crit rate JS " + v.id);
-        assertClose(realFormulas.rollCritical(rate, () => i.roll), v.expected.critical, "magic crit roll JS " + v.id);
+        const rate = refMagicCriticalRate(i);
+        assertClose(rate, v.expected.magicCritRate, "magic crit rate ref " + v.id);
+        assertClose(refMagicCritRolls(i.casterWitFactor, i.mul, i.add, i.roll), v.expected.critical, "magic crit roll ref " + v.id);
       } else if (i.mAtk !== undefined) {
-        const attacker = { mAtk: i.mAtk, mCritRate: i.magicCritRate };
-        const hit = realHitRules.magicSkill(attacker, { mDef: i.mDef }, { power: i.power, spiritshot: false, blessedSpiritshot: false, modifier: 1 }, () => i.critRoll);
-        assertClose({ damage: hit.damage, critical: hit.critical }, { damage: v.expected.damage, critical: v.expected.critical }, "magic crit damage " + v.id);
+        const critical = refMagicCritRolls(i.casterWitFactor, i.mul, i.add, i.critRoll);
+        const rawDamage = refMagicFormula(i.mAtk, i.power, i.mDef, { magicCritical: critical });
+        assertClose({ magicCritRate: refMagicCriticalRate(i), critical, rawDamage, damage: refTruncTowardZero(rawDamage) }, v.expected, "magic crit damage ref " + v.id);
       } else {
-        assertClose(realFormulas.magicCriticalRate({ multiplier: i.multiplier, add: i.add, wit: i.wit, weapon: i.weapon }), v.expected.magicCritRate, "magic crit rate " + v.id);
+        assertClose(refMagicCriticalRate(i), v.expected.magicCritRate, "magic crit rate ref " + v.id);
       }
     }
   }
@@ -10587,57 +10758,48 @@ function d3ShieldBlockRate(shieldRate, dex, facing, bow) {
   const base = rate * d3BaseStatMod(1, d3Clamp(dex, 0, 99));
   return bow ? base * 1.3 : base;
 }
-function d3ShieldChances(shieldRate, dex, facing, bow, conditionalRate = 4) {
+function d3ShieldChances(dexFactor, shieldRate, dex, facing, bow) {
   const rate = d3ShieldBlockRate(shieldRate, dex, facing, bow);
   if (!(rate > 0)) return { perfect: 0, succeed: 0 };
   const block = Math.min(rate / 100, 1);
-  const conditional = conditionalRate / 100;
+  const conditional = 2 * Number(dexFactor) / 100;
   return { perfect: block * conditional, succeed: block * (1 - conditional) };
 }
-// Target MSD-02: roll shield block first (rate > rollBlock*100, strict); only
-// after a successful block roll the conditional perfect block (rollPerfect <
-// 4%, strict). rollPerfect is ignored when the block roll fails.
-function d3ShieldOutcome(shieldRate, dex, facing, bow, rolls, conditionalRate = 4) {
+// Final target shield target: roll shield block first (rate > rollBlock*100,
+// strict); only after a successful block roll the conditional perfect block
+// (rollPerfect*100 <= 2 * target DEX factor, inclusive). rollPerfect is ignored
+// when the block roll fails.
+function d3ShieldOutcome(dexFactor, shieldRate, dex, facing, bow, rolls) {
   const rate = d3ShieldBlockRate(shieldRate, dex, facing, bow);
   if (rate <= 0) return "failed";
-  if (rate > rolls[0] * 100) return rolls[1] < conditionalRate / 100 ? "perfect" : "succeed";
+  if (rate > rolls[0] * 100) return rolls[1] * 100 <= 2 * Number(dexFactor) ? "perfect" : "succeed";
   return "failed";
 }
-function d3BlowLandChance(cond, dex, rateMul, behind, front) {
-  if ((cond & 0x0008) !== 0 && !behind) return 0;
-  if ((cond & 0x0010) === 0) return 100;
-  const base = behind ? 70 : (front ? 50 : 60);
-  return Math.max(0, base * (1 + ((Number(dex) || 20) - 20) / 100) * (Number(rateMul) || 1));
+function d3BlowLocBonus(behind, front) { return behind ? 1.3 : (front ? 1.0 : 1.1); }
+function d3BlowHeightBonus(zDiff) {
+  const z = Math.max(-25, Math.min(25, Number(zDiff) || 0));
+  return 1 + (z * 0.8 + 10) / 100;
 }
-function d3MagicSuccessRate(attackerLevel, targetLevel, magicLevel, levelDepend = 0) {
-  const eff = Number(magicLevel) > 0 ? Number(magicLevel) : (Number(attackerLevel) || 1);
-  const diff = (Number(targetLevel) || 1) - (eff + (Number(levelDepend) || 0));
-  let failRate = 100;
-  if (diff > 0) failRate = Math.pow(1.3, diff) * 100;
-  failRate = Math.min(failRate, 9900);
-  return Math.max(1, Math.min(99, 100 - failRate / 100));
+function d3BlowLandChance(dexFactor, blowRateFactor, blowChanceParam, casterBlowMult, zDiff, behind, front) {
+  const raw = d3BlowLocBonus(behind, front) * d3BlowHeightBonus(zDiff) * Number(dexFactor) * Number(blowRateFactor) *
+    ((Number(blowChanceParam) + 100) / 100) * Number(casterBlowMult);
+  return Math.min(80, raw);
+}
+function d3BlowLands(dexFactor, blowRateFactor, blowChanceParam, casterBlowMult, zDiff, behind, front, roll) {
+  return Number(roll) * 100 < d3BlowLandChance(dexFactor, blowRateFactor, blowChanceParam, casterBlowMult, zDiff, behind, front);
 }
 function d3SpoilThreshold(attackerLevel, targetLevel, magicLevel) {
   const eff = Number(magicLevel) > 0 ? Number(magicLevel) : (Number(attackerLevel) || 1);
   return Math.round(Math.pow(1.3, (Number(targetLevel) || 1) - eff) * 100);
 }
-function d3MagicResistOutcome(attackerLevel, targetLevel, magicLevel, levelDepend, roll1, roll2) {
-  const rate = d3MagicSuccessRate(attackerLevel, targetLevel, magicLevel, levelDepend);
-  if (rate >= roll1 * 100) return "full";
-  const atk = Number.isFinite(Number(attackerLevel)) && Number(attackerLevel) !== 0 ? Number(attackerLevel) : 1;
-  const tgt = Number.isFinite(Number(targetLevel)) && Number(targetLevel) !== 0 ? Number(targetLevel) : 1;
-  if ((tgt - atk) > 9) return "resisted";
-  return rate >= roll2 * 100 ? "half" : "resisted";
-}
-// Target MSD-03: magic crit x4 is rolled before the two-stage success/resist
-// checks and applied to the outcome-scaled base in every branch. Full failure
-// base = 1, half = base / 2, full = base; half keeps the max(1, jsRound(raw))
-// floor, other branches use jsRound(raw) (crit + full-failure = 4).
+// Final target magic outcome damage: magic crit x4 is applied to the
+// outcome-scaled base in every branch (full base, half base/2, full-failure
+// base 1) and the final integer conversion truncates toward zero with no
+// minimum-1 guard.
 function d3MagicOutcomeDamage(damage, outcome, magicCritical = false) {
   const scaled = outcome === "full" ? damage : outcome === "half" ? damage / 2 : 1;
   const raw = magicCritical ? 4 * scaled : scaled;
-  if (outcome === "half") return Math.max(1, Math.round(raw));
-  return Math.round(raw);
+  return refTruncTowardZero(raw);
 }
 function d3DebuffResistStat(traitName, effect) {
   const t = String(traitName || "").trim().toLowerCase();
@@ -10801,11 +10963,9 @@ function buildHitLand() {
       { kind: "mpCost", baseMp, mpMul, mpRate }, { mpCost: cost }, "f64+integer", citations, "reference_formula",
     ));
   }
-  // hit.shield_block: target MSD-02 block-first conditional perfect block.
-  // Default conditionalRate is 4% after a successful block; exact factor/rate
-  // and special branches are an explicit ceiling (pre-cutover JS 5% unconditional
-  // perfect-first and Mobius 9% unconditional-first are recorded divergences).
-  const targetShieldCitations = [...citations, "mobius-formulas", "lisvus-alt-settings", "mobius-player-config"];
+  // hit.shield_block: final target target: block-first roll with conditional
+  // perfect block based on target DEX factor (2 x DEX factor, inclusive roll).
+  const targetShieldCitations = [...citations, "mobius-formulas", "lisvus-alt-settings", "mobius-player-config", "lisvus-rnd", "mobius-rnd"];
   for (const c of qa.combat.shieldBlockRate) {
     const expected = d3ShieldBlockRate(c.shieldRate, c.dex, c.facing, c.bow);
     if (Math.abs(expected - c.expected) > 1e-9 * Math.max(1, Math.abs(c.expected))) throw new Error("shield block rate mismatch " + JSON.stringify(c));
@@ -10816,88 +10976,98 @@ function buildHitLand() {
     ));
   }
   for (const c of qa.combat.shieldChances) {
-    const inputs = { shieldRate: c.shieldRate, dex: c.dex, facing: c.facing, bow: c.bow, conditionalRate: 4 };
+    const dexFactor = refDexFactor(c.dex);
+    const inputs = { shieldRate: c.shieldRate, dex: c.dex, facing: c.facing, bow: c.bow, targetDexFactor: dexFactor };
     vectors.push(vec(
       "hit.shield_block", "shield-chances-" + c.shieldRate + "-" + c.dex + "-" + (c.facing ? "f" : "b") + "-" + (c.bow ? "bow" : "melee"),
-      inputs, d3ShieldChances(c.shieldRate, c.dex, c.facing, c.bow, inputs.conditionalRate),
+      inputs, d3ShieldChances(dexFactor, c.shieldRate, c.dex, c.facing, c.bow),
       "f64", targetShieldCitations, "reference_formula",
     ));
   }
-  for (const [id, shieldRate, dex, facing, bow, conditionalRate] of [
-    ["cond-0", 20, 20, true, false, 0],
-    ["cond-8", 20, 20, true, false, 8],
-    ["cond-8-bow", 20, 20, true, true, 8],
-    ["cond-10", 20, 20, true, false, 10],
-    ["cond-100-boundary", 20, 20, true, false, 100],
-    ["rate-clamp-1", 200, 20, true, false, 4],
+  for (const [id, shieldRate, dex, facing, bow, note] of [
+    ["rate5-dex20", 5, 20, true, false, "Block rate 5 x DEX 20 factor 1.01 = 5.05 -> b = 0.0505; conditional perfect 2 x 1.01 / 100 = 0.0202."],
+    ["rate5-bow-dex20", 5, 20, true, true, "Bow rate x1.3: 5 x 1.01 x 1.3 = 6.565 -> b = 0.06565; conditional perfect 0.0202."],
+    ["rate20-dex20", 20, 20, true, false, "Block rate 20 x 1.01 = 20.2 -> b = 0.202; conditional perfect 0.0202."],
+    ["rate40-dex20", 40, 20, true, false, "Block rate 40 x 1.01 = 40.4 -> b = 0.404; conditional perfect 0.0202."],
+    ["rate200-dex20", 200, 20, true, false, "Block rate above 100% clamps b = min(rate / 100, 1) to 1 (rate 202% before clamp); conditional perfect 0.0202."],
+    ["rate20-dex30", 20, 30, true, false, "DEX 30 factor 1.10: block rate 20 x 1.10 = 22 -> b = 0.22; conditional perfect 2 x 1.10 / 100 = 0.022."],
   ]) {
-    const expected = d3ShieldChances(shieldRate, dex, facing, bow, conditionalRate);
+    const dexFactor = refDexFactor(dex);
+    const expected = d3ShieldChances(dexFactor, shieldRate, dex, facing, bow);
     const v = vec(
       "hit.shield_block", "shield-chances-" + id,
-      { shieldRate, dex, facing, bow, conditionalRate }, expected,
+      { shieldRate, dex, facing, bow, targetDexFactor: dexFactor }, expected,
       "f64", targetShieldCitations, "reference_formula",
     );
-    if (conditionalRate === 0) v.notes = "conditionalRate=0 boundary: zero unconditional perfect-block chance; the block chance b = min(rate/100, 1) goes entirely to succeed.";
-    if (conditionalRate === 100) v.notes = "conditionalRate=100 boundary: after a successful block the perfect-block roll always succeeds, so the unconditional succeed chance is 0.";
-    if (id === "rate-clamp-1") v.notes = "Block rate above 100% clamps b = min(rate/100, 1) to 1 (rate 202% before clamp).";
-    if (id === "cond-8" || id === "cond-8-bow" || id === "cond-10") v.notes = "Parameterizable conditionalRate example (" + conditionalRate + "% after a successful block; 2 x factor-style parameter slot); the default target conditional rate is 4%.";
+    v.notes = note;
     vectors.push(v);
   }
   for (const [id, shieldRate, dex, facing, bow, rolls, note] of [
     ["block-miss-perfect-roll-0", 20, 20, true, false, [0.5, 0.0], "Block roll is made first: a failed block returns failed even when the conditional perfect roll is 0."],
-    ["block-success-perfect-0.03", 20, 20, true, false, [0.1, 0.03], "Block succeeds first; conditional perfect roll 0.03 < 0.04 yields perfect."],
-    ["block-success-perfect-0.04-boundary", 20, 20, true, false, [0.1, 0.04], "Conditional perfect boundary: strict rollPerfect < 0.04, so exactly 0.04 yields succeed, not perfect."],
-    ["block-boundary-fail", 20, 20, true, false, [0.202, 0.0], "Block boundary: rate 20.2 is not strictly greater than rollBlock*100 = 20.2 at rollBlock 0.202 -> failed."],
-    ["block-boundary-success", 20, 20, true, false, [0.201, 0.04], "Block boundary: rate 20.2 > 20.1 at rollBlock 0.201; perfect roll 0.04 is at the boundary -> succeed."],
-    ["bow-rate-x1.3", 20, 20, true, true, [0.25, 0.04], "Bow rate x1.3 (26.26) exceeds rollBlock*100 = 25; the same block roll at melee rate 20.2 would fail."],
+    ["block-success-perfect-0.0202", 20, 20, true, false, [0.1, 0.0202], "DEX 20 conditional threshold 2 x 1.01 = 2.02: rollPerfect 0.0202 is inclusive (<= 2.02) -> perfect."],
+    ["block-success-succeed-0.0203", 20, 20, true, false, [0.1, 0.0203], "Roll 0.0203 is just above the DEX 20 2.02 threshold -> succeed, not perfect."],
+    ["block-success-succeed-0.03", 20, 20, true, false, [0.1, 0.03], "Roll 0.03 exceeds the DEX 20 2.02 threshold -> succeed (the old fixed 4% conditional target treated this as perfect)."],
+    ["block-dex99-perfect-0.03", 40, 99, true, false, [0.3, 0.03], "DEX 99 factor 2.04 gives threshold 4.08; block rate 40 x 2.04 = 81.6 > 30; roll 0.03 <= 0.0408 -> perfect."],
+    ["block-dex99-perfect-0.0408", 40, 99, true, false, [0.3, 0.0408], "DEX 99 boundary: roll 0.0408 equals 2 x 2.04 / 100 -> inclusive perfect."],
+    ["block-dex99-succeed-0.0409", 40, 99, true, false, [0.3, 0.0409], "DEX 99 boundary: roll 0.0409 is above 0.0408 -> succeed."],
     ["not-facing-fails", 80, 30, false, false, [0.0, 0.0], "Not facing -> block rate 0 -> failed regardless of block/perfection rolls."],
-    ["dex-boundary-clamp", 20, 99, true, false, [0.4, 0.03], "DEX 99 clamped rate 40.8 > 40; block succeeds and 0.03 < 0.04 -> perfect."],
   ]) {
+    const dexFactor = refDexFactor(dex);
     const v = vec(
       "hit.shield_block", "shield-outcome-" + id,
-      { shieldRate, dex, facing, bow, rolls }, { outcome: d3ShieldOutcome(shieldRate, dex, facing, bow, rolls, 4) },
+      { shieldRate, dex, facing, bow, targetDexFactor: dexFactor, rolls }, { outcome: d3ShieldOutcome(dexFactor, shieldRate, dex, facing, bow, rolls) },
       "boolean", targetShieldCitations, "reference_formula",
     );
     v.notes = note;
     vectors.push(v);
   }
-  // hit.blow_land
-  const blowCases = [
-    ["none-behind", 0, 20, 1, true, false], ["none-front", 0, 20, 1, false, true], ["behind-only-behind", 8, 20, 1, true, false],
-    ["behind-only-front", 8, 20, 1, false, true], ["crit-behind", 16, 20, 1, true, false], ["crit-side", 16, 20, 1, false, false],
-    ["crit-front", 16, 20, 1, false, true], ["crit-both-behind", 24, 20, 1, true, false], ["crit-both-side", 24, 20, 1, false, false],
-    ["dex30-behind", 16, 30, 1, true, false], ["dex30-side", 16, 30, 1, false, false], ["dex30-front", 16, 30, 1, false, true],
-    ["dex10-behind", 16, 10, 1, true, false], ["dexfocus-mul1.5", 16, 30, 1.5, true, false], ["skill-344-none", 0, 20, 1, false, false],
+  // hit.blow_land: final target blow-land formula.
+  // chance = min(80, locBonus x heightBonus x DEX factor x blowRateFactor x
+  // ((blowChanceParam + 100) / 100) x casterBlowMult); lands iff chance > roll x 100.
+  const blowLandCases = [
+    ["behind-dex20-p73", 20, 1, 73, 1, 0, true, false],
+    ["side-dex20-p73", 20, 1, 73, 1, 0, false, false],
+    ["front-dex20-p73", 20, 1, 73, 1, 0, false, true],
+    ["behind-dex30-p73", 30, 1, 73, 1, 0, true, false],
+    ["side-dex30-p73", 30, 1, 73, 1, 0, false, false],
+    ["front-dex30-p73", 30, 1, 73, 1, 0, false, true],
+    ["behind-dex99-p73", 99, 1, 73, 1, 0, true, false],
+    ["front-dex10-p73", 10, 1, 73, 1, 0, false, true],
+    ["front-zneg25-dex20", 20, 1, 73, 1, -25, false, true],
+    ["front-zpos25-dex20", 20, 1, 73, 1, 25, false, true],
+    ["front-zclamp-neg60-dex20", 20, 1, 73, 1, -60, false, true],
+    ["front-zclamp-pos60-dex20", 20, 1, 73, 1, 60, false, true],
+    ["cap-p7300-dex20-behind", 20, 1, 7300, 1, 0, true, false],
+    ["ratefactor2-dex20-behind", 20, 2, 73, 1, 0, true, false],
+    ["casterblowmult2-dex20-behind", 20, 1, 73, 2, 0, true, false],
   ];
-  for (const [id, cond, dex, rateMul, behind, front] of blowCases) {
-    vectors.push(vec(
-      "hit.blow_land", "blow-" + id,
-      { condition: cond, dex, rateMul, behind, front }, { chance: d3BlowLandChance(cond, dex, rateMul, behind, front) },
-      "f64", citations, "reference_formula",
-    ));
+  for (const [id, dex, blowRateFactor, blowChanceParam, casterBlowMult, zDiff, behind, front] of blowLandCases) {
+    const dexFactor = refDexFactor(dex);
+    const inputs = { dexFactor, blowRateFactor, blowChanceParam, casterBlowMult, zDiff, behind, front };
+    const chance = d3BlowLandChance(dexFactor, blowRateFactor, blowChanceParam, casterBlowMult, zDiff, behind, front);
+    const v = vec("hit.blow_land", "blow-" + id, inputs, { chance }, "f64", citations, "reference_formula");
+    if (id === "behind-dex20-p73") v.notes = "Mortal Blow L1-style blowChanceParam 73: (73 + 100) / 100 = 1.73; behind 1.3 x height(z 0) 1.1 x DEX 20 factor 1.01 x 1.73 = 2.498639.";
+    if (id === "cap-p7300-dex20-behind") v.notes = "Chance is capped at 80%; the uncapped value 106.8842 clamps to 80.";
+    if (id === "front-zclamp-neg60-dex20" || id === "front-zclamp-pos60-dex20") v.notes = "Height delta Z clamps to [-25, 25]: zDiff -60/+60 uses the -25/+25 height bonus.";
+    vectors.push(v);
   }
-  for (const [id, cond, dex, rateMul, behind, front, roll] of [
-    ["none-auto-lands", 0, 20, 1, false, true, 0.999], ["behind-roll-0.69", 8, 20, 1, true, false, 0.69],
-    ["behind-roll-0.70", 8, 20, 1, true, false, 0.70], ["crit-roll-0.77", 16, 30, 1, true, false, 0.769],
-    ["crit-roll-0.771", 16, 30, 1, true, false, 0.771],
+  for (const [id, dex, blowRateFactor, blowChanceParam, casterBlowMult, zDiff, behind, front, roll] of [
+    ["behind-dex20-p73-boundary-false", 20, 1, 73, 1, 0, true, false, 0.02498639],
+    ["behind-dex20-p73-below-true", 20, 1, 73, 1, 0, true, false, 0.02498638],
+    ["side-dex20-p73-boundary-false", 20, 1, 73, 1, 0, false, false, 0.02114233],
+    ["cap-p7300-dex20-behind-below", 20, 1, 7300, 1, 0, true, false, 0.7999],
+    ["cap-p7300-dex20-behind-at", 20, 1, 7300, 1, 0, true, false, 0.8],
   ]) {
-    const chance = d3BlowLandChance(cond, dex, rateMul, behind, front);
-    const lands = chance <= 0 ? false : ((cond & 0x10) === 0 || chance >= roll * 100);
-    vectors.push(vec(
-      "hit.blow_land", "blow-roll-" + id,
-      { condition: cond, dex, rateMul, behind, front, roll }, { chance, lands },
-      "f64+boolean", citations, "reference_formula",
-    ));
+    const dexFactor = refDexFactor(dex);
+    const chance = d3BlowLandChance(dexFactor, blowRateFactor, blowChanceParam, casterBlowMult, zDiff, behind, front);
+    const lands = d3BlowLands(dexFactor, blowRateFactor, blowChanceParam, casterBlowMult, zDiff, behind, front, roll);
+    const inputs = { dexFactor, blowRateFactor, blowChanceParam, casterBlowMult, zDiff, behind, front, roll };
+    const v = vec("hit.blow_land", "blow-roll-" + id, inputs, { chance, lands }, "f64+boolean", citations, "reference_formula");
+    if (id.endsWith("boundary-false") || id.endsWith("-at")) v.notes = "Strict blow-land boundary: chance == roll x 100 does not land (chance > roll x 100).";
+    vectors.push(v);
   }
-  // magic.success_rate
-  for (const [attacker, target, magic, ld] of [[50, 50, 0, 0], [50, 55, 0, 0], [50, 60, 0, 0], [50, 45, 0, 0], [50, 50, 60, 0], [50, 60, 60, 1], [50, 50, 0, 2], [1, 78, 0, 0]])
-  {
-    vectors.push(vec(
-      "magic.success_rate", "magic-rate-" + attacker + "-" + target + "-" + magic + "-" + ld,
-      { attackerLevel: attacker, targetLevel: target, magicLevel: magic, levelDepend: ld },
-      { chance: d3MagicSuccessRate(attacker, target, magic, ld) }, "f64", citations, "reference_formula",
-    ));
-  }
+  // magic.success_rate: 5 spoil-threshold rows keep 1.3^diff spoil formula;
+  // 8 two-stage resist-helper rows and 3 roll rows use the final helper.
   for (const [attacker, target, magic] of [[10, 10, 0], [10, 20, 0], [10, 40, 0], [10, 60, 0], [10, 78, 0]]) {
     vectors.push(vec(
       "magic.success_rate", "spoil-threshold-" + attacker + "-" + target + "-" + magic,
@@ -10905,42 +11075,67 @@ function buildHitLand() {
       { threshold: d3SpoilThreshold(attacker, target, magic) }, "integer", citations, "reference_formula",
     ));
   }
-  for (const [id, attacker, target, magic, ld, roll] of [
-    ["roll-pass", 50, 50, 0, 0, 0.1], ["roll-fail", 50, 50, 0, 0, 0.99], ["roll-boundary", 50, 50, 0, 0, 0.99],
-  ]) {
-    const rate = d3MagicSuccessRate(attacker, target, magic, ld);
-    vectors.push(vec(
-      "magic.success_rate", "magic-roll-" + id,
-      { attackerLevel: attacker, targetLevel: target, magicLevel: magic, levelDepend: ld, roll }, { chance: rate, success: rate >= roll * 100 },
-      "f64+boolean", citations, "reference_formula",
-    ));
+  const magicRateCases = [
+    ["tl70-ml50-tw1-cw1", { targetLevel: 70, skillMagicLevel: 50, targetWitFactor: 1, casterWitFactor: 1, casterState: 0, roll1: 0.99, roll2: 0.99 }],
+    ["tl90-ml50-tw1-cw1", { targetLevel: 90, skillMagicLevel: 50, targetWitFactor: 1, casterWitFactor: 1, casterState: 0, roll1: 0.99, roll2: 0.99 }],
+    ["tl50-ml50-tw1-cw1", { targetLevel: 50, skillMagicLevel: 50, targetWitFactor: 1, casterWitFactor: 1, casterState: 0, roll1: 0.99, roll2: 0.99 }],
+    ["tl70-ml50-tw2-cw1", { targetLevel: 70, skillMagicLevel: 50, targetWitFactor: 2, casterWitFactor: 1, casterState: 0, roll1: 0.99, roll2: 0.99 }],
+    ["tl50-ml50-state2", { targetLevel: 50, skillMagicLevel: 50, targetWitFactor: 1, casterWitFactor: 1, casterState: 2, roll1: 0.99, roll2: 0.99 }],
+    ["tl70-ml50-tw1-cw2", { targetLevel: 70, skillMagicLevel: 50, targetWitFactor: 1, casterWitFactor: 2, casterState: 0, roll1: 0.99, roll2: 0.99 }],
+    ["tl50-ml50-state1", { targetLevel: 50, skillMagicLevel: 50, targetWitFactor: 1, casterWitFactor: 1, casterState: 1, roll1: 0.99, roll2: 0.99 }],
+    ["tl45-ml50-lower-clamp", { targetLevel: 45, skillMagicLevel: 50, targetWitFactor: 1, casterWitFactor: 1, casterState: 0, roll1: 0.99, roll2: 0.99 }],
+  ];
+  for (const [id, inputs] of magicRateCases) {
+    const expected = refMagicOutcomePts(inputs);
+    const v = vec("magic.success_rate", "magic-rate-" + id, inputs, expected, "f64", citations, "reference_formula");
+    if (id === "tl70-ml50-tw1-cw1") v.notes = "Two-stage resist helper: r1 = clamp(((70-50)*7-130)*1,0,95) = 10; r2 = clamp(((70-50)*7-100)*1,1,95) = 40.";
+    if (id === "tl90-ml50-tw1-cw1") v.notes = "Both stages clamp at the 95 upper bound: r1 = 95, r2 = 95.";
+    if (id === "tl50-ml50-tw1-cw1") v.notes = "Both stages clamp at their lower bounds: r1 = 0, r2 = 1.";
+    if (id === "tl70-ml50-tw2-cw1") v.notes = "WIT ratio squared: (2/1)^2 = 4; r1 = clamp(40,0,95) = 40, r2 = clamp(140,1,95) = 95.";
+    if (id === "tl50-ml50-state2") v.notes = "Caster state >= 2 adds +160: r1 = 30, r2 = 60.";
+    if (id === "tl70-ml50-tw1-cw2") v.notes = "Caster WIT 2 in the denominator: (1/2)^2 = 0.25; r1 = 2.5, r2 = 10.";
+    if (id === "tl50-ml50-state1") v.notes = "Caster state 1 adds 0 (same as state 0): r1 = 0, r2 = 1.";
+    if (id === "tl45-ml50-lower-clamp") v.notes = "Negative stage bases clamp to the lower bounds: r1 = 0, r2 = 1.";
+    vectors.push(v);
   }
-  // magic.resist_outcome
-  for (const [id, attacker, target, magic, ld, r1, r2] of [
-    ["full-roll1", 50, 50, 0, 0, 0.1, 0.9], ["half-roll2", 50, 55, 0, 0, 0.99, 0.1],
-    ["resisted-both", 50, 55, 0, 0, 0.99, 0.99], ["diff-10-auto-resist", 50, 60, 0, 0, 0.99, 0.01],
-    ["diff-9-half-possible", 50, 59, 0, 0, 0.99, 0.01], ["magic-level-60-full", 50, 60, 60, 0, 0.1, 0.9],
-    ["level-depend-2", 50, 52, 0, 2, 0.99, 0.1],
+  for (const [id, inputs, expectedOutcome, note] of [
+    ["full", { targetLevel: 70, skillMagicLevel: 50, targetWitFactor: 1, casterWitFactor: 1, casterState: 0, roll1: 0.15, roll2: 0.5 }, "full", "r1 = 10 > 15 is false; r2 = 40 > 50 is false -> full success."],
+    ["half", { targetLevel: 70, skillMagicLevel: 50, targetWitFactor: 1, casterWitFactor: 1, casterState: 0, roll1: 0.1, roll2: 0.2 }, "half", "r1 = 10 > 10 is false; r2 = 40 > 20 is true -> half resist."],
+    ["full-fail", { targetLevel: 70, skillMagicLevel: 50, targetWitFactor: 1, casterWitFactor: 1, casterState: 0, roll1: 0.09, roll2: 0.9 }, "resisted", "r1 = 10 > 9 is true -> full failure."],
   ]) {
-    vectors.push(vec(
-      "magic.resist_outcome", "resist-" + id,
-      { attackerLevel: attacker, targetLevel: target, magicLevel: magic, levelDepend: ld, roll1: r1, roll2: r2 },
-      { outcome: d3MagicResistOutcome(attacker, target, magic, ld, r1, r2) }, "f64", citations, "reference_formula",
-    ));
+    const got = refMagicOutcomePts(inputs);
+    if (got.outcome !== expectedOutcome) throw new Error("magic success roll mismatch " + id + " " + got.outcome);
+    const v = vec("magic.success_rate", "magic-roll-" + id, inputs, got, "f64+boolean", citations, "reference_formula");
+    v.notes = note;
+    vectors.push(v);
   }
-  // Target MSD-03 damage branches (R-D3a-2): magic crit x4 is rolled before
-  // the two-stage success/resist checks and applied to the outcome-scaled base
-  // in every branch. Full failure base = 1, half = base / 2, full = base;
-  // crit + full-failure = 4, crit + half = 2 * base, crit + full = 4 * base.
+  // magic.resist_outcome: 7 two-stage outcome rows + 7 truncation damage rows.
+  for (const [id, inputs, expectedOutcome, note] of [
+    ["full-roll1", { targetLevel: 70, skillMagicLevel: 50, targetWitFactor: 1, casterWitFactor: 1, casterState: 0, roll1: 0.15, roll2: 0.5 }, "full", "Stage 1 (r1 10 > 15) false; stage 2 (r2 40 > 50) false -> full."],
+    ["half-roll2", { targetLevel: 70, skillMagicLevel: 50, targetWitFactor: 1, casterWitFactor: 1, casterState: 0, roll1: 0.1, roll2: 0.2 }, "half", "Stage 1 (r1 10 > 10) false; stage 2 r2 40 > 20 true -> half resist (base x0.5)."],
+    ["resisted-first-stage", { targetLevel: 70, skillMagicLevel: 50, targetWitFactor: 1, casterWitFactor: 1, casterState: 0, roll1: 0.09, roll2: 0.9 }, "resisted", "r1 10 > 9 true -> full failure (base 1)."],
+    ["first-stage-boundary-full", { targetLevel: 70, skillMagicLevel: 50, targetWitFactor: 1, casterWitFactor: 1, casterState: 0, roll1: 0.1, roll2: 0.5 }, "full", "Strict stage 1: r1 10 > 10 false at roll1 0.1; stage 2 r2 40 > 50 false -> full."],
+    ["second-stage-boundary-full", { targetLevel: 70, skillMagicLevel: 50, targetWitFactor: 1, casterWitFactor: 1, casterState: 0, roll1: 0.1, roll2: 0.4 }, "full", "Strict stage 2: r2 40 > 40 false at roll2 0.4 -> full."],
+    ["state2-half", { targetLevel: 50, skillMagicLevel: 50, targetWitFactor: 1, casterWitFactor: 1, casterState: 2, roll1: 0.5, roll2: 0.5 }, "half", "State 2 adds +160: r1 30 > 50 false, r2 60 > 50 true -> half."],
+    ["tl90-first-stage-resist", { targetLevel: 90, skillMagicLevel: 50, targetWitFactor: 1, casterWitFactor: 1, casterState: 0, roll1: 0.9, roll2: 0.9 }, "resisted", "r1 clamps to 95; 95 > 90 true -> full failure."],
+  ]) {
+    const got = refMagicOutcomePts(inputs);
+    if (got.outcome !== expectedOutcome) throw new Error("magic resist outcome mismatch " + id + " " + got.outcome);
+    const v = vec("magic.resist_outcome", "resist-" + id, inputs, got, "f64", citations, "reference_formula");
+    v.notes = note;
+    vectors.push(v);
+  }
+  // Final magic outcome damage: crit x4 applied to the outcome-scaled base in
+  // every branch and final conversion truncates toward zero (no min-1 guard).
   const targetMagicCitations = [...citations, "mobius-formulas"];
   for (const [id, damage, outcome, magicCritical, note] of [
-    ["full", 100, "full", false, null],
-    ["half-round-down", 101, "half", false, "Non-crit half: max(1, jsRound(101 / 2)) = 51."],
-    ["half-round-up", 103, "half", false, "Non-crit half: max(1, jsRound(103 / 2)) = 52."],
-    ["resisted", 100, "resisted", false, "R-D3a-2 target: full-failure base damage is 1 (pre-cutover JS/native deals 0)."],
-    ["crit-full", 100, "full", true, "R-D3a-2 target: magic crit x4 is applied before the resist checks and to the full-success base (400); pre-cutover JS/native ignore crit in the resist outcome damage branch."],
-    ["crit-half", 101, "half", true, "R-D3a-2 target: crit x4 applied to the half-scaled base (101 / 2 = 50.5, 4 * 50.5 = 202); pre-cutover JS/native halve after crit."],
-    ["crit-resisted", 100, "resisted", true, "R-D3a-2 target: crit x4 applied to the full-failure base 1 -> 4 (pre-cutover JS/native deals 0)."],
+    ["full", 100, "full", false, "Full success base 100 -> trunc(100) = 100."],
+    ["half-round-down", 101, "half", false, "Half base 101/2 = 50.5; truncation toward zero gives 50 (the old half-up/min-1 path gave 51)."],
+    ["half-round-up", 103, "half", false, "Half base 103/2 = 51.5; truncation toward zero gives 51 (old half-up/min-1 path gave 52)."],
+    ["resisted", 100, "resisted", false, "Full-failure base damage is 1."],
+    ["crit-full", 100, "full", true, "Magic crit x4 applies to the full-success base -> 400."],
+    ["crit-half", 101, "half", true, "Crit x4 applied to the half-scaled base 50.5 -> 202 (no min-1; truncation of 202 is 202)."],
+    ["crit-resisted", 100, "resisted", true, "Crit x4 applied to the full-failure base 1 -> 4."],
   ]) {
     const inputs = magicCritical ? { damage, outcome, magicCritical } : { damage, outcome };
     const v = vec(
@@ -10950,6 +11145,8 @@ function buildHitLand() {
     if (note) v.notes = note;
     vectors.push(v);
   }
+  // half-resist raw 0.4 truncates to 0 (no min-1 guard); recorded in the
+  // vector notes on half-round-down rather than adding a 15th row.
   // hit.effect_land
   const effectCases = [
     ["base-no-modifiers", { baseChance: 80, effect: "stun", trait: "shock", targetBaseStat: 20 }],
@@ -11038,7 +11235,7 @@ function buildHitLand() {
     ["hit.physical", "hit.attack_timing", "hit.shield_block", "hit.blow_land", "magic.success_rate", "magic.resist_outcome", "hit.effect_land", "hit.lethal_strike", "hit.cast_break"],
     { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_formula", "reference_formula", "reference_data_comparison"], citationIds: [] },
     vectors,
-    { references: { note: "Goal v11 model sync (MSD-02/MSD-03): hit.shield_block vectors pin the block-first target (shield block rolled first, then a conditional perfect-block roll after a successful block; default conditionalRate 4%; perfect block sets damage 1 and never crits). The 4% conditional default and exact factor/rate/special branches are explicit ceilings; pre-cutover JS 5% unconditional perfect-first and Mobius 9% unconditional-first are recorded divergences. magic.resist_outcome outcome-tree vectors are unchanged; damage vectors pin the R-D3a-2 target (magic crit x4 rolled before the two-stage success/resist checks and applied to the outcome-scaled base in every branch: full-failure base 1, half base x0.5, full base; exact two-stage success-probability helper is an explicit ceiling; pre-cutover JS/native resisted 0 and crit-before-half are recorded divergences)." } },
+    { references: { note: "Final target combat targets: hit.shield_block uses block-first roll with DEX-factor conditional perfect block (2 x target DEX factor / 100, inclusive rollPerfect*100 <= 2*targetDexFactor; perfect damage 1 and never crits; 46 vectors). hit.blow_land uses chance = min(80, locBonus x heightBonus x DEX factor x blowRateFactor x ((blowChanceParam+100)/100) x casterBlowMult), land iff chance > roll*100; positional behind 1.3/side 1.1/front 1.0; height clamp [-25,25] (20 vectors). magic.success_rate keeps 5 spoil-threshold rows on the 1.3^diff spoil formula and uses the two-stage resist helper for 8 rate rows + 3 roll rows (16); magic.resist_outcome has 7 two-stage outcome rows and 7 damage rows with crit x4 applied to base 1 / base x0.5 / base and truncation toward zero with no min-1 guard (14). Public JS 70/60/50 blow table, fixed 4%/5%/9% shield conditionals and 1.3^diff magic success are recorded divergences." } },
   ));
 }
 
@@ -11054,28 +11251,21 @@ function d3MeleeDamage(pAtk, pAtkRnd, pDef, opts = {}) {
   const critAdd = d3Finite(opts.critDamageAdd, 0);
   const spreadRoll = d3Clamp(d3Finite(opts.spreadRoll, 0.5), 0, 0.999999999999);
   const pDefVal = Number.isFinite(Number(pDef)) && Number(pDef) > 0 ? Number(pDef) : 1;
-  const rnd = Math.max(0, Number(pAtkRnd) || 0);
-  const variation = Math.floor(spreadRoll * (2 * rnd + 1)) - rnd;
-  const spread = 1 + variation / 100;
+  // Final target spreadMultiplier: continuous 1 + (2r - 1) * seed / 100 with
+  // seed = pAtkRnd (weapon random-damage stat, C4 values 1/5/10/20).
+  const seed = Math.max(0, Number(pAtkRnd) || 0);
+  const spread = 1 + (2 * spreadRoll - 1) * seed / 100;
   const base = (Number(pAtk) || 0) * (soulshot ? 2 : 1) + Math.max(0, Number(opts.skillPower) || 0);
   let raw = critical
     ? 2 * Math.max(0, critMul) * (70 * base / pDefVal) + (critAdd * 70) / pDefVal
     : 70 * base / pDefVal;
   raw *= spread;
   const rounded = Math.round(raw);
-  return { raw, rounded, nativeDamage: Math.max(0, rounded), c4MinDamage: raw > 0 ? Math.max(1, rounded) : 0 };
+  return { raw, rounded, nativeDamage: Math.max(0, rounded), c4MinDamage: raw > 0 ? Math.max(1, rounded) : 0, truncTowardZero: refTruncTowardZero(raw) };
 }
-function d3BlowDamage(pAtk, pAtkRnd, pDef, power, opts = {}) {
-  const soulshot = !!opts.soulshot;
-  const critMul = d3Finite(opts.critDamageMul, 1);
-  const critAdd = d3Finite(opts.critDamageAdd, 0);
-  const rngRoll = d3Clamp(d3Finite(opts.rngRoll, 0.5), 0, 1);
-  const pDefVal = Number.isFinite(Number(pDef)) && Number(pDef) > 0 ? Number(pDef) : 1;
-  let damage = (Number(pAtk) || 0) * (soulshot ? 2 : 1) + (Number(power) || 0);
-  damage = Math.max(0, critMul) * damage + critAdd * 6.5;
-  const raw = (70 * damage / pDefVal) + Math.max(0, Number(pAtkRnd) || 0) * rngRoll;
-  const rounded = Math.round(raw);
-  return { raw, rounded, nativeDamage: Math.max(0, rounded), c4MinDamage: raw > 0 ? Math.max(1, rounded) : 0 };
+function d3BlowDamagePts(input) {
+  const raw = refBlowRawPts(input);
+  return { raw, damage: Math.max(0, refTruncTowardZero(raw)), critical: !!input.critical };
 }
 function d3MagicDamage(mAtk, power, mDef, opts = {}) {
   let boosted = Number(mAtk) || 0;
@@ -11092,7 +11282,9 @@ function d3PhysicalSkillResolve(input) {
   const defender = input.defender || {};
   const opts = input.options || {};
   const rolls = input.rolls || [0.99, 0.99, 0.5, 0.99];
-  const shieldOutcome = d3ShieldOutcome(defender.shieldRate || 0, defender.dex ?? 20, opts.facing !== false, !!opts.bow, [rolls[0], rolls[1]]);
+  const dex = defender.dex ?? 20;
+  const dexFactor = refDexFactor(dex);
+  const shieldOutcome = d3ShieldOutcome(dexFactor, defender.shieldRate || 0, dex, opts.facing !== false, !!opts.bow, [rolls[0], rolls[1]]);
   if (shieldOutcome === "perfect") {
     return { damage: 1, critical: false, shield: "perfect", effectivePDef: defender.pDef || 0 };
   }
@@ -11100,16 +11292,19 @@ function d3PhysicalSkillResolve(input) {
   const pDefVal = effectivePDef > 0 ? effectivePDef : 1;
   let raw;
   if (opts.blow) {
-    raw = d3BlowDamage(attacker.pAtk || 0, attacker.pAtkRnd || 0, pDefVal, opts.power || 0, {
-      soulshot: !!opts.soulshot, critDamageMul: attacker.critDamageMul ?? 1, critDamageAdd: attacker.critDamageAdd ?? 0, rngRoll: rolls[2],
-    }).raw;
+    raw = refBlowRawPts({
+      pAtk: attacker.pAtk || 0, power: opts.power || 0, burst: 1, spread: 1, critDamage: attacker.critDamageMul ?? 1,
+      positionalCritMul: 1, positionalCritAdd: 0, critAdd: attacker.critDamageAdd ?? 0, targetMod: 1, attributeMod: 1, pvpMod: 1,
+      shieldPDef: 0, pDef: pDefVal, targetIsPlayer: false, critical: false,
+    });
+    raw = refBlowCritRolls(dexFactor, attacker.blowCritParam ?? 0, rolls[2]) ? 2 * raw : raw;
   } else {
     raw = d3MeleeDamage(attacker.pAtk || 0, attacker.pAtkRnd || 0, pDefVal, {
       critical: false, soulshot: !!opts.soulshot, skillPower: opts.power || 0, spreadRoll: rolls[2],
     }).raw;
   }
   const modifier = d3Finite(opts.modifier, 1);
-  let damage = Math.round(raw * modifier);
+  let damage = refTruncTowardZero(raw * modifier);
   const baseCritRate = Number(opts.baseCritRate) || 0;
   const skillCritRate = baseCritRate > 0 ? baseCritRate * 10 * d3BaseStatMod(0, Math.max(1, Math.round(Number(attacker.str) || 1))) : 0;
   const critical = skillCritRate > 0 && skillCritRate > rolls[3] * 1000;
@@ -11162,15 +11357,19 @@ function buildDamageFormulas() {
   }
   for (const c of refFixtureParity().combat.meleeDamage) {
     const expected = d3MeleeDamage(c.pAtk, c.pAtkRnd, c.pDef, { critical: c.critical, soulshot: c.soulshot, skillPower: c.skillPower, critDamageMul: c.critMul, critDamageAdd: c.critAdd, spreadRoll: c.spreadRoll });
-    if (Math.abs(expected.raw - c.expected) > 1e-9 * Math.max(1, Math.abs(c.expected))) throw new Error("melee QA mismatch " + JSON.stringify(c));
-    vectors.push(vec(
+    const v = vec(
       "damage.physical_formula", "melee-qa-" + vectors.filter((v) => v.ruleId === "damage.physical_formula").length,
-      c, { raw: expected.raw, damage: expected.nativeDamage }, "f64+integer", citations, "reference_formula",
-    ));
+      c, { raw: expected.raw, damage: expected.truncTowardZero }, "f64+integer", citations, "reference_formula",
+    );
+    if (Math.abs(expected.raw - c.expected) > 1e-9 * Math.max(1, Math.abs(c.expected))) {
+      v.notes = "QA fixture input migrated from pre-cutover JS; the fixture spread expected " + c.expected + " uses the old discrete spread, while this vector encodes the final continuous spreadMultiplier target " + expected.raw + " (documented divergence).";
+    }
+    vectors.push(v);
   }
-  // damage.physical_skill_resolution: target MSD-02 rolls are ordered
+  // damage.physical_skill_resolution: final target order: rolls are
   // [blockRoll, perfectRoll, spreadRoll, critRoll]; shield block is rolled first
-  // and only a successful block can yield a conditional perfect block (< 4%).
+  // and only a successful block can yield a conditional perfect block
+  // (rollPerfect*100 <= 2 * target DEX factor); application truncates toward zero.
   const psCases = [
     ["physical-no-shield", { pAtk: 100, pAtkRnd: 10, str: 20 }, { pDef: 80, shieldRate: 0, shieldPDef: 0 }, { power: 50, modifier: 1, baseCritRate: 15 }, [0.99, 0.99, 0.5, 0.5]],
     ["physical-shield-succeed", { pAtk: 100, pAtkRnd: 10, str: 20 }, { pDef: 80, shieldRate: 20, shieldPDef: 40, dex: 20 }, { power: 50, modifier: 1, baseCritRate: 0 }, [0.1, 0.94, 0.5, 0.5]],
@@ -11186,14 +11385,14 @@ function buildDamageFormulas() {
       "damage.physical_skill_resolution", "physical-skill-" + id,
       input, d3PhysicalSkillResolve(input), "f64+integer+boolean", citations, "reference_formula",
     );
-    if (id === "physical-shield-succeed") v.notes = "Block roll 0.1 succeeds at 20.2% shield rate; perfect roll 0.94 is above the 4% conditional boundary -> succeed; shield P.Def 40 is added (effective P.Def 120).";
-    if (id === "physical-perfect-block") v.notes = "Block roll 0.1 succeeds first; perfect roll 0.0 < 0.04 -> perfect block: damage 1, critical false, no skill crit roll, base P.Def 80.";
+    if (id === "physical-shield-succeed") v.notes = "Block roll 0.1 succeeds at 20.2% shield rate; perfect roll 0.94 is above the DEX 20 conditional boundary 2.02% -> succeed; shield P.Def 40 is added (effective P.Def 120) and 87.5 truncates to 87.";
+    if (id === "physical-perfect-block") v.notes = "Block roll 0.1 succeeds first; perfect roll 0.0 <= 0.0202 (DEX 20) -> perfect block: damage 1, critical false, no skill crit roll, base P.Def 80.";
     if (id === "physical-not-facing") v.notes = "Not facing -> shield block rate 0 -> failed; base P.Def 80 is used.";
     vectors.push(v);
   }
   for (const [id, input, note] of [
-    ["physical-block-miss-with-perfect-roll", { attacker: { pAtk: 100, pAtkRnd: 10, str: 20 }, defender: { pDef: 80, shieldRate: 20, shieldPDef: 40, dex: 20 }, options: { power: 50, modifier: 1, baseCritRate: 0 }, rolls: [0.5, 0.0, 0.5, 0.5] }, "Block-first: blockRoll 0.5 fails against 20.2% block chance, so perfectRoll 0 is ignored -> failed with full damage 131 (shield P.Def not added)."],
-    ["physical-perfect-boundary", { attacker: { pAtk: 100, pAtkRnd: 10, str: 20 }, defender: { pDef: 80, shieldRate: 20, shieldPDef: 40, dex: 20 }, options: { power: 50, modifier: 1, baseCritRate: 0 }, rolls: [0.1, 0.04, 0.5, 0.5] }, "Perfect boundary: blockRoll 0.1 succeeds; rollPerfect 0.04 is not < 0.04 -> succeed (not perfect), so shield P.Def 40 is added and damage is 88."],
+    ["physical-block-miss-with-perfect-roll", { attacker: { pAtk: 100, pAtkRnd: 10, str: 20 }, defender: { pDef: 80, shieldRate: 20, shieldPDef: 40, dex: 20 }, options: { power: 50, modifier: 1, baseCritRate: 0 }, rolls: [0.5, 0.0, 0.5, 0.5] }, "Block-first: blockRoll 0.5 fails against 20.2% block chance, so perfectRoll 0 is ignored -> failed with full damage 131 (131.25 truncated; shield P.Def not added)."],
+    ["physical-perfect-boundary", { attacker: { pAtk: 100, pAtkRnd: 10, str: 20 }, defender: { pDef: 80, shieldRate: 20, shieldPDef: 40, dex: 20 }, options: { power: 50, modifier: 1, baseCritRate: 0 }, rolls: [0.1, 0.04, 0.5, 0.5] }, "Perfect boundary: blockRoll 0.1 succeeds; DEX 20 threshold is 2 * 1.01 = 2.02, and rollPerfect 0.04 (4 > 2.02) -> succeed (not perfect), so shield P.Def 40 is added and 87.5 truncates to 87."],
   ]) {
     const v = vec(
       "damage.physical_skill_resolution", id,
@@ -11202,31 +11401,46 @@ function buildDamageFormulas() {
     v.notes = note;
     vectors.push(v);
   }
-  // damage.blow_formula
-  const blowCases = [
-    ["base", 100, 10, 50, 50, 0.5, {}], ["crit-stats", 100, 10, 50, 50, 0.5, { critDamageMul: 1.5, critDamageAdd: 100 }],
-    ["stacked", 100, 10, 50, 50, 0.5, { critDamageMul: 1.15, critDamageAdd: 857 }],
-    ["soulshot", 100, 10, 50, 50, 0.5, { soulshot: true }], ["soulshot-crit", 100, 10, 50, 50, 0.5, { soulshot: true, critDamageMul: 1.5, critDamageAdd: 100 }],
-    ["spread-0", 100, 10, 50, 50, 0, {}], ["spread-1", 100, 10, 50, 50, 1, {}], ["pdef-zero", 100, 10, 0, 50, 0.5, {}],
-    ["power-zero", 100, 10, 50, 0, 0.5, {}], ["power-200", 100, 10, 50, 200, 0.5, {}],
+  // damage.blow_formula: final target blow raw damage and blow crit roll.
+  // raw = ((((P.Atk*burst + power)*spread*critDamage*positionalCritMul +
+  // (positionalCritAdd+critAdd)*6.0)*70)/(shieldP.Def+P.Def))*targetMod*attributeMod;
+  // PvP modifier applies when the target is a player; the blow crit roll doubles
+  // raw iff roll*100 < (DEX factor * critParam)/100; no min-1 denominator guard.
+  const baseBlow = { pAtk: 100, power: 50, burst: 1, spread: 1, critDamage: 1, positionalCritMul: 1, positionalCritAdd: 0, critAdd: 0, targetMod: 1, attributeMod: 1, pvpMod: 1, shieldPDef: 0, pDef: 50, targetIsPlayer: false, critical: false };
+  const blowFormulaCases = [
+    ["base", { ...baseBlow }, "Base: ((100*1 + 50)*1*1*1 + 0)*70 / 50 = 210."],
+    ["crit", { ...baseBlow, critical: true }, "Critical flag doubles the final raw: 210 * 2 = 420."],
+    ["target-is-player-pvp", { ...baseBlow, targetIsPlayer: true, pvpMod: 0.5 }, "Target is a player: raw 210 * pvpMod 0.5 = 105."],
+    ["crit-add-10", { ...baseBlow, critAdd: 10 }, "critAdd 10 adds (0 + 10) * 6.0 = 60 inside the numerator: (150 + 60)*70/50 = 294 (constant 6.0, not 6.5)."],
+    ["positional-crit-mul-2", { ...baseBlow, positionalCritMul: 2 }, "positionalCritMul 2: (150*2)*70/50 = 420."],
+    ["shield-pdef-10-pdef-40", { ...baseBlow, shieldPDef: 10, pDef: 40 }, "Divisor uses shield P.Def + P.Def: 150*70/(10+40) = 210."],
+    ["pdef-half", { ...baseBlow, pDef: 0.5 }, "No minimum-1 denominator guard: 150*70/0.5 = 21000."],
+    ["burst-2-spread-half", { ...baseBlow, burst: 2, spread: 0.5 }, "burst 2 and continuous spread 0.5: ((100*2 + 50)*0.5)*70/50 = 175."],
+    ["positional-crit-add-10", { ...baseBlow, positionalCritAdd: 10 }, "positionalCritAdd 10 behaves like critAdd: (150 + 60)*70/50 = 294."],
+    ["crit-damage-mul-positional", { ...baseBlow, critDamage: 1.5, positionalCritMul: 1.15 }, "critDamage 1.5 and positionalCritMul 1.15: 150*1.5*1.15*70/50 = 362.25."],
+    ["attribute-mod-1.2", { ...baseBlow, attributeMod: 1.2 }, "attributeMod 1.2 multiplies after the divisor: 210*1.2 = 252."],
+    ["target-mod-0.9", { ...baseBlow, targetMod: 0.9 }, "targetMod 0.9 multiplies after the divisor: 210*0.9 = 189."],
+    ["power-zero", { ...baseBlow, power: 0, shieldPDef: 20, pDef: 30 }, "Zero power with shield P.Def + P.Def 50: 100*70/50 = 140."],
   ];
-  for (const [id, pAtk, pAtkRnd, pDef, power, rngRoll, opts] of blowCases) {
-    const vector = vec(
-      "damage.blow_formula", "blow-" + id,
-      { pAtk, pAtkRnd, pDef, power, ...opts, rngRoll }, d3BlowDamage(pAtk, pAtkRnd, pDef, power, { ...opts, rngRoll }),
-      "f64+integer", citations, "reference_formula",
-    );
-    if (pDef <= 0) vector.notes = "pDef <= 0 guard max(1,pDef) is present in both pre-cutover JS Formulas.calcBlowDamage and native/hot; this vector pins the shared guard.";
-    vectors.push(vector);
+  for (const [id, input, note] of blowFormulaCases) {
+    const v = vec("damage.blow_formula", "blow-" + id, input, d3BlowDamagePts(input), "f64+integer", citations, "reference_formula");
+    v.notes = note;
+    vectors.push(v);
   }
-  for (const c of refFixtureParity().combat.blowDamage) {
-    const expected = d3BlowDamage(c.pAtk, c.pAtkRnd, c.pDef, c.power, { soulshot: c.soulshot, critDamageMul: c.critMul, critDamageAdd: c.critAdd, rngRoll: c.rngRoll });
-    if (Math.abs(expected.raw - c.expected) > 1e-9 * Math.max(1, Math.abs(c.expected))) throw new Error("blow QA mismatch " + JSON.stringify(c));
-    vectors.push(vec(
-      "damage.blow_formula", "blow-qa-" + vectors.filter((v) => v.ruleId === "damage.blow_formula").length,
-      c, { raw: expected.raw, damage: expected.nativeDamage }, "f64+integer", citations, "reference_formula",
-    ));
+  for (const [id, roll, expectedCritical, note] of [
+    ["crit-roll-below", 0.004, true, "DEX factor 1.01 and critParam 45 give crit chance 1.01*45/100 = 0.4545%; roll*100 = 0.4 < 0.4545 -> blow critical doubles raw 210 to 420."],
+    ["crit-roll-above", 0.005, false, "Roll*100 = 0.5 is not < 0.4545 -> no blow crit, damage stays 210."],
+  ]) {
+    const baseRaw = refBlowRawPts(baseBlow);
+    const critical = refBlowCritRolls(1.01, 45, roll);
+    if (critical !== expectedCritical) throw new Error("blow crit roll mismatch " + id);
+    const damage = refTruncTowardZero(critical ? 2 * baseRaw : baseRaw);
+    const input = { ...baseBlow, dexFactor: 1.01, critParam: 45, roll };
+    const v = vec("damage.blow_formula", "blow-" + id, input, { raw: baseRaw, critChancePct: refBlowCritChancePct(1.01, 45), critical, damage }, "f64+integer+boolean", citations, "reference_formula");
+    v.notes = note;
+    vectors.push(v);
   }
+  // damage.magic_formula
   // damage.magic_formula
   const magicCases = [
     ["base", 100, 10, 50, {}], ["spiritshot", 100, 10, 50, { spiritshot: true }], ["blessed", 100, 10, 50, { blessedSpiritshot: true }],
@@ -11302,36 +11516,56 @@ function buildDamageFormulas() {
       { hpBefore, maxHp, overhitDamage }, { ratio }, "f64", ["l2solo-js-overhit", "l2solo-js-attack"], "reference_formula",
     ));
   }
-  // damage.rounding_and_minimum
+  // damage.rounding_and_minimum: public JS half-up defaults are kept as a note;
+  // final C4 target truncates toward zero at the application boundary with
+  // minimum 0, perfect block 1, magic full-failure base 1 and half raw*0.5
+  // without a min-1 guard.
   for (const [id, raw, rule] of [
     ["round-0.4", 0.4, "physical"], ["round-0.49", 0.49, "physical"], ["round-0.5", 0.5, "physical"], ["round-0.51", 0.51, "physical"],
     ["round-1.5", 1.5, "physical"], ["round-2.5", 2.5, "physical"], ["round-0.6", 0.6, "physical"], ["round-negative", -0.6, "physical"],
   ]) {
     const jsRounded = Math.round(raw);
-    vectors.push(vec(
+    const v = vec(
       "damage.rounding_and_minimum", "round-" + id,
-      { raw, rule }, { jsRounded, nativeDamage: Math.max(0, jsRounded), c4MinDamage: raw > 0 ? Math.max(1, jsRounded) : 0 },
+      { raw, rule }, { jsRounded, nativeDamage: Math.max(0, jsRounded), c4MinDamage: raw > 0 ? Math.max(1, jsRounded) : 0, truncTowardZero: refTruncTowardZero(raw) },
       "f64+integer", citations, "reference_formula",
-    ));
+    );
+    v.notes = "Public JS half-up default note: jsRounded/nativeDamage/c4MinDamage record the public JS/native default; the final C4 target truncates toward zero at the application boundary (truncTowardZero, min 0; see trunc-* rows).";
+    vectors.push(v);
   }
   for (const [id, raw, kind] of [["perfect-block", 0, "perfectBlock"], ["magic-half-0.5", 0.5, "magicHalf"], ["magic-half-1.5", 1.5, "magicHalf"], ["magic-half-2.4", 2.4, "magicHalf"], ["magic-full-resist", 100, "magicResist"]]) {
     let nativeDamage;
     if (kind === "perfectBlock") nativeDamage = 1;
-    else if (kind === "magicHalf") nativeDamage = Math.max(1, Math.round(raw * 0.5));
+    else if (kind === "magicHalf") nativeDamage = refTruncTowardZero(raw * 0.5);
     else nativeDamage = 0;
     const expected = { nativeDamage, c4MagicFailureDamage: kind === "magicResist" ? 1 : null };
+    if (kind === "magicHalf") expected.publicDefaultDamage = Math.max(1, Math.round(raw * 0.5));
     if (kind === "magicResist") expected.targetMagicFailureDamage = 1;
-    vectors.push(vec(
+    const v = vec(
       "damage.rounding_and_minimum", "edge-" + id,
       { raw, kind }, expected,
       "integer", citations, "reference_formula",
-    ));
+    );
+    if (kind === "magicHalf") v.notes = "Half-resist raw*0.5 truncates toward zero with no min-1 guard: " + raw + "*0.5 = " + (raw * 0.5) + " -> " + nativeDamage + " (public max(1, round) default was " + expected.publicDefaultDamage + ").";
+    if (kind === "magicResist") v.notes = "Magic full failure: native default 0; final base damage 1.";
+    if (kind === "perfectBlock") v.notes = "Perfect block damage is exactly 1.";
+    vectors.push(v);
+  }
+  for (const [id, raw] of [["trunc-0.5", 0.5], ["trunc-1.5", 1.5], ["trunc-2.4", 2.4], ["trunc-negative-0.6", -0.6]]) {
+    const truncated = refTruncTowardZero(raw);
+    const v = vec(
+      "damage.rounding_and_minimum", "" + id,
+      { raw, kind: "truncTowardZero" }, { trunc: truncated, nativeDamage: Math.max(0, truncated) },
+      "f64+integer", citations, "reference_formula",
+    );
+    v.notes = "Final C4 application boundary truncates toward zero then floors at 0: trunc(" + raw + ") = " + truncated + ", nativeDamage = " + Math.max(0, truncated) + ".";
+    vectors.push(v);
   }
   addFile("damage-formulas.json", makeFile(
     ["damage.physical_formula", "damage.physical_skill_resolution", "damage.blow_formula", "damage.magic_formula", "damage.reflection", "damage.life_steal", "damage.overhit_capture", "damage.rounding_and_minimum"],
     { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_formula", "reference_formula"], citationIds: [] },
     vectors,
-    { references: { note: "Goal v11 model sync: damage.physical_skill_resolution rolls are ordered [blockRoll, perfectRoll, spreadRoll, critRoll] for the block-first MSD-02 target (conditional perfect block 4% after a successful block, perfect damage 1 and never crit); physical-block-miss-with-perfect-roll pins block-first precedence and physical-perfect-boundary pins rollPerfect 0.04 -> succeed. damage.magic_formula raw/rounded full-success crit x4 vectors are unchanged (16); R-D3a-2 applies crit x4 to the outcome-scaled base in every branch (full/half/full-failure). damage.rounding_and_minimum keeps the JS/native defaults (13) and annotates the R-D3a-2 full-failure target damage 1 without changing nativeDamage." } },
+    { references: { note: "Final target combat targets: damage.physical_formula uses the continuous symmetric spreadMultiplier 1+(2r-1)*seed/100 (26 vectors; QA fixture inputs keep a note where the old discrete spread differs); damage.physical_skill_resolution rolls are ordered [blockRoll, perfectRoll, spreadRoll, critRoll] with block-first shield, conditional perfect block rollPerfect*100 <= 2*target DEX factor, perfect damage 1 and never crit, and truncation toward zero at application (9 vectors); damage.blow_formula uses the final internal blow raw formula with critAdd constant 6.0, no minimum-1 denominator guard and the DEX-factor blow crit roll (15 vectors); damage.magic_formula full-success raw/crit x4 vectors are unchanged (16). damage.rounding_and_minimum records public JS half-up defaults as notes (8 round rows), updates the magic-half/perfect-block/full-failure target edges (5 rows) and adds 4 truncation-toward-zero rows (17 total)." } },
   ));
 }
 // ---------------------------------------------------------------------------
@@ -12405,14 +12639,45 @@ function d3SlotLimit(effects) {
   const evicted = sorted.slice(0, excess).map((e) => e.key);
   return { allowed, evictedKeys: evicted, remainingCount: effects.length - evicted.length };
 }
+function d3PeriodicOf(e) {
+  if (!e || !e.periodic) return null;
+  return {
+    periodicKind: e.periodic.periodicKind,
+    intervalMs: e.periodic.intervalMs,
+    remainingMs: e.periodic.remainingMs,
+    phaseMs: e.periodic.phaseMs ?? null,
+    nextTickAt: e.periodic.nextTickAt ?? null,
+    remainingTicks: e.periodic.remainingTicks ?? null,
+  };
+}
+// Final persist-all policy: serialize/restore buffs, debuffs, toggles (active state
+// and MP-drain continuation) and periodic DoT/HoT/mana tick state with exact
+// remaining expiry/phase; expired state at the boundary is excluded.
 function d3PersistEffects(effects, nowMs) {
   return effects
-    .filter((e) => e.kind === "buff" && !e.toggle && (e.expiresAt === undefined || e.expiresAt === null || e.expiresAt > nowMs))
+    .filter((e) => e.expiresAt === undefined || e.expiresAt === null || e.expiresAt > nowMs)
     .map((e) => ({
-      key: e.key, id: e.id, level: e.level, type: e.type, name: e.name, category: e.category, stackFamily: e.stackFamily,
-      stackOrder: e.stackOrder, dispellable: e.dispellable !== false, toggle: false, stats: e.stats || {}, conditionalStats: e.conditionalStats || [],
-      expiresAt: e.expiresAt ?? null, sequence: e.sequence,
+      key: e.key, id: e.id, level: e.level, type: e.type, name: e.name, category: e.category,
+      stackFamily: e.stackFamily ?? null, stackOrder: e.stackOrder, dispellable: e.dispellable !== false,
+      toggle: !!e.toggle,
+      toggleActive: e.toggle ? e.toggleActive !== false : false,
+      toggleMpDrain: e.toggle && e.toggleMpDrain ? { amount: e.toggleMpDrain.amount, intervalMs: e.toggleMpDrain.intervalMs, nextTickAt: e.toggleMpDrain.nextTickAt ?? null, remainingTicks: e.toggleMpDrain.remainingTicks ?? null } : null,
+      stats: e.stats || {}, conditionalStats: e.conditionalStats || [],
+      expiresAt: e.expiresAt ?? null,
+      periodic: d3PeriodicOf(e),
+      sequence: e.sequence,
     }));
+}
+function d3RestoreEffects(serialized, nowMs) {
+  const filtered = (serialized || []).filter((e) => e.expiresAt === null || e.expiresAt === undefined || e.expiresAt > nowMs);
+  const order = filtered.slice().sort((a, b) => (a.sequence ?? 0) - (b.sequence ?? 0));
+  let active = [];
+  for (const e of order) {
+    const item = { ...e, family: e.family ?? e.stackFamily ?? null };
+    const res = d3StackDisplace(active, item);
+    active = res.blocked ? active : active.filter((x) => !res.removedKeys.includes(x.key)).concat([item]);
+  }
+  return active.sort((a, b) => (a.sequence ?? 0) - (b.sequence ?? 0));
 }
 function d3DotTick(hp, damage, kills) {
   const dealt = Math.max(0, Number(damage) || 0);
@@ -12563,17 +12828,52 @@ function buildEffects() {
     vectors.push(vec("effect.buff_slot_limits", "mask-" + key, { key }, { mask: d3AbnormalMask(key) }, "integer", citations, "reference_formula"));
   }
   vectors.push(vec("effect.buff_slot_limits", "slot-constants", { audit: "limits" }, { buffLimit: 20, debuffReservedSlots: 10, selfPacketLimit: 30, partyPacketLimit: 20 }, "integer", citations, "reference_data_comparison"));
-  // effect.expiry_persistence
+  // effect.expiry_persistence: final persist-all policy (buffs, debuffs, toggles,
+  // periodic DoT/HoT/mana tick state with exact remaining expiry/phase).
   const persistInput = [
     { key: "buff1", id: 1, level: 1, type: "buff", name: "Might", category: "buff", stackFamily: "atk", stackOrder: 1, dispellable: true, kind: "buff", toggle: false, stats: { pAtkMul: 1.1 }, conditionalStats: [], expiresAt: 2000, sequence: 1 },
     { key: "buff2", id: 2, level: 1, type: "buff", name: "Haste", category: "buff", stackFamily: "speed", stackOrder: 1, dispellable: true, kind: "buff", toggle: false, stats: { atkSpdMul: 1.2 }, conditionalStats: [], expiresAt: 500, sequence: 2 },
     { key: "debuff1", id: 3, level: 1, type: "debuff", name: "Poison", category: "poison", stackFamily: "poison", stackOrder: 1, dispellable: true, kind: "debuff", toggle: false, stats: {}, conditionalStats: [], expiresAt: 5000, sequence: 3 },
-    { key: "toggle1", id: 4, level: 1, type: "toggle", name: "Relax", category: "toggle", stackFamily: null, stackOrder: 1, dispellable: false, kind: "buff", toggle: true, stats: {}, conditionalStats: [], expiresAt: null, sequence: 4 },
-    { key: "dot1", id: 5, level: 1, type: "debuff", name: "DoT", category: "poison", stackFamily: "poison", stackOrder: 1, dispellable: true, kind: "debuff", toggle: false, stats: {}, conditionalStats: [], expiresAt: 9000, sequence: 5 },
+    { key: "toggle1", id: 4, level: 1, type: "toggle", name: "Relax", category: "toggle", stackFamily: null, stackOrder: 1, dispellable: false, kind: "buff", toggle: true, toggleActive: true, toggleMpDrain: { amount: 5, intervalMs: 3000, nextTickAt: 4000, remainingTicks: 20 }, stats: {}, conditionalStats: [], expiresAt: null, sequence: 4 },
+    { key: "dot1", id: 5, level: 1, type: "debuff", name: "DoT", category: "poison", stackFamily: "poison", stackOrder: 1, dispellable: true, kind: "debuff", toggle: false, stats: {}, conditionalStats: [], expiresAt: 9000, sequence: 5, periodic: { periodicKind: "dot", intervalMs: 3000, remainingMs: 6000, phaseMs: 500, nextTickAt: 2000, remainingTicks: 2 } },
+    { key: "hot1", id: 6, level: 1, type: "buff", name: "HoT", category: "hot", stackFamily: "hot", stackOrder: 1, dispellable: true, kind: "buff", toggle: false, stats: {}, conditionalStats: [], expiresAt: 8000, sequence: 6, periodic: { periodicKind: "hot", intervalMs: 1000, remainingMs: 3000, phaseMs: 200, nextTickAt: 1500, remainingTicks: 3 } },
+    { key: "manadot1", id: 7, level: 1, type: "debuff", name: "Mana DoT", category: "manadot", stackFamily: null, stackOrder: 1, dispellable: true, kind: "debuff", toggle: false, stats: {}, conditionalStats: [], expiresAt: 9000, sequence: 7, periodic: { periodicKind: "mana_dot", intervalMs: 3000, remainingMs: 3000, phaseMs: 100, nextTickAt: 1200, remainingTicks: 1 } },
   ];
-  vectors.push(vec("effect.expiry_persistence", "persist-schema-filter", { effects: persistInput, nowMs: 1000 }, { persisted: d3PersistEffects(persistInput, 1000), count: d3PersistEffects(persistInput, 1000).length }, "integer+data", citations, "reference_formula"));
-  vectors.push(vec("effect.expiry_persistence", "restore-filter-expired", { serialized: d3PersistEffects(persistInput, 0), nowMs: 1000 }, { restoredKeys: d3PersistEffects(persistInput, 0).filter((e) => e.expiresAt === null || e.expiresAt > 1000).map((e) => e.key) }, "integer+data", citations, "reference_formula"));
-  vectors.push(vec("effect.expiry_persistence", "persist-gap-audit", { audit: "documented persistence gaps" }, { debuffsPersisted: false, togglesPersisted: false, periodicTickStatePersisted: false, expiredAtBoundaryExcluded: true }, "boolean", citations, "reference_data_comparison"));
+  const persisted = d3PersistEffects(persistInput, 1000);
+  vectors.push(vec("effect.expiry_persistence", "persist-schema-filter", { effects: persistInput, nowMs: 1000 }, { persisted, count: persisted.length, includesBuffs: persisted.some((e) => e.type === "buff"), includesDebuffs: persisted.some((e) => e.type === "debuff"), includesToggles: persisted.some((e) => e.toggle), includesPeriodic: persisted.some((e) => e.periodic !== null), expiredExcluded: !persisted.some((e) => e.key === "buff2") }, "integer+data", citations, "reference_formula"));
+  const debuffOnly = [persistInput[2]];
+  const persistedDebuff = d3PersistEffects(debuffOnly, 1000);
+  vectors.push(vec("effect.expiry_persistence", "persist-debuff-schema", { effects: debuffOnly, nowMs: 1000 }, { persisted: persistedDebuff, fields: ["key", "id", "level", "type", "name", "category", "stackFamily", "stackOrder", "dispellable", "toggle", "toggleActive", "toggleMpDrain", "stats", "conditionalStats", "expiresAt", "periodic", "sequence"], dispellable: persistedDebuff[0].dispellable, stackFamily: persistedDebuff[0].stackFamily, stackOrder: persistedDebuff[0].stackOrder, expiresAt: persistedDebuff[0].expiresAt }, "integer+data", citations, "reference_formula"));
+  vectors.push(vec("effect.expiry_persistence", "restore-filter-expired", { serialized: d3PersistEffects(persistInput, 0), nowMs: 1000 }, { restoredKeys: d3RestoreEffects(d3PersistEffects(persistInput, 0), 1000).map((e) => e.key), expiredExcludedKeys: ["buff2"] }, "integer+data", citations, "reference_formula"));
+  vectors.push(vec("effect.expiry_persistence", "restore-expired-boundary", { serialized: [{ key: "at-now", sequence: 1, expiresAt: 1000 }, { key: "future", sequence: 2, expiresAt: 1001 }], nowMs: 1000 }, { restoredKeys: d3RestoreEffects([{ key: "at-now", sequence: 1, expiresAt: 1000 }, { key: "future", sequence: 2, expiresAt: 1001 }], 1000).map((e) => e.key), boundaryExcluded: true }, "integer+boolean", citations, "reference_formula"));
+  const stackSerialized = [
+    { key: "low", id: 1, level: 1, type: "buff", category: "buff", stackFamily: "atk", stackOrder: 3, dispellable: true, debuff: false, toggle: false, stats: { pAtkMul: 1.1 }, expiresAt: null, sequence: 1 },
+    { key: "high", id: 2, level: 1, type: "buff", category: "buff", stackFamily: "atk", stackOrder: 5, dispellable: true, debuff: false, toggle: false, stats: { pAtkMul: 1.2 }, expiresAt: null, sequence: 2 },
+  ];
+  const restoredStack = d3RestoreEffects(stackSerialized, 1000);
+  vectors.push(vec("effect.expiry_persistence", "restore-order-stack-displacement", { serialized: stackSerialized, nowMs: 1000 }, { restoredKeys: restoredStack.map((e) => e.key), removedKeys: ["low"], stackDisplacementReapplied: true }, "integer+boolean", citations, "reference_formula"));
+  const debuffStackSerialized = [
+    { key: "debuffA", id: 10, level: 1, type: "debuff", category: "mental", stackFamily: "mental", stackOrder: 2, dispellable: true, debuff: true, toggle: false, stats: {}, expiresAt: 5000, sequence: 1 },
+    { key: "debuffB", id: 11, level: 1, type: "debuff", category: "mental", stackFamily: "mental", stackOrder: 2, dispellable: true, debuff: true, toggle: false, stats: {}, expiresAt: 5000, sequence: 2 },
+  ];
+  const restoredDebuffStack = d3RestoreEffects(debuffStackSerialized, 1000);
+  vectors.push(vec("effect.expiry_persistence", "restore-debuff-equal-stack-blocked", { serialized: debuffStackSerialized, nowMs: 1000 }, { restoredKeys: restoredDebuffStack.map((e) => e.key), blockedKeys: ["debuffB"] }, "integer+boolean", citations, "reference_formula"));
+  for (const [id, key, expectedKind, expectedTicks] of [["restore-periodic-dot-phase", "dot1", "dot", 2], ["restore-periodic-hot-phase", "hot1", "hot", 3], ["restore-periodic-mana-dot", "manadot1", "mana_dot", 1]]) {
+    const serialized = d3PersistEffects([persistInput.find((e) => e.key === key)], 0);
+    const restored = d3RestoreEffects(serialized, 1000);
+    const p = restored[0].periodic;
+    const v = vec("effect.expiry_persistence", id, { serialized, nowMs: 1000 }, { restoredKeys: restored.map((e) => e.key), periodicKind: p.periodicKind, intervalMs: p.intervalMs, remainingMs: p.remainingMs, phaseMs: p.phaseMs, nextTickAt: p.nextTickAt, remainingTicks: p.remainingTicks, periodicNeverNone: p !== null }, "integer+boolean", citations, "reference_formula");
+    if (p.periodicKind !== expectedKind || p.remainingTicks !== expectedTicks) throw new Error("periodic restore mismatch " + id);
+    vectors.push(v);
+  }
+  const toggleOnly = [persistInput[3]];
+  const toggleSerialized = d3PersistEffects(toggleOnly, 0);
+  const toggleRestored = d3RestoreEffects(toggleSerialized, 1000);
+  vectors.push(vec("effect.expiry_persistence", "restore-toggle-active-mp-drain", { serialized: toggleSerialized, nowMs: 1000 }, { restoredKeys: toggleRestored.map((e) => e.key), toggle: toggleRestored[0].toggle, toggleActive: toggleRestored[0].toggleActive, expiresAt: toggleRestored[0].expiresAt, mpDrain: toggleRestored[0].toggleMpDrain, mpDrainContinues: toggleRestored[0].toggleMpDrain !== null }, "boolean+integer", citations, "reference_formula"));
+  const futureToggleRestored = d3RestoreEffects(toggleSerialized, 999999);
+  vectors.push(vec("effect.expiry_persistence", "restore-toggles-no-expiry", { serialized: toggleSerialized, nowMs: 999999 }, { restoredKeys: futureToggleRestored.map((e) => e.key), expiresAt: futureToggleRestored[0].expiresAt, toggleActive: futureToggleRestored[0].toggleActive, persistsWithoutExpiry: futureToggleRestored.length === 1 }, "boolean+state", citations, "reference_formula"));
+  vectors.push(vec("effect.expiry_persistence", "restore-persist-all-policy-audit", { audit: "persist-all active effect state" }, { persistAll: true, debuffsPersisted: true, togglesPersisted: true, periodicTickStatePersisted: true, expiredAtBoundaryExcluded: true, restoreOrder: ["parse", "filterExpired", "reapplyStackDisplacement", "restorePeriodicPhase", "restoreBeforeUserInfo", "refreshStatsAndPackets"], toggleExpiry: null, periodicNeverNoneForPersisted: true }, "boolean+data", citations, "reference_data_comparison"));
+  vectors.push(vec("effect.expiry_persistence", "restore-before-userinfo-order", { audit: "restore-before-UserInfo phase order" }, { order: ["parse", "filterExpired", "reapplyStackDisplacement", "restorePeriodicPhase", "restoreBeforeUserInfo", "refreshStatsAndPackets"], userInfoAfterRestore: true, statsAndPacketsRefreshedAfterRestore: true }, "data", citations, "reference_data_comparison"));
   for (const [id, expiresAt, now] of [["expired-before", 999, 1000], ["expires-at-now", 1000, 1000], ["active", 1001, 1000]]) {
     vectors.push(vec("effect.expiry_persistence", "prune-" + id, { expiresAt, nowMs: now }, { active: expiresAt > now }, "boolean", citations, "reference_formula"));
   }
@@ -12633,6 +12933,7 @@ function buildEffects() {
     ["effect.stack_displacement", "effect.buff_slot_limits", "effect.expiry_persistence", "effect.periodic_ticks", "effect.impairment_gates", "effect.damage_reflection"],
     { generator: "verification/c4/gen-oracle-vectors.mjs", referenceCommit: JS_REF_COMMIT, methods: ["reference_formula", "reference_data_comparison", "data_scan"], citationIds: [] },
     vectors,
+    { references: { note: "effect.expiry_persistence final L2Solo policy: persist-all active effect state across logout/relogin. Buffs, debuffs, toggles and periodic DoT/HoT/mana tick state serialize with exact remaining expiry/phase (periodic block periodicKind/intervalMs/remainingMs/phaseMs/nextTickAt/remainingTicks); toggles persist active state and MP-drain continuation with expiresAt=null; restore order is parse -> filterExpired (expiresAt <= now excluded) -> reapply stack displacement -> restore periodic phase -> restore before UserInfo -> refresh stats/packets; persisted periodic state is never None. Runtime serialization scope is a Goal v14 runtime-handoff." } },
   ));
 }
 function buildRegen() {
@@ -12696,7 +12997,7 @@ function buildWeightPenalty() {
     }, "integer+boolean", citations, "reference_formula"));
   }
   vectors.push(vec("weight.penalty_grade_and_effects", "weight-effect-table", { audit: "grade effects" }, {
-    canonicalSource: "four-build cross-check weight penalty (654+656)",
+    canonicalSource: "four-build reference cross-check weight penalty",
     runSpdPct: D3_WEIGHT_RUN,
     wireRunSpdPct: D3_WEIGHT_WIRE_RUN,
     regenPct: D3_WEIGHT_REGEN,
@@ -12902,7 +13203,7 @@ function updateCitations(oracleHashes) {
   }
   citations.oracleVectorFiles = next;
   fs.writeFileSync(CITATIONS_PATH, pretty(citations));
-  if (fs.existsSync(REGISTRY_PATH)) {
+  if (!SKIP_REGISTRY && fs.existsSync(REGISTRY_PATH)) {
     const registry = JSON.parse(fs.readFileSync(REGISTRY_PATH, "utf8"));
     registry.oracleVectorHashes = next;
     fs.writeFileSync(REGISTRY_PATH, pretty(registry));

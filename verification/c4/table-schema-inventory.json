@@ -9,9 +9,29 @@
   "existingAudits": [
     {
       "path": "verification/c4/data-audit/d2-baseline.json",
-      "scope": "item/recipe/reward/shop/NPC data manifest",
+      "scope": "item/recipe/reward/shop/NPC data manifest and full C4 reference closure",
       "sourceFiles": 195,
       "sections": 9
+    },
+    {
+      "path": "verification/c4/data-audit/d2-reconciliation-baseline.json",
+      "scope": "full C4 snapshot reconciliation: 7,849 items, 782 recipes, local snapshot gaps and 0 missing reference closure"
+    },
+    {
+      "path": "verification/c4/data-audit/c4-full-item-snapshot.json",
+      "scope": "public-safe full C4 reference item snapshot (7,849 = 7,838 public C4 + 11 four-build-only), canonical numeric/stackable/flag fields"
+    },
+    {
+      "path": "verification/c4/data-audit/c4-full-recipe-snapshot.json",
+      "scope": "public-safe full C4 recipe snapshot (782 canonical rows; 6,865 canonical refs / 7,779 public CSV refs, 0 missing against full item snapshot)"
+    },
+    {
+      "path": "verification/c4/data-audit/d2-reconciliation-baseline.json",
+      "scope": "D2-11 full C4 snapshot vs local snapshot reconciliation audit; reference closure complete, local import is a Goal v14 runtime-equivalence obligation"
+    },
+    {
+      "path": "verification/c4/data-audit/check_d2_reconciliation.mjs",
+      "scope": "reconciliation audit generator/checker for the full C4 item/recipe snapshots"
     },
     {
       "path": "oracle-vectors/item-data-invariants.json",
@@ -330,12 +350,14 @@
       ],
       "invariants": [
         "782 recipe rows (681 dwarven, 101 common)",
-        "133 recipes reference 179 distinct missing ids in 634 references (known D2 gap #318)",
-        "1 duplicate scroll mapping, 0 duplicate recipe ids"
+        "782 canonical rows; 179 distinct recipe-referenced item ids resolve in the full C4 item snapshot (7,849 items; canonical 0 missing references, public CSV 0 missing references)",
+        "1 duplicate scroll mapping (5008 -> 138/436), 0 duplicate recipe ids"
       ],
       "evidence": [
         "oracle-vectors/item-data-invariants.json",
-        "data-audit/d2-baseline.json"
+        "data-audit/d2-baseline.json",
+        "data-audit/c4-full-recipe-snapshot.json",
+        "data-audit/c4-full-item-snapshot.json"
       ],
       "citationIds": [
         "l2solo-data-recipes-csv"
