@@ -1090,15 +1090,15 @@ def validate_conventions(registry_by_id, matrix, divergences, errors):
             primary_issues.add(number)
     allowed_related = primary_issues | decision_issues | KNOWN_RELATED_ISSUES
 
-    def check_proven_scope(entry, where, classification):
+    def check_proven_scope(entry, where, classification, refinement_status=None):
         scope = entry.get('provenScope')
         if 'provenScope' in entry and scope not in PROVEN_SCOPES:
             errors.append(f'{where}: provenScope must be one of {PROVEN_SCOPES}, got {scope!r}')
         if classification in {'proven', 'refined'}:
             if scope not in PROVEN_SCOPES:
                 errors.append(f'{where}: proven/refined rule/row requires provenScope in {PROVEN_SCOPES}')
-        elif 'provenScope' in entry:
-            errors.append(f'{where}: provenScope is only allowed on proven/refined rules/rows (classification is {classification!r})')
+        elif 'provenScope' in entry and refinement_status not in {'proven', 'runtime-equivalence'}:
+            errors.append(f'{where}: provenScope is only allowed on proven/refined rules/rows or rules/rows with a proven/runtime-equivalence refinement (classification is {classification!r}, refinementStatus is {refinement_status!r})')
 
     def check_native_ref(entry, where):
         if 'nativeRef' not in entry:
@@ -1218,7 +1218,7 @@ def validate_conventions(registry_by_id, matrix, divergences, errors):
     for rule_id, rule in registry_by_id.items():
         where = f'rule-registry.json rule {rule_id}'
         classification = rule.get('classification')
-        check_proven_scope(rule, where, classification)
+        check_proven_scope(rule, where, classification, rule.get('refinementStatus'))
         check_native_ref(rule, where)
         check_related_issues(rule, where, parse_issue_number(rule.get('issue')))
         check_related_rules(rule, where, rule_id)
@@ -1241,7 +1241,7 @@ def validate_conventions(registry_by_id, matrix, divergences, errors):
         row_id = row.get('rowId')
         rwhere = f'coverage-matrix.json row {row_id}'
         classification = row.get('classification')
-        check_proven_scope(row, rwhere, classification)
+        check_proven_scope(row, rwhere, classification, row.get('refinementStatus'))
         check_native_ref(row, rwhere)
         check_related_issues(row, rwhere, parse_issue_number(row.get('issue')))
         check_related_rules(row, rwhere, row.get('ruleId') if is_text(row.get('ruleId')) else None)

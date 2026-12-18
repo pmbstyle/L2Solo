@@ -1,4 +1,4 @@
-> **Historical M5 refinement audit (pre-v2.1).** In the v2.1 model update the C4Refinement death module (`C4Refinement/DeathPenalty.lean`, two theorems) was retired with the v2.1 death-model correction. Current bridge state (Goal v13 reference-perfect): **C4Refinement audits 96 theorems across 13 modules; 22 bridged rules (20 proven, 2 runtime-equivalence), 9 rules classified refined; reference proof debt 0; Goal v14 runtime-equivalence obligations tracked separately** (`enchant.chance_and_safe`, `siege.castle_services_and_recovery`). Goal v12 added `C4Refinement/Servitor.lean` (1 theorem, `servitor.exp_penalty`) and `C4Refinement/HardCaps.lean` (5 theorems, `stats.hard_caps`); Goal v13 adds `C4Refinement/Combat.lean` (`damage.reflection`, 2 theorems), `C4Refinement/EnchantScaling.lean` (`enchant.stat_scaling`, 3 theorems) and `C4Refinement/Requirements.lean` (`req.bitmask_evaluator`, 2 theorems), and reclassifies `enchant.chance_and_safe` and `siege.castle_services_and_recovery` to `runtime-equivalence` (module/theorems retained). Death v2.1 and party Aeneas refinement are intentionally retired/deferred to Goal v14 clean-core runtime (runtime frozen); do not add bridge theorems against frozen legacy kernels — C4Spec proofs and oracle vectors carry reference truth (#295/#291/#363/#375). Weight refinement is none (canonical `weight.penalty_grade_and_effects` is clean-room `C4Spec.Stats`; frozen-parity `C4Refinement.WeightPenalty` stays on `inventory.weight_limit_and_penalty`). The `death.*` rows below are historical and are not part of the current refinement bridge; see `lean-assets.md` and `rule-registry.json` for current state.
+> **Historical M5 refinement audit (pre-v2.1).** In the v2.1 model update the C4Refinement death module (`C4Refinement/DeathPenalty.lean`, two theorems) was retired with the v2.1 death-model correction. Current bridge state (Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization; reference-perfect preserved): **C4Refinement audits 105 theorems across 15 modules; 27 bridged rules (25 proven, 2 runtime-equivalence), 9 rules classified refined; reference proof debt 0; Goal v15 one-pass clean-core runtime-equivalence obligations tracked separately** (`enchant.chance_and_safe`, `siege.castle_services_and_recovery`). Goal v14 Lean completeness adds `C4Refinement/Reflection.lean` (2 theorems, `effect.damage_reflection` component), `C4Refinement/Vitals.lean` (4 theorems incl. helpers, `stats.vitals_and_load` component), `C4Refinement/Geodata.lean` +3 (22 total; `geodata.los` and `prototype.geodata_model` component) and maps existing `C4Refinement.Servitor.servitor_exp_penalty_refines` to `summon.servitor_lifecycle`; the 5 bridgeable-now rules are closed with component scope (no fake bridge). Goal v13 added `C4Refinement/Combat.lean` (`damage.reflection`, 2 theorems), `C4Refinement/EnchantScaling.lean` (`enchant.stat_scaling`, 3 theorems) and `C4Refinement/Requirements.lean` (`req.bitmask_evaluator`, 2 theorems), and reclassified `enchant.chance_and_safe` and `siege.castle_services_and_recovery` to `runtime-equivalence` (module/theorems retained). Goal v12 added `C4Refinement/Servitor.lean` (1 theorem, `servitor.exp_penalty`) and `C4Refinement/HardCaps.lean` (5 theorems, `stats.hard_caps`). Death v2.1 and party Aeneas refinement are intentionally retired/deferred to Goal v15 one-pass clean-core runtime (runtime frozen); do not add bridge theorems against frozen legacy kernels — C4Spec proofs and oracle vectors carry reference truth (#295/#291/#363/#375). Weight refinement is none (canonical `weight.penalty_grade_and_effects` is clean-room `C4Spec.Stats`; frozen-parity `C4Refinement.WeightPenalty` stays on `inventory.weight_limit_and_penalty`). The `death.*` rows below are historical and are not part of the current refinement bridge; see `lean-assets.md` and `rule-registry.json` for current state.
 
 # C4 refinement bridge audit (M4)
 
@@ -8,7 +8,7 @@ geodata/weight/economy/warehouse/enchant/shop/siege refinements, the 42
 `nativeRef` Rust mappings and the Aeneas-verified pure-core kernels. Runtime and
 data are untouched; this is a model-only artifact.
 
-> **Current Goal v13 reference-perfect update.** C4Refinement audits **96 theorems across 13 modules**, with **22 bridged rules (20 `proven`, 2 `runtime-equivalence`)** and **9 rules classified `refined`**. Goal v13 adds three pure-Lean bridges: `C4Refinement/Combat.lean` (`damage.reflection`, 2 theorems: `melee_reflection_split_wp`, `melee_reflection_split_refines`, provenScope component), `C4Refinement/EnchantScaling.lean` (`enchant.stat_scaling`, 3 theorems: `weapon_enchant_matk_bonus_refines`, `armor_enchant_def_bonus_refines`, `weapon_enchant_patk_bonus_refines`, provenScope component) and `C4Refinement/Requirements.lean` (`req.bitmask_evaluator`, 2 theorems: `requirements_bitmask_holds_wp`, `requirements_bitmask_holds_refines`, provenScope full); 7 new refinement claims bring the total to 4821 rule theorem claims (4773 spec + 48 refinement). The two runtime-equivalence rules (`enchant.chance_and_safe`, `siege.castle_services_and_recovery`) keep their modules/theorems and are Goal v14 runtime-equivalence obligations (not reference proof debt). Weight refinement is none (canonical clean-room proven; frozen-parity `WeightPenalty` only on `inventory.weight_limit_and_penalty`). Death v2.1 and party Aeneas refinement are intentionally retired/deferred to Goal v14 clean-core runtime — do not bridge frozen legacy kernels. Goal v12 added `servitor.exp_penalty` and `stats.hard_caps` (§3.8/§3.9); C4Spec adds 72 new theorem claims (Combat 36, Resurrect 15, Pet 8, Social 13) for final A6 internal four-build reference, WIT/pet and Noblesse/Olympiad/hero targets (C4Spec 5117 audits). Reference proof debt is 0; Goal v14 runtime-equivalence obligations are tracked separately in `verification/c4/runtime-target-matrix.json` (semanticUnresolved 0; no fake bridge).
+> **Current Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization update.** C4Refinement audits **105 theorems across 15 modules**, with **27 bridged rules (25 `proven`, 2 `runtime-equivalence`)** and **9 rules classified `refined`**. Goal v14 closes the five bridgeable-now rules with component-scoped proven refinements: `C4Refinement/Reflection.lean` (2 theorems: `reflectionSplit_eq_effect`, `melee_reflection_split_refines_reflection`; `effect.damage_reflection`), `C4Refinement/Vitals.lean` (4 theorems: `i64_hcast_u64_val_eq`, `clamp_vital_index_wp`, `clamp_vital_index_refines`, `clamp_vital_index_lt`; `stats.vitals_and_load`), `C4Refinement/Geodata.lean` +3 (`seeOverClear_eq_losSeeOver`, `see_over_clear_refines_losSeeOver`, `see_over_clear_refines_losDecision_near2d`; `geodata.los` and `prototype.geodata_model`, 22 Geodata audits), and the existing `C4Refinement.Servitor.servitor_exp_penalty_refines` maps to `summon.servitor_lifecycle` component evidence. The 20 new rule-level bridge claim attachments across the five bridgeable-now rules yield 50 unique claimed refinement theorems (base 42 → +8 unique: 7 new theorems plus the previously unclaimed existing `see_over_clear_refines`); C4Refinement audits 96→105 (+9: 7 new claimed theorems + 2 audited helper lemmas `clamp_vital_index_wp`/`i64_hcast_u64_val_eq`); total 68 refinement claims and 5,152 rule theorem claims (5,084 spec + 68 refinement); C4Spec has 5,437 audited declarations (84 Effects persist-all + 67 Pvp/Shots/Economy + 169 model-lean-2 declared = 160 rule-mapped + 9 helper lemmas). No `sorry`/`admit`; only standard axioms; full `check-proofs.sh c4-refinement` passed. **Historical Goal v13 update (superseded):** C4Refinement audits **96 theorems across 13 modules**, with **22 bridged rules (20 `proven`, 2 `runtime-equivalence`)** and **9 rules classified `refined`**. Goal v13 adds three pure-Lean bridges: `C4Refinement/Combat.lean` (`damage.reflection`, 2 theorems: `melee_reflection_split_wp`, `melee_reflection_split_refines`, provenScope component), `C4Refinement/EnchantScaling.lean` (`enchant.stat_scaling`, 3 theorems: `weapon_enchant_matk_bonus_refines`, `armor_enchant_def_bonus_refines`, `weapon_enchant_patk_bonus_refines`, provenScope component) and `C4Refinement/Requirements.lean` (`req.bitmask_evaluator`, 2 theorems: `requirements_bitmask_holds_wp`, `requirements_bitmask_holds_refines`, provenScope full); 7 new refinement claims bring the total to 4821 rule theorem claims (4773 spec + 48 refinement). The two runtime-equivalence rules (`enchant.chance_and_safe`, `siege.castle_services_and_recovery`) keep their modules/theorems and are Goal v15 one-pass clean-core runtime-equivalence obligations (not reference proof debt). Weight refinement is none (canonical clean-room proven; frozen-parity `WeightPenalty` only on `inventory.weight_limit_and_penalty`). Death v2.1 and party Aeneas refinement are intentionally retired/deferred to Goal v15 one-pass clean-core runtime — do not bridge frozen legacy kernels. Goal v12 added `servitor.exp_penalty` and `stats.hard_caps` (§3.8/§3.9); C4Spec adds 72 new theorem claims (Combat 36, Resurrect 15, Pet 8, Social 13) for final A6 internal four-build reference, WIT/pet and Noblesse/Olympiad/hero targets (C4Spec 5117 audits). Reference proof debt is 0; Goal v15 one-pass clean-core runtime-equivalence obligations are tracked separately in `verification/c4/runtime-target-matrix.json` (semanticUnresolved 0; no fake bridge).
 
 ## 1. Baseline and result
 
@@ -148,7 +148,7 @@ kernel bridge is recorded in `refinementTheorems`.
 * `weight_penalty_blocks_combat_refines`, `weight_penalty_blocks_move_refines`:
   exact `grade >= 3` / `grade >= 4` gates for all `u8`.
 
-**Historical M4/M5 note (superseded by the D-11 split below):** at that snapshot `weight.penalty_grade_and_effects` was briefly `classification: refined` (`provenScope: component`) while `inventory.weight_limit_and_penalty` received the same five theorems and stayed `tested-only`; the current registry assigns the five theorems only to the frozen-parity `inventory.weight_limit_and_penalty` and keeps the canonical rule clean-room proven with `refinementStatus: none` (Goal v14 runtime-equivalence obligations).
+**Historical M4/M5 note (superseded by the D-11 split below):** at that snapshot `weight.penalty_grade_and_effects` was briefly `classification: refined` (`provenScope: component`) while `inventory.weight_limit_and_penalty` received the same five theorems and stayed `tested-only`; the current registry assigns the five theorems only to the frozen-parity `inventory.weight_limit_and_penalty` and keeps the canonical rule clean-room proven with `refinementStatus: none` (Goal v15 one-pass clean-core runtime-equivalence obligations).
 
 **D-11 canonical split (weight):** the five `C4Refinement.WeightPenalty`
 theorems now belong only to `inventory.weight_limit_and_penalty` and cover the
@@ -159,7 +159,7 @@ cross-check canonical model in `C4Spec.Stats` (inclusive 50 / 66.6 exact / 80 /
 100 thresholds, speed 100/100/50/50/0, HP/MP regen 100/50/50/50/10, no
 grade-gated combat mute, Lv4 speed 0; `p_weight_penalty` bonus reduction and
 `p_weight_limit` max-load scaling noted) as `classification: proven`,
-`refinementStatus: none`. This is Goal v14 runtime-equivalence obligations: no extracted kernel matches the canonical parameters; re-refinement is a Goal v14 clean-core follow-up (#331/#340). Complete server review found the grade consumed only for movement/regeneration multipliers and status reporting; no server-side grade-gated combat, quest or action check exists beyond the Lv4 zero-speed movement penalty (client/emulator quest gates are a documented public divergence; #331/#340).
+`refinementStatus: none`. This is Goal v15 one-pass clean-core runtime-equivalence obligations: no extracted kernel matches the canonical parameters; re-refinement is a Goal v15 one-pass clean-core runtime follow-up (#331/#340). Complete server review found the grade consumed only for movement/regeneration multipliers and status reporting; no server-side grade-gated combat, quest or action check exists beyond the Lv4 zero-speed movement penalty (client/emulator quest gates are a documented public divergence; #331/#340).
 
 ### 3.3 `C4Refinement.Economy.lean` (6 theorems; rules `adena.wire_cap`, `stack.split_merge_cap`)
 
@@ -218,14 +218,14 @@ non-stackable slot counting and the round-trip caller remain tested-only.
 (`provenScope: full` for the pure transition; caller `safeLevel` derivation,
 runtime guards (issue 347), config overrides (issue 321), RNG and SQL remain
 tested-only). `enchant.chance_and_safe` keeps `refinementStatus: partial` with
-**Goal v14 runtime-equivalence obligations**: all extracted default-chance kernels are bridged (weapon
+**Goal v15 one-pass clean-core runtime-equivalence obligations**: all extracted default-chance kernels are bridged (weapon
 function 40/66 plus armor/accessory constants 52/54), while the config/scroll-type
 override (`enchant_chance`), safe predicate (`is_safe_enchant`),
 `max_enchant_for`, the `safe=100` branch and the RNG roll live in unverified
 `l2-items-core`/server code and are not Aeneas-extracted (no `l2-items-verified`
 crate; extracting or adding one is a Rust change, frozen). Bridging them purely
 in Lean is therefore not feasible without fake refinement; they stay
-C4Spec-model + vector tested-only, and the Goal v14 runtime-equivalence obligations is recorded in
+C4Spec-model + vector tested-only, and the Goal v15 one-pass clean-core runtime-equivalence obligations is recorded in
 `rule-registry.json`, the `lean-depth-matrix` limit and `lean-assets.md` §8.3.
 
 ### 3.6 `C4Refinement.ShopPrice.lean` (2 audited theorems: 1 refinement theorem plus the WP helper; rule `shop.sell_price_and_guards`)
@@ -244,7 +244,7 @@ C4Spec-model + vector tested-only, and the Goal v14 runtime-equivalence obligati
   matching `C4Spec.Siege.massTeleporterDelay`. The proof unfolds the extracted
   delay kernel directly; `EconomyLean.Proofs.siege_mass_teleporter_delay_spec`
   remains audited in the economy crate but is not cited as rule evidence. The
-  rule's refinement stays `partial` with **Goal v14 runtime-equivalence obligations**: only the
+  rule's refinement stays `partial` with **Goal v15 one-pass clean-core runtime-equivalence obligations**: only the
   extracted `siege_mass_teleporter_delay_ms` kernel exists in the
   Aeneas-verified crates and is bridged; auto-renew/service-disable, fee
   tables/periods, recovery scope, regalia/mercenary gates, support-buff tiers and
@@ -252,7 +252,7 @@ C4Spec-model + vector tested-only, and the Goal v14 runtime-equivalence obligati
   service/treasury/recovery state is absent (issues 212/297/334) and any bridge
   would require new or newly extracted Rust kernel code (Rust changes frozen).
   Those components remain C4Spec-only component proofs plus vector/test-pinned
-  data; the Goal v14 runtime-equivalence obligations is recorded in `rule-registry.json`, the
+  data; the Goal v15 one-pass clean-core runtime-equivalence obligations is recorded in `rule-registry.json`, the
   `lean-depth-matrix` limit and `lean-assets.md` §8.3.
 
 ### 3.8 `C4Refinement.Servitor.lean` (1 theorem; rule `servitor.exp_penalty`)
@@ -281,7 +281,27 @@ C4Spec-model + vector tested-only, and the Goal v14 runtime-equivalence obligati
 
 ### 3.10 Goal v13 pure-Lean bridges (`Combat`, `EnchantScaling`, `Requirements`)
 
-Goal v13 closes the three pure-Lean bridgeable follow-ups with extracted-kernel bridges (7 claims): `C4Refinement.Combat.melee_reflection_split_wp` / `melee_reflection_split_refines` (`damage.reflection`, provenScope component; 3 module audits including `u64_mul_ok_bound`), `C4Refinement.EnchantScaling.weapon_enchant_matk_bonus_refines` / `armor_enchant_def_bonus_refines` / `weapon_enchant_patk_bonus_refines` (`enchant.stat_scaling`, provenScope component; 15 module audits including helper lemmas), and `C4Refinement.Requirements.requirements_bitmask_holds_wp` / `requirements_bitmask_holds_refines` (`req.bitmask_evaluator`, provenScope full; 10 module audits including flag lemmas). The three rules become `classification: proven` with `refinementStatus: proven`; `enchant.chance_and_safe` and `siege.castle_services_and_recovery` keep their modules/theorems and become `refinementStatus: runtime-equivalence` (Goal v14 runtime-equivalence obligations, not reference proof debt). C4Refinement totals: 96 audits / 13 modules; 22 bridged rules (20 proven, 2 runtime-equivalence); 9 refined.
+Goal v13 closes the three pure-Lean bridgeable follow-ups with extracted-kernel bridges (7 claims): `C4Refinement.Combat.melee_reflection_split_wp` / `melee_reflection_split_refines` (`damage.reflection`, provenScope component; 3 module audits including `u64_mul_ok_bound`), `C4Refinement.EnchantScaling.weapon_enchant_matk_bonus_refines` / `armor_enchant_def_bonus_refines` / `weapon_enchant_patk_bonus_refines` (`enchant.stat_scaling`, provenScope component; 15 module audits including helper lemmas), and `C4Refinement.Requirements.requirements_bitmask_holds_wp` / `requirements_bitmask_holds_refines` (`req.bitmask_evaluator`, provenScope full; 10 module audits including flag lemmas). The three rules become `classification: proven` with `refinementStatus: proven`; `enchant.chance_and_safe` and `siege.castle_services_and_recovery` keep their modules/theorems and become `refinementStatus: runtime-equivalence` (Goal v15 one-pass clean-core runtime-equivalence obligations, not reference proof debt). C4Refinement totals: 96 audits / 13 modules; 22 bridged rules (20 proven, 2 runtime-equivalence); 9 refined.
+
+### 3.11 Goal v14 Lean completeness bridges (`Reflection`, `Vitals`, `Geodata` +3, `Servitor` mapping)
+
+Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization closes all five bridgeable-now candidates with honest component scope (`provenScope: component`; no fake full-rule refinement). `C4Refinement/Reflection.lean` adds 2 theorems (`reflectionSplit_eq_effect` agrees the D3a `C4Spec.Combat.reflectionSplit` helper with effect-side `C4Spec.Reflection.meleeKept/meleeReflected`; `melee_reflection_split_refines_reflection` refines extracted `l2-combat-verified::melee_reflection_split` to the effect-side split) for `effect.damage_reflection`; the existing `Combat.melee_reflection_split_*` theorems remain attached to `damage.reflection` (no duplicate claim). `C4Refinement/Vitals.lean` adds 4 theorems (`clamp_vital_index_refines`, `clamp_vital_index_lt` plus audited helpers `clamp_vital_index_wp`, `i64_hcast_u64_val_eq`) refining `l2-stat-verified::clamp_vital_index` to `C4Spec.Stats.vitalIndex` for all `i64`/`u64` inputs (`stats.vitals_and_load` component). `C4Refinement/Geodata.lean` adds 3 theorems (`seeOverClear_eq_losSeeOver`, `see_over_clear_refines_losSeeOver`, `see_over_clear_refines_losDecision_near2d`) alongside existing `see_over_clear_refines`: `geodata.los` claims 4 theorems (vertical clearance + post-swap near-2D branch), `prototype.geodata_model` claims 11 theorems (8 existing + 3 new over all 7 extracted geodata primitives; 22 Geodata audits total). `summon.servitor_lifecycle` claims the existing `C4Refinement.Servitor.servitor_exp_penalty_refines` (component evidence for the only verified pureCore kernel `servitor_exp_penalty_pct`; shared with `servitor.exp_penalty`). Residual runtime work for all five stays RTO-06/RTO-10 (LOS sampling/walk/barriers/f64; vitals/load charts; lifecycle/timers/packets; skill-reflection roll/guards and hot apply with `reflect_pct=0`). C4Refinement final: 105 audits / 15 modules; 27 bridged rules (25 proven + 2 runtime-equivalence); 9 refined.
+
+### 3.12 Goal v14 C4Spec pure-Lean closures (context)
+
+C4Spec adds 311 claimed theorems in Goal v14: Effects persist-all +84 (activity/persist/prune, schema roundtrip/injectivity, restore stack/order/fields/periodic/toggle, restore-before-UserInfo flow; legacy buffs-only kernel preserved), Pvp +7 (general killOutcome iff matrix + complete partition), Shots +32 (general iff/known tables), Economy +28 (general taxQuote exact/monotonicity, quoteChanged/shopTaxQuote/quoteMatches iff; shop price/guard lemmas), and model-lean-2 169 declared = 160 rule-mapped + 9 helper lemmas (Combat 30: hit.blow_land 13, magic.success_rate 11, magic.resist_outcome 6; WeaponSets 60: sa.weapon_passives 19, sa.weapon_procs 23, sets.armor_set_bonus 18; Pet 35: pet.owner_share 23, pet.level_penalty 4, pet.death_loss 8; Social 30: olympiad.competition 25, olympiad.hero_selection_and_status 5; Economy 5: shop.price_resolution basketTotal laws). C4Spec declared audits 5437 = 5117 baseline + 84 + 67 + 169 model-lean-2 declared (160 rule-mapped + 9 helper lemmas: 8 Pet Rat-division + 1 Economy foldl_basket_eq; unclaimed by rules); rule theorem claims 5152 (5084 spec + 68 refinement).
+
+### 3.13 Goal v14 bridge mapping and remaining unbridged verified-pureCore rules
+
+| Rule | Refinement module | Claimed refinement theorems | Scope | Residual RTO |
+| --- | --- | ---: | --- | --- |
+| `geodata.los` | `Geodata.lean` | 4 | component (see_over_clear + post-swap near-2D) | RTO-06 (#296/#357) |
+| `prototype.geodata_model` | `Geodata.lean` | 11 | component (all 7 primitives) | RTO-06 (A* policy; dispatch/walk/barriers) |
+| `summon.servitor_lifecycle` | `Servitor.lean` | 1 (existing) | component (servitor_exp_penalty_pct) | RTO-10 (#344/#331) |
+| `stats.vitals_and_load` | `Vitals.lean` | 2 | component (clamp_vital_index) | RTO-10 (#293) |
+| `effect.damage_reflection` | `Reflection.lean` | 2 | component (melee split helper) | RTO-10 (#293/#375) |
+
+Remaining unbridged verified-pureCore rules (8): `death.exp_loss_brackets`, `death.quarter_penalty`, `death.level_interval_rounding`, `clan_war.quartering_input` (frozen 10/7/4 bracket kernels vs canonical taper/quartering; RTO-01/RTO-10), `trade.settlement_conservation` and `store.settlement_conservation` (SQLite transactions over already-bridged stack/adena primitives; RTO-10), `stats.base_stat_tables` (594-entry data table, no C4Spec table function; `clamp_base_stat_index` bridged under `stats.hard_caps`; model-complete), and `weight.penalty_grade_and_effects` (frozen kernels disagree with canonical C4Spec.Stats; RTO-02). These stay runtime-dependent/handoff; no fake bridge is claimed.
 
 ## 4. `nativeRef` (42 Rust mappings) and pure-core kernel audit
 
@@ -354,12 +374,24 @@ the table below, not in the ledger.
 
 Goal v12 current counts: C4Refinement audits **96 theorems across 13 modules**;
 22 bridged rules (20 `proven`, 2 `runtime-equivalence`); 9 `refined`; 33 formal-only
-proof-debt items; Goal v14 runtime-equivalence obligations 13; pure-Lean bridgeable follow-ups 3;
+proof-debt items; Goal v15 one-pass clean-core runtime-equivalence obligations 13; pure-Lean bridgeable follow-ups 3;
 semanticUnresolved 0.
+
+### 5.2 Goal v14 Lean completeness bridges (current state)
+
+| Rule | Status change | Classification / scope | Refinement module | Theorems |
+| --- | --- | --- | --- | ---: |
+| `geodata.los` | none -> proven | kept `tested-only`; `provenScope: component` | `Geodata.lean` | 4 |
+| `prototype.geodata_model` | none -> proven | kept `modeled-invariant`; `provenScope: component` | `Geodata.lean` | 11 |
+| `summon.servitor_lifecycle` | none -> proven | kept `tested-only`; `provenScope: component` | `Servitor.lean` | 1 |
+| `stats.vitals_and_load` | none -> proven | kept `tested-only`; `provenScope: component` | `Vitals.lean` | 2 |
+| `effect.damage_reflection` | none -> proven | `open-gap` -> `tested-only`; `gapStatus` `open` -> `partial`; `provenScope: component` | `Reflection.lean` | 2 |
+
+Goal v14 current counts: C4Refinement audits **105 theorems across 15 modules**; 27 bridged rules (25 `proven`, 2 `runtime-equivalence`); 9 `refined`; 27 bridged = 22 Goal v13 + 5 Goal v14; reference proof debt 0; RTO 10 groups / 273 rule ids plus `enchant.stat_scaling` non-RTO residual are Goal v15 one-pass clean-core runtime work; pure-Lean gaps closed (persist-all, Pvp/Shots/Economy general invariants, model-lean-2 general invariants) with 3 P3 closures preserved; semanticUnresolved 0; fake bridges 0.
 
 ## 6. Remaining work and recommendations
 
-1. **Goal v14 runtime-equivalence obligations (13 rules; Goal v14 clean-core runtime):**
+1. **Goal v15 one-pass clean-core runtime-equivalence obligations (13 rules; Goal v15 one-pass clean-core runtime):**
    `enchant.chance_and_safe` (partial: config/scroll-type override, safe
    predicate, max-enchant and RNG roll live in unverified runtime code),
    `siege.castle_services_and_recovery` (partial: only the mass-teleporter delay
@@ -372,39 +404,22 @@ semanticUnresolved 0.
    `death.level_interval_rounding`, `exp.party_bonus_table`, `exp.party_shares`,
    `exp.party_valid_cutoff`, `party.group_scope`, `party.reward_scope`),
    `hit.physical`, and `skillreq.weapon_mask_and_weapons_allowed`. Closure
-   trigger: Goal v14 clean-core runtime implements canonical kernels/state
+   trigger: Goal v15 one-pass clean-core runtime implements canonical kernels/state
    (death taper/context, party reward pipeline, canonical weight parameters,
    enchant override/safe/max/roll, castle services/treasury, integer/clean-room
    hit kernel, pure weapon-mask kernel) → extract new Aeneas kernels/state and
    bridge; never bridge frozen legacy death/party or frozen-parity weight
    kernels; no fake bridge. `semanticUnresolved` remains 0; these are formal
    proof debt, not semantic blockers.
-2. **Pure-Lean bridgeable follow-ups (3; optional P3, not runtime-dependent
-   debt):** `enchant.stat_scaling` (three scaling bonuses extracted;
-   classification f64/unverified wrapper remains runtime-tested),
-   `req.bitmask_evaluator` (kernel extracted and C4Spec model proven; rule is
-   unwired awaiting wire-vs-retire #346), `damage.reflection` (integer split
-   extracted and C4Spec model proven; f64 percent conversion/runtime
-   application absent #293/#375). Bridging them is optional and would not change
-   target semantics or blocking.
+2. **Pure-Lean bridgeable follow-ups closed in Goal v13/v14:** `enchant.stat_scaling` (three scaling bonuses extracted; classification f64/unverified wrapper remains a non-RTO runtime residual), `req.bitmask_evaluator` (kernel extracted and C4Spec model proven; rule unwired awaiting wire-vs-retire #346), `damage.reflection` (integer split extracted and C4Spec model proven; f64 percent conversion/runtime application absent #293/#375), and the five Goal v14 component bridges (`geodata.los`, `prototype.geodata_model`, `summon.servitor_lifecycle`, `stats.vitals_and_load`, `effect.damage_reflection`). All P3 follow-ups are closed; no fake bridge is claimed.
 3. **Not tractable as Impl=Spec:** `l2-cold-world-core` handlers/f64 pipelines,
    `l2-hot-combat-core` f64 formulas, `l2-quest-core` declarative engine,
    `l2-items-core` armor sets/enchant rules, and `l2-server` SQL/I/O handlers.
    These stay at their C4Spec/component or vector tests. **Death v2.1 and party
-   Aeneas refinement are intentionally retired/deferred to Goal v14 clean-core
+   Aeneas refinement are intentionally retired/deferred to Goal v15 one-pass clean-core runtime
    runtime** (runtime frozen; do not bridge frozen legacy kernels; C4Spec proofs
    + oracle vectors carry reference truth; #295/#291/#363/#375). Post-runtime
    proof debt and the weight canonical-vs-frozen split are tracked separately; no
    partial→proven change is implied.
-4. **Axiom/CI governance:** C4Refinement's 96 theorems are all audited in
-   `C4Refinement/CheckAxioms.lean` (96/96, standard axioms only);
-   `C4Spec/Proofs/BridgeKernels.lean` is fully listed in
-   `C4Spec/CheckAxioms.lean`; `check-theorem-audits.py` enforces static
-   cross-crate audit closure. Goal v13 adds 72 C4Spec claims (Combat 36, Resurrect 15, Pet 8, Social 13), bringing C4Spec to 5117 audits and 4821 rule theorem claims; the Social Noblesse/Olympiad/hero model is included.
-5. **Docs sync:** `lean-assets.md` §8.3, `verification/c4/README.md`,
-   `runtime-target-matrix.json`, `lean-depth-matrix.{json,md}` and the depth
-   shards are synchronized to Goal v12 (96 audits / 13 modules, 22 bridged / 17
-   proven / 2 runtime-equivalence, refined 9, Goal v14 runtime-equivalence obligations 13, 3 pure-Lean
-   follow-ups). `refinement-rule-updates.json` remains the historical M4/M5
-   ledger; Goal v12 per-rule updates live in `rule-registry.json` and the depth
-   shards.
+4. **Axiom/CI governance:** C4Refinement's 105 theorems are all audited in `C4Refinement/CheckAxioms.lean` (105/105, standard axioms only; `check-proofs.sh c4-refinement` passed with 0 linter warnings, 3918 jobs); `C4Spec/Proofs/BridgeKernels.lean` is fully listed in `C4Spec/CheckAxioms.lean`; `check-theorem-audits.py` enforces static cross-crate audit closure. Goal v14 brings C4Spec to 5437 declared audits and 5152 rule theorem claims (5084 spec + 68 refinement; model-lean-2 169 declared = 160 rule-mapped + 9 helper lemmas, unclaimed by rules); `check-theorem-audits.py --check` reports 0 unlisted/0 unaudited.
+5. **Docs sync:** `lean-assets.md` §8.3, `verification/c4/README.md`, `runtime-target-matrix.json`, `lean-depth-matrix.{json,md}` and the depth shards are synchronized to Goal v14 (105 audits / 15 modules, 27 bridged / 25 proven / 2 runtime-equivalence, refined 9, RTO 10 groups / 273 rule ids, `enchant.stat_scaling` non-RTO residual, pure-Lean gaps 0, P3 closures 3). `refinement-rule-updates.json` remains the historical M4/M5 ledger; Goal v14 per-rule updates live in `rule-registry.json` and the depth shards.

@@ -30,8 +30,8 @@ const decisionRegister = [
     "issue": null,
     "statusClass": "final",
     "final": true,
-    "goalRef": "Goal v13 reference-perfection; Goal v14 clean-core runtime handoff",
-    "status": "final L2Solo policy (A10-05; lead sign-off): documented L2Solo staged-progression extension; C4 has no contentCap; kill/party/quest awards preserve existing over-cap level and EXP (totalExp=max(currentExp,clampedTotal); level=max(currentLevel,resolvedLevel)); resurrection level resolution via levelForExperience can still lower an over-cap level (Goal v14 clean-core runtime handoff #295); blocking progression vectors and C4Spec/Progression overlay unchanged."
+    "goalRef": "Goal v13 reference-perfect; Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization; Goal v15 one-pass clean-core runtime handoff",
+    "status": "final L2Solo policy (A10-05; lead sign-off): documented L2Solo staged-progression extension; C4 has no contentCap; kill/party/quest awards preserve existing over-cap level and EXP (totalExp=max(currentExp,clampedTotal); level=max(currentLevel,resolvedLevel)); resurrection level resolution via levelForExperience can still lower an over-cap level (Goal v15 one-pass clean-core runtime handoff #295); blocking progression vectors and C4Spec/Progression overlay unchanged."
   },
   {
     "id": "DEC-2",
@@ -43,7 +43,7 @@ const decisionRegister = [
     "issue": null,
     "statusClass": "final",
     "final": true,
-    "goalRef": "Goal v13 reference-perfection; Goal v14 clean-core runtime handoff",
+    "goalRef": "Goal v13 reference-perfect; Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization; Goal v15 one-pass clean-core runtime handoff",
     "status": "final L2Solo QA policy (A10-11; lead sign-off): documented QA xN preset extension retained; standard x1/x10/x50 presets identical to C4/JS; L2NODE_PROGRESSION_RATE is JS QA-only and stripped by the launcher; rates.progression_profile remains C4-public profile composition; no runtime change required."
   },
   {
@@ -55,8 +55,8 @@ const decisionRegister = [
     "issue": "https://github.com/TON14/L2Solo/issues/342",
     "statusClass": "final",
     "final": true,
-    "goalRef": "Goal v13 reference-perfection; Goal v14 clean-core runtime handoff",
-    "status": "final reference/policy (D-11 item 7): C4/Lisvus non-karma NPC-killer PlayerRateDrop branch accepted as canonical C4 reference model (guards; strict 5% global roll; 70/25/5% candidate classes; ineligible skip without draw; 3-item limit; RNG draw order) in C4Spec/Drops + non-vacuous npc-death-drop vectors; runtime remains deferred (only karma/PK branch implemented) = Goal v14 clean-core runtime handoff #342; item exclusion taxonomy remains #342/DEC-10; no blocking vector change"
+    "goalRef": "Goal v13 reference-perfect; Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization; Goal v15 one-pass clean-core runtime handoff",
+    "status": "final reference/policy (D-11 item 7): C4/Lisvus non-karma NPC-killer PlayerRateDrop branch accepted as canonical C4 reference model (guards; strict 5% global roll; 70/25/5% candidate classes; ineligible skip without draw; 3-item limit; RNG draw order) in C4Spec/Drops + non-vacuous npc-death-drop vectors; runtime remains deferred (only karma/PK branch implemented) = Goal v15 one-pass clean-core runtime handoff #342; item exclusion taxonomy remains #342/DEC-10; no blocking vector change"
   },
   {
     "id": "DEC-4",
@@ -68,8 +68,8 @@ const decisionRegister = [
     "owner": "lead",
     "statusClass": "final",
     "final": true,
-    "goalRef": "Goal v13 reference-perfection; Goal v14 clean-core runtime handoff",
-    "status": "final internal canonical (four-build cross-check; medium-high; handoff #322/#295): baseLoss = trunc((petExp[L+1]-petExp[L]) * max(4, 10 - 0.125*(L-1))/100 * 2.0) (trunc toward zero); peace/town zone -> 0; enemy-user owner war-list, pet PvP/war zone flag or owner flag -> trunc(baseLoss/4) unless safe geo cell -> 0; otherwise full; no PvP/Siege zone exemption. Public divergence: Mobius C4 30%-of-linear round(delta*(6.5-0.07L)*0.3/100) with !PVP||SIEGE; Lisvus un-scaled formula marked unverified in the upstream emulator with !PVP&&!SIEGE; pre-cutover JS unconditional. C4 skill 2179 restores 100% (C4 effect param 200 vs emulator/frozen data power 100; four-build cross-check: the handler reads 200 unclamped and the reference restore formula caps effective recovery at 100% of lost EXP: min(100%, (power+20)%, caster-stat factor x power%); 200 restores full lost EXP for normal caster stats and never exceeds 100%; exact caster-stat/WIT factor is a documented divergence with WIT-factor formula finalized by four-build cross-check). C4Spec/Pet + pet-death-loss.json updated; frozen runtime/data unchanged -> Goal v14 clean-core runtime handoff #322/#295."
+    "goalRef": "Goal v13 reference-perfect; Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization; Goal v15 one-pass clean-core runtime handoff",
+    "status": "final internal canonical (four-build cross-check; medium-high; handoff #322/#295): baseLoss = trunc((petExp[L+1]-petExp[L]) * max(4, 10 - 0.125*(L-1))/100 * 2.0) (trunc toward zero); peace/town zone -> 0; enemy-user owner war-list, pet PvP/war zone flag or owner flag -> trunc(baseLoss/4) unless safe geo cell -> 0; otherwise full; no PvP/Siege zone exemption. Public divergence: Mobius C4 30%-of-linear round(delta*(6.5-0.07L)*0.3/100) with !PVP||SIEGE; Lisvus un-scaled formula marked unverified in the upstream emulator with !PVP&&!SIEGE; pre-cutover JS unconditional. C4 skill 2179 restores 100% (C4 effect param 200 vs emulator/frozen data power 100; four-build cross-check: the handler reads 200 unclamped and the reference restore formula caps effective recovery at 100% of lost EXP: min(100%, (power+20)%, caster-stat factor x power%); 200 restores full lost EXP for normal caster stats and never exceeds 100%; exact caster-stat/WIT factor is a documented divergence with WIT-factor formula finalized by four-build cross-check). C4Spec/Pet + pet-death-loss.json updated; frozen runtime/data unchanged -> Goal v15 one-pass clean-core runtime handoff #322/#295."
   },
   {
     "id": "DEC-5",
@@ -80,7 +80,7 @@ const decisionRegister = [
     "issue": null,
     "statusClass": "negative-scope",
     "final": true,
-    "goalRef": "Goal v13 reference-perfection; Goal v14 clean-core runtime handoff",
+    "goalRef": "Goal v13 reference-perfect; Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization; Goal v15 one-pass clean-core runtime handoff",
     "status": "final negative scope rule: no command-channel or raid-group reward feature exists"
   },
   {
@@ -92,7 +92,7 @@ const decisionRegister = [
     "issue": "https://github.com/TON14/L2Solo/issues/332",
     "statusClass": "final",
     "final": true,
-    "goalRef": "Goal v13 reference-perfection; Goal v14 clean-core runtime handoff",
+    "goalRef": "Goal v13 reference-perfect; Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization; Goal v15 one-pass clean-core runtime handoff",
     "status": "final L2Solo policy (A10-08; lead sign-off; handoff #332): 15 s PvP flag preserved as labelled L2Solo policy (optional configurable, default 15 s); C4 40/20 s recorded divergence; fix credited-kill clear/re-mark/cold restore under #332."
   },
   {
@@ -109,8 +109,8 @@ const decisionRegister = [
     "issue": "https://github.com/TON14/L2Solo/issues/322",
     "statusClass": "final",
     "final": true,
-    "goalRef": "Goal v13 reference-perfection; Goal v14 clean-core runtime handoff",
-    "status": "final policy (A10-03/A10-12/A10-16; lead sign-off; handoff #322/#295/#387): canonical pet owner-share = four-build cross-check get_exp_type owner-retained split (Sin Eater 0; baby 70 L1-19 / 90 L20-81; normal -1 solo no split owner 100%, party owner 1 - min(1, petDamage/(partyDamage/memberCount))); L2Solo per-pet damage-share and diff>5/diff>8 table remain labelled L2Solo policy approximations; final servitor target = EXP-only owner penalty in both solo and party paths (matching frozen blocking servitor.exp_penalty vectors and model), while public emulators apply EXP-only solo / EXP+SP party (recorded divergence) and the four-build reward-path review observed no servitor skill-id EXP/SP penalty in the observed distributor (negative evidence, documented divergence); runtime handoff #322/#387. D-07 canonical: the shared EXP/EXPSP expMul applies to EXP+SP in kill/party/quest AND pet fixed-split reward pipelines (C4Spec.ExpMul.petTrunc/petOwnerAward/petShareAward + pet-rewards/exp-mul-application vectors; pet fixed-split awards truncate toward zero, frozen pre-cutover JS round is a recorded parity divergence); frozen pre-cutover JS/runtime applies EXP-only expMul (including pet SP), recorded as a parity divergence with Goal v14 clean-core runtime handoff (#322/#387); no canonical pet scope exception remains. Pet radius 2500 / damage-share / level-penalty preserved as labelled L2Solo policy (A10-03/A10-16)."
+    "goalRef": "Goal v13 reference-perfect; Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization; Goal v15 one-pass clean-core runtime handoff",
+    "status": "final policy (A10-03/A10-12/A10-16; lead sign-off; handoff #322/#295/#387): canonical pet owner-share = four-build cross-check get_exp_type owner-retained split (Sin Eater 0; baby 70 L1-19 / 90 L20-81; normal -1 solo no split owner 100%, party owner 1 - min(1, petDamage/(partyDamage/memberCount))); L2Solo per-pet damage-share and diff>5/diff>8 table remain labelled L2Solo policy approximations; final servitor target = EXP-only owner penalty in both solo and party paths (matching frozen blocking servitor.exp_penalty vectors and model), while public emulators apply EXP-only solo / EXP+SP party (recorded divergence) and the four-build reward-path review observed no servitor skill-id EXP/SP penalty in the observed distributor (negative evidence, documented divergence); runtime handoff #322/#387. D-07 canonical: the shared EXP/EXPSP expMul applies to EXP+SP in kill/party/quest AND pet fixed-split reward pipelines (C4Spec.ExpMul.petTrunc/petOwnerAward/petShareAward + pet-rewards/exp-mul-application vectors; pet fixed-split awards truncate toward zero, frozen pre-cutover JS round is a recorded parity divergence); frozen pre-cutover JS/runtime applies EXP-only expMul (including pet SP), recorded as a parity divergence with Goal v15 one-pass clean-core runtime handoff (#322/#387); no canonical pet scope exception remains. Pet radius 2500 / damage-share / level-penalty preserved as labelled L2Solo policy (A10-03/A10-16)."
   },
   {
     "id": "DEC-8",
@@ -121,7 +121,7 @@ const decisionRegister = [
     "issue": "https://github.com/TON14/L2Solo/issues/287",
     "statusClass": "tested-only",
     "final": true,
-    "goalRef": "Goal v13 reference-perfection; Goal v14 clean-core runtime handoff",
+    "goalRef": "Goal v13 reference-perfect; Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization; Goal v15 one-pass clean-core runtime handoff",
     "status": "final tested-only per f64 policy: exact rational model proved"
   },
   {
@@ -131,7 +131,7 @@ const decisionRegister = [
     "issue": null,
     "statusClass": "policy",
     "final": true,
-    "goalRef": "Goal v13 reference-perfection; Goal v14 clean-core runtime handoff",
+    "goalRef": "Goal v13 reference-perfect; Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization; Goal v15 one-pass clean-core runtime handoff",
     "status": "final policy: per-rule divergences are recorded below"
   },
   {
@@ -143,7 +143,7 @@ const decisionRegister = [
     "issue": "https://github.com/TON14/L2Solo/issues/295",
     "statusClass": "final",
     "final": true,
-    "goalRef": "Goal v13 reference-perfection; Goal v14 clean-core runtime handoff",
+    "goalRef": "Goal v13 reference-perfect; Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization; Goal v15 one-pass clean-core runtime handoff",
     "status": "final D2 cross-link: fixed native exclusions narrower than the Lisvus list"
   },
   {
@@ -155,8 +155,8 @@ const decisionRegister = [
     "issue": "https://github.com/TON14/L2Solo/issues/292",
     "statusClass": "resolved",
     "final": true,
-    "goalRef": "Goal v13 reference-perfection; Goal v14 clean-core runtime handoff",
-    "status": "resolved reference (final; Goal v9 DEC-11; internal canonical with public corroboration; handoff #292): Q501 finish adds floor(120000*questSpRate) SP and Q503 finish adds floor(250000*questSpRate) SP additively; both pinned public emulators (Lisvus/Mobius) truncate the shared-rate product and reference script-level awards are flat 120000/250000 SP; pre-cutover JS Q503 Math.round is a frozen-runtime/JS-only divergence recorded in knownDivergences; no EXP and no expMul; C4Spec/Sp + quest-clan-sp vectors updated (fractional truncation case pinned); native runtime lacks Q501/Q503 handlers and clan-level SP spend; Goal v14 clean-core runtime handoff TON14/L2Solo#292 (frozen conformance adapter still rounds Q503; crosswalk-documented divergence)."
+    "goalRef": "Goal v13 reference-perfect; Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization; Goal v15 one-pass clean-core runtime handoff",
+    "status": "resolved reference (final; Goal v9 DEC-11; internal canonical with public corroboration; handoff #292): Q501 finish adds floor(120000*questSpRate) SP and Q503 finish adds floor(250000*questSpRate) SP additively; both pinned public emulators (Lisvus/Mobius) truncate the shared-rate product and reference script-level awards are flat 120000/250000 SP; pre-cutover JS Q503 Math.round is a frozen-runtime/JS-only divergence recorded in knownDivergences; no EXP and no expMul; C4Spec/Sp + quest-clan-sp vectors updated (fractional truncation case pinned); native runtime lacks Q501/Q503 handlers and clan-level SP spend; Goal v15 one-pass clean-core runtime handoff TON14/L2Solo#292 (frozen conformance adapter still rounds Q503; crosswalk-documented divergence)."
   },
   {
     "id": "DEC-12",
@@ -168,8 +168,8 @@ const decisionRegister = [
     "owner": "lead",
     "statusClass": "final",
     "final": true,
-    "goalRef": "Goal v13 reference-perfection; Goal v14 clean-core runtime handoff",
-    "status": "final internal canonical with public corroboration (four-build cross-check; table unchanged): 10-entry table index 0..9 = [1.0,1.0,1.3,1.39,1.5,1.54,1.58,1.63,1.67,1.72]; official C3.06 patch note lists entries 2-8 as 30/39/50/54/58/63/67% (the C3.06 page stops at 8), and public C4-era before-tables in the High Five Part 3 patch-notes translation and High Five guide list 2-9 as 30/39/50/54/58/63/67/72%, matching the retained table and publicly corroborating 9 -> 1.72 (also verified in the internal reference table); L2 Classic (+10/+20/+30/+50/+60/+70/+80/+100% -> 1.1/1.2/1.3/1.5/1.6/1.7/1.8/2.0) and High Five (+10/+20/+30/+40/+50/+100/+110/+120% -> 1.1..1.5/2.0/2.1/2.2) use distinct tables and are recorded separately; eligible counts 1..9 use partyexprate*table[index]; empty or eligibleCount>9 falls back to exactly 1.0 without partyexprate; public Lisvus/JS 1.71 and Mobius 1.67 recorded; v2.1 model/vectors applied and final in conformance (D-08; conformance pending count 0); frozen runtime 1.71/2500/cutoff+round remains a Goal v14 clean-core runtime handoff."
+    "goalRef": "Goal v13 reference-perfect; Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization; Goal v15 one-pass clean-core runtime handoff",
+    "status": "final internal canonical with public corroboration (four-build cross-check; table unchanged): 10-entry table index 0..9 = [1.0,1.0,1.3,1.39,1.5,1.54,1.58,1.63,1.67,1.72]; official C3.06 patch note lists entries 2-8 as 30/39/50/54/58/63/67% (the C3.06 page stops at 8), and public C4-era before-tables in the High Five Part 3 patch-notes translation and High Five guide list 2-9 as 30/39/50/54/58/63/67/72%, matching the retained table and publicly corroborating 9 -> 1.72 (also verified in the internal reference table); L2 Classic (+10/+20/+30/+50/+60/+70/+80/+100% -> 1.1/1.2/1.3/1.5/1.6/1.7/1.8/2.0) and High Five (+10/+20/+30/+40/+50/+100/+110/+120% -> 1.1..1.5/2.0/2.1/2.2) use distinct tables and are recorded separately; eligible counts 1..9 use partyexprate*table[index]; empty or eligibleCount>9 falls back to exactly 1.0 without partyexprate; public Lisvus/JS 1.71 and Mobius 1.67 recorded; v2.1 model/vectors applied and final in conformance (D-08; conformance pending count 0); frozen runtime 1.71/2500/cutoff+round remains a Goal v15 one-pass clean-core runtime handoff."
   },
   {
     "id": "DEC-13",
@@ -181,8 +181,8 @@ const decisionRegister = [
     "owner": "lead",
     "statusClass": "resolved",
     "final": true,
-    "goalRef": "Goal v13 reference-perfection; Goal v14 clean-core runtime handoff",
-    "status": "resolved reference/internal decision (not a public citation; four-build cross-check): internal reference review adopts strict 3-D range 1500 (dx^2+dy^2+dz^2 < 1500^2) for EXP/SP kill rewards; public references Lisvus 1600 attackable/1400 loot plus 1600 quest and Mobius 1500 3-D are recorded; frozen L2Solo runtime 2500 2-D and 400 height remain a recorded divergence, while party quest kill-credit keeps its separate 2-D 2500/400 gate unchanged; v2.1 model/vectors applied and final in conformance (D-08; conformance pending count 0); frozen runtime remains a Goal v14 clean-core runtime handoff."
+    "goalRef": "Goal v13 reference-perfect; Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization; Goal v15 one-pass clean-core runtime handoff",
+    "status": "resolved reference/internal decision (not a public citation; four-build cross-check): internal reference review adopts strict 3-D range 1500 (dx^2+dy^2+dz^2 < 1500^2) for EXP/SP kill rewards; public references Lisvus 1600 attackable/1400 loot plus 1600 quest and Mobius 1500 3-D are recorded; frozen L2Solo runtime 2500 2-D and 400 height remain a recorded divergence, while party quest kill-credit keeps its separate 2-D 2500/400 gate unchanged; v2.1 model/vectors applied and final in conformance (D-08; conformance pending count 0); frozen runtime remains a Goal v15 one-pass clean-core runtime handoff."
   },
   {
     "id": "DEC-14",
@@ -194,8 +194,8 @@ const decisionRegister = [
     "owner": "lead",
     "statusClass": "resolved",
     "final": true,
-    "goalRef": "Goal v13 reference-perfection; Goal v14 clean-core runtime handoff",
-    "status": "resolved (DEC-14 final; four-build cross-check + public C4 patch notes/client string 1564/pinned emulators; handoff #334/#364): both declarer and target require clan level >= 3 and >= 15 members; the target member minimum is waived only for a return declaration (target already declared war on the declarer); the declarer minimum is never waived; max 30 outgoing wars; admin switch can disable the member-count check. C4Spec/Clan + proofs and clan-war vectors updated; frozen runtime manual/target exemption is recorded as a clean-core parity divergence (crosswalk explained, TON14/L2Solo#334/#364). Final target: declaration predicate frozen as the runtime target; Goal v14 clean-core runtime handoff #334/#364."
+    "goalRef": "Goal v13 reference-perfect; Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization; Goal v15 one-pass clean-core runtime handoff",
+    "status": "resolved (DEC-14 final; four-build cross-check + public C4 patch notes/client string 1564/pinned emulators; handoff #334/#364): both declarer and target require clan level >= 3 and >= 15 members; the target member minimum is waived only for a return declaration (target already declared war on the declarer); the declarer minimum is never waived; max 30 outgoing wars; admin switch can disable the member-count check. C4Spec/Clan + proofs and clan-war vectors updated; frozen runtime manual/target exemption is recorded as a clean-core parity divergence (crosswalk explained, TON14/L2Solo#334/#364). Final target: declaration predicate frozen as the runtime target; Goal v15 one-pass clean-core runtime handoff #334/#364."
   },
   {
     "id": "DEC-15",
@@ -207,8 +207,8 @@ const decisionRegister = [
     "owner": "lead",
     "statusClass": "resolved",
     "final": true,
-    "goalRef": "Goal v13 reference-perfection; Goal v14 clean-core runtime handoff",
-    "status": "resolved (D-03 final; internal canonical, four-build cross-check; handoff #334/#364): observed war timeout = 24h default (config default 86400 s; reference DB timeout-end status with 24h comment) and no server-enforced 5-day re-declaration check/cooldown in reviewed server paths; final target = 24h expiry with no 5-day server enforcement; public C4 client strings 245/247/628 and guides intend a 5-day re-declaration cooldown, recorded as a public divergence/enforcement layer (client/DB/server); C4Spec/Clan WarTiming constants + proofs and clan-war vectors updated; pre-cutover JS has no auto-expiry and bot timers are simulation policy; Goal v14 clean-core runtime handoff TON14/L2Solo#334/#364."
+    "goalRef": "Goal v13 reference-perfect; Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization; Goal v15 one-pass clean-core runtime handoff",
+    "status": "resolved (D-03 final; internal canonical, four-build cross-check; handoff #334/#364): observed war timeout = 24h default (config default 86400 s; reference DB timeout-end status with 24h comment) and no server-enforced 5-day re-declaration check/cooldown in reviewed server paths; final target = 24h expiry with no 5-day server enforcement; public C4 client strings 245/247/628 and guides intend a 5-day re-declaration cooldown, recorded as a public divergence/enforcement layer (client/DB/server); C4Spec/Clan WarTiming constants + proofs and clan-war vectors updated; pre-cutover JS has no auto-expiry and bot timers are simulation policy; Goal v15 one-pass clean-core runtime handoff TON14/L2Solo#334/#364."
   },
   {
     "id": "DEC-16",
@@ -220,8 +220,8 @@ const decisionRegister = [
     "owner": "lead",
     "statusClass": "resolved",
     "final": true,
-    "goalRef": "Goal v13 reference-perfection; Goal v14 clean-core runtime handoff",
-    "status": "resolved reference (DEC-16 final; internal canonical with public corroboration; four-build cross-check; handoff #349/#364): C4 alliance cap = 12 clans including the leader clan; alliance creation requires clan level >= 5; 10-day create-after-dissolution cooldown; 24-hour oust/dismiss penalties. Four-build cross-check observed 12 in all builds (12-slot member array; join handler refuses a 13th clan; creation checks level 5; timers 10 days/1 day), and public C4-era clan/alliance guide + pinned Mobius C4 and Lisvus defaults agree on 12; later chronicles differ (C1 emulator default 5; C5+ and Classic default 3), so the earlier 3/5/12 conflict reflects chronicle/guide mixing. C4Spec/Social models canonical c4AllianceParams.maxClans = 12 plus parameterized caps and creation/cooldown predicates; alliance.management vectors updated; no general alliance management/state/handlers exist in pre-cutover JS or native (only ally display columns and Q501 quest) -> Goal v14 clean-core runtime handoff TON14/L2Solo#349/#364. C4 reference family confidence high; retail-certification status documented as medium-high (final reference target unchanged)."
+    "goalRef": "Goal v13 reference-perfect; Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization; Goal v15 one-pass clean-core runtime handoff",
+    "status": "resolved reference (DEC-16 final; internal canonical with public corroboration; four-build cross-check; handoff #349/#364): C4 alliance cap = 12 clans including the leader clan; alliance creation requires clan level >= 5; 10-day create-after-dissolution cooldown; 24-hour oust/dismiss penalties. Four-build cross-check observed 12 in all builds (12-slot member array; join handler refuses a 13th clan; creation checks level 5; timers 10 days/1 day), and public C4-era clan/alliance guide + pinned Mobius C4 and Lisvus defaults agree on 12; later chronicles differ (C1 emulator default 5; C5+ and Classic default 3), so the earlier 3/5/12 conflict reflects chronicle/guide mixing. C4Spec/Social models canonical c4AllianceParams.maxClans = 12 plus parameterized caps and creation/cooldown predicates; alliance.management vectors updated; no general alliance management/state/handlers exist in pre-cutover JS or native (only ally display columns and Q501 quest) -> Goal v15 one-pass clean-core runtime handoff TON14/L2Solo#349/#364. C4 reference family confidence high; retail-certification status documented as medium-high (final reference target unchanged)."
   },
   {
     "id": "DEC-17",
@@ -233,7 +233,7 @@ const decisionRegister = [
     "owner": "lead",
     "statusClass": "final",
     "final": true,
-    "goalRef": "Goal v13 reference-perfection; Goal v14 clean-core runtime handoff",
+    "goalRef": "Goal v13 reference-perfect; Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization; Goal v15 one-pass clean-core runtime handoff",
     "status": "final boundary decision (Goal v13 reference-perfection): promoted geodata integer components are C4-derived and covered by the C4 geodata rules (C4-public/resolved); the A* heuristic and planner/wish/bot prototypes are L2Solo-policy implementation guidance; unproven codec dispatch/LOS sampling/walk-A* chains/loading/barriers remain implementation boundaries tracked by the geodata rules (handoffs 296/357/356/323/324); no separate C4 target is claimed beyond the geodata rules."
   },
   {
@@ -247,8 +247,8 @@ const decisionRegister = [
     "owner": "lead",
     "statusClass": "final",
     "final": true,
-    "goalRef": "Goal v13 reference-perfection; Goal v14 clean-core runtime handoff",
-    "status": "final internal reference review decision (not a public citation; four-build cross-check): percent = max(4, 10 - (level-1)/8) of the current-level EXP span (halfBps = max(800, 2000-25*(level-1)), integer truncation normal /20000 and quarter /80000); an enemy/war relation in either direction (outgoing || incoming || real-enemy || victim flags) or festival quarters to 25%; same pledge/alliance is friendly and does not quarter; gated peaceCell zero only when enemy relation && peaceCell; special-zone rational multiplier; global [event] dontDecexp skips; Lucky level<5 && knowsLuckySkill (second user-info counter meaning is documented as a finalized default); 10/7/4 retired; v2.1 model/vectors applied and final in conformance (D-01; conformance pending count 0); frozen runtime/context wiring keeps the legacy 10/7/4 model and remains a Goal v14 clean-core runtime handoff (handoff #295)."
+    "goalRef": "Goal v13 reference-perfect; Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization; Goal v15 one-pass clean-core runtime handoff",
+    "status": "final internal reference review decision (not a public citation; four-build cross-check): percent = max(4, 10 - (level-1)/8) of the current-level EXP span (halfBps = max(800, 2000-25*(level-1)), integer truncation normal /20000 and quarter /80000); an enemy/war relation in either direction (outgoing || incoming || real-enemy || victim flags) or festival quarters to 25%; same pledge/alliance is friendly and does not quarter; gated peaceCell zero only when enemy relation && peaceCell; special-zone rational multiplier; global [event] dontDecexp skips; Lucky level<5 && knowsLuckySkill (second user-info counter meaning is documented as a finalized default); 10/7/4 retired; v2.1 model/vectors applied and final in conformance (D-01; conformance pending count 0); frozen runtime/context wiring keeps the legacy 10/7/4 model and remains a Goal v15 one-pass clean-core runtime handoff (handoff #295)."
   },
   {
     "id": "DEC-19",
@@ -261,8 +261,8 @@ const decisionRegister = [
     "owner": "lead",
     "statusClass": "final",
     "final": true,
-    "goalRef": "Goal v13 reference-perfection; Goal v14 clean-core runtime handoff",
-    "status": "final internal canonical (Goal v9 D-07 pet parity closure; four-build cross-check; internal reference review, not a public citation): the shared EXP/EXPSP multiplier (C4 [event] exprate / Grade Penalty rExp / public emulator Stat.EXPSP_RATE) applies to both EXP and SP in the kill, party, quest and pet fixed-split reward pipelines; C4Spec.ExpMul (kill/quest round-half-up + pet fixed split integer truncation via petTrunc/petOwnerAward/petShareAward) and C4Spec/Party.postShareSp model it, and exp-mul-application (kill/quest/pet-split), exp-kill-pipeline and pet-rewards vectors pin it; C4Spec/Quest and the blocking quest.reward_scaling rule/vectors remain on the frozen runtime EXP-only quest SP parity model, annotated with the canonical D-07 divergence. The pet reward pipeline applies the canonical shared EXP+SP expMul; frozen pre-cutover JS/runtime applies expMul to EXP only (including pet SP) and is recorded as a parity divergence with Goal v14 clean-core runtime handoff (TON14/L2Solo#322/#387); no canonical pet scope exception remains. Frozen L2Solo runtime applies expMul to EXP only, recorded as a parity divergence with Goal v14 clean-core runtime handoff (TON14/L2Solo#387)."
+    "goalRef": "Goal v13 reference-perfect; Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization; Goal v15 one-pass clean-core runtime handoff",
+    "status": "final internal canonical (Goal v9 D-07 pet parity closure; four-build cross-check; internal reference review, not a public citation): the shared EXP/EXPSP multiplier (C4 [event] exprate / Grade Penalty rExp / public emulator Stat.EXPSP_RATE) applies to both EXP and SP in the kill, party, quest and pet fixed-split reward pipelines; C4Spec.ExpMul (kill/quest round-half-up + pet fixed split integer truncation via petTrunc/petOwnerAward/petShareAward) and C4Spec/Party.postShareSp model it, and exp-mul-application (kill/quest/pet-split), exp-kill-pipeline and pet-rewards vectors pin it; C4Spec/Quest and the blocking quest.reward_scaling rule/vectors remain on the frozen runtime EXP-only quest SP parity model, annotated with the canonical D-07 divergence. The pet reward pipeline applies the canonical shared EXP+SP expMul; frozen pre-cutover JS/runtime applies expMul to EXP only (including pet SP) and is recorded as a parity divergence with Goal v15 one-pass clean-core runtime handoff (TON14/L2Solo#322/#387); no canonical pet scope exception remains. Frozen L2Solo runtime applies expMul to EXP only, recorded as a parity divergence with Goal v15 one-pass clean-core runtime handoff (TON14/L2Solo#387)."
   },
   {
     "id": "DEC-20",
@@ -274,8 +274,8 @@ const decisionRegister = [
     "owner": "lead",
     "statusClass": "final",
     "final": true,
-    "goalRef": "Goal v13 reference-perfection; Goal v14 clean-core runtime handoff",
-    "status": "final target (A2; four-build cross-check + public C4 DB/HTML/pinned emulators; handoff #349): seller-chosen nDay auction duration (end = now + nDay*86400; default 7; reference pass-through without a server range clamp; public Mobius validates {1,3,7}, recorded divergence; client form presents {1,3,7}); unowned auto-sale nDay=7 at 10% tax; per-hall deposit from clan warehouse at listing (returned on sale, forfeited on cancel/no bids); seller minimum bid [1, 2,000,000,000] with no system reserve floor; 10% manual bid-cancel tax (auto-cancel 0); 10% sale tax; 7-day sale-cancel lockout; top bid wins (amount desc, attend_id asc); no bids = no sale (auction cleared, next_cost/cost_fail reset, owner/round unchanged); rent cost_fail<8 keeps deadline/fail, cost_fail>=8 clears into auto-sale; default rent payment processing 24 h with up to 8 failed days; per-hall static table (27 halls: C Dion 8M/500k/200k; B Gludio 20M/1M/500k; A Aden/Giran/Goddard 50M/1.5M/1M; 3 non-auction 0/0/0), dynamic state DB-persisted. L2Solo 1-day round/round-bump/weekly repossession/two-week reserve/protected reserve = preserved labelled simulation policy (A10-01); runtime/DB state, timers and handlers are Goal v14 clean-core runtime handoff #349."
+    "goalRef": "Goal v13 reference-perfect; Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization; Goal v15 one-pass clean-core runtime handoff",
+    "status": "final target (A2; four-build cross-check + public C4 DB/HTML/pinned emulators; handoff #349): seller-chosen nDay auction duration (end = now + nDay*86400; default 7; reference pass-through without a server range clamp; public Mobius validates {1,3,7}, recorded divergence; client form presents {1,3,7}); unowned auto-sale nDay=7 at 10% tax; per-hall deposit from clan warehouse at listing (returned on sale, forfeited on cancel/no bids); seller minimum bid [1, 2,000,000,000] with no system reserve floor; 10% manual bid-cancel tax (auto-cancel 0); 10% sale tax; 7-day sale-cancel lockout; top bid wins (amount desc, attend_id asc); no bids = no sale (auction cleared, next_cost/cost_fail reset, owner/round unchanged); rent cost_fail<8 keeps deadline/fail, cost_fail>=8 clears into auto-sale; default rent payment processing 24 h with up to 8 failed days; per-hall static table (27 halls: C Dion 8M/500k/200k; B Gludio 20M/1M/500k; A Aden/Giran/Goddard 50M/1.5M/1M; 3 non-auction 0/0/0), dynamic state DB-persisted. L2Solo 1-day round/round-bump/weekly repossession/two-week reserve/protected reserve = preserved labelled simulation policy (A10-01); runtime/DB state, timers and handlers are Goal v15 one-pass clean-core runtime handoff #349."
   },
   {
     "id": "DEC-21",
@@ -288,8 +288,8 @@ const decisionRegister = [
     "owner": "lead",
     "statusClass": "final",
     "final": true,
-    "goalRef": "Goal v13 reference-perfection; Goal v14 clean-core runtime handoff",
-    "status": "final target (A5; handoff #348): seed sales credit the castle treasury; at 06:00 projected seed+crop cost is reserved/debited from the treasury; at 20:00 turnover transfers floor(matureHarvest*90/100) to the clan warehouse (10% retained) and refunds max(0, reserved - spent) (refund 0 when spent > reserved); 5% floor-rounded cross-territory commission (floor(cost*5/100), debit = cost+commission); configuration window 20:00-06:00; daily turnover boundary 72,360,000 ms = 20:06 anchored at 20:00 with the 6-minute maintenance window; order rows/limits/buy/sell/claim bounds; pre-cutover JS per-sale debit/no-fee/100%-harvest/any-time configuration is a labelled L2Solo policy fallback; manorClaim 100% is a legacy L2Solo policy fallback only. Public C4 patch notes + pinned emulators + four-build treasury direction supply the target; C4Spec/Manor + 63 theorems and manor-fishing-rift.json 38 vectors synced in Goal v11 (MSD-01 resolved); timing/ordering and fee/reward rounding are recorded final lead-decided defaults; frozen runtime/adapter and manor data/NPC flow are Goal v14 handoff #348."
+    "goalRef": "Goal v13 reference-perfect; Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization; Goal v15 one-pass clean-core runtime handoff",
+    "status": "final target (A5; handoff #348): seed sales credit the castle treasury; at 06:00 projected seed+crop cost is reserved/debited from the treasury; at 20:00 turnover transfers floor(matureHarvest*90/100) to the clan warehouse (10% retained) and refunds max(0, reserved - spent) (refund 0 when spent > reserved); 5% floor-rounded cross-territory commission (floor(cost*5/100), debit = cost+commission); configuration window 20:00-06:00; daily turnover boundary 72,360,000 ms = 20:06 anchored at 20:00 with the 6-minute maintenance window; order rows/limits/buy/sell/claim bounds; pre-cutover JS per-sale debit/no-fee/100%-harvest/any-time configuration is a labelled L2Solo policy fallback; manorClaim 100% is a legacy L2Solo policy fallback only. Public C4 patch notes + pinned emulators + four-build treasury direction supply the target; C4Spec/Manor + 63 theorems and manor-fishing-rift.json 38 vectors synced in Goal v11 (MSD-01 resolved); timing/ordering and fee/reward rounding are recorded final lead-decided defaults; frozen runtime/adapter and manor data/NPC flow are Goal v15 one-pass clean-core runtime handoff #348."
   },
   {
     "id": "DEC-22",
@@ -306,8 +306,8 @@ const decisionRegister = [
     "owner": "lead",
     "statusClass": "final",
     "final": true,
-    "goalRef": "Goal v13 reference-perfection; Goal v14 clean-core runtime handoff",
-    "status": "final internal canonical (four-build cross-check; medium-high; handoff #322/#295): get_exp_type is owner-retained % by pet level (Sin Eater 0; baby 70 L1-19 / 90 L20-81; normal pets/hatchlings/striders/wyvern -1). Fixed split after exprate with per-part integer truncation: owner=trunc(get%*pool/100*expRate*expMul), pet=trunc((100-get%)*pool/100*expRate*expMul), EXP/SP separately (C4Spec.ExpMul.petTrunc/petOwnerAward/petShareAward); no owner<->pet range check. -1 semantics: solo no split (owner 100%); party owner=1 - min(1, petDamage/(partyDamage/memberCount)), pet remainder; pet own contribution rewarded directly. Pet death: 2x linear taper trunc, peace/town zone zero, enemy/war or PvP/war flag quarter (safe-cell zero), no PvP/Siege emulator exemption; 2179 restore param 200 is read unclamped; the reference restore formula caps effective recovery at 100% of lost EXP (min(100%, (power+20)%, caster-stat factor x power%)), so 200 restores full lost EXP for normal caster stats and never exceeds 100%; exact caster-stat/WIT table/slot is finalized as the four-build WIT-factor formula. Final ineligible-pet edge default: dead/expired/owner-mounted pet receives no award; fixed-split owner keeps owner-retained share (pet share forfeited); -1 party pet absent; persistence via control item/state. Public divergence: Mobius C4 owner 73/77-84/80-85/95-97 and baby 95 L50+ (not C4-specific); Lisvus pet-taken 0.10 normal / 0.30->0.10 baby; C4 has 90 at L20-81; emulators diverge on death formula/zone. C4Spec/Pet + Proofs + pet-rewards/pet-death-loss vectors updated; frozen runtime/data unchanged -> Goal v14 clean-core runtime handoff #322/#295; radius 2500/damage-share/level-penalty preserved as labelled L2Solo policy (DEC-7)."
+    "goalRef": "Goal v13 reference-perfect; Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization; Goal v15 one-pass clean-core runtime handoff",
+    "status": "final internal canonical (four-build cross-check; medium-high; handoff #322/#295): get_exp_type is owner-retained % by pet level (Sin Eater 0; baby 70 L1-19 / 90 L20-81; normal pets/hatchlings/striders/wyvern -1). Fixed split after exprate with per-part integer truncation: owner=trunc(get%*pool/100*expRate*expMul), pet=trunc((100-get%)*pool/100*expRate*expMul), EXP/SP separately (C4Spec.ExpMul.petTrunc/petOwnerAward/petShareAward); no owner<->pet range check. -1 semantics: solo no split (owner 100%); party owner=1 - min(1, petDamage/(partyDamage/memberCount)), pet remainder; pet own contribution rewarded directly. Pet death: 2x linear taper trunc, peace/town zone zero, enemy/war or PvP/war flag quarter (safe-cell zero), no PvP/Siege emulator exemption; 2179 restore param 200 is read unclamped; the reference restore formula caps effective recovery at 100% of lost EXP (min(100%, (power+20)%, caster-stat factor x power%)), so 200 restores full lost EXP for normal caster stats and never exceeds 100%; exact caster-stat/WIT table/slot is finalized as the four-build WIT-factor formula. Final ineligible-pet edge default: dead/expired/owner-mounted pet receives no award; fixed-split owner keeps owner-retained share (pet share forfeited); -1 party pet absent; persistence via control item/state. Public divergence: Mobius C4 owner 73/77-84/80-85/95-97 and baby 95 L50+ (not C4-specific); Lisvus pet-taken 0.10 normal / 0.30->0.10 baby; C4 has 90 at L20-81; emulators diverge on death formula/zone. C4Spec/Pet + Proofs + pet-rewards/pet-death-loss vectors updated; frozen runtime/data unchanged -> Goal v15 one-pass clean-core runtime handoff #322/#295; radius 2500/damage-share/level-penalty preserved as labelled L2Solo policy (DEC-7)."
   },
   {
     "id": "DEC-23",
@@ -321,8 +321,8 @@ const decisionRegister = [
     "owner": "lead",
     "statusClass": "final",
     "final": true,
-    "goalRef": "Goal v13 reference-perfection; Goal v14 clean-core runtime handoff",
-    "status": "final internal canonical (four-build cross-check; medium-high; handoff #331/#340): inclusive thresholds 50% / 66.6% exact (0.666) / 80% / 100% of effective max load (base*statLoadMul*weightLimitSkillMul; p_weight_penalty bonus reduction added to thresholds; grade-2-4 thresholds truncate to int); speed 100/100/50/50/0%; HP regen 100/50/50/50/10%; MP regen 100/50/50/50/10%; Lv4 movement via speed 0; no physical/magic mute in weight-penalty application; complete reference server-code review found the weight grade consumed only for movement-speed/regeneration multipliers and status reporting; no server-side grade-gated combat, quest or action check beyond the Lv4 zero-speed movement penalty was observed (client text says Lv3 quests suspended; emulators gate quest/class/NPC at >=3 and use regen 50% all grades + overloaded action block; recorded public divergence); 82% later-chronicle, not C4. Canonical model in C4Spec.Stats/Proofs + advisory weight.penalty_grade_and_effects vectors (classification proven, refinement none with Goal v14 runtime-equivalence obligations). Blocking inventory.weight_limit_and_penalty + regen.tick_formula vectors and C4Refinement.WeightPenalty remain frozen-runtime parity (C4Spec.Inventory/BridgeKernels: 2/3, regen 100/50/50/10/10, Lv3 mute, Lv4 wire 50); Goal v14 clean-core runtime handoff #331/#340. Final target: canonical weight target unchanged (Lv4 movement via speed 0; no extra combat/quest gate); frozen parity and Goal v14 runtime-equivalence obligations remain recorded; runtime handoff #331/#340."
+    "goalRef": "Goal v13 reference-perfect; Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization; Goal v15 one-pass clean-core runtime handoff",
+    "status": "final internal canonical (four-build cross-check; medium-high; handoff #331/#340): inclusive thresholds 50% / 66.6% exact (0.666) / 80% / 100% of effective max load (base*statLoadMul*weightLimitSkillMul; p_weight_penalty bonus reduction added to thresholds; grade-2-4 thresholds truncate to int); speed 100/100/50/50/0%; HP regen 100/50/50/50/10%; MP regen 100/50/50/50/10%; Lv4 movement via speed 0; no physical/magic mute in weight-penalty application; complete reference server-code review found the weight grade consumed only for movement-speed/regeneration multipliers and status reporting; no server-side grade-gated combat, quest or action check beyond the Lv4 zero-speed movement penalty was observed (client text says Lv3 quests suspended; emulators gate quest/class/NPC at >=3 and use regen 50% all grades + overloaded action block; recorded public divergence); 82% later-chronicle, not C4. Canonical model in C4Spec.Stats/Proofs + advisory weight.penalty_grade_and_effects vectors (classification proven, refinement none with Goal v15 one-pass clean-core runtime-equivalence obligations). Blocking inventory.weight_limit_and_penalty + regen.tick_formula vectors and C4Refinement.WeightPenalty remain frozen-runtime parity (C4Spec.Inventory/BridgeKernels: 2/3, regen 100/50/50/10/10, Lv3 mute, Lv4 wire 50); Goal v15 one-pass clean-core runtime handoff #331/#340. Final target: canonical weight target unchanged (Lv4 movement via speed 0; no extra combat/quest gate); frozen parity and Goal v15 one-pass clean-core runtime-equivalence obligations remain recorded; runtime handoff #331/#340."
   },
   {
     "id": "DEC-24",
@@ -340,8 +340,8 @@ const decisionRegister = [
     "owner": "lead",
     "statusClass": "final",
     "final": true,
-    "goalRef": "Goal v13 reference-perfection; Goal v14 clean-core runtime handoff",
-    "status": "final target (A3/A6; handoff #293/#329): R-D3a-1 shield target = block rolled first then conditional perfect block (rollPerfect < 4% default, parameterizable; perfect damage 1, no crit; shield P.Def added on block; crit-facing/triple special branch and exact factor mapping are documented divergences; JS 5% unconditional perfect-first and Mobius 9% unconditional-first are recorded divergences); R-D3a-2 magic target = crit x4 rolled before the two-stage resist checks and applied to the outcome-scaled base in all branches (full-fail base 1, half base x0.5, full base; crit full 4*base, crit half 2*base, crit resisted 4; non-full outcomes emit attack-failed/resisted messages; success probability uses the final magic.success_rate formula; exact helper alternative is a documented divergence); R-D3a-3 target = symmetric per-weapon random-damage spread matching current JS/native model (Lisvus fixed 0..10% recorded divergence); R-D3a-4 target = js half-up rounding and physical/blow min-0 default with magic full-failure base 1 (Lisvus min-1 recorded divergence); R-D3a-5 target = JS/native magic-success formula including levelDepend (Lisvus/Mobius ignore levelDepend recorded divergence); R-D3a-6 target = internal four-build blow-land formula (positional/height/DEX/blow-rate/caster multipliers cap 80; internal four-build blow-success structure location/height/stat product cap 80 documented divergence) and effect-land formula/order with BaseLandRate defaults 80/50/40 (public JS 70/60/50 table recorded as a documented divergence); Magic Paralyze 3075/3079 = p_block_act paralyze, activate_rate 20, lv_bonus_rate 1, abnormal_time 120 s, basic_property wit; item bindings 5639 -> 3075-1 5%, 6315/7718 -> 3079-3 5%; no -50% speed modifiers; target order = 5% item proc then standard effect landing with activate_rate=20 as a landing parameter; exact reference landing helper uses recorded standard effect-land/magic-success defaults as a documented divergence; frozen 15 s catalog differences are recorded compatibility policy. Goal v11 model/vectors synced to R-D3a-1/R-D3a-2 targets (MSD-02/MSD-03 resolved); magic.resist_outcome is advisory outside the 75-rule blocking set (frozen adapter fails 4/14 target vectors) with crosswalk explanation and re-promotion after Goal v14 runtime alignment and 14/14 pass with lead approval; frozen runtime/adapter still implement old JS/native behavior; runtime handoff TON14/L2Solo#293/#329."
+    "goalRef": "Goal v13 reference-perfect; Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization; Goal v15 one-pass clean-core runtime handoff",
+    "status": "final target (A3/A6; handoff #293/#329): R-D3a-1 shield target = block rolled first then conditional perfect block (rollPerfect < 4% default, parameterizable; perfect damage 1, no crit; shield P.Def added on block; crit-facing/triple special branch and exact factor mapping are documented divergences; JS 5% unconditional perfect-first and Mobius 9% unconditional-first are recorded divergences); R-D3a-2 magic target = crit x4 rolled before the two-stage resist checks and applied to the outcome-scaled base in all branches (full-fail base 1, half base x0.5, full base; crit full 4*base, crit half 2*base, crit resisted 4; non-full outcomes emit attack-failed/resisted messages; success probability uses the final magic.success_rate formula; exact helper alternative is a documented divergence); R-D3a-3 target = symmetric per-weapon random-damage spread matching current JS/native model (Lisvus fixed 0..10% recorded divergence); R-D3a-4 target = js half-up rounding and physical/blow min-0 default with magic full-failure base 1 (Lisvus min-1 recorded divergence); R-D3a-5 target = JS/native magic-success formula including levelDepend (Lisvus/Mobius ignore levelDepend recorded divergence); R-D3a-6 target = internal four-build blow-land formula (positional/height/DEX/blow-rate/caster multipliers cap 80; internal four-build blow-success structure location/height/stat product cap 80 documented divergence) and effect-land formula/order with BaseLandRate defaults 80/50/40 (public JS 70/60/50 table recorded as a documented divergence); Magic Paralyze 3075/3079 = p_block_act paralyze, activate_rate 20, lv_bonus_rate 1, abnormal_time 120 s, basic_property wit; item bindings 5639 -> 3075-1 5%, 6315/7718 -> 3079-3 5%; no -50% speed modifiers; target order = 5% item proc then standard effect landing with activate_rate=20 as a landing parameter; exact reference landing helper uses recorded standard effect-land/magic-success defaults as a documented divergence; frozen 15 s catalog differences are recorded compatibility policy. Goal v11 model/vectors synced to R-D3a-1/R-D3a-2 targets (MSD-02/MSD-03 resolved); magic.resist_outcome is advisory outside the 75-rule blocking set (frozen adapter fails 4/14 target vectors) with crosswalk explanation and re-promotion after Goal v15 one-pass clean-core runtime alignment and 14/14 pass with lead approval; frozen runtime/adapter still implement old JS/native behavior; runtime handoff TON14/L2Solo#293/#329."
   },
   {
     "id": "DEC-25",
@@ -356,8 +356,8 @@ const decisionRegister = [
     "owner": "lead",
     "statusClass": "final",
     "final": true,
-    "goalRef": "Goal v13 reference-perfection; Goal v14 clean-core runtime handoff",
-    "status": "final internal reference review decision (four-build cross-check; party bonus entries 2-9 publicly corroborated by the C3.06 patch note and public C4-era High Five before-tables): strict 3-D range 1500; 10-entry bonus table index 0..9 ending at 1.72; no marginal/sqLevel cutoff; members >=20 levels below the top are excluded from the bonus count only and remain in level^2 weights/shares/remainder; pool = (partyDamage/totalDamage)*base with bonus NOT in pool; per-member truncation plus one-unit random remainder from trunc(pool) (EXP/SP independently; bonus>1 can yield remainder 0 and total>pool); post-share per-member gap -> EXP-only overhit -> exprate/spRate -> expMul nested truncations; quest kill-credit keeps 2-D 2500/400 unchanged; v2.1 model/vectors applied and final in conformance (D-08; conformance pending count 0); frozen runtime 1.71/2500/cutoff+round remains a Goal v14 clean-core runtime handoff."
+    "goalRef": "Goal v13 reference-perfect; Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization; Goal v15 one-pass clean-core runtime handoff",
+    "status": "final internal reference review decision (four-build cross-check; party bonus entries 2-9 publicly corroborated by the C3.06 patch note and public C4-era High Five before-tables): strict 3-D range 1500; 10-entry bonus table index 0..9 ending at 1.72; no marginal/sqLevel cutoff; members >=20 levels below the top are excluded from the bonus count only and remain in level^2 weights/shares/remainder; pool = (partyDamage/totalDamage)*base with bonus NOT in pool; per-member truncation plus one-unit random remainder from trunc(pool) (EXP/SP independently; bonus>1 can yield remainder 0 and total>pool); post-share per-member gap -> EXP-only overhit -> exprate/spRate -> expMul nested truncations; quest kill-credit keeps 2-D 2500/400 unchanged; v2.1 model/vectors applied and final in conformance (D-08; conformance pending count 0); frozen runtime 1.71/2500/cutoff+round remains a Goal v15 one-pass clean-core runtime handoff."
   },
   {
     "id": "DEC-26",
@@ -370,8 +370,8 @@ const decisionRegister = [
     "owner": "lead",
     "statusClass": "final",
     "final": true,
-    "goalRef": "Goal v13 reference-perfection; Goal v14 clean-core runtime handoff",
-    "status": "final internal reference review decision (not a public citation; four-build cross-check; D-01 final): replace 10/7/4 brackets with max(4%, 10% - 0.125%*(level-1)) of current-level EXP span and truncation; enemy/war either-direction relation (or festival) quarters to 25%, same pledge/alliance is friendly, gated enemy peaceCell zero, special-zone rational multiplier, [event] dontDecexp skip, Lucky <5 && knows (counter caveat is documented as a finalized default); C4Spec/DeathPenalty/Clan, proofs, oracle vectors and registry/depth applied; D-01 is final in conformance (conformance pending count 0); frozen runtime/context wiring keeps the legacy 10/7/4 model and remains a Goal v14 clean-core runtime handoff."
+    "goalRef": "Goal v13 reference-perfect; Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization; Goal v15 one-pass clean-core runtime handoff",
+    "status": "final internal reference review decision (not a public citation; four-build cross-check; D-01 final): replace 10/7/4 brackets with max(4%, 10% - 0.125%*(level-1)) of current-level EXP span and truncation; enemy/war either-direction relation (or festival) quarters to 25%, same pledge/alliance is friendly, gated enemy peaceCell zero, special-zone rational multiplier, [event] dontDecexp skip, Lucky <5 && knows (counter caveat is documented as a finalized default); C4Spec/DeathPenalty/Clan, proofs, oracle vectors and registry/depth applied; D-01 is final in conformance (conformance pending count 0); frozen runtime/context wiring keeps the legacy 10/7/4 model and remains a Goal v15 one-pass clean-core runtime handoff."
   },
   {
     "id": "DEC-27",
@@ -383,8 +383,8 @@ const decisionRegister = [
     "owner": "lead",
     "statusClass": "final",
     "final": true,
-    "goalRef": "Goal v13 reference-perfection; Goal v14 clean-core runtime handoff",
-    "status": "final internal canonical (four-build cross-check; internal reference review, not a public citation): EXP-only double multiplier 1 + min(0.25, overkill/maxHP) (cap 1.25, hit type 7, stored on the killed creature) is applied in double precision and truncated toward zero (double+truncate; integral-base bonus = floor(baseExp * ratio)); model/vectors updated (exp.overhit_bonus, C4Spec/Rewards, exp.kill_pipeline_rounding already trunc-consistent); public C4 data has no rounding rule and public emulators round half-up (Lisvus truncates base then rounds bonus; Mobius rounds total/per member); pre-cutover JS and frozen runtime keep Math.round, recorded as a public/runtime divergence with Goal v14 clean-core runtime handoff (TON14/L2Solo#361)."
+    "goalRef": "Goal v13 reference-perfect; Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization; Goal v15 one-pass clean-core runtime handoff",
+    "status": "final internal canonical (four-build cross-check; internal reference review, not a public citation): EXP-only double multiplier 1 + min(0.25, overkill/maxHP) (cap 1.25, hit type 7, stored on the killed creature) is applied in double precision and truncated toward zero (double+truncate; integral-base bonus = floor(baseExp * ratio)); model/vectors updated (exp.overhit_bonus, C4Spec/Rewards, exp.kill_pipeline_rounding already trunc-consistent); public C4 data has no rounding rule and public emulators round half-up (Lisvus truncates base then rounds bonus; Mobius rounds total/per member); pre-cutover JS and frozen runtime keep Math.round, recorded as a public/runtime divergence with Goal v15 one-pass clean-core runtime handoff (TON14/L2Solo#361)."
   },
   {
     "id": "DEC-28",
@@ -397,7 +397,7 @@ const decisionRegister = [
     "owner": "lead",
     "statusClass": "resolved",
     "final": true,
-    "goalRef": "Goal v13 reference-perfection; Goal v14 clean-core runtime handoff",
+    "goalRef": "Goal v13 reference-perfect; Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization; Goal v15 one-pass clean-core runtime handoff",
     "status": "resolved publicly (2026-12-17): lineage2wiki C4 skill pages document Strong Type 4303 = 2x HP, 4304 = 3x HP and Feeble Type 4311 = 1/2 HP; l2hub covers the 4302-4311 family and the l2get page confirms 4303 = 2x HP; the existing public/emulator-backed model matches and is retained; internal naming-scan documented divergence closed (D-10); no model change"
   },
   {
@@ -410,8 +410,8 @@ const decisionRegister = [
     "owner": "lead",
     "statusClass": "resolved",
     "final": true,
-    "goalRef": "Goal v13 reference-perfection; Goal v14 clean-core runtime handoff",
-    "status": "resolved publicly (2026-12-17): Q215 77,382 EXP / 16,000 SP; Q216 80,993 EXP / 12,250 SP; Q402 3,200 EXP and SP 1,500 + 1,920 per extra coin for 3..6 Coins of Lords (1,500/3,420/5,340/7,260; max 7,260) plus Sword of Ritual item 1161; old l2hub 31,000/3,700 (Q215) and 32,000/3,900 (Q216) pages are pre-patch/legacy; the v2.1 model/vector correction applies Q402 (item 1161), while the l2-quest-core runtime Q402 zero-EXP/SP path remains a Goal v14 clean-core runtime handoff (D-11)"
+    "goalRef": "Goal v13 reference-perfect; Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization; Goal v15 one-pass clean-core runtime handoff",
+    "status": "resolved publicly (2026-12-17): Q215 77,382 EXP / 16,000 SP; Q216 80,993 EXP / 12,250 SP; Q402 3,200 EXP and SP 1,500 + 1,920 per extra coin for 3..6 Coins of Lords (1,500/3,420/5,340/7,260; max 7,260) plus Sword of Ritual item 1161; old l2hub 31,000/3,700 (Q215) and 32,000/3,900 (Q216) pages are pre-patch/legacy; the v2.1 model/vector correction applies Q402 (item 1161), while the l2-quest-core runtime Q402 zero-EXP/SP path remains a Goal v15 one-pass clean-core runtime handoff (D-11)"
   }
 ];
 
@@ -859,33 +859,39 @@ const ALLOWED_STATUSES = ['final', 'runtime-handoff-final', 'closed'];
 const RESOLUTION_META = {
   'documented-final': {
     status: 'final', category: 'documented-final', runtimeObligation: false,
+    goalRef: 'Goal v15 one-pass clean-core runtime (reference final; no runtime-equivalence obligation)',
     rationale: 'Reference target final; the recorded public/emulator/JS/four-build difference is a closed documented divergence.',
     targetNote: 'Final reference target documented; the recorded difference is a closed documented divergence.',
   },
   'documented-final-runtime': {
     status: 'final', category: 'documented-final', runtimeObligation: true,
-    rationale: 'Reference target final; the recorded difference is a documented-final divergence and residual native/hot/frozen implementation or runtime data-loading lag is a Goal v14 runtime-equivalence obligation.',
-    targetNote: 'Final reference target documented; the residual native/hot/frozen lag is a Goal v14 runtime-equivalence obligation.',
+    goalRef: 'Goal v15 one-pass clean-core runtime handoff',
+    rationale: 'Reference target final; the recorded difference is a documented-final divergence and residual native/hot/frozen implementation or runtime data-loading lag is a Goal v15 one-pass clean-core runtime-equivalence obligation.',
+    targetNote: 'Final reference target documented; the residual native/hot/frozen lag is a Goal v15 one-pass clean-core runtime-equivalence obligation.',
   },
   'runtime-equivalence-obligation': {
     status: 'runtime-handoff-final', category: 'runtime-equivalence-obligation', runtimeObligation: true,
-    rationale: 'Reference target final; the residual difference is native/hot/frozen implementation or runtime data loading, tracked as a Goal v14 runtime-equivalence obligation rather than a reference gap.',
-    targetNote: 'Final reference target; runtime alignment is a Goal v14 runtime-equivalence obligation.',
+    goalRef: 'Goal v15 one-pass clean-core runtime handoff',
+    rationale: 'Reference target final; the residual difference is native/hot/frozen implementation or runtime data loading, tracked as a Goal v15 one-pass clean-core runtime-equivalence obligation rather than a reference gap.',
+    targetNote: 'Final reference target; runtime alignment is a Goal v15 one-pass clean-core runtime-equivalence obligation.',
   },
   'policy-final': {
     status: 'final', category: 'policy-final', runtimeObligation: false,
+    goalRef: 'Goal v15 one-pass clean-core runtime (reference final; no runtime-equivalence obligation)',
     rationale: 'Final lead-decided L2Solo policy target; the C4/public difference is a recorded policy boundary.',
     targetNote: 'Final L2Solo policy target; the C4/public difference is a recorded policy boundary.',
   },
   'policy-final-runtime': {
     status: 'final', category: 'policy-final', runtimeObligation: true,
-    rationale: 'Final lead-decided L2Solo policy target; the policy choice is final and residual runtime lag is a Goal v14 runtime-equivalence obligation.',
-    targetNote: 'Final L2Solo policy target; residual runtime lag is a Goal v14 runtime-equivalence obligation.',
+    goalRef: 'Goal v15 one-pass clean-core runtime handoff',
+    rationale: 'Final lead-decided L2Solo policy target; the policy choice is final and residual runtime lag is a Goal v15 one-pass clean-core runtime-equivalence obligation.',
+    targetNote: 'Final L2Solo policy target; residual runtime lag is a Goal v15 one-pass clean-core runtime-equivalence obligation.',
   },
   'data-closed-by-c4-snapshot': {
     status: 'closed', category: 'data-closed-by-c4-snapshot', runtimeObligation: false,
-    rationale: 'Closed by the full C4 reference snapshot (7,849 items, 782 recipes) and the D2-11 reconciliation audit; runtime data import/loading is a Goal v14 runtime-equivalence obligation.',
-    targetNote: 'Closed by the full C4 reference snapshot (7,849 items, 782 recipes) and the D2-11 reconciliation audit; runtime data import/loading is a Goal v14 runtime-equivalence obligation.',
+    goalRef: 'Goal v15 one-pass clean-core runtime (reference final; data closure complete; runtime data import tracked separately)',
+    rationale: 'Closed by the full C4 reference snapshot (7,849 items, 782 recipes) and the D2-11 reconciliation audit; runtime data import/loading is a Goal v15 one-pass clean-core runtime-equivalence obligation.',
+    targetNote: 'Closed by the full C4 reference snapshot (7,849 items, 782 recipes) and the D2-11 reconciliation audit; runtime data import/loading is a Goal v15 one-pass clean-core runtime-equivalence obligation.',
   },
 };
 const DISPOSITION_BY_ID = new Map();
@@ -942,6 +948,7 @@ function buildDivergences() {
         category: meta.category,
         referenceFinal: true,
         runtimeObligation: regRes.runtimeObligation !== undefined ? !!regRes.runtimeObligation : meta.runtimeObligation,
+        goalRef: regRes.goalRef || meta.goalRef,
         rationale: regRes.rationale || meta.rationale,
         evidenceRefs: (regRes.evidenceRefs && regRes.evidenceRefs.length) ? regRes.evidenceRefs : buildEvidenceRefs(rule, meta.category),
         conditionalOn: regRes.conditionalOn !== undefined ? regRes.conditionalOn : null,
@@ -984,8 +991,8 @@ function buildDivergences() {
     status: 'reference-perfect',
     generatedFrom: ['verification/c4/rule-registry.json', 'verification/c4/citations.json'],
     authorityOrder: registry.authorityOrder,
-    policy: 'Reference-perfect divergence ledger: every recorded difference has a final resolution. documented-final entries record a closed public/emulator/JS/four-build difference; runtime-equivalence-obligation entries record a final reference target whose residual native/hot/frozen implementation or runtime data-loading lag is a Goal v14 runtime-equivalence obligation; policy-final entries record a final lead-decided L2Solo policy boundary; data-closed-by-c4-snapshot entries are closed by the full C4 reference snapshot (7,849 items, 782 recipes) and D2-11 reconciliation audit. Every entry carries resolution.referenceFinal=true; no reference question is open; runtime data import/loading stays a Goal v14 runtime-equivalence obligation. Each entry carries the rule-level citationIds when the divergence has no specific per-divergence citations.',
-    decisionRegister: decisionRegister.map((dec) => ({ ...dec, status: /Goal v14/i.test(dec.status) ? dec.status : dec.status.replace(/\.?$/, ". Goal v14 clean-core runtime handoff.") })),
+    policy: 'Reference-perfect divergence ledger under Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization + Goal v15 one-pass clean-core runtime: every recorded difference has a final resolution. documented-final entries record a closed public/emulator/JS/four-build difference; runtime-equivalence-obligation entries record a final reference target whose residual native/hot/frozen implementation or runtime data-loading lag is a Goal v15 one-pass clean-core runtime-equivalence obligation; policy-final entries record a final lead-decided L2Solo policy boundary; data-closed-by-c4-snapshot entries are closed by the full C4 reference snapshot (7,849 items, 782 recipes) and D2-11 reconciliation audit. Every entry carries resolution.referenceFinal=true and a resolution.goalRef naming Goal v15; no reference question is open; runtime data import/loading stays a Goal v15 one-pass clean-core runtime-equivalence obligation. Each entry carries the rule-level citationIds when the divergence has no specific per-divergence citations.',
+    decisionRegister: decisionRegister.map((dec) => ({ ...dec, status: /Goal v15/i.test(dec.status) ? dec.status : dec.status.replace(/\.?$/, ". Goal v15 one-pass clean-core runtime handoff.") })),
     zeroFields: { openUnresolvedDivergences: 0, needsData: 0, needsPublicCheck: 0, referenceLimitations: 0, dataGaps: 0 },
     counts,
     divergences: entries,
@@ -1036,7 +1043,7 @@ function buildInventory() {
       { path: 'verification/c4/data-audit/d2-reconciliation-baseline.json', scope: 'full C4 snapshot reconciliation: 7,849 items, 782 recipes, local snapshot gaps and 0 missing reference closure' },
       { path: 'verification/c4/data-audit/c4-full-item-snapshot.json', scope: 'public-safe full C4 reference item snapshot (7,849 = 7,838 public C4 + 11 four-build-only), canonical numeric/stackable/flag fields' },
       { path: 'verification/c4/data-audit/c4-full-recipe-snapshot.json', scope: 'public-safe full C4 recipe snapshot (782 canonical rows; 6,865 canonical refs / 7,779 public CSV refs, 0 missing against full item snapshot)' },
-      { path: 'verification/c4/data-audit/d2-reconciliation-baseline.json', scope: 'D2-11 full C4 snapshot vs local snapshot reconciliation audit; reference closure complete, local import is a Goal v14 runtime-equivalence obligation' },
+      { path: 'verification/c4/data-audit/d2-reconciliation-baseline.json', scope: 'D2-11 full C4 snapshot vs local snapshot reconciliation audit; reference closure complete, local import is a Goal v15 one-pass clean-core runtime-equivalence obligation' },
       { path: 'verification/c4/data-audit/check_d2_reconciliation.mjs', scope: 'reconciliation audit generator/checker for the full C4 item/recipe snapshots' },
       { path: 'oracle-vectors/item-data-invariants.json', scope: 'item catalog, stackable flags, prices/masses, recipe closure, reward/spoil bounds, shop lists' },
       { path: 'oracle-vectors/npc-strong-type-hp.json', scope: '588 Strong Type NPC rows and maxHpMul audit' },
@@ -1051,7 +1058,9 @@ function buildInventory() {
 
 const DIVERGENCE_FORBIDDEN = [/\blimitations?\b/i, /\bceilings?\b/i, /\bTODO\b/, /\bTBD\b/, /\bneeds[- ]evidence\b/i, /\bunresolved\b/i, /\bdata[- ]gaps?\b/i];
 const DIVERGENCE_PENDING = /\bpending\b/i;
-const DECISION_STALE = [new RegExp('\\bPR-' + '[BC]\\b'), new RegExp('\\btracked in PR-' + '[A-Z]\\b', 'i'), new RegExp('pending until ' + 'conformance refresh', 'i'), new RegExp('Goal ' + 'v13 ' + 'clean-core', 'i'), new RegExp('\\bGoal ' + 'v12\\b'), new RegExp('\\breadyFor' + 'GoalV13\\b')];
+const DECISION_STALE = [new RegExp('\\bPR-' + '[BC]\\b'), new RegExp('\\btracked in PR-' + '[A-Z]\\b', 'i'), new RegExp('pending until ' + 'conformance refresh', 'i'), new RegExp('Goal ' + 'v13 ' + 'clean-core', 'i'), new RegExp('Goal ' + 'v14 ' + '(?:clean-core|runtime)', 'i'), new RegExp('Goal ' + 'v13 ' + 'runtime', 'i'), new RegExp('\\bGoal ' + 'v12\\b'), new RegExp('\\breadyFor' + 'GoalV13\\b')];
+const GOAL_V15_RE = /\bGoal v15\b/i;
+const GOAL_V14_RUNTIME_STALE = [/\bGoal v14\s+(?:clean-core|runtime)/i, /\bGoal v13\b/i, /\bGoal v12\b/i];
 
 function validateCatalog(div, inv) {
   const errors = [];
@@ -1072,6 +1081,8 @@ function validateCatalog(div, inv) {
     if (typeof r.rationale !== 'string' || !r.rationale.trim()) errors.push(e.id + ': resolution.rationale required');
     if (!Array.isArray(r.evidenceRefs) || !r.evidenceRefs.length) errors.push(e.id + ': resolution.evidenceRefs required');
     if (typeof r.targetNote !== 'string' || !r.targetNote.trim()) errors.push(e.id + ': resolution.targetNote required');
+    if (typeof r.goalRef !== 'string' || !GOAL_V15_RE.test(r.goalRef)) errors.push(e.id + ': resolution.goalRef must name Goal v15 one-pass clean-core runtime');
+    for (const re of GOAL_V14_RUNTIME_STALE) if (re.test(r.goalRef || '') || re.test(r.rationale || '') || re.test(r.targetNote || '')) errors.push(e.id + ': resolution carries stale goal wording ' + re);
     if (['data_gap', 'data_audit_pending', 'unresolved_authority'].includes(e.classification)) errors.push(e.id + ': classification ' + e.classification + ' is not allowed in the final ledger');
     for (const re of DIVERGENCE_FORBIDDEN) if (re.test(e.summary || '')) errors.push(e.id + ': summary carries forbidden wording ' + re);
     if (DIVERGENCE_PENDING.test(e.summary || '')) errors.push(e.id + ': summary carries pending wording');
@@ -1082,7 +1093,8 @@ function validateCatalog(div, inv) {
     if (dec.final !== true) errors.push(dec.id + ': final must be true');
     if (!dec.statusClass) errors.push(dec.id + ': statusClass required');
     if (!/^(final|resolved)\b/i.test(dec.status || '')) errors.push(dec.id + ': status must start with final/resolved');
-    for (const re of DECISION_STALE) if (re.test(dec.status || '') || re.test(dec.topic || '')) errors.push(dec.id + ': stale wording ' + re);
+    if (typeof dec.goalRef !== 'string' || !GOAL_V15_RE.test(dec.goalRef)) errors.push(dec.id + ': goalRef must name Goal v15 one-pass clean-core runtime');
+    for (const re of DECISION_STALE) if (re.test(dec.status || '') || re.test(dec.topic || '') || re.test(dec.goalRef || '')) errors.push(dec.id + ': stale wording ' + re);
     for (const re of DIVERGENCE_FORBIDDEN) if (re.test(dec.status || '')) errors.push(dec.id + ': status carries forbidden wording ' + re);
     const pendingHits = String(dec.status || '').match(/\bpending\b/gi) || [];
     const pendingZero = (String(dec.status || '').match(/pending count 0/gi) || []).length;

@@ -2886,7 +2886,7 @@
             "huntingGround",
             "sevenSignsDungeon"
           ],
-          "exactFeeTable": "configurable runtime price data (Goal v14 runtime-equivalence)"
+          "exactFeeTable": "configurable runtime price data (Goal v15 one-pass clean-core runtime-equivalence)"
         }
       },
       "provenance": {

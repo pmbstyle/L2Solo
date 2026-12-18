@@ -4,7 +4,7 @@ This directory holds the read-only D2 data-invariant and D2-11 full C4 reference
 reconciliation audits. It backs `item.data_reference_integrity` and
 `craft.recipe_data` in `../rule-registry.json`, the `D2.item-data-invariants` /
 `D2.crafting-recipes` rows in `../coverage-matrix.json`, and the other D2 data
-rows. Local snapshot import/loading is a Goal v14 runtime-equivalence obligation;
+rows. Local snapshot import/loading is a Goal v15 one-pass clean-core runtime-equivalence obligation;
 reference closure is complete against the public-safe full C4 snapshot.
 
 Neither audit writes data, snapshots or baseline files. Each computes the current
@@ -124,8 +124,7 @@ and no data files are modified by this harness.
   7 contracts Q1007-Q1013 from sources 358, 372, 375, 617, 619, 376, 377;
   125 selfIds = 123 referenced + 2 requires (5887, 5892); 123 referenced ids /
   62 missing local; contracts 113 ids / 56 missing local; all 123 resolve in
-  full C4; Q1007-Q1013 are not registered in the native quest runtime (Goal v14
-  runtime-equivalence obligation).
+  full C4; Q1007-Q1013 are not registered in the native quest runtime (Goal v15 one-pass clean-core runtime-equivalence obligation).
 - **Numeric/display-name audit**: canonical deviations are price 11 (990-1000:
   local Other.Quest projection 0/0 vs canonical raw armor, weight 60, price 37,
   matching public C4) and weight 18 (990-1000 0 vs 60; 7554-7558 30 vs 0; 6316
@@ -153,7 +152,7 @@ fails on any drift. `d2-reconciliation-baseline.json` pins the complete D2-11
 reconciliation snapshot. Reference closure is complete; the local snapshot
 reconciliation list (1,762 missing items, 5 duplicate ids, 222 stackable
 deviations, 11 price and 18 weight deviations, list 71 / NPC 7420 and recipe
-NPC fee policy) is a Goal v14 data-import/runtime-equivalence obligation, not a
+NPC fee policy) is a Goal v15 one-pass clean-core data-import/runtime-equivalence obligation, not a
 reference gap. Removing or fixing a local item fails the audits until baselines
 and vectors are refreshed explicitly.
 
@@ -231,7 +230,7 @@ rule. It is not part of the D2 baseline manifest.
 - The 1,762 local item absences, 5 duplicate selfIds, 222 stackable deviations,
   11 price and 18 weight deviations, recipe NPC-fee divergence, list 71 and
   NPC 7420 shop divergence are pinned only; no `data/**` file is changed here.
-  Local import/loading/DB reconciliation is a Goal v14 runtime-equivalence
+  Local import/loading/DB reconciliation is a Goal v15 one-pass clean-core runtime-equivalence
   obligation under issues 318/359.
 - Canonical four-build values are the reference target; public C4 divergences
   (10 dummy stackable items, 17 weight rows, 1,146 prices, 326 display names,
@@ -240,5 +239,5 @@ rule. It is not part of the D2 baseline manifest.
   eligibility lists) are outside the current D2 audit scope; extend the audit
   when those catalogs are reconciled.
 - Recipe/craft runtime semantics (craft level and learning, material plan and
-  limits, manufacture stations, Q1007-Q1013 registration) remain Goal v14 work
+  limits, manufacture stations, Q1007-Q1013 registration) remain Goal v15 one-pass clean-core runtime work
   under `craft.recipe_data`, `quest.recipe_field_contract` and D2 crafting rows.

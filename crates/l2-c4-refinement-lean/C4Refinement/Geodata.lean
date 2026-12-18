@@ -284,4 +284,42 @@ theorem vertical_heuristic_symmetric_refines (a b : Std.I32) :
   simp only [WP.spec_ok] at s
   exact s
 
+/-! ### LOS clearance decision branch
+
+The extracted `see_over_clear` kernel is the vertical clearance primitive of
+the `C4Spec.Geodata` LOS decision model (`losSeeOver`); the near-2D branch
+of `losDecision` applies it after the runtime endpoint swap (target Z higher
+first), so under the post-swap invariant `ref.val ≤ cur.val` the decision
+branch equals the kernel verdict. Full major-axis LOS sampling, barriers and
+the walk loop remain runtime obligations. -/
+
+theorem seeOverClear_eq_losSeeOver (cur ref : Int) :
+    C4Spec.WorldRules.seeOverClear cur ref = C4Spec.Geodata.losSeeOver cur ref := rfl
+
+theorem see_over_clear_refines_losSeeOver (cur ref : Std.I32) :
+    ∀ r, l2_geodata_verified.see_over_clear cur ref = ok r →
+      r = C4Spec.Geodata.losSeeOver cur.val ref.val := by
+  intro r hr
+  have h := see_over_clear_refines cur ref r hr
+  rwa [seeOverClear_eq_losSeeOver] at h
+
+theorem see_over_clear_refines_losDecision_near2d
+    (cur ref : Std.I32) (r : Bool)
+    (hr : l2_geodata_verified.see_over_clear cur ref = ok r)
+    (sb gb cs ce sc n2 bd sch w : Bool)
+    (hsb : sb = false) (hgb : gb = false) (hcs : cs = false) (hce : ce = false)
+    (hsc : sc = false) (hn2 : n2 = true) (hbd : bd = true)
+    (hle : ref.val ≤ cur.val) :
+    C4Spec.Geodata.losDecision sb gb cs ce sc n2 bd sch cur.val ref.val w = r := by
+  have hk : r = C4Spec.Geodata.losSeeOver cur.val ref.val :=
+    see_over_clear_refines_losSeeOver cur ref r hr
+  subst hsb; subst hgb; subst hcs; subst hce; subst hsc; subst hn2; subst hbd
+  unfold C4Spec.Geodata.losDecision
+  simp only [Bool.false_eq_true, Bool.or_false, if_false, if_true, Bool.true_and, Bool.and_true]
+  rw [hk]
+  unfold C4Spec.Geodata.losSeeOver
+  have hnonneg : 0 ≤ cur.val - ref.val := by omega
+  apply decide_eq_decide.mpr
+  omega
+
 end C4Refinement.Geodata

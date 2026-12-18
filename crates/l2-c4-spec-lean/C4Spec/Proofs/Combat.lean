@@ -2223,4 +2223,272 @@ theorem resolvePhysicalSkillPts_blocks_before_damage (df sr d : Rat) (f b : Bool
         false, .failed) := by
   unfold resolvePhysicalSkillPts; rw [h]; simp
 
+/-! ## General two-stage magic resist, status and positional blow characterizations
+(Goal v14 second wave) -/
+
+theorem magicCasterStateAdjust_eq_zero_iff (state : Int) :
+    magicCasterStateAdjust state = 0 ↔ state = 0 ∨ state = 1 := by
+  unfold magicCasterStateAdjust
+  by_cases h : state = 0 ∨ state = 1 <;> simp [h]
+
+theorem magicCasterStateAdjust_eq_160_iff (state : Int) :
+    magicCasterStateAdjust state = 160 ↔ state ≠ 0 ∧ state ≠ 1 := by
+  unfold magicCasterStateAdjust
+  by_cases h : state = 0 ∨ state = 1
+  · rw [if_pos h]
+    constructor
+    · intro h0; exact absurd h0 (by decide)
+    · intro hh; rcases hh with ⟨h1, h2⟩
+      rcases h with h | h
+      · exact absurd h h1
+      · exact absurd h h2
+  · rw [if_neg h]
+    constructor
+    · intro _; simp only [not_or] at h; exact h
+    · intro _; rfl
+
+theorem magicResistChance_bounds (targetLevel skillMagicLevel : Int) (targetWit casterWit offset
+    lower upper : Rat) (state : Int) (hlo : lower ≤ upper) :
+    lower ≤ magicResistChance targetLevel skillMagicLevel targetWit casterWit offset lower upper state ∧
+      magicResistChance targetLevel skillMagicLevel targetWit casterWit offset lower upper state ≤ upper := by
+  unfold magicResistChance
+  exact clampRat_bounds _ lower upper hlo
+
+theorem magicResistChance_eq_of_mem (targetLevel skillMagicLevel : Int) (targetWit casterWit offset
+    lower upper : Rat) (state : Int)
+    (hlo : lower ≤
+      (((((targetLevel : Rat) - (skillMagicLevel : Rat)) * 7 + offset + magicCasterStateAdjust state) *
+        targetWit * targetWit) / (casterWit * casterWit)))
+    (hhi : (((((targetLevel : Rat) - (skillMagicLevel : Rat)) * 7 + offset + magicCasterStateAdjust state) *
+        targetWit * targetWit) / (casterWit * casterWit)) ≤ upper) :
+    magicResistChance targetLevel skillMagicLevel targetWit casterWit offset lower upper state =
+      (((((targetLevel : Rat) - (skillMagicLevel : Rat)) * 7 + offset + magicCasterStateAdjust state) *
+        targetWit * targetWit) / (casterWit * casterWit)) := by
+  unfold magicResistChance
+  exact clampRat_eq_of_mem hlo hhi
+
+theorem magicResistChance_eq_low (targetLevel skillMagicLevel : Int) (targetWit casterWit offset
+    lower upper : Rat) (state : Int) (hlo : lower ≤ upper)
+    (h : (((((targetLevel : Rat) - (skillMagicLevel : Rat)) * 7 + offset + magicCasterStateAdjust state) *
+        targetWit * targetWit) / (casterWit * casterWit)) ≤ lower) :
+    magicResistChance targetLevel skillMagicLevel targetWit casterWit offset lower upper state = lower := by
+  unfold magicResistChance
+  exact clampRat_eq_low hlo h
+
+theorem magicResistChance_eq_high (targetLevel skillMagicLevel : Int) (targetWit casterWit offset
+    lower upper : Rat) (state : Int) (hlo : lower ≤ upper)
+    (h : upper ≤ (((((targetLevel : Rat) - (skillMagicLevel : Rat)) * 7 + offset + magicCasterStateAdjust state) *
+        targetWit * targetWit) / (casterWit * casterWit))) :
+    magicResistChance targetLevel skillMagicLevel targetWit casterWit offset lower upper state = upper := by
+  unfold magicResistChance
+  exact clampRat_eq_high hlo h
+
+theorem magicResistChance_eq_mid_iff (targetLevel skillMagicLevel : Int) (targetWit casterWit offset
+    lower upper : Rat) (state : Int) (hlo : lower ≤ upper) :
+    magicResistChance targetLevel skillMagicLevel targetWit casterWit offset lower upper state =
+      (((((targetLevel : Rat) - (skillMagicLevel : Rat)) * 7 + offset + magicCasterStateAdjust state) *
+        targetWit * targetWit) / (casterWit * casterWit)) ↔
+      lower ≤
+        (((((targetLevel : Rat) - (skillMagicLevel : Rat)) * 7 + offset + magicCasterStateAdjust state) *
+          targetWit * targetWit) / (casterWit * casterWit)) ∧
+        (((((targetLevel : Rat) - (skillMagicLevel : Rat)) * 7 + offset + magicCasterStateAdjust state) *
+          targetWit * targetWit) / (casterWit * casterWit)) ≤ upper := by
+  unfold magicResistChance clampRat
+  dsimp only
+  by_cases h1 : (((((targetLevel : Rat) - (skillMagicLevel : Rat)) * 7 + offset + magicCasterStateAdjust state) *
+      targetWit * targetWit) / (casterWit * casterWit)) < lower
+  · rw [if_pos h1]
+    constructor
+    · intro heq; exfalso; grind
+    · rintro ⟨h2, _⟩; grind
+  · by_cases h2 : upper < (((((targetLevel : Rat) - (skillMagicLevel : Rat)) * 7 + offset + magicCasterStateAdjust state) *
+        targetWit * targetWit) / (casterWit * casterWit))
+    · rw [if_neg h1, if_pos h2]
+      constructor
+      · intro heq; exfalso; grind
+      · rintro ⟨_, h3⟩; grind
+    · rw [if_neg h1, if_neg h2]
+      constructor
+      · intro _; grind
+      · intro _; rfl
+
+theorem magicResistChance_eq_low_iff (targetLevel skillMagicLevel : Int) (targetWit casterWit offset
+    lower upper : Rat) (state : Int) (hlo : lower ≤ upper) :
+    magicResistChance targetLevel skillMagicLevel targetWit casterWit offset lower upper state = lower ↔
+      (((((targetLevel : Rat) - (skillMagicLevel : Rat)) * 7 + offset + magicCasterStateAdjust state) *
+        targetWit * targetWit) / (casterWit * casterWit)) ≤ lower ∨ lower = upper := by
+  unfold magicResistChance
+  dsimp only
+  by_cases h1 : (((((targetLevel : Rat) - (skillMagicLevel : Rat)) * 7 + offset + magicCasterStateAdjust state) *
+      targetWit * targetWit) / (casterWit * casterWit)) ≤ lower
+  · rw [clampRat_eq_low hlo h1]
+    constructor
+    · intro _; exact Or.inl h1
+    · intro _; rfl
+  · by_cases h2 : upper ≤ (((((targetLevel : Rat) - (skillMagicLevel : Rat)) * 7 + offset + magicCasterStateAdjust state) *
+        targetWit * targetWit) / (casterWit * casterWit))
+    · rw [clampRat_eq_high hlo h2]
+      constructor
+      · intro heq; right; exact heq.symm
+      · intro hh; rcases hh with hlt | heq
+        · exact absurd hlt h1
+        · exact heq.symm
+    · rw [clampRat_eq_of_mem (by grind) (by grind)]
+      constructor
+      · intro heq
+        exfalso
+        have : lower ≠ (((((targetLevel : Rat) - (skillMagicLevel : Rat)) * 7 + offset + magicCasterStateAdjust state) *
+          targetWit * targetWit) / (casterWit * casterWit)) := by grind
+        exact this heq.symm
+      · intro hh; rcases hh with hlt | heq
+        · exact absurd hlt h1
+        · exfalso; grind
+
+theorem magicResistChance_eq_high_iff (targetLevel skillMagicLevel : Int) (targetWit casterWit offset
+    lower upper : Rat) (state : Int) (hlo : lower ≤ upper) :
+    magicResistChance targetLevel skillMagicLevel targetWit casterWit offset lower upper state = upper ↔
+      upper ≤ (((((targetLevel : Rat) - (skillMagicLevel : Rat)) * 7 + offset + magicCasterStateAdjust state) *
+        targetWit * targetWit) / (casterWit * casterWit)) ∨ lower = upper := by
+  unfold magicResistChance
+  dsimp only
+  by_cases h1 : (((((targetLevel : Rat) - (skillMagicLevel : Rat)) * 7 + offset + magicCasterStateAdjust state) *
+      targetWit * targetWit) / (casterWit * casterWit)) ≤ lower
+  · rw [clampRat_eq_low hlo h1]
+    constructor
+    · intro heq; right; exact heq
+    · intro hh; rcases hh with h2 | heq
+      · have : lower = upper := by grind
+        exact this
+      · exact heq
+  · by_cases h2 : upper ≤ (((((targetLevel : Rat) - (skillMagicLevel : Rat)) * 7 + offset + magicCasterStateAdjust state) *
+        targetWit * targetWit) / (casterWit * casterWit))
+    · rw [clampRat_eq_high hlo h2]
+      constructor
+      · intro _; exact Or.inl h2
+      · intro _; rfl
+    · rw [clampRat_eq_of_mem (by grind) (by grind)]
+      constructor
+      · intro heq
+        exfalso
+        have : upper ≠ (((((targetLevel : Rat) - (skillMagicLevel : Rat)) * 7 + offset + magicCasterStateAdjust state) *
+          targetWit * targetWit) / (casterWit * casterWit)) := by grind
+        exact this heq.symm
+      · intro hh; rcases hh with h2' | heq
+        · exact absurd h2' h2
+        · exfalso; grind
+
+theorem magicFullFailChance_eq_raw (tl ml : Int) (tw cw : Rat) (st : Int) :
+    magicFullFailChance tl ml tw cw st =
+      clampRat (((((tl : Rat) - (ml : Rat)) * 7 + (-130) + magicCasterStateAdjust st) *
+        tw * tw) / (cw * cw)) 0 95 := by
+  unfold magicFullFailChance magicResistChance
+  dsimp only
+
+theorem magicHalfResistChance_eq_raw (tl ml : Int) (tw cw : Rat) (st : Int) :
+    magicHalfResistChance tl ml tw cw st =
+      clampRat (((((tl : Rat) - (ml : Rat)) * 7 + (-100) + magicCasterStateAdjust st) *
+        tw * tw) / (cw * cw)) 1 95 := by
+  unfold magicHalfResistChance magicResistChance
+  dsimp only
+
+theorem magicResistRolls_eq_true_iff (chance roll : Rat) :
+    magicResistRolls chance roll = true ↔ roll * 100 < chance := by
+  unfold magicResistRolls; exact decide_eq_true_iff
+
+theorem magicResistRolls_eq_false_iff (chance roll : Rat) :
+    magicResistRolls chance roll = false ↔ chance ≤ roll * 100 := by
+  unfold magicResistRolls
+  rw [decide_eq_false_iff_not]
+  grind
+
+theorem magicResistRolls_mono_chance {c1 c2 roll : Rat} (h : c1 ≤ c2)
+    (h1 : magicResistRolls c1 roll = true) : magicResistRolls c2 roll = true := by
+  rw [magicResistRolls_eq_true_iff] at h1 ⊢
+  grind
+
+theorem magicOutcome_eq_resisted_iff (tl ml : Int) (tw cw : Rat) (st : Int) (r1 r2 : Rat) :
+    magicOutcome tl ml tw cw st r1 r2 = .resisted ↔
+      magicResistRolls (magicFullFailChance tl ml tw cw st) r1 = true := by
+  unfold magicOutcome
+  by_cases h1 : magicResistRolls (magicFullFailChance tl ml tw cw st) r1 = true <;>
+    by_cases h2 : magicResistRolls (magicHalfResistChance tl ml tw cw st) r2 = true <;>
+    simp [h1, h2]
+
+theorem magicOutcome_eq_half_iff (tl ml : Int) (tw cw : Rat) (st : Int) (r1 r2 : Rat) :
+    magicOutcome tl ml tw cw st r1 r2 = .half ↔
+      ¬ magicResistRolls (magicFullFailChance tl ml tw cw st) r1 = true ∧
+        magicResistRolls (magicHalfResistChance tl ml tw cw st) r2 = true := by
+  unfold magicOutcome
+  by_cases h1 : magicResistRolls (magicFullFailChance tl ml tw cw st) r1 = true <;>
+    by_cases h2 : magicResistRolls (magicHalfResistChance tl ml tw cw st) r2 = true <;>
+    simp [h1, h2]
+
+theorem magicOutcome_eq_full_iff (tl ml : Int) (tw cw : Rat) (st : Int) (r1 r2 : Rat) :
+    magicOutcome tl ml tw cw st r1 r2 = .full ↔
+      ¬ magicResistRolls (magicFullFailChance tl ml tw cw st) r1 = true ∧
+        ¬ magicResistRolls (magicHalfResistChance tl ml tw cw st) r2 = true := by
+  unfold magicOutcome
+  by_cases h1 : magicResistRolls (magicFullFailChance tl ml tw cw st) r1 = true <;>
+    by_cases h2 : magicResistRolls (magicHalfResistChance tl ml tw cw st) r2 = true <;>
+    simp [h1, h2]
+
+/-! ### Positional blow bonus characterizations -/
+
+theorem blowLocBonus_behind_eq (front : Bool) : blowLocBonus true front = 13 / 10 := by
+  unfold blowLocBonus; simp
+
+theorem blowLocBonus_front_eq : blowLocBonus false true = 1 := by
+  unfold blowLocBonus; simp
+
+theorem blowLocBonus_side_eq : blowLocBonus false false = 11 / 10 := by
+  unfold blowLocBonus; simp
+
+theorem blowLocBonus_bounds (behind front : Bool) :
+    1 ≤ blowLocBonus behind front ∧ blowLocBonus behind front ≤ 13 / 10 := by
+  cases behind <;> cases front <;> simp [blowLocBonus] <;> grind
+
+theorem blowLocBonus_eq_13_10_iff (behind front : Bool) :
+    blowLocBonus behind front = 13 / 10 ↔ behind = true := by
+  cases behind <;> cases front <;> simp [blowLocBonus] <;> try grind
+
+theorem blowLocBonus_eq_one_iff (behind front : Bool) :
+    blowLocBonus behind front = 1 ↔ behind = false ∧ front = true := by
+  cases behind <;> cases front <;> simp [blowLocBonus] <;> try grind
+
+theorem blowLocBonus_eq_11_10_iff (behind front : Bool) :
+    blowLocBonus behind front = 11 / 10 ↔ behind = false ∧ front = false := by
+  cases behind <;> cases front <;> simp [blowLocBonus] <;> try grind
+
+theorem blowHeightBonus_eq (z : Rat) :
+    blowHeightBonus z = 1 + (clampRat z (-25) 25 * (8 / 10) + 10) / 100 := rfl
+
+theorem blowHeightBonus_mono {z1 z2 : Rat} (h : z1 ≤ z2) :
+    blowHeightBonus z1 ≤ blowHeightBonus z2 := by
+  unfold blowHeightBonus
+  have hc : clampRat z1 (-25) 25 ≤ clampRat z2 (-25) 25 :=
+    clampRat_mono (by grind) h
+  grind
+
+theorem blowHeightBonus_of_le_neg25 {z : Rat} (h : z ≤ -25) :
+    blowHeightBonus z = 9 / 10 := by
+  unfold blowHeightBonus
+  rw [clampRat_eq_low (by grind) h]
+  grind
+
+theorem blowHeightBonus_of_ge_25 {z : Rat} (h : 25 ≤ z) :
+    blowHeightBonus z = 13 / 10 := by
+  unfold blowHeightBonus
+  rw [clampRat_eq_high (by grind) h]
+  grind
+
+theorem blowHeightBonus_of_mem {z : Rat} (h1 : -25 ≤ z) (h2 : z ≤ 25) :
+    blowHeightBonus z = 1 + (z * (8 / 10) + 10) / 100 := by
+  unfold blowHeightBonus
+  rw [clampRat_eq_of_mem h1 h2]
+
+theorem blowHeightBonus_mid {z : Rat} (h1 : -25 ≤ z) (h2 : z ≤ 25) :
+    blowHeightBonus z = 11 / 10 + z / 125 := by
+  rw [blowHeightBonus_of_mem h1 h2]
+  grind
+
 end C4Spec.Proofs.Combat

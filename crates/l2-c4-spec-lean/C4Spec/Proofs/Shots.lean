@@ -393,4 +393,206 @@ theorem tryCharge_state_known :
         { soulshot := false, spiritshot := true, blessed := true } := by
   decide
 
+/-! ## General compatibility, action selection, weapon cost and flag characterization -/
+
+theorem shotIdFor_eq_iff (kind1 kind2 : ShotKind) (rank1 rank2 : WeaponRank) :
+    shotIdFor kind1 rank1 = shotIdFor kind2 rank2 ↔
+      kind1 = kind2 ∧ rank1 = rank2 := by
+  cases kind1 <;> cases rank1 <;> cases kind2 <;> cases rank2 <;> decide
+
+theorem shotIdFor_injective {kind1 kind2 : ShotKind} {rank1 rank2 : WeaponRank}
+    (h : shotIdFor kind1 rank1 = shotIdFor kind2 rank2) :
+    kind1 = kind2 ∧ rank1 = rank2 :=
+  (shotIdFor_eq_iff kind1 kind2 rank1 rank2).mp h
+
+theorem shotIdFor_positive (kind : ShotKind) (rank : WeaponRank) :
+    0 < shotIdFor kind rank := by
+  cases kind <;> cases rank <;> decide
+
+theorem beginnerId_eq_some_iff (kind : ShotKind) (id : Nat) :
+    beginnerId kind = some id ↔
+      (kind = .soulshot ∧ id = 5789) ∨ (kind = .spiritshot ∧ id = 5790) := by
+  cases kind <;> simp [beginnerId, eq_comm]
+
+theorem beginnerId_eq_none_iff (kind : ShotKind) :
+    beginnerId kind = none ↔ kind = .blessedSpiritshot := by
+  cases kind <;> decide
+
+theorem beginnerId_positive {kind : ShotKind} {id : Nat}
+    (h : beginnerId kind = some id) : 0 < id := by
+  rw [beginnerId_eq_some_iff] at h
+  rcases h with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> decide
+
+theorem isCompatible_iff (kind : ShotKind) (id : Nat) (rank : WeaponRank) :
+    isCompatible kind id rank = true ↔
+      id = shotIdFor kind rank ∨
+        (rank = .none ∧ beginnerId kind = some id) := by
+  unfold isCompatible
+  by_cases h1 : shotIdFor kind rank = id
+  · simp [h1]
+  · have h1' : id ≠ shotIdFor kind rank := fun h => h1 h.symm
+    by_cases h2 : rank = .none
+    · subst h2
+      simp [h1, h1']
+    · simp [h1, h1', h2]
+
+theorem isCompatible_rank_ne_none_iff (kind : ShotKind) (id : Nat)
+    (rank : WeaponRank) (h : rank ≠ .none) :
+    isCompatible kind id rank = true ↔ id = shotIdFor kind rank := by
+  rw [isCompatible_iff]
+  simp [h]
+
+theorem isCompatible_beginner_iff (kind : ShotKind) (id : Nat) :
+    isCompatible kind id .none = true ↔
+      id = shotIdFor kind .none ∨ beginnerId kind = some id := by
+  rw [isCompatible_iff]
+  simp
+
+theorem isCompatible_false_iff (kind : ShotKind) (id : Nat) (rank : WeaponRank) :
+    isCompatible kind id rank = false ↔
+      id ≠ shotIdFor kind rank ∧
+        ¬(rank = .none ∧ beginnerId kind = some id) := by
+  rw [Bool.eq_false_iff]
+  simp [isCompatible_iff, not_or]
+
+theorem isCompatible_id_positive {kind : ShotKind} {id : Nat}
+    {rank : WeaponRank} (h : isCompatible kind id rank = true) : 0 < id := by
+  rw [isCompatible_iff] at h
+  rcases h with h1 | ⟨_, h2⟩
+  · rw [h1]
+    exact shotIdFor_positive kind rank
+  · exact beginnerId_positive h2
+
+theorem actionShotKind_eq_spiritshot_iff (magic : Bool) (ssBoost : Int) :
+    actionShotKind magic ssBoost = some .spiritshot ↔ magic = true := by
+  unfold actionShotKind
+  cases magic
+  · by_cases h : ssBoost ≤ 0 <;> simp [h]
+  · simp
+
+theorem actionShotKind_eq_soulshot_iff (magic : Bool) (ssBoost : Int) :
+    actionShotKind magic ssBoost = some .soulshot ↔
+      magic = false ∧ 0 < ssBoost := by
+  unfold actionShotKind
+  cases magic
+  · by_cases h : ssBoost ≤ 0
+    · simp [h]
+    · simp [h]
+      omega
+  · simp
+
+theorem actionShotKind_eq_none_iff (magic : Bool) (ssBoost : Int) :
+    actionShotKind magic ssBoost = none ↔ magic = false ∧ ssBoost ≤ 0 := by
+  unfold actionShotKind
+  cases magic
+  · by_cases h : ssBoost ≤ 0 <;> simp [h]
+  · simp
+
+theorem actionShotKind_ne_blessedSpiritshot (magic : Bool) (ssBoost : Int) :
+    actionShotKind magic ssBoost ≠ some .blessedSpiritshot := by
+  unfold actionShotKind
+  cases magic
+  · by_cases h : ssBoost ≤ 0 <;> simp [h]
+  · simp
+
+theorem actionShotKind_eq_some_iff (magic : Bool) (ssBoost : Int)
+    (kind : ShotKind) :
+    actionShotKind magic ssBoost = some kind ↔
+      (magic = true ∧ kind = .spiritshot) ∨
+        (magic = false ∧ 0 < ssBoost ∧ kind = .soulshot) := by
+  cases kind
+  · rw [actionShotKind_eq_soulshot_iff]
+    cases magic <;> simp
+  · rw [actionShotKind_eq_spiritshot_iff]
+    cases magic <;> simp
+  · constructor
+    · intro h
+      exact absurd h (actionShotKind_ne_blessedSpiritshot magic ssBoost)
+    · rintro (⟨_, hk⟩ | ⟨_, _, hk⟩) <;> cases hk
+
+theorem weaponShotCost_soulshot (soulshots spiritshots : Nat) :
+    weaponShotCost .soulshot soulshots spiritshots = soulshots := rfl
+
+theorem weaponShotCost_spiritshot (soulshots spiritshots : Nat) :
+    weaponShotCost .spiritshot soulshots spiritshots = spiritshots := rfl
+
+theorem weaponShotCost_blessedSpiritshot (soulshots spiritshots : Nat) :
+    weaponShotCost .blessedSpiritshot soulshots spiritshots = spiritshots := rfl
+
+theorem weaponShotCost_eq (kind : ShotKind) (soulshots spiritshots : Nat) :
+    weaponShotCost kind soulshots spiritshots =
+      if kind = .soulshot then soulshots else spiritshots := by
+  cases kind <;> rfl
+
+theorem weaponShotCost_eq_iff (kind : ShotKind) (soulshots spiritshots value : Nat) :
+    weaponShotCost kind soulshots spiritshots = value ↔
+      (kind = .soulshot ∧ value = soulshots) ∨
+        (kind ≠ .soulshot ∧ value = spiritshots) := by
+  cases kind <;> simp [weaponShotCost, eq_comm]
+
+theorem weaponShotCost_positive_iff (kind : ShotKind)
+    (soulshots spiritshots : Nat) :
+    0 < weaponShotCost kind soulshots spiritshots ↔
+      (kind = .soulshot ∧ 0 < soulshots) ∨
+        (kind ≠ .soulshot ∧ 0 < spiritshots) := by
+  cases kind <;> simp [weaponShotCost]
+
+theorem weaponShotCost_zero_iff (kind : ShotKind)
+    (soulshots spiritshots : Nat) :
+    weaponShotCost kind soulshots spiritshots = 0 ↔
+      (kind = .soulshot ∧ soulshots = 0) ∨
+        (kind ≠ .soulshot ∧ spiritshots = 0) := by
+  cases kind <;> simp [weaponShotCost]
+
+theorem gradeFlag_eq_iff (rank1 rank2 : WeaponRank) :
+    gradeFlag rank1 = gradeFlag rank2 ↔ rank1 = rank2 := by
+  cases rank1 <;> cases rank2 <;> decide
+
+theorem gradeFlag_injective {rank1 rank2 : WeaponRank}
+    (h : gradeFlag rank1 = gradeFlag rank2) : rank1 = rank2 :=
+  (gradeFlag_eq_iff rank1 rank2).mp h
+
+theorem gradeFlag_le_five (rank : WeaponRank) : gradeFlag rank ≤ 5 := by
+  cases rank <;> decide
+
+theorem soulshotAttackFlags_true_eq (rank : WeaponRank) :
+    soulshotAttackFlags true rank = 16 + gradeFlag rank := rfl
+
+theorem soulshotAttackFlags_false_eq (rank : WeaponRank) :
+    soulshotAttackFlags false rank = 0 := rfl
+
+theorem soulshotAttackFlags_eq_zero_iff (used : Bool) (rank : WeaponRank) :
+    soulshotAttackFlags used rank = 0 ↔ used = false := by
+  cases used
+  · simp [soulshotAttackFlags]
+  · cases rank <;> simp [soulshotAttackFlags, gradeFlag]
+
+theorem soulshotAttackFlags_eq_used_plus_grade_iff (used : Bool)
+    (rank : WeaponRank) :
+    soulshotAttackFlags used rank = 16 + gradeFlag rank ↔ used = true := by
+  cases used
+  · cases rank <;> simp [soulshotAttackFlags, gradeFlag]
+  · simp [soulshotAttackFlags]
+
+theorem soulshotAttackFlags_bounds (used : Bool) (rank : WeaponRank) :
+    (used = true → 16 ≤ soulshotAttackFlags used rank ∧
+        soulshotAttackFlags used rank ≤ 21) ∧
+      (used = false → soulshotAttackFlags used rank = 0) := by
+  cases used
+  · simp [soulshotAttackFlags]
+  · constructor
+    · intro _
+      have h := gradeFlag_le_five rank
+      simp [soulshotAttackFlags]
+      omega
+    · intro h
+      cases h
+
+theorem soulshotAttackFlags_eq_iff (used1 used2 : Bool)
+    (rank1 rank2 : WeaponRank) :
+    soulshotAttackFlags used1 rank1 = soulshotAttackFlags used2 rank2 ↔
+      (used1 = false ∧ used2 = false) ∨
+        (used1 = true ∧ used2 = true ∧ rank1 = rank2) := by
+  cases used1 <;> cases rank1 <;> cases used2 <;> cases rank2 <;> decide
+
 end C4Spec.Proofs.Shots

@@ -224,6 +224,25 @@ theorem shopPriceFromNat_ge_one {base : Nat} (h : 0 < base) :
   rw [shopPriceFromNat_positive h]
   omega
 
+theorem shopPriceFromNat_eq_zero_iff (base : Nat) :
+    shopPriceFromNat base = 0 ↔ base = 0 := by
+  by_cases h : base = 0
+  · simp [shopPriceFromNat, h]
+  · have hpos : 0 < base := by omega
+    rw [shopPriceFromNat_positive hpos]
+
+theorem lineAllowed_iff (amount unitPrice : Nat) :
+    lineAllowed amount unitPrice = true ↔
+      1 ≤ amount ∧ 1 ≤ unitPrice ∧ unitPrice ≤ MAX_ADENA ∧
+        amount * unitPrice ≤ MAX_ADENA := by
+  unfold lineAllowed lineCost
+  simp [Bool.and_eq_true, decide_eq_true_eq, and_assoc]
+
+theorem stackWithinCap_iff (current added : Nat) :
+    stackWithinCap current added = true ↔ current + added ≤ MAX_ADENA := by
+  unfold stackWithinCap
+  exact decide_eq_true_iff
+
 theorem lineAllowed_cases :
     lineAllowed 1 1 = true ∧
       lineAllowed 0 1 = false ∧
@@ -276,5 +295,270 @@ theorem stackWithinCap_known_values :
     stackWithinCap 2147483646 1 = true ∧
       stackWithinCap 2147483647 1 = false ∧
       stackWithinCap 0 2147483647 = true := by decide
+
+/-! ## Exact floor quotient and quote-change characterization -/
+
+theorem effectiveTaxPct_mono_tax {tax1 tax2 limit : Nat} (h : tax1 ≤ tax2) :
+    effectiveTaxPct tax1 limit ≤ effectiveTaxPct tax2 limit :=
+  Nat.le_min_of_le_of_le (Nat.le_trans (Nat.min_le_left _ _) h) (Nat.min_le_right _ _)
+
+theorem effectiveTaxPct_mono_limit {tax limit1 limit2 : Nat} (h : limit1 ≤ limit2) :
+    effectiveTaxPct tax limit1 ≤ effectiveTaxPct tax limit2 :=
+  Nat.le_min_of_le_of_le (Nat.min_le_left _ _) (Nat.le_trans (Nat.min_le_right _ _) h)
+
+theorem taxQuoteAtRate_eq_iff (price ratePct q : Nat) :
+    taxQuoteAtRate price ratePct = q ↔
+      q * 100 ≤ price * ratePct ∧ price * ratePct ≤ q * 100 + 99 := by
+  unfold taxQuoteAtRate
+  exact Nat.div_eq_iff (by decide : 0 < 100)
+
+theorem taxQuote_eq_iff (price taxPct taxLimitPct q : Nat) :
+    taxQuote price taxPct taxLimitPct = q ↔
+      q * 100 ≤ price * min taxPct taxLimitPct ∧
+        price * min taxPct taxLimitPct ≤ q * 100 + 99 := by
+  unfold taxQuote taxQuoteAtRate effectiveTaxPct
+  exact Nat.div_eq_iff (by decide : 0 < 100)
+
+theorem taxQuoteAtRate_eq_zero_iff (price ratePct : Nat) :
+    taxQuoteAtRate price ratePct = 0 ↔ price * ratePct ≤ 99 := by
+  unfold taxQuoteAtRate
+  rw [Nat.div_eq_zero_iff_lt (by decide : 0 < 100)]
+  omega
+
+theorem taxQuote_eq_zero_iff (price taxPct taxLimitPct : Nat) :
+    taxQuote price taxPct taxLimitPct = 0 ↔
+      price * min taxPct taxLimitPct ≤ 99 := by
+  unfold taxQuote taxQuoteAtRate effectiveTaxPct
+  rw [Nat.div_eq_zero_iff_lt (by decide : 0 < 100)]
+  omega
+
+theorem taxQuoteAtRate_mono_price {price1 price2 ratePct : Nat}
+    (h : price1 ≤ price2) :
+    taxQuoteAtRate price1 ratePct ≤ taxQuoteAtRate price2 ratePct := by
+  unfold taxQuoteAtRate
+  exact Nat.div_le_div_right (Nat.mul_le_mul_right ratePct h)
+
+theorem taxQuoteAtRate_mono_rate {price rate1 rate2 : Nat}
+    (h : rate1 ≤ rate2) :
+    taxQuoteAtRate price rate1 ≤ taxQuoteAtRate price rate2 := by
+  unfold taxQuoteAtRate
+  exact Nat.div_le_div_right (Nat.mul_le_mul_left price h)
+
+theorem taxQuote_mono_price {price1 price2 taxPct taxLimitPct : Nat}
+    (h : price1 ≤ price2) :
+    taxQuote price1 taxPct taxLimitPct ≤ taxQuote price2 taxPct taxLimitPct :=
+  taxQuoteAtRate_mono_price h
+
+theorem taxQuote_mono_tax {taxPct1 taxPct2 taxLimitPct price : Nat}
+    (h : taxPct1 ≤ taxPct2) :
+    taxQuote price taxPct1 taxLimitPct ≤ taxQuote price taxPct2 taxLimitPct := by
+  unfold taxQuote
+  exact taxQuoteAtRate_mono_rate (effectiveTaxPct_mono_tax h)
+
+theorem taxQuote_mono_limit {taxPct taxLimitPct1 taxLimitPct2 price : Nat}
+    (h : taxLimitPct1 ≤ taxLimitPct2) :
+    taxQuote price taxPct taxLimitPct1 ≤ taxQuote price taxPct taxLimitPct2 := by
+  unfold taxQuote
+  exact taxQuoteAtRate_mono_rate (effectiveTaxPct_mono_limit h)
+
+theorem quoteChanged_eq_true_iff (previous current : Option ShopTaxQuote) :
+    quoteChanged previous current = true ↔ previous ≠ current := by
+  unfold quoteChanged
+  exact bne_iff_ne
+
+theorem quoteChanged_eq_false_iff (previous current : Option ShopTaxQuote) :
+    quoteChanged previous current = false ↔ previous = current := by
+  unfold quoteChanged
+  exact bne_eq_false_iff_eq
+
+theorem quoteChanged_comm (previous current : Option ShopTaxQuote) :
+    quoteChanged previous current = quoteChanged current previous := by
+  by_cases h : previous = current
+  · subst h
+    rfl
+  · have h' : current ≠ previous := fun hc => h hc.symm
+    unfold quoteChanged
+    have h1 : (previous != current) = true := bne_iff_ne.mpr h
+    have h2 : (current != previous) = true := bne_iff_ne.mpr h'
+    simp only [h1, h2]
+
+theorem quoteChanged_none_none : quoteChanged none none = false := by
+  simp [quoteChanged]
+
+theorem quoteChanged_none_some (quote : ShopTaxQuote) :
+    quoteChanged none (some quote) = true := by
+  simp [quoteChanged]
+
+theorem quoteChanged_some_none (quote : ShopTaxQuote) :
+    quoteChanged (some quote) none = true := by
+  simp [quoteChanged]
+
+theorem quoteChanged_some_some_iff (previous current : ShopTaxQuote) :
+    quoteChanged (some previous) (some current) = true ↔
+      previous.castleId ≠ current.castleId ∨
+        previous.ownerClanId ≠ current.ownerClanId ∨
+          previous.rate ≠ current.rate := by
+  rw [quoteChanged_eq_true_iff]
+  constructor
+  · intro hne
+    by_cases h1 : previous.castleId = current.castleId
+    · by_cases h2 : previous.ownerClanId = current.ownerClanId
+      · by_cases h3 : previous.rate = current.rate
+        · exfalso
+          apply hne
+          cases previous
+          cases current
+          simp_all
+        · exact Or.inr (Or.inr h3)
+      · exact Or.inr (Or.inl h2)
+    · exact Or.inl h1
+  · intro h heq
+    have hpc : previous = current := Option.some.inj heq
+    rcases h with h1 | h2 | h3
+    · exact h1 (by rw [hpc])
+    · exact h2 (by rw [hpc])
+    · exact h3 (by rw [hpc])
+
+theorem quoteChanged_some_some_false_iff (previous current : ShopTaxQuote) :
+    quoteChanged (some previous) (some current) = false ↔ previous = current := by
+  rw [quoteChanged_eq_false_iff]
+  constructor
+  · intro h
+    exact Option.some.inj h
+  · intro h
+    rw [h]
+
+theorem shopTaxQuote_eq_none_iff (castleId : Nat) (ownerClanId : Option Nat)
+    (taxPct taxLimitPct : Nat) :
+    shopTaxQuote castleId ownerClanId taxPct taxLimitPct = none ↔
+      ownerClanId = none ∨ ownerClanId = some 0 ∨
+        effectiveTaxPct taxPct taxLimitPct = 0 := by
+  cases ownerClanId with
+  | none => simp [shopTaxQuote]
+  | some owner =>
+      by_cases howner : owner = 0
+      · simp [shopTaxQuote, howner]
+      · by_cases hrate : effectiveTaxPct taxPct taxLimitPct = 0
+        · simp [shopTaxQuote, howner, hrate]
+        · simp [shopTaxQuote, howner, hrate]
+
+theorem shopTaxQuote_eq_some_iff (castleId : Nat) (ownerClanId : Option Nat)
+    (taxPct taxLimitPct : Nat) (quote : ShopTaxQuote) :
+    shopTaxQuote castleId ownerClanId taxPct taxLimitPct = some quote ↔
+      ∃ owner, ownerClanId = some owner ∧ owner ≠ 0 ∧
+        effectiveTaxPct taxPct taxLimitPct ≠ 0 ∧
+          quote.castleId = castleId ∧ quote.ownerClanId = owner ∧
+            quote.rate = effectiveTaxPct taxPct taxLimitPct := by
+  cases ownerClanId with
+  | none => simp [shopTaxQuote]
+  | some owner =>
+      by_cases howner : owner = 0
+      · simp [shopTaxQuote, howner]
+      · by_cases hrate : effectiveTaxPct taxPct taxLimitPct = 0
+        · simp [shopTaxQuote, howner, hrate]
+        · have hsome : shopTaxQuote castleId (some owner) taxPct taxLimitPct =
+              some { castleId := castleId, ownerClanId := owner, rate := effectiveTaxPct taxPct taxLimitPct } := by
+            simp [shopTaxQuote, howner, hrate]
+          rw [hsome]
+          constructor
+          · intro h
+            have hq : quote = { castleId := castleId, ownerClanId := owner, rate := effectiveTaxPct taxPct taxLimitPct } :=
+              (Option.some.inj h).symm
+            subst hq
+            exact ⟨owner, rfl, howner, hrate, rfl, rfl, rfl⟩
+          · rintro ⟨owner', hsome', howner', hrate', hc, ho, hr⟩
+            have ho' : owner' = owner := (Option.some.inj hsome').symm
+            subst ho'
+            cases quote with
+            | mk qc qo qr => simp_all
+
+theorem shopTaxQuote_some_rate_ne_zero {castleId : Nat}
+    {ownerClanId : Option Nat} {taxPct taxLimitPct : Nat}
+    {quote : ShopTaxQuote}
+    (h : shopTaxQuote castleId ownerClanId taxPct taxLimitPct = some quote) :
+    effectiveTaxPct taxPct taxLimitPct ≠ 0 ∧
+      quote.rate = effectiveTaxPct taxPct taxLimitPct ∧
+        quote.castleId = castleId := by
+  rw [shopTaxQuote_eq_some_iff] at h
+  rcases h with ⟨_, _, _, hrate, hc, _, hr⟩
+  exact ⟨hrate, hr, hc⟩
+
+theorem quoteMatches_none (quote : ShopTaxQuote) (castleId : Nat)
+    (taxPct taxLimitPct : Nat) :
+    quoteMatches quote castleId none taxPct taxLimitPct = false := rfl
+
+theorem quoteMatches_iff (quote : ShopTaxQuote) (castleId : Nat)
+    (ownerClanId : Option Nat) (taxPct taxLimitPct : Nat) :
+    quoteMatches quote castleId ownerClanId taxPct taxLimitPct = true ↔
+      ∃ owner, ownerClanId = some owner ∧ quote.castleId = castleId ∧
+        quote.ownerClanId = owner ∧
+          quote.rate = effectiveTaxPct taxPct taxLimitPct := by
+  cases ownerClanId with
+  | none => simp [quoteMatches]
+  | some owner =>
+      simp [quoteMatches, beq_iff_eq, Bool.and_eq_true, and_assoc]
+
+theorem quoteChanged_some_shopTaxQuote_eq_false_iff
+    (quote : ShopTaxQuote) (castleId owner taxPct taxLimitPct : Nat)
+    (howner : owner ≠ 0)
+    (hrate : effectiveTaxPct taxPct taxLimitPct ≠ 0) :
+    quoteChanged (some quote)
+        (shopTaxQuote castleId (some owner) taxPct taxLimitPct) = false ↔
+      quote = ({ castleId := castleId, ownerClanId := owner, rate := effectiveTaxPct taxPct taxLimitPct } : ShopTaxQuote) := by
+  rw [quoteChanged_eq_false_iff]
+  simp [shopTaxQuote, howner, hrate]
+
+/-! ## General basketTotal fold/append/empty laws (Goal v14 second wave) -/
+
+theorem foldl_basket_eq (acc : Nat) (lines : List (Nat × Nat)) :
+    lines.foldl (fun acc line => acc + line.1 * line.2) acc = acc + basketTotal lines := by
+  induction lines generalizing acc with
+  | nil => rfl
+  | cons line rest ih =>
+      rw [List.foldl_cons, ih (acc + line.1 * line.2)]
+      have hb : basketTotal (line :: rest) = line.1 * line.2 + basketTotal rest := by
+        unfold basketTotal
+        rw [List.foldl_cons]
+        simp only [Nat.zero_add]
+        exact ih (line.1 * line.2)
+      rw [hb, Nat.add_assoc]
+
+theorem basketTotal_nil : basketTotal [] = 0 := rfl
+
+theorem basketTotal_singleton (line : Nat × Nat) :
+    basketTotal [line] = line.1 * line.2 := by
+  unfold basketTotal
+  rw [List.foldl_cons]
+  simp
+
+theorem basketTotal_cons (line : Nat × Nat) (lines : List (Nat × Nat)) :
+    basketTotal (line :: lines) = line.1 * line.2 + basketTotal lines := by
+  unfold basketTotal
+  rw [List.foldl_cons]
+  simp only [Nat.zero_add]
+  exact foldl_basket_eq (line.1 * line.2) lines
+
+theorem basketTotal_append (l1 l2 : List (Nat × Nat)) :
+    basketTotal (l1 ++ l2) = basketTotal l1 + basketTotal l2 := by
+  induction l1 with
+  | nil => simp [basketTotal]
+  | cons line rest ih =>
+      rw [List.cons_append, basketTotal_cons, basketTotal_cons, ih]
+      exact (Nat.add_assoc _ _ _).symm
+
+theorem basketTotal_eq_zero_iff (lines : List (Nat × Nat)) :
+    basketTotal lines = 0 ↔ ∀ line ∈ lines, line.1 * line.2 = 0 := by
+  induction lines with
+  | nil => simp [basketTotal]
+  | cons line rest ih =>
+      rw [basketTotal_cons, Nat.add_eq_zero_iff, ih]
+      constructor
+      · rintro ⟨hc, hrest⟩ l hl
+        rcases List.mem_cons.mp hl with rfl | hmem
+        · exact hc
+        · exact hrest l hmem
+      · intro h
+        exact ⟨h line (List.mem_cons_self ..),
+          fun l hmem => h l (List.mem_cons_of_mem _ hmem)⟩
 
 end C4Spec.Proofs.Economy

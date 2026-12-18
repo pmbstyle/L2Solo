@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Read-only D2-11 full C4 reconciliation audit and baseline gate.
-// Open issue: https://github.com/TON14/L2Solo/issues/318 (local data import/loading is a Goal v14 runtime-equivalence obligation).
+// Open issue: https://github.com/TON14/L2Solo/issues/318 (local data import/loading is a Goal v15 one-pass clean-core runtime-equivalence obligation).
 //
 // The script reads the public-safe full C4 snapshots under verification/c4/data-audit/
 // (c4-full-item-snapshot.json, c4-full-recipe-snapshot.json) plus repository data and
@@ -415,7 +415,7 @@ export function buildReconciliationBaselineDocument(reconciliation) {
   return {
     schemaVersion: 1,
     baselineId: 'd2-c4-reconciliation-audit',
-    description: 'Read-only D2-11 full C4 reference snapshot and local snapshot reconciliation baseline: 7,849 four-build canonical items (7,838 public C4 ids + 11 four-build-only), 782 canonical recipes, closure, stackable/numeric/npcFee audit, duplicate and shop reconciliation. Reference closure is complete; local snapshot import/loading is a Goal v14 runtime-equivalence obligation (issue 318/359).',
+    description: 'Read-only D2-11 full C4 reference snapshot and local snapshot reconciliation baseline: 7,849 four-build canonical items (7,838 public C4 ids + 11 four-build-only), 782 canonical recipes, closure, stackable/numeric/npcFee audit, duplicate and shop reconciliation. Reference closure is complete; local snapshot import/loading is a Goal v15 one-pass clean-core runtime-equivalence obligation (issue 318/359).',
     issue: 'https://github.com/TON14/L2Solo/issues/318',
     auditedBy: 'verification/c4/data-audit/check_d2_reconciliation.mjs',
     updateCommand: 'node verification/c4/data-audit/check_d2_reconciliation.mjs --emit-baseline > verification/c4/data-audit/d2-reconciliation-baseline.json',

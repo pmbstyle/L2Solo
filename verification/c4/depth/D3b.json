@@ -8,8 +8,8 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d3b",
-      "justification": "Finite-table known-value evidence; no general iff and runtime rank/data lookup pinned.",
-      "limit": "Finite-table known values for 18 grade ids, rank fallback, compatibility, action selection, weapon cost and flags; no general iff for isCompatible/actionShotKind/weaponCost/flags and runtime weapon rank/item lookup remain vector/runtime-pinned (audit target A lowered to B)."
+      "justification": "General iff/injectivity theorems for shotIdFor, beginnerId, isCompatible, actionShotKind, weaponShotCost, gradeFlag and soulshotAttackFlags plus known tables proved (32 new theorems; 39 claimed in C4Spec/Shots + Proofs/Shots; Goal v14 Lean completeness). Runtime weapon rank/JSON item lookup, SQLite consumption and cast/packet timing stay vector/runtime-pinned, so B remains the honest target level.",
+      "limit": "General catalog/compatibility/action/cost/flag iff theorems and known tables are proved; runtime rank/item lookup, JSON/SQLite item consumption and f64 cast/packet timing remain vector/runtime-pinned (issue 331)."
     },
     "shot.loading_consumption": {
       "formalizability": "exact",
@@ -136,8 +136,8 @@
       "targetLevel": "B",
       "priority": "P1",
       "owner": "spec-d3b",
-      "justification": "Lifecycle validate/control transition invariants; full catalog/timers/packets pinned to issues 344/331.",
-      "limit": "Component scope: sampled costs/validation/control opcode map/phase transitions; full 35-id catalog, placement/timers/packets/summon-skill actions/attack mode are vector/runtime-pinned (#344/#331)."
+      "justification": "Lifecycle validate/control transition invariants; Goal v14 Lean completeness attaches C4Refinement.Servitor.servitor_exp_penalty_refines as component bridge for the only verified pureCore kernel (servitor_exp_penalty_pct, provenScope component; shared with servitor.exp_penalty). Full 35-id catalog/timers/packets/actions remain runtime-pinned (RTO-10, issues 344/331).",
+      "limit": "Component scope: sampled costs/validation/control opcode map/phase transitions are proved; component bridge covers only servitor_exp_penalty_pct. Full 35-id catalog, placement/timers/packets/summon-skill actions/attack mode and item consumption are vector/runtime-pinned (RTO-10, #344/#331)."
     },
     "summon.pet_cubic": {
       "formalizability": "state-pipeline",
@@ -169,8 +169,8 @@
       "targetLevel": "B",
       "priority": "P1",
       "owner": "spec-d3b",
-      "justification": "Persist/prune/restore predicates and schema proved; restore stack re-application, packets, SQLite/JSON and DoT/toggle gaps pinned. Final policy (Goal v13 reference-perfection): persist-all active effects (buffs/debuffs/toggles/periodic state with exact remaining expiry/phase) across logout/relogin; current partial runtime behavior is a handoff item.",
-      "limit": "Component scope: persist/prune/restore predicates and serialized schema are proved; restore stack re-application, packet refresh, SQLite/JSON persistence and the DoT/toggle persistence gaps are vector/runtime-pinned (audit target A lowered to B). Final L2Solo policy: persist-all active effects with remaining expiry across logout/relogin; runtime handoff #293."
+      "justification": "Component/model scope (B): complete persist-all persistence kernel proved in C4Spec/Effects + Proofs/Effects (84 new audited theorems, 255 Effects audits total: activity/persist/prune, schema roundtrip/injectivity, list soundness/nodup, sequence sort/insert, restore filter/stack/order/fields/periodic/toggle, restore-before-UserInfo flow, known fixtures; legacy buffs-only kernel preserved). Final policy: persist-all active effects with remaining expiry/phase across logout/relogin. Runtime SQLite/JSON wire, UserInfo packet order, wall-clock remainingMs/nextTickAt calibration and periodic tick routing remain vector/runtime-pinned, so B stays the honest depth.",
+      "limit": "Persist-all kernel proven in C4Spec/Effects; runtime JSON/SQLite wire format, UserInfo packet order, wall-clock remainingMs/phaseMs/nextTickAt calibration, periodic tick routing and the runtime restore call site are vector/runtime-pinned (Goal v15 one-pass clean-core runtime handoff #293). Oracle-vector note: restore-filter-expired encodes dot1 (debuff flag not persisted); clean model classifies debuff from type/kind and keeps debuff1 (same 5 count); vector owner to align."
     },
     "effect.periodic_ticks": {
       "formalizability": "state-pipeline",
@@ -187,15 +187,15 @@
       "owner": "spec-d3b",
       "justification": "Reference-aligned gate model under the approved TON14/L2Solo#193 physical/magic-mute split (debuff-only flags, no slowed field, fake-death guards, canAttack=!disabled, physicalMute blocks physical casts only, magicMute blocks magic casts only, silence blocks both casts, all-effect boolean immobile, numeric immobile/stunned stat ignored) with 16 vectors and iff/monotonicity proofs.",
       "currentLevel": "A",
-      "limit": "Final target (A9-01/02/03): gates/flags and the approved TON14/L2Solo#193 physical/magic-mute split (L2Solo-policy override) are final; petrification is a finalized default; fear/confusion trajectory is a Goal v14 runtime-equivalence obligation; handoff #293/#331."
+      "limit": "Final target (A9-01/02/03): gates/flags and the approved TON14/L2Solo#193 physical/magic-mute split (L2Solo-policy override) are final; petrification is a finalized default; fear/confusion trajectory is a Goal v15 one-pass clean-core runtime-equivalence obligation; handoff #293/#331."
     },
     "effect.damage_reflection": {
       "formalizability": "rng-roll",
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d3b",
-      "justification": "Redirect-first reference split with maxHp cap (kept = damage - redirected), cap vector and general conservation/bounds; skill roll/redirect gates; melee split aligned to D3a C4Spec.Combat.reflectionSplit (sharing helper is known limit L1).",
-      "limit": "Math-model scope: redirect-first rational/integer split with maxHp cap, roll boundary and redirect gates; runtime f64 stat assembly and RNG draw order are oracle-pinned, hot melee reflection/skill redirect remain unwired (#293/#331). Known model limit L1: Reflection.lean keeps its own reference-aligned melee split; importing D3a C4Spec.Combat.reflectionSplit is a de-dup follow-up."
+      "justification": "Redirect-first reference split with maxHp cap (kept = damage - redirected), cap vector and general conservation/bounds; skill roll/redirect gates. Goal v14 Lean completeness component bridge C4Refinement.Reflection.reflectionSplit_eq_effect / melee_reflection_split_refines_reflection refines extracted melee_reflection_split to effect-side C4Spec.Reflection.meleeKept/meleeReflected, sharing D3a C4Spec.Combat.reflectionSplit (provenScope component; existing Combat theorems remain on damage.reflection).",
+      "limit": "Math-model scope: redirect-first rational/integer split with maxHp cap, roll boundary and redirect gates are proved; component bridge covers only the integer split helper. Runtime f64 reflectPctInt conversion and stat assembly, RNG draw order/stream, skill-reflection roll/guards, reflected-damage application and hot melee callers (reflect_pct=0) remain oracle/runtime-pinned (RTO-10, #293/#331/#375)."
     },
     "shot.cost_modifiers": {
       "formalizability": "rng-roll",
@@ -211,7 +211,7 @@
       "priority": "P1",
       "owner": "spec-d3b",
       "justification": "Exact rational formula/tables proved; f64 last bits, hall/castle runtime and weight helper pinned. Final target: canonical weight-penalty regen table [100,50,50,50,10]% with no Lv3 mute; core regen formula unchanged.",
-      "limit": "Math-model scope: exact rational formula and table values; f64 evaluation order/last bits are oracle-pinned; hall/castle recovery runtime and the weight-grade helper are outside this model (#297/#331). Weight-grade regen helper stays frozen-parity with C4Refinement.WeightPenalty; canonical weight regen (50 at Lv3, 10 at Lv4) is in C4Spec.Stats and has no Aeneas refinement (Goal v14 runtime-equivalence obligation; runtime handoff #331/#340)."
+      "limit": "Math-model scope: exact rational formula and table values; f64 evaluation order/last bits are oracle-pinned; hall/castle recovery runtime and the weight-grade helper are outside this model (#297/#331). Weight-grade regen helper stays frozen-parity with C4Refinement.WeightPenalty; canonical weight regen (50 at Lv3, 10 at Lv4) is in C4Spec.Stats and has no Aeneas refinement (Goal v15 one-pass clean-core runtime-equivalence obligation; runtime handoff #331/#340)."
     },
     "regen.posture_residence": {
       "formalizability": "f64-rational-rounding",
@@ -226,16 +226,16 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d3b",
-      "justification": "Merge precedence/gating/HP_DRAIN correction invariants; full catalog and runtime collector gaps pinned to issue 329.",
-      "limit": "Component scope: sampled SA catalog/corrections/passive/conditional/merge precedence; 443-row catalog, 77 conditionals, dropped stat keys (#293) and runtime collector/correction gaps are vector-pinned (#329)."
+      "justification": "Merge precedence/gating/HP_DRAIN correction invariants; full catalog and runtime collector gaps pinned to issue 329. Goal v14 Lean completeness adds general iff/bounds/monotonicity theorems for hpDrainCorrection(+Applied), effectiveAbsorbDam, saPvpMul, saConditionalMinEnchant and saConditionalAdd (19 new; 35 claimed).",
+      "limit": "Component scope: sampled SA catalog/corrections/passive/conditional/merge precedence; 443-row catalog, 77 conditionals, dropped stat keys (#293) and runtime collector/correction gaps are vector-pinned (#329). Goal v14 Lean completeness adds general iff/bounds/monotonicity theorems for hpDrainCorrection(+Applied), effectiveAbsorbDam, saPvpMul, saConditionalMinEnchant and saConditionalAdd (19 new; 35 claimed)."
     },
     "sa.weapon_procs": {
       "formalizability": "rng-roll",
       "targetLevel": "C",
       "priority": "P2",
       "owner": "spec-d3b",
-      "justification": "RNG-roll model with threshold/caps/guards and known values; runtime stream/catalog pinned by vectors, absent native procs (#329). D-11: C4Spec/WeaponSets magicParalyze definitions/proofs added (abnormal_time 120000 ms, activate_rate 20, lv_bonus_rate 1, skill-level table, item bindings 5639 -> 3075-1 5%, 6315/7718 -> 3079-3 5%); vectors pin the C4 data canonical values against the frozen 15 s catalog policy.",
-      "limit": "Math-model scope: strict RNG threshold, capped heals/drains and anger arithmetic with abstract sqrt root; RNG stream, sqrt f64 and the 36-proc catalog are oracle-pinned; native proc runners are absent (#329). Magic Paralyze constants/bindings are exact data-model proofs; final target (A3): C4 data 120 s/activate_rate 20/lv_bonus_rate 1/wit, bindings 5639->3075-1 5%, 6315/7718->3079-3 5%, no -50% speed modifiers, order item proc then standard effect landing with activate_rate=20 as a landing parameter; exact reference landing helper uses the finalized standard effect-land/magic-success defaults; frozen 15 s catalog is a recorded compatibility policy override; runtime handoff #329."
+      "justification": "RNG-roll model with threshold/caps/guards and known values; runtime stream/catalog pinned by vectors, absent native procs (#329). D-11: C4Spec/WeaponSets magicParalyze definitions/proofs added (abnormal_time 120000 ms, activate_rate 20, lv_bonus_rate 1, skill-level table, item bindings 5639 -> 3075-1 5%, 6315/7718 -> 3079-3 5%); vectors pin the C4 data canonical values against the frozen 15 s catalog policy. Goal v14 Lean completeness adds general iff/bounds/monotonicity/cap theorems for criticalDrainHeal, hpDrain3Pct, criticalAngerAdd/Cost/HpAfter, magicProcChance and magicProcExtra monotonicity (23 new; 39 claimed).",
+      "limit": "Math-model scope: strict RNG threshold, capped heals/drains and anger arithmetic with abstract sqrt root; RNG stream, sqrt f64 and the 36-proc catalog are oracle-pinned; native proc runners are absent (#329). Magic Paralyze constants/bindings are exact data-model proofs; final target (A3): C4 data 120 s/activate_rate 20/lv_bonus_rate 1/wit, bindings 5639->3075-1 5%, 6315/7718->3079-3 5%, no -50% speed modifiers, order item proc then standard effect landing with activate_rate=20 as a landing parameter; exact reference landing helper uses the finalized standard effect-land/magic-success defaults; frozen 15 s catalog is a recorded compatibility policy override; runtime handoff #329. Goal v14 Lean completeness adds general iff/bounds/monotonicity/cap theorems for criticalDrainHeal, hpDrain3Pct, criticalAngerAdd/Cost/HpAfter, magicProcChance and magicProcExtra monotonicity (23 new; 39 claimed)."
     },
     "sa.attack_angle": {
       "formalizability": "f64-rational-rounding",
@@ -250,8 +250,8 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d3b",
-      "justification": "Activation predicate, selection and shield-piece semantics proven; full catalog/conditional runtime pinned to issue 329.",
-      "limit": "Component scope: sampled 8 sets activation/selection/shield/stats; full 45-set catalog and hardcoded data are vector-pinned, dropped set stat keys (#293), weapon-kind matching and HP-threshold conditionals are runtime gaps (#329)."
+      "justification": "Activation predicate, selection and shield-piece semantics proven; full catalog/conditional runtime pinned to issue 329. Goal v14 Lean completeness adds general shieldRequired/shieldSkillSelected condition/zero iffs, reflectDamOfSet/absorbDamOfSet iff/bounds, setWeaponConditionalApplies_iff, armorSets name distinctness/injectivity and lookupSetByName iff/membership/name/none iff (18 new; 32 claimed).",
+      "limit": "Component scope: sampled 8 sets activation/selection/shield/stats; full 45-set catalog and hardcoded data are vector-pinned, dropped set stat keys (#293), weapon-kind matching and HP-threshold conditionals are runtime gaps (#329). Goal v14 Lean completeness adds general shieldRequired/shieldSkillSelected condition/zero iffs, reflectDamOfSet/absorbDamOfSet iff/bounds, setWeaponConditionalApplies_iff, armorSets name distinctness/injectivity and lookupSetByName iff/membership/name/none iff (18 new; 32 claimed)."
     },
     "enchant.stat_scaling": {
       "formalizability": "exact",
@@ -259,7 +259,7 @@
       "priority": "P2",
       "owner": "spec-d3b",
       "justification": "Scaling equations/known/zero/saturation/monotonicity proved; component bridge C4Refinement.EnchantScaling.weapon_enchant_patk_bonus_refines / weapon_enchant_matk_bonus_refines / armor_enchant_def_bonus_refines proves the three extracted l2-c4-rules-verified kernels equal C4Spec/Enchant (provenScope component); class/magic classification and negative levels are vector-pinned.",
-      "limit": "Component scope: non-negative-level P.Atk/M.Atk/P.Def scaling equations, known QA values, zero-level, i32 saturation and level monotonicity are proved and bridged for the three extracted kernels (C4Refinement.EnchantScaling); weapon-class/magic-weapon classification, the 219-id magic list, negative levels and packet integration remain vector/runtime-pinned and are Goal v14 runtime-equivalence obligations (#321); reference proof is final."
+      "limit": "Component scope: non-negative-level P.Atk/M.Atk/P.Def scaling equations, known QA values, zero-level, i32 saturation and level monotonicity are proved and bridged for the three extracted kernels (C4Refinement.EnchantScaling); weapon-class/magic-weapon classification, the 219-id magic list, negative levels and packet integration remain vector/runtime-pinned and are Goal v15 one-pass clean-core runtime-equivalence obligations (#321); reference proof is final."
     },
     "skillreq.conditions_and_reagents": {
       "formalizability": "state-pipeline",

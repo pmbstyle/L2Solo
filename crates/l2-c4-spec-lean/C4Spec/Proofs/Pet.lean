@@ -422,4 +422,422 @@ theorem petAwardIfEligible_false (petBase : Rat) : petAwardIfEligible false petB
 
 theorem petAwardIfEligible_true (petBase : Rat) : petAwardIfEligible true petBase = petBase := rfl
 
+/-! ## General pet share, level-penalty and death-penalty characterizations (Goal v14 second wave) -/
+
+theorem rat_div10_nonneg (a : Nat) : 0 ≤ (a : Rat) / 10 := by
+  rw [Rat.div_def]
+  exact Rat.mul_nonneg (Rat.natCast_nonneg (a := a))
+    (Rat.le_of_lt (Rat.inv_pos.mpr (by decide : (0 : Rat) < 10)))
+
+theorem rat_div10_mono {a b : Nat} (h : a ≤ b) :
+    (a : Rat) / 10 ≤ (b : Rat) / 10 := by
+  rw [Rat.div_def, Rat.div_def]
+  exact Rat.mul_le_mul_of_nonneg_right (Rat.natCast_le_natCast.mpr h)
+    (Rat.le_of_lt (Rat.inv_pos.mpr (by decide : (0 : Rat) < 10)))
+
+theorem rat_div10_pos {a : Nat} (h : 0 < a) : 0 < (a : Rat) / 10 := by
+  rw [Rat.div_def]
+  exact Rat.mul_pos (Rat.natCast_pos.mpr h)
+    (Rat.inv_pos.mpr (by decide : (0 : Rat) < 10))
+
+theorem rat_div100_nonneg (a : Nat) : 0 ≤ (a : Rat) / 100 := by
+  rw [Rat.div_def]
+  exact Rat.mul_nonneg (Rat.natCast_nonneg (a := a))
+    (Rat.le_of_lt (Rat.inv_pos.mpr (by decide : (0 : Rat) < 100)))
+
+theorem rat_div100_le_one {p : Nat} (h : p ≤ 100) : (p : Rat) / 100 ≤ 1 := by
+  rw [Rat.div_def]
+  have hm : (p : Rat) ≤ 100 := Rat.natCast_le_natCast.mpr h
+  have hle := Rat.mul_le_mul_of_nonneg_right hm
+    (Rat.le_of_lt (Rat.inv_pos.mpr (by decide : (0 : Rat) < 100)))
+  have hc : (100 : Rat) * 100⁻¹ = 1 := Rat.mul_inv_cancel 100 (by decide)
+  rw [hc] at hle
+  exact hle
+
+theorem rat_div_nonneg_of_pos {a b : Rat} (ha : 0 < a) (hb : 0 ≤ b) : 0 ≤ b / a := by
+  rw [Rat.div_def]
+  exact Rat.mul_nonneg hb (Rat.le_of_lt (Rat.inv_pos.mpr ha))
+
+theorem rat_one_le_div_of_le {a b : Rat} (ha : 0 < a) (h : a ≤ b) : 1 ≤ b / a := by
+  rw [Rat.div_def]
+  have hm := Rat.mul_le_mul_of_nonneg_right h (Rat.le_of_lt (Rat.inv_pos.mpr ha))
+  rw [Rat.mul_inv_cancel a (by grind : a ≠ 0)] at hm
+  exact hm
+
+theorem rat_div_le_one_of_le {a b : Rat} (ha : 0 < a) (h : b ≤ a) : b / a ≤ 1 := by
+  rw [Rat.div_def]
+  have hm := Rat.mul_le_mul_of_nonneg_right h (Rat.le_of_lt (Rat.inv_pos.mpr ha))
+  rw [Rat.mul_inv_cancel a (by grind : a ≠ 0)] at hm
+  exact hm
+
+theorem getExpTypePct_eq_some_iff (npcId level p : Nat) :
+    getExpTypePct npcId level = some p ↔
+      (npcId = 12564 ∧ p = 0) ∨
+        ((npcId = 12780 ∨ npcId = 12782 ∨ npcId = 12781) ∧
+          ((level ≤ 19 ∧ p = 70) ∨ (¬ level ≤ 19 ∧ p = 90))) := by
+  unfold getExpTypePct
+  by_cases h1 : npcId = 12564
+  · subst h1; simp [eq_comm]
+  · by_cases h2 : npcId = 12780 ∨ npcId = 12782 ∨ npcId = 12781
+    · rw [if_neg h1, if_pos h2]
+      by_cases h3 : level ≤ 19 <;> simp [h1, h2, h3, eq_comm]
+    · rw [if_neg h1, if_neg h2]
+      simp [h1, h2]
+
+theorem getExpTypePct_eq_none_iff (npcId level : Nat) :
+    getExpTypePct npcId level = none ↔
+      npcId ≠ 12564 ∧ npcId ≠ 12780 ∧ npcId ≠ 12782 ∧ npcId ≠ 12781 := by
+  unfold getExpTypePct
+  by_cases h1 : npcId = 12564
+  · subst h1; simp
+  · by_cases h2 : npcId = 12780 ∨ npcId = 12782 ∨ npcId = 12781
+    · rw [if_neg h1, if_pos h2]
+      constructor
+      · intro h; cases h
+      · intro h
+        exfalso
+        rcases h with ⟨_, h2a, h2b, h2c⟩
+        rcases h2 with h | h | h
+        · exact h2a h
+        · exact h2b h
+        · exact h2c h
+    · rw [if_neg h1, if_neg h2]
+      constructor
+      · intro _
+        refine ⟨h1, ?_, ?_, ?_⟩
+        · intro h; exact h2 (Or.inl h)
+        · intro h; exact h2 (Or.inr (Or.inl h))
+        · intro h; exact h2 (Or.inr (Or.inr h))
+      · intro _; rfl
+
+theorem getExpTypePct_sin_eater (level : Nat) : getExpTypePct 12564 level = some 0 := by
+  unfold getExpTypePct; simp
+
+theorem getExpTypePct_baby (npcId level : Nat)
+    (h : npcId = 12780 ∨ npcId = 12782 ∨ npcId = 12781) :
+    getExpTypePct npcId level = some (if level ≤ 19 then 70 else 90) := by
+  unfold getExpTypePct
+  have h1 : npcId ≠ 12564 := by rcases h with rfl | rfl | rfl <;> decide
+  rw [if_neg h1, if_pos h]
+
+theorem getExpTypePct_baby_low {npcId level : Nat}
+    (h : npcId = 12780 ∨ npcId = 12782 ∨ npcId = 12781) (hl : level ≤ 19) :
+    getExpTypePct npcId level = some 70 := by
+  rw [getExpTypePct_baby npcId level h]; simp [hl]
+
+theorem getExpTypePct_baby_high {npcId level : Nat}
+    (h : npcId = 12780 ∨ npcId = 12782 ∨ npcId = 12781) (hl : 20 ≤ level) :
+    getExpTypePct npcId level = some 90 := by
+  rw [getExpTypePct_baby npcId level h]
+  have hl' : ¬ level ≤ 19 := by omega
+  simp [hl']
+
+theorem getExpTypePct_values {npcId level p : Nat}
+    (h : getExpTypePct npcId level = some p) : p = 0 ∨ p = 70 ∨ p = 90 := by
+  rcases (getExpTypePct_eq_some_iff npcId level p).mp h with hcase | hcase
+  · left; exact hcase.2
+  · rcases hcase.2 with hlow | hhigh
+    · right; left; exact hlow.2
+    · right; right; exact hhigh.2
+
+theorem ownerSharePct_eq_of_some {npcId level p : Nat}
+    (h : getExpTypePct npcId level = some p) : ownerSharePct npcId level = (p : Rat) / 100 := by
+  unfold ownerSharePct; rw [h]
+
+theorem ownerSharePct_eq_one_iff (npcId level : Nat) :
+    ownerSharePct npcId level = 1 ↔ getExpTypePct npcId level = none := by
+  constructor
+  · intro h
+    cases hg : getExpTypePct npcId level with
+    | none => rfl
+    | some p =>
+        rw [ownerSharePct_eq_of_some hg] at h
+        rcases getExpTypePct_values hg with hp | hp | hp <;> subst hp <;>
+          exact absurd h (by grind)
+  · intro hg
+    unfold ownerSharePct; rw [hg]
+
+theorem ownerSharePct_eq_zero_iff (npcId level : Nat) :
+    ownerSharePct npcId level = 0 ↔ npcId = 12564 := by
+  constructor
+  · intro h
+    cases hg : getExpTypePct npcId level with
+    | none =>
+        unfold ownerSharePct at h; rw [hg] at h; exact absurd h (by decide)
+    | some p =>
+        rw [ownerSharePct_eq_of_some hg] at h
+        rcases (getExpTypePct_eq_some_iff npcId level p).mp hg with hcase | hcase
+        · exact hcase.1
+        · rcases hcase.2 with hlow | hhigh
+          · rw [hlow.2] at h; exact absurd h (by grind)
+          · rw [hhigh.2] at h; exact absurd h (by grind)
+  · intro hn
+    subst hn
+    unfold ownerSharePct getExpTypePct
+    simp [Rat.div_def]
+
+theorem ownerSharePct_baby {npcId level : Nat}
+    (h : npcId = 12780 ∨ npcId = 12782 ∨ npcId = 12781) :
+    ownerSharePct npcId level = if level ≤ 19 then 7 / 10 else 9 / 10 := by
+  unfold ownerSharePct
+  rw [getExpTypePct_baby npcId level h]
+  by_cases hl : level ≤ 19 <;> simp [hl] <;> grind
+
+theorem ownerSharePct_bounds (npcId level : Nat) :
+    0 ≤ ownerSharePct npcId level ∧ ownerSharePct npcId level ≤ 1 := by
+  cases hg : getExpTypePct npcId level with
+  | none =>
+      unfold ownerSharePct; rw [hg]
+      constructor <;> decide
+  | some p =>
+      rw [ownerSharePct_eq_of_some hg]
+      rcases getExpTypePct_values hg with hp | hp | hp <;> subst hp <;>
+        constructor <;> grind
+
+theorem petSharePct_eq_one_sub (npcId level : Nat) :
+    petSharePct npcId level = 1 - ownerSharePct npcId level := rfl
+
+theorem petSharePct_baby {npcId level : Nat}
+    (h : npcId = 12780 ∨ npcId = 12782 ∨ npcId = 12781) :
+    petSharePct npcId level = if level ≤ 19 then 3 / 10 else 1 / 10 := by
+  unfold petSharePct
+  rw [ownerSharePct_baby h]
+  by_cases hl : level ≤ 19 <;> simp [hl] <;> grind
+
+theorem petSharePct_eq_zero_iff (npcId level : Nat) :
+    petSharePct npcId level = 0 ↔ getExpTypePct npcId level = none := by
+  unfold petSharePct
+  constructor
+  · intro h
+    apply (ownerSharePct_eq_one_iff npcId level).mp
+    grind
+  · intro hg
+    rw [(ownerSharePct_eq_one_iff npcId level).mpr hg]
+    grind
+
+theorem petSharePct_eq_one_iff (npcId level : Nat) :
+    petSharePct npcId level = 1 ↔ npcId = 12564 := by
+  unfold petSharePct
+  constructor
+  · intro h
+    apply (ownerSharePct_eq_zero_iff npcId level).mp
+    grind
+  · intro hn
+    rw [(ownerSharePct_eq_zero_iff npcId level).mpr hn]
+    grind
+
+theorem petSharePct_bounds (npcId level : Nat) :
+    0 ≤ petSharePct npcId level ∧ petSharePct npcId level ≤ 1 := by
+  unfold petSharePct
+  have hb := ownerSharePct_bounds npcId level
+  constructor <;> grind
+
+theorem ownerSharePct_add_petSharePct (npcId level : Nat) :
+    ownerSharePct npcId level + petSharePct npcId level = 1 := by
+  unfold petSharePct; grind
+
+theorem partyOwnerShare_some (p : Nat) (petDamage avgMemberDamage : Rat) :
+    partyOwnerShare (some p) petDamage avgMemberDamage = (p : Rat) / 100 := rfl
+
+theorem partyOwnerShare_none_bounds (petDamage avgMemberDamage : Rat)
+    (hpet : 0 ≤ petDamage) :
+    0 ≤ partyOwnerShare none petDamage avgMemberDamage ∧
+      partyOwnerShare none petDamage avgMemberDamage ≤ 1 := by
+  unfold partyOwnerShare
+  by_cases ha : avgMemberDamage ≤ 0
+  · rw [if_pos ha]; constructor <;> grind
+  · rw [if_neg ha]
+    have hav : 0 < avgMemberDamage := by grind
+    have hdiv0 : 0 ≤ petDamage / avgMemberDamage :=
+      rat_div_nonneg_of_pos hav hpet
+    by_cases hcap : 1 ≤ petDamage / avgMemberDamage
+    · rw [if_pos hcap]; constructor <;> grind
+    · rw [if_neg hcap]; constructor <;> grind
+
+theorem partyOwnerShare_bounds {getExpType : Option Nat} {petDamage avgMemberDamage : Rat}
+    (hp : ∀ p, getExpType = some p → p ≤ 100) (hpet : 0 ≤ petDamage) :
+    0 ≤ partyOwnerShare getExpType petDamage avgMemberDamage ∧
+      partyOwnerShare getExpType petDamage avgMemberDamage ≤ 1 := by
+  cases getExpType with
+  | none => exact partyOwnerShare_none_bounds petDamage avgMemberDamage hpet
+  | some p =>
+      have hp' : p ≤ 100 := hp p rfl
+      unfold partyOwnerShare
+      constructor
+      · exact rat_div100_nonneg p
+      · exact rat_div100_le_one hp'
+
+theorem partyOwnerShare_none_zero {avgMemberDamage : Rat} (hav : 0 < avgMemberDamage) :
+    partyOwnerShare none 0 avgMemberDamage = 1 := by
+  unfold partyOwnerShare
+  have h1 : ¬ avgMemberDamage ≤ 0 := by grind
+  have h2 : ¬ (1 : Rat) ≤ 0 / avgMemberDamage := by
+    have h0 : (0 : Rat) / avgMemberDamage = 0 := by simp [Rat.div_def]
+    rw [h0]; decide
+  rw [if_neg h1, if_neg h2]
+  grind
+
+theorem partyOwnerShare_none_cap {petDamage avgMemberDamage : Rat}
+    (hav : 0 < avgMemberDamage) (h : avgMemberDamage ≤ petDamage) :
+    partyOwnerShare none petDamage avgMemberDamage = 0 := by
+  unfold partyOwnerShare
+  have h1 : ¬ avgMemberDamage ≤ 0 := by grind
+  have h2 : 1 ≤ petDamage / avgMemberDamage := rat_one_le_div_of_le hav h
+  rw [if_neg h1, if_pos h2]
+  grind
+
+theorem levelPenalty_bounds (petLevel mobLevel : Nat) :
+    0 ≤ levelPenalty petLevel mobLevel ∧ levelPenalty petLevel mobLevel ≤ 1 := by
+  unfold levelPenalty
+  by_cases h8 : petLevel > mobLevel + 8
+  · rw [if_pos h8]; constructor <;> decide
+  · by_cases h5 : petLevel > mobLevel + 5
+    · rw [if_neg h8, if_pos h5]
+      have hdpos : 0 < petLevel - mobLevel := by omega
+      have hdleq : petLevel - mobLevel ≤ 8 := by omega
+      have hle : ((petLevel - mobLevel : Nat) : Rat) / 10 ≤ 8 / 10 := by
+        simpa using rat_div10_mono hdleq
+      have hpos := rat_div10_pos hdpos
+      constructor <;> grind
+    · rw [if_neg h8, if_neg h5]; constructor <;> decide
+
+theorem levelPenalty_eq_one_iff (petLevel mobLevel : Nat) :
+    levelPenalty petLevel mobLevel = 1 ↔ petLevel ≤ mobLevel + 5 := by
+  unfold levelPenalty
+  by_cases h8 : petLevel > mobLevel + 8
+  · rw [if_pos h8]
+    constructor
+    · intro h; exact absurd h (by decide)
+    · intro h; omega
+  · by_cases h5 : petLevel > mobLevel + 5
+    · rw [if_neg h8, if_pos h5]
+      have hpos : 0 < ((petLevel - mobLevel : Nat) : Rat) / 10 :=
+        rat_div10_pos (by omega : 0 < petLevel - mobLevel)
+      constructor
+      · intro heq; exfalso; grind
+      · intro h; omega
+    · rw [if_neg h8, if_neg h5]
+      constructor
+      · intro _; omega
+      · intro _; rfl
+
+theorem levelPenalty_eq_zero_iff (petLevel mobLevel : Nat) :
+    levelPenalty petLevel mobLevel = 0 ↔ mobLevel + 8 < petLevel := by
+  unfold levelPenalty
+  by_cases h8 : petLevel > mobLevel + 8
+  · rw [if_pos h8]
+    constructor
+    · intro _; omega
+    · intro _; rfl
+  · by_cases h5 : petLevel > mobLevel + 5
+    · rw [if_neg h8, if_pos h5]
+      have hdleq : petLevel - mobLevel ≤ 8 := by omega
+      have hle : ((petLevel - mobLevel : Nat) : Rat) / 10 ≤ 8 / 10 := by
+        simpa using rat_div10_mono hdleq
+      constructor
+      · intro heq; exfalso; grind
+      · intro h; omega
+    · rw [if_neg h8, if_neg h5]
+      constructor
+      · intro heq; exact absurd heq (by decide)
+      · intro h; omega
+
+theorem levelPenalty_monotone {p1 p2 mobLevel : Nat} (h : p1 ≤ p2) :
+    levelPenalty p2 mobLevel ≤ levelPenalty p1 mobLevel := by
+  by_cases h8 : p2 > mobLevel + 8
+  · have h2eq : levelPenalty p2 mobLevel = 0 :=
+      (levelPenalty_eq_zero_iff p2 mobLevel).mpr h8
+    rw [h2eq]
+    exact (levelPenalty_bounds p1 mobLevel).1
+  · by_cases h5 : p2 > mobLevel + 5
+    · by_cases h5' : p1 > mobLevel + 5
+      · have h1' : ¬ p1 > mobLevel + 8 := by omega
+        have h1eq : levelPenalty p1 mobLevel =
+            1 - ((p1 - mobLevel : Nat) : Rat) / 10 := by
+          unfold levelPenalty; rw [if_neg h1', if_pos h5']
+        have h2eq : levelPenalty p2 mobLevel =
+            1 - ((p2 - mobLevel : Nat) : Rat) / 10 := by
+          unfold levelPenalty; rw [if_neg h8, if_pos h5]
+        rw [h1eq, h2eq]
+        have hdleq : p1 - mobLevel ≤ p2 - mobLevel := by omega
+        have hle := rat_div10_mono hdleq
+        grind
+      · have h1eq : levelPenalty p1 mobLevel = 1 :=
+          (levelPenalty_eq_one_iff p1 mobLevel).mpr (by omega)
+        rw [h1eq]
+        exact (levelPenalty_bounds p2 mobLevel).2
+    · have h1eq : levelPenalty p1 mobLevel = 1 :=
+        (levelPenalty_eq_one_iff p1 mobLevel).mpr (by omega)
+      have h2eq : levelPenalty p2 mobLevel = 1 :=
+        (levelPenalty_eq_one_iff p2 mobLevel).mpr (by omega)
+      rw [h1eq, h2eq]
+      grind
+
+theorem doubledDeathPercentBps_level0 : doubledDeathPercentBps 0 = 2000 := by
+  unfold doubledDeathPercentBps; simp
+
+theorem doubledDeathPercentBps_bounds (level : Nat) :
+    800 ≤ doubledDeathPercentBps level ∧ doubledDeathPercentBps level ≤ 2000 := by
+  unfold doubledDeathPercentBps
+  by_cases h0 : level = 0
+  · simp [h0]
+  · simp only [h0, if_false]
+    constructor
+    · exact Nat.le_max_left 800 _
+    · by_cases h : 800 ≤ 2000 - 25 * (level - 1)
+      · rw [Nat.max_eq_right h]
+        exact Nat.sub_le _ _
+      · have h' : 2000 - 25 * (level - 1) ≤ 800 := by omega
+        rw [Nat.max_eq_left h']
+        decide
+
+theorem doubledDeathPercentBps_eq_of_le {level : Nat} (h0 : level ≠ 0) (h : level ≤ 48) :
+    doubledDeathPercentBps level = 2000 - 25 * (level - 1) := by
+  unfold doubledDeathPercentBps
+  simp only [h0, if_false]
+  have hge : 800 ≤ 2000 - 25 * (level - 1) := by omega
+  exact Nat.max_eq_right hge
+
+theorem doubledDeathPercentBps_eq_high {level : Nat} (h : 49 ≤ level) :
+    doubledDeathPercentBps level = 800 := by
+  unfold doubledDeathPercentBps
+  have h0 : level ≠ 0 := by omega
+  simp only [h0, if_false]
+  have hle : 2000 - 25 * (level - 1) ≤ 800 := by omega
+  exact Nat.max_eq_left hle
+
+theorem doubledDeathPercentBps_antitone {l1 l2 : Nat} (h : l1 ≤ l2) :
+    doubledDeathPercentBps l2 ≤ doubledDeathPercentBps l1 := by
+  by_cases h2 : l2 ≤ 48
+  · have h1 : l1 ≤ 48 := by omega
+    by_cases h10 : l1 = 0
+    · subst h10
+      rw [doubledDeathPercentBps_level0]
+      exact (doubledDeathPercentBps_bounds l2).2
+    · have h20 : l2 ≠ 0 := by omega
+      rw [doubledDeathPercentBps_eq_of_le h10 h1,
+        doubledDeathPercentBps_eq_of_le h20 h2]
+      omega
+  · have h2' : 49 ≤ l2 := by omega
+    rw [doubledDeathPercentBps_eq_high h2']
+    exact (doubledDeathPercentBps_bounds l1).1
+
+theorem deathLoss_mono_delta (level : Nat) {d1 d2 : Nat} (h : d1 ≤ d2) :
+    deathLoss level d1 ≤ deathLoss level d2 := by
+  unfold deathLoss
+  exact Nat.div_le_div_right (Nat.mul_le_mul_right _ h)
+
+theorem deathLoss_antitone_level (delta : Nat) {l1 l2 : Nat} (h : l1 ≤ l2) :
+    deathLoss l2 delta ≤ deathLoss l1 delta := by
+  unfold deathLoss
+  exact Nat.div_le_div_right (Nat.mul_le_mul_left delta (doubledDeathPercentBps_antitone h))
+
+theorem deathLoss_le_delta (level delta : Nat) : deathLoss level delta ≤ delta := by
+  unfold deathLoss
+  have hb : doubledDeathPercentBps level ≤ 10000 := by
+    have := (doubledDeathPercentBps_bounds level).2; omega
+  apply Nat.div_le_of_le_mul
+  calc delta * doubledDeathPercentBps level ≤ delta * 10000 := Nat.mul_le_mul_left delta hb
+    _ = 10000 * delta := Nat.mul_comm _ _
+
 end C4Spec.Proofs.Pet
