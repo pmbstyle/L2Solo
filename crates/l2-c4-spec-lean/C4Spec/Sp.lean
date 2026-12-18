@@ -12,7 +12,9 @@ kill/party/quest-EXP bundle:
 * player SP has no cap in native (saturating i64); pet SP is capped at
   `2147483647`;
 * Q501 clan alliance finish adds `floor(120000 * questSpRate)` SP;
-* Q503 clan ambition finish adds `round(250000 * questSpRate)` SP;
+* Q503 clan ambition finish adds `floor(250000 * questSpRate)` SP (DEC-11
+  Option A: both clan quest finishes truncate; the frozen pre-cutover Q503
+  `round` is a recorded JS parity divergence);
 * SP-only rewards never take `expMul`.
 
 `C4ClanCore` already holds the 120000/250000 pure constants; the clan quest
@@ -50,9 +52,11 @@ def ambitionSpReward : Nat := 250000
 def clanAllianceSpReward (questSpRate : Rat) : Nat :=
   floorClamped ((allianceSpReward : Rat) * questSpRate)
 
-/-- Q503 finish SP: `round(250000 * questSpRate)` added to the leader SP. -/
+/-- Q503 finish SP: `floor(250000 * questSpRate)` added to the leader SP
+(DEC-11 Option A: both Q501/Q503 truncate; the frozen pre-cutover Q503 `round`
+is a recorded JS parity divergence). -/
 def clanAmbitionSpReward (questSpRate : Rat) : Nat :=
-  roundHalfUpClamped ((ambitionSpReward : Rat) * questSpRate)
+  floorClamped ((ambitionSpReward : Rat) * questSpRate)
 
 /-- Additive SP application used by Q501/Q503 (persisted after the award). -/
 def addClanQuestSp (sp reward : Nat) : Nat := sp + reward

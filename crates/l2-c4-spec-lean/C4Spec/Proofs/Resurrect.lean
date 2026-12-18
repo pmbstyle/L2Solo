@@ -1,5 +1,6 @@
 import C4Spec.Resurrect
 import C4Spec.Proofs.Rewards
+import C4Spec.Pet
 
 set_option linter.unusedVariables false
 set_option linter.deprecated false
@@ -556,6 +557,22 @@ theorem entitlementClear_pending (e : Entitlement) : (entitlementClear e).pendin
 theorem entitlementRestore_after_clear (e : Entitlement) (currentExp : Nat) (percent : Rat) :
     entitlementRestore (entitlementClear e) currentExp percent = none := by
   apply entitlementRestore_not_pending
+  rfl
+
+theorem petReviveRestoredExp_mono_recovery (lost : Nat) {r1 r2 : Rat} (h : r1 ≤ r2) :
+    petReviveRestoredExp lost r1 ≤ petReviveRestoredExp lost r2 := by
+  unfold petReviveRestoredExp
+  have hnn : (0 : Rat) ≤ (lost : Rat) := by exact_mod_cast Nat.zero_le lost
+  have hc : clampRestorePercent r1 ≤ clampRestorePercent r2 := clampRestorePercent_mono h
+  have hmul : (lost : Rat) * clampRestorePercent r1 ≤ (lost : Rat) * clampRestorePercent r2 :=
+    Rat.mul_le_mul_of_nonneg_left hc hnn
+  apply roundHalfUpClamped_monotone
+  rw [Rat.div_def, Rat.div_def]
+  exact Rat.mul_le_mul_of_nonneg_right hmul (by grind : (0 : Rat) ≤ (100 : Rat)⁻¹)
+
+theorem reviveRestored_eq_petReviveRestoredExp (lost : Nat) (recovery : Rat) :
+    C4Spec.Pet.reviveRestored lost recovery = C4Spec.Resurrect.petReviveRestoredExp lost recovery := by
+  unfold C4Spec.Pet.reviveRestored C4Spec.Resurrect.petReviveRestoredExp C4Spec.Resurrect.clampRestorePercent
   rfl
 
 end C4Spec.Proofs.Resurrect
