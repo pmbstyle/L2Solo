@@ -106,8 +106,8 @@
       "targetLevel": "B",
       "priority": "P1",
       "owner": "spec-d6",
-      "justification": "B with explicit limit: only identity fields, same-alliance war prohibition and castle-owner propagation are modelled; general alliance management (formation/invite/leave/dissolve and size cap) is authority-blocked and out of scope (issues 334/349); packet serialization/DB column transport are vector-pinned.",
-      "limit": "Only identity/relation predicates are proven; management and wire/DB transport are outside this model (authority-blocked).",
+      "justification": "B with explicit limit: only identity fields, same-alliance war prohibition and castle-owner propagation are modelled; general alliance management (formation/invite/leave/dissolve and canonical cap 12) is modelled separately in C4Spec.Social (DEC-16 final) while runtime state/handlers/transport remain absent (issues 334/349); packet serialization/DB column transport are vector-pinned.",
+      "limit": "Only identity/relation predicates are proven here; C4Spec.Social carries the canonical cap 12/creation/cooldown model; runtime management and wire/DB transport remain absent (#349/#364).",
       "currentLevel": "B"
     },
     "alliance.management": {
@@ -115,8 +115,8 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d6",
-      "justification": "B with explicit limit: the canonical C4 alliance cap is not pinned (public sources disagree: 3/5/12) and no pre-cutover JS or native handler exists (R-D6-4, issues 334/349). `maxClans` is a caller parameter; only structural invariants (cap preservation, invite/leave/dissolve effects) are proven — no numeric cap or wire/DB behaviour is claimed.",
-      "limit": "Authority-blocked; parameterized model only, no canonical cap or handler.",
+      "justification": "B with explicit limit: C4 canonical alliance cap = 12 clans including the leader clan; creation requires clan level >= 5; 10-day create-after-dissolution cooldown; 24-hour oust/dismiss penalties (Goal v9 DEC-16 final; four-build cross-check + public C4-era guide + pinned Mobius C4/Lisvus defaults; later chronicles differ: C1 5, C5+ 3). C4Spec.Social models canonical c4AllianceParams.maxClans = 12 plus parameterized caps, creation-level and cooldown predicates, and structural formation/invite/leave/dissolve invariants; no pre-cutover JS or native handler exists (R-D6-4, issues 334/349), so no wire/DB behaviour is claimed.",
+      "limit": "Canonical C4 cap 12 / creation level 5 / 10-day / 24-hour rules are reference-fixed; runtime handlers, state and wire/DB transport remain absent (#349/#364). Independent retail certification unavailable (explicit ceiling; confidence high for the C4 reference family, medium-high retail).",
       "currentLevel": "B"
     },
     "clan_war.declaration_requirements": {
@@ -158,8 +158,8 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d6",
-      "justification": "B with explicit limit: the public Gamechosis C4 clan-wars guide and client strings 245/247/628 support a 5-day restriction on declaring new wars as the canonical C4 rule (DEC-15); a 24-hour internal default timeout and absent server-side 5-day check are recorded as an implementation difference, and the enforcement mechanism remains open. Pre-cutover JS never expires declarations and bot timers (6h/1h/15min) are simulation policy. `autoExpiry`, `durationMs` and `redeclareCooldownMs` stay caller parameters; the 5-day canonical cooldown is not yet encoded as a fixed constant.",
-      "limit": "Authority-limited: 5-day public C4 re-declaration rule recorded; enforcement mechanism and any finite war period remain open; parameterized timing policy only.",
+      "justification": "B with explicit limit: internal provisional canonical from the four-build cross-check = 24-hour default war timeout (warTimeoutSec = 86400 s) and no server-enforced 5-day re-declaration check; public/client-intended rule = 5-day re-declaration cooldown (publicIntendedRedeclareCooldownSec = 432000 s), recorded as an open public divergence/enforcement layer (DEC-15). Pre-cutover JS never expires declarations and bot timers (6h/1h/15min) are simulation policy. `autoExpiry`, `durationMs` and `redeclareCooldownMs` stay caller parameters; both canonical constants are encoded while enforcement remains open.",
+      "limit": "Final internal reference decision (24h timeout / no server 5-day check) with public-intended 5-day enforcement layer and any finite retail war period as explicit open ceilings; runtime #334/#364; parameterized timing policy only for caller inputs.",
       "currentLevel": "B"
     },
     "siege.registration_eligibility": {
@@ -243,9 +243,9 @@
       "targetLevel": "B",
       "priority": "P2",
       "owner": "spec-d6",
-      "justification": "B with explicit limit: bid eligibility/settle, floor(0.9) refund, weekly rent/repossession, two-week service reserve and settle/repossess transitions are proven; 27-hall catalog composition (grades/towns/auctioneers), SQLite/auction timers, door/teleport side effects, bid Adena debit from unreserved clan warehouse Adena, ineligible-bidder refunds, reserve/round ledger bookkeeping and owner-dissolve handler are runtime/vector-pinned (issue 334). Public C4 DB resolves the per-hall rent schedule at data level (Dion/Gludio/Giran representative grades), while auction-round/deposit edge details remain open.",
+      "justification": "B with explicit limit: canonical clan-hall auction/rent edges final (DEC-20/D-04): seller-chosen nDay duration (auto-sale 7 days / 10% tax), per-hall deposit from the clan warehouse at listing (returned on sale, forfeited on cancel/no-bids), 10% manual bid-cancel tax and 10% sale tax, no reserve floor, seller-set minimum bid, top-bid settlement (amount desc, attend_id asc), no bids = no sale, 7-day sale-cancel lockout, rent cost-fail<8 vs >=8 auto-sale, unowned auto-sale from state 1 or state-4 timer; per-hall C/B/A rent/deposit/standard-price data resolved. L2Solo 1-day round/round-bump/weekly repossess/two-week service reserve are simulation policy. Residual open implementation details: nDay default/range, exact cost-fail timing/24h processing, per-hall data/cache source; runtime/DB handlers absent (#349).",
       "currentLevel": "B",
-      "limit": "Catalog composition, persistence/auction timers and side-effect handlers plus bid Adena debit from unreserved clan warehouse, ineligible-bidder refunds and reserve/round ledger bookkeeping are runtime/vector-pinned."
+      "limit": "Runtime/DB state, timers and side-effect handlers plus residual nDay/fail-timing/per-hall-data-source details remain explicit ceilings/clean-core handoff #349; C4Spec/Siege proves the canonical edge model and vectors pin it."
     },
     "clan_hall.functions": {
       "formalizability": "data-schema",

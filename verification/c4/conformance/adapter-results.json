@@ -3059,6 +3059,23 @@
     },
     {
       "expected": {
+        "expGranted": 0,
+        "expMulApplied": false,
+        "reward": 1,
+        "spAfter": 1
+      },
+      "file": "quest-clan-sp.json",
+      "inputs": {
+        "questId": 503,
+        "questSpRate": 6e-6,
+        "spBefore": 0
+      },
+      "message": "reward: expected 1, actual 2; spAfter: expected 1, actual 2",
+      "ruleId": "quest.clan_sp_reward",
+      "vectorId": "q503-rate0.000006-sp0"
+    },
+    {
+      "expected": {
         "adena": 50,
         "drop": 50,
         "epicDrop": 1,
@@ -3271,7 +3288,7 @@
       "ruleId": "alliance.management",
       "supported": 0,
       "unsupported": 0,
-      "vectors": 1
+      "vectors": 7
     },
     {
       "executed": 0,
@@ -3984,14 +4001,14 @@
       "vectors": 7
     },
     {
-      "executed": 12,
+      "executed": 15,
       "fail": 11,
       "hasAdapter": true,
       "pass": 1,
       "ruleId": "exp.exp_mul_application",
       "supported": 12,
-      "unsupported": 0,
-      "vectors": 12
+      "unsupported": 3,
+      "vectors": 15
     },
     {
       "executed": 78,
@@ -4814,24 +4831,24 @@
       "vectors": 9
     },
     {
-      "executed": 47,
+      "executed": 48,
       "fail": 0,
       "hasAdapter": true,
       "pass": 0,
       "ruleId": "pet.owner_share",
       "supported": 0,
-      "unsupported": 47,
-      "vectors": 47
+      "unsupported": 48,
+      "vectors": 48
     },
     {
-      "executed": 7,
+      "executed": 9,
       "fail": 0,
       "hasAdapter": true,
       "pass": 1,
       "ruleId": "pet.reward_pipeline",
       "supported": 1,
-      "unsupported": 6,
-      "vectors": 7
+      "unsupported": 8,
+      "vectors": 9
     },
     {
       "executed": 13,
@@ -5034,14 +5051,14 @@
       "vectors": 6
     },
     {
-      "executed": 17,
-      "fail": 0,
+      "executed": 19,
+      "fail": 1,
       "hasAdapter": true,
-      "pass": 16,
+      "pass": 17,
       "ruleId": "quest.clan_sp_reward",
-      "supported": 16,
+      "supported": 18,
       "unsupported": 1,
-      "vectors": 17
+      "vectors": 19
     },
     {
       "executed": 0,
@@ -6337,15 +6354,15 @@
   "schemaVersion": 1,
   "tool": "l2-c4-conformance",
   "totals": {
-    "executed": 4284,
-    "fail": 97,
-    "pass": 3313,
+    "executed": 4292,
+    "fail": 98,
+    "pass": 3314,
     "rules": 316,
     "rulesWithAdapter": 178,
     "rulesWithAdapterExecution": 147,
-    "supported": 3410,
-    "unsupported": 874,
-    "vectors": 7287
+    "supported": 3412,
+    "unsupported": 880,
+    "vectors": 7301
   },
   "unsupported": [
     {
@@ -7331,6 +7348,24 @@
       "message": "expected rewardLevel missing",
       "ruleId": "exp.kill_pipeline_rounding",
       "vectorId": "party2-low-level-bonus-rate"
+    },
+    {
+      "file": "exp-mul-application.json",
+      "message": "unknown exp_mul mode pet-split",
+      "ruleId": "exp.exp_mul_application",
+      "vectorId": "pet-split-expmul-0022"
+    },
+    {
+      "file": "exp-mul-application.json",
+      "message": "unknown exp_mul mode pet-split",
+      "ruleId": "exp.exp_mul_application",
+      "vectorId": "pet-split-rates-022"
+    },
+    {
+      "file": "exp-mul-application.json",
+      "message": "unknown exp_mul mode pet-split",
+      "ruleId": "exp.exp_mul_application",
+      "vectorId": "pet-split-half-tie"
     },
     {
       "file": "exp-party.json",
@@ -9699,6 +9734,12 @@
     {
       "file": "pet-rewards.json",
       "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
+      "ruleId": "pet.owner_share",
+      "vectorId": "split-c4-expRate-expMul"
+    },
+    {
+      "file": "pet-rewards.json",
+      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
       "ruleId": "pet.damage_share",
       "vectorId": "damage-single-pet-10pct"
     },
@@ -9911,6 +9952,18 @@
       "message": "pet.reward_pipeline: ownerShare=0.1 / servitorPenalty=0 split is pre-cutover JS/model policy absent from dependency pure crates; verified native l2-server has no owner-share or servitor-penalty reward stage (servitor_exp_penalty_pct is unused by runtime); only the zero-share/zero-penalty control shape is executable",
       "ruleId": "pet.reward_pipeline",
       "vectorId": "pipeline-solo-rates-and-expmul"
+    },
+    {
+      "file": "pet-rewards.json",
+      "message": "pet.reward_pipeline: ownerShare=0.3 / servitorPenalty=0 split is pre-cutover JS/model policy absent from dependency pure crates; verified native l2-server has no owner-share or servitor-penalty reward stage (servitor_exp_penalty_pct is unused by runtime); only the zero-share/zero-penalty control shape is executable",
+      "ruleId": "pet.reward_pipeline",
+      "vectorId": "pipeline-solo-owner-share-expmul"
+    },
+    {
+      "file": "pet-rewards.json",
+      "message": "pet.reward_pipeline: ownerShare=0.1 / servitorPenalty=0 split is pre-cutover JS/model policy absent from dependency pure crates; verified native l2-server has no owner-share or servitor-penalty reward stage (servitor_exp_penalty_pct is unused by runtime); only the zero-share/zero-penalty control shape is executable",
+      "ruleId": "pet.reward_pipeline",
+      "vectorId": "pipeline-party2-owner-share-expmul"
     },
     {
       "file": "progression-level-up.json",

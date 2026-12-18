@@ -32,7 +32,7 @@
       "expected": {
         "q501AllianceSpReward": 120000,
         "q503AmbitionSpReward": 250000,
-        "q503AppliesTo": "round",
+        "q503AppliesTo": "floor",
         "q501AppliesTo": "floor",
         "expAwarded": 0
       },
@@ -678,6 +678,86 @@
       },
       "provenance": {
         "method": "pre_cutover_js_transcribed",
+        "citationIds": [
+          "l2solo-js-clan-alliance-service",
+          "l2solo-js-clan-ambition-service",
+          "l2solo-js-clan-alliance-repository",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-progression-rates",
+          "l2solo-js-quest-service",
+          "lisvus-rates-properties"
+        ]
+      }
+    },
+    {
+      "id": "q501-rate0.000006-sp0",
+      "ruleId": "quest.clan_sp_reward",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "questId": 501,
+        "questSpRate": 0.000006,
+        "spBefore": 0,
+        "takes": [
+          [
+            3873,
+            1
+          ]
+        ],
+        "gives": [
+          [
+            3874,
+            1
+          ]
+        ]
+      },
+      "expected": {
+        "reward": 0,
+        "spAfter": 0,
+        "expGranted": 0,
+        "expMulApplied": false,
+        "takes": [
+          [
+            3873,
+            1
+          ]
+        ],
+        "gives": [
+          [
+            3874,
+            1
+          ]
+        ]
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-alliance-service",
+          "l2solo-js-clan-ambition-service",
+          "l2solo-js-clan-alliance-repository",
+          "l2solo-js-clan-bypass",
+          "l2solo-js-progression-rates",
+          "l2solo-js-quest-service",
+          "lisvus-rates-properties"
+        ]
+      }
+    },
+    {
+      "id": "q503-rate0.000006-sp0",
+      "ruleId": "quest.clan_sp_reward",
+      "arithmetic": "integer+f64",
+      "inputs": {
+        "questId": 503,
+        "questSpRate": 0.000006,
+        "spBefore": 0
+      },
+      "expected": {
+        "reward": 1,
+        "spAfter": 1,
+        "expGranted": 0,
+        "expMulApplied": false
+      },
+      "provenance": {
+        "method": "reference_formula",
         "citationIds": [
           "l2solo-js-clan-alliance-service",
           "l2solo-js-clan-ambition-service",

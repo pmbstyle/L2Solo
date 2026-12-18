@@ -157,6 +157,8 @@
       "note": "Retired in the v2.1 model correction: the legacy C4Refinement death-penalty refinement module was removed (C4Refinement 62->60, 9->8 modules); frozen C4Lean death kernels remain only for runtime parity and the canonical v2.1 death model is proven in C4Spec/Proofs/DeathPenalty.lean (linear taper truncation; enemy/war either-direction quartering; gated enemy peaceCell zero; special-zone rational multiplier; [event] dontDecexp; Lucky<5 with counter caveat)."
     },
     "weight.penalty_grade_and_effects": {
+      "historical": true,
+      "supersededNote": "Superseded by the D-11 weight split: this M4/M5 entry records the five C4Refinement.WeightPenalty theorems under weight.penalty_grade_and_effects; in the current registry those theorems belong only to frozen-parity inventory.weight_limit_and_penalty, while canonical weight.penalty_grade_and_effects is clean-room proven in C4Spec.Stats with refinementStatus none (explicit refinement ceiling).",
       "domain": "D3",
       "refinementStatus": "proven",
       "refinementModule": "crates/l2-c4-refinement-lean/C4Refinement/WeightPenalty.lean",
@@ -603,7 +605,7 @@
     "weight.penalty_grade_and_effects": {
       "currentLevel": "A",
       "targetLevel": "A",
-      "note": "Exact refined grade/run/regen(0..4)/blocks for all inputs; limit: f64 load/max-load wrapper and runtime duplicate tested-only; regen grade>4 unreachable divergence recorded."
+      "note": "Historical M4/M5 note, superseded by the D-11 weight split: canonical weight.penalty_grade_and_effects is clean-room proven in C4Spec.Stats with refinementStatus none (explicit refinement ceiling); frozen-parity WeightPenalty theorems now belong only to inventory.weight_limit_and_penalty. Complete server review: grade consumed only for movement/regen multipliers and status reporting; no server-side grade-gated combat/quest/action check beyond the Lv4 zero-speed penalty (#331/#340)."
     },
     "inventory.weight_limit_and_penalty": {
       "currentLevel": "A",
@@ -681,5 +683,5 @@
       "note": "Keep current B (partial refinement; target A retained): mass-delay kernel refined; limit: remaining services/treasury/recovery C4Spec-only and castle runtime state absent."
     }
   },
-  "note": "Historical M4 refinement-update artifact; the death-penalty refinement entries below were retired in the v2.1 model correction (C4Refinement 62->60, 9->8 modules, 21->18 bridged, 12->10 refined)."
+  "note": "Historical M4 refinement-update artifact. The death-penalty refinement entries were retired in the v2.1 model correction (C4Refinement 62->60, 9->8 modules, 21->18 bridged, 12->10 refined); death v2.1 and party Aeneas refinement are intentionally deferred to Goal v10 clean-core runtime (do not bridge frozen legacy kernels). The weight.penalty_grade_and_effects entry is superseded by the D-11 split (see its supersededNote): the five WeightPenalty theorems belong only to frozen-parity inventory.weight_limit_and_penalty, and canonical weight.penalty_grade_and_effects is clean-room proven with refinementStatus none (explicit ceiling). Current bridge state: 62 audits across 8 modules, 17 bridged rules (15 proven, 2 partial), 9 refined; Enchant/Siege partials and weight refinement remain explicit ceilings."
 }

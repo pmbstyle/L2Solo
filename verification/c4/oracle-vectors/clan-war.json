@@ -17,6 +17,7 @@
       "pre_cutover_js_transcribed"
     ],
     "citationIds": [
+      "c4-alliance-guide-estranky",
       "gamechosis-c4-clan-wars",
       "l2solo-js-castle-siege",
       "l2solo-js-clan-alliance-rules",
@@ -34,6 +35,8 @@
       "l2solo-js-response-index",
       "l2solo-js-seven-signs-dialog",
       "l2solo-rust-c4-rules-verified",
+      "lisvus-c4-alliance-config",
+      "mobius-c4-alliance-config",
       "mobius-system-messages"
     ]
   },
@@ -1482,19 +1485,235 @@
       },
       "expected": {
         "implemented": false,
-        "maxAllianceClans": null,
-        "authority": "unresolved",
-        "conflictingPublicLimits": [
-          3,
-          5,
-          12
-        ]
+        "maxAllianceClans": 12,
+        "creationMinClanLevel": 5,
+        "createAfterDissolveDays": 10,
+        "oustDismissPenaltyHours": 24,
+        "authority": "internal-provisional-canonical-with-public-corroboration",
+        "chronicleDifferingLimits": {
+          "c1": 5,
+          "c5plus": 3
+        }
       },
       "provenance": {
         "method": "reference_formula",
         "citationIds": [
           "l2solo-js-clan-alliance-rules",
-          "l2solo-js-clan-service"
+          "l2solo-js-clan-service",
+          "c4-alliance-guide-estranky",
+          "mobius-c4-alliance-config",
+          "lisvus-c4-alliance-config"
+        ]
+      }
+    },
+    {
+      "id": "cap-12-accepted",
+      "ruleId": "alliance.management",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "leaderClanId": 1,
+        "members": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12
+        ],
+        "maxClans": 12,
+        "creationClanLevel": 5
+      },
+      "expected": {
+        "formOk": true,
+        "memberCount": 12,
+        "creationLevelOk": true,
+        "createAfterDissolveDays": 10,
+        "oustDismissPenaltyHours": 24
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-js-clan-service",
+          "c4-alliance-guide-estranky",
+          "mobius-c4-alliance-config",
+          "lisvus-c4-alliance-config"
+        ]
+      }
+    },
+    {
+      "id": "cap-13-refused",
+      "ruleId": "alliance.management",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "leaderClanId": 1,
+        "members": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13
+        ],
+        "maxClans": 12,
+        "creationClanLevel": 5
+      },
+      "expected": {
+        "formOk": false,
+        "memberCount": 13,
+        "creationLevelOk": true,
+        "reason": "cap_exceeded",
+        "maxAllianceClans": 12
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-js-clan-service",
+          "c4-alliance-guide-estranky",
+          "mobius-c4-alliance-config",
+          "lisvus-c4-alliance-config"
+        ]
+      }
+    },
+    {
+      "id": "creation-level-5-accepted",
+      "ruleId": "alliance.management",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "leaderClanId": 1,
+        "members": [
+          1,
+          2
+        ],
+        "maxClans": 12,
+        "creationClanLevel": 5
+      },
+      "expected": {
+        "formOk": true,
+        "creationLevelOk": true,
+        "creationMinClanLevel": 5
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-js-clan-service",
+          "c4-alliance-guide-estranky",
+          "mobius-c4-alliance-config",
+          "lisvus-c4-alliance-config"
+        ]
+      }
+    },
+    {
+      "id": "creation-level-4-refused",
+      "ruleId": "alliance.management",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "leaderClanId": 1,
+        "members": [
+          1,
+          2
+        ],
+        "maxClans": 12,
+        "creationClanLevel": 4
+      },
+      "expected": {
+        "formOk": false,
+        "creationLevelOk": false,
+        "creationMinClanLevel": 5,
+        "reason": "clan_level"
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-js-clan-service",
+          "c4-alliance-guide-estranky",
+          "mobius-c4-alliance-config",
+          "lisvus-c4-alliance-config"
+        ]
+      }
+    },
+    {
+      "id": "cooldown-boundaries",
+      "ruleId": "alliance.management",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "daysSinceDissolve": 10,
+        "hoursSinceOust": 24
+      },
+      "expected": {
+        "createAfterDissolveOk": true,
+        "oustDismissPenaltyOk": true,
+        "createAfterDissolveDays": 10,
+        "oustDismissPenaltyHours": 24
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-js-clan-service",
+          "c4-alliance-guide-estranky",
+          "mobius-c4-alliance-config",
+          "lisvus-c4-alliance-config"
+        ]
+      }
+    },
+    {
+      "id": "chronicle-c1-5-refused-at-c12-cap",
+      "ruleId": "alliance.management",
+      "arithmetic": "boolean+state",
+      "inputs": {
+        "leaderClanId": 1,
+        "members": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12
+        ],
+        "maxClans": 12,
+        "chronicle": "c1",
+        "chronicleLimit": 5
+      },
+      "expected": {
+        "formOk": false,
+        "memberCount": 12,
+        "reason": "cap_exceeded",
+        "chronicleDifferingLimits": {
+          "c1": 5,
+          "c5plus": 3
+        }
+      },
+      "provenance": {
+        "method": "reference_formula",
+        "citationIds": [
+          "l2solo-js-clan-alliance-rules",
+          "l2solo-js-clan-service",
+          "c4-alliance-guide-estranky",
+          "mobius-c4-alliance-config",
+          "lisvus-c4-alliance-config"
         ]
       }
     }

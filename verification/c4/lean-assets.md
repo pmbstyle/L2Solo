@@ -14,11 +14,7 @@ Scope: audit of all verified Rust + Lean pairs in the Cargo workspace at `develo
 > post-promotion state and validation evidence.
 
 
-> **Final M5 update (`develop` `ec1b426e3`):** this inventory now covers the clean-room C4 spec
-> (`crates/l2-c4-spec-lean`), the Aeneas refinement bridge (`crates/l2-c4-refinement-lean`) and
-> the eight verified Rust/Lean kernel pairs at their final counts. Section 8 records the current
-> module inventory, theorem counts and audit note; sections 1–7 remain the historical promotion
-> record (their 10/19/9 kernel counts are superseded by the final 13/20/9 counts in §8).
+> **Goal v9 update (M5 depth baseline `develop` `ec1b426e3`; Goal v9 residual closure 2026-12-18):** this inventory covers the clean-room C4 spec (`crates/l2-c4-spec-lean`), the Aeneas refinement bridge (`crates/l2-c4-refinement-lean`) and the eight verified Rust/Lean kernel pairs at their final counts. Section 8 records the current module inventory, theorem counts and audit note (C4Spec 4,977 audits / 4,668 rule claims; C4Refinement 62 audits across 8 modules); sections 1–7 remain the historical promotion record (their 10/19/9 kernel counts are superseded by the final 13/20/9 counts in §8).
 
 Toolchain observed: Lean `4.36.0` (commit `611c117`), Charon `0.1.338` (`3f69bd9f4c823f77943875ae377a43b7e2c3117a`), Aeneas `nightly-2026.12.11-0a8562f`, Charon Rust `nightly-2026-11-25` (`rustc 1.102.0-nightly 739adecd4`).
 
@@ -315,9 +311,9 @@ sorry/admit scans are clean. Builds passed
 - The baseline `cargo miri setup` warning still appears once per Charon extraction; it is harmless
   (Charon falls back to the default sysroot).
 
-## 8. Final C4 clean-room and refinement assets (M5, develop `ec1b426e3`)
+## 8. Final C4 clean-room and refinement assets (Goal v9; M5 depth baseline `develop` `ec1b426e3`)
 
-This section is the authoritative final inventory for the C4 model after the integrated M5 depth pass. Every count below was verified on the merged develop tree; no runtime or data crate is included in the C4 model asset set.
+This section is the authoritative current inventory for the C4 model after the integrated M5 depth pass and the Goal v9 residual closure. The depth counts below were verified on the merged develop tree and are unchanged by Goal v9; no runtime or data crate is included in the C4 model asset set.
 
 ### 8.1 Verified Rust kernel pairs
 
@@ -334,11 +330,11 @@ Final axiom-audit counts (Aeneas-extracted Rust cores; `check-proofs.sh <key>` /
 | Planner | 9 |
 | Wish | 11 |
 
-`check-theorem-audits.py --check` closes the declared/claimed theorem chain across all ten Lean projects (C4Spec 4929, C4Refinement 62, C4Lean 20, ProgressionLean 13, EconomyLean 9, CombatLean 7, StatLean 7, GeodataLean 9, PlannerLean 9, WishLean 11); 0 unlisted declarations and 0 unaudited claims; 4,618 rule theorem claims across 6 projects are bound to their claimed module crate.
+`check-theorem-audits.py --check` closes the declared/claimed theorem chain across all ten Lean projects (C4Spec 4977, C4Refinement 62, C4Lean 20, ProgressionLean 13, EconomyLean 9, CombatLean 7, StatLean 7, GeodataLean 9, PlannerLean 9, WishLean 11); 0 unlisted declarations and 0 unaudited claims; 4,668 rule theorem claims across 6 projects are bound to their claimed module crate.
 
 ### 8.2 C4Spec clean-room specification
 
-- **Theorems:** 4,929 audited declarations in `crates/l2-c4-spec-lean/C4Spec/CheckAxioms.lean`; only `propext`, `Classical.choice`, `Quot.sound` or no axioms; no `sorry`/`admit`; built by `check-proofs.sh c4-spec`.
+- **Theorems:** 4,977 audited declarations in `crates/l2-c4-spec-lean/C4Spec/CheckAxioms.lean`; only `propext`, `Classical.choice`, `Quot.sound` or no axioms; no `sorry`/`admit`; built by `check-proofs.sh c4-spec`.
 - **Modules:** 61 model modules (`C4Spec/*.lean`, no `CheckAxioms`) and 61 proof/audit modules (`C4Spec/Proofs/*.lean`); no Aeneas or Mathlib dependency. `C4Spec/BridgeKernels.lean` contributes 46 bridge-kernel theorems.
 - **Module inventory by integration pass:**
 
@@ -358,8 +354,8 @@ Final axiom-audit counts (Aeneas-extracted Rust cores; `check-proofs.sh <key>` /
 
 ### 8.3 Aeneas refinement bridge
 
-- **Theorems:** 62 audited theorems in 8 modules (Economy, Enchant, Geodata, Progression, ShopPrice, Siege, Warehouse, WeightPenalty); 17 bridged rules (15 `proven`, 2 `partial`); 9 rules classified `refined`. `weight.penalty_grade_and_effects` is proven/full in `C4Spec.Stats` with `refinementStatus: none`; frozen-parity `C4Refinement.WeightPenalty` theorems remain attached to `inventory.weight_limit_and_penalty`.
-- **Partial-rule ceilings (lean-hardening pass):** both `partial` rules are closed to explicit ceilings; every available Aeneas-extracted kernel is bridged and no fake refinement is claimed. `enchant.chance_and_safe` bridges the default weapon chance function (`default_weapon_enchant_chance_refines`) and the armor/accessory default constants (`armor_enchant_chance_refines`, `accessory_enchant_chance_refines`); its config/scroll-type override, safe predicate, `max_enchant_for`, safe=100 branch and RNG roll live in unverified `l2-items-core`/server code (no `l2-items-verified` crate; adding one is a frozen Rust change) and remain C4Spec-model + vector tested-only. `siege.castle_services_and_recovery` bridges the only extracted siege kernel (`siege_mass_teleporter_delay_refines`, 30000/480000); fee tables/periods, auto-renew/service-disable, recovery scope, regalia/mercenary gates, support-buff tiers and treasury state have no Aeneas-extracted Rust kernel (runtime castle-service state absent, issue 334) and remain C4Spec-only + oracle-vector tested.
+- **Theorems:** 62 audited theorems in 8 modules (Economy, Enchant, Geodata, Progression, ShopPrice, Siege, Warehouse, WeightPenalty); 17 bridged rules (15 `proven`, 2 `partial`); 9 rules classified `refined`. `weight.penalty_grade_and_effects` is proven/full in `C4Spec.Stats` with `refinementStatus: none`; frozen-parity `C4Refinement.WeightPenalty` theorems remain attached to `inventory.weight_limit_and_penalty`, and weight refinement is an explicit ceiling. Complete server review found the weight grade consumed only for movement/regen multipliers and status reporting; no server-side grade-gated combat/quest/action check beyond the Lv4 zero-speed penalty (client/emulator gates are a documented public divergence; #331/#340). Both partial rules are explicit ceilings and are not upgradable by pure Lean without fake refinement.
+- **Partial-rule ceilings (lean-hardening pass):** both `partial` rules are closed to explicit ceilings; every available Aeneas-extracted kernel is bridged and no fake refinement is claimed. `enchant.chance_and_safe` bridges the default weapon chance function (`default_weapon_enchant_chance_refines`) and the armor/accessory default constants (`armor_enchant_chance_refines`, `accessory_enchant_chance_refines`); its config/scroll-type override, safe predicate, `max_enchant_for`, safe=100 branch and RNG roll live in unverified `l2-items-core`/server code (no `l2-items-verified` crate; adding one is a frozen Rust change) and remain C4Spec-model + vector tested-only. `siege.castle_services_and_recovery` bridges the only extracted siege kernel (`siege_mass_teleporter_delay_refines`, 30000/480000); fee tables/periods, auto-renew/service-disable, recovery scope, regalia/mercenary gates, support-buff tiers and treasury state have no Aeneas-extracted Rust kernel (runtime castle-service state absent, issue 334) and remain C4Spec-only + oracle-vector tested. Death v2.1 and party Aeneas refinement are intentionally retired/deferred to Goal v10 clean-core runtime (runtime frozen); do not add bridge theorems against frozen legacy kernels — C4Spec proofs and oracle vectors carry reference truth (#295/#291/#363/#375).
 - **Build/audit:** `check-proofs.sh c4-refinement` (Aeneas bridge over C4Spec plus generated models); only standard axioms; no `sorry`/`admit`. CI job `c4-refinement`; local manifest is git-ignored and resolved from `lakefile.lean` on a fresh checkout.
 - **Modules:**
 
@@ -377,10 +373,10 @@ Final axiom-audit counts (Aeneas-extracted Rust cores; `check-proofs.sh <key>` /
 
 ### 8.4 Audit note and commands
 
-`check-proofs.sh c4-spec` enumerates declared theorems through `check-theorem-audits.py --list-declared c4-spec` and fails on any missing audit or private theorem; `check-proofs.sh c4-refinement` does the same for the refinement crate. Governance closure (`check-theorem-audits.py --check`) audits all 10 Lean projects; C4Spec grew from 2,060 at the governance baseline (`b68725835`) to 4,929 (0 unlisted, 0 unaudited; the Goal v8 reference closure adds +61: 33 ref-core + 28 D-11); 4,618 rule theorem claims across 6 projects are bound to their claimed module crate. M0 introduced the A–E depth taxonomy and target mapping; M5 audits: baseline `tmp/c4-depth-audit-baseline.md`, final `tmp/c4-depth-audit-final.md` (task-12). `check-theorem-audits.py --check` additionally binds every rule claim in `rule-registry.json` to its owning project's `CheckAxioms.lean`. The C4Spec spec has no Aeneas extraction step; only the eight kernel pairs above are extracted/refinement-drift checked. `verification/c4/lean-assets.md` is a manual inventory, not a generated artifact; regenerate/verify counts with the commands below. Lean linter warnings across all ten projects are currently zero; `check-proofs.sh` captures each `lake build` log and fails on any source-located `warning: <file>.lean:<line>:<col>:` line (non-source Lake package notices such as ignored missing manifests are excluded), so the gate covers every `verify.sh`/CI proof job without workflow changes. No new linter suppressions were added; the existing `set_option` lines in `C4Refinement` modules are unchanged.
+`check-proofs.sh c4-spec` enumerates declared theorems through `check-theorem-audits.py --list-declared c4-spec` and fails on any missing audit or private theorem; `check-proofs.sh c4-refinement` does the same for the refinement crate. Governance closure (`check-theorem-audits.py --check`) audits all 10 Lean projects; C4Spec grew from 2,060 at the governance baseline (`b68725835`) to 4,977 (0 unlisted, 0 unaudited; the Goal v8 reference closure added +61: 33 ref-core + 28 D-11; Goal v9 adds +48: D-07 pet EXP+SP expMul parity 12 [10 ExpMul + 2 Pet], restore-200 4 [2 Pet + 2 Resurrect], weight Lv4 5, DEC-11 Sp 5, DEC-16 Social 22); 4,668 rule theorem claims across 6 projects are bound to their claimed module crate. M0 introduced the A–E depth taxonomy and target mapping; M5 audits: baseline `tmp/c4-depth-audit-baseline.md`, final `tmp/c4-depth-audit-final.md` (task-12). `check-theorem-audits.py --check` additionally binds every rule claim in `rule-registry.json` to its owning project's `CheckAxioms.lean`. The C4Spec spec has no Aeneas extraction step; only the eight kernel pairs above are extracted/refinement-drift checked. `verification/c4/lean-assets.md` is a manual inventory, not a generated artifact; regenerate/verify counts with the commands below. Lean linter warnings across all ten projects are currently zero; `check-proofs.sh` captures each `lake build` log and fails on any source-located `warning: <file>.lean:<line>:<col>:` line (non-source Lake package notices such as ignored missing manifests are excluded), so the gate covers every `verify.sh`/CI proof job without workflow changes. No new linter suppressions were added; the existing `set_option` lines in `C4Refinement` modules are unchanged.
 
 ```bash
-bash verification/check-proofs.sh c4-spec        # 4929 theorem audits
+bash verification/check-proofs.sh c4-spec        # 4977 theorem audits
 bash verification/check-proofs.sh c4-refinement  # 62 theorem audits
 python3 verification/c4/check-theorem-audits.py --check
 python3 verification/c4/check-coverage.py --check
