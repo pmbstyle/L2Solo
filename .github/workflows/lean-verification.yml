@@ -161,6 +161,7 @@ jobs:
       - name: Run verification for canonical cores (crate tests, JS drift, extraction drift, Lean proofs, axioms)
         env:
           VERIFY_KEYS: progression c4-rules economy
+          LAKE_SHARED_PACKAGES_DIR: ${{ runner.temp }}/lake-packages
         run: bash verification/aeneas/verify.sh
 
       # verify.sh runs, for the three canonical verified cores (l2-progression-verified,

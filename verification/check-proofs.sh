@@ -20,6 +20,7 @@
 #   LEAN_BIN / LAKE_BIN   Lean 4.36.0 / Lake binaries (default: elan shims on PATH)
 #   AENEAS_LEAN_DIR       Aeneas Lean backend (default: $AENEAS_TOOLCHAIN_DIR/backends/lean)
 #   AENEAS_TOOLCHAIN_DIR  directory holding backends/lean (default: ~/.local/opt/aeneas-toolchain/aeneas)
+#   LAKE_SHARED_PACKAGES_DIR  optional shared .lake/packages dir for Aeneas projects (excl. c4-refinement)
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -132,6 +133,16 @@ for key in $TARGETS; do
   if [ "$AENEAS_NEEDED" = "1" ] && [ ! -d "$AENEAS_LEAN_DIR/Aeneas" ]; then
     echo "error: Aeneas Lean backend not found at $AENEAS_LEAN_DIR" >&2
     exit 2
+  fi
+
+  if [ -n "${LAKE_SHARED_PACKAGES_DIR:-}" ] && [ "$AENEAS_NEEDED" = "1" ] && [ "$key" != "c4-refinement" ]; then
+    mkdir -p "$LAKE_SHARED_PACKAGES_DIR" "$LEAN_DIR/.lake"
+    SHARED_PACKAGES_DIR="$(cd "$LAKE_SHARED_PACKAGES_DIR" && pwd)"
+    if [ -L "$LEAN_DIR/.lake/packages" ]; then
+      ln -sfn "$SHARED_PACKAGES_DIR" "$LEAN_DIR/.lake/packages"
+    elif [ ! -e "$LEAN_DIR/.lake/packages" ]; then
+      ln -s "$SHARED_PACKAGES_DIR" "$LEAN_DIR/.lake/packages"
+    fi
   fi
 
   LAKE_CONFIG_ARGS=()
