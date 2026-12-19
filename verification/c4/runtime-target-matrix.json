@@ -1076,20 +1076,20 @@
         "known-divergence": 45,
         "model-only": 10,
         "runtime-path": 31,
-        "uncovered": 32,
-        "vector-executable": 181
+        "uncovered": 29,
+        "vector-executable": 184
       },
       "conformanceStatus": {
-        "fail": 26,
+        "fail": 32,
         "not-executed": 105,
         "pass": 100,
-        "unsupported": 85
+        "unsupported": 79
       },
       "handoffPriority": {
-        "P0": 17,
+        "P0": 15,
         "P1": 43,
-        "P2": 3,
-        "none": 253
+        "P2": 2,
+        "none": 256
       },
       "bridgedRules": 27,
       "bridgedProven": 25,
@@ -1135,28 +1135,28 @@
       },
       "conformance": {
         "pass": 100,
-        "fail": 26,
-        "unsupported": 85,
+        "fail": 32,
+        "unsupported": 79,
         "notExecuted": 105
       },
       "adapter": {
         "handled": 6002,
-        "supported": 5022,
-        "pass": 4834,
-        "fail": 188,
-        "unsupported": 980,
+        "supported": 5102,
+        "pass": 4861,
+        "fail": 241,
+        "unsupported": 900,
         "rulesWithAdapter": 207,
-        "rulesWithAdapterExecution": 173,
-        "rulesAllUnsupported": 34
+        "rulesWithAdapterExecution": 179,
+        "rulesAllUnsupported": 28
       },
       "existingOracle": {
         "executed": 549,
         "fileLevel": 626,
-        "unionLower": 5149,
-        "unionUpper": 5149,
+        "unionLower": 5229,
+        "unionUpper": 5229,
         "unionTotal": 7428,
-        "unionPct": 69.32,
-        "adapterSupportedPct": 67.61,
+        "unionPct": 70.4,
+        "adapterSupportedPct": 68.69,
         "adapterHandledPct": 80.8
       },
       "existingTests": {
@@ -1168,10 +1168,10 @@
         "complete": true
       },
       "mismatch": {
-        "rules": 26,
-        "vectors": 188,
-        "documentedRules": 26,
-        "documentedVectors": 188,
+        "rules": 32,
+        "vectors": 241,
+        "documentedRules": 32,
+        "documentedVectors": 241,
         "newFindingRules": 0,
         "newFindingVectors": 0
       },
@@ -1206,16 +1206,22 @@
         "death.no_penalty_contexts",
         "death.penalty_context_derivation",
         "exp.exp_mul_application",
+        "exp.kill_pipeline_rounding",
         "exp.overhit_bonus",
         "exp.party_bonus_table",
+        "exp.party_shares",
+        "exp.party_valid_cutoff",
         "hit.blow_land",
         "hit.shield_block",
         "karma.exp_wash",
         "magic.resist_outcome",
+        "party.group_scope",
         "party.reward_scope",
         "quest.clan_sp_reward",
         "rates.preset_normalization",
         "rates.progression_profile",
+        "resurrect.mass",
+        "resurrect.pet",
         "sa.weapon_passives",
         "skill.heal",
         "weight.penalty_grade_and_effects"
@@ -1285,26 +1291,26 @@
       },
       "runtimeOnly": {
         "mismatch": {
-          "rules": 26,
-          "vectors": 188,
+          "rules": 32,
+          "vectors": 241,
           "newFindingRules": 0,
           "newFindingVectors": 0
         },
         "conformanceStatus": {
-          "fail": 26,
+          "fail": 32,
           "not-executed": 105,
           "pass": 100,
-          "unsupported": 85
+          "unsupported": 79
         },
         "adapter": {
           "handled": 6002,
-          "supported": 5022,
-          "pass": 4834,
-          "fail": 188,
-          "unsupported": 980,
+          "supported": 5102,
+          "pass": 4861,
+          "fail": 241,
+          "unsupported": 900,
           "rulesWithAdapter": 207,
-          "rulesWithAdapterExecution": 173,
-          "rulesAllUnsupported": 34
+          "rulesWithAdapterExecution": 179,
+          "rulesAllUnsupported": 28
         },
         "crosswalk": {
           "entries": 22,
@@ -1322,11 +1328,11 @@
         "existingOracle": {
           "executed": 549,
           "fileLevel": 626,
-          "unionLower": 5149,
-          "unionUpper": 5149,
+          "unionLower": 5229,
+          "unionUpper": 5229,
           "unionTotal": 7428,
-          "unionPct": 69.32,
-          "adapterSupportedPct": 67.61,
+          "unionPct": 70.4,
+          "adapterSupportedPct": 68.69,
           "adapterHandledPct": 80.8
         }
       },
@@ -5858,32 +5864,32 @@
     },
     "counts": {
       "mismatch": {
-        "rules": 26,
-        "vectors": 188,
+        "rules": 32,
+        "vectors": 241,
         "newFindingRules": 0,
         "newFindingVectors": 0
       },
       "conformanceStatus": {
-        "fail": 26,
+        "fail": 32,
         "not-executed": 105,
         "pass": 100,
-        "unsupported": 85
+        "unsupported": 79
       },
       "conformance": {
         "pass": 100,
-        "fail": 26,
-        "unsupported": 85,
+        "fail": 32,
+        "unsupported": 79,
         "notExecuted": 105
       },
       "adapter": {
         "handled": 6002,
-        "supported": 5022,
-        "pass": 4834,
-        "fail": 188,
-        "unsupported": 980,
+        "supported": 5102,
+        "pass": 4861,
+        "fail": 241,
+        "unsupported": 900,
         "rulesWithAdapter": 207,
-        "rulesWithAdapterExecution": 173,
-        "rulesAllUnsupported": 34
+        "rulesWithAdapterExecution": 179,
+        "rulesAllUnsupported": 28
       },
       "crosswalk": {
         "entries": 22,
@@ -5901,11 +5907,11 @@
       "existingOracle": {
         "executed": 549,
         "fileLevel": 626,
-        "unionLower": 5149,
-        "unionUpper": 5149,
+        "unionLower": 5229,
+        "unionUpper": 5229,
         "unionTotal": 7428,
-        "unionPct": 69.32,
-        "adapterSupportedPct": 67.61,
+        "unionPct": 70.4,
+        "adapterSupportedPct": 68.69,
         "adapterHandledPct": 80.8
       },
       "classes": {
@@ -5913,17 +5919,17 @@
         "known-divergence": 45,
         "model-only": 10,
         "runtime-path": 31,
-        "uncovered": 32,
-        "vector-executable": 181
+        "uncovered": 29,
+        "vector-executable": 184
       },
       "handoffPriority": {
-        "P0": 17,
+        "P0": 15,
         "P1": 43,
-        "P2": 3,
-        "none": 253
+        "P2": 2,
+        "none": 256
       },
-      "mismatchRuleCount": 26,
-      "mismatchVectorCount": 188,
+      "mismatchRuleCount": 32,
+      "mismatchVectorCount": 241,
       "runtimeHandoffRules": 265
     },
     "mismatchRules": [
@@ -6216,6 +6222,55 @@
         }
       },
       {
+        "ruleId": "exp.kill_pipeline_rounding",
+        "domain": "D1",
+        "mismatchCount": 13,
+        "vectorNames": [
+          "party10-bonus-fallback-one",
+          "party2-expMul-half-tie",
+          "party2-low-level-bonus-excluded",
+          "party2-low-level-bonus-rate",
+          "party2-overhit",
+          "party2-partial-damage-pool",
+          "party2-rate-expMul",
+          "party3-expMul-mixed",
+          "party3-l1",
+          "solo-expMul-expertise",
+          "solo-overhit-after-gap",
+          "solo-overhit-fraction-truncates",
+          "solo-overhit-half-tie"
+        ],
+        "divergenceRefs": [
+          "exp.kill_pipeline_rounding#1",
+          "exp.kill_pipeline_rounding#2",
+          "exp.kill_pipeline_rounding#3"
+        ],
+        "handoffIssue": "https://github.com/TON14/L2Solo/issues/322",
+        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (Kill reward ordering and post-share nested truncations), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/322, https://github.com/TON14/L2Solo/issues/361, https://github.com/TON14/L2Solo/issues/387.",
+        "crosswalkVerdict": null,
+        "crosswalkRuntimeLag": false,
+        "divergenceClassifications": [
+          "implementation_bug",
+          "runtime_gap"
+        ],
+        "modelCorrectionDecisionIds": [],
+        "status": "fail",
+        "leanStatus": "math-model",
+        "refinementStatus": "none",
+        "oracleVectorsTotal": 17,
+        "adapter": {
+          "expected": true,
+          "hasAdapter": true,
+          "vectors": 17,
+          "executed": 17,
+          "supported": 17,
+          "pass": 4,
+          "fail": 13,
+          "unsupported": 0,
+          "allUnsupported": false
+        }
+      },
+      {
         "ruleId": "exp.overhit_bonus",
         "domain": "D1",
         "mismatchCount": 3,
@@ -6295,6 +6350,100 @@
         }
       },
       {
+        "ruleId": "exp.party_shares",
+        "domain": "D1",
+        "mismatchCount": 13,
+        "vectorNames": [
+          "shares-01",
+          "shares-02",
+          "shares-03",
+          "shares-04",
+          "shares-05",
+          "shares-06",
+          "shares-07",
+          "shares-08",
+          "shares-09",
+          "shares-10",
+          "shares-11",
+          "shares-14",
+          "shares-15"
+        ],
+        "divergenceRefs": [
+          "exp.party_shares#1",
+          "exp.party_shares#2"
+        ],
+        "handoffIssue": "https://github.com/TON14/L2Solo/issues/291",
+        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (Party shares: pool before bonus, truncation and random remainder units), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/291, https://github.com/TON14/L2Solo/issues/363.",
+        "crosswalkVerdict": null,
+        "crosswalkRuntimeLag": false,
+        "divergenceClassifications": [
+          "f64_tested_only",
+          "reference_divergence"
+        ],
+        "modelCorrectionDecisionIds": [
+          "D-08"
+        ],
+        "status": "fail",
+        "leanStatus": "math-model",
+        "refinementStatus": "none",
+        "oracleVectorsTotal": 15,
+        "adapter": {
+          "expected": true,
+          "hasAdapter": true,
+          "vectors": 15,
+          "executed": 15,
+          "supported": 15,
+          "pass": 2,
+          "fail": 13,
+          "unsupported": 0,
+          "allUnsupported": false
+        }
+      },
+      {
+        "ruleId": "exp.party_valid_cutoff",
+        "domain": "D1",
+        "mismatchCount": 9,
+        "vectorNames": [
+          "cutoff-01",
+          "cutoff-02",
+          "cutoff-03",
+          "cutoff-04",
+          "cutoff-05",
+          "cutoff-08",
+          "cutoff-09",
+          "cutoff-10",
+          "cutoff-12"
+        ],
+        "divergenceRefs": [
+          "exp.party_valid_cutoff#1"
+        ],
+        "handoffIssue": "https://github.com/TON14/L2Solo/issues/291",
+        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (Party >=20 low-level exclusion from bonus count only (no marginal/sqLevel cutoff)), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/291, https://github.com/TON14/L2Solo/issues/363.",
+        "crosswalkVerdict": null,
+        "crosswalkRuntimeLag": false,
+        "divergenceClassifications": [
+          "reference_divergence"
+        ],
+        "modelCorrectionDecisionIds": [
+          "D-08"
+        ],
+        "status": "fail",
+        "leanStatus": "math-model",
+        "refinementStatus": "none",
+        "oracleVectorsTotal": 12,
+        "adapter": {
+          "expected": true,
+          "hasAdapter": true,
+          "vectors": 12,
+          "executed": 12,
+          "supported": 12,
+          "pass": 3,
+          "fail": 9,
+          "unsupported": 0,
+          "allUnsupported": false
+        }
+      },
+      {
         "ruleId": "karma.exp_wash",
         "domain": "D1",
         "mismatchCount": 1,
@@ -6326,6 +6475,46 @@
           "supported": 16,
           "pass": 15,
           "fail": 1,
+          "unsupported": 0,
+          "allUnsupported": false
+        }
+      },
+      {
+        "ruleId": "party.group_scope",
+        "domain": "D1",
+        "mismatchCount": 5,
+        "vectorNames": [
+          "low-level-bonus-exclusion-with-channel-levels",
+          "low-level-pair-remainder",
+          "nine-member-party",
+          "partial-damage-pool",
+          "ten-member-fallback-bonus-one"
+        ],
+        "divergenceRefs": [
+          "party.group_scope#1"
+        ],
+        "handoffIssue": "https://github.com/TON14/L2Solo/issues/291",
+        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (Party-only reward sharing scope (no command-channel or raid-group share)), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/291, https://github.com/TON14/L2Solo/issues/363.",
+        "crosswalkVerdict": null,
+        "crosswalkRuntimeLag": false,
+        "divergenceClassifications": [
+          "scope_negative"
+        ],
+        "modelCorrectionDecisionIds": [
+          "D-08"
+        ],
+        "status": "fail",
+        "leanStatus": "proven-component",
+        "refinementStatus": "none",
+        "oracleVectorsTotal": 8,
+        "adapter": {
+          "expected": true,
+          "hasAdapter": true,
+          "vectors": 8,
+          "executed": 8,
+          "supported": 8,
+          "pass": 3,
+          "fail": 5,
           "unsupported": 0,
           "allUnsupported": false
         }
@@ -6434,6 +6623,88 @@
           "supported": 16,
           "pass": 15,
           "fail": 1,
+          "unsupported": 0,
+          "allUnsupported": false
+        }
+      },
+      {
+        "ruleId": "resurrect.mass",
+        "domain": "D1",
+        "mismatchCount": 7,
+        "vectorNames": [
+          "mass-boundary-200-included",
+          "mass-clan-and-party-dead-in-radius",
+          "mass-range-fixed-200-ignores-parameter",
+          "mass-restore-1254-level1-zero",
+          "mass-restore-1254-level4-wit23",
+          "mass-restore-1254-level6-wit30-cap",
+          "mass-restore-excluded-targets-untouched"
+        ],
+        "divergenceRefs": [
+          "resurrect.mass#1"
+        ],
+        "handoffIssue": "https://github.com/TON14/L2Solo/issues/295",
+        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (Mass Resurrection (1254) corpse-ally target selection and per-target restore), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/295.",
+        "crosswalkVerdict": "explained",
+        "crosswalkRuntimeLag": true,
+        "divergenceClassifications": [
+          "runtime_gap"
+        ],
+        "modelCorrectionDecisionIds": [],
+        "status": "fail",
+        "leanStatus": "math-model",
+        "refinementStatus": "none",
+        "oracleVectorsTotal": 15,
+        "adapter": {
+          "expected": true,
+          "hasAdapter": true,
+          "vectors": 15,
+          "executed": 15,
+          "supported": 15,
+          "pass": 8,
+          "fail": 7,
+          "unsupported": 0,
+          "allUnsupported": false
+        }
+      },
+      {
+        "ruleId": "resurrect.pet",
+        "domain": "D1",
+        "mismatchCount": 6,
+        "vectorNames": [
+          "pet-2179-power100-wit1",
+          "pet-2179-power200-wit1",
+          "pet-2179-power200-wit2",
+          "pet-2179-power200-wit3",
+          "pet-2179-power200-wit4",
+          "pet-2179-power200-wit5"
+        ],
+        "divergenceRefs": [
+          "resurrect.pet#2"
+        ],
+        "handoffIssue": "https://github.com/TON14/L2Solo/issues/295",
+        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: implement hot pet domain, item-6387 2179 restore with WIT-factor formula/table binding, level table, state cleanup and packets; handoff #295 and #322.",
+        "crosswalkVerdict": "explained",
+        "crosswalkRuntimeLag": true,
+        "divergenceClassifications": [
+          "documented_behavior",
+          "runtime_gap"
+        ],
+        "modelCorrectionDecisionIds": [
+          "D-11"
+        ],
+        "status": "fail",
+        "leanStatus": "math-model",
+        "refinementStatus": "none",
+        "oracleVectorsTotal": 13,
+        "adapter": {
+          "expected": true,
+          "hasAdapter": true,
+          "vectors": 13,
+          "executed": 13,
+          "supported": 13,
+          "pass": 7,
+          "fail": 6,
           "unsupported": 0,
           "allUnsupported": false
         }
@@ -7069,10 +7340,10 @@
     },
     "statusBuckets": {
       "byStatus": {
-        "fail": 26,
+        "fail": 32,
         "not-executed": 105,
         "pass": 100,
-        "unsupported": 85
+        "unsupported": 79
       },
       "failRuleIds": [
         "aggro.detection",
@@ -7088,16 +7359,22 @@
         "death.no_penalty_contexts",
         "death.penalty_context_derivation",
         "exp.exp_mul_application",
+        "exp.kill_pipeline_rounding",
         "exp.overhit_bonus",
         "exp.party_bonus_table",
+        "exp.party_shares",
+        "exp.party_valid_cutoff",
         "hit.blow_land",
         "hit.shield_block",
         "karma.exp_wash",
         "magic.resist_outcome",
+        "party.group_scope",
         "party.reward_scope",
         "quest.clan_sp_reward",
         "rates.preset_normalization",
         "rates.progression_profile",
+        "resurrect.mass",
+        "resurrect.pet",
         "sa.weapon_passives",
         "skill.heal",
         "weight.penalty_grade_and_effects"
@@ -7116,16 +7393,22 @@
         "death.no_penalty_contexts",
         "death.penalty_context_derivation",
         "exp.exp_mul_application",
+        "exp.kill_pipeline_rounding",
         "exp.overhit_bonus",
         "exp.party_bonus_table",
+        "exp.party_shares",
+        "exp.party_valid_cutoff",
         "hit.blow_land",
         "hit.shield_block",
         "karma.exp_wash",
         "magic.resist_outcome",
+        "party.group_scope",
         "party.reward_scope",
         "quest.clan_sp_reward",
         "rates.preset_normalization",
         "rates.progression_profile",
+        "resurrect.mass",
+        "resurrect.pet",
         "sa.weapon_passives",
         "skill.heal",
         "weight.penalty_grade_and_effects"
@@ -7234,10 +7517,10 @@
       ]
     },
     "unsupported": {
-      "vectors": 980,
-      "rules": 97,
-      "allUnsupportedRules": 34,
-      "allUnsupportedVectors": 658
+      "vectors": 900,
+      "rules": 91,
+      "allUnsupportedRules": 28,
+      "allUnsupportedVectors": 578
     },
     "notExecuted": {
       "count": 105,
@@ -7352,9 +7635,12 @@
         "issue": "https://github.com/TON14/L2Solo/issues/291",
         "rules": [
           "exp.party_bonus_table",
+          "exp.party_shares",
+          "exp.party_valid_cutoff",
+          "party.group_scope",
           "party.reward_scope"
         ],
-        "mismatchVectorCount": 11
+        "mismatchVectorCount": 38
       },
       {
         "issue": "https://github.com/TON14/L2Solo/issues/292",
@@ -7385,9 +7671,11 @@
           "death.lucky_protection",
           "death.no_penalty_contexts",
           "death.penalty_context_derivation",
-          "karma.exp_wash"
+          "karma.exp_wash",
+          "resurrect.mass",
+          "resurrect.pet"
         ],
-        "mismatchVectorCount": 59
+        "mismatchVectorCount": 72
       },
       {
         "issue": "https://github.com/TON14/L2Solo/issues/296",
@@ -7395,6 +7683,13 @@
           "aggro.detection"
         ],
         "mismatchVectorCount": 3
+      },
+      {
+        "issue": "https://github.com/TON14/L2Solo/issues/322",
+        "rules": [
+          "exp.kill_pipeline_rounding"
+        ],
+        "mismatchVectorCount": 13
       },
       {
         "issue": "https://github.com/TON14/L2Solo/issues/329",
@@ -7768,7 +8063,7 @@
       "zone.town_peace_containment",
       "zone.water_underwater"
     ],
-    "zeroNewFindingStatement": "0 new-finding: all 26 mismatch rules / 188 mismatch vectors are documented divergence or runtime parity lag; no new semantic target is introduced in the Goal v14 Lean-complete reference-perfect baseline (target-vector mismatches such as magic.resist_outcome remain explained by the crosswalk as frozen adapter/runtime lag).",
+    "zeroNewFindingStatement": "0 new-finding: all 32 mismatch rules / 241 mismatch vectors are documented divergence or runtime parity lag; no new semantic target is introduced in the Goal v14 Lean-complete reference-perfect baseline (target-vector mismatches such as magic.resist_outcome remain explained by the crosswalk as frozen adapter/runtime lag).",
     "runtimeEquivalenceObligationsSeparate": true
   },
   "domains": [
@@ -8834,7 +9129,7 @@
         ],
         "oracleVectorCount": 17,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "unsupported",
+        "conformanceStatus": "fail",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -9066,7 +9361,7 @@
         ],
         "oracleVectorCount": 15,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "unsupported",
+        "conformanceStatus": "fail",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -9111,7 +9406,7 @@
         ],
         "oracleVectorCount": 12,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "unsupported",
+        "conformanceStatus": "fail",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -9248,10 +9543,10 @@
           "oracle-vectors/party-scope.json"
         ],
         "oracleVectorCount": 8,
-        "conformanceClass": "uncovered",
-        "conformanceStatus": "unsupported",
+        "conformanceClass": "vector-executable",
+        "conformanceStatus": "fail",
         "gapStatus": "closed",
-        "handoffPriority": "P2"
+        "handoffPriority": "none"
       },
       "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (Party-only reward sharing scope (no command-channel or raid-group share)), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/291, https://github.com/TON14/L2Solo/issues/363.",
       "handoffIssue": "https://github.com/TON14/L2Solo/issues/291",
@@ -10375,10 +10670,10 @@
           "oracle-vectors/resurrect-mass-pet.json"
         ],
         "oracleVectorCount": 15,
-        "conformanceClass": "uncovered",
-        "conformanceStatus": "unsupported",
+        "conformanceClass": "vector-executable",
+        "conformanceStatus": "fail",
         "gapStatus": "open",
-        "handoffPriority": "P0"
+        "handoffPriority": "none"
       },
       "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (Mass Resurrection (1254) corpse-ally target selection and per-target restore), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/295.",
       "handoffIssue": "https://github.com/TON14/L2Solo/issues/295",
@@ -10421,10 +10716,10 @@
           "oracle-vectors/resurrect-mass-pet.json"
         ],
         "oracleVectorCount": 13,
-        "conformanceClass": "uncovered",
-        "conformanceStatus": "unsupported",
+        "conformanceClass": "vector-executable",
+        "conformanceStatus": "fail",
         "gapStatus": "open",
-        "handoffPriority": "P0"
+        "handoffPriority": "none"
       },
       "runtimeExpectation": "Goal v15 one-pass clean-core runtime: implement hot pet domain, item-6387 2179 restore with WIT-factor formula/table binding, level table, state cleanup and packets; handoff #295 and #322.",
       "handoffIssue": "https://github.com/TON14/L2Solo/issues/295",
