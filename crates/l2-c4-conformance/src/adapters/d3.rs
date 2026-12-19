@@ -17,7 +17,7 @@ use super::d4::cmp_value;
 use l2_c4_rules_core::{
     base_stat_mod, calc_magic_success_rate, debuff_resist_stat_code, enchant_stat_bonus,
     is_magic_weapon, magic_resist_outcome, resolve_effect_level_depend, weapon_enchant_class,
-    MAGIC_WEAPON_IDS, STAT_CON, STAT_INT, STAT_MEN, STAT_WIT, MAGIC_OUTCOME_FULL,
+    MAGIC_WEAPON_IDS, STAT_CON, STAT_DEX, STAT_INT, STAT_MEN, STAT_WIT, MAGIC_OUTCOME_FULL,
     MAGIC_OUTCOME_HALF, MAGIC_OUTCOME_RESISTED, MAX_CAST_SPD, MAX_CRIT_RATE, MAX_PATK_SPD,
     MAX_RUN_SPD,
 };
@@ -29,7 +29,7 @@ use l2_c4_rules_verified::{
 use l2_cold_world_core::hit_rules::{
     absorbed_hp, blow_land_chance, blow_lands, calc_blow_damage as cold_calc_blow_damage,
     calc_heal_amount, calc_lethal_strike_chance, dot_tick_damage, effect_land_chance,
-    lethal_strike, magic_level_lands, melee_reflection, physical_skill,
+    lethal_strike, magic_level_lands, melee_reflection,
     physical_skill_crit_rate as cold_physical_skill_crit_rate, roll_shield_use,
     shield_block_rate, shield_chances, CombatView, SHIELD_DEFENSE_PERFECT_BLOCK,
     SHIELD_DEFENSE_SUCCEED,
@@ -2161,34 +2161,79 @@ fn damage_physical_skill_resolution(vector: &Value) -> Outcome {
             "damage.physical_skill_resolution: non-numeric roll entry".into(),
         );
     };
-    let mut rng = SliceRng::new(&rolls, 0.5);
-    let res = physical_skill(
-        &attacker,
-        &defender,
-        power,
-        blow,
-        soulshot,
+    let roll_block = rolls.first().copied().unwrap_or(0.5);
+    let roll_perfect = rolls.get(1).copied().unwrap_or(0.5);
+    let roll_spread = rolls.get(2).copied().unwrap_or(0.5);
+    let roll_crit = rolls.get(3).copied().unwrap_or(0.5);
+    let dex_i32 = if defender.dex.is_finite() {
+        defender.dex.round().clamp(i32::MIN as f64, i32::MAX as f64) as i32
+    } else {
+        20
+    };
+    let dex_factor = base_stat_mod(STAT_DEX, dex_i32);
+    let shield = c4_roll_shield(
+        defender.shield_rate,
+        dex_factor,
         facing,
         bow,
-        skill_crit_rate,
-        modifier,
-        &mut rng,
+        roll_block,
+        roll_perfect,
     );
     let effective_p_def = defender.p_def
-        + if res.shield == SHIELD_DEFENSE_SUCCEED {
+        + if shield == SHIELD_DEFENSE_SUCCEED {
             defender.shield_p_def
         } else {
             0.0
         };
+    let (damage, critical) = if shield == SHIELD_DEFENSE_PERFECT_BLOCK {
+        (1.0, false)
+    } else {
+        let rnd = attacker.p_atk_rnd.max(0.0);
+        let spread = 1.0 + (2.0 * roll_spread.clamp(0.0, 1.0) - 1.0) * (rnd / 100.0);
+        let raw = if blow {
+            c4_blow_raw_damage(
+                attacker.p_atk,
+                power,
+                if soulshot { 2.0 } else { 1.0 },
+                spread,
+                attacker.crit_damage_mul,
+                1.0,
+                0.0,
+                attacker.crit_damage_add,
+                1.0,
+                1.0,
+                1.0,
+                0.0,
+                effective_p_def,
+                false,
+                false,
+            )
+        } else {
+            c4_calc_melee_damage(
+                attacker.p_atk,
+                attacker.p_atk_rnd,
+                effective_p_def,
+                false,
+                soulshot,
+                power,
+                attacker.crit_damage_mul,
+                attacker.crit_damage_add,
+                roll_spread,
+            )
+        };
+        let critical = skill_crit_rate > 0.0 && roll_crit * 1000.0 < skill_crit_rate;
+        let scaled = raw * modifier * if critical { 2.0 } else { 1.0 };
+        (scaled.trunc().max(0.0), critical)
+    };
     let mut diffs = Vec::new();
     if let Some(ed) = opt_f(exp, "damage") {
-        cmp_f("damage", ed, res.damage, &mut diffs);
+        cmp_f("damage", ed, damage, &mut diffs);
     }
     if let Some(ec) = b(exp, "critical") {
-        cmp_b("critical", ec, res.critical, &mut diffs);
+        cmp_b("critical", ec, critical, &mut diffs);
     }
     if let Some(es) = s(exp, "shield") {
-        cmp_s("shield", es, shield_code_name(res.shield), &mut diffs);
+        cmp_s("shield", es, shield_code_name(shield), &mut diffs);
     }
     if let Some(ep) = opt_f(exp, "effectivePDef") {
         cmp_f("effectivePDef", ep, effective_p_def, &mut diffs);

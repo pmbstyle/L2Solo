@@ -83,8 +83,8 @@
       "vector-executable": 185
     },
     "conformanceStatus": {
-      "pass": 113,
-      "fail": 13,
+      "pass": 114,
+      "fail": 12,
       "unsupported": 85,
       "not-executed": 105
     },
@@ -137,16 +137,16 @@
       "rulesAtTarget": 316
     },
     "conformance": {
-      "pass": 113,
-      "fail": 13,
+      "pass": 114,
+      "fail": 12,
       "unsupported": 85,
       "notExecuted": 105
     },
     "adapter": {
       "handled": 6002,
       "supported": 5109,
-      "pass": 5068,
-      "fail": 41,
+      "pass": 5077,
+      "fail": 32,
       "unsupported": 893,
       "rulesWithAdapter": 207,
       "rulesWithAdapterExecution": 180,
@@ -171,10 +171,10 @@
       "complete": true
     },
     "mismatch": {
-      "rules": 13,
-      "vectors": 41,
-      "documentedRules": 13,
-      "documentedVectors": 41
+      "rules": 12,
+      "vectors": 32,
+      "documentedRules": 12,
+      "documentedVectors": 32
     },
     "crosswalk": {
       "entries": 15,
@@ -196,7 +196,6 @@
     "failRuleIds": [
       "aggro.detection",
       "clan_war.declaration_requirements",
-      "damage.physical_skill_resolution",
       "death.exp_loss_brackets",
       "death.level_interval_rounding",
       "death.lucky_protection",
