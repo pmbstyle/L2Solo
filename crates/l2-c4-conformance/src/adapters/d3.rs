@@ -48,9 +48,10 @@ use l2_hot_combat_core::shots::{
     LoadedShots, ShotKind, finish_melee_swing,
 };
 use l2_hot_combat_core::{
-    calc_accur, calc_atk_spd, calc_blow_damage, calc_cast_spd, calc_critical, calc_evasion,
-    calc_level_mod, calc_magic_damage, calc_melee_damage, calc_m_def, calc_p_atk, calc_p_def,
-    calc_skill_hit_time, calc_speed, critical_anger_add, hit_chance, is_playable_entity_id,
+    attack_times, calc_accur, calc_atk_spd, calc_blow_damage, calc_bow_attack_times,
+    calc_cast_spd, calc_critical, calc_evasion, calc_level_mod, calc_magic_damage,
+    calc_melee_damage, calc_m_def, calc_p_atk, calc_p_def, calc_skill_hit_time,
+    calc_skill_mp_cost, calc_speed, critical_anger_add, hit_chance, is_playable_entity_id,
     js_round, magic_critical_rate, physical_skill_crit_rate, pvp_multiplier, roll_critical,
     roll_physical_skill_crit, target_modifier, DamageModifierStats, EffectStatModifiers,
     PositionContext, PvpDamageKind, TargetModifierHit, WeaponKind,
@@ -90,6 +91,7 @@ pub fn adapter(rule: &str) -> Option<AdapterFn> {
         "effect.periodic_ticks" => Some(effect_periodic_ticks),
         "effect.stack_displacement" => Some(effect_stack_displacement),
         "enchant.stat_scaling" => Some(enchant_stat_scaling),
+        "hit.attack_timing" => Some(hit_attack_timing),
         "hit.blow_land" => Some(hit_blow_land),
         "hit.effect_land" => Some(hit_effect_land),
         "hit.lethal_strike" => Some(hit_lethal_strike),
@@ -111,6 +113,8 @@ pub fn adapter(rule: &str) -> Option<AdapterFn> {
         "shot.loading_consumption" => Some(shot_loading_consumption),
         "skill.aggro_effects" => Some(skill_aggro_effects),
         "skill.area_and_party_targets" => Some(skill_area_and_party_targets),
+        "skill.cast_timeline" => Some(skill_cast_timeline),
+        "skill.heal" => Some(skill_heal),
         "skill.lethal_strike" => Some(skill_lethal_strike),
         "skillreq.weapon_mask_and_weapons_allowed" => Some(skillreq_weapon_mask_and_weapons_allowed),
         "stats.accuracy_evasion_crit_speed" => Some(stats_accuracy_evasion_crit_speed),
@@ -2854,5 +2858,131 @@ fn pvp_damage_multiplier(vector: &Value) -> Outcome {
     };
     let actual = pvp_multiplier(eff_att_playable, eff_tgt_playable, kind, &attacker);
     cmp_f("multiplier", exp_mul, actual, &mut diffs);
+    finish(diffs)
+}
+
+// ---------------------------------------------------------------------------
+// Batch 5 advisory adapters (hit.attack_timing, skill.cast_timeline, skill.heal)
+// ---------------------------------------------------------------------------
+
+fn hit_attack_timing(vector: &Value) -> Outcome {
+    let (Some(inputs), Some(exp)) = (inputs_of(vector), expected_of(vector)) else {
+        return Outcome::Unsupported("hit.attack_timing: missing inputs/expected".into());
+    };
+    let Some(kind) = s(inputs, "kind") else {
+        return Outcome::Unsupported("hit.attack_timing: missing kind".into());
+    };
+    let mut diffs = Vec::new();
+    match kind {
+        "melee" => {
+            let Some(atk_spd) = opt_f(inputs, "atkSpd") else {
+                return Outcome::Unsupported("hit.attack_timing: melee missing atkSpd".into());
+            };
+            let t = attack_times(atk_spd, false, 0.0, 1.0);
+            let mut checked = false;
+            if let Some(ec) = opt_f(exp, "cycleMs") {
+                checked = true;
+                cmp_f("cycleMs", ec, t.cycle_ms, &mut diffs);
+            }
+            if let Some(ed) = opt_f(exp, "drawMs") {
+                checked = true;
+                cmp_f("drawMs", ed, t.draw_ms, &mut diffs);
+            }
+            if !checked {
+                return Outcome::Unsupported("hit.attack_timing: no checkable melee fields".into());
+            }
+            finish(diffs)
+        }
+        "bow" => {
+            let (Some(atk_spd), Some(rd), Some(rm)) = (
+                opt_f(inputs, "atkSpd"),
+                opt_f(inputs, "reuseDelay"),
+                opt_f(inputs, "reuseModifier"),
+            ) else {
+                return Outcome::Unsupported("hit.attack_timing: bow missing inputs".into());
+            };
+            let (draw, reuse, cycle) = calc_bow_attack_times(atk_spd, rd, rm);
+            let mut checked = false;
+            if let Some(ed) = opt_f(exp, "drawMs") {
+                checked = true;
+                cmp_f("drawMs", ed, draw, &mut diffs);
+            }
+            if let Some(er) = opt_f(exp, "reuseMs") {
+                checked = true;
+                cmp_f("reuseMs", er, reuse, &mut diffs);
+            }
+            if let Some(ec) = opt_f(exp, "cycleMs") {
+                checked = true;
+                cmp_f("cycleMs", ec, cycle, &mut diffs);
+            }
+            if !checked {
+                return Outcome::Unsupported("hit.attack_timing: no checkable bow fields".into());
+            }
+            finish(diffs)
+        }
+        "skillHit" => skill_cast_timeline(vector),
+        "mpCost" => skill_cast_timeline(vector),
+        _ => Outcome::Unsupported("hit.attack_timing: unknown kind".into()),
+    }
+}
+
+fn skill_cast_timeline(vector: &Value) -> Outcome {
+    let (Some(inputs), Some(exp)) = (inputs_of(vector), expected_of(vector)) else {
+        return Outcome::Unsupported("skill.cast_timeline: missing inputs/expected".into());
+    };
+    if let (Some(base), Some(speed), Some(magic), Some(ss), Some(static_ht), Some(exp_ht)) = (
+        opt_f(inputs, "baseHitTime"),
+        opt_f(inputs, "speed"),
+        b(inputs, "magic"),
+        b(inputs, "spiritshot"),
+        b(inputs, "staticHitTime"),
+        opt_f(exp, "hitTime"),
+    ) {
+        let mut diffs = Vec::new();
+        cmp_f(
+            "hitTime",
+            exp_ht,
+            calc_skill_hit_time(base, speed, magic, ss, static_ht),
+            &mut diffs,
+        );
+        return finish(diffs);
+    }
+    if let (Some(base_mp), Some(mp_mul), Some(mp_rate), Some(exp_mp)) = (
+        opt_f(inputs, "baseMp"),
+        opt_f(inputs, "mpMul"),
+        opt_f(inputs, "mpRate"),
+        opt_f(exp, "mpCost"),
+    ) {
+        let mut diffs = Vec::new();
+        cmp_f(
+            "mpCost",
+            exp_mp,
+            calc_skill_mp_cost(base_mp, mp_mul, mp_rate),
+            &mut diffs,
+        );
+        return finish(diffs);
+    }
+    Outcome::Unsupported(
+        "skill.cast_timeline: cool-time vector has no standalone pure-core helper".into(),
+    )
+}
+
+fn skill_heal(vector: &Value) -> Outcome {
+    let (Some(inputs), Some(exp)) = (inputs_of(vector), expected_of(vector)) else {
+        return Outcome::Unsupported("skill.heal: missing inputs/expected".into());
+    };
+    if inputs.get("kind").is_some() || inputs.get("gainHpMul").is_some() {
+        return Outcome::Unsupported(
+            "skill.heal: healPercent/healStatic/healCleanse/healClamp/gainHpMul require runtime heal pipeline"
+                .into(),
+        );
+    }
+    let (Some(power), Some(exp_amt)) = (opt_f(inputs, "power"), opt_f(exp, "amount")) else {
+        return Outcome::Unsupported("skill.heal: missing power/expected.amount".into());
+    };
+    let ss = b(inputs, "spiritshot").unwrap_or(false);
+    let bss = b(inputs, "blessedSpiritshot").unwrap_or(false);
+    let mut diffs = Vec::new();
+    cmp_f("amount", exp_amt, calc_heal_amount(power, ss, bss), &mut diffs);
     finish(diffs)
 }

@@ -7,12 +7,12 @@
     "timestamps": false,
     "inputs": {
       "mapping.json": {
-        "sha256": "dce1d829a8a060509f5b329be6ae13a05a93a0edb202dac29d5889dda6b7af5c",
-        "bytes": 646820
+        "sha256": "f86ff866a9df732ce004b3b9ff8314f78973a18e1da182086eaba63070fa0135",
+        "bytes": 647156
       },
       "adapter-results.json": {
-        "sha256": "b974fdf80d2a669c54e6128a98b30084441c04a31cf85a2e9854d8d576fc10f5",
-        "bytes": 542466
+        "sha256": "e427c982a0667009c9d23366aefb9018a0c4e3d81de663ef7c09ffebcf14231c",
+        "bytes": 546216
       },
       "existing-test-results.json": {
         "sha256": "b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6",
@@ -46,9 +46,9 @@
       "executed": 211,
       "notExecuted": 105,
       "byStatus": {
-        "pass": 102,
-        "fail": 25,
-        "unsupported": 84,
+        "pass": 100,
+        "fail": 26,
+        "unsupported": 85,
         "not-executed": 105
       },
       "byConformanceClass": {
@@ -73,11 +73,11 @@
     "oracleVectors": {
       "files": 103,
       "total": 7428,
-      "adapterHandled": 5644,
-      "adapterSupported": 4679,
-      "adapterPass": 4492,
-      "adapterFail": 187,
-      "adapterUnsupported": 965,
+      "adapterHandled": 5706,
+      "adapterSupported": 4726,
+      "adapterPass": 4538,
+      "adapterFail": 188,
+      "adapterUnsupported": 980,
       "executableByExistingOracleTests": 626,
       "fileLevelByExistingOracleTests": 626,
       "executedByExistingOracleTests": 549,
@@ -93,16 +93,16 @@
         "vectorsUpperBound": 126
       },
       "union": {
-        "lowerBound": 5102,
-        "upperBound": 5102,
+        "lowerBound": 5149,
+        "upperBound": 5149,
         "exact": true
       },
       "coverage": {
-        "adapterVerdictPct": 62.99,
-        "adapterHandledPct": 75.98,
+        "adapterVerdictPct": 63.62,
+        "adapterHandledPct": 76.82,
         "existingOracleTestsPct": 7.39,
-        "combinedLowerBoundPct": 68.69,
-        "combinedUpperBoundPct": 68.69
+        "combinedLowerBoundPct": 69.32,
+        "combinedUpperBoundPct": 69.32
       },
       "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7428 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
     },
@@ -116,30 +116,30 @@
     },
     "adapters": {
       "rules": 316,
-      "rulesWithAdapter": 198,
-      "rulesExecuted": 198,
-      "rulesSupported": 164,
-      "rulesFullyPassing": 89,
-      "rulesWithFailures": 25,
-      "rulesWithUnsupported": 95,
+      "rulesWithAdapter": 201,
+      "rulesExecuted": 201,
+      "rulesSupported": 167,
+      "rulesFullyPassing": 90,
+      "rulesWithFailures": 26,
+      "rulesWithUnsupported": 97,
       "rulesAllUnsupported": 34,
       "vectors": 7428,
-      "executed": 5644,
-      "supported": 4679,
-      "rulesWithAdapterExecution": 164,
-      "pass": 4492,
-      "fail": 187,
-      "unsupported": 965
+      "executed": 5706,
+      "supported": 4726,
+      "rulesWithAdapterExecution": 167,
+      "pass": 4538,
+      "fail": 188,
+      "unsupported": 980
     },
     "failures": {
-      "adapter": 187,
+      "adapter": 188,
       "existingTests": 0
     },
     "mismatches": {
-      "vectors": 187,
-      "rules": 25,
-      "documentedRules": 25,
-      "documentedVectors": 187,
+      "vectors": 188,
+      "rules": 26,
+      "documentedRules": 26,
+      "documentedVectors": 188,
       "newFindingRules": 0,
       "newFindingVectors": 0,
       "existingTestFailures": 0
@@ -152,8 +152,8 @@
       "openRules": 0
     },
     "unsupported": {
-      "vectors": 965,
-      "rules": 95,
+      "vectors": 980,
+      "rules": 97,
       "allUnsupportedRules": 34,
       "allUnsupportedVectors": 658
     },
@@ -277,32 +277,32 @@
       "rules": 181,
       "executed": 181,
       "notExecuted": 0,
-      "passing": 102,
-      "failing": 25,
-      "unsupported": 54,
+      "passing": 100,
+      "failing": 26,
+      "unsupported": 55,
       "byStatus": {
-        "pass": 102,
-        "fail": 25,
-        "unsupported": 54,
+        "pass": 100,
+        "fail": 26,
+        "unsupported": 55,
         "not-executed": 0
       },
       "oracleVectors": {
         "total": 5675,
         "executableByExistingOracleTests": 626,
         "executedByExistingOracleTests": 549,
-        "adapterHandled": 5108,
-        "adapterSupported": 4679,
-        "unionLowerBound": 5102,
-        "unionUpperBound": 5102
+        "adapterHandled": 5170,
+        "adapterSupported": 4726,
+        "unionLowerBound": 5149,
+        "unionUpperBound": 5149
       },
       "adapter": {
-        "rulesWithAdapter": 168,
-        "rulesExecuted": 168,
-        "supported": 4679,
-        "executed": 5108,
-        "pass": 4492,
-        "fail": 187,
-        "unsupported": 429,
+        "rulesWithAdapter": 171,
+        "rulesExecuted": 171,
+        "supported": 4726,
+        "executed": 5170,
+        "pass": 4538,
+        "fail": 188,
+        "unsupported": 444,
         "allUnsupportedRules": 4
       },
       "existingTests": {
@@ -625,32 +625,32 @@
       "rules": 71,
       "executed": 60,
       "notExecuted": 11,
-      "passing": 27,
-      "failing": 10,
-      "unsupported": 23,
+      "passing": 25,
+      "failing": 11,
+      "unsupported": 24,
       "byStatus": {
-        "pass": 27,
-        "fail": 10,
-        "unsupported": 23,
+        "pass": 25,
+        "fail": 11,
+        "unsupported": 24,
         "not-executed": 11
       },
       "oracleVectors": {
         "total": 2244,
         "executableByExistingOracleTests": 78,
         "executedByExistingOracleTests": 78,
-        "adapterHandled": 2041,
-        "adapterSupported": 1866,
-        "unionLowerBound": 1872,
-        "unionUpperBound": 1872
+        "adapterHandled": 2103,
+        "adapterSupported": 1913,
+        "unionLowerBound": 1919,
+        "unionUpperBound": 1919
       },
       "adapter": {
-        "rulesWithAdapter": 56,
-        "rulesExecuted": 56,
-        "supported": 1866,
-        "executed": 2041,
-        "pass": 1776,
-        "fail": 90,
-        "unsupported": 175,
+        "rulesWithAdapter": 59,
+        "rulesExecuted": 59,
+        "supported": 1913,
+        "executed": 2103,
+        "pass": 1822,
+        "fail": 91,
+        "unsupported": 190,
         "allUnsupportedRules": 3
       },
       "existingTests": {
@@ -908,11 +908,11 @@
   "oracleVectors": {
     "files": 103,
     "total": 7428,
-    "adapterHandled": 5644,
-    "adapterSupported": 4679,
-    "adapterPass": 4492,
-    "adapterFail": 187,
-    "adapterUnsupported": 965,
+    "adapterHandled": 5706,
+    "adapterSupported": 4726,
+    "adapterPass": 4538,
+    "adapterFail": 188,
+    "adapterUnsupported": 980,
     "executableByExistingOracleTests": 626,
     "fileLevelByExistingOracleTests": 626,
     "executedByExistingOracleTests": 549,
@@ -928,16 +928,16 @@
       "vectorsUpperBound": 126
     },
     "union": {
-      "lowerBound": 5102,
-      "upperBound": 5102,
+      "lowerBound": 5149,
+      "upperBound": 5149,
       "exact": true
     },
     "coverage": {
-      "adapterVerdictPct": 62.99,
-      "adapterHandledPct": 75.98,
+      "adapterVerdictPct": 63.62,
+      "adapterHandledPct": 76.82,
       "existingOracleTestsPct": 7.39,
-      "combinedLowerBoundPct": 68.69,
-      "combinedUpperBoundPct": 68.69
+      "combinedLowerBoundPct": 69.32,
+      "combinedUpperBoundPct": 69.32
     },
     "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7428 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
   },
@@ -1031,20 +1031,20 @@
   },
   "adapters": {
     "rules": 316,
-    "rulesWithAdapter": 198,
-    "rulesExecuted": 198,
-    "rulesSupported": 164,
-    "rulesFullyPassing": 89,
-    "rulesWithFailures": 25,
-    "rulesWithUnsupported": 95,
+    "rulesWithAdapter": 201,
+    "rulesExecuted": 201,
+    "rulesSupported": 167,
+    "rulesFullyPassing": 90,
+    "rulesWithFailures": 26,
+    "rulesWithUnsupported": 97,
     "rulesAllUnsupported": 34,
     "vectors": 7428,
-    "executed": 5644,
-    "supported": 4679,
-    "rulesWithAdapterExecution": 164,
-    "pass": 4492,
-    "fail": 187,
-    "unsupported": 965
+    "executed": 5706,
+    "supported": 4726,
+    "rulesWithAdapterExecution": 167,
+    "pass": 4538,
+    "fail": 188,
+    "unsupported": 980
   },
   "failures": [
     {
@@ -5760,6 +5760,24 @@
       "divergenceNote": "sa.weapon_passives#1 (implementation_gap: HP Drain 6584 missing absorbDam correction; absorbDam/absorbDamMul and behind-target SA stats lost in hot stat pipeline) explains the new sa-weapon-6584 mismatch (expectedAbsorbDam 3 vs null; hpDrainCorrectionApplied true vs false); confirm (not new)."
     },
     {
+      "ruleId": "skill.heal",
+      "vectorId": "heal-tie-round",
+      "file": "skill-restore.json",
+      "message": "amount: expected 101, actual 100.5",
+      "expected": {
+        "amount": 101
+      },
+      "actual": null,
+      "matchingDivergenceIds": [
+        "skill.heal#1",
+        "skill.heal#2"
+      ],
+      "trackingIssue": null,
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "rule has matching divergence id(s): skill.heal#1, skill.heal#2; confirm they explain these mismatches (not new)."
+    },
+    {
       "ruleId": "weight.penalty_grade_and_effects",
       "vectorId": "weight-at-666-exact",
       "file": "weight-penalty.json",
@@ -5862,10 +5880,10 @@
   ],
   "mismatchAnalysis": {
     "counts": {
-      "rules": 25,
-      "vectors": 187,
-      "documentedRules": 25,
-      "documentedVectors": 187,
+      "rules": 26,
+      "vectors": 188,
+      "documentedRules": 26,
+      "documentedVectors": 188,
       "newFindingRules": 0,
       "newFindingVectors": 0
     },
@@ -7220,6 +7238,60 @@
         }
       },
       {
+        "ruleId": "skill.heal",
+        "domain": "D3",
+        "title": "Immediate heal branches: heal, healPercent, healStatic, healCleanse and healHot",
+        "conformanceClass": "vector-executable",
+        "vectors": 1,
+        "vectorIds": [
+          "heal-tie-round"
+        ],
+        "matchingDivergenceIds": [
+          "skill.heal#1",
+          "skill.heal#2"
+        ],
+        "divergences": [
+          {
+            "id": "skill.heal#1",
+            "classification": "documented_behavior",
+            "severity": "low",
+            "summary": "Canonical C4/Lisvus heal is power * 1.3/1.5 with no M.Atk (L2J Lisvus Heal.useSkill; pre-cutover JS matches); Mobius uses MP-consume + sqrt(M.Atk) from a later chronicle. Rule citations now point at lisvus-heal-handler (Heal.useSkill), and the stale calcHealAmount symbol was removed from lisvus-formulas-combat; runtime hot heal gap remains #331.",
+            "issue": "https://github.com/TON14/L2Solo/issues/331"
+          },
+          {
+            "id": "skill.heal#2",
+            "classification": "scope_note",
+            "severity": "low",
+            "summary": "healHot is a forward-compatibility placeholder only: no C4/Lisvus/Mobius skill data uses healHot, and no current rule data reaches it. No observable C4 divergence; keep code support or clean up later without issue.",
+            "issue": "https://github.com/TON14/L2Solo/issues/331"
+          }
+        ],
+        "assessment": {
+          "verdict": "documented",
+          "label": "documented divergence (confirm; not new)",
+          "crosswalkApplied": false,
+          "note": "rule has matching divergence id(s): skill.heal#1, skill.heal#2; confirm they explain these mismatches (not new)."
+        },
+        "trackingIssue": null,
+        "rustImpl": {
+          "pureCore": [
+            "crates/l2-cold-world-core/src/hit_rules.rs::calc_heal_amount",
+            "crates/l2-skills-core/src/skill_rules.rs::shot_boosts_heal"
+          ],
+          "runtime": [
+            "crates/l2-cold-world-core/src/fight_loop.rs::run_solo_fight"
+          ]
+        },
+        "issue": "https://github.com/TON14/L2Solo/issues/331",
+        "knownDivergences": 2,
+        "modelCorrection": {
+          "level": null,
+          "label": null,
+          "decisionIds": [],
+          "doNotTreatAsFinal": false
+        }
+      },
+      {
         "ruleId": "weight.penalty_grade_and_effects",
         "domain": "D3",
         "title": "Weight Penalty (4270) load thresholds, grade effects and action blocks",
@@ -7841,9 +7913,9 @@
     }
   },
   "unsupported": {
-    "vectors": 965,
-    "rules": 95,
-    "withMatchingDivergence": 76,
+    "vectors": 980,
+    "rules": 97,
+    "withMatchingDivergence": 77,
     "allUnsupported": {
       "count": 34,
       "vectors": 658,
@@ -9074,6 +9146,41 @@
         }
       },
       {
+        "ruleId": "skill.heal",
+        "vectors": 9,
+        "messages": [
+          "skill.heal: healPercent/healStatic/healCleanse/healClamp/gainHpMul require runtime heal pipeline"
+        ],
+        "matchingDivergenceIds": [
+          "skill.heal#1",
+          "skill.heal#2"
+        ],
+        "divergences": [
+          {
+            "id": "skill.heal#1",
+            "classification": "documented_behavior",
+            "severity": "low",
+            "summary": "Canonical C4/Lisvus heal is power * 1.3/1.5 with no M.Atk (L2J Lisvus Heal.useSkill; pre-cutover JS matches); Mobius uses MP-consume + sqrt(M.Atk) from a later chronicle. Rule citations now point at lisvus-heal-handler (Heal.useSkill), and the stale calcHealAmount symbol was removed from lisvus-formulas-combat; runtime hot heal gap remains #331.",
+            "issue": "https://github.com/TON14/L2Solo/issues/331"
+          },
+          {
+            "id": "skill.heal#2",
+            "classification": "scope_note",
+            "severity": "low",
+            "summary": "healHot is a forward-compatibility placeholder only: no C4/Lisvus/Mobius skill data uses healHot, and no current rule data reaches it. No observable C4 divergence; keep code support or clean up later without issue.",
+            "issue": "https://github.com/TON14/L2Solo/issues/331"
+          }
+        ],
+        "allUnsupported": false,
+        "existingTestExecutable": true,
+        "assessment": {
+          "verdict": "unsupported",
+          "label": "adapter limitation (not a mismatch)",
+          "crosswalkApplied": false,
+          "note": "adapter limitation (not a mismatch); related documented divergence(s): skill.heal#1, skill.heal#2"
+        }
+      },
+      {
         "ruleId": "store.settlement_conservation",
         "vectors": 9,
         "messages": [
@@ -9706,6 +9813,23 @@
           "label": "adapter limitation (not a mismatch)",
           "crosswalkApplied": false,
           "note": "adapter limitation (not a mismatch); related documented divergence(s): skill.area_and_party_targets#1, skill.area_and_party_targets#2"
+        }
+      },
+      {
+        "ruleId": "skill.cast_timeline",
+        "vectors": 6,
+        "messages": [
+          "skill.cast_timeline: cool-time vector has no standalone pure-core helper"
+        ],
+        "matchingDivergenceIds": [],
+        "divergences": [],
+        "allUnsupported": false,
+        "existingTestExecutable": true,
+        "assessment": {
+          "verdict": "unsupported",
+          "label": "adapter limitation (not a mismatch)",
+          "crosswalkApplied": false,
+          "note": "adapter limitation (not a mismatch); no matching reference divergence"
         }
       },
       {
@@ -16136,6 +16260,42 @@
         "message": "skill.area_and_party_targets: target selection lives in l2-server skills.rs"
       },
       {
+        "ruleId": "skill.cast_timeline",
+        "vectorId": "cool-cool-1000-speed500",
+        "file": "skill-restore.json",
+        "message": "skill.cast_timeline: cool-time vector has no standalone pure-core helper"
+      },
+      {
+        "ruleId": "skill.cast_timeline",
+        "vectorId": "cool-cool-3000",
+        "file": "skill-restore.json",
+        "message": "skill.cast_timeline: cool-time vector has no standalone pure-core helper"
+      },
+      {
+        "ruleId": "skill.cast_timeline",
+        "vectorId": "cool-cool-3000-physical",
+        "file": "skill-restore.json",
+        "message": "skill.cast_timeline: cool-time vector has no standalone pure-core helper"
+      },
+      {
+        "ruleId": "skill.cast_timeline",
+        "vectorId": "cool-cool-3000-spiritshot",
+        "file": "skill-restore.json",
+        "message": "skill.cast_timeline: cool-time vector has no standalone pure-core helper"
+      },
+      {
+        "ruleId": "skill.cast_timeline",
+        "vectorId": "cool-cool-3000-static",
+        "file": "skill-restore.json",
+        "message": "skill.cast_timeline: cool-time vector has no standalone pure-core helper"
+      },
+      {
+        "ruleId": "skill.cast_timeline",
+        "vectorId": "cool-cool-zero",
+        "file": "skill-restore.json",
+        "message": "skill.cast_timeline: cool-time vector has no standalone pure-core helper"
+      },
+      {
         "ruleId": "skill.cleanse_cancel_bane",
         "vectorId": "bane-level-0",
         "file": "skill-restore.json",
@@ -16296,6 +16456,60 @@
         "vectorId": "negate-stun-shock",
         "file": "skill-restore.json",
         "message": "skill.cleanse_cancel_bane: negate removal (negateStats/negatePower) lives in private l2-server skills runtime; resolve_rule exposes only negate_stats/negate_power config and the vector carries effects/options directly"
+      },
+      {
+        "ruleId": "skill.heal",
+        "vectorId": "heal-gain-hp-1.2",
+        "file": "skill-restore.json",
+        "message": "skill.heal: healPercent/healStatic/healCleanse/healClamp/gainHpMul require runtime heal pipeline"
+      },
+      {
+        "ruleId": "skill.heal",
+        "vectorId": "heal-gain-hp-cap",
+        "file": "skill-restore.json",
+        "message": "skill.heal: healPercent/healStatic/healCleanse/healClamp/gainHpMul require runtime heal pipeline"
+      },
+      {
+        "ruleId": "skill.heal",
+        "vectorId": "heal-heal-clamp-to-max",
+        "file": "skill-restore.json",
+        "message": "skill.heal: healPercent/healStatic/healCleanse/healClamp/gainHpMul require runtime heal pipeline"
+      },
+      {
+        "ruleId": "skill.heal",
+        "vectorId": "heal-heal-cleans-before",
+        "file": "skill-restore.json",
+        "message": "skill.heal: healPercent/healStatic/healCleanse/healClamp/gainHpMul require runtime heal pipeline"
+      },
+      {
+        "ruleId": "skill.heal",
+        "vectorId": "heal-heal-overshoot-clamp",
+        "file": "skill-restore.json",
+        "message": "skill.heal: healPercent/healStatic/healCleanse/healClamp/gainHpMul require runtime heal pipeline"
+      },
+      {
+        "ruleId": "skill.heal",
+        "vectorId": "heal-heal-static-ignores-gain",
+        "file": "skill-restore.json",
+        "message": "skill.heal: healPercent/healStatic/healCleanse/healClamp/gainHpMul require runtime heal pipeline"
+      },
+      {
+        "ruleId": "skill.heal",
+        "vectorId": "heal-healpercent-10",
+        "file": "skill-restore.json",
+        "message": "skill.heal: healPercent/healStatic/healCleanse/healClamp/gainHpMul require runtime heal pipeline"
+      },
+      {
+        "ruleId": "skill.heal",
+        "vectorId": "heal-healpercent-33",
+        "file": "skill-restore.json",
+        "message": "skill.heal: healPercent/healStatic/healCleanse/healClamp/gainHpMul require runtime heal pipeline"
+      },
+      {
+        "ruleId": "skill.heal",
+        "vectorId": "heal-healpercent-round",
+        "file": "skill-restore.json",
+        "message": "skill.heal: healPercent/healStatic/healCleanse/healClamp/gainHpMul require runtime heal pipeline"
       },
       {
         "ruleId": "skill.hot_mana_hot",
@@ -32649,7 +32863,7 @@
       "leanStatus": "math-model",
       "issue": null,
       "knownDivergences": 0,
-      "reason": "vector-executable: existing fixture-corpus test(s) combat_attack_time_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/27 oracle vectors executed).",
+      "reason": "vector-executable: existing fixture-corpus test(s) combat_attack_time_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/27 oracle vectors executed); l2-c4-conformance adapter supported 27/27 vectors (pass 27, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-hot-combat-core/src/lib.rs::attack_times",
@@ -32674,16 +32888,17 @@
       "executed": true,
       "status": "pass",
       "reasons": [
+        "adapter: 27/27 vector(s) passed",
         "existing tests: 1 passed"
       ],
       "oracleVectors": {
         "total": 27,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 0,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterHandled": 27,
+        "adapterSupported": 27,
+        "unionLowerBound": 27,
+        "unionUpperBound": 27
       },
       "oracleFiles": [
         "oracle-vectors/hit-land.json"
@@ -32697,12 +32912,12 @@
         "doNotTreatAsFinal": false
       },
       "adapter": {
-        "expected": false,
-        "hasAdapter": false,
+        "expected": true,
+        "hasAdapter": true,
         "vectors": 27,
-        "executed": 0,
-        "supported": 0,
-        "pass": 0,
+        "executed": 27,
+        "supported": 27,
+        "pass": 27,
         "fail": 0,
         "unsupported": 0,
         "allUnsupported": false
@@ -35087,7 +35302,7 @@
       "leanStatus": "math-model",
       "issue": "https://github.com/TON14/L2Solo/issues/293",
       "knownDivergences": 0,
-      "reason": "vector-executable: existing fixture-corpus test(s) combat_attack_time_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/17 oracle vectors executed).",
+      "reason": "vector-executable: existing fixture-corpus test(s) combat_attack_time_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/17 oracle vectors executed); l2-c4-conformance adapter supported 11/17 vectors (pass 11, fail 0, unsupported 6).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-hot-combat-core/src/lib.rs::calc_remote_atk_time",
@@ -35104,24 +35319,34 @@
       },
       "blocking": false,
       "executed": true,
-      "status": "pass",
+      "status": "unsupported",
       "reasons": [
+        "adapter: 6 vector(s) unsupported",
         "existing tests: 1 passed"
       ],
       "oracleVectors": {
         "total": 17,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 0,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterHandled": 17,
+        "adapterSupported": 11,
+        "unionLowerBound": 11,
+        "unionUpperBound": 11
       },
       "oracleFiles": [
         "oracle-vectors/skill-restore.json"
       ],
       "referenceDivergenceIds": [],
-      "divergenceAssessment": null,
+      "divergenceAssessment": {
+        "kind": "unsupported",
+        "verdict": "unsupported",
+        "label": "adapter limitation (not a mismatch)",
+        "matchingDivergenceIds": [],
+        "crosswalkApplied": false,
+        "issue": null,
+        "note": "adapter limitation (not a mismatch); no matching reference divergence",
+        "divergences": []
+      },
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -35129,14 +35354,14 @@
         "doNotTreatAsFinal": false
       },
       "adapter": {
-        "expected": false,
-        "hasAdapter": false,
+        "expected": true,
+        "hasAdapter": true,
         "vectors": 17,
-        "executed": 0,
-        "supported": 0,
-        "pass": 0,
+        "executed": 17,
+        "supported": 11,
+        "pass": 11,
         "fail": 0,
-        "unsupported": 0,
+        "unsupported": 6,
         "allUnsupported": false
       },
       "existingTests": {
@@ -35331,7 +35556,7 @@
       "leanStatus": "math-model",
       "issue": "https://github.com/TON14/L2Solo/issues/331",
       "knownDivergences": 2,
-      "reason": "vector-executable: existing fixture-corpus test(s) combat_damage_and_support_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/18 oracle vectors executed).",
+      "reason": "vector-executable: existing fixture-corpus test(s) combat_damage_and_support_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/18 oracle vectors executed); l2-c4-conformance adapter supported 9/18 vectors (pass 8, fail 1, unsupported 9).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-cold-world-core/src/hit_rules.rs::calc_heal_amount",
@@ -35343,18 +35568,20 @@
       },
       "blocking": false,
       "executed": true,
-      "status": "pass",
+      "status": "fail",
       "reasons": [
+        "adapter: 1 vector(s) failed",
+        "adapter: 9 vector(s) unsupported",
         "existing tests: 1 passed"
       ],
       "oracleVectors": {
         "total": 18,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 0,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterHandled": 18,
+        "adapterSupported": 9,
+        "unionLowerBound": 9,
+        "unionUpperBound": 9
       },
       "oracleFiles": [
         "oracle-vectors/skill-restore.json"
@@ -35363,7 +35590,34 @@
         "skill.heal#1",
         "skill.heal#2"
       ],
-      "divergenceAssessment": null,
+      "divergenceAssessment": {
+        "kind": "mismatch",
+        "verdict": "documented",
+        "label": "documented divergence (confirm; not new)",
+        "matchingDivergenceIds": [
+          "skill.heal#1",
+          "skill.heal#2"
+        ],
+        "crosswalkApplied": false,
+        "issue": null,
+        "note": "rule has matching divergence id(s): skill.heal#1, skill.heal#2; confirm they explain these mismatches (not new).",
+        "divergences": [
+          {
+            "id": "skill.heal#1",
+            "classification": "documented_behavior",
+            "severity": "low",
+            "summary": "Canonical C4/Lisvus heal is power * 1.3/1.5 with no M.Atk (L2J Lisvus Heal.useSkill; pre-cutover JS matches); Mobius uses MP-consume + sqrt(M.Atk) from a later chronicle. Rule citations now point at lisvus-heal-handler (Heal.useSkill), and the stale calcHealAmount symbol was removed from lisvus-formulas-combat; runtime hot heal gap remains #331.",
+            "issue": "https://github.com/TON14/L2Solo/issues/331"
+          },
+          {
+            "id": "skill.heal#2",
+            "classification": "scope_note",
+            "severity": "low",
+            "summary": "healHot is a forward-compatibility placeholder only: no C4/Lisvus/Mobius skill data uses healHot, and no current rule data reaches it. No observable C4 divergence; keep code support or clean up later without issue.",
+            "issue": "https://github.com/TON14/L2Solo/issues/331"
+          }
+        ]
+      },
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -35371,14 +35625,14 @@
         "doNotTreatAsFinal": false
       },
       "adapter": {
-        "expected": false,
-        "hasAdapter": false,
+        "expected": true,
+        "hasAdapter": true,
         "vectors": 18,
-        "executed": 0,
-        "supported": 0,
-        "pass": 0,
-        "fail": 0,
-        "unsupported": 0,
+        "executed": 18,
+        "supported": 9,
+        "pass": 8,
+        "fail": 1,
+        "unsupported": 9,
         "allUnsupported": false
       },
       "existingTests": {

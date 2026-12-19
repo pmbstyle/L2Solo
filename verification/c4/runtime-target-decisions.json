@@ -83,10 +83,10 @@
       "vector-executable": 181
     },
     "conformanceStatus": {
-      "fail": 25,
+      "fail": 26,
       "not-executed": 105,
-      "pass": 102,
-      "unsupported": 84
+      "pass": 100,
+      "unsupported": 85
     },
     "handoffPriority": {
       "P0": 17,
@@ -137,30 +137,30 @@
       "rulesAtTarget": 316
     },
     "conformance": {
-      "pass": 102,
-      "fail": 25,
-      "unsupported": 84,
+      "pass": 100,
+      "fail": 26,
+      "unsupported": 85,
       "notExecuted": 105
     },
     "adapter": {
-      "handled": 5644,
-      "supported": 4679,
-      "pass": 4492,
-      "fail": 187,
-      "unsupported": 965,
-      "rulesWithAdapter": 198,
-      "rulesWithAdapterExecution": 164,
+      "handled": 5706,
+      "supported": 4726,
+      "pass": 4538,
+      "fail": 188,
+      "unsupported": 980,
+      "rulesWithAdapter": 201,
+      "rulesWithAdapterExecution": 167,
       "rulesAllUnsupported": 34
     },
     "existingOracle": {
       "executed": 549,
       "fileLevel": 626,
-      "unionLower": 5102,
-      "unionUpper": 5102,
+      "unionLower": 5149,
+      "unionUpper": 5149,
       "unionTotal": 7428,
-      "unionPct": 68.69,
-      "adapterSupportedPct": 62.99,
-      "adapterHandledPct": 75.98
+      "unionPct": 69.32,
+      "adapterSupportedPct": 63.62,
+      "adapterHandledPct": 76.82
     },
     "existingTests": {
       "binaries": 6,
@@ -171,10 +171,10 @@
       "complete": true
     },
     "mismatch": {
-      "rules": 25,
-      "vectors": 187,
-      "documentedRules": 25,
-      "documentedVectors": 187,
+      "rules": 26,
+      "vectors": 188,
+      "documentedRules": 26,
+      "documentedVectors": 188,
       "newFindingRules": 0,
       "newFindingVectors": 0
     },
@@ -220,6 +220,7 @@
       "rates.preset_normalization",
       "rates.progression_profile",
       "sa.weapon_passives",
+      "skill.heal",
       "weight.penalty_grade_and_effects"
     ],
     "formal": {

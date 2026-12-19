@@ -4983,6 +4983,18 @@
     },
     {
       "expected": {
+        "amount": 101
+      },
+      "file": "skill-restore.json",
+      "inputs": {
+        "power": 100.5
+      },
+      "message": "amount: expected 101, actual 100.5",
+      "ruleId": "skill.heal",
+      "vectorId": "heal-tie-round"
+    },
+    {
+      "expected": {
         "blocksCombat": false,
         "blocksMove": false,
         "grade": 2,
@@ -6071,12 +6083,12 @@
       "vectors": 9
     },
     {
-      "executed": 0,
+      "executed": 27,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 27,
       "ruleId": "hit.attack_timing",
-      "supported": 0,
+      "supported": 27,
       "unsupported": 0,
       "vectors": 27
     },
@@ -7721,13 +7733,13 @@
       "vectors": 15
     },
     {
-      "executed": 0,
+      "executed": 17,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 11,
       "ruleId": "skill.cast_timeline",
-      "supported": 0,
-      "unsupported": 0,
+      "supported": 11,
+      "unsupported": 6,
       "vectors": 17
     },
     {
@@ -7751,13 +7763,13 @@
       "vectors": 9
     },
     {
-      "executed": 0,
-      "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "executed": 18,
+      "fail": 1,
+      "hasAdapter": true,
+      "pass": 8,
       "ruleId": "skill.heal",
-      "supported": 0,
-      "unsupported": 0,
+      "supported": 9,
+      "unsupported": 9,
       "vectors": 18
     },
     {
@@ -8224,14 +8236,14 @@
   "schemaVersion": 1,
   "tool": "l2-c4-conformance",
   "totals": {
-    "executed": 5644,
-    "fail": 187,
-    "pass": 4492,
+    "executed": 5706,
+    "fail": 188,
+    "pass": 4538,
     "rules": 316,
-    "rulesWithAdapter": 198,
-    "rulesWithAdapterExecution": 164,
-    "supported": 4679,
-    "unsupported": 965,
+    "rulesWithAdapter": 201,
+    "rulesWithAdapterExecution": 167,
+    "supported": 4726,
+    "unsupported": 980,
     "vectors": 7428
   },
   "unsupported": [
@@ -13358,6 +13370,96 @@
       "message": "siege restart destination selection has no pure fn (runtime Siege restartOptions); death_no_penalty_reason covers only death vectors",
       "ruleId": "siege.death_and_restart",
       "vectorId": "restart-attacker-no-hq"
+    },
+    {
+      "file": "skill-restore.json",
+      "message": "skill.cast_timeline: cool-time vector has no standalone pure-core helper",
+      "ruleId": "skill.cast_timeline",
+      "vectorId": "cool-cool-3000"
+    },
+    {
+      "file": "skill-restore.json",
+      "message": "skill.cast_timeline: cool-time vector has no standalone pure-core helper",
+      "ruleId": "skill.cast_timeline",
+      "vectorId": "cool-cool-3000-spiritshot"
+    },
+    {
+      "file": "skill-restore.json",
+      "message": "skill.cast_timeline: cool-time vector has no standalone pure-core helper",
+      "ruleId": "skill.cast_timeline",
+      "vectorId": "cool-cool-3000-physical"
+    },
+    {
+      "file": "skill-restore.json",
+      "message": "skill.cast_timeline: cool-time vector has no standalone pure-core helper",
+      "ruleId": "skill.cast_timeline",
+      "vectorId": "cool-cool-1000-speed500"
+    },
+    {
+      "file": "skill-restore.json",
+      "message": "skill.cast_timeline: cool-time vector has no standalone pure-core helper",
+      "ruleId": "skill.cast_timeline",
+      "vectorId": "cool-cool-3000-static"
+    },
+    {
+      "file": "skill-restore.json",
+      "message": "skill.cast_timeline: cool-time vector has no standalone pure-core helper",
+      "ruleId": "skill.cast_timeline",
+      "vectorId": "cool-cool-zero"
+    },
+    {
+      "file": "skill-restore.json",
+      "message": "skill.heal: healPercent/healStatic/healCleanse/healClamp/gainHpMul require runtime heal pipeline",
+      "ruleId": "skill.heal",
+      "vectorId": "heal-gain-hp-1.2"
+    },
+    {
+      "file": "skill-restore.json",
+      "message": "skill.heal: healPercent/healStatic/healCleanse/healClamp/gainHpMul require runtime heal pipeline",
+      "ruleId": "skill.heal",
+      "vectorId": "heal-gain-hp-cap"
+    },
+    {
+      "file": "skill-restore.json",
+      "message": "skill.heal: healPercent/healStatic/healCleanse/healClamp/gainHpMul require runtime heal pipeline",
+      "ruleId": "skill.heal",
+      "vectorId": "heal-healpercent-10"
+    },
+    {
+      "file": "skill-restore.json",
+      "message": "skill.heal: healPercent/healStatic/healCleanse/healClamp/gainHpMul require runtime heal pipeline",
+      "ruleId": "skill.heal",
+      "vectorId": "heal-healpercent-33"
+    },
+    {
+      "file": "skill-restore.json",
+      "message": "skill.heal: healPercent/healStatic/healCleanse/healClamp/gainHpMul require runtime heal pipeline",
+      "ruleId": "skill.heal",
+      "vectorId": "heal-healpercent-round"
+    },
+    {
+      "file": "skill-restore.json",
+      "message": "skill.heal: healPercent/healStatic/healCleanse/healClamp/gainHpMul require runtime heal pipeline",
+      "ruleId": "skill.heal",
+      "vectorId": "heal-heal-static-ignores-gain"
+    },
+    {
+      "file": "skill-restore.json",
+      "message": "skill.heal: healPercent/healStatic/healCleanse/healClamp/gainHpMul require runtime heal pipeline",
+      "ruleId": "skill.heal",
+      "vectorId": "heal-heal-cleans-before"
+    },
+    {
+      "file": "skill-restore.json",
+      "message": "skill.heal: healPercent/healStatic/healCleanse/healClamp/gainHpMul require runtime heal pipeline",
+      "ruleId": "skill.heal",
+      "vectorId": "heal-heal-clamp-to-max"
+    },
+    {
+      "file": "skill-restore.json",
+      "message": "skill.heal: healPercent/healStatic/healCleanse/healClamp/gainHpMul require runtime heal pipeline",
+      "ruleId": "skill.heal",
+      "vectorId": "heal-heal-overshoot-clamp"
     },
     {
       "file": "skill-restore.json",
