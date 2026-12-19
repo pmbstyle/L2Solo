@@ -7,12 +7,12 @@
     "timestamps": false,
     "inputs": {
       "mapping.json": {
-        "sha256": "2ee40fbe8a0a11f6cc5e8f1e627843a5a27da2f473cd489f25290a09a9592c25",
-        "bytes": 645219
+        "sha256": "51f36a850060c51ac63b3467843e591809129b78b00ae7fd8bc3f8322ab68bd9",
+        "bytes": 644604
       },
       "adapter-results.json": {
-        "sha256": "344d47e0c8e6ac653ed713089cfc1d5f7e673a1774767d927a5bb7360cb0d658",
-        "bytes": 327305
+        "sha256": "1cf207653a9663d8e3ebc68595b0cc5522464f4125e519fcc72c03fee06087c8",
+        "bytes": 319429
       },
       "existing-test-results.json": {
         "sha256": "b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6",
@@ -43,18 +43,18 @@
   "summary": {
     "rules": {
       "total": 316,
-      "executed": 213,
-      "notExecuted": 103,
+      "executed": 215,
+      "notExecuted": 101,
       "byStatus": {
-        "pass": 124,
+        "pass": 126,
         "fail": 5,
         "unsupported": 84,
-        "not-executed": 103
+        "not-executed": 101
       },
       "byConformanceClass": {
-        "vector-executable": 192,
-        "known-divergence": 40,
-        "uncovered": 26,
+        "vector-executable": 195,
+        "known-divergence": 38,
+        "uncovered": 25,
         "runtime-path": 31,
         "data-only": 17,
         "model-only": 10
@@ -73,11 +73,11 @@
     "oracleVectors": {
       "files": 103,
       "total": 7428,
-      "adapterHandled": 6199,
-      "adapterSupported": 5483,
-      "adapterPass": 5472,
+      "adapterHandled": 6249,
+      "adapterSupported": 5544,
+      "adapterPass": 5533,
       "adapterFail": 11,
-      "adapterUnsupported": 716,
+      "adapterUnsupported": 705,
       "executableByExistingOracleTests": 626,
       "fileLevelByExistingOracleTests": 626,
       "executedByExistingOracleTests": 549,
@@ -100,16 +100,16 @@
         "vectorsUpperBound": 495
       },
       "union": {
-        "lowerBound": 5537,
-        "upperBound": 5537,
+        "lowerBound": 5598,
+        "upperBound": 5598,
         "exact": true
       },
       "coverage": {
-        "adapterVerdictPct": 73.82,
-        "adapterHandledPct": 83.45,
+        "adapterVerdictPct": 74.64,
+        "adapterHandledPct": 84.13,
         "existingOracleTestsPct": 7.39,
-        "combinedLowerBoundPct": 74.54,
-        "combinedUpperBoundPct": 74.54
+        "combinedLowerBoundPct": 75.36,
+        "combinedUpperBoundPct": 75.36
       },
       "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7428 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
     },
@@ -123,20 +123,20 @@
     },
     "adapters": {
       "rules": 316,
-      "rulesWithAdapter": 210,
-      "rulesExecuted": 210,
-      "rulesSupported": 188,
-      "rulesFullyPassing": 121,
+      "rulesWithAdapter": 212,
+      "rulesExecuted": 212,
+      "rulesSupported": 191,
+      "rulesFullyPassing": 123,
       "rulesWithFailures": 5,
       "rulesWithUnsupported": 85,
-      "rulesAllUnsupported": 22,
+      "rulesAllUnsupported": 21,
       "vectors": 7428,
-      "executed": 6199,
-      "supported": 5483,
-      "rulesWithAdapterExecution": 188,
-      "pass": 5472,
+      "executed": 6249,
+      "supported": 5544,
+      "rulesWithAdapterExecution": 191,
+      "pass": 5533,
       "fail": 11,
-      "unsupported": 716
+      "unsupported": 705
     },
     "failures": {
       "adapter": 11,
@@ -159,21 +159,21 @@
       "openRules": 0
     },
     "unsupported": {
-      "vectors": 716,
+      "vectors": 705,
       "rules": 85,
-      "allUnsupportedRules": 22,
-      "allUnsupportedVectors": 396
+      "allUnsupportedRules": 21,
+      "allUnsupportedVectors": 377
     },
     "uncovered": {
-      "rules": 26,
-      "noExecutorRules": 103,
-      "mappingTotal": 26
+      "rules": 25,
+      "noExecutorRules": 101,
+      "mappingTotal": 25
     },
     "handoff": {
-      "P0": 15,
+      "P0": 14,
       "P1": 40,
       "P2": 2,
-      "none": 259,
+      "none": 260,
       "total": 316
     },
     "blocking": {
@@ -281,35 +281,35 @@
   },
   "byConformanceClass": {
     "vector-executable": {
-      "rules": 192,
-      "executed": 192,
+      "rules": 195,
+      "executed": 195,
       "notExecuted": 0,
-      "passing": 124,
+      "passing": 126,
       "failing": 5,
-      "unsupported": 63,
+      "unsupported": 64,
       "byStatus": {
-        "pass": 124,
+        "pass": 126,
         "fail": 5,
-        "unsupported": 63,
+        "unsupported": 64,
         "not-executed": 0
       },
       "oracleVectors": {
-        "total": 5954,
+        "total": 6023,
         "executableByExistingOracleTests": 626,
         "executedByExistingOracleTests": 549,
-        "adapterHandled": 5881,
-        "adapterSupported": 5483,
-        "unionLowerBound": 5537,
-        "unionUpperBound": 5537
+        "adapterHandled": 5950,
+        "adapterSupported": 5544,
+        "unionLowerBound": 5598,
+        "unionUpperBound": 5598
       },
       "adapter": {
-        "rulesWithAdapter": 189,
-        "rulesExecuted": 189,
-        "supported": 5483,
-        "executed": 5881,
-        "pass": 5472,
+        "rulesWithAdapter": 192,
+        "rulesExecuted": 192,
+        "supported": 5544,
+        "executed": 5950,
+        "pass": 5533,
         "fail": 11,
-        "unsupported": 398,
+        "unsupported": 406,
         "allUnsupportedRules": 1
       },
       "existingTests": {
@@ -320,12 +320,12 @@
         "failedTests": 0,
         "missingTestRefs": 0
       },
-      "percentOfRules": 60.76
+      "percentOfRules": 61.71
     },
     "known-divergence": {
-      "rules": 40,
+      "rules": 38,
       "executed": 3,
-      "notExecuted": 37,
+      "notExecuted": 35,
       "passing": 0,
       "failing": 0,
       "unsupported": 3,
@@ -333,10 +333,10 @@
         "pass": 0,
         "fail": 0,
         "unsupported": 3,
-        "not-executed": 37
+        "not-executed": 35
       },
       "oracleVectors": {
-        "total": 587,
+        "total": 537,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 47,
@@ -362,39 +362,39 @@
         "failedTests": 0,
         "missingTestRefs": 0
       },
-      "percentOfRules": 12.66
+      "percentOfRules": 12.03
     },
     "uncovered": {
-      "rules": 26,
-      "executed": 17,
+      "rules": 25,
+      "executed": 16,
       "notExecuted": 9,
       "passing": 0,
       "failing": 0,
-      "unsupported": 17,
+      "unsupported": 16,
       "byStatus": {
         "pass": 0,
         "fail": 0,
-        "unsupported": 17,
+        "unsupported": 16,
         "not-executed": 9
       },
       "oracleVectors": {
-        "total": 401,
+        "total": 382,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 249,
+        "adapterHandled": 230,
         "adapterSupported": 0,
         "unionLowerBound": 0,
         "unionUpperBound": 0
       },
       "adapter": {
-        "rulesWithAdapter": 17,
-        "rulesExecuted": 17,
+        "rulesWithAdapter": 16,
+        "rulesExecuted": 16,
         "supported": 0,
-        "executed": 249,
+        "executed": 230,
         "pass": 0,
         "fail": 0,
-        "unsupported": 249,
-        "allUnsupportedRules": 17
+        "unsupported": 230,
+        "allUnsupportedRules": 16
       },
       "existingTests": {
         "rulesWithExistingTests": 0,
@@ -404,7 +404,7 @@
         "failedTests": 0,
         "missingTestRefs": 0
       },
-      "percentOfRules": 8.23
+      "percentOfRules": 7.91
     },
     "runtime-path": {
       "rules": 31,
@@ -583,35 +583,35 @@
     },
     "D2": {
       "rules": 40,
-      "executed": 32,
-      "notExecuted": 8,
-      "passing": 23,
+      "executed": 34,
+      "notExecuted": 6,
+      "passing": 25,
       "failing": 0,
       "unsupported": 9,
       "byStatus": {
-        "pass": 23,
+        "pass": 25,
         "fail": 0,
         "unsupported": 9,
-        "not-executed": 8
+        "not-executed": 6
       },
       "oracleVectors": {
         "total": 1064,
         "executableByExistingOracleTests": 184,
         "executedByExistingOracleTests": 121,
-        "adapterHandled": 866,
-        "adapterSupported": 765,
-        "unionLowerBound": 813,
-        "unionUpperBound": 813
+        "adapterHandled": 916,
+        "adapterSupported": 826,
+        "unionLowerBound": 874,
+        "unionUpperBound": 874
       },
       "adapter": {
-        "rulesWithAdapter": 31,
-        "rulesExecuted": 31,
-        "supported": 765,
-        "executed": 866,
-        "pass": 765,
+        "rulesWithAdapter": 33,
+        "rulesExecuted": 33,
+        "supported": 826,
+        "executed": 916,
+        "pass": 826,
         "fail": 0,
-        "unsupported": 101,
-        "allUnsupportedRules": 3
+        "unsupported": 90,
+        "allUnsupportedRules": 2
       },
       "existingTests": {
         "rulesWithExistingTests": 13,
@@ -622,9 +622,9 @@
         "missingTestRefs": 0
       },
       "byClass": {
-        "vector-executable": 29,
-        "known-divergence": 3,
-        "uncovered": 6,
+        "vector-executable": 32,
+        "known-divergence": 1,
+        "uncovered": 5,
         "runtime-path": 2
       }
     },
@@ -915,11 +915,11 @@
   "oracleVectors": {
     "files": 103,
     "total": 7428,
-    "adapterHandled": 6199,
-    "adapterSupported": 5483,
-    "adapterPass": 5472,
+    "adapterHandled": 6249,
+    "adapterSupported": 5544,
+    "adapterPass": 5533,
     "adapterFail": 11,
-    "adapterUnsupported": 716,
+    "adapterUnsupported": 705,
     "executableByExistingOracleTests": 626,
     "fileLevelByExistingOracleTests": 626,
     "executedByExistingOracleTests": 549,
@@ -942,16 +942,16 @@
       "vectorsUpperBound": 495
     },
     "union": {
-      "lowerBound": 5537,
-      "upperBound": 5537,
+      "lowerBound": 5598,
+      "upperBound": 5598,
       "exact": true
     },
     "coverage": {
-      "adapterVerdictPct": 73.82,
-      "adapterHandledPct": 83.45,
+      "adapterVerdictPct": 74.64,
+      "adapterHandledPct": 84.13,
       "existingOracleTestsPct": 7.39,
-      "combinedLowerBoundPct": 74.54,
-      "combinedUpperBoundPct": 74.54
+      "combinedLowerBoundPct": 75.36,
+      "combinedUpperBoundPct": 75.36
     },
     "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7428 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
   },
@@ -1045,20 +1045,20 @@
   },
   "adapters": {
     "rules": 316,
-    "rulesWithAdapter": 210,
-    "rulesExecuted": 210,
-    "rulesSupported": 188,
-    "rulesFullyPassing": 121,
+    "rulesWithAdapter": 212,
+    "rulesExecuted": 212,
+    "rulesSupported": 191,
+    "rulesFullyPassing": 123,
     "rulesWithFailures": 5,
     "rulesWithUnsupported": 85,
-    "rulesAllUnsupported": 22,
+    "rulesAllUnsupported": 21,
     "vectors": 7428,
-    "executed": 6199,
-    "supported": 5483,
-    "rulesWithAdapterExecution": 188,
-    "pass": 5472,
+    "executed": 6249,
+    "supported": 5544,
+    "rulesWithAdapterExecution": 191,
+    "pass": 5533,
     "fail": 11,
-    "unsupported": 716
+    "unsupported": 705
   },
   "failures": [
     {
@@ -1885,12 +1885,12 @@
     }
   },
   "unsupported": {
-    "vectors": 716,
+    "vectors": 705,
     "rules": 85,
     "withMatchingDivergence": 65,
     "allUnsupported": {
-      "count": 22,
-      "vectors": 396,
+      "count": 21,
+      "vectors": 377,
       "ruleIds": [
         "aggro.hate_table",
         "clan.invite_conditions",
@@ -1900,7 +1900,6 @@
         "event.seven_signs_festival_kill",
         "exp.experience_table",
         "exp.kill_reward_eligibility",
-        "item.pet_locked_guards",
         "progression.level_up_skills",
         "prototype.geodata_model",
         "pvp.flag_state",
@@ -1927,7 +1926,6 @@
         "death.npc_kill_item_drop",
         "event.seven_signs_festival_kill",
         "exp.kill_reward_eligibility",
-        "item.pet_locked_guards",
         "progression.level_up_skills",
         "prototype.geodata_model",
         "pvp.flag_state",
@@ -2213,34 +2211,6 @@
           "label": "all vectors unsupported - adapter cannot execute this rule (unsupported-shape limitation; not adapter-executable)",
           "crosswalkApplied": false,
           "note": "all 19 vector(s) unsupported: adapter-shape limitation, not adapter-executable; rule has no existing-test coverage, so it is not executable by the current harness; related documented divergence(s): death.npc_kill_item_drop#1, death.npc_kill_item_drop#2"
-        }
-      },
-      {
-        "ruleId": "item.pet_locked_guards",
-        "vectors": 19,
-        "messages": [
-          "item.pet_locked_guards: per-boundary pet-locked guards (sell/trade/warehouse-deposit/warehouse-withdraw/private-store/drop/craft-material) live only in private l2-server runtime guards and pre-cutover JS; no shared pure guard function exists (native guards are inconsistent, issue 337); is_drop_restricted and PkDropPolicy are different predicates",
-          "item.pet_locked_guards: petLocked(inUse, dead, expired) exists only in Lean C4Spec/Items.lean and pre-cutover JS; no Rust pure function in dependency crates computes pet-metadata lock state (l2-items-core::paperdoll::is_drop_restricted covers fixed item ids 5789/5790/3870/regalia only, and l2-cold-world-core::pk_drop::PkDropItemInfo::eligible is PK-death drop policy, not this predicate)"
-        ],
-        "matchingDivergenceIds": [
-          "item.pet_locked_guards#1"
-        ],
-        "divergences": [
-          {
-            "id": "item.pet_locked_guards#1",
-            "classification": "implementation_gap",
-            "severity": "medium",
-            "summary": "Native pet-locked guards are inconsistent: sell rejects any pet metadata row while trade/warehouse/store/drop/craft accept pet-locked items; pre-cutover JS refuses pet-locked at every boundary and allows selling an alive unused pet (issue 337).",
-            "issue": "https://github.com/TON14/L2Solo/issues/337"
-          }
-        ],
-        "allUnsupported": true,
-        "existingTestExecutable": false,
-        "assessment": {
-          "verdict": "unsupported",
-          "label": "all vectors unsupported - adapter cannot execute this rule (unsupported-shape limitation; not adapter-executable)",
-          "crosswalkApplied": false,
-          "note": "all 19 vector(s) unsupported: adapter-shape limitation, not adapter-executable; rule has no existing-test coverage, so it is not executable by the current harness; related documented divergence(s): item.pet_locked_guards#1"
         }
       },
       {
@@ -2957,6 +2927,36 @@
           "label": "adapter limitation (not a mismatch)",
           "crosswalkApplied": false,
           "note": "adapter limitation (not a mismatch); related documented divergence(s): effect.periodic_ticks#1, effect.periodic_ticks#2"
+        }
+      },
+      {
+        "ruleId": "item.pet_locked_guards",
+        "vectors": 8,
+        "messages": [
+          "item.pet_locked_guards: boundary 'craft-material' has no pure-core pet_locked parameter",
+          "item.pet_locked_guards: boundary 'drop' has no pure-core pet_locked parameter",
+          "item.pet_locked_guards: boundary 'private-store' has no pure-core pet_locked parameter",
+          "item.pet_locked_guards: boundary 'sell' has no pure-core pet_locked parameter"
+        ],
+        "matchingDivergenceIds": [
+          "item.pet_locked_guards#1"
+        ],
+        "divergences": [
+          {
+            "id": "item.pet_locked_guards#1",
+            "classification": "implementation_gap",
+            "severity": "medium",
+            "summary": "Native pet-locked guards are inconsistent: sell rejects any pet metadata row while trade/warehouse/store/drop/craft accept pet-locked items; pre-cutover JS refuses pet-locked at every boundary and allows selling an alive unused pet (issue 337).",
+            "issue": "https://github.com/TON14/L2Solo/issues/337"
+          }
+        ],
+        "allUnsupported": false,
+        "existingTestExecutable": false,
+        "assessment": {
+          "verdict": "unsupported",
+          "label": "adapter limitation (not a mismatch)",
+          "crosswalkApplied": false,
+          "note": "adapter limitation (not a mismatch); related documented divergence(s): item.pet_locked_guards#1"
         }
       },
       {
@@ -6587,115 +6587,49 @@
         "ruleId": "item.pet_locked_guards",
         "vectorId": "boundary-craft-material-alive",
         "file": "item-rules.json",
-        "message": "item.pet_locked_guards: per-boundary pet-locked guards (sell/trade/warehouse-deposit/warehouse-withdraw/private-store/drop/craft-material) live only in private l2-server runtime guards and pre-cutover JS; no shared pure guard function exists (native guards are inconsistent, issue 337); is_drop_restricted and PkDropPolicy are different predicates"
+        "message": "item.pet_locked_guards: boundary 'craft-material' has no pure-core pet_locked parameter"
       },
       {
         "ruleId": "item.pet_locked_guards",
         "vectorId": "boundary-craft-material-locked",
         "file": "item-rules.json",
-        "message": "item.pet_locked_guards: per-boundary pet-locked guards (sell/trade/warehouse-deposit/warehouse-withdraw/private-store/drop/craft-material) live only in private l2-server runtime guards and pre-cutover JS; no shared pure guard function exists (native guards are inconsistent, issue 337); is_drop_restricted and PkDropPolicy are different predicates"
+        "message": "item.pet_locked_guards: boundary 'craft-material' has no pure-core pet_locked parameter"
       },
       {
         "ruleId": "item.pet_locked_guards",
         "vectorId": "boundary-drop-alive",
         "file": "item-rules.json",
-        "message": "item.pet_locked_guards: per-boundary pet-locked guards (sell/trade/warehouse-deposit/warehouse-withdraw/private-store/drop/craft-material) live only in private l2-server runtime guards and pre-cutover JS; no shared pure guard function exists (native guards are inconsistent, issue 337); is_drop_restricted and PkDropPolicy are different predicates"
+        "message": "item.pet_locked_guards: boundary 'drop' has no pure-core pet_locked parameter"
       },
       {
         "ruleId": "item.pet_locked_guards",
         "vectorId": "boundary-drop-locked",
         "file": "item-rules.json",
-        "message": "item.pet_locked_guards: per-boundary pet-locked guards (sell/trade/warehouse-deposit/warehouse-withdraw/private-store/drop/craft-material) live only in private l2-server runtime guards and pre-cutover JS; no shared pure guard function exists (native guards are inconsistent, issue 337); is_drop_restricted and PkDropPolicy are different predicates"
+        "message": "item.pet_locked_guards: boundary 'drop' has no pure-core pet_locked parameter"
       },
       {
         "ruleId": "item.pet_locked_guards",
         "vectorId": "boundary-private-store-alive",
         "file": "item-rules.json",
-        "message": "item.pet_locked_guards: per-boundary pet-locked guards (sell/trade/warehouse-deposit/warehouse-withdraw/private-store/drop/craft-material) live only in private l2-server runtime guards and pre-cutover JS; no shared pure guard function exists (native guards are inconsistent, issue 337); is_drop_restricted and PkDropPolicy are different predicates"
+        "message": "item.pet_locked_guards: boundary 'private-store' has no pure-core pet_locked parameter"
       },
       {
         "ruleId": "item.pet_locked_guards",
         "vectorId": "boundary-private-store-locked",
         "file": "item-rules.json",
-        "message": "item.pet_locked_guards: per-boundary pet-locked guards (sell/trade/warehouse-deposit/warehouse-withdraw/private-store/drop/craft-material) live only in private l2-server runtime guards and pre-cutover JS; no shared pure guard function exists (native guards are inconsistent, issue 337); is_drop_restricted and PkDropPolicy are different predicates"
+        "message": "item.pet_locked_guards: boundary 'private-store' has no pure-core pet_locked parameter"
       },
       {
         "ruleId": "item.pet_locked_guards",
         "vectorId": "boundary-sell-alive",
         "file": "item-rules.json",
-        "message": "item.pet_locked_guards: per-boundary pet-locked guards (sell/trade/warehouse-deposit/warehouse-withdraw/private-store/drop/craft-material) live only in private l2-server runtime guards and pre-cutover JS; no shared pure guard function exists (native guards are inconsistent, issue 337); is_drop_restricted and PkDropPolicy are different predicates"
+        "message": "item.pet_locked_guards: boundary 'sell' has no pure-core pet_locked parameter"
       },
       {
         "ruleId": "item.pet_locked_guards",
         "vectorId": "boundary-sell-locked",
         "file": "item-rules.json",
-        "message": "item.pet_locked_guards: per-boundary pet-locked guards (sell/trade/warehouse-deposit/warehouse-withdraw/private-store/drop/craft-material) live only in private l2-server runtime guards and pre-cutover JS; no shared pure guard function exists (native guards are inconsistent, issue 337); is_drop_restricted and PkDropPolicy are different predicates"
-      },
-      {
-        "ruleId": "item.pet_locked_guards",
-        "vectorId": "boundary-trade-alive",
-        "file": "item-rules.json",
-        "message": "item.pet_locked_guards: per-boundary pet-locked guards (sell/trade/warehouse-deposit/warehouse-withdraw/private-store/drop/craft-material) live only in private l2-server runtime guards and pre-cutover JS; no shared pure guard function exists (native guards are inconsistent, issue 337); is_drop_restricted and PkDropPolicy are different predicates"
-      },
-      {
-        "ruleId": "item.pet_locked_guards",
-        "vectorId": "boundary-trade-locked",
-        "file": "item-rules.json",
-        "message": "item.pet_locked_guards: per-boundary pet-locked guards (sell/trade/warehouse-deposit/warehouse-withdraw/private-store/drop/craft-material) live only in private l2-server runtime guards and pre-cutover JS; no shared pure guard function exists (native guards are inconsistent, issue 337); is_drop_restricted and PkDropPolicy are different predicates"
-      },
-      {
-        "ruleId": "item.pet_locked_guards",
-        "vectorId": "boundary-warehouse-deposit-alive",
-        "file": "item-rules.json",
-        "message": "item.pet_locked_guards: per-boundary pet-locked guards (sell/trade/warehouse-deposit/warehouse-withdraw/private-store/drop/craft-material) live only in private l2-server runtime guards and pre-cutover JS; no shared pure guard function exists (native guards are inconsistent, issue 337); is_drop_restricted and PkDropPolicy are different predicates"
-      },
-      {
-        "ruleId": "item.pet_locked_guards",
-        "vectorId": "boundary-warehouse-deposit-locked",
-        "file": "item-rules.json",
-        "message": "item.pet_locked_guards: per-boundary pet-locked guards (sell/trade/warehouse-deposit/warehouse-withdraw/private-store/drop/craft-material) live only in private l2-server runtime guards and pre-cutover JS; no shared pure guard function exists (native guards are inconsistent, issue 337); is_drop_restricted and PkDropPolicy are different predicates"
-      },
-      {
-        "ruleId": "item.pet_locked_guards",
-        "vectorId": "boundary-warehouse-withdraw-alive",
-        "file": "item-rules.json",
-        "message": "item.pet_locked_guards: per-boundary pet-locked guards (sell/trade/warehouse-deposit/warehouse-withdraw/private-store/drop/craft-material) live only in private l2-server runtime guards and pre-cutover JS; no shared pure guard function exists (native guards are inconsistent, issue 337); is_drop_restricted and PkDropPolicy are different predicates"
-      },
-      {
-        "ruleId": "item.pet_locked_guards",
-        "vectorId": "boundary-warehouse-withdraw-locked",
-        "file": "item-rules.json",
-        "message": "item.pet_locked_guards: per-boundary pet-locked guards (sell/trade/warehouse-deposit/warehouse-withdraw/private-store/drop/craft-material) live only in private l2-server runtime guards and pre-cutover JS; no shared pure guard function exists (native guards are inconsistent, issue 337); is_drop_restricted and PkDropPolicy are different predicates"
-      },
-      {
-        "ruleId": "item.pet_locked_guards",
-        "vectorId": "pet-state-false-false-false",
-        "file": "item-rules.json",
-        "message": "item.pet_locked_guards: petLocked(inUse, dead, expired) exists only in Lean C4Spec/Items.lean and pre-cutover JS; no Rust pure function in dependency crates computes pet-metadata lock state (l2-items-core::paperdoll::is_drop_restricted covers fixed item ids 5789/5790/3870/regalia only, and l2-cold-world-core::pk_drop::PkDropItemInfo::eligible is PK-death drop policy, not this predicate)"
-      },
-      {
-        "ruleId": "item.pet_locked_guards",
-        "vectorId": "pet-state-false-false-true",
-        "file": "item-rules.json",
-        "message": "item.pet_locked_guards: petLocked(inUse, dead, expired) exists only in Lean C4Spec/Items.lean and pre-cutover JS; no Rust pure function in dependency crates computes pet-metadata lock state (l2-items-core::paperdoll::is_drop_restricted covers fixed item ids 5789/5790/3870/regalia only, and l2-cold-world-core::pk_drop::PkDropItemInfo::eligible is PK-death drop policy, not this predicate)"
-      },
-      {
-        "ruleId": "item.pet_locked_guards",
-        "vectorId": "pet-state-false-true-false",
-        "file": "item-rules.json",
-        "message": "item.pet_locked_guards: petLocked(inUse, dead, expired) exists only in Lean C4Spec/Items.lean and pre-cutover JS; no Rust pure function in dependency crates computes pet-metadata lock state (l2-items-core::paperdoll::is_drop_restricted covers fixed item ids 5789/5790/3870/regalia only, and l2-cold-world-core::pk_drop::PkDropItemInfo::eligible is PK-death drop policy, not this predicate)"
-      },
-      {
-        "ruleId": "item.pet_locked_guards",
-        "vectorId": "pet-state-true-false-false",
-        "file": "item-rules.json",
-        "message": "item.pet_locked_guards: petLocked(inUse, dead, expired) exists only in Lean C4Spec/Items.lean and pre-cutover JS; no Rust pure function in dependency crates computes pet-metadata lock state (l2-items-core::paperdoll::is_drop_restricted covers fixed item ids 5789/5790/3870/regalia only, and l2-cold-world-core::pk_drop::PkDropItemInfo::eligible is PK-death drop policy, not this predicate)"
-      },
-      {
-        "ruleId": "item.pet_locked_guards",
-        "vectorId": "pet-state-true-true-true",
-        "file": "item-rules.json",
-        "message": "item.pet_locked_guards: petLocked(inUse, dead, expired) exists only in Lean C4Spec/Items.lean and pre-cutover JS; no Rust pure function in dependency crates computes pet-metadata lock state (l2-items-core::paperdoll::is_drop_restricted covers fixed item ids 5789/5790/3870/regalia only, and l2-cold-world-core::pk_drop::PkDropItemInfo::eligible is PK-death drop policy, not this predicate)"
+        "message": "item.pet_locked_guards: boundary 'sell' has no pure-core pet_locked parameter"
       },
       {
         "ruleId": "item.stackable_semantics",
@@ -8926,8 +8860,8 @@
     ]
   },
   "uncovered": {
-    "count": 26,
-    "mappingTotal": 26,
+    "count": 25,
+    "mappingTotal": 25,
     "rules": [
       {
         "ruleId": "exp.kill_reward_eligibility",
@@ -9141,63 +9075,6 @@
             "crates/l2-server/src/game_server/craft.rs::check_craft_limits",
             "crates/l2-server/src/game_server/shop.rs::on_purchase",
             "crates/l2-server/src/persistence.rs::settle_player_trade"
-          ]
-        },
-        "knownDivergences": 1,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "item.pet_locked_guards",
-        "domain": "D2",
-        "title": "Pet-locked item predicate and per-boundary guards",
-        "conformanceClass": "uncovered",
-        "handoffPriority": "P0",
-        "reason": "uncovered: pure-core implementation exists (1 symbol(s)) and 19 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=open; adapter registered but all 19 vectors are Unsupported (shape/runtime limitation); falls back to uncovered.",
-        "issue": "https://github.com/TON14/L2Solo/issues/337",
-        "status": "unsupported",
-        "executed": true,
-        "oracleVectors": {
-          "total": 19,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 19,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/item-rules.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "executed": 19,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 19
-        },
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-items-core/src/paperdoll.rs::is_drop_restricted"
-          ],
-          "runtime": [
-            "crates/l2-server/src/game_server/shop.rs::can_sell_item",
-            "crates/l2-server/src/game_server/trade.rs::is_tradeable_item",
-            "crates/l2-server/src/game_server/warehouse.rs::can_deposit_item",
-            "crates/l2-server/src/game_server/private_store.rs::is_restricted_store_item",
-            "crates/l2-server/src/game_server/ground_items.rs::on_drop_item",
-            "crates/l2-server/src/persistence.rs::sell_to_npc"
           ]
         },
         "knownDivergences": 1,
@@ -10331,7 +10208,7 @@
         }
       }
     ],
-    "noExecutorCount": 103,
+    "noExecutorCount": 101,
     "noExecutorRules": [
       "aggro.festival_swarm",
       "aggro.social_assist",
@@ -10432,25 +10309,23 @@
       "summon.pet_cubic",
       "targeting.player_select_attack",
       "trade.escrow_lifecycle",
-      "trade.item_eligibility",
-      "warehouse.item_eligibility",
       "zone.arena_giran",
       "zone.water_underwater"
     ]
   },
   "handoff": {
     "counts": {
-      "P0": 15,
+      "P0": 14,
       "P1": 40,
       "P2": 2,
-      "none": 259,
+      "none": 260,
       "total": 316
     },
     "mappingTotals": {
-      "handoffP0": 15,
+      "handoffP0": 14,
       "handoffP1": 40,
       "handoffP2": 2,
-      "uncovered": 26
+      "uncovered": 25
     },
     "P0": [
       {
@@ -10498,63 +10373,6 @@
             "crates/l2-server/src/game_server/client_requests.rs::on_recipe_shop_make_info",
             "crates/l2-server/src/game_server/client_requests.rs::on_recipe_shop_make_item",
             "crates/l2-server/src/game_server/client_requests.rs::on_recipe_shop_manage_prev"
-          ]
-        },
-        "knownDivergences": 1,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "item.pet_locked_guards",
-        "domain": "D2",
-        "title": "Pet-locked item predicate and per-boundary guards",
-        "conformanceClass": "uncovered",
-        "handoffPriority": "P0",
-        "reason": "uncovered: pure-core implementation exists (1 symbol(s)) and 19 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=open; adapter registered but all 19 vectors are Unsupported (shape/runtime limitation); falls back to uncovered.",
-        "issue": "https://github.com/TON14/L2Solo/issues/337",
-        "status": "unsupported",
-        "executed": true,
-        "oracleVectors": {
-          "total": 19,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 19,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/item-rules.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "executed": 19,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 19
-        },
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-items-core/src/paperdoll.rs::is_drop_restricted"
-          ],
-          "runtime": [
-            "crates/l2-server/src/game_server/shop.rs::can_sell_item",
-            "crates/l2-server/src/game_server/trade.rs::is_tradeable_item",
-            "crates/l2-server/src/game_server/warehouse.rs::can_deposit_item",
-            "crates/l2-server/src/game_server/private_store.rs::is_restricted_store_item",
-            "crates/l2-server/src/game_server/ground_items.rs::on_drop_item",
-            "crates/l2-server/src/persistence.rs::sell_to_npc"
           ]
         },
         "knownDivergences": 1,
@@ -20192,13 +20010,13 @@
       "ruleId": "item.pet_locked_guards",
       "domain": "D2",
       "title": "Pet-locked item predicate and per-boundary guards",
-      "conformanceClass": "uncovered",
-      "handoffPriority": "P0",
+      "conformanceClass": "vector-executable",
+      "handoffPriority": "none",
       "classification": "tested-only",
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/337",
       "knownDivergences": 1,
-      "reason": "uncovered: pure-core implementation exists (1 symbol(s)) and 19 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=open; adapter registered but all 19 vectors are Unsupported (shape/runtime limitation); falls back to uncovered.",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 11/19 vectors (pass 11, fail 0, unsupported 8).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-items-core/src/paperdoll.rs::is_drop_restricted"
@@ -20216,16 +20034,16 @@
       "executed": true,
       "status": "unsupported",
       "reasons": [
-        "adapter: 19 vector(s) unsupported"
+        "adapter: 8 vector(s) unsupported"
       ],
       "oracleVectors": {
         "total": 19,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 19,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterSupported": 11,
+        "unionLowerBound": 11,
+        "unionUpperBound": 11
       },
       "oracleFiles": [
         "oracle-vectors/item-rules.json"
@@ -20264,11 +20082,11 @@
         "hasAdapter": true,
         "vectors": 19,
         "executed": 19,
-        "supported": 0,
-        "pass": 0,
+        "supported": 11,
+        "pass": 11,
         "fail": 0,
-        "unsupported": 19,
-        "allUnsupported": true
+        "unsupported": 8,
+        "allUnsupported": false
       },
       "existingTests": {
         "referenced": [],
@@ -21306,13 +21124,13 @@
       "ruleId": "trade.item_eligibility",
       "domain": "D2",
       "title": "Trade offer eligibility, restrictions and line/count policy",
-      "conformanceClass": "known-divergence",
+      "conformanceClass": "vector-executable",
       "handoffPriority": "none",
       "classification": "tested-only",
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/337",
       "knownDivergences": 2,
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap, policy_decision (reference_divergence/implementation_gap/runtime_gap present); gapStatus=partial; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 20/20 vectors (pass 20, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -21323,19 +21141,19 @@
         ]
       },
       "blocking": false,
-      "executed": false,
-      "status": "not-executed",
+      "executed": true,
+      "status": "pass",
       "reasons": [
-        "no executor mapped (no existing test and no adapter)"
+        "adapter: 20/20 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 20,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 0,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterHandled": 20,
+        "adapterSupported": 20,
+        "unionLowerBound": 20,
+        "unionUpperBound": 20
       },
       "oracleFiles": [
         "oracle-vectors/trade-settlement.json"
@@ -21352,12 +21170,12 @@
         "doNotTreatAsFinal": false
       },
       "adapter": {
-        "expected": false,
-        "hasAdapter": false,
+        "expected": true,
+        "hasAdapter": true,
         "vectors": 20,
-        "executed": 0,
-        "supported": 0,
-        "pass": 0,
+        "executed": 20,
+        "supported": 20,
+        "pass": 20,
         "fail": 0,
         "unsupported": 0,
         "allUnsupported": false
@@ -21749,13 +21567,13 @@
       "ruleId": "warehouse.item_eligibility",
       "domain": "D2",
       "title": "Warehouse deposit/withdraw item eligibility, blocked states and NPC/window guards",
-      "conformanceClass": "known-divergence",
+      "conformanceClass": "vector-executable",
       "handoffPriority": "none",
       "classification": "tested-only",
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/337",
       "knownDivergences": 2,
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_edge, implementation_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=partial; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 30/30 vectors (pass 30, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -21768,19 +21586,19 @@
         ]
       },
       "blocking": false,
-      "executed": false,
-      "status": "not-executed",
+      "executed": true,
+      "status": "pass",
       "reasons": [
-        "no executor mapped (no existing test and no adapter)"
+        "adapter: 30/30 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 30,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 0,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterHandled": 30,
+        "adapterSupported": 30,
+        "unionLowerBound": 30,
+        "unionUpperBound": 30
       },
       "oracleFiles": [
         "oracle-vectors/warehouse-eligibility.json"
@@ -21797,12 +21615,12 @@
         "doNotTreatAsFinal": false
       },
       "adapter": {
-        "expected": false,
-        "hasAdapter": false,
+        "expected": true,
+        "hasAdapter": true,
         "vectors": 30,
-        "executed": 0,
-        "supported": 0,
-        "pass": 0,
+        "executed": 30,
+        "supported": 30,
+        "pass": 30,
         "fail": 0,
         "unsupported": 0,
         "allUnsupported": false

@@ -3,6 +3,7 @@
 
 pub mod armor_sets;
 pub mod dual_swords;
+pub mod eligibility;
 pub mod enchant_rules;
 pub mod equipment_skills;
 pub mod equipment_skills_data;

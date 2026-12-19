@@ -30,7 +30,10 @@ use l2_c4_protocol::game_responses::{
     encode_action_failed, encode_console_text, encode_send_trade_request, encode_status_update,
     encode_trade_done, ConsoleParam,
 };
-use l2_items_core::paperdoll::is_castle_regalia;
+use l2_items_core::eligibility::{
+    is_tradeable_item as is_tradeable_item_core,
+    MAX_TRADE_LINES,
+};
 
 use crate::data_loader::LoadedWorldData;
 use crate::persistence::{
@@ -43,12 +46,7 @@ use super::*;
 const TRADE_RANGE: f64 = 150.0;
 /// C4 `REQUEST_TIMEOUT` (15 s) for an unanswered trade request.
 const TRADE_REQUEST_TIMEOUT_MS: u64 = 15_000;
-/// Defensive upper bound on one side's offered lines.
-const MAX_TRADE_LINES: usize = 64;
 const SYSMSG_S1_S2: i32 = 614;
-const BEGINNER_SOULSHOT_ID: u32 = 5789;
-const BEGINNER_SPIRITSHOT_ID: u32 = 5790;
-const AMBITION_SEAL_ID: u32 = 3870;
 
 /// One pending trade request tracked on both sessions (incoming on the target,
 /// outgoing on the requestor).
@@ -280,21 +278,18 @@ pub(super) fn on_session_removed(
 /// C4 item tradeability: inventory item, not equipped, not a quest/pet-collar,
 /// not a restricted beginner shot / regalia / ambition seal, positive amount.
 fn is_tradeable_item(world_data: &LoadedWorldData, item: &ItemRecord) -> bool {
-    if item.amount <= 0 || item.equipped {
-        return false;
-    }
-    if matches!(
-        item.self_id,
-        BEGINNER_SOULSHOT_ID | BEGINNER_SPIRITSHOT_ID | AMBITION_SEAL_ID
-    ) || is_castle_regalia(item.self_id)
-        || item.class2 == 3
-    {
-        return false;
-    }
-    !world_data
+    let kind = world_data
         .static_world
         .get_item_meta(item.self_id)
-        .is_some_and(|meta| meta.kind == "Other.Quest" || meta.kind == "Other.PetCollar")
+        .map(|meta| meta.kind.as_str());
+    is_tradeable_item_core(
+        item.self_id,
+        item.amount,
+        item.equipped,
+        i32::from(item.class2),
+        kind,
+        false,
+    )
 }
 
 fn is_stackable_item(world_data: &LoadedWorldData, self_id: u32) -> bool {
