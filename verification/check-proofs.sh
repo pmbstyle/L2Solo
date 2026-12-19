@@ -196,7 +196,13 @@ for key in $TARGETS; do
 
   echo "== [$key] lake build (Lean 4.36.0) =="
   BUILD_LOG="$(mktemp "${TMPDIR:-/tmp}/l2-$key-build.XXXXXX")"
+  LOG=""
+  trap 'rm -f "${BUILD_LOG:-}" "${LOG:-}"' EXIT
   MAX_BUILD_ATTEMPTS="${LAKE_BUILD_ATTEMPTS:-3}"
+  if ! [[ "$MAX_BUILD_ATTEMPTS" =~ ^[1-9][0-9]*$ ]]; then
+    echo "error: LAKE_BUILD_ATTEMPTS must be a positive integer (got '$MAX_BUILD_ATTEMPTS')" >&2
+    exit 2
+  fi
   TRANSIENT_FETCH_RE='Connection timed out|unable to access|could not fetch|Could not resolve host|Recv failure|TLS handshake timeout|RPC failed|Failed to connect'
   attempt=1
   while true; do
@@ -234,7 +240,6 @@ for key in $TARGETS; do
 
   echo "== [$key] #print axioms audit =="
   LOG="$(mktemp "${TMPDIR:-/tmp}/l2-$key-axioms.XXXXXX")"
-  trap 'rm -f "$LOG"' EXIT
   (
     cd "$LEAN_DIR"
     "$LAKE_BIN" "${LAKE_CONFIG_ARGS[@]}" env "$LEAN_BIN" "$MODULE/CheckAxioms.lean"

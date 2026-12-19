@@ -15,7 +15,6 @@ path = "src/main.rs"
 [dependencies]
 l2-c4-protocol = { path = "../l2-c4-protocol" }
 l2-bot-ai-core = { path = "../l2-bot-ai-core" }
-l2-bot-ai-planning-core = { path = "../l2-bot-ai-planning-core" }
 l2-bot-economy-core = { path = "../l2-bot-economy-core" }
 l2-bot-ops-core = { path = "../l2-bot-ops-core" }
 l2-bot-party-core = { path = "../l2-bot-party-core" }

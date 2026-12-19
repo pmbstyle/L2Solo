@@ -534,7 +534,6 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "l2-bot-ai-core",
- "l2-bot-ai-planning-core",
  "l2-bot-economy-core",
  "l2-bot-ops-core",
  "l2-bot-party-core",
