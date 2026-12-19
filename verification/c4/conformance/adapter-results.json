@@ -643,13 +643,13 @@
       "vectors": 1
     },
     {
-      "executed": 0,
+      "executed": 31,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 27,
       "ruleId": "craft.craft_level_and_learning",
-      "supported": 0,
-      "unsupported": 0,
+      "supported": 27,
+      "unsupported": 4,
       "vectors": 31
     },
     {
@@ -663,13 +663,13 @@
       "vectors": 13
     },
     {
-      "executed": 0,
+      "executed": 30,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 6,
       "ruleId": "craft.material_and_limits",
-      "supported": 0,
-      "unsupported": 0,
+      "supported": 6,
+      "unsupported": 24,
       "vectors": 30
     },
     {
@@ -3243,12 +3243,12 @@
       "vectors": 11
     },
     {
-      "executed": 0,
+      "executed": 136,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 136,
       "ruleId": "store.limits_and_restrictions",
-      "supported": 0,
+      "supported": 136,
       "unsupported": 0,
       "vectors": 136
     },
@@ -3436,14 +3436,14 @@
   "schemaVersion": 1,
   "tool": "l2-c4-conformance",
   "totals": {
-    "executed": 6002,
+    "executed": 6199,
     "fail": 11,
-    "pass": 5303,
+    "pass": 5472,
     "rules": 316,
-    "rulesWithAdapter": 207,
-    "rulesWithAdapterExecution": 185,
-    "supported": 5314,
-    "unsupported": 688,
+    "rulesWithAdapter": 210,
+    "rulesWithAdapterExecution": 188,
+    "supported": 5483,
+    "unsupported": 716,
     "vectors": 7428
   },
   "unsupported": [
@@ -3848,6 +3848,174 @@
       "message": "expected.bps missing",
       "ruleId": "clan_war.quartering_input",
       "vectorId": "quarter-neutral-kill"
+    },
+    {
+      "file": "craft.json",
+      "message": "craft.craft_level_and_learning: recipe scroll learning helper not in pure core",
+      "ruleId": "craft.craft_level_and_learning",
+      "vectorId": "learn-new-learnable"
+    },
+    {
+      "file": "craft.json",
+      "message": "craft.craft_level_and_learning: recipe scroll learning helper not in pure core",
+      "ruleId": "craft.craft_level_and_learning",
+      "vectorId": "learn-new-too-low"
+    },
+    {
+      "file": "craft.json",
+      "message": "craft.craft_level_and_learning: recipe scroll learning helper not in pure core",
+      "ruleId": "craft.craft_level_and_learning",
+      "vectorId": "learn-already-known"
+    },
+    {
+      "file": "craft.json",
+      "message": "craft.craft_level_and_learning: recipe scroll learning helper not in pure core",
+      "ruleId": "craft.craft_level_and_learning",
+      "vectorId": "learn-scroll-count-3"
+    },
+    {
+      "file": "craft.json",
+      "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan",
+      "ruleId": "craft.material_and_limits",
+      "vectorId": "limit-normal-new-stack"
+    },
+    {
+      "file": "craft.json",
+      "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan",
+      "ruleId": "craft.material_and_limits",
+      "vectorId": "limit-merge-existing-stack"
+    },
+    {
+      "file": "craft.json",
+      "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan",
+      "ruleId": "craft.material_and_limits",
+      "vectorId": "limit-stack-overflow"
+    },
+    {
+      "file": "craft.json",
+      "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan",
+      "ruleId": "craft.material_and_limits",
+      "vectorId": "limit-freed-slot-offsets"
+    },
+    {
+      "file": "craft.json",
+      "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan",
+      "ruleId": "craft.material_and_limits",
+      "vectorId": "limit-full-bag-new-product"
+    },
+    {
+      "file": "craft.json",
+      "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan",
+      "ruleId": "craft.material_and_limits",
+      "vectorId": "limit-nonstackable-product-slots"
+    },
+    {
+      "file": "craft.json",
+      "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan",
+      "ruleId": "craft.material_and_limits",
+      "vectorId": "limit-weight-delta-ok"
+    },
+    {
+      "file": "craft.json",
+      "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan",
+      "ruleId": "craft.material_and_limits",
+      "vectorId": "limit-weight-delta-over"
+    },
+    {
+      "file": "craft.json",
+      "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan",
+      "ruleId": "craft.material_and_limits",
+      "vectorId": "limit-consumed-load-offsets-weight"
+    },
+    {
+      "file": "craft.json",
+      "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan",
+      "ruleId": "craft.material_and_limits",
+      "vectorId": "success-100-0"
+    },
+    {
+      "file": "craft.json",
+      "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan",
+      "ruleId": "craft.material_and_limits",
+      "vectorId": "success-100-99"
+    },
+    {
+      "file": "craft.json",
+      "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan",
+      "ruleId": "craft.material_and_limits",
+      "vectorId": "success-60-0"
+    },
+    {
+      "file": "craft.json",
+      "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan",
+      "ruleId": "craft.material_and_limits",
+      "vectorId": "success-60-59"
+    },
+    {
+      "file": "craft.json",
+      "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan",
+      "ruleId": "craft.material_and_limits",
+      "vectorId": "success-60-60"
+    },
+    {
+      "file": "craft.json",
+      "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan",
+      "ruleId": "craft.material_and_limits",
+      "vectorId": "success-60-99"
+    },
+    {
+      "file": "craft.json",
+      "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan",
+      "ruleId": "craft.material_and_limits",
+      "vectorId": "success-70-69"
+    },
+    {
+      "file": "craft.json",
+      "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan",
+      "ruleId": "craft.material_and_limits",
+      "vectorId": "success-70-70"
+    },
+    {
+      "file": "craft.json",
+      "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan",
+      "ruleId": "craft.material_and_limits",
+      "vectorId": "success-25-24"
+    },
+    {
+      "file": "craft.json",
+      "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan",
+      "ruleId": "craft.material_and_limits",
+      "vectorId": "success-25-25"
+    },
+    {
+      "file": "craft.json",
+      "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan",
+      "ruleId": "craft.material_and_limits",
+      "vectorId": "success-0-0"
+    },
+    {
+      "file": "craft.json",
+      "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan",
+      "ruleId": "craft.material_and_limits",
+      "vectorId": "mp-enough-mp"
+    },
+    {
+      "file": "craft.json",
+      "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan",
+      "ruleId": "craft.material_and_limits",
+      "vectorId": "mp-exact-mp"
+    },
+    {
+      "file": "craft.json",
+      "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan",
+      "ruleId": "craft.material_and_limits",
+      "vectorId": "mp-insufficient-mp"
+    },
+    {
+      "file": "craft.json",
+      "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan",
+      "ruleId": "craft.material_and_limits",
+      "vectorId": "mp-insufficient-mp-large-cost"
     },
     {
       "file": "d4-prototype-boundary.json",

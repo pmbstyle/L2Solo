@@ -7,12 +7,12 @@
     "timestamps": false,
     "inputs": {
       "mapping.json": {
-        "sha256": "d59f875bb49006756b36e9a7fe7234bdee9dbc8ef6dc7e51d0d0f8a29383329a",
-        "bytes": 645196
+        "sha256": "2ee40fbe8a0a11f6cc5e8f1e627843a5a27da2f473cd489f25290a09a9592c25",
+        "bytes": 645219
       },
       "adapter-results.json": {
-        "sha256": "e0e0d6ba3cfe3ac158a09836bff93b869d7c1962185d874bbb0cb76c3651d43c",
-        "bytes": 321019
+        "sha256": "344d47e0c8e6ac653ed713089cfc1d5f7e673a1774767d927a5bb7360cb0d658",
+        "bytes": 327305
       },
       "existing-test-results.json": {
         "sha256": "b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6",
@@ -43,18 +43,18 @@
   "summary": {
     "rules": {
       "total": 316,
-      "executed": 211,
-      "notExecuted": 105,
+      "executed": 213,
+      "notExecuted": 103,
       "byStatus": {
         "pass": 124,
         "fail": 5,
-        "unsupported": 82,
-        "not-executed": 105
+        "unsupported": 84,
+        "not-executed": 103
       },
       "byConformanceClass": {
-        "vector-executable": 190,
+        "vector-executable": 192,
         "known-divergence": 40,
-        "uncovered": 28,
+        "uncovered": 26,
         "runtime-path": 31,
         "data-only": 17,
         "model-only": 10
@@ -73,16 +73,16 @@
     "oracleVectors": {
       "files": 103,
       "total": 7428,
-      "adapterHandled": 6002,
-      "adapterSupported": 5314,
-      "adapterPass": 5303,
+      "adapterHandled": 6199,
+      "adapterSupported": 5483,
+      "adapterPass": 5472,
       "adapterFail": 11,
-      "adapterUnsupported": 688,
+      "adapterUnsupported": 716,
       "executableByExistingOracleTests": 626,
       "fileLevelByExistingOracleTests": 626,
       "executedByExistingOracleTests": 549,
       "overlap": {
-        "rules": 10,
+        "rules": 11,
         "ruleIds": [
           "damage.target_modifiers",
           "death.karma_item_drop",
@@ -93,22 +93,23 @@
           "pvp.damage_multiplier",
           "restart.chaotic_point",
           "restart.revive_state",
-          "restart.town_destination"
+          "restart.town_destination",
+          "store.limits_and_restrictions"
         ],
-        "vectorsLowerBound": 422,
-        "vectorsUpperBound": 422
+        "vectorsLowerBound": 495,
+        "vectorsUpperBound": 495
       },
       "union": {
-        "lowerBound": 5441,
-        "upperBound": 5441,
+        "lowerBound": 5537,
+        "upperBound": 5537,
         "exact": true
       },
       "coverage": {
-        "adapterVerdictPct": 71.54,
-        "adapterHandledPct": 80.8,
+        "adapterVerdictPct": 73.82,
+        "adapterHandledPct": 83.45,
         "existingOracleTestsPct": 7.39,
-        "combinedLowerBoundPct": 73.25,
-        "combinedUpperBoundPct": 73.25
+        "combinedLowerBoundPct": 74.54,
+        "combinedUpperBoundPct": 74.54
       },
       "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7428 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
     },
@@ -122,20 +123,20 @@
     },
     "adapters": {
       "rules": 316,
-      "rulesWithAdapter": 207,
-      "rulesExecuted": 207,
-      "rulesSupported": 185,
-      "rulesFullyPassing": 120,
+      "rulesWithAdapter": 210,
+      "rulesExecuted": 210,
+      "rulesSupported": 188,
+      "rulesFullyPassing": 121,
       "rulesWithFailures": 5,
-      "rulesWithUnsupported": 83,
+      "rulesWithUnsupported": 85,
       "rulesAllUnsupported": 22,
       "vectors": 7428,
-      "executed": 6002,
-      "supported": 5314,
-      "rulesWithAdapterExecution": 185,
-      "pass": 5303,
+      "executed": 6199,
+      "supported": 5483,
+      "rulesWithAdapterExecution": 188,
+      "pass": 5472,
       "fail": 11,
-      "unsupported": 688
+      "unsupported": 716
     },
     "failures": {
       "adapter": 11,
@@ -158,21 +159,21 @@
       "openRules": 0
     },
     "unsupported": {
-      "vectors": 688,
-      "rules": 83,
+      "vectors": 716,
+      "rules": 85,
       "allUnsupportedRules": 22,
       "allUnsupportedVectors": 396
     },
     "uncovered": {
-      "rules": 28,
-      "noExecutorRules": 105,
-      "mappingTotal": 28
+      "rules": 26,
+      "noExecutorRules": 103,
+      "mappingTotal": 26
     },
     "handoff": {
       "P0": 15,
-      "P1": 42,
+      "P1": 40,
       "P2": 2,
-      "none": 257,
+      "none": 259,
       "total": 316
     },
     "blocking": {
@@ -280,35 +281,35 @@
   },
   "byConformanceClass": {
     "vector-executable": {
-      "rules": 190,
-      "executed": 190,
+      "rules": 192,
+      "executed": 192,
       "notExecuted": 0,
       "passing": 124,
       "failing": 5,
-      "unsupported": 61,
+      "unsupported": 63,
       "byStatus": {
         "pass": 124,
         "fail": 5,
-        "unsupported": 61,
+        "unsupported": 63,
         "not-executed": 0
       },
       "oracleVectors": {
-        "total": 5893,
+        "total": 5954,
         "executableByExistingOracleTests": 626,
         "executedByExistingOracleTests": 549,
-        "adapterHandled": 5684,
-        "adapterSupported": 5314,
-        "unionLowerBound": 5441,
-        "unionUpperBound": 5441
+        "adapterHandled": 5881,
+        "adapterSupported": 5483,
+        "unionLowerBound": 5537,
+        "unionUpperBound": 5537
       },
       "adapter": {
-        "rulesWithAdapter": 186,
-        "rulesExecuted": 186,
-        "supported": 5314,
-        "executed": 5684,
-        "pass": 5303,
+        "rulesWithAdapter": 189,
+        "rulesExecuted": 189,
+        "supported": 5483,
+        "executed": 5881,
+        "pass": 5472,
         "fail": 11,
-        "unsupported": 370,
+        "unsupported": 398,
         "allUnsupportedRules": 1
       },
       "existingTests": {
@@ -319,7 +320,7 @@
         "failedTests": 0,
         "missingTestRefs": 0
       },
-      "percentOfRules": 60.13
+      "percentOfRules": 60.76
     },
     "known-divergence": {
       "rules": 40,
@@ -364,9 +365,9 @@
       "percentOfRules": 12.66
     },
     "uncovered": {
-      "rules": 28,
+      "rules": 26,
       "executed": 17,
-      "notExecuted": 11,
+      "notExecuted": 9,
       "passing": 0,
       "failing": 0,
       "unsupported": 17,
@@ -374,10 +375,10 @@
         "pass": 0,
         "fail": 0,
         "unsupported": 17,
-        "not-executed": 11
+        "not-executed": 9
       },
       "oracleVectors": {
-        "total": 462,
+        "total": 401,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 249,
@@ -403,7 +404,7 @@
         "failedTests": 0,
         "missingTestRefs": 0
       },
-      "percentOfRules": 8.86
+      "percentOfRules": 8.23
     },
     "runtime-path": {
       "rules": 31,
@@ -582,34 +583,34 @@
     },
     "D2": {
       "rules": 40,
-      "executed": 30,
-      "notExecuted": 10,
+      "executed": 32,
+      "notExecuted": 8,
       "passing": 23,
       "failing": 0,
-      "unsupported": 7,
+      "unsupported": 9,
       "byStatus": {
         "pass": 23,
         "fail": 0,
-        "unsupported": 7,
-        "not-executed": 10
+        "unsupported": 9,
+        "not-executed": 8
       },
       "oracleVectors": {
         "total": 1064,
         "executableByExistingOracleTests": 184,
         "executedByExistingOracleTests": 121,
-        "adapterHandled": 669,
-        "adapterSupported": 596,
-        "unionLowerBound": 717,
-        "unionUpperBound": 717
+        "adapterHandled": 866,
+        "adapterSupported": 765,
+        "unionLowerBound": 813,
+        "unionUpperBound": 813
       },
       "adapter": {
-        "rulesWithAdapter": 28,
-        "rulesExecuted": 28,
-        "supported": 596,
-        "executed": 669,
-        "pass": 596,
+        "rulesWithAdapter": 31,
+        "rulesExecuted": 31,
+        "supported": 765,
+        "executed": 866,
+        "pass": 765,
         "fail": 0,
-        "unsupported": 73,
+        "unsupported": 101,
         "allUnsupportedRules": 3
       },
       "existingTests": {
@@ -621,9 +622,9 @@
         "missingTestRefs": 0
       },
       "byClass": {
-        "vector-executable": 27,
+        "vector-executable": 29,
         "known-divergence": 3,
-        "uncovered": 8,
+        "uncovered": 6,
         "runtime-path": 2
       }
     },
@@ -914,16 +915,16 @@
   "oracleVectors": {
     "files": 103,
     "total": 7428,
-    "adapterHandled": 6002,
-    "adapterSupported": 5314,
-    "adapterPass": 5303,
+    "adapterHandled": 6199,
+    "adapterSupported": 5483,
+    "adapterPass": 5472,
     "adapterFail": 11,
-    "adapterUnsupported": 688,
+    "adapterUnsupported": 716,
     "executableByExistingOracleTests": 626,
     "fileLevelByExistingOracleTests": 626,
     "executedByExistingOracleTests": 549,
     "overlap": {
-      "rules": 10,
+      "rules": 11,
       "ruleIds": [
         "damage.target_modifiers",
         "death.karma_item_drop",
@@ -934,22 +935,23 @@
         "pvp.damage_multiplier",
         "restart.chaotic_point",
         "restart.revive_state",
-        "restart.town_destination"
+        "restart.town_destination",
+        "store.limits_and_restrictions"
       ],
-      "vectorsLowerBound": 422,
-      "vectorsUpperBound": 422
+      "vectorsLowerBound": 495,
+      "vectorsUpperBound": 495
     },
     "union": {
-      "lowerBound": 5441,
-      "upperBound": 5441,
+      "lowerBound": 5537,
+      "upperBound": 5537,
       "exact": true
     },
     "coverage": {
-      "adapterVerdictPct": 71.54,
-      "adapterHandledPct": 80.8,
+      "adapterVerdictPct": 73.82,
+      "adapterHandledPct": 83.45,
       "existingOracleTestsPct": 7.39,
-      "combinedLowerBoundPct": 73.25,
-      "combinedUpperBoundPct": 73.25
+      "combinedLowerBoundPct": 74.54,
+      "combinedUpperBoundPct": 74.54
     },
     "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7428 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
   },
@@ -1043,20 +1045,20 @@
   },
   "adapters": {
     "rules": 316,
-    "rulesWithAdapter": 207,
-    "rulesExecuted": 207,
-    "rulesSupported": 185,
-    "rulesFullyPassing": 120,
+    "rulesWithAdapter": 210,
+    "rulesExecuted": 210,
+    "rulesSupported": 188,
+    "rulesFullyPassing": 121,
     "rulesWithFailures": 5,
-    "rulesWithUnsupported": 83,
+    "rulesWithUnsupported": 85,
     "rulesAllUnsupported": 22,
     "vectors": 7428,
-    "executed": 6002,
-    "supported": 5314,
-    "rulesWithAdapterExecution": 185,
-    "pass": 5303,
+    "executed": 6199,
+    "supported": 5483,
+    "rulesWithAdapterExecution": 188,
+    "pass": 5472,
     "fail": 11,
-    "unsupported": 688
+    "unsupported": 716
   },
   "failures": [
     {
@@ -1883,9 +1885,9 @@
     }
   },
   "unsupported": {
-    "vectors": 688,
-    "rules": 83,
-    "withMatchingDivergence": 63,
+    "vectors": 716,
+    "rules": 85,
+    "withMatchingDivergence": 65,
     "allUnsupported": {
       "count": 22,
       "vectors": 396,
@@ -2024,6 +2026,57 @@
           "label": "all vectors unsupported - adapter cannot execute this rule (unsupported-shape limitation; not adapter-executable)",
           "crosswalkApplied": false,
           "note": "all 27 vector(s) unsupported: adapter-shape limitation, not adapter-executable; rule has no existing-test coverage, so it is not executable by the current harness; related documented divergence(s): skill.cleanse_cancel_bane#1, skill.cleanse_cancel_bane#2"
+        }
+      },
+      {
+        "ruleId": "craft.material_and_limits",
+        "vectors": 24,
+        "messages": [
+          "craft.material_and_limits: shape not covered by pure-core build_material_plan"
+        ],
+        "matchingDivergenceIds": [
+          "craft.material_and_limits#1",
+          "craft.material_and_limits#2",
+          "craft.material_and_limits#3",
+          "craft.material_and_limits#4"
+        ],
+        "divergences": [
+          {
+            "id": "craft.material_and_limits#1",
+            "classification": "implementation_gap",
+            "severity": "medium",
+            "summary": "Native craft guards omit pre-cutover JS private-store/trade/pet-locked checks and consumedValid material validation; product-stack matching filters enchant == 0 while JS matches by selfId (issue 337 / inventory.slot_accounting).",
+            "issue": "https://github.com/TON14/L2Solo/issues/337"
+          },
+          {
+            "id": "craft.material_and_limits#2",
+            "classification": "implementation_edge",
+            "severity": "low",
+            "summary": "Native material plan sorts candidate rows by id while pre-cutover JS iterates backpack order; duplicate-stack row order could differ on legacy data.",
+            "issue": "https://github.com/TON14/L2Solo/issues/337"
+          },
+          {
+            "id": "craft.material_and_limits#3",
+            "classification": "reference_data",
+            "severity": "medium",
+            "summary": "Full C4 snapshot contains all missing recipe material/product items (part of the 179 recipe-referenced ids; canonical 6,865 refs / 0 missing; public CSV 7,779 refs / 0 missing), so affected local recipes close at reference level while the limit arithmetic matches. Local template import is a Goal v15 one-pass clean-core runtime-equivalence data obligation (#318/#337).",
+            "issue": "https://github.com/TON14/L2Solo/issues/337"
+          },
+          {
+            "id": "craft.material_and_limits#4",
+            "classification": "documented_behavior",
+            "severity": "low",
+            "summary": "MP is checked before deduction; insufficient MP rejects before computing/persisting next_mp, so rejected crafts leave MP unchanged while admitted crafts deduct mp - mpCost (no max(0, ...) clamp is reachable because mp >= mpCost is enforced first).",
+            "issue": "https://github.com/TON14/L2Solo/issues/337"
+          }
+        ],
+        "allUnsupported": false,
+        "existingTestExecutable": false,
+        "assessment": {
+          "verdict": "unsupported",
+          "label": "adapter limitation (not a mismatch)",
+          "crosswalkApplied": false,
+          "note": "adapter limitation (not a mismatch); related documented divergence(s): craft.material_and_limits#1, craft.material_and_limits#2, craft.material_and_limits#3, craft.material_and_limits#4"
         }
       },
       {
@@ -3514,6 +3567,41 @@
         }
       },
       {
+        "ruleId": "craft.craft_level_and_learning",
+        "vectors": 4,
+        "messages": [
+          "craft.craft_level_and_learning: recipe scroll learning helper not in pure core"
+        ],
+        "matchingDivergenceIds": [
+          "craft.craft_level_and_learning#1",
+          "craft.craft_level_and_learning#2"
+        ],
+        "divergences": [
+          {
+            "id": "craft.craft_level_and_learning#1",
+            "classification": "reference_data",
+            "severity": "medium",
+            "summary": "Full C4 snapshot contains all 101 missing recipe-scroll item templates (part of the 179 recipe-referenced ids; 0 missing references in the 7,849-item snapshot), so the 101 unlearnable local recipes close at reference level; the learning/consumption arithmetic matches JS. Local template import is a Goal v15 one-pass clean-core runtime-equivalence data obligation (#318).",
+            "issue": "https://github.com/TON14/L2Solo/issues/318"
+          },
+          {
+            "id": "craft.craft_level_and_learning#2",
+            "classification": "implementation_edge",
+            "severity": "low",
+            "summary": "Native RecipeBookOpen rejects craft level <= 0; the empty-book edge (level <= 0 rejects) is a finalized lead default; MakeInfo known-recipe check matches JS.",
+            "issue": "https://github.com/TON14/L2Solo/issues/318"
+          }
+        ],
+        "allUnsupported": false,
+        "existingTestExecutable": false,
+        "assessment": {
+          "verdict": "unsupported",
+          "label": "adapter limitation (not a mismatch)",
+          "crosswalkApplied": false,
+          "note": "adapter limitation (not a mismatch); related documented divergence(s): craft.craft_level_and_learning#1, craft.craft_level_and_learning#2"
+        }
+      },
+      {
         "ruleId": "exp.strong_type_reward",
         "vectors": 4,
         "messages": [
@@ -4940,6 +5028,174 @@
         "vectorId": "bits-outgoing-only",
         "file": "clan-war.json",
         "message": "clan_war.relation_bits (outgoing=true, incoming=false): pure war_relation() returns outgoing/incoming/mutual/revision/status only; dependency crates expose no RelationChanged masks (0x10000 declaration, 0x08000 mutual), autoAttackable, or nonDeclarationBitSet (0x04000) check. Native l2-server does not model clan-war relation bits yet (relation_mask_for_target comment: not modelled while no native clan-war state exists; bot_visibility::relation_changed_from emits only a symmetric 0x8000|0x10000 approximation)"
+      },
+      {
+        "ruleId": "craft.craft_level_and_learning",
+        "vectorId": "learn-already-known",
+        "file": "craft.json",
+        "message": "craft.craft_level_and_learning: recipe scroll learning helper not in pure core"
+      },
+      {
+        "ruleId": "craft.craft_level_and_learning",
+        "vectorId": "learn-new-learnable",
+        "file": "craft.json",
+        "message": "craft.craft_level_and_learning: recipe scroll learning helper not in pure core"
+      },
+      {
+        "ruleId": "craft.craft_level_and_learning",
+        "vectorId": "learn-new-too-low",
+        "file": "craft.json",
+        "message": "craft.craft_level_and_learning: recipe scroll learning helper not in pure core"
+      },
+      {
+        "ruleId": "craft.craft_level_and_learning",
+        "vectorId": "learn-scroll-count-3",
+        "file": "craft.json",
+        "message": "craft.craft_level_and_learning: recipe scroll learning helper not in pure core"
+      },
+      {
+        "ruleId": "craft.material_and_limits",
+        "vectorId": "limit-consumed-load-offsets-weight",
+        "file": "craft.json",
+        "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan"
+      },
+      {
+        "ruleId": "craft.material_and_limits",
+        "vectorId": "limit-freed-slot-offsets",
+        "file": "craft.json",
+        "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan"
+      },
+      {
+        "ruleId": "craft.material_and_limits",
+        "vectorId": "limit-full-bag-new-product",
+        "file": "craft.json",
+        "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan"
+      },
+      {
+        "ruleId": "craft.material_and_limits",
+        "vectorId": "limit-merge-existing-stack",
+        "file": "craft.json",
+        "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan"
+      },
+      {
+        "ruleId": "craft.material_and_limits",
+        "vectorId": "limit-nonstackable-product-slots",
+        "file": "craft.json",
+        "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan"
+      },
+      {
+        "ruleId": "craft.material_and_limits",
+        "vectorId": "limit-normal-new-stack",
+        "file": "craft.json",
+        "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan"
+      },
+      {
+        "ruleId": "craft.material_and_limits",
+        "vectorId": "limit-stack-overflow",
+        "file": "craft.json",
+        "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan"
+      },
+      {
+        "ruleId": "craft.material_and_limits",
+        "vectorId": "limit-weight-delta-ok",
+        "file": "craft.json",
+        "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan"
+      },
+      {
+        "ruleId": "craft.material_and_limits",
+        "vectorId": "limit-weight-delta-over",
+        "file": "craft.json",
+        "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan"
+      },
+      {
+        "ruleId": "craft.material_and_limits",
+        "vectorId": "mp-enough-mp",
+        "file": "craft.json",
+        "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan"
+      },
+      {
+        "ruleId": "craft.material_and_limits",
+        "vectorId": "mp-exact-mp",
+        "file": "craft.json",
+        "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan"
+      },
+      {
+        "ruleId": "craft.material_and_limits",
+        "vectorId": "mp-insufficient-mp",
+        "file": "craft.json",
+        "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan"
+      },
+      {
+        "ruleId": "craft.material_and_limits",
+        "vectorId": "mp-insufficient-mp-large-cost",
+        "file": "craft.json",
+        "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan"
+      },
+      {
+        "ruleId": "craft.material_and_limits",
+        "vectorId": "success-0-0",
+        "file": "craft.json",
+        "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan"
+      },
+      {
+        "ruleId": "craft.material_and_limits",
+        "vectorId": "success-100-0",
+        "file": "craft.json",
+        "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan"
+      },
+      {
+        "ruleId": "craft.material_and_limits",
+        "vectorId": "success-100-99",
+        "file": "craft.json",
+        "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan"
+      },
+      {
+        "ruleId": "craft.material_and_limits",
+        "vectorId": "success-25-24",
+        "file": "craft.json",
+        "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan"
+      },
+      {
+        "ruleId": "craft.material_and_limits",
+        "vectorId": "success-25-25",
+        "file": "craft.json",
+        "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan"
+      },
+      {
+        "ruleId": "craft.material_and_limits",
+        "vectorId": "success-60-0",
+        "file": "craft.json",
+        "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan"
+      },
+      {
+        "ruleId": "craft.material_and_limits",
+        "vectorId": "success-60-59",
+        "file": "craft.json",
+        "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan"
+      },
+      {
+        "ruleId": "craft.material_and_limits",
+        "vectorId": "success-60-60",
+        "file": "craft.json",
+        "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan"
+      },
+      {
+        "ruleId": "craft.material_and_limits",
+        "vectorId": "success-60-99",
+        "file": "craft.json",
+        "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan"
+      },
+      {
+        "ruleId": "craft.material_and_limits",
+        "vectorId": "success-70-69",
+        "file": "craft.json",
+        "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan"
+      },
+      {
+        "ruleId": "craft.material_and_limits",
+        "vectorId": "success-70-70",
+        "file": "craft.json",
+        "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan"
       },
       {
         "ruleId": "crit.magic",
@@ -8670,8 +8926,8 @@
     ]
   },
   "uncovered": {
-    "count": 28,
-    "mappingTotal": 28,
+    "count": 26,
+    "mappingTotal": 26,
     "rules": [
       {
         "ruleId": "exp.kill_reward_eligibility",
@@ -8784,62 +9040,6 @@
         }
       },
       {
-        "ruleId": "craft.craft_level_and_learning",
-        "domain": "D2",
-        "title": "Craft level resolution, automatic common craft level and recipe learning",
-        "conformanceClass": "uncovered",
-        "handoffPriority": "P1",
-        "reason": "uncovered: pure-core implementation exists (1 symbol(s)) and 31 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial.",
-        "issue": "https://github.com/TON14/L2Solo/issues/318",
-        "status": "not-executed",
-        "executed": false,
-        "oracleVectors": {
-          "total": 31,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 0,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/craft.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": false,
-          "hasAdapter": false,
-          "executed": 0,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 0
-        },
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-server/src/game_server/enter_world.rs::common_craft_level"
-          ],
-          "runtime": [
-            "crates/l2-server/src/game_server/enter_world.rs::reconcile_automatic_skills",
-            "crates/l2-server/src/game_server/craft.rs::craft_level_for",
-            "crates/l2-server/src/game_server/craft.rs::on_use_recipe_item",
-            "crates/l2-server/src/game_server/craft.rs::on_recipe_book_open",
-            "crates/l2-server/src/persistence.rs::register_recipe_from_item"
-          ]
-        },
-        "knownDivergences": 2,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
         "ruleId": "craft.manufacture_station",
         "domain": "D2",
         "title": "Manufacture/recipe shop and public station rules (feature gap)",
@@ -8887,60 +9087,6 @@
           ]
         },
         "knownDivergences": 1,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "craft.material_and_limits",
-        "domain": "D2",
-        "title": "Craft material plan, inventory/stack/weight limits, success roll and consume-on-failure",
-        "conformanceClass": "uncovered",
-        "handoffPriority": "P1",
-        "reason": "uncovered: pure-core implementation exists (2 symbol(s)) and 30 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial.",
-        "issue": "https://github.com/TON14/L2Solo/issues/337",
-        "status": "not-executed",
-        "executed": false,
-        "oracleVectors": {
-          "total": 30,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 0,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/craft.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": false,
-          "hasAdapter": false,
-          "executed": 0,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 0
-        },
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-server/src/game_server/craft.rs::build_material_plan",
-            "crates/l2-server/src/game_server/craft.rs::check_craft_limits"
-          ],
-          "runtime": [
-            "crates/l2-server/src/game_server/craft.rs::on_recipe_item_make_self",
-            "crates/l2-server/src/persistence.rs::craft_items"
-          ]
-        },
-        "knownDivergences": 4,
         "modelCorrection": {
           "level": null,
           "label": null,
@@ -10185,7 +10331,7 @@
         }
       }
     ],
-    "noExecutorCount": 105,
+    "noExecutorCount": 103,
     "noExecutorRules": [
       "aggro.festival_swarm",
       "aggro.social_assist",
@@ -10211,9 +10357,7 @@
       "content.audit_coverage",
       "content.cross_reference_integrity",
       "content.hash_manifest",
-      "craft.craft_level_and_learning",
       "craft.manufacture_station",
-      "craft.material_and_limits",
       "drop.ground_scatter_and_instances",
       "effect.expiry_persistence",
       "fishing.activity",
@@ -10297,16 +10441,16 @@
   "handoff": {
     "counts": {
       "P0": 15,
-      "P1": 42,
+      "P1": 40,
       "P2": 2,
-      "none": 257,
+      "none": 259,
       "total": 316
     },
     "mappingTotals": {
       "handoffP0": 15,
-      "handoffP1": 42,
+      "handoffP1": 40,
       "handoffP2": 2,
-      "uncovered": 28
+      "uncovered": 26
     },
     "P0": [
       {
@@ -11188,116 +11332,6 @@
           ]
         },
         "knownDivergences": 1,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "craft.craft_level_and_learning",
-        "domain": "D2",
-        "title": "Craft level resolution, automatic common craft level and recipe learning",
-        "conformanceClass": "uncovered",
-        "handoffPriority": "P1",
-        "reason": "uncovered: pure-core implementation exists (1 symbol(s)) and 31 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial.",
-        "issue": "https://github.com/TON14/L2Solo/issues/318",
-        "status": "not-executed",
-        "executed": false,
-        "oracleVectors": {
-          "total": 31,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 0,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/craft.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": false,
-          "hasAdapter": false,
-          "executed": 0,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 0
-        },
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-server/src/game_server/enter_world.rs::common_craft_level"
-          ],
-          "runtime": [
-            "crates/l2-server/src/game_server/enter_world.rs::reconcile_automatic_skills",
-            "crates/l2-server/src/game_server/craft.rs::craft_level_for",
-            "crates/l2-server/src/game_server/craft.rs::on_use_recipe_item",
-            "crates/l2-server/src/game_server/craft.rs::on_recipe_book_open",
-            "crates/l2-server/src/persistence.rs::register_recipe_from_item"
-          ]
-        },
-        "knownDivergences": 2,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "craft.material_and_limits",
-        "domain": "D2",
-        "title": "Craft material plan, inventory/stack/weight limits, success roll and consume-on-failure",
-        "conformanceClass": "uncovered",
-        "handoffPriority": "P1",
-        "reason": "uncovered: pure-core implementation exists (2 symbol(s)) and 30 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial.",
-        "issue": "https://github.com/TON14/L2Solo/issues/337",
-        "status": "not-executed",
-        "executed": false,
-        "oracleVectors": {
-          "total": 30,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 0,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/craft.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": false,
-          "hasAdapter": false,
-          "executed": 0,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 0
-        },
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-server/src/game_server/craft.rs::build_material_plan",
-            "crates/l2-server/src/game_server/craft.rs::check_craft_limits"
-          ],
-          "runtime": [
-            "crates/l2-server/src/game_server/craft.rs::on_recipe_item_make_self",
-            "crates/l2-server/src/persistence.rs::craft_items"
-          ]
-        },
-        "knownDivergences": 4,
         "modelCorrection": {
           "level": null,
           "label": null,
@@ -18404,13 +18438,13 @@
       "ruleId": "craft.craft_level_and_learning",
       "domain": "D2",
       "title": "Craft level resolution, automatic common craft level and recipe learning",
-      "conformanceClass": "uncovered",
-      "handoffPriority": "P1",
+      "conformanceClass": "vector-executable",
+      "handoffPriority": "none",
       "classification": "tested-only",
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/318",
       "knownDivergences": 2,
-      "reason": "uncovered: pure-core implementation exists (1 symbol(s)) and 31 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial.",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 27/31 vectors (pass 27, fail 0, unsupported 4).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-server/src/game_server/enter_world.rs::common_craft_level"
@@ -18424,19 +18458,19 @@
         ]
       },
       "blocking": false,
-      "executed": false,
-      "status": "not-executed",
+      "executed": true,
+      "status": "unsupported",
       "reasons": [
-        "no executor mapped (no existing test and no adapter)"
+        "adapter: 4 vector(s) unsupported"
       ],
       "oracleVectors": {
         "total": 31,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 0,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterHandled": 31,
+        "adapterSupported": 27,
+        "unionLowerBound": 27,
+        "unionUpperBound": 27
       },
       "oracleFiles": [
         "oracle-vectors/craft.json"
@@ -18445,7 +18479,34 @@
         "craft.craft_level_and_learning#1",
         "craft.craft_level_and_learning#2"
       ],
-      "divergenceAssessment": null,
+      "divergenceAssessment": {
+        "kind": "unsupported",
+        "verdict": "unsupported",
+        "label": "adapter limitation (not a mismatch)",
+        "matchingDivergenceIds": [
+          "craft.craft_level_and_learning#1",
+          "craft.craft_level_and_learning#2"
+        ],
+        "crosswalkApplied": false,
+        "issue": null,
+        "note": "adapter limitation (not a mismatch); related documented divergence(s): craft.craft_level_and_learning#1, craft.craft_level_and_learning#2",
+        "divergences": [
+          {
+            "id": "craft.craft_level_and_learning#1",
+            "classification": "reference_data",
+            "severity": "medium",
+            "summary": "Full C4 snapshot contains all 101 missing recipe-scroll item templates (part of the 179 recipe-referenced ids; 0 missing references in the 7,849-item snapshot), so the 101 unlearnable local recipes close at reference level; the learning/consumption arithmetic matches JS. Local template import is a Goal v15 one-pass clean-core runtime-equivalence data obligation (#318).",
+            "issue": "https://github.com/TON14/L2Solo/issues/318"
+          },
+          {
+            "id": "craft.craft_level_and_learning#2",
+            "classification": "implementation_edge",
+            "severity": "low",
+            "summary": "Native RecipeBookOpen rejects craft level <= 0; the empty-book edge (level <= 0 rejects) is a finalized lead default; MakeInfo known-recipe check matches JS.",
+            "issue": "https://github.com/TON14/L2Solo/issues/318"
+          }
+        ]
+      },
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -18453,14 +18514,14 @@
         "doNotTreatAsFinal": false
       },
       "adapter": {
-        "expected": false,
-        "hasAdapter": false,
+        "expected": true,
+        "hasAdapter": true,
         "vectors": 31,
-        "executed": 0,
-        "supported": 0,
-        "pass": 0,
+        "executed": 31,
+        "supported": 27,
+        "pass": 27,
         "fail": 0,
-        "unsupported": 0,
+        "unsupported": 4,
         "allUnsupported": false
       },
       "existingTests": {
@@ -18550,13 +18611,13 @@
       "ruleId": "craft.material_and_limits",
       "domain": "D2",
       "title": "Craft material plan, inventory/stack/weight limits, success roll and consume-on-failure",
-      "conformanceClass": "uncovered",
-      "handoffPriority": "P1",
+      "conformanceClass": "vector-executable",
+      "handoffPriority": "none",
       "classification": "tested-only",
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/337",
       "knownDivergences": 4,
-      "reason": "uncovered: pure-core implementation exists (2 symbol(s)) and 30 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial.",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 6/30 vectors (pass 6, fail 0, unsupported 24).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-server/src/game_server/craft.rs::build_material_plan",
@@ -18568,19 +18629,19 @@
         ]
       },
       "blocking": false,
-      "executed": false,
-      "status": "not-executed",
+      "executed": true,
+      "status": "unsupported",
       "reasons": [
-        "no executor mapped (no existing test and no adapter)"
+        "adapter: 24 vector(s) unsupported"
       ],
       "oracleVectors": {
         "total": 30,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 0,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterHandled": 30,
+        "adapterSupported": 6,
+        "unionLowerBound": 6,
+        "unionUpperBound": 6
       },
       "oracleFiles": [
         "oracle-vectors/craft.json"
@@ -18591,7 +18652,50 @@
         "craft.material_and_limits#3",
         "craft.material_and_limits#4"
       ],
-      "divergenceAssessment": null,
+      "divergenceAssessment": {
+        "kind": "unsupported",
+        "verdict": "unsupported",
+        "label": "adapter limitation (not a mismatch)",
+        "matchingDivergenceIds": [
+          "craft.material_and_limits#1",
+          "craft.material_and_limits#2",
+          "craft.material_and_limits#3",
+          "craft.material_and_limits#4"
+        ],
+        "crosswalkApplied": false,
+        "issue": null,
+        "note": "adapter limitation (not a mismatch); related documented divergence(s): craft.material_and_limits#1, craft.material_and_limits#2, craft.material_and_limits#3, craft.material_and_limits#4",
+        "divergences": [
+          {
+            "id": "craft.material_and_limits#1",
+            "classification": "implementation_gap",
+            "severity": "medium",
+            "summary": "Native craft guards omit pre-cutover JS private-store/trade/pet-locked checks and consumedValid material validation; product-stack matching filters enchant == 0 while JS matches by selfId (issue 337 / inventory.slot_accounting).",
+            "issue": "https://github.com/TON14/L2Solo/issues/337"
+          },
+          {
+            "id": "craft.material_and_limits#2",
+            "classification": "implementation_edge",
+            "severity": "low",
+            "summary": "Native material plan sorts candidate rows by id while pre-cutover JS iterates backpack order; duplicate-stack row order could differ on legacy data.",
+            "issue": "https://github.com/TON14/L2Solo/issues/337"
+          },
+          {
+            "id": "craft.material_and_limits#3",
+            "classification": "reference_data",
+            "severity": "medium",
+            "summary": "Full C4 snapshot contains all missing recipe material/product items (part of the 179 recipe-referenced ids; canonical 6,865 refs / 0 missing; public CSV 7,779 refs / 0 missing), so affected local recipes close at reference level while the limit arithmetic matches. Local template import is a Goal v15 one-pass clean-core runtime-equivalence data obligation (#318/#337).",
+            "issue": "https://github.com/TON14/L2Solo/issues/337"
+          },
+          {
+            "id": "craft.material_and_limits#4",
+            "classification": "documented_behavior",
+            "severity": "low",
+            "summary": "MP is checked before deduction; insufficient MP rejects before computing/persisting next_mp, so rejected crafts leave MP unchanged while admitted crafts deduct mp - mpCost (no max(0, ...) clamp is reachable because mp >= mpCost is enforced first).",
+            "issue": "https://github.com/TON14/L2Solo/issues/337"
+          }
+        ]
+      },
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -18599,14 +18703,14 @@
         "doNotTreatAsFinal": false
       },
       "adapter": {
-        "expected": false,
-        "hasAdapter": false,
+        "expected": true,
+        "hasAdapter": true,
         "vectors": 30,
-        "executed": 0,
-        "supported": 0,
-        "pass": 0,
+        "executed": 30,
+        "supported": 6,
+        "pass": 6,
         "fail": 0,
-        "unsupported": 0,
+        "unsupported": 24,
         "allUnsupported": false
       },
       "existingTests": {
@@ -20861,7 +20965,7 @@
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/339",
       "knownDivergences": 3,
-      "reason": "vector-executable: existing oracle-corpus test(s) store_limit_vectors_match_server_pure_limits execute 73/136 oracle vectors (136 vectors are in linked oracle files; the test filters or audits a subset).",
+      "reason": "vector-executable: existing oracle-corpus test(s) store_limit_vectors_match_server_pure_limits execute 73/136 oracle vectors (136 vectors are in linked oracle files; the test filters or audits a subset); l2-c4-conformance adapter supported 136/136 vectors (pass 136, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-server/src/warehouse_limits.rs::private_sell_limit",
@@ -20879,16 +20983,17 @@
       "executed": true,
       "status": "pass",
       "reasons": [
+        "adapter: 136/136 vector(s) passed",
         "existing tests: 1 passed"
       ],
       "oracleVectors": {
         "total": 136,
         "executableByExistingOracleTests": 136,
         "executedByExistingOracleTests": 73,
-        "adapterHandled": 0,
-        "adapterSupported": 0,
-        "unionLowerBound": 73,
-        "unionUpperBound": 73
+        "adapterHandled": 136,
+        "adapterSupported": 136,
+        "unionLowerBound": 136,
+        "unionUpperBound": 136
       },
       "oracleFiles": [
         "oracle-vectors/store.json"
@@ -20906,12 +21011,12 @@
         "doNotTreatAsFinal": false
       },
       "adapter": {
-        "expected": false,
-        "hasAdapter": false,
+        "expected": true,
+        "hasAdapter": true,
         "vectors": 136,
-        "executed": 0,
-        "supported": 0,
-        "pass": 0,
+        "executed": 136,
+        "supported": 136,
+        "pass": 136,
         "fail": 0,
         "unsupported": 0,
         "allUnsupported": false
