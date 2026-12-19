@@ -83,9 +83,9 @@
       "vector-executable": 181
     },
     "conformanceStatus": {
-      "fail": 24,
+      "fail": 25,
       "not-executed": 106,
-      "pass": 107,
+      "pass": 106,
       "unsupported": 79
     },
     "handoffPriority": {
@@ -137,30 +137,30 @@
       "rulesAtTarget": 316
     },
     "conformance": {
-      "pass": 107,
-      "fail": 24,
+      "pass": 106,
+      "fail": 25,
       "unsupported": 79,
       "notExecuted": 106
     },
     "adapter": {
-      "handled": 4454,
-      "supported": 3519,
-      "pass": 3336,
-      "fail": 183,
-      "unsupported": 935,
-      "rulesWithAdapter": 185,
-      "rulesWithAdapterExecution": 152,
+      "handled": 4484,
+      "supported": 3548,
+      "pass": 3361,
+      "fail": 187,
+      "unsupported": 936,
+      "rulesWithAdapter": 187,
+      "rulesWithAdapterExecution": 154,
       "rulesAllUnsupported": 33
     },
     "existingOracle": {
       "executed": 549,
       "fileLevel": 626,
-      "unionLower": 4014,
-      "unionUpper": 4014,
+      "unionLower": 4043,
+      "unionUpper": 4043,
       "unionTotal": 7428,
-      "unionPct": 54.04,
-      "adapterSupportedPct": 47.37,
-      "adapterHandledPct": 59.96
+      "unionPct": 54.43,
+      "adapterSupportedPct": 47.77,
+      "adapterHandledPct": 60.37
     },
     "existingTests": {
       "binaries": 6,
@@ -171,10 +171,10 @@
       "complete": true
     },
     "mismatch": {
-      "rules": 24,
-      "vectors": 183,
-      "documentedRules": 24,
-      "documentedVectors": 183,
+      "rules": 25,
+      "vectors": 187,
+      "documentedRules": 25,
+      "documentedVectors": 187,
       "newFindingRules": 0,
       "newFindingVectors": 0
     },
@@ -219,7 +219,8 @@
       "quest.clan_sp_reward",
       "rates.preset_normalization",
       "rates.progression_profile",
-      "sa.weapon_passives"
+      "sa.weapon_passives",
+      "weight.penalty_grade_and_effects"
     ],
     "formal": {
       "c4SpecAudits": 5437,

@@ -43,7 +43,8 @@ use l2_hot_combat_core::shots::{
 use l2_hot_combat_core::{
     calc_accur, calc_atk_spd, calc_blow_damage, calc_cast_spd, calc_critical, calc_evasion,
     calc_level_mod, calc_magic_damage, calc_melee_damage, calc_m_def, calc_p_atk, calc_p_def,
-    calc_speed, js_round, magic_critical_rate, physical_skill_crit_rate, roll_physical_skill_crit,
+    calc_speed, hit_chance, js_round, magic_critical_rate, physical_skill_crit_rate,
+    roll_physical_skill_crit, PositionContext,
 };
 use l2_items_core::armor_sets::{
     active_set_indices, ArmorSetDef, ARMOR_SETS,
@@ -78,6 +79,7 @@ pub fn adapter(rule: &str) -> Option<AdapterFn> {
         "effect.stack_displacement" => Some(effect_stack_displacement),
         "hit.blow_land" => Some(hit_blow_land),
         "hit.effect_land" => Some(hit_effect_land),
+        "hit.physical" => Some(hit_physical),
         "hit.shield_block" => Some(hit_shield_block),
         "magic.resist_outcome" => Some(magic_resist_outcome_adapter),
         "magic.success_rate" => Some(magic_success_rate),
@@ -2242,6 +2244,50 @@ fn crit_magic(vector: &Value) -> Outcome {
     }
     if let (Some(roll), Some(ec)) = (opt_f(inputs, "roll"), b(exp, "critical")) {
         cmp_b("critical", ec, roll * 1000.0 < rate, &mut diffs);
+    }
+    finish(diffs)
+}
+
+fn hit_physical(vector: &Value) -> Outcome {
+    let (Some(inputs), Some(exp)) = (inputs_of(vector), expected_of(vector)) else {
+        return Outcome::Unsupported("hit.physical: missing inputs/expected".into());
+    };
+    let (Some(accuracy), Some(evasion), Some(ctx_v), Some(z_diff)) = (
+        opt_f(inputs, "accuracy"),
+        opt_f(inputs, "evasion"),
+        inputs.get("context"),
+        opt_f(inputs, "zDiff"),
+    ) else {
+        return Outcome::Unsupported("hit.physical: missing accuracy/evasion/context/zDiff".into());
+    };
+    let (Some(behind), Some(front), Some(night)) = (
+        b(ctx_v, "behind"),
+        b(ctx_v, "front"),
+        b(ctx_v, "night"),
+    ) else {
+        return Outcome::Unsupported("hit.physical: missing context flags".into());
+    };
+    let ctx = PositionContext {
+        behind,
+        front,
+        night,
+    };
+    let chance = hit_chance(accuracy, evasion, ctx, z_diff);
+    let mut diffs = Vec::new();
+    let mut checked = false;
+    if let Some(ec) = opt_f(exp, "chance") {
+        checked = true;
+        cmp_f("chance", ec, chance, &mut diffs);
+    }
+    if let Some(eh) = b(exp, "hit") {
+        let Some(roll) = opt_f(inputs, "roll") else {
+            return Outcome::Unsupported("hit.physical: expected.hit requires inputs.roll".into());
+        };
+        checked = true;
+        cmp_b("hit", eh, chance >= roll, &mut diffs);
+    }
+    if !checked {
+        return Outcome::Unsupported("hit.physical: no checkable expected fields".into());
     }
     finish(diffs)
 }

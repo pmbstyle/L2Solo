@@ -4980,6 +4980,82 @@
       "message": "out.expectedAbsorbDam: expected 3, actual null; out.hpDrainCorrectionApplied: expected true, actual false; note: HP Drain 6584 absorbDam correction is absent in the Rust loader/pure core (documented divergence sa.weapon_passives#1)",
       "ruleId": "sa.weapon_passives",
       "vectorId": "sa-weapon-6584"
+    },
+    {
+      "expected": {
+        "blocksCombat": false,
+        "blocksMove": false,
+        "grade": 2,
+        "regenPct": 50,
+        "runSpdPct": 50,
+        "wireRunSpdMul": 0.5,
+        "wireRunSpdPct": 50
+      },
+      "file": "weight-penalty.json",
+      "inputs": {
+        "load": 666,
+        "maxLoad": 1000
+      },
+      "message": "grade: expected 2, actual 1; runSpdPct: expected 50, actual 100; wireRunSpdPct: expected 50, actual 100; wireRunSpdMul: expected 0.5, actual 1",
+      "ruleId": "weight.penalty_grade_and_effects",
+      "vectorId": "weight-at-666-exact"
+    },
+    {
+      "expected": {
+        "blocksCombat": false,
+        "blocksMove": false,
+        "grade": 3,
+        "regenPct": 50,
+        "runSpdPct": 50,
+        "wireRunSpdMul": 0.5,
+        "wireRunSpdPct": 50
+      },
+      "file": "weight-penalty.json",
+      "inputs": {
+        "load": 80,
+        "maxLoad": 100
+      },
+      "message": "regenPct: expected 50, actual 10; blocksCombat: expected false, actual true",
+      "ruleId": "weight.penalty_grade_and_effects",
+      "vectorId": "weight-eighty-percent"
+    },
+    {
+      "expected": {
+        "blocksCombat": false,
+        "blocksMove": true,
+        "grade": 4,
+        "regenPct": 10,
+        "runSpdPct": 0,
+        "wireRunSpdMul": 0,
+        "wireRunSpdPct": 0
+      },
+      "file": "weight-penalty.json",
+      "inputs": {
+        "load": 100,
+        "maxLoad": 100
+      },
+      "message": "wireRunSpdPct: expected 0, actual 50; wireRunSpdMul: expected 0, actual 0.5; blocksCombat: expected false, actual true",
+      "ruleId": "weight.penalty_grade_and_effects",
+      "vectorId": "weight-full"
+    },
+    {
+      "expected": {
+        "blocksCombat": false,
+        "blocksMove": true,
+        "grade": 4,
+        "regenPct": 10,
+        "runSpdPct": 0,
+        "wireRunSpdMul": 0,
+        "wireRunSpdPct": 0
+      },
+      "file": "weight-penalty.json",
+      "inputs": {
+        "load": 150,
+        "maxLoad": 100
+      },
+      "message": "wireRunSpdPct: expected 0, actual 50; wireRunSpdMul: expected 0, actual 0.5; blocksCombat: expected false, actual true",
+      "ruleId": "weight.penalty_grade_and_effects",
+      "vectorId": "weight-over"
     }
   ],
   "files": 103,
@@ -6055,12 +6131,12 @@
       "vectors": 11
     },
     {
-      "executed": 0,
+      "executed": 14,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 14,
       "ruleId": "hit.physical",
-      "supported": 0,
+      "supported": 14,
       "unsupported": 0,
       "vectors": 14
     },
@@ -8085,13 +8161,13 @@
       "vectors": 30
     },
     {
-      "executed": 0,
-      "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "executed": 16,
+      "fail": 4,
+      "hasAdapter": true,
+      "pass": 11,
       "ruleId": "weight.penalty_grade_and_effects",
-      "supported": 0,
-      "unsupported": 0,
+      "supported": 15,
+      "unsupported": 1,
       "vectors": 16
     },
     {
@@ -8148,14 +8224,14 @@
   "schemaVersion": 1,
   "tool": "l2-c4-conformance",
   "totals": {
-    "executed": 4454,
-    "fail": 183,
-    "pass": 3336,
+    "executed": 4484,
+    "fail": 187,
+    "pass": 3361,
     "rules": 316,
-    "rulesWithAdapter": 185,
-    "rulesWithAdapterExecution": 152,
-    "supported": 3519,
-    "unsupported": 935,
+    "rulesWithAdapter": 187,
+    "rulesWithAdapterExecution": 154,
+    "supported": 3548,
+    "unsupported": 936,
     "vectors": 7428
   },
   "unsupported": [
@@ -13720,6 +13796,12 @@
       "message": "trade.settlement_conservation: accepted trade settlement vectors need full escrow/swap orchestration (offer ownership, receiver capacity, simultaneous removal/delivery, after-maps, conservation flags) implemented only in private l2-server persistence::settle_player_trade/trade.rs; pure split_stack/merge_stacks/trade_capacity primitives cannot produce settlement outcomes without reimplementing that private orchestration",
       "ruleId": "trade.settlement_conservation",
       "vectorId": "settlement-double-swap-same-kind"
+    },
+    {
+      "file": "weight-penalty.json",
+      "message": "weight.penalty_grade_and_effects: static audit table vector has no single-pair evaluator",
+      "ruleId": "weight.penalty_grade_and_effects",
+      "vectorId": "weight-effect-table"
     },
     {
       "file": "zones-water.json",

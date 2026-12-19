@@ -7,12 +7,12 @@
     "timestamps": false,
     "inputs": {
       "mapping.json": {
-        "sha256": "2842801eb14e281911df450dc40a23ecf15f9643ce1ce0f06a7b7956de222d67",
-        "bytes": 645266
+        "sha256": "d934648e48664d3f88dc55a822de38a36e413eb90dd8c00d0b7175e376a51d90",
+        "bytes": 645506
       },
       "adapter-results.json": {
-        "sha256": "b5080753f64d53592c741e934827b13ed9b10334cc58cd3d945f9cb5f3fccd73",
-        "bytes": 533347
+        "sha256": "209231eb5deba2860fe9b9867a832cd500cbd78c0e27005e1effcf6204926b27",
+        "bytes": 535831
       },
       "existing-test-results.json": {
         "sha256": "b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6",
@@ -46,8 +46,8 @@
       "executed": 210,
       "notExecuted": 106,
       "byStatus": {
-        "pass": 107,
-        "fail": 24,
+        "pass": 106,
+        "fail": 25,
         "unsupported": 79,
         "not-executed": 106
       },
@@ -73,11 +73,11 @@
     "oracleVectors": {
       "files": 103,
       "total": 7428,
-      "adapterHandled": 4454,
-      "adapterSupported": 3519,
-      "adapterPass": 3336,
-      "adapterFail": 183,
-      "adapterUnsupported": 935,
+      "adapterHandled": 4484,
+      "adapterSupported": 3548,
+      "adapterPass": 3361,
+      "adapterFail": 187,
+      "adapterUnsupported": 936,
       "executableByExistingOracleTests": 626,
       "fileLevelByExistingOracleTests": 626,
       "executedByExistingOracleTests": 549,
@@ -91,16 +91,16 @@
         "vectorsUpperBound": 54
       },
       "union": {
-        "lowerBound": 4014,
-        "upperBound": 4014,
+        "lowerBound": 4043,
+        "upperBound": 4043,
         "exact": true
       },
       "coverage": {
-        "adapterVerdictPct": 47.37,
-        "adapterHandledPct": 59.96,
+        "adapterVerdictPct": 47.77,
+        "adapterHandledPct": 60.37,
         "existingOracleTestsPct": 7.39,
-        "combinedLowerBoundPct": 54.04,
-        "combinedUpperBoundPct": 54.04
+        "combinedLowerBoundPct": 54.43,
+        "combinedUpperBoundPct": 54.43
       },
       "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7428 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
     },
@@ -114,30 +114,30 @@
     },
     "adapters": {
       "rules": 316,
-      "rulesWithAdapter": 185,
-      "rulesExecuted": 185,
-      "rulesSupported": 152,
-      "rulesFullyPassing": 82,
-      "rulesWithFailures": 24,
-      "rulesWithUnsupported": 89,
+      "rulesWithAdapter": 187,
+      "rulesExecuted": 187,
+      "rulesSupported": 154,
+      "rulesFullyPassing": 83,
+      "rulesWithFailures": 25,
+      "rulesWithUnsupported": 90,
       "rulesAllUnsupported": 33,
       "vectors": 7428,
-      "executed": 4454,
-      "supported": 3519,
-      "rulesWithAdapterExecution": 152,
-      "pass": 3336,
-      "fail": 183,
-      "unsupported": 935
+      "executed": 4484,
+      "supported": 3548,
+      "rulesWithAdapterExecution": 154,
+      "pass": 3361,
+      "fail": 187,
+      "unsupported": 936
     },
     "failures": {
-      "adapter": 183,
+      "adapter": 187,
       "existingTests": 0
     },
     "mismatches": {
-      "vectors": 183,
-      "rules": 24,
-      "documentedRules": 24,
-      "documentedVectors": 183,
+      "vectors": 187,
+      "rules": 25,
+      "documentedRules": 25,
+      "documentedVectors": 187,
       "newFindingRules": 0,
       "newFindingVectors": 0,
       "existingTestFailures": 0
@@ -150,8 +150,8 @@
       "openRules": 0
     },
     "unsupported": {
-      "vectors": 935,
-      "rules": 89,
+      "vectors": 936,
+      "rules": 90,
       "allUnsupportedRules": 33,
       "allUnsupportedVectors": 643
     },
@@ -275,12 +275,12 @@
       "rules": 181,
       "executed": 181,
       "notExecuted": 0,
-      "passing": 107,
-      "failing": 24,
+      "passing": 106,
+      "failing": 25,
       "unsupported": 50,
       "byStatus": {
-        "pass": 107,
-        "fail": 24,
+        "pass": 106,
+        "fail": 25,
         "unsupported": 50,
         "not-executed": 0
       },
@@ -288,19 +288,19 @@
         "total": 5675,
         "executableByExistingOracleTests": 626,
         "executedByExistingOracleTests": 549,
-        "adapterHandled": 3933,
-        "adapterSupported": 3519,
-        "unionLowerBound": 4014,
-        "unionUpperBound": 4014
+        "adapterHandled": 3963,
+        "adapterSupported": 3548,
+        "unionLowerBound": 4043,
+        "unionUpperBound": 4043
       },
       "adapter": {
-        "rulesWithAdapter": 156,
-        "rulesExecuted": 156,
-        "supported": 3519,
-        "executed": 3933,
-        "pass": 3336,
-        "fail": 183,
-        "unsupported": 414,
+        "rulesWithAdapter": 158,
+        "rulesExecuted": 158,
+        "supported": 3548,
+        "executed": 3963,
+        "pass": 3361,
+        "fail": 187,
+        "unsupported": 415,
         "allUnsupportedRules": 4
       },
       "existingTests": {
@@ -623,12 +623,12 @@
       "rules": 71,
       "executed": 59,
       "notExecuted": 12,
-      "passing": 32,
-      "failing": 9,
+      "passing": 31,
+      "failing": 10,
       "unsupported": 18,
       "byStatus": {
-        "pass": 32,
-        "fail": 9,
+        "pass": 31,
+        "fail": 10,
         "unsupported": 18,
         "not-executed": 12
       },
@@ -636,19 +636,19 @@
         "total": 2244,
         "executableByExistingOracleTests": 78,
         "executedByExistingOracleTests": 78,
-        "adapterHandled": 851,
-        "adapterSupported": 706,
-        "unionLowerBound": 784,
-        "unionUpperBound": 784
+        "adapterHandled": 881,
+        "adapterSupported": 735,
+        "unionLowerBound": 813,
+        "unionUpperBound": 813
       },
       "adapter": {
-        "rulesWithAdapter": 43,
-        "rulesExecuted": 43,
-        "supported": 706,
-        "executed": 851,
-        "pass": 620,
-        "fail": 86,
-        "unsupported": 145,
+        "rulesWithAdapter": 45,
+        "rulesExecuted": 45,
+        "supported": 735,
+        "executed": 881,
+        "pass": 645,
+        "fail": 90,
+        "unsupported": 146,
         "allUnsupportedRules": 2
       },
       "existingTests": {
@@ -906,11 +906,11 @@
   "oracleVectors": {
     "files": 103,
     "total": 7428,
-    "adapterHandled": 4454,
-    "adapterSupported": 3519,
-    "adapterPass": 3336,
-    "adapterFail": 183,
-    "adapterUnsupported": 935,
+    "adapterHandled": 4484,
+    "adapterSupported": 3548,
+    "adapterPass": 3361,
+    "adapterFail": 187,
+    "adapterUnsupported": 936,
     "executableByExistingOracleTests": 626,
     "fileLevelByExistingOracleTests": 626,
     "executedByExistingOracleTests": 549,
@@ -924,16 +924,16 @@
       "vectorsUpperBound": 54
     },
     "union": {
-      "lowerBound": 4014,
-      "upperBound": 4014,
+      "lowerBound": 4043,
+      "upperBound": 4043,
       "exact": true
     },
     "coverage": {
-      "adapterVerdictPct": 47.37,
-      "adapterHandledPct": 59.96,
+      "adapterVerdictPct": 47.77,
+      "adapterHandledPct": 60.37,
       "existingOracleTestsPct": 7.39,
-      "combinedLowerBoundPct": 54.04,
-      "combinedUpperBoundPct": 54.04
+      "combinedLowerBoundPct": 54.43,
+      "combinedUpperBoundPct": 54.43
     },
     "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7428 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
   },
@@ -1027,20 +1027,20 @@
   },
   "adapters": {
     "rules": 316,
-    "rulesWithAdapter": 185,
-    "rulesExecuted": 185,
-    "rulesSupported": 152,
-    "rulesFullyPassing": 82,
-    "rulesWithFailures": 24,
-    "rulesWithUnsupported": 89,
+    "rulesWithAdapter": 187,
+    "rulesExecuted": 187,
+    "rulesSupported": 154,
+    "rulesFullyPassing": 83,
+    "rulesWithFailures": 25,
+    "rulesWithUnsupported": 90,
     "rulesAllUnsupported": 33,
     "vectors": 7428,
-    "executed": 4454,
-    "supported": 3519,
-    "rulesWithAdapterExecution": 152,
-    "pass": 3336,
-    "fail": 183,
-    "unsupported": 935
+    "executed": 4484,
+    "supported": 3548,
+    "rulesWithAdapterExecution": 154,
+    "pass": 3361,
+    "fail": 187,
+    "unsupported": 936
   },
   "failures": [
     {
@@ -5754,14 +5754,114 @@
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
       "divergenceNote": "sa.weapon_passives#1 (implementation_gap: HP Drain 6584 missing absorbDam correction; absorbDam/absorbDamMul and behind-target SA stats lost in hot stat pipeline) explains the new sa-weapon-6584 mismatch (expectedAbsorbDam 3 vs null; hpDrainCorrectionApplied true vs false); confirm (not new)."
+    },
+    {
+      "ruleId": "weight.penalty_grade_and_effects",
+      "vectorId": "weight-at-666-exact",
+      "file": "weight-penalty.json",
+      "message": "grade: expected 2, actual 1; runSpdPct: expected 50, actual 100; wireRunSpdPct: expected 50, actual 100; wireRunSpdMul: expected 0.5, actual 1",
+      "expected": {
+        "blocksCombat": false,
+        "blocksMove": false,
+        "grade": 2,
+        "regenPct": 50,
+        "runSpdPct": 50,
+        "wireRunSpdMul": 0.5,
+        "wireRunSpdPct": 50
+      },
+      "actual": null,
+      "matchingDivergenceIds": [
+        "weight.penalty_grade_and_effects#1",
+        "weight.penalty_grade_and_effects#2",
+        "weight.penalty_grade_and_effects#3"
+      ],
+      "trackingIssue": null,
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "rule has matching divergence id(s): weight.penalty_grade_and_effects#1, weight.penalty_grade_and_effects#2, weight.penalty_grade_and_effects#3; confirm they explain these mismatches (not new)."
+    },
+    {
+      "ruleId": "weight.penalty_grade_and_effects",
+      "vectorId": "weight-eighty-percent",
+      "file": "weight-penalty.json",
+      "message": "regenPct: expected 50, actual 10; blocksCombat: expected false, actual true",
+      "expected": {
+        "blocksCombat": false,
+        "blocksMove": false,
+        "grade": 3,
+        "regenPct": 50,
+        "runSpdPct": 50,
+        "wireRunSpdMul": 0.5,
+        "wireRunSpdPct": 50
+      },
+      "actual": null,
+      "matchingDivergenceIds": [
+        "weight.penalty_grade_and_effects#1",
+        "weight.penalty_grade_and_effects#2",
+        "weight.penalty_grade_and_effects#3"
+      ],
+      "trackingIssue": null,
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "rule has matching divergence id(s): weight.penalty_grade_and_effects#1, weight.penalty_grade_and_effects#2, weight.penalty_grade_and_effects#3; confirm they explain these mismatches (not new)."
+    },
+    {
+      "ruleId": "weight.penalty_grade_and_effects",
+      "vectorId": "weight-full",
+      "file": "weight-penalty.json",
+      "message": "wireRunSpdPct: expected 0, actual 50; wireRunSpdMul: expected 0, actual 0.5; blocksCombat: expected false, actual true",
+      "expected": {
+        "blocksCombat": false,
+        "blocksMove": true,
+        "grade": 4,
+        "regenPct": 10,
+        "runSpdPct": 0,
+        "wireRunSpdMul": 0,
+        "wireRunSpdPct": 0
+      },
+      "actual": null,
+      "matchingDivergenceIds": [
+        "weight.penalty_grade_and_effects#1",
+        "weight.penalty_grade_and_effects#2",
+        "weight.penalty_grade_and_effects#3"
+      ],
+      "trackingIssue": null,
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "rule has matching divergence id(s): weight.penalty_grade_and_effects#1, weight.penalty_grade_and_effects#2, weight.penalty_grade_and_effects#3; confirm they explain these mismatches (not new)."
+    },
+    {
+      "ruleId": "weight.penalty_grade_and_effects",
+      "vectorId": "weight-over",
+      "file": "weight-penalty.json",
+      "message": "wireRunSpdPct: expected 0, actual 50; wireRunSpdMul: expected 0, actual 0.5; blocksCombat: expected false, actual true",
+      "expected": {
+        "blocksCombat": false,
+        "blocksMove": true,
+        "grade": 4,
+        "regenPct": 10,
+        "runSpdPct": 0,
+        "wireRunSpdMul": 0,
+        "wireRunSpdPct": 0
+      },
+      "actual": null,
+      "matchingDivergenceIds": [
+        "weight.penalty_grade_and_effects#1",
+        "weight.penalty_grade_and_effects#2",
+        "weight.penalty_grade_and_effects#3"
+      ],
+      "trackingIssue": null,
+      "divergenceVerdict": "documented",
+      "divergenceLabel": "documented divergence (confirm; not new)",
+      "divergenceNote": "rule has matching divergence id(s): weight.penalty_grade_and_effects#1, weight.penalty_grade_and_effects#2, weight.penalty_grade_and_effects#3; confirm they explain these mismatches (not new)."
     }
   ],
   "mismatchAnalysis": {
     "counts": {
-      "rules": 24,
-      "vectors": 183,
-      "documentedRules": 24,
-      "documentedVectors": 183,
+      "rules": 25,
+      "vectors": 187,
+      "documentedRules": 25,
+      "documentedVectors": 187,
       "newFindingRules": 0,
       "newFindingVectors": 0
     },
@@ -7116,6 +7216,82 @@
         }
       },
       {
+        "ruleId": "weight.penalty_grade_and_effects",
+        "domain": "D3",
+        "title": "Weight Penalty (4270) load thresholds, grade effects and action blocks",
+        "conformanceClass": "vector-executable",
+        "vectors": 4,
+        "vectorIds": [
+          "weight-at-666-exact",
+          "weight-eighty-percent",
+          "weight-full",
+          "weight-over"
+        ],
+        "matchingDivergenceIds": [
+          "weight.penalty_grade_and_effects#1",
+          "weight.penalty_grade_and_effects#2",
+          "weight.penalty_grade_and_effects#3"
+        ],
+        "divergences": [
+          {
+            "id": "weight.penalty_grade_and_effects#1",
+            "classification": "implementation_gap",
+            "severity": "low",
+            "summary": "D3b-9: hot grade computation uses an unproven f64 duplicate in l2-bot-party-core instead of the proven l2-c4-rules-verified::weight_penalty_grade; block helpers are also duplicated in stat_sources. The frozen runtime also uses the legacy parity parameters (2/3, regen 100/50/50/10/10, Lv3 mute) rather than the canonical four-build cross-check model; clean-core handoff #331/#340.",
+            "issue": "https://github.com/TON14/L2Solo/issues/331"
+          },
+          {
+            "id": "weight.penalty_grade_and_effects#2",
+            "classification": "reference_divergence",
+            "severity": "medium",
+            "summary": "D-11 four-build cross-check canonical (internal reference review; medium-high): inclusive thresholds 50% / 66.6% exact / 80% / 100%, speed 100/100/50/50/0%, HP regen 100/50/50/50/10%, MP regen 100/50/50/50/10%, no grade-gated combat mute, complete reference-server instruction review: grade consumed only for movement/regen multipliers and status reporting; no server-side grade-gated combat, quest or action check beyond the Lv4 zero-speed movement penalty (client text says quests suspended at Lv3; recorded public divergence); p_weight_penalty adds bonus reduction to thresholds and p_weight_limit scales max load. Public emulator divergence: both give regen 50% at all grades, no combat mute in 4270, overloaded >=100% action block, quest/class/NPC checks at grade>=3. Frozen L2Solo parity model differs: 2/3 cut, regen 100/50/50/10/10, physical/magic mute grade>=3, Lv4 wire run speed 50. 82% attack/cast block is later-chronicle, not C4. Blocking inventory.weight_limit_and_penalty and regen.tick_formula vectors unchanged; clean-core runtime handoff #331/#340.",
+            "issue": "https://github.com/TON14/L2Solo/issues/331"
+          },
+          {
+            "id": "weight.penalty_grade_and_effects#3",
+            "classification": "documented_behavior",
+            "severity": "medium",
+            "summary": "Refinement target (D-11): C4Refinement.WeightPenalty (five theorems, C4Spec.Inventory/BridgeKernels vs extracted l2-c4-rules-verified kernels) is attached only to inventory.weight_limit_and_penalty and covers the frozen-runtime parity model (2/3 cut, regen 100/50/50/10/10, Lv3 combat mute, Lv4 wire run speed 50). The canonical four-build cross-check model in C4Spec.Stats is clean-room proven with full grade/effect characterization and is not Aeneas-refined; no extracted kernel matches its canonical parameters. Re-refine when clean-room runtime kernels land (#331/#340); the canonical reference target is final and re-refinement is a Goal v15 one-pass clean-core runtime-equivalence obligation.",
+            "issue": "https://github.com/TON14/L2Solo/issues/331"
+          }
+        ],
+        "assessment": {
+          "verdict": "documented",
+          "label": "documented divergence (confirm; not new)",
+          "crosswalkApplied": false,
+          "note": "rule has matching divergence id(s): weight.penalty_grade_and_effects#1, weight.penalty_grade_and_effects#2, weight.penalty_grade_and_effects#3; confirm they explain these mismatches (not new)."
+        },
+        "trackingIssue": null,
+        "rustImpl": {
+          "pureCore": [
+            "crates/l2-c4-rules-verified/src/lib.rs::weight_penalty_grade",
+            "crates/l2-c4-rules-verified/src/lib.rs::weight_penalty_run_spd_pct",
+            "crates/l2-c4-rules-verified/src/lib.rs::weight_penalty_regen_pct",
+            "crates/l2-c4-rules-verified/src/lib.rs::weight_penalty_blocks_combat",
+            "crates/l2-c4-rules-verified/src/lib.rs::weight_penalty_blocks_move"
+          ],
+          "runtime": [
+            "crates/l2-server/src/game_server/stat_sources.rs::weight_penalty_grade_for",
+            "crates/l2-server/src/game_server/stat_sources.rs::apply_weight_penalty",
+            "crates/l2-server/src/game_server/stat_sources.rs::weight_penalty_blocks_combat_for",
+            "crates/l2-server/src/game_server/stat_sources.rs::weight_penalty_blocks_move_for",
+            "crates/l2-server/src/game_server/stat_sources.rs::total_item_load",
+            "crates/l2-server/src/game_server/stat_sources.rs::weight_penalty_blocks_combat",
+            "crates/l2-server/src/game_server/stat_sources.rs::weight_penalty_blocks_move"
+          ]
+        },
+        "issue": "https://github.com/TON14/L2Solo/issues/331",
+        "knownDivergences": 3,
+        "modelCorrection": {
+          "level": null,
+          "label": null,
+          "decisionIds": [
+            "D-11"
+          ],
+          "doNotTreatAsFinal": false
+        }
+      },
+      {
         "ruleId": "aggro.detection",
         "domain": "D4",
         "title": "1 Hz auto-aggro detection: range, Z, silent, raid, siege guard, festival and grace",
@@ -7661,9 +7837,9 @@
     }
   },
   "unsupported": {
-    "vectors": 935,
-    "rules": 89,
-    "withMatchingDivergence": 70,
+    "vectors": 936,
+    "rules": 90,
+    "withMatchingDivergence": 71,
     "allUnsupported": {
       "count": 33,
       "vectors": 643,
@@ -10446,6 +10622,49 @@
           "label": "adapter limitation (not a mismatch)",
           "crosswalkApplied": false,
           "note": "adapter limitation (not a mismatch); related documented divergence(s): summon.servitor_lifecycle#1"
+        }
+      },
+      {
+        "ruleId": "weight.penalty_grade_and_effects",
+        "vectors": 1,
+        "messages": [
+          "weight.penalty_grade_and_effects: static audit table vector has no single-pair evaluator"
+        ],
+        "matchingDivergenceIds": [
+          "weight.penalty_grade_and_effects#1",
+          "weight.penalty_grade_and_effects#2",
+          "weight.penalty_grade_and_effects#3"
+        ],
+        "divergences": [
+          {
+            "id": "weight.penalty_grade_and_effects#1",
+            "classification": "implementation_gap",
+            "severity": "low",
+            "summary": "D3b-9: hot grade computation uses an unproven f64 duplicate in l2-bot-party-core instead of the proven l2-c4-rules-verified::weight_penalty_grade; block helpers are also duplicated in stat_sources. The frozen runtime also uses the legacy parity parameters (2/3, regen 100/50/50/10/10, Lv3 mute) rather than the canonical four-build cross-check model; clean-core handoff #331/#340.",
+            "issue": "https://github.com/TON14/L2Solo/issues/331"
+          },
+          {
+            "id": "weight.penalty_grade_and_effects#2",
+            "classification": "reference_divergence",
+            "severity": "medium",
+            "summary": "D-11 four-build cross-check canonical (internal reference review; medium-high): inclusive thresholds 50% / 66.6% exact / 80% / 100%, speed 100/100/50/50/0%, HP regen 100/50/50/50/10%, MP regen 100/50/50/50/10%, no grade-gated combat mute, complete reference-server instruction review: grade consumed only for movement/regen multipliers and status reporting; no server-side grade-gated combat, quest or action check beyond the Lv4 zero-speed movement penalty (client text says quests suspended at Lv3; recorded public divergence); p_weight_penalty adds bonus reduction to thresholds and p_weight_limit scales max load. Public emulator divergence: both give regen 50% at all grades, no combat mute in 4270, overloaded >=100% action block, quest/class/NPC checks at grade>=3. Frozen L2Solo parity model differs: 2/3 cut, regen 100/50/50/10/10, physical/magic mute grade>=3, Lv4 wire run speed 50. 82% attack/cast block is later-chronicle, not C4. Blocking inventory.weight_limit_and_penalty and regen.tick_formula vectors unchanged; clean-core runtime handoff #331/#340.",
+            "issue": "https://github.com/TON14/L2Solo/issues/331"
+          },
+          {
+            "id": "weight.penalty_grade_and_effects#3",
+            "classification": "documented_behavior",
+            "severity": "medium",
+            "summary": "Refinement target (D-11): C4Refinement.WeightPenalty (five theorems, C4Spec.Inventory/BridgeKernels vs extracted l2-c4-rules-verified kernels) is attached only to inventory.weight_limit_and_penalty and covers the frozen-runtime parity model (2/3 cut, regen 100/50/50/10/10, Lv3 combat mute, Lv4 wire run speed 50). The canonical four-build cross-check model in C4Spec.Stats is clean-room proven with full grade/effect characterization and is not Aeneas-refined; no extracted kernel matches its canonical parameters. Re-refine when clean-room runtime kernels land (#331/#340); the canonical reference target is final and re-refinement is a Goal v15 one-pass clean-core runtime-equivalence obligation.",
+            "issue": "https://github.com/TON14/L2Solo/issues/331"
+          }
+        ],
+        "allUnsupported": false,
+        "existingTestExecutable": true,
+        "assessment": {
+          "verdict": "unsupported",
+          "label": "adapter limitation (not a mismatch)",
+          "crosswalkApplied": false,
+          "note": "adapter limitation (not a mismatch); related documented divergence(s): weight.penalty_grade_and_effects#1, weight.penalty_grade_and_effects#2, weight.penalty_grade_and_effects#3"
         }
       },
       {
@@ -16038,6 +16257,12 @@
         "vectorId": "settlement-stack-overflow-receiver",
         "file": "trade-settlement.json",
         "message": "trade.settlement_conservation: rejection outcome/reason (offer-not-owned, stack-overflow) needs private l2-server trade settlement validation/rollback order; l2-items-core::trade_capacity::project_trade_receiver_capacity can project receiver stack capacity and split_stack can check offer counts, but no public pure API decides the settlement outcome/reason or delivers after-maps"
+      },
+      {
+        "ruleId": "weight.penalty_grade_and_effects",
+        "vectorId": "weight-effect-table",
+        "file": "weight-penalty.json",
+        "message": "weight.penalty_grade_and_effects: static audit table vector has no single-pair evaluator"
       },
       {
         "ruleId": "zone.siege_battlefield",
@@ -32417,7 +32642,7 @@
       "leanStatus": "math-model",
       "issue": "https://github.com/TON14/L2Solo/issues/293",
       "knownDivergences": 2,
-      "reason": "vector-executable: existing fixture-corpus test(s) combat_hit_and_crit_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/14 oracle vectors executed).",
+      "reason": "vector-executable: existing fixture-corpus test(s) combat_hit_and_crit_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/14 oracle vectors executed); l2-c4-conformance adapter supported 14/14 vectors (pass 14, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-hot-combat-core/src/lib.rs::position_context",
@@ -32438,16 +32663,17 @@
       "executed": true,
       "status": "pass",
       "reasons": [
+        "adapter: 14/14 vector(s) passed",
         "existing tests: 1 passed"
       ],
       "oracleVectors": {
         "total": 14,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 0,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterHandled": 14,
+        "adapterSupported": 14,
+        "unionLowerBound": 14,
+        "unionUpperBound": 14
       },
       "oracleFiles": [
         "oracle-vectors/hit-land.json"
@@ -32464,12 +32690,12 @@
         "doNotTreatAsFinal": false
       },
       "adapter": {
-        "expected": false,
-        "hasAdapter": false,
+        "expected": true,
+        "hasAdapter": true,
         "vectors": 14,
-        "executed": 0,
-        "supported": 0,
-        "pass": 0,
+        "executed": 14,
+        "supported": 14,
+        "pass": 14,
         "fail": 0,
         "unsupported": 0,
         "allUnsupported": false
@@ -36189,7 +36415,7 @@
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/331",
       "knownDivergences": 3,
-      "reason": "vector-executable: existing fixture-corpus test(s) caps_and_c4_rule_vectors_match_rust, weight_penalty_vectors_match_c4_reference exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/16 oracle vectors executed).",
+      "reason": "vector-executable: existing fixture-corpus test(s) caps_and_c4_rule_vectors_match_rust, weight_penalty_vectors_match_c4_reference exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/16 oracle vectors executed); l2-c4-conformance adapter supported 15/16 vectors (pass 11, fail 4, unsupported 1).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-c4-rules-verified/src/lib.rs::weight_penalty_grade",
@@ -36210,18 +36436,20 @@
       },
       "blocking": false,
       "executed": true,
-      "status": "pass",
+      "status": "fail",
       "reasons": [
+        "adapter: 4 vector(s) failed",
+        "adapter: 1 vector(s) unsupported",
         "existing tests: 2 passed"
       ],
       "oracleVectors": {
         "total": 16,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 0,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterHandled": 16,
+        "adapterSupported": 15,
+        "unionLowerBound": 15,
+        "unionUpperBound": 15
       },
       "oracleFiles": [
         "oracle-vectors/weight-penalty.json"
@@ -36231,7 +36459,42 @@
         "weight.penalty_grade_and_effects#2",
         "weight.penalty_grade_and_effects#3"
       ],
-      "divergenceAssessment": null,
+      "divergenceAssessment": {
+        "kind": "mismatch",
+        "verdict": "documented",
+        "label": "documented divergence (confirm; not new)",
+        "matchingDivergenceIds": [
+          "weight.penalty_grade_and_effects#1",
+          "weight.penalty_grade_and_effects#2",
+          "weight.penalty_grade_and_effects#3"
+        ],
+        "crosswalkApplied": false,
+        "issue": null,
+        "note": "rule has matching divergence id(s): weight.penalty_grade_and_effects#1, weight.penalty_grade_and_effects#2, weight.penalty_grade_and_effects#3; confirm they explain these mismatches (not new).",
+        "divergences": [
+          {
+            "id": "weight.penalty_grade_and_effects#1",
+            "classification": "implementation_gap",
+            "severity": "low",
+            "summary": "D3b-9: hot grade computation uses an unproven f64 duplicate in l2-bot-party-core instead of the proven l2-c4-rules-verified::weight_penalty_grade; block helpers are also duplicated in stat_sources. The frozen runtime also uses the legacy parity parameters (2/3, regen 100/50/50/10/10, Lv3 mute) rather than the canonical four-build cross-check model; clean-core handoff #331/#340.",
+            "issue": "https://github.com/TON14/L2Solo/issues/331"
+          },
+          {
+            "id": "weight.penalty_grade_and_effects#2",
+            "classification": "reference_divergence",
+            "severity": "medium",
+            "summary": "D-11 four-build cross-check canonical (internal reference review; medium-high): inclusive thresholds 50% / 66.6% exact / 80% / 100%, speed 100/100/50/50/0%, HP regen 100/50/50/50/10%, MP regen 100/50/50/50/10%, no grade-gated combat mute, complete reference-server instruction review: grade consumed only for movement/regen multipliers and status reporting; no server-side grade-gated combat, quest or action check beyond the Lv4 zero-speed movement penalty (client text says quests suspended at Lv3; recorded public divergence); p_weight_penalty adds bonus reduction to thresholds and p_weight_limit scales max load. Public emulator divergence: both give regen 50% at all grades, no combat mute in 4270, overloaded >=100% action block, quest/class/NPC checks at grade>=3. Frozen L2Solo parity model differs: 2/3 cut, regen 100/50/50/10/10, physical/magic mute grade>=3, Lv4 wire run speed 50. 82% attack/cast block is later-chronicle, not C4. Blocking inventory.weight_limit_and_penalty and regen.tick_formula vectors unchanged; clean-core runtime handoff #331/#340.",
+            "issue": "https://github.com/TON14/L2Solo/issues/331"
+          },
+          {
+            "id": "weight.penalty_grade_and_effects#3",
+            "classification": "documented_behavior",
+            "severity": "medium",
+            "summary": "Refinement target (D-11): C4Refinement.WeightPenalty (five theorems, C4Spec.Inventory/BridgeKernels vs extracted l2-c4-rules-verified kernels) is attached only to inventory.weight_limit_and_penalty and covers the frozen-runtime parity model (2/3 cut, regen 100/50/50/10/10, Lv3 combat mute, Lv4 wire run speed 50). The canonical four-build cross-check model in C4Spec.Stats is clean-room proven with full grade/effect characterization and is not Aeneas-refined; no extracted kernel matches its canonical parameters. Re-refine when clean-room runtime kernels land (#331/#340); the canonical reference target is final and re-refinement is a Goal v15 one-pass clean-core runtime-equivalence obligation.",
+            "issue": "https://github.com/TON14/L2Solo/issues/331"
+          }
+        ]
+      },
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -36241,14 +36504,14 @@
         "doNotTreatAsFinal": false
       },
       "adapter": {
-        "expected": false,
-        "hasAdapter": false,
+        "expected": true,
+        "hasAdapter": true,
         "vectors": 16,
-        "executed": 0,
-        "supported": 0,
-        "pass": 0,
-        "fail": 0,
-        "unsupported": 0,
+        "executed": 16,
+        "supported": 15,
+        "pass": 11,
+        "fail": 4,
+        "unsupported": 1,
         "allUnsupported": false
       },
       "existingTests": {
