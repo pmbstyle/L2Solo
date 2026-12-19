@@ -83,9 +83,9 @@
       "vector-executable": 185
     },
     "conformanceStatus": {
-      "pass": 102,
-      "fail": 30,
-      "unsupported": 79,
+      "pass": 104,
+      "fail": 25,
+      "unsupported": 82,
       "not-executed": 105
     },
     "handoffPriority": {
@@ -137,16 +137,16 @@
       "rulesAtTarget": 316
     },
     "conformance": {
-      "pass": 102,
-      "fail": 30,
-      "unsupported": 79,
+      "pass": 104,
+      "fail": 25,
+      "unsupported": 82,
       "notExecuted": 105
     },
     "adapter": {
       "handled": 6002,
       "supported": 5103,
-      "pass": 4900,
-      "fail": 203,
+      "pass": 4916,
+      "fail": 187,
       "unsupported": 899,
       "rulesWithAdapter": 207,
       "rulesWithAdapterExecution": 180,
@@ -171,15 +171,15 @@
       "complete": true
     },
     "mismatch": {
-      "rules": 30,
-      "vectors": 203,
-      "documentedRules": 30,
-      "documentedVectors": 203
+      "rules": 25,
+      "vectors": 187,
+      "documentedRules": 25,
+      "documentedVectors": 187
     },
     "crosswalk": {
-      "entries": 21,
-      "explained": 19,
-      "explainedRuntimeLag": 14,
+      "entries": 19,
+      "explained": 17,
+      "explainedRuntimeLag": 12,
       "unsupported": 2,
       "unapplied": 0
     },
@@ -200,7 +200,6 @@
       "damage.blow_formula",
       "damage.physical_formula",
       "damage.physical_skill_resolution",
-      "damage.rounding_and_minimum",
       "death.exp_loss_brackets",
       "death.level_interval_rounding",
       "death.lucky_protection",
@@ -216,13 +215,9 @@
       "magic.resist_outcome",
       "party.group_scope",
       "pvp.config_defaults",
-      "quest.clan_sp_reward",
       "rates.preset_normalization",
       "rates.progression_profile",
-      "resurrect.mass",
-      "resurrect.pet",
       "sa.weapon_passives",
-      "skill.heal",
       "weight.penalty_grade_and_effects"
     ],
     "formal": {

@@ -2058,7 +2058,7 @@ fn damage_physical_formula(vector: &Value) -> Outcome {
         cmp_f("rounded", erd, rounded, &mut diffs);
     }
     if let Some(en) = opt_f(exp, "nativeDamage") {
-        cmp_f("nativeDamage", en, rounded, &mut diffs);
+        cmp_f("nativeDamage", en, rounded.max(0.0), &mut diffs);
     }
     if let Some(ed) = opt_f(exp, "damage") {
         cmp_f("damage", ed, rounded, &mut diffs);
@@ -2200,7 +2200,7 @@ fn damage_magic_formula(vector: &Value) -> Outcome {
         cmp_f("rounded", erd, rounded, &mut diffs);
     }
     if let Some(en) = opt_f(exp, "nativeDamage") {
-        cmp_f("nativeDamage", en, rounded, &mut diffs);
+        cmp_f("nativeDamage", en, rounded.max(0.0), &mut diffs);
     }
     if let Some(ed) = opt_f(exp, "damage") {
         cmp_f("damage", ed, rounded, &mut diffs);
@@ -2227,7 +2227,7 @@ fn damage_rounding_and_minimum(vector: &Value) -> Outcome {
         cmp_f("jsRounded", ej, rounded, &mut diffs);
     }
     if let Some(en) = opt_f(exp, "nativeDamage") {
-        cmp_f("nativeDamage", en, rounded, &mut diffs);
+        cmp_f("nativeDamage", en, rounded.max(0.0), &mut diffs);
     }
     finish(diffs)
 }

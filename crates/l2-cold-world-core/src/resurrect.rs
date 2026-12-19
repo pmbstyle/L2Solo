@@ -23,7 +23,7 @@
 //! `formal/c4-spec/C4Spec/Resurrect.lean`.
 
 use crate::rng::js_round;
-use l2_c4_rules_core::calc_resurrect_restore_pct;
+use l2_c4_rules_core::{base_stat_mod, calc_resurrect_restore_pct, STAT_WIT};
 
 /// Resurrection (1016) base recovery percent by skill level 1..9
 /// (Lisvus `1000-1099.xml`; pre-cutover `data/Skills/Active/active.json`).
@@ -39,15 +39,28 @@ pub const BLESSED_SCROLL_POWER: f64 = 100.0;
 pub const L2DAY_SCROLL_POWER: f64 = 100.0;
 /// `Blessed Scroll of Resurrection: For Pets` (2179) raw power: 100.
 pub const PET_RESURRECT_SCROLL_POWER: f64 = 100.0;
-/// Mass Resurrection (1254) caster-centered radius (Lisvus `skillRadius` 900).
-pub const MASS_RESURRECTION_RADIUS: f64 = 900.0;
+/// Mass Resurrection (1254) fixed caster-centered radius (C4 canonical 200).
+pub const MASS_RESURRECTION_RADIUS: f64 = 200.0;
 
-/// `C4SkillEffects`/`Backpack`: only Resurrection (1016) and Mass Resurrection
-/// (1254) apply caster WIT scaling; scrolls 2014/2049/2062 and pet 2179 use raw
-/// base power.
+/// Resurrection skills that apply caster WIT scaling (1016 and 1254).
+/// Scrolls 2014/2049/2062 and pet scroll 2179 use raw base power in
+/// `resurrect_recovery_percent`; use [`pet_resurrect_recovery_percent`] when
+/// evaluating explicit pet `power + casterWit` inputs.
 #[inline]
 pub fn resurrect_skill_uses_wit(skill_id: u32) -> bool {
     matches!(skill_id, 1016 | 1254)
+}
+
+/// Pet resurrection (2179) WIT-scaled recovery percent:
+/// `clamp(power * base_stat_mod(STAT_WIT, caster_wit), 0.0, min(100.0, power + 20.0))`.
+/// Unlike player resurrection (1016/1254), low WIT is not floored at `power`.
+#[inline]
+pub fn pet_resurrect_recovery_percent(power: f64, caster_wit: i32) -> f64 {
+    if !power.is_finite() || power <= 0.0 {
+        return 0.0;
+    }
+    let cap = (power + 20.0).min(100.0);
+    (power * base_stat_mod(STAT_WIT, caster_wit)).clamp(0.0, cap)
 }
 
 /// Base recovery percent from the skill level table; `None` for unknown skill
@@ -119,6 +132,7 @@ pub struct MassResurrectCaster {
     pub id: u32,
     pub clan_id: i64,
     pub ally_id: i64,
+    pub party_id: i64,
     pub x: f64,
     pub y: f64,
 }
@@ -129,17 +143,17 @@ pub struct MassResurrectCandidate {
     pub id: u32,
     pub clan_id: i64,
     pub ally_id: i64,
+    pub party_id: i64,
     pub dead: bool,
     pub x: f64,
     pub y: f64,
 }
 
-/// `Attack.resolveSkillTargets` corpse_ally selection for one candidate: dead,
-/// not the caster, same clan (clan id > 0) or same alliance (alliance id > 0),
-/// and within the caster-centered 2-D radius when `radius > 0` (JS skips the
-/// radius check when radius <= 0).
+/// Mass Resurrection (1254) target selection: dead, not the caster, same clan
+/// (clan id > 0), same alliance (ally id > 0), or same party (party id > 0),
+/// and within the fixed canonical 200-unit 2-D radius (ignores `_radius`).
 pub fn is_mass_resurrect_target(
-    radius: f64,
+    _radius: f64,
     caster: MassResurrectCaster,
     candidate: MassResurrectCandidate,
 ) -> bool {
@@ -148,17 +162,13 @@ pub fn is_mass_resurrect_target(
     }
     let same_clan = caster.clan_id > 0 && candidate.clan_id == caster.clan_id;
     let same_ally = caster.ally_id > 0 && candidate.ally_id == caster.ally_id;
-    if !(same_clan || same_ally) {
+    let same_party = caster.party_id > 0 && candidate.party_id == caster.party_id;
+    if !(same_clan || same_ally || same_party) {
         return false;
     }
-    if radius > 0.0 {
-        let dx = caster.x - candidate.x;
-        let dy = caster.y - candidate.y;
-        if (dx * dx + dy * dy).sqrt() > radius {
-            return false;
-        }
-    }
-    true
+    let dx = caster.x - candidate.x;
+    let dy = caster.y - candidate.y;
+    (dx * dx + dy * dy).sqrt() <= MASS_RESURRECTION_RADIUS
 }
 
 /// `Attack.resolveSkillTargets` corpse_ally target list, preserving the input
@@ -322,6 +332,11 @@ mod tests {
         for scroll in [2014, 2049, 2062, 2179] {
             assert!(!resurrect_skill_uses_wit(scroll));
         }
+        assert_close(pet_resurrect_recovery_percent(200.0, 1), 80.0);
+        assert_close(pet_resurrect_recovery_percent(200.0, 2), 84.0);
+        assert_close(pet_resurrect_recovery_percent(200.0, 20), 100.0);
+        assert_close(pet_resurrect_recovery_percent(100.0, 1), 40.0);
+        assert_close(pet_resurrect_recovery_percent(0.0, 20), 0.0);
 
         // 1016 power 60 / WIT 23 (Elven Oracle) = 69.6%; WIT 19 floors at 60%.
         assert_close(resurrect_recovery_percent(1016, 7, 23).unwrap(), 69.6);
@@ -349,55 +364,58 @@ mod tests {
     }
 
     #[test]
-    fn mass_resurrection_selects_dead_clan_and_alliance_members_in_radius() {
+    fn mass_resurrection_selects_dead_clan_and_party_members_in_fixed_radius() {
         let caster = MassResurrectCaster {
             id: 1,
             clan_id: 7,
             ally_id: 11,
+            party_id: 3,
             x: 0.0,
             y: 0.0,
         };
-        let candidate = |id, clan_id, ally_id, dead, x, y| MassResurrectCandidate {
+        let candidate = |id, clan_id, ally_id, party_id, dead, x, y| MassResurrectCandidate {
             id,
             clan_id,
             ally_id,
+            party_id,
             dead,
             x,
             y,
         };
         let candidates = vec![
-            candidate(1, 7, 11, true, 0.0, 0.0), // caster, excluded
-            candidate(2, 7, 0, true, 300.0, 0.0), // same clan, dead, in range
-            candidate(3, 0, 11, true, 0.0, 900.0), // same ally, dead, boundary
-            candidate(4, 7, 0, false, 10.0, 0.0), // alive, excluded
-            candidate(5, 8, 0, true, 10.0, 0.0), // other clan, excluded
-            candidate(6, 7, 0, true, 901.0, 0.0), // same clan, out of range
-            candidate(7, 0, 11, true, 0.0, 899.5), // same ally, in range
-            candidate(8, 7, 0, true, 400.0, 0.0), // same clan, in range
+            candidate(1, 7, 11, 3, true, 0.0, 0.0), // caster, excluded
+            candidate(2, 7, 0, 0, true, 150.0, 0.0), // same clan, dead, in range
+            candidate(3, 0, 0, 3, true, 0.0, 200.0), // same party, dead, boundary
+            candidate(4, 7, 0, 3, false, 10.0, 0.0), // alive, excluded
+            candidate(5, 8, 0, 4, true, 10.0, 0.0), // other clan/party, excluded
+            candidate(6, 7, 0, 0, true, 201.0, 0.0), // same clan, out of range
+            candidate(7, 0, 11, 0, true, 0.0, 199.5), // same ally, in range
+            candidate(8, 7, 0, 0, true, 300.0, 0.0), // beyond fixed 200 radius
         ];
         assert_eq!(
-            mass_resurrect_targets(caster, &candidates, MASS_RESURRECTION_RADIUS),
-            vec![2, 3, 7, 8]
+            mass_resurrect_targets(caster, &candidates, 900.0),
+            vec![2, 3, 7]
         );
-        // radius <= 0 means no radius filter, matching JS `radius > 0 && ...`.
+        // Fixed 200-unit radius ignores caller-passed radius (0 or 900).
         assert_eq!(
             mass_resurrect_targets(caster, &candidates, 0.0),
-            vec![2, 3, 6, 7, 8]
+            vec![2, 3, 7]
         );
-        let far = vec![candidate(9, 7, 0, true, 5000.0, 0.0)];
+        let far = vec![candidate(9, 7, 0, 0, true, 5000.0, 0.0)];
         assert!(mass_resurrect_targets(caster, &far, MASS_RESURRECTION_RADIUS).is_empty());
-        assert_eq!(mass_resurrect_targets(caster, &far, 0.0), vec![9]);
-        // A caster without clan or alliance matches nobody.
+        assert!(mass_resurrect_targets(caster, &far, 0.0).is_empty());
+        // A caster without clan, alliance, or party matches nobody.
         let lone = MassResurrectCaster {
             clan_id: 0,
             ally_id: 0,
+            party_id: 0,
             ..caster
         };
         assert!(mass_resurrect_targets(lone, &candidates, MASS_RESURRECTION_RADIUS).is_empty());
         // Dead same-clan candidate with duplicate id appears once.
         let dupes = vec![
-            candidate(2, 7, 0, true, 300.0, 0.0),
-            candidate(2, 7, 0, true, 300.0, 0.0),
+            candidate(2, 7, 0, 0, true, 150.0, 0.0),
+            candidate(2, 7, 0, 0, true, 150.0, 0.0),
         ];
         assert_eq!(mass_resurrect_targets(caster, &dupes, MASS_RESURRECTION_RADIUS), vec![2]);
     }

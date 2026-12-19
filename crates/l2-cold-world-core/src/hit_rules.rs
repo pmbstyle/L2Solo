@@ -791,7 +791,7 @@ pub fn calc_heal_amount(power: f64, spiritshot: bool, blessed_spiritshot: bool) 
     } else if spiritshot {
         amount *= 1.3;
     }
-    amount.max(0.0)
+    crate::rng::js_round(amount.max(0.0))
 }
 
 /// C4 Blow land chance in percent (`HitRules.blowLandChance`).

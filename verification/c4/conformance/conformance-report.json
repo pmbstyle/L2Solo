@@ -7,12 +7,12 @@
     "timestamps": false,
     "inputs": {
       "mapping.json": {
-        "sha256": "e1cbcea532a21b7271e0e8220fae7314d3cea8ad2bb8579b044ceae0b033f3c6",
-        "bytes": 646950
+        "sha256": "c16a881888f7b3e6ab636d56d81e5d50653563ccc79b5b23bd472d5d7c6edf3d",
+        "bytes": 646954
       },
       "adapter-results.json": {
-        "sha256": "e06dc7dba41b65b8c1085b6fd03fada531eb8d001de61ddf6575688ce1435e66",
-        "bytes": 559645
+        "sha256": "e42bf2f49f4fda01b09e51691b0a721b32b0bf3dcd191e0b02c99e5d99055fd5",
+        "bytes": 536064
       },
       "existing-test-results.json": {
         "sha256": "b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6",
@@ -31,8 +31,8 @@
         "bytes": 738814
       },
       "divergence-crosswalk.json": {
-        "sha256": "483eb0cf9cd09a65a65885df11320286a15d5784d5cc319d7d74b999e3e53d6e",
-        "bytes": 13934
+        "sha256": "9f0a0ad0332713b26349e7faa3e081b3a96553a04be5d931dacc7702b4c50eb4",
+        "bytes": 11762
       },
       "model-corrections.json": {
         "sha256": "4f4ab24a5b3211ee73312ff2201943743030e2814b432e58a1ac057689387b3a",
@@ -46,9 +46,9 @@
       "executed": 211,
       "notExecuted": 105,
       "byStatus": {
-        "pass": 102,
-        "fail": 30,
-        "unsupported": 79,
+        "pass": 104,
+        "fail": 25,
+        "unsupported": 82,
         "not-executed": 105
       },
       "byConformanceClass": {
@@ -75,8 +75,8 @@
       "total": 7428,
       "adapterHandled": 6002,
       "adapterSupported": 5103,
-      "adapterPass": 4900,
-      "adapterFail": 203,
+      "adapterPass": 4916,
+      "adapterFail": 187,
       "adapterUnsupported": 899,
       "executableByExistingOracleTests": 626,
       "fileLevelByExistingOracleTests": 626,
@@ -125,27 +125,27 @@
       "rulesWithAdapter": 207,
       "rulesExecuted": 207,
       "rulesSupported": 180,
-      "rulesFullyPassing": 98,
-      "rulesWithFailures": 30,
+      "rulesFullyPassing": 100,
+      "rulesWithFailures": 25,
       "rulesWithUnsupported": 90,
       "rulesAllUnsupported": 27,
       "vectors": 7428,
       "executed": 6002,
       "supported": 5103,
       "rulesWithAdapterExecution": 180,
-      "pass": 4900,
-      "fail": 203,
+      "pass": 4916,
+      "fail": 187,
       "unsupported": 899
     },
     "failures": {
-      "adapter": 203,
+      "adapter": 187,
       "existingTests": 0
     },
     "mismatches": {
-      "vectors": 203,
-      "rules": 30,
-      "documentedRules": 30,
-      "documentedVectors": 203,
+      "vectors": 187,
+      "rules": 25,
+      "documentedRules": 25,
+      "documentedVectors": 187,
       "newFindingRules": 0,
       "newFindingVectors": 0,
       "existingTestFailures": 0
@@ -283,13 +283,13 @@
       "rules": 185,
       "executed": 185,
       "notExecuted": 0,
-      "passing": 102,
-      "failing": 30,
-      "unsupported": 53,
+      "passing": 104,
+      "failing": 25,
+      "unsupported": 56,
       "byStatus": {
-        "pass": 102,
-        "fail": 30,
-        "unsupported": 53,
+        "pass": 104,
+        "fail": 25,
+        "unsupported": 56,
         "not-executed": 0
       },
       "oracleVectors": {
@@ -306,8 +306,8 @@
         "rulesExecuted": 181,
         "supported": 5103,
         "executed": 5503,
-        "pass": 4900,
-        "fail": 203,
+        "pass": 4916,
+        "fail": 187,
         "unsupported": 400,
         "allUnsupportedRules": 1
       },
@@ -537,13 +537,13 @@
       "rules": 51,
       "executed": 51,
       "notExecuted": 0,
-      "passing": 19,
-      "failing": 16,
-      "unsupported": 16,
+      "passing": 21,
+      "failing": 13,
+      "unsupported": 17,
       "byStatus": {
-        "pass": 19,
-        "fail": 16,
-        "unsupported": 16,
+        "pass": 21,
+        "fail": 13,
+        "unsupported": 17,
         "not-executed": 0
       },
       "oracleVectors": {
@@ -560,8 +560,8 @@
         "rulesExecuted": 51,
         "supported": 1629,
         "executed": 2021,
-        "pass": 1524,
-        "fail": 105,
+        "pass": 1538,
+        "fail": 91,
         "unsupported": 392,
         "allUnsupportedRules": 11
       },
@@ -632,12 +632,12 @@
       "executed": 60,
       "notExecuted": 11,
       "passing": 25,
-      "failing": 11,
-      "unsupported": 24,
+      "failing": 9,
+      "unsupported": 26,
       "byStatus": {
         "pass": 25,
-        "fail": 11,
-        "unsupported": 24,
+        "fail": 9,
+        "unsupported": 26,
         "not-executed": 11
       },
       "oracleVectors": {
@@ -654,8 +654,8 @@
         "rulesExecuted": 59,
         "supported": 1913,
         "executed": 2103,
-        "pass": 1822,
-        "fail": 91,
+        "pass": 1824,
+        "fail": 89,
         "unsupported": 190,
         "allUnsupportedRules": 3
       },
@@ -916,8 +916,8 @@
     "total": 7428,
     "adapterHandled": 6002,
     "adapterSupported": 5103,
-    "adapterPass": 4900,
-    "adapterFail": 203,
+    "adapterPass": 4916,
+    "adapterFail": 187,
     "adapterUnsupported": 899,
     "executableByExistingOracleTests": 626,
     "fileLevelByExistingOracleTests": 626,
@@ -1046,16 +1046,16 @@
     "rulesWithAdapter": 207,
     "rulesExecuted": 207,
     "rulesSupported": 180,
-    "rulesFullyPassing": 98,
-    "rulesWithFailures": 30,
+    "rulesFullyPassing": 100,
+    "rulesWithFailures": 25,
     "rulesWithUnsupported": 90,
     "rulesAllUnsupported": 27,
     "vectors": 7428,
     "executed": 6002,
     "supported": 5103,
     "rulesWithAdapterExecution": 180,
-    "pass": 4900,
-    "fail": 203,
+    "pass": 4916,
+    "fail": 187,
     "unsupported": 899
   },
   "failures": [
@@ -1936,26 +1936,6 @@
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
       "divergenceNote": "rule has matching divergence id(s): damage.physical_skill_resolution#1, damage.physical_skill_resolution#2, damage.physical_skill_resolution#3; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "damage.rounding_and_minimum",
-      "vectorId": "round-round-negative",
-      "file": "damage-formulas.json",
-      "message": "nativeDamage: expected 0, actual -1",
-      "expected": {
-        "c4MinDamage": 0,
-        "jsRounded": -1,
-        "nativeDamage": 0,
-        "truncTowardZero": 0
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "damage.rounding_and_minimum#1"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): damage.rounding_and_minimum#1; confirm they explain these mismatches (not new)."
     },
     {
       "ruleId": "death.exp_loss_brackets",
@@ -6067,26 +6047,6 @@
       "divergenceNote": "rule has matching divergence id(s): pvp.config_defaults#1; confirm they explain these mismatches (not new)."
     },
     {
-      "ruleId": "quest.clan_sp_reward",
-      "vectorId": "q503-rate0.000006-sp0",
-      "file": "quest-clan-sp.json",
-      "message": "reward: expected 1, actual 2; spAfter: expected 1, actual 2",
-      "expected": {
-        "expGranted": 0,
-        "expMulApplied": false,
-        "reward": 1,
-        "spAfter": 1
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "quest.clan_sp_reward#2"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/292",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "Goal v9 DEC-11 canonical Q501/Q503 floor/truncation (public emulator consensus + four-build cross-check) vs the frozen conformance adapter still hardcoding pre-cutover JS Q503 round; the fractional vector q503-rate0.000006-sp0 (expected 1 vs adapter round 2) is a documented frozen-JS/runtime-lag divergence, not a new finding. Clean-core runtime handoff TON14/L2Solo#292; blocking 75 unaffected."
-    },
-    {
       "ruleId": "rates.preset_normalization",
       "vectorId": "preset-\"x01\"",
       "file": "rates-profile.json",
@@ -6206,419 +6166,6 @@
       "divergenceNote": "rates.progression_profile#3 (documented_exception: L2NODE_PROGRESSION_RATE QA override read only by the pre-cutover JS profile) is the documented divergence covering this mismatch; confirm (not new)."
     },
     {
-      "ruleId": "resurrect.mass",
-      "vectorId": "mass-boundary-200-included",
-      "file": "resurrect-mass-pet.json",
-      "message": "targets: expected [202], actual []",
-      "expected": {
-        "affectRange": 200,
-        "targets": [
-          202
-        ]
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "resurrect.mass#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "Goal v13 final Mass Resurrection 1254 selection vectors use fixed affect range 200 over dead pledge (same non-zero clan) or friend (same non-zero party partyId), self excluded. The frozen adapter still parses the legacy caster/candidate shape (allyId required) and parameterized radius, so all 15 vectors report unsupported (no pass) rather than a mismatch. This is the documented runtime-gap divergence resurrect.mass#1 (TON14/L2Solo#295: hot runtime rejects 1254 with ActionFailed and has no multi-target cast pipeline); adapter support for the final shape is a Goal v15 one-pass clean-core runtime/adapter follow-up. resurrect.mass is demoted from blocking (79 to 75 with hit.blow_land, magic.success_rate and resurrect.pet as well); re-promote after the adapter/runtime executes the final shape and all 15 vectors pass with zero fail/unsupported plus lead approval."
-    },
-    {
-      "ruleId": "resurrect.mass",
-      "vectorId": "mass-clan-and-party-dead-in-radius",
-      "file": "resurrect-mass-pet.json",
-      "message": "targets: expected [101,102,106,107], actual [101,107]",
-      "expected": {
-        "affectRange": 200,
-        "targets": [
-          101,
-          102,
-          106,
-          107
-        ]
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "resurrect.mass#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "Goal v13 final Mass Resurrection 1254 selection vectors use fixed affect range 200 over dead pledge (same non-zero clan) or friend (same non-zero party partyId), self excluded. The frozen adapter still parses the legacy caster/candidate shape (allyId required) and parameterized radius, so all 15 vectors report unsupported (no pass) rather than a mismatch. This is the documented runtime-gap divergence resurrect.mass#1 (TON14/L2Solo#295: hot runtime rejects 1254 with ActionFailed and has no multi-target cast pipeline); adapter support for the final shape is a Goal v15 one-pass clean-core runtime/adapter follow-up. resurrect.mass is demoted from blocking (79 to 75 with hit.blow_land, magic.success_rate and resurrect.pet as well); re-promote after the adapter/runtime executes the final shape and all 15 vectors pass with zero fail/unsupported plus lead approval."
-    },
-    {
-      "ruleId": "resurrect.mass",
-      "vectorId": "mass-range-fixed-200-ignores-parameter",
-      "file": "resurrect-mass-pet.json",
-      "message": "targets: expected [], actual [205]",
-      "expected": {
-        "affectRange": 200,
-        "targets": []
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "resurrect.mass#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "Goal v13 final Mass Resurrection 1254 selection vectors use fixed affect range 200 over dead pledge (same non-zero clan) or friend (same non-zero party partyId), self excluded. The frozen adapter still parses the legacy caster/candidate shape (allyId required) and parameterized radius, so all 15 vectors report unsupported (no pass) rather than a mismatch. This is the documented runtime-gap divergence resurrect.mass#1 (TON14/L2Solo#295: hot runtime rejects 1254 with ActionFailed and has no multi-target cast pipeline); adapter support for the final shape is a Goal v15 one-pass clean-core runtime/adapter follow-up. resurrect.mass is demoted from blocking (79 to 75 with hit.blow_land, magic.success_rate and resurrect.pet as well); re-promote after the adapter/runtime executes the final shape and all 15 vectors pass with zero fail/unsupported plus lead approval."
-    },
-    {
-      "ruleId": "resurrect.mass",
-      "vectorId": "mass-restore-1254-level1-zero",
-      "file": "resurrect-mass-pet.json",
-      "message": "selectedTargets: expected [101,102,106], actual [101]; unselectedTargetIds: expected [100,103,104,105,201], actual [100,102,106,103,104,105,201]",
-      "expected": {
-        "perTarget": [
-          {
-            "creditedExp": 0,
-            "id": 101,
-            "level": 10,
-            "restoredExp": 0,
-            "totalExp": 52703
-          },
-          {
-            "creditedExp": 0,
-            "id": 102,
-            "level": 19,
-            "restoredExp": 0,
-            "totalExp": 822701
-          },
-          {
-            "creditedExp": 0,
-            "id": 106,
-            "level": 10,
-            "restoredExp": 0,
-            "totalExp": 52703
-          }
-        ],
-        "recoveryPercent": 0,
-        "selectedTargets": [
-          101,
-          102,
-          106
-        ],
-        "unselectedTargetIds": [
-          100,
-          103,
-          104,
-          105,
-          201
-        ]
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "resurrect.mass#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "Goal v13 final Mass Resurrection 1254 selection vectors use fixed affect range 200 over dead pledge (same non-zero clan) or friend (same non-zero party partyId), self excluded. The frozen adapter still parses the legacy caster/candidate shape (allyId required) and parameterized radius, so all 15 vectors report unsupported (no pass) rather than a mismatch. This is the documented runtime-gap divergence resurrect.mass#1 (TON14/L2Solo#295: hot runtime rejects 1254 with ActionFailed and has no multi-target cast pipeline); adapter support for the final shape is a Goal v15 one-pass clean-core runtime/adapter follow-up. resurrect.mass is demoted from blocking (79 to 75 with hit.blow_land, magic.success_rate and resurrect.pet as well); re-promote after the adapter/runtime executes the final shape and all 15 vectors pass with zero fail/unsupported plus lead approval."
-    },
-    {
-      "ruleId": "resurrect.mass",
-      "vectorId": "mass-restore-1254-level4-wit23",
-      "file": "resurrect-mass-pet.json",
-      "message": "selectedTargets: expected [101,102,106], actual [101]; unselectedTargetIds: expected [100,103,104,105,201], actual [100,102,106,103,104,105,201]",
-      "expected": {
-        "perTarget": [
-          {
-            "creditedExp": 1066,
-            "id": 101,
-            "level": 10,
-            "restoredExp": 1066,
-            "totalExp": 53769
-          },
-          {
-            "creditedExp": 6103,
-            "id": 102,
-            "level": 19,
-            "restoredExp": 6103,
-            "totalExp": 828804
-          },
-          {
-            "creditedExp": 1066,
-            "id": 106,
-            "level": 10,
-            "restoredExp": 1066,
-            "totalExp": 53769
-          }
-        ],
-        "recoveryPercent": 46.4,
-        "selectedTargets": [
-          101,
-          102,
-          106
-        ],
-        "unselectedTargetIds": [
-          100,
-          103,
-          104,
-          105,
-          201
-        ]
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "resurrect.mass#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "Goal v13 final Mass Resurrection 1254 selection vectors use fixed affect range 200 over dead pledge (same non-zero clan) or friend (same non-zero party partyId), self excluded. The frozen adapter still parses the legacy caster/candidate shape (allyId required) and parameterized radius, so all 15 vectors report unsupported (no pass) rather than a mismatch. This is the documented runtime-gap divergence resurrect.mass#1 (TON14/L2Solo#295: hot runtime rejects 1254 with ActionFailed and has no multi-target cast pipeline); adapter support for the final shape is a Goal v15 one-pass clean-core runtime/adapter follow-up. resurrect.mass is demoted from blocking (79 to 75 with hit.blow_land, magic.success_rate and resurrect.pet as well); re-promote after the adapter/runtime executes the final shape and all 15 vectors pass with zero fail/unsupported plus lead approval."
-    },
-    {
-      "ruleId": "resurrect.mass",
-      "vectorId": "mass-restore-1254-level6-wit30-cap",
-      "file": "resurrect-mass-pet.json",
-      "message": "selectedTargets: expected [101,102,106], actual [101]; unselectedTargetIds: expected [100,103,104,105,201], actual [100,102,106,103,104,105,201]",
-      "expected": {
-        "perTarget": [
-          {
-            "creditedExp": 1723,
-            "id": 101,
-            "level": 10,
-            "restoredExp": 1723,
-            "totalExp": 54426
-          },
-          {
-            "creditedExp": 9866,
-            "id": 102,
-            "level": 19,
-            "restoredExp": 9866,
-            "totalExp": 832567
-          },
-          {
-            "creditedExp": 1723,
-            "id": 106,
-            "level": 10,
-            "restoredExp": 1723,
-            "totalExp": 54426
-          }
-        ],
-        "recoveryPercent": 75,
-        "selectedTargets": [
-          101,
-          102,
-          106
-        ],
-        "unselectedTargetIds": [
-          100,
-          103,
-          104,
-          105,
-          201
-        ]
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "resurrect.mass#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "Goal v13 final Mass Resurrection 1254 selection vectors use fixed affect range 200 over dead pledge (same non-zero clan) or friend (same non-zero party partyId), self excluded. The frozen adapter still parses the legacy caster/candidate shape (allyId required) and parameterized radius, so all 15 vectors report unsupported (no pass) rather than a mismatch. This is the documented runtime-gap divergence resurrect.mass#1 (TON14/L2Solo#295: hot runtime rejects 1254 with ActionFailed and has no multi-target cast pipeline); adapter support for the final shape is a Goal v15 one-pass clean-core runtime/adapter follow-up. resurrect.mass is demoted from blocking (79 to 75 with hit.blow_land, magic.success_rate and resurrect.pet as well); re-promote after the adapter/runtime executes the final shape and all 15 vectors pass with zero fail/unsupported plus lead approval."
-    },
-    {
-      "ruleId": "resurrect.mass",
-      "vectorId": "mass-restore-excluded-targets-untouched",
-      "file": "resurrect-mass-pet.json",
-      "message": "selectedTargets: expected [101,102,106], actual [101]; unselectedTargetIds: expected [100,103,104,105,201], actual [100,102,106,103,104,105,201]",
-      "expected": {
-        "perTarget": [
-          {
-            "creditedExp": 1149,
-            "id": 101,
-            "level": 10,
-            "restoredExp": 1149,
-            "totalExp": 53852
-          },
-          {
-            "creditedExp": 6577,
-            "id": 102,
-            "level": 19,
-            "restoredExp": 6577,
-            "totalExp": 829278
-          },
-          {
-            "creditedExp": 1149,
-            "id": 106,
-            "level": 10,
-            "restoredExp": 1149,
-            "totalExp": 53852
-          }
-        ],
-        "recoveryPercent": 50,
-        "selectedTargets": [
-          101,
-          102,
-          106
-        ],
-        "unselectedTargetIds": [
-          100,
-          103,
-          104,
-          105,
-          201
-        ]
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "resurrect.mass#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "Goal v13 final Mass Resurrection 1254 selection vectors use fixed affect range 200 over dead pledge (same non-zero clan) or friend (same non-zero party partyId), self excluded. The frozen adapter still parses the legacy caster/candidate shape (allyId required) and parameterized radius, so all 15 vectors report unsupported (no pass) rather than a mismatch. This is the documented runtime-gap divergence resurrect.mass#1 (TON14/L2Solo#295: hot runtime rejects 1254 with ActionFailed and has no multi-target cast pipeline); adapter support for the final shape is a Goal v15 one-pass clean-core runtime/adapter follow-up. resurrect.mass is demoted from blocking (79 to 75 with hit.blow_land, magic.success_rate and resurrect.pet as well); re-promote after the adapter/runtime executes the final shape and all 15 vectors pass with zero fail/unsupported plus lead approval."
-    },
-    {
-      "ruleId": "resurrect.pet",
-      "vectorId": "pet-2179-power100-wit1",
-      "file": "resurrect-mass-pet.json",
-      "message": "recoveryPercent: expected 40, actual 100; restoredExp: expected 400, actual 1000; expAfter: expected 500, actual 1100; level: expected 1, actual 3",
-      "expected": {
-        "casterWit": 1,
-        "expAfter": 500,
-        "level": 1,
-        "lostExp": 1000,
-        "power": 100,
-        "recoveryPercent": 40,
-        "restoredExp": 400,
-        "witFactor": 0.4
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "resurrect.pet#2"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "Goal v13 final Pet Resurrection 2179 vectors replace the free recoveryPercent input with unclamped effect power plus caster WIT (recovery% = clamp(min(100, power+20, casterWITfactor*power), 0, 100), WIT factor 1 + WIT bonus/100, restoredExp = round(lostExp * recovery% / 100) with pet level recompute). The frozen adapter still requires the legacy free recoveryPercent input, so all 13 vectors report unsupported (no pass) rather than a mismatch. This is the documented runtime-gap divergence resurrect.pet#2 (TON14/L2Solo#295: hot runtime rejects 2179 with ActionFailed and has no hot pet/summon domain); the WIT-factor formula target and input-shape adoption are Goal v15 one-pass clean-core runtime/adapter follow-ups. resurrect.pet is demoted from blocking (79 to 75); re-promote after the adapter/runtime executes the final shape and all 13 vectors pass with zero fail/unsupported plus lead approval."
-    },
-    {
-      "ruleId": "resurrect.pet",
-      "vectorId": "pet-2179-power200-wit1",
-      "file": "resurrect-mass-pet.json",
-      "message": "recoveryPercent: expected 80, actual 100; restoredExp: expected 800, actual 1000; expAfter: expected 900, actual 1100",
-      "expected": {
-        "casterWit": 1,
-        "expAfter": 900,
-        "level": 3,
-        "lostExp": 1000,
-        "power": 200,
-        "recoveryPercent": 80,
-        "restoredExp": 800,
-        "witFactor": 0.4
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "resurrect.pet#2"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "Goal v13 final Pet Resurrection 2179 vectors replace the free recoveryPercent input with unclamped effect power plus caster WIT (recovery% = clamp(min(100, power+20, casterWITfactor*power), 0, 100), WIT factor 1 + WIT bonus/100, restoredExp = round(lostExp * recovery% / 100) with pet level recompute). The frozen adapter still requires the legacy free recoveryPercent input, so all 13 vectors report unsupported (no pass) rather than a mismatch. This is the documented runtime-gap divergence resurrect.pet#2 (TON14/L2Solo#295: hot runtime rejects 2179 with ActionFailed and has no hot pet/summon domain); the WIT-factor formula target and input-shape adoption are Goal v15 one-pass clean-core runtime/adapter follow-ups. resurrect.pet is demoted from blocking (79 to 75); re-promote after the adapter/runtime executes the final shape and all 13 vectors pass with zero fail/unsupported plus lead approval."
-    },
-    {
-      "ruleId": "resurrect.pet",
-      "vectorId": "pet-2179-power200-wit2",
-      "file": "resurrect-mass-pet.json",
-      "message": "recoveryPercent: expected 84.00000000000001, actual 100; restoredExp: expected 840, actual 1000; expAfter: expected 940, actual 1100",
-      "expected": {
-        "casterWit": 2,
-        "expAfter": 940,
-        "level": 3,
-        "lostExp": 1000,
-        "power": 200,
-        "recoveryPercent": 84.00000000000001,
-        "restoredExp": 840,
-        "witFactor": 0.42000000000000004
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "resurrect.pet#2"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "Goal v13 final Pet Resurrection 2179 vectors replace the free recoveryPercent input with unclamped effect power plus caster WIT (recovery% = clamp(min(100, power+20, casterWITfactor*power), 0, 100), WIT factor 1 + WIT bonus/100, restoredExp = round(lostExp * recovery% / 100) with pet level recompute). The frozen adapter still requires the legacy free recoveryPercent input, so all 13 vectors report unsupported (no pass) rather than a mismatch. This is the documented runtime-gap divergence resurrect.pet#2 (TON14/L2Solo#295: hot runtime rejects 2179 with ActionFailed and has no hot pet/summon domain); the WIT-factor formula target and input-shape adoption are Goal v15 one-pass clean-core runtime/adapter follow-ups. resurrect.pet is demoted from blocking (79 to 75); re-promote after the adapter/runtime executes the final shape and all 13 vectors pass with zero fail/unsupported plus lead approval."
-    },
-    {
-      "ruleId": "resurrect.pet",
-      "vectorId": "pet-2179-power200-wit3",
-      "file": "resurrect-mass-pet.json",
-      "message": "recoveryPercent: expected 87.99999999999999, actual 100; restoredExp: expected 880, actual 1000; expAfter: expected 980, actual 1100",
-      "expected": {
-        "casterWit": 3,
-        "expAfter": 980,
-        "level": 3,
-        "lostExp": 1000,
-        "power": 200,
-        "recoveryPercent": 87.99999999999999,
-        "restoredExp": 880,
-        "witFactor": 0.43999999999999995
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "resurrect.pet#2"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "Goal v13 final Pet Resurrection 2179 vectors replace the free recoveryPercent input with unclamped effect power plus caster WIT (recovery% = clamp(min(100, power+20, casterWITfactor*power), 0, 100), WIT factor 1 + WIT bonus/100, restoredExp = round(lostExp * recovery% / 100) with pet level recompute). The frozen adapter still requires the legacy free recoveryPercent input, so all 13 vectors report unsupported (no pass) rather than a mismatch. This is the documented runtime-gap divergence resurrect.pet#2 (TON14/L2Solo#295: hot runtime rejects 2179 with ActionFailed and has no hot pet/summon domain); the WIT-factor formula target and input-shape adoption are Goal v15 one-pass clean-core runtime/adapter follow-ups. resurrect.pet is demoted from blocking (79 to 75); re-promote after the adapter/runtime executes the final shape and all 13 vectors pass with zero fail/unsupported plus lead approval."
-    },
-    {
-      "ruleId": "resurrect.pet",
-      "vectorId": "pet-2179-power200-wit4",
-      "file": "resurrect-mass-pet.json",
-      "message": "recoveryPercent: expected 92, actual 100; restoredExp: expected 920, actual 1000; expAfter: expected 1020, actual 1100",
-      "expected": {
-        "casterWit": 4,
-        "expAfter": 1020,
-        "level": 3,
-        "lostExp": 1000,
-        "power": 200,
-        "recoveryPercent": 92,
-        "restoredExp": 920,
-        "witFactor": 0.45999999999999996
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "resurrect.pet#2"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "Goal v13 final Pet Resurrection 2179 vectors replace the free recoveryPercent input with unclamped effect power plus caster WIT (recovery% = clamp(min(100, power+20, casterWITfactor*power), 0, 100), WIT factor 1 + WIT bonus/100, restoredExp = round(lostExp * recovery% / 100) with pet level recompute). The frozen adapter still requires the legacy free recoveryPercent input, so all 13 vectors report unsupported (no pass) rather than a mismatch. This is the documented runtime-gap divergence resurrect.pet#2 (TON14/L2Solo#295: hot runtime rejects 2179 with ActionFailed and has no hot pet/summon domain); the WIT-factor formula target and input-shape adoption are Goal v15 one-pass clean-core runtime/adapter follow-ups. resurrect.pet is demoted from blocking (79 to 75); re-promote after the adapter/runtime executes the final shape and all 13 vectors pass with zero fail/unsupported plus lead approval."
-    },
-    {
-      "ruleId": "resurrect.pet",
-      "vectorId": "pet-2179-power200-wit5",
-      "file": "resurrect-mass-pet.json",
-      "message": "recoveryPercent: expected 96, actual 100; restoredExp: expected 960, actual 1000; expAfter: expected 1060, actual 1100",
-      "expected": {
-        "casterWit": 5,
-        "expAfter": 1060,
-        "level": 3,
-        "lostExp": 1000,
-        "power": 200,
-        "recoveryPercent": 96,
-        "restoredExp": 960,
-        "witFactor": 0.48
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "resurrect.pet#2"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "Goal v13 final Pet Resurrection 2179 vectors replace the free recoveryPercent input with unclamped effect power plus caster WIT (recovery% = clamp(min(100, power+20, casterWITfactor*power), 0, 100), WIT factor 1 + WIT bonus/100, restoredExp = round(lostExp * recovery% / 100) with pet level recompute). The frozen adapter still requires the legacy free recoveryPercent input, so all 13 vectors report unsupported (no pass) rather than a mismatch. This is the documented runtime-gap divergence resurrect.pet#2 (TON14/L2Solo#295: hot runtime rejects 2179 with ActionFailed and has no hot pet/summon domain); the WIT-factor formula target and input-shape adoption are Goal v15 one-pass clean-core runtime/adapter follow-ups. resurrect.pet is demoted from blocking (79 to 75); re-promote after the adapter/runtime executes the final shape and all 13 vectors pass with zero fail/unsupported plus lead approval."
-    },
-    {
       "ruleId": "sa.weapon_passives",
       "vectorId": "sa-weapon-6584",
       "file": "sa-sets-enchant.json",
@@ -6643,24 +6190,6 @@
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
       "divergenceNote": "sa.weapon_passives#1 (implementation_gap: HP Drain 6584 missing absorbDam correction; absorbDam/absorbDamMul and behind-target SA stats lost in hot stat pipeline) explains the new sa-weapon-6584 mismatch (expectedAbsorbDam 3 vs null; hpDrainCorrectionApplied true vs false); confirm (not new)."
-    },
-    {
-      "ruleId": "skill.heal",
-      "vectorId": "heal-tie-round",
-      "file": "skill-restore.json",
-      "message": "amount: expected 101, actual 100.5",
-      "expected": {
-        "amount": 101
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "skill.heal#1",
-        "skill.heal#2"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): skill.heal#1, skill.heal#2; confirm they explain these mismatches (not new)."
     },
     {
       "ruleId": "weight.penalty_grade_and_effects",
@@ -6765,10 +6294,10 @@
   ],
   "mismatchAnalysis": {
     "counts": {
-      "rules": 30,
-      "vectors": 203,
-      "documentedRules": 30,
-      "documentedVectors": 203,
+      "rules": 25,
+      "vectors": 187,
+      "documentedRules": 25,
+      "documentedVectors": 187,
       "newFindingRules": 0,
       "newFindingVectors": 0
     },
@@ -7479,59 +7008,6 @@
         }
       },
       {
-        "ruleId": "quest.clan_sp_reward",
-        "domain": "D1",
-        "title": "Clan quest SP rewards (Q501/Q503) and clan-level SP spend",
-        "conformanceClass": "vector-executable",
-        "vectors": 1,
-        "vectorIds": [
-          "q503-rate0.000006-sp0"
-        ],
-        "matchingDivergenceIds": [
-          "quest.clan_sp_reward#2"
-        ],
-        "divergences": [
-          {
-            "id": "quest.clan_sp_reward#1",
-            "classification": "runtime_gap",
-            "severity": "medium",
-            "summary": "Native lacks Q501/Q503 clan quest SP rewards and clan-level SP spend; only l2-clan-core pure constants exist (issue #292).",
-            "issue": "https://github.com/TON14/L2Solo/issues/292"
-          },
-          {
-            "id": "quest.clan_sp_reward#2",
-            "classification": "implementation_detail",
-            "severity": "low",
-            "summary": "Canonical public-emulator truncation (both Lisvus and Mobius cast (int) after the shared-rate multiply) and four-build cross-check flat additive SP; pre-cutover JS Q503 Math.round is a frozen-runtime/JS-only divergence. The frozen conformance adapter still rounds Q503 (crosswalk-documented divergence); runtime handlers remain #292.",
-            "issue": "https://github.com/TON14/L2Solo/issues/292"
-          }
-        ],
-        "assessment": {
-          "verdict": "documented",
-          "label": "documented divergence (confirm; not new)",
-          "crosswalkApplied": true,
-          "note": "Goal v9 DEC-11 canonical Q501/Q503 floor/truncation (public emulator consensus + four-build cross-check) vs the frozen conformance adapter still hardcoding pre-cutover JS Q503 round; the fractional vector q503-rate0.000006-sp0 (expected 1 vs adapter round 2) is a documented frozen-JS/runtime-lag divergence, not a new finding. Clean-core runtime handoff TON14/L2Solo#292; blocking 75 unaffected."
-        },
-        "trackingIssue": "https://github.com/TON14/L2Solo/issues/292",
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-clan-core/src/clan_rules_ext.rs::ALLIANCE_SP_REWARD",
-            "crates/l2-clan-core/src/clan_rules_ext.rs::AMBITION_SP_REWARD"
-          ],
-          "runtime": [
-            "crates/l2-server/src/game_server/quests.rs::QuestRegistry"
-          ]
-        },
-        "issue": "https://github.com/TON14/L2Solo/issues/292",
-        "knownDivergences": 2,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
         "ruleId": "rates.preset_normalization",
         "domain": "D1",
         "title": "Progression preset normalization (G-07 xN extension)",
@@ -7645,125 +7121,6 @@
           "level": null,
           "label": null,
           "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "resurrect.mass",
-        "domain": "D1",
-        "title": "Mass Resurrection (1254) corpse-ally target selection and per-target restore",
-        "conformanceClass": "vector-executable",
-        "vectors": 7,
-        "vectorIds": [
-          "mass-boundary-200-included",
-          "mass-clan-and-party-dead-in-radius",
-          "mass-range-fixed-200-ignores-parameter",
-          "mass-restore-1254-level1-zero",
-          "mass-restore-1254-level4-wit23",
-          "mass-restore-1254-level6-wit30-cap",
-          "mass-restore-excluded-targets-untouched"
-        ],
-        "matchingDivergenceIds": [
-          "resurrect.mass#1"
-        ],
-        "divergences": [
-          {
-            "id": "resurrect.mass#1",
-            "classification": "runtime_gap",
-            "severity": "low",
-            "summary": "Mass Resurrection 1254 is explicitly rejected by the hot runtime with ActionFailed (0x25) before requirement/cast logic; no multi-target cast pipeline exists yet. Player clan/alliance fields exist (clan_id/clan_ally_id), so the pure selection is ready for a follow-up; issue 295 tracks the runtime wiring.",
-            "issue": "https://github.com/TON14/L2Solo/issues/295"
-          }
-        ],
-        "assessment": {
-          "verdict": "documented",
-          "label": "documented divergence (confirm; not new)",
-          "crosswalkApplied": true,
-          "note": "Goal v13 final Mass Resurrection 1254 selection vectors use fixed affect range 200 over dead pledge (same non-zero clan) or friend (same non-zero party partyId), self excluded. The frozen adapter still parses the legacy caster/candidate shape (allyId required) and parameterized radius, so all 15 vectors report unsupported (no pass) rather than a mismatch. This is the documented runtime-gap divergence resurrect.mass#1 (TON14/L2Solo#295: hot runtime rejects 1254 with ActionFailed and has no multi-target cast pipeline); adapter support for the final shape is a Goal v15 one-pass clean-core runtime/adapter follow-up. resurrect.mass is demoted from blocking (79 to 75 with hit.blow_land, magic.success_rate and resurrect.pet as well); re-promote after the adapter/runtime executes the final shape and all 15 vectors pass with zero fail/unsupported plus lead approval."
-        },
-        "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-cold-world-core/src/resurrect.rs::is_mass_resurrect_target",
-            "crates/l2-cold-world-core/src/resurrect.rs::mass_resurrect_targets",
-            "crates/l2-cold-world-core/src/resurrect.rs::resurrect_recovery_percent",
-            "crates/l2-cold-world-core/src/resurrect.rs::death_restoration"
-          ],
-          "runtime": [
-            "crates/l2-server/src/game_server/skills.rs::is_supported_resurrect_skill",
-            "crates/l2-server/src/game_server/skills.rs::handle_skill_use_request",
-            "crates/l2-server/src/game_server/skills.rs::apply_resurrection_skill"
-          ]
-        },
-        "issue": "https://github.com/TON14/L2Solo/issues/295",
-        "knownDivergences": 1,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "resurrect.pet",
-        "domain": "D1",
-        "title": "Pet resurrection (2179) revive lost-EXP restore and pet level recompute",
-        "conformanceClass": "vector-executable",
-        "vectors": 6,
-        "vectorIds": [
-          "pet-2179-power100-wit1",
-          "pet-2179-power200-wit1",
-          "pet-2179-power200-wit2",
-          "pet-2179-power200-wit3",
-          "pet-2179-power200-wit4",
-          "pet-2179-power200-wit5"
-        ],
-        "matchingDivergenceIds": [
-          "resurrect.pet#2"
-        ],
-        "divergences": [
-          {
-            "id": "resurrect.pet#1",
-            "classification": "documented_behavior",
-            "severity": "low",
-            "summary": "Final reference target: skill 2179 uses C4 effect param 200 while Lisvus/Mobius XML and frozen data use power 100; the effective recovery formula min(100%, (power+20)%, caster-stat factor x power%) makes both 100% effective for full restore, and the four-build reference reads 200 unclamped. Pet death-loss formulas differ across public emulators and the internal canonical model (see pet.death_loss / DEC-4 / DEC-22); public emulators are documented divergences. The caster-stat/WIT factor formula is finalized by four-build cross-check (WIT factor = 1 + WIT bonus/100; power 200 restores full lost EXP for WIT >= 6). Runtime handoff #295/#322.",
-            "issue": "https://github.com/TON14/L2Solo/issues/295"
-          },
-          {
-            "id": "resurrect.pet#2",
-            "classification": "runtime_gap",
-            "severity": "low",
-            "summary": "Pet resurrection 2179 is explicitly rejected by the hot runtime with ActionFailed (0x25) before requirement/cast logic; the native server has no hot pet/summon domain (pet item 6387, pet data persistence and pet packets absent). The pure revive formula and vectors are ready for a follow-up; issue 295 tracks the runtime wiring.",
-            "issue": "https://github.com/TON14/L2Solo/issues/295"
-          }
-        ],
-        "assessment": {
-          "verdict": "documented",
-          "label": "documented divergence (confirm; not new)",
-          "crosswalkApplied": true,
-          "note": "Goal v13 final Pet Resurrection 2179 vectors replace the free recoveryPercent input with unclamped effect power plus caster WIT (recovery% = clamp(min(100, power+20, casterWITfactor*power), 0, 100), WIT factor 1 + WIT bonus/100, restoredExp = round(lostExp * recovery% / 100) with pet level recompute). The frozen adapter still requires the legacy free recoveryPercent input, so all 13 vectors report unsupported (no pass) rather than a mismatch. This is the documented runtime-gap divergence resurrect.pet#2 (TON14/L2Solo#295: hot runtime rejects 2179 with ActionFailed and has no hot pet/summon domain); the WIT-factor formula target and input-shape adoption are Goal v15 one-pass clean-core runtime/adapter follow-ups. resurrect.pet is demoted from blocking (79 to 75); re-promote after the adapter/runtime executes the final shape and all 13 vectors pass with zero fail/unsupported plus lead approval."
-        },
-        "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-cold-world-core/src/resurrect.rs::resurrect_skill_uses_wit",
-            "crates/l2-cold-world-core/src/resurrect.rs::resurrect_base_power",
-            "crates/l2-cold-world-core/src/resurrect.rs::pet_revive_restored_exp"
-          ],
-          "runtime": [
-            "crates/l2-server/src/game_server/skills.rs::is_supported_resurrect_skill",
-            "crates/l2-server/src/game_server/skills.rs::handle_skill_use_request",
-            "crates/l2-server/src/game_server/skills.rs::apply_resurrection_skill"
-          ]
-        },
-        "issue": "https://github.com/TON14/L2Solo/issues/295",
-        "knownDivergences": 2,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [
-            "D-11"
-          ],
           "doNotTreatAsFinal": false
         }
       },
@@ -8068,57 +7425,6 @@
         }
       },
       {
-        "ruleId": "damage.rounding_and_minimum",
-        "domain": "D3",
-        "title": "Damage rounding, minimum-damage floors and perfect-block/half-resist edge semantics",
-        "conformanceClass": "vector-executable",
-        "vectors": 1,
-        "vectorIds": [
-          "round-round-negative"
-        ],
-        "matchingDivergenceIds": [
-          "damage.rounding_and_minimum#1"
-        ],
-        "divergences": [
-          {
-            "id": "damage.rounding_and_minimum#1",
-            "classification": "reference_divergence",
-            "severity": "medium",
-            "summary": "Lisvus and Mobius return minimum 1 for positive physical/blow damage and 1 for full magic failure; pre-cutover JS/native round and floor at 0. Final target (A6/R-D3a-4): double-precision arithmetic through the combat pipeline; physical/blow positive -> trunc toward zero at application boundary (minimum 0); perfect block 1; magic full-failure base 1; half-resist raw x0.5; reflection floor; non-finite guards; public JS half-up and Lisvus min-1 are documented divergences. Goal v11 model sync: magicResistedDamage_one pins target base 1; frozen runtime/adapter still implement old JS/native full-resist 0 -> Goal v15 one-pass clean-core runtime handoff TON14/L2Solo#293.",
-            "issue": "https://github.com/TON14/L2Solo/issues/293"
-          }
-        ],
-        "assessment": {
-          "verdict": "documented",
-          "label": "documented divergence (confirm; not new)",
-          "crosswalkApplied": false,
-          "note": "rule has matching divergence id(s): damage.rounding_and_minimum#1; confirm they explain these mismatches (not new)."
-        },
-        "trackingIssue": null,
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-cold-world-core/src/rng.rs::js_round",
-            "crates/l2-hot-combat-core/src/lib.rs::resolve_melee_hit",
-            "crates/l2-hot-combat-core/src/lib.rs::calc_melee_damage",
-            "crates/l2-hot-combat-core/src/lib.rs::calc_blow_damage",
-            "crates/l2-hot-combat-core/src/lib.rs::calc_magic_damage"
-          ],
-          "runtime": [
-            "crates/l2-server/src/game_server/combat.rs::apply_damage_inner",
-            "crates/l2-server/src/game_server/skills.rs::compute_skill_damage",
-            "crates/l2-server/src/game_server/blow_skills.rs::apply_blow_damage"
-          ]
-        },
-        "issue": "https://github.com/TON14/L2Solo/issues/293",
-        "knownDivergences": 1,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
         "ruleId": "hit.blow_land",
         "domain": "D3",
         "title": "Blow land chance from condition bits, position, DEX and blowRateMul",
@@ -8363,60 +7669,6 @@
         },
         "issue": "https://github.com/TON14/L2Solo/issues/329",
         "knownDivergences": 1,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "skill.heal",
-        "domain": "D3",
-        "title": "Immediate heal branches: heal, healPercent, healStatic, healCleanse and healHot",
-        "conformanceClass": "vector-executable",
-        "vectors": 1,
-        "vectorIds": [
-          "heal-tie-round"
-        ],
-        "matchingDivergenceIds": [
-          "skill.heal#1",
-          "skill.heal#2"
-        ],
-        "divergences": [
-          {
-            "id": "skill.heal#1",
-            "classification": "documented_behavior",
-            "severity": "low",
-            "summary": "Canonical C4/Lisvus heal is power * 1.3/1.5 with no M.Atk (L2J Lisvus Heal.useSkill; pre-cutover JS matches); Mobius uses MP-consume + sqrt(M.Atk) from a later chronicle. Rule citations now point at lisvus-heal-handler (Heal.useSkill), and the stale calcHealAmount symbol was removed from lisvus-formulas-combat; runtime hot heal gap remains #331.",
-            "issue": "https://github.com/TON14/L2Solo/issues/331"
-          },
-          {
-            "id": "skill.heal#2",
-            "classification": "scope_note",
-            "severity": "low",
-            "summary": "healHot is a forward-compatibility placeholder only: no C4/Lisvus/Mobius skill data uses healHot, and no current rule data reaches it. No observable C4 divergence; keep code support or clean up later without issue.",
-            "issue": "https://github.com/TON14/L2Solo/issues/331"
-          }
-        ],
-        "assessment": {
-          "verdict": "documented",
-          "label": "documented divergence (confirm; not new)",
-          "crosswalkApplied": false,
-          "note": "rule has matching divergence id(s): skill.heal#1, skill.heal#2; confirm they explain these mismatches (not new)."
-        },
-        "trackingIssue": null,
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-cold-world-core/src/hit_rules.rs::calc_heal_amount",
-            "crates/l2-skills-core/src/skill_rules.rs::shot_boosts_heal"
-          ],
-          "runtime": [
-            "crates/l2-cold-world-core/src/fight_loop.rs::run_solo_fight"
-          ]
-        },
-        "issue": "https://github.com/TON14/L2Solo/issues/331",
-        "knownDivergences": 2,
         "modelCorrection": {
           "level": null,
           "label": null,
@@ -8809,24 +8061,6 @@
         ],
         "applied": true,
         "note": "rates.progression_profile#3 (documented_exception: L2NODE_PROGRESSION_RATE QA override read only by the pre-cutover JS profile) is the documented divergence covering this mismatch; confirm (not new)."
-      },
-      {
-        "ruleId": "resurrect.mass",
-        "verdict": "explained",
-        "divergenceIds": [
-          "resurrect.mass#1"
-        ],
-        "applied": true,
-        "note": "Goal v13 final Mass Resurrection 1254 selection vectors use fixed affect range 200 over dead pledge (same non-zero clan) or friend (same non-zero party partyId), self excluded. The frozen adapter still parses the legacy caster/candidate shape (allyId required) and parameterized radius, so all 15 vectors report unsupported (no pass) rather than a mismatch. This is the documented runtime-gap divergence resurrect.mass#1 (TON14/L2Solo#295: hot runtime rejects 1254 with ActionFailed and has no multi-target cast pipeline); adapter support for the final shape is a Goal v15 one-pass clean-core runtime/adapter follow-up. resurrect.mass is demoted from blocking (79 to 75 with hit.blow_land, magic.success_rate and resurrect.pet as well); re-promote after the adapter/runtime executes the final shape and all 15 vectors pass with zero fail/unsupported plus lead approval."
-      },
-      {
-        "ruleId": "resurrect.pet",
-        "verdict": "explained",
-        "divergenceIds": [
-          "resurrect.pet#2"
-        ],
-        "applied": true,
-        "note": "Goal v13 final Pet Resurrection 2179 vectors replace the free recoveryPercent input with unclamped effect power plus caster WIT (recovery% = clamp(min(100, power+20, casterWITfactor*power), 0, 100), WIT factor 1 + WIT bonus/100, restoredExp = round(lostExp * recovery% / 100) with pet level recompute). The frozen adapter still requires the legacy free recoveryPercent input, so all 13 vectors report unsupported (no pass) rather than a mismatch. This is the documented runtime-gap divergence resurrect.pet#2 (TON14/L2Solo#295: hot runtime rejects 2179 with ActionFailed and has no hot pet/summon domain); the WIT-factor formula target and input-shape adoption are Goal v15 one-pass clean-core runtime/adapter follow-ups. resurrect.pet is demoted from blocking (79 to 75); re-promote after the adapter/runtime executes the final shape and all 13 vectors pass with zero fail/unsupported plus lead approval."
       },
       {
         "ruleId": "sa.weapon_passives",
@@ -26139,7 +25373,7 @@
       "leanStatus": "math-model",
       "issue": "https://github.com/TON14/L2Solo/issues/292",
       "knownDivergences": 2,
-      "reason": "vector-executable: l2-c4-conformance adapter supported 18/19 vectors (pass 17, fail 1, unsupported 1).",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 18/19 vectors (pass 18, fail 0, unsupported 1).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-clan-core/src/clan_rules_ext.rs::ALLIANCE_SP_REWARD",
@@ -26151,9 +25385,8 @@
       },
       "blocking": false,
       "executed": true,
-      "status": "fail",
+      "status": "unsupported",
       "reasons": [
-        "adapter: 1 vector(s) failed",
         "adapter: 1 vector(s) unsupported"
       ],
       "oracleVectors": {
@@ -26173,15 +25406,15 @@
         "quest.clan_sp_reward#2"
       ],
       "divergenceAssessment": {
-        "kind": "mismatch",
-        "verdict": "documented",
-        "label": "documented divergence (confirm; not new)",
+        "kind": "unsupported",
+        "verdict": "unsupported",
+        "label": "adapter limitation (not a mismatch)",
         "matchingDivergenceIds": [
           "quest.clan_sp_reward#2"
         ],
         "crosswalkApplied": true,
         "issue": "https://github.com/TON14/L2Solo/issues/292",
-        "note": "Goal v9 DEC-11 canonical Q501/Q503 floor/truncation (public emulator consensus + four-build cross-check) vs the frozen conformance adapter still hardcoding pre-cutover JS Q503 round; the fractional vector q503-rate0.000006-sp0 (expected 1 vs adapter round 2) is a documented frozen-JS/runtime-lag divergence, not a new finding. Clean-core runtime handoff TON14/L2Solo#292; blocking 75 unaffected.",
+        "note": "adapter limitation (not a mismatch); related documented divergence(s): quest.clan_sp_reward#2",
         "divergences": [
           {
             "id": "quest.clan_sp_reward#1",
@@ -26211,8 +25444,8 @@
         "vectors": 19,
         "executed": 19,
         "supported": 18,
-        "pass": 17,
-        "fail": 1,
+        "pass": 18,
+        "fail": 0,
         "unsupported": 1,
         "allUnsupported": false
       },
@@ -26943,7 +26176,7 @@
       "leanStatus": "math-model",
       "issue": "https://github.com/TON14/L2Solo/issues/295",
       "knownDivergences": 1,
-      "reason": "vector-executable: l2-c4-conformance adapter supported 15/15 vectors (pass 8, fail 7, unsupported 0).",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 15/15 vectors (pass 15, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-cold-world-core/src/resurrect.rs::is_mass_resurrect_target",
@@ -26959,9 +26192,9 @@
       },
       "blocking": false,
       "executed": true,
-      "status": "fail",
+      "status": "pass",
       "reasons": [
-        "adapter: 7 vector(s) failed"
+        "adapter: 15/15 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 15,
@@ -26978,26 +26211,7 @@
       "referenceDivergenceIds": [
         "resurrect.mass#1"
       ],
-      "divergenceAssessment": {
-        "kind": "mismatch",
-        "verdict": "documented",
-        "label": "documented divergence (confirm; not new)",
-        "matchingDivergenceIds": [
-          "resurrect.mass#1"
-        ],
-        "crosswalkApplied": true,
-        "issue": "https://github.com/TON14/L2Solo/issues/295",
-        "note": "Goal v13 final Mass Resurrection 1254 selection vectors use fixed affect range 200 over dead pledge (same non-zero clan) or friend (same non-zero party partyId), self excluded. The frozen adapter still parses the legacy caster/candidate shape (allyId required) and parameterized radius, so all 15 vectors report unsupported (no pass) rather than a mismatch. This is the documented runtime-gap divergence resurrect.mass#1 (TON14/L2Solo#295: hot runtime rejects 1254 with ActionFailed and has no multi-target cast pipeline); adapter support for the final shape is a Goal v15 one-pass clean-core runtime/adapter follow-up. resurrect.mass is demoted from blocking (79 to 75 with hit.blow_land, magic.success_rate and resurrect.pet as well); re-promote after the adapter/runtime executes the final shape and all 15 vectors pass with zero fail/unsupported plus lead approval.",
-        "divergences": [
-          {
-            "id": "resurrect.mass#1",
-            "classification": "runtime_gap",
-            "severity": "low",
-            "summary": "Mass Resurrection 1254 is explicitly rejected by the hot runtime with ActionFailed (0x25) before requirement/cast logic; no multi-target cast pipeline exists yet. Player clan/alliance fields exist (clan_id/clan_ally_id), so the pure selection is ready for a follow-up; issue 295 tracks the runtime wiring.",
-            "issue": "https://github.com/TON14/L2Solo/issues/295"
-          }
-        ]
-      },
+      "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -27010,8 +26224,8 @@
         "vectors": 15,
         "executed": 15,
         "supported": 15,
-        "pass": 8,
-        "fail": 7,
+        "pass": 15,
+        "fail": 0,
         "unsupported": 0,
         "allUnsupported": false
       },
@@ -27036,7 +26250,7 @@
       "leanStatus": "math-model",
       "issue": "https://github.com/TON14/L2Solo/issues/295",
       "knownDivergences": 2,
-      "reason": "vector-executable: l2-c4-conformance adapter supported 13/13 vectors (pass 7, fail 6, unsupported 0).",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 13/13 vectors (pass 13, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-cold-world-core/src/resurrect.rs::resurrect_skill_uses_wit",
@@ -27051,9 +26265,9 @@
       },
       "blocking": false,
       "executed": true,
-      "status": "fail",
+      "status": "pass",
       "reasons": [
-        "adapter: 6 vector(s) failed"
+        "adapter: 13/13 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 13,
@@ -27071,33 +26285,7 @@
         "resurrect.pet#1",
         "resurrect.pet#2"
       ],
-      "divergenceAssessment": {
-        "kind": "mismatch",
-        "verdict": "documented",
-        "label": "documented divergence (confirm; not new)",
-        "matchingDivergenceIds": [
-          "resurrect.pet#2"
-        ],
-        "crosswalkApplied": true,
-        "issue": "https://github.com/TON14/L2Solo/issues/295",
-        "note": "Goal v13 final Pet Resurrection 2179 vectors replace the free recoveryPercent input with unclamped effect power plus caster WIT (recovery% = clamp(min(100, power+20, casterWITfactor*power), 0, 100), WIT factor 1 + WIT bonus/100, restoredExp = round(lostExp * recovery% / 100) with pet level recompute). The frozen adapter still requires the legacy free recoveryPercent input, so all 13 vectors report unsupported (no pass) rather than a mismatch. This is the documented runtime-gap divergence resurrect.pet#2 (TON14/L2Solo#295: hot runtime rejects 2179 with ActionFailed and has no hot pet/summon domain); the WIT-factor formula target and input-shape adoption are Goal v15 one-pass clean-core runtime/adapter follow-ups. resurrect.pet is demoted from blocking (79 to 75); re-promote after the adapter/runtime executes the final shape and all 13 vectors pass with zero fail/unsupported plus lead approval.",
-        "divergences": [
-          {
-            "id": "resurrect.pet#1",
-            "classification": "documented_behavior",
-            "severity": "low",
-            "summary": "Final reference target: skill 2179 uses C4 effect param 200 while Lisvus/Mobius XML and frozen data use power 100; the effective recovery formula min(100%, (power+20)%, caster-stat factor x power%) makes both 100% effective for full restore, and the four-build reference reads 200 unclamped. Pet death-loss formulas differ across public emulators and the internal canonical model (see pet.death_loss / DEC-4 / DEC-22); public emulators are documented divergences. The caster-stat/WIT factor formula is finalized by four-build cross-check (WIT factor = 1 + WIT bonus/100; power 200 restores full lost EXP for WIT >= 6). Runtime handoff #295/#322.",
-            "issue": "https://github.com/TON14/L2Solo/issues/295"
-          },
-          {
-            "id": "resurrect.pet#2",
-            "classification": "runtime_gap",
-            "severity": "low",
-            "summary": "Pet resurrection 2179 is explicitly rejected by the hot runtime with ActionFailed (0x25) before requirement/cast logic; the native server has no hot pet/summon domain (pet item 6387, pet data persistence and pet packets absent). The pure revive formula and vectors are ready for a follow-up; issue 295 tracks the runtime wiring.",
-            "issue": "https://github.com/TON14/L2Solo/issues/295"
-          }
-        ]
-      },
+      "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -27112,8 +26300,8 @@
         "vectors": 13,
         "executed": 13,
         "supported": 13,
-        "pass": 7,
-        "fail": 6,
+        "pass": 13,
+        "fail": 0,
         "unsupported": 0,
         "allUnsupported": false
       },
@@ -31887,7 +31075,7 @@
       "leanStatus": "math-model",
       "issue": "https://github.com/TON14/L2Solo/issues/293",
       "knownDivergences": 1,
-      "reason": "vector-executable: existing fixture-corpus test(s) combat_damage_and_support_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/17 oracle vectors executed); l2-c4-conformance adapter supported 8/17 vectors (pass 7, fail 1, unsupported 9).",
+      "reason": "vector-executable: existing fixture-corpus test(s) combat_damage_and_support_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/17 oracle vectors executed); l2-c4-conformance adapter supported 8/17 vectors (pass 8, fail 0, unsupported 9).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-cold-world-core/src/rng.rs::js_round",
@@ -31904,9 +31092,8 @@
       },
       "blocking": false,
       "executed": true,
-      "status": "fail",
+      "status": "unsupported",
       "reasons": [
-        "adapter: 1 vector(s) failed",
         "adapter: 9 vector(s) unsupported",
         "existing tests: 1 passed"
       ],
@@ -31926,15 +31113,15 @@
         "damage.rounding_and_minimum#1"
       ],
       "divergenceAssessment": {
-        "kind": "mismatch",
-        "verdict": "documented",
-        "label": "documented divergence (confirm; not new)",
+        "kind": "unsupported",
+        "verdict": "unsupported",
+        "label": "adapter limitation (not a mismatch)",
         "matchingDivergenceIds": [
           "damage.rounding_and_minimum#1"
         ],
         "crosswalkApplied": false,
         "issue": null,
-        "note": "rule has matching divergence id(s): damage.rounding_and_minimum#1; confirm they explain these mismatches (not new).",
+        "note": "adapter limitation (not a mismatch); related documented divergence(s): damage.rounding_and_minimum#1",
         "divergences": [
           {
             "id": "damage.rounding_and_minimum#1",
@@ -31957,8 +31144,8 @@
         "vectors": 17,
         "executed": 17,
         "supported": 8,
-        "pass": 7,
-        "fail": 1,
+        "pass": 8,
+        "fail": 0,
         "unsupported": 9,
         "allUnsupported": false
       },
@@ -35464,7 +34651,7 @@
       "leanStatus": "math-model",
       "issue": "https://github.com/TON14/L2Solo/issues/331",
       "knownDivergences": 2,
-      "reason": "vector-executable: existing fixture-corpus test(s) combat_damage_and_support_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/18 oracle vectors executed); l2-c4-conformance adapter supported 9/18 vectors (pass 8, fail 1, unsupported 9).",
+      "reason": "vector-executable: existing fixture-corpus test(s) combat_damage_and_support_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/18 oracle vectors executed); l2-c4-conformance adapter supported 9/18 vectors (pass 9, fail 0, unsupported 9).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-cold-world-core/src/hit_rules.rs::calc_heal_amount",
@@ -35476,9 +34663,8 @@
       },
       "blocking": false,
       "executed": true,
-      "status": "fail",
+      "status": "unsupported",
       "reasons": [
-        "adapter: 1 vector(s) failed",
         "adapter: 9 vector(s) unsupported",
         "existing tests: 1 passed"
       ],
@@ -35499,16 +34685,16 @@
         "skill.heal#2"
       ],
       "divergenceAssessment": {
-        "kind": "mismatch",
-        "verdict": "documented",
-        "label": "documented divergence (confirm; not new)",
+        "kind": "unsupported",
+        "verdict": "unsupported",
+        "label": "adapter limitation (not a mismatch)",
         "matchingDivergenceIds": [
           "skill.heal#1",
           "skill.heal#2"
         ],
         "crosswalkApplied": false,
         "issue": null,
-        "note": "rule has matching divergence id(s): skill.heal#1, skill.heal#2; confirm they explain these mismatches (not new).",
+        "note": "adapter limitation (not a mismatch); related documented divergence(s): skill.heal#1, skill.heal#2",
         "divergences": [
           {
             "id": "skill.heal#1",
@@ -35538,8 +34724,8 @@
         "vectors": 18,
         "executed": 18,
         "supported": 9,
-        "pass": 8,
-        "fail": 1,
+        "pass": 9,
+        "fail": 0,
         "unsupported": 9,
         "allUnsupported": false
       },
