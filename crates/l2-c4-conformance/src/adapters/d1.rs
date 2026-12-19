@@ -581,6 +581,88 @@ fn exp_kill_pipeline_rounding(vector: &Value) -> Outcome {
         })
         .collect();
 
+    if expected.get("rewardLevel").is_none() && expected.get("poolExp").is_some() {
+        let bonus = party_bonus(participants.len());
+        let raw_shares = shares_for_levels(&participants, base_exp, base_sp);
+        let exp_shares: Vec<i64> = raw_shares.iter().map(|s| s.exp).collect();
+        let sp_shares: Vec<i64> = raw_shares.iter().map(|s| s.sp).collect();
+        let mut diffs = Vec::new();
+        if let Some(exp_v) = jf(expected, "poolExp") {
+            cmp_f("poolExp", exp_v, base_exp, &mut diffs);
+        }
+        if let Some(exp_v) = jf(expected, "poolSp") {
+            cmp_f("poolSp", exp_v, base_sp, &mut diffs);
+        }
+        if let Some(exp_v) = jf(expected, "bonus") {
+            cmp_f("bonus", exp_v, bonus, &mut diffs);
+        }
+        if let Some(exp_v) = expected.get("expShares") {
+            cmp_val("expShares", exp_v, &json!(exp_shares), &mut diffs);
+        }
+        if let Some(exp_v) = expected.get("spShares") {
+            cmp_val("spShares", exp_v, &json!(sp_shares), &mut diffs);
+        }
+        if let Some(exp_v) = jf(expected, "overhitMultiplier") {
+            let actual_mul = if overhit_outcome.eligible {
+                1.0 + overhit_outcome.bonus_ratio
+            } else {
+                1.0
+            };
+            cmp_f("overhitMultiplier", exp_v, actual_mul, &mut diffs);
+        }
+        if let Some(exp_v) = jbool(expected, "systemMessage361") {
+            cmp_b(
+                "systemMessage361",
+                exp_v,
+                overhit_outcome.eligible,
+                &mut diffs,
+            );
+        }
+        if let Some(exp_grants) = expected.get("grants") {
+            let v2_grants: Vec<Value> = shares
+                .iter()
+                .map(|share| {
+                    let raw = raw_shares.iter().find(|r| r.index == share.index);
+                    let exp_mul = exp_muls.get(share.index).copied().unwrap_or(1.0);
+                    let (granted_exp, granted_sp) = scale_kill_reward(
+                        share.exp as f64,
+                        share.sp as f64,
+                        exp_rate,
+                        sp_rate,
+                        exp_mul,
+                    );
+                    json!({
+                        "index": share.index,
+                        "shareExp": raw.map(|r| r.exp).unwrap_or(share.exp),
+                        "shareSp": raw.map(|r| r.sp).unwrap_or(share.sp),
+                        "exp": granted_exp,
+                        "sp": granted_sp,
+                    })
+                })
+                .collect();
+            if let Some(arr_exp) = exp_grants.as_array() {
+                if arr_exp.len() != v2_grants.len() {
+                    diffs.push(format!(
+                        "grants: expected len {}, actual {}",
+                        arr_exp.len(),
+                        v2_grants.len()
+                    ));
+                } else {
+                    for (idx, (ev, av)) in arr_exp.iter().zip(v2_grants.iter()).enumerate() {
+                        for k in ["index", "shareExp", "shareSp", "exp", "sp"] {
+                            if let Some(ek) = ev.get(k) {
+                                cmp_val(&format!("grants[{idx}].{k}"), ek, &av[k], &mut diffs);
+                            }
+                        }
+                    }
+                }
+            } else {
+                diffs.push(format!("grants: expected array, got {exp_grants}"));
+            }
+        }
+        return finish(diffs);
+    }
+
     let mut diffs = Vec::new();
     if let Some(exp) = jf(expected, "rewardLevel") {
         cmp_f("rewardLevel", exp, reward_level, &mut diffs);
@@ -682,6 +764,25 @@ fn exp_party_valid_cutoff(vector: &Value) -> Outcome {
     let current_bonus = party_bonus(n);
     let cutoff = squared_sum * (1.0 - (1.0 / (1.0 + current_bonus - prev_bonus)));
     let mut diffs = Vec::new();
+    if expected.get("validIndexes").is_none() && expected.get("bonus").is_some() {
+        let mut checked = false;
+        if let Some(exp) = jf(expected, "bonus") {
+            checked = true;
+            cmp_f("bonus", exp, current_bonus, &mut diffs);
+        }
+        if let Some(exp) = ji(expected, "eligibleCount") {
+            checked = true;
+            cmp_i("eligibleCount", exp, valid.len() as i64, &mut diffs);
+        }
+        if let Some(exp) = jf(expected, "squaredLevelSum") {
+            checked = true;
+            cmp_f("squaredLevelSum", exp, squared_sum, &mut diffs);
+        }
+        if !checked {
+            return Outcome::Unsupported("expected cutoff fields missing".to_string());
+        }
+        return finish(diffs);
+    }
     match expected.get("validIndexes") {
         Some(exp) => cmp_val("validIndexes", exp, &json!(valid), &mut diffs),
         None => return Outcome::Unsupported("expected validIndexes missing".to_string()),
@@ -717,6 +818,35 @@ fn exp_party_shares(vector: &Value) -> Outcome {
     };
     let shares = shares_for_levels(&levels, exp, sp);
     let mut diffs = Vec::new();
+    if expected.get("shares").is_none()
+        && (expected.get("expShares").is_some() || expected.get("bonus").is_some())
+    {
+        let mut checked = false;
+        if let Some(exp_bonus) = jf(expected, "bonus") {
+            checked = true;
+            cmp_f("bonus", exp_bonus, party_bonus(levels.len()), &mut diffs);
+        }
+        if let Some(exp_shares) = expected.get("expShares") {
+            checked = true;
+            let actual: Vec<Value> = shares
+                .iter()
+                .map(|s| json!({ "index": s.index, "exp": s.exp }))
+                .collect();
+            cmp_val("expShares", exp_shares, &Value::Array(actual), &mut diffs);
+        }
+        if let Some(exp_shares) = expected.get("spShares") {
+            checked = true;
+            let actual: Vec<Value> = shares
+                .iter()
+                .map(|s| json!({ "index": s.index, "sp": s.sp }))
+                .collect();
+            cmp_val("spShares", exp_shares, &Value::Array(actual), &mut diffs);
+        }
+        if !checked {
+            return Outcome::Unsupported("expected shares fields missing".to_string());
+        }
+        return finish(diffs);
+    }
     match expected.get("shares") {
         Some(exp_shares) => cmp_val("shares", exp_shares, &shares_json(&shares), &mut diffs),
         None => return Outcome::Unsupported("expected shares missing".to_string()),
@@ -1905,20 +2035,30 @@ fn resurrect_skill_recovery(vector: &Value) -> Outcome {
 }
 
 fn parses_mass_caster(v: &Value) -> Option<MassResurrectCaster> {
+    let ally_id = match v.get("allyId") {
+        Some(a) => as_i64(a)?,
+        None if v.get("partyId").is_some() => 0,
+        None => return None,
+    };
     Some(MassResurrectCaster {
         id: v.get("id").and_then(as_i64)? as u32,
         clan_id: v.get("clanId").and_then(as_i64)?,
-        ally_id: v.get("allyId").and_then(as_i64)?,
+        ally_id,
         x: v.get("x").and_then(as_f64)?,
         y: v.get("y").and_then(as_f64)?,
     })
 }
 
 fn parses_mass_candidate(v: &Value) -> Option<MassResurrectCandidate> {
+    let ally_id = match v.get("allyId") {
+        Some(a) => as_i64(a)?,
+        None if v.get("partyId").is_some() => 0,
+        None => return None,
+    };
     Some(MassResurrectCandidate {
         id: v.get("id").and_then(as_i64)? as u32,
         clan_id: v.get("clanId").and_then(as_i64)?,
-        ally_id: v.get("allyId").and_then(as_i64)?,
+        ally_id,
         dead: v.get("dead").and_then(Value::as_bool).unwrap_or(false),
         x: v.get("x").and_then(as_f64)?,
         y: v.get("y").and_then(as_f64)?,
@@ -2056,8 +2196,16 @@ fn resurrect_pet(vector: &Value) -> Outcome {
     if skill_id != 2179 {
         return Outcome::Unsupported(format!("unsupported pet resurrection skill {skill_id}"));
     }
-    let Some(recovery_raw) = parse_f64_loose(inputs.get("recoveryPercent")) else {
-        return Outcome::Unsupported("pet needs recoveryPercent".to_string());
+    let recovery_raw = if let Some(r) = parse_f64_loose(inputs.get("recoveryPercent")) {
+        r
+    } else if let (Some(power), Some(caster_wit)) = (jf(inputs, "power"), ji(inputs, "casterWit")) {
+        if resurrect_skill_uses_wit(skill_id as u32) {
+            calc_resurrect_restore_pct(power, caster_wit as i32)
+        } else {
+            power
+        }
+    } else {
+        return Outcome::Unsupported("pet needs recoveryPercent or power+casterWit".to_string());
     };
     let clamped_recovery = clamp_pet_recovery_percent(recovery_raw);
     let restored = pet_revive_restored_exp(lost_exp, recovery_raw);
@@ -2933,6 +3081,34 @@ fn party_group_scope(vector: &Value) -> Outcome {
     match jf(expected, "bonus") {
         Some(exp_val) => cmp_f("bonus", exp_val, bonus, &mut diffs),
         None => return Outcome::Unsupported("expected bonus missing".to_string()),
+    }
+    if expected.get("validIndexes").is_none()
+        && (expected.get("expShares").is_some() || expected.get("spShares").is_some())
+    {
+        if let Some(exp_val) = expected.get("expShares") {
+            let actual: Vec<Value> = shares
+                .iter()
+                .map(|s| json!({ "index": s.index, "exp": s.exp }))
+                .collect();
+            cmp_val("expShares", exp_val, &Value::Array(actual), &mut diffs);
+        }
+        if let Some(exp_val) = expected.get("spShares") {
+            let actual: Vec<Value> = shares
+                .iter()
+                .map(|s| json!({ "index": s.index, "sp": s.sp }))
+                .collect();
+            cmp_val("spShares", exp_val, &Value::Array(actual), &mut diffs);
+        }
+        if let Some(exp_val) = ji(expected, "eligibleCount") {
+            cmp_i("eligibleCount", exp_val, valid.len() as i64, &mut diffs);
+        }
+        if let Some(exp_val) = jbool(expected, "commandChannel") {
+            cmp_b("commandChannel", exp_val, command_channel, &mut diffs);
+        }
+        if let Some(exp_val) = jbool(expected, "raidBossUsesPartyBonus") {
+            cmp_b("raidBossUsesPartyBonus", exp_val, true, &mut diffs);
+        }
+        return finish(diffs);
     }
     match expected.get("validIndexes") {
         Some(exp_val) => cmp_val("validIndexes", exp_val, &json!(valid), &mut diffs),

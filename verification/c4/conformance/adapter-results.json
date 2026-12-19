@@ -3017,6 +3017,1009 @@
     },
     {
       "expected": {
+        "bonus": 1,
+        "bonusIndex": 1,
+        "expShares": [
+          29
+        ],
+        "grants": [
+          {
+            "exp": 6,
+            "gap": 0,
+            "gapDivisor": 1,
+            "gappedExp": 29,
+            "gappedSp": 2,
+            "index": 0,
+            "overhitExp": 29,
+            "shareExp": 29,
+            "shareSp": 2,
+            "sp": 0
+          }
+        ],
+        "lowLevelCount": 0,
+        "overhitMultiplier": 1,
+        "poolExp": 29,
+        "poolSp": 2,
+        "remainderExp": 0,
+        "remainderSp": 0,
+        "spShares": [
+          2
+        ],
+        "systemMessage361": false
+      },
+      "file": "exp-kill-pipeline.json",
+      "inputs": {
+        "baseExp": 29,
+        "baseSp": 2,
+        "expMuls": [
+          0.22
+        ],
+        "expRate": 1,
+        "killerLevel": 1,
+        "npcLevel": 1,
+        "participants": [
+          1
+        ],
+        "spRate": 1
+      },
+      "message": "grants[0].sp: expected 0, actual 2",
+      "ruleId": "exp.kill_pipeline_rounding",
+      "vectorId": "solo-expMul-expertise"
+    },
+    {
+      "expected": {
+        "bonus": 1,
+        "bonusIndex": 1,
+        "expShares": [
+          1
+        ],
+        "grants": [
+          {
+            "exp": 0,
+            "gap": 0,
+            "gapDivisor": 1,
+            "gappedExp": 1,
+            "gappedSp": 0,
+            "index": 0,
+            "overhitExp": 1,
+            "shareExp": 1,
+            "shareSp": 0,
+            "sp": 0
+          }
+        ],
+        "lowLevelCount": 0,
+        "overhitMultiplier": 1.25,
+        "poolExp": 1,
+        "poolSp": 0,
+        "remainderExp": 0,
+        "remainderSp": 0,
+        "spShares": [
+          0
+        ],
+        "systemMessage361": true
+      },
+      "file": "exp-kill-pipeline.json",
+      "inputs": {
+        "baseExp": 1,
+        "baseSp": 0,
+        "expMuls": [
+          1
+        ],
+        "expRate": 0.5,
+        "killerLevel": 1,
+        "npcLevel": 1,
+        "overhit": {
+          "eligible": true,
+          "overhitDamage": 25,
+          "targetMaxHp": 100
+        },
+        "participants": [
+          1
+        ],
+        "spRate": 1
+      },
+      "message": "overhitMultiplier: expected 1.25, actual 1; systemMessage361: expected true, actual false; grants[0].exp: expected 0, actual 1",
+      "ruleId": "exp.kill_pipeline_rounding",
+      "vectorId": "solo-overhit-fraction-truncates"
+    },
+    {
+      "expected": {
+        "bonus": 1,
+        "bonusIndex": 1,
+        "expShares": [
+          30
+        ],
+        "grants": [
+          {
+            "exp": 37,
+            "gap": 0,
+            "gapDivisor": 1,
+            "gappedExp": 30,
+            "gappedSp": 0,
+            "index": 0,
+            "overhitExp": 37,
+            "shareExp": 30,
+            "shareSp": 0,
+            "sp": 0
+          }
+        ],
+        "lowLevelCount": 0,
+        "overhitMultiplier": 1.25,
+        "poolExp": 30,
+        "poolSp": 0,
+        "remainderExp": 0,
+        "remainderSp": 0,
+        "spShares": [
+          0
+        ],
+        "systemMessage361": true
+      },
+      "file": "exp-kill-pipeline.json",
+      "inputs": {
+        "baseExp": 30,
+        "baseSp": 0,
+        "expMuls": [
+          1
+        ],
+        "expRate": 1,
+        "killerLevel": 1,
+        "npcLevel": 1,
+        "overhit": {
+          "eligible": true,
+          "overhitDamage": 25,
+          "targetMaxHp": 100
+        },
+        "participants": [
+          1
+        ],
+        "spRate": 1
+      },
+      "message": "grants[0].exp: expected 37, actual 38",
+      "ruleId": "exp.kill_pipeline_rounding",
+      "vectorId": "solo-overhit-half-tie"
+    },
+    {
+      "expected": {
+        "bonus": 1,
+        "bonusIndex": 1,
+        "expShares": [
+          29
+        ],
+        "grants": [
+          {
+            "exp": 2,
+            "gap": 19,
+            "gapDivisor": 12.839184645488633,
+            "gappedExp": 2,
+            "gappedSp": 0,
+            "index": 0,
+            "overhitExp": 2,
+            "shareExp": 29,
+            "shareSp": 2,
+            "sp": 0
+          }
+        ],
+        "lowLevelCount": 0,
+        "overhitMultiplier": 1.25,
+        "poolExp": 29,
+        "poolSp": 2,
+        "remainderExp": 0,
+        "remainderSp": 0,
+        "spShares": [
+          2
+        ],
+        "systemMessage361": true
+      },
+      "file": "exp-kill-pipeline.json",
+      "inputs": {
+        "baseExp": 29,
+        "baseSp": 2,
+        "expMuls": [
+          1
+        ],
+        "expRate": 1,
+        "killerLevel": 20,
+        "npcLevel": 1,
+        "overhit": {
+          "eligible": true,
+          "overhitDamage": 25,
+          "targetMaxHp": 100
+        },
+        "participants": [
+          20
+        ],
+        "spRate": 1
+      },
+      "message": "grants[0].exp: expected 2, actual 3",
+      "ruleId": "exp.kill_pipeline_rounding",
+      "vectorId": "solo-overhit-after-gap"
+    },
+    {
+      "expected": {
+        "bonus": 1.39,
+        "bonusIndex": 3,
+        "expShares": [
+          13,
+          13,
+          13
+        ],
+        "grants": [
+          {
+            "exp": 13,
+            "gap": 0,
+            "gapDivisor": 1,
+            "gappedExp": 13,
+            "gappedSp": 2,
+            "index": 0,
+            "overhitExp": 13,
+            "shareExp": 13,
+            "shareSp": 2,
+            "sp": 2
+          },
+          {
+            "exp": 13,
+            "gap": 0,
+            "gapDivisor": 1,
+            "gappedExp": 13,
+            "gappedSp": 0,
+            "index": 1,
+            "overhitExp": 13,
+            "shareExp": 13,
+            "shareSp": 0,
+            "sp": 0
+          },
+          {
+            "exp": 13,
+            "gap": 0,
+            "gapDivisor": 1,
+            "gappedExp": 13,
+            "gappedSp": 0,
+            "index": 2,
+            "overhitExp": 13,
+            "shareExp": 13,
+            "shareSp": 0,
+            "sp": 0
+          }
+        ],
+        "lowLevelCount": 0,
+        "overhitMultiplier": 1,
+        "poolExp": 29,
+        "poolSp": 2,
+        "remainderExp": 0,
+        "remainderSp": 2,
+        "spShares": [
+          2,
+          0,
+          0
+        ],
+        "systemMessage361": false
+      },
+      "file": "exp-kill-pipeline.json",
+      "inputs": {
+        "baseExp": 29,
+        "baseSp": 2,
+        "expMuls": [
+          1,
+          1,
+          1
+        ],
+        "expRate": 1,
+        "killerLevel": 1,
+        "npcLevel": 1,
+        "participants": [
+          1,
+          1,
+          1
+        ],
+        "spRate": 1
+      },
+      "message": "spShares: expected [2,0,0], actual [1,1,1]; grants[0].shareSp: expected 2, actual 1; grants[0].sp: expected 2, actual 1; grants[1].shareSp: expected 0, actual 1; grants[1].sp: expected 0, actual 1; grants[2].shareSp: expected 0, actual 1; grants[2].sp: expected 0, actual 1",
+      "ruleId": "exp.kill_pipeline_rounding",
+      "vectorId": "party3-l1"
+    },
+    {
+      "expected": {
+        "bonus": 1,
+        "bonusIndex": 1,
+        "expShares": [
+          23,
+          6
+        ],
+        "grants": [
+          {
+            "exp": 0,
+            "gap": 39,
+            "gapDivisor": 492.223524295202,
+            "gappedExp": 0,
+            "gappedSp": 0,
+            "index": 0,
+            "overhitExp": 0,
+            "shareExp": 23,
+            "shareSp": 2,
+            "sp": 0
+          },
+          {
+            "exp": 0,
+            "gap": 19,
+            "gapDivisor": 12.839184645488633,
+            "gappedExp": 0,
+            "gappedSp": 0,
+            "index": 1,
+            "overhitExp": 0,
+            "shareExp": 6,
+            "shareSp": 0,
+            "sp": 0
+          }
+        ],
+        "lowLevelCount": 1,
+        "overhitMultiplier": 1,
+        "poolExp": 29,
+        "poolSp": 2,
+        "remainderExp": 1,
+        "remainderSp": 1,
+        "spShares": [
+          2,
+          0
+        ],
+        "systemMessage361": false
+      },
+      "file": "exp-kill-pipeline.json",
+      "inputs": {
+        "baseExp": 29,
+        "baseSp": 2,
+        "expMuls": [
+          1,
+          1
+        ],
+        "expRate": 1,
+        "killerLevel": 40,
+        "npcLevel": 1,
+        "participants": [
+          40,
+          20
+        ],
+        "rollsExp": [
+          1
+        ],
+        "rollsSp": [
+          0
+        ],
+        "spRate": 1
+      },
+      "message": "bonus: expected 1, actual 1.3; expShares: expected [23,6], actual [29]; spShares: expected [2,0], actual [2]; grants: expected len 2, actual 1",
+      "ruleId": "exp.kill_pipeline_rounding",
+      "vectorId": "party2-low-level-bonus-excluded"
+    },
+    {
+      "expected": {
+        "bonus": 1.3,
+        "bonusIndex": 2,
+        "expShares": [
+          18,
+          18
+        ],
+        "grants": [
+          {
+            "exp": 22,
+            "gap": 0,
+            "gapDivisor": 1,
+            "gappedExp": 18,
+            "gappedSp": 1,
+            "index": 0,
+            "overhitExp": 22,
+            "shareExp": 18,
+            "shareSp": 1,
+            "sp": 1
+          },
+          {
+            "exp": 22,
+            "gap": 0,
+            "gapDivisor": 1,
+            "gappedExp": 18,
+            "gappedSp": 1,
+            "index": 1,
+            "overhitExp": 22,
+            "shareExp": 18,
+            "shareSp": 1,
+            "sp": 1
+          }
+        ],
+        "lowLevelCount": 0,
+        "overhitMultiplier": 1.25,
+        "poolExp": 29,
+        "poolSp": 2,
+        "remainderExp": 0,
+        "remainderSp": 0,
+        "spShares": [
+          1,
+          1
+        ],
+        "systemMessage361": true
+      },
+      "file": "exp-kill-pipeline.json",
+      "inputs": {
+        "baseExp": 29,
+        "baseSp": 2,
+        "expMuls": [
+          1,
+          1
+        ],
+        "expRate": 1,
+        "killerLevel": 1,
+        "npcLevel": 1,
+        "overhit": {
+          "eligible": true,
+          "overhitDamage": 100,
+          "targetMaxHp": 100
+        },
+        "participants": [
+          1,
+          1
+        ],
+        "spRate": 1
+      },
+      "message": "expShares: expected [18,18], actual [19,19]; grants[0].shareExp: expected 18, actual 19; grants[0].exp: expected 22, actual 23; grants[1].shareExp: expected 18, actual 19; grants[1].exp: expected 22, actual 23",
+      "ruleId": "exp.kill_pipeline_rounding",
+      "vectorId": "party2-overhit"
+    },
+    {
+      "expected": {
+        "bonus": 1.3,
+        "bonusIndex": 2,
+        "expShares": [
+          65,
+          65
+        ],
+        "grants": [
+          {
+            "exp": 97,
+            "gap": 0,
+            "gapDivisor": 1,
+            "gappedExp": 65,
+            "gappedSp": 13,
+            "index": 0,
+            "overhitExp": 65,
+            "shareExp": 65,
+            "shareSp": 13,
+            "sp": 19
+          },
+          {
+            "exp": 65,
+            "gap": 0,
+            "gapDivisor": 1,
+            "gappedExp": 65,
+            "gappedSp": 13,
+            "index": 1,
+            "overhitExp": 65,
+            "shareExp": 65,
+            "shareSp": 13,
+            "sp": 13
+          }
+        ],
+        "lowLevelCount": 0,
+        "overhitMultiplier": 1,
+        "poolExp": 100,
+        "poolSp": 20,
+        "remainderExp": 0,
+        "remainderSp": 0,
+        "spShares": [
+          13,
+          13
+        ],
+        "systemMessage361": false
+      },
+      "file": "exp-kill-pipeline.json",
+      "inputs": {
+        "baseExp": 100,
+        "baseSp": 20,
+        "expMuls": [
+          1.5,
+          1
+        ],
+        "expRate": 1,
+        "killerLevel": 20,
+        "npcLevel": 20,
+        "participants": [
+          20,
+          20
+        ],
+        "spRate": 1
+      },
+      "message": "grants[0].exp: expected 97, actual 98; grants[0].sp: expected 19, actual 13",
+      "ruleId": "exp.kill_pipeline_rounding",
+      "vectorId": "party2-expMul-half-tie"
+    },
+    {
+      "expected": {
+        "bonus": 1.3,
+        "bonusIndex": 2,
+        "expShares": [
+          65,
+          65
+        ],
+        "grants": [
+          {
+            "exp": 195,
+            "gap": 0,
+            "gapDivisor": 1,
+            "gappedExp": 65,
+            "gappedSp": 13,
+            "index": 0,
+            "overhitExp": 65,
+            "shareExp": 65,
+            "shareSp": 13,
+            "sp": 58
+          },
+          {
+            "exp": 130,
+            "gap": 0,
+            "gapDivisor": 1,
+            "gappedExp": 65,
+            "gappedSp": 13,
+            "index": 1,
+            "overhitExp": 65,
+            "shareExp": 65,
+            "shareSp": 13,
+            "sp": 39
+          }
+        ],
+        "lowLevelCount": 0,
+        "overhitMultiplier": 1,
+        "poolExp": 100,
+        "poolSp": 20,
+        "remainderExp": 0,
+        "remainderSp": 0,
+        "spShares": [
+          13,
+          13
+        ],
+        "systemMessage361": false
+      },
+      "file": "exp-kill-pipeline.json",
+      "inputs": {
+        "baseExp": 100,
+        "baseSp": 20,
+        "expMuls": [
+          1.5,
+          1
+        ],
+        "expRate": 2,
+        "killerLevel": 20,
+        "npcLevel": 20,
+        "participants": [
+          20,
+          20
+        ],
+        "spRate": 3
+      },
+      "message": "grants[0].sp: expected 58, actual 39",
+      "ruleId": "exp.kill_pipeline_rounding",
+      "vectorId": "party2-rate-expMul"
+    },
+    {
+      "expected": {
+        "bonus": 1.39,
+        "bonusIndex": 3,
+        "expShares": [
+          13,
+          13,
+          13
+        ],
+        "grants": [
+          {
+            "exp": 13,
+            "gap": 0,
+            "gapDivisor": 1,
+            "gappedExp": 13,
+            "gappedSp": 2,
+            "index": 0,
+            "overhitExp": 13,
+            "shareExp": 13,
+            "shareSp": 2,
+            "sp": 2
+          },
+          {
+            "exp": 19,
+            "gap": 0,
+            "gapDivisor": 1,
+            "gappedExp": 13,
+            "gappedSp": 0,
+            "index": 1,
+            "overhitExp": 13,
+            "shareExp": 13,
+            "shareSp": 0,
+            "sp": 0
+          },
+          {
+            "exp": 2,
+            "gap": 0,
+            "gapDivisor": 1,
+            "gappedExp": 13,
+            "gappedSp": 0,
+            "index": 2,
+            "overhitExp": 13,
+            "shareExp": 13,
+            "shareSp": 0,
+            "sp": 0
+          }
+        ],
+        "lowLevelCount": 0,
+        "overhitMultiplier": 1,
+        "poolExp": 29,
+        "poolSp": 2,
+        "remainderExp": 0,
+        "remainderSp": 2,
+        "spShares": [
+          2,
+          0,
+          0
+        ],
+        "systemMessage361": false
+      },
+      "file": "exp-kill-pipeline.json",
+      "inputs": {
+        "baseExp": 29,
+        "baseSp": 2,
+        "expMuls": [
+          1,
+          1.5,
+          0.22
+        ],
+        "expRate": 1,
+        "killerLevel": 1,
+        "npcLevel": 1,
+        "participants": [
+          1,
+          1,
+          1
+        ],
+        "spRate": 1
+      },
+      "message": "spShares: expected [2,0,0], actual [1,1,1]; grants[0].shareSp: expected 2, actual 1; grants[0].sp: expected 2, actual 1; grants[1].shareSp: expected 0, actual 1; grants[1].exp: expected 19, actual 20; grants[1].sp: expected 0, actual 1; grants[2].shareSp: expected 0, actual 1; grants[2].exp: expected 2, actual 3; grants[2].sp: expected 0, actual 1",
+      "ruleId": "exp.kill_pipeline_rounding",
+      "vectorId": "party3-expMul-mixed"
+    },
+    {
+      "expected": {
+        "bonus": 1.3,
+        "bonusIndex": 2,
+        "expShares": [
+          48,
+          48
+        ],
+        "grants": [
+          {
+            "exp": 48,
+            "gap": 0,
+            "gapDivisor": 1,
+            "gappedExp": 48,
+            "gappedSp": 9,
+            "index": 0,
+            "overhitExp": 48,
+            "shareExp": 48,
+            "shareSp": 9,
+            "sp": 9
+          },
+          {
+            "exp": 48,
+            "gap": 0,
+            "gapDivisor": 1,
+            "gappedExp": 48,
+            "gappedSp": 9,
+            "index": 1,
+            "overhitExp": 48,
+            "shareExp": 48,
+            "shareSp": 9,
+            "sp": 9
+          }
+        ],
+        "lowLevelCount": 0,
+        "overhitMultiplier": 1,
+        "poolExp": 75,
+        "poolSp": 15,
+        "remainderExp": 0,
+        "remainderSp": 0,
+        "spShares": [
+          9,
+          9
+        ],
+        "systemMessage361": false
+      },
+      "file": "exp-kill-pipeline.json",
+      "inputs": {
+        "baseExp": 100,
+        "baseSp": 20,
+        "expMuls": [
+          1,
+          1
+        ],
+        "expRate": 1,
+        "killerLevel": 20,
+        "npcLevel": 20,
+        "participants": [
+          20,
+          20
+        ],
+        "partyDamage": 3,
+        "spRate": 1,
+        "totalDamage": 4
+      },
+      "message": "poolExp: expected 75, actual 100; poolSp: expected 15, actual 20; expShares: expected [48,48], actual [65,65]; spShares: expected [9,9], actual [13,13]; grants[0].shareExp: expected 48, actual 65; grants[0].shareSp: expected 9, actual 13; grants[0].exp: expected 48, actual 65; grants[0].sp: expected 9, actual 13; grants[1].shareExp: expected 48, actual 65; grants[1].shareSp: expected 9, actual 13; grants[1].exp: expected 48, actual 65; grants[1].sp: expected 9, actual 13",
+      "ruleId": "exp.kill_pipeline_rounding",
+      "vectorId": "party2-partial-damage-pool"
+    },
+    {
+      "expected": {
+        "bonus": 1,
+        "bonusIndex": 10,
+        "expShares": [
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10
+        ],
+        "grants": [
+          {
+            "exp": 10,
+            "gap": 0,
+            "gapDivisor": 1,
+            "gappedExp": 10,
+            "gappedSp": 2,
+            "index": 0,
+            "overhitExp": 10,
+            "shareExp": 10,
+            "shareSp": 2,
+            "sp": 2
+          },
+          {
+            "exp": 10,
+            "gap": 0,
+            "gapDivisor": 1,
+            "gappedExp": 10,
+            "gappedSp": 2,
+            "index": 1,
+            "overhitExp": 10,
+            "shareExp": 10,
+            "shareSp": 2,
+            "sp": 2
+          },
+          {
+            "exp": 10,
+            "gap": 0,
+            "gapDivisor": 1,
+            "gappedExp": 10,
+            "gappedSp": 2,
+            "index": 2,
+            "overhitExp": 10,
+            "shareExp": 10,
+            "shareSp": 2,
+            "sp": 2
+          },
+          {
+            "exp": 10,
+            "gap": 0,
+            "gapDivisor": 1,
+            "gappedExp": 10,
+            "gappedSp": 2,
+            "index": 3,
+            "overhitExp": 10,
+            "shareExp": 10,
+            "shareSp": 2,
+            "sp": 2
+          },
+          {
+            "exp": 10,
+            "gap": 0,
+            "gapDivisor": 1,
+            "gappedExp": 10,
+            "gappedSp": 2,
+            "index": 4,
+            "overhitExp": 10,
+            "shareExp": 10,
+            "shareSp": 2,
+            "sp": 2
+          },
+          {
+            "exp": 10,
+            "gap": 0,
+            "gapDivisor": 1,
+            "gappedExp": 10,
+            "gappedSp": 2,
+            "index": 5,
+            "overhitExp": 10,
+            "shareExp": 10,
+            "shareSp": 2,
+            "sp": 2
+          },
+          {
+            "exp": 10,
+            "gap": 0,
+            "gapDivisor": 1,
+            "gappedExp": 10,
+            "gappedSp": 2,
+            "index": 6,
+            "overhitExp": 10,
+            "shareExp": 10,
+            "shareSp": 2,
+            "sp": 2
+          },
+          {
+            "exp": 10,
+            "gap": 0,
+            "gapDivisor": 1,
+            "gappedExp": 10,
+            "gappedSp": 2,
+            "index": 7,
+            "overhitExp": 10,
+            "shareExp": 10,
+            "shareSp": 2,
+            "sp": 2
+          },
+          {
+            "exp": 10,
+            "gap": 0,
+            "gapDivisor": 1,
+            "gappedExp": 10,
+            "gappedSp": 2,
+            "index": 8,
+            "overhitExp": 10,
+            "shareExp": 10,
+            "shareSp": 2,
+            "sp": 2
+          },
+          {
+            "exp": 10,
+            "gap": 0,
+            "gapDivisor": 1,
+            "gappedExp": 10,
+            "gappedSp": 2,
+            "index": 9,
+            "overhitExp": 10,
+            "shareExp": 10,
+            "shareSp": 2,
+            "sp": 2
+          }
+        ],
+        "lowLevelCount": 0,
+        "overhitMultiplier": 1,
+        "poolExp": 100,
+        "poolSp": 20,
+        "remainderExp": 0,
+        "remainderSp": 0,
+        "spShares": [
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2
+        ],
+        "systemMessage361": false
+      },
+      "file": "exp-kill-pipeline.json",
+      "inputs": {
+        "baseExp": 100,
+        "baseSp": 20,
+        "expMuls": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "expRate": 1,
+        "killerLevel": 40,
+        "npcLevel": 40,
+        "participants": [
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40
+        ],
+        "partyExprate": 2,
+        "spRate": 1
+      },
+      "message": "bonus: expected 1, actual 1.71; expShares: expected [10,10,10,10,10,10,10,10,10,10], actual [17,17,17,17,17,17,17,17,17,17]; spShares: expected [2,2,2,2,2,2,2,2,2,2], actual [3,3,3,3,3,3,3,3,3,3]; grants[0].shareExp: expected 10, actual 17; grants[0].shareSp: expected 2, actual 3; grants[0].exp: expected 10, actual 17; grants[0].sp: expected 2, actual 3; grants[1].shareExp: expected 10, actual 17; grants[1].shareSp: expected 2, actual 3; grants[1].exp: expected 10, actual 17; grants[1].sp: expected 2, actual 3; grants[2].shareExp: expected 10, actual 17; grants[2].shareSp: expected 2, actual 3; grants[2].exp: expected 10, actual 17; grants[2].sp: expected 2, actual 3; grants[3].shareExp: expected 10, actual 17; grants[3].shareSp: expected 2, actual 3; grants[3].exp: expected 10, actual 17; grants[3].sp: expected 2, actual 3; grants[4].shareExp: expected 10, actual 17; grants[4].shareSp: expected 2, actual 3; grants[4].exp: expected 10, actual 17; grants[4].sp: expected 2, actual 3; grants[5].shareExp: expected 10, actual 17; grants[5].shareSp: expected 2, actual 3; grants[5].exp: expected 10, actual 17; grants[5].sp: expected 2, actual 3; grants[6].shareExp: expected 10, actual 17; grants[6].shareSp: expected 2, actual 3; grants[6].exp: expected 10, actual 17; grants[6].sp: expected 2, actual 3; grants[7].shareExp: expected 10, actual 17; grants[7].shareSp: expected 2, actual 3; grants[7].exp: expected 10, actual 17; grants[7].sp: expected 2, actual 3; grants[8].shareExp: expected 10, actual 17; grants[8].shareSp: expected 2, actual 3; grants[8].exp: expected 10, actual 17; grants[8].sp: expected 2, actual 3; grants[9].shareExp: expected 10, actual 17; grants[9].shareSp: expected 2, actual 3; grants[9].exp: expected 10, actual 17; grants[9].sp: expected 2, actual 3",
+      "ruleId": "exp.kill_pipeline_rounding",
+      "vectorId": "party10-bonus-fallback-one"
+    },
+    {
+      "expected": {
+        "bonus": 2,
+        "bonusIndex": 1,
+        "expShares": [
+          160,
+          40
+        ],
+        "grants": [
+          {
+            "exp": 160,
+            "gap": 0,
+            "gapDivisor": 1,
+            "gappedExp": 160,
+            "gappedSp": 32,
+            "index": 0,
+            "overhitExp": 160,
+            "shareExp": 160,
+            "shareSp": 32,
+            "sp": 32
+          },
+          {
+            "exp": 40,
+            "gap": 0,
+            "gapDivisor": 1,
+            "gappedExp": 40,
+            "gappedSp": 8,
+            "index": 1,
+            "overhitExp": 40,
+            "shareExp": 40,
+            "shareSp": 8,
+            "sp": 8
+          }
+        ],
+        "lowLevelCount": 1,
+        "overhitMultiplier": 1,
+        "poolExp": 100,
+        "poolSp": 20,
+        "remainderExp": 0,
+        "remainderSp": 0,
+        "spShares": [
+          32,
+          8
+        ],
+        "systemMessage361": false
+      },
+      "file": "exp-kill-pipeline.json",
+      "inputs": {
+        "baseExp": 100,
+        "baseSp": 20,
+        "expMuls": [
+          1,
+          1
+        ],
+        "expRate": 1,
+        "killerLevel": 40,
+        "npcLevel": 40,
+        "participants": [
+          40,
+          20
+        ],
+        "partyExprate": 2,
+        "rollsExp": [
+          0
+        ],
+        "rollsSp": [
+          1
+        ],
+        "spRate": 1
+      },
+      "message": "bonus: expected 2, actual 1.3; expShares: expected [160,40], actual [100]; spShares: expected [32,8], actual [20]; grants: expected len 2, actual 1",
+      "ruleId": "exp.kill_pipeline_rounding",
+      "vectorId": "party2-low-level-bonus-rate"
+    },
+    {
+      "expected": {
         "exp": 100,
         "expWithAlt": 22,
         "sp": 64,
@@ -3391,6 +4394,1040 @@
       "message": "bonus: expected 1, actual 1.71",
       "ruleId": "exp.party_bonus_table",
       "vectorId": "bonus-12"
+    },
+    {
+      "expected": {
+        "bonus": 1,
+        "bonusIndex": 1,
+        "cutoff": null,
+        "eligibleCount": 2,
+        "lowLevelCount": 1,
+        "lowLevelMembersExcludedFromBonusOnly": true,
+        "noMarginalOrSqLevelCutoff": true,
+        "squaredLevelSum": 2000
+      },
+      "file": "exp-party.json",
+      "inputs": {
+        "levels": [
+          40,
+          20
+        ]
+      },
+      "message": "bonus: expected 1, actual 1.3; eligibleCount: expected 2, actual 1",
+      "ruleId": "exp.party_valid_cutoff",
+      "vectorId": "cutoff-01"
+    },
+    {
+      "expected": {
+        "bonus": 1,
+        "bonusIndex": 1,
+        "cutoff": null,
+        "eligibleCount": 2,
+        "lowLevelCount": 1,
+        "lowLevelMembersExcludedFromBonusOnly": true,
+        "noMarginalOrSqLevelCutoff": true,
+        "squaredLevelSum": 1961
+      },
+      "file": "exp-party.json",
+      "inputs": {
+        "levels": [
+          40,
+          19
+        ]
+      },
+      "message": "bonus: expected 1, actual 1.3; eligibleCount: expected 2, actual 1",
+      "ruleId": "exp.party_valid_cutoff",
+      "vectorId": "cutoff-02"
+    },
+    {
+      "expected": {
+        "bonus": 1,
+        "bonusIndex": 1,
+        "cutoff": null,
+        "eligibleCount": 3,
+        "lowLevelCount": 2,
+        "lowLevelMembersExcludedFromBonusOnly": true,
+        "noMarginalOrSqLevelCutoff": true,
+        "squaredLevelSum": 1100
+      },
+      "file": "exp-party.json",
+      "inputs": {
+        "levels": [
+          30,
+          10,
+          10
+        ]
+      },
+      "message": "bonus: expected 1, actual 1.39",
+      "ruleId": "exp.party_valid_cutoff",
+      "vectorId": "cutoff-03"
+    },
+    {
+      "expected": {
+        "bonus": 1,
+        "bonusIndex": 1,
+        "cutoff": null,
+        "eligibleCount": 2,
+        "lowLevelCount": 1,
+        "lowLevelMembersExcludedFromBonusOnly": true,
+        "noMarginalOrSqLevelCutoff": true,
+        "squaredLevelSum": 9448
+      },
+      "file": "exp-party.json",
+      "inputs": {
+        "levels": [
+          78,
+          58
+        ]
+      },
+      "message": "bonus: expected 1, actual 1.3",
+      "ruleId": "exp.party_valid_cutoff",
+      "vectorId": "cutoff-04"
+    },
+    {
+      "expected": {
+        "bonus": 1,
+        "bonusIndex": 1,
+        "cutoff": null,
+        "eligibleCount": 2,
+        "lowLevelCount": 1,
+        "lowLevelMembersExcludedFromBonusOnly": true,
+        "noMarginalOrSqLevelCutoff": true,
+        "squaredLevelSum": 9333
+      },
+      "file": "exp-party.json",
+      "inputs": {
+        "levels": [
+          78,
+          57
+        ]
+      },
+      "message": "bonus: expected 1, actual 1.3",
+      "ruleId": "exp.party_valid_cutoff",
+      "vectorId": "cutoff-05"
+    },
+    {
+      "expected": {
+        "bonus": 1.39,
+        "bonusIndex": 3,
+        "cutoff": null,
+        "eligibleCount": 4,
+        "lowLevelCount": 1,
+        "lowLevelMembersExcludedFromBonusOnly": true,
+        "noMarginalOrSqLevelCutoff": true,
+        "squaredLevelSum": 4801
+      },
+      "file": "exp-party.json",
+      "inputs": {
+        "levels": [
+          40,
+          40,
+          1,
+          40
+        ]
+      },
+      "message": "bonus: expected 1.39, actual 1.5; eligibleCount: expected 4, actual 3",
+      "ruleId": "exp.party_valid_cutoff",
+      "vectorId": "cutoff-08"
+    },
+    {
+      "expected": {
+        "bonus": 1.72,
+        "bonusIndex": 9,
+        "cutoff": null,
+        "eligibleCount": 9,
+        "lowLevelCount": 0,
+        "lowLevelMembersExcludedFromBonusOnly": true,
+        "noMarginalOrSqLevelCutoff": true,
+        "squaredLevelSum": 14400
+      },
+      "file": "exp-party.json",
+      "inputs": {
+        "levels": [
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40
+        ]
+      },
+      "message": "bonus: expected 1.72, actual 1.71",
+      "ruleId": "exp.party_valid_cutoff",
+      "vectorId": "cutoff-09"
+    },
+    {
+      "expected": {
+        "bonus": 1,
+        "bonusIndex": 10,
+        "cutoff": null,
+        "eligibleCount": 10,
+        "lowLevelCount": 0,
+        "lowLevelMembersExcludedFromBonusOnly": true,
+        "noMarginalOrSqLevelCutoff": true,
+        "squaredLevelSum": 16000
+      },
+      "file": "exp-party.json",
+      "inputs": {
+        "levels": [
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40
+        ]
+      },
+      "message": "bonus: expected 1, actual 1.71",
+      "ruleId": "exp.party_valid_cutoff",
+      "vectorId": "cutoff-10"
+    },
+    {
+      "expected": {
+        "bonus": 1.72,
+        "bonusIndex": 9,
+        "cutoff": null,
+        "eligibleCount": 9,
+        "lowLevelCount": 0,
+        "lowLevelMembersExcludedFromBonusOnly": true,
+        "noMarginalOrSqLevelCutoff": true,
+        "squaredLevelSum": 285
+      },
+      "file": "exp-party.json",
+      "inputs": {
+        "levels": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ]
+      },
+      "message": "bonus: expected 1.72, actual 1.71; eligibleCount: expected 9, actual 6",
+      "ruleId": "exp.party_valid_cutoff",
+      "vectorId": "cutoff-12"
+    },
+    {
+      "expected": {
+        "bonus": 1,
+        "bonusIndex": 1,
+        "expRemainderPicks": [
+          1
+        ],
+        "expShares": [
+          {
+            "exp": 80,
+            "index": 0
+          },
+          {
+            "exp": 21,
+            "index": 1
+          }
+        ],
+        "lowLevelCount": 1,
+        "poolExp": 101,
+        "poolSp": 10,
+        "remainderExp": 1,
+        "remainderSp": 0,
+        "spRemainderPicks": [],
+        "spShares": [
+          {
+            "index": 0,
+            "sp": 8
+          },
+          {
+            "index": 1,
+            "sp": 2
+          }
+        ]
+      },
+      "file": "exp-party.json",
+      "inputs": {
+        "exp": 101,
+        "levels": [
+          40,
+          20
+        ],
+        "rollsExp": [
+          1
+        ],
+        "rollsSp": [
+          0
+        ],
+        "sp": 10
+      },
+      "message": "bonus: expected 1, actual 1.3; expShares: expected [{\"exp\":80,\"index\":0},{\"exp\":21,\"index\":1}], actual [{\"exp\":101,\"index\":0}]; spShares: expected [{\"index\":0,\"sp\":8},{\"index\":1,\"sp\":2}], actual [{\"index\":0,\"sp\":10}]",
+      "ruleId": "exp.party_shares",
+      "vectorId": "shares-01"
+    },
+    {
+      "expected": {
+        "bonus": 1,
+        "bonusIndex": 1,
+        "expRemainderPicks": [
+          1
+        ],
+        "expShares": [
+          {
+            "exp": 81,
+            "index": 0
+          },
+          {
+            "exp": 19,
+            "index": 1
+          }
+        ],
+        "lowLevelCount": 1,
+        "poolExp": 100,
+        "poolSp": 20,
+        "remainderExp": 1,
+        "remainderSp": 1,
+        "spRemainderPicks": [
+          0
+        ],
+        "spShares": [
+          {
+            "index": 0,
+            "sp": 17
+          },
+          {
+            "index": 1,
+            "sp": 3
+          }
+        ]
+      },
+      "file": "exp-party.json",
+      "inputs": {
+        "exp": 100,
+        "levels": [
+          40,
+          19
+        ],
+        "rollsExp": [
+          1
+        ],
+        "rollsSp": [
+          0
+        ],
+        "sp": 20
+      },
+      "message": "bonus: expected 1, actual 1.3; expShares: expected [{\"exp\":81,\"index\":0},{\"exp\":19,\"index\":1}], actual [{\"exp\":100,\"index\":0}]; spShares: expected [{\"index\":0,\"sp\":17},{\"index\":1,\"sp\":3}], actual [{\"index\":0,\"sp\":20}]",
+      "ruleId": "exp.party_shares",
+      "vectorId": "shares-02"
+    },
+    {
+      "expected": {
+        "bonus": 1,
+        "bonusIndex": 1,
+        "expRemainderPicks": [
+          2,
+          0
+        ],
+        "expShares": [
+          {
+            "exp": 67,
+            "index": 0
+          },
+          {
+            "exp": 16,
+            "index": 1
+          },
+          {
+            "exp": 17,
+            "index": 2
+          }
+        ],
+        "lowLevelCount": 2,
+        "poolExp": 100,
+        "poolSp": 10,
+        "remainderExp": 2,
+        "remainderSp": 2,
+        "spRemainderPicks": [
+          1,
+          1
+        ],
+        "spShares": [
+          {
+            "index": 0,
+            "sp": 6
+          },
+          {
+            "index": 1,
+            "sp": 3
+          },
+          {
+            "index": 2,
+            "sp": 1
+          }
+        ]
+      },
+      "file": "exp-party.json",
+      "inputs": {
+        "exp": 100,
+        "levels": [
+          40,
+          20,
+          20
+        ],
+        "rollsExp": [
+          2,
+          0
+        ],
+        "rollsSp": [
+          1,
+          1
+        ],
+        "sp": 10
+      },
+      "message": "bonus: expected 1, actual 1.39; expShares: expected [{\"exp\":67,\"index\":0},{\"exp\":16,\"index\":1},{\"exp\":17,\"index\":2}], actual [{\"exp\":93,\"index\":0},{\"exp\":23,\"index\":1},{\"exp\":23,\"index\":2}]; spShares: expected [{\"index\":0,\"sp\":6},{\"index\":1,\"sp\":3},{\"index\":2,\"sp\":1}], actual [{\"index\":0,\"sp\":9},{\"index\":1,\"sp\":2},{\"index\":2,\"sp\":2}]",
+      "ruleId": "exp.party_shares",
+      "vectorId": "shares-03"
+    },
+    {
+      "expected": {
+        "bonus": 1.3,
+        "bonusIndex": 2,
+        "expRemainderPicks": [],
+        "expShares": [
+          {
+            "exp": 65,
+            "index": 0
+          },
+          {
+            "exp": 65,
+            "index": 1
+          }
+        ],
+        "lowLevelCount": 0,
+        "poolExp": 101,
+        "poolSp": 20,
+        "remainderExp": 0,
+        "remainderSp": 0,
+        "spRemainderPicks": [],
+        "spShares": [
+          {
+            "index": 0,
+            "sp": 13
+          },
+          {
+            "index": 1,
+            "sp": 13
+          }
+        ]
+      },
+      "file": "exp-party.json",
+      "inputs": {
+        "exp": 101,
+        "levels": [
+          40,
+          40
+        ],
+        "sp": 20
+      },
+      "message": "expShares: expected [{\"exp\":65,\"index\":0},{\"exp\":65,\"index\":1}], actual [{\"exp\":66,\"index\":0},{\"exp\":66,\"index\":1}]",
+      "ruleId": "exp.party_shares",
+      "vectorId": "shares-04"
+    },
+    {
+      "expected": {
+        "bonus": 1,
+        "bonusIndex": 10,
+        "expRemainderPicks": [],
+        "expShares": [
+          {
+            "exp": 10,
+            "index": 0
+          },
+          {
+            "exp": 10,
+            "index": 1
+          },
+          {
+            "exp": 10,
+            "index": 2
+          },
+          {
+            "exp": 10,
+            "index": 3
+          },
+          {
+            "exp": 10,
+            "index": 4
+          },
+          {
+            "exp": 10,
+            "index": 5
+          },
+          {
+            "exp": 10,
+            "index": 6
+          },
+          {
+            "exp": 10,
+            "index": 7
+          },
+          {
+            "exp": 10,
+            "index": 8
+          },
+          {
+            "exp": 10,
+            "index": 9
+          }
+        ],
+        "lowLevelCount": 0,
+        "poolExp": 100,
+        "poolSp": 10,
+        "remainderExp": 0,
+        "remainderSp": 0,
+        "spRemainderPicks": [],
+        "spShares": [
+          {
+            "index": 0,
+            "sp": 1
+          },
+          {
+            "index": 1,
+            "sp": 1
+          },
+          {
+            "index": 2,
+            "sp": 1
+          },
+          {
+            "index": 3,
+            "sp": 1
+          },
+          {
+            "index": 4,
+            "sp": 1
+          },
+          {
+            "index": 5,
+            "sp": 1
+          },
+          {
+            "index": 6,
+            "sp": 1
+          },
+          {
+            "index": 7,
+            "sp": 1
+          },
+          {
+            "index": 8,
+            "sp": 1
+          },
+          {
+            "index": 9,
+            "sp": 1
+          }
+        ]
+      },
+      "file": "exp-party.json",
+      "inputs": {
+        "exp": 100,
+        "levels": [
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40
+        ],
+        "partyExprate": 2,
+        "sp": 10
+      },
+      "message": "bonus: expected 1, actual 1.71; expShares: expected [{\"exp\":10,\"index\":0},{\"exp\":10,\"index\":1},{\"exp\":10,\"index\":2},{\"exp\":10,\"index\":3},{\"exp\":10,\"index\":4},{\"exp\":10,\"index\":5},{\"exp\":10,\"index\":6},{\"exp\":10,\"index\":7},{\"exp\":10,\"index\":8},{\"exp\":10,\"index\":9}], actual [{\"exp\":17,\"index\":0},{\"exp\":17,\"index\":1},{\"exp\":17,\"index\":2},{\"exp\":17,\"index\":3},{\"exp\":17,\"index\":4},{\"exp\":17,\"index\":5},{\"exp\":17,\"index\":6},{\"exp\":17,\"index\":7},{\"exp\":17,\"index\":8},{\"exp\":17,\"index\":9}]; spShares: expected [{\"index\":0,\"sp\":1},{\"index\":1,\"sp\":1},{\"index\":2,\"sp\":1},{\"index\":3,\"sp\":1},{\"index\":4,\"sp\":1},{\"index\":5,\"sp\":1},{\"index\":6,\"sp\":1},{\"index\":7,\"sp\":1},{\"index\":8,\"sp\":1},{\"index\":9,\"sp\":1}], actual [{\"index\":0,\"sp\":2},{\"index\":1,\"sp\":2},{\"index\":2,\"sp\":2},{\"index\":3,\"sp\":2},{\"index\":4,\"sp\":2},{\"index\":5,\"sp\":2},{\"index\":6,\"sp\":2},{\"index\":7,\"sp\":2},{\"index\":8,\"sp\":2},{\"index\":9,\"sp\":2}]",
+      "ruleId": "exp.party_shares",
+      "vectorId": "shares-05"
+    },
+    {
+      "expected": {
+        "bonus": 2,
+        "bonusIndex": 1,
+        "expRemainderPicks": [],
+        "expShares": [
+          {
+            "exp": 1472,
+            "index": 0
+          },
+          {
+            "exp": 163,
+            "index": 1
+          },
+          {
+            "exp": 163,
+            "index": 2
+          }
+        ],
+        "lowLevelCount": 2,
+        "poolExp": 900,
+        "poolSp": 90,
+        "remainderExp": 0,
+        "remainderSp": 0,
+        "spRemainderPicks": [],
+        "spShares": [
+          {
+            "index": 0,
+            "sp": 147
+          },
+          {
+            "index": 1,
+            "sp": 16
+          },
+          {
+            "index": 2,
+            "sp": 16
+          }
+        ]
+      },
+      "file": "exp-party.json",
+      "inputs": {
+        "exp": 900,
+        "levels": [
+          30,
+          10,
+          10
+        ],
+        "partyExprate": 2,
+        "rollsExp": [
+          0,
+          1
+        ],
+        "rollsSp": [
+          2,
+          0
+        ],
+        "sp": 90
+      },
+      "message": "bonus: expected 2, actual 1.39; expShares: expected [{\"exp\":1472,\"index\":0},{\"exp\":163,\"index\":1},{\"exp\":163,\"index\":2}], actual [{\"exp\":1024,\"index\":0},{\"exp\":114,\"index\":1},{\"exp\":114,\"index\":2}]; spShares: expected [{\"index\":0,\"sp\":147},{\"index\":1,\"sp\":16},{\"index\":2,\"sp\":16}], actual [{\"index\":0,\"sp\":102},{\"index\":1,\"sp\":11},{\"index\":2,\"sp\":11}]",
+      "ruleId": "exp.party_shares",
+      "vectorId": "shares-06"
+    },
+    {
+      "expected": {
+        "bonus": 1.3,
+        "bonusIndex": 2,
+        "expRemainderPicks": [],
+        "expShares": [
+          {
+            "exp": 48,
+            "index": 0
+          },
+          {
+            "exp": 48,
+            "index": 1
+          }
+        ],
+        "lowLevelCount": 0,
+        "poolExp": 75,
+        "poolSp": 15,
+        "remainderExp": 0,
+        "remainderSp": 0,
+        "spRemainderPicks": [],
+        "spShares": [
+          {
+            "index": 0,
+            "sp": 9
+          },
+          {
+            "index": 1,
+            "sp": 9
+          }
+        ]
+      },
+      "file": "exp-party.json",
+      "inputs": {
+        "exp": 100,
+        "levels": [
+          20,
+          20
+        ],
+        "partyDamage": 3,
+        "sp": 20,
+        "totalDamage": 4
+      },
+      "message": "expShares: expected [{\"exp\":48,\"index\":0},{\"exp\":48,\"index\":1}], actual [{\"exp\":65,\"index\":0},{\"exp\":65,\"index\":1}]; spShares: expected [{\"index\":0,\"sp\":9},{\"index\":1,\"sp\":9}], actual [{\"index\":0,\"sp\":13},{\"index\":1,\"sp\":13}]",
+      "ruleId": "exp.party_shares",
+      "vectorId": "shares-07"
+    },
+    {
+      "expected": {
+        "bonus": 1.39,
+        "bonusIndex": 3,
+        "expRemainderPicks": [],
+        "expShares": [
+          {
+            "exp": 13,
+            "index": 0
+          },
+          {
+            "exp": 13,
+            "index": 1
+          },
+          {
+            "exp": 13,
+            "index": 2
+          }
+        ],
+        "lowLevelCount": 0,
+        "poolExp": 29,
+        "poolSp": 2,
+        "remainderExp": 0,
+        "remainderSp": 2,
+        "spRemainderPicks": [
+          0,
+          0
+        ],
+        "spShares": [
+          {
+            "index": 0,
+            "sp": 2
+          },
+          {
+            "index": 1,
+            "sp": 0
+          },
+          {
+            "index": 2,
+            "sp": 0
+          }
+        ]
+      },
+      "file": "exp-party.json",
+      "inputs": {
+        "exp": 29,
+        "levels": [
+          1,
+          1,
+          1
+        ],
+        "sp": 2
+      },
+      "message": "spShares: expected [{\"index\":0,\"sp\":2},{\"index\":1,\"sp\":0},{\"index\":2,\"sp\":0}], actual [{\"index\":0,\"sp\":1},{\"index\":1,\"sp\":1},{\"index\":2,\"sp\":1}]",
+      "ruleId": "exp.party_shares",
+      "vectorId": "shares-08"
+    },
+    {
+      "expected": {
+        "bonus": 1.3,
+        "bonusIndex": 2,
+        "expRemainderPicks": [],
+        "expShares": [
+          {
+            "exp": 6,
+            "index": 0
+          },
+          {
+            "exp": 6,
+            "index": 1
+          }
+        ],
+        "lowLevelCount": 0,
+        "poolExp": 10,
+        "poolSp": 10,
+        "remainderExp": 0,
+        "remainderSp": 0,
+        "spRemainderPicks": [],
+        "spShares": [
+          {
+            "index": 0,
+            "sp": 6
+          },
+          {
+            "index": 1,
+            "sp": 6
+          }
+        ]
+      },
+      "file": "exp-party.json",
+      "inputs": {
+        "exp": 10,
+        "levels": [
+          20,
+          20
+        ],
+        "sp": 10
+      },
+      "message": "expShares: expected [{\"exp\":6,\"index\":0},{\"exp\":6,\"index\":1}], actual [{\"exp\":7,\"index\":0},{\"exp\":7,\"index\":1}]; spShares: expected [{\"index\":0,\"sp\":6},{\"index\":1,\"sp\":6}], actual [{\"index\":0,\"sp\":7},{\"index\":1,\"sp\":7}]",
+      "ruleId": "exp.party_shares",
+      "vectorId": "shares-09"
+    },
+    {
+      "expected": {
+        "bonus": 1.72,
+        "bonusIndex": 9,
+        "expRemainderPicks": [],
+        "expShares": [
+          {
+            "exp": 0,
+            "index": 0
+          },
+          {
+            "exp": 2,
+            "index": 1
+          },
+          {
+            "exp": 4,
+            "index": 2
+          },
+          {
+            "exp": 8,
+            "index": 3
+          },
+          {
+            "exp": 13,
+            "index": 4
+          },
+          {
+            "exp": 19,
+            "index": 5
+          },
+          {
+            "exp": 26,
+            "index": 6
+          },
+          {
+            "exp": 34,
+            "index": 7
+          },
+          {
+            "exp": 43,
+            "index": 8
+          }
+        ],
+        "lowLevelCount": 0,
+        "poolExp": 90,
+        "poolSp": 9,
+        "remainderExp": 0,
+        "remainderSp": 0,
+        "spRemainderPicks": [],
+        "spShares": [
+          {
+            "index": 0,
+            "sp": 0
+          },
+          {
+            "index": 1,
+            "sp": 0
+          },
+          {
+            "index": 2,
+            "sp": 0
+          },
+          {
+            "index": 3,
+            "sp": 0
+          },
+          {
+            "index": 4,
+            "sp": 1
+          },
+          {
+            "index": 5,
+            "sp": 1
+          },
+          {
+            "index": 6,
+            "sp": 2
+          },
+          {
+            "index": 7,
+            "sp": 3
+          },
+          {
+            "index": 8,
+            "sp": 4
+          }
+        ]
+      },
+      "file": "exp-party.json",
+      "inputs": {
+        "exp": 90,
+        "levels": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "sp": 9
+      },
+      "message": "bonus: expected 1.72, actual 1.71; expShares: expected [{\"exp\":0,\"index\":0},{\"exp\":2,\"index\":1},{\"exp\":4,\"index\":2},{\"exp\":8,\"index\":3},{\"exp\":13,\"index\":4},{\"exp\":19,\"index\":5},{\"exp\":26,\"index\":6},{\"exp\":34,\"index\":7},{\"exp\":43,\"index\":8}], actual [{\"exp\":8,\"index\":3},{\"exp\":13,\"index\":4},{\"exp\":19,\"index\":5},{\"exp\":26,\"index\":6},{\"exp\":34,\"index\":7},{\"exp\":43,\"index\":8}]; spShares: expected [{\"index\":0,\"sp\":0},{\"index\":1,\"sp\":0},{\"index\":2,\"sp\":0},{\"index\":3,\"sp\":0},{\"index\":4,\"sp\":1},{\"index\":5,\"sp\":1},{\"index\":6,\"sp\":2},{\"index\":7,\"sp\":3},{\"index\":8,\"sp\":4}], actual [{\"index\":3,\"sp\":1},{\"index\":4,\"sp\":1},{\"index\":5,\"sp\":2},{\"index\":6,\"sp\":3},{\"index\":7,\"sp\":3},{\"index\":8,\"sp\":4}]",
+      "ruleId": "exp.party_shares",
+      "vectorId": "shares-10"
+    },
+    {
+      "expected": {
+        "bonus": 1,
+        "bonusIndex": 1,
+        "expRemainderPicks": [],
+        "expShares": [
+          {
+            "exp": 100,
+            "index": 0
+          }
+        ],
+        "lowLevelCount": 0,
+        "poolExp": 100.5,
+        "poolSp": 10.5,
+        "remainderExp": 0,
+        "remainderSp": 0,
+        "spRemainderPicks": [],
+        "spShares": [
+          {
+            "index": 0,
+            "sp": 10
+          }
+        ]
+      },
+      "file": "exp-party.json",
+      "inputs": {
+        "exp": 100.5,
+        "levels": [
+          78
+        ],
+        "sp": 10.5
+      },
+      "message": "expShares: expected [{\"exp\":100,\"index\":0}], actual [{\"exp\":101,\"index\":0}]; spShares: expected [{\"index\":0,\"sp\":10}], actual [{\"index\":0,\"sp\":11}]",
+      "ruleId": "exp.party_shares",
+      "vectorId": "shares-11"
+    },
+    {
+      "expected": {
+        "bonus": 2,
+        "bonusIndex": 1,
+        "expRemainderPicks": [],
+        "expShares": [
+          {
+            "exp": 160,
+            "index": 0
+          },
+          {
+            "exp": 40,
+            "index": 1
+          }
+        ],
+        "lowLevelCount": 1,
+        "poolExp": 100,
+        "poolSp": 20,
+        "remainderExp": 0,
+        "remainderSp": 0,
+        "spRemainderPicks": [],
+        "spShares": [
+          {
+            "index": 0,
+            "sp": 32
+          },
+          {
+            "index": 1,
+            "sp": 8
+          }
+        ]
+      },
+      "file": "exp-party.json",
+      "inputs": {
+        "exp": 100,
+        "levels": [
+          40,
+          20
+        ],
+        "partyExprate": 2,
+        "rollsExp": [
+          0
+        ],
+        "rollsSp": [
+          1
+        ],
+        "sp": 20
+      },
+      "message": "bonus: expected 2, actual 1.3; expShares: expected [{\"exp\":160,\"index\":0},{\"exp\":40,\"index\":1}], actual [{\"exp\":100,\"index\":0}]; spShares: expected [{\"index\":0,\"sp\":32},{\"index\":1,\"sp\":8}], actual [{\"index\":0,\"sp\":20}]",
+      "ruleId": "exp.party_shares",
+      "vectorId": "shares-14"
+    },
+    {
+      "expected": {
+        "bonus": 1.39,
+        "bonusIndex": 3,
+        "expRemainderPicks": [
+          2
+        ],
+        "expShares": [
+          {
+            "exp": 0,
+            "index": 0
+          },
+          {
+            "exp": 0,
+            "index": 1
+          },
+          {
+            "exp": 1,
+            "index": 2
+          }
+        ],
+        "lowLevelCount": 0,
+        "poolExp": 1,
+        "poolSp": 1,
+        "remainderExp": 1,
+        "remainderSp": 1,
+        "spRemainderPicks": [
+          1
+        ],
+        "spShares": [
+          {
+            "index": 0,
+            "sp": 0
+          },
+          {
+            "index": 1,
+            "sp": 1
+          },
+          {
+            "index": 2,
+            "sp": 0
+          }
+        ]
+      },
+      "file": "exp-party.json",
+      "inputs": {
+        "exp": 1,
+        "levels": [
+          20,
+          20,
+          20
+        ],
+        "rollsExp": [
+          2
+        ],
+        "rollsSp": [
+          1
+        ],
+        "sp": 1
+      },
+      "message": "expShares: expected [{\"exp\":0,\"index\":0},{\"exp\":0,\"index\":1},{\"exp\":1,\"index\":2}], actual [{\"exp\":0,\"index\":0},{\"exp\":0,\"index\":1},{\"exp\":0,\"index\":2}]; spShares: expected [{\"index\":0,\"sp\":0},{\"index\":1,\"sp\":1},{\"index\":2,\"sp\":0}], actual [{\"index\":0,\"sp\":0},{\"index\":1,\"sp\":0},{\"index\":2,\"sp\":0}]",
+      "ruleId": "exp.party_shares",
+      "vectorId": "shares-15"
     },
     {
       "expected": {
@@ -4401,6 +6438,432 @@
     },
     {
       "expected": {
+        "bonus": 2,
+        "bonusIndex": 1,
+        "channelMembersIgnored": 2,
+        "commandChannel": true,
+        "eligibleCount": 3,
+        "expShares": [
+          {
+            "exp": 1600,
+            "index": 0
+          },
+          {
+            "exp": 100,
+            "index": 1
+          },
+          {
+            "exp": 100,
+            "index": 2
+          }
+        ],
+        "lowLevelCount": 2,
+        "npcKind": "ordinary",
+        "partySize": 3,
+        "poolExp": 900,
+        "poolSp": 90,
+        "raidBossUsesPartyBonus": true,
+        "remainderExp": 0,
+        "remainderSp": 0,
+        "spShares": [
+          {
+            "index": 0,
+            "sp": 160
+          },
+          {
+            "index": 1,
+            "sp": 10
+          },
+          {
+            "index": 2,
+            "sp": 10
+          }
+        ]
+      },
+      "file": "party-scope.json",
+      "inputs": {
+        "channelExtraLevels": [
+          40,
+          40
+        ],
+        "commandChannel": true,
+        "exp": 900,
+        "id": "low-level-bonus-exclusion-with-channel-levels",
+        "partyExprate": 2,
+        "partyLevels": [
+          40,
+          10,
+          10
+        ],
+        "rollsExp": [
+          0,
+          1
+        ],
+        "rollsSp": [
+          2,
+          0
+        ],
+        "sp": 90
+      },
+      "message": "bonus: expected 2, actual 1.39; expShares: expected [{\"exp\":1600,\"index\":0},{\"exp\":100,\"index\":1},{\"exp\":100,\"index\":2}], actual [{\"exp\":900,\"index\":0}]; spShares: expected [{\"index\":0,\"sp\":160},{\"index\":1,\"sp\":10},{\"index\":2,\"sp\":10}], actual [{\"index\":0,\"sp\":90}]; eligibleCount: expected 3, actual 1",
+      "ruleId": "party.group_scope",
+      "vectorId": "low-level-bonus-exclusion-with-channel-levels"
+    },
+    {
+      "expected": {
+        "bonus": 1.72,
+        "bonusIndex": 9,
+        "channelMembersIgnored": 0,
+        "commandChannel": false,
+        "eligibleCount": 9,
+        "expShares": [
+          {
+            "exp": 1720,
+            "index": 0
+          },
+          {
+            "exp": 1720,
+            "index": 1
+          },
+          {
+            "exp": 1720,
+            "index": 2
+          },
+          {
+            "exp": 1720,
+            "index": 3
+          },
+          {
+            "exp": 1720,
+            "index": 4
+          },
+          {
+            "exp": 1720,
+            "index": 5
+          },
+          {
+            "exp": 1720,
+            "index": 6
+          },
+          {
+            "exp": 1720,
+            "index": 7
+          },
+          {
+            "exp": 1720,
+            "index": 8
+          }
+        ],
+        "lowLevelCount": 0,
+        "npcKind": "ordinary",
+        "partySize": 9,
+        "poolExp": 9000,
+        "poolSp": 900,
+        "raidBossUsesPartyBonus": true,
+        "remainderExp": 0,
+        "remainderSp": 0,
+        "spShares": [
+          {
+            "index": 0,
+            "sp": 172
+          },
+          {
+            "index": 1,
+            "sp": 172
+          },
+          {
+            "index": 2,
+            "sp": 172
+          },
+          {
+            "index": 3,
+            "sp": 172
+          },
+          {
+            "index": 4,
+            "sp": 172
+          },
+          {
+            "index": 5,
+            "sp": 172
+          },
+          {
+            "index": 6,
+            "sp": 172
+          },
+          {
+            "index": 7,
+            "sp": 172
+          },
+          {
+            "index": 8,
+            "sp": 172
+          }
+        ]
+      },
+      "file": "party-scope.json",
+      "inputs": {
+        "channelExtraLevels": [],
+        "commandChannel": false,
+        "exp": 9000,
+        "id": "nine-member-party",
+        "partyLevels": [
+          20,
+          20,
+          20,
+          20,
+          20,
+          20,
+          20,
+          20,
+          20
+        ],
+        "sp": 900
+      },
+      "message": "bonus: expected 1.72, actual 1.71; expShares: expected [{\"exp\":1720,\"index\":0},{\"exp\":1720,\"index\":1},{\"exp\":1720,\"index\":2},{\"exp\":1720,\"index\":3},{\"exp\":1720,\"index\":4},{\"exp\":1720,\"index\":5},{\"exp\":1720,\"index\":6},{\"exp\":1720,\"index\":7},{\"exp\":1720,\"index\":8}], actual [{\"exp\":1710,\"index\":0},{\"exp\":1710,\"index\":1},{\"exp\":1710,\"index\":2},{\"exp\":1710,\"index\":3},{\"exp\":1710,\"index\":4},{\"exp\":1710,\"index\":5},{\"exp\":1710,\"index\":6},{\"exp\":1710,\"index\":7},{\"exp\":1710,\"index\":8}]; spShares: expected [{\"index\":0,\"sp\":172},{\"index\":1,\"sp\":172},{\"index\":2,\"sp\":172},{\"index\":3,\"sp\":172},{\"index\":4,\"sp\":172},{\"index\":5,\"sp\":172},{\"index\":6,\"sp\":172},{\"index\":7,\"sp\":172},{\"index\":8,\"sp\":172}], actual [{\"index\":0,\"sp\":171},{\"index\":1,\"sp\":171},{\"index\":2,\"sp\":171},{\"index\":3,\"sp\":171},{\"index\":4,\"sp\":171},{\"index\":5,\"sp\":171},{\"index\":6,\"sp\":171},{\"index\":7,\"sp\":171},{\"index\":8,\"sp\":171}]",
+      "ruleId": "party.group_scope",
+      "vectorId": "nine-member-party"
+    },
+    {
+      "expected": {
+        "bonus": 1,
+        "bonusIndex": 10,
+        "channelMembersIgnored": 0,
+        "commandChannel": false,
+        "eligibleCount": 10,
+        "expShares": [
+          {
+            "exp": 900,
+            "index": 0
+          },
+          {
+            "exp": 900,
+            "index": 1
+          },
+          {
+            "exp": 900,
+            "index": 2
+          },
+          {
+            "exp": 900,
+            "index": 3
+          },
+          {
+            "exp": 900,
+            "index": 4
+          },
+          {
+            "exp": 900,
+            "index": 5
+          },
+          {
+            "exp": 900,
+            "index": 6
+          },
+          {
+            "exp": 900,
+            "index": 7
+          },
+          {
+            "exp": 900,
+            "index": 8
+          },
+          {
+            "exp": 900,
+            "index": 9
+          }
+        ],
+        "lowLevelCount": 0,
+        "npcKind": "ordinary",
+        "partySize": 10,
+        "poolExp": 9000,
+        "poolSp": 900,
+        "raidBossUsesPartyBonus": true,
+        "remainderExp": 0,
+        "remainderSp": 0,
+        "spShares": [
+          {
+            "index": 0,
+            "sp": 90
+          },
+          {
+            "index": 1,
+            "sp": 90
+          },
+          {
+            "index": 2,
+            "sp": 90
+          },
+          {
+            "index": 3,
+            "sp": 90
+          },
+          {
+            "index": 4,
+            "sp": 90
+          },
+          {
+            "index": 5,
+            "sp": 90
+          },
+          {
+            "index": 6,
+            "sp": 90
+          },
+          {
+            "index": 7,
+            "sp": 90
+          },
+          {
+            "index": 8,
+            "sp": 90
+          },
+          {
+            "index": 9,
+            "sp": 90
+          }
+        ]
+      },
+      "file": "party-scope.json",
+      "inputs": {
+        "channelExtraLevels": [],
+        "commandChannel": false,
+        "exp": 9000,
+        "id": "ten-member-fallback-bonus-one",
+        "note": "eligible count > 9 falls back to bonus exactly 1.0 without partyexprate; the 10th entry is not a command-channel share",
+        "partyExprate": 2,
+        "partyLevels": [
+          20,
+          20,
+          20,
+          20,
+          20,
+          20,
+          20,
+          20,
+          20,
+          20
+        ],
+        "sp": 900
+      },
+      "message": "bonus: expected 1, actual 1.71; expShares: expected [{\"exp\":900,\"index\":0},{\"exp\":900,\"index\":1},{\"exp\":900,\"index\":2},{\"exp\":900,\"index\":3},{\"exp\":900,\"index\":4},{\"exp\":900,\"index\":5},{\"exp\":900,\"index\":6},{\"exp\":900,\"index\":7},{\"exp\":900,\"index\":8},{\"exp\":900,\"index\":9}], actual [{\"exp\":1539,\"index\":0},{\"exp\":1539,\"index\":1},{\"exp\":1539,\"index\":2},{\"exp\":1539,\"index\":3},{\"exp\":1539,\"index\":4},{\"exp\":1539,\"index\":5},{\"exp\":1539,\"index\":6},{\"exp\":1539,\"index\":7},{\"exp\":1539,\"index\":8},{\"exp\":1539,\"index\":9}]; spShares: expected [{\"index\":0,\"sp\":90},{\"index\":1,\"sp\":90},{\"index\":2,\"sp\":90},{\"index\":3,\"sp\":90},{\"index\":4,\"sp\":90},{\"index\":5,\"sp\":90},{\"index\":6,\"sp\":90},{\"index\":7,\"sp\":90},{\"index\":8,\"sp\":90},{\"index\":9,\"sp\":90}], actual [{\"index\":0,\"sp\":154},{\"index\":1,\"sp\":154},{\"index\":2,\"sp\":154},{\"index\":3,\"sp\":154},{\"index\":4,\"sp\":154},{\"index\":5,\"sp\":154},{\"index\":6,\"sp\":154},{\"index\":7,\"sp\":154},{\"index\":8,\"sp\":154},{\"index\":9,\"sp\":154}]",
+      "ruleId": "party.group_scope",
+      "vectorId": "ten-member-fallback-bonus-one"
+    },
+    {
+      "expected": {
+        "bonus": 1.3,
+        "bonusIndex": 2,
+        "channelMembersIgnored": 0,
+        "commandChannel": false,
+        "eligibleCount": 2,
+        "expShares": [
+          {
+            "exp": 487,
+            "index": 0
+          },
+          {
+            "exp": 487,
+            "index": 1
+          }
+        ],
+        "lowLevelCount": 0,
+        "npcKind": "ordinary",
+        "partySize": 2,
+        "poolExp": 750,
+        "poolSp": 75,
+        "raidBossUsesPartyBonus": true,
+        "remainderExp": 0,
+        "remainderSp": 0,
+        "spShares": [
+          {
+            "index": 0,
+            "sp": 48
+          },
+          {
+            "index": 1,
+            "sp": 48
+          }
+        ]
+      },
+      "file": "party-scope.json",
+      "inputs": {
+        "channelExtraLevels": [],
+        "commandChannel": false,
+        "exp": 1000,
+        "id": "partial-damage-pool",
+        "partyDamage": 3,
+        "partyLevels": [
+          20,
+          20
+        ],
+        "sp": 100,
+        "totalDamage": 4
+      },
+      "message": "expShares: expected [{\"exp\":487,\"index\":0},{\"exp\":487,\"index\":1}], actual [{\"exp\":650,\"index\":0},{\"exp\":650,\"index\":1}]; spShares: expected [{\"index\":0,\"sp\":48},{\"index\":1,\"sp\":48}], actual [{\"index\":0,\"sp\":65},{\"index\":1,\"sp\":65}]",
+      "ruleId": "party.group_scope",
+      "vectorId": "partial-damage-pool"
+    },
+    {
+      "expected": {
+        "bonus": 1,
+        "bonusIndex": 1,
+        "channelMembersIgnored": 0,
+        "commandChannel": false,
+        "eligibleCount": 2,
+        "expShares": [
+          {
+            "exp": 80,
+            "index": 0
+          },
+          {
+            "exp": 21,
+            "index": 1
+          }
+        ],
+        "lowLevelCount": 1,
+        "npcKind": "ordinary",
+        "partySize": 2,
+        "poolExp": 101,
+        "poolSp": 10,
+        "raidBossUsesPartyBonus": true,
+        "remainderExp": 1,
+        "remainderSp": 0,
+        "spShares": [
+          {
+            "index": 0,
+            "sp": 8
+          },
+          {
+            "index": 1,
+            "sp": 2
+          }
+        ]
+      },
+      "file": "party-scope.json",
+      "inputs": {
+        "channelExtraLevels": [],
+        "commandChannel": false,
+        "exp": 101,
+        "id": "low-level-pair-remainder",
+        "partyLevels": [
+          40,
+          20
+        ],
+        "rollsExp": [
+          1
+        ],
+        "rollsSp": [
+          0
+        ],
+        "sp": 10
+      },
+      "message": "bonus: expected 1, actual 1.3; expShares: expected [{\"exp\":80,\"index\":0},{\"exp\":21,\"index\":1}], actual [{\"exp\":101,\"index\":0}]; spShares: expected [{\"index\":0,\"sp\":8},{\"index\":1,\"sp\":2}], actual [{\"index\":0,\"sp\":10}]; eligibleCount: expected 2, actual 1",
+      "ruleId": "party.group_scope",
+      "vectorId": "low-level-pair-remainder"
+    },
+    {
+      "expected": {
         "bonusIndex": 3,
         "bonusPct": 139,
         "ccMembersIncluded": false,
@@ -4959,6 +7422,935 @@
       "message": "normalizedPreset: expected \"x1\", actual \"x01\"",
       "ruleId": "rates.preset_normalization",
       "vectorId": "preset-\"x01\""
+    },
+    {
+      "expected": {
+        "affectRange": 200,
+        "targets": [
+          101,
+          102,
+          106,
+          107
+        ]
+      },
+      "file": "resurrect-mass-pet.json",
+      "inputs": {
+        "candidates": [
+          {
+            "clanId": 7,
+            "dead": true,
+            "id": 100,
+            "partyId": 3,
+            "x": 0,
+            "y": 0
+          },
+          {
+            "clanId": 7,
+            "dead": true,
+            "id": 101,
+            "partyId": 0,
+            "x": 150,
+            "y": 0
+          },
+          {
+            "clanId": 0,
+            "dead": true,
+            "id": 102,
+            "partyId": 3,
+            "x": 0,
+            "y": 190
+          },
+          {
+            "clanId": 7,
+            "dead": false,
+            "id": 103,
+            "partyId": 3,
+            "x": 10,
+            "y": 0
+          },
+          {
+            "clanId": 8,
+            "dead": true,
+            "id": 104,
+            "partyId": 4,
+            "x": 10,
+            "y": 0
+          },
+          {
+            "clanId": 7,
+            "dead": true,
+            "id": 105,
+            "partyId": 0,
+            "x": 201,
+            "y": 0
+          },
+          {
+            "clanId": 0,
+            "dead": true,
+            "id": 106,
+            "partyId": 3,
+            "x": 0,
+            "y": 199.5
+          },
+          {
+            "clanId": 7,
+            "dead": true,
+            "id": 107,
+            "partyId": 0,
+            "x": 200,
+            "y": 0
+          },
+          {
+            "clanId": 0,
+            "dead": true,
+            "id": 108,
+            "partyId": 0,
+            "x": 10,
+            "y": 0
+          }
+        ],
+        "caster": {
+          "clanId": 7,
+          "id": 100,
+          "partyId": 3,
+          "x": 0,
+          "y": 0
+        },
+        "radius": 200
+      },
+      "message": "targets: expected [101,102,106,107], actual [101,107]",
+      "ruleId": "resurrect.mass",
+      "vectorId": "mass-clan-and-party-dead-in-radius"
+    },
+    {
+      "expected": {
+        "affectRange": 200,
+        "targets": [
+          202
+        ]
+      },
+      "file": "resurrect-mass-pet.json",
+      "inputs": {
+        "candidates": [
+          {
+            "clanId": 0,
+            "dead": true,
+            "id": 202,
+            "partyId": 3,
+            "x": 0,
+            "y": 200
+          }
+        ],
+        "caster": {
+          "clanId": 7,
+          "id": 100,
+          "partyId": 3,
+          "x": 0,
+          "y": 0
+        },
+        "radius": 200
+      },
+      "message": "targets: expected [202], actual []",
+      "ruleId": "resurrect.mass",
+      "vectorId": "mass-boundary-200-included"
+    },
+    {
+      "expected": {
+        "affectRange": 200,
+        "targets": []
+      },
+      "file": "resurrect-mass-pet.json",
+      "inputs": {
+        "candidates": [
+          {
+            "clanId": 7,
+            "dead": true,
+            "id": 205,
+            "partyId": 0,
+            "x": 300,
+            "y": 0
+          }
+        ],
+        "caster": {
+          "clanId": 7,
+          "id": 100,
+          "partyId": 3,
+          "x": 0,
+          "y": 0
+        },
+        "radius": 900
+      },
+      "message": "targets: expected [], actual [205]",
+      "ruleId": "resurrect.mass",
+      "vectorId": "mass-range-fixed-200-ignores-parameter"
+    },
+    {
+      "expected": {
+        "perTarget": [
+          {
+            "creditedExp": 1066,
+            "id": 101,
+            "level": 10,
+            "restoredExp": 1066,
+            "totalExp": 53769
+          },
+          {
+            "creditedExp": 6103,
+            "id": 102,
+            "level": 19,
+            "restoredExp": 6103,
+            "totalExp": 828804
+          },
+          {
+            "creditedExp": 1066,
+            "id": 106,
+            "level": 10,
+            "restoredExp": 1066,
+            "totalExp": 53769
+          }
+        ],
+        "recoveryPercent": 46.4,
+        "selectedTargets": [
+          101,
+          102,
+          106
+        ],
+        "unselectedTargetIds": [
+          100,
+          103,
+          104,
+          105,
+          201
+        ]
+      },
+      "file": "resurrect-mass-pet.json",
+      "inputs": {
+        "basePower": 40,
+        "candidates": [
+          {
+            "clanId": 7,
+            "currentExp": 0,
+            "dead": true,
+            "expBeforeDeath": 0,
+            "expLost": 0,
+            "id": 100,
+            "level": 1,
+            "partyId": 3,
+            "x": 0,
+            "y": 0
+          },
+          {
+            "clanId": 7,
+            "currentExp": 52703,
+            "dead": true,
+            "expBeforeDeath": 55000,
+            "expLost": 2297,
+            "id": 101,
+            "level": 10,
+            "partyId": 0,
+            "x": 150,
+            "y": 0
+          },
+          {
+            "clanId": 0,
+            "currentExp": 822701,
+            "dead": true,
+            "expBeforeDeath": 835855,
+            "expLost": 13154,
+            "id": 102,
+            "level": 19,
+            "partyId": 3,
+            "x": 0,
+            "y": 190
+          },
+          {
+            "clanId": 0,
+            "currentExp": 52703,
+            "dead": true,
+            "expBeforeDeath": 55000,
+            "expLost": 2297,
+            "id": 106,
+            "level": 10,
+            "partyId": 3,
+            "x": 0,
+            "y": 199.5
+          },
+          {
+            "clanId": 7,
+            "currentExp": 52703,
+            "dead": false,
+            "expBeforeDeath": 55000,
+            "expLost": 2297,
+            "id": 103,
+            "level": 10,
+            "partyId": 3,
+            "x": 10,
+            "y": 0
+          },
+          {
+            "clanId": 8,
+            "currentExp": 52703,
+            "dead": true,
+            "expBeforeDeath": 55000,
+            "expLost": 2297,
+            "id": 104,
+            "level": 10,
+            "partyId": 4,
+            "x": 10,
+            "y": 0
+          },
+          {
+            "clanId": 7,
+            "currentExp": 52703,
+            "dead": true,
+            "expBeforeDeath": 55000,
+            "expLost": 2297,
+            "id": 105,
+            "level": 10,
+            "partyId": 0,
+            "x": 201,
+            "y": 0
+          },
+          {
+            "clanId": 7,
+            "currentExp": 52703,
+            "dead": true,
+            "expBeforeDeath": 55000,
+            "expLost": 2297,
+            "id": 201,
+            "level": 10,
+            "partyId": 0,
+            "x": 200.5,
+            "y": 0
+          }
+        ],
+        "caster": {
+          "clanId": 7,
+          "id": 100,
+          "partyId": 3,
+          "x": 0,
+          "y": 0
+        },
+        "casterWit": 23,
+        "radius": 200,
+        "skillId": 1254,
+        "skillLevel": 4
+      },
+      "message": "selectedTargets: expected [101,102,106], actual [101]; unselectedTargetIds: expected [100,103,104,105,201], actual [100,102,106,103,104,105,201]",
+      "ruleId": "resurrect.mass",
+      "vectorId": "mass-restore-1254-level4-wit23"
+    },
+    {
+      "expected": {
+        "perTarget": [
+          {
+            "creditedExp": 0,
+            "id": 101,
+            "level": 10,
+            "restoredExp": 0,
+            "totalExp": 52703
+          },
+          {
+            "creditedExp": 0,
+            "id": 102,
+            "level": 19,
+            "restoredExp": 0,
+            "totalExp": 822701
+          },
+          {
+            "creditedExp": 0,
+            "id": 106,
+            "level": 10,
+            "restoredExp": 0,
+            "totalExp": 52703
+          }
+        ],
+        "recoveryPercent": 0,
+        "selectedTargets": [
+          101,
+          102,
+          106
+        ],
+        "unselectedTargetIds": [
+          100,
+          103,
+          104,
+          105,
+          201
+        ]
+      },
+      "file": "resurrect-mass-pet.json",
+      "inputs": {
+        "basePower": 0,
+        "candidates": [
+          {
+            "clanId": 7,
+            "currentExp": 0,
+            "dead": true,
+            "expBeforeDeath": 0,
+            "expLost": 0,
+            "id": 100,
+            "level": 1,
+            "partyId": 3,
+            "x": 0,
+            "y": 0
+          },
+          {
+            "clanId": 7,
+            "currentExp": 52703,
+            "dead": true,
+            "expBeforeDeath": 55000,
+            "expLost": 2297,
+            "id": 101,
+            "level": 10,
+            "partyId": 0,
+            "x": 150,
+            "y": 0
+          },
+          {
+            "clanId": 0,
+            "currentExp": 822701,
+            "dead": true,
+            "expBeforeDeath": 835855,
+            "expLost": 13154,
+            "id": 102,
+            "level": 19,
+            "partyId": 3,
+            "x": 0,
+            "y": 190
+          },
+          {
+            "clanId": 0,
+            "currentExp": 52703,
+            "dead": true,
+            "expBeforeDeath": 55000,
+            "expLost": 2297,
+            "id": 106,
+            "level": 10,
+            "partyId": 3,
+            "x": 0,
+            "y": 199.5
+          },
+          {
+            "clanId": 7,
+            "currentExp": 52703,
+            "dead": false,
+            "expBeforeDeath": 55000,
+            "expLost": 2297,
+            "id": 103,
+            "level": 10,
+            "partyId": 3,
+            "x": 10,
+            "y": 0
+          },
+          {
+            "clanId": 8,
+            "currentExp": 52703,
+            "dead": true,
+            "expBeforeDeath": 55000,
+            "expLost": 2297,
+            "id": 104,
+            "level": 10,
+            "partyId": 4,
+            "x": 10,
+            "y": 0
+          },
+          {
+            "clanId": 7,
+            "currentExp": 52703,
+            "dead": true,
+            "expBeforeDeath": 55000,
+            "expLost": 2297,
+            "id": 105,
+            "level": 10,
+            "partyId": 0,
+            "x": 201,
+            "y": 0
+          },
+          {
+            "clanId": 7,
+            "currentExp": 52703,
+            "dead": true,
+            "expBeforeDeath": 55000,
+            "expLost": 2297,
+            "id": 201,
+            "level": 10,
+            "partyId": 0,
+            "x": 200.5,
+            "y": 0
+          }
+        ],
+        "caster": {
+          "clanId": 7,
+          "id": 100,
+          "partyId": 3,
+          "x": 0,
+          "y": 0
+        },
+        "casterWit": 23,
+        "radius": 200,
+        "skillId": 1254,
+        "skillLevel": 1
+      },
+      "message": "selectedTargets: expected [101,102,106], actual [101]; unselectedTargetIds: expected [100,103,104,105,201], actual [100,102,106,103,104,105,201]",
+      "ruleId": "resurrect.mass",
+      "vectorId": "mass-restore-1254-level1-zero"
+    },
+    {
+      "expected": {
+        "perTarget": [
+          {
+            "creditedExp": 1723,
+            "id": 101,
+            "level": 10,
+            "restoredExp": 1723,
+            "totalExp": 54426
+          },
+          {
+            "creditedExp": 9866,
+            "id": 102,
+            "level": 19,
+            "restoredExp": 9866,
+            "totalExp": 832567
+          },
+          {
+            "creditedExp": 1723,
+            "id": 106,
+            "level": 10,
+            "restoredExp": 1723,
+            "totalExp": 54426
+          }
+        ],
+        "recoveryPercent": 75,
+        "selectedTargets": [
+          101,
+          102,
+          106
+        ],
+        "unselectedTargetIds": [
+          100,
+          103,
+          104,
+          105,
+          201
+        ]
+      },
+      "file": "resurrect-mass-pet.json",
+      "inputs": {
+        "basePower": 55,
+        "candidates": [
+          {
+            "clanId": 7,
+            "currentExp": 0,
+            "dead": true,
+            "expBeforeDeath": 0,
+            "expLost": 0,
+            "id": 100,
+            "level": 1,
+            "partyId": 3,
+            "x": 0,
+            "y": 0
+          },
+          {
+            "clanId": 7,
+            "currentExp": 52703,
+            "dead": true,
+            "expBeforeDeath": 55000,
+            "expLost": 2297,
+            "id": 101,
+            "level": 10,
+            "partyId": 0,
+            "x": 150,
+            "y": 0
+          },
+          {
+            "clanId": 0,
+            "currentExp": 822701,
+            "dead": true,
+            "expBeforeDeath": 835855,
+            "expLost": 13154,
+            "id": 102,
+            "level": 19,
+            "partyId": 3,
+            "x": 0,
+            "y": 190
+          },
+          {
+            "clanId": 0,
+            "currentExp": 52703,
+            "dead": true,
+            "expBeforeDeath": 55000,
+            "expLost": 2297,
+            "id": 106,
+            "level": 10,
+            "partyId": 3,
+            "x": 0,
+            "y": 199.5
+          },
+          {
+            "clanId": 7,
+            "currentExp": 52703,
+            "dead": false,
+            "expBeforeDeath": 55000,
+            "expLost": 2297,
+            "id": 103,
+            "level": 10,
+            "partyId": 3,
+            "x": 10,
+            "y": 0
+          },
+          {
+            "clanId": 8,
+            "currentExp": 52703,
+            "dead": true,
+            "expBeforeDeath": 55000,
+            "expLost": 2297,
+            "id": 104,
+            "level": 10,
+            "partyId": 4,
+            "x": 10,
+            "y": 0
+          },
+          {
+            "clanId": 7,
+            "currentExp": 52703,
+            "dead": true,
+            "expBeforeDeath": 55000,
+            "expLost": 2297,
+            "id": 105,
+            "level": 10,
+            "partyId": 0,
+            "x": 201,
+            "y": 0
+          },
+          {
+            "clanId": 7,
+            "currentExp": 52703,
+            "dead": true,
+            "expBeforeDeath": 55000,
+            "expLost": 2297,
+            "id": 201,
+            "level": 10,
+            "partyId": 0,
+            "x": 200.5,
+            "y": 0
+          }
+        ],
+        "caster": {
+          "clanId": 7,
+          "id": 100,
+          "partyId": 3,
+          "x": 0,
+          "y": 0
+        },
+        "casterWit": 30,
+        "radius": 200,
+        "skillId": 1254,
+        "skillLevel": 6
+      },
+      "message": "selectedTargets: expected [101,102,106], actual [101]; unselectedTargetIds: expected [100,103,104,105,201], actual [100,102,106,103,104,105,201]",
+      "ruleId": "resurrect.mass",
+      "vectorId": "mass-restore-1254-level6-wit30-cap"
+    },
+    {
+      "expected": {
+        "perTarget": [
+          {
+            "creditedExp": 1149,
+            "id": 101,
+            "level": 10,
+            "restoredExp": 1149,
+            "totalExp": 53852
+          },
+          {
+            "creditedExp": 6577,
+            "id": 102,
+            "level": 19,
+            "restoredExp": 6577,
+            "totalExp": 829278
+          },
+          {
+            "creditedExp": 1149,
+            "id": 106,
+            "level": 10,
+            "restoredExp": 1149,
+            "totalExp": 53852
+          }
+        ],
+        "recoveryPercent": 50,
+        "selectedTargets": [
+          101,
+          102,
+          106
+        ],
+        "unselectedTargetIds": [
+          100,
+          103,
+          104,
+          105,
+          201
+        ]
+      },
+      "file": "resurrect-mass-pet.json",
+      "inputs": {
+        "basePower": 50,
+        "candidates": [
+          {
+            "clanId": 7,
+            "currentExp": 0,
+            "dead": true,
+            "expBeforeDeath": 0,
+            "expLost": 0,
+            "id": 100,
+            "level": 1,
+            "partyId": 3,
+            "x": 0,
+            "y": 0
+          },
+          {
+            "clanId": 7,
+            "currentExp": 52703,
+            "dead": true,
+            "expBeforeDeath": 55000,
+            "expLost": 2297,
+            "id": 101,
+            "level": 10,
+            "partyId": 0,
+            "x": 150,
+            "y": 0
+          },
+          {
+            "clanId": 0,
+            "currentExp": 822701,
+            "dead": true,
+            "expBeforeDeath": 835855,
+            "expLost": 13154,
+            "id": 102,
+            "level": 19,
+            "partyId": 3,
+            "x": 0,
+            "y": 190
+          },
+          {
+            "clanId": 0,
+            "currentExp": 52703,
+            "dead": true,
+            "expBeforeDeath": 55000,
+            "expLost": 2297,
+            "id": 106,
+            "level": 10,
+            "partyId": 3,
+            "x": 0,
+            "y": 199.5
+          },
+          {
+            "clanId": 7,
+            "currentExp": 52703,
+            "dead": false,
+            "expBeforeDeath": 55000,
+            "expLost": 2297,
+            "id": 103,
+            "level": 10,
+            "partyId": 3,
+            "x": 10,
+            "y": 0
+          },
+          {
+            "clanId": 8,
+            "currentExp": 52703,
+            "dead": true,
+            "expBeforeDeath": 55000,
+            "expLost": 2297,
+            "id": 104,
+            "level": 10,
+            "partyId": 4,
+            "x": 10,
+            "y": 0
+          },
+          {
+            "clanId": 7,
+            "currentExp": 52703,
+            "dead": true,
+            "expBeforeDeath": 55000,
+            "expLost": 2297,
+            "id": 105,
+            "level": 10,
+            "partyId": 0,
+            "x": 201,
+            "y": 0
+          },
+          {
+            "clanId": 7,
+            "currentExp": 52703,
+            "dead": true,
+            "expBeforeDeath": 55000,
+            "expLost": 2297,
+            "id": 201,
+            "level": 10,
+            "partyId": 0,
+            "x": 200.5,
+            "y": 0
+          }
+        ],
+        "caster": {
+          "clanId": 7,
+          "id": 100,
+          "partyId": 3,
+          "x": 0,
+          "y": 0
+        },
+        "casterWit": 20,
+        "radius": 200,
+        "skillId": 1254,
+        "skillLevel": 5
+      },
+      "message": "selectedTargets: expected [101,102,106], actual [101]; unselectedTargetIds: expected [100,103,104,105,201], actual [100,102,106,103,104,105,201]",
+      "ruleId": "resurrect.mass",
+      "vectorId": "mass-restore-excluded-targets-untouched"
+    },
+    {
+      "expected": {
+        "casterWit": 1,
+        "expAfter": 900,
+        "level": 3,
+        "lostExp": 1000,
+        "power": 200,
+        "recoveryPercent": 80,
+        "restoredExp": 800,
+        "witFactor": 0.4
+      },
+      "file": "resurrect-mass-pet.json",
+      "inputs": {
+        "casterWit": 1,
+        "exp": 100,
+        "lostExp": 1000,
+        "npcId": 12077,
+        "power": 200,
+        "skillId": 2179
+      },
+      "message": "recoveryPercent: expected 80, actual 100; restoredExp: expected 800, actual 1000; expAfter: expected 900, actual 1100",
+      "ruleId": "resurrect.pet",
+      "vectorId": "pet-2179-power200-wit1"
+    },
+    {
+      "expected": {
+        "casterWit": 2,
+        "expAfter": 940,
+        "level": 3,
+        "lostExp": 1000,
+        "power": 200,
+        "recoveryPercent": 84.00000000000001,
+        "restoredExp": 840,
+        "witFactor": 0.42000000000000004
+      },
+      "file": "resurrect-mass-pet.json",
+      "inputs": {
+        "casterWit": 2,
+        "exp": 100,
+        "lostExp": 1000,
+        "npcId": 12077,
+        "power": 200,
+        "skillId": 2179
+      },
+      "message": "recoveryPercent: expected 84.00000000000001, actual 100; restoredExp: expected 840, actual 1000; expAfter: expected 940, actual 1100",
+      "ruleId": "resurrect.pet",
+      "vectorId": "pet-2179-power200-wit2"
+    },
+    {
+      "expected": {
+        "casterWit": 3,
+        "expAfter": 980,
+        "level": 3,
+        "lostExp": 1000,
+        "power": 200,
+        "recoveryPercent": 87.99999999999999,
+        "restoredExp": 880,
+        "witFactor": 0.43999999999999995
+      },
+      "file": "resurrect-mass-pet.json",
+      "inputs": {
+        "casterWit": 3,
+        "exp": 100,
+        "lostExp": 1000,
+        "npcId": 12077,
+        "power": 200,
+        "skillId": 2179
+      },
+      "message": "recoveryPercent: expected 87.99999999999999, actual 100; restoredExp: expected 880, actual 1000; expAfter: expected 980, actual 1100",
+      "ruleId": "resurrect.pet",
+      "vectorId": "pet-2179-power200-wit3"
+    },
+    {
+      "expected": {
+        "casterWit": 4,
+        "expAfter": 1020,
+        "level": 3,
+        "lostExp": 1000,
+        "power": 200,
+        "recoveryPercent": 92,
+        "restoredExp": 920,
+        "witFactor": 0.45999999999999996
+      },
+      "file": "resurrect-mass-pet.json",
+      "inputs": {
+        "casterWit": 4,
+        "exp": 100,
+        "lostExp": 1000,
+        "npcId": 12077,
+        "power": 200,
+        "skillId": 2179
+      },
+      "message": "recoveryPercent: expected 92, actual 100; restoredExp: expected 920, actual 1000; expAfter: expected 1020, actual 1100",
+      "ruleId": "resurrect.pet",
+      "vectorId": "pet-2179-power200-wit4"
+    },
+    {
+      "expected": {
+        "casterWit": 5,
+        "expAfter": 1060,
+        "level": 3,
+        "lostExp": 1000,
+        "power": 200,
+        "recoveryPercent": 96,
+        "restoredExp": 960,
+        "witFactor": 0.48
+      },
+      "file": "resurrect-mass-pet.json",
+      "inputs": {
+        "casterWit": 5,
+        "exp": 100,
+        "lostExp": 1000,
+        "npcId": 12077,
+        "power": 200,
+        "skillId": 2179
+      },
+      "message": "recoveryPercent: expected 96, actual 100; restoredExp: expected 960, actual 1000; expAfter: expected 1060, actual 1100",
+      "ruleId": "resurrect.pet",
+      "vectorId": "pet-2179-power200-wit5"
+    },
+    {
+      "expected": {
+        "casterWit": 1,
+        "expAfter": 500,
+        "level": 1,
+        "lostExp": 1000,
+        "power": 100,
+        "recoveryPercent": 40,
+        "restoredExp": 400,
+        "witFactor": 0.4
+      },
+      "file": "resurrect-mass-pet.json",
+      "inputs": {
+        "casterWit": 1,
+        "exp": 100,
+        "lostExp": 1000,
+        "npcId": 12077,
+        "power": 100,
+        "skillId": 2179
+      },
+      "message": "recoveryPercent: expected 40, actual 100; restoredExp: expected 400, actual 1000; expAfter: expected 500, actual 1100; level: expected 1, actual 3",
+      "ruleId": "resurrect.pet",
+      "vectorId": "pet-2179-power100-wit1"
     },
     {
       "expected": {
@@ -5904,12 +9296,12 @@
     },
     {
       "executed": 17,
-      "fail": 0,
+      "fail": 13,
       "hasAdapter": true,
-      "pass": 0,
+      "pass": 4,
       "ruleId": "exp.kill_pipeline_rounding",
-      "supported": 0,
-      "unsupported": 17,
+      "supported": 17,
+      "unsupported": 0,
       "vectors": 17
     },
     {
@@ -5954,22 +9346,22 @@
     },
     {
       "executed": 15,
-      "fail": 0,
+      "fail": 13,
       "hasAdapter": true,
-      "pass": 0,
+      "pass": 2,
       "ruleId": "exp.party_shares",
-      "supported": 0,
-      "unsupported": 15,
+      "supported": 15,
+      "unsupported": 0,
       "vectors": 15
     },
     {
       "executed": 12,
-      "fail": 0,
+      "fail": 9,
       "hasAdapter": true,
-      "pass": 0,
+      "pass": 3,
       "ruleId": "exp.party_valid_cutoff",
-      "supported": 0,
-      "unsupported": 12,
+      "supported": 12,
+      "unsupported": 0,
       "vectors": 12
     },
     {
@@ -6634,12 +10026,12 @@
     },
     {
       "executed": 8,
-      "fail": 0,
+      "fail": 5,
       "hasAdapter": true,
-      "pass": 0,
+      "pass": 3,
       "ruleId": "party.group_scope",
-      "supported": 0,
-      "unsupported": 8,
+      "supported": 8,
+      "unsupported": 0,
       "vectors": 8
     },
     {
@@ -7304,22 +10696,22 @@
     },
     {
       "executed": 15,
-      "fail": 0,
+      "fail": 7,
       "hasAdapter": true,
-      "pass": 0,
+      "pass": 8,
       "ruleId": "resurrect.mass",
-      "supported": 0,
-      "unsupported": 15,
+      "supported": 15,
+      "unsupported": 0,
       "vectors": 15
     },
     {
       "executed": 13,
-      "fail": 0,
+      "fail": 6,
       "hasAdapter": true,
-      "pass": 0,
+      "pass": 7,
       "ruleId": "resurrect.pet",
-      "supported": 0,
-      "unsupported": 13,
+      "supported": 13,
+      "unsupported": 0,
       "vectors": 13
     },
     {
@@ -8237,13 +11629,13 @@
   "tool": "l2-c4-conformance",
   "totals": {
     "executed": 6002,
-    "fail": 188,
-    "pass": 4834,
+    "fail": 241,
+    "pass": 4861,
     "rules": 316,
     "rulesWithAdapter": 207,
-    "rulesWithAdapterExecution": 173,
-    "supported": 5022,
-    "unsupported": 980,
+    "rulesWithAdapterExecution": 179,
+    "supported": 5102,
+    "unsupported": 900,
     "vectors": 7428
   },
   "unsupported": [
@@ -9220,108 +12612,6 @@
       "vectorId": "owner-resolved-killer-level"
     },
     {
-      "file": "exp-kill-pipeline.json",
-      "message": "expected rewardLevel missing",
-      "ruleId": "exp.kill_pipeline_rounding",
-      "vectorId": "solo-gremlin-x1"
-    },
-    {
-      "file": "exp-kill-pipeline.json",
-      "message": "expected rewardLevel missing",
-      "ruleId": "exp.kill_pipeline_rounding",
-      "vectorId": "solo-gremlin-rate100"
-    },
-    {
-      "file": "exp-kill-pipeline.json",
-      "message": "expected rewardLevel missing",
-      "ruleId": "exp.kill_pipeline_rounding",
-      "vectorId": "solo-level20-gap"
-    },
-    {
-      "file": "exp-kill-pipeline.json",
-      "message": "expected rewardLevel missing",
-      "ruleId": "exp.kill_pipeline_rounding",
-      "vectorId": "solo-expMul-expertise"
-    },
-    {
-      "file": "exp-kill-pipeline.json",
-      "message": "expected rewardLevel missing",
-      "ruleId": "exp.kill_pipeline_rounding",
-      "vectorId": "solo-overhit-cap"
-    },
-    {
-      "file": "exp-kill-pipeline.json",
-      "message": "expected rewardLevel missing",
-      "ruleId": "exp.kill_pipeline_rounding",
-      "vectorId": "solo-overhit-fraction-truncates"
-    },
-    {
-      "file": "exp-kill-pipeline.json",
-      "message": "expected rewardLevel missing",
-      "ruleId": "exp.kill_pipeline_rounding",
-      "vectorId": "solo-overhit-half-tie"
-    },
-    {
-      "file": "exp-kill-pipeline.json",
-      "message": "expected rewardLevel missing",
-      "ruleId": "exp.kill_pipeline_rounding",
-      "vectorId": "solo-overhit-after-gap"
-    },
-    {
-      "file": "exp-kill-pipeline.json",
-      "message": "expected rewardLevel missing",
-      "ruleId": "exp.kill_pipeline_rounding",
-      "vectorId": "party3-l1"
-    },
-    {
-      "file": "exp-kill-pipeline.json",
-      "message": "expected rewardLevel missing",
-      "ruleId": "exp.kill_pipeline_rounding",
-      "vectorId": "party2-low-level-bonus-excluded"
-    },
-    {
-      "file": "exp-kill-pipeline.json",
-      "message": "expected rewardLevel missing",
-      "ruleId": "exp.kill_pipeline_rounding",
-      "vectorId": "party2-overhit"
-    },
-    {
-      "file": "exp-kill-pipeline.json",
-      "message": "expected rewardLevel missing",
-      "ruleId": "exp.kill_pipeline_rounding",
-      "vectorId": "party2-expMul-half-tie"
-    },
-    {
-      "file": "exp-kill-pipeline.json",
-      "message": "expected rewardLevel missing",
-      "ruleId": "exp.kill_pipeline_rounding",
-      "vectorId": "party2-rate-expMul"
-    },
-    {
-      "file": "exp-kill-pipeline.json",
-      "message": "expected rewardLevel missing",
-      "ruleId": "exp.kill_pipeline_rounding",
-      "vectorId": "party3-expMul-mixed"
-    },
-    {
-      "file": "exp-kill-pipeline.json",
-      "message": "expected rewardLevel missing",
-      "ruleId": "exp.kill_pipeline_rounding",
-      "vectorId": "party2-partial-damage-pool"
-    },
-    {
-      "file": "exp-kill-pipeline.json",
-      "message": "expected rewardLevel missing",
-      "ruleId": "exp.kill_pipeline_rounding",
-      "vectorId": "party10-bonus-fallback-one"
-    },
-    {
-      "file": "exp-kill-pipeline.json",
-      "message": "expected rewardLevel missing",
-      "ruleId": "exp.kill_pipeline_rounding",
-      "vectorId": "party2-low-level-bonus-rate"
-    },
-    {
       "file": "exp-mul-application.json",
       "message": "unknown exp_mul mode pet-split",
       "ruleId": "exp.exp_mul_application",
@@ -9338,168 +12628,6 @@
       "message": "unknown exp_mul mode pet-split",
       "ruleId": "exp.exp_mul_application",
       "vectorId": "pet-split-half-tie"
-    },
-    {
-      "file": "exp-party.json",
-      "message": "expected validIndexes missing",
-      "ruleId": "exp.party_valid_cutoff",
-      "vectorId": "cutoff-01"
-    },
-    {
-      "file": "exp-party.json",
-      "message": "expected validIndexes missing",
-      "ruleId": "exp.party_valid_cutoff",
-      "vectorId": "cutoff-02"
-    },
-    {
-      "file": "exp-party.json",
-      "message": "expected validIndexes missing",
-      "ruleId": "exp.party_valid_cutoff",
-      "vectorId": "cutoff-03"
-    },
-    {
-      "file": "exp-party.json",
-      "message": "expected validIndexes missing",
-      "ruleId": "exp.party_valid_cutoff",
-      "vectorId": "cutoff-04"
-    },
-    {
-      "file": "exp-party.json",
-      "message": "expected validIndexes missing",
-      "ruleId": "exp.party_valid_cutoff",
-      "vectorId": "cutoff-05"
-    },
-    {
-      "file": "exp-party.json",
-      "message": "expected validIndexes missing",
-      "ruleId": "exp.party_valid_cutoff",
-      "vectorId": "cutoff-06"
-    },
-    {
-      "file": "exp-party.json",
-      "message": "expected validIndexes missing",
-      "ruleId": "exp.party_valid_cutoff",
-      "vectorId": "cutoff-07"
-    },
-    {
-      "file": "exp-party.json",
-      "message": "expected validIndexes missing",
-      "ruleId": "exp.party_valid_cutoff",
-      "vectorId": "cutoff-08"
-    },
-    {
-      "file": "exp-party.json",
-      "message": "expected validIndexes missing",
-      "ruleId": "exp.party_valid_cutoff",
-      "vectorId": "cutoff-09"
-    },
-    {
-      "file": "exp-party.json",
-      "message": "expected validIndexes missing",
-      "ruleId": "exp.party_valid_cutoff",
-      "vectorId": "cutoff-10"
-    },
-    {
-      "file": "exp-party.json",
-      "message": "expected validIndexes missing",
-      "ruleId": "exp.party_valid_cutoff",
-      "vectorId": "cutoff-11"
-    },
-    {
-      "file": "exp-party.json",
-      "message": "expected validIndexes missing",
-      "ruleId": "exp.party_valid_cutoff",
-      "vectorId": "cutoff-12"
-    },
-    {
-      "file": "exp-party.json",
-      "message": "expected shares missing",
-      "ruleId": "exp.party_shares",
-      "vectorId": "shares-01"
-    },
-    {
-      "file": "exp-party.json",
-      "message": "expected shares missing",
-      "ruleId": "exp.party_shares",
-      "vectorId": "shares-02"
-    },
-    {
-      "file": "exp-party.json",
-      "message": "expected shares missing",
-      "ruleId": "exp.party_shares",
-      "vectorId": "shares-03"
-    },
-    {
-      "file": "exp-party.json",
-      "message": "expected shares missing",
-      "ruleId": "exp.party_shares",
-      "vectorId": "shares-04"
-    },
-    {
-      "file": "exp-party.json",
-      "message": "expected shares missing",
-      "ruleId": "exp.party_shares",
-      "vectorId": "shares-05"
-    },
-    {
-      "file": "exp-party.json",
-      "message": "expected shares missing",
-      "ruleId": "exp.party_shares",
-      "vectorId": "shares-06"
-    },
-    {
-      "file": "exp-party.json",
-      "message": "expected shares missing",
-      "ruleId": "exp.party_shares",
-      "vectorId": "shares-07"
-    },
-    {
-      "file": "exp-party.json",
-      "message": "expected shares missing",
-      "ruleId": "exp.party_shares",
-      "vectorId": "shares-08"
-    },
-    {
-      "file": "exp-party.json",
-      "message": "expected shares missing",
-      "ruleId": "exp.party_shares",
-      "vectorId": "shares-09"
-    },
-    {
-      "file": "exp-party.json",
-      "message": "expected shares missing",
-      "ruleId": "exp.party_shares",
-      "vectorId": "shares-10"
-    },
-    {
-      "file": "exp-party.json",
-      "message": "expected shares missing",
-      "ruleId": "exp.party_shares",
-      "vectorId": "shares-11"
-    },
-    {
-      "file": "exp-party.json",
-      "message": "expected shares missing",
-      "ruleId": "exp.party_shares",
-      "vectorId": "shares-12"
-    },
-    {
-      "file": "exp-party.json",
-      "message": "expected shares missing",
-      "ruleId": "exp.party_shares",
-      "vectorId": "shares-13"
-    },
-    {
-      "file": "exp-party.json",
-      "message": "expected shares missing",
-      "ruleId": "exp.party_shares",
-      "vectorId": "shares-14"
-    },
-    {
-      "file": "exp-party.json",
-      "message": "expected shares missing",
-      "ruleId": "exp.party_shares",
-      "vectorId": "shares-15"
     },
     {
       "file": "exp-table-comparison.json",
@@ -10724,54 +13852,6 @@
       "message": "npc.strong_type_max_hp: data-audit vector (no baseMaxHp)",
       "ruleId": "npc.strong_type_max_hp",
       "vectorId": "data-audit-all-strong-type-npcs"
-    },
-    {
-      "file": "party-scope.json",
-      "message": "expected validIndexes missing",
-      "ruleId": "party.group_scope",
-      "vectorId": "party-only-2"
-    },
-    {
-      "file": "party-scope.json",
-      "message": "expected validIndexes missing",
-      "ruleId": "party.group_scope",
-      "vectorId": "party-2-with-channel-4-ignored"
-    },
-    {
-      "file": "party-scope.json",
-      "message": "expected validIndexes missing",
-      "ruleId": "party.group_scope",
-      "vectorId": "low-level-bonus-exclusion-with-channel-levels"
-    },
-    {
-      "file": "party-scope.json",
-      "message": "expected validIndexes missing",
-      "ruleId": "party.group_scope",
-      "vectorId": "nine-member-party"
-    },
-    {
-      "file": "party-scope.json",
-      "message": "expected validIndexes missing",
-      "ruleId": "party.group_scope",
-      "vectorId": "ten-member-fallback-bonus-one"
-    },
-    {
-      "file": "party-scope.json",
-      "message": "expected validIndexes missing",
-      "ruleId": "party.group_scope",
-      "vectorId": "raid-boss-uses-party-pipeline"
-    },
-    {
-      "file": "party-scope.json",
-      "message": "expected validIndexes missing",
-      "ruleId": "party.group_scope",
-      "vectorId": "partial-damage-pool"
-    },
-    {
-      "file": "party-scope.json",
-      "message": "expected validIndexes missing",
-      "ruleId": "party.group_scope",
-      "vectorId": "low-level-pair-remainder"
     },
     {
       "file": "party-state.json",
@@ -12626,174 +15706,6 @@
       "message": "restart.location_flags: castle restart selection (location 2), followCompanions and Die castle flag live only in private l2-server interaction::on_restart_point (native currently accepts location 0 only; documented divergence restart.location_flags#1); l2-world-data::restart::restart_coords only selects coordinates from position+karma while these vectors carry location flags without coordinates/karma",
       "ruleId": "restart.location_flags",
       "vectorId": "castle-restart-no-companions"
-    },
-    {
-      "file": "resurrect-mass-pet.json",
-      "message": "unsupported caster shape",
-      "ruleId": "resurrect.mass",
-      "vectorId": "mass-clan-and-party-dead-in-radius"
-    },
-    {
-      "file": "resurrect-mass-pet.json",
-      "message": "unsupported caster shape",
-      "ruleId": "resurrect.mass",
-      "vectorId": "mass-out-of-range-201-excluded"
-    },
-    {
-      "file": "resurrect-mass-pet.json",
-      "message": "unsupported caster shape",
-      "ruleId": "resurrect.mass",
-      "vectorId": "mass-boundary-200-included"
-    },
-    {
-      "file": "resurrect-mass-pet.json",
-      "message": "unsupported caster shape",
-      "ruleId": "resurrect.mass",
-      "vectorId": "mass-alive-same-clan-excluded"
-    },
-    {
-      "file": "resurrect-mass-pet.json",
-      "message": "unsupported caster shape",
-      "ruleId": "resurrect.mass",
-      "vectorId": "mass-other-clan-and-party-excluded"
-    },
-    {
-      "file": "resurrect-mass-pet.json",
-      "message": "unsupported caster shape",
-      "ruleId": "resurrect.mass",
-      "vectorId": "mass-self-excluded"
-    },
-    {
-      "file": "resurrect-mass-pet.json",
-      "message": "unsupported caster shape",
-      "ruleId": "resurrect.mass",
-      "vectorId": "mass-range-fixed-200-ignores-parameter"
-    },
-    {
-      "file": "resurrect-mass-pet.json",
-      "message": "unsupported caster shape",
-      "ruleId": "resurrect.mass",
-      "vectorId": "mass-no-clan-no-party-matches-nobody"
-    },
-    {
-      "file": "resurrect-mass-pet.json",
-      "message": "unsupported caster shape",
-      "ruleId": "resurrect.mass",
-      "vectorId": "mass-clan-zero-not-same-clan"
-    },
-    {
-      "file": "resurrect-mass-pet.json",
-      "message": "unsupported caster shape",
-      "ruleId": "resurrect.mass",
-      "vectorId": "mass-party-zero-not-same-party"
-    },
-    {
-      "file": "resurrect-mass-pet.json",
-      "message": "unsupported caster shape",
-      "ruleId": "resurrect.mass",
-      "vectorId": "mass-duplicate-id-once"
-    },
-    {
-      "file": "resurrect-mass-pet.json",
-      "message": "unsupported caster shape",
-      "ruleId": "resurrect.mass",
-      "vectorId": "mass-restore-1254-level4-wit23"
-    },
-    {
-      "file": "resurrect-mass-pet.json",
-      "message": "unsupported caster shape",
-      "ruleId": "resurrect.mass",
-      "vectorId": "mass-restore-1254-level1-zero"
-    },
-    {
-      "file": "resurrect-mass-pet.json",
-      "message": "unsupported caster shape",
-      "ruleId": "resurrect.mass",
-      "vectorId": "mass-restore-1254-level6-wit30-cap"
-    },
-    {
-      "file": "resurrect-mass-pet.json",
-      "message": "unsupported caster shape",
-      "ruleId": "resurrect.mass",
-      "vectorId": "mass-restore-excluded-targets-untouched"
-    },
-    {
-      "file": "resurrect-mass-pet.json",
-      "message": "pet needs recoveryPercent",
-      "ruleId": "resurrect.pet",
-      "vectorId": "pet-2179-power200-wit1"
-    },
-    {
-      "file": "resurrect-mass-pet.json",
-      "message": "pet needs recoveryPercent",
-      "ruleId": "resurrect.pet",
-      "vectorId": "pet-2179-power200-wit2"
-    },
-    {
-      "file": "resurrect-mass-pet.json",
-      "message": "pet needs recoveryPercent",
-      "ruleId": "resurrect.pet",
-      "vectorId": "pet-2179-power200-wit3"
-    },
-    {
-      "file": "resurrect-mass-pet.json",
-      "message": "pet needs recoveryPercent",
-      "ruleId": "resurrect.pet",
-      "vectorId": "pet-2179-power200-wit4"
-    },
-    {
-      "file": "resurrect-mass-pet.json",
-      "message": "pet needs recoveryPercent",
-      "ruleId": "resurrect.pet",
-      "vectorId": "pet-2179-power200-wit5"
-    },
-    {
-      "file": "resurrect-mass-pet.json",
-      "message": "pet needs recoveryPercent",
-      "ruleId": "resurrect.pet",
-      "vectorId": "pet-2179-power200-wit6"
-    },
-    {
-      "file": "resurrect-mass-pet.json",
-      "message": "pet needs recoveryPercent",
-      "ruleId": "resurrect.pet",
-      "vectorId": "pet-2179-power200-wit99"
-    },
-    {
-      "file": "resurrect-mass-pet.json",
-      "message": "pet needs recoveryPercent",
-      "ruleId": "resurrect.pet",
-      "vectorId": "pet-2179-power100-wit20"
-    },
-    {
-      "file": "resurrect-mass-pet.json",
-      "message": "pet needs recoveryPercent",
-      "ruleId": "resurrect.pet",
-      "vectorId": "pet-2179-power100-wit1"
-    },
-    {
-      "file": "resurrect-mass-pet.json",
-      "message": "pet needs recoveryPercent",
-      "ruleId": "resurrect.pet",
-      "vectorId": "pet-2179-half-tie-power50-wit20"
-    },
-    {
-      "file": "resurrect-mass-pet.json",
-      "message": "pet needs recoveryPercent",
-      "ruleId": "resurrect.pet",
-      "vectorId": "pet-2179-power0"
-    },
-    {
-      "file": "resurrect-mass-pet.json",
-      "message": "pet needs recoveryPercent",
-      "ruleId": "resurrect.pet",
-      "vectorId": "pet-2179-negative-power"
-    },
-    {
-      "file": "resurrect-mass-pet.json",
-      "message": "pet needs recoveryPercent",
-      "ruleId": "resurrect.pet",
-      "vectorId": "pet-baby-buffalo-50-level-up"
     },
     {
       "file": "sa-sets-enchant.json",

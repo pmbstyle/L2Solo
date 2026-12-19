@@ -79,20 +79,20 @@
       "known-divergence": 45,
       "model-only": 10,
       "runtime-path": 31,
-      "uncovered": 32,
-      "vector-executable": 181
+      "uncovered": 29,
+      "vector-executable": 184
     },
     "conformanceStatus": {
       "pass": 100,
-      "fail": 26,
-      "unsupported": 85,
+      "fail": 32,
+      "unsupported": 79,
       "not-executed": 105
     },
     "handoffPriority": {
-      "P0": 17,
+      "P0": 15,
       "P1": 43,
-      "P2": 3,
-      "none": 253
+      "P2": 2,
+      "none": 256
     },
     "bridgedRules": 27,
     "bridgedProven": 25,
@@ -138,28 +138,28 @@
     },
     "conformance": {
       "pass": 100,
-      "fail": 26,
-      "unsupported": 85,
+      "fail": 32,
+      "unsupported": 79,
       "notExecuted": 105
     },
     "adapter": {
       "handled": 6002,
-      "supported": 5022,
-      "pass": 4834,
-      "fail": 188,
-      "unsupported": 980,
+      "supported": 5102,
+      "pass": 4861,
+      "fail": 241,
+      "unsupported": 900,
       "rulesWithAdapter": 207,
-      "rulesWithAdapterExecution": 173,
-      "rulesAllUnsupported": 34
+      "rulesWithAdapterExecution": 179,
+      "rulesAllUnsupported": 28
     },
     "existingOracle": {
       "executed": 549,
       "fileLevel": 626,
-      "unionLower": 5149,
-      "unionUpper": 5149,
+      "unionLower": 5229,
+      "unionUpper": 5229,
       "unionTotal": 7428,
-      "unionPct": 69.32,
-      "adapterSupportedPct": 67.61,
+      "unionPct": 70.4,
+      "adapterSupportedPct": 68.69,
       "adapterHandledPct": 80.8
     },
     "existingTests": {
@@ -171,10 +171,10 @@
       "complete": true
     },
     "mismatch": {
-      "rules": 26,
-      "vectors": 188,
-      "documentedRules": 26,
-      "documentedVectors": 188
+      "rules": 32,
+      "vectors": 241,
+      "documentedRules": 32,
+      "documentedVectors": 241
     },
     "crosswalk": {
       "entries": 22,
@@ -207,16 +207,22 @@
       "death.no_penalty_contexts",
       "death.penalty_context_derivation",
       "exp.exp_mul_application",
+      "exp.kill_pipeline_rounding",
       "exp.overhit_bonus",
       "exp.party_bonus_table",
+      "exp.party_shares",
+      "exp.party_valid_cutoff",
       "hit.blow_land",
       "hit.shield_block",
       "karma.exp_wash",
       "magic.resist_outcome",
+      "party.group_scope",
       "party.reward_scope",
       "quest.clan_sp_reward",
       "rates.preset_normalization",
       "rates.progression_profile",
+      "resurrect.mass",
+      "resurrect.pet",
       "sa.weapon_passives",
       "skill.heal",
       "weight.penalty_grade_and_effects"
