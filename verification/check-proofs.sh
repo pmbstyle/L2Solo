@@ -185,7 +185,28 @@ for key in $TARGETS; do
 
   echo "== [$key] lake build (Lean 4.36.0) =="
   BUILD_LOG="$(mktemp "${TMPDIR:-/tmp}/l2-$key-build.XXXXXX")"
-  "$LAKE_BIN" -d "$LEAN_DIR" "${LAKE_CONFIG_ARGS[@]}" build 2>&1 | tee "$BUILD_LOG"
+  MAX_BUILD_ATTEMPTS="${LAKE_BUILD_ATTEMPTS:-3}"
+  TRANSIENT_FETCH_RE='Connection timed out|unable to access|could not fetch|Could not resolve host|Recv failure|TLS handshake timeout|RPC failed|Failed to connect'
+  attempt=1
+  while true; do
+    : > "$BUILD_LOG"
+    set +e
+    "$LAKE_BIN" -d "$LEAN_DIR" "${LAKE_CONFIG_ARGS[@]}" build 2>&1 | tee "$BUILD_LOG"
+    build_rc="${PIPESTATUS[0]}"
+    set -e
+    if [ "$build_rc" -eq 0 ]; then
+      break
+    fi
+    if [ "$attempt" -lt "$MAX_BUILD_ATTEMPTS" ] && grep -qE "$TRANSIENT_FETCH_RE" "$BUILD_LOG"; then
+      delay=$((attempt * 5))
+      echo "warning: [$key] transient lake fetch failure (attempt $attempt/$MAX_BUILD_ATTEMPTS); retrying in ${delay}s" >&2
+      sleep "$delay"
+      attempt=$((attempt + 1))
+      continue
+    fi
+    rm -f "$BUILD_LOG"
+    exit "$build_rc"
+  done
 
   # Fail on source-located Lean linter warnings (proof-code warnings). Non-source
   # Lake notices such as "ignoring missing manifest" are intentionally excluded.
