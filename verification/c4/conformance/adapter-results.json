@@ -6373,12 +6373,12 @@
       "vectors": 75
     },
     {
-      "executed": 0,
+      "executed": 20,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 20,
       "ruleId": "movement.fall_damage",
-      "supported": 0,
+      "supported": 20,
       "unsupported": 0,
       "vectors": 20
     },
@@ -6413,22 +6413,22 @@
       "vectors": 7
     },
     {
-      "executed": 0,
+      "executed": 17,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 17,
       "ruleId": "movement.underground_snap",
-      "supported": 0,
+      "supported": 17,
       "unsupported": 0,
       "vectors": 17
     },
     {
-      "executed": 0,
+      "executed": 16,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 16,
       "ruleId": "movement.validate_position",
-      "supported": 0,
+      "supported": 16,
       "unsupported": 0,
       "vectors": 16
     },
@@ -7233,12 +7233,12 @@
       "vectors": 4
     },
     {
-      "executed": 0,
+      "executed": 69,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 69,
       "ruleId": "restart.chaotic_point",
-      "supported": 0,
+      "supported": 69,
       "unsupported": 0,
       "vectors": 69
     },
@@ -7263,22 +7263,22 @@
       "vectors": 15
     },
     {
-      "executed": 0,
+      "executed": 7,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 7,
       "ruleId": "restart.revive_state",
-      "supported": 0,
+      "supported": 7,
       "unsupported": 0,
       "vectors": 7
     },
     {
-      "executed": 0,
+      "executed": 167,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 167,
       "ruleId": "restart.town_destination",
-      "supported": 0,
+      "supported": 167,
       "unsupported": 0,
       "vectors": 167
     },
@@ -8236,13 +8236,13 @@
   "schemaVersion": 1,
   "tool": "l2-c4-conformance",
   "totals": {
-    "executed": 5706,
+    "executed": 6002,
     "fail": 188,
-    "pass": 4538,
+    "pass": 4834,
     "rules": 316,
-    "rulesWithAdapter": 201,
-    "rulesWithAdapterExecution": 167,
-    "supported": 4726,
+    "rulesWithAdapter": 207,
+    "rulesWithAdapterExecution": 173,
+    "supported": 5022,
     "unsupported": 980,
     "vectors": 7428
   },

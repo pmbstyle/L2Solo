@@ -7,12 +7,12 @@
     "timestamps": false,
     "inputs": {
       "mapping.json": {
-        "sha256": "f86ff866a9df732ce004b3b9ff8314f78973a18e1da182086eaba63070fa0135",
-        "bytes": 647156
+        "sha256": "c630589a49c268200c94ce991f0244439874904c4e4ec71cb2d902053a2c70ef",
+        "bytes": 647880
       },
       "adapter-results.json": {
-        "sha256": "e427c982a0667009c9d23366aefb9018a0c4e3d81de663ef7c09ffebcf14231c",
-        "bytes": 546216
+        "sha256": "8068096b03c5df9fa65f5cd1e8961e6968283bd41ab2e852385453f53e1e7ad7",
+        "bytes": 546228
       },
       "existing-test-results.json": {
         "sha256": "b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6",
@@ -73,24 +73,30 @@
     "oracleVectors": {
       "files": 103,
       "total": 7428,
-      "adapterHandled": 5706,
-      "adapterSupported": 4726,
-      "adapterPass": 4538,
+      "adapterHandled": 6002,
+      "adapterSupported": 5022,
+      "adapterPass": 4834,
       "adapterFail": 188,
       "adapterUnsupported": 980,
       "executableByExistingOracleTests": 626,
       "fileLevelByExistingOracleTests": 626,
       "executedByExistingOracleTests": 549,
       "overlap": {
-        "rules": 4,
+        "rules": 10,
         "ruleIds": [
           "damage.target_modifiers",
           "death.karma_item_drop",
           "karma.exp_wash",
-          "pvp.damage_multiplier"
+          "movement.fall_damage",
+          "movement.underground_snap",
+          "movement.validate_position",
+          "pvp.damage_multiplier",
+          "restart.chaotic_point",
+          "restart.revive_state",
+          "restart.town_destination"
         ],
-        "vectorsLowerBound": 126,
-        "vectorsUpperBound": 126
+        "vectorsLowerBound": 422,
+        "vectorsUpperBound": 422
       },
       "union": {
         "lowerBound": 5149,
@@ -98,8 +104,8 @@
         "exact": true
       },
       "coverage": {
-        "adapterVerdictPct": 63.62,
-        "adapterHandledPct": 76.82,
+        "adapterVerdictPct": 67.61,
+        "adapterHandledPct": 80.8,
         "existingOracleTestsPct": 7.39,
         "combinedLowerBoundPct": 69.32,
         "combinedUpperBoundPct": 69.32
@@ -116,18 +122,18 @@
     },
     "adapters": {
       "rules": 316,
-      "rulesWithAdapter": 201,
-      "rulesExecuted": 201,
-      "rulesSupported": 167,
-      "rulesFullyPassing": 90,
+      "rulesWithAdapter": 207,
+      "rulesExecuted": 207,
+      "rulesSupported": 173,
+      "rulesFullyPassing": 96,
       "rulesWithFailures": 26,
       "rulesWithUnsupported": 97,
       "rulesAllUnsupported": 34,
       "vectors": 7428,
-      "executed": 5706,
-      "supported": 4726,
-      "rulesWithAdapterExecution": 167,
-      "pass": 4538,
+      "executed": 6002,
+      "supported": 5022,
+      "rulesWithAdapterExecution": 173,
+      "pass": 4834,
       "fail": 188,
       "unsupported": 980
     },
@@ -290,17 +296,17 @@
         "total": 5675,
         "executableByExistingOracleTests": 626,
         "executedByExistingOracleTests": 549,
-        "adapterHandled": 5170,
-        "adapterSupported": 4726,
+        "adapterHandled": 5466,
+        "adapterSupported": 5022,
         "unionLowerBound": 5149,
         "unionUpperBound": 5149
       },
       "adapter": {
-        "rulesWithAdapter": 171,
-        "rulesExecuted": 171,
-        "supported": 4726,
-        "executed": 5170,
-        "pass": 4538,
+        "rulesWithAdapter": 177,
+        "rulesExecuted": 177,
+        "supported": 5022,
+        "executed": 5466,
+        "pass": 4834,
         "fail": 188,
         "unsupported": 444,
         "allUnsupportedRules": 4
@@ -685,17 +691,17 @@
         "total": 864,
         "executableByExistingOracleTests": 296,
         "executedByExistingOracleTests": 296,
-        "adapterHandled": 317,
-        "adapterSupported": 243,
+        "adapterHandled": 613,
+        "adapterSupported": 539,
         "unionLowerBound": 539,
         "unionUpperBound": 539
       },
       "adapter": {
-        "rulesWithAdapter": 18,
-        "rulesExecuted": 18,
-        "supported": 243,
-        "executed": 317,
-        "pass": 240,
+        "rulesWithAdapter": 24,
+        "rulesExecuted": 24,
+        "supported": 539,
+        "executed": 613,
+        "pass": 536,
         "fail": 3,
         "unsupported": 74,
         "allUnsupportedRules": 3
@@ -908,24 +914,30 @@
   "oracleVectors": {
     "files": 103,
     "total": 7428,
-    "adapterHandled": 5706,
-    "adapterSupported": 4726,
-    "adapterPass": 4538,
+    "adapterHandled": 6002,
+    "adapterSupported": 5022,
+    "adapterPass": 4834,
     "adapterFail": 188,
     "adapterUnsupported": 980,
     "executableByExistingOracleTests": 626,
     "fileLevelByExistingOracleTests": 626,
     "executedByExistingOracleTests": 549,
     "overlap": {
-      "rules": 4,
+      "rules": 10,
       "ruleIds": [
         "damage.target_modifiers",
         "death.karma_item_drop",
         "karma.exp_wash",
-        "pvp.damage_multiplier"
+        "movement.fall_damage",
+        "movement.underground_snap",
+        "movement.validate_position",
+        "pvp.damage_multiplier",
+        "restart.chaotic_point",
+        "restart.revive_state",
+        "restart.town_destination"
       ],
-      "vectorsLowerBound": 126,
-      "vectorsUpperBound": 126
+      "vectorsLowerBound": 422,
+      "vectorsUpperBound": 422
     },
     "union": {
       "lowerBound": 5149,
@@ -933,8 +945,8 @@
       "exact": true
     },
     "coverage": {
-      "adapterVerdictPct": 63.62,
-      "adapterHandledPct": 76.82,
+      "adapterVerdictPct": 67.61,
+      "adapterHandledPct": 80.8,
       "existingOracleTestsPct": 7.39,
       "combinedLowerBoundPct": 69.32,
       "combinedUpperBoundPct": 69.32
@@ -1031,18 +1043,18 @@
   },
   "adapters": {
     "rules": 316,
-    "rulesWithAdapter": 201,
-    "rulesExecuted": 201,
-    "rulesSupported": 167,
-    "rulesFullyPassing": 90,
+    "rulesWithAdapter": 207,
+    "rulesExecuted": 207,
+    "rulesSupported": 173,
+    "rulesFullyPassing": 96,
     "rulesWithFailures": 26,
     "rulesWithUnsupported": 97,
     "rulesAllUnsupported": 34,
     "vectors": 7428,
-    "executed": 5706,
-    "supported": 4726,
-    "rulesWithAdapterExecution": 167,
-    "pass": 4538,
+    "executed": 6002,
+    "supported": 5022,
+    "rulesWithAdapterExecution": 173,
+    "pass": 4834,
     "fail": 188,
     "unsupported": 980
   },
@@ -38495,7 +38507,7 @@
       "leanStatus": "math-model",
       "issue": "https://github.com/TON14/L2Solo/issues/324",
       "knownDivergences": 2,
-      "reason": "vector-executable: existing oracle-corpus test(s) movement_constants_match_pinned_reference, movement_fall_and_snap_vectors_match_pure_rules execute 20/20 oracle vectors.",
+      "reason": "vector-executable: existing oracle-corpus test(s) movement_constants_match_pinned_reference, movement_fall_and_snap_vectors_match_pure_rules execute 20/20 oracle vectors; l2-c4-conformance adapter supported 20/20 vectors (pass 20, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-world-data/src/movement.rs::evaluate_fall",
@@ -38508,14 +38520,15 @@
       "executed": true,
       "status": "pass",
       "reasons": [
+        "adapter: 20/20 vector(s) passed",
         "existing tests: 2 passed"
       ],
       "oracleVectors": {
         "total": 20,
         "executableByExistingOracleTests": 20,
         "executedByExistingOracleTests": 20,
-        "adapterHandled": 0,
-        "adapterSupported": 0,
+        "adapterHandled": 20,
+        "adapterSupported": 20,
         "unionLowerBound": 20,
         "unionUpperBound": 20
       },
@@ -38534,12 +38547,12 @@
         "doNotTreatAsFinal": false
       },
       "adapter": {
-        "expected": false,
-        "hasAdapter": false,
+        "expected": true,
+        "hasAdapter": true,
         "vectors": 20,
-        "executed": 0,
-        "supported": 0,
-        "pass": 0,
+        "executed": 20,
+        "supported": 20,
+        "pass": 20,
         "fail": 0,
         "unsupported": 0,
         "allUnsupported": false
@@ -38795,7 +38808,7 @@
       "leanStatus": "math-model",
       "issue": "https://github.com/TON14/L2Solo/issues/324",
       "knownDivergences": 1,
-      "reason": "vector-executable: existing oracle-corpus test(s) movement_constants_match_pinned_reference, movement_fall_and_snap_vectors_match_pure_rules execute 17/17 oracle vectors.",
+      "reason": "vector-executable: existing oracle-corpus test(s) movement_constants_match_pinned_reference, movement_fall_and_snap_vectors_match_pure_rules execute 17/17 oracle vectors; l2-c4-conformance adapter supported 17/17 vectors (pass 17, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-world-data/src/movement.rs::underground_snap",
@@ -38808,14 +38821,15 @@
       "executed": true,
       "status": "pass",
       "reasons": [
+        "adapter: 17/17 vector(s) passed",
         "existing tests: 2 passed"
       ],
       "oracleVectors": {
         "total": 17,
         "executableByExistingOracleTests": 17,
         "executedByExistingOracleTests": 17,
-        "adapterHandled": 0,
-        "adapterSupported": 0,
+        "adapterHandled": 17,
+        "adapterSupported": 17,
         "unionLowerBound": 17,
         "unionUpperBound": 17
       },
@@ -38833,12 +38847,12 @@
         "doNotTreatAsFinal": false
       },
       "adapter": {
-        "expected": false,
-        "hasAdapter": false,
+        "expected": true,
+        "hasAdapter": true,
         "vectors": 17,
-        "executed": 0,
-        "supported": 0,
-        "pass": 0,
+        "executed": 17,
+        "supported": 17,
+        "pass": 17,
         "fail": 0,
         "unsupported": 0,
         "allUnsupported": false
@@ -38891,7 +38905,7 @@
       "leanStatus": "math-model",
       "issue": "https://github.com/TON14/L2Solo/issues/324",
       "knownDivergences": 3,
-      "reason": "vector-executable: existing oracle-corpus test(s) movement_constants_match_pinned_reference, movement_validate_position_vectors_match_pure_gates execute 16/16 oracle vectors.",
+      "reason": "vector-executable: existing oracle-corpus test(s) movement_constants_match_pinned_reference, movement_validate_position_vectors_match_pure_gates execute 16/16 oracle vectors; l2-c4-conformance adapter supported 16/16 vectors (pass 16, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-world-data/src/movement.rs::validate_position_decision",
@@ -38906,14 +38920,15 @@
       "executed": true,
       "status": "pass",
       "reasons": [
+        "adapter: 16/16 vector(s) passed",
         "existing tests: 2 passed"
       ],
       "oracleVectors": {
         "total": 16,
         "executableByExistingOracleTests": 16,
         "executedByExistingOracleTests": 16,
-        "adapterHandled": 0,
-        "adapterSupported": 0,
+        "adapterHandled": 16,
+        "adapterSupported": 16,
         "unionLowerBound": 16,
         "unionUpperBound": 16
       },
@@ -38933,12 +38948,12 @@
         "doNotTreatAsFinal": false
       },
       "adapter": {
-        "expected": false,
-        "hasAdapter": false,
+        "expected": true,
+        "hasAdapter": true,
         "vectors": 16,
-        "executed": 0,
-        "supported": 0,
-        "pass": 0,
+        "executed": 16,
+        "supported": 16,
+        "pass": 16,
         "fail": 0,
         "unsupported": 0,
         "allUnsupported": false
@@ -39462,7 +39477,7 @@
       "leanStatus": "math-model",
       "issue": "https://github.com/TON14/L2Solo/issues/323",
       "knownDivergences": 2,
-      "reason": "vector-executable: existing oracle-corpus test(s) restart_chaotic_and_revive_vectors_match_pure_rules execute 69/69 oracle vectors.",
+      "reason": "vector-executable: existing oracle-corpus test(s) restart_chaotic_and_revive_vectors_match_pure_rules execute 69/69 oracle vectors; l2-c4-conformance adapter supported 69/69 vectors (pass 69, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-world-data/src/restart.rs::restart_coords",
@@ -39479,14 +39494,15 @@
       "executed": true,
       "status": "pass",
       "reasons": [
+        "adapter: 69/69 vector(s) passed",
         "existing tests: 1 passed"
       ],
       "oracleVectors": {
         "total": 69,
         "executableByExistingOracleTests": 69,
         "executedByExistingOracleTests": 69,
-        "adapterHandled": 0,
-        "adapterSupported": 0,
+        "adapterHandled": 69,
+        "adapterSupported": 69,
         "unionLowerBound": 69,
         "unionUpperBound": 69
       },
@@ -39505,12 +39521,12 @@
         "doNotTreatAsFinal": false
       },
       "adapter": {
-        "expected": false,
-        "hasAdapter": false,
+        "expected": true,
+        "hasAdapter": true,
         "vectors": 69,
-        "executed": 0,
-        "supported": 0,
-        "pass": 0,
+        "executed": 69,
+        "supported": 69,
+        "pass": 69,
         "fail": 0,
         "unsupported": 0,
         "allUnsupported": false
@@ -39707,7 +39723,7 @@
       "leanStatus": "math-model",
       "issue": "https://github.com/TON14/L2Solo/issues/323",
       "knownDivergences": 4,
-      "reason": "vector-executable: existing oracle-corpus test(s) restart_chaotic_and_revive_vectors_match_pure_rules execute 7/7 oracle vectors.",
+      "reason": "vector-executable: existing oracle-corpus test(s) restart_chaotic_and_revive_vectors_match_pure_rules execute 7/7 oracle vectors; l2-c4-conformance adapter supported 7/7 vectors (pass 7, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-world-data/src/restart.rs::respawn_hp",
@@ -39723,14 +39739,15 @@
       "executed": true,
       "status": "pass",
       "reasons": [
+        "adapter: 7/7 vector(s) passed",
         "existing tests: 1 passed"
       ],
       "oracleVectors": {
         "total": 7,
         "executableByExistingOracleTests": 7,
         "executedByExistingOracleTests": 7,
-        "adapterHandled": 0,
-        "adapterSupported": 0,
+        "adapterHandled": 7,
+        "adapterSupported": 7,
         "unionLowerBound": 7,
         "unionUpperBound": 7
       },
@@ -39751,12 +39768,12 @@
         "doNotTreatAsFinal": false
       },
       "adapter": {
-        "expected": false,
-        "hasAdapter": false,
+        "expected": true,
+        "hasAdapter": true,
         "vectors": 7,
-        "executed": 0,
-        "supported": 0,
-        "pass": 0,
+        "executed": 7,
+        "supported": 7,
+        "pass": 7,
         "fail": 0,
         "unsupported": 0,
         "allUnsupported": false
@@ -39797,7 +39814,7 @@
       "leanStatus": "math-model",
       "issue": "https://github.com/TON14/L2Solo/issues/323",
       "knownDivergences": 4,
-      "reason": "vector-executable: existing oracle-corpus test(s) restart_table_audit_vector_matches_pure_tables, restart_town_destination_vectors_match_pure_rules execute 167/167 oracle vectors.",
+      "reason": "vector-executable: existing oracle-corpus test(s) restart_table_audit_vector_matches_pure_tables, restart_town_destination_vectors_match_pure_rules execute 167/167 oracle vectors; l2-c4-conformance adapter supported 167/167 vectors (pass 167, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-world-data/src/restart.rs::restart_coords",
@@ -39814,14 +39831,15 @@
       "executed": true,
       "status": "pass",
       "reasons": [
+        "adapter: 167/167 vector(s) passed",
         "existing tests: 2 passed"
       ],
       "oracleVectors": {
         "total": 167,
         "executableByExistingOracleTests": 167,
         "executedByExistingOracleTests": 167,
-        "adapterHandled": 0,
-        "adapterSupported": 0,
+        "adapterHandled": 167,
+        "adapterSupported": 167,
         "unionLowerBound": 167,
         "unionUpperBound": 167
       },
@@ -39842,12 +39860,12 @@
         "doNotTreatAsFinal": false
       },
       "adapter": {
-        "expected": false,
-        "hasAdapter": false,
+        "expected": true,
+        "hasAdapter": true,
         "vectors": 167,
-        "executed": 0,
-        "supported": 0,
-        "pass": 0,
+        "executed": 167,
+        "supported": 167,
+        "pass": 167,
         "fail": 0,
         "unsupported": 0,
         "allUnsupported": false

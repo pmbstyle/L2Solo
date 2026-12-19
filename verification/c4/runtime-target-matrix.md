@@ -20,7 +20,7 @@
 | Formal audit / runtime-equivalence obligations | formal gates pass: bridged 27 (25 proven / 2 runtime-equivalence / 0 partial), refined 9; refinement none 289 / proven 25 / partial 0 / runtime-equivalence 2; semantic blockers 0; Goal v15 one-pass clean-core runtime-equivalence obligations 10 |
 | Runtime-only mismatch | 26 rules / 188 vectors / 0 new-finding |
 | Conformance status | pass 100 / fail 26 / unsupported 85 / not-executed 105 |
-| Adapter | handled 5706 / supported 4726 / pass 4538 / fail 188 / unsupported 980 |
+| Adapter | handled 6002 / supported 5022 / pass 4834 / fail 188 / unsupported 980 |
 | Crosswalk | 22 entries / 15 explained runtime-lag / 2 unsupported |
 | Blocking / existing tests | 75 PASS / 40/40 tests |
 | Sign-off | lead-decided (userSignOffRequired=false); required 3; pending 0; signed-off 3; rejected 0 |
@@ -390,7 +390,7 @@ Lead-decided sign-off: userSignOffRequired=false; every sign-off item is signed-
 
 - 0 new-finding: all 26 mismatch rules / 188 mismatch vectors are documented divergence or runtime parity lag; no new semantic target is introduced in the Goal v14 Lean-complete reference-perfect baseline (target-vector mismatches such as magic.resist_outcome remain explained by the crosswalk as frozen adapter/runtime lag).
 - Mismatch: 26 rules / 188 vectors / 0 new-finding; conformance: pass 100 / fail 26 / unsupported 85 / not-executed 105.
-- Adapter: handled 5706 / supported 4726; existing-oracle executed 549 / file-level 626; union 5149..5149 / 7428 (69.32%).
+- Adapter: handled 6002 / supported 5022; existing-oracle executed 549 / file-level 626; union 5149..5149 / 7428 (69.32%).
 - Crosswalk: 22 entries / 15 explained runtime-lag / 2 unsupported; explained runtime-lag rules: clan_war.declaration_requirements, death.exp_loss_brackets, death.level_interval_rounding, death.lucky_protection, death.no_penalty_contexts, death.penalty_context_derivation, exp.exp_mul_application, exp.overhit_bonus, exp.party_bonus_table, hit.blow_land, magic.resist_outcome, party.reward_scope, quest.clan_sp_reward, resurrect.mass, resurrect.pet.
 - Blocking: 75 pass; existing tests: 40/40 pass (fail 0).
 - Handoff status rows: runtime-handoff 265; data-handoff 0 (eliminated; dataGaps=0).
