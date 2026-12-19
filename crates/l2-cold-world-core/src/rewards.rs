@@ -719,6 +719,145 @@ pub fn resolve_overhit(input: OverhitInput, base_exp: f64) -> OverhitOutcome {
     }
 }
 
+/// Canonical C4 v2.1 `expMul` scaling for kill rewards (shared across EXP and SP).
+/// Uses `js_round` to match `exp-mul-application` kill vectors.
+#[inline]
+pub fn c4_scale_kill_reward(
+    share_exp: f64,
+    share_sp: f64,
+    exp_rate: f64,
+    sp_rate: f64,
+    exp_effect_mul: f64,
+) -> (i64, i64) {
+    let finite_nonneg = |value: f64| {
+        if value.is_finite() && value > 0.0 {
+            value
+        } else {
+            0.0
+        }
+    };
+    let mul = finite_nonneg(exp_effect_mul);
+    let granted_exp = js_round(share_exp.max(0.0) * finite_nonneg(exp_rate) * mul).max(0.0);
+    let granted_sp = js_round(share_sp.max(0.0) * finite_nonneg(sp_rate) * mul).max(0.0);
+    (
+        granted_exp.min(i64::MAX as f64) as i64,
+        granted_sp.min(i64::MAX as f64) as i64,
+    )
+}
+
+/// Canonical C4 v2.1 `expMul` scaling for kill pipeline grants (shared across EXP and SP,
+/// truncating toward zero).
+#[inline]
+pub fn c4_scale_kill_reward_trunc(
+    share_exp: f64,
+    share_sp: f64,
+    exp_rate: f64,
+    sp_rate: f64,
+    exp_effect_mul: f64,
+) -> (i64, i64) {
+    let finite_nonneg = |value: f64| {
+        if value.is_finite() && value > 0.0 {
+            value
+        } else {
+            0.0
+        }
+    };
+    let mul = finite_nonneg(exp_effect_mul);
+    let granted_exp = (share_exp.max(0.0) * finite_nonneg(exp_rate) * mul)
+        .trunc()
+        .max(0.0);
+    let granted_sp = (share_sp.max(0.0) * finite_nonneg(sp_rate) * mul)
+        .trunc()
+        .max(0.0);
+    (
+        granted_exp.min(i64::MAX as f64) as i64,
+        granted_sp.min(i64::MAX as f64) as i64,
+    )
+}
+
+/// Canonical C4 v2.1 `expMul` scaling for quest step rewards (shared across EXP and SP).
+#[inline]
+pub fn c4_quest_reward_experience(
+    step_exp: i64,
+    step_sp: i64,
+    quest_exp_rate: f64,
+    quest_sp_rate: f64,
+    exp_effect_mul: f64,
+) -> (i64, i64) {
+    let finite_nonneg = |value: f64| {
+        if value.is_finite() && value > 0.0 {
+            value
+        } else {
+            0.0
+        }
+    };
+    let mul = finite_nonneg(exp_effect_mul);
+    let granted_exp = js_round((step_exp as f64) * finite_nonneg(quest_exp_rate) * mul).max(0.0);
+    let granted_sp = js_round((step_sp as f64) * finite_nonneg(quest_sp_rate) * mul).max(0.0);
+    (
+        granted_exp.min(i64::MAX as f64) as i64,
+        granted_sp.min(i64::MAX as f64) as i64,
+    )
+}
+
+/// Canonical C4 v2.1 overhit EXP bonus: double precision with truncation toward zero.
+#[inline]
+pub fn c4_resolve_overhit(input: OverhitInput, base_exp: f64) -> OverhitOutcome {
+    let normal_exp = if base_exp.is_nan() {
+        0.0
+    } else {
+        base_exp.max(0.0)
+    };
+    let has_overkill = input.overhit_damage > 0.0;
+    let has_target_hp = input.target_max_hp > 0.0;
+    if !input.eligible || !has_overkill || !has_target_hp {
+        return OverhitOutcome {
+            eligible: false,
+            base_exp: normal_exp,
+            bonus_ratio: 0.0,
+            bonus_exp: 0.0,
+            adjusted_exp: normal_exp,
+        };
+    }
+    let raw_ratio = input.overhit_damage / input.target_max_hp;
+    let bonus_ratio = if raw_ratio.is_nan() {
+        f64::NAN
+    } else {
+        OVERHIT_MAX_BONUS_RATIO.min(raw_ratio)
+    };
+    let bonus_exp = (normal_exp * bonus_ratio).trunc();
+    OverhitOutcome {
+        eligible: bonus_exp > 0.0,
+        base_exp: normal_exp,
+        bonus_ratio,
+        bonus_exp,
+        adjusted_exp: normal_exp + bonus_exp,
+    }
+}
+
+/// Canonical C4 v2.1 partial-damage pool scaling before party bonus and shares.
+#[inline]
+pub fn c4_partial_damage_pool(
+    exp: f64,
+    sp: f64,
+    party_damage: f64,
+    total_damage: f64,
+) -> (f64, f64) {
+    let norm = |v: f64| if v.is_finite() { v.max(0.0) } else { 0.0 };
+    if !total_damage.is_finite()
+        || total_damage <= 0.0
+        || !party_damage.is_finite()
+        || party_damage < 0.0
+    {
+        return (norm(exp), norm(sp));
+    }
+    let ratio = (party_damage / total_damage).min(1.0);
+    (
+        (norm(exp) * ratio).trunc().max(0.0),
+        (norm(sp) * ratio).trunc().max(0.0),
+    )
+}
+
 /// C4 magic failure threshold for Spoil (`Formulas.calcMagicSuccess`).
 #[inline]
 pub fn calc_spoil_magic_success<R: ColdRng>(
@@ -1245,5 +1384,117 @@ mod tests {
         assert_eq!(out.bonus_ratio, 0.25);
         assert_eq!(out.bonus_exp, 7.0);
         assert_eq!(out.adjusted_exp, 36.0);
+    }
+
+    #[test]
+    fn c4_exp_mul_applies_to_both_exp_and_sp() {
+        assert_eq!(c4_scale_kill_reward(100.0, 64.0, 1.0, 1.0, 0.22), (22, 14));
+        assert_eq!(c4_scale_kill_reward(100.0, 64.0, 3.0, 5.0, 0.22), (66, 70));
+        assert_eq!(c4_scale_kill_reward(100.0, 64.0, 1.0, 1.0, 0.0), (0, 0));
+        assert_eq!(c4_scale_kill_reward(100.0, 64.0, f64::NAN, 1.0, 0.5), (0, 32));
+        assert_eq!(
+            c4_scale_kill_reward(100.0, 64.0, 1.0, 1.0, f64::NEG_INFINITY),
+            (0, 0)
+        );
+        assert_eq!(
+            c4_scale_kill_reward_trunc(65.0, 13.0, 1.0, 1.0, 1.5),
+            (97, 19)
+        );
+        assert_eq!(
+            c4_scale_kill_reward_trunc(65.0, 13.0, 2.0, 3.0, 1.5),
+            (195, 58)
+        );
+        assert_eq!(
+            c4_scale_kill_reward_trunc(65.0, 13.0, 1.0, f64::INFINITY, -1.0),
+            (0, 0)
+        );
+        assert_eq!(
+            c4_quest_reward_experience(1000, 500, 3.0, 3.0, 0.22),
+            (660, 330)
+        );
+        assert_eq!(c4_quest_reward_experience(5, 5, 0.1, 0.1, 0.22), (0, 0));
+        assert_eq!(
+            c4_quest_reward_experience(1000, 500, f64::NAN, 1.0, 1.0),
+            (0, 500)
+        );
+    }
+
+    #[test]
+    fn c4_overhit_truncates_and_marks_zero_bonus_ineligible() {
+        let out = c4_resolve_overhit(
+            OverhitInput {
+                eligible: true,
+                overhit_damage: 25.0,
+                target_max_hp: 100.0,
+            },
+            30.0,
+        );
+        assert!(out.eligible);
+        assert_eq!(out.bonus_exp, 7.0);
+        assert_eq!(out.adjusted_exp, 37.0);
+
+        // Cap at 0.25.
+        let capped = c4_resolve_overhit(
+            OverhitInput {
+                eligible: true,
+                overhit_damage: 100.0,
+                target_max_hp: 100.0,
+            },
+            29.0,
+        );
+        assert!(capped.eligible);
+        assert_eq!(capped.bonus_ratio, 0.25);
+        assert_eq!(capped.bonus_exp, 7.0);
+        assert_eq!(capped.adjusted_exp, 36.0);
+
+        // Zero truncated bonus becomes ineligible.
+        let zero_bonus = c4_resolve_overhit(
+            OverhitInput {
+                eligible: true,
+                overhit_damage: 100.0,
+                target_max_hp: 400.0,
+            },
+            2.0,
+        );
+        assert!(!zero_bonus.eligible);
+        assert_eq!(zero_bonus.bonus_exp, 0.0);
+        assert_eq!(zero_bonus.adjusted_exp, 2.0);
+
+        // Explicitly ineligible or NaN ratio / base.
+        let inelig = c4_resolve_overhit(
+            OverhitInput {
+                eligible: false,
+                overhit_damage: 50.0,
+                target_max_hp: 100.0,
+            },
+            100.0,
+        );
+        assert!(!inelig.eligible);
+        assert_eq!(inelig.bonus_exp, 0.0);
+        assert_eq!(inelig.adjusted_exp, 100.0);
+
+        let nan_ratio = c4_resolve_overhit(
+            OverhitInput {
+                eligible: true,
+                overhit_damage: f64::INFINITY,
+                target_max_hp: f64::INFINITY,
+            },
+            29.0,
+        );
+        assert!(!nan_ratio.eligible);
+        assert!(nan_ratio.bonus_ratio.is_nan());
+    }
+
+    #[test]
+    fn c4_partial_damage_pool_scales_and_truncates() {
+        assert_eq!(c4_partial_damage_pool(100.0, 20.0, 3.0, 4.0), (75.0, 15.0));
+        assert_eq!(c4_partial_damage_pool(101.0, 21.0, 3.0, 4.0), (75.0, 15.0));
+        assert_eq!(c4_partial_damage_pool(1000.0, 100.0, 3.0, 4.0), (750.0, 75.0));
+        // Ratio clamped at 1.0 when party_damage > total_damage.
+        assert_eq!(c4_partial_damage_pool(100.0, 20.0, 5.0, 4.0), (100.0, 20.0));
+        // Invalid total_damage / party_damage returns normalized pool.
+        assert_eq!(c4_partial_damage_pool(100.0, 20.0, 3.0, 0.0), (100.0, 20.0));
+        assert_eq!(c4_partial_damage_pool(-5.0, f64::NAN, 3.0, 0.0), (0.0, 0.0));
+        assert_eq!(c4_partial_damage_pool(f64::INFINITY, 20.0, -1.0, 4.0), (0.0, 20.0));
     }
 }

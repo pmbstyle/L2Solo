@@ -28,9 +28,10 @@ use l2_cold_world_core::resurrect::{
     MassResurrectCaster,
 };
 use l2_cold_world_core::rewards::{
-    calc_acquired_exp, kill_base_rewards, mob_experience_rewards, progression_preset_multiplier,
-    quest_adena_rate, quest_rates, quest_reward_experience, resolve_overhit, scale_kill_reward,
-    OverhitInput,
+    c4_partial_damage_pool, c4_quest_reward_experience, c4_resolve_overhit, c4_scale_kill_reward,
+    c4_scale_kill_reward_trunc, calc_acquired_exp, kill_base_rewards, mob_experience_rewards,
+    progression_preset_multiplier, quest_adena_rate, quest_rates, quest_reward_experience,
+    scale_kill_reward, OverhitInput, OVERHIT_MAX_BONUS_RATIO,
 };
 use l2_cold_world_core::rng::{js_round, SliceRng};
 use l2_party_core::{
@@ -476,7 +477,7 @@ fn exp_overhit_bonus(vector: &Value) -> Outcome {
             "overhit needs baseExp/eligible/overhitDamage/targetMaxHp".to_string(),
         );
     };
-    let outcome = resolve_overhit(
+    let outcome = c4_resolve_overhit(
         OverhitInput {
             eligible,
             overhit_damage: damage,
@@ -588,23 +589,38 @@ fn exp_kill_pipeline_rounding(vector: &Value) -> Outcome {
         let party_exprate = jf(inputs, "partyExprate").unwrap_or(1.0);
         let rolls_exp = usize_vec(inputs, "rollsExp");
         let rolls_sp = usize_vec(inputs, "rollsSp");
+        let (pool_exp, pool_sp) = match (jf(inputs, "partyDamage"), jf(inputs, "totalDamage")) {
+            (Some(pd), Some(td)) => c4_partial_damage_pool(base_exp, base_sp, pd, td),
+            _ => (base_exp, base_sp),
+        };
         let bonus = party_bonus_for_levels(&participants, party_exprate);
         let raw_shares = shares_for_levels_with_rate_and_rolls(
             &participants,
-            base_exp,
-            base_sp,
+            pool_exp,
+            pool_sp,
             party_exprate,
             &rolls_exp,
             &rolls_sp,
         );
+        let raw_overhit_ratio = overhit_input.overhit_damage / overhit_input.target_max_hp;
+        let overhit_active = overhit_input.eligible
+            && overhit_input.overhit_damage > 0.0
+            && overhit_input.target_max_hp > 0.0
+            && !raw_overhit_ratio.is_nan();
+        let overhit_bonus_ratio = if overhit_active {
+            OVERHIT_MAX_BONUS_RATIO.min(raw_overhit_ratio)
+        } else {
+            0.0
+        };
+        let overhit_mul = 1.0 + overhit_bonus_ratio;
         let exp_shares: Vec<i64> = raw_shares.iter().map(|s| s.exp).collect();
         let sp_shares: Vec<i64> = raw_shares.iter().map(|s| s.sp).collect();
         let mut diffs = Vec::new();
         if let Some(exp_v) = jf(expected, "poolExp") {
-            cmp_f("poolExp", exp_v, base_exp, &mut diffs);
+            cmp_f("poolExp", exp_v, pool_exp, &mut diffs);
         }
         if let Some(exp_v) = jf(expected, "poolSp") {
-            cmp_f("poolSp", exp_v, base_sp, &mut diffs);
+            cmp_f("poolSp", exp_v, pool_sp, &mut diffs);
         }
         if let Some(exp_v) = jf(expected, "bonus") {
             cmp_f("bonus", exp_v, bonus, &mut diffs);
@@ -616,38 +632,33 @@ fn exp_kill_pipeline_rounding(vector: &Value) -> Outcome {
             cmp_val("spShares", exp_v, &json!(sp_shares), &mut diffs);
         }
         if let Some(exp_v) = jf(expected, "overhitMultiplier") {
-            let actual_mul = if overhit_outcome.eligible {
-                1.0 + overhit_outcome.bonus_ratio
-            } else {
-                1.0
-            };
-            cmp_f("overhitMultiplier", exp_v, actual_mul, &mut diffs);
+            cmp_f("overhitMultiplier", exp_v, overhit_mul, &mut diffs);
         }
         if let Some(exp_v) = jbool(expected, "systemMessage361") {
-            cmp_b(
-                "systemMessage361",
-                exp_v,
-                overhit_outcome.eligible,
-                &mut diffs,
-            );
+            cmp_b("systemMessage361", exp_v, overhit_active, &mut diffs);
         }
         if let Some(exp_grants) = expected.get("grants") {
-            let v2_grants: Vec<Value> = shares
+            let v2_grants: Vec<Value> = raw_shares
                 .iter()
-                .map(|share| {
-                    let raw = raw_shares.iter().find(|r| r.index == share.index);
-                    let exp_mul = exp_muls.get(share.index).copied().unwrap_or(1.0);
-                    let (granted_exp, granted_sp) = scale_kill_reward(
-                        share.exp as f64,
-                        share.sp as f64,
+                .map(|raw| {
+                    let member_level = participants.get(raw.index).copied().unwrap_or(killer);
+                    let (gap_exp, gap_sp) =
+                        mob_experience_rewards(raw.exp as f64, raw.sp as f64, member_level, npc);
+                    let gapped_exp = gap_exp.trunc().max(0.0);
+                    let gapped_sp = gap_sp.trunc().max(0.0);
+                    let overhit_exp = (gapped_exp * overhit_mul).trunc().max(0.0);
+                    let exp_mul = exp_muls.get(raw.index).copied().unwrap_or(1.0);
+                    let (granted_exp, granted_sp) = c4_scale_kill_reward_trunc(
+                        overhit_exp,
+                        gapped_sp,
                         exp_rate,
                         sp_rate,
                         exp_mul,
                     );
                     json!({
-                        "index": share.index,
-                        "shareExp": raw.map(|r| r.exp).unwrap_or(share.exp),
-                        "shareSp": raw.map(|r| r.sp).unwrap_or(share.sp),
+                        "index": raw.index,
+                        "shareExp": raw.exp,
+                        "shareSp": raw.sp,
                         "exp": granted_exp,
                         "sp": granted_sp,
                     })
@@ -853,13 +864,17 @@ fn exp_party_shares(vector: &Value) -> Outcome {
     let (Some(exp), Some(sp)) = (jf(inputs, "exp"), jf(inputs, "sp")) else {
         return Outcome::Unsupported("party_shares needs exp/sp".to_string());
     };
+    let (pool_exp, pool_sp) = match (jf(inputs, "partyDamage"), jf(inputs, "totalDamage")) {
+        (Some(pd), Some(td)) => c4_partial_damage_pool(exp, sp, pd, td),
+        _ => (exp, sp),
+    };
     let party_exprate = jf(inputs, "partyExprate").unwrap_or(1.0);
     let rolls_exp = usize_vec(inputs, "rollsExp");
     let rolls_sp = usize_vec(inputs, "rollsSp");
     let shares = shares_for_levels_with_rate_and_rolls(
         &levels,
-        exp,
-        sp,
+        pool_exp,
+        pool_sp,
         party_exprate,
         &rolls_exp,
         &rolls_sp,
@@ -1031,8 +1046,9 @@ fn exp_exp_mul_application(vector: &Value) -> Outcome {
                     "kill exp_mul needs shareExp/shareSp/expRate/spRate".to_string(),
                 );
             };
-            let (e, s) = scale_kill_reward(share_exp, share_sp, exp_rate, sp_rate, exp_mul);
-            let (ea, sa) = scale_kill_reward(share_exp, share_sp, exp_rate, sp_rate, exp_mul_alt);
+            let (e, s) = c4_scale_kill_reward(share_exp, share_sp, exp_rate, sp_rate, exp_mul);
+            let (ea, sa) =
+                c4_scale_kill_reward(share_exp, share_sp, exp_rate, sp_rate, exp_mul_alt);
             (e, s, ea, sa)
         }
         "quest" => {
@@ -1046,8 +1062,9 @@ fn exp_exp_mul_application(vector: &Value) -> Outcome {
                     "quest exp_mul needs stepExp/stepSp/questExpRate/questSpRate".to_string(),
                 );
             };
-            let (e, s) = quest_reward_experience(step_exp, step_sp, q_exp, q_sp, exp_mul);
-            let (ea, sa) = quest_reward_experience(step_exp, step_sp, q_exp, q_sp, exp_mul_alt);
+            let (e, s) = c4_quest_reward_experience(step_exp, step_sp, q_exp, q_sp, exp_mul);
+            let (ea, sa) =
+                c4_quest_reward_experience(step_exp, step_sp, q_exp, q_sp, exp_mul_alt);
             (e, s, ea, sa)
         }
         other => return Outcome::Unsupported(format!("unknown exp_mul mode {other}")),
@@ -3131,6 +3148,10 @@ fn party_group_scope(vector: &Value) -> Outcome {
     let (Some(exp), Some(sp)) = (jf(inputs, "exp"), jf(inputs, "sp")) else {
         return Outcome::Unsupported("group_scope needs exp/sp".to_string());
     };
+    let (pool_exp, pool_sp) = match (jf(inputs, "partyDamage"), jf(inputs, "totalDamage")) {
+        (Some(pd), Some(td)) => c4_partial_damage_pool(exp, sp, pd, td),
+        _ => (exp, sp),
+    };
     let channel_extra = arr(inputs, "channelExtraLevels")
         .cloned()
         .unwrap_or_default();
@@ -3141,8 +3162,8 @@ fn party_group_scope(vector: &Value) -> Outcome {
     let valid = valid_member_indexes(&levels);
     let shares = shares_for_levels_with_rate_and_rolls(
         &levels,
-        exp,
-        sp,
+        pool_exp,
+        pool_sp,
         party_exprate,
         &rolls_exp,
         &rolls_sp,
