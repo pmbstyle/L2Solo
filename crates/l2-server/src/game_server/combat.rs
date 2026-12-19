@@ -4556,12 +4556,12 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
         assert!(bodies.iter().any(|b| b[0] == 0x06), "Die (0x06) packet");
         let uis = player_user_info_states(&out, player_id as i32);
         assert!(
-            uis.iter().any(|ui| ui.0 == 10 && ui.1 == 52_703),
+            uis.iter().any(|ui| ui.0 == 10 && ui.1 == 52_962),
             "UserInfo must show the penalized level/EXP: {uis:?}"
         );
         let st = store.lock().unwrap();
         let ch = st.character_by_id(i64::from(player_id)).unwrap();
-        assert_eq!((ch.level, ch.exp), (10, 52_703));
+        assert_eq!((ch.level, ch.exp), (10, 52_962));
         assert_eq!(ch.hp, 0.0);
         let row = st
             .fetch_character_death_experience(i64::from(player_id))
@@ -4569,8 +4569,8 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
             .expect("pending death entitlement row");
         assert_eq!(row.death_sequence, 1);
         assert_eq!(row.exp_before_death, 55_000);
-        assert_eq!(row.exp_lost, 2_297);
-        assert_eq!(row.exp_after_death, 52_703);
+        assert_eq!(row.exp_lost, 2_038);
+        assert_eq!(row.exp_after_death, 52_962);
         assert!(row.pending_restoration);
         assert_eq!(row.resolution_reason, "");
         assert!(row.death_context.contains("\"killerPlayable\":false"));
@@ -4616,8 +4616,8 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
             );
         }
 
-        // Positive control: the same level-4 death without Lucky loses 10% of the level-4
-        // interval (levels[4]-levels[3] = 2884-1168 = 1716) -> round(171.6)=172.
+        // Positive control: the same level-4 death without Lucky loses C4 v2.1 ramp
+        // 9.625% (half_bps 1925) of interval 1716 -> floor(1716 * 1925 / 20000) = 165.
         let (world_data, store, mut state, player_id, _gremlin_id, _helper_id) =
             test_world_state(10.0);
         {
@@ -4639,13 +4639,13 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
         );
         let st = store.lock().unwrap();
         let ch = st.character_by_id(i64::from(player_id)).unwrap();
-        assert_eq!((ch.level, ch.exp), (4, 2_712));
+        assert_eq!((ch.level, ch.exp), (4, 2_719));
         let row = st
             .fetch_character_death_experience(i64::from(player_id))
             .unwrap()
             .expect("pending death row");
-        assert_eq!(row.exp_lost, 172);
-        assert_eq!(row.exp_after_death, 2_712);
+        assert_eq!(row.exp_lost, 165);
+        assert_eq!(row.exp_after_death, 2_719);
     }
 
     #[test]

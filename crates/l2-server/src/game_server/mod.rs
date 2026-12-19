@@ -4380,7 +4380,7 @@ mod tests {
         }
 
         // 2. Lethal damage through the real damage/death path: Level 10 interval
-        // 22972 * 10% = 2297 EXP lost, 55000 -> 52703.
+        // 22968 * 1775 / 20000 = 2038 EXP lost (C4 v2.1 ramp), 55000 -> 52962.
         {
             let mut st_guard = server.runtime.state.lock().unwrap();
             let now_ms = st_guard.wall_clock.now_ms();
@@ -4405,8 +4405,8 @@ mod tests {
             let rec = db.character_by_id(char_id_i64).unwrap();
             assert_eq!(
                 (rec.level, rec.exp),
-                (10, 52_703),
-                "death must apply the C4 10% bracket penalty"
+                (10, 52_962),
+                "death must apply the C4 v2.1 death penalty ramp"
             );
             let row = db
                 .fetch_character_death_experience(char_id_i64)
@@ -4414,8 +4414,8 @@ mod tests {
                 .expect("pending death entitlement row");
             assert!(row.pending_restoration);
             assert_eq!(row.exp_before_death, 55_000);
-            assert_eq!(row.exp_lost, 2_297);
-            assert_eq!(row.exp_after_death, 52_703);
+            assert_eq!(row.exp_lost, 2_038);
+            assert_eq!(row.exp_after_death, 52_962);
         }
 
         // 3. RestartPoint(0) over the wire clears the pending entitlement
@@ -4451,7 +4451,7 @@ mod tests {
             assert_eq!(row.resolution_reason, "restart_to_town");
             assert!(row.resolved_at.is_some());
             let rec = db.character_by_id(char_id_i64).unwrap();
-            assert_eq!((rec.level, rec.exp), (10, 52_703));
+            assert_eq!((rec.level, rec.exp), (10, 52_962));
         }
 
         server.close();
