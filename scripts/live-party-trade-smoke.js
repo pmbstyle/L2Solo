@@ -613,20 +613,20 @@ async function main() {
         const bExp1 = consoleEntries(bBack.client.receivedAfter(seqKillB), 95);
         assert.equal(aExp1.length, 1, 'killer receives exactly one SystemMessage 95, got ' + JSON.stringify(aExp1.map((e) => e.parsed)));
         assert.equal(bExp1.length, 1, 'party member receives exactly one SystemMessage 95, got ' + JSON.stringify(bExp1.map((e) => e.parsed)));
-        // Level-1 Gremlin (29 EXP, 2 SP), 2 members level 1: bonus 1.3, weight 0.5 -> round(18.85)=19 EXP, round(1.3)=1 SP each.
-        assert.deepEqual(aExp1[0].parsed.args, [{ kind: 1, value: 19 }, { kind: 1, value: 1 }]);
-        assert.deepEqual(bExp1[0].parsed.args, [{ kind: 1, value: 19 }, { kind: 1, value: 1 }]);
-        const aAfter1 = await waitForCharProgress(dbPath, 'PartyOne', (row) => row.exp === 19 && row.sp === 1, 8000);
-        const bAfter1 = await waitForCharProgress(dbPath, 'PartyTwo', (row) => row.exp === 19 && row.sp === 1, 8000);
-        assert.deepEqual({ exp: aAfter1.exp, sp: aAfter1.sp, level: aAfter1.level }, { exp: 19, sp: 1, level: 1 });
-        assert.deepEqual({ exp: bAfter1.exp, sp: bAfter1.sp, level: bAfter1.level }, { exp: 19, sp: 1, level: 1 });
+        // Level-1 Gremlin (29 EXP, 2 SP), 2 members level 1: bonus 1.3, weight 0.5 -> floor(18.85)=18 EXP, floor(1.3)=1 SP each (C4 v2.1).
+        assert.deepEqual(aExp1[0].parsed.args, [{ kind: 1, value: 18 }, { kind: 1, value: 1 }]);
+        assert.deepEqual(bExp1[0].parsed.args, [{ kind: 1, value: 18 }, { kind: 1, value: 1 }]);
+        const aAfter1 = await waitForCharProgress(dbPath, 'PartyOne', (row) => row.exp === 18 && row.sp === 1, 8000);
+        const bAfter1 = await waitForCharProgress(dbPath, 'PartyTwo', (row) => row.exp === 18 && row.sp === 1, 8000);
+        assert.deepEqual({ exp: aAfter1.exp, sp: aAfter1.sp, level: aAfter1.level }, { exp: 18, sp: 1, level: 1 });
+        assert.deepEqual({ exp: bAfter1.exp, sp: bAfter1.sp, level: bAfter1.level }, { exp: 18, sp: 1, level: 1 });
         const aUi1 = latestUserInfo(A.client.receivedAfter(seqKillA));
         const bUi1 = latestUserInfo(bBack.client.receivedAfter(seqKillB));
-        assert.deepEqual({ level: aUi1.state.level, exp: aUi1.state.exp, sp: aUi1.state.sp }, { level: 1, exp: 19, sp: 1 });
-        assert.deepEqual({ level: bUi1.state.level, exp: bUi1.state.exp, sp: bUi1.state.sp }, { level: 1, exp: 19, sp: 1 });
+        assert.deepEqual({ level: aUi1.state.level, exp: aUi1.state.exp, sp: aUi1.state.sp }, { level: 1, exp: 18, sp: 1 });
+        assert.deepEqual({ level: bUi1.state.level, exp: bUi1.state.exp, sp: bUi1.state.sp }, { level: 1, exp: 18, sp: 1 });
         assert.ok(A.client.receivedAfter(seqKillA).some((p) => p.name === 'StatusUpdate' && parseStatusUpdate(p)?.objectId === A_ID), 'killer gets StatusUpdate');
         assert.ok(bBack.client.receivedAfter(seqKillB).some((p) => p.name === 'StatusUpdate' && parseStatusUpdate(p)?.objectId === B_ID), 'member gets StatusUpdate');
-        check('party of 2 (level 1) kills Gremlin: each gets 19 EXP / 1 SP (bonus 1.3, equal squared-level shares), UserInfo+StatusUpdate, DB rows', { killer: aExp1[0].parsed, member: bExp1[0].parsed, db: { A: { exp: aAfter1.exp, sp: aAfter1.sp }, B: { exp: bAfter1.exp, sp: bAfter1.sp } } });
+        check('party of 2 (level 1) kills Gremlin: each gets 18 EXP / 1 SP (bonus 1.3, equal squared-level shares, C4 v2.1 floor), UserInfo+StatusUpdate, DB rows', { killer: aExp1[0].parsed, member: bExp1[0].parsed, db: { A: { exp: aAfter1.exp, sp: aAfter1.sp }, B: { exp: bAfter1.exp, sp: bAfter1.sp } } });
         result.evidence.partyExpFirstKill = { killer: aExp1[0].parsed, member: bExp1[0].parsed, dbA: { exp: aAfter1.exp, sp: aAfter1.sp }, dbB: { exp: bAfter1.exp, sp: bAfter1.sp } };
 
         // Negative control: out-of-range member gets no share; killer falls back to solo (29/2).
@@ -640,14 +640,14 @@ async function main() {
         assert.equal(aFar95.length, 1, 'solo fallback emits one SystemMessage 95');
         assert.deepEqual(aFar95[0].parsed.args, [{ kind: 1, value: 29 }, { kind: 1, value: 2 }], 'out-of-range member excluded -> killer gets solo 29/2');
         assert.equal(consoleEntries(bBack.client.receivedAfter(seqFarB), 95).length, 0, 'out-of-range member receives no EXP message');
-        const aAfter2 = await waitForCharProgress(dbPath, 'PartyOne', (row) => row.exp === 48 && row.sp === 3, 8000);
-        const bAfter2 = await waitForCharProgress(dbPath, 'PartyTwo', (row) => row.exp === 19 && row.sp === 1, 1500);
-        assert.deepEqual({ exp: bAfter2.exp, sp: bAfter2.sp }, { exp: 19, sp: 1 });
-        assert.deepEqual({ exp: aAfter2.exp, sp: aAfter2.sp }, { exp: 48, sp: 3 });
-        check('negative control: out-of-range party member gets no EXP/SP; killer gets solo 29/2 (DB 48/3)', { a95: aFar95[0].parsed, dbA: { exp: aAfter2.exp, sp: aAfter2.sp }, dbB: { exp: bAfter2.exp, sp: bAfter2.sp } });
+        const aAfter2 = await waitForCharProgress(dbPath, 'PartyOne', (row) => row.exp === 47 && row.sp === 3, 8000);
+        const bAfter2 = await waitForCharProgress(dbPath, 'PartyTwo', (row) => row.exp === 18 && row.sp === 1, 1500);
+        assert.deepEqual({ exp: bAfter2.exp, sp: bAfter2.sp }, { exp: 18, sp: 1 });
+        assert.deepEqual({ exp: aAfter2.exp, sp: aAfter2.sp }, { exp: 47, sp: 3 });
+        check('negative control: out-of-range party member gets no EXP/SP; killer gets solo 29/2 (DB 47/3)', { a95: aFar95[0].parsed, dbA: { exp: aAfter2.exp, sp: aAfter2.sp }, dbB: { exp: bAfter2.exp, sp: bAfter2.sp } });
         result.evidence.partyExpOutOfRange = { killer95: aFar95[0].parsed, dbA: { exp: aAfter2.exp, sp: aAfter2.sp }, dbB: { exp: bAfter2.exp, sp: bAfter2.sp } };
 
-        // Negative control: level-ineligible member (level 20 vs level-1 killer and level-1 Gremlin).
+        // Level gap check: level-20 member vs level-1 killer and level-1 Gremlin (C4 v2.1: no retired squared-level cutoff; killer receives 0/0 share).
         await teleport(bBack.client, { x: HUNT_SPOT.x + 350, y: HUNT_SPOT.y, z: HUNT_SPOT.z });
         await setLevel(bBack.client, 20);
         const bBeforeCutoff = getCharProgress(dbPath, 'PartyTwo');
@@ -658,17 +658,16 @@ async function main() {
         await killMob(A.client, gremlin3);
         const aCut95 = consoleEntries(A.client.receivedAfter(seqCutA), 95);
         const bCut95 = consoleEntries(bBack.client.receivedAfter(seqCutB), 95);
-        assert.equal(aCut95.length, 0, 'level-ineligible killer gets no share (cutoff excludes level 1)');
-        assert.equal(bCut95.length, 1, 'only the level-20 member receives the cut-off share');
-        // rewardLevel = 20, npc level 1 -> gap = (5/6)^(20-1-5) = (5/6)^14; base 29 -> 2.259;
-        // share = round(2.259)=2 EXP, round(2*(5/6)^14)=round(0.156)=0 SP.
+        assert.equal(aCut95.length, 1, 'C4 v2.1: level-1 killer remains in share list (receives 0/0)');
+        assert.deepEqual(aCut95[0].parsed.args, [{ kind: 1, value: 0 }, { kind: 1, value: 0 }]);
+        assert.equal(bCut95.length, 1, 'level-20 member receives the share');
         assert.deepEqual(bCut95[0].parsed.args, [{ kind: 1, value: 2 }, { kind: 1, value: 0 }]);
         const bAfterCut = await waitForCharProgress(dbPath, 'PartyTwo', (row) => row.exp === bBeforeCutoff.exp + 2, 8000);
         assert.equal(bAfterCut.exp, bBeforeCutoff.exp + 2);
         const aAfterCut = getCharProgress(dbPath, 'PartyOne');
-        assert.deepEqual({ exp: aAfterCut.exp, sp: aAfterCut.sp }, { exp: 48, sp: 3 });
-        check('negative control: level-cutoff excludes the level-1 killer; level-20 member receives 2 EXP / 0 SP', { member95: bCut95[0].parsed, dbB: { before: bBeforeCutoff.exp, after: bAfterCut.exp }, dbA: { exp: aAfterCut.exp, sp: aAfterCut.sp } });
-        result.evidence.partyExpLevelCutoff = { member95: bCut95[0].parsed, dbB: { before: bBeforeCutoff.exp, after: bAfterCut.exp }, dbA: { exp: aAfterCut.exp, sp: aAfterCut.sp } };
+        assert.deepEqual({ exp: aAfterCut.exp, sp: aAfterCut.sp }, { exp: 47, sp: 3 });
+        check('level gap (C4 v2.1): level-1 killer receives 0 EXP / 0 SP share; level-20 member receives 2 EXP / 0 SP', { killer95: aCut95[0].parsed, member95: bCut95[0].parsed, dbB: { before: bBeforeCutoff.exp, after: bAfterCut.exp }, dbA: { exp: aAfterCut.exp, sp: aAfterCut.sp } });
+        result.evidence.partyExpLevelCutoff = { killer95: aCut95[0].parsed, member95: bCut95[0].parsed, dbB: { before: bBeforeCutoff.exp, after: bAfterCut.exp }, dbA: { exp: aAfterCut.exp, sp: aAfterCut.sp } };
 
         // =====================================================================
         // 3. Party quest kill credit (Q258 Bring Wolf Pelts)
