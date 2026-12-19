@@ -1082,8 +1082,8 @@
       "conformanceStatus": {
         "fail": 25,
         "not-executed": 105,
-        "pass": 104,
-        "unsupported": 82
+        "pass": 102,
+        "unsupported": 84
       },
       "handoffPriority": {
         "P0": 17,
@@ -1134,30 +1134,30 @@
         "rulesAtTarget": 316
       },
       "conformance": {
-        "pass": 104,
+        "pass": 102,
         "fail": 25,
-        "unsupported": 82,
+        "unsupported": 84,
         "notExecuted": 105
       },
       "adapter": {
-        "handled": 4943,
-        "supported": 3981,
-        "pass": 3794,
+        "handled": 5644,
+        "supported": 4679,
+        "pass": 4492,
         "fail": 187,
-        "unsupported": 962,
-        "rulesWithAdapter": 195,
-        "rulesWithAdapterExecution": 161,
+        "unsupported": 965,
+        "rulesWithAdapter": 198,
+        "rulesWithAdapterExecution": 164,
         "rulesAllUnsupported": 34
       },
       "existingOracle": {
         "executed": 549,
         "fileLevel": 626,
-        "unionLower": 4476,
-        "unionUpper": 4476,
+        "unionLower": 5102,
+        "unionUpper": 5102,
         "unionTotal": 7428,
-        "unionPct": 60.26,
-        "adapterSupportedPct": 53.59,
-        "adapterHandledPct": 66.55
+        "unionPct": 68.69,
+        "adapterSupportedPct": 62.99,
+        "adapterHandledPct": 75.98
       },
       "existingTests": {
         "binaries": 6,
@@ -1292,17 +1292,17 @@
         "conformanceStatus": {
           "fail": 25,
           "not-executed": 105,
-          "pass": 104,
-          "unsupported": 82
+          "pass": 102,
+          "unsupported": 84
         },
         "adapter": {
-          "handled": 4943,
-          "supported": 3981,
-          "pass": 3794,
+          "handled": 5644,
+          "supported": 4679,
+          "pass": 4492,
           "fail": 187,
-          "unsupported": 962,
-          "rulesWithAdapter": 195,
-          "rulesWithAdapterExecution": 161,
+          "unsupported": 965,
+          "rulesWithAdapter": 198,
+          "rulesWithAdapterExecution": 164,
           "rulesAllUnsupported": 34
         },
         "crosswalk": {
@@ -1321,12 +1321,12 @@
         "existingOracle": {
           "executed": 549,
           "fileLevel": 626,
-          "unionLower": 4476,
-          "unionUpper": 4476,
+          "unionLower": 5102,
+          "unionUpper": 5102,
           "unionTotal": 7428,
-          "unionPct": 60.26,
-          "adapterSupportedPct": 53.59,
-          "adapterHandledPct": 66.55
+          "unionPct": 68.69,
+          "adapterSupportedPct": 62.99,
+          "adapterHandledPct": 75.98
         }
       },
       "signOff": {
@@ -5865,23 +5865,23 @@
       "conformanceStatus": {
         "fail": 25,
         "not-executed": 105,
-        "pass": 104,
-        "unsupported": 82
+        "pass": 102,
+        "unsupported": 84
       },
       "conformance": {
-        "pass": 104,
+        "pass": 102,
         "fail": 25,
-        "unsupported": 82,
+        "unsupported": 84,
         "notExecuted": 105
       },
       "adapter": {
-        "handled": 4943,
-        "supported": 3981,
-        "pass": 3794,
+        "handled": 5644,
+        "supported": 4679,
+        "pass": 4492,
         "fail": 187,
-        "unsupported": 962,
-        "rulesWithAdapter": 195,
-        "rulesWithAdapterExecution": 161,
+        "unsupported": 965,
+        "rulesWithAdapter": 198,
+        "rulesWithAdapterExecution": 164,
         "rulesAllUnsupported": 34
       },
       "crosswalk": {
@@ -5900,12 +5900,12 @@
       "existingOracle": {
         "executed": 549,
         "fileLevel": 626,
-        "unionLower": 4476,
-        "unionUpper": 4476,
+        "unionLower": 5102,
+        "unionUpper": 5102,
         "unionTotal": 7428,
-        "unionPct": 60.26,
-        "adapterSupportedPct": 53.59,
-        "adapterHandledPct": 66.55
+        "unionPct": 68.69,
+        "adapterSupportedPct": 62.99,
+        "adapterHandledPct": 75.98
       },
       "classes": {
         "data-only": 17,
@@ -7034,8 +7034,8 @@
       "byStatus": {
         "fail": 25,
         "not-executed": 105,
-        "pass": 104,
-        "unsupported": 82
+        "pass": 102,
+        "unsupported": 84
       },
       "failRuleIds": [
         "aggro.detection",
@@ -7101,7 +7101,6 @@
         "damage.life_steal",
         "damage.magic_formula",
         "damage.reflection",
-        "damage.target_modifiers",
         "data.c4_table_schema",
         "death.karma_item_drop",
         "drop.amount_roll",
@@ -7143,7 +7142,6 @@
         "progression.level_resolution",
         "progression.max_level",
         "progression.overcap_policy",
-        "pvp.damage_multiplier",
         "pvp.flag_trigger",
         "pvp.kill_credit",
         "pvp.zone_suppression",
@@ -7199,8 +7197,8 @@
       ]
     },
     "unsupported": {
-      "vectors": 962,
-      "rules": 93,
+      "vectors": 965,
+      "rules": 95,
       "allUnsupportedRules": 34,
       "allUnsupportedVectors": 658
     },
@@ -13140,7 +13138,7 @@
         ],
         "oracleVectorCount": 55,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "pass",
+        "conformanceStatus": "unsupported",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -14027,7 +14025,7 @@
         ],
         "oracleVectorCount": 20,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "pass",
+        "conformanceStatus": "unsupported",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },

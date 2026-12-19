@@ -22,8 +22,9 @@ use l2_c4_rules_core::{
     MAX_RUN_SPD,
 };
 use l2_c4_rules_verified::{
-    armor_enchant_def_bonus, clamp_base_stat_index, clamp_cast_spd, clamp_crit_rate,
-    clamp_patk_spd, clamp_run_spd, weapon_enchant_matk_bonus, weapon_enchant_patk_bonus,
+    armor_enchant_def_bonus, base_stat_bonus_pct, clamp_base_stat_index, clamp_cast_spd,
+    clamp_crit_rate, clamp_patk_spd, clamp_run_spd, weapon_enchant_matk_bonus,
+    weapon_enchant_patk_bonus,
 };
 use l2_cold_world_core::hit_rules::{
     absorbed_hp, blow_land_chance, blow_lands, calc_blow_damage as cold_calc_blow_damage,
@@ -49,8 +50,10 @@ use l2_hot_combat_core::shots::{
 use l2_hot_combat_core::{
     calc_accur, calc_atk_spd, calc_blow_damage, calc_cast_spd, calc_critical, calc_evasion,
     calc_level_mod, calc_magic_damage, calc_melee_damage, calc_m_def, calc_p_atk, calc_p_def,
-    calc_skill_hit_time, calc_speed, critical_anger_add, hit_chance, js_round, magic_critical_rate,
-    physical_skill_crit_rate, roll_critical, roll_physical_skill_crit, PositionContext,
+    calc_skill_hit_time, calc_speed, critical_anger_add, hit_chance, is_playable_entity_id,
+    js_round, magic_critical_rate, physical_skill_crit_rate, pvp_multiplier, roll_critical,
+    roll_physical_skill_crit, target_modifier, DamageModifierStats, EffectStatModifiers,
+    PositionContext, PvpDamageKind, TargetModifierHit, WeaponKind,
 };
 use l2_items_core::armor_sets::{
     active_set_indices, ArmorSetDef, ARMOR_SETS,
@@ -79,6 +82,7 @@ pub fn adapter(rule: &str) -> Option<AdapterFn> {
         "damage.physical_formula" => Some(damage_physical_formula),
         "damage.physical_skill_resolution" => Some(damage_physical_skill_resolution),
         "damage.rounding_and_minimum" => Some(damage_rounding_and_minimum),
+        "damage.target_modifiers" => Some(damage_target_modifiers),
         "damage.reflection" => Some(damage_reflection),
         "effect.buff_slot_limits" => Some(effect_buff_slot_limits),
         "effect.damage_reflection" => Some(effect_damage_reflection),
@@ -92,6 +96,7 @@ pub fn adapter(rule: &str) -> Option<AdapterFn> {
         "hit.night" => Some(hit_physical),
         "hit.physical" => Some(hit_physical),
         "hit.shield_block" => Some(hit_shield_block),
+        "pvp.damage_multiplier" => Some(pvp_damage_multiplier),
         "magic.resist_outcome" => Some(magic_resist_outcome_adapter),
         "magic.success_rate" => Some(magic_success_rate),
         "regen.posture_residence" => Some(regen_posture_residence),
@@ -114,6 +119,7 @@ pub fn adapter(rule: &str) -> Option<AdapterFn> {
         "stats.vitals_and_load" => Some(stats_vitals_and_load),
         "stats.attack_defense_formulas" => Some(stats_attack_defense_formulas),
         "stats.base_stat_composition" => Some(stats_base_stat_composition),
+        "stats.base_stat_tables" => Some(stats_base_stat_tables),
         "stats.situational_stat_multipliers" => Some(stats_situational_stat_multipliers),
         "sa.weapon_passives" => Some(sa_weapon_passives),
         "sa.weapon_procs" => Some(sa_weapon_procs),
@@ -2714,4 +2720,139 @@ fn sa_weapon_procs(vector: &Value) -> Outcome {
         "sa.weapon_procs: audit/drain/proc-chance vector lives in l2-server or static catalog"
             .into(),
     )
+}
+
+// ---------------------------------------------------------------------------
+// Batch 4 advisory adapters (stats.base_stat_tables, damage.target_modifiers, pvp.damage_multiplier)
+// ---------------------------------------------------------------------------
+
+fn stats_base_stat_tables(vector: &Value) -> Outcome {
+    let (Some(inputs), Some(exp)) = (inputs_of(vector), expected_of(vector)) else {
+        return Outcome::Unsupported("stats.base_stat_tables: missing inputs/expected".into());
+    };
+    let (Some(stat_kind), Some(stat_val)) = (
+        i(inputs, "statKind").and_then(|x| u8::try_from(x).ok()),
+        i(inputs, "statVal").and_then(|x| i32::try_from(x).ok()),
+    ) else {
+        return Outcome::Unsupported("stats.base_stat_tables: missing/invalid statKind/statVal".into());
+    };
+    let mut diffs = Vec::new();
+    let mut checked = false;
+    if let Some(eb) = i(exp, "bonusPct") {
+        checked = true;
+        cmp_i("bonusPct", eb, i64::from(base_stat_bonus_pct(stat_kind, stat_val)), &mut diffs);
+    }
+    if let Some(em) = opt_f(exp, "mod") {
+        checked = true;
+        cmp_f("mod", em, base_stat_mod(stat_kind, stat_val), &mut diffs);
+    }
+    if !checked {
+        return Outcome::Unsupported("stats.base_stat_tables: no checkable expected fields".into());
+    }
+    finish(diffs)
+}
+
+fn damage_mods_from_json(v: &Value) -> DamageModifierStats {
+    let mut mods = EffectStatModifiers::default();
+    if let Some(obj) = v.as_object() {
+        for (k, raw) in obj {
+            if let Some(val) = raw.as_f64().or_else(|| raw.as_i64().map(|n| n as f64)) {
+                mods.apply_stat(k, val);
+            }
+        }
+    }
+    DamageModifierStats::from_modifiers(&mods)
+}
+
+fn damage_target_modifiers(vector: &Value) -> Outcome {
+    let (Some(inputs), Some(exp)) = (inputs_of(vector), expected_of(vector)) else {
+        return Outcome::Unsupported("damage.target_modifiers: missing inputs/expected".into());
+    };
+    if inputs.get("audit").is_some() {
+        return Outcome::Unsupported(
+            "damage.target_modifiers: static NPC data-audit vector".into(),
+        );
+    }
+    let (Some(hit_v), Some(exp_mod)) = (inputs.get("hit"), opt_f(exp, "modifier")) else {
+        return Outcome::Unsupported("damage.target_modifiers: missing hit/expected.modifier".into());
+    };
+    let target = inputs
+        .get("targetStats")
+        .map(damage_mods_from_json)
+        .unwrap_or_default();
+    let attacker = inputs
+        .get("attackerStats")
+        .map(damage_mods_from_json)
+        .unwrap_or_default();
+    let hit = TargetModifierHit {
+        magic: b_or(hit_v, "magic", false),
+        skill: b_or(hit_v, "skill", false),
+        trait_name: s(hit_v, "trait").unwrap_or(""),
+        weapon_kind: WeaponKind::from_kind_str(s(hit_v, "weaponKind").unwrap_or("")),
+        race: s(hit_v, "race").unwrap_or(""),
+        undead: b_or(hit_v, "undead", false),
+    };
+    let actual = target_modifier(hit, &target, &attacker);
+    let mut diffs = Vec::new();
+    cmp_f("modifier", exp_mod, actual, &mut diffs);
+    finish(diffs)
+}
+
+fn pvp_damage_multiplier(vector: &Value) -> Outcome {
+    let (Some(inputs), Some(exp)) = (inputs_of(vector), expected_of(vector)) else {
+        return Outcome::Unsupported("pvp.damage_multiplier: missing inputs/expected".into());
+    };
+    if inputs.get("audit").is_some() {
+        return Outcome::Unsupported(
+            "pvp.damage_multiplier: static weapon/equipment PvP data-audit vector".into(),
+        );
+    }
+    let (Some(att_playable), Some(tgt_playable), Some(kind_str), Some(exp_mul)) = (
+        b(inputs, "attackerPlayable"),
+        b(inputs, "targetPlayable"),
+        s(inputs, "kind"),
+        opt_f(exp, "multiplier"),
+    ) else {
+        return Outcome::Unsupported(
+            "pvp.damage_multiplier: missing playable/kind/expected.multiplier".into(),
+        );
+    };
+    let kind = match kind_str {
+        "melee" => PvpDamageKind::Melee,
+        "physicalSkill" | "physSkill" | "skill" => PvpDamageKind::PhysicalSkill,
+        "magic" | "magical" => PvpDamageKind::Magic,
+        _ => return Outcome::Unsupported("pvp.damage_multiplier: unknown damage kind".into()),
+    };
+    let attacker = inputs
+        .get("attackerStats")
+        .map(damage_mods_from_json)
+        .unwrap_or_default();
+    let mut diffs = Vec::new();
+    let eff_att_playable = if let Some(exp_ap) = b(exp, "attackerPlayable") {
+        let Some(att_id) = i(inputs, "attackerId").and_then(|x| u32::try_from(x).ok()) else {
+            return Outcome::Unsupported(
+                "pvp.damage_multiplier: expected.attackerPlayable requires valid attackerId".into(),
+            );
+        };
+        let actual_ap = is_playable_entity_id(att_id);
+        cmp_b("attackerPlayable", exp_ap, actual_ap, &mut diffs);
+        actual_ap
+    } else {
+        att_playable
+    };
+    let eff_tgt_playable = if let Some(exp_tp) = b(exp, "targetPlayable") {
+        let Some(tgt_id) = i(inputs, "targetId").and_then(|x| u32::try_from(x).ok()) else {
+            return Outcome::Unsupported(
+                "pvp.damage_multiplier: expected.targetPlayable requires valid targetId".into(),
+            );
+        };
+        let actual_tp = is_playable_entity_id(tgt_id);
+        cmp_b("targetPlayable", exp_tp, actual_tp, &mut diffs);
+        actual_tp
+    } else {
+        tgt_playable
+    };
+    let actual = pvp_multiplier(eff_att_playable, eff_tgt_playable, kind, &attacker);
+    cmp_f("multiplier", exp_mul, actual, &mut diffs);
+    finish(diffs)
 }

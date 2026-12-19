@@ -85,8 +85,8 @@
     "conformanceStatus": {
       "fail": 25,
       "not-executed": 105,
-      "pass": 104,
-      "unsupported": 82
+      "pass": 102,
+      "unsupported": 84
     },
     "handoffPriority": {
       "P0": 17,
@@ -137,30 +137,30 @@
       "rulesAtTarget": 316
     },
     "conformance": {
-      "pass": 104,
+      "pass": 102,
       "fail": 25,
-      "unsupported": 82,
+      "unsupported": 84,
       "notExecuted": 105
     },
     "adapter": {
-      "handled": 4943,
-      "supported": 3981,
-      "pass": 3794,
+      "handled": 5644,
+      "supported": 4679,
+      "pass": 4492,
       "fail": 187,
-      "unsupported": 962,
-      "rulesWithAdapter": 195,
-      "rulesWithAdapterExecution": 161,
+      "unsupported": 965,
+      "rulesWithAdapter": 198,
+      "rulesWithAdapterExecution": 164,
       "rulesAllUnsupported": 34
     },
     "existingOracle": {
       "executed": 549,
       "fileLevel": 626,
-      "unionLower": 4476,
-      "unionUpper": 4476,
+      "unionLower": 5102,
+      "unionUpper": 5102,
       "unionTotal": 7428,
-      "unionPct": 60.26,
-      "adapterSupportedPct": 53.59,
-      "adapterHandledPct": 66.55
+      "unionPct": 68.69,
+      "adapterSupportedPct": 62.99,
+      "adapterHandledPct": 75.98
     },
     "existingTests": {
       "binaries": 6,

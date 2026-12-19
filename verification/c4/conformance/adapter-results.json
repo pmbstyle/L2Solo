@@ -5581,13 +5581,13 @@
       "vectors": 17
     },
     {
-      "executed": 0,
+      "executed": 55,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 53,
       "ruleId": "damage.target_modifiers",
-      "supported": 0,
-      "unsupported": 0,
+      "supported": 53,
+      "unsupported": 2,
       "vectors": 55
     },
     {
@@ -6801,13 +6801,13 @@
       "vectors": 1
     },
     {
-      "executed": 0,
+      "executed": 20,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 19,
       "ruleId": "pvp.damage_multiplier",
-      "supported": 0,
-      "unsupported": 0,
+      "supported": 19,
+      "unsupported": 1,
       "vectors": 20
     },
     {
@@ -7971,12 +7971,12 @@
       "vectors": 12
     },
     {
-      "executed": 0,
+      "executed": 626,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 626,
       "ruleId": "stats.base_stat_tables",
-      "supported": 0,
+      "supported": 626,
       "unsupported": 0,
       "vectors": 626
     },
@@ -8224,14 +8224,14 @@
   "schemaVersion": 1,
   "tool": "l2-c4-conformance",
   "totals": {
-    "executed": 4943,
+    "executed": 5644,
     "fail": 187,
-    "pass": 3794,
+    "pass": 4492,
     "rules": 316,
-    "rulesWithAdapter": 195,
-    "rulesWithAdapterExecution": 161,
-    "supported": 3981,
-    "unsupported": 962,
+    "rulesWithAdapter": 198,
+    "rulesWithAdapterExecution": 164,
+    "supported": 4679,
+    "unsupported": 965,
     "vectors": 7428
   },
   "unsupported": [
@@ -8750,6 +8750,24 @@
       "message": "damage.rounding_and_minimum: edge-case kind vector has no standalone pure helper",
       "ruleId": "damage.rounding_and_minimum",
       "vectorId": "trunc-negative-0.6"
+    },
+    {
+      "file": "damage-modifiers.json",
+      "message": "damage.target_modifiers: static NPC data-audit vector",
+      "ruleId": "damage.target_modifiers",
+      "vectorId": "data-audit-loaded-npc-traits"
+    },
+    {
+      "file": "damage-modifiers.json",
+      "message": "damage.target_modifiers: static NPC data-audit vector",
+      "ruleId": "damage.target_modifiers",
+      "vectorId": "data-audit-loaded-npc-passive-modifiers"
+    },
+    {
+      "file": "damage-modifiers.json",
+      "message": "pvp.damage_multiplier: static weapon/equipment PvP data-audit vector",
+      "ruleId": "pvp.damage_multiplier",
+      "vectorId": "data-audit-pvp-damage-sources"
     },
     {
       "file": "death-exp-loss.json",

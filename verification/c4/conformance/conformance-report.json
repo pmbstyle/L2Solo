@@ -7,12 +7,12 @@
     "timestamps": false,
     "inputs": {
       "mapping.json": {
-        "sha256": "92f0695dfbcc3d1790b5af169639ef0cd1329c6d02f52eb30b397650c58fdc3f",
-        "bytes": 646453
+        "sha256": "dce1d829a8a060509f5b329be6ae13a05a93a0edb202dac29d5889dda6b7af5c",
+        "bytes": 646820
       },
       "adapter-results.json": {
-        "sha256": "5d83d081d1e28f3ab0bcea02b73595f2b0fe9be4476a50c0b1b115f002afbfa1",
-        "bytes": 541778
+        "sha256": "b974fdf80d2a669c54e6128a98b30084441c04a31cf85a2e9854d8d576fc10f5",
+        "bytes": 542466
       },
       "existing-test-results.json": {
         "sha256": "b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6",
@@ -46,9 +46,9 @@
       "executed": 211,
       "notExecuted": 105,
       "byStatus": {
-        "pass": 104,
+        "pass": 102,
         "fail": 25,
-        "unsupported": 82,
+        "unsupported": 84,
         "not-executed": 105
       },
       "byConformanceClass": {
@@ -73,34 +73,36 @@
     "oracleVectors": {
       "files": 103,
       "total": 7428,
-      "adapterHandled": 4943,
-      "adapterSupported": 3981,
-      "adapterPass": 3794,
+      "adapterHandled": 5644,
+      "adapterSupported": 4679,
+      "adapterPass": 4492,
       "adapterFail": 187,
-      "adapterUnsupported": 962,
+      "adapterUnsupported": 965,
       "executableByExistingOracleTests": 626,
       "fileLevelByExistingOracleTests": 626,
       "executedByExistingOracleTests": 549,
       "overlap": {
-        "rules": 2,
+        "rules": 4,
         "ruleIds": [
+          "damage.target_modifiers",
           "death.karma_item_drop",
-          "karma.exp_wash"
+          "karma.exp_wash",
+          "pvp.damage_multiplier"
         ],
-        "vectorsLowerBound": 54,
-        "vectorsUpperBound": 54
+        "vectorsLowerBound": 126,
+        "vectorsUpperBound": 126
       },
       "union": {
-        "lowerBound": 4476,
-        "upperBound": 4476,
+        "lowerBound": 5102,
+        "upperBound": 5102,
         "exact": true
       },
       "coverage": {
-        "adapterVerdictPct": 53.59,
-        "adapterHandledPct": 66.55,
+        "adapterVerdictPct": 62.99,
+        "adapterHandledPct": 75.98,
         "existingOracleTestsPct": 7.39,
-        "combinedLowerBoundPct": 60.26,
-        "combinedUpperBoundPct": 60.26
+        "combinedLowerBoundPct": 68.69,
+        "combinedUpperBoundPct": 68.69
       },
       "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7428 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
     },
@@ -114,20 +116,20 @@
     },
     "adapters": {
       "rules": 316,
-      "rulesWithAdapter": 195,
-      "rulesExecuted": 195,
-      "rulesSupported": 161,
-      "rulesFullyPassing": 88,
+      "rulesWithAdapter": 198,
+      "rulesExecuted": 198,
+      "rulesSupported": 164,
+      "rulesFullyPassing": 89,
       "rulesWithFailures": 25,
-      "rulesWithUnsupported": 93,
+      "rulesWithUnsupported": 95,
       "rulesAllUnsupported": 34,
       "vectors": 7428,
-      "executed": 4943,
-      "supported": 3981,
-      "rulesWithAdapterExecution": 161,
-      "pass": 3794,
+      "executed": 5644,
+      "supported": 4679,
+      "rulesWithAdapterExecution": 164,
+      "pass": 4492,
       "fail": 187,
-      "unsupported": 962
+      "unsupported": 965
     },
     "failures": {
       "adapter": 187,
@@ -150,8 +152,8 @@
       "openRules": 0
     },
     "unsupported": {
-      "vectors": 962,
-      "rules": 93,
+      "vectors": 965,
+      "rules": 95,
       "allUnsupportedRules": 34,
       "allUnsupportedVectors": 658
     },
@@ -275,32 +277,32 @@
       "rules": 181,
       "executed": 181,
       "notExecuted": 0,
-      "passing": 104,
+      "passing": 102,
       "failing": 25,
-      "unsupported": 52,
+      "unsupported": 54,
       "byStatus": {
-        "pass": 104,
+        "pass": 102,
         "fail": 25,
-        "unsupported": 52,
+        "unsupported": 54,
         "not-executed": 0
       },
       "oracleVectors": {
         "total": 5675,
         "executableByExistingOracleTests": 626,
         "executedByExistingOracleTests": 549,
-        "adapterHandled": 4407,
-        "adapterSupported": 3981,
-        "unionLowerBound": 4476,
-        "unionUpperBound": 4476
+        "adapterHandled": 5108,
+        "adapterSupported": 4679,
+        "unionLowerBound": 5102,
+        "unionUpperBound": 5102
       },
       "adapter": {
-        "rulesWithAdapter": 165,
-        "rulesExecuted": 165,
-        "supported": 3981,
-        "executed": 4407,
-        "pass": 3794,
+        "rulesWithAdapter": 168,
+        "rulesExecuted": 168,
+        "supported": 4679,
+        "executed": 5108,
+        "pass": 4492,
         "fail": 187,
-        "unsupported": 426,
+        "unsupported": 429,
         "allUnsupportedRules": 4
       },
       "existingTests": {
@@ -623,32 +625,32 @@
       "rules": 71,
       "executed": 60,
       "notExecuted": 11,
-      "passing": 29,
+      "passing": 27,
       "failing": 10,
-      "unsupported": 21,
+      "unsupported": 23,
       "byStatus": {
-        "pass": 29,
+        "pass": 27,
         "fail": 10,
-        "unsupported": 21,
+        "unsupported": 23,
         "not-executed": 11
       },
       "oracleVectors": {
         "total": 2244,
         "executableByExistingOracleTests": 78,
         "executedByExistingOracleTests": 78,
-        "adapterHandled": 1340,
-        "adapterSupported": 1168,
-        "unionLowerBound": 1246,
-        "unionUpperBound": 1246
+        "adapterHandled": 2041,
+        "adapterSupported": 1866,
+        "unionLowerBound": 1872,
+        "unionUpperBound": 1872
       },
       "adapter": {
-        "rulesWithAdapter": 53,
-        "rulesExecuted": 53,
-        "supported": 1168,
-        "executed": 1340,
-        "pass": 1078,
+        "rulesWithAdapter": 56,
+        "rulesExecuted": 56,
+        "supported": 1866,
+        "executed": 2041,
+        "pass": 1776,
         "fail": 90,
-        "unsupported": 172,
+        "unsupported": 175,
         "allUnsupportedRules": 3
       },
       "existingTests": {
@@ -906,34 +908,36 @@
   "oracleVectors": {
     "files": 103,
     "total": 7428,
-    "adapterHandled": 4943,
-    "adapterSupported": 3981,
-    "adapterPass": 3794,
+    "adapterHandled": 5644,
+    "adapterSupported": 4679,
+    "adapterPass": 4492,
     "adapterFail": 187,
-    "adapterUnsupported": 962,
+    "adapterUnsupported": 965,
     "executableByExistingOracleTests": 626,
     "fileLevelByExistingOracleTests": 626,
     "executedByExistingOracleTests": 549,
     "overlap": {
-      "rules": 2,
+      "rules": 4,
       "ruleIds": [
+        "damage.target_modifiers",
         "death.karma_item_drop",
-        "karma.exp_wash"
+        "karma.exp_wash",
+        "pvp.damage_multiplier"
       ],
-      "vectorsLowerBound": 54,
-      "vectorsUpperBound": 54
+      "vectorsLowerBound": 126,
+      "vectorsUpperBound": 126
     },
     "union": {
-      "lowerBound": 4476,
-      "upperBound": 4476,
+      "lowerBound": 5102,
+      "upperBound": 5102,
       "exact": true
     },
     "coverage": {
-      "adapterVerdictPct": 53.59,
-      "adapterHandledPct": 66.55,
+      "adapterVerdictPct": 62.99,
+      "adapterHandledPct": 75.98,
       "existingOracleTestsPct": 7.39,
-      "combinedLowerBoundPct": 60.26,
-      "combinedUpperBoundPct": 60.26
+      "combinedLowerBoundPct": 68.69,
+      "combinedUpperBoundPct": 68.69
     },
     "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7428 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
   },
@@ -1027,20 +1031,20 @@
   },
   "adapters": {
     "rules": 316,
-    "rulesWithAdapter": 195,
-    "rulesExecuted": 195,
-    "rulesSupported": 161,
-    "rulesFullyPassing": 88,
+    "rulesWithAdapter": 198,
+    "rulesExecuted": 198,
+    "rulesSupported": 164,
+    "rulesFullyPassing": 89,
     "rulesWithFailures": 25,
-    "rulesWithUnsupported": 93,
+    "rulesWithUnsupported": 95,
     "rulesAllUnsupported": 34,
     "vectors": 7428,
-    "executed": 4943,
-    "supported": 3981,
-    "rulesWithAdapterExecution": 161,
-    "pass": 3794,
+    "executed": 5644,
+    "supported": 4679,
+    "rulesWithAdapterExecution": 164,
+    "pass": 4492,
     "fail": 187,
-    "unsupported": 962
+    "unsupported": 965
   },
   "failures": [
     {
@@ -7837,9 +7841,9 @@
     }
   },
   "unsupported": {
-    "vectors": 962,
-    "rules": 93,
-    "withMatchingDivergence": 74,
+    "vectors": 965,
+    "rules": 95,
+    "withMatchingDivergence": 76,
     "allUnsupported": {
       "count": 34,
       "vectors": 658,
@@ -10142,6 +10146,57 @@
         }
       },
       {
+        "ruleId": "damage.target_modifiers",
+        "vectors": 2,
+        "messages": [
+          "damage.target_modifiers: static NPC data-audit vector"
+        ],
+        "matchingDivergenceIds": [
+          "damage.target_modifiers#1",
+          "damage.target_modifiers#2",
+          "damage.target_modifiers#3",
+          "damage.target_modifiers#4"
+        ],
+        "divergences": [
+          {
+            "id": "damage.target_modifiers#1",
+            "classification": "reference_data",
+            "severity": "low",
+            "summary": "C4 NPC data has no separate template natural-vulnerability block (only traits.race and traits.undead), so Lisvus getTemplate().getVulnerability is vacuous for loaded L2Solo data; NPC target weaknesses come from bound passive skills and active npc_effects.",
+            "issue": "https://github.com/TON14/L2Solo/issues/293"
+          },
+          {
+            "id": "damage.target_modifiers#2",
+            "classification": "implementation_gap",
+            "severity": "low",
+            "summary": "The cold simulation fight_loop/matchup expected-damage side keeps its own mob_vulns/bot_race_bonus_mul/bot_pAtkUndeadMul model and is not fed by the hot loader snapshot; this slice wires the hot paths only (cold parity residual is a parked cold-bot track outside C4 player-core coverage, issue 302; hot-skill follow-up is issue 293). Issue 302 is a parked cold-bot track outside C4 player-core coverage (prose reference only, not a rule/row issue link); issue 293 is the hot-skill follow-up.",
+            "issue": "https://github.com/TON14/L2Solo/issues/293"
+          },
+          {
+            "id": "damage.target_modifiers#3",
+            "classification": "testing_note",
+            "severity": "low",
+            "summary": "NPC melee (NPC attacker, player target) target-modifier wiring is inspection-only; runtime tests cover player melee, player physical/magic skills and drains, blow, charge-spender, bot melee/magic, grand-boss fire/holy passives and player/NPC PvP negative controls.",
+            "issue": "https://github.com/TON14/L2Solo/issues/293"
+          },
+          {
+            "id": "damage.target_modifiers#4",
+            "classification": "f64_tested_only",
+            "severity": "low",
+            "summary": "Target modifier products and damage application are f64/RNG tested-only; oracle vectors and deterministic seeds pin the expected values but no Lean theorem covers the runtime pipeline.",
+            "issue": "https://github.com/TON14/L2Solo/issues/293"
+          }
+        ],
+        "allUnsupported": false,
+        "existingTestExecutable": true,
+        "assessment": {
+          "verdict": "unsupported",
+          "label": "adapter limitation (not a mismatch)",
+          "crosswalkApplied": false,
+          "note": "adapter limitation (not a mismatch); related documented divergence(s): damage.target_modifiers#1, damage.target_modifiers#2, damage.target_modifiers#3, damage.target_modifiers#4"
+        }
+      },
+      {
         "ruleId": "effect.impairment_gates",
         "vectors": 2,
         "messages": [
@@ -10555,6 +10610,49 @@
           "label": "all vectors unsupported - adapter cannot execute this rule (unsupported-shape limitation; not adapter-executable)",
           "crosswalkApplied": false,
           "note": "all 1 vector(s) unsupported: adapter-shape limitation, not adapter-executable; rule has no existing-test coverage, so it is not executable by the current harness; related documented divergence(s): pvp.config_defaults#1"
+        }
+      },
+      {
+        "ruleId": "pvp.damage_multiplier",
+        "vectors": 1,
+        "messages": [
+          "pvp.damage_multiplier: static weapon/equipment PvP data-audit vector"
+        ],
+        "matchingDivergenceIds": [
+          "pvp.damage_multiplier#1",
+          "pvp.damage_multiplier#2",
+          "pvp.damage_multiplier#3"
+        ],
+        "divergences": [
+          {
+            "id": "pvp.damage_multiplier#1",
+            "classification": "simplification",
+            "severity": "low",
+            "summary": "Hot playable classification uses entity kind (live player session or cached bot view) rather than the JS raw id >= 2,000,000 heuristic; is_playable_entity_id pins the JS threshold and vectors assert both player and bot actors are playable. C4 L2PlayableInstance also includes summons/pets, which are not hot damage attackers in this slice.",
+            "issue": "https://github.com/TON14/L2Solo/issues/293"
+          },
+          {
+            "id": "pvp.damage_multiplier#2",
+            "classification": "implementation_gap",
+            "severity": "low",
+            "summary": "No hot player-vs-player melee path exists (hot melee resolves bots and NPCs); runtime PvP coverage is player-vs-bot and bot-vs-player melee/magic. Player-vs-player enemy skill targets are rejected by existing target legality; PvP defence/flags/karma/relations, CP absorption and kill tallies remain D5/D1.",
+            "issue": "https://github.com/TON14/L2Solo/issues/293"
+          },
+          {
+            "id": "pvp.damage_multiplier#3",
+            "classification": "f64_tested_only",
+            "severity": "low",
+            "summary": "PvP multiplier arithmetic and final damage application are f64/RNG tested-only; no Lean theorem is claimed. There is no blanket C4 PvP damage halving in Lisvus/JS and none is applied.",
+            "issue": "https://github.com/TON14/L2Solo/issues/293"
+          }
+        ],
+        "allUnsupported": false,
+        "existingTestExecutable": true,
+        "assessment": {
+          "verdict": "unsupported",
+          "label": "adapter limitation (not a mismatch)",
+          "crosswalkApplied": false,
+          "note": "adapter limitation (not a mismatch); related documented divergence(s): pvp.damage_multiplier#1, pvp.damage_multiplier#2, pvp.damage_multiplier#3"
         }
       },
       {
@@ -11446,6 +11544,18 @@
         "vectorId": "trunc-negative-0.6",
         "file": "damage-formulas.json",
         "message": "damage.rounding_and_minimum: edge-case kind vector has no standalone pure helper"
+      },
+      {
+        "ruleId": "damage.target_modifiers",
+        "vectorId": "data-audit-loaded-npc-passive-modifiers",
+        "file": "damage-modifiers.json",
+        "message": "damage.target_modifiers: static NPC data-audit vector"
+      },
+      {
+        "ruleId": "damage.target_modifiers",
+        "vectorId": "data-audit-loaded-npc-traits",
+        "file": "damage-modifiers.json",
+        "message": "damage.target_modifiers: static NPC data-audit vector"
       },
       {
         "ruleId": "death.exp_loss_brackets",
@@ -14740,6 +14850,12 @@
         "vectorId": "lisvus-and-native-config-audit",
         "file": "pvp-flags.json",
         "message": "config-default audit: pure dependency constants verified for [pvpProperties.MinKarma, pvpProperties.MaxKarma, pvpProperties.XPDivider, pvpProperties.MinimumPKRequiredToDrop, ratesProperties.KarmaDropLimit, ratesProperties.KarmaRateDrop, ratesProperties.KarmaRateDropItem, ratesProperties.KarmaRateDropEquip, ratesProperties.KarmaRateDropEquipWeapon, nativeVsReference.flagMs.native, nativeVsReference.partyRewardRadius.native], but reference/runtime config fields are unverified (pvpProperties.BaseKarmaLost/AwardPKKillPVPPoint/PvPVsNormalTime/PvPVsPvPTime, altSettings.*, otherProperties.{PartyXpCutoffMethod,PartyXpCutoffPercent,PartyXpCutoffLevel}, requestTimeoutSeconds, nativeVsReference reference values/notes); no public pure Rust functions/constants expose them, so full vector execution is blocked"
+      },
+      {
+        "ruleId": "pvp.damage_multiplier",
+        "vectorId": "data-audit-pvp-damage-sources",
+        "file": "damage-modifiers.json",
+        "message": "pvp.damage_multiplier: static weapon/equipment PvP data-audit vector"
       },
       {
         "ruleId": "pvp.flag_state",
@@ -31753,7 +31869,7 @@
       "leanStatus": "math-model",
       "issue": "https://github.com/TON14/L2Solo/issues/293",
       "knownDivergences": 4,
-      "reason": "vector-executable: existing oracle-corpus test(s) data_audit_vectors_are_consistent_with_loaded_data, target_modifier_vectors_match_core_helper execute 55/55 oracle vectors.",
+      "reason": "vector-executable: existing oracle-corpus test(s) data_audit_vectors_are_consistent_with_loaded_data, target_modifier_vectors_match_core_helper execute 55/55 oracle vectors; l2-c4-conformance adapter supported 53/55 vectors (pass 53, fail 0, unsupported 2).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-hot-combat-core/src/damage_modifiers.rs::target_modifier",
@@ -31779,16 +31895,17 @@
       },
       "blocking": false,
       "executed": true,
-      "status": "pass",
+      "status": "unsupported",
       "reasons": [
+        "adapter: 2 vector(s) unsupported",
         "existing tests: 2 passed"
       ],
       "oracleVectors": {
         "total": 55,
         "executableByExistingOracleTests": 55,
         "executedByExistingOracleTests": 55,
-        "adapterHandled": 0,
-        "adapterSupported": 0,
+        "adapterHandled": 55,
+        "adapterSupported": 53,
         "unionLowerBound": 55,
         "unionUpperBound": 55
       },
@@ -31801,7 +31918,50 @@
         "damage.target_modifiers#3",
         "damage.target_modifiers#4"
       ],
-      "divergenceAssessment": null,
+      "divergenceAssessment": {
+        "kind": "unsupported",
+        "verdict": "unsupported",
+        "label": "adapter limitation (not a mismatch)",
+        "matchingDivergenceIds": [
+          "damage.target_modifiers#1",
+          "damage.target_modifiers#2",
+          "damage.target_modifiers#3",
+          "damage.target_modifiers#4"
+        ],
+        "crosswalkApplied": false,
+        "issue": null,
+        "note": "adapter limitation (not a mismatch); related documented divergence(s): damage.target_modifiers#1, damage.target_modifiers#2, damage.target_modifiers#3, damage.target_modifiers#4",
+        "divergences": [
+          {
+            "id": "damage.target_modifiers#1",
+            "classification": "reference_data",
+            "severity": "low",
+            "summary": "C4 NPC data has no separate template natural-vulnerability block (only traits.race and traits.undead), so Lisvus getTemplate().getVulnerability is vacuous for loaded L2Solo data; NPC target weaknesses come from bound passive skills and active npc_effects.",
+            "issue": "https://github.com/TON14/L2Solo/issues/293"
+          },
+          {
+            "id": "damage.target_modifiers#2",
+            "classification": "implementation_gap",
+            "severity": "low",
+            "summary": "The cold simulation fight_loop/matchup expected-damage side keeps its own mob_vulns/bot_race_bonus_mul/bot_pAtkUndeadMul model and is not fed by the hot loader snapshot; this slice wires the hot paths only (cold parity residual is a parked cold-bot track outside C4 player-core coverage, issue 302; hot-skill follow-up is issue 293). Issue 302 is a parked cold-bot track outside C4 player-core coverage (prose reference only, not a rule/row issue link); issue 293 is the hot-skill follow-up.",
+            "issue": "https://github.com/TON14/L2Solo/issues/293"
+          },
+          {
+            "id": "damage.target_modifiers#3",
+            "classification": "testing_note",
+            "severity": "low",
+            "summary": "NPC melee (NPC attacker, player target) target-modifier wiring is inspection-only; runtime tests cover player melee, player physical/magic skills and drains, blow, charge-spender, bot melee/magic, grand-boss fire/holy passives and player/NPC PvP negative controls.",
+            "issue": "https://github.com/TON14/L2Solo/issues/293"
+          },
+          {
+            "id": "damage.target_modifiers#4",
+            "classification": "f64_tested_only",
+            "severity": "low",
+            "summary": "Target modifier products and damage application are f64/RNG tested-only; oracle vectors and deterministic seeds pin the expected values but no Lean theorem covers the runtime pipeline.",
+            "issue": "https://github.com/TON14/L2Solo/issues/293"
+          }
+        ]
+      },
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -31809,14 +31969,14 @@
         "doNotTreatAsFinal": false
       },
       "adapter": {
-        "expected": false,
-        "hasAdapter": false,
+        "expected": true,
+        "hasAdapter": true,
         "vectors": 55,
-        "executed": 0,
-        "supported": 0,
-        "pass": 0,
+        "executed": 55,
+        "supported": 53,
+        "pass": 53,
         "fail": 0,
-        "unsupported": 0,
+        "unsupported": 2,
         "allUnsupported": false
       },
       "existingTests": {
@@ -33476,7 +33636,7 @@
       "leanStatus": "math-model",
       "issue": "https://github.com/TON14/L2Solo/issues/293",
       "knownDivergences": 3,
-      "reason": "vector-executable: existing oracle-corpus test(s) data_audit_vectors_are_consistent_with_loaded_data, pvp_multiplier_vectors_match_core_helper execute 20/20 oracle vectors.",
+      "reason": "vector-executable: existing oracle-corpus test(s) data_audit_vectors_are_consistent_with_loaded_data, pvp_multiplier_vectors_match_core_helper execute 20/20 oracle vectors; l2-c4-conformance adapter supported 19/20 vectors (pass 19, fail 0, unsupported 1).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-hot-combat-core/src/damage_modifiers.rs::pvp_multiplier",
@@ -33497,16 +33657,17 @@
       },
       "blocking": false,
       "executed": true,
-      "status": "pass",
+      "status": "unsupported",
       "reasons": [
+        "adapter: 1 vector(s) unsupported",
         "existing tests: 2 passed"
       ],
       "oracleVectors": {
         "total": 20,
         "executableByExistingOracleTests": 20,
         "executedByExistingOracleTests": 20,
-        "adapterHandled": 0,
-        "adapterSupported": 0,
+        "adapterHandled": 20,
+        "adapterSupported": 19,
         "unionLowerBound": 20,
         "unionUpperBound": 20
       },
@@ -33518,7 +33679,42 @@
         "pvp.damage_multiplier#2",
         "pvp.damage_multiplier#3"
       ],
-      "divergenceAssessment": null,
+      "divergenceAssessment": {
+        "kind": "unsupported",
+        "verdict": "unsupported",
+        "label": "adapter limitation (not a mismatch)",
+        "matchingDivergenceIds": [
+          "pvp.damage_multiplier#1",
+          "pvp.damage_multiplier#2",
+          "pvp.damage_multiplier#3"
+        ],
+        "crosswalkApplied": false,
+        "issue": null,
+        "note": "adapter limitation (not a mismatch); related documented divergence(s): pvp.damage_multiplier#1, pvp.damage_multiplier#2, pvp.damage_multiplier#3",
+        "divergences": [
+          {
+            "id": "pvp.damage_multiplier#1",
+            "classification": "simplification",
+            "severity": "low",
+            "summary": "Hot playable classification uses entity kind (live player session or cached bot view) rather than the JS raw id >= 2,000,000 heuristic; is_playable_entity_id pins the JS threshold and vectors assert both player and bot actors are playable. C4 L2PlayableInstance also includes summons/pets, which are not hot damage attackers in this slice.",
+            "issue": "https://github.com/TON14/L2Solo/issues/293"
+          },
+          {
+            "id": "pvp.damage_multiplier#2",
+            "classification": "implementation_gap",
+            "severity": "low",
+            "summary": "No hot player-vs-player melee path exists (hot melee resolves bots and NPCs); runtime PvP coverage is player-vs-bot and bot-vs-player melee/magic. Player-vs-player enemy skill targets are rejected by existing target legality; PvP defence/flags/karma/relations, CP absorption and kill tallies remain D5/D1.",
+            "issue": "https://github.com/TON14/L2Solo/issues/293"
+          },
+          {
+            "id": "pvp.damage_multiplier#3",
+            "classification": "f64_tested_only",
+            "severity": "low",
+            "summary": "PvP multiplier arithmetic and final damage application are f64/RNG tested-only; no Lean theorem is claimed. There is no blanket C4 PvP damage halving in Lisvus/JS and none is applied.",
+            "issue": "https://github.com/TON14/L2Solo/issues/293"
+          }
+        ]
+      },
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -33526,14 +33722,14 @@
         "doNotTreatAsFinal": false
       },
       "adapter": {
-        "expected": false,
-        "hasAdapter": false,
+        "expected": true,
+        "hasAdapter": true,
         "vectors": 20,
-        "executed": 0,
-        "supported": 0,
-        "pass": 0,
+        "executed": 20,
+        "supported": 19,
+        "pass": 19,
         "fail": 0,
-        "unsupported": 0,
+        "unsupported": 1,
         "allUnsupported": false
       },
       "existingTests": {
@@ -36131,7 +36327,7 @@
       "leanStatus": "proven-component",
       "issue": "https://github.com/TON14/L2Solo/issues/287",
       "knownDivergences": 1,
-      "reason": "vector-executable: existing fixture-corpus test(s) base_stat_bonus_vectors_match_c4_reference exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/626 oracle vectors executed).",
+      "reason": "vector-executable: existing fixture-corpus test(s) base_stat_bonus_vectors_match_c4_reference exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/626 oracle vectors executed); l2-c4-conformance adapter supported 626/626 vectors (pass 626, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-c4-rules-verified/src/lib.rs::base_stat_bonus_pct",
@@ -36149,16 +36345,17 @@
       "executed": true,
       "status": "pass",
       "reasons": [
+        "adapter: 626/626 vector(s) passed",
         "existing tests: 1 passed"
       ],
       "oracleVectors": {
         "total": 626,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 0,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterHandled": 626,
+        "adapterSupported": 626,
+        "unionLowerBound": 626,
+        "unionUpperBound": 626
       },
       "oracleFiles": [
         "oracle-vectors/stats-base.json"
@@ -36174,12 +36371,12 @@
         "doNotTreatAsFinal": false
       },
       "adapter": {
-        "expected": false,
-        "hasAdapter": false,
+        "expected": true,
+        "hasAdapter": true,
         "vectors": 626,
-        "executed": 0,
-        "supported": 0,
-        "pass": 0,
+        "executed": 626,
+        "supported": 626,
+        "pass": 626,
         "fail": 0,
         "unsupported": 0,
         "allUnsupported": false
