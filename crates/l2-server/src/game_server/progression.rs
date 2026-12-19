@@ -16,7 +16,7 @@ use l2_c4_protocol::game_responses::{
 use l2_c4_protocol::social_responses::encode_skills_list;
 use l2_cold_world_core::karma::karma_lost_for_experience;
 use l2_cold_world_core::rewards::{
-    calc_acquired_exp, kill_base_rewards, progression_preset_multiplier, scale_kill_reward,
+    c4_scale_kill_reward, calc_acquired_exp, kill_base_rewards, progression_preset_multiplier,
     OverhitInput,
 };
 use l2_cold_world_core::rng::js_round;
@@ -368,7 +368,7 @@ pub(super) fn grant_kill_experience(
     let share_exp = js_round(adjusted_exp.max(0.0));
     let share_sp = js_round(gap_sp.max(0.0));
     let (granted_exp, granted_sp) =
-        scale_kill_reward(share_exp, share_sp, exp_rate, sp_rate, exp_mul);
+        c4_scale_kill_reward(share_exp, share_sp, exp_rate, sp_rate, exp_mul);
     let thresholds = &world_data.static_world.experience().levels;
     let cap = state.sim.config.effective_max_level().max(1);
     let progression = resolve_exp_progression(

@@ -7,7 +7,7 @@
 //! gap factor + `OverhitReward.consume` overhit bonus, consuming the recorded
 //! overhit context once at the killer) -> `PartyRewardMath.sharesForLevels`
 //! (squared-level weights, party bonus, level cutoff) -> per-member
-//! `scale_kill_reward` (round(share * expRate * expMul), round(share * spRate))
+//! `c4_scale_kill_reward` (round(share * expRate * expMul), round(share * spRate * expMul))
 //! -> progression cap, persistence, karma wash on accepted EXP and packets.
 //!
 //! The shared progression helpers (`take_overhit_input`, `actor_exp_mul`,
@@ -19,7 +19,7 @@
 
 use l2_c4_protocol::game_responses::{encode_console_text, ConsoleParam};
 use l2_cold_world_core::rewards::{
-    calc_acquired_exp, kill_base_rewards, progression_preset_multiplier, scale_kill_reward,
+    c4_scale_kill_reward, calc_acquired_exp, kill_base_rewards, progression_preset_multiplier,
 };
 use l2_hot_combat_core::distance_2d;
 use l2_hot_world_core::FLAG_ALIVE;
@@ -284,7 +284,7 @@ pub(super) fn grant_party_kill_experience(
         };
         let exp_mul =
             super::progression::actor_exp_mul(world_data, state, member_conn, &ch_before, now_ms);
-        let (granted_exp, granted_sp) = scale_kill_reward(
+        let (granted_exp, granted_sp) = c4_scale_kill_reward(
             share.exp as f64,
             share.sp as f64,
             exp_rate,

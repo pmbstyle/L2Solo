@@ -2957,8 +2957,8 @@ fn grade_penalty_weapon_reduces_kill_exp_over_live_subprocess() {
         );
         assert_eq!(
             earned[0].params,
-            vec![6, 2],
-            "D-grade weapon without Expertise must apply 0.22x EXP: round(29 * 0.22) = 6, SP stays 2"
+            vec![6, 0],
+            "D-grade weapon without Expertise must apply 0.22x to EXP and SP: round(29 * 0.22) = 6, round(2 * 0.22) = 0"
         );
         let uis: Vec<UserInfoSnapshot> = packets
             .iter()
@@ -2967,8 +2967,8 @@ fn grade_penalty_weapon_reduces_kill_exp_over_live_subprocess() {
             .filter(|u| u.actor_id == d_grade_char as i32)
             .collect();
         assert_eq!(uis.len(), 1);
-        assert_eq!((uis[0].level, uis[0].exp, uis[0].sp), (1, 6, 2));
-        assert_eq!(read_character_progress(&db_path, d_grade_char), (1, 6, 2));
+        assert_eq!((uis[0].level, uis[0].exp, uis[0].sp), (1, 6, 0));
+        assert_eq!(read_character_progress(&db_path, d_grade_char), (1, 6, 0));
         c.send_logout_and_expect_success();
         drop(c);
         let status = server.shutdown_via_quit();
