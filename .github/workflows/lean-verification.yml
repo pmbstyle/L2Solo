@@ -1,4 +1,4 @@
-name: Lean verification (EXP progression, C4 rules, economy, combat, stat, geodata, planner, wish)
+name: Aeneas Lean Proofs
 
 # Path-filtered, independent workflow: it is intentionally separate from pr-checks.yml
 # so the Aeneas/Charon/Lean toolchain never becomes a Cargo dependency or a normal

@@ -1,4 +1,4 @@
-name: PR checks
+name: Rust & CI checks
 
 # Always-on PR gate (no path filter): Rust workspace tests + native server smoke and the
 # repo-local CI workflow lint. The lightweight PR issue-token guard lives in

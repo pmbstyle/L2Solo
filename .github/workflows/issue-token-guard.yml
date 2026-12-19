@@ -1,4 +1,4 @@
-name: PR issue-token guard (Closes vs Tracked in)
+name: Issue token guard
 
 # Lightweight guard for the fork issue-token convention on PR titles, bodies and commits.
 # It runs on opened/synchronize/reopened AND edited so PR-body edits re-run the guard
@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   issue-token-guard:
-    name: PR issue-token guard (Closes vs Tracked in)
+    name: Issue token guard
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
