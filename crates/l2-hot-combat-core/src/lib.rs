@@ -1204,6 +1204,174 @@ pub fn magic_critical_rate(multiplier: f64, add: f64, wit: i32, weapon: bool) ->
     ((8.0 * wit_bonus * mul) + finite_or_zero(add)).clamp(0.0, MAX_MAGIC_CRIT_PERMILLE as f64)
 }
 
+/// Canonical C4 shield block probabilities `(perfect, succeed)` using the
+/// conditional block-first model (`C4Spec.Combat.shieldChances`):
+/// `b = min(rate / 100, 1)`, `cond_perfect = 0.02 * dex_factor`.
+#[inline]
+pub fn c4_shield_chances(shield_rate: f64, dex_factor: f64, facing: bool, bow: bool) -> (f64, f64) {
+    let sr = finite_or_zero(shield_rate);
+    if sr <= 0.0 || !facing {
+        return (0.0, 0.0);
+    }
+    let df = if dex_factor.is_finite() { dex_factor } else { 1.0 };
+    let rate = sr * df * if bow { 1.3 } else { 1.0 };
+    if rate <= 0.0 {
+        return (0.0, 0.0);
+    }
+    let b = (rate / 100.0).min(1.0);
+    let cond_perfect = 0.02 * df;
+    (b * cond_perfect, b * (1.0 - cond_perfect))
+}
+
+/// Canonical C4 block-first shield roll (`C4Spec.Combat.rollShield`).
+#[inline]
+pub fn c4_roll_shield(
+    shield_rate: f64,
+    dex_factor: f64,
+    facing: bool,
+    bow: bool,
+    roll_block: f64,
+    roll_perfect: f64,
+) -> u8 {
+    let sr = finite_or_zero(shield_rate);
+    if sr <= 0.0 || !facing {
+        return SHIELD_DEFENSE_FAILED;
+    }
+    let df = if dex_factor.is_finite() { dex_factor } else { 1.0 };
+    let rate = sr * df * if bow { 1.3 } else { 1.0 };
+    if rate <= 0.0 {
+        return SHIELD_DEFENSE_FAILED;
+    }
+    if rate > finite_or_zero(roll_block) * 100.0 {
+        if finite_or_zero(roll_perfect) * 100.0 <= 2.0 * df {
+            SHIELD_DEFENSE_PERFECT_BLOCK
+        } else {
+            SHIELD_DEFENSE_SUCCEED
+        }
+    } else {
+        SHIELD_DEFENSE_FAILED
+    }
+}
+
+/// Canonical C4 blow land chance in percent (`C4Spec.Combat.blowLandChance`).
+#[inline]
+pub fn c4_blow_land_chance(
+    dex_factor: f64,
+    blow_rate_factor: f64,
+    blow_chance_param: f64,
+    caster_blow_mult: f64,
+    z_diff: f64,
+    behind: bool,
+    front: bool,
+) -> f64 {
+    let loc_bonus = if behind {
+        1.3
+    } else if front {
+        1.0
+    } else {
+        1.1
+    };
+    let z = finite_or_zero(z_diff).clamp(-25.0, 25.0);
+    let height_bonus = 1.0 + (z * 0.8 + 10.0) / 100.0;
+    let df = if dex_factor.is_finite() { dex_factor } else { 1.0 };
+    let brf = if blow_rate_factor.is_finite() { blow_rate_factor } else { 1.0 };
+    let bcp = finite_or_zero(blow_chance_param);
+    let cbm = if caster_blow_mult.is_finite() { caster_blow_mult } else { 1.0 };
+    (loc_bonus * height_bonus * df * brf * ((bcp + 100.0) / 100.0) * cbm).min(80.0)
+}
+
+/// Canonical C4 blow land roll (`C4Spec.Combat.blowLands`).
+#[inline]
+#[allow(clippy::too_many_arguments)]
+pub fn c4_blow_lands(
+    dex_factor: f64,
+    blow_rate_factor: f64,
+    blow_chance_param: f64,
+    caster_blow_mult: f64,
+    z_diff: f64,
+    behind: bool,
+    front: bool,
+    roll: f64,
+) -> bool {
+    let chance = c4_blow_land_chance(
+        dex_factor,
+        blow_rate_factor,
+        blow_chance_param,
+        caster_blow_mult,
+        z_diff,
+        behind,
+        front,
+    );
+    finite_or_zero(roll) * 100.0 < chance
+}
+
+/// Canonical C4 blow raw damage (`C4Spec.Combat.blowRawDamage`), before rounding.
+#[inline]
+#[allow(clippy::too_many_arguments)]
+pub fn c4_blow_raw_damage(
+    p_atk: f64,
+    power: f64,
+    burst: f64,
+    spread: f64,
+    crit_damage: f64,
+    positional_crit_mul: f64,
+    positional_crit_add: f64,
+    crit_add: f64,
+    target_mod: f64,
+    attribute_mod: f64,
+    pvp_mod: f64,
+    shield_p_def: f64,
+    p_def: f64,
+    target_is_player: bool,
+    critical: bool,
+) -> f64 {
+    let denom = finite_or_zero(shield_p_def) + finite_or_zero(p_def);
+    if !denom.is_finite() || denom == 0.0 {
+        return 0.0;
+    }
+    let burst = if burst.is_finite() { burst } else { 1.0 };
+    let spread = if spread.is_finite() { spread } else { 1.0 };
+    let crit_damage = if crit_damage.is_finite() { crit_damage } else { 1.0 };
+    let positional_crit_mul = if positional_crit_mul.is_finite() {
+        positional_crit_mul
+    } else {
+        1.0
+    };
+    let target_mod = if target_mod.is_finite() { target_mod } else { 1.0 };
+    let attribute_mod = if attribute_mod.is_finite() {
+        attribute_mod
+    } else {
+        1.0
+    };
+    let pvp_mod = if pvp_mod.is_finite() { pvp_mod } else { 1.0 };
+    let base = finite_or_zero(p_atk) * burst + finite_or_zero(power);
+    let raw = (((base * spread * crit_damage * positional_crit_mul
+        + (finite_or_zero(positional_crit_add) + finite_or_zero(crit_add)) * 6.0)
+        * 70.0)
+        / denom)
+        * target_mod
+        * attribute_mod;
+    let with_pvp = if target_is_player { raw * pvp_mod } else { raw };
+    if critical {
+        2.0 * with_pvp
+    } else {
+        with_pvp
+    }
+}
+
+/// Canonical C4 magic critical chance in percent (`C4Spec.Combat.magicCritRate`):
+/// `caster_wit_factor * 0.5 * mul + add`, no armed gate and no clamp.
+#[inline]
+pub fn c4_magic_crit_rate_pct(caster_wit_factor: f64, mul: f64, add: f64) -> f64 {
+    let wf = if caster_wit_factor.is_finite() {
+        caster_wit_factor
+    } else {
+        1.0
+    };
+    let m = if mul.is_finite() { mul } else { 1.0 };
+    wf * 0.5 * m + finite_or_zero(add)
+}
+
 /// Raw magic skill damage before rounding (`Formulas.calcMagicDamage`).
 #[inline]
 pub fn calc_magic_damage(

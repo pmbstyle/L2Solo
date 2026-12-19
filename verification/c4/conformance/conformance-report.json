@@ -7,12 +7,12 @@
     "timestamps": false,
     "inputs": {
       "mapping.json": {
-        "sha256": "c16a881888f7b3e6ab636d56d81e5d50653563ccc79b5b23bd472d5d7c6edf3d",
-        "bytes": 646954
+        "sha256": "7c5015e01d70ab609b44257745bf62335aa645fb59bc05c2cb6d30cb417ba0b9",
+        "bytes": 646952
       },
       "adapter-results.json": {
-        "sha256": "e42bf2f49f4fda01b09e51691b0a721b32b0bf3dcd191e0b02c99e5d99055fd5",
-        "bytes": 536064
+        "sha256": "4d86487cd965474852e3b0e0e1ce40d3b96b1e4f040843c803d64140d8c6553d",
+        "bytes": 505819
       },
       "existing-test-results.json": {
         "sha256": "b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6",
@@ -31,8 +31,8 @@
         "bytes": 738814
       },
       "divergence-crosswalk.json": {
-        "sha256": "9f0a0ad0332713b26349e7faa3e081b3a96553a04be5d931dacc7702b4c50eb4",
-        "bytes": 11762
+        "sha256": "1646b81497116435de1a8183bff3753f7f8630868742ea749446d39a3a1a3325",
+        "bytes": 10848
       },
       "model-corrections.json": {
         "sha256": "4f4ab24a5b3211ee73312ff2201943743030e2814b432e58a1ac057689387b3a",
@@ -46,9 +46,9 @@
       "executed": 211,
       "notExecuted": 105,
       "byStatus": {
-        "pass": 104,
-        "fail": 25,
-        "unsupported": 82,
+        "pass": 106,
+        "fail": 21,
+        "unsupported": 84,
         "not-executed": 105
       },
       "byConformanceClass": {
@@ -74,10 +74,10 @@
       "files": 103,
       "total": 7428,
       "adapterHandled": 6002,
-      "adapterSupported": 5103,
-      "adapterPass": 4916,
-      "adapterFail": 187,
-      "adapterUnsupported": 899,
+      "adapterSupported": 5109,
+      "adapterPass": 4979,
+      "adapterFail": 130,
+      "adapterUnsupported": 893,
       "executableByExistingOracleTests": 626,
       "fileLevelByExistingOracleTests": 626,
       "executedByExistingOracleTests": 549,
@@ -99,16 +99,16 @@
         "vectorsUpperBound": 422
       },
       "union": {
-        "lowerBound": 5230,
-        "upperBound": 5230,
+        "lowerBound": 5236,
+        "upperBound": 5236,
         "exact": true
       },
       "coverage": {
-        "adapterVerdictPct": 68.7,
+        "adapterVerdictPct": 68.78,
         "adapterHandledPct": 80.8,
         "existingOracleTestsPct": 7.39,
-        "combinedLowerBoundPct": 70.41,
-        "combinedUpperBoundPct": 70.41
+        "combinedLowerBoundPct": 70.49,
+        "combinedUpperBoundPct": 70.49
       },
       "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7428 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
     },
@@ -125,27 +125,27 @@
       "rulesWithAdapter": 207,
       "rulesExecuted": 207,
       "rulesSupported": 180,
-      "rulesFullyPassing": 100,
-      "rulesWithFailures": 25,
+      "rulesFullyPassing": 102,
+      "rulesWithFailures": 21,
       "rulesWithUnsupported": 90,
       "rulesAllUnsupported": 27,
       "vectors": 7428,
       "executed": 6002,
-      "supported": 5103,
+      "supported": 5109,
       "rulesWithAdapterExecution": 180,
-      "pass": 4916,
-      "fail": 187,
-      "unsupported": 899
+      "pass": 4979,
+      "fail": 130,
+      "unsupported": 893
     },
     "failures": {
-      "adapter": 187,
+      "adapter": 130,
       "existingTests": 0
     },
     "mismatches": {
-      "vectors": 187,
-      "rules": 25,
-      "documentedRules": 25,
-      "documentedVectors": 187,
+      "vectors": 130,
+      "rules": 21,
+      "documentedRules": 21,
+      "documentedVectors": 130,
       "newFindingRules": 0,
       "newFindingVectors": 0,
       "existingTestFailures": 0
@@ -158,7 +158,7 @@
       "openRules": 0
     },
     "unsupported": {
-      "vectors": 899,
+      "vectors": 893,
       "rules": 90,
       "allUnsupportedRules": 27,
       "allUnsupportedVectors": 577
@@ -283,13 +283,13 @@
       "rules": 185,
       "executed": 185,
       "notExecuted": 0,
-      "passing": 104,
-      "failing": 25,
-      "unsupported": 56,
+      "passing": 106,
+      "failing": 21,
+      "unsupported": 58,
       "byStatus": {
-        "pass": 104,
-        "fail": 25,
-        "unsupported": 56,
+        "pass": 106,
+        "fail": 21,
+        "unsupported": 58,
         "not-executed": 0
       },
       "oracleVectors": {
@@ -297,18 +297,18 @@
         "executableByExistingOracleTests": 626,
         "executedByExistingOracleTests": 549,
         "adapterHandled": 5503,
-        "adapterSupported": 5103,
-        "unionLowerBound": 5230,
-        "unionUpperBound": 5230
+        "adapterSupported": 5109,
+        "unionLowerBound": 5236,
+        "unionUpperBound": 5236
       },
       "adapter": {
         "rulesWithAdapter": 181,
         "rulesExecuted": 181,
-        "supported": 5103,
+        "supported": 5109,
         "executed": 5503,
-        "pass": 4916,
-        "fail": 187,
-        "unsupported": 400,
+        "pass": 4979,
+        "fail": 130,
+        "unsupported": 394,
         "allUnsupportedRules": 1
       },
       "existingTests": {
@@ -631,13 +631,13 @@
       "rules": 71,
       "executed": 60,
       "notExecuted": 11,
-      "passing": 25,
-      "failing": 9,
-      "unsupported": 26,
+      "passing": 27,
+      "failing": 5,
+      "unsupported": 28,
       "byStatus": {
-        "pass": 25,
-        "fail": 9,
-        "unsupported": 26,
+        "pass": 27,
+        "fail": 5,
+        "unsupported": 28,
         "not-executed": 11
       },
       "oracleVectors": {
@@ -645,18 +645,18 @@
         "executableByExistingOracleTests": 78,
         "executedByExistingOracleTests": 78,
         "adapterHandled": 2103,
-        "adapterSupported": 1913,
-        "unionLowerBound": 1919,
-        "unionUpperBound": 1919
+        "adapterSupported": 1919,
+        "unionLowerBound": 1925,
+        "unionUpperBound": 1925
       },
       "adapter": {
         "rulesWithAdapter": 59,
         "rulesExecuted": 59,
-        "supported": 1913,
+        "supported": 1919,
         "executed": 2103,
-        "pass": 1824,
-        "fail": 89,
-        "unsupported": 190,
+        "pass": 1887,
+        "fail": 32,
+        "unsupported": 184,
         "allUnsupportedRules": 3
       },
       "existingTests": {
@@ -915,10 +915,10 @@
     "files": 103,
     "total": 7428,
     "adapterHandled": 6002,
-    "adapterSupported": 5103,
-    "adapterPass": 4916,
-    "adapterFail": 187,
-    "adapterUnsupported": 899,
+    "adapterSupported": 5109,
+    "adapterPass": 4979,
+    "adapterFail": 130,
+    "adapterUnsupported": 893,
     "executableByExistingOracleTests": 626,
     "fileLevelByExistingOracleTests": 626,
     "executedByExistingOracleTests": 549,
@@ -940,16 +940,16 @@
       "vectorsUpperBound": 422
     },
     "union": {
-      "lowerBound": 5230,
-      "upperBound": 5230,
+      "lowerBound": 5236,
+      "upperBound": 5236,
       "exact": true
     },
     "coverage": {
-      "adapterVerdictPct": 68.7,
+      "adapterVerdictPct": 68.78,
       "adapterHandledPct": 80.8,
       "existingOracleTestsPct": 7.39,
-      "combinedLowerBoundPct": 70.41,
-      "combinedUpperBoundPct": 70.41
+      "combinedLowerBoundPct": 70.49,
+      "combinedUpperBoundPct": 70.49
     },
     "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7428 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
   },
@@ -1046,17 +1046,17 @@
     "rulesWithAdapter": 207,
     "rulesExecuted": 207,
     "rulesSupported": 180,
-    "rulesFullyPassing": 100,
-    "rulesWithFailures": 25,
+    "rulesFullyPassing": 102,
+    "rulesWithFailures": 21,
     "rulesWithUnsupported": 90,
     "rulesAllUnsupported": 27,
     "vectors": 7428,
     "executed": 6002,
-    "supported": 5103,
+    "supported": 5109,
     "rulesWithAdapterExecution": 180,
-    "pass": 4916,
-    "fail": 187,
-    "unsupported": 899
+    "pass": 4979,
+    "fail": 130,
+    "unsupported": 893
   },
   "failures": [
     {
@@ -1160,430 +1160,6 @@
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
       "divergenceNote": "D-02/DEC-14 canonical declaration requires level>=3 and 15+ members on both sides, waiving the target member minimum only for a return declaration, with the admin member-count switch; clan_war.declaration_requirements#1 documents the frozen-runtime manual/target exemption lag. Clean-core follow-up TON14/L2Solo#364/#334."
-    },
-    {
-      "ruleId": "crit.magic",
-      "vectorId": "magic-rate-add-negative-wit20",
-      "file": "hit-crit.json",
-      "message": "magicCritRate: expected -99.5, actual 0",
-      "expected": {
-        "magicCritRate": -99.5
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "crit.magic#1",
-        "crit.magic#2",
-        "crit.magic#3",
-        "crit.magic#4"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): crit.magic#1, crit.magic#2, crit.magic#3, crit.magic#4; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "crit.magic",
-      "vectorId": "magic-rate-curse-of-abyss-0p7",
-      "file": "hit-crit.json",
-      "message": "magicCritRate: expected 0.35, actual 5.6",
-      "expected": {
-        "magicCritRate": 0.35
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "crit.magic#1",
-        "crit.magic#2",
-        "crit.magic#3",
-        "crit.magic#4"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): crit.magic#1, crit.magic#2, crit.magic#3, crit.magic#4; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "crit.magic",
-      "vectorId": "magic-rate-wit20-add-10",
-      "file": "hit-crit.json",
-      "message": "magicCritRate: expected 10.5, actual 18",
-      "expected": {
-        "magicCritRate": 10.5
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "crit.magic#1",
-        "crit.magic#2",
-        "crit.magic#3",
-        "crit.magic#4"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): crit.magic#1, crit.magic#2, crit.magic#3, crit.magic#4; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "crit.magic",
-      "vectorId": "magic-rate-wit20-base",
-      "file": "hit-crit.json",
-      "message": "magicCritRate: expected 0.5, actual 8",
-      "expected": {
-        "magicCritRate": 0.5
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "crit.magic#1",
-        "crit.magic#2",
-        "crit.magic#3",
-        "crit.magic#4"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): crit.magic#1, crit.magic#2, crit.magic#3, crit.magic#4; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "crit.magic",
-      "vectorId": "magic-rate-wit20-legacy-armed-same",
-      "file": "hit-crit.json",
-      "message": "magicCritRate: expected 0.5, actual 8",
-      "expected": {
-        "magicCritRate": 0.5
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "crit.magic#1",
-        "crit.magic#2",
-        "crit.magic#3",
-        "crit.magic#4"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): crit.magic#1, crit.magic#2, crit.magic#3, crit.magic#4; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "crit.magic",
-      "vectorId": "magic-rate-wit20-wild-magic-x4",
-      "file": "hit-crit.json",
-      "message": "magicCritRate: expected 2, actual 32",
-      "expected": {
-        "magicCritRate": 2
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "crit.magic#1",
-        "crit.magic#2",
-        "crit.magic#3",
-        "crit.magic#4"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): crit.magic#1, crit.magic#2, crit.magic#3, crit.magic#4; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "crit.magic",
-      "vectorId": "magic-roll-chance0p5-at",
-      "file": "hit-crit.json",
-      "message": "magicCritRate: expected 0.5, actual 8; critical: expected false, actual true",
-      "expected": {
-        "critical": false,
-        "magicCritRate": 0.5
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "crit.magic#1",
-        "crit.magic#2",
-        "crit.magic#3",
-        "crit.magic#4"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): crit.magic#1, crit.magic#2, crit.magic#3, crit.magic#4; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "crit.magic",
-      "vectorId": "magic-roll-chance0p5-below",
-      "file": "hit-crit.json",
-      "message": "magicCritRate: expected 0.5, actual 8",
-      "expected": {
-        "critical": true,
-        "magicCritRate": 0.5
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "crit.magic#1",
-        "crit.magic#2",
-        "crit.magic#3",
-        "crit.magic#4"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): crit.magic#1, crit.magic#2, crit.magic#3, crit.magic#4; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "crit.magic",
-      "vectorId": "magic-roll-chance2-at",
-      "file": "hit-crit.json",
-      "message": "magicCritRate: expected 2, actual 32; critical: expected false, actual true",
-      "expected": {
-        "critical": false,
-        "magicCritRate": 2
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "crit.magic#1",
-        "crit.magic#2",
-        "crit.magic#3",
-        "crit.magic#4"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): crit.magic#1, crit.magic#2, crit.magic#3, crit.magic#4; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "crit.magic",
-      "vectorId": "magic-roll-chance2-below",
-      "file": "hit-crit.json",
-      "message": "magicCritRate: expected 2, actual 32",
-      "expected": {
-        "critical": true,
-        "magicCritRate": 2
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "crit.magic#1",
-        "crit.magic#2",
-        "crit.magic#3",
-        "crit.magic#4"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): crit.magic#1, crit.magic#2, crit.magic#3, crit.magic#4; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "damage.blow_formula",
-      "vectorId": "blow-attribute-mod-1.2",
-      "file": "damage-formulas.json",
-      "message": "raw: expected 252, actual 210; damage: expected 252, actual 210",
-      "expected": {
-        "critical": false,
-        "damage": 252,
-        "raw": 252
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "damage.blow_formula#1",
-        "damage.blow_formula#2"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): damage.blow_formula#1, damage.blow_formula#2; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "damage.blow_formula",
-      "vectorId": "blow-burst-2-spread-half",
-      "file": "damage-formulas.json",
-      "message": "raw: expected 175, actual 210; damage: expected 175, actual 210",
-      "expected": {
-        "critical": false,
-        "damage": 175,
-        "raw": 175
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "damage.blow_formula#1",
-        "damage.blow_formula#2"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): damage.blow_formula#1, damage.blow_formula#2; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "damage.blow_formula",
-      "vectorId": "blow-crit-add-10",
-      "file": "damage-formulas.json",
-      "message": "raw: expected 294, actual 301; damage: expected 294, actual 301",
-      "expected": {
-        "critical": false,
-        "damage": 294,
-        "raw": 294
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "damage.blow_formula#1",
-        "damage.blow_formula#2"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): damage.blow_formula#1, damage.blow_formula#2; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "damage.blow_formula",
-      "vectorId": "blow-crit-damage-mul-positional",
-      "file": "damage-formulas.json",
-      "message": "raw: expected 362.25, actual 315; damage: expected 362, actual 315",
-      "expected": {
-        "critical": false,
-        "damage": 362,
-        "raw": 362.25
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "damage.blow_formula#1",
-        "damage.blow_formula#2"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): damage.blow_formula#1, damage.blow_formula#2; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "damage.blow_formula",
-      "vectorId": "blow-pdef-half",
-      "file": "damage-formulas.json",
-      "message": "raw: expected 21000, actual 10500; damage: expected 21000, actual 10500",
-      "expected": {
-        "critical": false,
-        "damage": 21000,
-        "raw": 21000
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "damage.blow_formula#1",
-        "damage.blow_formula#2"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): damage.blow_formula#1, damage.blow_formula#2; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "damage.blow_formula",
-      "vectorId": "blow-positional-crit-add-10",
-      "file": "damage-formulas.json",
-      "message": "raw: expected 294, actual 210; damage: expected 294, actual 210",
-      "expected": {
-        "critical": false,
-        "damage": 294,
-        "raw": 294
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "damage.blow_formula#1",
-        "damage.blow_formula#2"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): damage.blow_formula#1, damage.blow_formula#2; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "damage.blow_formula",
-      "vectorId": "blow-positional-crit-mul-2",
-      "file": "damage-formulas.json",
-      "message": "raw: expected 420, actual 210; damage: expected 420, actual 210",
-      "expected": {
-        "critical": false,
-        "damage": 420,
-        "raw": 420
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "damage.blow_formula#1",
-        "damage.blow_formula#2"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): damage.blow_formula#1, damage.blow_formula#2; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "damage.blow_formula",
-      "vectorId": "blow-power-zero",
-      "file": "damage-formulas.json",
-      "message": "raw: expected 140, actual 233.33333333333334; damage: expected 140, actual 233",
-      "expected": {
-        "critical": false,
-        "damage": 140,
-        "raw": 140
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "damage.blow_formula#1",
-        "damage.blow_formula#2"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): damage.blow_formula#1, damage.blow_formula#2; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "damage.blow_formula",
-      "vectorId": "blow-shield-pdef-10-pdef-40",
-      "file": "damage-formulas.json",
-      "message": "raw: expected 210, actual 262.5; damage: expected 210, actual 263",
-      "expected": {
-        "critical": false,
-        "damage": 210,
-        "raw": 210
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "damage.blow_formula#1",
-        "damage.blow_formula#2"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): damage.blow_formula#1, damage.blow_formula#2; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "damage.blow_formula",
-      "vectorId": "blow-target-is-player-pvp",
-      "file": "damage-formulas.json",
-      "message": "raw: expected 105, actual 210; damage: expected 105, actual 210",
-      "expected": {
-        "critical": false,
-        "damage": 105,
-        "raw": 105
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "damage.blow_formula#1",
-        "damage.blow_formula#2"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): damage.blow_formula#1, damage.blow_formula#2; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "damage.blow_formula",
-      "vectorId": "blow-target-mod-0.9",
-      "file": "damage-formulas.json",
-      "message": "raw: expected 189, actual 210; damage: expected 189, actual 210",
-      "expected": {
-        "critical": false,
-        "damage": 189,
-        "raw": 189
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "damage.blow_formula#1",
-        "damage.blow_formula#2"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): damage.blow_formula#1, damage.blow_formula#2; confirm they explain these mismatches (not new)."
     },
     {
       "ruleId": "damage.physical_formula",
@@ -5058,651 +4634,6 @@
       "divergenceNote": "rule has matching divergence id(s): exp.party_shares#1, exp.party_shares#2; confirm they explain these mismatches (not new)."
     },
     {
-      "ruleId": "hit.blow_land",
-      "vectorId": "blow-behind-dex20-p73",
-      "file": "hit-land.json",
-      "message": "chance: expected 2.4986390000000003, actual 100",
-      "expected": {
-        "chance": 2.4986390000000003
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "hit.blow_land#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/293",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "Goal v13 final blow-land target vectors (chance = min(80, locBonus*heightBonus*DEX factor*blowRateFactor*((blowChanceParam+100)/100)*casterBlowMult); locBonus behind 1.3/side 1.1/front 1.0; heightBonus 1+(clamp(deltaZ,-25,25)*0.8+10)/100; land iff chance > roll*100) vs the frozen adapter/runtime still implementing the old public JS 70/60/50 table: the failing target vectors are the documented frozen-adapter/runtime-lag divergence hit.blow_land#1 (TON14/L2Solo#293), not a new semantic finding. hit.blow_land is demoted from blocking (79 to 77 rules); re-promote after the clean-core runtime/adapter applies the final blow-land formula and all 20 target vectors pass with zero fail/unsupported plus lead approval."
-    },
-    {
-      "ruleId": "hit.blow_land",
-      "vectorId": "blow-behind-dex30-p73",
-      "file": "hit-land.json",
-      "message": "chance: expected 2.7212900000000007, actual 100",
-      "expected": {
-        "chance": 2.7212900000000007
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "hit.blow_land#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/293",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "Goal v13 final blow-land target vectors (chance = min(80, locBonus*heightBonus*DEX factor*blowRateFactor*((blowChanceParam+100)/100)*casterBlowMult); locBonus behind 1.3/side 1.1/front 1.0; heightBonus 1+(clamp(deltaZ,-25,25)*0.8+10)/100; land iff chance > roll*100) vs the frozen adapter/runtime still implementing the old public JS 70/60/50 table: the failing target vectors are the documented frozen-adapter/runtime-lag divergence hit.blow_land#1 (TON14/L2Solo#293), not a new semantic finding. hit.blow_land is demoted from blocking (79 to 77 rules); re-promote after the clean-core runtime/adapter applies the final blow-land formula and all 20 target vectors pass with zero fail/unsupported plus lead approval."
-    },
-    {
-      "ruleId": "hit.blow_land",
-      "vectorId": "blow-behind-dex99-p73",
-      "file": "hit-land.json",
-      "message": "chance: expected 5.046756, actual 100",
-      "expected": {
-        "chance": 5.046756
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "hit.blow_land#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/293",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "Goal v13 final blow-land target vectors (chance = min(80, locBonus*heightBonus*DEX factor*blowRateFactor*((blowChanceParam+100)/100)*casterBlowMult); locBonus behind 1.3/side 1.1/front 1.0; heightBonus 1+(clamp(deltaZ,-25,25)*0.8+10)/100; land iff chance > roll*100) vs the frozen adapter/runtime still implementing the old public JS 70/60/50 table: the failing target vectors are the documented frozen-adapter/runtime-lag divergence hit.blow_land#1 (TON14/L2Solo#293), not a new semantic finding. hit.blow_land is demoted from blocking (79 to 77 rules); re-promote after the clean-core runtime/adapter applies the final blow-land formula and all 20 target vectors pass with zero fail/unsupported plus lead approval."
-    },
-    {
-      "ruleId": "hit.blow_land",
-      "vectorId": "blow-cap-p7300-dex20-behind",
-      "file": "hit-land.json",
-      "message": "chance: expected 80, actual 100",
-      "expected": {
-        "chance": 80
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "hit.blow_land#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/293",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "Goal v13 final blow-land target vectors (chance = min(80, locBonus*heightBonus*DEX factor*blowRateFactor*((blowChanceParam+100)/100)*casterBlowMult); locBonus behind 1.3/side 1.1/front 1.0; heightBonus 1+(clamp(deltaZ,-25,25)*0.8+10)/100; land iff chance > roll*100) vs the frozen adapter/runtime still implementing the old public JS 70/60/50 table: the failing target vectors are the documented frozen-adapter/runtime-lag divergence hit.blow_land#1 (TON14/L2Solo#293), not a new semantic finding. hit.blow_land is demoted from blocking (79 to 77 rules); re-promote after the clean-core runtime/adapter applies the final blow-land formula and all 20 target vectors pass with zero fail/unsupported plus lead approval."
-    },
-    {
-      "ruleId": "hit.blow_land",
-      "vectorId": "blow-casterblowmult2-dex20-behind",
-      "file": "hit-land.json",
-      "message": "chance: expected 4.9972780000000006, actual 100",
-      "expected": {
-        "chance": 4.9972780000000006
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "hit.blow_land#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/293",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "Goal v13 final blow-land target vectors (chance = min(80, locBonus*heightBonus*DEX factor*blowRateFactor*((blowChanceParam+100)/100)*casterBlowMult); locBonus behind 1.3/side 1.1/front 1.0; heightBonus 1+(clamp(deltaZ,-25,25)*0.8+10)/100; land iff chance > roll*100) vs the frozen adapter/runtime still implementing the old public JS 70/60/50 table: the failing target vectors are the documented frozen-adapter/runtime-lag divergence hit.blow_land#1 (TON14/L2Solo#293), not a new semantic finding. hit.blow_land is demoted from blocking (79 to 77 rules); re-promote after the clean-core runtime/adapter applies the final blow-land formula and all 20 target vectors pass with zero fail/unsupported plus lead approval."
-    },
-    {
-      "ruleId": "hit.blow_land",
-      "vectorId": "blow-front-dex10-p73",
-      "file": "hit-land.json",
-      "message": "chance: expected 1.7507600000000003, actual 100",
-      "expected": {
-        "chance": 1.7507600000000003
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "hit.blow_land#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/293",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "Goal v13 final blow-land target vectors (chance = min(80, locBonus*heightBonus*DEX factor*blowRateFactor*((blowChanceParam+100)/100)*casterBlowMult); locBonus behind 1.3/side 1.1/front 1.0; heightBonus 1+(clamp(deltaZ,-25,25)*0.8+10)/100; land iff chance > roll*100) vs the frozen adapter/runtime still implementing the old public JS 70/60/50 table: the failing target vectors are the documented frozen-adapter/runtime-lag divergence hit.blow_land#1 (TON14/L2Solo#293), not a new semantic finding. hit.blow_land is demoted from blocking (79 to 77 rules); re-promote after the clean-core runtime/adapter applies the final blow-land formula and all 20 target vectors pass with zero fail/unsupported plus lead approval."
-    },
-    {
-      "ruleId": "hit.blow_land",
-      "vectorId": "blow-front-dex20-p73",
-      "file": "hit-land.json",
-      "message": "chance: expected 1.9220300000000003, actual 100",
-      "expected": {
-        "chance": 1.9220300000000003
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "hit.blow_land#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/293",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "Goal v13 final blow-land target vectors (chance = min(80, locBonus*heightBonus*DEX factor*blowRateFactor*((blowChanceParam+100)/100)*casterBlowMult); locBonus behind 1.3/side 1.1/front 1.0; heightBonus 1+(clamp(deltaZ,-25,25)*0.8+10)/100; land iff chance > roll*100) vs the frozen adapter/runtime still implementing the old public JS 70/60/50 table: the failing target vectors are the documented frozen-adapter/runtime-lag divergence hit.blow_land#1 (TON14/L2Solo#293), not a new semantic finding. hit.blow_land is demoted from blocking (79 to 77 rules); re-promote after the clean-core runtime/adapter applies the final blow-land formula and all 20 target vectors pass with zero fail/unsupported plus lead approval."
-    },
-    {
-      "ruleId": "hit.blow_land",
-      "vectorId": "blow-front-dex30-p73",
-      "file": "hit-land.json",
-      "message": "chance: expected 2.0933, actual 100",
-      "expected": {
-        "chance": 2.0933
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "hit.blow_land#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/293",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "Goal v13 final blow-land target vectors (chance = min(80, locBonus*heightBonus*DEX factor*blowRateFactor*((blowChanceParam+100)/100)*casterBlowMult); locBonus behind 1.3/side 1.1/front 1.0; heightBonus 1+(clamp(deltaZ,-25,25)*0.8+10)/100; land iff chance > roll*100) vs the frozen adapter/runtime still implementing the old public JS 70/60/50 table: the failing target vectors are the documented frozen-adapter/runtime-lag divergence hit.blow_land#1 (TON14/L2Solo#293), not a new semantic finding. hit.blow_land is demoted from blocking (79 to 77 rules); re-promote after the clean-core runtime/adapter applies the final blow-land formula and all 20 target vectors pass with zero fail/unsupported plus lead approval."
-    },
-    {
-      "ruleId": "hit.blow_land",
-      "vectorId": "blow-front-zclamp-neg60-dex20",
-      "file": "hit-land.json",
-      "message": "chance: expected 1.57257, actual 100",
-      "expected": {
-        "chance": 1.57257
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "hit.blow_land#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/293",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "Goal v13 final blow-land target vectors (chance = min(80, locBonus*heightBonus*DEX factor*blowRateFactor*((blowChanceParam+100)/100)*casterBlowMult); locBonus behind 1.3/side 1.1/front 1.0; heightBonus 1+(clamp(deltaZ,-25,25)*0.8+10)/100; land iff chance > roll*100) vs the frozen adapter/runtime still implementing the old public JS 70/60/50 table: the failing target vectors are the documented frozen-adapter/runtime-lag divergence hit.blow_land#1 (TON14/L2Solo#293), not a new semantic finding. hit.blow_land is demoted from blocking (79 to 77 rules); re-promote after the clean-core runtime/adapter applies the final blow-land formula and all 20 target vectors pass with zero fail/unsupported plus lead approval."
-    },
-    {
-      "ruleId": "hit.blow_land",
-      "vectorId": "blow-front-zclamp-pos60-dex20",
-      "file": "hit-land.json",
-      "message": "chance: expected 2.2714900000000005, actual 100",
-      "expected": {
-        "chance": 2.2714900000000005
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "hit.blow_land#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/293",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "Goal v13 final blow-land target vectors (chance = min(80, locBonus*heightBonus*DEX factor*blowRateFactor*((blowChanceParam+100)/100)*casterBlowMult); locBonus behind 1.3/side 1.1/front 1.0; heightBonus 1+(clamp(deltaZ,-25,25)*0.8+10)/100; land iff chance > roll*100) vs the frozen adapter/runtime still implementing the old public JS 70/60/50 table: the failing target vectors are the documented frozen-adapter/runtime-lag divergence hit.blow_land#1 (TON14/L2Solo#293), not a new semantic finding. hit.blow_land is demoted from blocking (79 to 77 rules); re-promote after the clean-core runtime/adapter applies the final blow-land formula and all 20 target vectors pass with zero fail/unsupported plus lead approval."
-    },
-    {
-      "ruleId": "hit.blow_land",
-      "vectorId": "blow-front-zneg25-dex20",
-      "file": "hit-land.json",
-      "message": "chance: expected 1.57257, actual 100",
-      "expected": {
-        "chance": 1.57257
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "hit.blow_land#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/293",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "Goal v13 final blow-land target vectors (chance = min(80, locBonus*heightBonus*DEX factor*blowRateFactor*((blowChanceParam+100)/100)*casterBlowMult); locBonus behind 1.3/side 1.1/front 1.0; heightBonus 1+(clamp(deltaZ,-25,25)*0.8+10)/100; land iff chance > roll*100) vs the frozen adapter/runtime still implementing the old public JS 70/60/50 table: the failing target vectors are the documented frozen-adapter/runtime-lag divergence hit.blow_land#1 (TON14/L2Solo#293), not a new semantic finding. hit.blow_land is demoted from blocking (79 to 77 rules); re-promote after the clean-core runtime/adapter applies the final blow-land formula and all 20 target vectors pass with zero fail/unsupported plus lead approval."
-    },
-    {
-      "ruleId": "hit.blow_land",
-      "vectorId": "blow-front-zpos25-dex20",
-      "file": "hit-land.json",
-      "message": "chance: expected 2.2714900000000005, actual 100",
-      "expected": {
-        "chance": 2.2714900000000005
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "hit.blow_land#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/293",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "Goal v13 final blow-land target vectors (chance = min(80, locBonus*heightBonus*DEX factor*blowRateFactor*((blowChanceParam+100)/100)*casterBlowMult); locBonus behind 1.3/side 1.1/front 1.0; heightBonus 1+(clamp(deltaZ,-25,25)*0.8+10)/100; land iff chance > roll*100) vs the frozen adapter/runtime still implementing the old public JS 70/60/50 table: the failing target vectors are the documented frozen-adapter/runtime-lag divergence hit.blow_land#1 (TON14/L2Solo#293), not a new semantic finding. hit.blow_land is demoted from blocking (79 to 77 rules); re-promote after the clean-core runtime/adapter applies the final blow-land formula and all 20 target vectors pass with zero fail/unsupported plus lead approval."
-    },
-    {
-      "ruleId": "hit.blow_land",
-      "vectorId": "blow-ratefactor2-dex20-behind",
-      "file": "hit-land.json",
-      "message": "chance: expected 4.9972780000000006, actual 100",
-      "expected": {
-        "chance": 4.9972780000000006
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "hit.blow_land#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/293",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "Goal v13 final blow-land target vectors (chance = min(80, locBonus*heightBonus*DEX factor*blowRateFactor*((blowChanceParam+100)/100)*casterBlowMult); locBonus behind 1.3/side 1.1/front 1.0; heightBonus 1+(clamp(deltaZ,-25,25)*0.8+10)/100; land iff chance > roll*100) vs the frozen adapter/runtime still implementing the old public JS 70/60/50 table: the failing target vectors are the documented frozen-adapter/runtime-lag divergence hit.blow_land#1 (TON14/L2Solo#293), not a new semantic finding. hit.blow_land is demoted from blocking (79 to 77 rules); re-promote after the clean-core runtime/adapter applies the final blow-land formula and all 20 target vectors pass with zero fail/unsupported plus lead approval."
-    },
-    {
-      "ruleId": "hit.blow_land",
-      "vectorId": "blow-roll-behind-dex20-p73-below-true",
-      "file": "hit-land.json",
-      "message": "chance: expected 2.4986390000000003, actual 100",
-      "expected": {
-        "chance": 2.4986390000000003,
-        "lands": true
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "hit.blow_land#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/293",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "Goal v13 final blow-land target vectors (chance = min(80, locBonus*heightBonus*DEX factor*blowRateFactor*((blowChanceParam+100)/100)*casterBlowMult); locBonus behind 1.3/side 1.1/front 1.0; heightBonus 1+(clamp(deltaZ,-25,25)*0.8+10)/100; land iff chance > roll*100) vs the frozen adapter/runtime still implementing the old public JS 70/60/50 table: the failing target vectors are the documented frozen-adapter/runtime-lag divergence hit.blow_land#1 (TON14/L2Solo#293), not a new semantic finding. hit.blow_land is demoted from blocking (79 to 77 rules); re-promote after the clean-core runtime/adapter applies the final blow-land formula and all 20 target vectors pass with zero fail/unsupported plus lead approval."
-    },
-    {
-      "ruleId": "hit.blow_land",
-      "vectorId": "blow-roll-behind-dex20-p73-boundary-false",
-      "file": "hit-land.json",
-      "message": "chance: expected 2.4986390000000003, actual 100; lands: expected false, actual true",
-      "expected": {
-        "chance": 2.4986390000000003,
-        "lands": false
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "hit.blow_land#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/293",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "Goal v13 final blow-land target vectors (chance = min(80, locBonus*heightBonus*DEX factor*blowRateFactor*((blowChanceParam+100)/100)*casterBlowMult); locBonus behind 1.3/side 1.1/front 1.0; heightBonus 1+(clamp(deltaZ,-25,25)*0.8+10)/100; land iff chance > roll*100) vs the frozen adapter/runtime still implementing the old public JS 70/60/50 table: the failing target vectors are the documented frozen-adapter/runtime-lag divergence hit.blow_land#1 (TON14/L2Solo#293), not a new semantic finding. hit.blow_land is demoted from blocking (79 to 77 rules); re-promote after the clean-core runtime/adapter applies the final blow-land formula and all 20 target vectors pass with zero fail/unsupported plus lead approval."
-    },
-    {
-      "ruleId": "hit.blow_land",
-      "vectorId": "blow-roll-cap-p7300-dex20-behind-at",
-      "file": "hit-land.json",
-      "message": "chance: expected 80, actual 100; lands: expected false, actual true",
-      "expected": {
-        "chance": 80,
-        "lands": false
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "hit.blow_land#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/293",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "Goal v13 final blow-land target vectors (chance = min(80, locBonus*heightBonus*DEX factor*blowRateFactor*((blowChanceParam+100)/100)*casterBlowMult); locBonus behind 1.3/side 1.1/front 1.0; heightBonus 1+(clamp(deltaZ,-25,25)*0.8+10)/100; land iff chance > roll*100) vs the frozen adapter/runtime still implementing the old public JS 70/60/50 table: the failing target vectors are the documented frozen-adapter/runtime-lag divergence hit.blow_land#1 (TON14/L2Solo#293), not a new semantic finding. hit.blow_land is demoted from blocking (79 to 77 rules); re-promote after the clean-core runtime/adapter applies the final blow-land formula and all 20 target vectors pass with zero fail/unsupported plus lead approval."
-    },
-    {
-      "ruleId": "hit.blow_land",
-      "vectorId": "blow-roll-cap-p7300-dex20-behind-below",
-      "file": "hit-land.json",
-      "message": "chance: expected 80, actual 100",
-      "expected": {
-        "chance": 80,
-        "lands": true
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "hit.blow_land#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/293",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "Goal v13 final blow-land target vectors (chance = min(80, locBonus*heightBonus*DEX factor*blowRateFactor*((blowChanceParam+100)/100)*casterBlowMult); locBonus behind 1.3/side 1.1/front 1.0; heightBonus 1+(clamp(deltaZ,-25,25)*0.8+10)/100; land iff chance > roll*100) vs the frozen adapter/runtime still implementing the old public JS 70/60/50 table: the failing target vectors are the documented frozen-adapter/runtime-lag divergence hit.blow_land#1 (TON14/L2Solo#293), not a new semantic finding. hit.blow_land is demoted from blocking (79 to 77 rules); re-promote after the clean-core runtime/adapter applies the final blow-land formula and all 20 target vectors pass with zero fail/unsupported plus lead approval."
-    },
-    {
-      "ruleId": "hit.blow_land",
-      "vectorId": "blow-roll-side-dex20-p73-boundary-false",
-      "file": "hit-land.json",
-      "message": "chance: expected 2.1142330000000005, actual 100",
-      "expected": {
-        "chance": 2.1142330000000005,
-        "lands": true
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "hit.blow_land#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/293",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "Goal v13 final blow-land target vectors (chance = min(80, locBonus*heightBonus*DEX factor*blowRateFactor*((blowChanceParam+100)/100)*casterBlowMult); locBonus behind 1.3/side 1.1/front 1.0; heightBonus 1+(clamp(deltaZ,-25,25)*0.8+10)/100; land iff chance > roll*100) vs the frozen adapter/runtime still implementing the old public JS 70/60/50 table: the failing target vectors are the documented frozen-adapter/runtime-lag divergence hit.blow_land#1 (TON14/L2Solo#293), not a new semantic finding. hit.blow_land is demoted from blocking (79 to 77 rules); re-promote after the clean-core runtime/adapter applies the final blow-land formula and all 20 target vectors pass with zero fail/unsupported plus lead approval."
-    },
-    {
-      "ruleId": "hit.blow_land",
-      "vectorId": "blow-side-dex20-p73",
-      "file": "hit-land.json",
-      "message": "chance: expected 2.1142330000000005, actual 100",
-      "expected": {
-        "chance": 2.1142330000000005
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "hit.blow_land#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/293",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "Goal v13 final blow-land target vectors (chance = min(80, locBonus*heightBonus*DEX factor*blowRateFactor*((blowChanceParam+100)/100)*casterBlowMult); locBonus behind 1.3/side 1.1/front 1.0; heightBonus 1+(clamp(deltaZ,-25,25)*0.8+10)/100; land iff chance > roll*100) vs the frozen adapter/runtime still implementing the old public JS 70/60/50 table: the failing target vectors are the documented frozen-adapter/runtime-lag divergence hit.blow_land#1 (TON14/L2Solo#293), not a new semantic finding. hit.blow_land is demoted from blocking (79 to 77 rules); re-promote after the clean-core runtime/adapter applies the final blow-land formula and all 20 target vectors pass with zero fail/unsupported plus lead approval."
-    },
-    {
-      "ruleId": "hit.blow_land",
-      "vectorId": "blow-side-dex30-p73",
-      "file": "hit-land.json",
-      "message": "chance: expected 2.3026300000000006, actual 100",
-      "expected": {
-        "chance": 2.3026300000000006
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "hit.blow_land#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/293",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "Goal v13 final blow-land target vectors (chance = min(80, locBonus*heightBonus*DEX factor*blowRateFactor*((blowChanceParam+100)/100)*casterBlowMult); locBonus behind 1.3/side 1.1/front 1.0; heightBonus 1+(clamp(deltaZ,-25,25)*0.8+10)/100; land iff chance > roll*100) vs the frozen adapter/runtime still implementing the old public JS 70/60/50 table: the failing target vectors are the documented frozen-adapter/runtime-lag divergence hit.blow_land#1 (TON14/L2Solo#293), not a new semantic finding. hit.blow_land is demoted from blocking (79 to 77 rules); re-promote after the clean-core runtime/adapter applies the final blow-land formula and all 20 target vectors pass with zero fail/unsupported plus lead approval."
-    },
-    {
-      "ruleId": "hit.shield_block",
-      "vectorId": "shield-chances-20-20-f-bow",
-      "file": "hit-land.json",
-      "message": "perfect: expected 0.00530452, actual 0.05; succeed: expected 0.25729548, actual 0.24947",
-      "expected": {
-        "perfect": 0.00530452,
-        "succeed": 0.25729548
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "hit.shield_block#1",
-        "hit.shield_block#2"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): hit.shield_block#1, hit.shield_block#2; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "hit.shield_block",
-      "vectorId": "shield-chances-20-20-f-melee",
-      "file": "hit-land.json",
-      "message": "perfect: expected 0.0040804, actual 0.05; succeed: expected 0.19791959999999997, actual 0.1919",
-      "expected": {
-        "perfect": 0.0040804,
-        "succeed": 0.19791959999999997
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "hit.shield_block#1",
-        "hit.shield_block#2"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): hit.shield_block#1, hit.shield_block#2; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "hit.shield_block",
-      "vectorId": "shield-chances-40-20-f-bow",
-      "file": "hit-land.json",
-      "message": "perfect: expected 0.01060904, actual 0.05; succeed: expected 0.51459096, actual 0.49894",
-      "expected": {
-        "perfect": 0.01060904,
-        "succeed": 0.51459096
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "hit.shield_block#1",
-        "hit.shield_block#2"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): hit.shield_block#1, hit.shield_block#2; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "hit.shield_block",
-      "vectorId": "shield-chances-40-20-f-melee",
-      "file": "hit-land.json",
-      "message": "perfect: expected 0.0081608, actual 0.05; succeed: expected 0.39583919999999995, actual 0.3838",
-      "expected": {
-        "perfect": 0.0081608,
-        "succeed": 0.39583919999999995
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "hit.shield_block#1",
-        "hit.shield_block#2"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): hit.shield_block#1, hit.shield_block#2; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "hit.shield_block",
-      "vectorId": "shield-chances-5-20-f-bow",
-      "file": "hit-land.json",
-      "message": "perfect: expected 0.00132613, actual 0.05; succeed: expected 0.06432387, actual 0.0623675",
-      "expected": {
-        "perfect": 0.00132613,
-        "succeed": 0.06432387
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "hit.shield_block#1",
-        "hit.shield_block#2"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): hit.shield_block#1, hit.shield_block#2; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "hit.shield_block",
-      "vectorId": "shield-chances-5-20-f-melee",
-      "file": "hit-land.json",
-      "message": "perfect: expected 0.0010201, actual 0.05; succeed: expected 0.04947989999999999, actual 0.047975",
-      "expected": {
-        "perfect": 0.0010201,
-        "succeed": 0.04947989999999999
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "hit.shield_block#1",
-        "hit.shield_block#2"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): hit.shield_block#1, hit.shield_block#2; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "hit.shield_block",
-      "vectorId": "shield-chances-rate20-dex20",
-      "file": "hit-land.json",
-      "message": "perfect: expected 0.0040804, actual 0.05; succeed: expected 0.19791959999999997, actual 0.1919",
-      "expected": {
-        "perfect": 0.0040804,
-        "succeed": 0.19791959999999997
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "hit.shield_block#1",
-        "hit.shield_block#2"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): hit.shield_block#1, hit.shield_block#2; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "hit.shield_block",
-      "vectorId": "shield-chances-rate20-dex30",
-      "file": "hit-land.json",
-      "message": "perfect: expected 0.0048400000000000006, actual 0.05; succeed: expected 0.21516, actual 0.209",
-      "expected": {
-        "perfect": 0.0048400000000000006,
-        "succeed": 0.21516
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "hit.shield_block#1",
-        "hit.shield_block#2"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): hit.shield_block#1, hit.shield_block#2; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "hit.shield_block",
-      "vectorId": "shield-chances-rate200-dex20",
-      "file": "hit-land.json",
-      "message": "perfect: expected 0.0202, actual 0.05; succeed: expected 0.9798, actual 0.95",
-      "expected": {
-        "perfect": 0.0202,
-        "succeed": 0.9798
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "hit.shield_block#1",
-        "hit.shield_block#2"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): hit.shield_block#1, hit.shield_block#2; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "hit.shield_block",
-      "vectorId": "shield-chances-rate40-dex20",
-      "file": "hit-land.json",
-      "message": "perfect: expected 0.0081608, actual 0.05; succeed: expected 0.39583919999999995, actual 0.3838",
-      "expected": {
-        "perfect": 0.0081608,
-        "succeed": 0.39583919999999995
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "hit.shield_block#1",
-        "hit.shield_block#2"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): hit.shield_block#1, hit.shield_block#2; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "hit.shield_block",
-      "vectorId": "shield-chances-rate5-bow-dex20",
-      "file": "hit-land.json",
-      "message": "perfect: expected 0.00132613, actual 0.05; succeed: expected 0.06432387, actual 0.0623675",
-      "expected": {
-        "perfect": 0.00132613,
-        "succeed": 0.06432387
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "hit.shield_block#1",
-        "hit.shield_block#2"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): hit.shield_block#1, hit.shield_block#2; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "hit.shield_block",
-      "vectorId": "shield-chances-rate5-dex20",
-      "file": "hit-land.json",
-      "message": "perfect: expected 0.0010201, actual 0.05; succeed: expected 0.04947989999999999, actual 0.047975",
-      "expected": {
-        "perfect": 0.0010201,
-        "succeed": 0.04947989999999999
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "hit.shield_block#1",
-        "hit.shield_block#2"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): hit.shield_block#1, hit.shield_block#2; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "hit.shield_block",
-      "vectorId": "shield-outcome-block-dex99-perfect-0.03",
-      "file": "hit-land.json",
-      "message": "outcome: expected \"perfect\", actual \"succeed\"",
-      "expected": {
-        "outcome": "perfect"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "hit.shield_block#1",
-        "hit.shield_block#2"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): hit.shield_block#1, hit.shield_block#2; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "hit.shield_block",
-      "vectorId": "shield-outcome-block-dex99-perfect-0.0408",
-      "file": "hit-land.json",
-      "message": "outcome: expected \"perfect\", actual \"succeed\"",
-      "expected": {
-        "outcome": "perfect"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "hit.shield_block#1",
-        "hit.shield_block#2"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): hit.shield_block#1, hit.shield_block#2; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "hit.shield_block",
-      "vectorId": "shield-outcome-block-miss-perfect-roll-0",
-      "file": "hit-land.json",
-      "message": "outcome: expected \"failed\", actual \"succeed\"",
-      "expected": {
-        "outcome": "failed"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "hit.shield_block#1",
-        "hit.shield_block#2"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): hit.shield_block#1, hit.shield_block#2; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "hit.shield_block",
-      "vectorId": "shield-outcome-block-success-perfect-0.0202",
-      "file": "hit-land.json",
-      "message": "outcome: expected \"perfect\", actual \"succeed\"",
-      "expected": {
-        "outcome": "perfect"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "hit.shield_block#1",
-        "hit.shield_block#2"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): hit.shield_block#1, hit.shield_block#2; confirm they explain these mismatches (not new)."
-    },
-    {
       "ruleId": "karma.exp_wash",
       "vectorId": "large-exp-wash",
       "file": "karma-exp-wash.json",
@@ -6294,10 +5225,10 @@
   ],
   "mismatchAnalysis": {
     "counts": {
-      "rules": 25,
-      "vectors": 187,
-      "documentedRules": 25,
-      "documentedVectors": 187,
+      "rules": 21,
+      "vectors": 130,
+      "documentedRules": 21,
+      "documentedVectors": 130,
       "newFindingRules": 0,
       "newFindingVectors": 0
     },
@@ -7125,156 +6056,6 @@
         }
       },
       {
-        "ruleId": "crit.magic",
-        "domain": "D3",
-        "title": "Magic critical rate/roll with mCritRateMul/Add and x4 damage",
-        "conformanceClass": "vector-executable",
-        "vectors": 10,
-        "vectorIds": [
-          "magic-rate-add-negative-wit20",
-          "magic-rate-curse-of-abyss-0p7",
-          "magic-rate-wit20-add-10",
-          "magic-rate-wit20-base",
-          "magic-rate-wit20-legacy-armed-same",
-          "magic-rate-wit20-wild-magic-x4",
-          "magic-roll-chance0p5-at",
-          "magic-roll-chance0p5-below",
-          "magic-roll-chance2-at",
-          "magic-roll-chance2-below"
-        ],
-        "matchingDivergenceIds": [
-          "crit.magic#1",
-          "crit.magic#2",
-          "crit.magic#3",
-          "crit.magic#4"
-        ],
-        "divergences": [
-          {
-            "id": "crit.magic#1",
-            "classification": "implementation_gap",
-            "severity": "low",
-            "summary": "Final magic-crit target: chancePct = casterWITfactor*0.5*mCritRateMul + mCritRateAdd; crit iff random*100 < chancePct; x4 applied to the outcome-scaled base in all branches; no armed/weapon gate; flat item mCritRate keys are non-canonical legacy data and ignored; public JS clamp(8*(armed?WITmod:1)*mul+add,0,300) per-mille formula is a documented divergence; runtime alignment is a Goal v15 one-pass clean-core runtime-equivalence obligation (#293).",
-            "issue": "https://github.com/TON14/L2Solo/issues/293"
-          },
-          {
-            "id": "crit.magic#2",
-            "classification": "documented_exception",
-            "severity": "low",
-            "summary": "The weapon gate uses combat_stats.weapon_kind.is_armed(); pre-cutover JS uses !!actor.backpack.fetchEquippedWeapon(). Current weapon kinds match, and the full armed/ETC edge has not been separately pinned.",
-            "issue": "https://github.com/TON14/L2Solo/issues/293"
-          },
-          {
-            "id": "crit.magic#3",
-            "classification": "reference_divergence",
-            "severity": "low",
-            "summary": "Magic full/half resist outcomes and magic-critical ordering (R-D3a-2: crit x4 before resist applied in all branches; full-failure base 1; half base 0.5) are owned by magic.resist_outcome/damage.magic_formula and were synced to the target in Goal v11 (MSD-03 resolved); crit.magic pins the rate/x4 inputs only, and frozen runtime/adapter still implement old JS/native ordering -> Goal v15 one-pass clean-core runtime handoff TON14/L2Solo#293.",
-            "issue": "https://github.com/TON14/L2Solo/issues/293"
-          },
-          {
-            "id": "crit.magic#4",
-            "classification": "testing_note",
-            "severity": "low",
-            "summary": "The bot magic test injects a synthetic cached view mCritRateMul=4.0 (Wild Magic-shaped) directly into the bot view rather than applying a persisted bot buff; the hot player test casts real Wild Magic 1303 lvl 2 and Wind Strike 1177.",
-            "issue": "https://github.com/TON14/L2Solo/issues/293"
-          }
-        ],
-        "assessment": {
-          "verdict": "documented",
-          "label": "documented divergence (confirm; not new)",
-          "crosswalkApplied": false,
-          "note": "rule has matching divergence id(s): crit.magic#1, crit.magic#2, crit.magic#3, crit.magic#4; confirm they explain these mismatches (not new)."
-        },
-        "trackingIssue": null,
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-hot-combat-core/src/lib.rs::magic_critical_rate",
-            "crates/l2-hot-combat-core/src/lib.rs::roll_critical",
-            "crates/l2-hot-combat-core/src/lib.rs::calc_magic_damage",
-            "crates/l2-hot-combat-core/src/lib.rs::resolve_magic_skill_hit",
-            "crates/l2-hot-combat-core/src/lib.rs::compute_player_combat_stats_with_effects"
-          ],
-          "runtime": [
-            "crates/l2-server/src/game_server/skills.rs::compute_skill_damage",
-            "crates/l2-server/src/game_server/bot_visibility.rs::tick_single_bot_retaliation"
-          ]
-        },
-        "issue": "https://github.com/TON14/L2Solo/issues/293",
-        "knownDivergences": 4,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "damage.blow_formula",
-        "domain": "D3",
-        "title": "Blow damage formula with critical-damage stats, power, P.Def and random spread",
-        "conformanceClass": "vector-executable",
-        "vectors": 11,
-        "vectorIds": [
-          "blow-attribute-mod-1.2",
-          "blow-burst-2-spread-half",
-          "blow-crit-add-10",
-          "blow-crit-damage-mul-positional",
-          "blow-pdef-half",
-          "blow-positional-crit-add-10",
-          "blow-positional-crit-mul-2",
-          "blow-power-zero",
-          "blow-shield-pdef-10-pdef-40",
-          "blow-target-is-player-pvp",
-          "blow-target-mod-0.9"
-        ],
-        "matchingDivergenceIds": [
-          "damage.blow_formula#1",
-          "damage.blow_formula#2"
-        ],
-        "divergences": [
-          {
-            "id": "damage.blow_formula#1",
-            "classification": "reference_divergence",
-            "severity": "medium",
-            "summary": "Blow-formula final target: perfect block 1; else ((((P.Atk*burst + power)*spread*critDamage*positionalCritMul + (positionalCritAdd+critAdd)*6.0)*70)/(shieldP.Def+P.Def))*targetMod*attributeMod, PvP modifier when target is player, then x2 on blow crit roll (DEX factor*thirdParam)/100; continuous spread 1+(2r-1)*seed/100; no minimum-1 denominator guard. Public JS/Lisvus 70/6.5/min-1 and Mobius 77/6.1 are documented divergences; existing parity tests align when runtime aligns; runtime alignment is a Goal v15 one-pass clean-core runtime-equivalence obligation (#293).",
-            "issue": "https://github.com/TON14/L2Solo/issues/293"
-          },
-          {
-            "id": "damage.blow_formula#2",
-            "classification": "reference_divergence",
-            "severity": "low",
-            "summary": "R-D3a-4: minimum damage 1 (Lisvus) vs JS/native max(0).",
-            "issue": "https://github.com/TON14/L2Solo/issues/293"
-          }
-        ],
-        "assessment": {
-          "verdict": "documented",
-          "label": "documented divergence (confirm; not new)",
-          "crosswalkApplied": false,
-          "note": "rule has matching divergence id(s): damage.blow_formula#1, damage.blow_formula#2; confirm they explain these mismatches (not new)."
-        },
-        "trackingIssue": null,
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-hot-combat-core/src/lib.rs::calc_blow_damage",
-            "crates/l2-cold-world-core/src/hit_rules.rs::calc_blow_damage",
-            "crates/l2-hot-combat-core/src/lib.rs::blow_land_chance",
-            "crates/l2-hot-combat-core/src/lib.rs::blow_lands"
-          ],
-          "runtime": [
-            "crates/l2-server/src/game_server/blow_skills.rs::apply_blow_damage",
-            "crates/l2-server/src/game_server/blow_skills.rs::apply_charge_spender_damage"
-          ]
-        },
-        "issue": "https://github.com/TON14/L2Solo/issues/293",
-        "knownDivergences": 2,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
         "ruleId": "damage.physical_formula",
         "domain": "D3",
         "title": "Normal melee/charge physical damage formula with spread, critical branch and shots",
@@ -7417,151 +6198,6 @@
         },
         "issue": "https://github.com/TON14/L2Solo/issues/293",
         "knownDivergences": 3,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "hit.blow_land",
-        "domain": "D3",
-        "title": "Blow land chance from condition bits, position, DEX and blowRateMul",
-        "conformanceClass": "vector-executable",
-        "vectors": 20,
-        "vectorIds": [
-          "blow-behind-dex20-p73",
-          "blow-behind-dex30-p73",
-          "blow-behind-dex99-p73",
-          "blow-cap-p7300-dex20-behind",
-          "blow-casterblowmult2-dex20-behind",
-          "blow-front-dex10-p73",
-          "blow-front-dex20-p73",
-          "blow-front-dex30-p73",
-          "blow-front-zclamp-neg60-dex20",
-          "blow-front-zclamp-pos60-dex20",
-          "blow-front-zneg25-dex20",
-          "blow-front-zpos25-dex20",
-          "blow-ratefactor2-dex20-behind",
-          "blow-roll-behind-dex20-p73-below-true",
-          "blow-roll-behind-dex20-p73-boundary-false",
-          "blow-roll-cap-p7300-dex20-behind-at",
-          "blow-roll-cap-p7300-dex20-behind-below",
-          "blow-roll-side-dex20-p73-boundary-false",
-          "blow-side-dex20-p73",
-          "blow-side-dex30-p73"
-        ],
-        "matchingDivergenceIds": [
-          "hit.blow_land#1"
-        ],
-        "divergences": [
-          {
-            "id": "hit.blow_land#1",
-            "classification": "reference_divergence",
-            "severity": "medium",
-            "summary": "Blow-land final target: internal four-build formula chance = min(80, positionalBonus*heightBonus*DEX factor*blowRateFactor*((blowChanceParam+100)/100)*casterBlowMult); positional base behind 1.3/side 1.1/front 1.0; heightBonus = 1+(clamp(deltaZ,-25,25)*0.8+10)/100; land iff chance > random*100. Public JS 70/60/50 table and Mobius blowChance are documented divergences; demoted from blocking with crosswalk hit.blow_land#1 until runtime/adapter aligns. Goal v11 model+vectors synced to the target; frozen runtime/adapter still implement the old JS table -> Goal v15 one-pass clean-core runtime handoff (#293).",
-            "issue": "https://github.com/TON14/L2Solo/issues/293"
-          }
-        ],
-        "assessment": {
-          "verdict": "documented",
-          "label": "documented divergence (confirm; not new)",
-          "crosswalkApplied": true,
-          "note": "Goal v13 final blow-land target vectors (chance = min(80, locBonus*heightBonus*DEX factor*blowRateFactor*((blowChanceParam+100)/100)*casterBlowMult); locBonus behind 1.3/side 1.1/front 1.0; heightBonus 1+(clamp(deltaZ,-25,25)*0.8+10)/100; land iff chance > roll*100) vs the frozen adapter/runtime still implementing the old public JS 70/60/50 table: the failing target vectors are the documented frozen-adapter/runtime-lag divergence hit.blow_land#1 (TON14/L2Solo#293), not a new semantic finding. hit.blow_land is demoted from blocking (79 to 77 rules); re-promote after the clean-core runtime/adapter applies the final blow-land formula and all 20 target vectors pass with zero fail/unsupported plus lead approval."
-        },
-        "trackingIssue": "https://github.com/TON14/L2Solo/issues/293",
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-hot-combat-core/src/lib.rs::blow_land_chance",
-            "crates/l2-hot-combat-core/src/lib.rs::blow_lands",
-            "crates/l2-cold-world-core/src/hit_rules.rs::blow_land_chance",
-            "crates/l2-cold-world-core/src/hit_rules.rs::blow_lands"
-          ],
-          "runtime": [
-            "crates/l2-server/src/game_server/blow_skills.rs::apply_blow_damage",
-            "crates/l2-server/src/game_server/blow_skills.rs::resolve_blow_target"
-          ]
-        },
-        "issue": "https://github.com/TON14/L2Solo/issues/293",
-        "knownDivergences": 1,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "hit.shield_block",
-        "domain": "D3",
-        "title": "Shield block rate, facing angle, perfect block and shield P.Def contribution",
-        "conformanceClass": "vector-executable",
-        "vectors": 16,
-        "vectorIds": [
-          "shield-chances-20-20-f-bow",
-          "shield-chances-20-20-f-melee",
-          "shield-chances-40-20-f-bow",
-          "shield-chances-40-20-f-melee",
-          "shield-chances-5-20-f-bow",
-          "shield-chances-5-20-f-melee",
-          "shield-chances-rate20-dex20",
-          "shield-chances-rate20-dex30",
-          "shield-chances-rate200-dex20",
-          "shield-chances-rate40-dex20",
-          "shield-chances-rate5-bow-dex20",
-          "shield-chances-rate5-dex20",
-          "shield-outcome-block-dex99-perfect-0.03",
-          "shield-outcome-block-dex99-perfect-0.0408",
-          "shield-outcome-block-miss-perfect-roll-0",
-          "shield-outcome-block-success-perfect-0.0202"
-        ],
-        "matchingDivergenceIds": [
-          "hit.shield_block#1",
-          "hit.shield_block#2"
-        ],
-        "divergences": [
-          {
-            "id": "hit.shield_block#1",
-            "classification": "reference_divergence",
-            "severity": "medium",
-            "summary": "Lisvus rolls block first then a conditional perfect block (~4% effective from AltSettings AltPerfectShieldBlockRate=5 and Rnd.get(100) 0..99 boundary math); pre-cutover JS rolls a 5% unconditional perfect block first; Mobius C4 config AltPerfectShieldBlockRate=10 gives effective 9% and rolls its unconditional perfect block first. DEC-24 final target: block rolled first (shieldRate * DEX factor * facing); after a successful block, conditional perfect iff random*100 <= 2 * target DEX factor; perfect block damage 1 and never crits; shield P.Def added on block; crit-facing/triple special branch and exact factor mapping are finalized defaults; public 4% conditional and 5%/9% unconditional-first are documented divergences. Goal v11 model+vectors synced to the block-first target (MSD-02 resolved); frozen runtime/adapter still implement old JS behavior -> Goal v15 one-pass clean-core runtime-equivalence obligation (#293).",
-            "issue": "https://github.com/TON14/L2Solo/issues/293"
-          },
-          {
-            "id": "hit.shield_block#2",
-            "classification": "implementation_gap",
-            "severity": "high",
-            "summary": "G-D3a-5/6/7: generic physical skills skip shield and perfect block; hot NPC defenders always get shield_rate 0 and no shield P.Def; shieldDefAngle (skills 316/318 = 360 degrees) is ignored with a fixed 120-degree facing angle.",
-            "issue": "https://github.com/TON14/L2Solo/issues/293"
-          }
-        ],
-        "assessment": {
-          "verdict": "documented",
-          "label": "documented divergence (confirm; not new)",
-          "crosswalkApplied": false,
-          "note": "rule has matching divergence id(s): hit.shield_block#1, hit.shield_block#2; confirm they explain these mismatches (not new)."
-        },
-        "trackingIssue": null,
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-hot-combat-core/src/lib.rs::shield_block_rate",
-            "crates/l2-hot-combat-core/src/lib.rs::roll_shield_use",
-            "crates/l2-hot-combat-core/src/lib.rs::resolve_melee_hit",
-            "crates/l2-cold-world-core/src/hit_rules.rs::shield_block_rate",
-            "crates/l2-cold-world-core/src/hit_rules.rs::shield_chances",
-            "crates/l2-cold-world-core/src/hit_rules.rs::roll_shield_use"
-          ],
-          "runtime": [
-            "crates/l2-server/src/game_server/combat.rs::start_player_melee_swing",
-            "crates/l2-server/src/game_server/combat.rs::tick_single_npc_combat",
-            "crates/l2-server/src/game_server/bot_visibility.rs::tick_single_bot_retaliation",
-            "crates/l2-server/src/game_server/blow_skills.rs::apply_blow_damage",
-            "crates/l2-server/src/game_server/skills.rs::compute_skill_damage"
-          ]
-        },
-        "issue": "https://github.com/TON14/L2Solo/issues/293",
-        "knownDivergences": 2,
         "modelCorrection": {
           "level": null,
           "label": null,
@@ -7991,15 +6627,6 @@
         "note": "D-09 canonical overhit is double+truncate (four-build cross-check; decrees DEC-27); exp.overhit_bonus#2 documents the internal-canonical vs public/runtime round-half-up divergence, now reflected in the half-tie/fractional exp-overhit vectors. Frozen runtime keeps Math.round; clean-core follow-up TON14/L2Solo#361."
       },
       {
-        "ruleId": "hit.blow_land",
-        "verdict": "explained",
-        "divergenceIds": [
-          "hit.blow_land#1"
-        ],
-        "applied": true,
-        "note": "Goal v13 final blow-land target vectors (chance = min(80, locBonus*heightBonus*DEX factor*blowRateFactor*((blowChanceParam+100)/100)*casterBlowMult); locBonus behind 1.3/side 1.1/front 1.0; heightBonus 1+(clamp(deltaZ,-25,25)*0.8+10)/100; land iff chance > roll*100) vs the frozen adapter/runtime still implementing the old public JS 70/60/50 table: the failing target vectors are the documented frozen-adapter/runtime-lag divergence hit.blow_land#1 (TON14/L2Solo#293), not a new semantic finding. hit.blow_land is demoted from blocking (79 to 77 rules); re-promote after the clean-core runtime/adapter applies the final blow-land formula and all 20 target vectors pass with zero fail/unsupported plus lead approval."
-      },
-      {
         "ruleId": "karma.exp_wash",
         "verdict": "explained",
         "divergenceIds": [
@@ -8263,7 +6890,7 @@
     }
   },
   "unsupported": {
-    "vectors": 899,
+    "vectors": 893,
     "rules": 90,
     "withMatchingDivergence": 70,
     "allUnsupported": {
@@ -9154,59 +7781,6 @@
           "label": "adapter limitation (not a mismatch)",
           "crosswalkApplied": false,
           "note": "adapter limitation (not a mismatch); no matching reference divergence"
-        }
-      },
-      {
-        "ruleId": "crit.magic",
-        "vectors": 9,
-        "messages": [
-          "crit.magic: static skill data-audit vector has no pure-core evaluator",
-          "crit.magic: combined crit+damage vector requires full magic crit pipeline",
-          "crit.magic: pure magic_critical_rate takes wit:i32, not arbitrary casterWitFactor"
-        ],
-        "matchingDivergenceIds": [
-          "crit.magic#1",
-          "crit.magic#2",
-          "crit.magic#3",
-          "crit.magic#4"
-        ],
-        "divergences": [
-          {
-            "id": "crit.magic#1",
-            "classification": "implementation_gap",
-            "severity": "low",
-            "summary": "Final magic-crit target: chancePct = casterWITfactor*0.5*mCritRateMul + mCritRateAdd; crit iff random*100 < chancePct; x4 applied to the outcome-scaled base in all branches; no armed/weapon gate; flat item mCritRate keys are non-canonical legacy data and ignored; public JS clamp(8*(armed?WITmod:1)*mul+add,0,300) per-mille formula is a documented divergence; runtime alignment is a Goal v15 one-pass clean-core runtime-equivalence obligation (#293).",
-            "issue": "https://github.com/TON14/L2Solo/issues/293"
-          },
-          {
-            "id": "crit.magic#2",
-            "classification": "documented_exception",
-            "severity": "low",
-            "summary": "The weapon gate uses combat_stats.weapon_kind.is_armed(); pre-cutover JS uses !!actor.backpack.fetchEquippedWeapon(). Current weapon kinds match, and the full armed/ETC edge has not been separately pinned.",
-            "issue": "https://github.com/TON14/L2Solo/issues/293"
-          },
-          {
-            "id": "crit.magic#3",
-            "classification": "reference_divergence",
-            "severity": "low",
-            "summary": "Magic full/half resist outcomes and magic-critical ordering (R-D3a-2: crit x4 before resist applied in all branches; full-failure base 1; half base 0.5) are owned by magic.resist_outcome/damage.magic_formula and were synced to the target in Goal v11 (MSD-03 resolved); crit.magic pins the rate/x4 inputs only, and frozen runtime/adapter still implement old JS/native ordering -> Goal v15 one-pass clean-core runtime handoff TON14/L2Solo#293.",
-            "issue": "https://github.com/TON14/L2Solo/issues/293"
-          },
-          {
-            "id": "crit.magic#4",
-            "classification": "testing_note",
-            "severity": "low",
-            "summary": "The bot magic test injects a synthetic cached view mCritRateMul=4.0 (Wild Magic-shaped) directly into the bot view rather than applying a persisted bot buff; the hot player test casts real Wild Magic 1303 lvl 2 and Wind Strike 1177.",
-            "issue": "https://github.com/TON14/L2Solo/issues/293"
-          }
-        ],
-        "allUnsupported": false,
-        "existingTestExecutable": true,
-        "assessment": {
-          "verdict": "unsupported",
-          "label": "adapter limitation (not a mismatch)",
-          "crosswalkApplied": false,
-          "note": "adapter limitation (not a mismatch); related documented divergence(s): crit.magic#1, crit.magic#2, crit.magic#3, crit.magic#4"
         }
       },
       {
@@ -10271,6 +8845,58 @@
           "label": "adapter limitation (not a mismatch)",
           "crosswalkApplied": false,
           "note": "adapter limitation (not a mismatch); no matching reference divergence"
+        }
+      },
+      {
+        "ruleId": "crit.magic",
+        "vectors": 3,
+        "messages": [
+          "crit.magic: static skill data-audit vector has no pure-core evaluator",
+          "crit.magic: combined crit+damage vector requires full magic crit pipeline"
+        ],
+        "matchingDivergenceIds": [
+          "crit.magic#1",
+          "crit.magic#2",
+          "crit.magic#3",
+          "crit.magic#4"
+        ],
+        "divergences": [
+          {
+            "id": "crit.magic#1",
+            "classification": "implementation_gap",
+            "severity": "low",
+            "summary": "Final magic-crit target: chancePct = casterWITfactor*0.5*mCritRateMul + mCritRateAdd; crit iff random*100 < chancePct; x4 applied to the outcome-scaled base in all branches; no armed/weapon gate; flat item mCritRate keys are non-canonical legacy data and ignored; public JS clamp(8*(armed?WITmod:1)*mul+add,0,300) per-mille formula is a documented divergence; runtime alignment is a Goal v15 one-pass clean-core runtime-equivalence obligation (#293).",
+            "issue": "https://github.com/TON14/L2Solo/issues/293"
+          },
+          {
+            "id": "crit.magic#2",
+            "classification": "documented_exception",
+            "severity": "low",
+            "summary": "The weapon gate uses combat_stats.weapon_kind.is_armed(); pre-cutover JS uses !!actor.backpack.fetchEquippedWeapon(). Current weapon kinds match, and the full armed/ETC edge has not been separately pinned.",
+            "issue": "https://github.com/TON14/L2Solo/issues/293"
+          },
+          {
+            "id": "crit.magic#3",
+            "classification": "reference_divergence",
+            "severity": "low",
+            "summary": "Magic full/half resist outcomes and magic-critical ordering (R-D3a-2: crit x4 before resist applied in all branches; full-failure base 1; half base 0.5) are owned by magic.resist_outcome/damage.magic_formula and were synced to the target in Goal v11 (MSD-03 resolved); crit.magic pins the rate/x4 inputs only, and frozen runtime/adapter still implement old JS/native ordering -> Goal v15 one-pass clean-core runtime handoff TON14/L2Solo#293.",
+            "issue": "https://github.com/TON14/L2Solo/issues/293"
+          },
+          {
+            "id": "crit.magic#4",
+            "classification": "testing_note",
+            "severity": "low",
+            "summary": "The bot magic test injects a synthetic cached view mCritRateMul=4.0 (Wild Magic-shaped) directly into the bot view rather than applying a persisted bot buff; the hot player test casts real Wild Magic 1303 lvl 2 and Wind Strike 1177.",
+            "issue": "https://github.com/TON14/L2Solo/issues/293"
+          }
+        ],
+        "allUnsupported": false,
+        "existingTestExecutable": true,
+        "assessment": {
+          "verdict": "unsupported",
+          "label": "adapter limitation (not a mismatch)",
+          "crosswalkApplied": false,
+          "note": "adapter limitation (not a mismatch); related documented divergence(s): crit.magic#1, crit.magic#2, crit.magic#3, crit.magic#4"
         }
       },
       {
@@ -11586,42 +10212,6 @@
         "vectorId": "magic-noncrit",
         "file": "hit-crit.json",
         "message": "crit.magic: combined crit+damage vector requires full magic crit pipeline"
-      },
-      {
-        "ruleId": "crit.magic",
-        "vectorId": "magic-rate-mul100-wit30",
-        "file": "hit-crit.json",
-        "message": "crit.magic: pure magic_critical_rate takes wit:i32, not arbitrary casterWitFactor"
-      },
-      {
-        "ruleId": "crit.magic",
-        "vectorId": "magic-rate-wit30-base",
-        "file": "hit-crit.json",
-        "message": "crit.magic: pure magic_critical_rate takes wit:i32, not arbitrary casterWitFactor"
-      },
-      {
-        "ruleId": "crit.magic",
-        "vectorId": "magic-rate-wit30-wild-magic",
-        "file": "hit-crit.json",
-        "message": "crit.magic: pure magic_critical_rate takes wit:i32, not arbitrary casterWitFactor"
-      },
-      {
-        "ruleId": "crit.magic",
-        "vectorId": "magic-rate-wit30-wild-magic-add",
-        "file": "hit-crit.json",
-        "message": "crit.magic: pure magic_critical_rate takes wit:i32, not arbitrary casterWitFactor"
-      },
-      {
-        "ruleId": "crit.magic",
-        "vectorId": "magic-rate-wit40-base",
-        "file": "hit-crit.json",
-        "message": "crit.magic: pure magic_critical_rate takes wit:i32, not arbitrary casterWitFactor"
-      },
-      {
-        "ruleId": "crit.magic",
-        "vectorId": "magic-rate-wit99-no-cap",
-        "file": "hit-crit.json",
-        "message": "crit.magic: pure magic_critical_rate takes wit:i32, not arbitrary casterWitFactor"
       },
       {
         "ruleId": "crit.physical",
@@ -30023,7 +28613,7 @@
       "leanStatus": "math-model",
       "issue": "https://github.com/TON14/L2Solo/issues/293",
       "knownDivergences": 4,
-      "reason": "vector-executable: existing fixture-corpus test(s) combat_damage_and_support_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/19 oracle vectors executed); l2-c4-conformance adapter supported 10/19 vectors (pass 0, fail 10, unsupported 9).",
+      "reason": "vector-executable: existing fixture-corpus test(s) combat_damage_and_support_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/19 oracle vectors executed); l2-c4-conformance adapter supported 16/19 vectors (pass 16, fail 0, unsupported 3).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-hot-combat-core/src/lib.rs::magic_critical_rate",
@@ -30039,10 +28629,9 @@
       },
       "blocking": false,
       "executed": true,
-      "status": "fail",
+      "status": "unsupported",
       "reasons": [
-        "adapter: 10 vector(s) failed",
-        "adapter: 9 vector(s) unsupported",
+        "adapter: 3 vector(s) unsupported",
         "existing tests: 1 passed"
       ],
       "oracleVectors": {
@@ -30050,9 +28639,9 @@
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 19,
-        "adapterSupported": 10,
-        "unionLowerBound": 10,
-        "unionUpperBound": 10
+        "adapterSupported": 16,
+        "unionLowerBound": 16,
+        "unionUpperBound": 16
       },
       "oracleFiles": [
         "oracle-vectors/hit-crit.json"
@@ -30064,9 +28653,9 @@
         "crit.magic#4"
       ],
       "divergenceAssessment": {
-        "kind": "mismatch",
-        "verdict": "documented",
-        "label": "documented divergence (confirm; not new)",
+        "kind": "unsupported",
+        "verdict": "unsupported",
+        "label": "adapter limitation (not a mismatch)",
         "matchingDivergenceIds": [
           "crit.magic#1",
           "crit.magic#2",
@@ -30075,7 +28664,7 @@
         ],
         "crosswalkApplied": false,
         "issue": null,
-        "note": "rule has matching divergence id(s): crit.magic#1, crit.magic#2, crit.magic#3, crit.magic#4; confirm they explain these mismatches (not new).",
+        "note": "adapter limitation (not a mismatch); related documented divergence(s): crit.magic#1, crit.magic#2, crit.magic#3, crit.magic#4",
         "divergences": [
           {
             "id": "crit.magic#1",
@@ -30118,10 +28707,10 @@
         "hasAdapter": true,
         "vectors": 19,
         "executed": 19,
-        "supported": 10,
-        "pass": 0,
-        "fail": 10,
-        "unsupported": 9,
+        "supported": 16,
+        "pass": 16,
+        "fail": 0,
+        "unsupported": 3,
         "allUnsupported": false
       },
       "existingTests": {
@@ -30394,7 +28983,7 @@
       "leanStatus": "math-model",
       "issue": "https://github.com/TON14/L2Solo/issues/293",
       "knownDivergences": 2,
-      "reason": "vector-executable: existing fixture-corpus test(s) combat_damage_and_support_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/15 oracle vectors executed); l2-c4-conformance adapter supported 12/15 vectors (pass 1, fail 11, unsupported 3).",
+      "reason": "vector-executable: existing fixture-corpus test(s) combat_damage_and_support_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/15 oracle vectors executed); l2-c4-conformance adapter supported 12/15 vectors (pass 12, fail 0, unsupported 3).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-hot-combat-core/src/lib.rs::calc_blow_damage",
@@ -30409,9 +28998,8 @@
       },
       "blocking": false,
       "executed": true,
-      "status": "fail",
+      "status": "unsupported",
       "reasons": [
-        "adapter: 11 vector(s) failed",
         "adapter: 3 vector(s) unsupported",
         "existing tests: 1 passed"
       ],
@@ -30432,16 +29020,16 @@
         "damage.blow_formula#2"
       ],
       "divergenceAssessment": {
-        "kind": "mismatch",
-        "verdict": "documented",
-        "label": "documented divergence (confirm; not new)",
+        "kind": "unsupported",
+        "verdict": "unsupported",
+        "label": "adapter limitation (not a mismatch)",
         "matchingDivergenceIds": [
           "damage.blow_formula#1",
           "damage.blow_formula#2"
         ],
         "crosswalkApplied": false,
         "issue": null,
-        "note": "rule has matching divergence id(s): damage.blow_formula#1, damage.blow_formula#2; confirm they explain these mismatches (not new).",
+        "note": "adapter limitation (not a mismatch); related documented divergence(s): damage.blow_formula#1, damage.blow_formula#2",
         "divergences": [
           {
             "id": "damage.blow_formula#1",
@@ -30471,8 +29059,8 @@
         "vectors": 15,
         "executed": 15,
         "supported": 12,
-        "pass": 1,
-        "fail": 11,
+        "pass": 12,
+        "fail": 0,
         "unsupported": 3,
         "allUnsupported": false
       },
@@ -32046,7 +30634,7 @@
       "leanStatus": "math-model",
       "issue": "https://github.com/TON14/L2Solo/issues/293",
       "knownDivergences": 1,
-      "reason": "vector-executable: l2-c4-conformance adapter supported 20/20 vectors (pass 0, fail 20, unsupported 0).",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 20/20 vectors (pass 20, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-hot-combat-core/src/lib.rs::blow_land_chance",
@@ -32061,9 +30649,9 @@
       },
       "blocking": false,
       "executed": true,
-      "status": "fail",
+      "status": "pass",
       "reasons": [
-        "adapter: 20 vector(s) failed"
+        "adapter: 20/20 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 20,
@@ -32080,26 +30668,7 @@
       "referenceDivergenceIds": [
         "hit.blow_land#1"
       ],
-      "divergenceAssessment": {
-        "kind": "mismatch",
-        "verdict": "documented",
-        "label": "documented divergence (confirm; not new)",
-        "matchingDivergenceIds": [
-          "hit.blow_land#1"
-        ],
-        "crosswalkApplied": true,
-        "issue": "https://github.com/TON14/L2Solo/issues/293",
-        "note": "Goal v13 final blow-land target vectors (chance = min(80, locBonus*heightBonus*DEX factor*blowRateFactor*((blowChanceParam+100)/100)*casterBlowMult); locBonus behind 1.3/side 1.1/front 1.0; heightBonus 1+(clamp(deltaZ,-25,25)*0.8+10)/100; land iff chance > roll*100) vs the frozen adapter/runtime still implementing the old public JS 70/60/50 table: the failing target vectors are the documented frozen-adapter/runtime-lag divergence hit.blow_land#1 (TON14/L2Solo#293), not a new semantic finding. hit.blow_land is demoted from blocking (79 to 77 rules); re-promote after the clean-core runtime/adapter applies the final blow-land formula and all 20 target vectors pass with zero fail/unsupported plus lead approval.",
-        "divergences": [
-          {
-            "id": "hit.blow_land#1",
-            "classification": "reference_divergence",
-            "severity": "medium",
-            "summary": "Blow-land final target: internal four-build formula chance = min(80, positionalBonus*heightBonus*DEX factor*blowRateFactor*((blowChanceParam+100)/100)*casterBlowMult); positional base behind 1.3/side 1.1/front 1.0; heightBonus = 1+(clamp(deltaZ,-25,25)*0.8+10)/100; land iff chance > random*100. Public JS 70/60/50 table and Mobius blowChance are documented divergences; demoted from blocking with crosswalk hit.blow_land#1 until runtime/adapter aligns. Goal v11 model+vectors synced to the target; frozen runtime/adapter still implement the old JS table -> Goal v15 one-pass clean-core runtime handoff (#293).",
-            "issue": "https://github.com/TON14/L2Solo/issues/293"
-          }
-        ]
-      },
+      "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -32112,8 +30681,8 @@
         "vectors": 20,
         "executed": 20,
         "supported": 20,
-        "pass": 0,
-        "fail": 20,
+        "pass": 20,
+        "fail": 0,
         "unsupported": 0,
         "allUnsupported": false
       },
@@ -32535,7 +31104,7 @@
       "leanStatus": "math-model",
       "issue": "https://github.com/TON14/L2Solo/issues/293",
       "knownDivergences": 2,
-      "reason": "vector-executable: existing fixture-corpus test(s) combat_damage_and_support_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/46 oracle vectors executed); l2-c4-conformance adapter supported 46/46 vectors (pass 30, fail 16, unsupported 0).",
+      "reason": "vector-executable: existing fixture-corpus test(s) combat_damage_and_support_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/46 oracle vectors executed); l2-c4-conformance adapter supported 46/46 vectors (pass 46, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-hot-combat-core/src/lib.rs::shield_block_rate",
@@ -32555,9 +31124,9 @@
       },
       "blocking": false,
       "executed": true,
-      "status": "fail",
+      "status": "pass",
       "reasons": [
-        "adapter: 16 vector(s) failed",
+        "adapter: 46/46 vector(s) passed",
         "existing tests: 1 passed"
       ],
       "oracleVectors": {
@@ -32576,34 +31145,7 @@
         "hit.shield_block#1",
         "hit.shield_block#2"
       ],
-      "divergenceAssessment": {
-        "kind": "mismatch",
-        "verdict": "documented",
-        "label": "documented divergence (confirm; not new)",
-        "matchingDivergenceIds": [
-          "hit.shield_block#1",
-          "hit.shield_block#2"
-        ],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "rule has matching divergence id(s): hit.shield_block#1, hit.shield_block#2; confirm they explain these mismatches (not new).",
-        "divergences": [
-          {
-            "id": "hit.shield_block#1",
-            "classification": "reference_divergence",
-            "severity": "medium",
-            "summary": "Lisvus rolls block first then a conditional perfect block (~4% effective from AltSettings AltPerfectShieldBlockRate=5 and Rnd.get(100) 0..99 boundary math); pre-cutover JS rolls a 5% unconditional perfect block first; Mobius C4 config AltPerfectShieldBlockRate=10 gives effective 9% and rolls its unconditional perfect block first. DEC-24 final target: block rolled first (shieldRate * DEX factor * facing); after a successful block, conditional perfect iff random*100 <= 2 * target DEX factor; perfect block damage 1 and never crits; shield P.Def added on block; crit-facing/triple special branch and exact factor mapping are finalized defaults; public 4% conditional and 5%/9% unconditional-first are documented divergences. Goal v11 model+vectors synced to the block-first target (MSD-02 resolved); frozen runtime/adapter still implement old JS behavior -> Goal v15 one-pass clean-core runtime-equivalence obligation (#293).",
-            "issue": "https://github.com/TON14/L2Solo/issues/293"
-          },
-          {
-            "id": "hit.shield_block#2",
-            "classification": "implementation_gap",
-            "severity": "high",
-            "summary": "G-D3a-5/6/7: generic physical skills skip shield and perfect block; hot NPC defenders always get shield_rate 0 and no shield P.Def; shieldDefAngle (skills 316/318 = 360 degrees) is ignored with a fixed 120-degree facing angle.",
-            "issue": "https://github.com/TON14/L2Solo/issues/293"
-          }
-        ]
-      },
+      "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -32616,8 +31158,8 @@
         "vectors": 46,
         "executed": 46,
         "supported": 46,
-        "pass": 30,
-        "fail": 16,
+        "pass": 46,
+        "fail": 0,
         "unsupported": 0,
         "allUnsupported": false
       },
