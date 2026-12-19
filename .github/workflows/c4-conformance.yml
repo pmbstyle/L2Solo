@@ -1,4 +1,4 @@
-name: C4 conformance (advisory report + blocking stable groups)
+name: C4 Conformance (Rust vs Lean)
 
 # Independent path-filtered workflow for the C4 reference-to-Rust conformance bridge:
 #   - existing C4 Rust integration tests (run once inside the advisory pipeline; enforced blocking)
@@ -45,7 +45,7 @@ concurrency:
 
 jobs:
   c4-conformance:
-    name: C4 conformance (advisory report + blocking stable groups)
+    name: C4 Conformance (Rust vs Lean)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

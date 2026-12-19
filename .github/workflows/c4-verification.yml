@@ -1,4 +1,4 @@
-name: C4 verification (reference spec, registry and refinement)
+name: C4 Spec (Lean reference)
 
 # Independent path-filtered workflow for the clean-room C4 reference model:
 #   - l2-c4-spec-lean: hand-written Lean 4.36 spec (no Aeneas, no Mathlib)
