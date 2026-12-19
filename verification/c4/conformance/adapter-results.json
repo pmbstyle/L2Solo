@@ -5511,12 +5511,12 @@
       "vectors": 15
     },
     {
-      "executed": 0,
+      "executed": 7,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 7,
       "ruleId": "damage.life_steal",
-      "supported": 0,
+      "supported": 7,
       "unsupported": 0,
       "vectors": 7
     },
@@ -5831,12 +5831,12 @@
       "vectors": 9
     },
     {
-      "executed": 0,
+      "executed": 315,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 315,
       "ruleId": "enchant.stat_scaling",
-      "supported": 0,
+      "supported": 315,
       "unsupported": 0,
       "vectors": 315
     },
@@ -6111,22 +6111,22 @@
       "vectors": 28
     },
     {
-      "executed": 0,
+      "executed": 21,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 21,
       "ruleId": "hit.lethal_strike",
-      "supported": 0,
+      "supported": 21,
       "unsupported": 0,
       "vectors": 21
     },
     {
-      "executed": 0,
+      "executed": 11,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 11,
       "ruleId": "hit.night",
-      "supported": 0,
+      "supported": 11,
       "unsupported": 0,
       "vectors": 11
     },
@@ -8001,12 +8001,12 @@
       "vectors": 8
     },
     {
-      "executed": 0,
+      "executed": 40,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 40,
       "ruleId": "stats.hard_caps",
-      "supported": 0,
+      "supported": 40,
       "unsupported": 0,
       "vectors": 40
     },
@@ -8224,13 +8224,13 @@
   "schemaVersion": 1,
   "tool": "l2-c4-conformance",
   "totals": {
-    "executed": 4484,
+    "executed": 4878,
     "fail": 187,
-    "pass": 3361,
+    "pass": 3755,
     "rules": 316,
-    "rulesWithAdapter": 187,
-    "rulesWithAdapterExecution": 154,
-    "supported": 3548,
+    "rulesWithAdapter": 192,
+    "rulesWithAdapterExecution": 159,
+    "supported": 3942,
     "unsupported": 936,
     "vectors": 7428
   },

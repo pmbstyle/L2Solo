@@ -15,15 +15,21 @@ use crate::{
 };
 use super::d4::cmp_value;
 use l2_c4_rules_core::{
-    base_stat_mod, calc_magic_success_rate, debuff_resist_stat_code, magic_resist_outcome,
-    resolve_effect_level_depend, STAT_CON, STAT_INT, STAT_MEN, STAT_WIT,
-    MAGIC_OUTCOME_FULL, MAGIC_OUTCOME_HALF, MAGIC_OUTCOME_RESISTED, MAX_CAST_SPD, MAX_CRIT_RATE,
-    MAX_PATK_SPD, MAX_RUN_SPD,
+    base_stat_mod, calc_magic_success_rate, debuff_resist_stat_code, enchant_stat_bonus,
+    is_magic_weapon, magic_resist_outcome, resolve_effect_level_depend, weapon_enchant_class,
+    MAGIC_WEAPON_IDS, STAT_CON, STAT_INT, STAT_MEN, STAT_WIT, MAGIC_OUTCOME_FULL,
+    MAGIC_OUTCOME_HALF, MAGIC_OUTCOME_RESISTED, MAX_CAST_SPD, MAX_CRIT_RATE, MAX_PATK_SPD,
+    MAX_RUN_SPD,
+};
+use l2_c4_rules_verified::{
+    armor_enchant_def_bonus, clamp_base_stat_index, clamp_cast_spd, clamp_crit_rate,
+    clamp_patk_spd, clamp_run_spd, weapon_enchant_matk_bonus, weapon_enchant_patk_bonus,
 };
 use l2_cold_world_core::hit_rules::{
-    blow_land_chance, blow_lands, calc_blow_damage as cold_calc_blow_damage,
-    dot_tick_damage, effect_land_chance, lethal_strike, magic_level_lands, melee_reflection,
-    physical_skill, physical_skill_crit_rate as cold_physical_skill_crit_rate, roll_shield_use,
+    absorbed_hp, blow_land_chance, blow_lands, calc_blow_damage as cold_calc_blow_damage,
+    calc_lethal_strike_chance, dot_tick_damage, effect_land_chance, lethal_strike,
+    magic_level_lands, melee_reflection, physical_skill,
+    physical_skill_crit_rate as cold_physical_skill_crit_rate, roll_shield_use,
     shield_block_rate, shield_chances, CombatView, SHIELD_DEFENSE_PERFECT_BLOCK,
     SHIELD_DEFENSE_SUCCEED,
 };
@@ -67,6 +73,7 @@ pub fn adapter(rule: &str) -> Option<AdapterFn> {
         "crit.magic" => Some(crit_magic),
         "crit.physical_skill" => Some(crit_physical_skill),
         "damage.blow_formula" => Some(damage_blow_formula),
+        "damage.life_steal" => Some(damage_life_steal),
         "damage.magic_formula" => Some(damage_magic_formula),
         "damage.physical_formula" => Some(damage_physical_formula),
         "damage.physical_skill_resolution" => Some(damage_physical_skill_resolution),
@@ -77,8 +84,11 @@ pub fn adapter(rule: &str) -> Option<AdapterFn> {
         "effect.impairment_gates" => Some(effect_impairment_gates),
         "effect.periodic_ticks" => Some(effect_periodic_ticks),
         "effect.stack_displacement" => Some(effect_stack_displacement),
+        "enchant.stat_scaling" => Some(enchant_stat_scaling),
         "hit.blow_land" => Some(hit_blow_land),
         "hit.effect_land" => Some(hit_effect_land),
+        "hit.lethal_strike" => Some(hit_lethal_strike),
+        "hit.night" => Some(hit_physical),
         "hit.physical" => Some(hit_physical),
         "hit.shield_block" => Some(hit_shield_block),
         "magic.resist_outcome" => Some(magic_resist_outcome_adapter),
@@ -99,6 +109,7 @@ pub fn adapter(rule: &str) -> Option<AdapterFn> {
         "skillreq.weapon_mask_and_weapons_allowed" => Some(skillreq_weapon_mask_and_weapons_allowed),
         "stats.accuracy_evasion_crit_speed" => Some(stats_accuracy_evasion_crit_speed),
         "stats.conditional_stat_gating" => Some(stats_conditional_stat_gating),
+        "stats.hard_caps" => Some(stats_hard_caps),
         "stats.vitals_and_load" => Some(stats_vitals_and_load),
         "stats.attack_defense_formulas" => Some(stats_attack_defense_formulas),
         "stats.base_stat_composition" => Some(stats_base_stat_composition),
@@ -2289,5 +2300,222 @@ fn hit_physical(vector: &Value) -> Outcome {
     if !checked {
         return Outcome::Unsupported("hit.physical: no checkable expected fields".into());
     }
+    finish(diffs)
+}
+
+// ---------------------------------------------------------------------------
+// Batch 2 advisory adapters (5 rules, ~394 vectors)
+// ---------------------------------------------------------------------------
+
+fn stats_hard_caps(vector: &Value) -> Outcome {
+    let (Some(inputs), Some(exp)) = (inputs_of(vector), expected_of(vector)) else {
+        return Outcome::Unsupported("stats.hard_caps: missing inputs/expected".into());
+    };
+    let (Some(clamp_name), Some(val), Some(exp_val)) = (
+        s(inputs, "clamp"),
+        i(inputs, "value"),
+        i(exp, "value"),
+    ) else {
+        return Outcome::Unsupported("stats.hard_caps: missing clamp/value/expected.value".into());
+    };
+    let Ok(val_i32) = i32::try_from(val) else {
+        return Outcome::Unsupported("stats.hard_caps: value out of i32 range".into());
+    };
+    let actual: i64 = match clamp_name {
+        "clampCritRate" => i64::from(clamp_crit_rate(val_i32)),
+        "clampPatkSpd" => i64::from(clamp_patk_spd(val_i32)),
+        "clampCastSpd" => i64::from(clamp_cast_spd(val_i32)),
+        "clampRunSpd" => i64::from(clamp_run_spd(val_i32)),
+        "clampBaseStatIndex" => clamp_base_stat_index(val_i32) as i64,
+        _ => return Outcome::Unsupported("stats.hard_caps: unknown clamp name".into()),
+    };
+    let mut diffs = Vec::new();
+    cmp_i("value", exp_val, actual, &mut diffs);
+    finish(diffs)
+}
+
+fn enchant_stat_scaling(vector: &Value) -> Outcome {
+    let (Some(inputs), Some(exp)) = (inputs_of(vector), expected_of(vector)) else {
+        return Outcome::Unsupported("enchant.stat_scaling: missing inputs/expected".into());
+    };
+    if let Some(audit) = s(inputs, "audit") {
+        if audit == "MAGIC_WEAPON_IDS" {
+            let mut diffs = Vec::new();
+            let sorted = MAGIC_WEAPON_IDS.windows(2).all(|w| w[0] < w[1]);
+            if let Some(ec) = i(exp, "count") {
+                cmp_i("count", ec, MAGIC_WEAPON_IDS.len() as i64, &mut diffs);
+            }
+            if let Some(es) = b(exp, "sortedAscending") {
+                cmp_b("sortedAscending", es, sorted, &mut diffs);
+            }
+            if let Some(ef) = i(exp, "first") {
+                cmp_i("first", ef, i64::from(*MAGIC_WEAPON_IDS.first().unwrap_or(&0)), &mut diffs);
+            }
+            if let Some(el) = i(exp, "last") {
+                cmp_i("last", el, i64::from(*MAGIC_WEAPON_IDS.last().unwrap_or(&0)), &mut diffs);
+            }
+            return finish(diffs);
+        }
+        return Outcome::Unsupported("enchant.stat_scaling: unknown audit vector".into());
+    }
+    let mut diffs = Vec::new();
+    if let Some(kind) = s(inputs, "kind") {
+        let Some(level) = i(inputs, "level").and_then(|x| i32::try_from(x).ok()) else {
+            return Outcome::Unsupported("enchant.stat_scaling: missing/invalid level".into());
+        };
+        let Some(exp_bonus) = i(exp, "bonus") else {
+            return Outcome::Unsupported("enchant.stat_scaling: missing expected.bonus".into());
+        };
+        let actual = match kind {
+            "weaponPatk" => {
+                let (Some(g), Some(wc)) = (
+                    i(inputs, "grade").and_then(|x| u8::try_from(x).ok()),
+                    i(inputs, "weaponClass").and_then(|x| u8::try_from(x).ok()),
+                ) else {
+                    return Outcome::Unsupported(
+                        "enchant.stat_scaling: weaponPatk missing/invalid grade/weaponClass".into(),
+                    );
+                };
+                weapon_enchant_patk_bonus(g, wc, level)
+            }
+            "weaponMatk" => {
+                let Some(g) = i(inputs, "grade").and_then(|x| u8::try_from(x).ok()) else {
+                    return Outcome::Unsupported(
+                        "enchant.stat_scaling: weaponMatk missing/invalid grade".into(),
+                    );
+                };
+                weapon_enchant_matk_bonus(g, level)
+            }
+            "armorDef" => armor_enchant_def_bonus(level),
+            _ => return Outcome::Unsupported("enchant.stat_scaling: unknown kind".into()),
+        };
+        cmp_i("bonus", exp_bonus, i64::from(actual), &mut diffs);
+        return finish(diffs);
+    }
+    if let (Some(item_id), Some(kind_id), Some(slot), Some(patk), Some(matk)) = (
+        i(inputs, "itemId").and_then(|x| u32::try_from(x).ok()),
+        i(inputs, "kindId").and_then(|x| u8::try_from(x).ok()),
+        i(inputs, "slot").and_then(|x| u32::try_from(x).ok()),
+        opt_f(inputs, "patk"),
+        opt_f(inputs, "matk"),
+    ) {
+        if let (Some(is_weapon), Some(is_patk), Some(grade), Some(level), Some(exp_bonus)) = (
+            b(inputs, "isWeapon"),
+            b(inputs, "isPatk"),
+            i(inputs, "grade").and_then(|x| u8::try_from(x).ok()),
+            i(inputs, "level").and_then(|x| i32::try_from(x).ok()),
+            i(exp, "bonus"),
+        ) {
+            let actual = enchant_stat_bonus(
+                is_weapon,
+                is_patk,
+                item_id,
+                kind_id,
+                slot,
+                grade,
+                level,
+                patk,
+                matk,
+            );
+            cmp_i("bonus", exp_bonus, i64::from(actual), &mut diffs);
+            return finish(diffs);
+        }
+        let mut checked = false;
+        if let Some(exp_wc) = i(exp, "weaponClass") {
+            checked = true;
+            let actual = weapon_enchant_class(item_id, kind_id, slot, patk, matk);
+            cmp_i("weaponClass", exp_wc, i64::from(actual), &mut diffs);
+        }
+        if let Some(exp_m) = b(exp, "isMagicWeapon") {
+            checked = true;
+            let actual = is_magic_weapon(item_id, kind_id, patk, matk);
+            cmp_b("isMagicWeapon", exp_m, actual, &mut diffs);
+        }
+        if !checked {
+            return Outcome::Unsupported("enchant.stat_scaling: no checkable class fields".into());
+        }
+        return finish(diffs);
+    }
+    Outcome::Unsupported("enchant.stat_scaling: unknown vector shape".into())
+}
+
+fn hit_lethal_strike(vector: &Value) -> Outcome {
+    let (Some(inputs), Some(exp)) = (inputs_of(vector), expected_of(vector)) else {
+        return Outcome::Unsupported("hit.lethal_strike: missing inputs/expected".into());
+    };
+    if let Some(exp_chance) = opt_f(exp, "chancePct") {
+        let (Some(att_lv), Some(tgt_lv), Some(mag_lv)) = (
+            opt_f(inputs, "attackerLevel"),
+            opt_f(inputs, "targetLevel"),
+            opt_f(inputs, "magicLevel"),
+        ) else {
+            return Outcome::Unsupported("hit.lethal_strike: missing level inputs".into());
+        };
+        let actual = calc_lethal_strike_chance(att_lv, tgt_lv, mag_lv);
+        let mut diffs = Vec::new();
+        cmp_f("chancePct", exp_chance, actual, &mut diffs);
+        return finish(diffs);
+    }
+    if let Some(exp_out) = exp.get("outcome") {
+        let source_formula = b_or(inputs, "sourceFormula", false);
+        let magic_level = f_or(inputs, "magicLevel", 0.0);
+        let kill_chance = f_or(inputs, "killChance", 0.0);
+        let half_kill_chance = f_or(inputs, "halfKillChance", 0.0);
+        let attacker_level = f_or(inputs, "attackerLevel", 0.0);
+        let target_level = f_or(inputs, "targetLevel", 0.0);
+        let hp = f_or(inputs, "hp", 0.0);
+        let max_hp = f_or(inputs, "maxHp", 0.0);
+        let roll = f_or(inputs, "roll", 0.0);
+        let guarded = b_or(inputs, "guarded", false);
+        let rolls = [roll];
+        let mut rng = SliceRng::new(&rolls, roll);
+        let outcome = lethal_strike(
+            source_formula,
+            magic_level,
+            kill_chance,
+            half_kill_chance,
+            attacker_level,
+            target_level,
+            hp,
+            max_hp,
+            guarded,
+            &mut rng,
+        );
+        let actual = match outcome {
+            None => Value::Null,
+            Some(rem) => {
+                let kind = if source_formula {
+                    "lethal"
+                } else if rem <= 1.0 {
+                    "kill"
+                } else {
+                    "half"
+                };
+                json!({ "kind": kind, "hp": rem })
+            }
+        };
+        let mut diffs = Vec::new();
+        cmp_value("outcome", exp_out, &actual, &mut diffs);
+        return finish(diffs);
+    }
+    Outcome::Unsupported("hit.lethal_strike: unknown vector shape".into())
+}
+
+fn damage_life_steal(vector: &Value) -> Outcome {
+    let (Some(inputs), Some(exp)) = (inputs_of(vector), expected_of(vector)) else {
+        return Outcome::Unsupported("damage.life_steal: missing inputs/expected".into());
+    };
+    let (Some(percent), Some(hp_damage), Some(hp), Some(max_hp), Some(exp_heal)) = (
+        opt_f(inputs, "percent"),
+        opt_f(inputs, "hpDamage"),
+        opt_f(inputs, "hp"),
+        opt_f(inputs, "maxHp"),
+        opt_f(exp, "heal"),
+    ) else {
+        return Outcome::Unsupported("damage.life_steal: missing inputs/expected.heal".into());
+    };
+    let actual = absorbed_hp(percent, hp_damage, hp, max_hp);
+    let mut diffs = Vec::new();
+    cmp_f("heal", exp_heal, actual, &mut diffs);
     finish(diffs)
 }
