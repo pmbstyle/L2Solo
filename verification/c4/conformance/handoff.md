@@ -5,14 +5,14 @@
 ## Snapshot
 
 - Rules mapped: **316** (D1-D8); executed: **211**; not executed: **105**.
-- Oracle vectors: **7,428** in **103** files; adapter-handled (incl. unsupported) **6,002** (80.8%), adapter supported (pass+fail, vectors with a verdict) **5,133** (69.1%); existing oracle-corpus tests execute **549** (7.39%; file-level linked vectors: **626**); combined per-rule union **5,260..5,260** (70.81%..70.81%) - exact at rule level; overlap 10 rule(s) / 422..422 vector(s).
-- Coverage statement: at least 69.1% of oracle vectors have an adapter verdict (pass+fail); existing oracle tests additionally execute 549 oracle vectors at vector level (7.39%; file-level linked vectors: 626). Adapter-handled (6,002) includes unsupported outcomes and is not a verdict count.
-- Adapters: **207** rules with adapter (180 with supported verdict, 27 all-unsupported/not executable); vectors: 6,002 adapter-handled (incl. unsupported), 5,133 supported (pass+fail): 5,122 pass, 11 fail, 869 unsupported.
+- Oracle vectors: **7,428** in **103** files; adapter-handled (incl. unsupported) **6,002** (80.8%), adapter supported (pass+fail, vectors with a verdict) **5,236** (70.49%); existing oracle-corpus tests execute **549** (7.39%; file-level linked vectors: **626**); combined per-rule union **5,363..5,363** (72.2%..72.2%) - exact at rule level; overlap 10 rule(s) / 422..422 vector(s).
+- Coverage statement: at least 70.49% of oracle vectors have an adapter verdict (pass+fail); existing oracle tests additionally execute 549 oracle vectors at vector level (7.39%; file-level linked vectors: 626). Adapter-handled (6,002) includes unsupported outcomes and is not a verdict count.
+- Adapters: **207** rules with adapter (181 with supported verdict, 26 all-unsupported/not executable); vectors: 6,002 adapter-handled (incl. unsupported), 5,236 supported (pass+fail): 5,225 pass, 11 fail, 766 unsupported.
 - Existing C4 Rust tests: **40/40** passed across **6** binaries; failed: **0**.
 - Blocking gate: **PASS**; blocking rules configured: **75**.
-- Mismatch candidates: **11** vector(s) across **5** rule(s): documented divergences **5** rule(s) / 11 vector(s), new findings **0** rule(s) / **0** vector(s); unsupported (adapter limitations): **869** across **88** rule(s).
+- Mismatch candidates: **11** vector(s) across **5** rule(s): documented divergences **5** rule(s) / 11 vector(s), new findings **0** rule(s) / **0** vector(s); unsupported (adapter limitations): **766** across **87** rule(s).
 - Model correction status: **0** pending model correction rule(s); follow-up **0**; open **0**.
-- Provenance: mapping.json `9142b547b802ece244387a59a9ea8442547f8389e0d23486607bf1928af72447`; adapter-results.json `ae22ec8d5f766cd0b9ed974b493efe8e017eefdc70dfc5bde1170db67d1ee5de`; existing-test-results.json `b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6`; blocking-rules.json `7dee3d19237ce58eb3f564f1373521a5d51194a9ce0fbd06e031f7e133b9357d`; reference-divergences.json `35e489fa76b737c37f57cb5468a85e49372a3d8b3ccd15e2a988678094514627`; divergence-crosswalk.json `6fec7912bd48ba7798d863b01caa6bf08395d44cd9293c18a4210e942bc55f90`; model-corrections.json `4f4ab24a5b3211ee73312ff2201943743030e2814b432e58a1ac057689387b3a`; handoff-notes.md `fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e`.
+- Provenance: mapping.json `5d5ad7a3cf61cfc644935d84c4460b54252b463b8d4111624671ae4ac5968dd1`; adapter-results.json `252c93016a5f34f17c39599225fb31ccaf865ab0fa2e1a8d31429c5076b53302`; existing-test-results.json `b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6`; blocking-rules.json `7dee3d19237ce58eb3f564f1373521a5d51194a9ce0fbd06e031f7e133b9357d`; reference-divergences.json `35e489fa76b737c37f57cb5468a85e49372a3d8b3ccd15e2a988678094514627`; divergence-crosswalk.json `6fec7912bd48ba7798d863b01caa6bf08395d44cd9293c18a4210e942bc55f90`; model-corrections.json `4f4ab24a5b3211ee73312ff2201943743030e2814b432e58a1ac057689387b3a`; handoff-notes.md `fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e`.
 
 ## Model correction status (lead decisions)
 
@@ -40,7 +40,7 @@ This draft reflects the state at the provenance hashes above (final regeneration
 
 - Mismatch candidates: **11** vector(s) across **5** rule(s): **5** documented-divergence rule(s) (11 vector(s)) and **0** new finding rule(s) (0 vector(s)).
 - Existing C4 Rust test failures: **0** (separate from divergence cross-reference; runtime/test regressions).
-- Unsupported vectors (adapter limitations, not mismatches): **869** across **88** rule(s); matching documented divergence ids on **68** rule(s).
+- Unsupported vectors (adapter limitations, not mismatches): **766** across **87** rule(s); matching documented divergence ids on **67** rule(s).
 - Divergence crosswalk entries: **10**.
 
 ### 1.1 Mismatch candidates by assessment
@@ -78,16 +78,15 @@ None.
 
 None.
 
-### 1.3 Unsupported vectors - adapter limitations, not mismatches (869 across 88 rules)
+### 1.3 Unsupported vectors - adapter limitations, not mismatches (766 across 87 rules)
 
 An unsupported vector means an adapter was selected for the rule but could not execute that vector shape against the pure kernel; it is not a mismatch candidate. Matching documented divergence ids, when present, are informational only.
 
-- **All-unsupported adapter rules (unsupported-shape limitations; adapter produces no verdict, so NOT adapter-executable)**: **27** rule(s) / **577** vector(s): `aggro.hate_table`, `clan.invite_conditions`, `clan.level_up_cost`, `clan_war.relation_bits`, `death.npc_kill_item_drop`, `event.seven_signs_festival_kill`, `exp.experience_table`, `exp.kill_reward_eligibility`, `item.pet_locked_guards`, `pet.damage_share`, `pet.death_loss`, `pet.level_penalty`, `pet.owner_share`, `pet.xp_rates_and_caps`, `progression.level_up_skills`, `prototype.geodata_model`, `pvp.flag_state`, `quest.state_machine`, `restart.location_flags`, `sa.weapon_procs`, `siege.headquarters_and_siege_skills`, `siege.registration_eligibility`, `siege.relation_bits`, `skill.cleanse_cancel_bane`, `skillreq.conditions_and_reagents`, `store.settlement_conservation`, `trade.settlement_conservation`.
-- Of these, existing test coverage keeps **1** rule(s) executable via existing tests (`exp.experience_table`); the remaining **26** are not executable by the current harness and fall through to known-divergence/uncovered/runtime-path mapping classes. None are adapter/blocking candidates until the pure shape is exposed or the vector spec changes.
+- **All-unsupported adapter rules (unsupported-shape limitations; adapter produces no verdict, so NOT adapter-executable)**: **26** rule(s) / **474** vector(s): `aggro.hate_table`, `clan.invite_conditions`, `clan.level_up_cost`, `clan_war.relation_bits`, `death.npc_kill_item_drop`, `event.seven_signs_festival_kill`, `exp.experience_table`, `exp.kill_reward_eligibility`, `item.pet_locked_guards`, `pet.damage_share`, `pet.level_penalty`, `pet.owner_share`, `pet.xp_rates_and_caps`, `progression.level_up_skills`, `prototype.geodata_model`, `pvp.flag_state`, `quest.state_machine`, `restart.location_flags`, `sa.weapon_procs`, `siege.headquarters_and_siege_skills`, `siege.registration_eligibility`, `siege.relation_bits`, `skill.cleanse_cancel_bane`, `skillreq.conditions_and_reagents`, `store.settlement_conservation`, `trade.settlement_conservation`.
+- Of these, existing test coverage keeps **1** rule(s) executable via existing tests (`exp.experience_table`); the remaining **25** are not executable by the current harness and fall through to known-divergence/uncovered/runtime-path mapping classes. None are adapter/blocking candidates until the pure shape is exposed or the vector spec changes.
 
 | Rule | Vectors | Adapter state | Matching divergence IDs | Assessment | Model correction | Messages |
 | --- | --- | --- | --- | --- | --- | --- |
-| `pet.death_loss` | 103 | all vectors unsupported (not executable) | pet.death_loss#1, pet.death_loss#2 | all 103 vector(s) unsupported: adapter-shape limitation, not adapter-executable; rule has no existing-test coverage, so it is not executable by the current harness; related documented divergence(s): ... | - | pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates |
 | `exp.experience_table` | 78 | all vectors unsupported (not executable) | - | all 78 vector(s) unsupported: adapter-shape limitation, not adapter-executable; rule remains executable via existing test coverage only; no matching reference divergence | - | cross-reference experience-table data audit: Lisvus and Mobius threshold columns are not exposed by the Rust pure core (only l2solo data is available) |
 | `pet.owner_share` | 48 | all vectors unsupported (not executable) | pet.owner_share#1, pet.owner_share#2 | all 48 vector(s) unsupported: adapter-shape limitation, not adapter-executable; rule has no existing-test coverage, so it is not executable by the current harness; related documented divergence(s): p... | - | pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates |
 | `skillreq.conditions_and_reagents` | 36 | all vectors unsupported (not executable) | skillreq.conditions_and_reagents#1 | all 36 vector(s) unsupported: adapter-shape limitation, not adapter-executable; rule has no existing-test coverage, so it is not executable by the current harness; related documented divergence(s): s... | - | skillreq.conditions_and_reagents: charge lifecycle (add/consume/expire/death) lives in private l2-server skill runtime; l2-cold-world-core exposes CHARGE_EXPIRY_MS only and no public pure charge-stat... |
@@ -308,7 +307,7 @@ Rules with no passing executor result (not executed by an existing test or adapt
 
 ## 3. Known divergences (reference only)
 
-Rules classified `known-divergence`: **45**; other rules that carry recorded divergence counts: **179** (per-rule counts are in `mapping.json` / `conformance-report.json`; entries themselves are not duplicated here).
+Rules classified `known-divergence`: **44**; other rules that carry recorded divergence counts: **180** (per-rule counts are in `mapping.json` / `conformance-report.json`; entries themselves are not duplicated here).
 
 The authoritative divergence records (with expected/actual, decision register and classification) live in `verification/c4/reference-divergences.json`, owned by Goal 5. This section intentionally does not duplicate those entries: consult that file for the actual divergences and decisions. Divergence ids matched to current adapter mismatches/unsupported vectors are cross-referenced in section 1.
 
@@ -317,7 +316,6 @@ The authoritative divergence records (with expected/actual, decision register an
 | `death.npc_kill_item_drop` | D1 | C4 non-karma NPC-killer death item-drop branch (PlayerRateDrop) | 2 | https://github.com/TON14/L2Solo/issues/342 | - | runtime: crates/l2-server/src/game_server/death.rs::apply_pk_death_drop |
 | `event.seven_signs_festival_kill` | D1 | Seven Signs Festival run NPC kill override and offerings | 2 | https://github.com/TON14/L2Solo/issues/333 | - | runtime: crates/l2-server/src/game_server/seven_signs.rs::SevenSignsState, crates/l2-server/src/game_server/kill_rewards.rs::on_npc_killed, crates/l2-server/src/game_server/death.rs::on_player_died |
 | `pet.damage_share` | D1 | Pet damage-share accumulation, remaining-share multiplier and skipped-pet consu... | 2 | https://github.com/TON14/L2Solo/issues/322 | - | runtime: crates/l2-server/src/game_server/summon.rs::SummonState |
-| `pet.death_loss` | D1 | Pet death EXP loss and revive restoration (with C4 zone exemption) | 2 | https://github.com/TON14/L2Solo/issues/322 | - | runtime: crates/l2-server/src/game_server/summon.rs::SummonState |
 | `pet.level_penalty` | D1 | Pet damage-share level penalty table | 2 | https://github.com/TON14/L2Solo/issues/322 | - | runtime: crates/l2-server/src/game_server/summon.rs::SummonState |
 | `pet.owner_share` | D1 | Pet owner-share EXP/SP split and servitor penalty on the owner share | 2 | https://github.com/TON14/L2Solo/issues/322 | - | runtime: crates/l2-server/src/game_server/summon.rs::SummonState |
 | `pet.xp_rates_and_caps` | D1 | Pet EXP/SP rate scaling, caps, level scan and award preconditions | 2 | https://github.com/TON14/L2Solo/issues/322 | - | runtime: crates/l2-server/src/game_server/summon.rs::SummonState |

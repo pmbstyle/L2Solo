@@ -107,7 +107,7 @@ pub fn adapter(rule: &str) -> Option<AdapterFn> {
         "pet.damage_share" => Some(unsupported_pet_runtime),
         "pet.level_penalty" => Some(unsupported_pet_runtime),
         "pet.xp_rates_and_caps" => Some(unsupported_pet_runtime),
-        "pet.death_loss" => Some(unsupported_pet_runtime),
+        "pet.death_loss" => Some(pet_death_loss),
         "pet.reward_pipeline" => Some(pet_reward_pipeline),
         "event.seven_signs_festival_kill" => Some(unsupported_event_festival),
         _ => None,
@@ -3440,6 +3440,129 @@ fn pet_reward_pipeline(vector: &Value) -> Outcome {
                 };
                 cmp_i(&format!("memberAwards[index={index}].{key}"), exp, actual, &mut diffs);
             }
+        }
+    }
+    finish(diffs)
+}
+
+fn pet_stats_tables() -> Option<&'static std::collections::HashMap<i64, Vec<(i64, i64)>>> {
+    static TABLES: std::sync::OnceLock<Option<std::collections::HashMap<i64, Vec<(i64, i64)>>>> =
+        std::sync::OnceLock::new();
+    TABLES
+        .get_or_init(|| {
+            let doc = read_repo_json("data/Pets/c4-stats.json")?;
+            let rows = doc.get("rows")?.as_array()?;
+            let mut map: std::collections::HashMap<i64, Vec<(i64, i64)>> =
+                std::collections::HashMap::new();
+            for row in rows {
+                let (Some(npc_id), Some(level), Some(exp)) = (
+                    row.get("npcId").and_then(Value::as_i64),
+                    row.get("level").and_then(Value::as_i64),
+                    row.get("exp").and_then(Value::as_i64),
+                ) else {
+                    continue;
+                };
+                map.entry(npc_id).or_default().push((level, exp));
+            }
+            for entries in map.values_mut() {
+                entries.sort_by_key(|&(lv, _)| lv);
+            }
+            Some(map)
+        })
+        .as_ref()
+}
+
+fn pet_level_for_exp(table: &[(i64, i64)], exp: i64) -> i64 {
+    let mut lv = table.first().map(|&(l, _)| l).unwrap_or(1);
+    for &(row_lv, row_exp) in table {
+        if exp >= row_exp {
+            lv = row_lv;
+        } else {
+            break;
+        }
+    }
+    lv
+}
+
+fn pet_death_loss(vector: &Value) -> Outcome {
+    let Some((inputs, expected)) = inputs_expected(vector) else {
+        return Outcome::Unsupported("missing inputs/expected".to_string());
+    };
+    let (Some(npc_id), Some(level), Some(exp_before)) = (
+        ji(inputs, "npcId"),
+        ji(inputs, "level"),
+        ji(inputs, "expBefore"),
+    ) else {
+        return Outcome::Unsupported("pet.death_loss needs npcId/level/expBefore".to_string());
+    };
+    let Some(tables) = pet_stats_tables() else {
+        return Outcome::Unsupported("pet.death_loss: cannot load data/Pets/c4-stats.json".to_string());
+    };
+    let Some(table) = tables.get(&npc_id) else {
+        return Outcome::Unsupported(format!("pet.death_loss: no table for npcId {npc_id}"));
+    };
+    if table.len() < 2 {
+        return Outcome::Unsupported(format!("pet.death_loss: short table for npcId {npc_id}"));
+    }
+    let safe_level = level.max(1);
+    let idx = table.iter().position(|&(l, _)| l == safe_level);
+    let interval = match idx {
+        Some(i) if i + 1 < table.len() => table[i + 1].1.saturating_sub(table[i].1),
+        Some(i) => table[i].1.saturating_sub(table[i - 1].1),
+        None if safe_level < table[0].0 => table[1].1.saturating_sub(table[0].1),
+        None => {
+            let last = table.len() - 1;
+            table[last].1.saturating_sub(table[last - 1].1)
+        }
+    }
+    .max(0) as u128;
+    let half_bps = u128::from(c4_death_exp_loss_half_bps(safe_level as u32, false));
+    let base_loss = ((interval * half_bps) / 10_000).min(i64::MAX as u128) as i64;
+
+    let peace_zone = jbool(inputs, "peaceZone").unwrap_or(false);
+    let pvp_flag = jbool(inputs, "pvpFlag").unwrap_or(false);
+    let safe_cell = jbool(inputs, "safeCell").unwrap_or(false);
+    let recovery = clamp_pet_recovery_percent(jf(inputs, "recovery").unwrap_or(0.0));
+
+    let peace_exempt = peace_zone;
+    let quarter_applied = !peace_zone && !safe_cell && pvp_flag;
+    let death_loss = if peace_zone || safe_cell {
+        0
+    } else if pvp_flag {
+        base_loss / 4
+    } else {
+        base_loss
+    };
+    let safe_exp = exp_before.max(0);
+    let lost_exp = death_loss.min(safe_exp);
+    let exp_after = safe_exp - lost_exp;
+    let level_after = pet_level_for_exp(table, exp_after);
+    let restored = pet_revive_restored_exp(lost_exp, recovery);
+    let exp_after_revive = exp_after.saturating_add(restored);
+    let level_after_revive = pet_level_for_exp(table, exp_after_revive);
+
+    let mut diffs = Vec::new();
+    if let Some(exp_b) = jbool(expected, "peaceExempt") {
+        cmp_b("peaceExempt", exp_b, peace_exempt, &mut diffs);
+    }
+    if let Some(exp_b) = jbool(expected, "quarterApplied") {
+        cmp_b("quarterApplied", exp_b, quarter_applied, &mut diffs);
+    }
+    if let Some(exp_f) = jf(expected, "recovery") {
+        cmp_f("recovery", exp_f, recovery, &mut diffs);
+    }
+    for (key, actual) in [
+        ("baseLoss", base_loss),
+        ("deathLoss", death_loss),
+        ("lostExp", lost_exp),
+        ("expAfter", exp_after),
+        ("levelAfter", level_after),
+        ("restored", restored),
+        ("expAfterRevive", exp_after_revive),
+        ("levelAfterRevive", level_after_revive),
+    ] {
+        if let Some(exp_i) = ji(expected, key) {
+            cmp_i(key, exp_i, actual, &mut diffs);
         }
     }
     finish(diffs)
