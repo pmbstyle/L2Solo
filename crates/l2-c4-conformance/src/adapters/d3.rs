@@ -48,10 +48,11 @@ use l2_hot_combat_core::shots::{
     LoadedShots, ShotKind, finish_melee_swing,
 };
 use l2_hot_combat_core::{
-    attack_times, c4_blow_land_chance, c4_blow_lands, c4_blow_raw_damage, c4_magic_crit_rate_pct,
-    c4_roll_shield, c4_shield_chances, calc_accur, calc_atk_spd, calc_blow_damage,
-    calc_bow_attack_times, calc_cast_spd, calc_critical, calc_evasion, calc_level_mod,
-    calc_magic_damage, calc_melee_damage, calc_m_def, calc_p_atk, calc_p_def, calc_skill_hit_time,
+    attack_times, c4_blow_land_chance, c4_blow_lands, c4_blow_raw_damage, c4_calc_melee_damage,
+    c4_magic_crit_rate_pct, c4_magic_outcome, c4_magic_outcome_damage, c4_roll_shield,
+    c4_shield_chances, calc_accur, calc_atk_spd, calc_blow_damage, calc_bow_attack_times,
+    calc_cast_spd, calc_critical, calc_evasion, calc_level_mod, calc_magic_damage,
+    calc_melee_damage, calc_m_def, calc_p_atk, calc_p_def, calc_skill_hit_time,
     calc_skill_mp_cost, calc_speed, critical_anger_add, hit_chance, is_playable_entity_id,
     js_round, magic_critical_rate, physical_skill_crit_rate, pvp_multiplier, roll_critical,
     roll_physical_skill_crit, target_modifier, DamageModifierStats, EffectStatModifiers,
@@ -704,25 +705,41 @@ fn magic_resist_outcome_adapter(vector: &Value) -> Outcome {
     let Some(exp) = expected_of(vector) else { return Outcome::Unsupported("missing expected".into()) };
     let mut diffs = Vec::new();
     if let Some(outcome) = s(inputs, "outcome") {
-        // Half-resist damage application: existing runtime rule rounds damage * 0.5.
-        let damage = i(inputs, "damage").unwrap_or(0);
-        let actual = match outcome {
-            "resisted" => 0,
-            "half" => cold_js_round(damage as f64 * 0.5) as i64,
-            "full" => damage,
+        let damage = i(inputs, "damage").unwrap_or(0) as f64;
+        let code = match outcome {
+            "full" => 0,
+            "half" => 1,
+            "resisted" => 2,
             _ => return Outcome::Unsupported("magic.resist_outcome: unknown damage outcome".into()),
         };
+        let magic_crit = b_or(inputs, "magicCritical", false);
+        let actual = c4_magic_outcome_damage(damage, code, magic_crit);
         compare_i(exp, "damage", actual, &mut diffs);
         return finish(diffs);
     }
-    let raw = magic_resist_outcome(
-        f_or(inputs, "attackerLevel", 0.0),
-        f_or(inputs, "targetLevel", 0.0),
-        f_or(inputs, "magicLevel", 0.0),
-        f_or(inputs, "levelDepend", 0.0),
-        f_or(inputs, "roll1", 0.5),
-        f_or(inputs, "roll2", 0.5),
-    );
+    let raw = if inputs.get("skillMagicLevel").is_some()
+        || inputs.get("casterWitFactor").is_some()
+        || inputs.get("targetWitFactor").is_some()
+    {
+        c4_magic_outcome(
+            f_or(inputs, "targetLevel", 0.0),
+            f_or(inputs, "skillMagicLevel", 0.0),
+            f_or(inputs, "targetWitFactor", 1.0),
+            f_or(inputs, "casterWitFactor", 1.0),
+            i(inputs, "casterState").unwrap_or(0) as i32,
+            f_or(inputs, "roll1", 0.5),
+            f_or(inputs, "roll2", 0.5),
+        )
+    } else {
+        magic_resist_outcome(
+            f_or(inputs, "attackerLevel", 0.0),
+            f_or(inputs, "targetLevel", 0.0),
+            f_or(inputs, "magicLevel", 0.0),
+            f_or(inputs, "levelDepend", 0.0),
+            f_or(inputs, "roll1", 0.5),
+            f_or(inputs, "roll2", 0.5),
+        )
+    };
     let name = match raw {
         MAGIC_OUTCOME_FULL => "full",
         MAGIC_OUTCOME_HALF => "half",
@@ -2084,7 +2101,7 @@ fn damage_physical_formula(vector: &Value) -> Outcome {
     let crit_add = opt_f(inputs, "critDamageAdd")
         .or_else(|| opt_f(inputs, "critAdd"))
         .unwrap_or(0.0);
-    let raw = calc_melee_damage(
+    let raw = c4_calc_melee_damage(
         p_atk,
         p_atk_rnd,
         p_def,
@@ -2107,7 +2124,7 @@ fn damage_physical_formula(vector: &Value) -> Outcome {
         cmp_f("nativeDamage", en, rounded.max(0.0), &mut diffs);
     }
     if let Some(ed) = opt_f(exp, "damage") {
-        cmp_f("damage", ed, rounded, &mut diffs);
+        cmp_f("damage", ed, raw.trunc().max(0.0), &mut diffs);
     }
     finish(diffs)
 }

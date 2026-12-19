@@ -7,12 +7,12 @@
     "timestamps": false,
     "inputs": {
       "mapping.json": {
-        "sha256": "220f12fee4192b11e248949867fbeac379fe346e911b601cb6fb73caeecc2b20",
+        "sha256": "31a775b3e13c87e8757078aed6a0fc520bd58050bcf35f29552f3ebeea25328b",
         "bytes": 646951
       },
       "adapter-results.json": {
-        "sha256": "e512da050448f88cbca4e89dff7bf5430740920a70b0e4252bb79d40319f98ed",
-        "bytes": 430234
+        "sha256": "6b7b028a9eb2a28b504d2c1a44361027b809d72620fb4e3e92db0d55cd59184c",
+        "bytes": 422080
       },
       "existing-test-results.json": {
         "sha256": "b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6",
@@ -31,8 +31,8 @@
         "bytes": 738814
       },
       "divergence-crosswalk.json": {
-        "sha256": "4dbf8c3c07b651b975ba2a3671f45602a86a0cba598ac1a97d09bd5b3232da14",
-        "bytes": 10301
+        "sha256": "b0cee1aee867f85aa76cdaca736331a5b042b6677d4725004422653d8defe22f",
+        "bytes": 8665
       },
       "model-corrections.json": {
         "sha256": "4f4ab24a5b3211ee73312ff2201943743030e2814b432e58a1ac057689387b3a",
@@ -46,8 +46,8 @@
       "executed": 211,
       "notExecuted": 105,
       "byStatus": {
-        "pass": 107,
-        "fail": 20,
+        "pass": 109,
+        "fail": 18,
         "unsupported": 84,
         "not-executed": 105
       },
@@ -75,8 +75,8 @@
       "total": 7428,
       "adapterHandled": 6002,
       "adapterSupported": 5109,
-      "adapterPass": 5024,
-      "adapterFail": 85,
+      "adapterPass": 5042,
+      "adapterFail": 67,
       "adapterUnsupported": 893,
       "executableByExistingOracleTests": 626,
       "fileLevelByExistingOracleTests": 626,
@@ -125,27 +125,27 @@
       "rulesWithAdapter": 207,
       "rulesExecuted": 207,
       "rulesSupported": 180,
-      "rulesFullyPassing": 103,
-      "rulesWithFailures": 20,
+      "rulesFullyPassing": 105,
+      "rulesWithFailures": 18,
       "rulesWithUnsupported": 90,
       "rulesAllUnsupported": 27,
       "vectors": 7428,
       "executed": 6002,
       "supported": 5109,
       "rulesWithAdapterExecution": 180,
-      "pass": 5024,
-      "fail": 85,
+      "pass": 5042,
+      "fail": 67,
       "unsupported": 893
     },
     "failures": {
-      "adapter": 85,
+      "adapter": 67,
       "existingTests": 0
     },
     "mismatches": {
-      "vectors": 85,
-      "rules": 20,
-      "documentedRules": 20,
-      "documentedVectors": 85,
+      "vectors": 67,
+      "rules": 18,
+      "documentedRules": 18,
+      "documentedVectors": 67,
       "newFindingRules": 0,
       "newFindingVectors": 0,
       "existingTestFailures": 0
@@ -283,12 +283,12 @@
       "rules": 185,
       "executed": 185,
       "notExecuted": 0,
-      "passing": 107,
-      "failing": 20,
+      "passing": 109,
+      "failing": 18,
       "unsupported": 58,
       "byStatus": {
-        "pass": 107,
-        "fail": 20,
+        "pass": 109,
+        "fail": 18,
         "unsupported": 58,
         "not-executed": 0
       },
@@ -306,8 +306,8 @@
         "rulesExecuted": 181,
         "supported": 5109,
         "executed": 5503,
-        "pass": 5024,
-        "fail": 85,
+        "pass": 5042,
+        "fail": 67,
         "unsupported": 394,
         "allUnsupportedRules": 1
       },
@@ -631,12 +631,12 @@
       "rules": 71,
       "executed": 60,
       "notExecuted": 11,
-      "passing": 27,
-      "failing": 5,
+      "passing": 29,
+      "failing": 3,
       "unsupported": 28,
       "byStatus": {
-        "pass": 27,
-        "fail": 5,
+        "pass": 29,
+        "fail": 3,
         "unsupported": 28,
         "not-executed": 11
       },
@@ -654,8 +654,8 @@
         "rulesExecuted": 59,
         "supported": 1919,
         "executed": 2103,
-        "pass": 1887,
-        "fail": 32,
+        "pass": 1905,
+        "fail": 14,
         "unsupported": 184,
         "allUnsupportedRules": 3
       },
@@ -916,8 +916,8 @@
     "total": 7428,
     "adapterHandled": 6002,
     "adapterSupported": 5109,
-    "adapterPass": 5024,
-    "adapterFail": 85,
+    "adapterPass": 5042,
+    "adapterFail": 67,
     "adapterUnsupported": 893,
     "executableByExistingOracleTests": 626,
     "fileLevelByExistingOracleTests": 626,
@@ -1046,16 +1046,16 @@
     "rulesWithAdapter": 207,
     "rulesExecuted": 207,
     "rulesSupported": 180,
-    "rulesFullyPassing": 103,
-    "rulesWithFailures": 20,
+    "rulesFullyPassing": 105,
+    "rulesWithFailures": 18,
     "rulesWithUnsupported": 90,
     "rulesAllUnsupported": 27,
     "vectors": 7428,
     "executed": 6002,
     "supported": 5109,
     "rulesWithAdapterExecution": 180,
-    "pass": 5024,
-    "fail": 85,
+    "pass": 5042,
+    "fail": 67,
     "unsupported": 893
   },
   "failures": [
@@ -1160,152 +1160,6 @@
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
       "divergenceNote": "D-02/DEC-14 canonical declaration requires level>=3 and 15+ members on both sides, waiving the target member minimum only for a return declaration, with the admin member-count switch; clan_war.declaration_requirements#1 documents the frozen-runtime manual/target exemption lag. Clean-core follow-up TON14/L2Solo#364/#334."
-    },
-    {
-      "ruleId": "damage.physical_formula",
-      "vectorId": "melee-qa-16",
-      "file": "damage-formulas.json",
-      "message": "damage: expected 87, actual 88",
-      "expected": {
-        "damage": 87,
-        "raw": 87.5
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "damage.physical_formula#1",
-        "damage.physical_formula#2",
-        "damage.physical_formula#3"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): damage.physical_formula#1, damage.physical_formula#2, damage.physical_formula#3; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "damage.physical_formula",
-      "vectorId": "melee-qa-20",
-      "file": "damage-formulas.json",
-      "message": "damage: expected 402, actual 403",
-      "expected": {
-        "damage": 402,
-        "raw": 402.5
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "damage.physical_formula#1",
-        "damage.physical_formula#2",
-        "damage.physical_formula#3"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): damage.physical_formula#1, damage.physical_formula#2, damage.physical_formula#3; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "damage.physical_formula",
-      "vectorId": "melee-qa-22",
-      "file": "damage-formulas.json",
-      "message": "damage: expected 78, actual 79",
-      "expected": {
-        "damage": 78,
-        "raw": 78.75
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "damage.physical_formula#1",
-        "damage.physical_formula#2",
-        "damage.physical_formula#3"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): damage.physical_formula#1, damage.physical_formula#2, damage.physical_formula#3; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "damage.physical_formula",
-      "vectorId": "melee-qa-23",
-      "file": "damage-formulas.json",
-      "message": "raw: expected 104.64999999999999, actual 105; damage: expected 104, actual 105",
-      "expected": {
-        "damage": 104,
-        "raw": 104.64999999999999
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "damage.physical_formula#1",
-        "damage.physical_formula#2",
-        "damage.physical_formula#3"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): damage.physical_formula#1, damage.physical_formula#2, damage.physical_formula#3; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "damage.physical_formula",
-      "vectorId": "melee-qa-25",
-      "file": "damage-formulas.json",
-      "message": "damage: expected 87, actual 88",
-      "expected": {
-        "damage": 87,
-        "raw": 87.5
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "damage.physical_formula#1",
-        "damage.physical_formula#2",
-        "damage.physical_formula#3"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): damage.physical_formula#1, damage.physical_formula#2, damage.physical_formula#3; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "damage.physical_formula",
-      "vectorId": "melee-skill-power-negative",
-      "file": "damage-formulas.json",
-      "message": "raw: expected 140, actual 70; rounded: expected 140, actual 70; nativeDamage: expected 140, actual 70",
-      "expected": {
-        "c4MinDamage": 140,
-        "nativeDamage": 140,
-        "raw": 140,
-        "rounded": 140,
-        "truncTowardZero": 140
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "damage.physical_formula#1",
-        "damage.physical_formula#2",
-        "damage.physical_formula#3"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): damage.physical_formula#1, damage.physical_formula#2, damage.physical_formula#3; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "damage.physical_formula",
-      "vectorId": "melee-spread-1",
-      "file": "damage-formulas.json",
-      "message": "raw: expected 104.99996499999999, actual 105",
-      "expected": {
-        "c4MinDamage": 105,
-        "nativeDamage": 105,
-        "raw": 104.99996499999999,
-        "rounded": 105,
-        "truncTowardZero": 104
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "damage.physical_formula#1",
-        "damage.physical_formula#2",
-        "damage.physical_formula#3"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): damage.physical_formula#1, damage.physical_formula#2, damage.physical_formula#3; confirm they explain these mismatches (not new)."
     },
     {
       "ruleId": "damage.physical_skill_resolution",
@@ -2807,203 +2661,6 @@
       "divergenceNote": "karma.exp_wash#2 (tested_only: native i32 karma counter / i64 EXP magnitude capping vs pre-cutover JS |exp|/260 flooring) is the documented divergence covering this mismatch; confirm and do not treat as new."
     },
     {
-      "ruleId": "magic.resist_outcome",
-      "vectorId": "resist-damage-crit-full",
-      "file": "hit-land.json",
-      "message": "damage: expected 400, actual 100",
-      "expected": {
-        "damage": 400
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "magic.resist_outcome#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/293",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "Goal v13 final magic-resist target vectors: 7 two-stage outcome rows (r1 = clamp(((targetLevel-skillMagicLevel)*7-130+adjust)*(targetWIT/casterWIT)^2,0,95), full failure iff r1 > roll1*100; else r2 = clamp(((targetLevel-skillMagicLevel)*7-100+adjust)*(targetWIT/casterWIT)^2,1,95), half iff r2 > roll2*100; adjust 0 for caster state 0/1 and +160 otherwise) and 7 damage rows (crit x4 applied to the negative outcome-scaled base: full base, half base x0.5, full-failure base 1; truncation toward zero with no min-1 guard). The frozen adapter/runtime still implements the old JS/native 1.3^diff success rate and magic damage (resisted 0, half jsRound with min-1, crit ignored or halved after crit): 11 of 14 target vectors currently mismatch (outcome rows resist-full-roll1, resist-half-roll2, resist-first-stage-boundary-full, resist-second-stage-boundary-full, resist-state2-half report expected full/half vs adapter resisted; damage rows half-round-down 50 vs 51, half-round-up 51 vs 52, resisted 1 vs 0, crit-full 400 vs 100, crit-half 202 vs 51, crit-resisted 4 vs 0). These are the documented frozen-adapter/runtime-lag divergence magic.resist_outcome#1 (TON14/L2Solo#293), not a new semantic finding. magic.resist_outcome is advisory (demoted from blocking); re-promote after the clean-core runtime/adapter applies the final two-stage helper and all 14 target vectors pass with zero fail/unsupported plus lead approval."
-    },
-    {
-      "ruleId": "magic.resist_outcome",
-      "vectorId": "resist-damage-crit-half",
-      "file": "hit-land.json",
-      "message": "damage: expected 202, actual 51",
-      "expected": {
-        "damage": 202
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "magic.resist_outcome#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/293",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "Goal v13 final magic-resist target vectors: 7 two-stage outcome rows (r1 = clamp(((targetLevel-skillMagicLevel)*7-130+adjust)*(targetWIT/casterWIT)^2,0,95), full failure iff r1 > roll1*100; else r2 = clamp(((targetLevel-skillMagicLevel)*7-100+adjust)*(targetWIT/casterWIT)^2,1,95), half iff r2 > roll2*100; adjust 0 for caster state 0/1 and +160 otherwise) and 7 damage rows (crit x4 applied to the negative outcome-scaled base: full base, half base x0.5, full-failure base 1; truncation toward zero with no min-1 guard). The frozen adapter/runtime still implements the old JS/native 1.3^diff success rate and magic damage (resisted 0, half jsRound with min-1, crit ignored or halved after crit): 11 of 14 target vectors currently mismatch (outcome rows resist-full-roll1, resist-half-roll2, resist-first-stage-boundary-full, resist-second-stage-boundary-full, resist-state2-half report expected full/half vs adapter resisted; damage rows half-round-down 50 vs 51, half-round-up 51 vs 52, resisted 1 vs 0, crit-full 400 vs 100, crit-half 202 vs 51, crit-resisted 4 vs 0). These are the documented frozen-adapter/runtime-lag divergence magic.resist_outcome#1 (TON14/L2Solo#293), not a new semantic finding. magic.resist_outcome is advisory (demoted from blocking); re-promote after the clean-core runtime/adapter applies the final two-stage helper and all 14 target vectors pass with zero fail/unsupported plus lead approval."
-    },
-    {
-      "ruleId": "magic.resist_outcome",
-      "vectorId": "resist-damage-crit-resisted",
-      "file": "hit-land.json",
-      "message": "damage: expected 4, actual 0",
-      "expected": {
-        "damage": 4
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "magic.resist_outcome#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/293",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "Goal v13 final magic-resist target vectors: 7 two-stage outcome rows (r1 = clamp(((targetLevel-skillMagicLevel)*7-130+adjust)*(targetWIT/casterWIT)^2,0,95), full failure iff r1 > roll1*100; else r2 = clamp(((targetLevel-skillMagicLevel)*7-100+adjust)*(targetWIT/casterWIT)^2,1,95), half iff r2 > roll2*100; adjust 0 for caster state 0/1 and +160 otherwise) and 7 damage rows (crit x4 applied to the negative outcome-scaled base: full base, half base x0.5, full-failure base 1; truncation toward zero with no min-1 guard). The frozen adapter/runtime still implements the old JS/native 1.3^diff success rate and magic damage (resisted 0, half jsRound with min-1, crit ignored or halved after crit): 11 of 14 target vectors currently mismatch (outcome rows resist-full-roll1, resist-half-roll2, resist-first-stage-boundary-full, resist-second-stage-boundary-full, resist-state2-half report expected full/half vs adapter resisted; damage rows half-round-down 50 vs 51, half-round-up 51 vs 52, resisted 1 vs 0, crit-full 400 vs 100, crit-half 202 vs 51, crit-resisted 4 vs 0). These are the documented frozen-adapter/runtime-lag divergence magic.resist_outcome#1 (TON14/L2Solo#293), not a new semantic finding. magic.resist_outcome is advisory (demoted from blocking); re-promote after the clean-core runtime/adapter applies the final two-stage helper and all 14 target vectors pass with zero fail/unsupported plus lead approval."
-    },
-    {
-      "ruleId": "magic.resist_outcome",
-      "vectorId": "resist-damage-half-round-down",
-      "file": "hit-land.json",
-      "message": "damage: expected 50, actual 51",
-      "expected": {
-        "damage": 50
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "magic.resist_outcome#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/293",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "Goal v13 final magic-resist target vectors: 7 two-stage outcome rows (r1 = clamp(((targetLevel-skillMagicLevel)*7-130+adjust)*(targetWIT/casterWIT)^2,0,95), full failure iff r1 > roll1*100; else r2 = clamp(((targetLevel-skillMagicLevel)*7-100+adjust)*(targetWIT/casterWIT)^2,1,95), half iff r2 > roll2*100; adjust 0 for caster state 0/1 and +160 otherwise) and 7 damage rows (crit x4 applied to the negative outcome-scaled base: full base, half base x0.5, full-failure base 1; truncation toward zero with no min-1 guard). The frozen adapter/runtime still implements the old JS/native 1.3^diff success rate and magic damage (resisted 0, half jsRound with min-1, crit ignored or halved after crit): 11 of 14 target vectors currently mismatch (outcome rows resist-full-roll1, resist-half-roll2, resist-first-stage-boundary-full, resist-second-stage-boundary-full, resist-state2-half report expected full/half vs adapter resisted; damage rows half-round-down 50 vs 51, half-round-up 51 vs 52, resisted 1 vs 0, crit-full 400 vs 100, crit-half 202 vs 51, crit-resisted 4 vs 0). These are the documented frozen-adapter/runtime-lag divergence magic.resist_outcome#1 (TON14/L2Solo#293), not a new semantic finding. magic.resist_outcome is advisory (demoted from blocking); re-promote after the clean-core runtime/adapter applies the final two-stage helper and all 14 target vectors pass with zero fail/unsupported plus lead approval."
-    },
-    {
-      "ruleId": "magic.resist_outcome",
-      "vectorId": "resist-damage-half-round-up",
-      "file": "hit-land.json",
-      "message": "damage: expected 51, actual 52",
-      "expected": {
-        "damage": 51
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "magic.resist_outcome#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/293",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "Goal v13 final magic-resist target vectors: 7 two-stage outcome rows (r1 = clamp(((targetLevel-skillMagicLevel)*7-130+adjust)*(targetWIT/casterWIT)^2,0,95), full failure iff r1 > roll1*100; else r2 = clamp(((targetLevel-skillMagicLevel)*7-100+adjust)*(targetWIT/casterWIT)^2,1,95), half iff r2 > roll2*100; adjust 0 for caster state 0/1 and +160 otherwise) and 7 damage rows (crit x4 applied to the negative outcome-scaled base: full base, half base x0.5, full-failure base 1; truncation toward zero with no min-1 guard). The frozen adapter/runtime still implements the old JS/native 1.3^diff success rate and magic damage (resisted 0, half jsRound with min-1, crit ignored or halved after crit): 11 of 14 target vectors currently mismatch (outcome rows resist-full-roll1, resist-half-roll2, resist-first-stage-boundary-full, resist-second-stage-boundary-full, resist-state2-half report expected full/half vs adapter resisted; damage rows half-round-down 50 vs 51, half-round-up 51 vs 52, resisted 1 vs 0, crit-full 400 vs 100, crit-half 202 vs 51, crit-resisted 4 vs 0). These are the documented frozen-adapter/runtime-lag divergence magic.resist_outcome#1 (TON14/L2Solo#293), not a new semantic finding. magic.resist_outcome is advisory (demoted from blocking); re-promote after the clean-core runtime/adapter applies the final two-stage helper and all 14 target vectors pass with zero fail/unsupported plus lead approval."
-    },
-    {
-      "ruleId": "magic.resist_outcome",
-      "vectorId": "resist-damage-resisted",
-      "file": "hit-land.json",
-      "message": "damage: expected 1, actual 0",
-      "expected": {
-        "damage": 1
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "magic.resist_outcome#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/293",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "Goal v13 final magic-resist target vectors: 7 two-stage outcome rows (r1 = clamp(((targetLevel-skillMagicLevel)*7-130+adjust)*(targetWIT/casterWIT)^2,0,95), full failure iff r1 > roll1*100; else r2 = clamp(((targetLevel-skillMagicLevel)*7-100+adjust)*(targetWIT/casterWIT)^2,1,95), half iff r2 > roll2*100; adjust 0 for caster state 0/1 and +160 otherwise) and 7 damage rows (crit x4 applied to the negative outcome-scaled base: full base, half base x0.5, full-failure base 1; truncation toward zero with no min-1 guard). The frozen adapter/runtime still implements the old JS/native 1.3^diff success rate and magic damage (resisted 0, half jsRound with min-1, crit ignored or halved after crit): 11 of 14 target vectors currently mismatch (outcome rows resist-full-roll1, resist-half-roll2, resist-first-stage-boundary-full, resist-second-stage-boundary-full, resist-state2-half report expected full/half vs adapter resisted; damage rows half-round-down 50 vs 51, half-round-up 51 vs 52, resisted 1 vs 0, crit-full 400 vs 100, crit-half 202 vs 51, crit-resisted 4 vs 0). These are the documented frozen-adapter/runtime-lag divergence magic.resist_outcome#1 (TON14/L2Solo#293), not a new semantic finding. magic.resist_outcome is advisory (demoted from blocking); re-promote after the clean-core runtime/adapter applies the final two-stage helper and all 14 target vectors pass with zero fail/unsupported plus lead approval."
-    },
-    {
-      "ruleId": "magic.resist_outcome",
-      "vectorId": "resist-first-stage-boundary-full",
-      "file": "hit-land.json",
-      "message": "outcome: expected \"full\", actual \"resisted\"",
-      "expected": {
-        "outcome": "full",
-        "r1": 10,
-        "r2": 40
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "magic.resist_outcome#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/293",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "Goal v13 final magic-resist target vectors: 7 two-stage outcome rows (r1 = clamp(((targetLevel-skillMagicLevel)*7-130+adjust)*(targetWIT/casterWIT)^2,0,95), full failure iff r1 > roll1*100; else r2 = clamp(((targetLevel-skillMagicLevel)*7-100+adjust)*(targetWIT/casterWIT)^2,1,95), half iff r2 > roll2*100; adjust 0 for caster state 0/1 and +160 otherwise) and 7 damage rows (crit x4 applied to the negative outcome-scaled base: full base, half base x0.5, full-failure base 1; truncation toward zero with no min-1 guard). The frozen adapter/runtime still implements the old JS/native 1.3^diff success rate and magic damage (resisted 0, half jsRound with min-1, crit ignored or halved after crit): 11 of 14 target vectors currently mismatch (outcome rows resist-full-roll1, resist-half-roll2, resist-first-stage-boundary-full, resist-second-stage-boundary-full, resist-state2-half report expected full/half vs adapter resisted; damage rows half-round-down 50 vs 51, half-round-up 51 vs 52, resisted 1 vs 0, crit-full 400 vs 100, crit-half 202 vs 51, crit-resisted 4 vs 0). These are the documented frozen-adapter/runtime-lag divergence magic.resist_outcome#1 (TON14/L2Solo#293), not a new semantic finding. magic.resist_outcome is advisory (demoted from blocking); re-promote after the clean-core runtime/adapter applies the final two-stage helper and all 14 target vectors pass with zero fail/unsupported plus lead approval."
-    },
-    {
-      "ruleId": "magic.resist_outcome",
-      "vectorId": "resist-full-roll1",
-      "file": "hit-land.json",
-      "message": "outcome: expected \"full\", actual \"resisted\"",
-      "expected": {
-        "outcome": "full",
-        "r1": 10,
-        "r2": 40
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "magic.resist_outcome#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/293",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "Goal v13 final magic-resist target vectors: 7 two-stage outcome rows (r1 = clamp(((targetLevel-skillMagicLevel)*7-130+adjust)*(targetWIT/casterWIT)^2,0,95), full failure iff r1 > roll1*100; else r2 = clamp(((targetLevel-skillMagicLevel)*7-100+adjust)*(targetWIT/casterWIT)^2,1,95), half iff r2 > roll2*100; adjust 0 for caster state 0/1 and +160 otherwise) and 7 damage rows (crit x4 applied to the negative outcome-scaled base: full base, half base x0.5, full-failure base 1; truncation toward zero with no min-1 guard). The frozen adapter/runtime still implements the old JS/native 1.3^diff success rate and magic damage (resisted 0, half jsRound with min-1, crit ignored or halved after crit): 11 of 14 target vectors currently mismatch (outcome rows resist-full-roll1, resist-half-roll2, resist-first-stage-boundary-full, resist-second-stage-boundary-full, resist-state2-half report expected full/half vs adapter resisted; damage rows half-round-down 50 vs 51, half-round-up 51 vs 52, resisted 1 vs 0, crit-full 400 vs 100, crit-half 202 vs 51, crit-resisted 4 vs 0). These are the documented frozen-adapter/runtime-lag divergence magic.resist_outcome#1 (TON14/L2Solo#293), not a new semantic finding. magic.resist_outcome is advisory (demoted from blocking); re-promote after the clean-core runtime/adapter applies the final two-stage helper and all 14 target vectors pass with zero fail/unsupported plus lead approval."
-    },
-    {
-      "ruleId": "magic.resist_outcome",
-      "vectorId": "resist-half-roll2",
-      "file": "hit-land.json",
-      "message": "outcome: expected \"half\", actual \"resisted\"",
-      "expected": {
-        "outcome": "half",
-        "r1": 10,
-        "r2": 40
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "magic.resist_outcome#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/293",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "Goal v13 final magic-resist target vectors: 7 two-stage outcome rows (r1 = clamp(((targetLevel-skillMagicLevel)*7-130+adjust)*(targetWIT/casterWIT)^2,0,95), full failure iff r1 > roll1*100; else r2 = clamp(((targetLevel-skillMagicLevel)*7-100+adjust)*(targetWIT/casterWIT)^2,1,95), half iff r2 > roll2*100; adjust 0 for caster state 0/1 and +160 otherwise) and 7 damage rows (crit x4 applied to the negative outcome-scaled base: full base, half base x0.5, full-failure base 1; truncation toward zero with no min-1 guard). The frozen adapter/runtime still implements the old JS/native 1.3^diff success rate and magic damage (resisted 0, half jsRound with min-1, crit ignored or halved after crit): 11 of 14 target vectors currently mismatch (outcome rows resist-full-roll1, resist-half-roll2, resist-first-stage-boundary-full, resist-second-stage-boundary-full, resist-state2-half report expected full/half vs adapter resisted; damage rows half-round-down 50 vs 51, half-round-up 51 vs 52, resisted 1 vs 0, crit-full 400 vs 100, crit-half 202 vs 51, crit-resisted 4 vs 0). These are the documented frozen-adapter/runtime-lag divergence magic.resist_outcome#1 (TON14/L2Solo#293), not a new semantic finding. magic.resist_outcome is advisory (demoted from blocking); re-promote after the clean-core runtime/adapter applies the final two-stage helper and all 14 target vectors pass with zero fail/unsupported plus lead approval."
-    },
-    {
-      "ruleId": "magic.resist_outcome",
-      "vectorId": "resist-second-stage-boundary-full",
-      "file": "hit-land.json",
-      "message": "outcome: expected \"full\", actual \"resisted\"",
-      "expected": {
-        "outcome": "full",
-        "r1": 10,
-        "r2": 40
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "magic.resist_outcome#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/293",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "Goal v13 final magic-resist target vectors: 7 two-stage outcome rows (r1 = clamp(((targetLevel-skillMagicLevel)*7-130+adjust)*(targetWIT/casterWIT)^2,0,95), full failure iff r1 > roll1*100; else r2 = clamp(((targetLevel-skillMagicLevel)*7-100+adjust)*(targetWIT/casterWIT)^2,1,95), half iff r2 > roll2*100; adjust 0 for caster state 0/1 and +160 otherwise) and 7 damage rows (crit x4 applied to the negative outcome-scaled base: full base, half base x0.5, full-failure base 1; truncation toward zero with no min-1 guard). The frozen adapter/runtime still implements the old JS/native 1.3^diff success rate and magic damage (resisted 0, half jsRound with min-1, crit ignored or halved after crit): 11 of 14 target vectors currently mismatch (outcome rows resist-full-roll1, resist-half-roll2, resist-first-stage-boundary-full, resist-second-stage-boundary-full, resist-state2-half report expected full/half vs adapter resisted; damage rows half-round-down 50 vs 51, half-round-up 51 vs 52, resisted 1 vs 0, crit-full 400 vs 100, crit-half 202 vs 51, crit-resisted 4 vs 0). These are the documented frozen-adapter/runtime-lag divergence magic.resist_outcome#1 (TON14/L2Solo#293), not a new semantic finding. magic.resist_outcome is advisory (demoted from blocking); re-promote after the clean-core runtime/adapter applies the final two-stage helper and all 14 target vectors pass with zero fail/unsupported plus lead approval."
-    },
-    {
-      "ruleId": "magic.resist_outcome",
-      "vectorId": "resist-state2-half",
-      "file": "hit-land.json",
-      "message": "outcome: expected \"half\", actual \"resisted\"",
-      "expected": {
-        "outcome": "half",
-        "r1": 30,
-        "r2": 60
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "magic.resist_outcome#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/293",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "Goal v13 final magic-resist target vectors: 7 two-stage outcome rows (r1 = clamp(((targetLevel-skillMagicLevel)*7-130+adjust)*(targetWIT/casterWIT)^2,0,95), full failure iff r1 > roll1*100; else r2 = clamp(((targetLevel-skillMagicLevel)*7-100+adjust)*(targetWIT/casterWIT)^2,1,95), half iff r2 > roll2*100; adjust 0 for caster state 0/1 and +160 otherwise) and 7 damage rows (crit x4 applied to the negative outcome-scaled base: full base, half base x0.5, full-failure base 1; truncation toward zero with no min-1 guard). The frozen adapter/runtime still implements the old JS/native 1.3^diff success rate and magic damage (resisted 0, half jsRound with min-1, crit ignored or halved after crit): 11 of 14 target vectors currently mismatch (outcome rows resist-full-roll1, resist-half-roll2, resist-first-stage-boundary-full, resist-second-stage-boundary-full, resist-state2-half report expected full/half vs adapter resisted; damage rows half-round-down 50 vs 51, half-round-up 51 vs 52, resisted 1 vs 0, crit-full 400 vs 100, crit-half 202 vs 51, crit-resisted 4 vs 0). These are the documented frozen-adapter/runtime-lag divergence magic.resist_outcome#1 (TON14/L2Solo#293), not a new semantic finding. magic.resist_outcome is advisory (demoted from blocking); re-promote after the clean-core runtime/adapter applies the final two-stage helper and all 14 target vectors pass with zero fail/unsupported plus lead approval."
-    },
-    {
       "ruleId": "party.group_scope",
       "vectorId": "partial-damage-pool",
       "file": "party-scope.json",
@@ -3377,10 +3034,10 @@
   ],
   "mismatchAnalysis": {
     "counts": {
-      "rules": 20,
-      "vectors": 85,
-      "documentedRules": 20,
-      "documentedVectors": 85,
+      "rules": 18,
+      "vectors": 67,
+      "documentedRules": 18,
+      "documentedVectors": 67,
       "newFindingRules": 0,
       "newFindingVectors": 0
     },
@@ -4109,81 +3766,6 @@
         }
       },
       {
-        "ruleId": "damage.physical_formula",
-        "domain": "D3",
-        "title": "Normal melee/charge physical damage formula with spread, critical branch and shots",
-        "conformanceClass": "vector-executable",
-        "vectors": 7,
-        "vectorIds": [
-          "melee-qa-16",
-          "melee-qa-20",
-          "melee-qa-22",
-          "melee-qa-23",
-          "melee-qa-25",
-          "melee-skill-power-negative",
-          "melee-spread-1"
-        ],
-        "matchingDivergenceIds": [
-          "damage.physical_formula#1",
-          "damage.physical_formula#2",
-          "damage.physical_formula#3"
-        ],
-        "divergences": [
-          {
-            "id": "damage.physical_formula#1",
-            "classification": "reference_divergence",
-            "severity": "medium",
-            "summary": "Lisvus physical damage applies 70 + 0..10% post-P.Def spread with minimum 1; JS/native use a symmetric percent pAtkRnd spread and floor 0; Mobius/NodeL2 formulas differ. DEC-24; runtime alignment is a Goal v15 one-pass clean-core runtime-equivalence obligation (#293). Final target (A6/R-D3a-3): continuous symmetric per-weapon random-damage spread 1+(2r-1)*seed/100 (weapon random_damage seed 1/5/10/20); outgoing raw = 70*P.Atk/(P.Def+shieldP.Def) for normal physical; Lisvus fixed 0..10% spread and min-1 are documented divergences; JS discrete-step spread is a documented divergence.",
-            "issue": "https://github.com/TON14/L2Solo/issues/293"
-          },
-          {
-            "id": "damage.physical_formula#2",
-            "classification": "reference_divergence",
-            "severity": "low",
-            "summary": "R-D3a-4: Lisvus physical/blow returns at least 1 for positive damage while JS/native round and floor at 0.",
-            "issue": "https://github.com/TON14/L2Solo/issues/293"
-          },
-          {
-            "id": "damage.physical_formula#3",
-            "classification": "reference_divergence",
-            "severity": "low",
-            "summary": "pDef <= 0/non-finite: native/hot guards pDef to 1, while pre-cutover JS Formulas.calcMeleeDamage divides by raw pDef (Infinity/NaN). The melee-pdef-zero/negative vectors pin the native guard; no known live input reaches this edge because item/monster P.Def is positive.",
-            "issue": "https://github.com/TON14/L2Solo/issues/293"
-          }
-        ],
-        "assessment": {
-          "verdict": "documented",
-          "label": "documented divergence (confirm; not new)",
-          "crosswalkApplied": false,
-          "note": "rule has matching divergence id(s): damage.physical_formula#1, damage.physical_formula#2, damage.physical_formula#3; confirm they explain these mismatches (not new)."
-        },
-        "trackingIssue": null,
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-hot-combat-core/src/lib.rs::calc_melee_damage",
-            "crates/l2-hot-combat-core/src/lib.rs::resolve_melee_hit",
-            "crates/l2-cold-world-core/src/hit_rules.rs::calc_melee_damage",
-            "crates/l2-cold-world-core/src/hit_rules.rs::melee_inner",
-            "crates/l2-cold-world-core/src/hit_rules.rs::melee"
-          ],
-          "runtime": [
-            "crates/l2-server/src/game_server/combat.rs::start_player_melee_swing",
-            "crates/l2-server/src/game_server/combat.rs::tick_single_npc_combat",
-            "crates/l2-server/src/game_server/bot_visibility.rs::tick_single_bot_retaliation",
-            "crates/l2-server/src/game_server/skills.rs::compute_skill_damage",
-            "crates/l2-server/src/game_server/blow_skills.rs::apply_charge_spender_damage"
-          ]
-        },
-        "issue": "https://github.com/TON14/L2Solo/issues/293",
-        "knownDivergences": 3,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
         "ruleId": "damage.physical_skill_resolution",
         "domain": "D3",
         "title": "Physical skill hit resolution: shield roll, formula choice, modifiers, skill crit and rounding",
@@ -4251,64 +3833,6 @@
         },
         "issue": "https://github.com/TON14/L2Solo/issues/293",
         "knownDivergences": 3,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "magic.resist_outcome",
-        "domain": "D3",
-        "title": "Magic-level FULL/HALF/RESISTED outcome and half-damage scaling",
-        "conformanceClass": "vector-executable",
-        "vectors": 11,
-        "vectorIds": [
-          "resist-damage-crit-full",
-          "resist-damage-crit-half",
-          "resist-damage-crit-resisted",
-          "resist-damage-half-round-down",
-          "resist-damage-half-round-up",
-          "resist-damage-resisted",
-          "resist-first-stage-boundary-full",
-          "resist-full-roll1",
-          "resist-half-roll2",
-          "resist-second-stage-boundary-full",
-          "resist-state2-half"
-        ],
-        "matchingDivergenceIds": [
-          "magic.resist_outcome#1"
-        ],
-        "divergences": [
-          {
-            "id": "magic.resist_outcome#1",
-            "classification": "reference_divergence",
-            "severity": "medium",
-            "summary": "Lisvus/Mobius set full-failure magic damage to 1, apply x4 magic crit only on full success and skip the failure branch for non-player attackers; pre-cutover JS/native deal 0 on resistance and may roll crit before halving. Final target (A6/R-D3a-2): crit x4 rolled before the two-stage resist check and applied to the outcome-scaled base in all branches; full-failure base 1; half base x0.5; full-success base; two-stage helper r1=clamp(((targetLevel-skillMagicLevel)*7-130+adjust)*(targetWIT/casterWIT)^2,0,95), full failure iff r1 > random*100; else r2=clamp(((targetLevel-skillMagicLevel)*7-100+adjust)*(targetWIT/casterWIT)^2,1,95), half iff r2 > random*100; adjust 0 for caster state 0/1, +160 otherwise; non-full outcomes emit attack-failed/resisted messages. Public emulator and JS/native behaviors are documented divergences. Goal v11 model+vectors synced (MSD-03 resolved); frozen runtime/adapter still implement old JS/native behavior -> Goal v15 one-pass clean-core runtime handoff TON14/L2Solo#293; magic.resist_outcome is advisory in the 75-rule blocking set (demoted from 80 with crosswalk explanation, re-promoted after Goal v15 one-pass clean-core runtime alignment and 14/14 pass with lead approval).",
-            "issue": "https://github.com/TON14/L2Solo/issues/293"
-          }
-        ],
-        "assessment": {
-          "verdict": "documented",
-          "label": "documented divergence (confirm; not new)",
-          "crosswalkApplied": true,
-          "note": "Goal v13 final magic-resist target vectors: 7 two-stage outcome rows (r1 = clamp(((targetLevel-skillMagicLevel)*7-130+adjust)*(targetWIT/casterWIT)^2,0,95), full failure iff r1 > roll1*100; else r2 = clamp(((targetLevel-skillMagicLevel)*7-100+adjust)*(targetWIT/casterWIT)^2,1,95), half iff r2 > roll2*100; adjust 0 for caster state 0/1 and +160 otherwise) and 7 damage rows (crit x4 applied to the negative outcome-scaled base: full base, half base x0.5, full-failure base 1; truncation toward zero with no min-1 guard). The frozen adapter/runtime still implements the old JS/native 1.3^diff success rate and magic damage (resisted 0, half jsRound with min-1, crit ignored or halved after crit): 11 of 14 target vectors currently mismatch (outcome rows resist-full-roll1, resist-half-roll2, resist-first-stage-boundary-full, resist-second-stage-boundary-full, resist-state2-half report expected full/half vs adapter resisted; damage rows half-round-down 50 vs 51, half-round-up 51 vs 52, resisted 1 vs 0, crit-full 400 vs 100, crit-half 202 vs 51, crit-resisted 4 vs 0). These are the documented frozen-adapter/runtime-lag divergence magic.resist_outcome#1 (TON14/L2Solo#293), not a new semantic finding. magic.resist_outcome is advisory (demoted from blocking); re-promote after the clean-core runtime/adapter applies the final two-stage helper and all 14 target vectors pass with zero fail/unsupported plus lead approval."
-        },
-        "trackingIssue": "https://github.com/TON14/L2Solo/issues/293",
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-c4-rules-core/src/lib.rs::magic_resist_outcome",
-            "crates/l2-hot-combat-core/src/lib.rs::resolve_magic_skill_hit",
-            "crates/l2-cold-world-core/src/hit_rules.rs::magic_skill"
-          ],
-          "runtime": [
-            "crates/l2-server/src/game_server/skills.rs::compute_skill_damage",
-            "crates/l2-server/src/game_server/bot_visibility.rs::tick_single_bot_retaliation"
-          ]
-        },
-        "issue": "https://github.com/TON14/L2Solo/issues/293",
-        "knownDivergences": 1,
         "modelCorrection": {
           "level": null,
           "label": null,
@@ -4677,15 +4201,6 @@
         ],
         "applied": true,
         "note": "karma.exp_wash#2 (tested_only: native i32 karma counter / i64 EXP magnitude capping vs pre-cutover JS |exp|/260 flooring) is the documented divergence covering this mismatch; confirm and do not treat as new."
-      },
-      {
-        "ruleId": "magic.resist_outcome",
-        "verdict": "explained",
-        "divergenceIds": [
-          "magic.resist_outcome#1"
-        ],
-        "applied": true,
-        "note": "Goal v13 final magic-resist target vectors: 7 two-stage outcome rows (r1 = clamp(((targetLevel-skillMagicLevel)*7-130+adjust)*(targetWIT/casterWIT)^2,0,95), full failure iff r1 > roll1*100; else r2 = clamp(((targetLevel-skillMagicLevel)*7-100+adjust)*(targetWIT/casterWIT)^2,1,95), half iff r2 > roll2*100; adjust 0 for caster state 0/1 and +160 otherwise) and 7 damage rows (crit x4 applied to the negative outcome-scaled base: full base, half base x0.5, full-failure base 1; truncation toward zero with no min-1 guard). The frozen adapter/runtime still implements the old JS/native 1.3^diff success rate and magic damage (resisted 0, half jsRound with min-1, crit ignored or halved after crit): 11 of 14 target vectors currently mismatch (outcome rows resist-full-roll1, resist-half-roll2, resist-first-stage-boundary-full, resist-second-stage-boundary-full, resist-state2-half report expected full/half vs adapter resisted; damage rows half-round-down 50 vs 51, half-round-up 51 vs 52, resisted 1 vs 0, crit-full 400 vs 100, crit-half 202 vs 51, crit-resisted 4 vs 0). These are the documented frozen-adapter/runtime-lag divergence magic.resist_outcome#1 (TON14/L2Solo#293), not a new semantic finding. magic.resist_outcome is advisory (demoted from blocking); re-promote after the clean-core runtime/adapter applies the final two-stage helper and all 14 target vectors pass with zero fail/unsupported plus lead approval."
       },
       {
         "ruleId": "party.distribution_mode",
@@ -27361,7 +26876,7 @@
       "leanStatus": "math-model",
       "issue": "https://github.com/TON14/L2Solo/issues/293",
       "knownDivergences": 3,
-      "reason": "vector-executable: existing fixture-corpus test(s) combat_damage_and_support_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/26 oracle vectors executed); l2-c4-conformance adapter supported 26/26 vectors (pass 19, fail 7, unsupported 0).",
+      "reason": "vector-executable: existing fixture-corpus test(s) combat_damage_and_support_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/26 oracle vectors executed); l2-c4-conformance adapter supported 26/26 vectors (pass 26, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-hot-combat-core/src/lib.rs::calc_melee_damage",
@@ -27380,9 +26895,9 @@
       },
       "blocking": false,
       "executed": true,
-      "status": "fail",
+      "status": "pass",
       "reasons": [
-        "adapter: 7 vector(s) failed",
+        "adapter: 26/26 vector(s) passed",
         "existing tests: 1 passed"
       ],
       "oracleVectors": {
@@ -27402,42 +26917,7 @@
         "damage.physical_formula#2",
         "damage.physical_formula#3"
       ],
-      "divergenceAssessment": {
-        "kind": "mismatch",
-        "verdict": "documented",
-        "label": "documented divergence (confirm; not new)",
-        "matchingDivergenceIds": [
-          "damage.physical_formula#1",
-          "damage.physical_formula#2",
-          "damage.physical_formula#3"
-        ],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "rule has matching divergence id(s): damage.physical_formula#1, damage.physical_formula#2, damage.physical_formula#3; confirm they explain these mismatches (not new).",
-        "divergences": [
-          {
-            "id": "damage.physical_formula#1",
-            "classification": "reference_divergence",
-            "severity": "medium",
-            "summary": "Lisvus physical damage applies 70 + 0..10% post-P.Def spread with minimum 1; JS/native use a symmetric percent pAtkRnd spread and floor 0; Mobius/NodeL2 formulas differ. DEC-24; runtime alignment is a Goal v15 one-pass clean-core runtime-equivalence obligation (#293). Final target (A6/R-D3a-3): continuous symmetric per-weapon random-damage spread 1+(2r-1)*seed/100 (weapon random_damage seed 1/5/10/20); outgoing raw = 70*P.Atk/(P.Def+shieldP.Def) for normal physical; Lisvus fixed 0..10% spread and min-1 are documented divergences; JS discrete-step spread is a documented divergence.",
-            "issue": "https://github.com/TON14/L2Solo/issues/293"
-          },
-          {
-            "id": "damage.physical_formula#2",
-            "classification": "reference_divergence",
-            "severity": "low",
-            "summary": "R-D3a-4: Lisvus physical/blow returns at least 1 for positive damage while JS/native round and floor at 0.",
-            "issue": "https://github.com/TON14/L2Solo/issues/293"
-          },
-          {
-            "id": "damage.physical_formula#3",
-            "classification": "reference_divergence",
-            "severity": "low",
-            "summary": "pDef <= 0/non-finite: native/hot guards pDef to 1, while pre-cutover JS Formulas.calcMeleeDamage divides by raw pDef (Infinity/NaN). The melee-pdef-zero/negative vectors pin the native guard; no known live input reaches this edge because item/monster P.Def is positive.",
-            "issue": "https://github.com/TON14/L2Solo/issues/293"
-          }
-        ]
-      },
+      "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -27450,8 +26930,8 @@
         "vectors": 26,
         "executed": 26,
         "supported": 26,
-        "pass": 19,
-        "fail": 7,
+        "pass": 26,
+        "fail": 0,
         "unsupported": 0,
         "allUnsupported": false
       },
@@ -29208,7 +28688,7 @@
       "leanStatus": "math-model",
       "issue": "https://github.com/TON14/L2Solo/issues/293",
       "knownDivergences": 1,
-      "reason": "vector-executable: l2-c4-conformance adapter supported 14/14 vectors (pass 3, fail 11, unsupported 0).",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 14/14 vectors (pass 14, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-c4-rules-core/src/lib.rs::magic_resist_outcome",
@@ -29222,9 +28702,9 @@
       },
       "blocking": false,
       "executed": true,
-      "status": "fail",
+      "status": "pass",
       "reasons": [
-        "adapter: 11 vector(s) failed"
+        "adapter: 14/14 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 14,
@@ -29241,26 +28721,7 @@
       "referenceDivergenceIds": [
         "magic.resist_outcome#1"
       ],
-      "divergenceAssessment": {
-        "kind": "mismatch",
-        "verdict": "documented",
-        "label": "documented divergence (confirm; not new)",
-        "matchingDivergenceIds": [
-          "magic.resist_outcome#1"
-        ],
-        "crosswalkApplied": true,
-        "issue": "https://github.com/TON14/L2Solo/issues/293",
-        "note": "Goal v13 final magic-resist target vectors: 7 two-stage outcome rows (r1 = clamp(((targetLevel-skillMagicLevel)*7-130+adjust)*(targetWIT/casterWIT)^2,0,95), full failure iff r1 > roll1*100; else r2 = clamp(((targetLevel-skillMagicLevel)*7-100+adjust)*(targetWIT/casterWIT)^2,1,95), half iff r2 > roll2*100; adjust 0 for caster state 0/1 and +160 otherwise) and 7 damage rows (crit x4 applied to the negative outcome-scaled base: full base, half base x0.5, full-failure base 1; truncation toward zero with no min-1 guard). The frozen adapter/runtime still implements the old JS/native 1.3^diff success rate and magic damage (resisted 0, half jsRound with min-1, crit ignored or halved after crit): 11 of 14 target vectors currently mismatch (outcome rows resist-full-roll1, resist-half-roll2, resist-first-stage-boundary-full, resist-second-stage-boundary-full, resist-state2-half report expected full/half vs adapter resisted; damage rows half-round-down 50 vs 51, half-round-up 51 vs 52, resisted 1 vs 0, crit-full 400 vs 100, crit-half 202 vs 51, crit-resisted 4 vs 0). These are the documented frozen-adapter/runtime-lag divergence magic.resist_outcome#1 (TON14/L2Solo#293), not a new semantic finding. magic.resist_outcome is advisory (demoted from blocking); re-promote after the clean-core runtime/adapter applies the final two-stage helper and all 14 target vectors pass with zero fail/unsupported plus lead approval.",
-        "divergences": [
-          {
-            "id": "magic.resist_outcome#1",
-            "classification": "reference_divergence",
-            "severity": "medium",
-            "summary": "Lisvus/Mobius set full-failure magic damage to 1, apply x4 magic crit only on full success and skip the failure branch for non-player attackers; pre-cutover JS/native deal 0 on resistance and may roll crit before halving. Final target (A6/R-D3a-2): crit x4 rolled before the two-stage resist check and applied to the outcome-scaled base in all branches; full-failure base 1; half base x0.5; full-success base; two-stage helper r1=clamp(((targetLevel-skillMagicLevel)*7-130+adjust)*(targetWIT/casterWIT)^2,0,95), full failure iff r1 > random*100; else r2=clamp(((targetLevel-skillMagicLevel)*7-100+adjust)*(targetWIT/casterWIT)^2,1,95), half iff r2 > random*100; adjust 0 for caster state 0/1, +160 otherwise; non-full outcomes emit attack-failed/resisted messages. Public emulator and JS/native behaviors are documented divergences. Goal v11 model+vectors synced (MSD-03 resolved); frozen runtime/adapter still implement old JS/native behavior -> Goal v15 one-pass clean-core runtime handoff TON14/L2Solo#293; magic.resist_outcome is advisory in the 75-rule blocking set (demoted from 80 with crosswalk explanation, re-promoted after Goal v15 one-pass clean-core runtime alignment and 14/14 pass with lead approval).",
-            "issue": "https://github.com/TON14/L2Solo/issues/293"
-          }
-        ]
-      },
+      "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -29273,8 +28734,8 @@
         "vectors": 14,
         "executed": 14,
         "supported": 14,
-        "pass": 3,
-        "fail": 11,
+        "pass": 14,
+        "fail": 0,
         "unsupported": 0,
         "allUnsupported": false
       },

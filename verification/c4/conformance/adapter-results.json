@@ -173,155 +173,6 @@
     },
     {
       "expected": {
-        "c4MinDamage": 105,
-        "nativeDamage": 105,
-        "raw": 104.99996499999999,
-        "rounded": 105,
-        "truncTowardZero": 104
-      },
-      "file": "damage-formulas.json",
-      "inputs": {
-        "pAtk": 100,
-        "pAtkRnd": 20,
-        "pDef": 80,
-        "spreadRoll": 0.999999
-      },
-      "message": "raw: expected 104.99996499999999, actual 105",
-      "ruleId": "damage.physical_formula",
-      "vectorId": "melee-spread-1"
-    },
-    {
-      "expected": {
-        "c4MinDamage": 140,
-        "nativeDamage": 140,
-        "raw": 140,
-        "rounded": 140,
-        "truncTowardZero": 140
-      },
-      "file": "damage-formulas.json",
-      "inputs": {
-        "pAtk": 100,
-        "pAtkRnd": 10,
-        "pDef": 50,
-        "skillPower": -50,
-        "spreadRoll": 0.5
-      },
-      "message": "raw: expected 140, actual 70; rounded: expected 140, actual 70; nativeDamage: expected 140, actual 70",
-      "ruleId": "damage.physical_formula",
-      "vectorId": "melee-skill-power-negative"
-    },
-    {
-      "expected": {
-        "damage": 87,
-        "raw": 87.5
-      },
-      "file": "damage-formulas.json",
-      "inputs": {
-        "critAdd": 0,
-        "critMul": 1,
-        "critical": false,
-        "expected": 87.5,
-        "pAtk": 100,
-        "pAtkRnd": 20,
-        "pDef": 80,
-        "skillPower": 0,
-        "soulshot": false,
-        "spreadRoll": 0.5
-      },
-      "message": "damage: expected 87, actual 88",
-      "ruleId": "damage.physical_formula",
-      "vectorId": "melee-qa-16"
-    },
-    {
-      "expected": {
-        "damage": 402,
-        "raw": 402.5
-      },
-      "file": "damage-formulas.json",
-      "inputs": {
-        "critAdd": 10,
-        "critMul": 1.5,
-        "critical": true,
-        "expected": 402.5,
-        "pAtk": 100,
-        "pAtkRnd": 20,
-        "pDef": 80,
-        "skillPower": 50,
-        "soulshot": false,
-        "spreadRoll": 0.5
-      },
-      "message": "damage: expected 402, actual 403",
-      "ruleId": "damage.physical_formula",
-      "vectorId": "melee-qa-20"
-    },
-    {
-      "expected": {
-        "damage": 78,
-        "raw": 78.75
-      },
-      "file": "damage-formulas.json",
-      "inputs": {
-        "critAdd": 0,
-        "critMul": 1,
-        "critical": false,
-        "expected": 78.75,
-        "pAtk": 100,
-        "pAtkRnd": 20,
-        "pDef": 80,
-        "skillPower": 0,
-        "soulshot": false,
-        "spreadRoll": 0.25
-      },
-      "message": "damage: expected 78, actual 79",
-      "ruleId": "damage.physical_formula",
-      "vectorId": "melee-qa-22"
-    },
-    {
-      "expected": {
-        "damage": 104,
-        "raw": 104.64999999999999
-      },
-      "file": "damage-formulas.json",
-      "inputs": {
-        "critAdd": 0,
-        "critMul": 1,
-        "critical": false,
-        "expected": 105,
-        "pAtk": 100,
-        "pAtkRnd": 20,
-        "pDef": 80,
-        "skillPower": 0,
-        "soulshot": false,
-        "spreadRoll": 0.99
-      },
-      "message": "raw: expected 104.64999999999999, actual 105; damage: expected 104, actual 105",
-      "ruleId": "damage.physical_formula",
-      "vectorId": "melee-qa-23"
-    },
-    {
-      "expected": {
-        "damage": 87,
-        "raw": 87.5
-      },
-      "file": "damage-formulas.json",
-      "inputs": {
-        "critAdd": 0,
-        "critMul": 1,
-        "critical": false,
-        "expected": 87.5,
-        "pAtk": 100,
-        "pAtkRnd": 0,
-        "pDef": 80,
-        "skillPower": 0,
-        "soulshot": false,
-        "spreadRoll": 0.5
-      },
-      "message": "damage: expected 87, actual 88",
-      "ruleId": "damage.physical_formula",
-      "vectorId": "melee-qa-25"
-    },
-    {
-      "expected": {
         "critical": false,
         "damage": 131,
         "effectivePDef": 80,
@@ -1979,187 +1830,6 @@
     },
     {
       "expected": {
-        "outcome": "full",
-        "r1": 10,
-        "r2": 40
-      },
-      "file": "hit-land.json",
-      "inputs": {
-        "casterState": 0,
-        "casterWitFactor": 1,
-        "roll1": 0.15,
-        "roll2": 0.5,
-        "skillMagicLevel": 50,
-        "targetLevel": 70,
-        "targetWitFactor": 1
-      },
-      "message": "outcome: expected \"full\", actual \"resisted\"",
-      "ruleId": "magic.resist_outcome",
-      "vectorId": "resist-full-roll1"
-    },
-    {
-      "expected": {
-        "outcome": "half",
-        "r1": 10,
-        "r2": 40
-      },
-      "file": "hit-land.json",
-      "inputs": {
-        "casterState": 0,
-        "casterWitFactor": 1,
-        "roll1": 0.1,
-        "roll2": 0.2,
-        "skillMagicLevel": 50,
-        "targetLevel": 70,
-        "targetWitFactor": 1
-      },
-      "message": "outcome: expected \"half\", actual \"resisted\"",
-      "ruleId": "magic.resist_outcome",
-      "vectorId": "resist-half-roll2"
-    },
-    {
-      "expected": {
-        "outcome": "full",
-        "r1": 10,
-        "r2": 40
-      },
-      "file": "hit-land.json",
-      "inputs": {
-        "casterState": 0,
-        "casterWitFactor": 1,
-        "roll1": 0.1,
-        "roll2": 0.5,
-        "skillMagicLevel": 50,
-        "targetLevel": 70,
-        "targetWitFactor": 1
-      },
-      "message": "outcome: expected \"full\", actual \"resisted\"",
-      "ruleId": "magic.resist_outcome",
-      "vectorId": "resist-first-stage-boundary-full"
-    },
-    {
-      "expected": {
-        "outcome": "full",
-        "r1": 10,
-        "r2": 40
-      },
-      "file": "hit-land.json",
-      "inputs": {
-        "casterState": 0,
-        "casterWitFactor": 1,
-        "roll1": 0.1,
-        "roll2": 0.4,
-        "skillMagicLevel": 50,
-        "targetLevel": 70,
-        "targetWitFactor": 1
-      },
-      "message": "outcome: expected \"full\", actual \"resisted\"",
-      "ruleId": "magic.resist_outcome",
-      "vectorId": "resist-second-stage-boundary-full"
-    },
-    {
-      "expected": {
-        "outcome": "half",
-        "r1": 30,
-        "r2": 60
-      },
-      "file": "hit-land.json",
-      "inputs": {
-        "casterState": 2,
-        "casterWitFactor": 1,
-        "roll1": 0.5,
-        "roll2": 0.5,
-        "skillMagicLevel": 50,
-        "targetLevel": 50,
-        "targetWitFactor": 1
-      },
-      "message": "outcome: expected \"half\", actual \"resisted\"",
-      "ruleId": "magic.resist_outcome",
-      "vectorId": "resist-state2-half"
-    },
-    {
-      "expected": {
-        "damage": 50
-      },
-      "file": "hit-land.json",
-      "inputs": {
-        "damage": 101,
-        "outcome": "half"
-      },
-      "message": "damage: expected 50, actual 51",
-      "ruleId": "magic.resist_outcome",
-      "vectorId": "resist-damage-half-round-down"
-    },
-    {
-      "expected": {
-        "damage": 51
-      },
-      "file": "hit-land.json",
-      "inputs": {
-        "damage": 103,
-        "outcome": "half"
-      },
-      "message": "damage: expected 51, actual 52",
-      "ruleId": "magic.resist_outcome",
-      "vectorId": "resist-damage-half-round-up"
-    },
-    {
-      "expected": {
-        "damage": 1
-      },
-      "file": "hit-land.json",
-      "inputs": {
-        "damage": 100,
-        "outcome": "resisted"
-      },
-      "message": "damage: expected 1, actual 0",
-      "ruleId": "magic.resist_outcome",
-      "vectorId": "resist-damage-resisted"
-    },
-    {
-      "expected": {
-        "damage": 400
-      },
-      "file": "hit-land.json",
-      "inputs": {
-        "damage": 100,
-        "magicCritical": true,
-        "outcome": "full"
-      },
-      "message": "damage: expected 400, actual 100",
-      "ruleId": "magic.resist_outcome",
-      "vectorId": "resist-damage-crit-full"
-    },
-    {
-      "expected": {
-        "damage": 202
-      },
-      "file": "hit-land.json",
-      "inputs": {
-        "damage": 101,
-        "magicCritical": true,
-        "outcome": "half"
-      },
-      "message": "damage: expected 202, actual 51",
-      "ruleId": "magic.resist_outcome",
-      "vectorId": "resist-damage-crit-half"
-    },
-    {
-      "expected": {
-        "damage": 4
-      },
-      "file": "hit-land.json",
-      "inputs": {
-        "damage": 100,
-        "magicCritical": true,
-        "outcome": "resisted"
-      },
-      "message": "damage: expected 4, actual 0",
-      "ruleId": "magic.resist_outcome",
-      "vectorId": "resist-damage-crit-resisted"
-    },
-    {
-      "expected": {
         "appliedKarmaLost": 500,
         "expMagnitude": 1000000000000,
         "karmaAfter": 0,
@@ -2976,9 +2646,9 @@
     },
     {
       "executed": 26,
-      "fail": 7,
+      "fail": 0,
       "hasAdapter": true,
-      "pass": 19,
+      "pass": 26,
       "ruleId": "damage.physical_formula",
       "supported": 26,
       "unsupported": 0,
@@ -3726,9 +3396,9 @@
     },
     {
       "executed": 14,
-      "fail": 11,
+      "fail": 0,
       "hasAdapter": true,
-      "pass": 3,
+      "pass": 14,
       "ruleId": "magic.resist_outcome",
       "supported": 14,
       "unsupported": 0,
@@ -5659,8 +5329,8 @@
   "tool": "l2-c4-conformance",
   "totals": {
     "executed": 6002,
-    "fail": 85,
-    "pass": 5024,
+    "fail": 67,
+    "pass": 5042,
     "rules": 316,
     "rulesWithAdapter": 207,
     "rulesWithAdapterExecution": 180,
