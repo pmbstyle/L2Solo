@@ -21,8 +21,11 @@ use l2_c4_rules_core::{
     MAX_PATK_SPD, MAX_RUN_SPD,
 };
 use l2_cold_world_core::hit_rules::{
-    blow_land_chance, blow_lands, dot_tick_damage, effect_land_chance, lethal_strike,
-    magic_level_lands, melee_reflection,
+    blow_land_chance, blow_lands, calc_blow_damage as cold_calc_blow_damage,
+    dot_tick_damage, effect_land_chance, lethal_strike, magic_level_lands, melee_reflection,
+    physical_skill, physical_skill_crit_rate as cold_physical_skill_crit_rate, roll_shield_use,
+    shield_block_rate, shield_chances, CombatView, SHIELD_DEFENSE_PERFECT_BLOCK,
+    SHIELD_DEFENSE_SUCCEED,
 };
 use l2_cold_world_core::rewards::{resolve_overhit, spoil_magic_failure_threshold, OverhitInput};
 use l2_cold_world_core::rng::{js_round as cold_js_round, SliceRng};
@@ -39,8 +42,8 @@ use l2_hot_combat_core::shots::{
 };
 use l2_hot_combat_core::{
     calc_accur, calc_atk_spd, calc_blow_damage, calc_cast_spd, calc_critical, calc_evasion,
-    calc_level_mod, calc_melee_damage, calc_m_def, calc_p_atk, calc_p_def, calc_speed, js_round,
-    physical_skill_crit_rate, roll_physical_skill_crit,
+    calc_level_mod, calc_magic_damage, calc_melee_damage, calc_m_def, calc_p_atk, calc_p_def,
+    calc_speed, js_round, magic_critical_rate, physical_skill_crit_rate, roll_physical_skill_crit,
 };
 use l2_items_core::armor_sets::{
     active_set_indices, ArmorSetDef, ARMOR_SETS,
@@ -60,7 +63,13 @@ use serde_json::{json, Value};
 pub fn adapter(rule: &str) -> Option<AdapterFn> {
     match rule {
         "npc.strong_type_max_hp" => Some(npc_strong_type_max_hp),
+        "crit.magic" => Some(crit_magic),
         "crit.physical_skill" => Some(crit_physical_skill),
+        "damage.blow_formula" => Some(damage_blow_formula),
+        "damage.magic_formula" => Some(damage_magic_formula),
+        "damage.physical_formula" => Some(damage_physical_formula),
+        "damage.physical_skill_resolution" => Some(damage_physical_skill_resolution),
+        "damage.rounding_and_minimum" => Some(damage_rounding_and_minimum),
         "damage.reflection" => Some(damage_reflection),
         "effect.buff_slot_limits" => Some(effect_buff_slot_limits),
         "effect.damage_reflection" => Some(effect_damage_reflection),
@@ -69,6 +78,7 @@ pub fn adapter(rule: &str) -> Option<AdapterFn> {
         "effect.stack_displacement" => Some(effect_stack_displacement),
         "hit.blow_land" => Some(hit_blow_land),
         "hit.effect_land" => Some(hit_effect_land),
+        "hit.shield_block" => Some(hit_shield_block),
         "magic.resist_outcome" => Some(magic_resist_outcome_adapter),
         "magic.success_rate" => Some(magic_success_rate),
         "regen.posture_residence" => Some(regen_posture_residence),
@@ -1909,4 +1919,329 @@ fn summon_servitor_lifecycle(vector: &Value) -> Outcome {
         );
     }
     Outcome::Unsupported("summon.servitor_lifecycle: unknown vector shape".into())
+}
+
+// ---------------------------------------------------------------------------
+// RTO-05 A6 combat advisory adapters (7 rules)
+// ---------------------------------------------------------------------------
+
+fn shield_code_name(code: u8) -> &'static str {
+    if code == SHIELD_DEFENSE_PERFECT_BLOCK {
+        "perfect"
+    } else if code == SHIELD_DEFENSE_SUCCEED {
+        "succeed"
+    } else {
+        "failed"
+    }
+}
+
+fn combat_view_from_json(v: &Value) -> CombatView {
+    CombatView {
+        p_atk: opt_f(v, "pAtk").unwrap_or(0.0),
+        p_atk_rnd: opt_f(v, "pAtkRnd").unwrap_or(0.0),
+        m_atk: opt_f(v, "mAtk").unwrap_or(0.0),
+        p_def: opt_f(v, "pDef").unwrap_or(0.0),
+        m_def: opt_f(v, "mDef").unwrap_or(0.0),
+        crit_rate: opt_f(v, "critRate").unwrap_or(0.0),
+        crit_damage_mul: opt_f(v, "critDamageMul").unwrap_or(1.0),
+        crit_damage_add: opt_f(v, "critDamageAdd").unwrap_or(0.0),
+        m_crit_rate: opt_f(v, "mCritRate").unwrap_or(0.0),
+        dex: opt_f(v, "dex").unwrap_or(20.0),
+        shield_p_def: opt_f(v, "shieldPDef").unwrap_or(0.0),
+        shield_rate: opt_f(v, "shieldRate").unwrap_or(0.0),
+    }
+}
+
+fn parse_rolls(rolls_v: &[Value]) -> Option<Vec<f64>> {
+    rolls_v.iter().map(|x| x.as_f64()).collect()
+}
+
+fn hit_shield_block(vector: &Value) -> Outcome {
+    let (Some(inputs), Some(exp)) = (inputs_of(vector), expected_of(vector)) else {
+        return Outcome::Unsupported("hit.shield_block: missing inputs/expected".into());
+    };
+    let (Some(sr), Some(dex), Some(facing), Some(bow)) = (
+        opt_f(inputs, "shieldRate"),
+        opt_f(inputs, "dex"),
+        b(inputs, "facing"),
+        b(inputs, "bow"),
+    ) else {
+        return Outcome::Unsupported("hit.shield_block: missing base shield inputs".into());
+    };
+    let mut diffs = Vec::new();
+    if let Some(exp_rate) = opt_f(exp, "rate") {
+        cmp_f("rate", exp_rate, shield_block_rate(sr, dex, facing, bow), &mut diffs);
+        return finish(diffs);
+    }
+    if let (Some(ep), Some(es)) = (opt_f(exp, "perfect"), opt_f(exp, "succeed")) {
+        let (perfect, succeed) = shield_chances(sr, dex, facing, bow);
+        cmp_f("perfect", ep, perfect, &mut diffs);
+        cmp_f("succeed", es, succeed, &mut diffs);
+        return finish(diffs);
+    }
+    if let (Some(rolls_v), Some(exp_out)) = (arr(inputs, "rolls"), s(exp, "outcome")) {
+        let Some(rolls) = parse_rolls(rolls_v) else {
+            return Outcome::Unsupported("hit.shield_block: non-numeric roll entry".into());
+        };
+        let mut rng = SliceRng::new(&rolls, 0.5);
+        let actual = shield_code_name(roll_shield_use(sr, dex, facing, bow, &mut rng));
+        cmp_s("outcome", exp_out, actual, &mut diffs);
+        return finish(diffs);
+    }
+    Outcome::Unsupported("hit.shield_block: unknown vector shape".into())
+}
+
+fn damage_physical_formula(vector: &Value) -> Outcome {
+    let (Some(inputs), Some(exp)) = (inputs_of(vector), expected_of(vector)) else {
+        return Outcome::Unsupported("damage.physical_formula: missing inputs/expected".into());
+    };
+    let (Some(p_atk), Some(p_atk_rnd), Some(p_def), Some(spread_roll)) = (
+        opt_f(inputs, "pAtk"),
+        opt_f(inputs, "pAtkRnd"),
+        opt_f(inputs, "pDef"),
+        opt_f(inputs, "spreadRoll"),
+    ) else {
+        return Outcome::Unsupported("damage.physical_formula: missing base melee inputs".into());
+    };
+    let critical = b(inputs, "critical").unwrap_or(false);
+    let soulshot = b(inputs, "soulshot").unwrap_or(false);
+    let skill_power = opt_f(inputs, "skillPower").unwrap_or(0.0);
+    let crit_mul = opt_f(inputs, "critDamageMul")
+        .or_else(|| opt_f(inputs, "critMul"))
+        .unwrap_or(1.0);
+    let crit_add = opt_f(inputs, "critDamageAdd")
+        .or_else(|| opt_f(inputs, "critAdd"))
+        .unwrap_or(0.0);
+    let raw = calc_melee_damage(
+        p_atk,
+        p_atk_rnd,
+        p_def,
+        critical,
+        soulshot,
+        skill_power,
+        crit_mul,
+        crit_add,
+        spread_roll,
+    );
+    let rounded = js_round(raw);
+    let mut diffs = Vec::new();
+    if let Some(er) = opt_f(exp, "raw") {
+        cmp_f("raw", er, raw, &mut diffs);
+    }
+    if let Some(erd) = opt_f(exp, "rounded") {
+        cmp_f("rounded", erd, rounded, &mut diffs);
+    }
+    if let Some(en) = opt_f(exp, "nativeDamage") {
+        cmp_f("nativeDamage", en, rounded, &mut diffs);
+    }
+    if let Some(ed) = opt_f(exp, "damage") {
+        cmp_f("damage", ed, rounded, &mut diffs);
+    }
+    finish(diffs)
+}
+
+fn damage_physical_skill_resolution(vector: &Value) -> Outcome {
+    let (Some(inputs), Some(exp)) = (inputs_of(vector), expected_of(vector)) else {
+        return Outcome::Unsupported(
+            "damage.physical_skill_resolution: missing inputs/expected".into(),
+        );
+    };
+    let (Some(att_v), Some(def_v), Some(opt_v), Some(rolls_v)) = (
+        inputs.get("attacker"),
+        inputs.get("defender"),
+        inputs.get("options"),
+        arr(inputs, "rolls"),
+    ) else {
+        return Outcome::Unsupported(
+            "damage.physical_skill_resolution: missing attacker/defender/options/rolls".into(),
+        );
+    };
+    let attacker = combat_view_from_json(att_v);
+    let defender = combat_view_from_json(def_v);
+    let power = opt_f(opt_v, "power").unwrap_or(0.0);
+    let blow = b(opt_v, "blow").unwrap_or(false);
+    let soulshot = b(opt_v, "soulshot").unwrap_or(false);
+    let facing = b(opt_v, "facing").unwrap_or(true);
+    let bow = b(opt_v, "bow").unwrap_or(false);
+    let modifier = opt_f(opt_v, "modifier").unwrap_or(1.0);
+    let base_crit_rate = opt_f(opt_v, "baseCritRate").unwrap_or(0.0);
+    let str_val = opt_f(att_v, "str").unwrap_or(40.0);
+    let skill_crit_rate = cold_physical_skill_crit_rate(base_crit_rate, str_val);
+    let Some(rolls) = parse_rolls(rolls_v) else {
+        return Outcome::Unsupported(
+            "damage.physical_skill_resolution: non-numeric roll entry".into(),
+        );
+    };
+    let mut rng = SliceRng::new(&rolls, 0.5);
+    let res = physical_skill(
+        &attacker,
+        &defender,
+        power,
+        blow,
+        soulshot,
+        facing,
+        bow,
+        skill_crit_rate,
+        modifier,
+        &mut rng,
+    );
+    let effective_p_def = defender.p_def
+        + if res.shield == SHIELD_DEFENSE_SUCCEED {
+            defender.shield_p_def
+        } else {
+            0.0
+        };
+    let mut diffs = Vec::new();
+    if let Some(ed) = opt_f(exp, "damage") {
+        cmp_f("damage", ed, res.damage, &mut diffs);
+    }
+    if let Some(ec) = b(exp, "critical") {
+        cmp_b("critical", ec, res.critical, &mut diffs);
+    }
+    if let Some(es) = s(exp, "shield") {
+        cmp_s("shield", es, shield_code_name(res.shield), &mut diffs);
+    }
+    if let Some(ep) = opt_f(exp, "effectivePDef") {
+        cmp_f("effectivePDef", ep, effective_p_def, &mut diffs);
+    }
+    if let Some(er) = opt_f(exp, "skillCritRate") {
+        cmp_f("skillCritRate", er, skill_crit_rate, &mut diffs);
+    }
+    finish(diffs)
+}
+
+fn damage_blow_formula(vector: &Value) -> Outcome {
+    let (Some(inputs), Some(exp)) = (inputs_of(vector), expected_of(vector)) else {
+        return Outcome::Unsupported("damage.blow_formula: missing inputs/expected".into());
+    };
+    if inputs.get("roll").is_some()
+        || exp.get("critChancePct").is_some()
+        || b(inputs, "critical").unwrap_or(false)
+    {
+        return Outcome::Unsupported(
+            "damage.blow_formula: critical/roll blow inputs are not exposed by pure calc_blow_damage"
+                .into(),
+        );
+    }
+    let (Some(p_atk), Some(power), Some(p_def)) = (
+        opt_f(inputs, "pAtk"),
+        opt_f(inputs, "power"),
+        opt_f(inputs, "pDef"),
+    ) else {
+        return Outcome::Unsupported("damage.blow_formula: missing pAtk/power/pDef".into());
+    };
+    let raw = cold_calc_blow_damage(
+        p_atk,
+        0.0,
+        p_def,
+        power,
+        false,
+        opt_f(inputs, "critDamage").unwrap_or(1.0),
+        opt_f(inputs, "critAdd").unwrap_or(0.0),
+        0.0,
+    );
+    let mut diffs = Vec::new();
+    if let Some(er) = opt_f(exp, "raw") {
+        cmp_f("raw", er, raw, &mut diffs);
+    }
+    if let Some(ed) = opt_f(exp, "damage") {
+        cmp_f("damage", ed, js_round(raw), &mut diffs);
+    }
+    finish(diffs)
+}
+
+fn damage_magic_formula(vector: &Value) -> Outcome {
+    let (Some(inputs), Some(exp)) = (inputs_of(vector), expected_of(vector)) else {
+        return Outcome::Unsupported("damage.magic_formula: missing inputs/expected".into());
+    };
+    let (Some(m_atk), Some(power), Some(m_def)) = (
+        opt_f(inputs, "mAtk"),
+        opt_f(inputs, "power"),
+        opt_f(inputs, "mDef"),
+    ) else {
+        return Outcome::Unsupported("damage.magic_formula: missing mAtk/power/mDef".into());
+    };
+    let spiritshot = b(inputs, "spiritshot").unwrap_or(false);
+    let blessed = b(inputs, "blessedSpiritshot").unwrap_or(false);
+    let magic_crit = b(inputs, "magicCritical").unwrap_or(false);
+    let raw = calc_magic_damage(m_atk, power, m_def, spiritshot, blessed, magic_crit);
+    let rounded = js_round(raw);
+    let mut diffs = Vec::new();
+    if let Some(er) = opt_f(exp, "raw") {
+        cmp_f("raw", er, raw, &mut diffs);
+    }
+    if let Some(erd) = opt_f(exp, "rounded") {
+        cmp_f("rounded", erd, rounded, &mut diffs);
+    }
+    if let Some(en) = opt_f(exp, "nativeDamage") {
+        cmp_f("nativeDamage", en, rounded, &mut diffs);
+    }
+    if let Some(ed) = opt_f(exp, "damage") {
+        cmp_f("damage", ed, rounded, &mut diffs);
+    }
+    finish(diffs)
+}
+
+fn damage_rounding_and_minimum(vector: &Value) -> Outcome {
+    let (Some(inputs), Some(exp)) = (inputs_of(vector), expected_of(vector)) else {
+        return Outcome::Unsupported("damage.rounding_and_minimum: missing inputs/expected".into());
+    };
+    if inputs.get("kind").is_some() {
+        return Outcome::Unsupported(
+            "damage.rounding_and_minimum: edge-case kind vector has no standalone pure helper"
+                .into(),
+        );
+    }
+    let Some(raw) = opt_f(inputs, "raw") else {
+        return Outcome::Unsupported("damage.rounding_and_minimum: missing raw".into());
+    };
+    let rounded = js_round(raw);
+    let mut diffs = Vec::new();
+    if let Some(ej) = opt_f(exp, "jsRounded") {
+        cmp_f("jsRounded", ej, rounded, &mut diffs);
+    }
+    if let Some(en) = opt_f(exp, "nativeDamage") {
+        cmp_f("nativeDamage", en, rounded, &mut diffs);
+    }
+    finish(diffs)
+}
+
+fn crit_magic(vector: &Value) -> Outcome {
+    let (Some(inputs), Some(exp)) = (inputs_of(vector), expected_of(vector)) else {
+        return Outcome::Unsupported("crit.magic: missing inputs/expected".into());
+    };
+    if inputs.get("relation").is_some() {
+        return Outcome::Unsupported(
+            "crit.magic: static skill data-audit vector has no pure-core evaluator".into(),
+        );
+    }
+    if inputs.get("critRoll").is_some()
+        || exp.get("rawDamage").is_some()
+        || exp.get("damage").is_some()
+    {
+        return Outcome::Unsupported(
+            "crit.magic: combined crit+damage vector requires full magic crit pipeline".into(),
+        );
+    }
+    let Some(wit_factor) = opt_f(inputs, "casterWitFactor") else {
+        return Outcome::Unsupported("crit.magic: missing casterWitFactor".into());
+    };
+    if (wit_factor - 1.0).abs() > 1e-9 {
+        return Outcome::Unsupported(
+            "crit.magic: pure magic_critical_rate takes wit:i32, not arbitrary casterWitFactor"
+                .into(),
+        );
+    }
+    let (Some(mul), Some(add)) = (opt_f(inputs, "mul"), opt_f(inputs, "add")) else {
+        return Outcome::Unsupported("crit.magic: missing mul/add".into());
+    };
+    let rate = magic_critical_rate(mul, add, 20, true);
+    let mut diffs = Vec::new();
+    if let Some(er) = opt_f(exp, "magicCritRate") {
+        cmp_f("magicCritRate", er, rate, &mut diffs);
+    }
+    if let (Some(roll), Some(ec)) = (opt_f(inputs, "roll"), b(exp, "critical")) {
+        cmp_b("critical", ec, roll * 1000.0 < rate, &mut diffs);
+    }
+    finish(diffs)
 }
