@@ -85,6 +85,12 @@ pub fn adapter(rule: &str) -> Option<AdapterFn> {
         "zone.peace_attack_refusal" => Some(zone_peace_attack_refusal),
         "zone.siege_battlefield" => Some(zone_siege_battlefield),
         "restart.escape_recall" => Some(restart_escape_recall),
+        "restart.town_destination" => Some(restart_town_destination),
+        "restart.chaotic_point" => Some(restart_chaotic_point),
+        "restart.revive_state" => Some(restart_revive_state),
+        "movement.validate_position" => Some(movement_validate_position),
+        "movement.fall_damage" => Some(movement_fall_damage),
+        "movement.underground_snap" => Some(movement_underground_snap),
         "aggro.detection" => Some(aggro_detection),
         "aggro.hate_table" => Some(aggro_hate_table),
         "aggro.spawn_grace" => Some(aggro_spawn_grace),
@@ -1577,4 +1583,476 @@ fn restart_location_flags(vector: &Value) -> Outcome {
     Outcome::Unsupported(format!(
         "restart.location_flags: {detail} live only in private l2-server interaction::on_restart_point (native currently accepts location 0 only; documented divergence restart.location_flags#1); l2-world-data::restart::restart_coords only selects coordinates from position+karma while these vectors carry location flags without coordinates/karma"
     ))
+}
+
+// ---------------------------------------------------------------------------
+// restart.town_destination / restart.chaotic_point / restart.revive_state
+// ---------------------------------------------------------------------------
+
+fn opt_i32(v: &Value, key: &str) -> Option<i32> {
+    let n = i(v, key)?;
+    i32::try_from(n).ok()
+}
+
+fn opt_u64(v: &Value, key: &str) -> Option<u64> {
+    let n = i(v, key)?;
+    u64::try_from(n).ok()
+}
+
+fn restart_lookup_outcome(vector: &Value, rule: &str) -> Outcome {
+    let Some(inputs) = inputs_of(vector) else {
+        return Outcome::Unsupported("missing inputs".to_string());
+    };
+    let Some(expected) = expected_of(vector) else {
+        return Outcome::Unsupported("missing expected".to_string());
+    };
+    let (Some(loc_x), Some(loc_y), Some(karma), Some(roll)) = (
+        opt_i32(inputs, "locX"),
+        opt_i32(inputs, "locY"),
+        opt_i32(inputs, "karma"),
+        f(inputs, "roll"),
+    ) else {
+        return Outcome::Unsupported(format!("{rule}: missing locX/locY/karma/roll"));
+    };
+    let loc_z = match inputs.get("locZ") {
+        Some(Value::Null) | None => None,
+        Some(_) => match opt_i32(inputs, "locZ") {
+            Some(z) => Some(z),
+            None => return Outcome::Unsupported(format!("{rule}: invalid locZ")),
+        },
+    };
+    let dest = l2_world_data::restart::restart_coords(loc_x, loc_y, loc_z, karma, roll);
+    let regional_group = l2_world_data::restart::region_group(loc_x, loc_y, loc_z);
+    let town_key = match regional_group {
+        Some(group) => match l2_world_data::restart::town(group) {
+            Some(t) => t.key,
+            None => group,
+        },
+        None => l2_world_data::restart::closest_town(loc_x, loc_y, loc_z).key,
+    };
+    let needs_roll = l2_world_data::restart::restart_needs_roll(loc_x, loc_y, loc_z, karma);
+    let actual = json!({
+        "locX": dest.loc_x,
+        "locY": dest.loc_y,
+        "locZ": dest.loc_z,
+        "regionalGroup": regional_group,
+        "townKey": town_key,
+        "needsRoll": needs_roll,
+    });
+    finish_actual(expected, &actual)
+}
+
+fn restart_town_destination(vector: &Value) -> Outcome {
+    let Some(inputs) = inputs_of(vector) else {
+        return Outcome::Unsupported("missing inputs".to_string());
+    };
+    let Some(expected) = expected_of(vector) else {
+        return Outcome::Unsupported("missing expected".to_string());
+    };
+    if inputs.get("source").is_some() {
+        let mut towns_map = serde_json::Map::new();
+        for t in l2_world_data::restart::towns() {
+            let mut obj = serde_json::Map::new();
+            obj.insert("name".to_string(), json!(t.name));
+            obj.insert("locX".to_string(), json!(t.loc_x));
+            obj.insert("locY".to_string(), json!(t.loc_y));
+            obj.insert("locZ".to_string(), json!(t.loc_z));
+            if let Some(rt) = t.respawn_town {
+                obj.insert("respawnTown".to_string(), json!(rt));
+            }
+            towns_map.insert(t.key.to_string(), Value::Object(obj));
+        }
+        let mut cells_map = serde_json::Map::new();
+        let mut groups_map = serde_json::Map::new();
+        for g in l2_world_data::restart::region_groups() {
+            let mut cell_list = Vec::with_capacity(g.cells.len());
+            for c in g.cells {
+                cells_map.insert((*c).to_string(), json!(g.group));
+                cell_list.push(json!(c));
+            }
+            groups_map.insert(g.group.to_string(), Value::Array(cell_list));
+        }
+        let respawn_zones: Vec<Value> = l2_world_data::restart::respawn_zones()
+            .iter()
+            .map(|z| {
+                let pts: Vec<Value> = z.points.iter().map(|(x, y)| json!([x, y])).collect();
+                json!({ "group": z.group, "points": pts })
+            })
+            .collect();
+        let dungeon_overrides: Vec<Value> = l2_world_data::restart::dungeon_overrides()
+            .iter()
+            .map(|d| json!({ "cell": d.cell, "belowZ": d.below_z, "group": d.group }))
+            .collect();
+        let cell_count = cells_map.len();
+        let actual = json!({
+            "towns": Value::Object(towns_map),
+            "cells": Value::Object(cells_map),
+            "regionGroups": Value::Object(groups_map),
+            "respawnZones": respawn_zones,
+            "dungeonOverrides": dungeon_overrides,
+            "gatekeeperOffset": {
+                "locX": l2_world_data::restart::GATEKEEPER_RESPAWN_OFFSET_X,
+                "locY": l2_world_data::restart::GATEKEEPER_RESPAWN_OFFSET_Y,
+            },
+            "counts": {
+                "towns": l2_world_data::restart::towns().len(),
+                "cells": cell_count,
+                "groups": l2_world_data::restart::region_groups().len(),
+                "respawnZones": l2_world_data::restart::respawn_zones().len(),
+                "dungeonOverrides": l2_world_data::restart::dungeon_overrides().len(),
+            },
+        });
+        let mut diffs = Vec::new();
+        for key in [
+            "towns",
+            "cells",
+            "regionGroups",
+            "respawnZones",
+            "dungeonOverrides",
+            "gatekeeperOffset",
+            "counts",
+        ] {
+            if let Some(ev) = expected.get(key) {
+                match actual.get(key) {
+                    Some(av) => cmp_value(&format!("out.{key}"), ev, av, &mut diffs),
+                    None => diffs.push(format!("out.{key}: missing in actual")),
+                }
+            }
+        }
+        return finish(diffs);
+    }
+    restart_lookup_outcome(vector, "restart.town_destination")
+}
+
+fn restart_chaotic_point(vector: &Value) -> Outcome {
+    let Some(inputs) = inputs_of(vector) else {
+        return Outcome::Unsupported("missing inputs".to_string());
+    };
+    let Some(expected) = expected_of(vector) else {
+        return Outcome::Unsupported("missing expected".to_string());
+    };
+    if let Some(group) = s(inputs, "group") {
+        let Some(pts) = l2_world_data::restart::chaotic_respawn_points(group) else {
+            return Outcome::Fail(format!("unknown chaotic respawn group: {group}"));
+        };
+        let points_json: Vec<Value> = pts.iter().map(|(x, y, z)| json!([x, y, z])).collect();
+        let actual = json!({
+            "points": points_json,
+            "count": pts.len(),
+        });
+        return finish_actual(expected, &actual);
+    }
+    restart_lookup_outcome(vector, "restart.chaotic_point")
+}
+
+fn restart_revive_state(vector: &Value) -> Outcome {
+    let Some(inputs) = inputs_of(vector) else {
+        return Outcome::Unsupported("missing inputs".to_string());
+    };
+    let Some(expected) = expected_of(vector) else {
+        return Outcome::Unsupported("missing expected".to_string());
+    };
+    let Some(max_hp) = f(inputs, "maxHp") else {
+        return Outcome::Unsupported("restart.revive_state: missing maxHp".to_string());
+    };
+    let hp = l2_world_data::restart::respawn_hp(max_hp);
+    let mut diffs = Vec::new();
+    let mut checked = false;
+    if let Some(exp_hp) = i(expected, "hp") {
+        checked = true;
+        cmp_i("hp", exp_hp, i64::from(hp), &mut diffs);
+    }
+    if let Some(exp_sa) = i(expected, "socialActionId") {
+        checked = true;
+        cmp_i(
+            "socialActionId",
+            exp_sa,
+            i64::from(l2_world_data::restart::REVIVE_SOCIAL_ACTION_ID),
+            &mut diffs,
+        );
+    }
+    if !checked {
+        return Outcome::Unsupported(
+            "restart.revive_state: no hp/socialActionId expected field".to_string(),
+        );
+    }
+    finish(diffs)
+}
+
+// ---------------------------------------------------------------------------
+// movement.validate_position / movement.fall_damage / movement.underground_snap
+// ---------------------------------------------------------------------------
+
+fn coords_from(v: &Value, key: &str) -> Option<l2_world_data::movement::Coords> {
+    let obj = v.get(key)?;
+    Some((opt_i32(obj, "x")?, opt_i32(obj, "y")?, opt_i32(obj, "z")?))
+}
+
+fn movement_validate_position(vector: &Value) -> Outcome {
+    let Some(inputs) = inputs_of(vector) else {
+        return Outcome::Unsupported("missing inputs".to_string());
+    };
+    let Some(expected) = expected_of(vector) else {
+        return Outcome::Unsupported("missing expected".to_string());
+    };
+    let (Some(from), Some(to), Some(now_ms), Some(g)) = (
+        coords_from(inputs, "from"),
+        coords_from(inputs, "to"),
+        opt_u64(inputs, "nowMs"),
+        inputs.get("gates"),
+    ) else {
+        return Outcome::Unsupported(
+            "movement.validate_position: missing from/to/nowMs/gates".to_string(),
+        );
+    };
+    let (
+        Some(teleport_pending),
+        Some(dead),
+        Some(fake_dead),
+        Some(effects_can_move),
+        Some(seated),
+        Some(private_store),
+        Some(weight_penalty_immobile),
+        Some(falling_until_ms),
+        Some(flying),
+    ) = (
+        b(g, "teleportPending"),
+        b(g, "dead"),
+        b(g, "fakeDead"),
+        b(g, "effectsCanMove"),
+        b(g, "seated"),
+        b(g, "privateStore"),
+        b(g, "weightPenaltyImmobile"),
+        opt_u64(g, "fallingUntilMs"),
+        b(g, "flying"),
+    ) else {
+        return Outcome::Unsupported("movement.validate_position: incomplete gates".to_string());
+    };
+    let gates = l2_world_data::movement::ValidatePositionGates {
+        teleport_pending,
+        dead,
+        fake_dead,
+        effects_can_move,
+        seated,
+        private_store,
+        weight_penalty_immobile,
+        falling_until_ms,
+        flying,
+    };
+    let outcome = l2_world_data::movement::validate_position_decision(&gates, from, to, now_ms);
+    let send_stop = matches!(
+        outcome,
+        l2_world_data::movement::ValidatePositionDecision::Immobile { send_stop: true }
+    );
+    finish_actual(
+        expected,
+        &json!({
+            "decision": outcome.as_str(),
+            "sendStop": send_stop,
+        }),
+    )
+}
+
+fn movement_fall_damage(vector: &Value) -> Outcome {
+    let Some(inputs) = inputs_of(vector) else {
+        return Outcome::Unsupported("missing inputs".to_string());
+    };
+    let Some(expected) = expected_of(vector) else {
+        return Outcome::Unsupported("missing expected".to_string());
+    };
+    let (
+        Some(previous_z),
+        Some(next_z),
+        Some(max_hp),
+        Some(current_hp),
+        Some(fall_add),
+        Some(fall_mul),
+        Some(has_geodata),
+        Some(dead),
+        Some(flying),
+        Some(falling_until_ms),
+        Some(now_ms),
+    ) = (
+        opt_i32(inputs, "previousZ"),
+        opt_i32(inputs, "nextZ"),
+        f(inputs, "maxHp"),
+        f(inputs, "currentHp"),
+        f(inputs, "fallAdd"),
+        f(inputs, "fallMul"),
+        b(inputs, "hasGeodata"),
+        b(inputs, "dead"),
+        b(inputs, "flying"),
+        opt_u64(inputs, "fallingUntilMs"),
+        opt_u64(inputs, "nowMs"),
+    ) else {
+        return Outcome::Unsupported("movement.fall_damage: incomplete inputs".to_string());
+    };
+    let fi = l2_world_data::movement::FallInput {
+        previous_z,
+        next_z,
+        max_hp,
+        current_hp,
+        fall_add,
+        fall_mul,
+        has_geodata,
+        dead,
+        flying,
+        falling_until_ms,
+        now_ms,
+    };
+    let out = l2_world_data::movement::evaluate_fall(&fi);
+    let actual = match out {
+        l2_world_data::movement::FallOutcome::Inactive => json!({
+            "outcome": "inactive",
+            "damage": 0,
+            "hpAfter": current_hp,
+            "systemMessage296": false,
+            "cooldownUntilMs": Value::Null,
+        }),
+        l2_world_data::movement::FallOutcome::Cooldown => json!({
+            "outcome": "cooldown",
+            "damage": 0,
+            "hpAfter": current_hp,
+            "systemMessage296": false,
+            "cooldownUntilMs": Value::Null,
+        }),
+        l2_world_data::movement::FallOutcome::Fall {
+            damage,
+            hp_after,
+            system_message_296,
+            cooldown_until_ms,
+        } => json!({
+            "outcome": "fall",
+            "damage": damage,
+            "hpAfter": hp_after,
+            "systemMessage296": system_message_296,
+            "cooldownUntilMs": cooldown_until_ms,
+        }),
+    };
+    finish_actual(expected, &actual)
+}
+
+fn movement_underground_snap(vector: &Value) -> Outcome {
+    let Some(inputs) = inputs_of(vector) else {
+        return Outcome::Unsupported("missing inputs".to_string());
+    };
+    let Some(expected) = expected_of(vector) else {
+        return Outcome::Unsupported("missing expected".to_string());
+    };
+    if let Some(cond) = inputs.get("conditions") {
+        let (
+            Some(flying),
+            Some(state_water),
+            Some(has_boat),
+            Some(vehicle_id),
+            Some(has_geodata),
+            Some(in_water_zone),
+        ) = (
+            b(cond, "flying"),
+            b(cond, "stateWater"),
+            b(cond, "hasBoat"),
+            opt_i32(cond, "vehicleId"),
+            b(cond, "hasGeodata"),
+            b(cond, "inWaterZone"),
+        ) else {
+            return Outcome::Unsupported(
+                "movement.underground_snap: incomplete conditions".to_string(),
+            );
+        };
+        let can_check = l2_world_data::movement::can_check_underground(
+            flying,
+            state_water,
+            has_boat,
+            vehicle_id,
+            has_geodata,
+            in_water_zone,
+        );
+        return finish_actual(expected, &json!({ "canCheck": can_check }));
+    }
+    let (
+        Some(can_check),
+        Some(previous_z),
+        Some(target_z),
+        Some(floor_z),
+        Some(movement_admitted),
+        Some(apply_fall_damage),
+        Some(max_hp),
+        Some(current_hp),
+        Some(now_ms),
+    ) = (
+        b(inputs, "canCheck"),
+        opt_i32(inputs, "previousZ"),
+        opt_i32(inputs, "targetZ"),
+        opt_i32(inputs, "floorZ"),
+        b(inputs, "movementAdmitted"),
+        b(inputs, "applyFallDamage"),
+        f(inputs, "maxHp"),
+        f(inputs, "currentHp"),
+        opt_u64(inputs, "nowMs"),
+    ) else {
+        return Outcome::Unsupported("movement.underground_snap: incomplete inputs".to_string());
+    };
+    let snap = l2_world_data::movement::underground_snap(
+        can_check,
+        previous_z,
+        target_z,
+        floor_z,
+        movement_admitted,
+    );
+    let fall_json = match snap {
+        l2_world_data::movement::UndergroundSnapOutcome::Snapped { corrected_z }
+            if apply_fall_damage =>
+        {
+            let fi = l2_world_data::movement::FallInput {
+                previous_z,
+                next_z: corrected_z,
+                max_hp,
+                current_hp,
+                fall_add: 0.0,
+                fall_mul: 1.0,
+                has_geodata: true,
+                dead: false,
+                flying: false,
+                falling_until_ms: 0,
+                now_ms,
+            };
+            match l2_world_data::movement::evaluate_fall(&fi) {
+                l2_world_data::movement::FallOutcome::Inactive => json!({
+                    "outcome": "inactive",
+                    "damage": 0,
+                    "hpAfter": current_hp,
+                    "systemMessage296": false,
+                    "cooldownUntilMs": Value::Null,
+                }),
+                l2_world_data::movement::FallOutcome::Cooldown => json!({
+                    "outcome": "cooldown",
+                    "damage": 0,
+                    "hpAfter": current_hp,
+                    "systemMessage296": false,
+                    "cooldownUntilMs": 0,
+                }),
+                l2_world_data::movement::FallOutcome::Fall {
+                    damage,
+                    hp_after,
+                    system_message_296,
+                    cooldown_until_ms,
+                } => json!({
+                    "outcome": "fall",
+                    "damage": damage,
+                    "hpAfter": hp_after,
+                    "systemMessage296": system_message_296,
+                    "cooldownUntilMs": cooldown_until_ms,
+                }),
+            }
+        }
+        _ => Value::Null,
+    };
+    finish_actual(
+        expected,
+        &json!({
+            "outcome": snap.as_str(),
+            "correctedZ": snap.corrected_z(),
+            "fall": fall_json,
+        }),
+    )
 }

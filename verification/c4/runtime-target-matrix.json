@@ -1140,13 +1140,13 @@
         "notExecuted": 105
       },
       "adapter": {
-        "handled": 5706,
-        "supported": 4726,
-        "pass": 4538,
+        "handled": 6002,
+        "supported": 5022,
+        "pass": 4834,
         "fail": 188,
         "unsupported": 980,
-        "rulesWithAdapter": 201,
-        "rulesWithAdapterExecution": 167,
+        "rulesWithAdapter": 207,
+        "rulesWithAdapterExecution": 173,
         "rulesAllUnsupported": 34
       },
       "existingOracle": {
@@ -1156,8 +1156,8 @@
         "unionUpper": 5149,
         "unionTotal": 7428,
         "unionPct": 69.32,
-        "adapterSupportedPct": 63.62,
-        "adapterHandledPct": 76.82
+        "adapterSupportedPct": 67.61,
+        "adapterHandledPct": 80.8
       },
       "existingTests": {
         "binaries": 6,
@@ -1297,13 +1297,13 @@
           "unsupported": 85
         },
         "adapter": {
-          "handled": 5706,
-          "supported": 4726,
-          "pass": 4538,
+          "handled": 6002,
+          "supported": 5022,
+          "pass": 4834,
           "fail": 188,
           "unsupported": 980,
-          "rulesWithAdapter": 201,
-          "rulesWithAdapterExecution": 167,
+          "rulesWithAdapter": 207,
+          "rulesWithAdapterExecution": 173,
           "rulesAllUnsupported": 34
         },
         "crosswalk": {
@@ -1326,8 +1326,8 @@
           "unionUpper": 5149,
           "unionTotal": 7428,
           "unionPct": 69.32,
-          "adapterSupportedPct": 63.62,
-          "adapterHandledPct": 76.82
+          "adapterSupportedPct": 67.61,
+          "adapterHandledPct": 80.8
         }
       },
       "signOff": {
@@ -5876,13 +5876,13 @@
         "notExecuted": 105
       },
       "adapter": {
-        "handled": 5706,
-        "supported": 4726,
-        "pass": 4538,
+        "handled": 6002,
+        "supported": 5022,
+        "pass": 4834,
         "fail": 188,
         "unsupported": 980,
-        "rulesWithAdapter": 201,
-        "rulesWithAdapterExecution": 167,
+        "rulesWithAdapter": 207,
+        "rulesWithAdapterExecution": 173,
         "rulesAllUnsupported": 34
       },
       "crosswalk": {
@@ -5905,8 +5905,8 @@
         "unionUpper": 5149,
         "unionTotal": 7428,
         "unionPct": 69.32,
-        "adapterSupportedPct": 63.62,
-        "adapterHandledPct": 76.82
+        "adapterSupportedPct": 67.61,
+        "adapterHandledPct": 80.8
       },
       "classes": {
         "data-only": 17,
