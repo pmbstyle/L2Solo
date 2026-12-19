@@ -400,6 +400,89 @@ pub fn death_penalty(
     }
 }
 
+/// Canonical C4 v2.1 death EXP loss in half-basis-points (1/200 of 1%), before
+/// applying `quarter_penalty`.
+/// Linear ramp from 2000 (10.00%) at L1 down by 25 (0.125%) per level to a
+/// floor of 800 (4.00%) at L49+.
+#[inline]
+pub fn c4_death_exp_loss_half_bps(level: u32, _quarter_penalty: bool) -> u32 {
+    let lv = level.max(1);
+    2000u32.saturating_sub((lv - 1).saturating_mul(25)).max(800)
+}
+
+/// Canonical C4 v2.1 death EXP loss amount using exact integer floor division:
+/// `floor(interval * half_bps / 20_000)` (or `/ 80_000` when `quarter_penalty`).
+#[inline]
+pub fn c4_death_experience_loss(
+    level: i32,
+    max_level: u32,
+    thresholds: &[u64],
+    quarter_penalty: bool,
+) -> i64 {
+    let interval = death_level_interval(level, max_level, thresholds).max(0) as u128;
+    let half_bps = u128::from(c4_death_exp_loss_half_bps(level.max(1) as u32, false));
+    let denom = if quarter_penalty { 80_000 } else { 20_000 };
+    ((interval * half_bps) / denom).min(i64::MAX as u128) as i64
+}
+
+/// Canonical C4 v2.1 `DeathExperience.calculateLoss` using the linear ramp and
+/// integer floor division.
+pub fn c4_death_penalty(
+    exp_before: i64,
+    level: i32,
+    max_level: u32,
+    thresholds: &[u64],
+    ctx: DeathPenaltyContext,
+) -> DeathPenaltyOutcome {
+    let exp_before = exp_before.max(0);
+    let level = level.max(1);
+    if let Some(reason) = death_no_penalty_reason(level, ctx) {
+        return DeathPenaltyOutcome {
+            eligible: false,
+            reason,
+            level,
+            exp_before,
+            exp_lost: 0,
+            exp_after: exp_before,
+        };
+    }
+    if ctx.clan_war && ctx.peace_cell {
+        return DeathPenaltyOutcome {
+            eligible: false,
+            reason: "no_experience_to_lose",
+            level,
+            exp_before,
+            exp_lost: 0,
+            exp_after: exp_before,
+        };
+    }
+    let loss = if ctx.special_zone {
+        let base_loss = c4_death_experience_loss(level, max_level, thresholds, false);
+        let mul = if ctx.zone_multiplier.is_finite() && ctx.zone_multiplier >= 0.0 {
+            ctx.zone_multiplier
+        } else {
+            1.0
+        };
+        (base_loss as f64 * mul).floor().clamp(0.0, i64::MAX as f64) as i64
+    } else {
+        c4_death_experience_loss(level, max_level, thresholds, ctx.quarter_penalty())
+    };
+    let exp_after = exp_before.saturating_sub(loss).max(0);
+    let exp_lost = exp_before - exp_after;
+    DeathPenaltyOutcome {
+        eligible: exp_lost > 0,
+        reason: if exp_lost > 0 {
+            "c4_death_penalty"
+        } else {
+            "no_experience_to_lose"
+        },
+        level,
+        exp_before,
+        exp_lost,
+        exp_after,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -407,6 +490,40 @@ mod tests {
     /// Uniform 1000-EXP intervals so bracket percentages read directly.
     fn flat_table() -> Vec<u64> {
         (0..=80u64).map(|i| i * 1000).collect()
+    }
+
+    #[test]
+    fn c4_death_ramp_and_floor_loss() {
+        assert_eq!(c4_death_exp_loss_half_bps(1, false), 2000);
+        assert_eq!(c4_death_exp_loss_half_bps(3, false), 1950);
+        assert_eq!(c4_death_exp_loss_half_bps(5, false), 1900);
+        assert_eq!(c4_death_exp_loss_half_bps(19, false), 1550);
+        assert_eq!(c4_death_exp_loss_half_bps(39, false), 1050);
+        assert_eq!(c4_death_exp_loss_half_bps(49, false), 800);
+        assert_eq!(c4_death_exp_loss_half_bps(78, false), 800);
+        assert_eq!(c4_death_exp_loss_half_bps(49, true), 800);
+        let t = flat_table();
+        assert_eq!(c4_death_experience_loss(4, 78, &t, false), 96);
+        assert_eq!(c4_death_experience_loss(5, 78, &t, false), 95);
+        assert_eq!(c4_death_experience_loss(10, 78, &t, true), 22);
+        assert_eq!(
+            c4_death_penalty(5000, 4, 78, &t, DeathPenaltyContext::default()).exp_lost,
+            96
+        );
+        assert_eq!(
+            c4_death_penalty(
+                5000,
+                4,
+                78,
+                &t,
+                DeathPenaltyContext {
+                    lucky_skill: true,
+                    ..DeathPenaltyContext::default()
+                }
+            )
+            .exp_lost,
+            0
+        );
     }
 
     #[test]

@@ -11,8 +11,9 @@ use l2_c4_rules_core::pvp::{
 use l2_c4_rules_core::{calc_resurrect_restore_pct, death_exp_loss_bps, servitor_exp_penalty_pct};
 use l2_clan_core::clan_rules_ext::{ALLIANCE_SP_REWARD, AMBITION_SP_REWARD};
 use l2_cold_world_core::death::{
-    death_experience_loss, death_level_interval, death_no_penalty_reason, death_penalty,
-    derive_death_penalty_context, DeathContextInputs, DeathPenaltyContext, DeathSourceKind,
+    c4_death_exp_loss_half_bps, c4_death_experience_loss, c4_death_penalty, death_level_interval,
+    death_no_penalty_reason, derive_death_penalty_context, DeathContextInputs, DeathPenaltyContext,
+    DeathSourceKind,
 };
 use l2_cold_world_core::karma::{
     c4_karma_wash_for_experience, death_karma_wash, karma_lost_for_experience,
@@ -1100,10 +1101,11 @@ fn death_exp_loss_brackets(vector: &Value) -> Outcome {
         return Outcome::Unsupported("exp_loss_brackets needs level".to_string());
     };
     let quarter = jbool(inputs, "quarterPenalty").unwrap_or(false);
-    let bps = death_exp_loss_bps(level.max(1) as u32, quarter);
+    let half_bps = c4_death_exp_loss_half_bps(level.max(1) as u32, false);
+    let bps = f64::from(half_bps) / if quarter { 8.0 } else { 2.0 };
     let mut diffs = Vec::new();
-    match ji(expected, "bps") {
-        Some(exp) => cmp_i("bps", exp, i64::from(bps), &mut diffs),
+    match jf(expected, "bps") {
+        Some(exp) => cmp_f("bps", exp, bps, &mut diffs),
         None => return Outcome::Unsupported("expected bps missing".to_string()),
     }
     finish(diffs)
@@ -1145,20 +1147,21 @@ fn death_level_interval_rounding(vector: &Value) -> Outcome {
     };
     let quarter = jbool(inputs, "quarterPenalty").unwrap_or(false);
     let interval = death_level_interval(level as i32, max_level as u32, &table);
-    let loss = death_experience_loss(level as i32, max_level as u32, &table, quarter);
-    let bps = death_exp_loss_bps(level.max(1) as u32, quarter);
+    let loss = c4_death_experience_loss(level as i32, max_level as u32, &table, quarter);
+    let bps = f64::from(c4_death_exp_loss_half_bps(level.max(1) as u32, false))
+        / if quarter { 8.0 } else { 2.0 };
     let ctx = DeathPenaltyContext {
         clan_war: quarter,
         ..DeathPenaltyContext::default()
     };
-    let outcome = death_penalty(exp_before, level as i32, max_level as u32, &table, ctx);
+    let outcome = c4_death_penalty(exp_before, level as i32, max_level as u32, &table, ctx);
     let mut diffs = Vec::new();
     match ji(expected, "interval") {
         Some(exp) => cmp_i("interval", exp, interval, &mut diffs),
         None => return Outcome::Unsupported("expected interval missing".to_string()),
     }
-    match ji(expected, "bps") {
-        Some(exp) => cmp_i("bps", exp, i64::from(bps), &mut diffs),
+    match jf(expected, "bps") {
+        Some(exp) => cmp_f("bps", exp, bps, &mut diffs),
         None => return Outcome::Unsupported("expected bps missing".to_string()),
     }
     match ji(expected, "loss") {
@@ -1232,7 +1235,7 @@ fn death_no_penalty(vector: &Value) -> Outcome {
         return Outcome::Unsupported("death_no_penalty needs context".to_string());
     };
     let ctx = context_from_vector(ctx_val);
-    let outcome = death_penalty(exp_before, level as i32, max_level as u32, &table, ctx);
+    let outcome = c4_death_penalty(exp_before, level as i32, max_level as u32, &table, ctx);
     let no_penalty_reason = death_no_penalty_reason(level as i32, ctx);
     let mut diffs = Vec::new();
     match jbool(expected, "eligible") {
@@ -1288,7 +1291,9 @@ fn death_inputs_from_vector(inputs: &Value) -> Option<DeathContextInputs> {
         event: jbool(inputs, "event").unwrap_or(false),
         festival: jbool(inputs, "festival").unwrap_or(false),
         pvp_zone: jbool(inputs, "pvpZone").unwrap_or(false),
-        explicit_clan_war: jbool(inputs, "explicitClanWar").unwrap_or(false),
+        explicit_clan_war: jbool(inputs, "explicitClanWar").unwrap_or(false)
+            || jbool(inputs, "realEnemy").unwrap_or(false)
+            || jbool(inputs, "victimFlags").unwrap_or(false),
         explicit_siege_zone: jbool(inputs, "explicitSiegeZone").unwrap_or(false),
         explicit_siege_participant: jbool(inputs, "explicitSiegeParticipant").unwrap_or(false),
         explicit_killer_siege_npc: jbool(inputs, "explicitKillerSiegeNpc").unwrap_or(false),
@@ -1320,7 +1325,7 @@ fn death_penalty_context_derivation(vector: &Value) -> Outcome {
         return Outcome::Unsupported("flat1000 table unavailable".to_string());
     };
     let derived = derive_death_penalty_context(derived_inputs);
-    let outcome = death_penalty(exp_before, level as i32, 78, &table, derived.context);
+    let outcome = c4_death_penalty(exp_before, level as i32, 78, &table, derived.context);
     let no_penalty_reason = death_no_penalty_reason(level as i32, derived.context);
     let ctx = derived.context;
     let actual_context = json!({

@@ -7,12 +7,12 @@
     "timestamps": false,
     "inputs": {
       "mapping.json": {
-        "sha256": "90ac7fdfdc209d4260c8c0e047de4eb18a4d8e442d7def71db85959a0deb2989",
-        "bytes": 646953
+        "sha256": "9142b547b802ece244387a59a9ea8442547f8389e0d23486607bf1928af72447",
+        "bytes": 646959
       },
       "adapter-results.json": {
-        "sha256": "9edb51202dc21803066b14603c63bdd5a273fdb12eeb6e15a48589e12bff7438",
-        "bytes": 385704
+        "sha256": "ae22ec8d5f766cd0b9ed974b493efe8e017eefdc70dfc5bde1170db67d1ee5de",
+        "bytes": 368734
       },
       "existing-test-results.json": {
         "sha256": "b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6",
@@ -31,8 +31,8 @@
         "bytes": 738814
       },
       "divergence-crosswalk.json": {
-        "sha256": "ef870d4ffdc3c12e83f39a3748b31c5534de5926f649ca7f9ad707b91778a389",
-        "bytes": 7778
+        "sha256": "6fec7912bd48ba7798d863b01caa6bf08395d44cd9293c18a4210e942bc55f90",
+        "bytes": 5297
       },
       "model-corrections.json": {
         "sha256": "4f4ab24a5b3211ee73312ff2201943743030e2814b432e58a1ac057689387b3a",
@@ -46,9 +46,9 @@
       "executed": 211,
       "notExecuted": 105,
       "byStatus": {
-        "pass": 115,
-        "fail": 10,
-        "unsupported": 86,
+        "pass": 119,
+        "fail": 5,
+        "unsupported": 87,
         "not-executed": 105
       },
       "byConformanceClass": {
@@ -74,10 +74,10 @@
       "files": 103,
       "total": 7428,
       "adapterHandled": 6002,
-      "adapterSupported": 5109,
-      "adapterPass": 5081,
-      "adapterFail": 28,
-      "adapterUnsupported": 893,
+      "adapterSupported": 5133,
+      "adapterPass": 5122,
+      "adapterFail": 11,
+      "adapterUnsupported": 869,
       "executableByExistingOracleTests": 626,
       "fileLevelByExistingOracleTests": 626,
       "executedByExistingOracleTests": 549,
@@ -99,16 +99,16 @@
         "vectorsUpperBound": 422
       },
       "union": {
-        "lowerBound": 5236,
-        "upperBound": 5236,
+        "lowerBound": 5260,
+        "upperBound": 5260,
         "exact": true
       },
       "coverage": {
-        "adapterVerdictPct": 68.78,
+        "adapterVerdictPct": 69.1,
         "adapterHandledPct": 80.8,
         "existingOracleTestsPct": 7.39,
-        "combinedLowerBoundPct": 70.49,
-        "combinedUpperBoundPct": 70.49
+        "combinedLowerBoundPct": 70.81,
+        "combinedUpperBoundPct": 70.81
       },
       "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7428 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
     },
@@ -125,27 +125,27 @@
       "rulesWithAdapter": 207,
       "rulesExecuted": 207,
       "rulesSupported": 180,
-      "rulesFullyPassing": 111,
-      "rulesWithFailures": 10,
-      "rulesWithUnsupported": 90,
+      "rulesFullyPassing": 115,
+      "rulesWithFailures": 5,
+      "rulesWithUnsupported": 88,
       "rulesAllUnsupported": 27,
       "vectors": 7428,
       "executed": 6002,
-      "supported": 5109,
+      "supported": 5133,
       "rulesWithAdapterExecution": 180,
-      "pass": 5081,
-      "fail": 28,
-      "unsupported": 893
+      "pass": 5122,
+      "fail": 11,
+      "unsupported": 869
     },
     "failures": {
-      "adapter": 28,
+      "adapter": 11,
       "existingTests": 0
     },
     "mismatches": {
-      "vectors": 28,
-      "rules": 10,
-      "documentedRules": 10,
-      "documentedVectors": 28,
+      "vectors": 11,
+      "rules": 5,
+      "documentedRules": 5,
+      "documentedVectors": 11,
       "newFindingRules": 0,
       "newFindingVectors": 0,
       "existingTestFailures": 0
@@ -158,8 +158,8 @@
       "openRules": 0
     },
     "unsupported": {
-      "vectors": 893,
-      "rules": 90,
+      "vectors": 869,
+      "rules": 88,
       "allUnsupportedRules": 27,
       "allUnsupportedVectors": 577
     },
@@ -283,13 +283,13 @@
       "rules": 185,
       "executed": 185,
       "notExecuted": 0,
-      "passing": 115,
-      "failing": 10,
-      "unsupported": 60,
+      "passing": 119,
+      "failing": 5,
+      "unsupported": 61,
       "byStatus": {
-        "pass": 115,
-        "fail": 10,
-        "unsupported": 60,
+        "pass": 119,
+        "fail": 5,
+        "unsupported": 61,
         "not-executed": 0
       },
       "oracleVectors": {
@@ -297,18 +297,18 @@
         "executableByExistingOracleTests": 626,
         "executedByExistingOracleTests": 549,
         "adapterHandled": 5503,
-        "adapterSupported": 5109,
-        "unionLowerBound": 5236,
-        "unionUpperBound": 5236
+        "adapterSupported": 5133,
+        "unionLowerBound": 5260,
+        "unionUpperBound": 5260
       },
       "adapter": {
         "rulesWithAdapter": 181,
         "rulesExecuted": 181,
-        "supported": 5109,
+        "supported": 5133,
         "executed": 5503,
-        "pass": 5081,
-        "fail": 28,
-        "unsupported": 394,
+        "pass": 5122,
+        "fail": 11,
+        "unsupported": 370,
         "allUnsupportedRules": 1
       },
       "existingTests": {
@@ -537,12 +537,12 @@
       "rules": 51,
       "executed": 51,
       "notExecuted": 0,
-      "passing": 27,
-      "failing": 6,
+      "passing": 31,
+      "failing": 2,
       "unsupported": 18,
       "byStatus": {
-        "pass": 27,
-        "fail": 6,
+        "pass": 31,
+        "fail": 2,
         "unsupported": 18,
         "not-executed": 0
       },
@@ -551,18 +551,18 @@
         "executableByExistingOracleTests": 68,
         "executedByExistingOracleTests": 54,
         "adapterHandled": 2021,
-        "adapterSupported": 1629,
-        "unionLowerBound": 1629,
-        "unionUpperBound": 1629
+        "adapterSupported": 1653,
+        "unionLowerBound": 1653,
+        "unionUpperBound": 1653
       },
       "adapter": {
         "rulesWithAdapter": 51,
         "rulesExecuted": 51,
-        "supported": 1629,
+        "supported": 1653,
         "executed": 2021,
-        "pass": 1610,
-        "fail": 19,
-        "unsupported": 392,
+        "pass": 1647,
+        "fail": 6,
+        "unsupported": 368,
         "allUnsupportedRules": 11
       },
       "existingTests": {
@@ -632,12 +632,12 @@
       "executed": 60,
       "notExecuted": 11,
       "passing": 30,
-      "failing": 2,
-      "unsupported": 28,
+      "failing": 1,
+      "unsupported": 29,
       "byStatus": {
         "pass": 30,
-        "fail": 2,
-        "unsupported": 28,
+        "fail": 1,
+        "unsupported": 29,
         "not-executed": 11
       },
       "oracleVectors": {
@@ -654,8 +654,8 @@
         "rulesExecuted": 59,
         "supported": 1919,
         "executed": 2103,
-        "pass": 1914,
-        "fail": 5,
+        "pass": 1918,
+        "fail": 1,
         "unsupported": 184,
         "allUnsupportedRules": 3
       },
@@ -915,10 +915,10 @@
     "files": 103,
     "total": 7428,
     "adapterHandled": 6002,
-    "adapterSupported": 5109,
-    "adapterPass": 5081,
-    "adapterFail": 28,
-    "adapterUnsupported": 893,
+    "adapterSupported": 5133,
+    "adapterPass": 5122,
+    "adapterFail": 11,
+    "adapterUnsupported": 869,
     "executableByExistingOracleTests": 626,
     "fileLevelByExistingOracleTests": 626,
     "executedByExistingOracleTests": 549,
@@ -940,16 +940,16 @@
       "vectorsUpperBound": 422
     },
     "union": {
-      "lowerBound": 5236,
-      "upperBound": 5236,
+      "lowerBound": 5260,
+      "upperBound": 5260,
       "exact": true
     },
     "coverage": {
-      "adapterVerdictPct": 68.78,
+      "adapterVerdictPct": 69.1,
       "adapterHandledPct": 80.8,
       "existingOracleTestsPct": 7.39,
-      "combinedLowerBoundPct": 70.49,
-      "combinedUpperBoundPct": 70.49
+      "combinedLowerBoundPct": 70.81,
+      "combinedUpperBoundPct": 70.81
     },
     "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7428 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
   },
@@ -1046,17 +1046,17 @@
     "rulesWithAdapter": 207,
     "rulesExecuted": 207,
     "rulesSupported": 180,
-    "rulesFullyPassing": 111,
-    "rulesWithFailures": 10,
-    "rulesWithUnsupported": 90,
+    "rulesFullyPassing": 115,
+    "rulesWithFailures": 5,
+    "rulesWithUnsupported": 88,
     "rulesAllUnsupported": 27,
     "vectors": 7428,
     "executed": 6002,
-    "supported": 5109,
+    "supported": 5133,
     "rulesWithAdapterExecution": 180,
-    "pass": 5081,
-    "fail": 28,
-    "unsupported": 893
+    "pass": 5122,
+    "fail": 11,
+    "unsupported": 869
   },
   "failures": [
     {
@@ -1109,367 +1109,6 @@
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
       "divergenceNote": "aggro.detection#1 (implementation_gap: LOS treated clear, no festival-run state) explains the current out.engages mismatches (festival member/nonmember, no-los)."
-    },
-    {
-      "ruleId": "death.exp_loss_brackets",
-      "vectorId": "bracket-l19",
-      "file": "death-exp-loss.json",
-      "message": "bps: expected 775, actual 1000",
-      "expected": {
-        "bps": 775,
-        "halfBps": 1550,
-        "percent": 7.75
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "death.exp_loss_brackets#2",
-        "death.exp_loss_brackets#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "v2.1 canonical death model applied in C4Spec/vectors/registry (linear taper truncation, enemy/war either-direction quartering, gated enemy peaceCell zero, special-zone rational multiplier, [event] dontDecexp, Lucky<5 counter caveat); frozen runtime keeps the legacy 10/7/4 bracket/rounding model (death.exp_loss_brackets#2 and #1). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-    },
-    {
-      "ruleId": "death.exp_loss_brackets",
-      "vectorId": "bracket-l39",
-      "file": "death-exp-loss.json",
-      "message": "bps: expected 525, actual 700",
-      "expected": {
-        "bps": 525,
-        "halfBps": 1050,
-        "percent": 5.25
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "death.exp_loss_brackets#2",
-        "death.exp_loss_brackets#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "v2.1 canonical death model applied in C4Spec/vectors/registry (linear taper truncation, enemy/war either-direction quartering, gated enemy peaceCell zero, special-zone rational multiplier, [event] dontDecexp, Lucky<5 counter caveat); frozen runtime keeps the legacy 10/7/4 bracket/rounding model (death.exp_loss_brackets#2 and #1). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-    },
-    {
-      "ruleId": "death.exp_loss_brackets",
-      "vectorId": "bracket-l5",
-      "file": "death-exp-loss.json",
-      "message": "bps: expected 950, actual 1000",
-      "expected": {
-        "bps": 950,
-        "halfBps": 1900,
-        "percent": 9.5
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "death.exp_loss_brackets#2",
-        "death.exp_loss_brackets#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "v2.1 canonical death model applied in C4Spec/vectors/registry (linear taper truncation, enemy/war either-direction quartering, gated enemy peaceCell zero, special-zone rational multiplier, [event] dontDecexp, Lucky<5 counter caveat); frozen runtime keeps the legacy 10/7/4 bracket/rounding model (death.exp_loss_brackets#2 and #1). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-    },
-    {
-      "ruleId": "death.level_interval_rounding",
-      "vectorId": "c4-l1",
-      "file": "death-exp-loss.json",
-      "message": "loss: expected 6, actual 7; expAfter: expected 994, actual 993; expLost: expected 6, actual 7",
-      "expected": {
-        "bps": 1000,
-        "eligible": true,
-        "expAfter": 994,
-        "expLost": 6,
-        "halfBps": 2000,
-        "interval": 68,
-        "loss": 6,
-        "percent": 10,
-        "reason": "c4_death_penalty"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "death.level_interval_rounding#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "v2.1 canonical interval selection and linear-taper truncation (normal /20000, quarter /80000, special-zone rational multiplier, gated peaceCell zero) applied in C4Spec/vectors; frozen runtime keeps legacy round-half-up bracket loss (death.level_interval_rounding#1). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-    },
-    {
-      "ruleId": "death.level_interval_rounding",
-      "vectorId": "c4-l11-cap10",
-      "file": "death-exp-loss.json",
-      "message": "bps: expected 875, actual 1000; loss: expected 1474, actual 1685; expAfter: expected 98526, actual 98315; expLost: expected 1474, actual 1685",
-      "expected": {
-        "bps": 875,
-        "eligible": true,
-        "expAfter": 98526,
-        "expLost": 1474,
-        "halfBps": 1750,
-        "interval": 16851,
-        "loss": 1474,
-        "percent": 8.75,
-        "reason": "c4_death_penalty"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "death.level_interval_rounding#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "v2.1 canonical interval selection and linear-taper truncation (normal /20000, quarter /80000, special-zone rational multiplier, gated peaceCell zero) applied in C4Spec/vectors; frozen runtime keeps legacy round-half-up bracket loss (death.level_interval_rounding#1). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-    },
-    {
-      "ruleId": "death.level_interval_rounding",
-      "vectorId": "c4-l19",
-      "file": "death-exp-loss.json",
-      "message": "bps: expected 775, actual 1000; loss: expected 12420, actual 16026; expAfter: expected 987580, actual 983974; expLost: expected 12420, actual 16026",
-      "expected": {
-        "bps": 775,
-        "eligible": true,
-        "expAfter": 987580,
-        "expLost": 12420,
-        "halfBps": 1550,
-        "interval": 160264,
-        "loss": 12420,
-        "percent": 7.75,
-        "reason": "c4_death_penalty"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "death.level_interval_rounding#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "v2.1 canonical interval selection and linear-taper truncation (normal /20000, quarter /80000, special-zone rational multiplier, gated peaceCell zero) applied in C4Spec/vectors; frozen runtime keeps legacy round-half-up bracket loss (death.level_interval_rounding#1). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-    },
-    {
-      "ruleId": "death.level_interval_rounding",
-      "vectorId": "c4-l39",
-      "file": "death-exp-loss.json",
-      "message": "bps: expected 525, actual 700; loss: expected 82843, actual 110458; expAfter: expected 9917157, actual 9889542; expLost: expected 82843, actual 110458",
-      "expected": {
-        "bps": 525,
-        "eligible": true,
-        "expAfter": 9917157,
-        "expLost": 82843,
-        "halfBps": 1050,
-        "interval": 1577972,
-        "loss": 82843,
-        "percent": 5.25,
-        "reason": "c4_death_penalty"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "death.level_interval_rounding#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "v2.1 canonical interval selection and linear-taper truncation (normal /20000, quarter /80000, special-zone rational multiplier, gated peaceCell zero) applied in C4Spec/vectors; frozen runtime keeps legacy round-half-up bracket loss (death.level_interval_rounding#1). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-    },
-    {
-      "ruleId": "death.level_interval_rounding",
-      "vectorId": "tie-l3",
-      "file": "death-exp-loss.json",
-      "message": "bps: expected 975, actual 1000; loss: expected 2, actual 3; expAfter: expected 998, actual 997; expLost: expected 2, actual 3",
-      "expected": {
-        "bps": 975,
-        "eligible": true,
-        "expAfter": 998,
-        "expLost": 2,
-        "halfBps": 1950,
-        "interval": 25,
-        "loss": 2,
-        "percent": 9.75,
-        "reason": "c4_death_penalty"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "death.level_interval_rounding#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "v2.1 canonical interval selection and linear-taper truncation (normal /20000, quarter /80000, special-zone rational multiplier, gated peaceCell zero) applied in C4Spec/vectors; frozen runtime keeps legacy round-half-up bracket loss (death.level_interval_rounding#1). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-    },
-    {
-      "ruleId": "death.lucky_protection",
-      "vectorId": "lucky-l4-unknown",
-      "file": "death-no-penalty.json",
-      "message": "expLost: expected 96, actual 100; expAfter: expected 4904, actual 4900",
-      "expected": {
-        "eligible": true,
-        "expAfter": 4904,
-        "expLost": 96,
-        "noPenaltyReason": null,
-        "reason": "c4_death_penalty"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "death.exp_loss_brackets#2",
-        "death.lucky_protection#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "v2.1 Lucky <5 && knowsLuckySkill (second user-info counter meaning open) and taper applied in C4Spec/vectors; frozen runtime keeps legacy level<=4 skill-only predicate and 10/7/4 loss (death.exp_loss_brackets#2 + death.lucky_protection#1). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-    },
-    {
-      "ruleId": "death.lucky_protection",
-      "vectorId": "lucky-l5-known",
-      "file": "death-no-penalty.json",
-      "message": "expLost: expected 95, actual 100; expAfter: expected 4905, actual 4900",
-      "expected": {
-        "eligible": true,
-        "expAfter": 4905,
-        "expLost": 95,
-        "noPenaltyReason": null,
-        "reason": "c4_death_penalty"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "death.exp_loss_brackets#2",
-        "death.lucky_protection#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "v2.1 Lucky <5 && knowsLuckySkill (second user-info counter meaning open) and taper applied in C4Spec/vectors; frozen runtime keeps legacy level<=4 skill-only predicate and 10/7/4 loss (death.exp_loss_brackets#2 + death.lucky_protection#1). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-    },
-    {
-      "ruleId": "death.penalty_context_derivation",
-      "vectorId": "lucky-skill-l5",
-      "file": "death-context-derivation.json",
-      "message": "expLost: expected 95, actual 100; expAfter: expected 4905, actual 4900",
-      "expected": {
-        "context": {
-          "arena": false,
-          "clanWar": false,
-          "dontDecexp": false,
-          "duel": false,
-          "event": false,
-          "explicitNoPenalty": false,
-          "explicitReason": null,
-          "festival": false,
-          "killerPlayable": false,
-          "killerSiegeNpc": false,
-          "lucky": false,
-          "luckySkill": true,
-          "peaceCell": false,
-          "pvpZone": false,
-          "siegeParticipant": false,
-          "siegeZone": false,
-          "specialZone": false,
-          "zoneMultiplier": 1
-        },
-        "eligible": true,
-        "expAfter": 4905,
-        "expLost": 95,
-        "noPenaltyReason": null,
-        "pkDropSuppressed": false,
-        "reason": "c4_death_penalty"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "death.penalty_context_derivation#1",
-        "death.penalty_context_derivation#2",
-        "death.penalty_context_derivation#3"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-    },
-    {
-      "ruleId": "death.penalty_context_derivation",
-      "vectorId": "real-enemy-relation",
-      "file": "death-context-derivation.json",
-      "message": "context: expected {\"arena\":false,\"clanWar\":true,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":false,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":false,\"zoneMultiplier\":1}; expLost: expected 10, actual 40; expAfter: expected 4990, actual 4960",
-      "expected": {
-        "context": {
-          "arena": false,
-          "clanWar": true,
-          "dontDecexp": false,
-          "duel": false,
-          "event": false,
-          "explicitNoPenalty": false,
-          "explicitReason": null,
-          "festival": false,
-          "killerPlayable": true,
-          "killerSiegeNpc": false,
-          "lucky": false,
-          "luckySkill": false,
-          "peaceCell": false,
-          "pvpZone": false,
-          "siegeParticipant": false,
-          "siegeZone": false,
-          "specialZone": false,
-          "zoneMultiplier": 1
-        },
-        "eligible": true,
-        "expAfter": 4990,
-        "expLost": 10,
-        "noPenaltyReason": null,
-        "pkDropSuppressed": false,
-        "reason": "c4_death_penalty"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "death.penalty_context_derivation#1",
-        "death.penalty_context_derivation#2",
-        "death.penalty_context_derivation#3"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-    },
-    {
-      "ruleId": "death.penalty_context_derivation",
-      "vectorId": "victim-flags-relation",
-      "file": "death-context-derivation.json",
-      "message": "context: expected {\"arena\":false,\"clanWar\":true,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":false,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":false,\"zoneMultiplier\":1}; expLost: expected 10, actual 40; expAfter: expected 4990, actual 4960",
-      "expected": {
-        "context": {
-          "arena": false,
-          "clanWar": true,
-          "dontDecexp": false,
-          "duel": false,
-          "event": false,
-          "explicitNoPenalty": false,
-          "explicitReason": null,
-          "festival": false,
-          "killerPlayable": false,
-          "killerSiegeNpc": false,
-          "lucky": false,
-          "luckySkill": false,
-          "peaceCell": false,
-          "pvpZone": false,
-          "siegeParticipant": false,
-          "siegeZone": false,
-          "specialZone": false,
-          "zoneMultiplier": 1
-        },
-        "eligible": true,
-        "expAfter": 4990,
-        "expLost": 10,
-        "noPenaltyReason": null,
-        "pkDropSuppressed": false,
-        "reason": "c4_death_penalty"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "death.penalty_context_derivation#1",
-        "death.penalty_context_derivation#2",
-        "death.penalty_context_derivation#3"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
       "ruleId": "pvp.config_defaults",
@@ -1692,353 +1331,18 @@
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
       "divergenceNote": "sa.weapon_passives#1 (implementation_gap: HP Drain 6584 missing absorbDam correction; absorbDam/absorbDamMul and behind-target SA stats lost in hot stat pipeline) explains the new sa-weapon-6584 mismatch (expectedAbsorbDam 3 vs null; hpDrainCorrectionApplied true vs false); confirm (not new)."
-    },
-    {
-      "ruleId": "weight.penalty_grade_and_effects",
-      "vectorId": "weight-at-666-exact",
-      "file": "weight-penalty.json",
-      "message": "grade: expected 2, actual 1; runSpdPct: expected 50, actual 100; wireRunSpdPct: expected 50, actual 100; wireRunSpdMul: expected 0.5, actual 1",
-      "expected": {
-        "blocksCombat": false,
-        "blocksMove": false,
-        "grade": 2,
-        "regenPct": 50,
-        "runSpdPct": 50,
-        "wireRunSpdMul": 0.5,
-        "wireRunSpdPct": 50
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "weight.penalty_grade_and_effects#1",
-        "weight.penalty_grade_and_effects#2",
-        "weight.penalty_grade_and_effects#3"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): weight.penalty_grade_and_effects#1, weight.penalty_grade_and_effects#2, weight.penalty_grade_and_effects#3; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "weight.penalty_grade_and_effects",
-      "vectorId": "weight-eighty-percent",
-      "file": "weight-penalty.json",
-      "message": "regenPct: expected 50, actual 10; blocksCombat: expected false, actual true",
-      "expected": {
-        "blocksCombat": false,
-        "blocksMove": false,
-        "grade": 3,
-        "regenPct": 50,
-        "runSpdPct": 50,
-        "wireRunSpdMul": 0.5,
-        "wireRunSpdPct": 50
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "weight.penalty_grade_and_effects#1",
-        "weight.penalty_grade_and_effects#2",
-        "weight.penalty_grade_and_effects#3"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): weight.penalty_grade_and_effects#1, weight.penalty_grade_and_effects#2, weight.penalty_grade_and_effects#3; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "weight.penalty_grade_and_effects",
-      "vectorId": "weight-full",
-      "file": "weight-penalty.json",
-      "message": "wireRunSpdPct: expected 0, actual 50; wireRunSpdMul: expected 0, actual 0.5; blocksCombat: expected false, actual true",
-      "expected": {
-        "blocksCombat": false,
-        "blocksMove": true,
-        "grade": 4,
-        "regenPct": 10,
-        "runSpdPct": 0,
-        "wireRunSpdMul": 0,
-        "wireRunSpdPct": 0
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "weight.penalty_grade_and_effects#1",
-        "weight.penalty_grade_and_effects#2",
-        "weight.penalty_grade_and_effects#3"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): weight.penalty_grade_and_effects#1, weight.penalty_grade_and_effects#2, weight.penalty_grade_and_effects#3; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "weight.penalty_grade_and_effects",
-      "vectorId": "weight-over",
-      "file": "weight-penalty.json",
-      "message": "wireRunSpdPct: expected 0, actual 50; wireRunSpdMul: expected 0, actual 0.5; blocksCombat: expected false, actual true",
-      "expected": {
-        "blocksCombat": false,
-        "blocksMove": true,
-        "grade": 4,
-        "regenPct": 10,
-        "runSpdPct": 0,
-        "wireRunSpdMul": 0,
-        "wireRunSpdPct": 0
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "weight.penalty_grade_and_effects#1",
-        "weight.penalty_grade_and_effects#2",
-        "weight.penalty_grade_and_effects#3"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): weight.penalty_grade_and_effects#1, weight.penalty_grade_and_effects#2, weight.penalty_grade_and_effects#3; confirm they explain these mismatches (not new)."
     }
   ],
   "mismatchAnalysis": {
     "counts": {
-      "rules": 10,
-      "vectors": 28,
-      "documentedRules": 10,
-      "documentedVectors": 28,
+      "rules": 5,
+      "vectors": 11,
+      "documentedRules": 5,
+      "documentedVectors": 11,
       "newFindingRules": 0,
       "newFindingVectors": 0
     },
     "documented": [
-      {
-        "ruleId": "death.exp_loss_brackets",
-        "domain": "D1",
-        "title": "Death EXP loss linear taper (4%..10%)",
-        "conformanceClass": "vector-executable",
-        "vectors": 3,
-        "vectorIds": [
-          "bracket-l19",
-          "bracket-l39",
-          "bracket-l5"
-        ],
-        "matchingDivergenceIds": [
-          "death.exp_loss_brackets#2",
-          "death.exp_loss_brackets#1"
-        ],
-        "divergences": [
-          {
-            "id": "death.exp_loss_brackets#1",
-            "classification": "reference_divergence",
-            "severity": "medium",
-            "summary": "Public evidence for the exact taper coefficients and truncation is limited: public C4/emulators only support the linear-taper family (Lisvus linear taper -0.07*level+6.5 with different constants; Mobius per-level gradient 10% falling 0.125%/level to 4% and levels 76-78 2.5/2/1.5), while the internal four-build reference cross-check (internal reference review, not a public citation) establishes the internal canonical percent = max(4, 10 - (level-1)/8) with integer truncation. The retired 10/7/4 brackets remain in frozen runtime kernels and pre-cutover JS until the Goal v15 one-pass clean-core runtime handoff (DEC-18/DEC-26; TON14/L2Solo#295).",
-            "issue": null
-          },
-          {
-            "id": "death.exp_loss_brackets#2",
-            "classification": "reference_divergence",
-            "severity": "low",
-            "summary": "Lisvus applies a karma EXP loss rate multiplier and Mobius applies per-killer-type reduction stats; those modifiers are policy/config layers outside this rule's taper model. Frozen runtime and pre-cutover JS still use the retired 10/7/4 bracket model, a recorded clean-core divergence.",
-            "issue": null
-          }
-        ],
-        "assessment": {
-          "verdict": "documented",
-          "label": "documented divergence (confirm; not new)",
-          "crosswalkApplied": true,
-          "note": "v2.1 canonical death model applied in C4Spec/vectors/registry (linear taper truncation, enemy/war either-direction quartering, gated enemy peaceCell zero, special-zone rational multiplier, [event] dontDecexp, Lucky<5 counter caveat); frozen runtime keeps the legacy 10/7/4 bracket/rounding model (death.exp_loss_brackets#2 and #1). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-        },
-        "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-c4-rules-verified/src/lib.rs::death_exp_loss_bps"
-          ],
-          "runtime": [
-            "crates/l2-cold-world-core/src/death.rs::death_penalty",
-            "crates/l2-server/src/game_server/death.rs::on_player_died"
-          ]
-        },
-        "issue": "https://github.com/TON14/L2Solo/issues/295",
-        "knownDivergences": 2,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [
-            "D-01"
-          ],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "death.level_interval_rounding",
-        "domain": "D1",
-        "title": "Death EXP interval selection, truncation and context loss",
-        "conformanceClass": "vector-executable",
-        "vectors": 5,
-        "vectorIds": [
-          "c4-l1",
-          "c4-l11-cap10",
-          "c4-l19",
-          "c4-l39",
-          "tie-l3"
-        ],
-        "matchingDivergenceIds": [
-          "death.level_interval_rounding#1"
-        ],
-        "divergences": [
-          {
-            "id": "death.level_interval_rounding#1",
-            "classification": "f64_tested_only",
-            "severity": "low",
-            "summary": "Final reference target: integer truncation (floor) of the linear-taper loss magnitude, with the special-zone rational multiplier applied exactly and gated peace-cell zero; public and frozen runtime/JS still compute round-half-up loss from the retired 10/7/4 brackets. Runtime alignment is a Goal v15 one-pass clean-core runtime-equivalence obligation (#295).",
-            "issue": null
-          }
-        ],
-        "assessment": {
-          "verdict": "documented",
-          "label": "documented divergence (confirm; not new)",
-          "crosswalkApplied": true,
-          "note": "v2.1 canonical interval selection and linear-taper truncation (normal /20000, quarter /80000, special-zone rational multiplier, gated peaceCell zero) applied in C4Spec/vectors; frozen runtime keeps legacy round-half-up bracket loss (death.level_interval_rounding#1). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-        },
-        "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-cold-world-core/src/death.rs::death_level_interval",
-            "crates/l2-cold-world-core/src/death.rs::death_experience_loss",
-            "crates/l2-c4-rules-verified/src/lib.rs::death_exp_loss"
-          ],
-          "runtime": [
-            "crates/l2-server/src/game_server/death.rs::on_player_died",
-            "crates/l2-cold-world-core/src/death.rs::death_penalty"
-          ]
-        },
-        "issue": "https://github.com/TON14/L2Solo/issues/295",
-        "knownDivergences": 1,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [
-            "D-01"
-          ],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "death.lucky_protection",
-        "domain": "D1",
-        "title": "Lucky skill 194 skips death EXP loss at levels below 5",
-        "conformanceClass": "vector-executable",
-        "vectors": 2,
-        "vectorIds": [
-          "lucky-l4-unknown",
-          "lucky-l5-known"
-        ],
-        "matchingDivergenceIds": [
-          "death.exp_loss_brackets#2",
-          "death.lucky_protection#1"
-        ],
-        "divergences": [
-          {
-            "id": "death.lucky_protection#1",
-            "classification": "reference_divergence",
-            "severity": "medium",
-            "summary": "Final reference target: Lucky protection applies at level < 5 when skill 194 is known; public C4 skill 194 and tutorial support no penalty up to level 4; Mobius C4 uses level <= 9 (later-chronicle divergence). The four-build reference adds a second user-info counter check (documented as a finalized default, not invented in the model); frozen runtime and pre-cutover JS keep the level <= 4 skill-only predicate; runtime alignment is a Goal v15 one-pass clean-core runtime-equivalence obligation (#295).",
-            "issue": null
-          }
-        ],
-        "assessment": {
-          "verdict": "documented",
-          "label": "documented divergence (confirm; not new)",
-          "crosswalkApplied": true,
-          "note": "v2.1 Lucky <5 && knowsLuckySkill (second user-info counter meaning open) and taper applied in C4Spec/vectors; frozen runtime keeps legacy level<=4 skill-only predicate and 10/7/4 loss (death.exp_loss_brackets#2 + death.lucky_protection#1). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-        },
-        "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-cold-world-core/src/death.rs::has_lucky_protection",
-            "crates/l2-cold-world-core/src/death.rs::death_no_penalty_reason"
-          ],
-          "runtime": [
-            "crates/l2-server/src/game_server/death.rs::on_player_died",
-            "crates/l2-server/src/game_server/death.rs::LUCKY_SKILL_ID"
-          ]
-        },
-        "issue": "https://github.com/TON14/L2Solo/issues/295",
-        "knownDivergences": 1,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [
-            "D-01",
-            "D-06"
-          ],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "death.penalty_context_derivation",
-        "domain": "D1",
-        "title": "Death penalty context derivation from runtime state (v2.1 enemy/war and zone context)",
-        "conformanceClass": "vector-executable",
-        "vectors": 3,
-        "vectorIds": [
-          "lucky-skill-l5",
-          "real-enemy-relation",
-          "victim-flags-relation"
-        ],
-        "matchingDivergenceIds": [
-          "death.penalty_context_derivation#1",
-          "death.penalty_context_derivation#2",
-          "death.penalty_context_derivation#3"
-        ],
-        "divergences": [
-          {
-            "id": "death.penalty_context_derivation#1",
-            "classification": "runtime_gap",
-            "severity": "medium",
-            "summary": "Runtime gap: native runtime derivation only carries outgoing SimClan clan_war, arena/duel/siege/PvP/lucky flags and the old 10/7/4 loss; it does not derive incoming war, real-enemy, victim flags, dontDecexp, peaceCell or special-zone multiplier fields. v2.1 canonical model covers them in C4Spec and context vectors; clean-core follow-up (issue 295).",
-            "issue": "https://github.com/TON14/L2Solo/issues/295"
-          },
-          {
-            "id": "death.penalty_context_derivation#2",
-            "classification": "reference_divergence",
-            "severity": "low",
-            "summary": "C4/Lisvus onDieDropItem returns early when the killer is null; pre-cutover Die.js still rolls the karma item drop when the death context has no killer (for example a self/environmental death). Native preserves the pre-cutover JS behavior for this slice and records the C4 killer-null guard as a known divergence rather than silently changing PK-drop outcomes.",
-            "issue": "https://github.com/TON14/L2Solo/issues/295"
-          },
-          {
-            "id": "death.penalty_context_derivation#3",
-            "classification": "reference_divergence",
-            "severity": "low",
-            "summary": "Lisvus L2PcInstance.doDie computes atWar only when the killer is a direct L2PcInstance (not a summon/pet), while pre-cutover Die.js resolves summon/pet sources to their owner and allows the owner's clan/owner id in the clan-war check. Native follows the JS/task owner-resolution behavior: a summon/pet killer owned by a player whose clan has an outgoing war against the victim's clan quarters the death. Lisvus killedByPlayable does use killer.getActingPlayer(), so owner resolution matches there.",
-            "issue": "https://github.com/TON14/L2Solo/issues/295"
-          }
-        ],
-        "assessment": {
-          "verdict": "documented",
-          "label": "documented divergence (confirm; not new)",
-          "crosswalkApplied": true,
-          "note": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-        },
-        "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-cold-world-core/src/death.rs::DeathSourceKind",
-            "crates/l2-cold-world-core/src/death.rs::DeathContextInputs",
-            "crates/l2-cold-world-core/src/death.rs::DerivedDeathContext",
-            "crates/l2-cold-world-core/src/death.rs::derive_death_penalty_context"
-          ],
-          "runtime": [
-            "crates/l2-server/src/game_server/death.rs::resolve_death_source",
-            "crates/l2-server/src/game_server/death.rs::clan_war_between",
-            "crates/l2-server/src/game_server/death.rs::derive_death_context_inputs",
-            "crates/l2-server/src/game_server/death.rs::on_player_died"
-          ]
-        },
-        "issue": "https://github.com/TON14/L2Solo/issues/295",
-        "knownDivergences": 3,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [
-            "D-01"
-          ],
-          "doNotTreatAsFinal": false
-        }
-      },
       {
         "ruleId": "rates.preset_normalization",
         "domain": "D1",
@@ -2206,82 +1510,6 @@
         }
       },
       {
-        "ruleId": "weight.penalty_grade_and_effects",
-        "domain": "D3",
-        "title": "Weight Penalty (4270) load thresholds, grade effects and action blocks",
-        "conformanceClass": "vector-executable",
-        "vectors": 4,
-        "vectorIds": [
-          "weight-at-666-exact",
-          "weight-eighty-percent",
-          "weight-full",
-          "weight-over"
-        ],
-        "matchingDivergenceIds": [
-          "weight.penalty_grade_and_effects#1",
-          "weight.penalty_grade_and_effects#2",
-          "weight.penalty_grade_and_effects#3"
-        ],
-        "divergences": [
-          {
-            "id": "weight.penalty_grade_and_effects#1",
-            "classification": "implementation_gap",
-            "severity": "low",
-            "summary": "D3b-9: hot grade computation uses an unproven f64 duplicate in l2-bot-party-core instead of the proven l2-c4-rules-verified::weight_penalty_grade; block helpers are also duplicated in stat_sources. The frozen runtime also uses the legacy parity parameters (2/3, regen 100/50/50/10/10, Lv3 mute) rather than the canonical four-build cross-check model; clean-core handoff #331/#340.",
-            "issue": "https://github.com/TON14/L2Solo/issues/331"
-          },
-          {
-            "id": "weight.penalty_grade_and_effects#2",
-            "classification": "reference_divergence",
-            "severity": "medium",
-            "summary": "D-11 four-build cross-check canonical (internal reference review; medium-high): inclusive thresholds 50% / 66.6% exact / 80% / 100%, speed 100/100/50/50/0%, HP regen 100/50/50/50/10%, MP regen 100/50/50/50/10%, no grade-gated combat mute, complete reference-server instruction review: grade consumed only for movement/regen multipliers and status reporting; no server-side grade-gated combat, quest or action check beyond the Lv4 zero-speed movement penalty (client text says quests suspended at Lv3; recorded public divergence); p_weight_penalty adds bonus reduction to thresholds and p_weight_limit scales max load. Public emulator divergence: both give regen 50% at all grades, no combat mute in 4270, overloaded >=100% action block, quest/class/NPC checks at grade>=3. Frozen L2Solo parity model differs: 2/3 cut, regen 100/50/50/10/10, physical/magic mute grade>=3, Lv4 wire run speed 50. 82% attack/cast block is later-chronicle, not C4. Blocking inventory.weight_limit_and_penalty and regen.tick_formula vectors unchanged; clean-core runtime handoff #331/#340.",
-            "issue": "https://github.com/TON14/L2Solo/issues/331"
-          },
-          {
-            "id": "weight.penalty_grade_and_effects#3",
-            "classification": "documented_behavior",
-            "severity": "medium",
-            "summary": "Refinement target (D-11): C4Refinement.WeightPenalty (five theorems, C4Spec.Inventory/BridgeKernels vs extracted l2-c4-rules-verified kernels) is attached only to inventory.weight_limit_and_penalty and covers the frozen-runtime parity model (2/3 cut, regen 100/50/50/10/10, Lv3 combat mute, Lv4 wire run speed 50). The canonical four-build cross-check model in C4Spec.Stats is clean-room proven with full grade/effect characterization and is not Aeneas-refined; no extracted kernel matches its canonical parameters. Re-refine when clean-room runtime kernels land (#331/#340); the canonical reference target is final and re-refinement is a Goal v15 one-pass clean-core runtime-equivalence obligation.",
-            "issue": "https://github.com/TON14/L2Solo/issues/331"
-          }
-        ],
-        "assessment": {
-          "verdict": "documented",
-          "label": "documented divergence (confirm; not new)",
-          "crosswalkApplied": false,
-          "note": "rule has matching divergence id(s): weight.penalty_grade_and_effects#1, weight.penalty_grade_and_effects#2, weight.penalty_grade_and_effects#3; confirm they explain these mismatches (not new)."
-        },
-        "trackingIssue": null,
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-c4-rules-verified/src/lib.rs::weight_penalty_grade",
-            "crates/l2-c4-rules-verified/src/lib.rs::weight_penalty_run_spd_pct",
-            "crates/l2-c4-rules-verified/src/lib.rs::weight_penalty_regen_pct",
-            "crates/l2-c4-rules-verified/src/lib.rs::weight_penalty_blocks_combat",
-            "crates/l2-c4-rules-verified/src/lib.rs::weight_penalty_blocks_move"
-          ],
-          "runtime": [
-            "crates/l2-server/src/game_server/stat_sources.rs::weight_penalty_grade_for",
-            "crates/l2-server/src/game_server/stat_sources.rs::apply_weight_penalty",
-            "crates/l2-server/src/game_server/stat_sources.rs::weight_penalty_blocks_combat_for",
-            "crates/l2-server/src/game_server/stat_sources.rs::weight_penalty_blocks_move_for",
-            "crates/l2-server/src/game_server/stat_sources.rs::total_item_load",
-            "crates/l2-server/src/game_server/stat_sources.rs::weight_penalty_blocks_combat",
-            "crates/l2-server/src/game_server/stat_sources.rs::weight_penalty_blocks_move"
-          ]
-        },
-        "issue": "https://github.com/TON14/L2Solo/issues/331",
-        "knownDivergences": 3,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [
-            "D-11"
-          ],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
         "ruleId": "aggro.detection",
         "domain": "D4",
         "title": "1 Hz auto-aggro detection: range, Z, silent, raid, siege guard, festival and grace",
@@ -2399,46 +1627,6 @@
         ],
         "applied": true,
         "note": "D-02/DEC-14 canonical declaration requires level>=3 and 15+ members on both sides, waiving the target member minimum only for a return declaration, with the admin member-count switch; clan_war.declaration_requirements#1 documents the frozen-runtime manual/target exemption lag. Clean-core follow-up TON14/L2Solo#364/#334."
-      },
-      {
-        "ruleId": "death.exp_loss_brackets",
-        "verdict": "explained",
-        "divergenceIds": [
-          "death.exp_loss_brackets#2",
-          "death.exp_loss_brackets#1"
-        ],
-        "applied": true,
-        "note": "v2.1 canonical death model applied in C4Spec/vectors/registry (linear taper truncation, enemy/war either-direction quartering, gated enemy peaceCell zero, special-zone rational multiplier, [event] dontDecexp, Lucky<5 counter caveat); frozen runtime keeps the legacy 10/7/4 bracket/rounding model (death.exp_loss_brackets#2 and #1). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-      },
-      {
-        "ruleId": "death.level_interval_rounding",
-        "verdict": "explained",
-        "divergenceIds": [
-          "death.level_interval_rounding#1"
-        ],
-        "applied": true,
-        "note": "v2.1 canonical interval selection and linear-taper truncation (normal /20000, quarter /80000, special-zone rational multiplier, gated peaceCell zero) applied in C4Spec/vectors; frozen runtime keeps legacy round-half-up bracket loss (death.level_interval_rounding#1). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-      },
-      {
-        "ruleId": "death.lucky_protection",
-        "verdict": "explained",
-        "divergenceIds": [
-          "death.exp_loss_brackets#2",
-          "death.lucky_protection#1"
-        ],
-        "applied": true,
-        "note": "v2.1 Lucky <5 && knowsLuckySkill (second user-info counter meaning open) and taper applied in C4Spec/vectors; frozen runtime keeps legacy level<=4 skill-only predicate and 10/7/4 loss (death.exp_loss_brackets#2 + death.lucky_protection#1). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-      },
-      {
-        "ruleId": "death.penalty_context_derivation",
-        "verdict": "explained",
-        "divergenceIds": [
-          "death.penalty_context_derivation#1",
-          "death.penalty_context_derivation#2",
-          "death.penalty_context_derivation#3"
-        ],
-        "applied": true,
-        "note": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
       },
       {
         "ruleId": "exp.exp_mul_application",
@@ -2695,9 +1883,9 @@
     }
   },
   "unsupported": {
-    "vectors": 893,
-    "rules": 90,
-    "withMatchingDivergence": 70,
+    "vectors": 869,
+    "rules": 88,
+    "withMatchingDivergence": 68,
     "allUnsupported": {
       "count": 27,
       "vectors": 577,
@@ -3017,33 +2205,6 @@
           "label": "adapter limitation (not a mismatch)",
           "crosswalkApplied": false,
           "note": "adapter limitation (not a mismatch); related documented divergence(s): party.membership_invariants#1, party.membership_invariants#2"
-        }
-      },
-      {
-        "ruleId": "death.level_interval_rounding",
-        "vectors": 19,
-        "messages": [
-          "expected bps missing"
-        ],
-        "matchingDivergenceIds": [
-          "death.level_interval_rounding#1"
-        ],
-        "divergences": [
-          {
-            "id": "death.level_interval_rounding#1",
-            "classification": "f64_tested_only",
-            "severity": "low",
-            "summary": "Final reference target: integer truncation (floor) of the linear-taper loss magnitude, with the special-zone rational multiplier applied exactly and gated peace-cell zero; public and frozen runtime/JS still compute round-half-up loss from the retired 10/7/4 brackets. Runtime alignment is a Goal v15 one-pass clean-core runtime-equivalence obligation (#295).",
-            "issue": null
-          }
-        ],
-        "allUnsupported": false,
-        "existingTestExecutable": true,
-        "assessment": {
-          "verdict": "unsupported",
-          "label": "adapter limitation (not a mismatch)",
-          "crosswalkApplied": true,
-          "note": "adapter limitation (not a mismatch); related documented divergence(s): death.level_interval_rounding#1"
         }
       },
       {
@@ -4352,41 +3513,6 @@
           "label": "adapter limitation (not a mismatch)",
           "crosswalkApplied": false,
           "note": "adapter limitation (not a mismatch); no matching reference divergence"
-        }
-      },
-      {
-        "ruleId": "death.exp_loss_brackets",
-        "vectors": 5,
-        "messages": [
-          "expected bps missing"
-        ],
-        "matchingDivergenceIds": [
-          "death.exp_loss_brackets#2",
-          "death.exp_loss_brackets#1"
-        ],
-        "divergences": [
-          {
-            "id": "death.exp_loss_brackets#1",
-            "classification": "reference_divergence",
-            "severity": "medium",
-            "summary": "Public evidence for the exact taper coefficients and truncation is limited: public C4/emulators only support the linear-taper family (Lisvus linear taper -0.07*level+6.5 with different constants; Mobius per-level gradient 10% falling 0.125%/level to 4% and levels 76-78 2.5/2/1.5), while the internal four-build reference cross-check (internal reference review, not a public citation) establishes the internal canonical percent = max(4, 10 - (level-1)/8) with integer truncation. The retired 10/7/4 brackets remain in frozen runtime kernels and pre-cutover JS until the Goal v15 one-pass clean-core runtime handoff (DEC-18/DEC-26; TON14/L2Solo#295).",
-            "issue": null
-          },
-          {
-            "id": "death.exp_loss_brackets#2",
-            "classification": "reference_divergence",
-            "severity": "low",
-            "summary": "Lisvus applies a karma EXP loss rate multiplier and Mobius applies per-killer-type reduction stats; those modifiers are policy/config layers outside this rule's taper model. Frozen runtime and pre-cutover JS still use the retired 10/7/4 bracket model, a recorded clean-core divergence.",
-            "issue": null
-          }
-        ],
-        "allUnsupported": false,
-        "existingTestExecutable": true,
-        "assessment": {
-          "verdict": "unsupported",
-          "label": "adapter limitation (not a mismatch)",
-          "crosswalkApplied": true,
-          "note": "adapter limitation (not a mismatch); related documented divergence(s): death.exp_loss_brackets#2, death.exp_loss_brackets#1"
         }
       },
       {
@@ -6191,150 +5317,6 @@
         "vectorId": "data-audit-loaded-npc-traits",
         "file": "damage-modifiers.json",
         "message": "damage.target_modifiers: static NPC data-audit vector"
-      },
-      {
-        "ruleId": "death.exp_loss_brackets",
-        "vectorId": "bracket-l2",
-        "file": "death-exp-loss.json",
-        "message": "expected bps missing"
-      },
-      {
-        "ruleId": "death.exp_loss_brackets",
-        "vectorId": "bracket-l20",
-        "file": "death-exp-loss.json",
-        "message": "expected bps missing"
-      },
-      {
-        "ruleId": "death.exp_loss_brackets",
-        "vectorId": "bracket-l4",
-        "file": "death-exp-loss.json",
-        "message": "expected bps missing"
-      },
-      {
-        "ruleId": "death.exp_loss_brackets",
-        "vectorId": "bracket-l40",
-        "file": "death-exp-loss.json",
-        "message": "expected bps missing"
-      },
-      {
-        "ruleId": "death.exp_loss_brackets",
-        "vectorId": "bracket-l48",
-        "file": "death-exp-loss.json",
-        "message": "expected bps missing"
-      },
-      {
-        "ruleId": "death.level_interval_rounding",
-        "vectorId": "c4-l10",
-        "file": "death-exp-loss.json",
-        "message": "expected bps missing"
-      },
-      {
-        "ruleId": "death.level_interval_rounding",
-        "vectorId": "c4-l10-cap10",
-        "file": "death-exp-loss.json",
-        "message": "expected bps missing"
-      },
-      {
-        "ruleId": "death.level_interval_rounding",
-        "vectorId": "c4-l10-quarter",
-        "file": "death-exp-loss.json",
-        "message": "expected bps missing"
-      },
-      {
-        "ruleId": "death.level_interval_rounding",
-        "vectorId": "c4-l2",
-        "file": "death-exp-loss.json",
-        "message": "expected bps missing"
-      },
-      {
-        "ruleId": "death.level_interval_rounding",
-        "vectorId": "c4-l2-quarter",
-        "file": "death-exp-loss.json",
-        "message": "expected bps missing"
-      },
-      {
-        "ruleId": "death.level_interval_rounding",
-        "vectorId": "c4-l20",
-        "file": "death-exp-loss.json",
-        "message": "expected bps missing"
-      },
-      {
-        "ruleId": "death.level_interval_rounding",
-        "vectorId": "c4-l20-quarter",
-        "file": "death-exp-loss.json",
-        "message": "expected bps missing"
-      },
-      {
-        "ruleId": "death.level_interval_rounding",
-        "vectorId": "c4-l40",
-        "file": "death-exp-loss.json",
-        "message": "expected bps missing"
-      },
-      {
-        "ruleId": "death.level_interval_rounding",
-        "vectorId": "c4-l40-quarter",
-        "file": "death-exp-loss.json",
-        "message": "expected bps missing"
-      },
-      {
-        "ruleId": "death.level_interval_rounding",
-        "vectorId": "flat-l10",
-        "file": "death-exp-loss.json",
-        "message": "expected bps missing"
-      },
-      {
-        "ruleId": "death.level_interval_rounding",
-        "vectorId": "flat-l10-floor",
-        "file": "death-exp-loss.json",
-        "message": "expected bps missing"
-      },
-      {
-        "ruleId": "death.level_interval_rounding",
-        "vectorId": "flat-l10-quarter",
-        "file": "death-exp-loss.json",
-        "message": "expected bps missing"
-      },
-      {
-        "ruleId": "death.level_interval_rounding",
-        "vectorId": "flat-l2",
-        "file": "death-exp-loss.json",
-        "message": "expected bps missing"
-      },
-      {
-        "ruleId": "death.level_interval_rounding",
-        "vectorId": "flat-l20",
-        "file": "death-exp-loss.json",
-        "message": "expected bps missing"
-      },
-      {
-        "ruleId": "death.level_interval_rounding",
-        "vectorId": "flat-l20-quarter",
-        "file": "death-exp-loss.json",
-        "message": "expected bps missing"
-      },
-      {
-        "ruleId": "death.level_interval_rounding",
-        "vectorId": "flat-l40",
-        "file": "death-exp-loss.json",
-        "message": "expected bps missing"
-      },
-      {
-        "ruleId": "death.level_interval_rounding",
-        "vectorId": "flat-l40-quarter",
-        "file": "death-exp-loss.json",
-        "message": "expected bps missing"
-      },
-      {
-        "ruleId": "death.level_interval_rounding",
-        "vectorId": "tie-l2",
-        "file": "death-exp-loss.json",
-        "message": "expected bps missing"
-      },
-      {
-        "ruleId": "death.level_interval_rounding",
-        "vectorId": "tie-l4-max",
-        "file": "death-exp-loss.json",
-        "message": "expected bps missing"
       },
       {
         "ruleId": "death.npc_kill_item_drop",
@@ -16202,7 +15184,7 @@
       "leanStatus": "proven",
       "issue": null,
       "knownDivergences": 2,
-      "reason": "vector-executable: existing fixture-corpus test(s) caps_and_c4_rule_vectors_match_rust, death_exp_loss_vectors_match_c4_reference, exp_death_loss_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/12 oracle vectors executed); l2-c4-conformance adapter supported 7/12 vectors (pass 4, fail 3, unsupported 5).",
+      "reason": "vector-executable: existing fixture-corpus test(s) caps_and_c4_rule_vectors_match_rust, death_exp_loss_vectors_match_c4_reference, exp_death_loss_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/12 oracle vectors executed); l2-c4-conformance adapter supported 12/12 vectors (pass 12, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-c4-rules-verified/src/lib.rs::death_exp_loss_bps"
@@ -16214,10 +15196,9 @@
       },
       "blocking": false,
       "executed": true,
-      "status": "fail",
+      "status": "pass",
       "reasons": [
-        "adapter: 3 vector(s) failed",
-        "adapter: 5 vector(s) unsupported",
+        "adapter: 12/12 vector(s) passed",
         "existing tests: 3 passed"
       ],
       "oracleVectors": {
@@ -16225,9 +15206,9 @@
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 12,
-        "adapterSupported": 7,
-        "unionLowerBound": 7,
-        "unionUpperBound": 7
+        "adapterSupported": 12,
+        "unionLowerBound": 12,
+        "unionUpperBound": 12
       },
       "oracleFiles": [
         "oracle-vectors/death-exp-loss.json"
@@ -16236,34 +15217,7 @@
         "death.exp_loss_brackets#1",
         "death.exp_loss_brackets#2"
       ],
-      "divergenceAssessment": {
-        "kind": "mismatch",
-        "verdict": "documented",
-        "label": "documented divergence (confirm; not new)",
-        "matchingDivergenceIds": [
-          "death.exp_loss_brackets#2",
-          "death.exp_loss_brackets#1"
-        ],
-        "crosswalkApplied": true,
-        "issue": "https://github.com/TON14/L2Solo/issues/295",
-        "note": "v2.1 canonical death model applied in C4Spec/vectors/registry (linear taper truncation, enemy/war either-direction quartering, gated enemy peaceCell zero, special-zone rational multiplier, [event] dontDecexp, Lucky<5 counter caveat); frozen runtime keeps the legacy 10/7/4 bracket/rounding model (death.exp_loss_brackets#2 and #1). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug.",
-        "divergences": [
-          {
-            "id": "death.exp_loss_brackets#1",
-            "classification": "reference_divergence",
-            "severity": "medium",
-            "summary": "Public evidence for the exact taper coefficients and truncation is limited: public C4/emulators only support the linear-taper family (Lisvus linear taper -0.07*level+6.5 with different constants; Mobius per-level gradient 10% falling 0.125%/level to 4% and levels 76-78 2.5/2/1.5), while the internal four-build reference cross-check (internal reference review, not a public citation) establishes the internal canonical percent = max(4, 10 - (level-1)/8) with integer truncation. The retired 10/7/4 brackets remain in frozen runtime kernels and pre-cutover JS until the Goal v15 one-pass clean-core runtime handoff (DEC-18/DEC-26; TON14/L2Solo#295).",
-            "issue": null
-          },
-          {
-            "id": "death.exp_loss_brackets#2",
-            "classification": "reference_divergence",
-            "severity": "low",
-            "summary": "Lisvus applies a karma EXP loss rate multiplier and Mobius applies per-killer-type reduction stats; those modifiers are policy/config layers outside this rule's taper model. Frozen runtime and pre-cutover JS still use the retired 10/7/4 bracket model, a recorded clean-core divergence.",
-            "issue": null
-          }
-        ]
-      },
+      "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -16277,10 +15231,10 @@
         "hasAdapter": true,
         "vectors": 12,
         "executed": 12,
-        "supported": 7,
-        "pass": 4,
-        "fail": 3,
-        "unsupported": 5,
+        "supported": 12,
+        "pass": 12,
+        "fail": 0,
+        "unsupported": 0,
         "allUnsupported": false
       },
       "existingTests": {
@@ -16429,7 +15383,7 @@
       "leanStatus": "proven",
       "issue": null,
       "knownDivergences": 1,
-      "reason": "vector-executable: existing fixture-corpus test(s) death_exp_loss_vectors_match_c4_reference, exp_death_loss_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/27 oracle vectors executed); l2-c4-conformance adapter supported 8/27 vectors (pass 3, fail 5, unsupported 19).",
+      "reason": "vector-executable: existing fixture-corpus test(s) death_exp_loss_vectors_match_c4_reference, exp_death_loss_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/27 oracle vectors executed); l2-c4-conformance adapter supported 27/27 vectors (pass 27, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-cold-world-core/src/death.rs::death_level_interval",
@@ -16443,10 +15397,9 @@
       },
       "blocking": false,
       "executed": true,
-      "status": "fail",
+      "status": "pass",
       "reasons": [
-        "adapter: 5 vector(s) failed",
-        "adapter: 19 vector(s) unsupported",
+        "adapter: 27/27 vector(s) passed",
         "existing tests: 2 passed"
       ],
       "oracleVectors": {
@@ -16454,9 +15407,9 @@
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 27,
-        "adapterSupported": 8,
-        "unionLowerBound": 8,
-        "unionUpperBound": 8
+        "adapterSupported": 27,
+        "unionLowerBound": 27,
+        "unionUpperBound": 27
       },
       "oracleFiles": [
         "oracle-vectors/death-exp-loss.json"
@@ -16464,26 +15417,7 @@
       "referenceDivergenceIds": [
         "death.level_interval_rounding#1"
       ],
-      "divergenceAssessment": {
-        "kind": "mismatch",
-        "verdict": "documented",
-        "label": "documented divergence (confirm; not new)",
-        "matchingDivergenceIds": [
-          "death.level_interval_rounding#1"
-        ],
-        "crosswalkApplied": true,
-        "issue": "https://github.com/TON14/L2Solo/issues/295",
-        "note": "v2.1 canonical interval selection and linear-taper truncation (normal /20000, quarter /80000, special-zone rational multiplier, gated peaceCell zero) applied in C4Spec/vectors; frozen runtime keeps legacy round-half-up bracket loss (death.level_interval_rounding#1). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug.",
-        "divergences": [
-          {
-            "id": "death.level_interval_rounding#1",
-            "classification": "f64_tested_only",
-            "severity": "low",
-            "summary": "Final reference target: integer truncation (floor) of the linear-taper loss magnitude, with the special-zone rational multiplier applied exactly and gated peace-cell zero; public and frozen runtime/JS still compute round-half-up loss from the retired 10/7/4 brackets. Runtime alignment is a Goal v15 one-pass clean-core runtime-equivalence obligation (#295).",
-            "issue": null
-          }
-        ]
-      },
+      "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -16497,10 +15431,10 @@
         "hasAdapter": true,
         "vectors": 27,
         "executed": 27,
-        "supported": 8,
-        "pass": 3,
-        "fail": 5,
-        "unsupported": 19,
+        "supported": 27,
+        "pass": 27,
+        "fail": 0,
+        "unsupported": 0,
         "allUnsupported": false
       },
       "existingTests": {
@@ -16538,7 +15472,7 @@
       "leanStatus": "proven",
       "issue": null,
       "knownDivergences": 1,
-      "reason": "vector-executable: existing fixture-corpus test(s) death_no_penalty_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/4 oracle vectors executed); l2-c4-conformance adapter supported 4/4 vectors (pass 2, fail 2, unsupported 0).",
+      "reason": "vector-executable: existing fixture-corpus test(s) death_no_penalty_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/4 oracle vectors executed); l2-c4-conformance adapter supported 4/4 vectors (pass 4, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-cold-world-core/src/death.rs::has_lucky_protection",
@@ -16551,9 +15485,9 @@
       },
       "blocking": false,
       "executed": true,
-      "status": "fail",
+      "status": "pass",
       "reasons": [
-        "adapter: 2 vector(s) failed",
+        "adapter: 4/4 vector(s) passed",
         "existing tests: 1 passed"
       ],
       "oracleVectors": {
@@ -16571,27 +15505,7 @@
       "referenceDivergenceIds": [
         "death.lucky_protection#1"
       ],
-      "divergenceAssessment": {
-        "kind": "mismatch",
-        "verdict": "documented",
-        "label": "documented divergence (confirm; not new)",
-        "matchingDivergenceIds": [
-          "death.exp_loss_brackets#2",
-          "death.lucky_protection#1"
-        ],
-        "crosswalkApplied": true,
-        "issue": "https://github.com/TON14/L2Solo/issues/295",
-        "note": "v2.1 Lucky <5 && knowsLuckySkill (second user-info counter meaning open) and taper applied in C4Spec/vectors; frozen runtime keeps legacy level<=4 skill-only predicate and 10/7/4 loss (death.exp_loss_brackets#2 + death.lucky_protection#1). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug.",
-        "divergences": [
-          {
-            "id": "death.lucky_protection#1",
-            "classification": "reference_divergence",
-            "severity": "medium",
-            "summary": "Final reference target: Lucky protection applies at level < 5 when skill 194 is known; public C4 skill 194 and tutorial support no penalty up to level 4; Mobius C4 uses level <= 9 (later-chronicle divergence). The four-build reference adds a second user-info counter check (documented as a finalized default, not invented in the model); frozen runtime and pre-cutover JS keep the level <= 4 skill-only predicate; runtime alignment is a Goal v15 one-pass clean-core runtime-equivalence obligation (#295).",
-            "issue": null
-          }
-        ]
-      },
+      "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -16607,8 +15521,8 @@
         "vectors": 4,
         "executed": 4,
         "supported": 4,
-        "pass": 2,
-        "fail": 2,
+        "pass": 4,
+        "fail": 0,
         "unsupported": 0,
         "allUnsupported": false
       },
@@ -16819,7 +15733,7 @@
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/295",
       "knownDivergences": 3,
-      "reason": "vector-executable: existing fixture-corpus test(s) death_context_derivation_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/42 oracle vectors executed); l2-c4-conformance adapter supported 42/42 vectors (pass 39, fail 3, unsupported 0).",
+      "reason": "vector-executable: existing fixture-corpus test(s) death_context_derivation_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/42 oracle vectors executed); l2-c4-conformance adapter supported 42/42 vectors (pass 42, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-cold-world-core/src/death.rs::DeathSourceKind",
@@ -16836,9 +15750,9 @@
       },
       "blocking": false,
       "executed": true,
-      "status": "fail",
+      "status": "pass",
       "reasons": [
-        "adapter: 3 vector(s) failed",
+        "adapter: 42/42 vector(s) passed",
         "existing tests: 1 passed"
       ],
       "oracleVectors": {
@@ -16858,42 +15772,7 @@
         "death.penalty_context_derivation#2",
         "death.penalty_context_derivation#3"
       ],
-      "divergenceAssessment": {
-        "kind": "mismatch",
-        "verdict": "documented",
-        "label": "documented divergence (confirm; not new)",
-        "matchingDivergenceIds": [
-          "death.penalty_context_derivation#1",
-          "death.penalty_context_derivation#2",
-          "death.penalty_context_derivation#3"
-        ],
-        "crosswalkApplied": true,
-        "issue": "https://github.com/TON14/L2Solo/issues/295",
-        "note": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug.",
-        "divergences": [
-          {
-            "id": "death.penalty_context_derivation#1",
-            "classification": "runtime_gap",
-            "severity": "medium",
-            "summary": "Runtime gap: native runtime derivation only carries outgoing SimClan clan_war, arena/duel/siege/PvP/lucky flags and the old 10/7/4 loss; it does not derive incoming war, real-enemy, victim flags, dontDecexp, peaceCell or special-zone multiplier fields. v2.1 canonical model covers them in C4Spec and context vectors; clean-core follow-up (issue 295).",
-            "issue": "https://github.com/TON14/L2Solo/issues/295"
-          },
-          {
-            "id": "death.penalty_context_derivation#2",
-            "classification": "reference_divergence",
-            "severity": "low",
-            "summary": "C4/Lisvus onDieDropItem returns early when the killer is null; pre-cutover Die.js still rolls the karma item drop when the death context has no killer (for example a self/environmental death). Native preserves the pre-cutover JS behavior for this slice and records the C4 killer-null guard as a known divergence rather than silently changing PK-drop outcomes.",
-            "issue": "https://github.com/TON14/L2Solo/issues/295"
-          },
-          {
-            "id": "death.penalty_context_derivation#3",
-            "classification": "reference_divergence",
-            "severity": "low",
-            "summary": "Lisvus L2PcInstance.doDie computes atWar only when the killer is a direct L2PcInstance (not a summon/pet), while pre-cutover Die.js resolves summon/pet sources to their owner and allows the owner's clan/owner id in the clan-war check. Native follows the JS/task owner-resolution behavior: a summon/pet killer owned by a player whose clan has an outgoing war against the victim's clan quarters the death. Lisvus killedByPlayable does use killer.getActingPlayer(), so owner resolution matches there.",
-            "issue": "https://github.com/TON14/L2Solo/issues/295"
-          }
-        ]
-      },
+      "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -16908,8 +15787,8 @@
         "vectors": 42,
         "executed": 42,
         "supported": 42,
-        "pass": 39,
-        "fail": 3,
+        "pass": 42,
+        "fail": 0,
         "unsupported": 0,
         "allUnsupported": false
       },
@@ -30450,7 +29329,7 @@
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/331",
       "knownDivergences": 3,
-      "reason": "vector-executable: existing fixture-corpus test(s) caps_and_c4_rule_vectors_match_rust, weight_penalty_vectors_match_c4_reference exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/16 oracle vectors executed); l2-c4-conformance adapter supported 15/16 vectors (pass 11, fail 4, unsupported 1).",
+      "reason": "vector-executable: existing fixture-corpus test(s) caps_and_c4_rule_vectors_match_rust, weight_penalty_vectors_match_c4_reference exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/16 oracle vectors executed); l2-c4-conformance adapter supported 15/16 vectors (pass 15, fail 0, unsupported 1).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-c4-rules-verified/src/lib.rs::weight_penalty_grade",
@@ -30471,9 +29350,8 @@
       },
       "blocking": false,
       "executed": true,
-      "status": "fail",
+      "status": "unsupported",
       "reasons": [
-        "adapter: 4 vector(s) failed",
         "adapter: 1 vector(s) unsupported",
         "existing tests: 2 passed"
       ],
@@ -30495,9 +29373,9 @@
         "weight.penalty_grade_and_effects#3"
       ],
       "divergenceAssessment": {
-        "kind": "mismatch",
-        "verdict": "documented",
-        "label": "documented divergence (confirm; not new)",
+        "kind": "unsupported",
+        "verdict": "unsupported",
+        "label": "adapter limitation (not a mismatch)",
         "matchingDivergenceIds": [
           "weight.penalty_grade_and_effects#1",
           "weight.penalty_grade_and_effects#2",
@@ -30505,7 +29383,7 @@
         ],
         "crosswalkApplied": false,
         "issue": null,
-        "note": "rule has matching divergence id(s): weight.penalty_grade_and_effects#1, weight.penalty_grade_and_effects#2, weight.penalty_grade_and_effects#3; confirm they explain these mismatches (not new).",
+        "note": "adapter limitation (not a mismatch); related documented divergence(s): weight.penalty_grade_and_effects#1, weight.penalty_grade_and_effects#2, weight.penalty_grade_and_effects#3",
         "divergences": [
           {
             "id": "weight.penalty_grade_and_effects#1",
@@ -30544,8 +29422,8 @@
         "vectors": 16,
         "executed": 16,
         "supported": 15,
-        "pass": 11,
-        "fail": 4,
+        "pass": 15,
+        "fail": 0,
         "unsupported": 1,
         "allUnsupported": false
       },
