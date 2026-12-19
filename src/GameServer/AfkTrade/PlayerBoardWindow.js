@@ -3,6 +3,7 @@ const Html = require('../World/Generics/HtmlKit');
 const { SELL, BUY } = require('./BoardIndex');
 const { isKind } = require('./BoardRules');
 const Native = require('./NativeBoard');
+const Catalog = require('./BoardCatalog');
 const { TRADE_TYPES, matchesType } = require('./PlayerBoardService');
 // C4 puts adjacent links on separate lines outside table cells. Keep pages
 // short and use the native table/edit/combobox subset rather than inline layout.
@@ -83,7 +84,7 @@ function create({ service = () => require('./PlayerBoardService'),
     function page(body, footer = '') {
         // This client keeps the window title "Chat"; <title> inside the NPC
         // body adds a duplicate plain heading instead of renaming the frame.
-        return Html.page('<!--L2SOLO_BOARD--><!--L2SOLO_BOARD_V3-->' + Html.table([Html.row([Html.cell(body, { width: Html.WIDTH, align: 'left' })])]), { footer });
+        return Html.page('<!--L2SOLO_BOARD--><!--L2SOLO_BOARD_V3--><!--L2SOLO_BOARD_V4-->' + Html.table([Html.row([Html.cell(body, { width: Html.WIDTH, align: 'left' })])]), { footer });
     }
     function tradeDetails(rows) {
         return Html.table(rows.map(([label, value]) => Html.row([
@@ -144,7 +145,9 @@ function create({ service = () => require('./PlayerBoardService'),
         return [action('Buy items', command({ ...query, side: SELL }), 'sell'),
             action('Sell items', command({ ...query, side: BUY }), 'buy'),
             action('Craft', command({ ...query, side: 'workshop' }), 'workshop'),
-            ...(query.selfId ? [action('All items', command({ ...query, selfId: 0 }), 'all')] : []),
+            ...(query.selfId ? [session.nativeBoardVersion === 4
+                ? action('Back to results', 'board browse back 0', 'back')
+                : action('All items', command({ ...query, selfId: 0 }), 'all')] : []),
             ...(session.tradeMeetingPresence?.actorId === Number(session.actor.fetchId()) ? [action('Cancel trade', 'board cancel', 'cancel')] : []),
             ...(session.playerBoardWaypoint ? [action('Stop tracking', 'board untrack', 'untrack')] : [])];
     }
@@ -155,7 +158,9 @@ function create({ service = () => require('./PlayerBoardService'),
     }
     function detail(session, title, request, result, message, details, actions, rows = []) {
         const id = result.productId || result.selfId || request.selfId || 0;
-        return model(session, { screen: 'detail', title, itemId: id, itemName: id ? itemName(id) : '',
+        if (session.nativeBoardVersion === 4) details = [...details, ...Catalog.profile(result.ownerId)];
+        const prefix = session.nativeBoardVersion === 4 && result.enchant > 0 ? '+' + amount(result.enchant) + ' ' : '';
+        return model(session, { screen: 'detail', title, itemId: id, itemName: id ? prefix + itemName(id) : '',
             message, details, actions, rows });
     }
     function entryHtml(entry, query) {
@@ -216,6 +221,7 @@ function create({ service = () => require('./PlayerBoardService'),
         const query = normalize(session, input);
         // Filters and cursor references only; all offers are read fresh.
         session.playerBoardView = query;
+        if (session.nativeBoardVersion === 4 && !query.selfId) return catalog(session, query, message);
         const page = service().entries(session, { ...query, kind: query.side === 'workshop' ? 'workshop' : undefined,
             limit: PAGE_SIZE });
         let body = header(session, query) + (message ? Html.font(text(message, '', 512), Html.COLOR.warn) + '<br>' : '');
@@ -238,7 +244,7 @@ function create({ service = () => require('./PlayerBoardService'),
                 owner: text(entry.ownerName, 'Merchant', 64), town: text(entry.town, query.town || 'the local town', 64),
                 price: amount(entry.price) + (workshop ? ' a fee' : ' a each'), quantity: workshop ? '' : amount(entry.count) + (query.side === BUY ? ' wanted' : ' available'),
                 mode: workshop ? 'Crafting fee' : entry.conditional ? 'Meeting offer' : entry.kind === 'shop' ? 'Private shop' : 'Advertisement',
-                select: action('Compare', command({ ...query, selfId: entry.selfId })),
+                select: session.nativeBoardVersion === 4 && query.selfId ? null : action('Compare', command({ ...query, selfId: entry.selfId })),
                 primary: action(workshop ? 'Craft' : query.side === BUY ? 'Sell' : 'Buy', 'board answer ' + requestOf(entry)),
                 locate: action('Location', 'board locate ' + requestOf(entry)) });
         }
@@ -250,12 +256,30 @@ function create({ service = () => require('./PlayerBoardService'),
             page: (session.playerBoardNavigation?.at || 0) + 1, message: message || (!page.available ? 'The market board is not ready.' : !page.entries.length ? 'No matching offers.' : ''),
             details: session.playerBoardWaypoint ? [['Tracking', session.playerBoardWaypoint.name]] : [] }));
     }
+    function home(session) {
+        const query = normalize(session, session.playerBoardView || {});
+        session.playerBoardSearch = '';
+        session.boardBrowse = { group: '', offset: 0 };
+        return show(session, { ...query, selfId: 0, cursor: null });
+    }
+    function catalog(session, query, message) {
+        const { group, offset } = session.boardBrowse || {};
+        const counts = service().lotCounts(session, query);
+        const page = Catalog.page(counts || new Map(), itemName, group, session.playerBoardSearch || '', offset || 0,
+            id => command({ ...query, selfId: id }));
+        page.actions = [...navigation(session, query), ...page.actions];
+        if (session.playerBoardWaypoint) page.details = [['Tracking', session.playerBoardWaypoint.name]];
+        page.message = message || (!counts ? 'The market board is not ready.' : page.rows.length ? '' : 'No matching offers.');
+        return send(session, '', model(session, page));
+    }
     function open(session) {
         if (!session?.actor) return;
         Native.begin(session);
+        if (session.nativeBoardVersion === 4) return home(session);
         return show(session, session.playerBoardView || {});
     }
     function applyFilter(session, query) {
+        if (session.boardBrowse) session.boardBrowse.offset = 0;
         if (session.nativeBoardModel?.screen !== 'search') return show(session, query);
         session.playerBoardView = normalize(session, query);
         return search(session);
@@ -393,6 +417,18 @@ function create({ service = () => require('./PlayerBoardService'),
         try {
             if (!session?.actor) return;
             if (session.playerBoardAgreePending || session.playerBoardCraftPending) return;
+            if (session.nativeBoardVersion === 4 && parts[1] === 'browse') {
+                const [, , key, start] = parts;
+                if (key === 'home') return home(session);
+                if (key !== 'back') {
+                    const offset = integer(start);
+                    if (offset === null || offset > 100000 || offset % 10) return;
+                    if (key !== 'search' && !Catalog.categories.has(key)) return;
+                    if (key !== 'search') session.playerBoardSearch = '';
+                    session.boardBrowse = { group: key === 'search' ? '' : key, offset };
+                }
+                return show(session, { ...session.playerBoardView, selfId: 0, cursor: null });
+            }
             if (parts[1] === 'type') {
                 const value = parts.slice(2).join(' ');
                 const type = ({ 'All offers': 'all', Meetings: 'meeting', 'Private shops': 'shop' })[value] || value;
@@ -409,6 +445,10 @@ function create({ service = () => require('./PlayerBoardService'),
                 const searchText = parts.slice(2).join(' ').trim();
                 if (!searchText || searchText.length > 48 || /[\x00-\x1f$]/.test(searchText)) return show(session, session.playerBoardView || {}, 'Enter part of an item name to search.');
                 session.playerBoardSearch = searchText;
+                if (session.nativeBoardVersion === 4) {
+                    session.boardBrowse = { group: '', offset: 0 };
+                    return show(session, { ...session.playerBoardView, selfId: 0, cursor: null });
+                }
                 return search(session);
             }
             if (parts[1] === 'searchpage' && parts.length === 3 && integer(parts[2]) !== null && Number(parts[2]) <= 100000) return search(session, Number(parts[2]));
@@ -424,7 +464,12 @@ function create({ service = () => require('./PlayerBoardService'),
                 if (parts.length === 7 && !TRADE_TYPES.includes(parts[6])) return;
                 const side = sideOf(parts[2]), town = parts[3] === '-' ? null : decodeURIComponent(parts[3]);
                 if (town && town.length > 64) return;
-                return show(session, { side, town, selfId: Number(parts[4]), cursor: decodeCursor(parts[5], side), tradeType: parts[6] || 'all' });
+                const cursor = decodeCursor(parts[5], side);
+                if (session.nativeBoardVersion === 4 && !Number(parts[4]) && !cursor) {
+                    session.boardBrowse = { group: '', offset: 0 };
+                    session.playerBoardSearch = '';
+                }
+                return show(session, { side, town, selfId: Number(parts[4]), cursor, tradeType: parts[6] || 'all' });
             }
             if (parts[1] === 'quantity' && parts.length === 3) {
                 const prepared = session.playerBoardPreparation, count = integer(parts[2]);
@@ -480,7 +525,7 @@ function create({ service = () => require('./PlayerBoardService'),
             ? 'Trade completed. Goods and payment are delivered.'
             : 'Trade cancelled. Unused goods and payment are returned.');
     }
-    return { open, show, refresh, answer, handle, meetingResult };
+    return { open, home, show, refresh, answer, handle, meetingResult };
 }
 const window = create();
 module.exports = { ...window, create, PAGE_SIZE, MAX_HTML, encodeCursor, decodeCursor };

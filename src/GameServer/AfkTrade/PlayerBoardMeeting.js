@@ -19,7 +19,7 @@ function status(session, { life = () => invoke('GameServer/Bot/Population/BotLif
     if (!state) return result;
     let location = state.loc;
     let liveSession;
-    if (session.nativeBoardVersion === 3) {
+    if (session.nativeBoardVersion >= 3) {
         // Only the player's current commitment may supply a merchant. A cold
         // trip's interpolated road point is illustrative, never an arrival test.
         const actor = merchant(meeting.otherId);

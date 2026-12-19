@@ -1,11 +1,13 @@
 'use strict';
 const PREFIX = 'L2SOLO_BOARD_V1\n';
 const PREFIX_V2 = 'L2SOLO_BOARD_V2\n';
-// Awakening negotiates V3 only when the initial HTML advertises it.
+// Awakening negotiates the highest advertised version. V4 adds category
+// and product screens using existing rows, and optional merchant details.
 // V3 keeps the V2 state and actions. An active meeting adds one tab-separated
 // record immediately after "meeting": map, current|estimate, seller X/Y,
 // meeting X/Y (world units), or just map, unknown. Refresh reuses the epoch.
 const PREFIX_V3 = 'L2SOLO_BOARD_V3\n';
+const PREFIX_V4 = 'L2SOLO_BOARD_V4\n';
 const text = (value, max = 160) => String(value ?? '').replace(/[\x00-\x1f\x7f]/g, ' ').slice(0, max);
 function encode(session, model) {
     const actions = [];
@@ -26,7 +28,7 @@ function encode(session, model) {
         text(model.message, 240), model.page || 1, rows.length, actions.length, (model.towns || []).length, (model.details || []).length].join('\t')];
     if (session.nativeBoardVersion >= 2) lines[0] += '\t' + (query.tradeType || 'all');
     lines.push(['meeting', meeting ? 1 : 0, text(meeting?.name, 64), text(meeting?.town, 64), text(meeting?.phase, 96), meeting?.seconds || 0].join('\t'));
-    if (session.nativeBoardVersion === 3 && meeting) {
+    if (session.nativeBoardVersion >= 3 && meeting) {
         const map = meeting.map;
         lines.push(map ? ['map', map.estimated ? 'estimate' : 'current', ...map.position, ...map.destination].join('\t') : 'map\tunknown');
     }
@@ -35,7 +37,7 @@ function encode(session, model) {
     for (let i = 0; i < actions.length; i++) lines.push(['action', i + 1, actions[i].role, text(actions[i].label, 32)].join('\t'));
     for (const town of model.towns || []) lines.push(['town', text(town, 64)].join('\t'));
     for (const [label, value] of model.details || []) lines.push(['detail', text(label, 40), text(value, 160)].join('\t'));
-    const result = (session.nativeBoardVersion === 3 ? PREFIX_V3 : session.nativeBoardVersion === 2 ? PREFIX_V2 : PREFIX) + lines.join('\n');
+    const result = (session.nativeBoardVersion === 4 ? PREFIX_V4 : session.nativeBoardVersion === 3 ? PREFIX_V3 : session.nativeBoardVersion === 2 ? PREFIX_V2 : PREFIX) + lines.join('\n');
     if (result.length > 8192 || rows.length > 12 || actions.length > 64 || (model.details || []).length > 16) throw Error('Native board exceeds C4 bounds');
     session.nativeBoardActions = actions;
     session.nativeBoardTowns = model.towns || [];
@@ -61,8 +63,9 @@ function present(session, html, model, response) {
 function create({ window = () => require('./PlayerBoardWindow') } = {}) {
     async function handle(session, parts) {
         if (!session?.actor || !session.nativeBoardOpen) return;
-        if (parts[1] === 'open' && parts.length === 3 && ['0', '1', '2', '3'].includes(parts[2])) {
+        if (parts[1] === 'open' && parts.length === 3 && ['0', '1', '2', '3', '4'].includes(parts[2])) {
             session.nativeBoardVersion = Number(parts[2]);
+            if (session.nativeBoardVersion === 4) return window().home(session);
             return window().show(session, session.playerBoardView || {});
         }
         if (String(session.nativeBoardEpoch) !== parts[2]) return;
@@ -95,7 +98,10 @@ function create({ window = () => require('./PlayerBoardWindow') } = {}) {
             command = query ? 'board search ' + query : 'board list ' + (session.playerBoardView?.side === 'workshop' ? 'workshop'
                 : Number(session.playerBoardView?.side) === 3 ? 'buy' : 'sell') + ' ' + (session.playerBoardView?.town ? encodeURIComponent(session.playerBoardView.town) : '-') + ' 0 -'
                 + (session.playerBoardView?.tradeType && session.playerBoardView.tradeType !== 'all' ? ' ' + session.playerBoardView.tradeType : '');
-            if (!query) session.playerBoardSearch = '';
+            if (!query) {
+                session.playerBoardSearch = '';
+                if (session.nativeBoardVersion === 4) command = 'board browse home 0';
+            }
         } else if (parts[1] === 'refresh' && parts.length === 4) return window().refresh(session);
         else return;
         // Consume the rendered action set before async gameplay work. Prices,
@@ -107,4 +113,4 @@ function create({ window = () => require('./PlayerBoardWindow') } = {}) {
     }
     return handle;
 }
-module.exports = { PREFIX, PREFIX_V2, PREFIX_V3, text, encode, begin, present, create, handle: create() };
+module.exports = { PREFIX, PREFIX_V2, PREFIX_V3, PREFIX_V4, text, encode, begin, present, create, handle: create() };

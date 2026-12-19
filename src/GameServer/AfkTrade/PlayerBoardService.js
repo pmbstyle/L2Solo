@@ -83,6 +83,22 @@ function create({ afk = () => invoke('GameServer/AfkTrade/AfkTradeService'),
             return false;
         });
     }
+    function lotCounts(session, options) {
+        const counts = new Map();
+        if (!human(session)) return counts;
+        const add = id => counts.set(id, (counts.get(id) || 0) + 1);
+        if (options.side === 'workshop') {
+            for (const { entry } of workshopOffers(session, options)) if (entry.selfId) add(entry.selfId);
+        } else {
+            const service = afk();
+            if (!service.isBoardReady()) return null;
+            const player = Number(session.actor.fetchId());
+            for (const { line } of service.boardIndex().page(options.side, { town: options.town })) {
+                if (line.ownerId !== player && matchesType(line, options.tradeType) && available(line) && service.hasOffer(line)) add(line.selfId);
+            }
+        }
+        return counts;
+    }
     function entries(session, options = {}) {
         if (!human(session)) return { available: false, entries: [], next: null };
         const limit = Math.min(24, Math.max(1, Math.floor(Number(options.limit) || 20)));
@@ -201,7 +217,7 @@ function create({ afk = () => invoke('GameServer/AfkTrade/AfkTradeService'),
         }
         if (line.custodyPolicy === 1) {
             const loc = meetingLoc;
-            if (distance(session.actor, loc) > SHOP_RANGE) return { ok: true, action: 'meet', ownerId: line.ownerId,
+            if (distance(session.actor, loc) > SHOP_RANGE) return { ok: true, enchant: line.enchant, action: 'meet', ownerId: line.ownerId,
                 ownerName: offer.sourceName, side: line.storeType, town: line.town, loc, conditional: true };
             const amount = Number(request.amount ?? 1);
             if (!Number.isSafeInteger(amount) || amount <= 0 || amount > line.count) return { ok: false, reason: 'record_changed' };
@@ -220,7 +236,7 @@ function create({ afk = () => invoke('GameServer/AfkTrade/AfkTradeService'),
                     const result = await meetings().accept(prepared.preparationId, playerId);
                     if (!current()) return { ok: false, reason: 'player_unavailable' };
                     session.playerBoardPreparation = undefined;
-                    return { ok: true, action: result.outcome === 'completed' || result.outcome === 'cancelled' ? result.outcome : 'agreed', ownerName: offer.sourceName, town: line.town, pending: result.pending }; }
+                    return { ok: true, enchant: line.enchant, ownerId: line.ownerId, action: result.outcome === 'completed' || result.outcome === 'cancelled' ? result.outcome : 'agreed', ownerName: offer.sourceName, town: line.town, pending: result.pending }; }
                 catch (error) {
                     return meetingFailure(error, playerId, line, 'acceptance');
                 }
@@ -236,7 +252,7 @@ function create({ afk = () => invoke('GameServer/AfkTrade/AfkTradeService'),
                 }
                 session.playerBoardPreparation = { ...request, amount, id: line.recordId, lineId: line.lineId,
                     price: line.price, revision: line.revision, preparationId: prepared.preparationId, point: prepared.point };
-                return { ok: true, action: 'confirm_trade', ownerName: offer.sourceName, side: line.storeType,
+                return { ok: true, enchant: line.enchant, action: 'confirm_trade', ownerId: line.ownerId, ownerName: offer.sourceName, side: line.storeType,
                     amount, price: line.price, total: prepared.total, selfId: line.selfId, town: line.town };
             } catch (error) {
                 return meetingFailure(error, playerId, line, 'preview');
@@ -245,12 +261,12 @@ function create({ afk = () => invoke('GameServer/AfkTrade/AfkTradeService'),
         const merchant = offer.projection?.actor;
         if (!merchant) {
             const owner = life().cachedState(line.ownerId);
-            return { ok: true, action: 'contact', ownerId: line.ownerId, ownerName: offer.sourceName,
+            return { ok: true, enchant: line.enchant, action: 'contact', ownerId: line.ownerId, ownerName: offer.sourceName,
                 side: line.storeType,
                 town: owner?.currentRegion || line.town, loc: owner?.loc ? { ...owner.loc } : null };
         }
         const loc = location(merchant);
-        if (distance(session.actor, loc) > SHOP_RANGE) return { ok: true, action: 'meet', ownerId: line.ownerId,
+        if (distance(session.actor, loc) > SHOP_RANGE) return { ok: true, enchant: line.enchant, action: 'meet', ownerId: line.ownerId,
             ownerName: offer.sourceName, side: line.storeType, town: line.town, loc };
         // The normal interaction selects first, then opens the C4 store list.
         // Its existing buy/sell packets perform the real inventory transaction.
@@ -265,7 +281,7 @@ function create({ afk = () => invoke('GameServer/AfkTrade/AfkTradeService'),
         session.playerBoardPreparation = undefined;
         return meetings().cancel(Number(session.actor.fetchId()));
     }
-    return { entries, itemIds, answer, cancel };
+    return { entries, itemIds, lotCounts, answer, cancel };
 }
 
 const service = create();

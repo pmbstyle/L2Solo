@@ -1,0 +1,73 @@
+'use strict';
+
+const Index = require('../Item/ItemTemplateIndex');
+const categories = new Map([
+    ['weapons', 'Weapons'], ['armor', 'Armor'], ['jewelry', 'Jewelry'],
+    ['materials', 'Materials'], ['recipes', 'Recipes'], ['shots', 'Ammunition'],
+    ['consumables', 'Consumables'], ['books', 'Spellbooks'], ['other', 'Other']
+]);
+function category(kind = '') {
+    if (kind.startsWith('Weapon.')) return 'weapons';
+    if (kind === 'Armor.Jewel') return 'jewelry';
+    if (kind.startsWith('Armor.')) return 'armor';
+    if (kind === 'Other.Material') return 'materials';
+    if (kind === 'Other.Recipe') return 'recipes';
+    if (/Shot|Arrow|Bolt/.test(kind)) return 'shots';
+    if (/Potion|Scroll|Food|Elixir/.test(kind)) return 'consumables';
+    if (/Book/i.test(kind)) return 'books';
+    return 'other';
+}
+
+// One lot is one available line or workshop quote, regardless of stack size.
+function page(counts, itemName, group, search, offset, compare, items = invoke('GameServer/DataCache').items) {
+    const groups = new Map();
+    const products = [];
+    const query = search.toLowerCase();
+    for (const [id, count] of counts) {
+        const key = category(Index.find(items, id)?.template?.kind);
+        const bucket = groups.get(key) || { id, lots: 0, types: 0 };
+        bucket.lots += count;
+        bucket.types++;
+        groups.set(key, bucket);
+        if (query || group === key) {
+            const name = itemName(id);
+            if (!query || name.toLowerCase().includes(query)) products.push({ id, name, count });
+        }
+    }
+    const lots = n => n + (n === 1 ? ' offer' : ' offers');
+    if (!query && !group) {
+        const rows = [];
+        for (const [key, name] of categories) {
+            const bucket = groups.get(key);
+            if (bucket) rows.push({ itemId: bucket.id, name, quantity: lots(bucket.lots),
+                mode: bucket.types + (bucket.types === 1 ? ' item' : ' items'),
+                select: { command: 'board browse ' + key + ' 0', label: 'Browse' } });
+        }
+        return { screen: 'categories', title: 'Categories', rows, actions: [] };
+    }
+    products.sort((a, b) => a.name.localeCompare(b.name) || a.id - b.id);
+    const size = 10;
+    const start = Math.min(offset, Math.max(0, Math.ceil(products.length / size) - 1) * size);
+    const actions = [{ role: 'back', label: 'Categories', command: 'board browse home 0' }];
+    const browse = 'board browse ' + (query ? 'search' : group) + ' ';
+    if (start) actions.push({ role: 'prev', label: 'Previous', command: browse + (start - size) });
+    if (start + size < products.length) actions.push({ role: 'next', label: 'Next', command: browse + (start + size) });
+    return { screen: 'products', title: query ? 'Search results' : categories.get(group), page: start / size + 1,
+        rows: products.slice(start, start + size).map(p => ({ itemId: p.id, name: p.name, quantity: lots(p.count),
+            select: { command: compare(p.id), label: 'Compare' } })), actions };
+}
+function profile(ownerId) {
+    if (!ownerId) return [];
+    const actor = invoke('GameServer/World/World').registeredActorById(Number(ownerId))?.session?.actor;
+    const state = invoke('GameServer/Bot/Population/BotLifeState').cachedState(Number(ownerId));
+    const classId = actor?.fetchClassId?.() ?? state?.stats?.classId;
+    const clan = invoke('GameServer/Clan/ClanService').clanOfMember(ownerId);
+    const rows = [];
+    if (Number.isInteger(classId)) {
+        const name = invoke('GameServer/Bot/AI/BotRoles').className(classId);
+        if (name) rows.push(['Class ID', classId], ['Class', name]);
+    }
+    if (clan?.name) rows.push(['Clan', clan.name]);
+    return rows;
+}
+module.exports = { categories, category, page, profile };

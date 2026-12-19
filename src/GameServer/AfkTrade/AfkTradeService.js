@@ -1004,12 +1004,17 @@ function findOwnerProjection(ownerId) {
     return projectionsByOwner.get(Number(ownerId)) || null;
 }
 
+// Counting a whole town only needs line presence, not a full actor/party quote.
+function storeItemOf(line, store = entryStore(line.ref)) {
+    return store?.items?.find(item => Number(item.afkTradeLineId) === line.lineId);
+}
+
 // An index line as the offer the callers read: the record's store object and
 // its line; a shop's projection, which stands in the world.
 function offerOf(line, town = null) {
     const entry = line.ref;
     const store = entryStore(entry);
-    const storeItem = (store?.items || []).find((item) => Number(item.afkTradeLineId) === line.lineId);
+    const storeItem = storeItemOf(line, store);
     if (!storeItem) return null;
     // A shop stands in the world; an ad has no actor and no place.
     const projection = entry.actor ? entry : null;
@@ -1201,6 +1206,7 @@ module.exports = {
     reconcileOwnStock,
     merchantBecamePk,
     offerOf,
+    hasOffer: line => !!storeItemOf(line),
     itemName,
     activeDemandSelfIds,
     activate,
