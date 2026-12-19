@@ -7,12 +7,12 @@
     "timestamps": false,
     "inputs": {
       "mapping.json": {
-        "sha256": "9142b547b802ece244387a59a9ea8442547f8389e0d23486607bf1928af72447",
-        "bytes": 646959
+        "sha256": "5d5ad7a3cf61cfc644935d84c4460b54252b463b8d4111624671ae4ac5968dd1",
+        "bytes": 646610
       },
       "adapter-results.json": {
-        "sha256": "ae22ec8d5f766cd0b9ed974b493efe8e017eefdc70dfc5bde1170db67d1ee5de",
-        "bytes": 368734
+        "sha256": "252c93016a5f34f17c39599225fb31ccaf865ab0fa2e1a8d31429c5076b53302",
+        "bytes": 341775
       },
       "existing-test-results.json": {
         "sha256": "b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6",
@@ -46,14 +46,14 @@
       "executed": 211,
       "notExecuted": 105,
       "byStatus": {
-        "pass": 119,
+        "pass": 120,
         "fail": 5,
-        "unsupported": 87,
+        "unsupported": 86,
         "not-executed": 105
       },
       "byConformanceClass": {
-        "vector-executable": 185,
-        "known-divergence": 45,
+        "vector-executable": 186,
+        "known-divergence": 44,
         "uncovered": 28,
         "runtime-path": 31,
         "data-only": 17,
@@ -74,10 +74,10 @@
       "files": 103,
       "total": 7428,
       "adapterHandled": 6002,
-      "adapterSupported": 5133,
-      "adapterPass": 5122,
+      "adapterSupported": 5236,
+      "adapterPass": 5225,
       "adapterFail": 11,
-      "adapterUnsupported": 869,
+      "adapterUnsupported": 766,
       "executableByExistingOracleTests": 626,
       "fileLevelByExistingOracleTests": 626,
       "executedByExistingOracleTests": 549,
@@ -99,16 +99,16 @@
         "vectorsUpperBound": 422
       },
       "union": {
-        "lowerBound": 5260,
-        "upperBound": 5260,
+        "lowerBound": 5363,
+        "upperBound": 5363,
         "exact": true
       },
       "coverage": {
-        "adapterVerdictPct": 69.1,
+        "adapterVerdictPct": 70.49,
         "adapterHandledPct": 80.8,
         "existingOracleTestsPct": 7.39,
-        "combinedLowerBoundPct": 70.81,
-        "combinedUpperBoundPct": 70.81
+        "combinedLowerBoundPct": 72.2,
+        "combinedUpperBoundPct": 72.2
       },
       "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7428 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
     },
@@ -124,18 +124,18 @@
       "rules": 316,
       "rulesWithAdapter": 207,
       "rulesExecuted": 207,
-      "rulesSupported": 180,
-      "rulesFullyPassing": 115,
+      "rulesSupported": 181,
+      "rulesFullyPassing": 116,
       "rulesWithFailures": 5,
-      "rulesWithUnsupported": 88,
-      "rulesAllUnsupported": 27,
+      "rulesWithUnsupported": 87,
+      "rulesAllUnsupported": 26,
       "vectors": 7428,
       "executed": 6002,
-      "supported": 5133,
-      "rulesWithAdapterExecution": 180,
-      "pass": 5122,
+      "supported": 5236,
+      "rulesWithAdapterExecution": 181,
+      "pass": 5225,
       "fail": 11,
-      "unsupported": 869
+      "unsupported": 766
     },
     "failures": {
       "adapter": 11,
@@ -158,10 +158,10 @@
       "openRules": 0
     },
     "unsupported": {
-      "vectors": 869,
-      "rules": 88,
-      "allUnsupportedRules": 27,
-      "allUnsupportedVectors": 577
+      "vectors": 766,
+      "rules": 87,
+      "allUnsupportedRules": 26,
+      "allUnsupportedVectors": 474
     },
     "uncovered": {
       "rules": 28,
@@ -280,33 +280,33 @@
   },
   "byConformanceClass": {
     "vector-executable": {
-      "rules": 185,
-      "executed": 185,
+      "rules": 186,
+      "executed": 186,
       "notExecuted": 0,
-      "passing": 119,
+      "passing": 120,
       "failing": 5,
       "unsupported": 61,
       "byStatus": {
-        "pass": 119,
+        "pass": 120,
         "fail": 5,
         "unsupported": 61,
         "not-executed": 0
       },
       "oracleVectors": {
-        "total": 5712,
+        "total": 5815,
         "executableByExistingOracleTests": 626,
         "executedByExistingOracleTests": 549,
-        "adapterHandled": 5503,
-        "adapterSupported": 5133,
-        "unionLowerBound": 5260,
-        "unionUpperBound": 5260
+        "adapterHandled": 5606,
+        "adapterSupported": 5236,
+        "unionLowerBound": 5363,
+        "unionUpperBound": 5363
       },
       "adapter": {
-        "rulesWithAdapter": 181,
-        "rulesExecuted": 181,
-        "supported": 5133,
-        "executed": 5503,
-        "pass": 5122,
+        "rulesWithAdapter": 182,
+        "rulesExecuted": 182,
+        "supported": 5236,
+        "executed": 5606,
+        "pass": 5225,
         "fail": 11,
         "unsupported": 370,
         "allUnsupportedRules": 1
@@ -319,39 +319,39 @@
         "failedTests": 0,
         "missingTestRefs": 0
       },
-      "percentOfRules": 58.54
+      "percentOfRules": 58.86
     },
     "known-divergence": {
-      "rules": 45,
-      "executed": 8,
+      "rules": 44,
+      "executed": 7,
       "notExecuted": 37,
       "passing": 0,
       "failing": 0,
-      "unsupported": 8,
+      "unsupported": 7,
       "byStatus": {
         "pass": 0,
         "fail": 0,
-        "unsupported": 8,
+        "unsupported": 7,
         "not-executed": 37
       },
       "oracleVectors": {
-        "total": 768,
+        "total": 665,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 228,
+        "adapterHandled": 125,
         "adapterSupported": 0,
         "unionLowerBound": 0,
         "unionUpperBound": 0
       },
       "adapter": {
-        "rulesWithAdapter": 8,
-        "rulesExecuted": 8,
+        "rulesWithAdapter": 7,
+        "rulesExecuted": 7,
         "supported": 0,
-        "executed": 228,
+        "executed": 125,
         "pass": 0,
         "fail": 0,
-        "unsupported": 228,
-        "allUnsupportedRules": 8
+        "unsupported": 125,
+        "allUnsupportedRules": 7
       },
       "existingTests": {
         "rulesWithExistingTests": 0,
@@ -361,7 +361,7 @@
         "failedTests": 0,
         "missingTestRefs": 0
       },
-      "percentOfRules": 14.24
+      "percentOfRules": 13.92
     },
     "uncovered": {
       "rules": 28,
@@ -537,13 +537,13 @@
       "rules": 51,
       "executed": 51,
       "notExecuted": 0,
-      "passing": 31,
+      "passing": 32,
       "failing": 2,
-      "unsupported": 18,
+      "unsupported": 17,
       "byStatus": {
-        "pass": 31,
+        "pass": 32,
         "fail": 2,
-        "unsupported": 18,
+        "unsupported": 17,
         "not-executed": 0
       },
       "oracleVectors": {
@@ -551,19 +551,19 @@
         "executableByExistingOracleTests": 68,
         "executedByExistingOracleTests": 54,
         "adapterHandled": 2021,
-        "adapterSupported": 1653,
-        "unionLowerBound": 1653,
-        "unionUpperBound": 1653
+        "adapterSupported": 1756,
+        "unionLowerBound": 1756,
+        "unionUpperBound": 1756
       },
       "adapter": {
         "rulesWithAdapter": 51,
         "rulesExecuted": 51,
-        "supported": 1653,
+        "supported": 1756,
         "executed": 2021,
-        "pass": 1647,
+        "pass": 1750,
         "fail": 6,
-        "unsupported": 368,
-        "allUnsupportedRules": 11
+        "unsupported": 265,
+        "allUnsupportedRules": 10
       },
       "existingTests": {
         "rulesWithExistingTests": 24,
@@ -574,8 +574,8 @@
         "missingTestRefs": 0
       },
       "byClass": {
-        "vector-executable": 41,
-        "known-divergence": 7,
+        "vector-executable": 42,
+        "known-divergence": 6,
         "uncovered": 2,
         "runtime-path": 1
       }
@@ -915,10 +915,10 @@
     "files": 103,
     "total": 7428,
     "adapterHandled": 6002,
-    "adapterSupported": 5133,
-    "adapterPass": 5122,
+    "adapterSupported": 5236,
+    "adapterPass": 5225,
     "adapterFail": 11,
-    "adapterUnsupported": 869,
+    "adapterUnsupported": 766,
     "executableByExistingOracleTests": 626,
     "fileLevelByExistingOracleTests": 626,
     "executedByExistingOracleTests": 549,
@@ -940,16 +940,16 @@
       "vectorsUpperBound": 422
     },
     "union": {
-      "lowerBound": 5260,
-      "upperBound": 5260,
+      "lowerBound": 5363,
+      "upperBound": 5363,
       "exact": true
     },
     "coverage": {
-      "adapterVerdictPct": 69.1,
+      "adapterVerdictPct": 70.49,
       "adapterHandledPct": 80.8,
       "existingOracleTestsPct": 7.39,
-      "combinedLowerBoundPct": 70.81,
-      "combinedUpperBoundPct": 70.81
+      "combinedLowerBoundPct": 72.2,
+      "combinedUpperBoundPct": 72.2
     },
     "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7428 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
   },
@@ -1045,18 +1045,18 @@
     "rules": 316,
     "rulesWithAdapter": 207,
     "rulesExecuted": 207,
-    "rulesSupported": 180,
-    "rulesFullyPassing": 115,
+    "rulesSupported": 181,
+    "rulesFullyPassing": 116,
     "rulesWithFailures": 5,
-    "rulesWithUnsupported": 88,
-    "rulesAllUnsupported": 27,
+    "rulesWithUnsupported": 87,
+    "rulesAllUnsupported": 26,
     "vectors": 7428,
     "executed": 6002,
-    "supported": 5133,
-    "rulesWithAdapterExecution": 180,
-    "pass": 5122,
+    "supported": 5236,
+    "rulesWithAdapterExecution": 181,
+    "pass": 5225,
     "fail": 11,
-    "unsupported": 869
+    "unsupported": 766
   },
   "failures": [
     {
@@ -1883,12 +1883,12 @@
     }
   },
   "unsupported": {
-    "vectors": 869,
-    "rules": 88,
-    "withMatchingDivergence": 68,
+    "vectors": 766,
+    "rules": 87,
+    "withMatchingDivergence": 67,
     "allUnsupported": {
-      "count": 27,
-      "vectors": 577,
+      "count": 26,
+      "vectors": 474,
       "ruleIds": [
         "aggro.hate_table",
         "clan.invite_conditions",
@@ -1900,7 +1900,6 @@
         "exp.kill_reward_eligibility",
         "item.pet_locked_guards",
         "pet.damage_share",
-        "pet.death_loss",
         "pet.level_penalty",
         "pet.owner_share",
         "pet.xp_rates_and_caps",
@@ -1932,7 +1931,6 @@
         "exp.kill_reward_eligibility",
         "item.pet_locked_guards",
         "pet.damage_share",
-        "pet.death_loss",
         "pet.level_penalty",
         "pet.owner_share",
         "pet.xp_rates_and_caps",
@@ -1952,41 +1950,6 @@
       ]
     },
     "byRule": [
-      {
-        "ruleId": "pet.death_loss",
-        "vectors": 103,
-        "messages": [
-          "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-        ],
-        "matchingDivergenceIds": [
-          "pet.death_loss#1",
-          "pet.death_loss#2"
-        ],
-        "divergences": [
-          {
-            "id": "pet.death_loss#1",
-            "classification": "reference_divergence",
-            "severity": "medium",
-            "summary": "D-11 final internal canonical (four-build cross-check; medium-high): baseLoss = trunc(delta(level) * max(4, 10 - 0.125*(level-1))/100 * 2.0) (negative, trunc toward zero); peace/town zone -> 0; enemy-user owner war-list, pet PvP/war flag or owner flag -> trunc(baseLoss/4) unless safe geo cell -> 0; otherwise full; no PvP/Siege zone exemption. Public divergence: Mobius C4 applies 30%-of-linear round(delta*(6.5-0.07L)*0.3/100) when !PVP||SIEGE; Lisvus applies un-scaled round(delta*(6.5-0.07L)/100) (marked unverified in the upstream emulator) only when !PVP&&!SIEGE; pre-cutover JS applies the un-scaled formula unconditionally. C4 skill 2179 restores EXP completely (C4 effect param 200, emulator/frozen data power 100; four-build cross-check: 200 read unclamped; reference restore formula caps effective recovery at full lost EXP, so 200 restores full lost EXP under normal caster stats and never exceeds 100%; WIT factor = 1 + WIT bonus/100 finalized). Frozen runtime/data unchanged; Goal v15 one-pass clean-core runtime handoff #322/#295.",
-            "issue": "https://github.com/TON14/L2Solo/issues/322"
-          },
-          {
-            "id": "pet.death_loss#2",
-            "classification": "runtime_gap",
-            "severity": "medium",
-            "summary": "Native has no hot pet domain; pet death/loss/revive and 2179 pet resurrection are unimplemented (issues #322 and #295).",
-            "issue": "https://github.com/TON14/L2Solo/issues/322"
-          }
-        ],
-        "allUnsupported": true,
-        "existingTestExecutable": false,
-        "assessment": {
-          "verdict": "unsupported",
-          "label": "all vectors unsupported - adapter cannot execute this rule (unsupported-shape limitation; not adapter-executable)",
-          "crosswalkApplied": false,
-          "note": "all 103 vector(s) unsupported: adapter-shape limitation, not adapter-executable; rule has no existing-test coverage, so it is not executable by the current harness; related documented divergence(s): pet.death_loss#1, pet.death_loss#2"
-        }
-      },
       {
         "ruleId": "exp.experience_table",
         "vectors": 78,
@@ -6924,624 +6887,6 @@
         "ruleId": "pet.damage_share",
         "vectorId": "damage-zero-damage-not-recorded",
         "file": "pet-rewards.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-1",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-10",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-11",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-12",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-13",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-14",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-15",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-16",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-17",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-18",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-19",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-2",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-20",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-21",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-22",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-23",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-24",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-25",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-26",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-27",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-28",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-29",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-3",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-30",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-31",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-32",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-33",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-34",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-35",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-36",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-37",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-38",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-39",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-4",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-40",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-41",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-42",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-43",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-44",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-45",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-46",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-47",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-48",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-49",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-5",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-50",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-51",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-52",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-53",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-54",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-55",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-56",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-57",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-58",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-59",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-6",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-60",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-61",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-62",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-63",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-64",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-65",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-66",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-67",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-68",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-69",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-7",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-70",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-71",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-72",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-73",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-74",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-75",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-76",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-77",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-78",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-79",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-8",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-80",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "audit-12077-level-9",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "loss-exceeds-current-exp",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "peace-zone-exempt",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "peace-zone-overrides-pvp",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "pvp-war-quarter",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "pvp-war-safe-cell-zero",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "revive-0",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "revive-100",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "revive-50",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "revive-c4-param-200-clamped",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "revive-fractional",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "revive-negative-clamped",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "sample-12564-level-1",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "sample-12564-level-2",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "sample-12564-level-20",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "sample-12564-level-40",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "sample-12564-level-79",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "sample-12564-level-80",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "sample-12780-level-1",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "sample-12780-level-2",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "sample-12780-level-20",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "sample-12780-level-40",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "sample-12780-level-79",
-        "file": "pet-death-loss.json",
-        "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "pet.death_loss",
-        "vectorId": "sample-12780-level-80",
-        "file": "pet-death-loss.json",
         "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
       },
       {
@@ -17296,13 +16641,13 @@
       "ruleId": "pet.death_loss",
       "domain": "D1",
       "title": "Pet death EXP loss and revive restoration (with C4 zone exemption)",
-      "conformanceClass": "known-divergence",
+      "conformanceClass": "vector-executable",
       "handoffPriority": "none",
       "classification": "tested-only",
       "leanStatus": "math-model",
       "issue": "https://github.com/TON14/L2Solo/issues/322",
       "knownDivergences": 2,
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) reference_divergence, runtime_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable; adapter registered but all 103 vectors are Unsupported (shape/runtime limitation); falls back to known-divergence.",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 103/103 vectors (pass 103, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -17311,18 +16656,18 @@
       },
       "blocking": false,
       "executed": true,
-      "status": "unsupported",
+      "status": "pass",
       "reasons": [
-        "adapter: 103 vector(s) unsupported"
+        "adapter: 103/103 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 103,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 103,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterSupported": 103,
+        "unionLowerBound": 103,
+        "unionUpperBound": 103
       },
       "oracleFiles": [
         "oracle-vectors/pet-death-loss.json"
@@ -17331,34 +16676,7 @@
         "pet.death_loss#1",
         "pet.death_loss#2"
       ],
-      "divergenceAssessment": {
-        "kind": "unsupported",
-        "verdict": "unsupported",
-        "label": "adapter limitation (not a mismatch)",
-        "matchingDivergenceIds": [
-          "pet.death_loss#1",
-          "pet.death_loss#2"
-        ],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "adapter limitation (not a mismatch); related documented divergence(s): pet.death_loss#1, pet.death_loss#2",
-        "divergences": [
-          {
-            "id": "pet.death_loss#1",
-            "classification": "reference_divergence",
-            "severity": "medium",
-            "summary": "D-11 final internal canonical (four-build cross-check; medium-high): baseLoss = trunc(delta(level) * max(4, 10 - 0.125*(level-1))/100 * 2.0) (negative, trunc toward zero); peace/town zone -> 0; enemy-user owner war-list, pet PvP/war flag or owner flag -> trunc(baseLoss/4) unless safe geo cell -> 0; otherwise full; no PvP/Siege zone exemption. Public divergence: Mobius C4 applies 30%-of-linear round(delta*(6.5-0.07L)*0.3/100) when !PVP||SIEGE; Lisvus applies un-scaled round(delta*(6.5-0.07L)/100) (marked unverified in the upstream emulator) only when !PVP&&!SIEGE; pre-cutover JS applies the un-scaled formula unconditionally. C4 skill 2179 restores EXP completely (C4 effect param 200, emulator/frozen data power 100; four-build cross-check: 200 read unclamped; reference restore formula caps effective recovery at full lost EXP, so 200 restores full lost EXP under normal caster stats and never exceeds 100%; WIT factor = 1 + WIT bonus/100 finalized). Frozen runtime/data unchanged; Goal v15 one-pass clean-core runtime handoff #322/#295.",
-            "issue": "https://github.com/TON14/L2Solo/issues/322"
-          },
-          {
-            "id": "pet.death_loss#2",
-            "classification": "runtime_gap",
-            "severity": "medium",
-            "summary": "Native has no hot pet domain; pet death/loss/revive and 2179 pet resurrection are unimplemented (issues #322 and #295).",
-            "issue": "https://github.com/TON14/L2Solo/issues/322"
-          }
-        ]
-      },
+      "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -17372,11 +16690,11 @@
         "hasAdapter": true,
         "vectors": 103,
         "executed": 103,
-        "supported": 0,
-        "pass": 0,
+        "supported": 103,
+        "pass": 103,
         "fail": 0,
-        "unsupported": 103,
-        "allUnsupported": true
+        "unsupported": 0,
+        "allUnsupported": false
       },
       "existingTests": {
         "referenced": [],
