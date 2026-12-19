@@ -83,9 +83,9 @@
       "vector-executable": 185
     },
     "conformanceStatus": {
-      "pass": 104,
-      "fail": 25,
-      "unsupported": 82,
+      "pass": 106,
+      "fail": 21,
+      "unsupported": 84,
       "not-executed": 105
     },
     "handoffPriority": {
@@ -137,17 +137,17 @@
       "rulesAtTarget": 316
     },
     "conformance": {
-      "pass": 104,
-      "fail": 25,
-      "unsupported": 82,
+      "pass": 106,
+      "fail": 21,
+      "unsupported": 84,
       "notExecuted": 105
     },
     "adapter": {
       "handled": 6002,
-      "supported": 5103,
-      "pass": 4916,
-      "fail": 187,
-      "unsupported": 899,
+      "supported": 5109,
+      "pass": 4979,
+      "fail": 130,
+      "unsupported": 893,
       "rulesWithAdapter": 207,
       "rulesWithAdapterExecution": 180,
       "rulesAllUnsupported": 27
@@ -155,11 +155,11 @@
     "existingOracle": {
       "executed": 549,
       "fileLevel": 626,
-      "unionLower": 5230,
-      "unionUpper": 5230,
+      "unionLower": 5236,
+      "unionUpper": 5236,
       "unionTotal": 7428,
-      "unionPct": 70.41,
-      "adapterSupportedPct": 68.7,
+      "unionPct": 70.49,
+      "adapterSupportedPct": 68.78,
       "adapterHandledPct": 80.8
     },
     "existingTests": {
@@ -171,15 +171,15 @@
       "complete": true
     },
     "mismatch": {
-      "rules": 25,
-      "vectors": 187,
-      "documentedRules": 25,
-      "documentedVectors": 187
+      "rules": 21,
+      "vectors": 130,
+      "documentedRules": 21,
+      "documentedVectors": 130
     },
     "crosswalk": {
-      "entries": 19,
-      "explained": 17,
-      "explainedRuntimeLag": 12,
+      "entries": 18,
+      "explained": 16,
+      "explainedRuntimeLag": 11,
       "unsupported": 2,
       "unapplied": 0
     },
@@ -196,8 +196,6 @@
     "failRuleIds": [
       "aggro.detection",
       "clan_war.declaration_requirements",
-      "crit.magic",
-      "damage.blow_formula",
       "damage.physical_formula",
       "damage.physical_skill_resolution",
       "death.exp_loss_brackets",
@@ -209,8 +207,6 @@
       "exp.kill_pipeline_rounding",
       "exp.overhit_bonus",
       "exp.party_shares",
-      "hit.blow_land",
-      "hit.shield_block",
       "karma.exp_wash",
       "magic.resist_outcome",
       "party.group_scope",
