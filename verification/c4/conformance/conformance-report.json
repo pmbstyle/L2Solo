@@ -7,12 +7,12 @@
     "timestamps": false,
     "inputs": {
       "mapping.json": {
-        "sha256": "c93cffc14b380186671e2ec5050bdeefb0c9dd677414bd35341d20efe1e91348",
+        "sha256": "90ac7fdfdc209d4260c8c0e047de4eb18a4d8e442d7def71db85959a0deb2989",
         "bytes": 646953
       },
       "adapter-results.json": {
-        "sha256": "fbd1a6fc6f811b6b6d4d601a39d67e89b8f64247cbf6ac72a170a782cf52f2db",
-        "bytes": 388571
+        "sha256": "9edb51202dc21803066b14603c63bdd5a273fdb12eeb6e15a48589e12bff7438",
+        "bytes": 385704
       },
       "existing-test-results.json": {
         "sha256": "b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6",
@@ -31,8 +31,8 @@
         "bytes": 738814
       },
       "divergence-crosswalk.json": {
-        "sha256": "2e169f71079fac2639f8e3395d0a92fa10190ea2ee47203a1c3e85114ed7d416",
-        "bytes": 8145
+        "sha256": "ef870d4ffdc3c12e83f39a3748b31c5534de5926f649ca7f9ad707b91778a389",
+        "bytes": 7778
       },
       "model-corrections.json": {
         "sha256": "4f4ab24a5b3211ee73312ff2201943743030e2814b432e58a1ac057689387b3a",
@@ -46,9 +46,9 @@
       "executed": 211,
       "notExecuted": 105,
       "byStatus": {
-        "pass": 114,
-        "fail": 12,
-        "unsupported": 85,
+        "pass": 115,
+        "fail": 10,
+        "unsupported": 86,
         "not-executed": 105
       },
       "byConformanceClass": {
@@ -75,8 +75,8 @@
       "total": 7428,
       "adapterHandled": 6002,
       "adapterSupported": 5109,
-      "adapterPass": 5077,
-      "adapterFail": 32,
+      "adapterPass": 5081,
+      "adapterFail": 28,
       "adapterUnsupported": 893,
       "executableByExistingOracleTests": 626,
       "fileLevelByExistingOracleTests": 626,
@@ -125,27 +125,27 @@
       "rulesWithAdapter": 207,
       "rulesExecuted": 207,
       "rulesSupported": 180,
-      "rulesFullyPassing": 110,
-      "rulesWithFailures": 12,
+      "rulesFullyPassing": 111,
+      "rulesWithFailures": 10,
       "rulesWithUnsupported": 90,
       "rulesAllUnsupported": 27,
       "vectors": 7428,
       "executed": 6002,
       "supported": 5109,
       "rulesWithAdapterExecution": 180,
-      "pass": 5077,
-      "fail": 32,
+      "pass": 5081,
+      "fail": 28,
       "unsupported": 893
     },
     "failures": {
-      "adapter": 32,
+      "adapter": 28,
       "existingTests": 0
     },
     "mismatches": {
-      "vectors": 32,
-      "rules": 12,
-      "documentedRules": 12,
-      "documentedVectors": 32,
+      "vectors": 28,
+      "rules": 10,
+      "documentedRules": 10,
+      "documentedVectors": 28,
       "newFindingRules": 0,
       "newFindingVectors": 0,
       "existingTestFailures": 0
@@ -283,13 +283,13 @@
       "rules": 185,
       "executed": 185,
       "notExecuted": 0,
-      "passing": 114,
-      "failing": 12,
-      "unsupported": 59,
+      "passing": 115,
+      "failing": 10,
+      "unsupported": 60,
       "byStatus": {
-        "pass": 114,
-        "fail": 12,
-        "unsupported": 59,
+        "pass": 115,
+        "fail": 10,
+        "unsupported": 60,
         "not-executed": 0
       },
       "oracleVectors": {
@@ -306,8 +306,8 @@
         "rulesExecuted": 181,
         "supported": 5109,
         "executed": 5503,
-        "pass": 5077,
-        "fail": 32,
+        "pass": 5081,
+        "fail": 28,
         "unsupported": 394,
         "allUnsupportedRules": 1
       },
@@ -537,12 +537,12 @@
       "rules": 51,
       "executed": 51,
       "notExecuted": 0,
-      "passing": 26,
-      "failing": 7,
+      "passing": 27,
+      "failing": 6,
       "unsupported": 18,
       "byStatus": {
-        "pass": 26,
-        "fail": 7,
+        "pass": 27,
+        "fail": 6,
         "unsupported": 18,
         "not-executed": 0
       },
@@ -560,8 +560,8 @@
         "rulesExecuted": 51,
         "supported": 1629,
         "executed": 2021,
-        "pass": 1609,
-        "fail": 20,
+        "pass": 1610,
+        "fail": 19,
         "unsupported": 392,
         "allUnsupportedRules": 11
       },
@@ -775,12 +775,12 @@
       "executed": 22,
       "notExecuted": 32,
       "passing": 9,
-      "failing": 1,
-      "unsupported": 12,
+      "failing": 0,
+      "unsupported": 13,
       "byStatus": {
         "pass": 9,
-        "fail": 1,
-        "unsupported": 12,
+        "fail": 0,
+        "unsupported": 13,
         "not-executed": 32
       },
       "oracleVectors": {
@@ -797,8 +797,8 @@
         "rulesExecuted": 21,
         "supported": 123,
         "executed": 235,
-        "pass": 120,
-        "fail": 3,
+        "pass": 123,
+        "fail": 0,
         "unsupported": 112,
         "allUnsupportedRules": 6
       },
@@ -916,8 +916,8 @@
     "total": 7428,
     "adapterHandled": 6002,
     "adapterSupported": 5109,
-    "adapterPass": 5077,
-    "adapterFail": 32,
+    "adapterPass": 5081,
+    "adapterFail": 28,
     "adapterUnsupported": 893,
     "executableByExistingOracleTests": 626,
     "fileLevelByExistingOracleTests": 626,
@@ -1046,16 +1046,16 @@
     "rulesWithAdapter": 207,
     "rulesExecuted": 207,
     "rulesSupported": 180,
-    "rulesFullyPassing": 110,
-    "rulesWithFailures": 12,
+    "rulesFullyPassing": 111,
+    "rulesWithFailures": 10,
     "rulesWithUnsupported": 90,
     "rulesAllUnsupported": 27,
     "vectors": 7428,
     "executed": 6002,
     "supported": 5109,
     "rulesWithAdapterExecution": 180,
-    "pass": 5077,
-    "fail": 32,
+    "pass": 5081,
+    "fail": 28,
     "unsupported": 893
   },
   "failures": [
@@ -1109,57 +1109,6 @@
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
       "divergenceNote": "aggro.detection#1 (implementation_gap: LOS treated clear, no festival-run state) explains the current out.engages mismatches (festival member/nonmember, no-los)."
-    },
-    {
-      "ruleId": "clan_war.declaration_requirements",
-      "vectorId": "declare-manual-members-14-rejected",
-      "file": "clan-war.json",
-      "message": "reason: expected \"clan_members\", actual null",
-      "expected": {
-        "reason": "clan_members"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "clan_war.declaration_requirements#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/364",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "D-02/DEC-14 canonical declaration requires level>=3 and 15+ members on both sides, waiving the target member minimum only for a return declaration, with the admin member-count switch; clan_war.declaration_requirements#1 documents the frozen-runtime manual/target exemption lag. Clean-core follow-up TON14/L2Solo#364/#334."
-    },
-    {
-      "ruleId": "clan_war.declaration_requirements",
-      "vectorId": "declare-manual-target-members-14-rejected",
-      "file": "clan-war.json",
-      "message": "reason: expected \"clan_members\", actual null",
-      "expected": {
-        "reason": "clan_members"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "clan_war.declaration_requirements#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/364",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "D-02/DEC-14 canonical declaration requires level>=3 and 15+ members on both sides, waiving the target member minimum only for a return declaration, with the admin member-count switch; clan_war.declaration_requirements#1 documents the frozen-runtime manual/target exemption lag. Clean-core follow-up TON14/L2Solo#364/#334."
-    },
-    {
-      "ruleId": "clan_war.declaration_requirements",
-      "vectorId": "declare-reply-declarer-members-14",
-      "file": "clan-war.json",
-      "message": "reason: expected \"clan_members\", actual null",
-      "expected": {
-        "reason": "clan_members"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "clan_war.declaration_requirements#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/364",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "D-02/DEC-14 canonical declaration requires level>=3 and 15+ members on both sides, waiving the target member minimum only for a return declaration, with the admin member-count switch; clan_war.declaration_requirements#1 documents the frozen-runtime manual/target exemption lag. Clean-core follow-up TON14/L2Solo#364/#334."
     },
     {
       "ruleId": "death.exp_loss_brackets",
@@ -1523,27 +1472,6 @@
       "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
-      "ruleId": "karma.exp_wash",
-      "vectorId": "large-exp-wash",
-      "file": "karma-exp-wash.json",
-      "message": "wash: expected 3846153846, actual 2147483647",
-      "expected": {
-        "appliedKarmaLost": 500,
-        "expMagnitude": 1000000000000,
-        "karmaAfter": 0,
-        "lost": 500,
-        "wash": 3846153846
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "karma.exp_wash#2"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "karma.exp_wash#2 (tested_only: native i32 karma counter / i64 EXP magnitude capping vs pre-cutover JS |exp|/260 flooring) is the documented divergence covering this mismatch; confirm and do not treat as new."
-    },
-    {
       "ruleId": "pvp.config_defaults",
       "vectorId": "lisvus-and-native-config-audit",
       "file": "pvp-flags.json",
@@ -1868,10 +1796,10 @@
   ],
   "mismatchAnalysis": {
     "counts": {
-      "rules": 12,
-      "vectors": 32,
-      "documentedRules": 12,
-      "documentedVectors": 32,
+      "rules": 10,
+      "vectors": 28,
+      "documentedRules": 10,
+      "documentedVectors": 28,
       "newFindingRules": 0,
       "newFindingVectors": 0
     },
@@ -2108,71 +2036,6 @@
           "decisionIds": [
             "D-01"
           ],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "karma.exp_wash",
-        "domain": "D1",
-        "title": "EXP-driven karma wash and death-loss karma reduction",
-        "conformanceClass": "vector-executable",
-        "vectors": 1,
-        "vectorIds": [
-          "large-exp-wash"
-        ],
-        "matchingDivergenceIds": [
-          "karma.exp_wash#2"
-        ],
-        "divergences": [
-          {
-            "id": "karma.exp_wash#1",
-            "classification": "runtime_gap",
-            "severity": "medium",
-            "summary": "The death karma wash now goes through death_karma_wash(ctx.pvp_zone); the derivation supplies pvp_zone=false because native has no PvP-zone model (G-03 partial, issue 295). Pure vectors/tests cover the PvP-zone suppression; EXP-gain wash runs in apply_karma_wash_after_exp_gain. The generator replays Karma.js karmaWashForExperience/karmaLostForExperience for the wash/lost values only; the death-only PvP-zone suppression is transcribed as a reference formula from the unexported DeathExperience.karmaLost path and is not directly replayed.",
-            "issue": "https://github.com/TON14/L2Solo/issues/295"
-          },
-          {
-            "id": "karma.exp_wash#2",
-            "classification": "tested_only",
-            "severity": "low",
-            "summary": "Runtime i32 karma counters and the i64 EXP magnitude: native karma_wash_for_experience caps the intermediate wash at i32::MAX while JS floors |exp|/260 directly; the karma lost is identical for i32-held karma, and overflow vectors annotate currentL2SoloBehavior. Cold DeathExperience.applyColdDeath uses karmaWashForExperience then caps at commit; native cold death was not changed.",
-            "issue": "https://github.com/TON14/L2Solo/issues/295"
-          },
-          {
-            "id": "karma.exp_wash#3",
-            "classification": "reference_divergence",
-            "severity": "low",
-            "summary": "Lisvus also has an onDieUpdateKarma branch using BaseKarmaLost * level * (level / 100) with integer division; default BaseKarmaLost is 0 and levels 1..78 give a 0 percent factor, so effective C4-range loss is 0 and L2Solo does not model that branch.",
-            "issue": "https://github.com/TON14/L2Solo/issues/295"
-          }
-        ],
-        "assessment": {
-          "verdict": "documented",
-          "label": "documented divergence (confirm; not new)",
-          "crosswalkApplied": true,
-          "note": "karma.exp_wash#2 (tested_only: native i32 karma counter / i64 EXP magnitude capping vs pre-cutover JS |exp|/260 flooring) is the documented divergence covering this mismatch; confirm and do not treat as new."
-        },
-        "trackingIssue": null,
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-cold-world-core/src/karma.rs::karma_wash_for_experience",
-            "crates/l2-cold-world-core/src/karma.rs::karma_lost_for_experience",
-            "crates/l2-cold-world-core/src/karma.rs::death_karma_wash",
-            "crates/l2-cold-world-core/src/karma.rs::KARMA_XP_DIVIDER",
-            "crates/l2-c4-rules-core/src/pvp.rs::PK_KILL_MIN_KARMA",
-            "crates/l2-c4-rules-core/src/pvp.rs::PK_KILL_MAX_KARMA"
-          ],
-          "runtime": [
-            "crates/l2-server/src/game_server/progression.rs::apply_karma_wash_after_exp_gain",
-            "crates/l2-server/src/game_server/death.rs::on_player_died"
-          ]
-        },
-        "issue": "https://github.com/TON14/L2Solo/issues/295",
-        "knownDivergences": 3,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
           "doNotTreatAsFinal": false
         }
       },
@@ -2511,57 +2374,6 @@
           "decisionIds": [],
           "doNotTreatAsFinal": false
         }
-      },
-      {
-        "ruleId": "clan_war.declaration_requirements",
-        "domain": "D6",
-        "title": "Clan-war declaration predicate and refusal order (level 3+, 15+ members; return-declaration target waiver)",
-        "conformanceClass": "vector-executable",
-        "vectors": 3,
-        "vectorIds": [
-          "declare-manual-members-14-rejected",
-          "declare-manual-target-members-14-rejected",
-          "declare-reply-declarer-members-14"
-        ],
-        "matchingDivergenceIds": [
-          "clan_war.declaration_requirements#1"
-        ],
-        "divergences": [
-          {
-            "id": "clan_war.declaration_requirements#1",
-            "classification": "reference_divergence",
-            "severity": "medium",
-            "summary": "Public C4 patch notes, client string 1564, pinned emulators and internal reference review (four-build cross-check; not a public citation) require clan level >= 3 and >= 15 members for declarations; the target threshold is waived only for a return declaration (the target already declared war on the declarer); max 30 outgoing wars; admin switch can disable the member-count check. The model and vectors now encode this canon (DEC-14); the frozen runtime still exempts manual declarations and the target on manual declarations, recorded as a clean-core parity divergence (TON14/L2Solo#334/#364).",
-            "issue": "https://github.com/TON14/L2Solo/issues/334"
-          }
-        ],
-        "assessment": {
-          "verdict": "documented",
-          "label": "documented divergence (confirm; not new)",
-          "crosswalkApplied": true,
-          "note": "D-02/DEC-14 canonical declaration requires level>=3 and 15+ members on both sides, waiving the target member minimum only for a return declaration, with the admin member-count switch; clan_war.declaration_requirements#1 documents the frozen-runtime manual/target exemption lag. Clean-core follow-up TON14/L2Solo#364/#334."
-        },
-        "trackingIssue": "https://github.com/TON14/L2Solo/issues/364",
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-clan-core/src/clan_rules_ext.rs::war_declaration",
-            "crates/l2-clan-core/src/clan_rules_ext.rs::war_can_wage",
-            "crates/l2-clan-core/src/clan_rules_ext.rs::war_relation"
-          ],
-          "runtime": [
-            "crates/l2-server/src/game_server/client_requests.rs::on_clan_war_request"
-          ]
-        },
-        "issue": "https://github.com/TON14/L2Solo/issues/334",
-        "knownDivergences": 1,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [
-            "D-02"
-          ],
-          "doNotTreatAsFinal": false
-        }
       }
     ],
     "newFindings": []
@@ -2636,15 +2448,6 @@
         ],
         "applied": true,
         "note": "D-07/DEC-19 canonical shared EXP/EXPSP multiplier applies to both EXP and SP; exp.exp_mul_application#1 records the frozen-runtime EXP-only parity divergence. Vectors now pin canonical EXP+SP (kill/party/quest); runtime clean-core follow-up TON14/L2Solo#387."
-      },
-      {
-        "ruleId": "karma.exp_wash",
-        "verdict": "explained",
-        "divergenceIds": [
-          "karma.exp_wash#2"
-        ],
-        "applied": true,
-        "note": "karma.exp_wash#2 (tested_only: native i32 karma counter / i64 EXP magnitude capping vs pre-cutover JS |exp|/260 flooring) is the documented divergence covering this mismatch; confirm and do not treat as new."
       },
       {
         "ruleId": "party.distribution_mode",
@@ -18350,7 +18153,7 @@
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/295",
       "knownDivergences": 3,
-      "reason": "vector-executable: existing oracle-corpus test(s) karma_death_wash_vectors_match_rust execute 2/16 oracle vectors (16 vectors are in linked oracle files; the test filters or audits a subset); existing fixture-corpus test(s) karma_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level; l2-c4-conformance adapter supported 16/16 vectors (pass 15, fail 1, unsupported 0).",
+      "reason": "vector-executable: existing oracle-corpus test(s) karma_death_wash_vectors_match_rust execute 2/16 oracle vectors (16 vectors are in linked oracle files; the test filters or audits a subset); existing fixture-corpus test(s) karma_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level; l2-c4-conformance adapter supported 16/16 vectors (pass 16, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-cold-world-core/src/karma.rs::karma_wash_for_experience",
@@ -18367,9 +18170,9 @@
       },
       "blocking": false,
       "executed": true,
-      "status": "fail",
+      "status": "pass",
       "reasons": [
-        "adapter: 1 vector(s) failed",
+        "adapter: 16/16 vector(s) passed",
         "existing tests: 2 passed"
       ],
       "oracleVectors": {
@@ -18389,40 +18192,7 @@
         "karma.exp_wash#2",
         "karma.exp_wash#3"
       ],
-      "divergenceAssessment": {
-        "kind": "mismatch",
-        "verdict": "documented",
-        "label": "documented divergence (confirm; not new)",
-        "matchingDivergenceIds": [
-          "karma.exp_wash#2"
-        ],
-        "crosswalkApplied": true,
-        "issue": null,
-        "note": "karma.exp_wash#2 (tested_only: native i32 karma counter / i64 EXP magnitude capping vs pre-cutover JS |exp|/260 flooring) is the documented divergence covering this mismatch; confirm and do not treat as new.",
-        "divergences": [
-          {
-            "id": "karma.exp_wash#1",
-            "classification": "runtime_gap",
-            "severity": "medium",
-            "summary": "The death karma wash now goes through death_karma_wash(ctx.pvp_zone); the derivation supplies pvp_zone=false because native has no PvP-zone model (G-03 partial, issue 295). Pure vectors/tests cover the PvP-zone suppression; EXP-gain wash runs in apply_karma_wash_after_exp_gain. The generator replays Karma.js karmaWashForExperience/karmaLostForExperience for the wash/lost values only; the death-only PvP-zone suppression is transcribed as a reference formula from the unexported DeathExperience.karmaLost path and is not directly replayed.",
-            "issue": "https://github.com/TON14/L2Solo/issues/295"
-          },
-          {
-            "id": "karma.exp_wash#2",
-            "classification": "tested_only",
-            "severity": "low",
-            "summary": "Runtime i32 karma counters and the i64 EXP magnitude: native karma_wash_for_experience caps the intermediate wash at i32::MAX while JS floors |exp|/260 directly; the karma lost is identical for i32-held karma, and overflow vectors annotate currentL2SoloBehavior. Cold DeathExperience.applyColdDeath uses karmaWashForExperience then caps at commit; native cold death was not changed.",
-            "issue": "https://github.com/TON14/L2Solo/issues/295"
-          },
-          {
-            "id": "karma.exp_wash#3",
-            "classification": "reference_divergence",
-            "severity": "low",
-            "summary": "Lisvus also has an onDieUpdateKarma branch using BaseKarmaLost * level * (level / 100) with integer division; default BaseKarmaLost is 0 and levels 1..78 give a 0 percent factor, so effective C4-range loss is 0 and L2Solo does not model that branch.",
-            "issue": "https://github.com/TON14/L2Solo/issues/295"
-          }
-        ]
-      },
+      "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -18435,8 +18205,8 @@
         "vectors": 16,
         "executed": 16,
         "supported": 16,
-        "pass": 15,
-        "fail": 1,
+        "pass": 16,
+        "fail": 0,
         "unsupported": 0,
         "allUnsupported": false
       },
@@ -36809,7 +36579,7 @@
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/334",
       "knownDivergences": 1,
-      "reason": "vector-executable: l2-c4-conformance adapter supported 20/21 vectors (pass 17, fail 3, unsupported 1).",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 20/21 vectors (pass 20, fail 0, unsupported 1).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-clan-core/src/clan_rules_ext.rs::war_declaration",
@@ -36822,9 +36592,8 @@
       },
       "blocking": false,
       "executed": true,
-      "status": "fail",
+      "status": "unsupported",
       "reasons": [
-        "adapter: 3 vector(s) failed",
         "adapter: 1 vector(s) unsupported"
       ],
       "oracleVectors": {
@@ -36843,15 +36612,15 @@
         "clan_war.declaration_requirements#1"
       ],
       "divergenceAssessment": {
-        "kind": "mismatch",
-        "verdict": "documented",
-        "label": "documented divergence (confirm; not new)",
+        "kind": "unsupported",
+        "verdict": "unsupported",
+        "label": "adapter limitation (not a mismatch)",
         "matchingDivergenceIds": [
           "clan_war.declaration_requirements#1"
         ],
         "crosswalkApplied": true,
         "issue": "https://github.com/TON14/L2Solo/issues/364",
-        "note": "D-02/DEC-14 canonical declaration requires level>=3 and 15+ members on both sides, waiving the target member minimum only for a return declaration, with the admin member-count switch; clan_war.declaration_requirements#1 documents the frozen-runtime manual/target exemption lag. Clean-core follow-up TON14/L2Solo#364/#334.",
+        "note": "adapter limitation (not a mismatch); related documented divergence(s): clan_war.declaration_requirements#1",
         "divergences": [
           {
             "id": "clan_war.declaration_requirements#1",
@@ -36876,8 +36645,8 @@
         "vectors": 21,
         "executed": 21,
         "supported": 20,
-        "pass": 17,
-        "fail": 3,
+        "pass": 20,
+        "fail": 0,
         "unsupported": 1,
         "allUnsupported": false
       },

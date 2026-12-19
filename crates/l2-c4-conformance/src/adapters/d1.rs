@@ -15,7 +15,7 @@ use l2_cold_world_core::death::{
     derive_death_penalty_context, DeathContextInputs, DeathPenaltyContext, DeathSourceKind,
 };
 use l2_cold_world_core::karma::{
-    death_karma_wash, karma_lost_for_experience, karma_wash_for_experience,
+    c4_karma_wash_for_experience, death_karma_wash, karma_lost_for_experience,
 };
 use l2_cold_world_core::pk_drop::{
     pk_death_drop_allowed, pk_drop_configured_chance, pk_drop_enabled, pk_drop_item_chance,
@@ -2867,7 +2867,7 @@ fn karma_exp_wash(vector: &Value) -> Outcome {
         return Outcome::Unsupported("exp_wash needs path".to_string());
     };
     let pvp_zone = inputs.get("context").and_then(|c| jbool(c, "pvpZone"));
-    let wash = i64::from(karma_wash_for_experience(exp));
+    let wash = c4_karma_wash_for_experience(exp);
     let lost = i64::from(karma_lost_for_experience(karma_held as i32, exp));
     let applied = match path {
         "death_exp_loss" => match pvp_zone {

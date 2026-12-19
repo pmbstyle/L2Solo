@@ -83,9 +83,9 @@
       "vector-executable": 185
     },
     "conformanceStatus": {
-      "pass": 114,
-      "fail": 12,
-      "unsupported": 85,
+      "pass": 115,
+      "fail": 10,
+      "unsupported": 86,
       "not-executed": 105
     },
     "handoffPriority": {
@@ -137,16 +137,16 @@
       "rulesAtTarget": 316
     },
     "conformance": {
-      "pass": 114,
-      "fail": 12,
-      "unsupported": 85,
+      "pass": 115,
+      "fail": 10,
+      "unsupported": 86,
       "notExecuted": 105
     },
     "adapter": {
       "handled": 6002,
       "supported": 5109,
-      "pass": 5077,
-      "fail": 32,
+      "pass": 5081,
+      "fail": 28,
       "unsupported": 893,
       "rulesWithAdapter": 207,
       "rulesWithAdapterExecution": 180,
@@ -171,14 +171,14 @@
       "complete": true
     },
     "mismatch": {
-      "rules": 12,
-      "vectors": 32,
-      "documentedRules": 12,
-      "documentedVectors": 32
+      "rules": 10,
+      "vectors": 28,
+      "documentedRules": 10,
+      "documentedVectors": 28
     },
     "crosswalk": {
-      "entries": 15,
-      "explained": 13,
+      "entries": 14,
+      "explained": 12,
       "explainedRuntimeLag": 8,
       "unsupported": 2,
       "unapplied": 0
@@ -195,12 +195,10 @@
     },
     "failRuleIds": [
       "aggro.detection",
-      "clan_war.declaration_requirements",
       "death.exp_loss_brackets",
       "death.level_interval_rounding",
       "death.lucky_protection",
       "death.penalty_context_derivation",
-      "karma.exp_wash",
       "pvp.config_defaults",
       "rates.preset_normalization",
       "rates.progression_profile",

@@ -86,93 +86,6 @@
     },
     {
       "expected": {
-        "reason": "clan_members"
-      },
-      "file": "clan-war.json",
-      "inputs": {
-        "allyId": 0,
-        "clanDissolving": 0,
-        "clanExists": true,
-        "clanId": 1,
-        "clanLevel": 3,
-        "clanMembers": 14,
-        "hasWarPrivilege": true,
-        "manual": true,
-        "memberCountEnabled": true,
-        "outgoingCount": 0,
-        "replying": false,
-        "sameClan": false,
-        "targetAllyId": 0,
-        "targetDissolving": 0,
-        "targetExists": true,
-        "targetId": 2,
-        "targetLevel": 3,
-        "targetMembers": 14
-      },
-      "message": "reason: expected \"clan_members\", actual null",
-      "ruleId": "clan_war.declaration_requirements",
-      "vectorId": "declare-manual-members-14-rejected"
-    },
-    {
-      "expected": {
-        "reason": "clan_members"
-      },
-      "file": "clan-war.json",
-      "inputs": {
-        "allyId": 0,
-        "clanDissolving": 0,
-        "clanExists": true,
-        "clanId": 1,
-        "clanLevel": 3,
-        "clanMembers": 15,
-        "hasWarPrivilege": true,
-        "manual": true,
-        "memberCountEnabled": true,
-        "outgoingCount": 0,
-        "replying": false,
-        "sameClan": false,
-        "targetAllyId": 0,
-        "targetDissolving": 0,
-        "targetExists": true,
-        "targetId": 2,
-        "targetLevel": 3,
-        "targetMembers": 14
-      },
-      "message": "reason: expected \"clan_members\", actual null",
-      "ruleId": "clan_war.declaration_requirements",
-      "vectorId": "declare-manual-target-members-14-rejected"
-    },
-    {
-      "expected": {
-        "reason": "clan_members"
-      },
-      "file": "clan-war.json",
-      "inputs": {
-        "allyId": 0,
-        "clanDissolving": 0,
-        "clanExists": true,
-        "clanId": 1,
-        "clanLevel": 3,
-        "clanMembers": 14,
-        "hasWarPrivilege": true,
-        "manual": true,
-        "memberCountEnabled": true,
-        "outgoingCount": 0,
-        "replying": true,
-        "sameClan": false,
-        "targetAllyId": 0,
-        "targetDissolving": 0,
-        "targetExists": true,
-        "targetId": 2,
-        "targetLevel": 3,
-        "targetMembers": 15
-      },
-      "message": "reason: expected \"clan_members\", actual null",
-      "ruleId": "clan_war.declaration_requirements",
-      "vectorId": "declare-reply-declarer-members-14"
-    },
-    {
-      "expected": {
         "context": {
           "arena": false,
           "clanWar": true,
@@ -495,24 +408,6 @@
       "message": "expLost: expected 96, actual 100; expAfter: expected 4904, actual 4900",
       "ruleId": "death.lucky_protection",
       "vectorId": "lucky-l4-unknown"
-    },
-    {
-      "expected": {
-        "appliedKarmaLost": 500,
-        "expMagnitude": 1000000000000,
-        "karmaAfter": 0,
-        "lost": 500,
-        "wash": 3846153846
-      },
-      "file": "karma-exp-wash.json",
-      "inputs": {
-        "exp": 1000000000000,
-        "karmaHeld": 500,
-        "path": "exp_gain"
-      },
-      "message": "wash: expected 3846153846, actual 2147483647",
-      "ruleId": "karma.exp_wash",
-      "vectorId": "large-exp-wash"
     },
     {
       "expected": {
@@ -1060,9 +955,9 @@
     },
     {
       "executed": 21,
-      "fail": 3,
+      "fail": 0,
       "hasAdapter": true,
-      "pass": 17,
+      "pass": 20,
       "ruleId": "clan_war.declaration_requirements",
       "supported": 20,
       "unsupported": 1,
@@ -1970,9 +1865,9 @@
     },
     {
       "executed": 16,
-      "fail": 1,
+      "fail": 0,
       "hasAdapter": true,
-      "pass": 15,
+      "pass": 16,
       "ruleId": "karma.exp_wash",
       "supported": 16,
       "unsupported": 0,
@@ -3943,8 +3838,8 @@
   "tool": "l2-c4-conformance",
   "totals": {
     "executed": 6002,
-    "fail": 32,
-    "pass": 5077,
+    "fail": 28,
+    "pass": 5081,
     "rules": 316,
     "rulesWithAdapter": 207,
     "rulesWithAdapterExecution": 180,
