@@ -83,15 +83,6 @@
       "issue": "https://github.com/TON14/L2Solo/issues/295",
       "note": "v2.1 Lucky <5 && knowsLuckySkill (second user-info counter meaning open) and taper applied in C4Spec/vectors; frozen runtime keeps legacy level<=4 skill-only predicate and 10/7/4 loss (death.exp_loss_brackets#2 + death.lucky_protection#1). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
     },
-    "death.no_penalty_contexts": {
-      "verdict": "explained",
-      "divergenceIds": [
-        "death.no_penalty_contexts#1",
-        "death.no_penalty_contexts#2"
-      ],
-      "issue": "https://github.com/TON14/L2Solo/issues/295",
-      "note": "v2.1 skip priority adds [event] dontDecexp plus gated enemy peaceCell zero and special-zone branch; frozen runtime lacks the new inputs and keeps legacy loss/context (death.no_penalty_contexts#1, #2). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-    },
     "death.penalty_context_derivation": {
       "verdict": "explained",
       "divergenceIds": [

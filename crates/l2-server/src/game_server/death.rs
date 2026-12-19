@@ -194,6 +194,7 @@ fn derive_death_context_inputs(
         explicit_reason: None,
         lucky: false,
         lucky_skill: known_lucky,
+        ..Default::default()
     }
 }
 

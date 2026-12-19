@@ -13,7 +13,7 @@
 use l2_c4_rules_core::death_exp_loss_bps;
 
 /// `DeathExperience` no-penalty context flags.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct DeathPenaltyContext {
     /// Explicit `noPenalty` override.
     pub explicit_no_penalty: bool,
@@ -35,6 +35,39 @@ pub struct DeathPenaltyContext {
     pub lucky: bool,
     /// The victim knows the Lucky passive (skill 194); protects levels 1-4.
     pub lucky_skill: bool,
+    /// `[event]` / `dontDecexp` flag: suppresses EXP loss with highest priority.
+    pub dont_decexp: bool,
+    /// Peace cell flag: suppresses EXP loss against an enemy (`clan_war`).
+    pub peace_cell: bool,
+    /// Special zone flag: replaces clan-war quartering with `zone_multiplier`.
+    pub special_zone: bool,
+    /// Multiplier applied when `special_zone` is true (default `1.0`).
+    pub zone_multiplier: f64,
+}
+
+impl Default for DeathPenaltyContext {
+    fn default() -> Self {
+        Self {
+            explicit_no_penalty: false,
+            explicit_reason: None,
+            arena: false,
+            event: false,
+            duel: false,
+            pvp_zone: false,
+            siege_zone: false,
+            siege_participant: false,
+            killer_playable: false,
+            killer_siege_npc: false,
+            clan_war: false,
+            festival: false,
+            lucky: false,
+            lucky_skill: false,
+            dont_decexp: false,
+            peace_cell: false,
+            special_zone: false,
+            zone_multiplier: 1.0,
+        }
+    }
 }
 
 impl DeathPenaltyContext {
@@ -72,14 +105,14 @@ pub fn death_no_penalty_reason(level: i32, ctx: DeathPenaltyContext) -> Option<&
                 .unwrap_or("explicit_no_penalty"),
         );
     }
-    if ctx.arena || ctx.event || ctx.duel {
-        return Some(if ctx.arena {
-            "arena"
-        } else if ctx.event {
-            "event"
-        } else {
-            "duel"
-        });
+    if ctx.arena || ctx.event {
+        return Some(if ctx.arena { "arena" } else { "event" });
+    }
+    if ctx.dont_decexp {
+        return Some("dont_decexp");
+    }
+    if ctx.duel {
+        return Some("duel");
     }
     if ctx.lucky || has_lucky_protection(level, ctx.lucky_skill) {
         return Some("lucky");
@@ -138,7 +171,7 @@ impl DeathSourceKind {
 /// explicit context flags `Die.js`/`DeathExperience` accept from callers.
 /// `explicit_duel` is the direct `DeathExperience` `duel` flag (the arena/duel
 /// participant path maps to `arena` in `Die.js`).
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct DeathContextInputs {
     pub source: DeathSourceKind,
     pub victim_clan_id: i64,
@@ -146,6 +179,8 @@ pub struct DeathContextInputs {
     pub killer_clan_id: i64,
     /// `ClanWarRuntime.between(killer, victim).outgoing`.
     pub clan_war_outgoing: bool,
+    /// `ClanWarRuntime.between(killer, victim).incoming`.
+    pub clan_war_incoming: bool,
     /// `Siege.Runtime.restartOptions(victim)` is non-null (active siege participant).
     pub active_siege_participant: bool,
     /// Victim arena/duel state (`arenaEphemeral || arenaDuelId || duelForActor`).
@@ -163,10 +198,44 @@ pub struct DeathContextInputs {
     pub explicit_reason: Option<&'static str>,
     pub lucky: bool,
     pub lucky_skill: bool,
+    pub dont_decexp: bool,
+    pub peace_cell: bool,
+    pub special_zone: bool,
+    pub zone_multiplier: f64,
+}
+
+impl Default for DeathContextInputs {
+    fn default() -> Self {
+        Self {
+            source: DeathSourceKind::default(),
+            victim_clan_id: 0,
+            killer_clan_id: 0,
+            clan_war_outgoing: false,
+            clan_war_incoming: false,
+            active_siege_participant: false,
+            arena: false,
+            explicit_duel: false,
+            event: false,
+            festival: false,
+            pvp_zone: false,
+            explicit_clan_war: false,
+            explicit_siege_zone: false,
+            explicit_siege_participant: false,
+            explicit_killer_siege_npc: false,
+            explicit_no_penalty: false,
+            explicit_reason: None,
+            lucky: false,
+            lucky_skill: false,
+            dont_decexp: false,
+            peace_cell: false,
+            special_zone: false,
+            zone_multiplier: 1.0,
+        }
+    }
 }
 
 /// Derived `DeathPenaltyContext` plus the `Die.js` PK-drop exemption bit.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct DerivedDeathContext {
     pub context: DeathPenaltyContext,
     /// `Die.js` skips `PkDeathDrop.drop` when in an active siege or an
@@ -182,14 +251,14 @@ pub fn derive_death_penalty_context(inputs: DeathContextInputs) -> DerivedDeathC
     let killer_playable = inputs.source.killer_playable();
     let killer_siege_npc = inputs.source.killer_siege_npc() || inputs.explicit_killer_siege_npc;
     // JS: context.clanWar === true || !!killer && actor.clanId > 0 &&
-    // (killer.clanId > 0 || killer.ownerId > 0) && between(killer, actor).outgoing.
+    // (killer.clanId > 0 || killer.ownerId > 0) && (outgoing || incoming).
     // The acting-player clan is already owner-resolved; non-playable sources have
     // no clan relation (`between` resolves to neutral).
     let clan_war = inputs.explicit_clan_war
         || (killer_playable
             && inputs.victim_clan_id > 0
             && inputs.killer_clan_id > 0
-            && inputs.clan_war_outgoing);
+            && (inputs.clan_war_outgoing || inputs.clan_war_incoming));
     // JS: siegeZone: !!siege || context.siegeZone === true;
     //     siegeParticipant: !!siege || context.siegeParticipant === true.
     let siege_zone = inputs.active_siege_participant || inputs.explicit_siege_zone;
@@ -198,6 +267,11 @@ pub fn derive_death_penalty_context(inputs: DeathContextInputs) -> DerivedDeathC
         inputs.explicit_reason
     } else {
         None
+    };
+    let zone_multiplier = if inputs.zone_multiplier.is_finite() && inputs.zone_multiplier >= 0.0 {
+        inputs.zone_multiplier
+    } else {
+        1.0
     };
     DerivedDeathContext {
         context: DeathPenaltyContext {
@@ -215,6 +289,10 @@ pub fn derive_death_penalty_context(inputs: DeathContextInputs) -> DerivedDeathC
             festival: inputs.festival,
             lucky: inputs.lucky,
             lucky_skill: inputs.lucky_skill,
+            dont_decexp: inputs.dont_decexp,
+            peace_cell: inputs.peace_cell,
+            special_zone: inputs.special_zone,
+            zone_multiplier,
         },
         // JS Die.js: if (!siege && !duelForActor(actor)) PkDeathDrop.drop(...);
         // PkDeathDrop.drop also refuses ephemeral arena sessions; `arena`
@@ -285,7 +363,27 @@ pub fn death_penalty(
             exp_after: exp_before,
         };
     }
-    let loss = death_experience_loss(level, max_level, thresholds, ctx.quarter_penalty());
+    if ctx.clan_war && ctx.peace_cell {
+        return DeathPenaltyOutcome {
+            eligible: false,
+            reason: "no_experience_to_lose",
+            level,
+            exp_before,
+            exp_lost: 0,
+            exp_after: exp_before,
+        };
+    }
+    let loss = if ctx.special_zone {
+        let base_loss = death_experience_loss(level, max_level, thresholds, false);
+        let mul = if ctx.zone_multiplier.is_finite() && ctx.zone_multiplier >= 0.0 {
+            ctx.zone_multiplier
+        } else {
+            1.0
+        };
+        (base_loss as f64 * mul).floor().clamp(0.0, i64::MAX as f64) as i64
+    } else {
+        death_experience_loss(level, max_level, thresholds, ctx.quarter_penalty())
+    };
     let exp_after = exp_before.saturating_sub(loss).max(0);
     let exp_lost = exp_before - exp_after;
     DeathPenaltyOutcome {

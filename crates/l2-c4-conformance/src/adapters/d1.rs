@@ -1187,6 +1187,10 @@ fn context_from_vector(ctx: &Value) -> DeathPenaltyContext {
         festival: jbool(ctx, "festival").unwrap_or(false),
         lucky: jbool(ctx, "lucky").unwrap_or(false),
         lucky_skill: jbool(ctx, "knowsLuckySkill").unwrap_or(false),
+        dont_decexp: jbool(ctx, "dontDecexp").unwrap_or(false),
+        peace_cell: jbool(ctx, "peaceCell").unwrap_or(false),
+        special_zone: jbool(ctx, "specialZone").unwrap_or(false),
+        zone_multiplier: jf(ctx, "zoneMultiplier").unwrap_or(1.0),
     }
 }
 
@@ -1260,6 +1264,7 @@ fn death_inputs_from_vector(inputs: &Value) -> Option<DeathContextInputs> {
         victim_clan_id: ji(inputs, "victimClanId").unwrap_or(0),
         killer_clan_id: ji(inputs, "killerClanId").unwrap_or(0),
         clan_war_outgoing: jbool(inputs, "clanWarOutgoing").unwrap_or(false),
+        clan_war_incoming: jbool(inputs, "clanWarIncoming").unwrap_or(false),
         active_siege_participant: jbool(inputs, "activeSiegeParticipant").unwrap_or(false),
         arena: jbool(inputs, "arena").unwrap_or(false),
         explicit_duel: jbool(inputs, "explicitDuel").unwrap_or(false),
@@ -1277,6 +1282,10 @@ fn death_inputs_from_vector(inputs: &Value) -> Option<DeathContextInputs> {
             .map(leak_str),
         lucky: jbool(inputs, "lucky").unwrap_or(false),
         lucky_skill: jbool(inputs, "luckySkill").unwrap_or(false),
+        dont_decexp: jbool(inputs, "dontDecexp").unwrap_or(false),
+        peace_cell: jbool(inputs, "peaceCell").unwrap_or(false),
+        special_zone: jbool(inputs, "specialZone").unwrap_or(false),
+        zone_multiplier: jf(inputs, "zoneMultiplier").unwrap_or(1.0),
     })
 }
 
@@ -1312,6 +1321,18 @@ fn death_penalty_context_derivation(vector: &Value) -> Outcome {
         "festival": ctx.festival,
         "lucky": ctx.lucky,
         "luckySkill": ctx.lucky_skill,
+        "dontDecexp": ctx.dont_decexp,
+        "peaceCell": ctx.peace_cell,
+        "specialZone": ctx.special_zone,
+        "zoneMultiplier": if ctx.zone_multiplier.is_finite()
+            && ctx.zone_multiplier.fract() == 0.0
+            && ctx.zone_multiplier >= 0.0
+            && ctx.zone_multiplier < (1u64 << 53) as f64
+        {
+            json!(ctx.zone_multiplier as i64)
+        } else {
+            json!(ctx.zone_multiplier)
+        },
     });
     let mut diffs = Vec::new();
     match expected.get("context") {
