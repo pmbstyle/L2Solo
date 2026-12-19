@@ -1080,9 +1080,9 @@
         "vector-executable": 185
       },
       "conformanceStatus": {
-        "fail": 13,
+        "fail": 12,
         "not-executed": 105,
-        "pass": 113,
+        "pass": 114,
         "unsupported": 85
       },
       "handoffPriority": {
@@ -1134,16 +1134,16 @@
         "rulesAtTarget": 316
       },
       "conformance": {
-        "pass": 113,
-        "fail": 13,
+        "pass": 114,
+        "fail": 12,
         "unsupported": 85,
         "notExecuted": 105
       },
       "adapter": {
         "handled": 6002,
         "supported": 5109,
-        "pass": 5068,
-        "fail": 41,
+        "pass": 5077,
+        "fail": 32,
         "unsupported": 893,
         "rulesWithAdapter": 207,
         "rulesWithAdapterExecution": 180,
@@ -1168,10 +1168,10 @@
         "complete": true
       },
       "mismatch": {
-        "rules": 13,
-        "vectors": 41,
-        "documentedRules": 13,
-        "documentedVectors": 41,
+        "rules": 12,
+        "vectors": 32,
+        "documentedRules": 12,
+        "documentedVectors": 32,
         "newFindingRules": 0,
         "newFindingVectors": 0
       },
@@ -1195,7 +1195,6 @@
       "failRuleIds": [
         "aggro.detection",
         "clan_war.declaration_requirements",
-        "damage.physical_skill_resolution",
         "death.exp_loss_brackets",
         "death.level_interval_rounding",
         "death.lucky_protection",
@@ -1272,22 +1271,22 @@
       },
       "runtimeOnly": {
         "mismatch": {
-          "rules": 13,
-          "vectors": 41,
+          "rules": 12,
+          "vectors": 32,
           "newFindingRules": 0,
           "newFindingVectors": 0
         },
         "conformanceStatus": {
-          "fail": 13,
+          "fail": 12,
           "not-executed": 105,
-          "pass": 113,
+          "pass": 114,
           "unsupported": 85
         },
         "adapter": {
           "handled": 6002,
           "supported": 5109,
-          "pass": 5068,
-          "fail": 41,
+          "pass": 5077,
+          "fail": 32,
           "unsupported": 893,
           "rulesWithAdapter": 207,
           "rulesWithAdapterExecution": 180,
@@ -5845,28 +5844,28 @@
     },
     "counts": {
       "mismatch": {
-        "rules": 13,
-        "vectors": 41,
+        "rules": 12,
+        "vectors": 32,
         "newFindingRules": 0,
         "newFindingVectors": 0
       },
       "conformanceStatus": {
-        "fail": 13,
+        "fail": 12,
         "not-executed": 105,
-        "pass": 113,
+        "pass": 114,
         "unsupported": 85
       },
       "conformance": {
-        "pass": 113,
-        "fail": 13,
+        "pass": 114,
+        "fail": 12,
         "unsupported": 85,
         "notExecuted": 105
       },
       "adapter": {
         "handled": 6002,
         "supported": 5109,
-        "pass": 5068,
-        "fail": 41,
+        "pass": 5077,
+        "fail": 32,
         "unsupported": 893,
         "rulesWithAdapter": 207,
         "rulesWithAdapterExecution": 180,
@@ -5909,8 +5908,8 @@
         "P2": 2,
         "none": 257
       },
-      "mismatchRuleCount": 13,
-      "mismatchVectorCount": 41,
+      "mismatchRuleCount": 12,
+      "mismatchVectorCount": 32,
       "runtimeHandoffRules": 265
     },
     "mismatchRules": [
@@ -6183,51 +6182,6 @@
         }
       },
       {
-        "ruleId": "damage.physical_skill_resolution",
-        "domain": "D3",
-        "mismatchCount": 9,
-        "vectorNames": [
-          "physical-block-miss-with-perfect-roll",
-          "physical-perfect-boundary",
-          "physical-skill-blow-crit-stats",
-          "physical-skill-physical-crit-base15",
-          "physical-skill-physical-modifier-pvp",
-          "physical-skill-physical-no-shield",
-          "physical-skill-physical-not-facing",
-          "physical-skill-physical-perfect-block",
-          "physical-skill-physical-shield-succeed"
-        ],
-        "divergenceRefs": [
-          "damage.physical_skill_resolution#1",
-          "damage.physical_skill_resolution#2",
-          "damage.physical_skill_resolution#3"
-        ],
-        "handoffIssue": "https://github.com/TON14/L2Solo/issues/293",
-        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: implement shield/perfect-block in generic physical skill resolution, expose target shield data, align skill-target defense; handoff #293.",
-        "crosswalkVerdict": null,
-        "crosswalkRuntimeLag": false,
-        "divergenceClassifications": [
-          "implementation_gap",
-          "reference_divergence"
-        ],
-        "modelCorrectionDecisionIds": [],
-        "status": "fail",
-        "leanStatus": "math-model",
-        "refinementStatus": "none",
-        "oracleVectorsTotal": 9,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 9,
-          "executed": 9,
-          "supported": 9,
-          "pass": 0,
-          "fail": 9,
-          "unsupported": 0,
-          "allUnsupported": false
-        }
-      },
-      {
         "ruleId": "sa.weapon_passives",
         "domain": "D3",
         "mismatchCount": 1,
@@ -6445,15 +6399,14 @@
     },
     "statusBuckets": {
       "byStatus": {
-        "fail": 13,
+        "fail": 12,
         "not-executed": 105,
-        "pass": 113,
+        "pass": 114,
         "unsupported": 85
       },
       "failRuleIds": [
         "aggro.detection",
         "clan_war.declaration_requirements",
-        "damage.physical_skill_resolution",
         "death.exp_loss_brackets",
         "death.level_interval_rounding",
         "death.lucky_protection",
@@ -6468,7 +6421,6 @@
       "mismatchRuleIds": [
         "aggro.detection",
         "clan_war.declaration_requirements",
-        "damage.physical_skill_resolution",
         "death.exp_loss_brackets",
         "death.level_interval_rounding",
         "death.lucky_protection",
@@ -6490,6 +6442,7 @@
         "damage.life_steal",
         "damage.magic_formula",
         "damage.physical_formula",
+        "damage.physical_skill_resolution",
         "damage.reflection",
         "data.c4_table_schema",
         "death.karma_item_drop",
@@ -6711,13 +6664,6 @@
       "complete": true
     },
     "runtimeOnlyHandoffIssues": [
-      {
-        "issue": "https://github.com/TON14/L2Solo/issues/293",
-        "rules": [
-          "damage.physical_skill_resolution"
-        ],
-        "mismatchVectorCount": 9
-      },
       {
         "issue": "https://github.com/TON14/L2Solo/issues/295",
         "rules": [
@@ -7100,7 +7046,7 @@
       "zone.town_peace_containment",
       "zone.water_underwater"
     ],
-    "zeroNewFindingStatement": "0 new-finding: all 13 mismatch rules / 41 mismatch vectors are documented divergence or runtime parity lag; no new semantic target is introduced in the Goal v14 Lean-complete reference-perfect baseline (target-vector mismatches such as magic.resist_outcome remain explained by the crosswalk as frozen adapter/runtime lag).",
+    "zeroNewFindingStatement": "0 new-finding: all 12 mismatch rules / 32 mismatch vectors are documented divergence or runtime parity lag; no new semantic target is introduced in the Goal v14 Lean-complete reference-perfect baseline (target-vector mismatches such as magic.resist_outcome remain explained by the crosswalk as frozen adapter/runtime lag).",
     "runtimeEquivalenceObligationsSeparate": true
   },
   "domains": [
@@ -12362,7 +12308,7 @@
         ],
         "oracleVectorCount": 9,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceStatus": "pass",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },

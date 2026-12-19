@@ -7,12 +7,12 @@
     "timestamps": false,
     "inputs": {
       "mapping.json": {
-        "sha256": "030b8636b2baff7c04ec1566b9400474c583c902840e7381a1c2ae010f9b4064",
+        "sha256": "c93cffc14b380186671e2ec5050bdeefb0c9dd677414bd35341d20efe1e91348",
         "bytes": 646953
       },
       "adapter-results.json": {
-        "sha256": "a97c5050f9f993a6c65f7e10470a39674c061c685e58abd4b3fa8091de13eab8",
-        "bytes": 396346
+        "sha256": "fbd1a6fc6f811b6b6d4d601a39d67e89b8f64247cbf6ac72a170a782cf52f2db",
+        "bytes": 388571
       },
       "existing-test-results.json": {
         "sha256": "b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6",
@@ -46,8 +46,8 @@
       "executed": 211,
       "notExecuted": 105,
       "byStatus": {
-        "pass": 113,
-        "fail": 13,
+        "pass": 114,
+        "fail": 12,
         "unsupported": 85,
         "not-executed": 105
       },
@@ -75,8 +75,8 @@
       "total": 7428,
       "adapterHandled": 6002,
       "adapterSupported": 5109,
-      "adapterPass": 5068,
-      "adapterFail": 41,
+      "adapterPass": 5077,
+      "adapterFail": 32,
       "adapterUnsupported": 893,
       "executableByExistingOracleTests": 626,
       "fileLevelByExistingOracleTests": 626,
@@ -125,27 +125,27 @@
       "rulesWithAdapter": 207,
       "rulesExecuted": 207,
       "rulesSupported": 180,
-      "rulesFullyPassing": 109,
-      "rulesWithFailures": 13,
+      "rulesFullyPassing": 110,
+      "rulesWithFailures": 12,
       "rulesWithUnsupported": 90,
       "rulesAllUnsupported": 27,
       "vectors": 7428,
       "executed": 6002,
       "supported": 5109,
       "rulesWithAdapterExecution": 180,
-      "pass": 5068,
-      "fail": 41,
+      "pass": 5077,
+      "fail": 32,
       "unsupported": 893
     },
     "failures": {
-      "adapter": 41,
+      "adapter": 32,
       "existingTests": 0
     },
     "mismatches": {
-      "vectors": 41,
-      "rules": 13,
-      "documentedRules": 13,
-      "documentedVectors": 41,
+      "vectors": 32,
+      "rules": 12,
+      "documentedRules": 12,
+      "documentedVectors": 32,
       "newFindingRules": 0,
       "newFindingVectors": 0,
       "existingTestFailures": 0
@@ -283,12 +283,12 @@
       "rules": 185,
       "executed": 185,
       "notExecuted": 0,
-      "passing": 113,
-      "failing": 13,
+      "passing": 114,
+      "failing": 12,
       "unsupported": 59,
       "byStatus": {
-        "pass": 113,
-        "fail": 13,
+        "pass": 114,
+        "fail": 12,
         "unsupported": 59,
         "not-executed": 0
       },
@@ -306,8 +306,8 @@
         "rulesExecuted": 181,
         "supported": 5109,
         "executed": 5503,
-        "pass": 5068,
-        "fail": 41,
+        "pass": 5077,
+        "fail": 32,
         "unsupported": 394,
         "allUnsupportedRules": 1
       },
@@ -631,12 +631,12 @@
       "rules": 71,
       "executed": 60,
       "notExecuted": 11,
-      "passing": 29,
-      "failing": 3,
+      "passing": 30,
+      "failing": 2,
       "unsupported": 28,
       "byStatus": {
-        "pass": 29,
-        "fail": 3,
+        "pass": 30,
+        "fail": 2,
         "unsupported": 28,
         "not-executed": 11
       },
@@ -654,8 +654,8 @@
         "rulesExecuted": 59,
         "supported": 1919,
         "executed": 2103,
-        "pass": 1905,
-        "fail": 14,
+        "pass": 1914,
+        "fail": 5,
         "unsupported": 184,
         "allUnsupportedRules": 3
       },
@@ -916,8 +916,8 @@
     "total": 7428,
     "adapterHandled": 6002,
     "adapterSupported": 5109,
-    "adapterPass": 5068,
-    "adapterFail": 41,
+    "adapterPass": 5077,
+    "adapterFail": 32,
     "adapterUnsupported": 893,
     "executableByExistingOracleTests": 626,
     "fileLevelByExistingOracleTests": 626,
@@ -1046,16 +1046,16 @@
     "rulesWithAdapter": 207,
     "rulesExecuted": 207,
     "rulesSupported": 180,
-    "rulesFullyPassing": 109,
-    "rulesWithFailures": 13,
+    "rulesFullyPassing": 110,
+    "rulesWithFailures": 12,
     "rulesWithUnsupported": 90,
     "rulesAllUnsupported": 27,
     "vectors": 7428,
     "executed": 6002,
     "supported": 5109,
     "rulesWithAdapterExecution": 180,
-    "pass": 5068,
-    "fail": 41,
+    "pass": 5077,
+    "fail": 32,
     "unsupported": 893
   },
   "failures": [
@@ -1160,212 +1160,6 @@
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
       "divergenceNote": "D-02/DEC-14 canonical declaration requires level>=3 and 15+ members on both sides, waiving the target member minimum only for a return declaration, with the admin member-count switch; clan_war.declaration_requirements#1 documents the frozen-runtime manual/target exemption lag. Clean-core follow-up TON14/L2Solo#364/#334."
-    },
-    {
-      "ruleId": "damage.physical_skill_resolution",
-      "vectorId": "physical-block-miss-with-perfect-roll",
-      "file": "damage-formulas.json",
-      "message": "damage: expected 131, actual 88; shield: expected \"failed\", actual \"succeed\"; effectivePDef: expected 80, actual 120",
-      "expected": {
-        "critical": false,
-        "damage": 131,
-        "effectivePDef": 80,
-        "shield": "failed",
-        "skillCritRate": 0
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "damage.physical_skill_resolution#1",
-        "damage.physical_skill_resolution#2",
-        "damage.physical_skill_resolution#3"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): damage.physical_skill_resolution#1, damage.physical_skill_resolution#2, damage.physical_skill_resolution#3; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "damage.physical_skill_resolution",
-      "vectorId": "physical-perfect-boundary",
-      "file": "damage-formulas.json",
-      "message": "damage: expected 87, actual 88",
-      "expected": {
-        "critical": false,
-        "damage": 87,
-        "effectivePDef": 120,
-        "shield": "succeed",
-        "skillCritRate": 0
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "damage.physical_skill_resolution#1",
-        "damage.physical_skill_resolution#2",
-        "damage.physical_skill_resolution#3"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): damage.physical_skill_resolution#1, damage.physical_skill_resolution#2, damage.physical_skill_resolution#3; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "damage.physical_skill_resolution",
-      "vectorId": "physical-skill-blow-crit-stats",
-      "file": "damage-formulas.json",
-      "message": "damage: expected 787, actual 841",
-      "expected": {
-        "critical": false,
-        "damage": 787,
-        "effectivePDef": 80,
-        "shield": "failed",
-        "skillCritRate": 0
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "damage.physical_skill_resolution#1",
-        "damage.physical_skill_resolution#2",
-        "damage.physical_skill_resolution#3"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): damage.physical_skill_resolution#1, damage.physical_skill_resolution#2, damage.physical_skill_resolution#3; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "damage.physical_skill_resolution",
-      "vectorId": "physical-skill-physical-crit-base15",
-      "file": "damage-formulas.json",
-      "message": "damage: expected 262, actual 144; critical: expected true, actual false",
-      "expected": {
-        "critical": true,
-        "damage": 262,
-        "effectivePDef": 80,
-        "shield": "failed",
-        "skillCritRate": 180
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "damage.physical_skill_resolution#1",
-        "damage.physical_skill_resolution#2",
-        "damage.physical_skill_resolution#3"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): damage.physical_skill_resolution#1, damage.physical_skill_resolution#2, damage.physical_skill_resolution#3; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "damage.physical_skill_resolution",
-      "vectorId": "physical-skill-physical-modifier-pvp",
-      "file": "damage-formulas.json",
-      "message": "damage: expected 137, actual 152",
-      "expected": {
-        "critical": false,
-        "damage": 137,
-        "effectivePDef": 80,
-        "shield": "failed",
-        "skillCritRate": 0
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "damage.physical_skill_resolution#1",
-        "damage.physical_skill_resolution#2",
-        "damage.physical_skill_resolution#3"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): damage.physical_skill_resolution#1, damage.physical_skill_resolution#2, damage.physical_skill_resolution#3; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "damage.physical_skill_resolution",
-      "vectorId": "physical-skill-physical-no-shield",
-      "file": "damage-formulas.json",
-      "message": "damage: expected 131, actual 144",
-      "expected": {
-        "critical": false,
-        "damage": 131,
-        "effectivePDef": 80,
-        "shield": "failed",
-        "skillCritRate": 88.5
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "damage.physical_skill_resolution#1",
-        "damage.physical_skill_resolution#2",
-        "damage.physical_skill_resolution#3"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): damage.physical_skill_resolution#1, damage.physical_skill_resolution#2, damage.physical_skill_resolution#3; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "damage.physical_skill_resolution",
-      "vectorId": "physical-skill-physical-not-facing",
-      "file": "damage-formulas.json",
-      "message": "damage: expected 131, actual 121",
-      "expected": {
-        "critical": false,
-        "damage": 131,
-        "effectivePDef": 80,
-        "shield": "failed",
-        "skillCritRate": 0
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "damage.physical_skill_resolution#1",
-        "damage.physical_skill_resolution#2",
-        "damage.physical_skill_resolution#3"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): damage.physical_skill_resolution#1, damage.physical_skill_resolution#2, damage.physical_skill_resolution#3; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "damage.physical_skill_resolution",
-      "vectorId": "physical-skill-physical-perfect-block",
-      "file": "damage-formulas.json",
-      "message": "damage: expected 1, actual 88; shield: expected \"perfect\", actual \"succeed\"; effectivePDef: expected 80, actual 120",
-      "expected": {
-        "critical": false,
-        "damage": 1,
-        "effectivePDef": 80,
-        "shield": "perfect"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "damage.physical_skill_resolution#1",
-        "damage.physical_skill_resolution#2",
-        "damage.physical_skill_resolution#3"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): damage.physical_skill_resolution#1, damage.physical_skill_resolution#2, damage.physical_skill_resolution#3; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "damage.physical_skill_resolution",
-      "vectorId": "physical-skill-physical-shield-succeed",
-      "file": "damage-formulas.json",
-      "message": "damage: expected 87, actual 131; shield: expected \"succeed\", actual \"failed\"; effectivePDef: expected 120, actual 80",
-      "expected": {
-        "critical": false,
-        "damage": 87,
-        "effectivePDef": 120,
-        "shield": "succeed",
-        "skillCritRate": 0
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "damage.physical_skill_resolution#1",
-        "damage.physical_skill_resolution#2",
-        "damage.physical_skill_resolution#3"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): damage.physical_skill_resolution#1, damage.physical_skill_resolution#2, damage.physical_skill_resolution#3; confirm they explain these mismatches (not new)."
     },
     {
       "ruleId": "death.exp_loss_brackets",
@@ -2074,10 +1868,10 @@
   ],
   "mismatchAnalysis": {
     "counts": {
-      "rules": 13,
-      "vectors": 41,
-      "documentedRules": 13,
-      "documentedVectors": 41,
+      "rules": 12,
+      "vectors": 32,
+      "documentedRules": 12,
+      "documentedVectors": 32,
       "newFindingRules": 0,
       "newFindingVectors": 0
     },
@@ -2491,81 +2285,6 @@
           ]
         },
         "issue": null,
-        "knownDivergences": 3,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "damage.physical_skill_resolution",
-        "domain": "D3",
-        "title": "Physical skill hit resolution: shield roll, formula choice, modifiers, skill crit and rounding",
-        "conformanceClass": "vector-executable",
-        "vectors": 9,
-        "vectorIds": [
-          "physical-block-miss-with-perfect-roll",
-          "physical-perfect-boundary",
-          "physical-skill-blow-crit-stats",
-          "physical-skill-physical-crit-base15",
-          "physical-skill-physical-modifier-pvp",
-          "physical-skill-physical-no-shield",
-          "physical-skill-physical-not-facing",
-          "physical-skill-physical-perfect-block",
-          "physical-skill-physical-shield-succeed"
-        ],
-        "matchingDivergenceIds": [
-          "damage.physical_skill_resolution#1",
-          "damage.physical_skill_resolution#2",
-          "damage.physical_skill_resolution#3"
-        ],
-        "divergences": [
-          {
-            "id": "damage.physical_skill_resolution#1",
-            "classification": "implementation_gap",
-            "severity": "high",
-            "summary": "G-D3a-5: generic physical skills skip shields and perfect blocks; only blow_skills handles shields; NPC defenders expose no shield data. Final target (A6/R-D3a-1/R-D3a-3): physical skill resolution uses the continuous symmetric spread target and the block-first conditional-perfect shield ordering. Goal v11 model sync (MSD-02 resolved): sub-skill shield/perfect-block resolution and rolls order [blockRoll, perfectRoll, spreadRoll, critRoll] are synced in C4Spec/Combat + vectors; frozen runtime still skips generic physical skill shields -> Goal v15 one-pass clean-core runtime handoff TON14/L2Solo#293.",
-            "issue": "https://github.com/TON14/L2Solo/issues/293"
-          },
-          {
-            "id": "damage.physical_skill_resolution#2",
-            "classification": "reference_divergence",
-            "severity": "low",
-            "summary": "R-D3a-2/R-D3a-4 affect magic and minimum damage respectively; physical-skill rounding follows JS half-up then max(0) in hot.",
-            "issue": "https://github.com/TON14/L2Solo/issues/293"
-          },
-          {
-            "id": "damage.physical_skill_resolution#3",
-            "classification": "reference_divergence",
-            "severity": "low",
-            "summary": "pDef' <= 0/non-finite: native/hot guards pDef' to 1, while pre-cutover JS non-blow physicalSkill calls calcPhysicalDamage/calcMeleeDamage which divides by raw pDef (blow already uses max(1,pDef)). No current weapon/monster P.Def is non-positive; the non-blow guard is native behavior.",
-            "issue": "https://github.com/TON14/L2Solo/issues/293"
-          }
-        ],
-        "assessment": {
-          "verdict": "documented",
-          "label": "documented divergence (confirm; not new)",
-          "crosswalkApplied": false,
-          "note": "rule has matching divergence id(s): damage.physical_skill_resolution#1, damage.physical_skill_resolution#2, damage.physical_skill_resolution#3; confirm they explain these mismatches (not new)."
-        },
-        "trackingIssue": null,
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-cold-world-core/src/hit_rules.rs::physical_skill",
-            "crates/l2-hot-combat-core/src/lib.rs::resolve_melee_hit",
-            "crates/l2-hot-combat-core/src/lib.rs::physical_skill_crit_rate",
-            "crates/l2-hot-combat-core/src/lib.rs::roll_physical_skill_crit"
-          ],
-          "runtime": [
-            "crates/l2-server/src/game_server/skills.rs::compute_skill_damage",
-            "crates/l2-server/src/game_server/skills.rs::apply_skill_damage",
-            "crates/l2-server/src/game_server/blow_skills.rs::apply_blow_damage",
-            "crates/l2-server/src/game_server/blow_skills.rs::apply_charge_spender_damage"
-          ]
-        },
-        "issue": "https://github.com/TON14/L2Solo/issues/293",
         "knownDivergences": 3,
         "modelCorrection": {
           "level": null,
@@ -25581,7 +25300,7 @@
       "leanStatus": "math-model",
       "issue": "https://github.com/TON14/L2Solo/issues/293",
       "knownDivergences": 3,
-      "reason": "vector-executable: existing fixture-corpus test(s) combat_damage_and_support_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/9 oracle vectors executed); l2-c4-conformance adapter supported 9/9 vectors (pass 0, fail 9, unsupported 0).",
+      "reason": "vector-executable: existing fixture-corpus test(s) combat_damage_and_support_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/9 oracle vectors executed); l2-c4-conformance adapter supported 9/9 vectors (pass 9, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-cold-world-core/src/hit_rules.rs::physical_skill",
@@ -25598,9 +25317,9 @@
       },
       "blocking": false,
       "executed": true,
-      "status": "fail",
+      "status": "pass",
       "reasons": [
-        "adapter: 9 vector(s) failed",
+        "adapter: 9/9 vector(s) passed",
         "existing tests: 1 passed"
       ],
       "oracleVectors": {
@@ -25620,42 +25339,7 @@
         "damage.physical_skill_resolution#2",
         "damage.physical_skill_resolution#3"
       ],
-      "divergenceAssessment": {
-        "kind": "mismatch",
-        "verdict": "documented",
-        "label": "documented divergence (confirm; not new)",
-        "matchingDivergenceIds": [
-          "damage.physical_skill_resolution#1",
-          "damage.physical_skill_resolution#2",
-          "damage.physical_skill_resolution#3"
-        ],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "rule has matching divergence id(s): damage.physical_skill_resolution#1, damage.physical_skill_resolution#2, damage.physical_skill_resolution#3; confirm they explain these mismatches (not new).",
-        "divergences": [
-          {
-            "id": "damage.physical_skill_resolution#1",
-            "classification": "implementation_gap",
-            "severity": "high",
-            "summary": "G-D3a-5: generic physical skills skip shields and perfect blocks; only blow_skills handles shields; NPC defenders expose no shield data. Final target (A6/R-D3a-1/R-D3a-3): physical skill resolution uses the continuous symmetric spread target and the block-first conditional-perfect shield ordering. Goal v11 model sync (MSD-02 resolved): sub-skill shield/perfect-block resolution and rolls order [blockRoll, perfectRoll, spreadRoll, critRoll] are synced in C4Spec/Combat + vectors; frozen runtime still skips generic physical skill shields -> Goal v15 one-pass clean-core runtime handoff TON14/L2Solo#293.",
-            "issue": "https://github.com/TON14/L2Solo/issues/293"
-          },
-          {
-            "id": "damage.physical_skill_resolution#2",
-            "classification": "reference_divergence",
-            "severity": "low",
-            "summary": "R-D3a-2/R-D3a-4 affect magic and minimum damage respectively; physical-skill rounding follows JS half-up then max(0) in hot.",
-            "issue": "https://github.com/TON14/L2Solo/issues/293"
-          },
-          {
-            "id": "damage.physical_skill_resolution#3",
-            "classification": "reference_divergence",
-            "severity": "low",
-            "summary": "pDef' <= 0/non-finite: native/hot guards pDef' to 1, while pre-cutover JS non-blow physicalSkill calls calcPhysicalDamage/calcMeleeDamage which divides by raw pDef (blow already uses max(1,pDef)). No current weapon/monster P.Def is non-positive; the non-blow guard is native behavior.",
-            "issue": "https://github.com/TON14/L2Solo/issues/293"
-          }
-        ]
-      },
+      "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -25668,8 +25352,8 @@
         "vectors": 9,
         "executed": 9,
         "supported": 9,
-        "pass": 0,
-        "fail": 9,
+        "pass": 9,
+        "fail": 0,
         "unsupported": 0,
         "allUnsupported": false
       },
