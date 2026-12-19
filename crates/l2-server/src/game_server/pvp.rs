@@ -8,7 +8,8 @@ use std::sync::Arc;
 
 use l2_c4_protocol::game_responses::encode_speak;
 use l2_c4_rules_core::pvp::{
-    flags_attacker, kill_outcome, tally_after_kill, KillOutcome, PVP_FLAG_MS,
+    flags_attacker, is_pvp_flag_active, kill_outcome, pvp_flag_expiry, tally_after_kill,
+    KillOutcome, PVP_FLAG_MS,
 };
 
 use super::*;
@@ -165,8 +166,8 @@ pub(super) fn mark_attack_on_bot(
     let Some(session) = state.sessions.get_mut(&conn_id) else {
         return;
     };
-    let already_flagged = session.pvp_flag_until_ms > now_ms;
-    session.pvp_flag_until_ms = now_ms.saturating_add(PVP_FLAG_MS);
+    let already_flagged = is_pvp_flag_active(now_ms, session.pvp_flag_until_ms);
+    session.pvp_flag_until_ms = pvp_flag_expiry(now_ms, PVP_FLAG_MS);
     if !already_flagged {
         refresh_flag_packets(world_data, store, state, conn_id, outbound);
     }
@@ -187,7 +188,7 @@ pub(super) fn tick_pvp_flag_expiries(
         .filter_map(|(&conn_id, session)| {
             (session.phase == ConnPhase::InWorld
                 && session.pvp_flag_until_ms != 0
-                && now_ms >= session.pvp_flag_until_ms)
+                && !is_pvp_flag_active(now_ms, session.pvp_flag_until_ms))
                 .then_some(conn_id)
         })
         .collect();

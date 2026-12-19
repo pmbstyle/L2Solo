@@ -384,13 +384,34 @@ enum MobHolder {
     Owner,
 }
 
+/// Convert raw damage into non-negative finite hate.
 #[inline]
-fn add_hate(hate: f64, damage: f64) -> f64 {
-    if damage > 0.0 {
-        hate + damage
+pub fn hate_from_damage(damage: f64) -> f64 {
+    if damage.is_finite() && damage > 0.0 {
+        damage
     } else {
-        hate
+        0.0
     }
+}
+
+/// Add non-negative finite damage hate to an existing hate value.
+#[inline]
+pub fn add_hate(hate: f64, damage: f64) -> f64 {
+    hate + hate_from_damage(damage)
+}
+
+/// Select the earliest entry with the highest strictly positive finite hate.
+#[inline]
+pub fn select_most_hated<'a>(entries: &'a [(&'a str, f64)]) -> (Option<&'a str>, f64) {
+    let mut best_id: Option<&'a str> = None;
+    let mut best_hate = 0.0f64;
+    for &(id, hate) in entries {
+        if hate.is_finite() && hate > best_hate {
+            best_id = Some(id);
+            best_hate = hate;
+        }
+    }
+    (best_id, best_hate)
 }
 
 #[inline]
@@ -399,12 +420,10 @@ fn mob_holder(state: &SoloFightState) -> MobHolder {
         return MobHolder::Owner;
     }
     // Exact `NpcHate.mostHated([{ side: 'pet', hate: petHate }, { side: 'owner', hate }])`.
-    if state.pet_hate > 0.0 && state.pet_hate >= state.hate {
-        MobHolder::Pet
-    } else if state.hate > 0.0 {
-        MobHolder::Owner
-    } else {
-        MobHolder::None
+    match select_most_hated(&[("pet", state.pet_hate), ("owner", state.hate)]).0 {
+        Some("pet") => MobHolder::Pet,
+        Some("owner") => MobHolder::Owner,
+        _ => MobHolder::None,
     }
 }
 

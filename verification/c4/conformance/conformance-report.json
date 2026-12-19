@@ -7,12 +7,12 @@
     "timestamps": false,
     "inputs": {
       "mapping.json": {
-        "sha256": "bc4b5946811b141857021253c78fbc4232443daa170ad22c048d9ac151068cb5",
-        "bytes": 644196
+        "sha256": "0ed0902f2535e0271c86d7300b9911c43ce0358a408ddcfaa779c67aaaea4a69",
+        "bytes": 643798
       },
       "adapter-results.json": {
-        "sha256": "5f21f9e35d8638d2e3be8fcdb823e1b1b46d05bdbe20bdbe82243d9a7682734a",
-        "bytes": 314954
+        "sha256": "a9eb78ec7ad6636ce602bd1b367396f0e4eab34c414147c01e3d9d210a77f4dd",
+        "bytes": 304745
       },
       "existing-test-results.json": {
         "sha256": "b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6",
@@ -52,9 +52,9 @@
         "not-executed": 101
       },
       "byConformanceClass": {
-        "vector-executable": 197,
+        "vector-executable": 199,
         "known-divergence": 38,
-        "uncovered": 23,
+        "uncovered": 21,
         "runtime-path": 31,
         "data-only": 17,
         "model-only": 10
@@ -74,10 +74,10 @@
       "files": 103,
       "total": 7428,
       "adapterHandled": 6249,
-      "adapterSupported": 5555,
-      "adapterPass": 5544,
+      "adapterSupported": 5575,
+      "adapterPass": 5564,
       "adapterFail": 11,
-      "adapterUnsupported": 694,
+      "adapterUnsupported": 674,
       "executableByExistingOracleTests": 626,
       "fileLevelByExistingOracleTests": 626,
       "executedByExistingOracleTests": 549,
@@ -100,16 +100,16 @@
         "vectorsUpperBound": 495
       },
       "union": {
-        "lowerBound": 5609,
-        "upperBound": 5609,
+        "lowerBound": 5629,
+        "upperBound": 5629,
         "exact": true
       },
       "coverage": {
-        "adapterVerdictPct": 74.78,
+        "adapterVerdictPct": 75.05,
         "adapterHandledPct": 84.13,
         "existingOracleTestsPct": 7.39,
-        "combinedLowerBoundPct": 75.51,
-        "combinedUpperBoundPct": 75.51
+        "combinedLowerBoundPct": 75.78,
+        "combinedUpperBoundPct": 75.78
       },
       "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7428 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
     },
@@ -125,18 +125,18 @@
       "rules": 316,
       "rulesWithAdapter": 212,
       "rulesExecuted": 212,
-      "rulesSupported": 193,
+      "rulesSupported": 195,
       "rulesFullyPassing": 123,
       "rulesWithFailures": 5,
       "rulesWithUnsupported": 85,
-      "rulesAllUnsupported": 19,
+      "rulesAllUnsupported": 17,
       "vectors": 7428,
       "executed": 6249,
-      "supported": 5555,
-      "rulesWithAdapterExecution": 193,
-      "pass": 5544,
+      "supported": 5575,
+      "rulesWithAdapterExecution": 195,
+      "pass": 5564,
       "fail": 11,
-      "unsupported": 694
+      "unsupported": 674
     },
     "failures": {
       "adapter": 11,
@@ -159,21 +159,21 @@
       "openRules": 0
     },
     "unsupported": {
-      "vectors": 694,
+      "vectors": 674,
       "rules": 85,
-      "allUnsupportedRules": 19,
-      "allUnsupportedVectors": 314
+      "allUnsupportedRules": 17,
+      "allUnsupportedVectors": 277
     },
     "uncovered": {
-      "rules": 23,
+      "rules": 21,
       "noExecutorRules": 101,
-      "mappingTotal": 23
+      "mappingTotal": 21
     },
     "handoff": {
-      "P0": 14,
-      "P1": 38,
+      "P0": 13,
+      "P1": 37,
       "P2": 2,
-      "none": 262,
+      "none": 264,
       "total": 316
     },
     "blocking": {
@@ -281,35 +281,35 @@
   },
   "byConformanceClass": {
     "vector-executable": {
-      "rules": 197,
-      "executed": 197,
+      "rules": 199,
+      "executed": 199,
       "notExecuted": 0,
       "passing": 126,
       "failing": 5,
-      "unsupported": 66,
+      "unsupported": 68,
       "byStatus": {
         "pass": 126,
         "fail": 5,
-        "unsupported": 66,
+        "unsupported": 68,
         "not-executed": 0
       },
       "oracleVectors": {
-        "total": 6086,
+        "total": 6123,
         "executableByExistingOracleTests": 626,
         "executedByExistingOracleTests": 549,
-        "adapterHandled": 6013,
-        "adapterSupported": 5555,
-        "unionLowerBound": 5609,
-        "unionUpperBound": 5609
+        "adapterHandled": 6050,
+        "adapterSupported": 5575,
+        "unionLowerBound": 5629,
+        "unionUpperBound": 5629
       },
       "adapter": {
-        "rulesWithAdapter": 194,
-        "rulesExecuted": 194,
-        "supported": 5555,
-        "executed": 6013,
-        "pass": 5544,
+        "rulesWithAdapter": 196,
+        "rulesExecuted": 196,
+        "supported": 5575,
+        "executed": 6050,
+        "pass": 5564,
         "fail": 11,
-        "unsupported": 458,
+        "unsupported": 475,
         "allUnsupportedRules": 1
       },
       "existingTests": {
@@ -320,7 +320,7 @@
         "failedTests": 0,
         "missingTestRefs": 0
       },
-      "percentOfRules": 62.34
+      "percentOfRules": 62.97
     },
     "known-divergence": {
       "rules": 38,
@@ -365,36 +365,36 @@
       "percentOfRules": 12.03
     },
     "uncovered": {
-      "rules": 23,
-      "executed": 14,
+      "rules": 21,
+      "executed": 12,
       "notExecuted": 9,
       "passing": 0,
       "failing": 0,
-      "unsupported": 14,
+      "unsupported": 12,
       "byStatus": {
         "pass": 0,
         "fail": 0,
-        "unsupported": 14,
+        "unsupported": 12,
         "not-executed": 9
       },
       "oracleVectors": {
-        "total": 319,
+        "total": 282,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 167,
+        "adapterHandled": 130,
         "adapterSupported": 0,
         "unionLowerBound": 0,
         "unionUpperBound": 0
       },
       "adapter": {
-        "rulesWithAdapter": 14,
-        "rulesExecuted": 14,
+        "rulesWithAdapter": 12,
+        "rulesExecuted": 12,
         "supported": 0,
-        "executed": 167,
+        "executed": 130,
         "pass": 0,
         "fail": 0,
-        "unsupported": 167,
-        "allUnsupportedRules": 14
+        "unsupported": 130,
+        "allUnsupportedRules": 12
       },
       "existingTests": {
         "rulesWithExistingTests": 0,
@@ -404,7 +404,7 @@
         "failedTests": 0,
         "missingTestRefs": 0
       },
-      "percentOfRules": 7.28
+      "percentOfRules": 6.65
     },
     "runtime-path": {
       "rules": 31,
@@ -692,19 +692,19 @@
         "executableByExistingOracleTests": 296,
         "executedByExistingOracleTests": 296,
         "adapterHandled": 613,
-        "adapterSupported": 539,
-        "unionLowerBound": 539,
-        "unionUpperBound": 539
+        "adapterSupported": 549,
+        "unionLowerBound": 549,
+        "unionUpperBound": 549
       },
       "adapter": {
         "rulesWithAdapter": 24,
         "rulesExecuted": 24,
-        "supported": 539,
+        "supported": 549,
         "executed": 613,
-        "pass": 536,
+        "pass": 546,
         "fail": 3,
-        "unsupported": 74,
-        "allUnsupportedRules": 3
+        "unsupported": 64,
+        "allUnsupportedRules": 2
       },
       "existingTests": {
         "rulesWithExistingTests": 6,
@@ -715,9 +715,9 @@
         "missingTestRefs": 0
       },
       "byClass": {
-        "vector-executable": 21,
+        "vector-executable": 22,
         "known-divergence": 13,
-        "uncovered": 4,
+        "uncovered": 3,
         "runtime-path": 4,
         "model-only": 1
       }
@@ -740,19 +740,19 @@
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 132,
-        "adapterSupported": 94,
-        "unionLowerBound": 94,
-        "unionUpperBound": 94
+        "adapterSupported": 104,
+        "unionLowerBound": 104,
+        "unionUpperBound": 104
       },
       "adapter": {
         "rulesWithAdapter": 10,
         "rulesExecuted": 10,
-        "supported": 94,
+        "supported": 104,
         "executed": 132,
-        "pass": 93,
+        "pass": 103,
         "fail": 1,
-        "unsupported": 38,
-        "allUnsupportedRules": 1
+        "unsupported": 28,
+        "allUnsupportedRules": 0
       },
       "existingTests": {
         "rulesWithExistingTests": 1,
@@ -763,9 +763,9 @@
         "missingTestRefs": 0
       },
       "byClass": {
-        "vector-executable": 9,
+        "vector-executable": 10,
         "known-divergence": 4,
-        "uncovered": 2,
+        "uncovered": 1,
         "runtime-path": 1,
         "model-only": 4
       }
@@ -915,10 +915,10 @@
     "files": 103,
     "total": 7428,
     "adapterHandled": 6249,
-    "adapterSupported": 5555,
-    "adapterPass": 5544,
+    "adapterSupported": 5575,
+    "adapterPass": 5564,
     "adapterFail": 11,
-    "adapterUnsupported": 694,
+    "adapterUnsupported": 674,
     "executableByExistingOracleTests": 626,
     "fileLevelByExistingOracleTests": 626,
     "executedByExistingOracleTests": 549,
@@ -941,16 +941,16 @@
       "vectorsUpperBound": 495
     },
     "union": {
-      "lowerBound": 5609,
-      "upperBound": 5609,
+      "lowerBound": 5629,
+      "upperBound": 5629,
       "exact": true
     },
     "coverage": {
-      "adapterVerdictPct": 74.78,
+      "adapterVerdictPct": 75.05,
       "adapterHandledPct": 84.13,
       "existingOracleTestsPct": 7.39,
-      "combinedLowerBoundPct": 75.51,
-      "combinedUpperBoundPct": 75.51
+      "combinedLowerBoundPct": 75.78,
+      "combinedUpperBoundPct": 75.78
     },
     "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7428 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
   },
@@ -1046,18 +1046,18 @@
     "rules": 316,
     "rulesWithAdapter": 212,
     "rulesExecuted": 212,
-    "rulesSupported": 193,
+    "rulesSupported": 195,
     "rulesFullyPassing": 123,
     "rulesWithFailures": 5,
     "rulesWithUnsupported": 85,
-    "rulesAllUnsupported": 19,
+    "rulesAllUnsupported": 17,
     "vectors": 7428,
     "executed": 6249,
-    "supported": 5555,
-    "rulesWithAdapterExecution": 193,
-    "pass": 5544,
+    "supported": 5575,
+    "rulesWithAdapterExecution": 195,
+    "pass": 5564,
     "fail": 11,
-    "unsupported": 694
+    "unsupported": 674
   },
   "failures": [
     {
@@ -1884,14 +1884,13 @@
     }
   },
   "unsupported": {
-    "vectors": 694,
+    "vectors": 674,
     "rules": 85,
     "withMatchingDivergence": 65,
     "allUnsupported": {
-      "count": 19,
-      "vectors": 314,
+      "count": 17,
+      "vectors": 277,
       "ruleIds": [
-        "aggro.hate_table",
         "clan.invite_conditions",
         "clan.level_up_cost",
         "clan_war.relation_bits",
@@ -1901,7 +1900,6 @@
         "exp.kill_reward_eligibility",
         "progression.level_up_skills",
         "prototype.geodata_model",
-        "pvp.flag_state",
         "quest.state_machine",
         "restart.location_flags",
         "sa.weapon_procs",
@@ -1916,7 +1914,6 @@
         "exp.experience_table"
       ],
       "notExecutableRuleIds": [
-        "aggro.hate_table",
         "clan.invite_conditions",
         "clan.level_up_cost",
         "clan_war.relation_bits",
@@ -1925,7 +1922,6 @@
         "exp.kill_reward_eligibility",
         "progression.level_up_skills",
         "prototype.geodata_model",
-        "pvp.flag_state",
         "quest.state_machine",
         "restart.location_flags",
         "sa.weapon_procs",
@@ -2032,39 +2028,6 @@
           "label": "adapter limitation (not a mismatch)",
           "crosswalkApplied": false,
           "note": "adapter limitation (not a mismatch); related documented divergence(s): craft.material_and_limits#1, craft.material_and_limits#2, craft.material_and_limits#3, craft.material_and_limits#4"
-        }
-      },
-      {
-        "ruleId": "aggro.hate_table",
-        "vectors": 22,
-        "messages": [
-          "aggro.hate_table: add/engage hate transition has no public pure function; l2-cold-world-core::fight_loop::add_hate is private",
-          "aggro.hate_table: enter-combat/engage(skipAggro) transition has no public pure hate-table API in l2-cold-world-core; fight_loop only tracks owner/pet hate inline via private add_hate/mob_holder (mapping pureCore mostHated is stale; documented divergence aggro.hate_table#1)",
-          "aggro.hate_table: damage->hate conversion has no public pure function; l2-cold-world-core::fight_loop::add_hate is private and the mapping's mostHated symbol is not exported",
-          "aggro.hate_table: mostHated selection over an entries table has no public pure hate-table API in l2-cold-world-core; fight_loop only tracks owner/pet hate inline via private add_hate/mob_holder (mapping pureCore mostHated is stale; documented divergence aggro.hate_table#1)",
-          "aggro.hate_table: reduce-agro transition has no public pure hate-table API in l2-cold-world-core; fight_loop only tracks owner/pet hate inline via private add_hate/mob_holder (mapping pureCore mostHated is stale; documented divergence aggro.hate_table#1)",
-          "aggro.hate_table: remove-agro-target/retarget transition has no public pure hate-table API in l2-cold-world-core; fight_loop only tracks owner/pet hate inline via private add_hate/mob_holder (mapping pureCore mostHated is stale; documented divergence aggro.hate_table#1)",
-          "aggro.hate_table: switch-to-higher-hate (multi-target table) transition has no public pure hate-table API in l2-cold-world-core; fight_loop only tracks owner/pet hate inline via private add_hate/mob_holder (mapping pureCore mostHated is stale; documented divergence aggro.hate_table#1)"
-        ],
-        "matchingDivergenceIds": [
-          "aggro.hate_table#1"
-        ],
-        "divergences": [
-          {
-            "id": "aggro.hate_table#1",
-            "classification": "implementation_gap",
-            "severity": "high",
-            "summary": "Hot NPCs cannot track multiple attackers, switch to the highest-hate target, reduce/remove hate, or honour enterCombatState(skipAggro); first target sticks until invalid/timeout.",
-            "issue": "https://github.com/TON14/L2Solo/issues/352"
-          }
-        ],
-        "allUnsupported": true,
-        "existingTestExecutable": false,
-        "assessment": {
-          "verdict": "unsupported",
-          "label": "all vectors unsupported - adapter cannot execute this rule (unsupported-shape limitation; not adapter-executable)",
-          "crosswalkApplied": false,
-          "note": "all 22 vector(s) unsupported: adapter-shape limitation, not adapter-executable; rule has no existing-test coverage, so it is not executable by the current harness; related documented divergence(s): aggro.hate_table#1"
         }
       },
       {
@@ -2267,45 +2230,6 @@
         }
       },
       {
-        "ruleId": "pvp.flag_state",
-        "vectors": 15,
-        "messages": [
-          "C4 reference flag-state shape (durationMs=40000, blink=true): dependency crates expose only native PVP_FLAG_MS=15000 and no 40/20 s duration constants or blink phase state machine (C4 PvPVsNormalTime/PvPVsPvPTime and last-5 s blink are reference config + l2-server runtime)",
-          "C4 reference flag-state shape (durationMs=20000, blink=true): dependency crates expose only native PVP_FLAG_MS=15000 and no 40/20 s duration constants or blink phase state machine (C4 PvPVsNormalTime/PvPVsPvPTime and last-5 s blink are reference config + l2-server runtime)",
-          "clear-on-kill flag semantics live in l2-server creditKill/clear_pvp_flag_on_death; dependency crates expose only PVP_FLAG_MS (and kill_outcome/tally, which do not model flag clearing), so there is no pure flag-clear predicate to execute",
-          "l2solo 15 s parity flag-state shape (durationMs=15000 equals PVP_FLAG_MS): active/inactive phase and flagged transition at now vs expiry are the l2-server pvp.rs state machine (mark_attack_on_bot/tick_pvp_flag_expiries); dependency crates expose only the PVP_FLAG_MS constant and no flag-state predicate, so the adapter does not recompute the reference transition",
-          "cold-bot flag restore and relogin reset are l2-server session/bot-life persistence runtime; dependency crates expose only PVP_FLAG_MS (15000 ms) and no restore/reset pure function"
-        ],
-        "matchingDivergenceIds": [
-          "pvp.flag_state#1",
-          "pvp.flag_state#2"
-        ],
-        "divergences": [
-          {
-            "id": "pvp.flag_state#1",
-            "classification": "implementation_gap",
-            "severity": "medium",
-            "summary": "Victim PvP flag is cleared on any lethal player damage (including NPC kills); JS clears only in credited playable kills and Lisvus only by timer expiry.",
-            "issue": "https://github.com/TON14/L2Solo/issues/332"
-          },
-          {
-            "id": "pvp.flag_state#2",
-            "classification": "documented_exception",
-            "severity": "low",
-            "summary": "L2Solo parity flag is 15000 ms and 0/1; Lisvus C4 defaults are 40000/20000 ms with a 0/1/2 blink in the last 5 s. No cold-bot restore and no re-mark packets on an already-flagged actor.",
-            "issue": "https://github.com/TON14/L2Solo/issues/332"
-          }
-        ],
-        "allUnsupported": true,
-        "existingTestExecutable": false,
-        "assessment": {
-          "verdict": "unsupported",
-          "label": "all vectors unsupported - adapter cannot execute this rule (unsupported-shape limitation; not adapter-executable)",
-          "crosswalkApplied": false,
-          "note": "all 15 vector(s) unsupported: adapter-shape limitation, not adapter-executable; rule has no existing-test coverage, so it is not executable by the current harness; related documented divergence(s): pvp.flag_state#1, pvp.flag_state#2"
-        }
-      },
-      {
         "ruleId": "restart.location_flags",
         "vectors": 15,
         "messages": [
@@ -2501,6 +2425,37 @@
           "label": "all vectors unsupported - adapter cannot execute this rule (unsupported-shape limitation; not adapter-executable)",
           "crosswalkApplied": false,
           "note": "all 13 vector(s) unsupported: adapter-shape limitation, not adapter-executable; rule has no existing-test coverage, so it is not executable by the current harness; related documented divergence(s): event.seven_signs_festival_kill#1, event.seven_signs_festival_kill#2"
+        }
+      },
+      {
+        "ruleId": "aggro.hate_table",
+        "vectors": 12,
+        "messages": [
+          "aggro.hate_table: add/engage hate transition has no shared l2-server table API yet",
+          "aggro.hate_table: enter-combat/engage(skipAggro) transition has no public pure hate-table API in l2-cold-world-core",
+          "aggro.hate_table: reduce-agro transition has no public pure hate-table API in l2-cold-world-core",
+          "aggro.hate_table: remove-agro-target/retarget transition has no public pure hate-table API in l2-cold-world-core",
+          "aggro.hate_table: switch-to-higher-hate (multi-target table) transition has no public pure hate-table API in l2-cold-world-core"
+        ],
+        "matchingDivergenceIds": [
+          "aggro.hate_table#1"
+        ],
+        "divergences": [
+          {
+            "id": "aggro.hate_table#1",
+            "classification": "implementation_gap",
+            "severity": "high",
+            "summary": "Hot NPCs cannot track multiple attackers, switch to the highest-hate target, reduce/remove hate, or honour enterCombatState(skipAggro); first target sticks until invalid/timeout.",
+            "issue": "https://github.com/TON14/L2Solo/issues/352"
+          }
+        ],
+        "allUnsupported": false,
+        "existingTestExecutable": false,
+        "assessment": {
+          "verdict": "unsupported",
+          "label": "adapter limitation (not a mismatch)",
+          "crosswalkApplied": false,
+          "note": "adapter limitation (not a mismatch); related documented divergence(s): aggro.hate_table#1"
         }
       },
       {
@@ -3439,6 +3394,42 @@
           "label": "adapter limitation (not a mismatch)",
           "crosswalkApplied": false,
           "note": "adapter limitation (not a mismatch); related documented divergence(s): npc.ai.combat_skill_choice#1"
+        }
+      },
+      {
+        "ruleId": "pvp.flag_state",
+        "vectors": 5,
+        "messages": [
+          "clear-on-kill flag semantics live in l2-server creditKill/clear_pvp_flag_on_death; no pure flag-clear predicate exists",
+          "cold-bot flag restore and relogin reset are l2-server session/bot-life persistence runtime"
+        ],
+        "matchingDivergenceIds": [
+          "pvp.flag_state#1",
+          "pvp.flag_state#2"
+        ],
+        "divergences": [
+          {
+            "id": "pvp.flag_state#1",
+            "classification": "implementation_gap",
+            "severity": "medium",
+            "summary": "Victim PvP flag is cleared on any lethal player damage (including NPC kills); JS clears only in credited playable kills and Lisvus only by timer expiry.",
+            "issue": "https://github.com/TON14/L2Solo/issues/332"
+          },
+          {
+            "id": "pvp.flag_state#2",
+            "classification": "documented_exception",
+            "severity": "low",
+            "summary": "L2Solo parity flag is 15000 ms and 0/1; Lisvus C4 defaults are 40000/20000 ms with a 0/1/2 blink in the last 5 s. No cold-bot restore and no re-mark packets on an already-flagged actor.",
+            "issue": "https://github.com/TON14/L2Solo/issues/332"
+          }
+        ],
+        "allUnsupported": false,
+        "existingTestExecutable": false,
+        "assessment": {
+          "verdict": "unsupported",
+          "label": "adapter limitation (not a mismatch)",
+          "crosswalkApplied": false,
+          "note": "adapter limitation (not a mismatch); related documented divergence(s): pvp.flag_state#1, pvp.flag_state#2"
         }
       },
       {
@@ -4631,133 +4622,73 @@
         "ruleId": "aggro.hate_table",
         "vectorId": "add-negative",
         "file": "aggro-hate.json",
-        "message": "aggro.hate_table: add/engage hate transition has no public pure function; l2-cold-world-core::fight_loop::add_hate is private"
+        "message": "aggro.hate_table: add/engage hate transition has no shared l2-server table API yet"
       },
       {
         "ruleId": "aggro.hate_table",
         "vectorId": "add-positive",
         "file": "aggro-hate.json",
-        "message": "aggro.hate_table: add/engage hate transition has no public pure function; l2-cold-world-core::fight_loop::add_hate is private"
+        "message": "aggro.hate_table: add/engage hate transition has no shared l2-server table API yet"
       },
       {
         "ruleId": "aggro.hate_table",
         "vectorId": "add-zero-engage-point",
         "file": "aggro-hate.json",
-        "message": "aggro.hate_table: add/engage hate transition has no public pure function; l2-cold-world-core::fight_loop::add_hate is private"
+        "message": "aggro.hate_table: add/engage hate transition has no shared l2-server table API yet"
       },
       {
         "ruleId": "aggro.hate_table",
         "vectorId": "add-zero-to-zero",
         "file": "aggro-hate.json",
-        "message": "aggro.hate_table: add/engage hate transition has no public pure function; l2-cold-world-core::fight_loop::add_hate is private"
+        "message": "aggro.hate_table: add/engage hate transition has no shared l2-server table API yet"
       },
       {
         "ruleId": "aggro.hate_table",
         "vectorId": "engage-skip-aggro",
         "file": "aggro-hate.json",
-        "message": "aggro.hate_table: enter-combat/engage(skipAggro) transition has no public pure hate-table API in l2-cold-world-core; fight_loop only tracks owner/pet hate inline via private add_hate/mob_holder (mapping pureCore mostHated is stale; documented divergence aggro.hate_table#1)"
+        "message": "aggro.hate_table: enter-combat/engage(skipAggro) transition has no public pure hate-table API in l2-cold-world-core"
       },
       {
         "ruleId": "aggro.hate_table",
         "vectorId": "engage-zero-adds-one",
         "file": "aggro-hate.json",
-        "message": "aggro.hate_table: enter-combat/engage(skipAggro) transition has no public pure hate-table API in l2-cold-world-core; fight_loop only tracks owner/pet hate inline via private add_hate/mob_holder (mapping pureCore mostHated is stale; documented divergence aggro.hate_table#1)"
-      },
-      {
-        "ruleId": "aggro.hate_table",
-        "vectorId": "from-damage-0",
-        "file": "aggro-hate.json",
-        "message": "aggro.hate_table: damage->hate conversion has no public pure function; l2-cold-world-core::fight_loop::add_hate is private and the mapping's mostHated symbol is not exported"
-      },
-      {
-        "ruleId": "aggro.hate_table",
-        "vectorId": "from-damage-float",
-        "file": "aggro-hate.json",
-        "message": "aggro.hate_table: damage->hate conversion has no public pure function; l2-cold-world-core::fight_loop::add_hate is private and the mapping's mostHated symbol is not exported"
-      },
-      {
-        "ruleId": "aggro.hate_table",
-        "vectorId": "from-damage-nan",
-        "file": "aggro-hate.json",
-        "message": "aggro.hate_table: damage->hate conversion has no public pure function; l2-cold-world-core::fight_loop::add_hate is private and the mapping's mostHated symbol is not exported"
-      },
-      {
-        "ruleId": "aggro.hate_table",
-        "vectorId": "from-damage-negative",
-        "file": "aggro-hate.json",
-        "message": "aggro.hate_table: damage->hate conversion has no public pure function; l2-cold-world-core::fight_loop::add_hate is private and the mapping's mostHated symbol is not exported"
-      },
-      {
-        "ruleId": "aggro.hate_table",
-        "vectorId": "from-damage-positive",
-        "file": "aggro-hate.json",
-        "message": "aggro.hate_table: damage->hate conversion has no public pure function; l2-cold-world-core::fight_loop::add_hate is private and the mapping's mostHated symbol is not exported"
-      },
-      {
-        "ruleId": "aggro.hate_table",
-        "vectorId": "most-hated-higher",
-        "file": "aggro-hate.json",
-        "message": "aggro.hate_table: mostHated selection over an entries table has no public pure hate-table API in l2-cold-world-core; fight_loop only tracks owner/pet hate inline via private add_hate/mob_holder (mapping pureCore mostHated is stale; documented divergence aggro.hate_table#1)"
-      },
-      {
-        "ruleId": "aggro.hate_table",
-        "vectorId": "most-hated-negative-none",
-        "file": "aggro-hate.json",
-        "message": "aggro.hate_table: mostHated selection over an entries table has no public pure hate-table API in l2-cold-world-core; fight_loop only tracks owner/pet hate inline via private add_hate/mob_holder (mapping pureCore mostHated is stale; documented divergence aggro.hate_table#1)"
-      },
-      {
-        "ruleId": "aggro.hate_table",
-        "vectorId": "most-hated-single",
-        "file": "aggro-hate.json",
-        "message": "aggro.hate_table: mostHated selection over an entries table has no public pure hate-table API in l2-cold-world-core; fight_loop only tracks owner/pet hate inline via private add_hate/mob_holder (mapping pureCore mostHated is stale; documented divergence aggro.hate_table#1)"
-      },
-      {
-        "ruleId": "aggro.hate_table",
-        "vectorId": "most-hated-tie-earliest",
-        "file": "aggro-hate.json",
-        "message": "aggro.hate_table: mostHated selection over an entries table has no public pure hate-table API in l2-cold-world-core; fight_loop only tracks owner/pet hate inline via private add_hate/mob_holder (mapping pureCore mostHated is stale; documented divergence aggro.hate_table#1)"
-      },
-      {
-        "ruleId": "aggro.hate_table",
-        "vectorId": "most-hated-zero-none",
-        "file": "aggro-hate.json",
-        "message": "aggro.hate_table: mostHated selection over an entries table has no public pure hate-table API in l2-cold-world-core; fight_loop only tracks owner/pet hate inline via private add_hate/mob_holder (mapping pureCore mostHated is stale; documented divergence aggro.hate_table#1)"
+        "message": "aggro.hate_table: enter-combat/engage(skipAggro) transition has no public pure hate-table API in l2-cold-world-core"
       },
       {
         "ruleId": "aggro.hate_table",
         "vectorId": "reduce-all-to-zero",
         "file": "aggro-hate.json",
-        "message": "aggro.hate_table: reduce-agro transition has no public pure hate-table API in l2-cold-world-core; fight_loop only tracks owner/pet hate inline via private add_hate/mob_holder (mapping pureCore mostHated is stale; documented divergence aggro.hate_table#1)"
+        "message": "aggro.hate_table: reduce-agro transition has no public pure hate-table API in l2-cold-world-core"
       },
       {
         "ruleId": "aggro.hate_table",
         "vectorId": "reduce-single-to-zero",
         "file": "aggro-hate.json",
-        "message": "aggro.hate_table: reduce-agro transition has no public pure hate-table API in l2-cold-world-core; fight_loop only tracks owner/pet hate inline via private add_hate/mob_holder (mapping pureCore mostHated is stale; documented divergence aggro.hate_table#1)"
+        "message": "aggro.hate_table: reduce-agro transition has no public pure hate-table API in l2-cold-world-core"
       },
       {
         "ruleId": "aggro.hate_table",
         "vectorId": "remove-last-ends",
         "file": "aggro-hate.json",
-        "message": "aggro.hate_table: remove-agro-target/retarget transition has no public pure hate-table API in l2-cold-world-core; fight_loop only tracks owner/pet hate inline via private add_hate/mob_holder (mapping pureCore mostHated is stale; documented divergence aggro.hate_table#1)"
+        "message": "aggro.hate_table: remove-agro-target/retarget transition has no public pure hate-table API in l2-cold-world-core"
       },
       {
         "ruleId": "aggro.hate_table",
         "vectorId": "remove-retargets",
         "file": "aggro-hate.json",
-        "message": "aggro.hate_table: remove-agro-target/retarget transition has no public pure hate-table API in l2-cold-world-core; fight_loop only tracks owner/pet hate inline via private add_hate/mob_holder (mapping pureCore mostHated is stale; documented divergence aggro.hate_table#1)"
+        "message": "aggro.hate_table: remove-agro-target/retarget transition has no public pure hate-table API in l2-cold-world-core"
       },
       {
         "ruleId": "aggro.hate_table",
         "vectorId": "switch-higher-hate",
         "file": "aggro-hate.json",
-        "message": "aggro.hate_table: switch-to-higher-hate (multi-target table) transition has no public pure hate-table API in l2-cold-world-core; fight_loop only tracks owner/pet hate inline via private add_hate/mob_holder (mapping pureCore mostHated is stale; documented divergence aggro.hate_table#1)"
+        "message": "aggro.hate_table: switch-to-higher-hate (multi-target table) transition has no public pure hate-table API in l2-cold-world-core"
       },
       {
         "ruleId": "aggro.hate_table",
         "vectorId": "switch-tie-earlier",
         "file": "aggro-hate.json",
-        "message": "aggro.hate_table: switch-to-higher-hate (multi-target table) transition has no public pure hate-table API in l2-cold-world-core; fight_loop only tracks owner/pet hate inline via private add_hate/mob_holder (mapping pureCore mostHated is stale; documented divergence aggro.hate_table#1)"
+        "message": "aggro.hate_table: switch-to-higher-hate (multi-target table) transition has no public pure hate-table API in l2-cold-world-core"
       },
       {
         "ruleId": "clan.creation_requirements",
@@ -7071,93 +7002,33 @@
       },
       {
         "ruleId": "pvp.flag_state",
-        "vectorId": "c4-normal-active-early",
-        "file": "pvp-flags.json",
-        "message": "C4 reference flag-state shape (durationMs=40000, blink=true): dependency crates expose only native PVP_FLAG_MS=15000 and no 40/20 s duration constants or blink phase state machine (C4 PvPVsNormalTime/PvPVsPvPTime and last-5 s blink are reference config + l2-server runtime)"
-      },
-      {
-        "ruleId": "pvp.flag_state",
-        "vectorId": "c4-normal-blink-last-5s",
-        "file": "pvp-flags.json",
-        "message": "C4 reference flag-state shape (durationMs=40000, blink=true): dependency crates expose only native PVP_FLAG_MS=15000 and no 40/20 s duration constants or blink phase state machine (C4 PvPVsNormalTime/PvPVsPvPTime and last-5 s blink are reference config + l2-server runtime)"
-      },
-      {
-        "ruleId": "pvp.flag_state",
-        "vectorId": "c4-normal-expired",
-        "file": "pvp-flags.json",
-        "message": "C4 reference flag-state shape (durationMs=40000, blink=true): dependency crates expose only native PVP_FLAG_MS=15000 and no 40/20 s duration constants or blink phase state machine (C4 PvPVsNormalTime/PvPVsPvPTime and last-5 s blink are reference config + l2-server runtime)"
-      },
-      {
-        "ruleId": "pvp.flag_state",
-        "vectorId": "c4-pvp-blink-last-5s",
-        "file": "pvp-flags.json",
-        "message": "C4 reference flag-state shape (durationMs=20000, blink=true): dependency crates expose only native PVP_FLAG_MS=15000 and no 40/20 s duration constants or blink phase state machine (C4 PvPVsNormalTime/PvPVsPvPTime and last-5 s blink are reference config + l2-server runtime)"
-      },
-      {
-        "ruleId": "pvp.flag_state",
-        "vectorId": "c4-pvp-expired",
-        "file": "pvp-flags.json",
-        "message": "C4 reference flag-state shape (durationMs=20000, blink=true): dependency crates expose only native PVP_FLAG_MS=15000 and no 40/20 s duration constants or blink phase state machine (C4 PvPVsNormalTime/PvPVsPvPTime and last-5 s blink are reference config + l2-server runtime)"
-      },
-      {
-        "ruleId": "pvp.flag_state",
         "vectorId": "clear-on-credited-playable-kill",
         "file": "pvp-flags.json",
-        "message": "clear-on-kill flag semantics live in l2-server creditKill/clear_pvp_flag_on_death; dependency crates expose only PVP_FLAG_MS (and kill_outcome/tally, which do not model flag clearing), so there is no pure flag-clear predicate to execute"
-      },
-      {
-        "ruleId": "pvp.flag_state",
-        "vectorId": "l2solo-active-1ms-before-expiry",
-        "file": "pvp-flags.json",
-        "message": "l2solo 15 s parity flag-state shape (durationMs=15000 equals PVP_FLAG_MS): active/inactive phase and flagged transition at now vs expiry are the l2-server pvp.rs state machine (mark_attack_on_bot/tick_pvp_flag_expiries); dependency crates expose only the PVP_FLAG_MS constant and no flag-state predicate, so the adapter does not recompute the reference transition"
-      },
-      {
-        "ruleId": "pvp.flag_state",
-        "vectorId": "l2solo-active-at-mark",
-        "file": "pvp-flags.json",
-        "message": "l2solo 15 s parity flag-state shape (durationMs=15000 equals PVP_FLAG_MS): active/inactive phase and flagged transition at now vs expiry are the l2-server pvp.rs state machine (mark_attack_on_bot/tick_pvp_flag_expiries); dependency crates expose only the PVP_FLAG_MS constant and no flag-state predicate, so the adapter does not recompute the reference transition"
-      },
-      {
-        "ruleId": "pvp.flag_state",
-        "vectorId": "l2solo-inactive-at-expiry",
-        "file": "pvp-flags.json",
-        "message": "l2solo 15 s parity flag-state shape (durationMs=15000 equals PVP_FLAG_MS): active/inactive phase and flagged transition at now vs expiry are the l2-server pvp.rs state machine (mark_attack_on_bot/tick_pvp_flag_expiries); dependency crates expose only the PVP_FLAG_MS constant and no flag-state predicate, so the adapter does not recompute the reference transition"
-      },
-      {
-        "ruleId": "pvp.flag_state",
-        "vectorId": "l2solo-refresh-extends",
-        "file": "pvp-flags.json",
-        "message": "l2solo 15 s parity flag-state shape (durationMs=15000 equals PVP_FLAG_MS): active/inactive phase and flagged transition at now vs expiry are the l2-server pvp.rs state machine (mark_attack_on_bot/tick_pvp_flag_expiries); dependency crates expose only the PVP_FLAG_MS constant and no flag-state predicate, so the adapter does not recompute the reference transition"
-      },
-      {
-        "ruleId": "pvp.flag_state",
-        "vectorId": "l2solo-repeat-trigger-idempotent",
-        "file": "pvp-flags.json",
-        "message": "l2solo 15 s parity flag-state shape (durationMs=15000 equals PVP_FLAG_MS): active/inactive phase and flagged transition at now vs expiry are the l2-server pvp.rs state machine (mark_attack_on_bot/tick_pvp_flag_expiries); dependency crates expose only the PVP_FLAG_MS constant and no flag-state predicate, so the adapter does not recompute the reference transition"
+        "message": "clear-on-kill flag semantics live in l2-server creditKill/clear_pvp_flag_on_death; no pure flag-clear predicate exists"
       },
       {
         "ruleId": "pvp.flag_state",
         "vectorId": "npc-death-keeps-flag-until-timer",
         "file": "pvp-flags.json",
-        "message": "clear-on-kill flag semantics live in l2-server creditKill/clear_pvp_flag_on_death; dependency crates expose only PVP_FLAG_MS (and kill_outcome/tally, which do not model flag clearing), so there is no pure flag-clear predicate to execute"
+        "message": "clear-on-kill flag semantics live in l2-server creditKill/clear_pvp_flag_on_death; no pure flag-clear predicate exists"
       },
       {
         "ruleId": "pvp.flag_state",
         "vectorId": "relogin-native-starts-zero",
         "file": "pvp-flags.json",
-        "message": "cold-bot flag restore and relogin reset are l2-server session/bot-life persistence runtime; dependency crates expose only PVP_FLAG_MS (15000 ms) and no restore/reset pure function"
+        "message": "cold-bot flag restore and relogin reset are l2-server session/bot-life persistence runtime"
       },
       {
         "ruleId": "pvp.flag_state",
         "vectorId": "restore-cold-bot-flag",
         "file": "pvp-flags.json",
-        "message": "cold-bot flag restore and relogin reset are l2-server session/bot-life persistence runtime; dependency crates expose only PVP_FLAG_MS (15000 ms) and no restore/reset pure function"
+        "message": "cold-bot flag restore and relogin reset are l2-server session/bot-life persistence runtime"
       },
       {
         "ruleId": "pvp.flag_state",
         "vectorId": "restore-expired-cold-bot-flag",
         "file": "pvp-flags.json",
-        "message": "cold-bot flag restore and relogin reset are l2-server session/bot-life persistence runtime; dependency crates expose only PVP_FLAG_MS (15000 ms) and no restore/reset pure function"
+        "message": "cold-bot flag restore and relogin reset are l2-server session/bot-life persistence runtime"
       },
       {
         "ruleId": "pvp.kill_tally",
@@ -8788,8 +8659,8 @@
     ]
   },
   "uncovered": {
-    "count": 23,
-    "mappingTotal": 23,
+    "count": 21,
+    "mappingTotal": 21,
     "rules": [
       {
         "ruleId": "exp.kill_reward_eligibility",
@@ -9180,58 +9051,6 @@
         }
       },
       {
-        "ruleId": "aggro.hate_table",
-        "domain": "D4",
-        "title": "NPC hate table semantics: damage hate, engage point, most-hated, retarget/reduce/remove",
-        "conformanceClass": "uncovered",
-        "handoffPriority": "P0",
-        "reason": "uncovered: pure-core implementation exists (1 symbol(s)) and 22 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=open; adapter registered but all 22 vectors are Unsupported (shape/runtime limitation); falls back to uncovered.",
-        "issue": "https://github.com/TON14/L2Solo/issues/352",
-        "status": "unsupported",
-        "executed": true,
-        "oracleVectors": {
-          "total": 22,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 22,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/aggro-hate.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "executed": 22,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 22
-        },
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-cold-world-core/src/fight_loop.rs::mostHated"
-          ],
-          "runtime": [
-            "crates/l2-server/src/game_server/combat.rs::tick_single_npc_combat"
-          ]
-        },
-        "knownDivergences": 1,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
         "ruleId": "prototype.geodata_model",
         "domain": "D4",
         "title": "Promoted geodata Lean pair: C4-derived components and implementation boundaries",
@@ -9387,60 +9206,6 @@
           ]
         },
         "knownDivergences": 1,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "pvp.flag_state",
-        "domain": "D5",
-        "title": "PvP flag state machine: 15 s L2Solo parity and C4 40/20 s blink reference",
-        "conformanceClass": "uncovered",
-        "handoffPriority": "P1",
-        "reason": "uncovered: pure-core implementation exists (1 symbol(s)) and 15 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial; adapter registered but all 15 vectors are Unsupported (shape/runtime limitation); falls back to uncovered.",
-        "issue": "https://github.com/TON14/L2Solo/issues/332",
-        "status": "unsupported",
-        "executed": true,
-        "oracleVectors": {
-          "total": 15,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 15,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/pvp-flags.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "executed": 15,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 15
-        },
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-c4-rules-core/src/pvp.rs::PVP_FLAG_MS"
-          ],
-          "runtime": [
-            "crates/l2-server/src/game_server/pvp.rs::mark_attack_on_bot",
-            "crates/l2-server/src/game_server/pvp.rs::tick_pvp_flag_expiries",
-            "crates/l2-server/src/game_server/pvp.rs::clear_pvp_flag_on_death"
-          ]
-        },
-        "knownDivergences": 2,
         "modelCorrection": {
           "level": null,
           "label": null,
@@ -10132,17 +9897,17 @@
   },
   "handoff": {
     "counts": {
-      "P0": 14,
-      "P1": 38,
+      "P0": 13,
+      "P1": 37,
       "P2": 2,
-      "none": 262,
+      "none": 264,
       "total": 316
     },
     "mappingTotals": {
-      "handoffP0": 14,
-      "handoffP1": 38,
+      "handoffP0": 13,
+      "handoffP1": 37,
       "handoffP2": 2,
-      "uncovered": 23
+      "uncovered": 21
     },
     "P0": [
       {
@@ -10190,58 +9955,6 @@
             "crates/l2-server/src/game_server/client_requests.rs::on_recipe_shop_make_info",
             "crates/l2-server/src/game_server/client_requests.rs::on_recipe_shop_make_item",
             "crates/l2-server/src/game_server/client_requests.rs::on_recipe_shop_manage_prev"
-          ]
-        },
-        "knownDivergences": 1,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "aggro.hate_table",
-        "domain": "D4",
-        "title": "NPC hate table semantics: damage hate, engage point, most-hated, retarget/reduce/remove",
-        "conformanceClass": "uncovered",
-        "handoffPriority": "P0",
-        "reason": "uncovered: pure-core implementation exists (1 symbol(s)) and 22 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=open; adapter registered but all 22 vectors are Unsupported (shape/runtime limitation); falls back to uncovered.",
-        "issue": "https://github.com/TON14/L2Solo/issues/352",
-        "status": "unsupported",
-        "executed": true,
-        "oracleVectors": {
-          "total": 22,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 22,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/aggro-hate.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "executed": 22,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 22
-        },
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-cold-world-core/src/fight_loop.rs::mostHated"
-          ],
-          "runtime": [
-            "crates/l2-server/src/game_server/combat.rs::tick_single_npc_combat"
           ]
         },
         "knownDivergences": 1,
@@ -11669,60 +11382,6 @@
           ]
         },
         "knownDivergences": 1,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "pvp.flag_state",
-        "domain": "D5",
-        "title": "PvP flag state machine: 15 s L2Solo parity and C4 40/20 s blink reference",
-        "conformanceClass": "uncovered",
-        "handoffPriority": "P1",
-        "reason": "uncovered: pure-core implementation exists (1 symbol(s)) and 15 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial; adapter registered but all 15 vectors are Unsupported (shape/runtime limitation); falls back to uncovered.",
-        "issue": "https://github.com/TON14/L2Solo/issues/332",
-        "status": "unsupported",
-        "executed": true,
-        "oracleVectors": {
-          "total": 15,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 15,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/pvp-flags.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "executed": 15,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 15
-        },
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-c4-rules-core/src/pvp.rs::PVP_FLAG_MS"
-          ],
-          "runtime": [
-            "crates/l2-server/src/game_server/pvp.rs::mark_attack_on_bot",
-            "crates/l2-server/src/game_server/pvp.rs::tick_pvp_flag_expiries",
-            "crates/l2-server/src/game_server/pvp.rs::clear_pvp_flag_on_death"
-          ]
-        },
-        "knownDivergences": 2,
         "modelCorrection": {
           "level": null,
           "label": null,
@@ -27836,13 +27495,13 @@
       "ruleId": "aggro.hate_table",
       "domain": "D4",
       "title": "NPC hate table semantics: damage hate, engage point, most-hated, retarget/reduce/remove",
-      "conformanceClass": "uncovered",
-      "handoffPriority": "P0",
+      "conformanceClass": "vector-executable",
+      "handoffPriority": "none",
       "classification": "proven",
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/352",
       "knownDivergences": 1,
-      "reason": "uncovered: pure-core implementation exists (1 symbol(s)) and 22 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=open; adapter registered but all 22 vectors are Unsupported (shape/runtime limitation); falls back to uncovered.",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 10/22 vectors (pass 10, fail 0, unsupported 12).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-cold-world-core/src/fight_loop.rs::mostHated"
@@ -27855,16 +27514,16 @@
       "executed": true,
       "status": "unsupported",
       "reasons": [
-        "adapter: 22 vector(s) unsupported"
+        "adapter: 12 vector(s) unsupported"
       ],
       "oracleVectors": {
         "total": 22,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 22,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterSupported": 10,
+        "unionLowerBound": 10,
+        "unionUpperBound": 10
       },
       "oracleFiles": [
         "oracle-vectors/aggro-hate.json"
@@ -27903,11 +27562,11 @@
         "hasAdapter": true,
         "vectors": 22,
         "executed": 22,
-        "supported": 0,
-        "pass": 0,
+        "supported": 10,
+        "pass": 10,
         "fail": 0,
-        "unsupported": 22,
-        "allUnsupported": true
+        "unsupported": 12,
+        "allUnsupported": false
       },
       "existingTests": {
         "referenced": [],
@@ -32190,13 +31849,13 @@
       "ruleId": "pvp.flag_state",
       "domain": "D5",
       "title": "PvP flag state machine: 15 s L2Solo parity and C4 40/20 s blink reference",
-      "conformanceClass": "uncovered",
-      "handoffPriority": "P1",
+      "conformanceClass": "vector-executable",
+      "handoffPriority": "none",
       "classification": "proven",
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/332",
       "knownDivergences": 2,
-      "reason": "uncovered: pure-core implementation exists (1 symbol(s)) and 15 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial; adapter registered but all 15 vectors are Unsupported (shape/runtime limitation); falls back to uncovered.",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 10/15 vectors (pass 10, fail 0, unsupported 5).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-c4-rules-core/src/pvp.rs::PVP_FLAG_MS"
@@ -32211,16 +31870,16 @@
       "executed": true,
       "status": "unsupported",
       "reasons": [
-        "adapter: 15 vector(s) unsupported"
+        "adapter: 5 vector(s) unsupported"
       ],
       "oracleVectors": {
         "total": 15,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 15,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterSupported": 10,
+        "unionLowerBound": 10,
+        "unionUpperBound": 10
       },
       "oracleFiles": [
         "oracle-vectors/pvp-flags.json"
@@ -32268,11 +31927,11 @@
         "hasAdapter": true,
         "vectors": 15,
         "executed": 15,
-        "supported": 0,
-        "pass": 0,
+        "supported": 10,
+        "pass": 10,
         "fail": 0,
-        "unsupported": 15,
-        "allUnsupported": true
+        "unsupported": 5,
+        "allUnsupported": false
       },
       "existingTests": {
         "referenced": [],

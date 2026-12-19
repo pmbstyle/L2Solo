@@ -12,7 +12,7 @@ use std::sync::OnceLock;
 
 use serde_json::{json, Value};
 
-use crate::{arr, b, cmp_b, cmp_f, cmp_i, cmp_s, f, finish, i, opt_i, s, u, AdapterFn, Outcome};
+use crate::{arr, as_f64, b, cmp_b, cmp_f, cmp_i, cmp_s, f, finish, i, opt_i, s, u, AdapterFn, Outcome};
 
 // ---------------------------------------------------------------------------
 // Shared comparison helper (also used by d5.rs)
@@ -1291,25 +1291,67 @@ fn npc_ai_control_suspend(vector: &Value) -> Outcome {
 // ---------------------------------------------------------------------------
 
 fn aggro_hate_table(vector: &Value) -> Outcome {
+    use l2_cold_world_core::fight_loop::{hate_from_damage, select_most_hated};
     let Some(inputs) = inputs_of(vector) else {
         return Outcome::Unsupported("missing inputs".to_string());
     };
-    if expected_of(vector).is_none() {
+    let Some(expected) = expected_of(vector) else {
         return Outcome::Unsupported("missing expected".to_string());
-    }
-    if inputs.get("damage").is_some() {
-        return Outcome::Unsupported(
-            "aggro.hate_table: damage->hate conversion has no public pure function; l2-cold-world-core::fight_loop::add_hate is private and the mapping's mostHated symbol is not exported"
-                .to_string(),
-        );
+    };
+    // Shape 1: damage -> hate conversion (`fight_loop::hate_from_damage`).
+    if let Some(dmg_val) = inputs.get("damage") {
+        let dmg = match dmg_val {
+            Value::Null => f64::NAN,
+            v => match as_f64(v) {
+                Some(n) => n,
+                None => return Outcome::Unsupported("aggro.hate_table: invalid damage value".to_string()),
+            },
+        };
+        let Some(exp_hate) = expected.get("hate").and_then(as_f64) else {
+            return Outcome::Unsupported("aggro.hate_table: missing expected.hate".to_string());
+        };
+        let mut diffs = Vec::new();
+        cmp_f("hate", exp_hate, hate_from_damage(dmg), &mut diffs);
+        return finish(diffs);
     }
     if inputs.get("hate").is_some() && inputs.get("aggro").is_some() {
         return Outcome::Unsupported(
-            "aggro.hate_table: add/engage hate transition has no public pure function; l2-cold-world-core::fight_loop::add_hate is private"
+            "aggro.hate_table: add/engage hate transition has no shared l2-server table API yet"
                 .to_string(),
         );
     }
-    if inputs.get("entries").and_then(Value::as_array).is_some() {
+    // Shape 2: mostHated selection without mutation action (`fight_loop::select_most_hated`).
+    if let Some(entries_val) = inputs.get("entries").and_then(Value::as_array) {
+        if inputs.get("action").is_none() {
+            if expected.get("selected").is_none() && expected.get("selectedHate").is_none() {
+                return Outcome::Unsupported("aggro.hate_table: missing expected selected/selectedHate".to_string());
+            }
+            let mut parsed: Vec<(&str, f64)> = Vec::with_capacity(entries_val.len());
+            for e in entries_val {
+                let Some(id) = e.get("id").and_then(Value::as_str) else {
+                    return Outcome::Unsupported("aggro.hate_table: invalid entry id".to_string());
+                };
+                let Some(h) = e.get("hate").and_then(as_f64) else {
+                    return Outcome::Unsupported("aggro.hate_table: invalid entry hate".to_string());
+                };
+                parsed.push((id, h));
+            }
+            let (selected, selected_hate) = select_most_hated(&parsed);
+            let mut diffs = Vec::new();
+            if let Some(exp_sel) = expected.get("selected") {
+                let act_sel = selected.map_or(Value::Null, |st| Value::String(st.to_string()));
+                if exp_sel != &act_sel {
+                    diffs.push(format!("selected: expected {exp_sel}, actual {act_sel}"));
+                }
+            }
+            if let Some(v) = expected.get("selectedHate") {
+                match as_f64(v) {
+                    Some(x) => cmp_f("selectedHate", x, selected_hate, &mut diffs),
+                    None => diffs.push(format!("selectedHate: expected float {v}")),
+                }
+            }
+            return finish(diffs);
+        }
         let action = inputs
             .get("action")
             .and_then(|a| a.get("type"))
@@ -1323,7 +1365,7 @@ fn aggro_hate_table(vector: &Value) -> Outcome {
             Some(_) => "hate-table transition",
         };
         return Outcome::Unsupported(format!(
-            "aggro.hate_table: {detail} has no public pure hate-table API in l2-cold-world-core; fight_loop only tracks owner/pet hate inline via private add_hate/mob_holder (mapping pureCore mostHated is stale; documented divergence aggro.hate_table#1)"
+            "aggro.hate_table: {detail} has no public pure hate-table API in l2-cold-world-core"
         ));
     }
     Outcome::Unsupported("aggro.hate_table: unknown vector shape".to_string())
