@@ -27,8 +27,8 @@ use l2_c4_rules_verified::{
 };
 use l2_cold_world_core::hit_rules::{
     absorbed_hp, blow_land_chance, blow_lands, calc_blow_damage as cold_calc_blow_damage,
-    calc_lethal_strike_chance, dot_tick_damage, effect_land_chance, lethal_strike,
-    magic_level_lands, melee_reflection, physical_skill,
+    calc_heal_amount, calc_lethal_strike_chance, dot_tick_damage, effect_land_chance,
+    lethal_strike, magic_level_lands, melee_reflection, physical_skill,
     physical_skill_crit_rate as cold_physical_skill_crit_rate, roll_shield_use,
     shield_block_rate, shield_chances, CombatView, SHIELD_DEFENSE_PERFECT_BLOCK,
     SHIELD_DEFENSE_SUCCEED,
@@ -42,15 +42,15 @@ use l2_hot_combat_core::effects::{
     SELF_PACKET_LIMIT,
 };
 use l2_hot_combat_core::shots::{
-    action_shot_kind, is_compatible, melee_swung_with_soulshot, melee_used_soulshot, shot_id_for,
-    shot_grade_flag, soulshot_attack_flags, try_charge_shot, LoadedShots, ShotKind,
-    finish_melee_swing,
+    action_shot_kind, effect_land_shot_modifier, is_compatible, melee_swung_with_soulshot,
+    melee_used_soulshot, shot_id_for, shot_grade_flag, soulshot_attack_flags, try_charge_shot,
+    LoadedShots, ShotKind, finish_melee_swing,
 };
 use l2_hot_combat_core::{
     calc_accur, calc_atk_spd, calc_blow_damage, calc_cast_spd, calc_critical, calc_evasion,
     calc_level_mod, calc_magic_damage, calc_melee_damage, calc_m_def, calc_p_atk, calc_p_def,
-    calc_speed, hit_chance, js_round, magic_critical_rate, physical_skill_crit_rate,
-    roll_physical_skill_crit, PositionContext,
+    calc_skill_hit_time, calc_speed, critical_anger_add, hit_chance, js_round, magic_critical_rate,
+    physical_skill_crit_rate, roll_critical, roll_physical_skill_crit, PositionContext,
 };
 use l2_items_core::armor_sets::{
     active_set_indices, ArmorSetDef, ARMOR_SETS,
@@ -71,6 +71,7 @@ pub fn adapter(rule: &str) -> Option<AdapterFn> {
     match rule {
         "npc.strong_type_max_hp" => Some(npc_strong_type_max_hp),
         "crit.magic" => Some(crit_magic),
+        "crit.physical" => Some(crit_physical),
         "crit.physical_skill" => Some(crit_physical_skill),
         "damage.blow_formula" => Some(damage_blow_formula),
         "damage.life_steal" => Some(damage_life_steal),
@@ -115,6 +116,8 @@ pub fn adapter(rule: &str) -> Option<AdapterFn> {
         "stats.base_stat_composition" => Some(stats_base_stat_composition),
         "stats.situational_stat_multipliers" => Some(stats_situational_stat_multipliers),
         "sa.weapon_passives" => Some(sa_weapon_passives),
+        "sa.weapon_procs" => Some(sa_weapon_procs),
+        "shot.damage_heal_multipliers" => Some(shot_damage_heal_multipliers),
         "skill.cleanse_cancel_bane" => Some(skill_cleanse_cancel_bane),
         "skillreq.conditions_and_reagents" => Some(skillreq_conditions_and_reagents),
         "summon.servitor_lifecycle" => Some(summon_servitor_lifecycle),
@@ -2518,4 +2521,197 @@ fn damage_life_steal(vector: &Value) -> Outcome {
     let mut diffs = Vec::new();
     cmp_f("heal", exp_heal, actual, &mut diffs);
     finish(diffs)
+}
+
+// ---------------------------------------------------------------------------
+// Batch 3 advisory adapters (3 rules: crit.physical, shot.damage_heal_multipliers, sa.weapon_procs)
+// ---------------------------------------------------------------------------
+
+fn crit_physical(vector: &Value) -> Outcome {
+    let (Some(inputs), Some(exp)) = (inputs_of(vector), expected_of(vector)) else {
+        return Outcome::Unsupported("crit.physical: missing inputs/expected".into());
+    };
+    if inputs.get("baseCritRate").is_some() {
+        return Outcome::Unsupported(
+            "crit.physical: combined blow crit+damage shape not handled by single melee helper"
+                .into(),
+        );
+    }
+    // Rate-only shape: dex, weaponCrit, pCritRateMul, pCritRateAdd
+    if let (Some(dex), Some(wcrit)) = (
+        i(inputs, "dex").and_then(|x| i32::try_from(x).ok()),
+        opt_f(inputs, "weaponCrit"),
+    ) {
+        let mul = opt_f(inputs, "pCritRateMul").unwrap_or(1.0);
+        let add = opt_f(inputs, "pCritRateAdd").unwrap_or(0.0);
+        if (mul - 1.0).abs() > 1e-9 || add.abs() > 1e-9 {
+            return Outcome::Unsupported(
+                "crit.physical: pure calc_critical omits pCritRateMul/pCritRateAdd".into(),
+            );
+        }
+        let Some(er) = opt_f(exp, "critRate") else {
+            return Outcome::Unsupported("crit.physical: missing expected.critRate".into());
+        };
+        let mut diffs = Vec::new();
+        cmp_f("critRate", er, calc_critical(dex, wcrit), &mut diffs);
+        return finish(diffs);
+    }
+    // Roll-only shape: critical, roll
+    if let (Some(critical), Some(roll), Some(exp_c)) = (
+        opt_f(inputs, "critical"),
+        opt_f(inputs, "roll"),
+        b(exp, "critical"),
+    ) {
+        let mut diffs = Vec::new();
+        cmp_b("critical", exp_c, roll_critical(critical, roll), &mut diffs);
+        return finish(diffs);
+    }
+    // Melee crit + damage shape
+    if let (Some(p_atk), Some(p_atk_rnd), Some(p_def), Some(crit_rate), Some(crit_roll), Some(spread)) = (
+        opt_f(inputs, "pAtk"),
+        opt_f(inputs, "pAtkRnd"),
+        opt_f(inputs, "pDef"),
+        opt_f(inputs, "critRate"),
+        opt_f(inputs, "critRoll"),
+        opt_f(inputs, "spreadRoll"),
+    ) {
+        let weapon_id = match inputs.get("weaponSelfId") {
+            None | Some(Value::Null) => 0,
+            Some(v) => {
+                let Some(id) = v.as_i64().and_then(|x| u32::try_from(x).ok()) else {
+                    return Outcome::Unsupported("crit.physical: invalid weaponSelfId".into());
+                };
+                id
+            }
+        };
+        let hp = opt_f(inputs, "hp").unwrap_or(0.0);
+        let is_crit = roll_critical(crit_rate, crit_roll);
+        let anger_add = if is_crit { critical_anger_add(weapon_id, hp) } else { 0.0 };
+        let mul = opt_f(inputs, "critDamageMul").unwrap_or(1.0);
+        let add = opt_f(inputs, "critDamageAdd").unwrap_or(0.0) + anger_add;
+        let raw = calc_melee_damage(p_atk, p_atk_rnd, p_def, is_crit, false, 0.0, mul, add, spread);
+        let mut diffs = Vec::new();
+        let mut checked = false;
+        if let Some(ec) = b(exp, "critical") {
+            checked = true;
+            cmp_b("critical", ec, is_crit, &mut diffs);
+        }
+        if let Some(ea) = b(exp, "anger") {
+            checked = true;
+            cmp_b("anger", ea, anger_add > 0.0, &mut diffs);
+        }
+        if let Some(er) = opt_f(exp, "rawDamage") {
+            checked = true;
+            cmp_f("rawDamage", er, raw, &mut diffs);
+        }
+        if let Some(ed) = opt_f(exp, "damage") {
+            checked = true;
+            cmp_f("damage", ed, js_round(raw), &mut diffs);
+        }
+        if !checked {
+            return Outcome::Unsupported("crit.physical: no checkable expected fields".into());
+        }
+        return finish(diffs);
+    }
+    Outcome::Unsupported("crit.physical: unknown vector shape".into())
+}
+
+fn shot_damage_heal_multipliers(vector: &Value) -> Outcome {
+    let (Some(inputs), Some(exp)) = (inputs_of(vector), expected_of(vector)) else {
+        return Outcome::Unsupported("shot.damage_heal_multipliers: missing inputs/expected".into());
+    };
+    let mut diffs = Vec::new();
+    // Effect-land shot modifier shape
+    if let (Some(ss), Some(sp), Some(bss), Some(exp_mod)) = (
+        b(inputs, "soulshot"),
+        b(inputs, "spiritshot"),
+        b(inputs, "blessedSpiritshot"),
+        opt_f(exp, "modifier"),
+    ) {
+        cmp_f("modifier", exp_mod, effect_land_shot_modifier(ss, sp, bss), &mut diffs);
+        return finish(diffs);
+    }
+    // Cast hit time shape
+    if let (Some(base), Some(speed), Some(magic), Some(ss), Some(static_ht), Some(exp_ht)) = (
+        opt_f(inputs, "baseHitTime"),
+        opt_f(inputs, "speed"),
+        b(inputs, "magic"),
+        b(inputs, "spiritshot"),
+        b(inputs, "staticHitTime"),
+        opt_f(exp, "hitTime"),
+    ) {
+        cmp_f(
+            "hitTime",
+            exp_ht,
+            calc_skill_hit_time(base, speed, magic, ss, static_ht),
+            &mut diffs,
+        );
+        return finish(diffs);
+    }
+    // Heal amount shape
+    if let (Some(power), Some(exp_amt)) = (opt_f(inputs, "power"), opt_f(exp, "amount")) {
+        let ss = b(inputs, "spiritshot").unwrap_or(false);
+        let bss = b(inputs, "blessedSpiritshot").unwrap_or(false);
+        cmp_f("amount", exp_amt, calc_heal_amount(power, ss, bss), &mut diffs);
+        return finish(diffs);
+    }
+    // Magic damage multiplier shape (oracle expected.damage is unrounded f64)
+    if let (Some(m_atk), Some(power), Some(m_def), Some(exp_dmg)) = (
+        opt_f(inputs, "mAtk"),
+        opt_f(inputs, "power"),
+        opt_f(inputs, "mDef"),
+        opt_f(exp, "damage"),
+    ) {
+        let ss = b(inputs, "spiritshot").unwrap_or(false);
+        let bss = b(inputs, "blessedSpiritshot").unwrap_or(false);
+        let actual = calc_magic_damage(m_atk, power, m_def, ss, bss, false);
+        cmp_f("damage", exp_dmg, actual, &mut diffs);
+        return finish(diffs);
+    }
+    // Melee/blow soulshot multiplier shape (oracle expected.damage is unrounded f64)
+    if let (Some(p_atk), Some(p_atk_rnd), Some(p_def), Some(ss), Some(roll), Some(exp_dmg)) = (
+        opt_f(inputs, "pAtk"),
+        opt_f(inputs, "pAtkRnd"),
+        opt_f(inputs, "pDef"),
+        b(inputs, "soulshot"),
+        opt_f(inputs, "rngRoll"),
+        opt_f(exp, "damage"),
+    ) {
+        let actual = if let Some(power) = opt_f(inputs, "power") {
+            cold_calc_blow_damage(p_atk, p_atk_rnd, p_def, power, ss, 1.0, 0.0, roll)
+        } else {
+            calc_melee_damage(p_atk, p_atk_rnd, p_def, false, ss, 0.0, 1.0, 0.0, roll)
+        };
+        cmp_f("damage", exp_dmg, actual, &mut diffs);
+        return finish(diffs);
+    }
+    Outcome::Unsupported(
+        "shot.damage_heal_multipliers: cool-time vector has no standalone pure-core helper".into(),
+    )
+}
+
+fn sa_weapon_procs(vector: &Value) -> Outcome {
+    let (Some(inputs), Some(exp)) = (inputs_of(vector), expected_of(vector)) else {
+        return Outcome::Unsupported("sa.weapon_procs: missing inputs/expected".into());
+    };
+    if exp.get("hpCost").is_some() || exp.get("hpAfter").is_some() {
+        return Outcome::Unsupported(
+            "sa.weapon_procs: pure critical_anger_add omits hpCost/hpAfter drain state".into(),
+        );
+    }
+    if let (Some(wid), Some(hp)) = (
+        i(inputs, "weaponId").and_then(|x| u32::try_from(x).ok()),
+        opt_f(inputs, "hp"),
+    ) {
+        if let Some(exp_add) = opt_f(exp, "add") {
+            let add = critical_anger_add(wid, hp);
+            let mut diffs = Vec::new();
+            cmp_f("add", exp_add, add, &mut diffs);
+            return finish(diffs);
+        }
+    }
+    Outcome::Unsupported(
+        "sa.weapon_procs: audit/drain/proc-chance vector lives in l2-server or static catalog"
+            .into(),
+    )
 }

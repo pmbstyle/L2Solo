@@ -5481,13 +5481,13 @@
       "vectors": 19
     },
     {
-      "executed": 0,
+      "executed": 27,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 19,
       "ruleId": "crit.physical",
-      "supported": 0,
-      "unsupported": 0,
+      "supported": 19,
+      "unsupported": 8,
       "vectors": 27
     },
     {
@@ -7381,13 +7381,13 @@
       "vectors": 10
     },
     {
-      "executed": 0,
+      "executed": 15,
       "fail": 0,
-      "hasAdapter": false,
+      "hasAdapter": true,
       "pass": 0,
       "ruleId": "sa.weapon_procs",
       "supported": 0,
-      "unsupported": 0,
+      "unsupported": 15,
       "vectors": 15
     },
     {
@@ -7581,13 +7581,13 @@
       "vectors": 19
     },
     {
-      "executed": 0,
+      "executed": 23,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 20,
       "ruleId": "shot.damage_heal_multipliers",
-      "supported": 0,
-      "unsupported": 0,
+      "supported": 20,
+      "unsupported": 3,
       "vectors": 23
     },
     {
@@ -8224,14 +8224,14 @@
   "schemaVersion": 1,
   "tool": "l2-c4-conformance",
   "totals": {
-    "executed": 4878,
+    "executed": 4943,
     "fail": 187,
-    "pass": 3755,
+    "pass": 3794,
     "rules": 316,
-    "rulesWithAdapter": 192,
-    "rulesWithAdapterExecution": 159,
-    "supported": 3942,
-    "unsupported": 936,
+    "rulesWithAdapter": 195,
+    "rulesWithAdapterExecution": 161,
+    "supported": 3981,
+    "unsupported": 962,
     "vectors": 7428
   },
   "unsupported": [
@@ -10058,6 +10058,54 @@
       "message": "abstract LOS branch \"missing_region\" encodes branch parameters without geodata cells/coordinates; only see_over_clear maps directly to a verified pure function",
       "ruleId": "geodata.los",
       "vectorId": "missing-region-treated-clear"
+    },
+    {
+      "file": "hit-crit.json",
+      "message": "crit.physical: pure calc_critical omits pCritRateMul/pCritRateAdd",
+      "ruleId": "crit.physical",
+      "vectorId": "crit-rate-dex30-w80-focus"
+    },
+    {
+      "file": "hit-crit.json",
+      "message": "crit.physical: pure calc_critical omits pCritRateMul/pCritRateAdd",
+      "ruleId": "crit.physical",
+      "vectorId": "crit-rate-dex99-w500-cap"
+    },
+    {
+      "file": "hit-crit.json",
+      "message": "crit.physical: pure calc_critical omits pCritRateMul/pCritRateAdd",
+      "ruleId": "crit.physical",
+      "vectorId": "crit-rate-dex20-add-floor"
+    },
+    {
+      "file": "hit-crit.json",
+      "message": "crit.physical: combined blow crit+damage shape not handled by single melee helper",
+      "ruleId": "crit.physical",
+      "vectorId": "blow-base"
+    },
+    {
+      "file": "hit-crit.json",
+      "message": "crit.physical: combined blow crit+damage shape not handled by single melee helper",
+      "ruleId": "crit.physical",
+      "vectorId": "blow-crit-stats"
+    },
+    {
+      "file": "hit-crit.json",
+      "message": "crit.physical: combined blow crit+damage shape not handled by single melee helper",
+      "ruleId": "crit.physical",
+      "vectorId": "blow-crit-stacked"
+    },
+    {
+      "file": "hit-crit.json",
+      "message": "crit.physical: combined blow crit+damage shape not handled by single melee helper",
+      "ruleId": "crit.physical",
+      "vectorId": "blow-skill-crit"
+    },
+    {
+      "file": "hit-crit.json",
+      "message": "crit.physical: combined blow crit+damage shape not handled by single melee helper",
+      "ruleId": "crit.physical",
+      "vectorId": "blow-skill-no-crit"
     },
     {
       "file": "hit-crit.json",
@@ -12719,6 +12767,96 @@
     },
     {
       "file": "sa-sets-enchant.json",
+      "message": "sa.weapon_procs: audit/drain/proc-chance vector lives in l2-server or static catalog",
+      "ruleId": "sa.weapon_procs",
+      "vectorId": "sa-proc-audit"
+    },
+    {
+      "file": "sa-sets-enchant.json",
+      "message": "sa.weapon_procs: audit/drain/proc-chance vector lives in l2-server or static catalog",
+      "ruleId": "sa.weapon_procs",
+      "vectorId": "sa-proc-samples"
+    },
+    {
+      "file": "sa-sets-enchant.json",
+      "message": "sa.weapon_procs: audit/drain/proc-chance vector lives in l2-server or static catalog",
+      "ruleId": "sa.weapon_procs",
+      "vectorId": "proc-chance-proc-chance-pass"
+    },
+    {
+      "file": "sa-sets-enchant.json",
+      "message": "sa.weapon_procs: audit/drain/proc-chance vector lives in l2-server or static catalog",
+      "ruleId": "sa.weapon_procs",
+      "vectorId": "proc-chance-proc-chance-fail"
+    },
+    {
+      "file": "sa-sets-enchant.json",
+      "message": "sa.weapon_procs: audit/drain/proc-chance vector lives in l2-server or static catalog",
+      "ruleId": "sa.weapon_procs",
+      "vectorId": "proc-chance-proc-chance-boundary"
+    },
+    {
+      "file": "sa-sets-enchant.json",
+      "message": "sa.weapon_procs: audit/drain/proc-chance vector lives in l2-server or static catalog",
+      "ruleId": "sa.weapon_procs",
+      "vectorId": "proc-critical-drain-cap"
+    },
+    {
+      "file": "sa-sets-enchant.json",
+      "message": "sa.weapon_procs: audit/drain/proc-chance vector lives in l2-server or static catalog",
+      "ruleId": "sa.weapon_procs",
+      "vectorId": "proc-critical-drain-low-damage"
+    },
+    {
+      "file": "sa-sets-enchant.json",
+      "message": "sa.weapon_procs: audit/drain/proc-chance vector lives in l2-server or static catalog",
+      "ruleId": "sa.weapon_procs",
+      "vectorId": "proc-critical-drain-missing-hp"
+    },
+    {
+      "file": "sa-sets-enchant.json",
+      "message": "sa.weapon_procs: audit/drain/proc-chance vector lives in l2-server or static catalog",
+      "ruleId": "sa.weapon_procs",
+      "vectorId": "proc-hp-drain-3pct"
+    },
+    {
+      "file": "sa-sets-enchant.json",
+      "message": "sa.weapon_procs: audit/drain/proc-chance vector lives in l2-server or static catalog",
+      "ruleId": "sa.weapon_procs",
+      "vectorId": "proc-hp-drain-cp-excluded"
+    },
+    {
+      "file": "sa-sets-enchant.json",
+      "message": "sa.weapon_procs: pure critical_anger_add omits hpCost/hpAfter drain state",
+      "ruleId": "sa.weapon_procs",
+      "vectorId": "proc-critical-anger"
+    },
+    {
+      "file": "sa-sets-enchant.json",
+      "message": "sa.weapon_procs: pure critical_anger_add omits hpCost/hpAfter drain state",
+      "ruleId": "sa.weapon_procs",
+      "vectorId": "proc-critical-anger-hp12"
+    },
+    {
+      "file": "sa-sets-enchant.json",
+      "message": "sa.weapon_procs: audit/drain/proc-chance vector lives in l2-server or static catalog",
+      "ruleId": "sa.weapon_procs",
+      "vectorId": "proc-5606"
+    },
+    {
+      "file": "sa-sets-enchant.json",
+      "message": "sa.weapon_procs: audit/drain/proc-chance vector lives in l2-server or static catalog",
+      "ruleId": "sa.weapon_procs",
+      "vectorId": "proc-magic-paralyze-data"
+    },
+    {
+      "file": "sa-sets-enchant.json",
+      "message": "sa.weapon_procs: audit/drain/proc-chance vector lives in l2-server or static catalog",
+      "ruleId": "sa.weapon_procs",
+      "vectorId": "proc-magic-paralyze-bindings"
+    },
+    {
+      "file": "sa-sets-enchant.json",
       "message": "sets.armor_set_bonus: conditional/audit shape",
       "ruleId": "sets.armor_set_bonus",
       "vectorId": "armor-set-conditional-audit"
@@ -12878,6 +13016,24 @@
       "message": "shot.item_grade_compatibility: unknown vector shape",
       "ruleId": "shot.item_grade_compatibility",
       "vectorId": "weapon-audit-totals"
+    },
+    {
+      "file": "shots.json",
+      "message": "shot.damage_heal_multipliers: cool-time vector has no standalone pure-core helper",
+      "ruleId": "shot.damage_heal_multipliers",
+      "vectorId": "cool-3000-speed333-noshot"
+    },
+    {
+      "file": "shots.json",
+      "message": "shot.damage_heal_multipliers: cool-time vector has no standalone pure-core helper",
+      "ruleId": "shot.damage_heal_multipliers",
+      "vectorId": "cool-3000-speed333-spiritshot"
+    },
+    {
+      "file": "shots.json",
+      "message": "shot.damage_heal_multipliers: cool-time vector has no standalone pure-core helper",
+      "ruleId": "shot.damage_heal_multipliers",
+      "vectorId": "cool-3000-speed333-physical-spiritshot"
     },
     {
       "file": "siege-rules.json",
