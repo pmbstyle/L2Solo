@@ -1080,10 +1080,10 @@
         "vector-executable": 181
       },
       "conformanceStatus": {
-        "fail": 25,
+        "fail": 26,
         "not-executed": 105,
-        "pass": 102,
-        "unsupported": 84
+        "pass": 100,
+        "unsupported": 85
       },
       "handoffPriority": {
         "P0": 17,
@@ -1134,30 +1134,30 @@
         "rulesAtTarget": 316
       },
       "conformance": {
-        "pass": 102,
-        "fail": 25,
-        "unsupported": 84,
+        "pass": 100,
+        "fail": 26,
+        "unsupported": 85,
         "notExecuted": 105
       },
       "adapter": {
-        "handled": 5644,
-        "supported": 4679,
-        "pass": 4492,
-        "fail": 187,
-        "unsupported": 965,
-        "rulesWithAdapter": 198,
-        "rulesWithAdapterExecution": 164,
+        "handled": 5706,
+        "supported": 4726,
+        "pass": 4538,
+        "fail": 188,
+        "unsupported": 980,
+        "rulesWithAdapter": 201,
+        "rulesWithAdapterExecution": 167,
         "rulesAllUnsupported": 34
       },
       "existingOracle": {
         "executed": 549,
         "fileLevel": 626,
-        "unionLower": 5102,
-        "unionUpper": 5102,
+        "unionLower": 5149,
+        "unionUpper": 5149,
         "unionTotal": 7428,
-        "unionPct": 68.69,
-        "adapterSupportedPct": 62.99,
-        "adapterHandledPct": 75.98
+        "unionPct": 69.32,
+        "adapterSupportedPct": 63.62,
+        "adapterHandledPct": 76.82
       },
       "existingTests": {
         "binaries": 6,
@@ -1168,10 +1168,10 @@
         "complete": true
       },
       "mismatch": {
-        "rules": 25,
-        "vectors": 187,
-        "documentedRules": 25,
-        "documentedVectors": 187,
+        "rules": 26,
+        "vectors": 188,
+        "documentedRules": 26,
+        "documentedVectors": 188,
         "newFindingRules": 0,
         "newFindingVectors": 0
       },
@@ -1217,6 +1217,7 @@
         "rates.preset_normalization",
         "rates.progression_profile",
         "sa.weapon_passives",
+        "skill.heal",
         "weight.penalty_grade_and_effects"
       ],
       "formal": {
@@ -1284,25 +1285,25 @@
       },
       "runtimeOnly": {
         "mismatch": {
-          "rules": 25,
-          "vectors": 187,
+          "rules": 26,
+          "vectors": 188,
           "newFindingRules": 0,
           "newFindingVectors": 0
         },
         "conformanceStatus": {
-          "fail": 25,
+          "fail": 26,
           "not-executed": 105,
-          "pass": 102,
-          "unsupported": 84
+          "pass": 100,
+          "unsupported": 85
         },
         "adapter": {
-          "handled": 5644,
-          "supported": 4679,
-          "pass": 4492,
-          "fail": 187,
-          "unsupported": 965,
-          "rulesWithAdapter": 198,
-          "rulesWithAdapterExecution": 164,
+          "handled": 5706,
+          "supported": 4726,
+          "pass": 4538,
+          "fail": 188,
+          "unsupported": 980,
+          "rulesWithAdapter": 201,
+          "rulesWithAdapterExecution": 167,
           "rulesAllUnsupported": 34
         },
         "crosswalk": {
@@ -1321,12 +1322,12 @@
         "existingOracle": {
           "executed": 549,
           "fileLevel": 626,
-          "unionLower": 5102,
-          "unionUpper": 5102,
+          "unionLower": 5149,
+          "unionUpper": 5149,
           "unionTotal": 7428,
-          "unionPct": 68.69,
-          "adapterSupportedPct": 62.99,
-          "adapterHandledPct": 75.98
+          "unionPct": 69.32,
+          "adapterSupportedPct": 63.62,
+          "adapterHandledPct": 76.82
         }
       },
       "signOff": {
@@ -5857,31 +5858,31 @@
     },
     "counts": {
       "mismatch": {
-        "rules": 25,
-        "vectors": 187,
+        "rules": 26,
+        "vectors": 188,
         "newFindingRules": 0,
         "newFindingVectors": 0
       },
       "conformanceStatus": {
-        "fail": 25,
+        "fail": 26,
         "not-executed": 105,
-        "pass": 102,
-        "unsupported": 84
+        "pass": 100,
+        "unsupported": 85
       },
       "conformance": {
-        "pass": 102,
-        "fail": 25,
-        "unsupported": 84,
+        "pass": 100,
+        "fail": 26,
+        "unsupported": 85,
         "notExecuted": 105
       },
       "adapter": {
-        "handled": 5644,
-        "supported": 4679,
-        "pass": 4492,
-        "fail": 187,
-        "unsupported": 965,
-        "rulesWithAdapter": 198,
-        "rulesWithAdapterExecution": 164,
+        "handled": 5706,
+        "supported": 4726,
+        "pass": 4538,
+        "fail": 188,
+        "unsupported": 980,
+        "rulesWithAdapter": 201,
+        "rulesWithAdapterExecution": 167,
         "rulesAllUnsupported": 34
       },
       "crosswalk": {
@@ -5900,12 +5901,12 @@
       "existingOracle": {
         "executed": 549,
         "fileLevel": 626,
-        "unionLower": 5102,
-        "unionUpper": 5102,
+        "unionLower": 5149,
+        "unionUpper": 5149,
         "unionTotal": 7428,
-        "unionPct": 68.69,
-        "adapterSupportedPct": 62.99,
-        "adapterHandledPct": 75.98
+        "unionPct": 69.32,
+        "adapterSupportedPct": 63.62,
+        "adapterHandledPct": 76.82
       },
       "classes": {
         "data-only": 17,
@@ -5921,8 +5922,8 @@
         "P2": 3,
         "none": 253
       },
-      "mismatchRuleCount": 25,
-      "mismatchVectorCount": 187,
+      "mismatchRuleCount": 26,
+      "mismatchVectorCount": 188,
       "runtimeHandoffRules": 265
     },
     "mismatchRules": [
@@ -6835,6 +6836,42 @@
         }
       },
       {
+        "ruleId": "skill.heal",
+        "domain": "D3",
+        "mismatchCount": 1,
+        "vectorNames": [
+          "heal-tie-round"
+        ],
+        "divergenceRefs": [
+          "skill.heal#1",
+          "skill.heal#2"
+        ],
+        "handoffIssue": "https://github.com/TON14/L2Solo/issues/331",
+        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (Immediate heal branches: heal, healPercent, healStatic, healCleanse and healHot), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/331.",
+        "crosswalkVerdict": null,
+        "crosswalkRuntimeLag": false,
+        "divergenceClassifications": [
+          "documented_behavior",
+          "scope_note"
+        ],
+        "modelCorrectionDecisionIds": [],
+        "status": "fail",
+        "leanStatus": "math-model",
+        "refinementStatus": "none",
+        "oracleVectorsTotal": 18,
+        "adapter": {
+          "expected": true,
+          "hasAdapter": true,
+          "vectors": 18,
+          "executed": 18,
+          "supported": 9,
+          "pass": 8,
+          "fail": 1,
+          "unsupported": 9,
+          "allUnsupported": false
+        }
+      },
+      {
         "ruleId": "weight.penalty_grade_and_effects",
         "domain": "D3",
         "mismatchCount": 4,
@@ -7032,10 +7069,10 @@
     },
     "statusBuckets": {
       "byStatus": {
-        "fail": 25,
+        "fail": 26,
         "not-executed": 105,
-        "pass": 102,
-        "unsupported": 84
+        "pass": 100,
+        "unsupported": 85
       },
       "failRuleIds": [
         "aggro.detection",
@@ -7062,6 +7099,7 @@
         "rates.preset_normalization",
         "rates.progression_profile",
         "sa.weapon_passives",
+        "skill.heal",
         "weight.penalty_grade_and_effects"
       ],
       "mismatchRuleIds": [
@@ -7089,6 +7127,7 @@
         "rates.preset_normalization",
         "rates.progression_profile",
         "sa.weapon_passives",
+        "skill.heal",
         "weight.penalty_grade_and_effects"
       ],
       "passRuleIds": [
@@ -7173,8 +7212,6 @@
         "shot.loading_consumption",
         "siege.castle_services_and_recovery",
         "siege.zone_and_territory",
-        "skill.cast_timeline",
-        "skill.heal",
         "skill.item_skill_use",
         "skillreq.weapon_mask_and_weapons_allowed",
         "sp.give_sp_skill",
@@ -7197,8 +7234,8 @@
       ]
     },
     "unsupported": {
-      "vectors": 965,
-      "rules": 95,
+      "vectors": 980,
+      "rules": 97,
       "allUnsupportedRules": 34,
       "allUnsupportedVectors": 658
     },
@@ -7369,9 +7406,10 @@
       {
         "issue": "https://github.com/TON14/L2Solo/issues/331",
         "rules": [
+          "skill.heal",
           "weight.penalty_grade_and_effects"
         ],
-        "mismatchVectorCount": 4
+        "mismatchVectorCount": 5
       },
       {
         "issue": "https://github.com/TON14/L2Solo/issues/361",
@@ -7730,7 +7768,7 @@
       "zone.town_peace_containment",
       "zone.water_underwater"
     ],
-    "zeroNewFindingStatement": "0 new-finding: all 25 mismatch rules / 187 mismatch vectors are documented divergence or runtime parity lag; no new semantic target is introduced in the Goal v14 Lean-complete reference-perfect baseline (target-vector mismatches such as magic.resist_outcome remain explained by the crosswalk as frozen adapter/runtime lag).",
+    "zeroNewFindingStatement": "0 new-finding: all 26 mismatch rules / 188 mismatch vectors are documented divergence or runtime parity lag; no new semantic target is introduced in the Goal v14 Lean-complete reference-perfect baseline (target-vector mismatches such as magic.resist_outcome remain explained by the crosswalk as frozen adapter/runtime lag).",
     "runtimeEquivalenceObligationsSeparate": true
   },
   "domains": [
@@ -14755,7 +14793,7 @@
         ],
         "oracleVectorCount": 17,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "pass",
+        "conformanceStatus": "unsupported",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -14897,7 +14935,7 @@
         ],
         "oracleVectorCount": 18,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "pass",
+        "conformanceStatus": "fail",
         "gapStatus": "open",
         "handoffPriority": "none"
       },
