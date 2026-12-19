@@ -1436,10 +1436,10 @@
       "executed": 19,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 0,
+      "pass": 11,
       "ruleId": "item.pet_locked_guards",
-      "supported": 0,
-      "unsupported": 19,
+      "supported": 11,
+      "unsupported": 8,
       "vectors": 19
     },
     {
@@ -3313,12 +3313,12 @@
       "vectors": 17
     },
     {
-      "executed": 0,
+      "executed": 20,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 20,
       "ruleId": "trade.item_eligibility",
-      "supported": 0,
+      "supported": 20,
       "unsupported": 0,
       "vectors": 20
     },
@@ -3363,12 +3363,12 @@
       "vectors": 26
     },
     {
-      "executed": 0,
+      "executed": 30,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 30,
       "ruleId": "warehouse.item_eligibility",
-      "supported": 0,
+      "supported": 30,
       "unsupported": 0,
       "vectors": 30
     },
@@ -3436,14 +3436,14 @@
   "schemaVersion": 1,
   "tool": "l2-c4-conformance",
   "totals": {
-    "executed": 6199,
+    "executed": 6249,
     "fail": 11,
-    "pass": 5472,
+    "pass": 5533,
     "rules": 316,
-    "rulesWithAdapter": 210,
-    "rulesWithAdapterExecution": 188,
-    "supported": 5483,
-    "unsupported": 716,
+    "rulesWithAdapter": 212,
+    "rulesWithAdapterExecution": 191,
+    "supported": 5544,
+    "unsupported": 705,
     "vectors": 7428
   },
   "unsupported": [
@@ -5309,115 +5309,49 @@
     },
     {
       "file": "item-rules.json",
-      "message": "item.pet_locked_guards: petLocked(inUse, dead, expired) exists only in Lean C4Spec/Items.lean and pre-cutover JS; no Rust pure function in dependency crates computes pet-metadata lock state (l2-items-core::paperdoll::is_drop_restricted covers fixed item ids 5789/5790/3870/regalia only, and l2-cold-world-core::pk_drop::PkDropItemInfo::eligible is PK-death drop policy, not this predicate)",
-      "ruleId": "item.pet_locked_guards",
-      "vectorId": "pet-state-false-false-false"
-    },
-    {
-      "file": "item-rules.json",
-      "message": "item.pet_locked_guards: petLocked(inUse, dead, expired) exists only in Lean C4Spec/Items.lean and pre-cutover JS; no Rust pure function in dependency crates computes pet-metadata lock state (l2-items-core::paperdoll::is_drop_restricted covers fixed item ids 5789/5790/3870/regalia only, and l2-cold-world-core::pk_drop::PkDropItemInfo::eligible is PK-death drop policy, not this predicate)",
-      "ruleId": "item.pet_locked_guards",
-      "vectorId": "pet-state-true-false-false"
-    },
-    {
-      "file": "item-rules.json",
-      "message": "item.pet_locked_guards: petLocked(inUse, dead, expired) exists only in Lean C4Spec/Items.lean and pre-cutover JS; no Rust pure function in dependency crates computes pet-metadata lock state (l2-items-core::paperdoll::is_drop_restricted covers fixed item ids 5789/5790/3870/regalia only, and l2-cold-world-core::pk_drop::PkDropItemInfo::eligible is PK-death drop policy, not this predicate)",
-      "ruleId": "item.pet_locked_guards",
-      "vectorId": "pet-state-false-true-false"
-    },
-    {
-      "file": "item-rules.json",
-      "message": "item.pet_locked_guards: petLocked(inUse, dead, expired) exists only in Lean C4Spec/Items.lean and pre-cutover JS; no Rust pure function in dependency crates computes pet-metadata lock state (l2-items-core::paperdoll::is_drop_restricted covers fixed item ids 5789/5790/3870/regalia only, and l2-cold-world-core::pk_drop::PkDropItemInfo::eligible is PK-death drop policy, not this predicate)",
-      "ruleId": "item.pet_locked_guards",
-      "vectorId": "pet-state-false-false-true"
-    },
-    {
-      "file": "item-rules.json",
-      "message": "item.pet_locked_guards: petLocked(inUse, dead, expired) exists only in Lean C4Spec/Items.lean and pre-cutover JS; no Rust pure function in dependency crates computes pet-metadata lock state (l2-items-core::paperdoll::is_drop_restricted covers fixed item ids 5789/5790/3870/regalia only, and l2-cold-world-core::pk_drop::PkDropItemInfo::eligible is PK-death drop policy, not this predicate)",
-      "ruleId": "item.pet_locked_guards",
-      "vectorId": "pet-state-true-true-true"
-    },
-    {
-      "file": "item-rules.json",
-      "message": "item.pet_locked_guards: per-boundary pet-locked guards (sell/trade/warehouse-deposit/warehouse-withdraw/private-store/drop/craft-material) live only in private l2-server runtime guards and pre-cutover JS; no shared pure guard function exists (native guards are inconsistent, issue 337); is_drop_restricted and PkDropPolicy are different predicates",
+      "message": "item.pet_locked_guards: boundary 'sell' has no pure-core pet_locked parameter",
       "ruleId": "item.pet_locked_guards",
       "vectorId": "boundary-sell-alive"
     },
     {
       "file": "item-rules.json",
-      "message": "item.pet_locked_guards: per-boundary pet-locked guards (sell/trade/warehouse-deposit/warehouse-withdraw/private-store/drop/craft-material) live only in private l2-server runtime guards and pre-cutover JS; no shared pure guard function exists (native guards are inconsistent, issue 337); is_drop_restricted and PkDropPolicy are different predicates",
+      "message": "item.pet_locked_guards: boundary 'sell' has no pure-core pet_locked parameter",
       "ruleId": "item.pet_locked_guards",
       "vectorId": "boundary-sell-locked"
     },
     {
       "file": "item-rules.json",
-      "message": "item.pet_locked_guards: per-boundary pet-locked guards (sell/trade/warehouse-deposit/warehouse-withdraw/private-store/drop/craft-material) live only in private l2-server runtime guards and pre-cutover JS; no shared pure guard function exists (native guards are inconsistent, issue 337); is_drop_restricted and PkDropPolicy are different predicates",
-      "ruleId": "item.pet_locked_guards",
-      "vectorId": "boundary-trade-alive"
-    },
-    {
-      "file": "item-rules.json",
-      "message": "item.pet_locked_guards: per-boundary pet-locked guards (sell/trade/warehouse-deposit/warehouse-withdraw/private-store/drop/craft-material) live only in private l2-server runtime guards and pre-cutover JS; no shared pure guard function exists (native guards are inconsistent, issue 337); is_drop_restricted and PkDropPolicy are different predicates",
-      "ruleId": "item.pet_locked_guards",
-      "vectorId": "boundary-trade-locked"
-    },
-    {
-      "file": "item-rules.json",
-      "message": "item.pet_locked_guards: per-boundary pet-locked guards (sell/trade/warehouse-deposit/warehouse-withdraw/private-store/drop/craft-material) live only in private l2-server runtime guards and pre-cutover JS; no shared pure guard function exists (native guards are inconsistent, issue 337); is_drop_restricted and PkDropPolicy are different predicates",
-      "ruleId": "item.pet_locked_guards",
-      "vectorId": "boundary-warehouse-deposit-alive"
-    },
-    {
-      "file": "item-rules.json",
-      "message": "item.pet_locked_guards: per-boundary pet-locked guards (sell/trade/warehouse-deposit/warehouse-withdraw/private-store/drop/craft-material) live only in private l2-server runtime guards and pre-cutover JS; no shared pure guard function exists (native guards are inconsistent, issue 337); is_drop_restricted and PkDropPolicy are different predicates",
-      "ruleId": "item.pet_locked_guards",
-      "vectorId": "boundary-warehouse-deposit-locked"
-    },
-    {
-      "file": "item-rules.json",
-      "message": "item.pet_locked_guards: per-boundary pet-locked guards (sell/trade/warehouse-deposit/warehouse-withdraw/private-store/drop/craft-material) live only in private l2-server runtime guards and pre-cutover JS; no shared pure guard function exists (native guards are inconsistent, issue 337); is_drop_restricted and PkDropPolicy are different predicates",
-      "ruleId": "item.pet_locked_guards",
-      "vectorId": "boundary-warehouse-withdraw-alive"
-    },
-    {
-      "file": "item-rules.json",
-      "message": "item.pet_locked_guards: per-boundary pet-locked guards (sell/trade/warehouse-deposit/warehouse-withdraw/private-store/drop/craft-material) live only in private l2-server runtime guards and pre-cutover JS; no shared pure guard function exists (native guards are inconsistent, issue 337); is_drop_restricted and PkDropPolicy are different predicates",
-      "ruleId": "item.pet_locked_guards",
-      "vectorId": "boundary-warehouse-withdraw-locked"
-    },
-    {
-      "file": "item-rules.json",
-      "message": "item.pet_locked_guards: per-boundary pet-locked guards (sell/trade/warehouse-deposit/warehouse-withdraw/private-store/drop/craft-material) live only in private l2-server runtime guards and pre-cutover JS; no shared pure guard function exists (native guards are inconsistent, issue 337); is_drop_restricted and PkDropPolicy are different predicates",
+      "message": "item.pet_locked_guards: boundary 'private-store' has no pure-core pet_locked parameter",
       "ruleId": "item.pet_locked_guards",
       "vectorId": "boundary-private-store-alive"
     },
     {
       "file": "item-rules.json",
-      "message": "item.pet_locked_guards: per-boundary pet-locked guards (sell/trade/warehouse-deposit/warehouse-withdraw/private-store/drop/craft-material) live only in private l2-server runtime guards and pre-cutover JS; no shared pure guard function exists (native guards are inconsistent, issue 337); is_drop_restricted and PkDropPolicy are different predicates",
+      "message": "item.pet_locked_guards: boundary 'private-store' has no pure-core pet_locked parameter",
       "ruleId": "item.pet_locked_guards",
       "vectorId": "boundary-private-store-locked"
     },
     {
       "file": "item-rules.json",
-      "message": "item.pet_locked_guards: per-boundary pet-locked guards (sell/trade/warehouse-deposit/warehouse-withdraw/private-store/drop/craft-material) live only in private l2-server runtime guards and pre-cutover JS; no shared pure guard function exists (native guards are inconsistent, issue 337); is_drop_restricted and PkDropPolicy are different predicates",
+      "message": "item.pet_locked_guards: boundary 'drop' has no pure-core pet_locked parameter",
       "ruleId": "item.pet_locked_guards",
       "vectorId": "boundary-drop-alive"
     },
     {
       "file": "item-rules.json",
-      "message": "item.pet_locked_guards: per-boundary pet-locked guards (sell/trade/warehouse-deposit/warehouse-withdraw/private-store/drop/craft-material) live only in private l2-server runtime guards and pre-cutover JS; no shared pure guard function exists (native guards are inconsistent, issue 337); is_drop_restricted and PkDropPolicy are different predicates",
+      "message": "item.pet_locked_guards: boundary 'drop' has no pure-core pet_locked parameter",
       "ruleId": "item.pet_locked_guards",
       "vectorId": "boundary-drop-locked"
     },
     {
       "file": "item-rules.json",
-      "message": "item.pet_locked_guards: per-boundary pet-locked guards (sell/trade/warehouse-deposit/warehouse-withdraw/private-store/drop/craft-material) live only in private l2-server runtime guards and pre-cutover JS; no shared pure guard function exists (native guards are inconsistent, issue 337); is_drop_restricted and PkDropPolicy are different predicates",
+      "message": "item.pet_locked_guards: boundary 'craft-material' has no pure-core pet_locked parameter",
       "ruleId": "item.pet_locked_guards",
       "vectorId": "boundary-craft-material-alive"
     },
     {
       "file": "item-rules.json",
-      "message": "item.pet_locked_guards: per-boundary pet-locked guards (sell/trade/warehouse-deposit/warehouse-withdraw/private-store/drop/craft-material) live only in private l2-server runtime guards and pre-cutover JS; no shared pure guard function exists (native guards are inconsistent, issue 337); is_drop_restricted and PkDropPolicy are different predicates",
+      "message": "item.pet_locked_guards: boundary 'craft-material' has no pure-core pet_locked parameter",
       "ruleId": "item.pet_locked_guards",
       "vectorId": "boundary-craft-material-locked"
     },

@@ -9,7 +9,11 @@ use l2_c4_protocol::economy_responses::{
     encode_ware_house_deposit_list, encode_ware_house_withdrawal_list, WAREHOUSE_ITEM_F64_STRIDE,
 };
 use l2_c4_protocol::game_responses::{encode_action_failed, encode_console_text};
-use l2_items_core::paperdoll::is_castle_regalia;
+use l2_items_core::eligibility::{
+    can_deposit_item as can_deposit_item_core,
+    is_warehouse_npc_talk as is_warehouse_npc_talk_core,
+    WAREHOUSE_INTERACTION_RADIUS,
+};
 use l2_quest_core::{mid_quest, registry::disabled_reason, scripted, second_prof};
 use l2_world_data::ADENA_ITEM_ID;
 
@@ -24,8 +28,6 @@ use super::items::refresh_actor_equipment_and_stats;
 use super::npc_dialog::send_npc_html;
 use super::*;
 
-const WAREHOUSE_INTERACTION_RADIUS: f64 = 300.0;
-const ARENA_MANAGER_NPC_ID: u32 = 8225;
 const SYSMSG_INVENTORY_FULL: i32 = 129;
 const SYSMSG_NOT_ENOUGH_ADENA: i32 = 279;
 const SYSMSG_WEIGHT_LIMIT: i32 = 422;
@@ -44,12 +46,7 @@ pub(super) struct ActiveWarehouse {
 /// Returns `true` when the NPC uses the generic warehouse greeting (`NpcTalk.js::WAREHOUSE_TITLE`).
 #[inline]
 pub(super) fn is_warehouse_npc_talk(npc_self_id: u32, title: &str) -> bool {
-    if npc_self_id == ARENA_MANAGER_NPC_ID {
-        return false;
-    }
-    title.eq_ignore_ascii_case("Warehouse Keeper")
-        || title.eq_ignore_ascii_case("Warehouse Chief")
-        || title.eq_ignore_ascii_case("Warehouse Freightman")
+    is_warehouse_npc_talk_core(npc_self_id, title)
 }
 
 fn extra_quest_npcs() -> &'static HashSet<i32> {
@@ -119,14 +116,18 @@ fn total_adena_of(items: &[ItemRecord]) -> i64 {
 /// Mirrors `WarehouseItemRules.js::canDeposit(item)`.
 #[inline]
 fn can_deposit_item(world_data: &LoadedWorldData, item: &ItemRecord) -> bool {
-    if item.amount <= 0 || item.equipped || is_castle_regalia(item.self_id) || item.class2 == 3 {
-        return false;
-    }
-    let is_quest = world_data
+    let kind = world_data
         .static_world
         .get_item_meta(item.self_id)
-        .is_some_and(|m| m.kind == "Other.Quest");
-    !is_quest
+        .map(|m| m.kind.as_str());
+    can_deposit_item_core(
+        item.self_id,
+        item.amount,
+        item.equipped,
+        i32::from(item.class2),
+        kind,
+        false,
+    )
 }
 
 #[inline]

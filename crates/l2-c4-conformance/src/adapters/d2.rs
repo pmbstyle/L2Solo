@@ -22,6 +22,10 @@ use l2_economy_verified::{
     apply_enchant, merge_stacks, split_stack, transfer_adena, warehouse_deposit,
     warehouse_deposit_fee, warehouse_withdraw, WarehouseState, MAX_STACK,
 };
+use l2_items_core::eligibility::{
+    can_deposit_item, can_withdraw_item, is_pet_locked, is_tradeable_item,
+    is_warehouse_actor_blocked, is_warehouse_npc_allowed, validate_trade_offer_line,
+};
 use l2_items_core::enchant_rules::{
     crystal_count, crystal_id_for_grade, enchant_category, enchant_chance, is_safe_enchant,
     max_enchant_for, resolve_enchant_scroll, valid_enchant_target, EnchantCategory,
@@ -80,6 +84,8 @@ pub fn adapter(rule: &str) -> Option<AdapterFn> {
         "item.pet_locked_guards" => Some(item_pet_locked_guards),
         "store.settlement_conservation" => Some(store_settlement_conservation),
         "store.limits_and_restrictions" => Some(store_limits_and_restrictions),
+        "warehouse.item_eligibility" => Some(warehouse_item_eligibility),
+        "trade.item_eligibility" => Some(trade_item_eligibility),
         "craft.craft_level_and_learning" => Some(craft_craft_level_and_learning),
         "craft.material_and_limits" => Some(craft_material_and_limits),
         "trade.settlement_conservation" => Some(trade_settlement_conservation),
@@ -3374,24 +3380,192 @@ fn item_data_reference_integrity(vector: &Value) -> Outcome {
 
 fn item_pet_locked_guards(vector: &Value) -> Outcome {
     let inputs = vector.get("inputs").unwrap_or(&Value::Null);
+    let Some(expected) = vector.get("expected") else {
+        return Outcome::Unsupported("item.pet_locked_guards: missing expected".into());
+    };
+    let mut diffs = Vec::new();
+    // Shape 1: petLocked state (`l2_items_core::eligibility::is_pet_locked`).
     if inputs.get("inUse").is_some()
         || inputs.get("dead").is_some()
         || inputs.get("expired").is_some()
     {
-        return Outcome::Unsupported(
-            "item.pet_locked_guards: petLocked(inUse, dead, expired) exists only in Lean C4Spec/Items.lean and pre-cutover JS; no Rust pure function in dependency crates computes pet-metadata lock state (l2-items-core::paperdoll::is_drop_restricted covers fixed item ids 5789/5790/3870/regalia only, and l2-cold-world-core::pk_drop::PkDropItemInfo::eligible is PK-death drop policy, not this predicate)"
-                .to_string(),
-        );
+        let (Some(in_use), Some(dead), Some(expired)) =
+            (b(inputs, "inUse"), b(inputs, "dead"), b(inputs, "expired"))
+        else {
+            return Outcome::Unsupported("item.pet_locked_guards: incomplete pet-lock booleans".into());
+        };
+        if expected.get("petLocked").is_none() {
+            return Outcome::Unsupported("item.pet_locked_guards: missing expected.petLocked".into());
+        }
+        expect_b(expected, "petLocked", is_pet_locked(in_use, dead, expired), &mut diffs);
+        return finish(diffs);
     }
-    if inputs.get("boundary").is_some() {
-        return Outcome::Unsupported(
-            "item.pet_locked_guards: per-boundary pet-locked guards (sell/trade/warehouse-deposit/warehouse-withdraw/private-store/drop/craft-material) live only in private l2-server runtime guards and pre-cutover JS; no shared pure guard function exists (native guards are inconsistent, issue 337); is_drop_restricted and PkDropPolicy are different predicates"
-                .to_string(),
-        );
+    // Shape 2: per-boundary guards delegated to real pure-core eligibility helpers.
+    if let Some(boundary) = s(inputs, "boundary") {
+        let Some(pet_locked) = b(inputs, "petLocked") else {
+            return Outcome::Unsupported("item.pet_locked_guards: missing petLocked".into());
+        };
+        let otherwise = b(inputs, "otherwiseEligible").unwrap_or(false);
+        let allowed = match boundary {
+            "trade" => otherwise && is_tradeable_item(1060, 1, false, 5, Some("Other.Potion"), pet_locked),
+            "warehouse-deposit" => {
+                otherwise && can_deposit_item(1060, 1, false, 5, Some("Other.Potion"), pet_locked)
+            }
+            "warehouse-withdraw" => otherwise && can_withdraw_item(true, pet_locked, true, 1, 1),
+            _ => {
+                return Outcome::Unsupported(format!(
+                    "item.pet_locked_guards: boundary '{boundary}' has no pure-core pet_locked parameter"
+                ));
+            }
+        };
+        if expected.get("allowed").is_none() {
+            return Outcome::Unsupported("item.pet_locked_guards: missing expected.allowed".into());
+        }
+        expect_b(expected, "allowed", allowed, &mut diffs);
+        return finish(diffs);
     }
     Outcome::Unsupported(
         "item.pet_locked_guards: unsupported vector shape (expected inUse/dead/expired state or boundary guard inputs)".to_string(),
     )
+}
+
+fn warehouse_item_eligibility(vector: &Value) -> Outcome {
+    let inputs = vector.get("inputs").unwrap_or(&Value::Null);
+    let Some(expected) = vector.get("expected") else {
+        return Outcome::Unsupported("warehouse.item_eligibility: missing expected".into());
+    };
+    let mut diffs = Vec::new();
+    // Shape 1: deposit eligibility.
+    if expected.get("canDeposit").is_some() {
+        let Some(self_id) = i(inputs, "selfId").and_then(|v| u32::try_from(v).ok()) else {
+            return Outcome::Unsupported("warehouse.item_eligibility: invalid selfId".into());
+        };
+        let amount = i(inputs, "amount").unwrap_or(0);
+        let equipped = b(inputs, "equipped").unwrap_or(false);
+        let pet_locked = b(inputs, "petLocked").unwrap_or(false);
+        let Ok(class2) = i32::try_from(i(inputs, "class2").unwrap_or(0)) else {
+            return Outcome::Unsupported("warehouse.item_eligibility: class2 out of i32 range".into());
+        };
+        let kind = s(inputs, "kind");
+        expect_b(
+            expected,
+            "canDeposit",
+            can_deposit_item(self_id, amount, equipped, class2, kind, pet_locked),
+            &mut diffs,
+        );
+        return finish(diffs);
+    }
+    // Shape 2: withdraw eligibility.
+    if inputs.get("ownedByAccount").is_some() {
+        if expected.get("allowed").is_none() {
+            return Outcome::Unsupported("warehouse.item_eligibility: missing expected.allowed".into());
+        }
+        let owned = b(inputs, "ownedByAccount").unwrap_or(false);
+        let pet_locked = b(inputs, "petLocked").unwrap_or(false);
+        let stackable = b(inputs, "stackable").unwrap_or(false);
+        let row_amount = i(inputs, "rowAmount").unwrap_or(0);
+        let req = i(inputs, "amountRequested").unwrap_or(0);
+        expect_b(
+            expected,
+            "allowed",
+            can_withdraw_item(owned, pet_locked, stackable, row_amount, req),
+            &mut diffs,
+        );
+        return finish(diffs);
+    }
+    // Shape 3: actor-state block.
+    if inputs.get("activeEnchant").is_some() {
+        if expected.get("blocked").is_none() && expected.get("allowed").is_none() {
+            return Outcome::Unsupported("warehouse.item_eligibility: missing expected.blocked/allowed".into());
+        }
+        let blocked = is_warehouse_actor_blocked(
+            b(inputs, "dead").unwrap_or(false),
+            b(inputs, "leaving").unwrap_or(false),
+            b(inputs, "privateStore").unwrap_or(false),
+            b(inputs, "activeEnchant").unwrap_or(false),
+            b(inputs, "activeTrade").unwrap_or(false),
+        );
+        expect_b(expected, "blocked", blocked, &mut diffs);
+        expect_b(expected, "allowed", !blocked, &mut diffs);
+        return finish(diffs);
+    }
+    // Shape 4: warehouse NPC talk & range.
+    if let Some(title) = s(inputs, "title") {
+        if expected.get("allowed").is_none() {
+            return Outcome::Unsupported("warehouse.item_eligibility: missing expected.allowed".into());
+        }
+        let living = b(inputs, "living").unwrap_or(false);
+        let window_open = b(inputs, "windowOpen").unwrap_or(false);
+        let distance = f(inputs, "distance").unwrap_or(f64::NAN);
+        let arena_manager = b(inputs, "arenaManager").unwrap_or(false);
+        let npc_id = if arena_manager {
+            l2_items_core::eligibility::ARENA_MANAGER_NPC_ID
+        } else {
+            0
+        };
+        let allowed = is_warehouse_npc_allowed(
+            npc_id,
+            title,
+            living,
+            window_open,
+            distance,
+            arena_manager,
+        );
+        expect_b(expected, "allowed", allowed, &mut diffs);
+        return finish(diffs);
+    }
+    Outcome::Unsupported("warehouse.item_eligibility: unrecognized vector shape".into())
+}
+
+fn trade_item_eligibility(vector: &Value) -> Outcome {
+    let inputs = vector.get("inputs").unwrap_or(&Value::Null);
+    let Some(expected) = vector.get("expected") else {
+        return Outcome::Unsupported("trade.item_eligibility: missing expected".into());
+    };
+    let mut diffs = Vec::new();
+    // Shape 1: item tradability.
+    if expected.get("tradable").is_some() {
+        let Some(self_id) = i(inputs, "selfId").and_then(|v| u32::try_from(v).ok()) else {
+            return Outcome::Unsupported("trade.item_eligibility: invalid selfId".into());
+        };
+        let amount = i(inputs, "amount").unwrap_or(0);
+        let equipped = b(inputs, "equipped").unwrap_or(false);
+        let pet_locked = b(inputs, "petLocked").unwrap_or(false);
+        let Ok(class2) = i32::try_from(i(inputs, "class2").unwrap_or(0)) else {
+            return Outcome::Unsupported("trade.item_eligibility: class2 out of i32 range".into());
+        };
+        let kind = s(inputs, "kind");
+        expect_b(
+            expected,
+            "tradable",
+            is_tradeable_item(self_id, amount, equipped, class2, kind, pet_locked),
+            &mut diffs,
+        );
+        return finish(diffs);
+    }
+    // Shape 2: offer line validation.
+    if inputs.get("lines").is_some() {
+        if expected.get("allowed").is_none() && expected.get("reason").is_none() {
+            return Outcome::Unsupported("trade.item_eligibility: missing expected.allowed/reason".into());
+        }
+        let Some(lines) = i(inputs, "lines").and_then(|v| usize::try_from(v).ok()) else {
+            return Outcome::Unsupported("trade.item_eligibility: invalid lines count".into());
+        };
+        let dup = b(inputs, "duplicateObjectId").unwrap_or(false);
+        let stackable = b(inputs, "stackable").unwrap_or(false);
+        let amount = i(inputs, "amount").unwrap_or(0);
+        let owned = i(inputs, "owned").unwrap_or(0);
+        let reason = validate_trade_offer_line(lines, dup, stackable, amount, owned);
+        expect_b(expected, "allowed", reason.is_none(), &mut diffs);
+        if let Some(exp_r) = expected.get("reason") {
+            let act_r = reason.map_or(Value::Null, |r| Value::String(r.to_string()));
+            if exp_r != &act_r {
+                diffs.push(format!("reason: expected {exp_r}, actual {act_r}"));
+            }
+        }
+        return finish(diffs);
+    }
+    Outcome::Unsupported("trade.item_eligibility: unrecognized vector shape".into())
 }
 
 fn store_settlement_conservation(vector: &Value) -> Outcome {

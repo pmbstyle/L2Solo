@@ -1073,23 +1073,23 @@
       },
       "conformanceClass": {
         "data-only": 17,
-        "known-divergence": 40,
+        "known-divergence": 38,
         "model-only": 10,
         "runtime-path": 31,
-        "uncovered": 26,
-        "vector-executable": 192
+        "uncovered": 25,
+        "vector-executable": 195
       },
       "conformanceStatus": {
         "fail": 5,
-        "not-executed": 103,
-        "pass": 124,
+        "not-executed": 101,
+        "pass": 126,
         "unsupported": 84
       },
       "handoffPriority": {
-        "P0": 15,
+        "P0": 14,
         "P1": 40,
         "P2": 2,
-        "none": 259
+        "none": 260
       },
       "bridgedRules": 27,
       "bridgedProven": 25,
@@ -1134,30 +1134,30 @@
         "rulesAtTarget": 316
       },
       "conformance": {
-        "pass": 124,
+        "pass": 126,
         "fail": 5,
         "unsupported": 84,
-        "notExecuted": 103
+        "notExecuted": 101
       },
       "adapter": {
-        "handled": 6199,
-        "supported": 5483,
-        "pass": 5472,
+        "handled": 6249,
+        "supported": 5544,
+        "pass": 5533,
         "fail": 11,
-        "unsupported": 716,
-        "rulesWithAdapter": 210,
-        "rulesWithAdapterExecution": 188,
-        "rulesAllUnsupported": 22
+        "unsupported": 705,
+        "rulesWithAdapter": 212,
+        "rulesWithAdapterExecution": 191,
+        "rulesAllUnsupported": 21
       },
       "existingOracle": {
         "executed": 549,
         "fileLevel": 626,
-        "unionLower": 5537,
-        "unionUpper": 5537,
+        "unionLower": 5598,
+        "unionUpper": 5598,
         "unionTotal": 7428,
-        "unionPct": 74.54,
-        "adapterSupportedPct": 73.82,
-        "adapterHandledPct": 83.45
+        "unionPct": 75.36,
+        "adapterSupportedPct": 74.64,
+        "adapterHandledPct": 84.13
       },
       "existingTests": {
         "binaries": 6,
@@ -1271,19 +1271,19 @@
         },
         "conformanceStatus": {
           "fail": 5,
-          "not-executed": 103,
-          "pass": 124,
+          "not-executed": 101,
+          "pass": 126,
           "unsupported": 84
         },
         "adapter": {
-          "handled": 6199,
-          "supported": 5483,
-          "pass": 5472,
+          "handled": 6249,
+          "supported": 5544,
+          "pass": 5533,
           "fail": 11,
-          "unsupported": 716,
-          "rulesWithAdapter": 210,
-          "rulesWithAdapterExecution": 188,
-          "rulesAllUnsupported": 22
+          "unsupported": 705,
+          "rulesWithAdapter": 212,
+          "rulesWithAdapterExecution": 191,
+          "rulesAllUnsupported": 21
         },
         "crosswalk": {
           "entries": 10,
@@ -1301,12 +1301,12 @@
         "existingOracle": {
           "executed": 549,
           "fileLevel": 626,
-          "unionLower": 5537,
-          "unionUpper": 5537,
+          "unionLower": 5598,
+          "unionUpper": 5598,
           "unionTotal": 7428,
-          "unionPct": 74.54,
-          "adapterSupportedPct": 73.82,
-          "adapterHandledPct": 83.45
+          "unionPct": 75.36,
+          "adapterSupportedPct": 74.64,
+          "adapterHandledPct": 84.13
         }
       },
       "signOff": {
@@ -5844,25 +5844,25 @@
       },
       "conformanceStatus": {
         "fail": 5,
-        "not-executed": 103,
-        "pass": 124,
+        "not-executed": 101,
+        "pass": 126,
         "unsupported": 84
       },
       "conformance": {
-        "pass": 124,
+        "pass": 126,
         "fail": 5,
         "unsupported": 84,
-        "notExecuted": 103
+        "notExecuted": 101
       },
       "adapter": {
-        "handled": 6199,
-        "supported": 5483,
-        "pass": 5472,
+        "handled": 6249,
+        "supported": 5544,
+        "pass": 5533,
         "fail": 11,
-        "unsupported": 716,
-        "rulesWithAdapter": 210,
-        "rulesWithAdapterExecution": 188,
-        "rulesAllUnsupported": 22
+        "unsupported": 705,
+        "rulesWithAdapter": 212,
+        "rulesWithAdapterExecution": 191,
+        "rulesAllUnsupported": 21
       },
       "crosswalk": {
         "entries": 10,
@@ -5880,26 +5880,26 @@
       "existingOracle": {
         "executed": 549,
         "fileLevel": 626,
-        "unionLower": 5537,
-        "unionUpper": 5537,
+        "unionLower": 5598,
+        "unionUpper": 5598,
         "unionTotal": 7428,
-        "unionPct": 74.54,
-        "adapterSupportedPct": 73.82,
-        "adapterHandledPct": 83.45
+        "unionPct": 75.36,
+        "adapterSupportedPct": 74.64,
+        "adapterHandledPct": 84.13
       },
       "classes": {
         "data-only": 17,
-        "known-divergence": 40,
+        "known-divergence": 38,
         "model-only": 10,
         "runtime-path": 31,
-        "uncovered": 26,
-        "vector-executable": 192
+        "uncovered": 25,
+        "vector-executable": 195
       },
       "handoffPriority": {
-        "P0": 15,
+        "P0": 14,
         "P1": 40,
         "P2": 2,
-        "none": 259
+        "none": 260
       },
       "mismatchRuleCount": 5,
       "mismatchVectorCount": 11,
@@ -6112,8 +6112,8 @@
     "statusBuckets": {
       "byStatus": {
         "fail": 5,
-        "not-executed": 103,
-        "pass": 124,
+        "not-executed": 101,
+        "pass": 126,
         "unsupported": 84
       },
       "failRuleIds": [
@@ -6251,23 +6251,25 @@
         "stats.vitals_and_load",
         "store.limits_and_restrictions",
         "trade.capacity_guards",
+        "trade.item_eligibility",
         "warehouse.capacity",
         "warehouse.deposit_fee",
         "warehouse.deposit_withdraw_conservation",
+        "warehouse.item_eligibility",
         "zone.peace_attack_refusal"
       ]
     },
     "unsupported": {
-      "vectors": 716,
+      "vectors": 705,
       "rules": 85,
-      "allUnsupportedRules": 22,
-      "allUnsupportedVectors": 396
+      "allUnsupportedRules": 21,
+      "allUnsupportedVectors": 377
     },
     "notExecuted": {
-      "count": 103,
+      "count": 101,
       "byClass": {
         "data-only": 17,
-        "known-divergence": 37,
+        "known-divergence": 35,
         "model-only": 10,
         "runtime-path": 30,
         "uncovered": 9
@@ -6276,7 +6278,7 @@
         "P0": 11,
         "P1": 27,
         "P2": 1,
-        "none": 64
+        "none": 62
       }
     },
     "blocking": {
@@ -10703,10 +10705,10 @@
           "oracle-vectors/item-rules.json"
         ],
         "oracleVectorCount": 19,
-        "conformanceClass": "uncovered",
+        "conformanceClass": "vector-executable",
         "conformanceStatus": "unsupported",
         "gapStatus": "open",
-        "handoffPriority": "P0"
+        "handoffPriority": "none"
       },
       "runtimeExpectation": "Goal v15 one-pass clean-core runtime: add pet metadata to GroundItem/AddItemSpec, one shared pet-locked predicate across boundaries, blocked-state drop guards, align sell rules, tests; conditional on pet state #322. Handoff #337/#322.",
       "handoffIssue": "https://github.com/TON14/L2Solo/issues/337",
@@ -11305,8 +11307,8 @@
           "oracle-vectors/trade-settlement.json"
         ],
         "oracleVectorCount": 20,
-        "conformanceClass": "known-divergence",
-        "conformanceStatus": "not-executed",
+        "conformanceClass": "vector-executable",
+        "conformanceStatus": "pass",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -11555,8 +11557,8 @@
           "oracle-vectors/warehouse-eligibility.json"
         ],
         "oracleVectorCount": 30,
-        "conformanceClass": "known-divergence",
-        "conformanceStatus": "not-executed",
+        "conformanceClass": "vector-executable",
+        "conformanceStatus": "pass",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
