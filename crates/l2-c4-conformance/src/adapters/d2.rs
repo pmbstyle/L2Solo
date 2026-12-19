@@ -57,6 +57,7 @@ pub fn adapter(rule: &str) -> Option<AdapterFn> {
         "warehouse.deposit_withdraw_conservation" => Some(warehouse_deposit_withdraw_conservation),
         "inventory.capacity" => Some(inventory_capacity),
         "inventory.weight_limit_and_penalty" => Some(inventory_weight_limit_and_penalty),
+        "weight.penalty_grade_and_effects" => Some(weight_penalty_grade_and_effects),
         "inventory.pickup_capacity" => Some(inventory_pickup_capacity),
         "shop.sell_price_and_guards" => Some(shop_sell_price_and_guards),
         "shop.castle_tax" => Some(shop_castle_tax),
@@ -798,6 +799,69 @@ fn inventory_weight_limit_and_penalty(vector: &Value) -> Outcome {
     }
     if let Some(x) = expected.get("blocksMove").and_then(Value::as_bool) {
         cmp_b("blocksMove", x, blocks_move, &mut diffs);
+    }
+    finish(diffs)
+}
+
+fn weight_penalty_grade_and_effects(vector: &Value) -> Outcome {
+    let inputs = vector.get("inputs").unwrap_or(&Value::Null);
+    if inputs.get("audit").is_some() {
+        return Outcome::Unsupported(
+            "weight.penalty_grade_and_effects: static audit table vector has no single-pair evaluator"
+                .into(),
+        );
+    }
+    let (Some(load), Some(max_load)) = (number_field(inputs, "load"), number_field(inputs, "maxLoad")) else {
+        return Outcome::Unsupported("weight.penalty_grade_and_effects: missing load/maxLoad".into());
+    };
+    let Some(expected) = vector.get("expected") else {
+        return Outcome::Unsupported("weight.penalty_grade_and_effects: missing expected".into());
+    };
+    use l2_bot_party_core::party_loot_pvp::weight_penalty_grade as float_grade;
+    use l2_c4_rules_verified::{
+        weight_penalty_blocks_combat, weight_penalty_blocks_move, weight_penalty_regen_pct,
+        weight_penalty_run_spd_pct,
+    };
+    let grade = float_grade(load, max_load) as u8;
+    let regen = weight_penalty_regen_pct(grade);
+    let run_spd = weight_penalty_run_spd_pct(grade);
+    let wire_run = if grade >= 4 { 50 } else { run_spd };
+    let blocks_combat = weight_penalty_blocks_combat(grade);
+    let blocks_move = weight_penalty_blocks_move(grade);
+    let mut diffs = Vec::new();
+    let mut checked = false;
+    if let Some(x) = expected.get("grade").and_then(as_u64) {
+        checked = true;
+        cmp_u("grade", x, u64::from(grade), &mut diffs);
+    }
+    if let Some(x) = expected.get("regenPct").and_then(as_u64) {
+        checked = true;
+        cmp_u("regenPct", x, u64::from(regen), &mut diffs);
+    }
+    if let Some(x) = expected.get("runSpdPct").and_then(as_u64) {
+        checked = true;
+        cmp_u("runSpdPct", x, u64::from(run_spd), &mut diffs);
+    }
+    if let Some(x) = expected.get("wireRunSpdPct").and_then(as_u64) {
+        checked = true;
+        cmp_u("wireRunSpdPct", x, u64::from(wire_run), &mut diffs);
+    }
+    if let Some(x) = number_field(expected, "wireRunSpdMul") {
+        checked = true;
+        cmp_f("wireRunSpdMul", x, f64::from(wire_run) / 100.0, &mut diffs);
+    }
+    if let Some(x) = expected.get("blocksCombat").and_then(Value::as_bool) {
+        checked = true;
+        cmp_b("blocksCombat", x, blocks_combat, &mut diffs);
+    }
+    if let Some(x) = expected.get("blocksMove").and_then(Value::as_bool) {
+        checked = true;
+        cmp_b("blocksMove", x, blocks_move, &mut diffs);
+    }
+    if !checked {
+        return Outcome::Unsupported(
+            "weight.penalty_grade_and_effects: no checkable expected fields".into(),
+        );
     }
     finish(diffs)
 }
