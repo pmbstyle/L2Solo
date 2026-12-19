@@ -2946,10 +2946,10 @@
       "executed": 27,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 0,
+      "pass": 6,
       "ruleId": "skill.cleanse_cancel_bane",
-      "supported": 0,
-      "unsupported": 27,
+      "supported": 6,
+      "unsupported": 21,
       "vectors": 27
     },
     {
@@ -3046,10 +3046,10 @@
       "executed": 36,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 0,
+      "pass": 5,
       "ruleId": "skillreq.conditions_and_reagents",
-      "supported": 0,
-      "unsupported": 36,
+      "supported": 5,
+      "unsupported": 31,
       "vectors": 36
     },
     {
@@ -3438,12 +3438,12 @@
   "totals": {
     "executed": 6249,
     "fail": 11,
-    "pass": 5533,
+    "pass": 5544,
     "rules": 316,
     "rulesWithAdapter": 212,
-    "rulesWithAdapterExecution": 191,
-    "supported": 5544,
-    "unsupported": 705,
+    "rulesWithAdapterExecution": 193,
+    "supported": 5555,
+    "unsupported": 694,
     "vectors": 7428
   },
   "unsupported": [
@@ -7043,42 +7043,6 @@
     },
     {
       "file": "skill-restore.json",
-      "message": "skill.cleanse_cancel_bane: cleanse matching/removal (category/skillId/maxLevel) lives in private l2-server apply_skill_cleanse; resolve_rule only resolves cleanse config from skill data and the vector carries effects/options directly",
-      "ruleId": "skill.cleanse_cancel_bane",
-      "vectorId": "cleanse-category"
-    },
-    {
-      "file": "skill-restore.json",
-      "message": "skill.cleanse_cancel_bane: cleanse matching/removal (category/skillId/maxLevel) lives in private l2-server apply_skill_cleanse; resolve_rule only resolves cleanse config from skill data and the vector carries effects/options directly",
-      "ruleId": "skill.cleanse_cancel_bane",
-      "vectorId": "cleanse-skill-id"
-    },
-    {
-      "file": "skill-restore.json",
-      "message": "skill.cleanse_cancel_bane: cleanse matching/removal (category/skillId/maxLevel) lives in private l2-server apply_skill_cleanse; resolve_rule only resolves cleanse config from skill data and the vector carries effects/options directly",
-      "ruleId": "skill.cleanse_cancel_bane",
-      "vectorId": "cleanse-max-level"
-    },
-    {
-      "file": "skill-restore.json",
-      "message": "skill.cleanse_cancel_bane: cleanse matching/removal (category/skillId/maxLevel) lives in private l2-server apply_skill_cleanse; resolve_rule only resolves cleanse config from skill data and the vector carries effects/options directly",
-      "ruleId": "skill.cleanse_cancel_bane",
-      "vectorId": "cleanse-removes-non-dispellable"
-    },
-    {
-      "file": "skill-restore.json",
-      "message": "skill.cleanse_cancel_bane: cleanse matching/removal (category/skillId/maxLevel) lives in private l2-server apply_skill_cleanse; resolve_rule only resolves cleanse config from skill data and the vector carries effects/options directly",
-      "ruleId": "skill.cleanse_cancel_bane",
-      "vectorId": "cleanse-skill-id-non-dispellable"
-    },
-    {
-      "file": "skill-restore.json",
-      "message": "skill.cleanse_cancel_bane: cleanse matching/removal (category/skillId/maxLevel) lives in private l2-server apply_skill_cleanse; resolve_rule only resolves cleanse config from skill data and the vector carries effects/options directly",
-      "ruleId": "skill.cleanse_cancel_bane",
-      "vectorId": "cleanse-max-level-inclusive"
-    },
-    {
-      "file": "skill-restore.json",
       "message": "skill.cleanse_cancel_bane: bane selection/removal (family+level+roll) lives in private l2-server skills runtime; l2-skills-core::skill_rules::resolve_rule exposes only bane_stack_families config and the vector carries effects/family/level/roll directly",
       "ruleId": "skill.cleanse_cancel_bane",
       "vectorId": "bane-level-0"
@@ -7439,43 +7403,13 @@
     },
     {
       "file": "skillreq.json",
-      "message": "skillreq.conditions_and_reagents: charge lifecycle (add/consume/expire/death) lives in private l2-server skill runtime; l2-cold-world-core exposes CHARGE_EXPIRY_MS only and no public pure charge-state transition",
-      "ruleId": "skillreq.conditions_and_reagents",
-      "vectorId": "charge-charge-add-0-to-1"
-    },
-    {
-      "file": "skillreq.json",
-      "message": "skillreq.conditions_and_reagents: charge lifecycle (add/consume/expire/death) lives in private l2-server skill runtime; l2-cold-world-core exposes CHARGE_EXPIRY_MS only and no public pure charge-state transition",
-      "ruleId": "skillreq.conditions_and_reagents",
-      "vectorId": "charge-charge-add-cap-3"
-    },
-    {
-      "file": "skillreq.json",
-      "message": "skillreq.conditions_and_reagents: charge lifecycle (add/consume/expire/death) lives in private l2-server skill runtime; l2-cold-world-core exposes CHARGE_EXPIRY_MS only and no public pure charge-state transition",
-      "ruleId": "skillreq.conditions_and_reagents",
-      "vectorId": "charge-charge-add-uncapped"
-    },
-    {
-      "file": "skillreq.json",
-      "message": "skillreq.conditions_and_reagents: charge lifecycle (add/consume/expire/death) lives in private l2-server skill runtime; l2-cold-world-core exposes CHARGE_EXPIRY_MS only and no public pure charge-state transition",
-      "ruleId": "skillreq.conditions_and_reagents",
-      "vectorId": "charge-charge-consume-pass"
-    },
-    {
-      "file": "skillreq.json",
-      "message": "skillreq.conditions_and_reagents: charge lifecycle (add/consume/expire/death) lives in private l2-server skill runtime; l2-cold-world-core exposes CHARGE_EXPIRY_MS only and no public pure charge-state transition",
-      "ruleId": "skillreq.conditions_and_reagents",
-      "vectorId": "charge-charge-consume-fail"
-    },
-    {
-      "file": "skillreq.json",
-      "message": "skillreq.conditions_and_reagents: charge lifecycle (add/consume/expire/death) lives in private l2-server skill runtime; l2-cold-world-core exposes CHARGE_EXPIRY_MS only and no public pure charge-state transition",
+      "message": "skillreq.conditions_and_reagents: expire/death reset happens in session state handler",
       "ruleId": "skillreq.conditions_and_reagents",
       "vectorId": "charge-charge-expire"
     },
     {
       "file": "skillreq.json",
-      "message": "skillreq.conditions_and_reagents: charge lifecycle (add/consume/expire/death) lives in private l2-server skill runtime; l2-cold-world-core exposes CHARGE_EXPIRY_MS only and no public pure charge-state transition",
+      "message": "skillreq.conditions_and_reagents: expire/death reset happens in session state handler",
       "ruleId": "skillreq.conditions_and_reagents",
       "vectorId": "charge-charge-death-clear"
     },

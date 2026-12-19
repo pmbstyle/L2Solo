@@ -6,12 +6,15 @@
 use l2_c4_protocol::game_responses::{encode_action_failed, encode_speak};
 use l2_c4_protocol::social_responses::encode_etc_status_update;
 use l2_hot_world_core::FLAG_ALIVE;
+use l2_skills_core::lifecycle::{
+    next_charge_add, next_charge_consume, CHARGE_EXPIRY_MS as CORE_CHARGE_EXPIRY_MS,
+};
 use l2_skills_core::skill_rules::{resolve_rule, SkillSemantic};
 use l2_skills_core::weapon_mask::compute_weapon_mask;
 
 use super::*;
 
-pub(super) const CHARGE_EXPIRY_MS: u64 = 600_000;
+pub(super) const CHARGE_EXPIRY_MS: u64 = CORE_CHARGE_EXPIRY_MS;
 
 /// Gear terms of `SkillRequirements.weaponMaskFor` / `ToggleSkills.matchesRequirements`.
 #[derive(Clone, Debug)]
@@ -230,13 +233,7 @@ pub(super) fn grant_charges(
         return 0;
     };
     let previous = session.charges.max(0);
-    let increment = amount.max(0);
-    let cap = max_charges.max(0);
-    let next = if cap > 0 {
-        previous.saturating_add(increment).min(cap)
-    } else {
-        previous.saturating_add(increment)
-    };
+    let next = next_charge_add(session.charges, amount, max_charges);
     if next == previous {
         return previous;
     }
@@ -260,11 +257,11 @@ pub(super) fn consume_charges(
         return (false, 0);
     };
     let previous = session.charges.max(0);
-    let required = amount.max(0);
-    if previous < required {
+    let (ok, next) = next_charge_consume(session.charges, amount);
+    if !ok {
         return (false, previous);
     }
-    let next = previous - required;
+    let required = amount.max(0);
     session.charges = next;
     if next == 0 {
         session.charges_expire_at_ms = 0;
