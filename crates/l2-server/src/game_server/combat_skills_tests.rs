@@ -2803,7 +2803,7 @@ fn physical_skill_crit_rolls_and_doubles_damage() {
         let mut rng = CombatRng::new(seed);
         let spread = rng.next_f64();
         let crit_roll = rng.next_f64();
-        let base = js_round(calc_melee_damage(
+        let raw = l2_hot_combat_core::c4_calc_melee_damage(
             stats.p_atk,
             stats.p_atk_rnd,
             39.0,
@@ -2813,11 +2813,12 @@ fn physical_skill_crit_rolls_and_doubles_damage() {
             stats.crit_damage_mul,
             stats.crit_damage_add,
             spread,
-        ))
-        .max(0.0) as i32;
-        let rolled_crit = rate > 0.0 && rate > crit_roll * 1000.0;
+        );
+        let rolled_crit = rate > 0.0 && crit_roll * 1000.0 < rate;
         assert_eq!(rolled_crit, expect_crit, "seed {seed} crit roll {crit_roll}");
-        let expected = if rolled_crit { base * 2 } else { base };
+        let expected = (raw * if rolled_crit { 2.0 } else { 1.0 })
+            .trunc()
+            .max(0.0) as i32;
         assert_eq!(damage, expected, "{tag}: crit={expect_crit} rate={rate}");
         assert!(w.entity_hp(w.mob_id) < hp_before, "{tag}: damage applied");
         assert!(w.entity_mp(w.player_id) < mp_before, "{tag}: MP spent");
@@ -2864,7 +2865,7 @@ fn physical_skill_crit_rolls_and_doubles_damage() {
         let mut rng = CombatRng::new(seed);
         let spread = rng.next_f64();
         let crit_roll = rng.next_f64();
-        let base = js_round(calc_melee_damage(
+        let raw = l2_hot_combat_core::c4_calc_melee_damage(
             stats.p_atk,
             stats.p_atk_rnd,
             39.0,
@@ -2874,11 +2875,12 @@ fn physical_skill_crit_rolls_and_doubles_damage() {
             stats.crit_damage_mul,
             stats.crit_damage_add,
             spread,
-        ))
-        .max(0.0) as i32;
-        let rolled_crit = rate > 0.0 && rate > crit_roll * 1000.0;
+        );
+        let rolled_crit = rate > 0.0 && crit_roll * 1000.0 < rate;
         assert_eq!(rolled_crit, expect_crit, "{tag}: seed {seed} crit roll {crit_roll}");
-        let expected = if rolled_crit { base * 2 } else { base };
+        let expected = (raw * if rolled_crit { 2.0 } else { 1.0 })
+            .trunc()
+            .max(0.0) as i32;
         assert_eq!(damage, expected, "{tag}: Spoil Crush crit={expect_crit}");
     }
 }
@@ -3843,35 +3845,51 @@ fn blow_applies_target_dagger_vulnerability() {
 
     let mut vulnerable = build("tm_blow_dagger_vuln", 0.7);
     let (vuln_damage, vuln_stats, vuln_cast, vuln_spread) = run(&mut vulnerable);
-    let raw = l2_hot_combat_core::calc_blow_damage(
+    let spread_mul = 1.0 + (2.0 * vuln_spread.clamp(0.0, 1.0) - 1.0) * (vuln_stats.p_atk_rnd.max(0.0) / 100.0);
+    let raw = l2_hot_combat_core::c4_blow_raw_damage(
         vuln_stats.p_atk,
-        vuln_stats.p_atk_rnd,
-        39.0,
         vuln_cast.power,
-        false,
+        1.0,
+        spread_mul,
+        1.0,
         1.0,
         0.0,
-        vuln_spread,
+        0.0,
+        1.0,
+        1.0,
+        1.0,
+        0.0,
+        39.0,
+        false,
+        false,
     );
     assert_eq!(
         vuln_damage,
-        js_round(raw * 0.7) as i32,
+        (raw * 0.7).trunc() as i32,
         "Mortal Blow applies target daggerWpnVuln 0.7"
     );
 
     let mut plain = build("tm_blow_plain", 1.0);
     let (plain_damage, plain_stats, plain_cast, plain_spread) = run(&mut plain);
-    let plain_raw = l2_hot_combat_core::calc_blow_damage(
+    let plain_spread_mul = 1.0 + (2.0 * plain_spread.clamp(0.0, 1.0) - 1.0) * (plain_stats.p_atk_rnd.max(0.0) / 100.0);
+    let plain_raw = l2_hot_combat_core::c4_blow_raw_damage(
         plain_stats.p_atk,
-        plain_stats.p_atk_rnd,
-        39.0,
         plain_cast.power,
-        false,
+        1.0,
+        plain_spread_mul,
+        1.0,
         1.0,
         0.0,
-        plain_spread,
+        0.0,
+        1.0,
+        1.0,
+        1.0,
+        0.0,
+        39.0,
+        false,
+        false,
     );
-    assert_eq!(plain_damage, js_round(plain_raw) as i32);
+    assert_eq!(plain_damage, plain_raw.trunc() as i32);
     assert!(plain_damage > vuln_damage, "dagger vulnerability lowers blow damage");
 }
 
@@ -4142,7 +4160,7 @@ fn physical_skill_and_charge_spender_apply_target_modifiers() {
     let seed = seed_with_rolls(1, |r| r[0] < 0.9);
     let (damage, stats, cast) = cast_landed_damage(&mut w, 6, seed);
     let spread = CombatRng::new(seed).next_f64();
-    let raw = calc_melee_damage(
+    let raw = l2_hot_combat_core::c4_calc_melee_damage(
         stats.p_atk,
         stats.p_atk_rnd,
         39.0,
@@ -4153,7 +4171,7 @@ fn physical_skill_and_charge_spender_apply_target_modifiers() {
         0.0,
         spread,
     );
-    let base = js_round(raw * 1.5) as i32;
+    let base = (raw * 1.5).trunc() as i32;
     let charge_mult = super::skill_requirements::charge_damage_multiplier(1);
     let expected = js_round(f64::from(base) * charge_mult) as i32;
     assert_eq!(
@@ -4161,7 +4179,7 @@ fn physical_skill_and_charge_spender_apply_target_modifiers() {
         "Sonic Blaster applies the target modifier before the charge multiplier"
     );
     assert!(
-        damage > js_round(raw) as i32,
+        damage > raw.trunc() as i32,
         "the animal race bonus raises Sonic Blaster damage"
     );
     assert_eq!(w.session().charges, 0, "Sonic Blaster consumes the charge");

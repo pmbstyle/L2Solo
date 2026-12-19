@@ -3,11 +3,11 @@
 //! `Formulas.calcBlowDamage`) and sonic/force charge skills (`ChargeLifecycle`).
 
 use l2_c4_protocol::game_responses::{encode_action_failed, encode_console_text, ConsoleParam};
+use l2_c4_rules_core::{base_stat_mod, STAT_DEX};
 use l2_hot_combat_core::{
-    blow_lands, calc_blow_damage, calc_melee_damage, is_behind_target, is_facing, js_round,
-    physical_skill_crit_rate, roll_critical, roll_shield_use, shield_block_rate, PvpDamageKind,
-    DEFAULT_SHIELD_DEFENCE_ANGLE,
-    SHIELD_DEFENSE_PERFECT_BLOCK, SHIELD_DEFENSE_SUCCEED,
+    blow_lands, c4_blow_raw_damage, c4_calc_melee_damage, c4_roll_shield, is_behind_target,
+    is_facing, js_round, physical_skill_crit_rate, shield_block_rate, PvpDamageKind,
+    DEFAULT_SHIELD_DEFENCE_ANGLE, SHIELD_DEFENSE_PERFECT_BLOCK, SHIELD_DEFENSE_SUCCEED,
 };
 use l2_skills_core::skill_rules::{resolve_rule, SkillSemantic};
 
@@ -284,7 +284,7 @@ fn apply_blow_damage(
         py,
         DEFAULT_SHIELD_DEFENCE_ANGLE,
     );
-    let (roll_perfect, roll_block) = if shield_block_rate(
+    let (roll_block, roll_perfect) = if shield_block_rate(
         target.shield_rate,
         target.shield_dex,
         facing,
@@ -298,13 +298,14 @@ fn apply_blow_damage(
     } else {
         (0.0, 0.0)
     };
-    let shield = roll_shield_use(
+    let dex_factor = base_stat_mod(STAT_DEX, target.shield_dex.clamp(1, 99));
+    let shield = c4_roll_shield(
         target.shield_rate,
-        target.shield_dex,
+        dex_factor,
         facing,
         bow,
-        roll_perfect,
         roll_block,
+        roll_perfect,
     );
     if shield == SHIELD_DEFENSE_PERFECT_BLOCK {
         apply_cast_hit(
@@ -341,27 +342,29 @@ fn apply_blow_damage(
     } else {
         1.0
     };
-    let raw = calc_blow_damage(
+    let rnd = combat_stats.p_atk_rnd.max(0.0);
+    let spread = 1.0 + (2.0 * spread_roll.clamp(0.0, 1.0) - 1.0) * (rnd / 100.0);
+    let raw = c4_blow_raw_damage(
         combat_stats.p_atk,
-        combat_stats.p_atk_rnd,
-        guarded_p_def,
         cast.power,
-        soulshot,
+        if soulshot { 2.0 } else { 1.0 },
+        spread,
         combat_stats.crit_damage_mul,
+        1.0,
+        0.0,
         combat_stats.crit_damage_add,
-        spread_roll,
+        1.0,
+        1.0,
+        1.0,
+        0.0,
+        guarded_p_def,
+        false,
+        false,
     );
-    let mut damage = f64_to_i32(js_round(raw * eff_modifier)).max(0);
-    // HitRules.physicalSkill rolls the skill's critical after the rounded
-    // formula and doubles the result; no current blow skill has a BaseCritRate,
-    // so this path activates for future/data-driven blow crit rates.
     let skill_crit_rate =
         physical_skill_crit_rate(cast.base_crit_rate, f64::from(combat_stats.str));
-    if skill_crit_rate > 0.0
-        && roll_critical(skill_crit_rate, state.npc_world.rng.next_f64())
-    {
-        damage = damage.saturating_mul(2);
-    }
+    let critical = skill_crit_rate > 0.0 && state.npc_world.rng.next_f64() * 1000.0 < skill_crit_rate;
+    let damage = f64_to_i32((raw * eff_modifier * if critical { 2.0 } else { 1.0 }).trunc()).max(0);
     apply_cast_hit(
         world_data, store, state, conn_id, player_id, cast, damage, target.npc_attackable,
         now_ms, outbound,
@@ -435,7 +438,7 @@ fn apply_charge_spender_damage(
     let charge_count = previous.max(required_charges);
     let soulshot = super::shots::loaded_shots(state, conn_id).soulshot;
     let spread_roll = state.npc_world.rng.next_f64();
-    let raw = calc_melee_damage(
+    let raw = c4_calc_melee_damage(
         combat_stats.p_atk,
         combat_stats.p_atk_rnd,
         target_p_def,
@@ -446,16 +449,10 @@ fn apply_charge_spender_damage(
         combat_stats.crit_damage_add,
         spread_roll,
     );
-    // C4SkillEffects applies prepareSkillDamage (rounded formula x modifier,
-    // then the physical-skill critical) first and then the charge multiplier.
-    let mut base = f64_to_i32(js_round(raw * eff_modifier)).max(0);
     let skill_crit_rate =
         physical_skill_crit_rate(cast.base_crit_rate, f64::from(combat_stats.str));
-    if skill_crit_rate > 0.0
-        && roll_critical(skill_crit_rate, state.npc_world.rng.next_f64())
-    {
-        base = base.saturating_mul(2);
-    }
+    let critical = skill_crit_rate > 0.0 && state.npc_world.rng.next_f64() * 1000.0 < skill_crit_rate;
+    let base = f64_to_i32((raw * eff_modifier * if critical { 2.0 } else { 1.0 }).trunc()).max(0);
     let damage = f64_to_i32(js_round(
         f64::from(base) * super::skill_requirements::charge_damage_multiplier(charge_count),
     ))
