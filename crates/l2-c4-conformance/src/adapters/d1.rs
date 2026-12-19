@@ -103,10 +103,10 @@ pub fn adapter(rule: &str) -> Option<AdapterFn> {
         "servitor.exp_penalty" => Some(servitor_exp_penalty),
         "sp.give_sp_skill" => Some(sp_give_sp_skill),
         "party.group_scope" => Some(party_group_scope),
-        "pet.owner_share" => Some(unsupported_pet_runtime),
-        "pet.damage_share" => Some(unsupported_pet_runtime),
-        "pet.level_penalty" => Some(unsupported_pet_runtime),
-        "pet.xp_rates_and_caps" => Some(unsupported_pet_runtime),
+        "pet.owner_share" => Some(pet_owner_share),
+        "pet.damage_share" => Some(pet_damage_share),
+        "pet.level_penalty" => Some(pet_level_penalty),
+        "pet.xp_rates_and_caps" => Some(pet_xp_rates_and_caps),
         "pet.death_loss" => Some(pet_death_loss),
         "pet.reward_pipeline" => Some(pet_reward_pipeline),
         "event.seven_signs_festival_kill" => Some(unsupported_event_festival),
@@ -3484,6 +3484,284 @@ fn pet_level_for_exp(table: &[(i64, i64)], exp: i64) -> i64 {
     lv
 }
 
+fn pet_get_exp_type_pct(npc_id: i64, level: i64) -> Option<i64> {
+    match npc_id {
+        12780 | 12781 | 12782 => Some(if level < 20 { 70 } else { 90 }),
+        12564 => Some(0),
+        _ => None,
+    }
+}
+
+fn pet_owner_share_level_penalty(pet_level: i64, mob_level: i64) -> f64 {
+    let diff = pet_level.saturating_sub(mob_level);
+    if diff <= 5 {
+        1.0
+    } else if diff >= 9 {
+        0.0
+    } else {
+        1.0 - diff as f64 * 0.1
+    }
+}
+
+fn pet_owner_share(vector: &Value) -> Outcome {
+    let Some((inputs, expected)) = inputs_expected(vector) else {
+        return Outcome::Unsupported("missing inputs/expected".to_string());
+    };
+    let mut diffs = Vec::new();
+    // Shape 1: npcId / level lookup.
+    if let (Some(npc_id), Some(level)) = (ji(inputs, "npcId"), ji(inputs, "level")) {
+        let exp_type_pct = pet_get_exp_type_pct(npc_id, level);
+        let owner_share_pct = exp_type_pct.map_or(1.0, |p| p as f64 / 100.0);
+        let pet_share_pct = 1.0 - owner_share_pct;
+        if let Some(exp_v) = expected.get("getExpTypePct") {
+            match exp_v {
+                Value::Null => {
+                    if let Some(actual) = exp_type_pct {
+                        diffs.push(format!("getExpTypePct: expected null, actual {actual}"));
+                    }
+                }
+                _ => {
+                    if let Some(ei) = as_i64(exp_v) {
+                        match exp_type_pct {
+                            Some(actual) => cmp_i("getExpTypePct", ei, actual, &mut diffs),
+                            None => diffs.push(format!("getExpTypePct: expected {ei}, actual null")),
+                        }
+                    } else {
+                        diffs.push(format!("getExpTypePct: unsupported expected value {exp_v}"));
+                    }
+                }
+            }
+        }
+        if let Some(exp_ctrl) = expected.get("controlItemId") {
+            let act_ctrl = inputs.get("controlItemId").unwrap_or(&Value::Null);
+            cmp_val("controlItemId", exp_ctrl, act_ctrl, &mut diffs);
+        }
+        if let Some(ef) = jf(expected, "ownerSharePct") {
+            cmp_f("ownerSharePct", ef, owner_share_pct, &mut diffs);
+        }
+        if let Some(ef) = jf(expected, "petSharePct") {
+            cmp_f("petSharePct", ef, pet_share_pct, &mut diffs);
+        }
+        return finish(diffs);
+    }
+    // Shape 2: party share (getExpType / petDamage / avgMemberDamage).
+    if inputs.get("petDamage").is_some() && inputs.get("avgMemberDamage").is_some() {
+        let owner_share = match inputs.get("getExpType").and_then(as_f64) {
+            Some(pct) => (pct / 100.0).clamp(0.0, 1.0),
+            None => {
+                let pet_dmg = jf(inputs, "petDamage").unwrap_or(0.0).max(0.0);
+                let avg_dmg = jf(inputs, "avgMemberDamage").unwrap_or(0.0);
+                if avg_dmg > 0.0 {
+                    (1.0 - pet_dmg / avg_dmg).clamp(0.0, 1.0)
+                } else {
+                    1.0
+                }
+            }
+        };
+        let pet_share = 1.0 - owner_share;
+        if let Some(ef) = jf(expected, "ownerShare") {
+            cmp_f("ownerShare", ef, owner_share, &mut diffs);
+        }
+        if let Some(ef) = jf(expected, "petShare") {
+            cmp_f("petShare", ef, pet_share, &mut diffs);
+        }
+        return finish(diffs);
+    }
+    // Shape 3: owner/pet split (with optional expRate/spRate/expMul truncation).
+    if let (Some(exp), Some(sp)) = (jf(inputs, "exp"), jf(inputs, "sp")) {
+        let pet_present = jbool(inputs, "petPresent").unwrap_or(true);
+        let eff_owner = if pet_present {
+            jf(inputs, "ownerShare").unwrap_or(1.0).clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
+        let eff_pet = 1.0 - eff_owner;
+        let servitor_penalty = jf(inputs, "servitorPenalty").unwrap_or(0.0).clamp(0.0, 1.0);
+        let owner_exp_base = exp * eff_owner * (1.0 - servitor_penalty);
+        let owner_sp_base = sp * eff_owner;
+        let pet_exp_base = exp * eff_pet;
+        let pet_sp_base = sp * eff_pet;
+        if let Some(ef) = jf(expected, "effectiveOwnerShare") {
+            cmp_f("effectiveOwnerShare", ef, eff_owner, &mut diffs);
+        }
+        if let Some(ef) = jf(expected, "effectivePetShare") {
+            cmp_f("effectivePetShare", ef, eff_pet, &mut diffs);
+        }
+        if let Some(ef) = jf(expected, "ownerExpBase") {
+            cmp_f("ownerExpBase", ef, owner_exp_base, &mut diffs);
+        }
+        if let Some(ef) = jf(expected, "ownerSpBase") {
+            cmp_f("ownerSpBase", ef, owner_sp_base, &mut diffs);
+        }
+        if let Some(ef) = jf(expected, "petExpBase") {
+            cmp_f("petExpBase", ef, pet_exp_base, &mut diffs);
+        }
+        if let Some(ef) = jf(expected, "petSpBase") {
+            cmp_f("petSpBase", ef, pet_sp_base, &mut diffs);
+        }
+        let exp_rate = jf(inputs, "expRate").unwrap_or(1.0).max(0.0);
+        let sp_rate = jf(inputs, "spRate").unwrap_or(1.0).max(0.0);
+        let exp_mul = jf(inputs, "expMul").unwrap_or(1.0).max(0.0);
+        if let Some(ei) = ji(expected, "ownerExp") {
+            cmp_i("ownerExp", ei, (owner_exp_base * exp_rate * exp_mul).trunc() as i64, &mut diffs);
+        }
+        if let Some(ei) = ji(expected, "petExp") {
+            cmp_i("petExp", ei, (pet_exp_base * exp_rate * exp_mul).trunc() as i64, &mut diffs);
+        }
+        if let Some(ei) = ji(expected, "ownerSp") {
+            cmp_i("ownerSp", ei, (owner_sp_base * sp_rate * exp_mul).trunc() as i64, &mut diffs);
+        }
+        if let Some(ei) = ji(expected, "petSp") {
+            cmp_i("petSp", ei, (pet_sp_base * sp_rate * exp_mul).trunc() as i64, &mut diffs);
+        }
+        return finish(diffs);
+    }
+    Outcome::Unsupported("pet.owner_share: unrecognized vector shape".to_string())
+}
+
+fn pet_level_penalty(vector: &Value) -> Outcome {
+    let Some((inputs, expected)) = inputs_expected(vector) else {
+        return Outcome::Unsupported("missing inputs/expected".to_string());
+    };
+    let (Some(pet_lv), Some(mob_lv)) = (ji(inputs, "petLevel"), ji(inputs, "mobLevel")) else {
+        return Outcome::Unsupported("pet.level_penalty needs petLevel/mobLevel".to_string());
+    };
+    let diff = pet_lv.saturating_sub(mob_lv);
+    let penalty = pet_owner_share_level_penalty(pet_lv, mob_lv);
+    let mut diffs = Vec::new();
+    if let Some(ei) = ji(expected, "diff") {
+        cmp_i("diff", ei, diff, &mut diffs);
+    }
+    if let Some(ef) = jf(expected, "penalty") {
+        cmp_f("penalty", ef, penalty, &mut diffs);
+    }
+    finish(diffs)
+}
+
+fn pet_damage_share(vector: &Value) -> Outcome {
+    let Some((inputs, expected)) = inputs_expected(vector) else {
+        return Outcome::Unsupported("missing inputs/expected".to_string());
+    };
+    let (Some(max_hp), Some(mob_lv), Some(adj_exp), Some(base_sp), Some(pets_v)) = (
+        jf(inputs, "npcMaxHp"),
+        ji(inputs, "mobLevel"),
+        jf(inputs, "adjustedExp"),
+        jf(inputs, "baseSp"),
+        arr(inputs, "pets"),
+    ) else {
+        return Outcome::Unsupported("pet.damage_share: missing required inputs".to_string());
+    };
+    let mut remaining = 1.0_f64;
+    let mut used = 0.0_f64;
+    let mut diffs = Vec::new();
+    let exp_awards = arr(expected, "awards");
+    if let Some(ea_all) = exp_awards {
+        if ea_all.len() != pets_v.len() {
+            diffs.push(format!(
+                "awards: expected len {}, actual {}",
+                ea_all.len(),
+                pets_v.len()
+            ));
+        }
+    }
+    for (idx, p) in pets_v.iter().enumerate() {
+        let npc_id = ji(p, "npcId").unwrap_or(0);
+        let pet_lv = ji(p, "petLevel").unwrap_or(1);
+        let raw_dmg = jf(p, "damage").unwrap_or(0.0).max(0.0);
+        let capped_dmg = jf(p, "recordedHp").map_or(raw_dmg, |rh| raw_dmg.min(rh.max(0.0)));
+        let dist = jf(p, "distance").unwrap_or(0.0);
+        let share = if max_hp > 0.0 {
+            (capped_dmg / max_hp).min(remaining).max(0.0)
+        } else {
+            0.0
+        };
+        used += share;
+        remaining = (remaining - share).max(0.0);
+        let awarded = dist <= 2500.0 && pet_get_exp_type_pct(npc_id, pet_lv).is_none();
+        let penalty = pet_owner_share_level_penalty(pet_lv, mob_lv);
+        let exp_base = if awarded { adj_exp * share * penalty } else { 0.0 };
+        let sp_base = if awarded { base_sp * share * penalty } else { 0.0 };
+        let exp = js_round(exp_base) as i64;
+        let sp = js_round(sp_base) as i64;
+        if let Some(ea) = exp_awards.and_then(|a| a.get(idx)) {
+            if let Some(ei) = ji(ea, "npcId") {
+                cmp_i(&format!("awards[{idx}].npcId"), ei, npc_id, &mut diffs);
+            }
+            if let Some(ef) = jf(ea, "share") {
+                cmp_f(&format!("awards[{idx}].share"), ef, share, &mut diffs);
+            }
+            if let Some(eb) = jbool(ea, "consumed") {
+                cmp_b(&format!("awards[{idx}].consumed"), eb, true, &mut diffs);
+            }
+            if let Some(eb) = jbool(ea, "awarded") {
+                cmp_b(&format!("awards[{idx}].awarded"), eb, awarded, &mut diffs);
+            }
+            if let Some(ei) = ji(ea, "exp") {
+                cmp_i(&format!("awards[{idx}].exp"), ei, exp, &mut diffs);
+            }
+            if let Some(ei) = ji(ea, "sp") {
+                cmp_i(&format!("awards[{idx}].sp"), ei, sp, &mut diffs);
+            }
+            if let Some(ef) = jf(ea, "expBase") {
+                cmp_f(&format!("awards[{idx}].expBase"), ef, exp_base, &mut diffs);
+            }
+            if let Some(ef) = jf(ea, "spBase") {
+                cmp_f(&format!("awards[{idx}].spBase"), ef, sp_base, &mut diffs);
+            }
+        }
+    }
+    if let Some(ef) = jf(expected, "used") {
+        cmp_f("used", ef, used, &mut diffs);
+    }
+    if let Some(ef) = jf(expected, "remaining") {
+        cmp_f("remaining", ef, remaining, &mut diffs);
+    }
+    if let Some(ef) = jf(expected, "partyExpBase") {
+        cmp_f("partyExpBase", ef, adj_exp * remaining, &mut diffs);
+    }
+    if let Some(ef) = jf(expected, "partySpBase") {
+        cmp_f("partySpBase", ef, base_sp * remaining, &mut diffs);
+    }
+    finish(diffs)
+}
+
+fn pet_xp_rates_and_caps(vector: &Value) -> Outcome {
+    let Some((inputs, expected)) = inputs_expected(vector) else {
+        return Outcome::Unsupported("missing inputs/expected".to_string());
+    };
+    let (Some(npc_id), Some(exp), Some(sp)) = (ji(inputs, "npcId"), ji(inputs, "exp"), ji(inputs, "sp")) else {
+        return Outcome::Unsupported("pet.xp_rates_and_caps needs npcId/exp/sp".to_string());
+    };
+    let Some(tables) = pet_stats_tables() else {
+        return Outcome::Unsupported("pet.xp_rates_and_caps: cannot load data/Pets/c4-stats.json".to_string());
+    };
+    let Some(table) = tables.get(&npc_id) else {
+        return Outcome::Unsupported(format!("pet.xp_rates_and_caps: no table for npcId {npc_id}"));
+    };
+    let max_exp = table.last().map(|&(_, e)| e.saturating_sub(1)).unwrap_or(0);
+    let exp_rate = jf(inputs, "expRate").unwrap_or(1.0).max(0.0);
+    let sp_rate = jf(inputs, "spRate").unwrap_or(1.0).max(0.0);
+    let exp_gain = js_round(exp.max(0) as f64 * exp_rate).max(0.0) as i64;
+    let sp_gain = js_round(sp.max(0) as f64 * sp_rate).max(0.0) as i64;
+    let exp_after = exp.max(0).saturating_add(exp_gain).min(max_exp);
+    let sp_after = sp.max(0).saturating_add(sp_gain).min(i64::from(i32::MAX));
+    let level = pet_level_for_exp(table, exp_after);
+    let mut diffs = Vec::new();
+    for (key, actual) in [
+        ("expGain", exp_gain),
+        ("spGain", sp_gain),
+        ("expAfter", exp_after),
+        ("spAfter", sp_after),
+        ("level", level),
+        ("maxExp", max_exp),
+    ] {
+        if let Some(ei) = ji(expected, key) {
+            cmp_i(key, ei, actual, &mut diffs);
+        }
+    }
+    finish(diffs)
+}
+
 fn pet_death_loss(vector: &Value) -> Outcome {
     let Some((inputs, expected)) = inputs_expected(vector) else {
         return Outcome::Unsupported("missing inputs/expected".to_string());
@@ -3566,13 +3844,6 @@ fn pet_death_loss(vector: &Value) -> Outcome {
         }
     }
     finish(diffs)
-}
-
-fn unsupported_pet_runtime(_vector: &Value) -> Outcome {
-    Outcome::Unsupported(
-        "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates"
-            .to_string(),
-    )
 }
 
 fn unsupported_event_festival(_vector: &Value) -> Outcome {

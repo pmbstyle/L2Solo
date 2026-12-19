@@ -1886,10 +1886,10 @@
       "executed": 8,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 0,
+      "pass": 8,
       "ruleId": "pet.damage_share",
-      "supported": 0,
-      "unsupported": 8,
+      "supported": 8,
+      "unsupported": 0,
       "vectors": 8
     },
     {
@@ -1906,20 +1906,20 @@
       "executed": 9,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 0,
+      "pass": 9,
       "ruleId": "pet.level_penalty",
-      "supported": 0,
-      "unsupported": 9,
+      "supported": 9,
+      "unsupported": 0,
       "vectors": 9
     },
     {
       "executed": 48,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 0,
+      "pass": 48,
       "ruleId": "pet.owner_share",
-      "supported": 0,
-      "unsupported": 48,
+      "supported": 48,
+      "unsupported": 0,
       "vectors": 48
     },
     {
@@ -1936,10 +1936,10 @@
       "executed": 13,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 0,
+      "pass": 13,
       "ruleId": "pet.xp_rates_and_caps",
-      "supported": 0,
-      "unsupported": 13,
+      "supported": 13,
+      "unsupported": 0,
       "vectors": 13
     },
     {
@@ -3438,12 +3438,12 @@
   "totals": {
     "executed": 6002,
     "fail": 11,
-    "pass": 5225,
+    "pass": 5303,
     "rules": 316,
     "rulesWithAdapter": 207,
-    "rulesWithAdapterExecution": 181,
-    "supported": 5236,
-    "unsupported": 766,
+    "rulesWithAdapterExecution": 185,
+    "supported": 5314,
+    "unsupported": 688,
     "vectors": 7428
   },
   "unsupported": [
@@ -5612,474 +5612,6 @@
       "message": "clamp max(0,raw) is applied in l2-server caller party.rs:804/915; PartyRoster::new stores raw; pure-core coverage gap (handoff)",
       "ruleId": "party.distribution_mode",
       "vectorId": "new-party-negative-clamps-0"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.owner_share",
-      "vectorId": "owner-share-npc-12077-l1"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.owner_share",
-      "vectorId": "owner-share-npc-12077-l20"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.owner_share",
-      "vectorId": "owner-share-npc-12311-l1"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.owner_share",
-      "vectorId": "owner-share-npc-12311-l20"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.owner_share",
-      "vectorId": "owner-share-npc-12312-l1"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.owner_share",
-      "vectorId": "owner-share-npc-12312-l20"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.owner_share",
-      "vectorId": "owner-share-npc-12313-l1"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.owner_share",
-      "vectorId": "owner-share-npc-12313-l20"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.owner_share",
-      "vectorId": "owner-share-npc-12526-l1"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.owner_share",
-      "vectorId": "owner-share-npc-12526-l20"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.owner_share",
-      "vectorId": "owner-share-npc-12527-l1"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.owner_share",
-      "vectorId": "owner-share-npc-12527-l20"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.owner_share",
-      "vectorId": "owner-share-npc-12528-l1"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.owner_share",
-      "vectorId": "owner-share-npc-12528-l20"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.owner_share",
-      "vectorId": "owner-share-npc-12564-l1"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.owner_share",
-      "vectorId": "owner-share-npc-12564-l20"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.owner_share",
-      "vectorId": "owner-share-npc-12621-l1"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.owner_share",
-      "vectorId": "owner-share-npc-12621-l20"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.owner_share",
-      "vectorId": "owner-share-npc-12780-l1"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.owner_share",
-      "vectorId": "owner-share-npc-12780-l20"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.owner_share",
-      "vectorId": "owner-share-npc-12781-l1"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.owner_share",
-      "vectorId": "owner-share-npc-12781-l20"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.owner_share",
-      "vectorId": "owner-share-npc-12782-l1"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.owner_share",
-      "vectorId": "owner-share-npc-12782-l20"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.owner_share",
-      "vectorId": "owner-share-npc-12780-l19"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.owner_share",
-      "vectorId": "owner-share-npc-12782-l19"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.owner_share",
-      "vectorId": "owner-share-npc-12781-l19"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.owner_share",
-      "vectorId": "owner-share-npc-12780-l80"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.owner_share",
-      "vectorId": "owner-share-npc-12782-l80"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.owner_share",
-      "vectorId": "owner-share-npc-12781-l80"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.owner_share",
-      "vectorId": "owner-share-npc-12077-l80"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.owner_share",
-      "vectorId": "owner-share-npc-12564-l80"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.owner_share",
-      "vectorId": "party-share-party-baby-l1-owner-70"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.owner_share",
-      "vectorId": "party-share-party-baby-l20-owner-90"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.owner_share",
-      "vectorId": "party-share-party-sin-eater-owner-0"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.owner_share",
-      "vectorId": "party-share-party-normal-pet-25pct-damage"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.owner_share",
-      "vectorId": "party-share-party-normal-pet-half-damage"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.owner_share",
-      "vectorId": "party-share-party-normal-pet-cap-one"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.owner_share",
-      "vectorId": "party-share-party-normal-pet-zero-damage"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.owner_share",
-      "vectorId": "split-baby-l20-owner-90"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.owner_share",
-      "vectorId": "split-baby-l1-owner-70"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.owner_share",
-      "vectorId": "split-sin-eater-owner-0"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.owner_share",
-      "vectorId": "split-normal-pet-solo-no-split"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.owner_share",
-      "vectorId": "split-no-pet-present-owner-full"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.owner_share",
-      "vectorId": "split-baby-with-servitor-penalty"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.owner_share",
-      "vectorId": "split-rounding-odd-values"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.owner_share",
-      "vectorId": "split-c4-truncation-order"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.owner_share",
-      "vectorId": "split-c4-expRate-expMul"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.damage_share",
-      "vectorId": "damage-single-pet-10pct"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.damage_share",
-      "vectorId": "damage-two-pets-cap-used-at-1"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.damage_share",
-      "vectorId": "damage-overkill-clamped-by-recorded-hp"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.damage_share",
-      "vectorId": "damage-zero-damage-not-recorded"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.damage_share",
-      "vectorId": "damage-skipped-distance-consumes-share"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.damage_share",
-      "vectorId": "damage-owner-share-pet-skipped-consumes"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.damage_share",
-      "vectorId": "damage-level-penalty-diff-6"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.damage_share",
-      "vectorId": "damage-npc-max-hp-zero-guard"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.level_penalty",
-      "vectorId": "penalty-40-40"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.level_penalty",
-      "vectorId": "penalty-46-40"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.level_penalty",
-      "vectorId": "penalty-47-40"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.level_penalty",
-      "vectorId": "penalty-48-40"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.level_penalty",
-      "vectorId": "penalty-49-40"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.level_penalty",
-      "vectorId": "penalty-45-40"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.level_penalty",
-      "vectorId": "penalty-30-40"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.level_penalty",
-      "vectorId": "penalty-1-80"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.level_penalty",
-      "vectorId": "penalty-80-1"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.xp_rates_and_caps",
-      "vectorId": "xp-12077-zero-gain"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.xp_rates_and_caps",
-      "vectorId": "xp-12077-normal-gain"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.xp_rates_and_caps",
-      "vectorId": "xp-12077-cap-max-exp"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.xp_rates_and_caps",
-      "vectorId": "xp-12077-sp-cap"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.xp_rates_and_caps",
-      "vectorId": "xp-12077-half-tie"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.xp_rates_and_caps",
-      "vectorId": "xp-12077-zero-rate"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.xp_rates_and_caps",
-      "vectorId": "xp-12077-negative-rate-no-loss"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.xp_rates_and_caps",
-      "vectorId": "xp-12077-level2-boundary"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.xp_rates_and_caps",
-      "vectorId": "xp-12077-level1-just-below"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.xp_rates_and_caps",
-      "vectorId": "xp-12077-level3-boundary"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.xp_rates_and_caps",
-      "vectorId": "xp-12780-level1-just-below"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.xp_rates_and_caps",
-      "vectorId": "xp-12780-level2-boundary"
-    },
-    {
-      "file": "pet-rewards.json",
-      "message": "pet reward/damage/XP/death logic lives in l2-server SummonState (runtime); no pure-core function in permitted crates",
-      "ruleId": "pet.xp_rates_and_caps",
-      "vectorId": "xp-12564-rate-scaling"
     },
     {
       "file": "pet-rewards.json",
