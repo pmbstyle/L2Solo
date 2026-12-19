@@ -60,6 +60,19 @@ async function main() {
         actions:[{role:'primary',label:'Try again',command:'board answer shop 1 1 46 66736 1'},detail.actions[2]] });
     await choose(category('Weapons'));
     snapshot('products');
+    const grade = label => {
+        const id = session.nativeBoardActions.findIndex(a => a.role === 'grade' && a.label === label);
+        assert(id >= 0, label);
+        return send('run', id + 1);
+    };
+    await grade('A');
+    assert.deepEqual(view().rows.map(r => r.itemId), [80]);
+    await choose(view().rows[0]);
+    await click('back');
+    assert.deepEqual(view().rows.map(r => r.itemId), [80]);
+    await grade('No-grade');
+    assert(view().rows.every(r => template(r.itemId).etc.rank === 'none'));
+    await grade('All grades');
     await click('next');
     assert.equal(view().page, 2);
     const names = view().rows.map(r => r.name);
@@ -80,6 +93,23 @@ async function main() {
         life.cachedState = () => ({ stats: { classId: 57 } });
         clans.clanOfMember = () => ({ name: 'Artisans' });
         const merchant = { ok: true, ownerId: 100, ownerName: 'Onca', town: 'Giran', selfId: 46, side: SELL };
+        service.answer = async () => ({ ...merchant, action: 'locate', shopId: 456,
+            loc: {locX:83400, locY:148600, locZ:-3400} });
+        const locate = view().rows[0].locate.command;
+        await send('run', session.nativeBoardActions.findIndex(a => a.command === locate) + 1);
+        assert.equal(view().title, 'Find the shop');
+        assert.deepEqual(view().details.at(-1), ['Waypoint','83400,148600,456']);
+        snapshot('shop');
+        await click('untrack');
+        assert(!session.playerBoardWaypoint);
+        assert(!view().details.some(d => d[0] === 'Waypoint'));
+        const probe = { ...session, nativeBoardOpen: true };
+        await window.answer(probe, { selfId: 46, price: 30, locateOnly: true });
+        assert.equal(probe.playerBoardWaypoint.shopId, 456);
+        service.answer = async () => ({ ok: true, action: 'store_opened', shopId: 456 });
+        await window.answer(probe, { selfId: 46 });
+        assert(!probe.playerBoardWaypoint);
+        assert(!probe.nativeBoardOpen);
         service.answer = async () => ({ ...merchant, action: 'meet', conditional: true, enchant: 7,
             loc: {locX:83400, locY:148600, locZ:-3400} });
         const primary = view().rows[0].primary.command;
@@ -87,10 +117,10 @@ async function main() {
         assert.equal(view().screen, 'detail');
         assert.equal(session.playerBoardWaypoint.x, 83400);
         assert.equal(view().itemName, '+7 Bronze Helmet');
-        assert.deepEqual(view().details.slice(-3), detail.details.slice(-3));
+        assert.deepEqual(view().details.slice(-4,-1), detail.details.slice(-3));
         service.answer = async () => ({ ...merchant, action: 'confirm_trade', amount: 1, price: 66736, total: 66736 });
         await click('primary');
-        assert.deepEqual(view().details, detail.details);
+        assert.deepEqual(view().details.slice(0,-1), detail.details);
         await click('back');
         assert.equal(view().screen, 'list');
         await click('untrack');

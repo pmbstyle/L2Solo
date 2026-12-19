@@ -149,7 +149,7 @@ function create({ afk = () => invoke('GameServer/AfkTrade/AfkTradeService'),
                 clanId: Number(session.actor.fetchClanId?.() || 0), stats: {} });
             if (!quote || Number(quote.state.simulation?.revision || 0) !== Number(request.revision)
                 || Number(quote.price) !== Number(request.price)) return { ok: false, reason: 'record_changed' };
-            if (request.locateOnly === true) return { ok: true, action: 'locate', ownerName: quote.state.name,
+            if (request.locateOnly === true) return { ok: true, action: 'locate', ownerId, productId: quote.recipe?.productId, ownerName: quote.state.name,
                 town: quote.state.currentRegion, loc: { ...quote.state.loc } };
             if (distance(session.actor, quote.state.loc) > WORKSHOP_RANGE) {
                 return { ok: true, action: 'meet', ownerId, ownerName: quote.state.name, productId: quote.recipe?.productId,
@@ -211,7 +211,7 @@ function create({ afk = () => invoke('GameServer/AfkTrade/AfkTradeService'),
             const owner = life().cachedState(line.ownerId);
             const loc = line.custodyPolicy === 1 ? meetingLoc
                 : offer.projection?.actor ? location(offer.projection.actor) : owner?.loc;
-            return loc ? { ok: true, action: 'locate', ownerName: offer.sourceName, conditional: line.custodyPolicy === 1,
+            return loc ? { ok: true, action: 'locate', ownerId: line.ownerId, shopId: offer.projection?.actor?.fetchId?.(), enchant: line.enchant, ownerName: offer.sourceName, conditional: line.custodyPolicy === 1,
                 town: line.custodyPolicy === 1 || offer.projection?.actor ? line.town : owner?.currentRegion || line.town, loc: { ...loc } }
                 : { ok: false, reason: 'location_unavailable' };
         }
@@ -267,13 +267,13 @@ function create({ afk = () => invoke('GameServer/AfkTrade/AfkTradeService'),
         }
         const loc = location(merchant);
         if (distance(session.actor, loc) > SHOP_RANGE) return { ok: true, enchant: line.enchant, action: 'meet', ownerId: line.ownerId,
-            ownerName: offer.sourceName, side: line.storeType, town: line.town, loc };
+            ownerName: offer.sourceName, shopId: merchant.fetchId(), side: line.storeType, town: line.town, loc };
         // The normal interaction selects first, then opens the C4 store list.
         // Its existing buy/sell packets perform the real inventory transaction.
         const data = { id: merchant.fetchId(), ...location(session.actor), actionId: 0, ctrl: false };
         session.actor.select(data);
         session.actor.select(data);
-        return { ok: true, action: 'store_opened', ownerId: line.ownerId };
+        return { ok: true, action: 'store_opened', ownerId: line.ownerId, shopId: merchant.fetchId() };
     }
     async function cancel(session) {
         if (!human(session)) return { ok: false, reason: 'player_unavailable' };

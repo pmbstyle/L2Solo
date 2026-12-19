@@ -6,6 +6,7 @@ const categories = new Map([
     ['materials', 'Materials'], ['recipes', 'Recipes'], ['shots', 'Ammunition'],
     ['consumables', 'Consumables'], ['books', 'Spellbooks'], ['other', 'Other']
 ]);
+const grades = ['none', 'd', 'c', 'b', 'a', 's'];
 function category(kind = '') {
     if (kind.startsWith('Weapon.')) return 'weapons';
     if (kind === 'Armor.Jewel') return 'jewelry';
@@ -19,19 +20,24 @@ function category(kind = '') {
 }
 
 // One lot is one available line or workshop quote, regardless of stack size.
-function page(counts, itemName, group, search, offset, compare, items = invoke('GameServer/DataCache').items) {
+function page(counts, itemName, group, search, offset, compare, grade = '', items = invoke('GameServer/DataCache').items) {
     const groups = new Map();
     const products = [];
+    const ranks = new Set();
     const query = search.toLowerCase();
     for (const [id, count] of counts) {
-        const key = category(Index.find(items, id)?.template?.kind);
+        const item = Index.find(items, id);
+        const key = category(item?.template?.kind);
         const bucket = groups.get(key) || { id, lots: 0, types: 0 };
         bucket.lots += count;
         bucket.types++;
         groups.set(key, bucket);
         if (query || group === key) {
             const name = itemName(id);
-            if (!query || name.toLowerCase().includes(query)) products.push({ id, name, count });
+            if (query && !name.toLowerCase().includes(query)) continue;
+            const rank = item?.etc?.rank || 'none';
+            ranks.add(rank);
+            products.push({ id, name, count, rank });
         }
     }
     const lots = n => n + (n === 1 ? ' offer' : ' offers');
@@ -45,15 +51,24 @@ function page(counts, itemName, group, search, offset, compare, items = invoke('
         }
         return { screen: 'categories', title: 'Categories', rows, actions: [] };
     }
-    products.sort((a, b) => a.name.localeCompare(b.name) || a.id - b.id);
+    const available = grades.filter(g => ranks.has(g));
+    const selected = available.includes(grade) ? grade : '';
+    const filtered = selected ? products.filter(p => p.rank === selected) : products;
+    filtered.sort((a, b) => a.name.localeCompare(b.name) || a.id - b.id);
     const size = 10;
-    const start = Math.min(offset, Math.max(0, Math.ceil(products.length / size) - 1) * size);
+    const start = Math.min(offset, Math.max(0, Math.ceil(filtered.length / size) - 1) * size);
     const actions = [{ role: 'back', label: 'Categories', command: 'board browse home 0' }];
+    if (available.some(g => g !== 'none')) {
+        for (const g of ['', ...available]) {
+            const label = !g ? 'All grades' : g === 'none' ? 'No-grade' : g.toUpperCase();
+            actions.push({role: g === selected ? 'selected-grade' : 'grade', label, command: 'board grade ' + (g || 'all')});
+        }
+    }
     const browse = 'board browse ' + (query ? 'search' : group) + ' ';
     if (start) actions.push({ role: 'prev', label: 'Previous', command: browse + (start - size) });
-    if (start + size < products.length) actions.push({ role: 'next', label: 'Next', command: browse + (start + size) });
+    if (start + size < filtered.length) actions.push({ role: 'next', label: 'Next', command: browse + (start + size) });
     return { screen: 'products', title: query ? 'Search results' : categories.get(group), page: start / size + 1,
-        rows: products.slice(start, start + size).map(p => ({ itemId: p.id, name: p.name, quantity: lots(p.count),
+        rows: filtered.slice(start, start + size).map(p => ({ itemId: p.id, name: p.name, quantity: lots(p.count),
             select: { command: compare(p.id), label: 'Compare' } })), actions };
 }
 function profile(ownerId) {
@@ -70,4 +85,4 @@ function profile(ownerId) {
     if (clan?.name) rows.push(['Clan', clan.name]);
     return rows;
 }
-module.exports = { categories, category, page, profile };
+module.exports = { grades, categories, category, page, profile };

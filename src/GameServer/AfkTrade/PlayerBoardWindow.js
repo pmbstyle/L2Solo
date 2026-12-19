@@ -205,14 +205,25 @@ function create({ service = () => require('./PlayerBoardService'),
     }
     function send(session, html, snapshot = model(session, { screen: 'detail', title: 'Checking the trade', message: 'Checking goods and payment. Waiting for the merchant response.' })) {
         if (html.length > MAX_HTML) throw Error('board HTML exceeds packet guard');
+        const point = session.playerBoardWaypoint;
+        if (session.nativeBoardVersion === 4 && point) {
+            const details = (snapshot.details || []).filter(([label]) => label !== 'Waypoint');
+            details.push(['Waypoint', [point.x, point.y, point.shopId || 0].join(',')]);
+            snapshot = { ...snapshot, details };
+        }
         return Native.present(session, html, snapshot, response());
+    }
+    function untrack(session) {
+        if (!session.playerBoardWaypoint) return;
+        session.playerBoardWaypoint = undefined;
+        waypoints().syncDirection(session, session.nativeItemsWaypoint);
     }
     function track(session, result) {
         const loc = result.loc;
         if (!loc) return false;
         const coords = [loc.locX, loc.locY, loc.locZ].map(Math.round);
         if (!coords.every(n => Number.isSafeInteger(n) && Math.abs(n) <= 2000000)) return false;
-        session.playerBoardWaypoint = { x: coords[0], y: coords[1], z: coords[2], name: text(result.ownerName, 'Merchant', 100) };
+        session.playerBoardWaypoint = { x: coords[0], y: coords[1], z: coords[2], shopId: result.shopId, name: text(result.ownerName, 'Merchant', 100) };
         waypoints().syncDirection(session, session.playerBoardWaypoint);
         return true;
     }
@@ -266,7 +277,7 @@ function create({ service = () => require('./PlayerBoardService'),
         const { group, offset } = session.boardBrowse || {};
         const counts = service().lotCounts(session, query);
         const page = Catalog.page(counts || new Map(), itemName, group, session.playerBoardSearch || '', offset || 0,
-            id => command({ ...query, selfId: id }));
+            id => command({ ...query, selfId: id }), session.boardBrowse?.grade);
         page.actions = [...navigation(session, query), ...page.actions];
         if (session.playerBoardWaypoint) page.details = [['Tracking', session.playerBoardWaypoint.name]];
         page.message = message || (!counts ? 'The market board is not ready.' : page.rows.length ? '' : 'No matching offers.');
@@ -300,10 +311,25 @@ function create({ service = () => require('./PlayerBoardService'),
         if (session.nativeBoardVersion >= 1 && epoch !== session.nativeBoardEpoch) return result;
         const query = session.playerBoardView || normalize(session);
         if (result.action === 'store_opened') {
+            if (session.nativeBoardVersion === 4 && result.shopId && result.shopId === session.playerBoardWaypoint?.shopId) untrack(session);
             if (session.nativeBoardVersion >= 1 && session.nativeBoardOpen) {
                 send(session, '', { screen: 'store', title: 'Private shop' });
                 session.nativeBoardOpen = false;
             }
+            return result;
+        }
+        if (result.ok && result.action === 'locate' && session.nativeBoardVersion === 4 && result.shopId) {
+            // Opening this card only sets a waypoint. The store still requires a separate interaction in range.
+            if (!track(session, result)) {
+                show(session, query, 'The merchant location is unavailable.');
+                return result;
+            }
+            send(session, '', detail(session, 'Find the shop', request, result,
+                'Follow the arrow to the highlighted shop. Open the shop when you are close.',
+                [['Price', amount(request.price) + ' a each'], ['Merchant', result.ownerName], ['Town', result.town],
+                    ['Radar', 'Location marked']],
+                [action('Open shop', 'board answer ' + requestOf(request), 'primary'),
+                    action('Stop tracking', 'board untrack', 'untrack'), action('Back to results', command(query, query.cursor), 'back')]));
             return result;
         }
         if (result.ok && result.action === 'locate') {
@@ -417,6 +443,13 @@ function create({ service = () => require('./PlayerBoardService'),
         try {
             if (!session?.actor) return;
             if (session.playerBoardAgreePending || session.playerBoardCraftPending) return;
+            if (session.nativeBoardVersion === 4 && parts[1] === 'grade') {
+                if (session.nativeBoardModel?.screen !== 'products' || !session.boardBrowse) return;
+                if (parts[2] !== 'all' && !Catalog.grades.includes(parts[2])) return;
+                session.boardBrowse.grade = parts[2] === 'all' ? '' : parts[2];
+                session.boardBrowse.offset = 0;
+                return show(session, session.playerBoardView);
+            }
             if (session.nativeBoardVersion === 4 && parts[1] === 'browse') {
                 const [, , key, start] = parts;
                 if (key === 'home') return home(session);
@@ -425,7 +458,9 @@ function create({ service = () => require('./PlayerBoardService'),
                     if (offset === null || offset > 100000 || offset % 10) return;
                     if (key !== 'search' && !Catalog.categories.has(key)) return;
                     if (key !== 'search') session.playerBoardSearch = '';
-                    session.boardBrowse = { group: key === 'search' ? '' : key, offset };
+                    const group = key === 'search' ? '' : key;
+                    const grade = session.boardBrowse?.group === group ? session.boardBrowse.grade : '';
+                    session.boardBrowse = { group, offset, grade };
                 }
                 return show(session, { ...session.playerBoardView, selfId: 0, cursor: null });
             }
@@ -453,10 +488,7 @@ function create({ service = () => require('./PlayerBoardService'),
             }
             if (parts[1] === 'searchpage' && parts.length === 3 && integer(parts[2]) !== null && Number(parts[2]) <= 100000) return search(session, Number(parts[2]));
             if (parts[1] === 'untrack' && parts.length === 2) {
-                if (session.playerBoardWaypoint) {
-                    session.playerBoardWaypoint = undefined;
-                    waypoints().syncDirection(session, session.nativeItemsWaypoint);
-                }
+                untrack(session);
                 return show(session, session.playerBoardView || {});
             }
             if (parts[1] === 'list' && (parts.length === 6 || parts.length === 7)) {

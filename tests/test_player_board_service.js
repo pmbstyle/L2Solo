@@ -55,7 +55,13 @@ async function main() {
     assert.equal(service.entries(player, { limit: 1, cursor: firstPage.next }).entries[0].id, 2,
         'a cursor starts at the first line not shown on the previous page');
     const request = { id: 1, lineId: 11, selfId: 1152, price: 600, revision: 4 };
-    assert.equal((await service.answer(player, request)).action, 'meet'); assert.equal(selects, 0);
+    const located = await service.answer(player, { ...request, locateOnly: true });
+    assert.equal(located.shopId, merchant.fetchId());
+    assert.equal(located.loc.locX, 1000);
+    const distant = await service.answer(player, request);
+    assert.equal(distant.action, 'meet');
+    assert.equal(distant.shopId, located.shopId);
+    assert.equal(selects, 0);
     x = 1000; assert.equal((await service.answer(player, request)).action, 'store_opened'); assert.equal(selects, 2);
     board.put({ ...record, revision: 5, lines: [{ ...record.lines[0], price: 700 }] }, { projection: { actor: merchant } });
     assert.equal((await service.answer(player, request)).reason, 'record_changed'); assert.equal(selects, 2);
