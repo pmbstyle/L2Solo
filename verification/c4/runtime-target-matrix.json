@@ -1140,24 +1140,24 @@
         "notExecuted": 106
       },
       "adapter": {
-        "handled": 4484,
-        "supported": 3548,
-        "pass": 3361,
+        "handled": 4878,
+        "supported": 3942,
+        "pass": 3755,
         "fail": 187,
         "unsupported": 936,
-        "rulesWithAdapter": 187,
-        "rulesWithAdapterExecution": 154,
+        "rulesWithAdapter": 192,
+        "rulesWithAdapterExecution": 159,
         "rulesAllUnsupported": 33
       },
       "existingOracle": {
         "executed": 549,
         "fileLevel": 626,
-        "unionLower": 4043,
-        "unionUpper": 4043,
+        "unionLower": 4437,
+        "unionUpper": 4437,
         "unionTotal": 7428,
-        "unionPct": 54.43,
-        "adapterSupportedPct": 47.77,
-        "adapterHandledPct": 60.37
+        "unionPct": 59.73,
+        "adapterSupportedPct": 53.07,
+        "adapterHandledPct": 65.67
       },
       "existingTests": {
         "binaries": 6,
@@ -1296,13 +1296,13 @@
           "unsupported": 79
         },
         "adapter": {
-          "handled": 4484,
-          "supported": 3548,
-          "pass": 3361,
+          "handled": 4878,
+          "supported": 3942,
+          "pass": 3755,
           "fail": 187,
           "unsupported": 936,
-          "rulesWithAdapter": 187,
-          "rulesWithAdapterExecution": 154,
+          "rulesWithAdapter": 192,
+          "rulesWithAdapterExecution": 159,
           "rulesAllUnsupported": 33
         },
         "crosswalk": {
@@ -1321,12 +1321,12 @@
         "existingOracle": {
           "executed": 549,
           "fileLevel": 626,
-          "unionLower": 4043,
-          "unionUpper": 4043,
+          "unionLower": 4437,
+          "unionUpper": 4437,
           "unionTotal": 7428,
-          "unionPct": 54.43,
-          "adapterSupportedPct": 47.77,
-          "adapterHandledPct": 60.37
+          "unionPct": 59.73,
+          "adapterSupportedPct": 53.07,
+          "adapterHandledPct": 65.67
         }
       },
       "signOff": {
@@ -5875,13 +5875,13 @@
         "notExecuted": 106
       },
       "adapter": {
-        "handled": 4484,
-        "supported": 3548,
-        "pass": 3361,
+        "handled": 4878,
+        "supported": 3942,
+        "pass": 3755,
         "fail": 187,
         "unsupported": 936,
-        "rulesWithAdapter": 187,
-        "rulesWithAdapterExecution": 154,
+        "rulesWithAdapter": 192,
+        "rulesWithAdapterExecution": 159,
         "rulesAllUnsupported": 33
       },
       "crosswalk": {
@@ -5900,12 +5900,12 @@
       "existingOracle": {
         "executed": 549,
         "fileLevel": 626,
-        "unionLower": 4043,
-        "unionUpper": 4043,
+        "unionLower": 4437,
+        "unionUpper": 4437,
         "unionTotal": 7428,
-        "unionPct": 54.43,
-        "adapterSupportedPct": 47.77,
-        "adapterHandledPct": 60.37
+        "unionPct": 59.73,
+        "adapterSupportedPct": 53.07,
+        "adapterHandledPct": 65.67
       },
       "classes": {
         "data-only": 17,
