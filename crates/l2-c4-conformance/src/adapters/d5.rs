@@ -8,7 +8,7 @@
 use serde_json::{json, Value};
 
 use super::d4::cmp_value;
-use crate::{arr, b, cmp_i, f, finish, i, s, AdapterFn, Outcome};
+use crate::{arr, as_u64, b, cmp_b, cmp_i, cmp_s, cmp_u, f, finish, i, s, AdapterFn, Outcome};
 
 fn inputs_of<'a>(vector: &'a Value) -> Option<&'a Value> {
     vector.get("inputs")
@@ -694,37 +694,73 @@ fn pvp_config_defaults(vector: &Value) -> Outcome {
 // ---------------------------------------------------------------------------
 
 fn pvp_flag_state(vector: &Value) -> Outcome {
-    use l2_c4_rules_core::pvp::PVP_FLAG_MS;
+    use l2_c4_rules_core::pvp::pvp_flag_phase;
     let Some(inputs) = inputs_of(vector) else {
         return Outcome::Unsupported("missing inputs".to_string());
+    };
+    let Some(expected) = expected_of(vector) else {
+        return Outcome::Unsupported("missing expected".to_string());
     };
 
     if inputs.get("creditedPlayableKill").is_some() {
         return Outcome::Unsupported(
-            "clear-on-kill flag semantics live in l2-server creditKill/clear_pvp_flag_on_death; dependency crates expose only PVP_FLAG_MS (and kill_outcome/tally, which do not model flag clearing), so there is no pure flag-clear predicate to execute"
+            "clear-on-kill flag semantics live in l2-server creditKill/clear_pvp_flag_on_death; no pure flag-clear predicate exists"
                 .to_string(),
         );
     }
     if inputs.get("restoreUntilMs").is_some() || inputs.get("nativeRelogin").is_some() {
         return Outcome::Unsupported(
-            "cold-bot flag restore and relogin reset are l2-server session/bot-life persistence runtime; dependency crates expose only PVP_FLAG_MS (15000 ms) and no restore/reset pure function"
+            "cold-bot flag restore and relogin reset are l2-server session/bot-life persistence runtime"
                 .to_string(),
         );
     }
-    if let (Some(_now), Some(_mark_at), Some(duration_ms), Some(blink)) = (
-        i(inputs, "now"),
-        i(inputs, "markAt"),
-        i(inputs, "durationMs"),
-        b(inputs, "blink"),
-    ) {
-        if blink || duration_ms != PVP_FLAG_MS as i64 {
-            return Outcome::Unsupported(format!(
-                "C4 reference flag-state shape (durationMs={duration_ms}, blink={blink}): dependency crates expose only native PVP_FLAG_MS={PVP_FLAG_MS} and no 40/20 s duration constants or blink phase state machine (C4 PvPVsNormalTime/PvPVsPvPTime and last-5 s blink are reference config + l2-server runtime)"
-            ));
+    if inputs.get("now").is_some()
+        && inputs.get("markAt").is_some()
+        && inputs.get("durationMs").is_some()
+        && inputs.get("blink").is_some()
+    {
+        let (Some(now_i), Some(mark_i), Some(dur_i), Some(blink)) = (
+            i(inputs, "now"),
+            i(inputs, "markAt"),
+            i(inputs, "durationMs"),
+            b(inputs, "blink"),
+        ) else {
+            return Outcome::Unsupported("pvp.flag_state: invalid timer input types".to_string());
+        };
+        let (Ok(now_ms), Ok(mark_ms), Ok(dur_ms)) = (
+            u64::try_from(now_i),
+            u64::try_from(mark_i),
+            u64::try_from(dur_i),
+        ) else {
+            return Outcome::Unsupported("pvp.flag_state: negative timer input".to_string());
+        };
+        if expected.get("phase").is_none()
+            && expected.get("expiry").is_none()
+            && expected.get("flagged").is_none()
+        {
+            return Outcome::Unsupported("pvp.flag_state: missing expected fields".to_string());
         }
-        return Outcome::Unsupported(format!(
-            "l2solo 15 s parity flag-state shape (durationMs={duration_ms} equals PVP_FLAG_MS): active/inactive phase and flagged transition at now vs expiry are the l2-server pvp.rs state machine (mark_attack_on_bot/tick_pvp_flag_expiries); dependency crates expose only the PVP_FLAG_MS constant and no flag-state predicate, so the adapter does not recompute the reference transition"
-        ));
+        let (phase, expiry, flagged) = pvp_flag_phase(now_ms, mark_ms, dur_ms, blink);
+        let mut diffs = Vec::new();
+        if let Some(v) = expected.get("phase") {
+            match v.as_str() {
+                Some(x) => cmp_s("phase", x, phase, &mut diffs),
+                None => diffs.push(format!("phase: expected string {v}")),
+            }
+        }
+        if let Some(v) = expected.get("expiry") {
+            match as_u64(v) {
+                Some(x) => cmp_u("expiry", x, expiry, &mut diffs),
+                None => diffs.push(format!("expiry: expected u64 {v}")),
+            }
+        }
+        if let Some(v) = expected.get("flagged") {
+            match v.as_bool() {
+                Some(x) => cmp_b("flagged", x, flagged, &mut diffs),
+                None => diffs.push(format!("flagged: expected bool {v}")),
+            }
+        }
+        return finish(diffs);
     }
     Outcome::Unsupported("unrecognized pvp.flag_state shape".to_string())
 }

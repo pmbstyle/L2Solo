@@ -306,10 +306,10 @@
       "executed": 22,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 0,
+      "pass": 10,
       "ruleId": "aggro.hate_table",
-      "supported": 0,
-      "unsupported": 22,
+      "supported": 10,
+      "unsupported": 12,
       "vectors": 22
     },
     {
@@ -2026,10 +2026,10 @@
       "executed": 15,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 0,
+      "pass": 10,
       "ruleId": "pvp.flag_state",
-      "supported": 0,
-      "unsupported": 15,
+      "supported": 10,
+      "unsupported": 5,
       "vectors": 15
     },
     {
@@ -3438,12 +3438,12 @@
   "totals": {
     "executed": 6249,
     "fail": 11,
-    "pass": 5544,
+    "pass": 5564,
     "rules": 316,
     "rulesWithAdapter": 212,
-    "rulesWithAdapterExecution": 193,
-    "supported": 5555,
-    "unsupported": 694,
+    "rulesWithAdapterExecution": 195,
+    "supported": 5575,
+    "unsupported": 674,
     "vectors": 7428
   },
   "unsupported": [
@@ -3455,133 +3455,73 @@
     },
     {
       "file": "aggro-hate.json",
-      "message": "aggro.hate_table: damage->hate conversion has no public pure function; l2-cold-world-core::fight_loop::add_hate is private and the mapping's mostHated symbol is not exported",
-      "ruleId": "aggro.hate_table",
-      "vectorId": "from-damage-0"
-    },
-    {
-      "file": "aggro-hate.json",
-      "message": "aggro.hate_table: damage->hate conversion has no public pure function; l2-cold-world-core::fight_loop::add_hate is private and the mapping's mostHated symbol is not exported",
-      "ruleId": "aggro.hate_table",
-      "vectorId": "from-damage-negative"
-    },
-    {
-      "file": "aggro-hate.json",
-      "message": "aggro.hate_table: damage->hate conversion has no public pure function; l2-cold-world-core::fight_loop::add_hate is private and the mapping's mostHated symbol is not exported",
-      "ruleId": "aggro.hate_table",
-      "vectorId": "from-damage-nan"
-    },
-    {
-      "file": "aggro-hate.json",
-      "message": "aggro.hate_table: damage->hate conversion has no public pure function; l2-cold-world-core::fight_loop::add_hate is private and the mapping's mostHated symbol is not exported",
-      "ruleId": "aggro.hate_table",
-      "vectorId": "from-damage-float"
-    },
-    {
-      "file": "aggro-hate.json",
-      "message": "aggro.hate_table: damage->hate conversion has no public pure function; l2-cold-world-core::fight_loop::add_hate is private and the mapping's mostHated symbol is not exported",
-      "ruleId": "aggro.hate_table",
-      "vectorId": "from-damage-positive"
-    },
-    {
-      "file": "aggro-hate.json",
-      "message": "aggro.hate_table: add/engage hate transition has no public pure function; l2-cold-world-core::fight_loop::add_hate is private",
+      "message": "aggro.hate_table: add/engage hate transition has no shared l2-server table API yet",
       "ruleId": "aggro.hate_table",
       "vectorId": "add-zero-engage-point"
     },
     {
       "file": "aggro-hate.json",
-      "message": "aggro.hate_table: add/engage hate transition has no public pure function; l2-cold-world-core::fight_loop::add_hate is private",
+      "message": "aggro.hate_table: add/engage hate transition has no shared l2-server table API yet",
       "ruleId": "aggro.hate_table",
       "vectorId": "add-positive"
     },
     {
       "file": "aggro-hate.json",
-      "message": "aggro.hate_table: add/engage hate transition has no public pure function; l2-cold-world-core::fight_loop::add_hate is private",
+      "message": "aggro.hate_table: add/engage hate transition has no shared l2-server table API yet",
       "ruleId": "aggro.hate_table",
       "vectorId": "add-negative"
     },
     {
       "file": "aggro-hate.json",
-      "message": "aggro.hate_table: add/engage hate transition has no public pure function; l2-cold-world-core::fight_loop::add_hate is private",
+      "message": "aggro.hate_table: add/engage hate transition has no shared l2-server table API yet",
       "ruleId": "aggro.hate_table",
       "vectorId": "add-zero-to-zero"
     },
     {
       "file": "aggro-hate.json",
-      "message": "aggro.hate_table: mostHated selection over an entries table has no public pure hate-table API in l2-cold-world-core; fight_loop only tracks owner/pet hate inline via private add_hate/mob_holder (mapping pureCore mostHated is stale; documented divergence aggro.hate_table#1)",
-      "ruleId": "aggro.hate_table",
-      "vectorId": "most-hated-single"
-    },
-    {
-      "file": "aggro-hate.json",
-      "message": "aggro.hate_table: mostHated selection over an entries table has no public pure hate-table API in l2-cold-world-core; fight_loop only tracks owner/pet hate inline via private add_hate/mob_holder (mapping pureCore mostHated is stale; documented divergence aggro.hate_table#1)",
-      "ruleId": "aggro.hate_table",
-      "vectorId": "most-hated-higher"
-    },
-    {
-      "file": "aggro-hate.json",
-      "message": "aggro.hate_table: mostHated selection over an entries table has no public pure hate-table API in l2-cold-world-core; fight_loop only tracks owner/pet hate inline via private add_hate/mob_holder (mapping pureCore mostHated is stale; documented divergence aggro.hate_table#1)",
-      "ruleId": "aggro.hate_table",
-      "vectorId": "most-hated-tie-earliest"
-    },
-    {
-      "file": "aggro-hate.json",
-      "message": "aggro.hate_table: mostHated selection over an entries table has no public pure hate-table API in l2-cold-world-core; fight_loop only tracks owner/pet hate inline via private add_hate/mob_holder (mapping pureCore mostHated is stale; documented divergence aggro.hate_table#1)",
-      "ruleId": "aggro.hate_table",
-      "vectorId": "most-hated-zero-none"
-    },
-    {
-      "file": "aggro-hate.json",
-      "message": "aggro.hate_table: mostHated selection over an entries table has no public pure hate-table API in l2-cold-world-core; fight_loop only tracks owner/pet hate inline via private add_hate/mob_holder (mapping pureCore mostHated is stale; documented divergence aggro.hate_table#1)",
-      "ruleId": "aggro.hate_table",
-      "vectorId": "most-hated-negative-none"
-    },
-    {
-      "file": "aggro-hate.json",
-      "message": "aggro.hate_table: switch-to-higher-hate (multi-target table) transition has no public pure hate-table API in l2-cold-world-core; fight_loop only tracks owner/pet hate inline via private add_hate/mob_holder (mapping pureCore mostHated is stale; documented divergence aggro.hate_table#1)",
+      "message": "aggro.hate_table: switch-to-higher-hate (multi-target table) transition has no public pure hate-table API in l2-cold-world-core",
       "ruleId": "aggro.hate_table",
       "vectorId": "switch-higher-hate"
     },
     {
       "file": "aggro-hate.json",
-      "message": "aggro.hate_table: switch-to-higher-hate (multi-target table) transition has no public pure hate-table API in l2-cold-world-core; fight_loop only tracks owner/pet hate inline via private add_hate/mob_holder (mapping pureCore mostHated is stale; documented divergence aggro.hate_table#1)",
+      "message": "aggro.hate_table: switch-to-higher-hate (multi-target table) transition has no public pure hate-table API in l2-cold-world-core",
       "ruleId": "aggro.hate_table",
       "vectorId": "switch-tie-earlier"
     },
     {
       "file": "aggro-hate.json",
-      "message": "aggro.hate_table: enter-combat/engage(skipAggro) transition has no public pure hate-table API in l2-cold-world-core; fight_loop only tracks owner/pet hate inline via private add_hate/mob_holder (mapping pureCore mostHated is stale; documented divergence aggro.hate_table#1)",
+      "message": "aggro.hate_table: enter-combat/engage(skipAggro) transition has no public pure hate-table API in l2-cold-world-core",
       "ruleId": "aggro.hate_table",
       "vectorId": "engage-zero-adds-one"
     },
     {
       "file": "aggro-hate.json",
-      "message": "aggro.hate_table: enter-combat/engage(skipAggro) transition has no public pure hate-table API in l2-cold-world-core; fight_loop only tracks owner/pet hate inline via private add_hate/mob_holder (mapping pureCore mostHated is stale; documented divergence aggro.hate_table#1)",
+      "message": "aggro.hate_table: enter-combat/engage(skipAggro) transition has no public pure hate-table API in l2-cold-world-core",
       "ruleId": "aggro.hate_table",
       "vectorId": "engage-skip-aggro"
     },
     {
       "file": "aggro-hate.json",
-      "message": "aggro.hate_table: reduce-agro transition has no public pure hate-table API in l2-cold-world-core; fight_loop only tracks owner/pet hate inline via private add_hate/mob_holder (mapping pureCore mostHated is stale; documented divergence aggro.hate_table#1)",
+      "message": "aggro.hate_table: reduce-agro transition has no public pure hate-table API in l2-cold-world-core",
       "ruleId": "aggro.hate_table",
       "vectorId": "reduce-single-to-zero"
     },
     {
       "file": "aggro-hate.json",
-      "message": "aggro.hate_table: reduce-agro transition has no public pure hate-table API in l2-cold-world-core; fight_loop only tracks owner/pet hate inline via private add_hate/mob_holder (mapping pureCore mostHated is stale; documented divergence aggro.hate_table#1)",
+      "message": "aggro.hate_table: reduce-agro transition has no public pure hate-table API in l2-cold-world-core",
       "ruleId": "aggro.hate_table",
       "vectorId": "reduce-all-to-zero"
     },
     {
       "file": "aggro-hate.json",
-      "message": "aggro.hate_table: remove-agro-target/retarget transition has no public pure hate-table API in l2-cold-world-core; fight_loop only tracks owner/pet hate inline via private add_hate/mob_holder (mapping pureCore mostHated is stale; documented divergence aggro.hate_table#1)",
+      "message": "aggro.hate_table: remove-agro-target/retarget transition has no public pure hate-table API in l2-cold-world-core",
       "ruleId": "aggro.hate_table",
       "vectorId": "remove-retargets"
     },
     {
       "file": "aggro-hate.json",
-      "message": "aggro.hate_table: remove-agro-target/retarget transition has no public pure hate-table API in l2-cold-world-core; fight_loop only tracks owner/pet hate inline via private add_hate/mob_holder (mapping pureCore mostHated is stale; documented divergence aggro.hate_table#1)",
+      "message": "aggro.hate_table: remove-agro-target/retarget transition has no public pure hate-table API in l2-cold-world-core",
       "ruleId": "aggro.hate_table",
       "vectorId": "remove-last-ends"
     },
@@ -5897,91 +5837,31 @@
     },
     {
       "file": "pvp-flags.json",
-      "message": "l2solo 15 s parity flag-state shape (durationMs=15000 equals PVP_FLAG_MS): active/inactive phase and flagged transition at now vs expiry are the l2-server pvp.rs state machine (mark_attack_on_bot/tick_pvp_flag_expiries); dependency crates expose only the PVP_FLAG_MS constant and no flag-state predicate, so the adapter does not recompute the reference transition",
-      "ruleId": "pvp.flag_state",
-      "vectorId": "l2solo-active-at-mark"
-    },
-    {
-      "file": "pvp-flags.json",
-      "message": "l2solo 15 s parity flag-state shape (durationMs=15000 equals PVP_FLAG_MS): active/inactive phase and flagged transition at now vs expiry are the l2-server pvp.rs state machine (mark_attack_on_bot/tick_pvp_flag_expiries); dependency crates expose only the PVP_FLAG_MS constant and no flag-state predicate, so the adapter does not recompute the reference transition",
-      "ruleId": "pvp.flag_state",
-      "vectorId": "l2solo-active-1ms-before-expiry"
-    },
-    {
-      "file": "pvp-flags.json",
-      "message": "l2solo 15 s parity flag-state shape (durationMs=15000 equals PVP_FLAG_MS): active/inactive phase and flagged transition at now vs expiry are the l2-server pvp.rs state machine (mark_attack_on_bot/tick_pvp_flag_expiries); dependency crates expose only the PVP_FLAG_MS constant and no flag-state predicate, so the adapter does not recompute the reference transition",
-      "ruleId": "pvp.flag_state",
-      "vectorId": "l2solo-inactive-at-expiry"
-    },
-    {
-      "file": "pvp-flags.json",
-      "message": "l2solo 15 s parity flag-state shape (durationMs=15000 equals PVP_FLAG_MS): active/inactive phase and flagged transition at now vs expiry are the l2-server pvp.rs state machine (mark_attack_on_bot/tick_pvp_flag_expiries); dependency crates expose only the PVP_FLAG_MS constant and no flag-state predicate, so the adapter does not recompute the reference transition",
-      "ruleId": "pvp.flag_state",
-      "vectorId": "l2solo-refresh-extends"
-    },
-    {
-      "file": "pvp-flags.json",
-      "message": "l2solo 15 s parity flag-state shape (durationMs=15000 equals PVP_FLAG_MS): active/inactive phase and flagged transition at now vs expiry are the l2-server pvp.rs state machine (mark_attack_on_bot/tick_pvp_flag_expiries); dependency crates expose only the PVP_FLAG_MS constant and no flag-state predicate, so the adapter does not recompute the reference transition",
-      "ruleId": "pvp.flag_state",
-      "vectorId": "l2solo-repeat-trigger-idempotent"
-    },
-    {
-      "file": "pvp-flags.json",
-      "message": "C4 reference flag-state shape (durationMs=40000, blink=true): dependency crates expose only native PVP_FLAG_MS=15000 and no 40/20 s duration constants or blink phase state machine (C4 PvPVsNormalTime/PvPVsPvPTime and last-5 s blink are reference config + l2-server runtime)",
-      "ruleId": "pvp.flag_state",
-      "vectorId": "c4-normal-active-early"
-    },
-    {
-      "file": "pvp-flags.json",
-      "message": "C4 reference flag-state shape (durationMs=40000, blink=true): dependency crates expose only native PVP_FLAG_MS=15000 and no 40/20 s duration constants or blink phase state machine (C4 PvPVsNormalTime/PvPVsPvPTime and last-5 s blink are reference config + l2-server runtime)",
-      "ruleId": "pvp.flag_state",
-      "vectorId": "c4-normal-blink-last-5s"
-    },
-    {
-      "file": "pvp-flags.json",
-      "message": "C4 reference flag-state shape (durationMs=40000, blink=true): dependency crates expose only native PVP_FLAG_MS=15000 and no 40/20 s duration constants or blink phase state machine (C4 PvPVsNormalTime/PvPVsPvPTime and last-5 s blink are reference config + l2-server runtime)",
-      "ruleId": "pvp.flag_state",
-      "vectorId": "c4-normal-expired"
-    },
-    {
-      "file": "pvp-flags.json",
-      "message": "C4 reference flag-state shape (durationMs=20000, blink=true): dependency crates expose only native PVP_FLAG_MS=15000 and no 40/20 s duration constants or blink phase state machine (C4 PvPVsNormalTime/PvPVsPvPTime and last-5 s blink are reference config + l2-server runtime)",
-      "ruleId": "pvp.flag_state",
-      "vectorId": "c4-pvp-blink-last-5s"
-    },
-    {
-      "file": "pvp-flags.json",
-      "message": "C4 reference flag-state shape (durationMs=20000, blink=true): dependency crates expose only native PVP_FLAG_MS=15000 and no 40/20 s duration constants or blink phase state machine (C4 PvPVsNormalTime/PvPVsPvPTime and last-5 s blink are reference config + l2-server runtime)",
-      "ruleId": "pvp.flag_state",
-      "vectorId": "c4-pvp-expired"
-    },
-    {
-      "file": "pvp-flags.json",
-      "message": "clear-on-kill flag semantics live in l2-server creditKill/clear_pvp_flag_on_death; dependency crates expose only PVP_FLAG_MS (and kill_outcome/tally, which do not model flag clearing), so there is no pure flag-clear predicate to execute",
+      "message": "clear-on-kill flag semantics live in l2-server creditKill/clear_pvp_flag_on_death; no pure flag-clear predicate exists",
       "ruleId": "pvp.flag_state",
       "vectorId": "clear-on-credited-playable-kill"
     },
     {
       "file": "pvp-flags.json",
-      "message": "clear-on-kill flag semantics live in l2-server creditKill/clear_pvp_flag_on_death; dependency crates expose only PVP_FLAG_MS (and kill_outcome/tally, which do not model flag clearing), so there is no pure flag-clear predicate to execute",
+      "message": "clear-on-kill flag semantics live in l2-server creditKill/clear_pvp_flag_on_death; no pure flag-clear predicate exists",
       "ruleId": "pvp.flag_state",
       "vectorId": "npc-death-keeps-flag-until-timer"
     },
     {
       "file": "pvp-flags.json",
-      "message": "cold-bot flag restore and relogin reset are l2-server session/bot-life persistence runtime; dependency crates expose only PVP_FLAG_MS (15000 ms) and no restore/reset pure function",
+      "message": "cold-bot flag restore and relogin reset are l2-server session/bot-life persistence runtime",
       "ruleId": "pvp.flag_state",
       "vectorId": "restore-cold-bot-flag"
     },
     {
       "file": "pvp-flags.json",
-      "message": "cold-bot flag restore and relogin reset are l2-server session/bot-life persistence runtime; dependency crates expose only PVP_FLAG_MS (15000 ms) and no restore/reset pure function",
+      "message": "cold-bot flag restore and relogin reset are l2-server session/bot-life persistence runtime",
       "ruleId": "pvp.flag_state",
       "vectorId": "restore-expired-cold-bot-flag"
     },
     {
       "file": "pvp-flags.json",
-      "message": "cold-bot flag restore and relogin reset are l2-server session/bot-life persistence runtime; dependency crates expose only PVP_FLAG_MS (15000 ms) and no restore/reset pure function",
+      "message": "cold-bot flag restore and relogin reset are l2-server session/bot-life persistence runtime",
       "ruleId": "pvp.flag_state",
       "vectorId": "relogin-native-starts-zero"
     },

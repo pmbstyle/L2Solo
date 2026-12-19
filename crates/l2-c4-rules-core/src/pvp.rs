@@ -5,6 +5,8 @@
 
 /// `PvpRules.FLAG_MS`: the C4 PvP flag lasts 15 seconds.
 pub const PVP_FLAG_MS: u64 = 15_000;
+/// C4 PvP flag blink window before expiry (last 5 seconds).
+pub const PVP_FLAG_BLINK_MS: u64 = 5_000;
 /// `Karma.MIN_KARMA`: base karma awarded for a PK kill.
 pub const PK_KILL_MIN_KARMA: i32 = 240;
 /// `Karma.MAX_KARMA`: cap for one PK kill karma award.
@@ -46,6 +48,41 @@ pub struct PvpTally {
     pub pvp: i32,
     pub pk: i32,
     pub karma: i32,
+}
+
+/// Computes the PvP flag expiry timestamp (`mark_at_ms + duration_ms`, saturating).
+#[inline]
+pub fn pvp_flag_expiry(mark_at_ms: u64, duration_ms: u64) -> u64 {
+    mark_at_ms.saturating_add(duration_ms)
+}
+
+/// Returns `true` when a PvP flag is still active at `now_ms`.
+#[inline]
+pub fn is_pvp_flag_active(now_ms: u64, expiry_ms: u64) -> bool {
+    expiry_ms != 0 && now_ms < expiry_ms
+}
+
+/// Computes `(phase, expiry_ms, flagged)` for a PvP flag timer.
+///
+/// When `blink` is `true`, the last `PVP_FLAG_BLINK_MS` (5 seconds) before expiry
+/// report phase `"blink"`; otherwise active timers report `"active"`, and expired
+/// timers report `("inactive", expiry, false)`.
+#[inline]
+pub fn pvp_flag_phase(
+    now_ms: u64,
+    mark_at_ms: u64,
+    duration_ms: u64,
+    blink: bool,
+) -> (&'static str, u64, bool) {
+    let expiry = pvp_flag_expiry(mark_at_ms, duration_ms);
+    if !is_pvp_flag_active(now_ms, expiry) {
+        return ("inactive", expiry, false);
+    }
+    if blink && expiry.saturating_sub(now_ms) <= PVP_FLAG_BLINK_MS {
+        ("blink", expiry, true)
+    } else {
+        ("active", expiry, true)
+    }
 }
 
 /// `PvpRules.flagsAttacker`: attacking a character only flags the attacker
@@ -138,6 +175,17 @@ pub fn tally_after_kill(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pvp_flag_phase_matches_active_blink_and_expiry() {
+        assert_eq!(pvp_flag_phase(1000, 1000, PVP_FLAG_MS, false), ("active", 16000, true));
+        assert_eq!(pvp_flag_phase(15999, 1000, PVP_FLAG_MS, false), ("active", 16000, true));
+        assert_eq!(pvp_flag_phase(16000, 1000, PVP_FLAG_MS, false), ("inactive", 16000, false));
+        assert_eq!(pvp_flag_phase(34999, 0, 40000, true), ("active", 40000, true));
+        assert_eq!(pvp_flag_phase(35000, 0, 40000, true), ("blink", 40000, true));
+        assert_eq!(pvp_flag_phase(40000, 0, 40000, true), ("inactive", 40000, false));
+        assert!(!is_pvp_flag_active(1000, 0));
+    }
 
     #[test]
     fn flags_attacker_only_for_karma_free_targets() {
