@@ -9,7 +9,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use l2_c4_rules_verified::death_exp_loss_bps;
-use l2_clan_core::clan_rules_ext::{war_declaration, war_relation, WarClanRef, WarRelation};
+use l2_clan_core::clan_rules_ext::{c4_war_declaration, war_declaration, war_relation, WarClanRef, WarRelation};
 use l2_clan_core::rules::{member_limit, normalize_name, validate_clan_name};
 use l2_cold_world_core::death::{death_no_penalty_reason, DeathPenaltyContext};
 use l2_items_core::enchant_rules::valid_enchant_target;
@@ -203,13 +203,23 @@ fn clan_war_declaration_requirements(vector: &Value) -> Outcome {
         "targetDissolving",
         Some(resolved_target_id),
     );
-    let reason = war_declaration(
-        clan.as_ref(),
-        target.as_ref(),
-        f(inputs, "outgoingCount").unwrap_or(0.0),
-        b(inputs, "manual").unwrap_or(false),
-        b(inputs, "replying").unwrap_or(false),
-    );
+    let reason = if let Some(mc_enabled) = b(inputs, "memberCountEnabled") {
+        c4_war_declaration(
+            clan.as_ref(),
+            target.as_ref(),
+            f(inputs, "outgoingCount").unwrap_or(0.0),
+            b(inputs, "replying").unwrap_or(false),
+            mc_enabled,
+        )
+    } else {
+        war_declaration(
+            clan.as_ref(),
+            target.as_ref(),
+            f(inputs, "outgoingCount").unwrap_or(0.0),
+            b(inputs, "manual").unwrap_or(false),
+            b(inputs, "replying").unwrap_or(false),
+        )
+    };
     let mut diffs = Vec::new();
     if expected.get("reason").is_some() {
         let exp_reason = expected.get("reason").and_then(Value::as_str);

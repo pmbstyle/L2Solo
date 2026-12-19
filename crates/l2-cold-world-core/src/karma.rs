@@ -27,6 +27,14 @@ pub fn karma_wash_for_experience(exp: i64) -> i32 {
     wash.min(i32::MAX as u64) as i32
 }
 
+/// Canonical C4 v2.1 EXP karma wash without `i32::MAX` truncation.
+#[inline]
+pub fn c4_karma_wash_for_experience(exp: i64) -> i64 {
+    let magnitude = exp.unsigned_abs();
+    let wash = magnitude / (KARMA_XP_DIVIDER as u64);
+    wash.min(i64::MAX as u64) as i64
+}
+
 /// `Karma.karmaLostForExperience`: the karma an EXP amount actually washes,
 /// capped by the current karma. Karma never goes negative.
 #[inline]
@@ -97,5 +105,16 @@ mod tests {
         assert_eq!(death_karma_wash(0, 2297, false), 0);
         assert_eq!(death_karma_wash(500, 0, false), 0);
         assert_eq!(death_karma_wash(500, 2297, true), 0);
+    }
+
+    #[test]
+    fn c4_karma_wash_preserves_values_above_i32_max() {
+        assert_eq!(c4_karma_wash_for_experience(1_000_000_000_000), 3_846_153_846);
+        assert_eq!(c4_karma_wash_for_experience(-1_000_000_000_000), 3_846_153_846);
+        assert_eq!(c4_karma_wash_for_experience(259), 0);
+        assert_eq!(
+            c4_karma_wash_for_experience(i64::MIN),
+            ((i64::MIN.unsigned_abs()) / (KARMA_XP_DIVIDER as u64)) as i64
+        );
     }
 }

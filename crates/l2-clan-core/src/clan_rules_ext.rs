@@ -294,6 +294,37 @@ pub fn war_declaration(
     None
 }
 
+/// Canonical C4 v2.1 clan war declaration check: when `member_count_enabled`
+/// is true, the declarer must meet `WAR_MIN_MEMBERS` even for manual/reply
+/// declarations, while a `replying` target is exempted from the member floor.
+pub fn c4_war_declaration(
+    clan: Option<&WarClanRef>,
+    target: Option<&WarClanRef>,
+    outgoing_count: f64,
+    replying: bool,
+    member_count_enabled: bool,
+) -> Option<&'static str> {
+    let (Some(c), Some(t)) = (clan, target) else {
+        return Some("clan_not_found");
+    };
+    if c.id == t.id {
+        return Some("own_clan");
+    }
+    if c.ally_id > 0.0 && c.ally_id == t.ally_id {
+        return Some("same_alliance");
+    }
+    if let Some(reason) = war_refusal(c, !member_count_enabled) {
+        return Some(reason);
+    }
+    if let Some(reason) = war_refusal(t, !member_count_enabled || replying) {
+        return Some(reason);
+    }
+    if outgoing_count >= WAR_MAX_DECLARATIONS as f64 {
+        return Some("war_limit");
+    }
+    None
+}
+
 #[inline]
 pub fn war_can_wage(clan: Option<&WarClanRef>, members: f64) -> bool {
     let Some(c) = clan else {
@@ -1788,5 +1819,41 @@ mod tests {
             ..rows[0].clone()
         }];
         assert_eq!(warehouse_equip_returned_indices(&bad_rows, 10), None);
+    }
+
+    #[test]
+    fn c4_war_declaration_enforces_member_floor_except_replying_target_or_disabled() {
+        let mk = |id: f64, members: f64| WarClanRef {
+            id: Some(id),
+            level: 3.0,
+            members,
+            ally_id: 0.0,
+            dissolving_expiry_time: 0.0,
+        };
+        let c14 = mk(1.0, 14.0);
+        let c15 = mk(1.0, 15.0);
+        let t14 = mk(2.0, 14.0);
+        let t15 = mk(2.0, 15.0);
+
+        assert_eq!(
+            c4_war_declaration(Some(&c14), Some(&t15), 0.0, false, true),
+            Some("clan_members")
+        );
+        assert_eq!(
+            c4_war_declaration(Some(&c15), Some(&t14), 0.0, false, true),
+            Some("clan_members")
+        );
+        assert_eq!(
+            c4_war_declaration(Some(&c15), Some(&t14), 0.0, true, true),
+            None
+        );
+        assert_eq!(
+            c4_war_declaration(Some(&c14), Some(&t15), 0.0, true, true),
+            Some("clan_members")
+        );
+        assert_eq!(
+            c4_war_declaration(Some(&c14), Some(&t14), 0.0, false, false),
+            None
+        );
     }
 }
