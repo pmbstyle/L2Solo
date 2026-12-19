@@ -6,13 +6,13 @@
 
 | Input | SHA-256 | Bytes |
 | --- | --- | --- |
-| mapping.json | `220f12fee4192b11e248949867fbeac379fe346e911b601cb6fb73caeecc2b20` | 646,951 |
-| adapter-results.json | `e512da050448f88cbca4e89dff7bf5430740920a70b0e4252bb79d40319f98ed` | 430,234 |
+| mapping.json | `31a775b3e13c87e8757078aed6a0fc520bd58050bcf35f29552f3ebeea25328b` | 646,951 |
+| adapter-results.json | `6b7b028a9eb2a28b504d2c1a44361027b809d72620fb4e3e92db0d55cd59184c` | 422,080 |
 | existing-test-results.json | `b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6` | 6,341 |
 | blocking-rules.json | `7dee3d19237ce58eb3f564f1373521a5d51194a9ce0fbd06e031f7e133b9357d` | 5,058 |
 | handoff-notes.md | `fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e` | 65,969 |
 | verification/c4/reference-divergences.json | `35e489fa76b737c37f57cb5468a85e49372a3d8b3ccd15e2a988678094514627` | 738,814 |
-| divergence-crosswalk.json | `4dbf8c3c07b651b975ba2a3671f45602a86a0cba598ac1a97d09bd5b3232da14` | 10,301 |
+| divergence-crosswalk.json | `b0cee1aee867f85aa76cdaca736331a5b042b6677d4725004422653d8defe22f` | 8,665 |
 | model-corrections.json | `4f4ab24a5b3211ee73312ff2201943743030e2814b432e58a1ac057689387b3a` | 26,456 |
 
 ## Overall summary
@@ -22,16 +22,16 @@
 | Rules mapped (`rule-registry.json`) | 316 |
 | Rules with any mapped result (existing test and/or adapter-handled, incl. unsupported-only) | 211 |
 | Rules with no mapped executor result (not executed) | 105 |
-| Rule execution status | pass 107 / fail 20 / unsupported 84 / not-executed 105 |
+| Rule execution status | pass 109 / fail 18 / unsupported 84 / not-executed 105 |
 | Oracle vectors: adapter-handled (incl. unsupported) | 6,002 / 7,428 (80.8%) |
 | Oracle vectors: adapter supported (pass+fail) | 5,109 / 7,428 (68.78%) |
 | Oracle vectors: existing oracle tests executed | 549 / 7,428 (7.39%); file-level vectors in linked oracle files: 626 |
 | Oracle vectors: combined union lower..upper bound | 5,236..5,236 / 7,428 (70.49%..70.49%) - exact at rule level; overlap 10 rule(s) / 422..422 vector(s) |
 | Oracle files / vectors | 103 files / 7,428 vectors |
 | Existing C4 Rust tests | 6 binaries, 40 tests: 40 pass, 0 fail, 0 ignored |
-| Adapter execution (handled vs supported) | 207 rules with adapter; 180 rules with supported verdict; 27 all-unsupported; 7,428 vectors, 6,002 adapter-handled (incl. unsupported), 5,109 adapter supported (pass+fail); 5,024 pass; 85 fail; 893 unsupported |
-| Failures | 85 adapter vector failure(s); 0 existing test failure(s) |
-| Mismatch candidates vs documented divergences | 85 vector(s) across 20 rule(s): 20 documented-divergence rule(s), 0 new finding rule(s) |
+| Adapter execution (handled vs supported) | 207 rules with adapter; 180 rules with supported verdict; 27 all-unsupported; 7,428 vectors, 6,002 adapter-handled (incl. unsupported), 5,109 adapter supported (pass+fail); 5,042 pass; 67 fail; 893 unsupported |
+| Failures | 67 adapter vector failure(s); 0 existing test failure(s) |
+| Mismatch candidates vs documented divergences | 67 vector(s) across 18 rule(s): 18 documented-divergence rule(s), 0 new finding rule(s) |
 | New conformance findings | 0 vector(s) across 0 rule(s) -> new handoff/issue candidate |
 | Unsupported vectors | 893 vector(s) across 90 rule(s); 27 all-unsupported adapter rule(s) (not executable) |
 | Uncovered rules | 28 (class `uncovered`); 105 rule(s) with no mapped executor |
@@ -152,7 +152,7 @@ Baseline: Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization + Go
 
 | Class | Rules | % rules | Executed | Passing | Failing | Unsupported | Not executed | Oracle vectors | Adapter handled (incl. unsupported) | Adapter supported (pass+fail) | Existing oracle executed | Union lower bound |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| vector-executable | 185 | 58.54% | 185 | 107 | 20 | 58 | 0 | 5,712 | 5,503 | 5,109 | 549 | 5,236 |
+| vector-executable | 185 | 58.54% | 185 | 109 | 18 | 58 | 0 | 5,712 | 5,503 | 5,109 | 549 | 5,236 |
 | known-divergence | 45 | 14.24% | 8 | 0 | 0 | 8 | 37 | 768 | 228 | 0 | 0 | 0 |
 | uncovered | 28 | 8.86% | 17 | 0 | 0 | 17 | 11 | 462 | 249 | 0 | 0 | 0 |
 | runtime-path | 31 | 9.81% | 1 | 0 | 0 | 1 | 30 | 287 | 22 | 0 | 0 | 0 |
@@ -165,7 +165,7 @@ Baseline: Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization + Go
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | D1 | 51 | 51 | 22 | 12 | 17 | 0 | 2,021 | 2,021 | 1,629 | 54 | 1,629 |
 | D2 | 40 | 30 | 23 | 0 | 7 | 10 | 1,064 | 669 | 596 | 121 | 717 |
-| D3 | 71 | 60 | 27 | 5 | 28 | 11 | 2,244 | 2,103 | 1,919 | 78 | 1,925 |
+| D3 | 71 | 60 | 29 | 3 | 28 | 11 | 2,244 | 2,103 | 1,919 | 78 | 1,925 |
 | D4 | 43 | 24 | 12 | 1 | 11 | 19 | 864 | 613 | 539 | 296 | 539 |
 | D5 | 20 | 10 | 4 | 1 | 5 | 10 | 289 | 132 | 94 | 0 | 94 |
 | D6 | 54 | 22 | 9 | 1 | 12 | 32 | 611 | 235 | 123 | 0 | 123 |
@@ -176,7 +176,7 @@ Baseline: Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization + Go
 
 - Total: **7,428** oracle vectors in **103** files.
 - Adapter-handled (incl. unsupported; runner `executed`): **6,002** (80.8%).
-- Adapter supported (pass+fail, i.e. vectors with an adapter verdict): **5,109** (68.78%): 5,024 pass / 85 fail / 893 unsupported.
+- Adapter supported (pass+fail, i.e. vectors with an adapter verdict): **5,109** (68.78%): 5,042 pass / 67 fail / 893 unsupported.
 - Existing oracle-corpus tests execute **549** oracle vectors at vector level (7.39%); file-level vectors in linked oracle files: 626 (filtered/audit subsets execute fewer). Reported separately from adapters.
 - Overlap: **10** rule(s) have both adapter-supported and existing-oracle-covered vectors (422..422 vector(s) overlap). Adapter supported + existing executed is therefore not additive.
 - Combined per-rule union: **5,236..5,236** / 7,428 (70.49%..70.49%) - exact at rule level for this snapshot.
@@ -211,14 +211,14 @@ Failed existing tests: none.
 
 ## Adapter results
 
-- Rules with adapter: **207**; with supported verdict: **180**; fully passing: **103**; with failures: **20**; with unsupported: **90**; all-unsupported (not executable): **27**.
-- Vectors: **7,428**; adapter-handled (incl. unsupported): **6,002**; adapter supported (pass+fail): **5,109**; pass: **5,024**; fail: **85**; unsupported: **893**; rules with adapter execution: **180**.
+- Rules with adapter: **207**; with supported verdict: **180**; fully passing: **105**; with failures: **18**; with unsupported: **90**; all-unsupported (not executable): **27**.
+- Vectors: **7,428**; adapter-handled (incl. unsupported): **6,002**; adapter supported (pass+fail): **5,109**; pass: **5,042**; fail: **67**; unsupported: **893**; rules with adapter execution: **180**.
 
 | Domain | Rules with adapter | Rules executed | Vectors executed | Pass | Fail | Unsupported |
 | --- | --- | --- | --- | --- | --- | --- |
 | D1 | 51 | 51 | 2,021 | 1,583 | 46 | 392 |
 | D2 | 28 | 28 | 669 | 596 | 0 | 73 |
-| D3 | 59 | 59 | 2,103 | 1,887 | 32 | 184 |
+| D3 | 59 | 59 | 2,103 | 1,905 | 14 | 184 |
 | D4 | 24 | 24 | 613 | 536 | 3 | 74 |
 | D5 | 10 | 10 | 132 | 93 | 1 | 38 |
 | D6 | 21 | 21 | 235 | 120 | 3 | 112 |
@@ -229,11 +229,11 @@ Failed existing tests: none.
 
 Adapter mismatch candidates are cross-referenced read-only against Goal 5 `verification/c4/reference-divergences.json` and the hand-maintained `divergence-crosswalk.json`. Annotations: **documented divergence (confirm; not new)** when a recorded divergence explains the mismatches; **new handoff/issue candidate** when the mismatch is not in `reference-divergences.json` or an existing entry does not explain it. Unsupported vectors are adapter limitations, not mismatch candidates.
 
-- Mismatch candidates: **85** vector(s) across **20** rule(s) (documented: **20** rule(s) / 85 vector(s); new findings: **0** rule(s) / 0 vector(s)).
+- Mismatch candidates: **67** vector(s) across **18** rule(s) (documented: **18** rule(s) / 67 vector(s); new findings: **0** rule(s) / 0 vector(s)).
 - Unsupported vectors: **893** across **90** rule(s); with matching documented divergence ids: **70** rule(s).
-- Divergence crosswalk entries: **17**.
+- Divergence crosswalk entries: **16**.
 
-### Documented divergences (confirm; not new) (20 rules)
+### Documented divergences (confirm; not new) (18 rules)
 
 | Rule | Domain | Vectors | Divergence IDs | Classifications | Assessment | Rust location | Issue | Model correction |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -249,9 +249,7 @@ Adapter mismatch candidates are cross-referenced read-only against Goal 5 `verif
 | `party.group_scope` | D1 | 1 | party.group_scope#1 | scope_negative | rule has matching divergence id(s): party.group_scope#1; confirm they explain these mismatches (not new). | pureCore: crates/l2-party-core/src/shares.rs::party_bonus, crates/l2-party-core/src/shares.rs::valid_member_indexes, crates/l2-party-core/src/shares.rs::shares_for_levels; runtime: crates/l2-server/src/game_server/party_rewards.rs::reward_participants, crates/l2-server/src/game_server/party_rewards.rs::grant_party_kill_experience | - | - |
 | `rates.preset_normalization` | D1 | 5 | rates.preset_normalization#1 | documented_exception | rates.preset_normalization#1 (documented_exception, G-07 intentional: native accepts any positive finite xN while pre-cutover normalizePreset accepts only x1/x10/x50) is the documented divergence cov... | pureCore: crates/l2-cold-world-core/src/rewards.rs::progression_preset_multiplier; runtime: crates/l2-server/src/game_server/kill_rewards.rs::reward_rate_profile, crates/l2-server/src/game_server/progression.rs::grant_kill_experience, crates/l2-server/src/game_server/party_rewards.rs::grant_party_kill_experience, crates/l2-server/src/game_server/quests.rs::effective_quest_adena_rate | - | - |
 | `rates.progression_profile` | D1 | 1 | rates.progression_profile#3 | f64_tested_only, documented_exception, documented_exception | rates.progression_profile#3 (documented_exception: L2NODE_PROGRESSION_RATE QA override read only by the pre-cutover JS profile) is the documented divergence covering this mismatch; confirm (not new). | pureCore: crates/l2-cold-world-core/src/rewards.rs::progression_preset_multiplier, crates/l2-cold-world-core/src/rewards.rs::quest_rates, crates/l2-cold-world-core/src/rewards.rs::quest_adena_rate; runtime: crates/l2-server/src/config.rs::build_server_config, crates/l2-server/src/game_server/kill_rewards.rs::reward_rate_profile, crates/l2-server/src/game_server/progression.rs::grant_kill_experience, crates/l2-server/src/game_server/party_rewards.rs::grant_party_kill_experience, crates/l2-server/src/game_server/quests.rs::apply_step_and_notify | - | - |
-| `damage.physical_formula` | D3 | 7 | damage.physical_formula#1, damage.physical_formula#2, damage.physical_formula#3 | reference_divergence, reference_divergence, reference_divergence | rule has matching divergence id(s): damage.physical_formula#1, damage.physical_formula#2, damage.physical_formula#3; confirm they explain these mismatches (not new). | pureCore: crates/l2-hot-combat-core/src/lib.rs::calc_melee_damage, crates/l2-hot-combat-core/src/lib.rs::resolve_melee_hit, crates/l2-cold-world-core/src/hit_rules.rs::calc_melee_damage, crates/l2-cold-world-core/src/hit_rules.rs::melee_inner, crates/l2-cold-world-core/src/hit_rules.rs::melee; runtime: crates/l2-server/src/game_server/combat.rs::start_player_melee_swing, crates/l2-server/src/game_server/combat.rs::tick_single_npc_combat, crates/l2-server/src/game_server/bot_visibility.rs::tick_single_bot_retaliation, crates/l2-server/src/game_server/skills.rs::compute_skill_damage, crates/l2-server/src/game_server/blow_skills.rs::apply_charge_spender_damage | https://github.com/TON14/L2Solo/issues/293 | - |
 | `damage.physical_skill_resolution` | D3 | 9 | damage.physical_skill_resolution#1, damage.physical_skill_resolution#2, damage.physical_skill_resolution#3 | implementation_gap, reference_divergence, reference_divergence | rule has matching divergence id(s): damage.physical_skill_resolution#1, damage.physical_skill_resolution#2, damage.physical_skill_resolution#3; confirm they explain these mismatches (not new). | pureCore: crates/l2-cold-world-core/src/hit_rules.rs::physical_skill, crates/l2-hot-combat-core/src/lib.rs::resolve_melee_hit, crates/l2-hot-combat-core/src/lib.rs::physical_skill_crit_rate, crates/l2-hot-combat-core/src/lib.rs::roll_physical_skill_crit; runtime: crates/l2-server/src/game_server/skills.rs::compute_skill_damage, crates/l2-server/src/game_server/skills.rs::apply_skill_damage, crates/l2-server/src/game_server/blow_skills.rs::apply_blow_damage, crates/l2-server/src/game_server/blow_skills.rs::apply_charge_spender_damage | https://github.com/TON14/L2Solo/issues/293 | - |
-| `magic.resist_outcome` | D3 | 11 | magic.resist_outcome#1 | reference_divergence | Goal v13 final magic-resist target vectors: 7 two-stage outcome rows (r1 = clamp(((targetLevel-skillMagicLevel)*7-130+adjust)*(targetWIT/casterWIT)^2,0,95), full failure iff r1 > roll1*100; else r2 =... | pureCore: crates/l2-c4-rules-core/src/lib.rs::magic_resist_outcome, crates/l2-hot-combat-core/src/lib.rs::resolve_magic_skill_hit, crates/l2-cold-world-core/src/hit_rules.rs::magic_skill; runtime: crates/l2-server/src/game_server/skills.rs::compute_skill_damage, crates/l2-server/src/game_server/bot_visibility.rs::tick_single_bot_retaliation | https://github.com/TON14/L2Solo/issues/293 | - |
 | `sa.weapon_passives` | D3 | 1 | sa.weapon_passives#1 | implementation_gap | sa.weapon_passives#1 (implementation_gap: HP Drain 6584 missing absorbDam correction; absorbDam/absorbDamMul and behind-target SA stats lost in hot stat pipeline) explains the new sa-weapon-6584 mism... | pureCore: crates/l2-items-core/src/equipment_skills.rs::situational_stats_for_items, crates/l2-items-core/src/equipment_skills.rs::condition_matches; runtime: crates/l2-server/src/data_loader.rs::load_weapon_sa, crates/l2-server/src/game_server/stat_sources.rs::apply_weapon_sa, crates/l2-server/src/game_server/stat_sources.rs::apply_equipment_item_skills, crates/l2-server/src/game_server/stat_sources.rs::hp_condition_thresholds_with_effects | https://github.com/TON14/L2Solo/issues/329 | - |
 | `weight.penalty_grade_and_effects` | D3 | 4 | weight.penalty_grade_and_effects#1, weight.penalty_grade_and_effects#2, weight.penalty_grade_and_effects#3 | implementation_gap, reference_divergence, documented_behavior | rule has matching divergence id(s): weight.penalty_grade_and_effects#1, weight.penalty_grade_and_effects#2, weight.penalty_grade_and_effects#3; confirm they explain these mismatches (not new). | pureCore: crates/l2-c4-rules-verified/src/lib.rs::weight_penalty_grade, crates/l2-c4-rules-verified/src/lib.rs::weight_penalty_run_spd_pct, crates/l2-c4-rules-verified/src/lib.rs::weight_penalty_regen_pct, crates/l2-c4-rules-verified/src/lib.rs::weight_penalty_blocks_combat, crates/l2-c4-rules-verified/src/lib.rs::weight_penalty_blocks_move; runtime: crates/l2-server/src/game_server/stat_sources.rs::weight_penalty_grade_for, crates/l2-server/src/game_server/stat_sources.rs::apply_weight_penalty, crates/l2-server/src/game_server/stat_sources.rs::weight_penalty_blocks_combat_for, crates/l2-server/src/game_server/stat_sources.rs::weight_penalty_blocks_move_for, crates/l2-server/src/game_server/stat_sources.rs::total_item_load, crates/l2-server/src/game_server/stat_sources.rs::weight_penalty_blocks_combat, crates/l2-server/src/game_server/stat_sources.rs::weight_penalty_blocks_move | https://github.com/TON14/L2Solo/issues/331 | - |
 | `aggro.detection` | D4 | 3 | aggro.detection#1 | implementation_gap | aggro.detection#1 (implementation_gap: LOS treated clear, no festival-run state) explains the current out.engages mismatches (festival member/nonmember, no-los). | pureCore: crates/l2-hot-world-core/src/aosoa.rs::sweep_aggro; runtime: crates/l2-server/src/game_server/combat.rs::tick_npc_aggro, crates/l2-server/src/game_server/combat.rs::enter_npc_combat | https://github.com/TON14/L2Solo/issues/296 | - |
@@ -265,7 +263,7 @@ None.
 
 ## Failures
 
-### Adapter vector failures (85)
+### Adapter vector failures (67)
 
 | Rule | Vector | File | Expected | Actual | Message | Assessment | Divergence IDs | Tracking issue | Model correction |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -275,13 +273,6 @@ None.
 | `clan_war.declaration_requirements` | declare-manual-members-14-rejected | clan-war.json | {"reason":"clan_members"} | (in message) | reason: expected "clan_members", actual null | documented divergence (confirm; not new) | clan_war.declaration_requirements#1 | https://github.com/TON14/L2Solo/issues/364 | - |
 | `clan_war.declaration_requirements` | declare-manual-target-members-14-rejected | clan-war.json | {"reason":"clan_members"} | (in message) | reason: expected "clan_members", actual null | documented divergence (confirm; not new) | clan_war.declaration_requirements#1 | https://github.com/TON14/L2Solo/issues/364 | - |
 | `clan_war.declaration_requirements` | declare-reply-declarer-members-14 | clan-war.json | {"reason":"clan_members"} | (in message) | reason: expected "clan_members", actual null | documented divergence (confirm; not new) | clan_war.declaration_requirements#1 | https://github.com/TON14/L2Solo/issues/364 | - |
-| `damage.physical_formula` | melee-qa-16 | damage-formulas.json | {"damage":87,"raw":87.5} | (in message) | damage: expected 87, actual 88 | documented divergence (confirm; not new) | damage.physical_formula#1, damage.physical_formula#2, damage.physical_formula#3 | - | - |
-| `damage.physical_formula` | melee-qa-20 | damage-formulas.json | {"damage":402,"raw":402.5} | (in message) | damage: expected 402, actual 403 | documented divergence (confirm; not new) | damage.physical_formula#1, damage.physical_formula#2, damage.physical_formula#3 | - | - |
-| `damage.physical_formula` | melee-qa-22 | damage-formulas.json | {"damage":78,"raw":78.75} | (in message) | damage: expected 78, actual 79 | documented divergence (confirm; not new) | damage.physical_formula#1, damage.physical_formula#2, damage.physical_formula#3 | - | - |
-| `damage.physical_formula` | melee-qa-23 | damage-formulas.json | {"damage":104,"raw":104.64999999999999} | (in message) | raw: expected 104.64999999999999, actual 105; damage: expected 104, actual 105 | documented divergence (confirm; not new) | damage.physical_formula#1, damage.physical_formula#2, damage.physical_formula#3 | - | - |
-| `damage.physical_formula` | melee-qa-25 | damage-formulas.json | {"damage":87,"raw":87.5} | (in message) | damage: expected 87, actual 88 | documented divergence (confirm; not new) | damage.physical_formula#1, damage.physical_formula#2, damage.physical_formula#3 | - | - |
-| `damage.physical_formula` | melee-skill-power-negative | damage-formulas.json | {"c4MinDamage":140,"nativeDamage":140,"raw":140,"rounded":140,"truncTowardZero":140} | (in message) | raw: expected 140, actual 70; rounded: expected 140, actual 70; nativeDamage: expected 140, actual 70 | documented divergence (confirm; not new) | damage.physical_formula#1, damage.physical_formula#2, damage.physical_formula#3 | - | - |
-| `damage.physical_formula` | melee-spread-1 | damage-formulas.json | {"c4MinDamage":105,"nativeDamage":105,"raw":104.99996499999999,"rounded":105,"truncTowardZero":104} | (in message) | raw: expected 104.99996499999999, actual 105 | documented divergence (confirm; not new) | damage.physical_formula#1, damage.physical_formula#2, damage.physical_formula#3 | - | - |
 | `damage.physical_skill_resolution` | physical-block-miss-with-perfect-roll | damage-formulas.json | {"critical":false,"damage":131,"effectivePDef":80,"shield":"failed","skillCritRate":0} | (in message) | damage: expected 131, actual 88; shield: expected "failed", actual "succeed"; effectivePDef: expected 80, actual 120 | documented divergence (confirm; not new) | damage.physical_skill_resolution#1, damage.physical_skill_resolution#2, damage.physical_skill_resolution#3 | - | - |
 | `damage.physical_skill_resolution` | physical-perfect-boundary | damage-formulas.json | {"critical":false,"damage":87,"effectivePDef":120,"shield":"succeed","skillCritRate":0} | (in message) | damage: expected 87, actual 88 | documented divergence (confirm; not new) | damage.physical_skill_resolution#1, damage.physical_skill_resolution#2, damage.physical_skill_resolution#3 | - | - |
 | `damage.physical_skill_resolution` | physical-skill-blow-crit-stats | damage-formulas.json | {"critical":false,"damage":787,"effectivePDef":80,"shield":"failed","skillCritRate":0} | (in message) | damage: expected 787, actual 841 | documented divergence (confirm; not new) | damage.physical_skill_resolution#1, damage.physical_skill_resolution#2, damage.physical_skill_resolution#3 | - | - |
@@ -330,17 +321,6 @@ None.
 | `exp.overhit_bonus` | overhit-11 | exp-overhit.json | {"adjustedExp":2,"baseExp":2,"bonusExp":0,"bonusRatio":0.25,"eligible":false,"rounding":"double_truncate"} | (in message) | eligible: expected false, actual true; bonusExp: expected 0, actual 1; adjustedExp: expected 2, actual 3 | documented divergence (confirm; not new) | exp.overhit_bonus#2 | https://github.com/TON14/L2Solo/issues/361 | - |
 | `exp.party_shares` | shares-07 | exp-party.json | {"bonus":1.3,"bonusIndex":2,"expRemainderPicks":[],"expShares":[{"exp":48,"index":0},{"exp":48,"index":1}],"lowLevelCount":0,"poolExp":75,"poolSp":15,"remainderExp":0,"remainderSp":0,"spRemainderPicks":[],"spShares":[{"index":0,"sp":9},{"index":1,"sp":9}]} | (in message) | expShares: expected [{"exp":48,"index":0},{"exp":48,"index":1}], actual [{"exp":65,"index":0},{"exp":65,"index":1}]; spShares: expected [{"index":0,"sp":9},{"index":1,"sp":9}], ac... | documented divergence (confirm; not new) | exp.party_shares#1, exp.party_shares#2 | - | - |
 | `karma.exp_wash` | large-exp-wash | karma-exp-wash.json | {"appliedKarmaLost":500,"expMagnitude":1000000000000,"karmaAfter":0,"lost":500,"wash":3846153846} | (in message) | wash: expected 3846153846, actual 2147483647 | documented divergence (confirm; not new) | karma.exp_wash#2 | - | - |
-| `magic.resist_outcome` | resist-damage-crit-full | hit-land.json | {"damage":400} | (in message) | damage: expected 400, actual 100 | documented divergence (confirm; not new) | magic.resist_outcome#1 | https://github.com/TON14/L2Solo/issues/293 | - |
-| `magic.resist_outcome` | resist-damage-crit-half | hit-land.json | {"damage":202} | (in message) | damage: expected 202, actual 51 | documented divergence (confirm; not new) | magic.resist_outcome#1 | https://github.com/TON14/L2Solo/issues/293 | - |
-| `magic.resist_outcome` | resist-damage-crit-resisted | hit-land.json | {"damage":4} | (in message) | damage: expected 4, actual 0 | documented divergence (confirm; not new) | magic.resist_outcome#1 | https://github.com/TON14/L2Solo/issues/293 | - |
-| `magic.resist_outcome` | resist-damage-half-round-down | hit-land.json | {"damage":50} | (in message) | damage: expected 50, actual 51 | documented divergence (confirm; not new) | magic.resist_outcome#1 | https://github.com/TON14/L2Solo/issues/293 | - |
-| `magic.resist_outcome` | resist-damage-half-round-up | hit-land.json | {"damage":51} | (in message) | damage: expected 51, actual 52 | documented divergence (confirm; not new) | magic.resist_outcome#1 | https://github.com/TON14/L2Solo/issues/293 | - |
-| `magic.resist_outcome` | resist-damage-resisted | hit-land.json | {"damage":1} | (in message) | damage: expected 1, actual 0 | documented divergence (confirm; not new) | magic.resist_outcome#1 | https://github.com/TON14/L2Solo/issues/293 | - |
-| `magic.resist_outcome` | resist-first-stage-boundary-full | hit-land.json | {"outcome":"full","r1":10,"r2":40} | (in message) | outcome: expected "full", actual "resisted" | documented divergence (confirm; not new) | magic.resist_outcome#1 | https://github.com/TON14/L2Solo/issues/293 | - |
-| `magic.resist_outcome` | resist-full-roll1 | hit-land.json | {"outcome":"full","r1":10,"r2":40} | (in message) | outcome: expected "full", actual "resisted" | documented divergence (confirm; not new) | magic.resist_outcome#1 | https://github.com/TON14/L2Solo/issues/293 | - |
-| `magic.resist_outcome` | resist-half-roll2 | hit-land.json | {"outcome":"half","r1":10,"r2":40} | (in message) | outcome: expected "half", actual "resisted" | documented divergence (confirm; not new) | magic.resist_outcome#1 | https://github.com/TON14/L2Solo/issues/293 | - |
-| `magic.resist_outcome` | resist-second-stage-boundary-full | hit-land.json | {"outcome":"full","r1":10,"r2":40} | (in message) | outcome: expected "full", actual "resisted" | documented divergence (confirm; not new) | magic.resist_outcome#1 | https://github.com/TON14/L2Solo/issues/293 | - |
-| `magic.resist_outcome` | resist-state2-half | hit-land.json | {"outcome":"half","r1":30,"r2":60} | (in message) | outcome: expected "half", actual "resisted" | documented divergence (confirm; not new) | magic.resist_outcome#1 | https://github.com/TON14/L2Solo/issues/293 | - |
 | `party.group_scope` | partial-damage-pool | party-scope.json | {"bonus":1.3,"bonusIndex":2,"channelMembersIgnored":0,"commandChannel":false,"eligibleCount":2,"expShares":[{"exp":487,"index":0},{"exp":487,"index":1}],"lowLevelCount":0,"npcKind":"ordinary","partySize":2,"poolExp":750,"poolSp":75,"raidBossUsesPartyBonus":true,"remainderExp":0,"remainderSp":0,"spShares":[{"index":0,"sp":48},{"index":1,"sp":48}]} | (in message) | expShares: expected [{"exp":487,"index":0},{"exp":487,"index":1}], actual [{"exp":650,"index":0},{"exp":650,"index":1}]; spShares: expected [{"index":0,"sp":48},{"index":1,"sp":48... | documented divergence (confirm; not new) | party.group_scope#1 | - | - |
 | `pvp.config_defaults` | lisvus-and-native-config-audit | pvp-flags.json | {"altSettings":{"AltChannelActivationCount":5,"AltKarmaPlayerCanBeKilledInPeaceZone":false,"AltKarmaPlayerCanShop":true,"AltKarmaPlayerCanTeleport":true,"AltKarmaPlayerCanTrade":true,"AltKarmaPlayerCanUseGK":false,"AltKarmaPlayerCanUseWareHouse":true,"AltPartyRange":1600,"AltPartyRange2":1400},"nativeVsReference":{"exposedConfig":["[General] pkDeathDropChance=0.7"],"flagMs":{"native":15000,"note":"L2Solo parity value; C4 PvP-target 20000 + blink in last 5 s is a reference variant","reference":40000},"hardCoded":["flag 15000","MinKarma 240","MaxKarma 10000","PK threshold 5","party radii","invite timeout 15 s","channel activation 5"],"partyCutoffDefault":"auto (corrects earlier percentage wording; Config.java fallback is percentage)","partyRewardRadius":{"canonical":1500,"native":2500,"note":"v2.1 canonical strict 3-D 1500 kill/party reward range; frozen native runtime is 2500; AltPartyRange2 loot/quest range 1400; quest kill-credit 2500/400 kept separate","reference":1600,"strict3d":true}},"otherProperties":{"PartyXpCutoffLevel":30,"PartyXpCutoffMethod":"auto","PartyXpCutoffPercent":3},"pvpProperties":{"AwardPKKillPVPPoint":true,"BaseKarmaLost":0,"MaxKarma":10000,"MinKarma":240,"MinimumPKRequiredToDrop":5,"PvPVsNormalTime":40000,"PvPVsPvPTime":20000,"XPDivider":260},"ratesProperties":{"KarmaDropLimit":10,"KarmaRateDrop":70,"KarmaRateDropEquip":40,"KarmaRateDropEquipWeapon":10,"KarmaRateDropItem":50},"requestTimeoutSeconds":15} | (in message) | nativeVsReference.partyRewardRadius.native: expected 2500, actual 1500 | documented divergence (confirm; not new) | pvp.config_defaults#1 | - | - |
 | `rates.preset_normalization` | preset-"x01" | rates-profile.json | {"multiplier":1,"normalizedPreset":"x1"} | (in message) | normalizedPreset: expected "x1", actual "x01" | documented divergence (confirm; not new) | rates.preset_normalization#1 | - | - |

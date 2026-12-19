@@ -83,8 +83,8 @@
       "vector-executable": 185
     },
     "conformanceStatus": {
-      "pass": 107,
-      "fail": 20,
+      "pass": 109,
+      "fail": 18,
       "unsupported": 84,
       "not-executed": 105
     },
@@ -137,16 +137,16 @@
       "rulesAtTarget": 316
     },
     "conformance": {
-      "pass": 107,
-      "fail": 20,
+      "pass": 109,
+      "fail": 18,
       "unsupported": 84,
       "notExecuted": 105
     },
     "adapter": {
       "handled": 6002,
       "supported": 5109,
-      "pass": 5024,
-      "fail": 85,
+      "pass": 5042,
+      "fail": 67,
       "unsupported": 893,
       "rulesWithAdapter": 207,
       "rulesWithAdapterExecution": 180,
@@ -171,15 +171,15 @@
       "complete": true
     },
     "mismatch": {
-      "rules": 20,
-      "vectors": 85,
-      "documentedRules": 20,
-      "documentedVectors": 85
+      "rules": 18,
+      "vectors": 67,
+      "documentedRules": 18,
+      "documentedVectors": 67
     },
     "crosswalk": {
-      "entries": 17,
-      "explained": 15,
-      "explainedRuntimeLag": 10,
+      "entries": 16,
+      "explained": 14,
+      "explainedRuntimeLag": 9,
       "unsupported": 2,
       "unapplied": 0
     },
@@ -196,7 +196,6 @@
     "failRuleIds": [
       "aggro.detection",
       "clan_war.declaration_requirements",
-      "damage.physical_formula",
       "damage.physical_skill_resolution",
       "death.exp_loss_brackets",
       "death.level_interval_rounding",
@@ -207,7 +206,6 @@
       "exp.overhit_bonus",
       "exp.party_shares",
       "karma.exp_wash",
-      "magic.resist_outcome",
       "party.group_scope",
       "pvp.config_defaults",
       "rates.preset_normalization",

@@ -1080,9 +1080,9 @@
         "vector-executable": 185
       },
       "conformanceStatus": {
-        "fail": 20,
+        "fail": 18,
         "not-executed": 105,
-        "pass": 107,
+        "pass": 109,
         "unsupported": 84
       },
       "handoffPriority": {
@@ -1134,16 +1134,16 @@
         "rulesAtTarget": 316
       },
       "conformance": {
-        "pass": 107,
-        "fail": 20,
+        "pass": 109,
+        "fail": 18,
         "unsupported": 84,
         "notExecuted": 105
       },
       "adapter": {
         "handled": 6002,
         "supported": 5109,
-        "pass": 5024,
-        "fail": 85,
+        "pass": 5042,
+        "fail": 67,
         "unsupported": 893,
         "rulesWithAdapter": 207,
         "rulesWithAdapterExecution": 180,
@@ -1168,17 +1168,17 @@
         "complete": true
       },
       "mismatch": {
-        "rules": 20,
-        "vectors": 85,
-        "documentedRules": 20,
-        "documentedVectors": 85,
+        "rules": 18,
+        "vectors": 67,
+        "documentedRules": 18,
+        "documentedVectors": 67,
         "newFindingRules": 0,
         "newFindingVectors": 0
       },
       "crosswalk": {
-        "entries": 17,
-        "explained": 15,
-        "explainedRuntimeLag": 10,
+        "entries": 16,
+        "explained": 14,
+        "explainedRuntimeLag": 9,
         "unsupported": 2,
         "unapplied": 0
       },
@@ -1195,7 +1195,6 @@
       "failRuleIds": [
         "aggro.detection",
         "clan_war.declaration_requirements",
-        "damage.physical_formula",
         "damage.physical_skill_resolution",
         "death.exp_loss_brackets",
         "death.level_interval_rounding",
@@ -1206,7 +1205,6 @@
         "exp.overhit_bonus",
         "exp.party_shares",
         "karma.exp_wash",
-        "magic.resist_outcome",
         "party.group_scope",
         "pvp.config_defaults",
         "rates.preset_normalization",
@@ -1279,31 +1277,31 @@
       },
       "runtimeOnly": {
         "mismatch": {
-          "rules": 20,
-          "vectors": 85,
+          "rules": 18,
+          "vectors": 67,
           "newFindingRules": 0,
           "newFindingVectors": 0
         },
         "conformanceStatus": {
-          "fail": 20,
+          "fail": 18,
           "not-executed": 105,
-          "pass": 107,
+          "pass": 109,
           "unsupported": 84
         },
         "adapter": {
           "handled": 6002,
           "supported": 5109,
-          "pass": 5024,
-          "fail": 85,
+          "pass": 5042,
+          "fail": 67,
           "unsupported": 893,
           "rulesWithAdapter": 207,
           "rulesWithAdapterExecution": 180,
           "rulesAllUnsupported": 27
         },
         "crosswalk": {
-          "entries": 17,
-          "explained": 15,
-          "explainedRuntimeLag": 10,
+          "entries": 16,
+          "explained": 14,
+          "explainedRuntimeLag": 9,
           "unsupported": 2
         },
         "blocking": 75,
@@ -5852,37 +5850,37 @@
     },
     "counts": {
       "mismatch": {
-        "rules": 20,
-        "vectors": 85,
+        "rules": 18,
+        "vectors": 67,
         "newFindingRules": 0,
         "newFindingVectors": 0
       },
       "conformanceStatus": {
-        "fail": 20,
+        "fail": 18,
         "not-executed": 105,
-        "pass": 107,
+        "pass": 109,
         "unsupported": 84
       },
       "conformance": {
-        "pass": 107,
-        "fail": 20,
+        "pass": 109,
+        "fail": 18,
         "unsupported": 84,
         "notExecuted": 105
       },
       "adapter": {
         "handled": 6002,
         "supported": 5109,
-        "pass": 5024,
-        "fail": 85,
+        "pass": 5042,
+        "fail": 67,
         "unsupported": 893,
         "rulesWithAdapter": 207,
         "rulesWithAdapterExecution": 180,
         "rulesAllUnsupported": 27
       },
       "crosswalk": {
-        "entries": 17,
-        "explained": 15,
-        "explainedRuntimeLag": 10,
+        "entries": 16,
+        "explained": 14,
+        "explainedRuntimeLag": 9,
         "unsupported": 2
       },
       "blocking": 75,
@@ -5916,8 +5914,8 @@
         "P2": 2,
         "none": 257
       },
-      "mismatchRuleCount": 20,
-      "mismatchVectorCount": 85,
+      "mismatchRuleCount": 18,
+      "mismatchVectorCount": 67,
       "runtimeHandoffRules": 265
     },
     "mismatchRules": [
@@ -6396,48 +6394,6 @@
         }
       },
       {
-        "ruleId": "damage.physical_formula",
-        "domain": "D3",
-        "mismatchCount": 7,
-        "vectorNames": [
-          "melee-qa-16",
-          "melee-qa-20",
-          "melee-qa-22",
-          "melee-qa-23",
-          "melee-qa-25",
-          "melee-skill-power-negative",
-          "melee-spread-1"
-        ],
-        "divergenceRefs": [
-          "damage.physical_formula#1",
-          "damage.physical_formula#2",
-          "damage.physical_formula#3"
-        ],
-        "handoffIssue": "https://github.com/TON14/L2Solo/issues/293",
-        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: bind seed stat and implement continuous symmetric spread/shield parity; handoff #293.",
-        "crosswalkVerdict": null,
-        "crosswalkRuntimeLag": false,
-        "divergenceClassifications": [
-          "reference_divergence"
-        ],
-        "modelCorrectionDecisionIds": [],
-        "status": "fail",
-        "leanStatus": "math-model",
-        "refinementStatus": "none",
-        "oracleVectorsTotal": 26,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 26,
-          "executed": 26,
-          "supported": 26,
-          "pass": 19,
-          "fail": 7,
-          "unsupported": 0,
-          "allUnsupported": false
-        }
-      },
-      {
         "ruleId": "damage.physical_skill_resolution",
         "domain": "D3",
         "mismatchCount": 9,
@@ -6478,50 +6434,6 @@
           "supported": 9,
           "pass": 0,
           "fail": 9,
-          "unsupported": 0,
-          "allUnsupported": false
-        }
-      },
-      {
-        "ruleId": "magic.resist_outcome",
-        "domain": "D3",
-        "mismatchCount": 11,
-        "vectorNames": [
-          "resist-damage-crit-full",
-          "resist-damage-crit-half",
-          "resist-damage-crit-resisted",
-          "resist-damage-half-round-down",
-          "resist-damage-half-round-up",
-          "resist-damage-resisted",
-          "resist-first-stage-boundary-full",
-          "resist-full-roll1",
-          "resist-half-roll2",
-          "resist-second-stage-boundary-full",
-          "resist-state2-half"
-        ],
-        "divergenceRefs": [
-          "magic.resist_outcome#1"
-        ],
-        "handoffIssue": "https://github.com/TON14/L2Solo/issues/293",
-        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: implement final ordering/scaling/messages; after all 14 target vectors pass with zero fail/unsupported and lead approval, re-promote magic.resist_outcome to blocking; handoff #293.",
-        "crosswalkVerdict": "explained",
-        "crosswalkRuntimeLag": true,
-        "divergenceClassifications": [
-          "reference_divergence"
-        ],
-        "modelCorrectionDecisionIds": [],
-        "status": "fail",
-        "leanStatus": "math-model",
-        "refinementStatus": "none",
-        "oracleVectorsTotal": 14,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 14,
-          "executed": 14,
-          "supported": 14,
-          "pass": 3,
-          "fail": 11,
           "unsupported": 0,
           "allUnsupported": false
         }
@@ -6713,9 +6625,9 @@
       }
     ],
     "crosswalk": {
-      "entryCount": 17,
-      "explainedCount": 15,
-      "explainedRuntimeLagCount": 10,
+      "entryCount": 16,
+      "explainedCount": 14,
+      "explainedRuntimeLagCount": 9,
       "explainedNonLagCount": 5,
       "unsupportedCount": 2,
       "unappliedCount": 0,
@@ -6727,7 +6639,6 @@
         "death.penalty_context_derivation",
         "exp.exp_mul_application",
         "exp.overhit_bonus",
-        "magic.resist_outcome",
         "party.reward_scope",
         "quest.clan_sp_reward"
       ],
@@ -6746,15 +6657,14 @@
     },
     "statusBuckets": {
       "byStatus": {
-        "fail": 20,
+        "fail": 18,
         "not-executed": 105,
-        "pass": 107,
+        "pass": 109,
         "unsupported": 84
       },
       "failRuleIds": [
         "aggro.detection",
         "clan_war.declaration_requirements",
-        "damage.physical_formula",
         "damage.physical_skill_resolution",
         "death.exp_loss_brackets",
         "death.level_interval_rounding",
@@ -6765,7 +6675,6 @@
         "exp.overhit_bonus",
         "exp.party_shares",
         "karma.exp_wash",
-        "magic.resist_outcome",
         "party.group_scope",
         "pvp.config_defaults",
         "rates.preset_normalization",
@@ -6776,7 +6685,6 @@
       "mismatchRuleIds": [
         "aggro.detection",
         "clan_war.declaration_requirements",
-        "damage.physical_formula",
         "damage.physical_skill_resolution",
         "death.exp_loss_brackets",
         "death.level_interval_rounding",
@@ -6787,7 +6695,6 @@
         "exp.overhit_bonus",
         "exp.party_shares",
         "karma.exp_wash",
-        "magic.resist_outcome",
         "party.group_scope",
         "pvp.config_defaults",
         "rates.preset_normalization",
@@ -6804,6 +6711,7 @@
         "craft.recipe_data",
         "damage.life_steal",
         "damage.magic_formula",
+        "damage.physical_formula",
         "damage.reflection",
         "data.c4_table_schema",
         "death.karma_item_drop",
@@ -6839,6 +6747,7 @@
         "inventory.weight_limit_and_penalty",
         "item.data_reference_integrity",
         "karma.town_travel_bot",
+        "magic.resist_outcome",
         "magic.success_rate",
         "manor.harvest_chance_and_yield",
         "manor.seed_catalog",
@@ -7031,11 +6940,9 @@
       {
         "issue": "https://github.com/TON14/L2Solo/issues/293",
         "rules": [
-          "damage.physical_formula",
-          "damage.physical_skill_resolution",
-          "magic.resist_outcome"
+          "damage.physical_skill_resolution"
         ],
-        "mismatchVectorCount": 27
+        "mismatchVectorCount": 9
       },
       {
         "issue": "https://github.com/TON14/L2Solo/issues/295",
@@ -7440,7 +7347,7 @@
       "zone.town_peace_containment",
       "zone.water_underwater"
     ],
-    "zeroNewFindingStatement": "0 new-finding: all 20 mismatch rules / 85 mismatch vectors are documented divergence or runtime parity lag; no new semantic target is introduced in the Goal v14 Lean-complete reference-perfect baseline (target-vector mismatches such as magic.resist_outcome remain explained by the crosswalk as frozen adapter/runtime lag).",
+    "zeroNewFindingStatement": "0 new-finding: all 18 mismatch rules / 67 mismatch vectors are documented divergence or runtime parity lag; no new semantic target is introduced in the Goal v14 Lean-complete reference-perfect baseline (target-vector mismatches such as magic.resist_outcome remain explained by the crosswalk as frozen adapter/runtime lag).",
     "runtimeEquivalenceObligationsSeparate": true
   },
   "domains": [
@@ -12652,7 +12559,7 @@
         ],
         "oracleVectorCount": 26,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceStatus": "pass",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -13589,7 +13496,7 @@
         ],
         "oracleVectorCount": 14,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceStatus": "pass",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },

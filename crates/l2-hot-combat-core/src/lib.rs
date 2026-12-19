@@ -1372,6 +1372,132 @@ pub fn c4_magic_crit_rate_pct(caster_wit_factor: f64, mul: f64, add: f64) -> f64
     wf * 0.5 * m + finite_or_zero(add)
 }
 
+/// Canonical C4 magic resist stage chance (`C4Spec.Combat.magicResistChance`).
+#[inline]
+pub fn c4_magic_resist_chance(
+    target_level: f64,
+    skill_magic_level: f64,
+    target_wit_factor: f64,
+    caster_wit_factor: f64,
+    offset: f64,
+    lower: f64,
+    upper: f64,
+    state: i32,
+) -> f64 {
+    let adjust = if state == 0 || state == 1 { 0.0 } else { 160.0 };
+    let tw = if target_wit_factor.is_finite() { target_wit_factor } else { 1.0 };
+    let cw = if caster_wit_factor.is_finite() && caster_wit_factor != 0.0 {
+        caster_wit_factor
+    } else {
+        1.0
+    };
+    let raw = (((finite_or_zero(target_level) - finite_or_zero(skill_magic_level)) * 7.0
+        + offset
+        + adjust)
+        * tw
+        * tw)
+        / (cw * cw);
+    raw.clamp(lower, upper)
+}
+
+/// Canonical C4 two-stage magic outcome (`C4Spec.Combat.magicOutcome`):
+/// `0` = full, `1` = half, `2` = resisted.
+#[inline]
+pub fn c4_magic_outcome(
+    target_level: f64,
+    skill_magic_level: f64,
+    target_wit_factor: f64,
+    caster_wit_factor: f64,
+    state: i32,
+    roll1: f64,
+    roll2: f64,
+) -> u8 {
+    let r1 = c4_magic_resist_chance(
+        target_level,
+        skill_magic_level,
+        target_wit_factor,
+        caster_wit_factor,
+        -130.0,
+        0.0,
+        95.0,
+        state,
+    );
+    if r1 > finite_or_zero(roll1) * 100.0 {
+        return 2; // resisted
+    }
+    let r2 = c4_magic_resist_chance(
+        target_level,
+        skill_magic_level,
+        target_wit_factor,
+        caster_wit_factor,
+        -100.0,
+        1.0,
+        95.0,
+        state,
+    );
+    if r2 > finite_or_zero(roll2) * 100.0 {
+        1 // half
+    } else {
+        0 // full
+    }
+}
+
+/// Canonical C4 outcome-scaled magic damage (`C4Spec.Combat.magicOutcomeDamage`),
+/// truncating toward zero with no minimum-1 guard.
+#[inline]
+pub fn c4_magic_outcome_damage(base: f64, outcome: u8, magic_critical: bool) -> i64 {
+    let scaled = match outcome {
+        0 => finite_or_zero(base),
+        1 => finite_or_zero(base) / 2.0,
+        _ => 1.0,
+    };
+    let raw = if magic_critical { 4.0 * scaled } else { scaled };
+    if !raw.is_finite() {
+        0
+    } else {
+        raw.trunc().clamp(i64::MIN as f64, i64::MAX as f64) as i64
+    }
+}
+
+/// Canonical C4 raw melee damage with continuous spread `(2r - 1) * rnd / 100`
+/// and non-negative skill power (`damage.physical_formula`).
+#[inline]
+#[allow(clippy::too_many_arguments)]
+pub fn c4_calc_melee_damage(
+    p_atk: f64,
+    p_atk_rnd: f64,
+    p_def: f64,
+    critical: bool,
+    soulshot: bool,
+    skill_power: f64,
+    crit_damage_mul: f64,
+    crit_damage_add: f64,
+    spread_roll: f64,
+) -> f64 {
+    let rnd = finite_or_zero(p_atk_rnd).max(0.0);
+    let r = finite_or_zero(spread_roll).clamp(0.0, 1.0);
+    let p_atk_rnd_mul = 1.0 + (2.0 * r - 1.0) * (rnd / 100.0);
+    let safe_pdef = if p_def.is_finite() && p_def > 0.0 {
+        p_def
+    } else {
+        1.0
+    };
+    let mut damage = (finite_or_zero(p_atk) * shots::melee_p_atk_multiplier(soulshot))
+        + finite_or_zero(skill_power).max(0.0);
+    if critical {
+        let mul = if crit_damage_mul.is_finite() && crit_damage_mul > 0.0 {
+            crit_damage_mul
+        } else {
+            1.0
+        };
+        damage = 2.0 * mul * (70.0 * damage / safe_pdef)
+            + (finite_or_zero(crit_damage_add) * 70.0) / safe_pdef;
+    } else {
+        damage = 70.0 * damage / safe_pdef;
+    }
+    damage * p_atk_rnd_mul
+}
+
 /// Raw magic skill damage before rounding (`Formulas.calcMagicDamage`).
 #[inline]
 pub fn calc_magic_damage(
