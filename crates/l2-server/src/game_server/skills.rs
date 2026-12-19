@@ -8,10 +8,10 @@ use l2_c4_protocol::game_responses::{
 };
 use l2_c4_protocol::wire::js_num_to_wire_i32;
 use l2_hot_combat_core::{
-    action_stop_coords, calc_death_link_power, calc_fatal_power, calc_melee_damage,
-    calc_skill_hit_time, calc_skill_mp_cost, calc_skill_reuse_ms, distance_2d, js_round,
+    action_stop_coords, c4_calc_melee_damage, calc_death_link_power, calc_fatal_power,
+    calc_skill_hit_time, calc_skill_mp_cost, calc_skill_reuse_ms, distance_2d,
     magic_critical_rate, movement_stop_radius, physical_skill_crit_rate, resolve_magic_skill_hit,
-    roll_critical, DamageTrait, MagicSkillAttacker, MagicSkillDefender, PlayerCombatStats,
+    DamageTrait, MagicSkillAttacker, MagicSkillDefender, PlayerCombatStats,
 };
 use l2_cold_world_core::hit_rules::calc_drain_heal;
 use l2_hot_world_core::{FLAG_ALIVE, FLAG_MOVING};
@@ -1566,7 +1566,7 @@ fn compute_skill_damage(
         } else {
             1.0
         };
-        let mut spread_damage = f64_to_i32(js_round(calc_melee_damage(
+        let raw = c4_calc_melee_damage(
             combat_stats.p_atk,
             combat_stats.p_atk_rnd,
             target_p_def,
@@ -1576,14 +1576,11 @@ fn compute_skill_damage(
             combat_stats.crit_damage_mul,
             combat_stats.crit_damage_add,
             spread_roll,
-        ) * eff_modifier))
-        .max(0);
+        );
         let skill_crit_rate =
             physical_skill_crit_rate(cast.base_crit_rate, f64::from(combat_stats.str));
-        if skill_crit_rate > 0.0 && roll_critical(skill_crit_rate, rng.next_f64()) {
-            spread_damage = spread_damage.saturating_mul(2);
-        }
-        spread_damage
+        let critical = skill_crit_rate > 0.0 && rng.next_f64() * 1000.0 < skill_crit_rate;
+        f64_to_i32((raw * eff_modifier * if critical { 2.0 } else { 1.0 }).trunc()).max(0)
     }
 }
 
