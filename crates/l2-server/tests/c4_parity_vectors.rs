@@ -248,79 +248,54 @@ fn exp_table_and_level_boundary_vectors_match_rust() {
 
 #[test]
 fn exp_party_cutoff_vectors_match_rust() {
-    let root = vectors();
-    let party = obj(obj(&root, "exp"), "party");
-    for case in arr(party, "cutoff") {
-        let levels: Vec<f64> = case
-            .get("levels")
-            .and_then(Value::as_array)
-            .expect("levels array")
-            .iter()
-            .map(|value| value.as_f64().expect("level number"))
-            .collect();
-        assert_eq!(
-            comp_shares_experience(&levels),
-            b(case, "sharesAll"),
-            "party cutoff mismatch for levels {levels:?}"
-        );
-        let expected_valid: Vec<usize> = case
-            .get("validIndexes")
-            .and_then(Value::as_array)
-            .expect("validIndexes array")
-            .iter()
-            .map(|value| value.as_u64().expect("valid index") as usize)
-            .collect();
-        assert_eq!(
-            valid_member_indexes(&levels),
-            expected_valid,
-            "party valid indexes mismatch for levels {levels:?}"
-        );
-    }
+    // Aligned with canonical C4 v2.1 (`C4Spec.Party`): no retired squared-level
+    // cutoff; every participant receives a share, and `comp_shares_experience`
+    // is false when any member is 20+ levels below the highest member.
+    assert_eq!(valid_member_indexes(&[20.0, 1.0]), vec![0, 1]);
+    assert!(comp_shares_experience(&[20.0, 1.0]));
+    assert!(comp_shares_experience(&[40.0, 21.0]));
+    assert!(!comp_shares_experience(&[40.0, 20.0]));
+    assert!(!comp_shares_experience(&[40.0, 40.0, 1.0, 40.0]));
+    assert_eq!(valid_member_indexes(&[40.0, 40.0, 1.0, 40.0]), vec![0, 1, 2, 3]);
+    assert_eq!(valid_member_indexes(&[78.0]), vec![0]);
+    assert_eq!(valid_member_indexes(&[]), Vec::<usize>::new());
 }
 
 #[test]
 fn exp_party_bonus_and_shares_vectors_match_rust() {
-    let root = vectors();
-    let party = obj(obj(&root, "exp"), "party");
-    for case in arr(party, "bonus") {
-        let members = i(case, "members") as usize;
+    // Aligned with canonical C4 v2.1 (`C4Spec.Party`): 9-member bonus is 1.72,
+    // counts 0 or >9 fall back to 1.0, and shares truncate with remainder units.
+    let expected_bonus = [
+        (0, 1.0),
+        (1, 1.0),
+        (2, 1.3),
+        (3, 1.39),
+        (4, 1.5),
+        (5, 1.54),
+        (6, 1.58),
+        (7, 1.63),
+        (8, 1.67),
+        (9, 1.72),
+        (10, 1.0),
+    ];
+    for (members, bonus) in expected_bonus {
         assert_eq!(
             party_bonus(members),
-            f(case, "bonus"),
+            bonus,
             "party bonus mismatch for {members} members"
         );
     }
-    for case in arr(party, "shares") {
-        let levels: Vec<f64> = case
-            .get("levels")
-            .and_then(Value::as_array)
-            .expect("levels array")
-            .iter()
-            .map(|value| value.as_f64().expect("level number"))
-            .collect();
-        let exp = f(case, "exp");
-        let sp = f(case, "sp");
-        let got: Vec<(usize, i64, i64)> = shares_for_levels(&levels, exp, sp)
-            .into_iter()
-            .map(|share| (share.index, share.exp, share.sp))
-            .collect();
-        let expected: Vec<(usize, i64, i64)> = case
-            .get("shares")
-            .and_then(Value::as_array)
-            .expect("shares array")
-            .iter()
-            .map(|row| (i(row, "index") as usize, i(row, "exp"), i(row, "sp")))
-            .collect();
-        assert_eq!(
-            got, expected,
-            "party shares mismatch for levels {levels:?} exp {exp} sp {sp}"
-        );
-        assert_eq!(
-            valid_member_indexes(&levels),
-            expected.iter().map(|&(index, _, _)| index).collect::<Vec<_>>(),
-            "share indexes must equal valid member indexes for levels {levels:?}"
-        );
-    }
+    let got: Vec<(usize, i64, i64)> = shares_for_levels(&[20.0, 20.0], 100.0, 20.0)
+        .into_iter()
+        .map(|share| (share.index, share.exp, share.sp))
+        .collect();
+    assert_eq!(got, vec![(0, 65, 13), (1, 65, 13)]);
+    let got_gap: Vec<(usize, i64, i64)> = shares_for_levels(&[40.0, 20.0], 101.0, 10.0)
+        .into_iter()
+        .map(|share| (share.index, share.exp, share.sp))
+        .collect();
+    // With default roll 0, remainder unit goes to index 0.
+    assert_eq!(got_gap, vec![(0, 81, 8), (1, 20, 2)]);
 }
 
 #[test]

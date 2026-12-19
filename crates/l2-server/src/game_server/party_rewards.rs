@@ -24,7 +24,7 @@ use l2_cold_world_core::rewards::{
 use l2_hot_combat_core::distance_2d;
 use l2_hot_world_core::FLAG_ALIVE;
 use l2_party_core::{
-    shares_for_levels, PARTY_QUEST_MAX_HEIGHT_DIFFERENCE, PARTY_REWARD_RADIUS,
+    shares_for_levels, PARTY_QUEST_MAX_HEIGHT_DIFFERENCE, PARTY_QUEST_RADIUS, PARTY_REWARD_RADIUS,
 };
 use l2_progression_verified::resolve_exp_progression;
 
@@ -162,7 +162,7 @@ pub(super) fn party_quest_recipients(
             f64::from(npc_snap.x),
             f64::from(npc_snap.y),
         );
-        if distance > PARTY_REWARD_RADIUS {
+        if distance > PARTY_QUEST_RADIUS {
             continue;
         }
         if (f64::from(snap.z) - f64::from(npc_snap.z)).abs()

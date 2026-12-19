@@ -469,8 +469,8 @@ fn party_membership_invariants(vector: &Value) -> Outcome {
 
 fn party_reward_scope(vector: &Value) -> Outcome {
     use l2_party_core::{
-        js_round, party_bonus, valid_member_indexes, PARTY_QUEST_MAX_HEIGHT_DIFFERENCE,
-        PARTY_REWARD_RADIUS,
+        bonus_index, js_round, low_level_count, party_bonus_for_levels, valid_member_indexes,
+        PARTY_QUEST_MAX_HEIGHT_DIFFERENCE, PARTY_QUEST_RADIUS, PARTY_REWARD_RADIUS,
     };
     let Some(inputs) = inputs_of(vector) else {
         return Outcome::Unsupported("missing inputs".to_string());
@@ -489,12 +489,30 @@ fn party_reward_scope(vector: &Value) -> Outcome {
     };
     let killer_id = i(inputs, "killerId");
     let mut participants: Vec<&Value> = Vec::new();
+    let mut quest_participants: Vec<&Value> = Vec::new();
     for m in members {
         let alive = b(m, "alive").unwrap_or(true);
         let in_world = b(m, "inWorld").unwrap_or(true);
-        let dist = f(m, "distance2d").unwrap_or(0.0);
-        if alive && in_world && dist <= PARTY_REWARD_RADIUS {
+        if !alive || !in_world {
+            continue;
+        }
+        let (dx, dy, dz) = (
+            f(m, "dx").unwrap_or(0.0),
+            f(m, "dy").unwrap_or(0.0),
+            f(m, "dz").unwrap_or(0.0),
+        );
+        let dist2d = match f(m, "distance2d") {
+            Some(d) => d,
+            None => dx.hypot(dy),
+        };
+        let dist3d_sq = dx * dx + dy * dy + dz * dz;
+        if dist3d_sq < PARTY_REWARD_RADIUS * PARTY_REWARD_RADIUS
+            && (f(m, "distance2d").is_none() || dist2d < PARTY_REWARD_RADIUS)
+        {
             participants.push(m);
+        }
+        if dist2d <= PARTY_QUEST_RADIUS && dz.abs() <= PARTY_QUEST_MAX_HEIGHT_DIFFERENCE {
+            quest_participants.push(m);
         }
     }
     let levels: Vec<f64> = participants
@@ -502,18 +520,16 @@ fn party_reward_scope(vector: &Value) -> Outcome {
         .map(|m| f(m, "level").unwrap_or(1.0))
         .collect();
     let valid = valid_member_indexes(&levels);
-    let bonus_pct = js_round(party_bonus(valid.len()) * 100.0) as i64;
+    let b_idx = bonus_index(&levels);
+    let low_cnt = low_level_count(&levels);
+    let bonus_pct = js_round(party_bonus_for_levels(&levels, 1.0) * 100.0) as i64;
     let participant_ids: Vec<i64> = participants
         .iter()
         .filter_map(|m| i(m, "id"))
         .collect();
-    let quest_recipients: Vec<i64> = participants
+    let quest_recipients: Vec<i64> = quest_participants
         .iter()
-        .filter(|m| {
-            let id = i(m, "id").unwrap_or(0);
-            let dz = f(m, "dz").unwrap_or(0.0).abs();
-            Some(id) != killer_id && dz <= PARTY_QUEST_MAX_HEIGHT_DIFFERENCE
-        })
+        .filter(|m| Some(i(m, "id").unwrap_or(0)) != killer_id)
         .filter_map(|m| i(m, "id"))
         .collect();
     finish_actual(
@@ -521,11 +537,14 @@ fn party_reward_scope(vector: &Value) -> Outcome {
         &json!({
             "participants": participant_ids,
             "validIndexes": valid,
+            "bonusIndex": b_idx,
+            "lowLevelCount": low_cnt,
             "bonusPct": bonus_pct,
             "ccMembersIncluded": false,
             "raidBossSamePipeline": true,
             "raidPipeline": "ordinary attackable",
             "questRecipients": quest_recipients,
+            "questMaxHeightDiff": PARTY_QUEST_MAX_HEIGHT_DIFFERENCE as i64,
         }),
     )
 }
