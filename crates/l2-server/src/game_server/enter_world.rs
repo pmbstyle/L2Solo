@@ -11,16 +11,12 @@ use super::*;
 const COMMON_CRAFT_SKILL_ID: u32 = 1322;
 const CREATE_COMMON_ITEM_SKILL_ID: u32 = 1320;
 const EXPAND_INVENTORY_SKILL_ID: i32 = 1372;
-const CREATE_COMMON_REQUIRED_LEVELS: [i32; 9] = [5, 20, 28, 36, 43, 49, 55, 62, 70];
 
 /// `PledgeShowInfoUpdate` + `PledgeShowMemberListAll` pair sent on login.
 type ClanLoginPackets = Option<(Vec<u8>, Vec<u8>)>;
 
 pub(super) fn common_craft_level(character_level: i32) -> i32 {
-    CREATE_COMMON_REQUIRED_LEVELS
-        .iter()
-        .filter(|&&req| character_level >= req)
-        .count() as i32
+    l2_items_core::store_craft::common_craft_level(character_level)
 }
 
 /// Mirror `Skillset.reconcileAutomaticSkills` / `CommonCraftSkills.automaticSkills(level)`.

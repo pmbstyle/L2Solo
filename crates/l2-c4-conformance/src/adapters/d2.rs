@@ -28,6 +28,12 @@ use l2_items_core::enchant_rules::{
     EnchantConfig, EnchantScrollType, EnchantTarget, ENCHANT_SCROLLS,
 };
 use l2_items_core::paperdoll::{is_castle_regalia, is_drop_restricted, pickup_capacity_refusal, PickupRefusal};
+use l2_items_core::recipe_items::RecipeItemAmount;
+use l2_items_core::store_craft::{
+    build_material_plan, common_craft_level, craft_level_for, is_restricted_store_item,
+    max_private_buy_limit, max_private_sell_limit, private_buy_limit, private_sell_limit,
+    store_row_count_allowed, store_title_length_valid, CraftInventoryItem, EXPAND_TRADE_SKILL_ID,
+};
 use l2_items_core::trade_capacity::{
     combine_trade_capacity_failures, project_trade_receiver_capacity, TradeBagRow,
     TradeCapacityFailure, TradeIncomingLine, TradeOutgoingLine, TradeReceiverProjection,
@@ -73,6 +79,9 @@ pub fn adapter(rule: &str) -> Option<AdapterFn> {
         "item.data_reference_integrity" => Some(item_data_reference_integrity),
         "item.pet_locked_guards" => Some(item_pet_locked_guards),
         "store.settlement_conservation" => Some(store_settlement_conservation),
+        "store.limits_and_restrictions" => Some(store_limits_and_restrictions),
+        "craft.craft_level_and_learning" => Some(craft_craft_level_and_learning),
+        "craft.material_and_limits" => Some(craft_material_and_limits),
         "trade.settlement_conservation" => Some(trade_settlement_conservation),
         _ => None,
     }
@@ -3398,6 +3407,243 @@ fn store_settlement_conservation(vector: &Value) -> Outcome {
                 .to_string(),
         )
     }
+}
+
+fn expect_i(expected: &Value, key: &str, actual: i64, diffs: &mut Vec<String>) {
+    match expected.get(key) {
+        None => {}
+        Some(v) => match as_i64(v) {
+            Some(x) => cmp_i(key, x, actual, diffs),
+            None => diffs.push(format!("{key}: expected integer {v}, got non-integer")),
+        },
+    }
+}
+
+fn expect_b(expected: &Value, key: &str, actual: bool, diffs: &mut Vec<String>) {
+    match expected.get(key) {
+        None => {}
+        Some(v) => match v.as_bool() {
+            Some(x) => cmp_b(key, x, actual, diffs),
+            None => diffs.push(format!("{key}: expected bool {v}, got non-bool")),
+        },
+    }
+}
+
+fn store_limits_and_restrictions(vector: &Value) -> Outcome {
+    let inputs = vector.get("inputs").unwrap_or(&Value::Null);
+    let Some(expected) = vector.get("expected") else {
+        return Outcome::Unsupported("store.limits_and_restrictions: missing expected".into());
+    };
+    let mut diffs = Vec::new();
+    // Shape 1: max-limits.
+    if expected.get("maxSell").is_some() {
+        expect_i(expected, "maxSell", i64::from(max_private_sell_limit()), &mut diffs);
+        expect_i(expected, "maxBuy", i64::from(max_private_buy_limit()), &mut diffs);
+        expect_i(expected, "expandTradeSkillId", i64::from(EXPAND_TRADE_SKILL_ID), &mut diffs);
+        return finish(diffs);
+    }
+    // Shape 2: title length.
+    if let Some(len) = i(inputs, "length") {
+        expect_b(expected, "valid", store_title_length_valid(len), &mut diffs);
+        return finish(diffs);
+    }
+    // Shape 3: rows limit/count.
+    if let (Some(limit), Some(count)) = (i(inputs, "limit"), i(inputs, "count")) {
+        expect_b(expected, "allowed", store_row_count_allowed(limit, count), &mut diffs);
+        return finish(diffs);
+    }
+    // Shape 4: race/level/type limit.
+    if let (Some(race), Some(store_type)) = (i(inputs, "race"), i(inputs, "type")) {
+        if let Some(level_val) = inputs.get("level") {
+            // JS `Number.isInteger(level)` treats non-integer floats/null as 0.
+            let level = match level_val {
+                Value::Number(n) => n.as_i64().unwrap_or(0),
+                Value::String(st) => st.trim().parse::<i64>().unwrap_or(0),
+                _ => 0,
+            };
+            let race_i32 = match i32::try_from(race) {
+                Ok(r) => r,
+                Err(_) => return Outcome::Unsupported("store.limits_and_restrictions: race out of i32 range".into()),
+            };
+            let lv_i32 = i32::try_from(level).unwrap_or(0);
+            let limit = if store_type == 1 {
+                private_sell_limit(race_i32, lv_i32)
+            } else {
+                private_buy_limit(race_i32, lv_i32)
+            };
+            expect_i(expected, "limit", i64::from(limit), &mut diffs);
+            return finish(diffs);
+        }
+    }
+    // Shape 5: sell/buy item eligibility (calls `l2_items_core::store_craft::is_restricted_store_item`).
+    if let Some(kind) = s(inputs, "kind") {
+        let Some(self_id_i64) = i(inputs, "selfId") else {
+            return Outcome::Unsupported("store.limits_and_restrictions: missing selfId".into());
+        };
+        let Ok(self_id) = u32::try_from(self_id_i64) else {
+            return Outcome::Unsupported("store.limits_and_restrictions: selfId out of u32 range".into());
+        };
+        let kind_name = s(inputs, "kindName");
+        let class2 = i32::try_from(i(inputs, "class2").unwrap_or(0)).unwrap_or(0);
+        let equipped = b(inputs, "equipped").unwrap_or(false);
+        let pet_locked = b(inputs, "petLocked").unwrap_or(false);
+        let count = i(inputs, "count").unwrap_or(0);
+        let owned = i(inputs, "owned").unwrap_or(0);
+        let price = i(inputs, "price").unwrap_or(0);
+        let enchant = i(inputs, "enchant").unwrap_or(0);
+        let dup_obj = b(inputs, "duplicateObjectId").unwrap_or(false);
+        let dup_self = b(inputs, "duplicateSelfId").unwrap_or(false);
+        let restricted = is_restricted_store_item(self_id, count.max(1), false, class2, kind_name)
+            || class2 == 4
+            || pet_locked;
+        let reason: Option<&str> = match kind {
+            "sell" => {
+                if dup_obj {
+                    Some("duplicate")
+                } else if restricted {
+                    Some("restricted")
+                } else if equipped {
+                    Some("ineligible")
+                } else if count <= 0 || count > owned {
+                    Some("count")
+                } else if price < 0 {
+                    Some("price")
+                } else {
+                    None
+                }
+            }
+            "buy" => {
+                if dup_self {
+                    Some("duplicate")
+                } else if restricted {
+                    Some("restricted")
+                } else if count <= 0 {
+                    Some("count")
+                } else if price <= 0 {
+                    Some("price")
+                } else if !(0..=32767).contains(&enchant) {
+                    Some("enchant")
+                } else {
+                    None
+                }
+            }
+            _ => {
+                return Outcome::Unsupported(format!(
+                    "store.limits_and_restrictions: unknown kind {kind}"
+                ));
+            }
+        };
+        expect_b(expected, "allowed", reason.is_none(), &mut diffs);
+        if let Some(exp_r) = expected.get("reason") {
+            let act_r = reason.map_or(Value::Null, |r| Value::String(r.to_string()));
+            if exp_r != &act_r {
+                diffs.push(format!("reason: expected {exp_r}, actual {act_r}"));
+            }
+        }
+        return finish(diffs);
+    }
+    Outcome::Unsupported("store.limits_and_restrictions: unrecognized vector shape".into())
+}
+
+fn craft_craft_level_and_learning(vector: &Value) -> Outcome {
+    let inputs = vector.get("inputs").unwrap_or(&Value::Null);
+    let Some(expected) = vector.get("expected") else {
+        return Outcome::Unsupported("craft.craft_level_and_learning: missing expected".into());
+    };
+    let mut diffs = Vec::new();
+    // Shape 1: auto-common-level (calls `l2_items_core::store_craft::common_craft_level`).
+    if expected.get("craftLevel").is_some() && expected.get("automaticSkills").is_some() {
+        let char_lv = i32::try_from(i(inputs, "characterLevel").unwrap_or(0)).unwrap_or(0);
+        let craft_lv = common_craft_level(char_lv);
+        let skills = if craft_lv > 0 {
+            json!([{"selfId": 1322, "level": 1}, {"selfId": 1320, "level": craft_lv}])
+        } else {
+            json!([{"selfId": 1322, "level": 1}])
+        };
+        expect_i(expected, "craftLevel", i64::from(craft_lv), &mut diffs);
+        if let Some(exp_sk) = expected.get("automaticSkills") {
+            if exp_sk != &skills {
+                diffs.push(format!("automaticSkills: expected {exp_sk}, actual {skills}"));
+            }
+        }
+        return finish(diffs);
+    }
+    // Shape 2: craft-level resolution (calls `l2_items_core::store_craft::craft_level_for`).
+    if expected.get("level").is_some() && inputs.get("dwarven").is_some() {
+        let dwarven = b(inputs, "dwarven").unwrap_or(false);
+        let is_crafter = b(inputs, "isCrafter").unwrap_or(false);
+        let char_lv = i32::try_from(i(inputs, "characterLevel").unwrap_or(1)).unwrap_or(1);
+        let learned = inputs
+            .get("learnedSkill")
+            .and_then(as_i64)
+            .and_then(|v| i32::try_from(v).ok());
+        let lv = craft_level_for(dwarven, learned, is_crafter, char_lv);
+        expect_i(expected, "level", i64::from(lv), &mut diffs);
+        return finish(diffs);
+    }
+    // Shape 3: recipe scroll learning has no extracted pure-core helper yet.
+    Outcome::Unsupported("craft.craft_level_and_learning: recipe scroll learning helper not in pure core".into())
+}
+
+fn craft_material_and_limits(vector: &Value) -> Outcome {
+    let inputs = vector.get("inputs").unwrap_or(&Value::Null);
+    let Some(expected) = vector.get("expected") else {
+        return Outcome::Unsupported("craft.material_and_limits: missing expected".into());
+    };
+    let mut diffs = Vec::new();
+    // Shape 1: material plan (calls `l2_items_core::store_craft::build_material_plan`).
+    if let (Some(req_v), Some(bag_v)) = (arr(inputs, "required"), arr(inputs, "bag")) {
+        let mut materials = Vec::with_capacity(req_v.len());
+        for r in req_v {
+            let Some(sid) = i(r, "selfId").and_then(|v| i32::try_from(v).ok()) else {
+                return Outcome::Unsupported("craft.material_and_limits: invalid required selfId".into());
+            };
+            let Some(amt) = i(r, "amount").and_then(|v| i32::try_from(v).ok()) else {
+                return Outcome::Unsupported("craft.material_and_limits: invalid required amount".into());
+            };
+            materials.push(RecipeItemAmount {
+                self_id: sid,
+                amount: amt,
+            });
+        }
+        let mut bag = Vec::with_capacity(bag_v.len());
+        for item in bag_v {
+            let Some(id) = i(item, "id") else {
+                return Outcome::Unsupported("craft.material_and_limits: invalid bag id".into());
+            };
+            let Some(sid) = i(item, "selfId").and_then(|v| u32::try_from(v).ok()) else {
+                return Outcome::Unsupported("craft.material_and_limits: invalid bag selfId".into());
+            };
+            let amount = i(item, "amount").unwrap_or(0);
+            let equipped = b(item, "equipped").unwrap_or(false);
+            bag.push(CraftInventoryItem {
+                id,
+                self_id: sid,
+                amount,
+                enchant: 0,
+                equipped,
+            });
+        }
+        let result = build_material_plan(&bag, &materials, |_| 0.0);
+        let ok = result.is_some();
+        let act_plan = match result {
+            Some((plan, _)) => Value::Array(
+                plan.into_iter()
+                    .map(|(id, sid, take)| json!({"id": id, "selfId": sid, "amount": take}))
+                    .collect(),
+            ),
+            None => Value::Null,
+        };
+        expect_b(expected, "ok", ok, &mut diffs);
+        if let Some(exp_p) = expected.get("plan") {
+            if exp_p != &act_plan {
+                diffs.push(format!("plan: expected {exp_p}, actual {act_plan}"));
+            }
+        }
+        return finish(diffs);
+    }
+    // Shapes 2-4 (limit breakdown, success roll, MP check): no full pure-core breakdown helper extracted.
+    Outcome::Unsupported("craft.material_and_limits: shape not covered by pure-core build_material_plan".into())
 }
 
 fn trade_settlement_conservation(vector: &Value) -> Outcome {

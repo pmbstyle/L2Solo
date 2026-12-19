@@ -12,7 +12,10 @@ use l2_c4_protocol::game_responses::{
     encode_action_failed, encode_change_wait_type, encode_console_text, encode_ex_storage_max_count,
     encode_private_store_msg, ConsoleParam,
 };
-use l2_items_core::paperdoll::is_castle_regalia;
+use l2_items_core::store_craft::{
+    is_restricted_store_item as is_restricted_store_item_core,
+    MAX_STORE_TITLE_CHARS,
+};
 use l2_world_data::ADENA_ITEM_ID;
 
 use crate::data_loader::LoadedWorldData;
@@ -31,14 +34,10 @@ const EXPAND_WAREHOUSE_SKILL_ID: i32 = 1371;
 const EXPAND_DWARVEN_CRAFT_SKILL_ID: i32 = 1368;
 const EXPAND_COMMON_CRAFT_SKILL_ID: i32 = 1369;
 
-const MAX_STORE_TITLE_CHARS: usize = 52;
 const MAX_SELL_LIMIT: usize = 12;
 const PRIVATE_STORE_INTERACT_RANGE: f64 = 150.0;
 const PRIVATE_STORE_TRADE_RANGE: f64 = 300.0;
 
-const AMBITION_SEAL_ID: u32 = 3870;
-const BEGINNER_SOULSHOT_ID: u32 = 5789;
-const BEGINNER_SPIRITSHOT_ID: u32 = 5790;
 const SYSMSG_S1_S2: i32 = 614;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -100,21 +99,11 @@ fn item_ref_price(world_data: &LoadedWorldData, self_id: u32) -> f64 {
 
 #[inline]
 fn is_restricted_store_item(world_data: &LoadedWorldData, item: &ItemRecord) -> bool {
-    if item.amount <= 0
-        || item.equipped
-        || item.self_id == ADENA_ITEM_ID
-        || item.self_id == AMBITION_SEAL_ID
-        || is_castle_regalia(item.self_id)
-        || item.self_id == BEGINNER_SOULSHOT_ID
-        || item.self_id == BEGINNER_SPIRITSHOT_ID
-        || item.class2 == 3
-    {
-        return true;
-    }
-    world_data
+    let kind = world_data
         .static_world
         .get_item_meta(item.self_id)
-        .is_some_and(|m| m.kind == "Other.Quest" || m.kind == "Other.PetCollar")
+        .map(|m| m.kind.as_str());
+    is_restricted_store_item_core(item.self_id, item.amount, item.equipped, i32::from(item.class2), kind)
 }
 
 pub(super) fn send_ex_storage_max_count(

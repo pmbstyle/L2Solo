@@ -1,16 +1,19 @@
 //! Recipe book registration (`UseItem` on recipe scrolls), `RecipeBookOpen` (`0xac`),
 //! `RecipeItemMakeInfo` (`0xae`), and `RecipeItemMakeSelf` (`0xaf`).
 
-use std::collections::HashMap;
-
 use l2_c4_protocol::economy_responses::{encode_recipe_book_item_list, encode_recipe_item_make_info};
 use l2_c4_protocol::game_responses::encode_action_failed;
 use l2_c4_protocol::wire::js_num_to_wire_i32;
 use l2_items_core::recipe_items::RecipeItemAmount;
+use l2_items_core::store_craft::{
+    build_material_plan as build_material_plan_core,
+    check_craft_limits as check_craft_limits_core,
+    craft_level_for as craft_level_for_core,
+    CraftInventoryItem,
+};
 
 use crate::persistence::{AddItemSpec, ItemRecord};
 
-use super::enter_world::common_craft_level;
 use super::items::refresh_actor_equipment_and_stats;
 use super::*;
 
@@ -23,30 +26,38 @@ fn has_recipe(session: &ConnSession, recipe_id: i32) -> bool {
     session.dwarven_recipes.contains(&recipe_id) || session.common_recipes.contains(&recipe_id)
 }
 
+fn craft_inventory_views(items: &[ItemRecord]) -> Vec<CraftInventoryItem> {
+    items
+        .iter()
+        .map(|it| CraftInventoryItem {
+            id: it.id,
+            self_id: it.self_id,
+            amount: it.amount,
+            enchant: i32::from(it.enchant),
+            equipped: it.equipped,
+        })
+        .collect()
+}
+
 fn craft_level_for(
     world_data: &LoadedWorldData,
     session: &ConnSession,
     actor: &PlayerActorView,
     dwarven: bool,
 ) -> i32 {
-    if dwarven {
-        if let Some(&(lv, _)) = session.known_skills.get(&CREATE_ITEM_SKILL_ID) {
-            return lv;
-        }
-        if world_data
-            .class_motion
-            .get(&(actor.class_id as u32))
-            .is_some_and(|m| m.is_crafter)
-        {
-            return 1;
-        }
-        0
+    let known = if dwarven {
+        session.known_skills.get(&CREATE_ITEM_SKILL_ID).map(|&(lv, _)| lv)
     } else {
-        if let Some(&(lv, _)) = session.known_skills.get(&CREATE_COMMON_ITEM_SKILL_ID) {
-            return lv;
-        }
-        common_craft_level(actor.level)
-    }
+        session
+            .known_skills
+            .get(&CREATE_COMMON_ITEM_SKILL_ID)
+            .map(|&(lv, _)| lv)
+    };
+    let is_crafter = world_data
+        .class_motion
+        .get(&(actor.class_id as u32))
+        .is_some_and(|m| m.is_crafter);
+    craft_level_for_core(dwarven, known, is_crafter, actor.level)
 }
 
 fn build_material_plan(
@@ -54,51 +65,14 @@ fn build_material_plan(
     items: &[ItemRecord],
     materials: &[RecipeItemAmount],
 ) -> Option<(Vec<(i64, u32, i64)>, f64)> {
-    let mut required_order: Vec<u32> = Vec::new();
-    let mut required: HashMap<u32, i64> = HashMap::new();
-    for mat in materials {
-        if mat.self_id <= 0 || mat.amount <= 0 {
-            return None;
-        }
-        let sid = mat.self_id as u32;
-        if !required.contains_key(&sid) {
-            required_order.push(sid);
-        }
-        let entry = required.entry(sid).or_insert(0);
-        *entry = entry.checked_add(i64::from(mat.amount))?;
-    }
-
-    let mut plan = Vec::new();
-    let mut consumed_load = 0.0f64;
-    for sid in required_order {
-        let mut left = required[&sid];
-        let mass = world_data
+    let views = craft_inventory_views(items);
+    build_material_plan_core(&views, materials, |sid| {
+        world_data
             .item_wire
             .get(&sid)
             .map(|w| w.mass)
-            .filter(|m| m.is_finite() && *m > 0.0)
-            .unwrap_or(0.0);
-        let mut candidates: Vec<&ItemRecord> = items
-            .iter()
-            .filter(|it| it.self_id == sid && !it.equipped && it.amount > 0)
-            .collect();
-        candidates.sort_by_key(|it| it.id);
-        for item in candidates {
-            if left <= 0 {
-                break;
-            }
-            let take = left.min(item.amount);
-            if take > 0 {
-                plan.push((item.id, sid, take));
-                consumed_load += mass * (take as f64);
-                left -= take;
-            }
-        }
-        if left > 0 {
-            return None;
-        }
-    }
-    Some((plan, consumed_load))
+            .unwrap_or(0.0)
+    })
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -114,77 +88,19 @@ fn check_craft_limits(
     current_load: f64,
     max_load: f64,
 ) -> bool {
-    if product_count <= 0 || product_count > i64::from(i32::MAX) {
-        return false;
-    }
-    if !product_stackable && product_count > 148 {
-        return false;
-    }
-
-    let mut consumed_by_id: HashMap<i64, i64> = HashMap::with_capacity(consumed.len());
-    for &(row_id, _, amt) in consumed {
-        *consumed_by_id.entry(row_id).or_insert(0) += amt;
-    }
-
-    let mut active_items = 0isize;
-    let mut freed_slots = 0isize;
-    let mut lowest_product_id = i64::MAX;
-    let mut existing_product_amount = 0i64;
-    let mut has_remaining_product_stack = false;
-
-    for entry in items {
-        if entry.amount <= 0 {
-            continue;
-        }
-        active_items += 1;
-        let remaining = entry.amount - consumed_by_id.get(&entry.id).copied().unwrap_or(0);
-        if remaining <= 0 {
-            freed_slots += 1;
-            continue;
-        }
-        if product_stackable
-            && entry.self_id == product_self_id
-            && entry.enchant == 0
-            && entry.id < lowest_product_id
-        {
-            lowest_product_id = entry.id;
-            existing_product_amount = remaining;
-            has_remaining_product_stack = true;
-        }
-    }
-
-    let Some(projected) = existing_product_amount.checked_add(product_count) else {
-        return false;
-    };
-    if projected <= 0 || projected > i64::from(i32::MAX) {
-        return false;
-    }
-
-    let needed_slots = if has_remaining_product_stack {
-        0isize
-    } else if product_stackable {
-        1isize
-    } else {
-        product_count as isize
-    };
-    let net_added = needed_slots - freed_slots;
-    if net_added > 0 && active_items + net_added > inv_limit as isize {
-        return false;
-    }
-
-    if max_load.is_finite() && max_load > 0.0 {
-        let safe_mass = if product_mass.is_finite() && product_mass > 0.0 {
-            product_mass
-        } else {
-            0.0
-        };
-        let delta_load = (safe_mass * (product_count as f64)) - consumed_load;
-        if delta_load > 0.0 && current_load + delta_load > max_load {
-            return false;
-        }
-    }
-
-    true
+    let views = craft_inventory_views(items);
+    check_craft_limits_core(
+        &views,
+        consumed,
+        consumed_load,
+        product_self_id,
+        product_count,
+        product_stackable,
+        product_mass,
+        inv_limit,
+        current_load,
+        max_load,
+    )
 }
 
 fn send_make_info_packet(

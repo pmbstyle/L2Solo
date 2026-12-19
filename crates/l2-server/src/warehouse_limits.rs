@@ -126,13 +126,13 @@ pub fn clan_warehouse_limit(expand_storage_level: i32) -> usize {
 /// C4 private sell store limit: `3 + (dwarf ? 1 : 0) + clamp(1370, 0, 8)`.
 #[inline]
 pub fn private_sell_limit(race: i32, expand_trade_level: i32) -> i32 {
-    3 + i32::from(race == DWARF_RACE) + clamp_expand_level(expand_trade_level) as i32
+    l2_items_core::store_craft::private_sell_limit(race, expand_trade_level)
 }
 
 /// C4 private buy store limit: `4 + (dwarf ? 1 : 0) + clamp(1370, 0, 8)`.
 #[inline]
 pub fn private_buy_limit(race: i32, expand_trade_level: i32) -> i32 {
-    4 + i32::from(race == DWARF_RACE) + clamp_expand_level(expand_trade_level) as i32
+    l2_items_core::store_craft::private_buy_limit(race, expand_trade_level)
 }
 
 /// C4 recipe book limit: `50 + 6 * clamp(1368/1369, 0, 8)`.
