@@ -83,8 +83,8 @@
       "vector-executable": 185
     },
     "conformanceStatus": {
-      "pass": 106,
-      "fail": 21,
+      "pass": 107,
+      "fail": 20,
       "unsupported": 84,
       "not-executed": 105
     },
@@ -137,16 +137,16 @@
       "rulesAtTarget": 316
     },
     "conformance": {
-      "pass": 106,
-      "fail": 21,
+      "pass": 107,
+      "fail": 20,
       "unsupported": 84,
       "notExecuted": 105
     },
     "adapter": {
       "handled": 6002,
       "supported": 5109,
-      "pass": 4979,
-      "fail": 130,
+      "pass": 5024,
+      "fail": 85,
       "unsupported": 893,
       "rulesWithAdapter": 207,
       "rulesWithAdapterExecution": 180,
@@ -171,15 +171,15 @@
       "complete": true
     },
     "mismatch": {
-      "rules": 21,
-      "vectors": 130,
-      "documentedRules": 21,
-      "documentedVectors": 130
+      "rules": 20,
+      "vectors": 85,
+      "documentedRules": 20,
+      "documentedVectors": 85
     },
     "crosswalk": {
-      "entries": 18,
-      "explained": 16,
-      "explainedRuntimeLag": 11,
+      "entries": 17,
+      "explained": 15,
+      "explainedRuntimeLag": 10,
       "unsupported": 2,
       "unapplied": 0
     },
@@ -201,7 +201,6 @@
       "death.exp_loss_brackets",
       "death.level_interval_rounding",
       "death.lucky_protection",
-      "death.no_penalty_contexts",
       "death.penalty_context_derivation",
       "exp.exp_mul_application",
       "exp.kill_pipeline_rounding",

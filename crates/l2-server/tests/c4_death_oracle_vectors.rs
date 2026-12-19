@@ -92,6 +92,7 @@ fn context_from_vector(ctx: &Value) -> DeathPenaltyContext {
         festival: b(ctx, "festival"),
         lucky: b(ctx, "lucky"),
         lucky_skill: b(ctx, "knowsLuckySkill"),
+        ..Default::default()
     }
 }
 
@@ -111,6 +112,7 @@ fn expected_context_from_vector(ctx: &Value) -> DeathPenaltyContext {
         festival: b(ctx, "festival"),
         lucky: b(ctx, "lucky"),
         lucky_skill: b(ctx, "luckySkill"),
+        ..Default::default()
     }
 }
 
@@ -149,6 +151,7 @@ fn inputs_from_vector(inputs: &Value) -> DeathContextInputs {
             .map(leak),
         lucky: b(inputs, "lucky"),
         lucky_skill: b(inputs, "luckySkill"),
+        ..Default::default()
     }
 }
 

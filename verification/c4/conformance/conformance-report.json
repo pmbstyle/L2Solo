@@ -7,12 +7,12 @@
     "timestamps": false,
     "inputs": {
       "mapping.json": {
-        "sha256": "7c5015e01d70ab609b44257745bf62335aa645fb59bc05c2cb6d30cb417ba0b9",
-        "bytes": 646952
+        "sha256": "220f12fee4192b11e248949867fbeac379fe346e911b601cb6fb73caeecc2b20",
+        "bytes": 646951
       },
       "adapter-results.json": {
-        "sha256": "4d86487cd965474852e3b0e0e1ce40d3b96b1e4f040843c803d64140d8c6553d",
-        "bytes": 505819
+        "sha256": "e512da050448f88cbca4e89dff7bf5430740920a70b0e4252bb79d40319f98ed",
+        "bytes": 430234
       },
       "existing-test-results.json": {
         "sha256": "b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6",
@@ -31,8 +31,8 @@
         "bytes": 738814
       },
       "divergence-crosswalk.json": {
-        "sha256": "1646b81497116435de1a8183bff3753f7f8630868742ea749446d39a3a1a3325",
-        "bytes": 10848
+        "sha256": "4dbf8c3c07b651b975ba2a3671f45602a86a0cba598ac1a97d09bd5b3232da14",
+        "bytes": 10301
       },
       "model-corrections.json": {
         "sha256": "4f4ab24a5b3211ee73312ff2201943743030e2814b432e58a1ac057689387b3a",
@@ -46,8 +46,8 @@
       "executed": 211,
       "notExecuted": 105,
       "byStatus": {
-        "pass": 106,
-        "fail": 21,
+        "pass": 107,
+        "fail": 20,
         "unsupported": 84,
         "not-executed": 105
       },
@@ -75,8 +75,8 @@
       "total": 7428,
       "adapterHandled": 6002,
       "adapterSupported": 5109,
-      "adapterPass": 4979,
-      "adapterFail": 130,
+      "adapterPass": 5024,
+      "adapterFail": 85,
       "adapterUnsupported": 893,
       "executableByExistingOracleTests": 626,
       "fileLevelByExistingOracleTests": 626,
@@ -125,27 +125,27 @@
       "rulesWithAdapter": 207,
       "rulesExecuted": 207,
       "rulesSupported": 180,
-      "rulesFullyPassing": 102,
-      "rulesWithFailures": 21,
+      "rulesFullyPassing": 103,
+      "rulesWithFailures": 20,
       "rulesWithUnsupported": 90,
       "rulesAllUnsupported": 27,
       "vectors": 7428,
       "executed": 6002,
       "supported": 5109,
       "rulesWithAdapterExecution": 180,
-      "pass": 4979,
-      "fail": 130,
+      "pass": 5024,
+      "fail": 85,
       "unsupported": 893
     },
     "failures": {
-      "adapter": 130,
+      "adapter": 85,
       "existingTests": 0
     },
     "mismatches": {
-      "vectors": 130,
-      "rules": 21,
-      "documentedRules": 21,
-      "documentedVectors": 130,
+      "vectors": 85,
+      "rules": 20,
+      "documentedRules": 20,
+      "documentedVectors": 85,
       "newFindingRules": 0,
       "newFindingVectors": 0,
       "existingTestFailures": 0
@@ -283,12 +283,12 @@
       "rules": 185,
       "executed": 185,
       "notExecuted": 0,
-      "passing": 106,
-      "failing": 21,
+      "passing": 107,
+      "failing": 20,
       "unsupported": 58,
       "byStatus": {
-        "pass": 106,
-        "fail": 21,
+        "pass": 107,
+        "fail": 20,
         "unsupported": 58,
         "not-executed": 0
       },
@@ -306,8 +306,8 @@
         "rulesExecuted": 181,
         "supported": 5109,
         "executed": 5503,
-        "pass": 4979,
-        "fail": 130,
+        "pass": 5024,
+        "fail": 85,
         "unsupported": 394,
         "allUnsupportedRules": 1
       },
@@ -537,12 +537,12 @@
       "rules": 51,
       "executed": 51,
       "notExecuted": 0,
-      "passing": 21,
-      "failing": 13,
+      "passing": 22,
+      "failing": 12,
       "unsupported": 17,
       "byStatus": {
-        "pass": 21,
-        "fail": 13,
+        "pass": 22,
+        "fail": 12,
         "unsupported": 17,
         "not-executed": 0
       },
@@ -560,8 +560,8 @@
         "rulesExecuted": 51,
         "supported": 1629,
         "executed": 2021,
-        "pass": 1538,
-        "fail": 91,
+        "pass": 1583,
+        "fail": 46,
         "unsupported": 392,
         "allUnsupportedRules": 11
       },
@@ -916,8 +916,8 @@
     "total": 7428,
     "adapterHandled": 6002,
     "adapterSupported": 5109,
-    "adapterPass": 4979,
-    "adapterFail": 130,
+    "adapterPass": 5024,
+    "adapterFail": 85,
     "adapterUnsupported": 893,
     "executableByExistingOracleTests": 626,
     "fileLevelByExistingOracleTests": 626,
@@ -1046,16 +1046,16 @@
     "rulesWithAdapter": 207,
     "rulesExecuted": 207,
     "rulesSupported": 180,
-    "rulesFullyPassing": 102,
-    "rulesWithFailures": 21,
+    "rulesFullyPassing": 103,
+    "rulesWithFailures": 20,
     "rulesWithUnsupported": 90,
     "rulesAllUnsupported": 27,
     "vectors": 7428,
     "executed": 6002,
     "supported": 5109,
     "rulesWithAdapterExecution": 180,
-    "pass": 4979,
-    "fail": 130,
+    "pass": 5024,
+    "fail": 85,
     "unsupported": 893
   },
   "failures": [
@@ -1743,1242 +1743,10 @@
       "divergenceNote": "v2.1 Lucky <5 && knowsLuckySkill (second user-info counter meaning open) and taper applied in C4Spec/vectors; frozen runtime keeps legacy level<=4 skill-only predicate and 10/7/4 loss (death.exp_loss_brackets#2 + death.lucky_protection#1). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
-      "ruleId": "death.no_penalty_contexts",
-      "vectorId": "ctx-dont-decexp",
-      "file": "death-no-penalty.json",
-      "message": "eligible: expected false, actual true; reason: expected \"dont_decexp\", actual \"c4_death_penalty\"; expLost: expected 0, actual 40; expAfter: expected 5000, actual 4960; noPenaltyReason: expected \"dont_decexp\", actual null",
-      "expected": {
-        "eligible": false,
-        "expAfter": 5000,
-        "expLost": 0,
-        "noPenaltyReason": "dont_decexp",
-        "reason": "dont_decexp"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "death.no_penalty_contexts#1",
-        "death.no_penalty_contexts#2"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "v2.1 skip priority adds [event] dontDecexp plus gated enemy peaceCell zero and special-zone branch; frozen runtime lacks the new inputs and keeps legacy loss/context (death.no_penalty_contexts#1, #2). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-    },
-    {
-      "ruleId": "death.no_penalty_contexts",
-      "vectorId": "ctx-dont-decexp-over-duel",
-      "file": "death-no-penalty.json",
-      "message": "reason: expected \"dont_decexp\", actual \"duel\"; noPenaltyReason: expected \"dont_decexp\", actual \"duel\"",
-      "expected": {
-        "eligible": false,
-        "expAfter": 5000,
-        "expLost": 0,
-        "noPenaltyReason": "dont_decexp",
-        "reason": "dont_decexp"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "death.no_penalty_contexts#1",
-        "death.no_penalty_contexts#2"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "v2.1 skip priority adds [event] dontDecexp plus gated enemy peaceCell zero and special-zone branch; frozen runtime lacks the new inputs and keeps legacy loss/context (death.no_penalty_contexts#1, #2). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-    },
-    {
-      "ruleId": "death.no_penalty_contexts",
-      "vectorId": "ctx-dont-decexp-over-lucky",
-      "file": "death-no-penalty.json",
-      "message": "reason: expected \"dont_decexp\", actual \"lucky\"; noPenaltyReason: expected \"dont_decexp\", actual \"lucky\"",
-      "expected": {
-        "eligible": false,
-        "expAfter": 5000,
-        "expLost": 0,
-        "noPenaltyReason": "dont_decexp",
-        "reason": "dont_decexp"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "death.no_penalty_contexts#1",
-        "death.no_penalty_contexts#2"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "v2.1 skip priority adds [event] dontDecexp plus gated enemy peaceCell zero and special-zone branch; frozen runtime lacks the new inputs and keeps legacy loss/context (death.no_penalty_contexts#1, #2). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-    },
-    {
-      "ruleId": "death.no_penalty_contexts",
-      "vectorId": "ctx-enemy-peace-cell",
-      "file": "death-no-penalty.json",
-      "message": "eligible: expected false, actual true; reason: expected \"no_experience_to_lose\", actual \"c4_death_penalty\"; expLost: expected 0, actual 10; expAfter: expected 5000, actual 4990",
-      "expected": {
-        "eligible": false,
-        "expAfter": 5000,
-        "expLost": 0,
-        "noPenaltyReason": null,
-        "reason": "no_experience_to_lose"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "death.no_penalty_contexts#1",
-        "death.no_penalty_contexts#2"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "v2.1 skip priority adds [event] dontDecexp plus gated enemy peaceCell zero and special-zone branch; frozen runtime lacks the new inputs and keeps legacy loss/context (death.no_penalty_contexts#1, #2). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-    },
-    {
-      "ruleId": "death.no_penalty_contexts",
-      "vectorId": "ctx-special-zone-multiplier",
-      "file": "death-no-penalty.json",
-      "message": "expLost: expected 60, actual 40; expAfter: expected 4940, actual 4960",
-      "expected": {
-        "eligible": true,
-        "expAfter": 4940,
-        "expLost": 60,
-        "noPenaltyReason": null,
-        "reason": "c4_death_penalty"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "death.no_penalty_contexts#1",
-        "death.no_penalty_contexts#2"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "v2.1 skip priority adds [event] dontDecexp plus gated enemy peaceCell zero and special-zone branch; frozen runtime lacks the new inputs and keeps legacy loss/context (death.no_penalty_contexts#1, #2). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-    },
-    {
-      "ruleId": "death.no_penalty_contexts",
-      "vectorId": "ctx-special-zone-over-enemy",
-      "file": "death-no-penalty.json",
-      "message": "expLost: expected 20, actual 10; expAfter: expected 4980, actual 4990",
-      "expected": {
-        "eligible": true,
-        "expAfter": 4980,
-        "expLost": 20,
-        "noPenaltyReason": null,
-        "reason": "c4_death_penalty"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "death.no_penalty_contexts#1",
-        "death.no_penalty_contexts#2"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "v2.1 skip priority adds [event] dontDecexp plus gated enemy peaceCell zero and special-zone branch; frozen runtime lacks the new inputs and keeps legacy loss/context (death.no_penalty_contexts#1, #2). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-    },
-    {
-      "ruleId": "death.penalty_context_derivation",
-      "vectorId": "active-siege-no-killer",
-      "file": "death-context-derivation.json",
-      "message": "context: expected {\"arena\":false,\"clanWar\":false,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":true,\"siegeZone\":true,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":true,\"siegeZone\":true}",
-      "expected": {
-        "context": {
-          "arena": false,
-          "clanWar": false,
-          "dontDecexp": false,
-          "duel": false,
-          "event": false,
-          "explicitNoPenalty": false,
-          "explicitReason": null,
-          "festival": false,
-          "killerPlayable": false,
-          "killerSiegeNpc": false,
-          "lucky": false,
-          "luckySkill": false,
-          "peaceCell": false,
-          "pvpZone": false,
-          "siegeParticipant": true,
-          "siegeZone": true,
-          "specialZone": false,
-          "zoneMultiplier": 1
-        },
-        "eligible": true,
-        "expAfter": 4960,
-        "expLost": 40,
-        "noPenaltyReason": null,
-        "pkDropSuppressed": true,
-        "reason": "c4_death_penalty"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "death.penalty_context_derivation#1",
-        "death.penalty_context_derivation#2",
-        "death.penalty_context_derivation#3"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-    },
-    {
-      "ruleId": "death.penalty_context_derivation",
-      "vectorId": "active-siege-npc-killer",
-      "file": "death-context-derivation.json",
-      "message": "context: expected {\"arena\":false,\"clanWar\":false,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":true,\"siegeZone\":true,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":true,\"siegeZone\":true}",
-      "expected": {
-        "context": {
-          "arena": false,
-          "clanWar": false,
-          "dontDecexp": false,
-          "duel": false,
-          "event": false,
-          "explicitNoPenalty": false,
-          "explicitReason": null,
-          "festival": false,
-          "killerPlayable": false,
-          "killerSiegeNpc": false,
-          "lucky": false,
-          "luckySkill": false,
-          "peaceCell": false,
-          "pvpZone": false,
-          "siegeParticipant": true,
-          "siegeZone": true,
-          "specialZone": false,
-          "zoneMultiplier": 1
-        },
-        "eligible": true,
-        "expAfter": 4960,
-        "expLost": 40,
-        "noPenaltyReason": null,
-        "pkDropSuppressed": true,
-        "reason": "c4_death_penalty"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "death.penalty_context_derivation#1",
-        "death.penalty_context_derivation#2",
-        "death.penalty_context_derivation#3"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-    },
-    {
-      "ruleId": "death.penalty_context_derivation",
-      "vectorId": "active-siege-player-killer",
-      "file": "death-context-derivation.json",
-      "message": "context: expected {\"arena\":false,\"clanWar\":false,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":true,\"siegeZone\":true,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":true,\"siegeZone\":true}",
-      "expected": {
-        "context": {
-          "arena": false,
-          "clanWar": false,
-          "dontDecexp": false,
-          "duel": false,
-          "event": false,
-          "explicitNoPenalty": false,
-          "explicitReason": null,
-          "festival": false,
-          "killerPlayable": true,
-          "killerSiegeNpc": false,
-          "lucky": false,
-          "luckySkill": false,
-          "peaceCell": false,
-          "pvpZone": false,
-          "siegeParticipant": true,
-          "siegeZone": true,
-          "specialZone": false,
-          "zoneMultiplier": 1
-        },
-        "eligible": false,
-        "expAfter": 5000,
-        "expLost": 0,
-        "noPenaltyReason": "siege_participant",
-        "pkDropSuppressed": true,
-        "reason": "siege_participant"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "death.penalty_context_derivation#1",
-        "death.penalty_context_derivation#2",
-        "death.penalty_context_derivation#3"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-    },
-    {
-      "ruleId": "death.penalty_context_derivation",
-      "vectorId": "arena-and-active-siege",
-      "file": "death-context-derivation.json",
-      "message": "context: expected {\"arena\":true,\"clanWar\":false,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":true,\"siegeZone\":true,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":true,\"clanWar\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":true,\"siegeZone\":true}",
-      "expected": {
-        "context": {
-          "arena": true,
-          "clanWar": false,
-          "dontDecexp": false,
-          "duel": false,
-          "event": false,
-          "explicitNoPenalty": false,
-          "explicitReason": null,
-          "festival": false,
-          "killerPlayable": true,
-          "killerSiegeNpc": false,
-          "lucky": false,
-          "luckySkill": false,
-          "peaceCell": false,
-          "pvpZone": false,
-          "siegeParticipant": true,
-          "siegeZone": true,
-          "specialZone": false,
-          "zoneMultiplier": 1
-        },
-        "eligible": false,
-        "expAfter": 5000,
-        "expLost": 0,
-        "noPenaltyReason": "arena",
-        "pkDropSuppressed": true,
-        "reason": "arena"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "death.penalty_context_derivation#1",
-        "death.penalty_context_derivation#2",
-        "death.penalty_context_derivation#3"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-    },
-    {
-      "ruleId": "death.penalty_context_derivation",
-      "vectorId": "arena-participant",
-      "file": "death-context-derivation.json",
-      "message": "context: expected {\"arena\":true,\"clanWar\":false,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":true,\"clanWar\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false}",
-      "expected": {
-        "context": {
-          "arena": true,
-          "clanWar": false,
-          "dontDecexp": false,
-          "duel": false,
-          "event": false,
-          "explicitNoPenalty": false,
-          "explicitReason": null,
-          "festival": false,
-          "killerPlayable": false,
-          "killerSiegeNpc": false,
-          "lucky": false,
-          "luckySkill": false,
-          "peaceCell": false,
-          "pvpZone": false,
-          "siegeParticipant": false,
-          "siegeZone": false,
-          "specialZone": false,
-          "zoneMultiplier": 1
-        },
-        "eligible": false,
-        "expAfter": 5000,
-        "expLost": 0,
-        "noPenaltyReason": "arena",
-        "pkDropSuppressed": true,
-        "reason": "arena"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "death.penalty_context_derivation#1",
-        "death.penalty_context_derivation#2",
-        "death.penalty_context_derivation#3"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-    },
-    {
-      "ruleId": "death.penalty_context_derivation",
-      "vectorId": "arena-player-killer",
-      "file": "death-context-derivation.json",
-      "message": "context: expected {\"arena\":true,\"clanWar\":false,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":true,\"clanWar\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false}",
-      "expected": {
-        "context": {
-          "arena": true,
-          "clanWar": false,
-          "dontDecexp": false,
-          "duel": false,
-          "event": false,
-          "explicitNoPenalty": false,
-          "explicitReason": null,
-          "festival": false,
-          "killerPlayable": true,
-          "killerSiegeNpc": false,
-          "lucky": false,
-          "luckySkill": false,
-          "peaceCell": false,
-          "pvpZone": false,
-          "siegeParticipant": false,
-          "siegeZone": false,
-          "specialZone": false,
-          "zoneMultiplier": 1
-        },
-        "eligible": false,
-        "expAfter": 5000,
-        "expLost": 0,
-        "noPenaltyReason": "arena",
-        "pkDropSuppressed": true,
-        "reason": "arena"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "death.penalty_context_derivation#1",
-        "death.penalty_context_derivation#2",
-        "death.penalty_context_derivation#3"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-    },
-    {
-      "ruleId": "death.penalty_context_derivation",
-      "vectorId": "clan-war-and-festival",
-      "file": "death-context-derivation.json",
-      "message": "context: expected {\"arena\":false,\"clanWar\":true,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":true,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":true,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":true,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false}",
-      "expected": {
-        "context": {
-          "arena": false,
-          "clanWar": true,
-          "dontDecexp": false,
-          "duel": false,
-          "event": false,
-          "explicitNoPenalty": false,
-          "explicitReason": null,
-          "festival": true,
-          "killerPlayable": false,
-          "killerSiegeNpc": false,
-          "lucky": false,
-          "luckySkill": false,
-          "peaceCell": false,
-          "pvpZone": false,
-          "siegeParticipant": false,
-          "siegeZone": false,
-          "specialZone": false,
-          "zoneMultiplier": 1
-        },
-        "eligible": true,
-        "expAfter": 4990,
-        "expLost": 10,
-        "noPenaltyReason": null,
-        "pkDropSuppressed": false,
-        "reason": "c4_death_penalty"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "death.penalty_context_derivation#1",
-        "death.penalty_context_derivation#2",
-        "death.penalty_context_derivation#3"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-    },
-    {
-      "ruleId": "death.penalty_context_derivation",
-      "vectorId": "clan-war-no-victim-clan",
-      "file": "death-context-derivation.json",
-      "message": "context: expected {\"arena\":false,\"clanWar\":false,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false}",
-      "expected": {
-        "context": {
-          "arena": false,
-          "clanWar": false,
-          "dontDecexp": false,
-          "duel": false,
-          "event": false,
-          "explicitNoPenalty": false,
-          "explicitReason": null,
-          "festival": false,
-          "killerPlayable": true,
-          "killerSiegeNpc": false,
-          "lucky": false,
-          "luckySkill": false,
-          "peaceCell": false,
-          "pvpZone": false,
-          "siegeParticipant": false,
-          "siegeZone": false,
-          "specialZone": false,
-          "zoneMultiplier": 1
-        },
-        "eligible": true,
-        "expAfter": 4960,
-        "expLost": 40,
-        "noPenaltyReason": null,
-        "pkDropSuppressed": false,
-        "reason": "c4_death_penalty"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "death.penalty_context_derivation#1",
-        "death.penalty_context_derivation#2",
-        "death.penalty_context_derivation#3"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-    },
-    {
-      "ruleId": "death.penalty_context_derivation",
-      "vectorId": "clan-war-npc-killer",
-      "file": "death-context-derivation.json",
-      "message": "context: expected {\"arena\":false,\"clanWar\":false,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false}",
-      "expected": {
-        "context": {
-          "arena": false,
-          "clanWar": false,
-          "dontDecexp": false,
-          "duel": false,
-          "event": false,
-          "explicitNoPenalty": false,
-          "explicitReason": null,
-          "festival": false,
-          "killerPlayable": false,
-          "killerSiegeNpc": false,
-          "lucky": false,
-          "luckySkill": false,
-          "peaceCell": false,
-          "pvpZone": false,
-          "siegeParticipant": false,
-          "siegeZone": false,
-          "specialZone": false,
-          "zoneMultiplier": 1
-        },
-        "eligible": true,
-        "expAfter": 4960,
-        "expLost": 40,
-        "noPenaltyReason": null,
-        "pkDropSuppressed": false,
-        "reason": "c4_death_penalty"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "death.penalty_context_derivation#1",
-        "death.penalty_context_derivation#2",
-        "death.penalty_context_derivation#3"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-    },
-    {
-      "ruleId": "death.penalty_context_derivation",
-      "vectorId": "clan-war-owner-resolved-summon",
-      "file": "death-context-derivation.json",
-      "message": "context: expected {\"arena\":false,\"clanWar\":true,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":true,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false}",
-      "expected": {
-        "context": {
-          "arena": false,
-          "clanWar": true,
-          "dontDecexp": false,
-          "duel": false,
-          "event": false,
-          "explicitNoPenalty": false,
-          "explicitReason": null,
-          "festival": false,
-          "killerPlayable": true,
-          "killerSiegeNpc": false,
-          "lucky": false,
-          "luckySkill": false,
-          "peaceCell": false,
-          "pvpZone": false,
-          "siegeParticipant": false,
-          "siegeZone": false,
-          "specialZone": false,
-          "zoneMultiplier": 1
-        },
-        "eligible": true,
-        "expAfter": 4990,
-        "expLost": 10,
-        "noPenaltyReason": null,
-        "pkDropSuppressed": false,
-        "reason": "c4_death_penalty"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "death.penalty_context_derivation#1",
-        "death.penalty_context_derivation#2",
-        "death.penalty_context_derivation#3"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-    },
-    {
-      "ruleId": "death.penalty_context_derivation",
-      "vectorId": "dont-decexp",
-      "file": "death-context-derivation.json",
-      "message": "context: expected {\"arena\":false,\"clanWar\":false,\"dontDecexp\":true,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false}; eligible: expected false, actual true; reason: expected \"dont_decexp\", actual \"c4_death_penalty\"; expLost: expected 0, actual 40; expAfter: expected 5000, actual 4960; noPenaltyReason: expected \"dont_decexp\", actual null",
-      "expected": {
-        "context": {
-          "arena": false,
-          "clanWar": false,
-          "dontDecexp": true,
-          "duel": false,
-          "event": false,
-          "explicitNoPenalty": false,
-          "explicitReason": null,
-          "festival": false,
-          "killerPlayable": true,
-          "killerSiegeNpc": false,
-          "lucky": false,
-          "luckySkill": false,
-          "peaceCell": false,
-          "pvpZone": false,
-          "siegeParticipant": false,
-          "siegeZone": false,
-          "specialZone": false,
-          "zoneMultiplier": 1
-        },
-        "eligible": false,
-        "expAfter": 5000,
-        "expLost": 0,
-        "noPenaltyReason": "dont_decexp",
-        "pkDropSuppressed": false,
-        "reason": "dont_decexp"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "death.penalty_context_derivation#1",
-        "death.penalty_context_derivation#2",
-        "death.penalty_context_derivation#3"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-    },
-    {
-      "ruleId": "death.penalty_context_derivation",
-      "vectorId": "enemy-peace-cell",
-      "file": "death-context-derivation.json",
-      "message": "context: expected {\"arena\":false,\"clanWar\":true,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":true,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":true,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false}; eligible: expected false, actual true; reason: expected \"no_experience_to_lose\", actual \"c4_death_penalty\"; expLost: expected 0, actual 10; expAfter: expected 5000, actual 4990",
-      "expected": {
-        "context": {
-          "arena": false,
-          "clanWar": true,
-          "dontDecexp": false,
-          "duel": false,
-          "event": false,
-          "explicitNoPenalty": false,
-          "explicitReason": null,
-          "festival": false,
-          "killerPlayable": true,
-          "killerSiegeNpc": false,
-          "lucky": false,
-          "luckySkill": false,
-          "peaceCell": true,
-          "pvpZone": false,
-          "siegeParticipant": false,
-          "siegeZone": false,
-          "specialZone": false,
-          "zoneMultiplier": 1
-        },
-        "eligible": false,
-        "expAfter": 5000,
-        "expLost": 0,
-        "noPenaltyReason": null,
-        "pkDropSuppressed": false,
-        "reason": "no_experience_to_lose"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "death.penalty_context_derivation#1",
-        "death.penalty_context_derivation#2",
-        "death.penalty_context_derivation#3"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-    },
-    {
-      "ruleId": "death.penalty_context_derivation",
-      "vectorId": "event-over-arena",
-      "file": "death-context-derivation.json",
-      "message": "context: expected {\"arena\":true,\"clanWar\":false,\"dontDecexp\":false,\"duel\":false,\"event\":true,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":true,\"clanWar\":false,\"duel\":false,\"event\":true,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false}",
-      "expected": {
-        "context": {
-          "arena": true,
-          "clanWar": false,
-          "dontDecexp": false,
-          "duel": false,
-          "event": true,
-          "explicitNoPenalty": false,
-          "explicitReason": null,
-          "festival": false,
-          "killerPlayable": true,
-          "killerSiegeNpc": false,
-          "lucky": false,
-          "luckySkill": false,
-          "peaceCell": false,
-          "pvpZone": false,
-          "siegeParticipant": false,
-          "siegeZone": false,
-          "specialZone": false,
-          "zoneMultiplier": 1
-        },
-        "eligible": false,
-        "expAfter": 5000,
-        "expLost": 0,
-        "noPenaltyReason": "arena",
-        "pkDropSuppressed": true,
-        "reason": "arena"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "death.penalty_context_derivation#1",
-        "death.penalty_context_derivation#2",
-        "death.penalty_context_derivation#3"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-    },
-    {
-      "ruleId": "death.penalty_context_derivation",
-      "vectorId": "explicit-duel",
-      "file": "death-context-derivation.json",
-      "message": "context: expected {\"arena\":false,\"clanWar\":false,\"dontDecexp\":false,\"duel\":true,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":false,\"duel\":true,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false}",
-      "expected": {
-        "context": {
-          "arena": false,
-          "clanWar": false,
-          "dontDecexp": false,
-          "duel": true,
-          "event": false,
-          "explicitNoPenalty": false,
-          "explicitReason": null,
-          "festival": false,
-          "killerPlayable": false,
-          "killerSiegeNpc": false,
-          "lucky": false,
-          "luckySkill": false,
-          "peaceCell": false,
-          "pvpZone": false,
-          "siegeParticipant": false,
-          "siegeZone": false,
-          "specialZone": false,
-          "zoneMultiplier": 1
-        },
-        "eligible": false,
-        "expAfter": 5000,
-        "expLost": 0,
-        "noPenaltyReason": "duel",
-        "pkDropSuppressed": false,
-        "reason": "duel"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "death.penalty_context_derivation#1",
-        "death.penalty_context_derivation#2",
-        "death.penalty_context_derivation#3"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-    },
-    {
-      "ruleId": "death.penalty_context_derivation",
-      "vectorId": "explicit-killer-siege-npc",
-      "file": "death-context-derivation.json",
-      "message": "context: expected {\"arena\":false,\"clanWar\":false,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":true,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":true,\"siegeZone\":true,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":true,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":true,\"siegeZone\":true}",
-      "expected": {
-        "context": {
-          "arena": false,
-          "clanWar": false,
-          "dontDecexp": false,
-          "duel": false,
-          "event": false,
-          "explicitNoPenalty": false,
-          "explicitReason": null,
-          "festival": false,
-          "killerPlayable": false,
-          "killerSiegeNpc": true,
-          "lucky": false,
-          "luckySkill": false,
-          "peaceCell": false,
-          "pvpZone": false,
-          "siegeParticipant": true,
-          "siegeZone": true,
-          "specialZone": false,
-          "zoneMultiplier": 1
-        },
-        "eligible": false,
-        "expAfter": 5000,
-        "expLost": 0,
-        "noPenaltyReason": "siege_participant",
-        "pkDropSuppressed": false,
-        "reason": "siege_participant"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "death.penalty_context_derivation#1",
-        "death.penalty_context_derivation#2",
-        "death.penalty_context_derivation#3"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-    },
-    {
-      "ruleId": "death.penalty_context_derivation",
-      "vectorId": "explicit-no-penalty-custom",
-      "file": "death-context-derivation.json",
-      "message": "context: expected {\"arena\":false,\"clanWar\":false,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":true,\"explicitReason\":\"arena_custom\",\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":true,\"explicitReason\":\"arena_custom\",\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false}",
-      "expected": {
-        "context": {
-          "arena": false,
-          "clanWar": false,
-          "dontDecexp": false,
-          "duel": false,
-          "event": false,
-          "explicitNoPenalty": true,
-          "explicitReason": "arena_custom",
-          "festival": false,
-          "killerPlayable": false,
-          "killerSiegeNpc": false,
-          "lucky": false,
-          "luckySkill": false,
-          "peaceCell": false,
-          "pvpZone": false,
-          "siegeParticipant": false,
-          "siegeZone": false,
-          "specialZone": false,
-          "zoneMultiplier": 1
-        },
-        "eligible": false,
-        "expAfter": 5000,
-        "expLost": 0,
-        "noPenaltyReason": "arena_custom",
-        "pkDropSuppressed": false,
-        "reason": "arena_custom"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "death.penalty_context_derivation#1",
-        "death.penalty_context_derivation#2",
-        "death.penalty_context_derivation#3"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-    },
-    {
-      "ruleId": "death.penalty_context_derivation",
-      "vectorId": "explicit-no-penalty-default",
-      "file": "death-context-derivation.json",
-      "message": "context: expected {\"arena\":false,\"clanWar\":false,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":true,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":true,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false}",
-      "expected": {
-        "context": {
-          "arena": false,
-          "clanWar": false,
-          "dontDecexp": false,
-          "duel": false,
-          "event": false,
-          "explicitNoPenalty": true,
-          "explicitReason": null,
-          "festival": false,
-          "killerPlayable": false,
-          "killerSiegeNpc": false,
-          "lucky": false,
-          "luckySkill": false,
-          "peaceCell": false,
-          "pvpZone": false,
-          "siegeParticipant": false,
-          "siegeZone": false,
-          "specialZone": false,
-          "zoneMultiplier": 1
-        },
-        "eligible": false,
-        "expAfter": 5000,
-        "expLost": 0,
-        "noPenaltyReason": "explicit_no_penalty",
-        "pkDropSuppressed": false,
-        "reason": "explicit_no_penalty"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "death.penalty_context_derivation#1",
-        "death.penalty_context_derivation#2",
-        "death.penalty_context_derivation#3"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-    },
-    {
-      "ruleId": "death.penalty_context_derivation",
-      "vectorId": "explicit-no-penalty-empty-reason",
-      "file": "death-context-derivation.json",
-      "message": "context: expected {\"arena\":false,\"clanWar\":false,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":true,\"explicitReason\":\"\",\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":true,\"explicitReason\":\"\",\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false}",
-      "expected": {
-        "context": {
-          "arena": false,
-          "clanWar": false,
-          "dontDecexp": false,
-          "duel": false,
-          "event": false,
-          "explicitNoPenalty": true,
-          "explicitReason": "",
-          "festival": false,
-          "killerPlayable": false,
-          "killerSiegeNpc": false,
-          "lucky": false,
-          "luckySkill": false,
-          "peaceCell": false,
-          "pvpZone": false,
-          "siegeParticipant": false,
-          "siegeZone": false,
-          "specialZone": false,
-          "zoneMultiplier": 1
-        },
-        "eligible": false,
-        "expAfter": 5000,
-        "expLost": 0,
-        "noPenaltyReason": "explicit_no_penalty",
-        "pkDropSuppressed": false,
-        "reason": "explicit_no_penalty"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "death.penalty_context_derivation#1",
-        "death.penalty_context_derivation#2",
-        "death.penalty_context_derivation#3"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-    },
-    {
-      "ruleId": "death.penalty_context_derivation",
-      "vectorId": "explicit-no-penalty-over-clan-war",
-      "file": "death-context-derivation.json",
-      "message": "context: expected {\"arena\":false,\"clanWar\":true,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":true,\"explicitReason\":\"war_holiday\",\"festival\":true,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":true,\"duel\":false,\"event\":false,\"explicitNoPenalty\":true,\"explicitReason\":\"war_holiday\",\"festival\":true,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false}",
-      "expected": {
-        "context": {
-          "arena": false,
-          "clanWar": true,
-          "dontDecexp": false,
-          "duel": false,
-          "event": false,
-          "explicitNoPenalty": true,
-          "explicitReason": "war_holiday",
-          "festival": true,
-          "killerPlayable": false,
-          "killerSiegeNpc": false,
-          "lucky": false,
-          "luckySkill": false,
-          "peaceCell": false,
-          "pvpZone": false,
-          "siegeParticipant": false,
-          "siegeZone": false,
-          "specialZone": false,
-          "zoneMultiplier": 1
-        },
-        "eligible": false,
-        "expAfter": 5000,
-        "expLost": 0,
-        "noPenaltyReason": "war_holiday",
-        "pkDropSuppressed": false,
-        "reason": "war_holiday"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "death.penalty_context_derivation#1",
-        "death.penalty_context_derivation#2",
-        "death.penalty_context_derivation#3"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-    },
-    {
-      "ruleId": "death.penalty_context_derivation",
-      "vectorId": "explicit-reason-without-flag",
-      "file": "death-context-derivation.json",
-      "message": "context: expected {\"arena\":false,\"clanWar\":false,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false}",
-      "expected": {
-        "context": {
-          "arena": false,
-          "clanWar": false,
-          "dontDecexp": false,
-          "duel": false,
-          "event": false,
-          "explicitNoPenalty": false,
-          "explicitReason": null,
-          "festival": false,
-          "killerPlayable": false,
-          "killerSiegeNpc": false,
-          "lucky": false,
-          "luckySkill": false,
-          "peaceCell": false,
-          "pvpZone": false,
-          "siegeParticipant": false,
-          "siegeZone": false,
-          "specialZone": false,
-          "zoneMultiplier": 1
-        },
-        "eligible": true,
-        "expAfter": 4960,
-        "expLost": 40,
-        "noPenaltyReason": null,
-        "pkDropSuppressed": false,
-        "reason": "c4_death_penalty"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "death.penalty_context_derivation#1",
-        "death.penalty_context_derivation#2",
-        "death.penalty_context_derivation#3"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-    },
-    {
-      "ruleId": "death.penalty_context_derivation",
-      "vectorId": "explicit-siege-participant",
-      "file": "death-context-derivation.json",
-      "message": "context: expected {\"arena\":false,\"clanWar\":false,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":true,\"siegeZone\":true,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":true,\"siegeZone\":true}",
-      "expected": {
-        "context": {
-          "arena": false,
-          "clanWar": false,
-          "dontDecexp": false,
-          "duel": false,
-          "event": false,
-          "explicitNoPenalty": false,
-          "explicitReason": null,
-          "festival": false,
-          "killerPlayable": true,
-          "killerSiegeNpc": false,
-          "lucky": false,
-          "luckySkill": false,
-          "peaceCell": false,
-          "pvpZone": false,
-          "siegeParticipant": true,
-          "siegeZone": true,
-          "specialZone": false,
-          "zoneMultiplier": 1
-        },
-        "eligible": false,
-        "expAfter": 5000,
-        "expLost": 0,
-        "noPenaltyReason": "siege_participant",
-        "pkDropSuppressed": false,
-        "reason": "siege_participant"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "death.penalty_context_derivation#1",
-        "death.penalty_context_derivation#2",
-        "death.penalty_context_derivation#3"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-    },
-    {
-      "ruleId": "death.penalty_context_derivation",
-      "vectorId": "explicit-siege-participant-no-killer",
-      "file": "death-context-derivation.json",
-      "message": "context: expected {\"arena\":false,\"clanWar\":false,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":true,\"siegeZone\":true,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":true,\"siegeZone\":true}",
-      "expected": {
-        "context": {
-          "arena": false,
-          "clanWar": false,
-          "dontDecexp": false,
-          "duel": false,
-          "event": false,
-          "explicitNoPenalty": false,
-          "explicitReason": null,
-          "festival": false,
-          "killerPlayable": false,
-          "killerSiegeNpc": false,
-          "lucky": false,
-          "luckySkill": false,
-          "peaceCell": false,
-          "pvpZone": false,
-          "siegeParticipant": true,
-          "siegeZone": true,
-          "specialZone": false,
-          "zoneMultiplier": 1
-        },
-        "eligible": true,
-        "expAfter": 4960,
-        "expLost": 40,
-        "noPenaltyReason": null,
-        "pkDropSuppressed": false,
-        "reason": "c4_death_penalty"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "death.penalty_context_derivation#1",
-        "death.penalty_context_derivation#2",
-        "death.penalty_context_derivation#3"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-    },
-    {
-      "ruleId": "death.penalty_context_derivation",
-      "vectorId": "incoming-only-clan-war",
-      "file": "death-context-derivation.json",
-      "message": "context: expected {\"arena\":false,\"clanWar\":true,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false}; expLost: expected 10, actual 40; expAfter: expected 4990, actual 4960",
-      "expected": {
-        "context": {
-          "arena": false,
-          "clanWar": true,
-          "dontDecexp": false,
-          "duel": false,
-          "event": false,
-          "explicitNoPenalty": false,
-          "explicitReason": null,
-          "festival": false,
-          "killerPlayable": true,
-          "killerSiegeNpc": false,
-          "lucky": false,
-          "luckySkill": false,
-          "peaceCell": false,
-          "pvpZone": false,
-          "siegeParticipant": false,
-          "siegeZone": false,
-          "specialZone": false,
-          "zoneMultiplier": 1
-        },
-        "eligible": true,
-        "expAfter": 4990,
-        "expLost": 10,
-        "noPenaltyReason": null,
-        "pkDropSuppressed": false,
-        "reason": "c4_death_penalty"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "death.penalty_context_derivation#1",
-        "death.penalty_context_derivation#2",
-        "death.penalty_context_derivation#3"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-    },
-    {
-      "ruleId": "death.penalty_context_derivation",
-      "vectorId": "lucky-context-over-clan-war",
-      "file": "death-context-derivation.json",
-      "message": "context: expected {\"arena\":false,\"clanWar\":true,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":true,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":true,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":true,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false}",
-      "expected": {
-        "context": {
-          "arena": false,
-          "clanWar": true,
-          "dontDecexp": false,
-          "duel": false,
-          "event": false,
-          "explicitNoPenalty": false,
-          "explicitReason": null,
-          "festival": false,
-          "killerPlayable": false,
-          "killerSiegeNpc": false,
-          "lucky": true,
-          "luckySkill": false,
-          "peaceCell": false,
-          "pvpZone": false,
-          "siegeParticipant": false,
-          "siegeZone": false,
-          "specialZone": false,
-          "zoneMultiplier": 1
-        },
-        "eligible": false,
-        "expAfter": 5000,
-        "expLost": 0,
-        "noPenaltyReason": "lucky",
-        "pkDropSuppressed": false,
-        "reason": "lucky"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "death.penalty_context_derivation#1",
-        "death.penalty_context_derivation#2",
-        "death.penalty_context_derivation#3"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-    },
-    {
-      "ruleId": "death.penalty_context_derivation",
-      "vectorId": "lucky-skill-l4",
-      "file": "death-context-derivation.json",
-      "message": "context: expected {\"arena\":false,\"clanWar\":false,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":true,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":true,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false}",
-      "expected": {
-        "context": {
-          "arena": false,
-          "clanWar": false,
-          "dontDecexp": false,
-          "duel": false,
-          "event": false,
-          "explicitNoPenalty": false,
-          "explicitReason": null,
-          "festival": false,
-          "killerPlayable": false,
-          "killerSiegeNpc": false,
-          "lucky": false,
-          "luckySkill": true,
-          "peaceCell": false,
-          "pvpZone": false,
-          "siegeParticipant": false,
-          "siegeZone": false,
-          "specialZone": false,
-          "zoneMultiplier": 1
-        },
-        "eligible": false,
-        "expAfter": 5000,
-        "expLost": 0,
-        "noPenaltyReason": "lucky",
-        "pkDropSuppressed": false,
-        "reason": "lucky"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "death.penalty_context_derivation#1",
-        "death.penalty_context_derivation#2",
-        "death.penalty_context_derivation#3"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-    },
-    {
       "ruleId": "death.penalty_context_derivation",
       "vectorId": "lucky-skill-l5",
       "file": "death-context-derivation.json",
-      "message": "context: expected {\"arena\":false,\"clanWar\":false,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":true,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":true,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false}; expLost: expected 95, actual 100; expAfter: expected 4905, actual 4900",
+      "message": "expLost: expected 95, actual 100; expAfter: expected 4905, actual 4900",
       "expected": {
         "context": {
           "arena": false,
@@ -3020,405 +1788,9 @@
     },
     {
       "ruleId": "death.penalty_context_derivation",
-      "vectorId": "no-killer",
-      "file": "death-context-derivation.json",
-      "message": "context: expected {\"arena\":false,\"clanWar\":false,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false}",
-      "expected": {
-        "context": {
-          "arena": false,
-          "clanWar": false,
-          "dontDecexp": false,
-          "duel": false,
-          "event": false,
-          "explicitNoPenalty": false,
-          "explicitReason": null,
-          "festival": false,
-          "killerPlayable": false,
-          "killerSiegeNpc": false,
-          "lucky": false,
-          "luckySkill": false,
-          "peaceCell": false,
-          "pvpZone": false,
-          "siegeParticipant": false,
-          "siegeZone": false,
-          "specialZone": false,
-          "zoneMultiplier": 1
-        },
-        "eligible": true,
-        "expAfter": 4960,
-        "expLost": 40,
-        "noPenaltyReason": null,
-        "pkDropSuppressed": false,
-        "reason": "c4_death_penalty"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "death.penalty_context_derivation#1",
-        "death.penalty_context_derivation#2",
-        "death.penalty_context_derivation#3"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-    },
-    {
-      "ruleId": "death.penalty_context_derivation",
-      "vectorId": "npc-killer",
-      "file": "death-context-derivation.json",
-      "message": "context: expected {\"arena\":false,\"clanWar\":false,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false}",
-      "expected": {
-        "context": {
-          "arena": false,
-          "clanWar": false,
-          "dontDecexp": false,
-          "duel": false,
-          "event": false,
-          "explicitNoPenalty": false,
-          "explicitReason": null,
-          "festival": false,
-          "killerPlayable": false,
-          "killerSiegeNpc": false,
-          "lucky": false,
-          "luckySkill": false,
-          "peaceCell": false,
-          "pvpZone": false,
-          "siegeParticipant": false,
-          "siegeZone": false,
-          "specialZone": false,
-          "zoneMultiplier": 1
-        },
-        "eligible": true,
-        "expAfter": 4960,
-        "expLost": 40,
-        "noPenaltyReason": null,
-        "pkDropSuppressed": false,
-        "reason": "c4_death_penalty"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "death.penalty_context_derivation#1",
-        "death.penalty_context_derivation#2",
-        "death.penalty_context_derivation#3"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-    },
-    {
-      "ruleId": "death.penalty_context_derivation",
-      "vectorId": "outgoing-clan-war",
-      "file": "death-context-derivation.json",
-      "message": "context: expected {\"arena\":false,\"clanWar\":true,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":true,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false}",
-      "expected": {
-        "context": {
-          "arena": false,
-          "clanWar": true,
-          "dontDecexp": false,
-          "duel": false,
-          "event": false,
-          "explicitNoPenalty": false,
-          "explicitReason": null,
-          "festival": false,
-          "killerPlayable": true,
-          "killerSiegeNpc": false,
-          "lucky": false,
-          "luckySkill": false,
-          "peaceCell": false,
-          "pvpZone": false,
-          "siegeParticipant": false,
-          "siegeZone": false,
-          "specialZone": false,
-          "zoneMultiplier": 1
-        },
-        "eligible": true,
-        "expAfter": 4990,
-        "expLost": 10,
-        "noPenaltyReason": null,
-        "pkDropSuppressed": false,
-        "reason": "c4_death_penalty"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "death.penalty_context_derivation#1",
-        "death.penalty_context_derivation#2",
-        "death.penalty_context_derivation#3"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-    },
-    {
-      "ruleId": "death.penalty_context_derivation",
-      "vectorId": "owned-summon-owner-in-siege",
-      "file": "death-context-derivation.json",
-      "message": "context: expected {\"arena\":false,\"clanWar\":false,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":true,\"siegeZone\":true,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":true,\"siegeZone\":true}",
-      "expected": {
-        "context": {
-          "arena": false,
-          "clanWar": false,
-          "dontDecexp": false,
-          "duel": false,
-          "event": false,
-          "explicitNoPenalty": false,
-          "explicitReason": null,
-          "festival": false,
-          "killerPlayable": true,
-          "killerSiegeNpc": false,
-          "lucky": false,
-          "luckySkill": false,
-          "peaceCell": false,
-          "pvpZone": false,
-          "siegeParticipant": true,
-          "siegeZone": true,
-          "specialZone": false,
-          "zoneMultiplier": 1
-        },
-        "eligible": false,
-        "expAfter": 5000,
-        "expLost": 0,
-        "noPenaltyReason": "siege_participant",
-        "pkDropSuppressed": true,
-        "reason": "siege_participant"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "death.penalty_context_derivation#1",
-        "death.penalty_context_derivation#2",
-        "death.penalty_context_derivation#3"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-    },
-    {
-      "ruleId": "death.penalty_context_derivation",
-      "vectorId": "peace-cell-without-enemy",
-      "file": "death-context-derivation.json",
-      "message": "context: expected {\"arena\":false,\"clanWar\":false,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":true,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false}",
-      "expected": {
-        "context": {
-          "arena": false,
-          "clanWar": false,
-          "dontDecexp": false,
-          "duel": false,
-          "event": false,
-          "explicitNoPenalty": false,
-          "explicitReason": null,
-          "festival": false,
-          "killerPlayable": true,
-          "killerSiegeNpc": false,
-          "lucky": false,
-          "luckySkill": false,
-          "peaceCell": true,
-          "pvpZone": false,
-          "siegeParticipant": false,
-          "siegeZone": false,
-          "specialZone": false,
-          "zoneMultiplier": 1
-        },
-        "eligible": true,
-        "expAfter": 4960,
-        "expLost": 40,
-        "noPenaltyReason": null,
-        "pkDropSuppressed": false,
-        "reason": "c4_death_penalty"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "death.penalty_context_derivation#1",
-        "death.penalty_context_derivation#2",
-        "death.penalty_context_derivation#3"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-    },
-    {
-      "ruleId": "death.penalty_context_derivation",
-      "vectorId": "player-killer",
-      "file": "death-context-derivation.json",
-      "message": "context: expected {\"arena\":false,\"clanWar\":false,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false}",
-      "expected": {
-        "context": {
-          "arena": false,
-          "clanWar": false,
-          "dontDecexp": false,
-          "duel": false,
-          "event": false,
-          "explicitNoPenalty": false,
-          "explicitReason": null,
-          "festival": false,
-          "killerPlayable": true,
-          "killerSiegeNpc": false,
-          "lucky": false,
-          "luckySkill": false,
-          "peaceCell": false,
-          "pvpZone": false,
-          "siegeParticipant": false,
-          "siegeZone": false,
-          "specialZone": false,
-          "zoneMultiplier": 1
-        },
-        "eligible": true,
-        "expAfter": 4960,
-        "expLost": 40,
-        "noPenaltyReason": null,
-        "pkDropSuppressed": false,
-        "reason": "c4_death_penalty"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "death.penalty_context_derivation#1",
-        "death.penalty_context_derivation#2",
-        "death.penalty_context_derivation#3"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-    },
-    {
-      "ruleId": "death.penalty_context_derivation",
-      "vectorId": "pvp-zone-npc-killer",
-      "file": "death-context-derivation.json",
-      "message": "context: expected {\"arena\":false,\"clanWar\":false,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":true,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":true,\"siegeParticipant\":false,\"siegeZone\":false}",
-      "expected": {
-        "context": {
-          "arena": false,
-          "clanWar": false,
-          "dontDecexp": false,
-          "duel": false,
-          "event": false,
-          "explicitNoPenalty": false,
-          "explicitReason": null,
-          "festival": false,
-          "killerPlayable": false,
-          "killerSiegeNpc": false,
-          "lucky": false,
-          "luckySkill": false,
-          "peaceCell": false,
-          "pvpZone": true,
-          "siegeParticipant": false,
-          "siegeZone": false,
-          "specialZone": false,
-          "zoneMultiplier": 1
-        },
-        "eligible": true,
-        "expAfter": 4960,
-        "expLost": 40,
-        "noPenaltyReason": null,
-        "pkDropSuppressed": false,
-        "reason": "c4_death_penalty"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "death.penalty_context_derivation#1",
-        "death.penalty_context_derivation#2",
-        "death.penalty_context_derivation#3"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-    },
-    {
-      "ruleId": "death.penalty_context_derivation",
-      "vectorId": "pvp-zone-player-killer",
-      "file": "death-context-derivation.json",
-      "message": "context: expected {\"arena\":false,\"clanWar\":false,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":true,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":true,\"siegeParticipant\":false,\"siegeZone\":false}",
-      "expected": {
-        "context": {
-          "arena": false,
-          "clanWar": false,
-          "dontDecexp": false,
-          "duel": false,
-          "event": false,
-          "explicitNoPenalty": false,
-          "explicitReason": null,
-          "festival": false,
-          "killerPlayable": true,
-          "killerSiegeNpc": false,
-          "lucky": false,
-          "luckySkill": false,
-          "peaceCell": false,
-          "pvpZone": true,
-          "siegeParticipant": false,
-          "siegeZone": false,
-          "specialZone": false,
-          "zoneMultiplier": 1
-        },
-        "eligible": false,
-        "expAfter": 5000,
-        "expLost": 0,
-        "noPenaltyReason": "pvp_zone",
-        "pkDropSuppressed": false,
-        "reason": "pvp_zone"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "death.penalty_context_derivation#1",
-        "death.penalty_context_derivation#2",
-        "death.penalty_context_derivation#3"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-    },
-    {
-      "ruleId": "death.penalty_context_derivation",
-      "vectorId": "pvp-zone-siege-zone-nonparticipant",
-      "file": "death-context-derivation.json",
-      "message": "context: expected {\"arena\":false,\"clanWar\":false,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":true,\"siegeParticipant\":false,\"siegeZone\":true,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":true,\"siegeParticipant\":false,\"siegeZone\":true}",
-      "expected": {
-        "context": {
-          "arena": false,
-          "clanWar": false,
-          "dontDecexp": false,
-          "duel": false,
-          "event": false,
-          "explicitNoPenalty": false,
-          "explicitReason": null,
-          "festival": false,
-          "killerPlayable": true,
-          "killerSiegeNpc": false,
-          "lucky": false,
-          "luckySkill": false,
-          "peaceCell": false,
-          "pvpZone": true,
-          "siegeParticipant": false,
-          "siegeZone": true,
-          "specialZone": false,
-          "zoneMultiplier": 1
-        },
-        "eligible": true,
-        "expAfter": 4960,
-        "expLost": 40,
-        "noPenaltyReason": null,
-        "pkDropSuppressed": false,
-        "reason": "c4_death_penalty"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "death.penalty_context_derivation#1",
-        "death.penalty_context_derivation#2",
-        "death.penalty_context_derivation#3"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-    },
-    {
-      "ruleId": "death.penalty_context_derivation",
       "vectorId": "real-enemy-relation",
       "file": "death-context-derivation.json",
-      "message": "context: expected {\"arena\":false,\"clanWar\":true,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false}; expLost: expected 10, actual 40; expAfter: expected 4990, actual 4960",
+      "message": "context: expected {\"arena\":false,\"clanWar\":true,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":false,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":false,\"zoneMultiplier\":1}; expLost: expected 10, actual 40; expAfter: expected 4990, actual 4960",
       "expected": {
         "context": {
           "arena": false,
@@ -3443,226 +1815,6 @@
         "eligible": true,
         "expAfter": 4990,
         "expLost": 10,
-        "noPenaltyReason": null,
-        "pkDropSuppressed": false,
-        "reason": "c4_death_penalty"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "death.penalty_context_derivation#1",
-        "death.penalty_context_derivation#2",
-        "death.penalty_context_derivation#3"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-    },
-    {
-      "ruleId": "death.penalty_context_derivation",
-      "vectorId": "self-source",
-      "file": "death-context-derivation.json",
-      "message": "context: expected {\"arena\":false,\"clanWar\":false,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false}",
-      "expected": {
-        "context": {
-          "arena": false,
-          "clanWar": false,
-          "dontDecexp": false,
-          "duel": false,
-          "event": false,
-          "explicitNoPenalty": false,
-          "explicitReason": null,
-          "festival": false,
-          "killerPlayable": false,
-          "killerSiegeNpc": false,
-          "lucky": false,
-          "luckySkill": false,
-          "peaceCell": false,
-          "pvpZone": false,
-          "siegeParticipant": false,
-          "siegeZone": false,
-          "specialZone": false,
-          "zoneMultiplier": 1
-        },
-        "eligible": true,
-        "expAfter": 4960,
-        "expLost": 40,
-        "noPenaltyReason": null,
-        "pkDropSuppressed": false,
-        "reason": "c4_death_penalty"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "death.penalty_context_derivation#1",
-        "death.penalty_context_derivation#2",
-        "death.penalty_context_derivation#3"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-    },
-    {
-      "ruleId": "death.penalty_context_derivation",
-      "vectorId": "siege-guard-killer",
-      "file": "death-context-derivation.json",
-      "message": "context: expected {\"arena\":false,\"clanWar\":false,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":true,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":true,\"siegeZone\":true,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":true,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":true,\"siegeZone\":true}",
-      "expected": {
-        "context": {
-          "arena": false,
-          "clanWar": false,
-          "dontDecexp": false,
-          "duel": false,
-          "event": false,
-          "explicitNoPenalty": false,
-          "explicitReason": null,
-          "festival": false,
-          "killerPlayable": false,
-          "killerSiegeNpc": true,
-          "lucky": false,
-          "luckySkill": false,
-          "peaceCell": false,
-          "pvpZone": false,
-          "siegeParticipant": true,
-          "siegeZone": true,
-          "specialZone": false,
-          "zoneMultiplier": 1
-        },
-        "eligible": false,
-        "expAfter": 5000,
-        "expLost": 0,
-        "noPenaltyReason": "siege_participant",
-        "pkDropSuppressed": true,
-        "reason": "siege_participant"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "death.penalty_context_derivation#1",
-        "death.penalty_context_derivation#2",
-        "death.penalty_context_derivation#3"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-    },
-    {
-      "ruleId": "death.penalty_context_derivation",
-      "vectorId": "special-zone-multiplier",
-      "file": "death-context-derivation.json",
-      "message": "context: expected {\"arena\":false,\"clanWar\":false,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":true,\"zoneMultiplier\":1.5}, actual {\"arena\":false,\"clanWar\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false}; expLost: expected 60, actual 40; expAfter: expected 4940, actual 4960",
-      "expected": {
-        "context": {
-          "arena": false,
-          "clanWar": false,
-          "dontDecexp": false,
-          "duel": false,
-          "event": false,
-          "explicitNoPenalty": false,
-          "explicitReason": null,
-          "festival": false,
-          "killerPlayable": true,
-          "killerSiegeNpc": false,
-          "lucky": false,
-          "luckySkill": false,
-          "peaceCell": false,
-          "pvpZone": false,
-          "siegeParticipant": false,
-          "siegeZone": false,
-          "specialZone": true,
-          "zoneMultiplier": 1.5
-        },
-        "eligible": true,
-        "expAfter": 4940,
-        "expLost": 60,
-        "noPenaltyReason": null,
-        "pkDropSuppressed": false,
-        "reason": "c4_death_penalty"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "death.penalty_context_derivation#1",
-        "death.penalty_context_derivation#2",
-        "death.penalty_context_derivation#3"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-    },
-    {
-      "ruleId": "death.penalty_context_derivation",
-      "vectorId": "special-zone-over-enemy",
-      "file": "death-context-derivation.json",
-      "message": "context: expected {\"arena\":false,\"clanWar\":true,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":true,\"zoneMultiplier\":0.5}, actual {\"arena\":false,\"clanWar\":true,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false}; expLost: expected 20, actual 10; expAfter: expected 4980, actual 4990",
-      "expected": {
-        "context": {
-          "arena": false,
-          "clanWar": true,
-          "dontDecexp": false,
-          "duel": false,
-          "event": false,
-          "explicitNoPenalty": false,
-          "explicitReason": null,
-          "festival": false,
-          "killerPlayable": true,
-          "killerSiegeNpc": false,
-          "lucky": false,
-          "luckySkill": false,
-          "peaceCell": false,
-          "pvpZone": false,
-          "siegeParticipant": false,
-          "siegeZone": false,
-          "specialZone": true,
-          "zoneMultiplier": 0.5
-        },
-        "eligible": true,
-        "expAfter": 4980,
-        "expLost": 20,
-        "noPenaltyReason": null,
-        "pkDropSuppressed": false,
-        "reason": "c4_death_penalty"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "death.penalty_context_derivation#1",
-        "death.penalty_context_derivation#2",
-        "death.penalty_context_derivation#3"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-    },
-    {
-      "ruleId": "death.penalty_context_derivation",
-      "vectorId": "summon-owner-killer",
-      "file": "death-context-derivation.json",
-      "message": "context: expected {\"arena\":false,\"clanWar\":false,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":true,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false}",
-      "expected": {
-        "context": {
-          "arena": false,
-          "clanWar": false,
-          "dontDecexp": false,
-          "duel": false,
-          "event": false,
-          "explicitNoPenalty": false,
-          "explicitReason": null,
-          "festival": false,
-          "killerPlayable": true,
-          "killerSiegeNpc": false,
-          "lucky": false,
-          "luckySkill": false,
-          "peaceCell": false,
-          "pvpZone": false,
-          "siegeParticipant": false,
-          "siegeZone": false,
-          "specialZone": false,
-          "zoneMultiplier": 1
-        },
-        "eligible": true,
-        "expAfter": 4960,
-        "expLost": 40,
         "noPenaltyReason": null,
         "pkDropSuppressed": false,
         "reason": "c4_death_penalty"
@@ -3682,7 +1834,7 @@
       "ruleId": "death.penalty_context_derivation",
       "vectorId": "victim-flags-relation",
       "file": "death-context-derivation.json",
-      "message": "context: expected {\"arena\":false,\"clanWar\":true,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false}; expLost: expected 10, actual 40; expAfter: expected 4990, actual 4960",
+      "message": "context: expected {\"arena\":false,\"clanWar\":true,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":false,\"zoneMultiplier\":1}, actual {\"arena\":false,\"clanWar\":false,\"dontDecexp\":false,\"duel\":false,\"event\":false,\"explicitNoPenalty\":false,\"explicitReason\":null,\"festival\":false,\"killerPlayable\":false,\"killerSiegeNpc\":false,\"lucky\":false,\"luckySkill\":false,\"peaceCell\":false,\"pvpZone\":false,\"siegeParticipant\":false,\"siegeZone\":false,\"specialZone\":false,\"zoneMultiplier\":1}; expLost: expected 10, actual 40; expAfter: expected 4990, actual 4960",
       "expected": {
         "context": {
           "arena": false,
@@ -5225,10 +3377,10 @@
   ],
   "mismatchAnalysis": {
     "counts": {
-      "rules": 21,
-      "vectors": 130,
-      "documentedRules": 21,
-      "documentedVectors": 130,
+      "rules": 20,
+      "vectors": 85,
+      "documentedRules": 20,
+      "documentedVectors": 85,
       "newFindingRules": 0,
       "newFindingVectors": 0
     },
@@ -5398,113 +3550,14 @@
         }
       },
       {
-        "ruleId": "death.no_penalty_contexts",
-        "domain": "D1",
-        "title": "Death EXP skip contexts and priority order",
-        "conformanceClass": "vector-executable",
-        "vectors": 6,
-        "vectorIds": [
-          "ctx-dont-decexp",
-          "ctx-dont-decexp-over-duel",
-          "ctx-dont-decexp-over-lucky",
-          "ctx-enemy-peace-cell",
-          "ctx-special-zone-multiplier",
-          "ctx-special-zone-over-enemy"
-        ],
-        "matchingDivergenceIds": [
-          "death.no_penalty_contexts#1",
-          "death.no_penalty_contexts#2"
-        ],
-        "divergences": [
-          {
-            "id": "death.no_penalty_contexts#1",
-            "classification": "runtime_gap",
-            "severity": "medium",
-            "summary": "Final reference target: no-penalty contexts include dontDecexp, gated enemy peaceCell zero, specialZone/zoneMultiplier, enemy relation in either direction, and Lucky protection; frozen native runtime derives only killer_playable, siege state, outgoing clan-war and lucky_skill and still uses the retired 10/7/4 brackets. The victim-flag and geo-cell/zone lookup bindings are finalized four-build reference defaults; runtime alignment is a Goal v15 one-pass clean-core runtime-equivalence obligation (#295).",
-            "issue": "https://github.com/TON14/L2Solo/issues/295"
-          },
-          {
-            "id": "death.no_penalty_contexts#2",
-            "classification": "reference_divergence",
-            "severity": "low",
-            "summary": "Pre-cutover Die.js maps arena/duel participation to the arena flag and never emits context.duel or the new dontDecexp/peaceCell/specialZone inputs; the canonical model keeps explicit/duel as pass-through reference flags and models the new skip/zone branches explicitly. Recorded divergence; runtime clean-core follow-up.",
-            "issue": "https://github.com/TON14/L2Solo/issues/295"
-          }
-        ],
-        "assessment": {
-          "verdict": "documented",
-          "label": "documented divergence (confirm; not new)",
-          "crosswalkApplied": true,
-          "note": "v2.1 skip priority adds [event] dontDecexp plus gated enemy peaceCell zero and special-zone branch; frozen runtime lacks the new inputs and keeps legacy loss/context (death.no_penalty_contexts#1, #2). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-        },
-        "trackingIssue": "https://github.com/TON14/L2Solo/issues/295",
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-cold-world-core/src/death.rs::death_no_penalty_reason"
-          ],
-          "runtime": [
-            "crates/l2-server/src/game_server/death.rs::on_player_died"
-          ]
-        },
-        "issue": "https://github.com/TON14/L2Solo/issues/295",
-        "knownDivergences": 2,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [
-            "D-01"
-          ],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
         "ruleId": "death.penalty_context_derivation",
         "domain": "D1",
         "title": "Death penalty context derivation from runtime state (v2.1 enemy/war and zone context)",
         "conformanceClass": "vector-executable",
-        "vectors": 42,
+        "vectors": 3,
         "vectorIds": [
-          "active-siege-no-killer",
-          "active-siege-npc-killer",
-          "active-siege-player-killer",
-          "arena-and-active-siege",
-          "arena-participant",
-          "arena-player-killer",
-          "clan-war-and-festival",
-          "clan-war-no-victim-clan",
-          "clan-war-npc-killer",
-          "clan-war-owner-resolved-summon",
-          "dont-decexp",
-          "enemy-peace-cell",
-          "event-over-arena",
-          "explicit-duel",
-          "explicit-killer-siege-npc",
-          "explicit-no-penalty-custom",
-          "explicit-no-penalty-default",
-          "explicit-no-penalty-empty-reason",
-          "explicit-no-penalty-over-clan-war",
-          "explicit-reason-without-flag",
-          "explicit-siege-participant",
-          "explicit-siege-participant-no-killer",
-          "incoming-only-clan-war",
-          "lucky-context-over-clan-war",
-          "lucky-skill-l4",
           "lucky-skill-l5",
-          "no-killer",
-          "npc-killer",
-          "outgoing-clan-war",
-          "owned-summon-owner-in-siege",
-          "peace-cell-without-enemy",
-          "player-killer",
-          "pvp-zone-npc-killer",
-          "pvp-zone-player-killer",
-          "pvp-zone-siege-zone-nonparticipant",
           "real-enemy-relation",
-          "self-source",
-          "siege-guard-killer",
-          "special-zone-multiplier",
-          "special-zone-over-enemy",
-          "summon-owner-killer",
           "victim-flags-relation"
         ],
         "matchingDivergenceIds": [
@@ -6586,16 +4639,6 @@
         ],
         "applied": true,
         "note": "v2.1 Lucky <5 && knowsLuckySkill (second user-info counter meaning open) and taper applied in C4Spec/vectors; frozen runtime keeps legacy level<=4 skill-only predicate and 10/7/4 loss (death.exp_loss_brackets#2 + death.lucky_protection#1). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-      },
-      {
-        "ruleId": "death.no_penalty_contexts",
-        "verdict": "explained",
-        "divergenceIds": [
-          "death.no_penalty_contexts#1",
-          "death.no_penalty_contexts#2"
-        ],
-        "applied": true,
-        "note": "v2.1 skip priority adds [event] dontDecexp plus gated enemy peaceCell zero and special-zone branch; frozen runtime lacks the new inputs and keeps legacy loss/context (death.no_penalty_contexts#1, #2). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
       },
       {
         "ruleId": "death.penalty_context_derivation",
@@ -20836,7 +18879,7 @@
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/295",
       "knownDivergences": 2,
-      "reason": "vector-executable: existing fixture-corpus test(s) death_no_penalty_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/35 oracle vectors executed); l2-c4-conformance adapter supported 35/35 vectors (pass 29, fail 6, unsupported 0).",
+      "reason": "vector-executable: existing fixture-corpus test(s) death_no_penalty_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/35 oracle vectors executed); l2-c4-conformance adapter supported 35/35 vectors (pass 35, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-cold-world-core/src/death.rs::death_no_penalty_reason"
@@ -20847,9 +18890,9 @@
       },
       "blocking": false,
       "executed": true,
-      "status": "fail",
+      "status": "pass",
       "reasons": [
-        "adapter: 6 vector(s) failed",
+        "adapter: 35/35 vector(s) passed",
         "existing tests: 1 passed"
       ],
       "oracleVectors": {
@@ -20868,34 +18911,7 @@
         "death.no_penalty_contexts#1",
         "death.no_penalty_contexts#2"
       ],
-      "divergenceAssessment": {
-        "kind": "mismatch",
-        "verdict": "documented",
-        "label": "documented divergence (confirm; not new)",
-        "matchingDivergenceIds": [
-          "death.no_penalty_contexts#1",
-          "death.no_penalty_contexts#2"
-        ],
-        "crosswalkApplied": true,
-        "issue": "https://github.com/TON14/L2Solo/issues/295",
-        "note": "v2.1 skip priority adds [event] dontDecexp plus gated enemy peaceCell zero and special-zone branch; frozen runtime lacks the new inputs and keeps legacy loss/context (death.no_penalty_contexts#1, #2). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug.",
-        "divergences": [
-          {
-            "id": "death.no_penalty_contexts#1",
-            "classification": "runtime_gap",
-            "severity": "medium",
-            "summary": "Final reference target: no-penalty contexts include dontDecexp, gated enemy peaceCell zero, specialZone/zoneMultiplier, enemy relation in either direction, and Lucky protection; frozen native runtime derives only killer_playable, siege state, outgoing clan-war and lucky_skill and still uses the retired 10/7/4 brackets. The victim-flag and geo-cell/zone lookup bindings are finalized four-build reference defaults; runtime alignment is a Goal v15 one-pass clean-core runtime-equivalence obligation (#295).",
-            "issue": "https://github.com/TON14/L2Solo/issues/295"
-          },
-          {
-            "id": "death.no_penalty_contexts#2",
-            "classification": "reference_divergence",
-            "severity": "low",
-            "summary": "Pre-cutover Die.js maps arena/duel participation to the arena flag and never emits context.duel or the new dontDecexp/peaceCell/specialZone inputs; the canonical model keeps explicit/duel as pass-through reference flags and models the new skip/zone branches explicitly. Recorded divergence; runtime clean-core follow-up.",
-            "issue": "https://github.com/TON14/L2Solo/issues/295"
-          }
-        ]
-      },
+      "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -20910,8 +18926,8 @@
         "vectors": 35,
         "executed": 35,
         "supported": 35,
-        "pass": 29,
-        "fail": 6,
+        "pass": 35,
+        "fail": 0,
         "unsupported": 0,
         "allUnsupported": false
       },
@@ -21041,7 +19057,7 @@
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/295",
       "knownDivergences": 3,
-      "reason": "vector-executable: existing fixture-corpus test(s) death_context_derivation_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/42 oracle vectors executed); l2-c4-conformance adapter supported 42/42 vectors (pass 0, fail 42, unsupported 0).",
+      "reason": "vector-executable: existing fixture-corpus test(s) death_context_derivation_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/42 oracle vectors executed); l2-c4-conformance adapter supported 42/42 vectors (pass 39, fail 3, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-cold-world-core/src/death.rs::DeathSourceKind",
@@ -21060,7 +19076,7 @@
       "executed": true,
       "status": "fail",
       "reasons": [
-        "adapter: 42 vector(s) failed",
+        "adapter: 3 vector(s) failed",
         "existing tests: 1 passed"
       ],
       "oracleVectors": {
@@ -21130,8 +19146,8 @@
         "vectors": 42,
         "executed": 42,
         "supported": 42,
-        "pass": 0,
-        "fail": 42,
+        "pass": 39,
+        "fail": 3,
         "unsupported": 0,
         "allUnsupported": false
       },
