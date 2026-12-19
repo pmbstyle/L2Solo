@@ -173,6 +173,811 @@
     },
     {
       "expected": {
+        "c4MinDamage": 105,
+        "nativeDamage": 105,
+        "raw": 104.99996499999999,
+        "rounded": 105,
+        "truncTowardZero": 104
+      },
+      "file": "damage-formulas.json",
+      "inputs": {
+        "pAtk": 100,
+        "pAtkRnd": 20,
+        "pDef": 80,
+        "spreadRoll": 0.999999
+      },
+      "message": "raw: expected 104.99996499999999, actual 105",
+      "ruleId": "damage.physical_formula",
+      "vectorId": "melee-spread-1"
+    },
+    {
+      "expected": {
+        "c4MinDamage": 140,
+        "nativeDamage": 140,
+        "raw": 140,
+        "rounded": 140,
+        "truncTowardZero": 140
+      },
+      "file": "damage-formulas.json",
+      "inputs": {
+        "pAtk": 100,
+        "pAtkRnd": 10,
+        "pDef": 50,
+        "skillPower": -50,
+        "spreadRoll": 0.5
+      },
+      "message": "raw: expected 140, actual 70; rounded: expected 140, actual 70; nativeDamage: expected 140, actual 70",
+      "ruleId": "damage.physical_formula",
+      "vectorId": "melee-skill-power-negative"
+    },
+    {
+      "expected": {
+        "damage": 87,
+        "raw": 87.5
+      },
+      "file": "damage-formulas.json",
+      "inputs": {
+        "critAdd": 0,
+        "critMul": 1,
+        "critical": false,
+        "expected": 87.5,
+        "pAtk": 100,
+        "pAtkRnd": 20,
+        "pDef": 80,
+        "skillPower": 0,
+        "soulshot": false,
+        "spreadRoll": 0.5
+      },
+      "message": "damage: expected 87, actual 88",
+      "ruleId": "damage.physical_formula",
+      "vectorId": "melee-qa-16"
+    },
+    {
+      "expected": {
+        "damage": 402,
+        "raw": 402.5
+      },
+      "file": "damage-formulas.json",
+      "inputs": {
+        "critAdd": 10,
+        "critMul": 1.5,
+        "critical": true,
+        "expected": 402.5,
+        "pAtk": 100,
+        "pAtkRnd": 20,
+        "pDef": 80,
+        "skillPower": 50,
+        "soulshot": false,
+        "spreadRoll": 0.5
+      },
+      "message": "damage: expected 402, actual 403",
+      "ruleId": "damage.physical_formula",
+      "vectorId": "melee-qa-20"
+    },
+    {
+      "expected": {
+        "damage": 78,
+        "raw": 78.75
+      },
+      "file": "damage-formulas.json",
+      "inputs": {
+        "critAdd": 0,
+        "critMul": 1,
+        "critical": false,
+        "expected": 78.75,
+        "pAtk": 100,
+        "pAtkRnd": 20,
+        "pDef": 80,
+        "skillPower": 0,
+        "soulshot": false,
+        "spreadRoll": 0.25
+      },
+      "message": "damage: expected 78, actual 79",
+      "ruleId": "damage.physical_formula",
+      "vectorId": "melee-qa-22"
+    },
+    {
+      "expected": {
+        "damage": 104,
+        "raw": 104.64999999999999
+      },
+      "file": "damage-formulas.json",
+      "inputs": {
+        "critAdd": 0,
+        "critMul": 1,
+        "critical": false,
+        "expected": 105,
+        "pAtk": 100,
+        "pAtkRnd": 20,
+        "pDef": 80,
+        "skillPower": 0,
+        "soulshot": false,
+        "spreadRoll": 0.99
+      },
+      "message": "raw: expected 104.64999999999999, actual 105; damage: expected 104, actual 105",
+      "ruleId": "damage.physical_formula",
+      "vectorId": "melee-qa-23"
+    },
+    {
+      "expected": {
+        "damage": 87,
+        "raw": 87.5
+      },
+      "file": "damage-formulas.json",
+      "inputs": {
+        "critAdd": 0,
+        "critMul": 1,
+        "critical": false,
+        "expected": 87.5,
+        "pAtk": 100,
+        "pAtkRnd": 0,
+        "pDef": 80,
+        "skillPower": 0,
+        "soulshot": false,
+        "spreadRoll": 0.5
+      },
+      "message": "damage: expected 87, actual 88",
+      "ruleId": "damage.physical_formula",
+      "vectorId": "melee-qa-25"
+    },
+    {
+      "expected": {
+        "critical": false,
+        "damage": 131,
+        "effectivePDef": 80,
+        "shield": "failed",
+        "skillCritRate": 88.5
+      },
+      "file": "damage-formulas.json",
+      "inputs": {
+        "attacker": {
+          "pAtk": 100,
+          "pAtkRnd": 10,
+          "str": 20
+        },
+        "defender": {
+          "pDef": 80,
+          "shieldPDef": 0,
+          "shieldRate": 0
+        },
+        "options": {
+          "baseCritRate": 15,
+          "modifier": 1,
+          "power": 50
+        },
+        "rolls": [
+          0.99,
+          0.99,
+          0.5,
+          0.5
+        ]
+      },
+      "message": "damage: expected 131, actual 144",
+      "ruleId": "damage.physical_skill_resolution",
+      "vectorId": "physical-skill-physical-no-shield"
+    },
+    {
+      "expected": {
+        "critical": false,
+        "damage": 87,
+        "effectivePDef": 120,
+        "shield": "succeed",
+        "skillCritRate": 0
+      },
+      "file": "damage-formulas.json",
+      "inputs": {
+        "attacker": {
+          "pAtk": 100,
+          "pAtkRnd": 10,
+          "str": 20
+        },
+        "defender": {
+          "dex": 20,
+          "pDef": 80,
+          "shieldPDef": 40,
+          "shieldRate": 20
+        },
+        "options": {
+          "baseCritRate": 0,
+          "modifier": 1,
+          "power": 50
+        },
+        "rolls": [
+          0.1,
+          0.94,
+          0.5,
+          0.5
+        ]
+      },
+      "message": "damage: expected 87, actual 131; shield: expected \"succeed\", actual \"failed\"; effectivePDef: expected 120, actual 80",
+      "ruleId": "damage.physical_skill_resolution",
+      "vectorId": "physical-skill-physical-shield-succeed"
+    },
+    {
+      "expected": {
+        "critical": false,
+        "damage": 1,
+        "effectivePDef": 80,
+        "shield": "perfect"
+      },
+      "file": "damage-formulas.json",
+      "inputs": {
+        "attacker": {
+          "pAtk": 100,
+          "pAtkRnd": 10,
+          "str": 20
+        },
+        "defender": {
+          "dex": 20,
+          "pDef": 80,
+          "shieldPDef": 40,
+          "shieldRate": 20
+        },
+        "options": {
+          "baseCritRate": 15,
+          "modifier": 1,
+          "power": 50
+        },
+        "rolls": [
+          0.1,
+          0,
+          0.5,
+          0.5
+        ]
+      },
+      "message": "damage: expected 1, actual 88; shield: expected \"perfect\", actual \"succeed\"; effectivePDef: expected 80, actual 120",
+      "ruleId": "damage.physical_skill_resolution",
+      "vectorId": "physical-skill-physical-perfect-block"
+    },
+    {
+      "expected": {
+        "critical": false,
+        "damage": 137,
+        "effectivePDef": 80,
+        "shield": "failed",
+        "skillCritRate": 0
+      },
+      "file": "damage-formulas.json",
+      "inputs": {
+        "attacker": {
+          "pAtk": 100,
+          "pAtkRnd": 10,
+          "str": 20
+        },
+        "defender": {
+          "pDef": 80,
+          "shieldPDef": 0,
+          "shieldRate": 0
+        },
+        "options": {
+          "baseCritRate": 0,
+          "modifier": 1.05,
+          "power": 50
+        },
+        "rolls": [
+          0.99,
+          0.99,
+          0.5,
+          0.5
+        ]
+      },
+      "message": "damage: expected 137, actual 152",
+      "ruleId": "damage.physical_skill_resolution",
+      "vectorId": "physical-skill-physical-modifier-pvp"
+    },
+    {
+      "expected": {
+        "critical": true,
+        "damage": 262,
+        "effectivePDef": 80,
+        "shield": "failed",
+        "skillCritRate": 180
+      },
+      "file": "damage-formulas.json",
+      "inputs": {
+        "attacker": {
+          "pAtk": 100,
+          "pAtkRnd": 10,
+          "str": 40
+        },
+        "defender": {
+          "pDef": 80,
+          "shieldPDef": 0,
+          "shieldRate": 0
+        },
+        "options": {
+          "baseCritRate": 15,
+          "modifier": 1,
+          "power": 50
+        },
+        "rolls": [
+          0.99,
+          0.99,
+          0.5,
+          0.01
+        ]
+      },
+      "message": "damage: expected 262, actual 144; critical: expected true, actual false",
+      "ruleId": "damage.physical_skill_resolution",
+      "vectorId": "physical-skill-physical-crit-base15"
+    },
+    {
+      "expected": {
+        "critical": false,
+        "damage": 787,
+        "effectivePDef": 80,
+        "shield": "failed",
+        "skillCritRate": 0
+      },
+      "file": "damage-formulas.json",
+      "inputs": {
+        "attacker": {
+          "critDamageAdd": 100,
+          "critDamageMul": 1.5,
+          "pAtk": 100,
+          "pAtkRnd": 10,
+          "str": 20
+        },
+        "defender": {
+          "pDef": 80,
+          "shieldPDef": 0,
+          "shieldRate": 0
+        },
+        "options": {
+          "baseCritRate": 0,
+          "blow": true,
+          "modifier": 1,
+          "power": 100
+        },
+        "rolls": [
+          0.99,
+          0.99,
+          0.5,
+          0.5
+        ]
+      },
+      "message": "damage: expected 787, actual 841",
+      "ruleId": "damage.physical_skill_resolution",
+      "vectorId": "physical-skill-blow-crit-stats"
+    },
+    {
+      "expected": {
+        "critical": false,
+        "damage": 131,
+        "effectivePDef": 80,
+        "shield": "failed",
+        "skillCritRate": 0
+      },
+      "file": "damage-formulas.json",
+      "inputs": {
+        "attacker": {
+          "pAtk": 100,
+          "pAtkRnd": 10,
+          "str": 20
+        },
+        "defender": {
+          "dex": 30,
+          "pDef": 80,
+          "shieldPDef": 40,
+          "shieldRate": 80
+        },
+        "options": {
+          "baseCritRate": 0,
+          "facing": false,
+          "modifier": 1,
+          "power": 50
+        },
+        "rolls": [
+          0.1,
+          0.94,
+          0.5,
+          0.5
+        ]
+      },
+      "message": "damage: expected 131, actual 121",
+      "ruleId": "damage.physical_skill_resolution",
+      "vectorId": "physical-skill-physical-not-facing"
+    },
+    {
+      "expected": {
+        "critical": false,
+        "damage": 131,
+        "effectivePDef": 80,
+        "shield": "failed",
+        "skillCritRate": 0
+      },
+      "file": "damage-formulas.json",
+      "inputs": {
+        "attacker": {
+          "pAtk": 100,
+          "pAtkRnd": 10,
+          "str": 20
+        },
+        "defender": {
+          "dex": 20,
+          "pDef": 80,
+          "shieldPDef": 40,
+          "shieldRate": 20
+        },
+        "options": {
+          "baseCritRate": 0,
+          "modifier": 1,
+          "power": 50
+        },
+        "rolls": [
+          0.5,
+          0,
+          0.5,
+          0.5
+        ]
+      },
+      "message": "damage: expected 131, actual 88; shield: expected \"failed\", actual \"succeed\"; effectivePDef: expected 80, actual 120",
+      "ruleId": "damage.physical_skill_resolution",
+      "vectorId": "physical-block-miss-with-perfect-roll"
+    },
+    {
+      "expected": {
+        "critical": false,
+        "damage": 87,
+        "effectivePDef": 120,
+        "shield": "succeed",
+        "skillCritRate": 0
+      },
+      "file": "damage-formulas.json",
+      "inputs": {
+        "attacker": {
+          "pAtk": 100,
+          "pAtkRnd": 10,
+          "str": 20
+        },
+        "defender": {
+          "dex": 20,
+          "pDef": 80,
+          "shieldPDef": 40,
+          "shieldRate": 20
+        },
+        "options": {
+          "baseCritRate": 0,
+          "modifier": 1,
+          "power": 50
+        },
+        "rolls": [
+          0.1,
+          0.04,
+          0.5,
+          0.5
+        ]
+      },
+      "message": "damage: expected 87, actual 88",
+      "ruleId": "damage.physical_skill_resolution",
+      "vectorId": "physical-perfect-boundary"
+    },
+    {
+      "expected": {
+        "critical": false,
+        "damage": 105,
+        "raw": 105
+      },
+      "file": "damage-formulas.json",
+      "inputs": {
+        "attributeMod": 1,
+        "burst": 1,
+        "critAdd": 0,
+        "critDamage": 1,
+        "critical": false,
+        "pAtk": 100,
+        "pDef": 50,
+        "positionalCritAdd": 0,
+        "positionalCritMul": 1,
+        "power": 50,
+        "pvpMod": 0.5,
+        "shieldPDef": 0,
+        "spread": 1,
+        "targetIsPlayer": true,
+        "targetMod": 1
+      },
+      "message": "raw: expected 105, actual 210; damage: expected 105, actual 210",
+      "ruleId": "damage.blow_formula",
+      "vectorId": "blow-target-is-player-pvp"
+    },
+    {
+      "expected": {
+        "critical": false,
+        "damage": 294,
+        "raw": 294
+      },
+      "file": "damage-formulas.json",
+      "inputs": {
+        "attributeMod": 1,
+        "burst": 1,
+        "critAdd": 10,
+        "critDamage": 1,
+        "critical": false,
+        "pAtk": 100,
+        "pDef": 50,
+        "positionalCritAdd": 0,
+        "positionalCritMul": 1,
+        "power": 50,
+        "pvpMod": 1,
+        "shieldPDef": 0,
+        "spread": 1,
+        "targetIsPlayer": false,
+        "targetMod": 1
+      },
+      "message": "raw: expected 294, actual 301; damage: expected 294, actual 301",
+      "ruleId": "damage.blow_formula",
+      "vectorId": "blow-crit-add-10"
+    },
+    {
+      "expected": {
+        "critical": false,
+        "damage": 420,
+        "raw": 420
+      },
+      "file": "damage-formulas.json",
+      "inputs": {
+        "attributeMod": 1,
+        "burst": 1,
+        "critAdd": 0,
+        "critDamage": 1,
+        "critical": false,
+        "pAtk": 100,
+        "pDef": 50,
+        "positionalCritAdd": 0,
+        "positionalCritMul": 2,
+        "power": 50,
+        "pvpMod": 1,
+        "shieldPDef": 0,
+        "spread": 1,
+        "targetIsPlayer": false,
+        "targetMod": 1
+      },
+      "message": "raw: expected 420, actual 210; damage: expected 420, actual 210",
+      "ruleId": "damage.blow_formula",
+      "vectorId": "blow-positional-crit-mul-2"
+    },
+    {
+      "expected": {
+        "critical": false,
+        "damage": 210,
+        "raw": 210
+      },
+      "file": "damage-formulas.json",
+      "inputs": {
+        "attributeMod": 1,
+        "burst": 1,
+        "critAdd": 0,
+        "critDamage": 1,
+        "critical": false,
+        "pAtk": 100,
+        "pDef": 40,
+        "positionalCritAdd": 0,
+        "positionalCritMul": 1,
+        "power": 50,
+        "pvpMod": 1,
+        "shieldPDef": 10,
+        "spread": 1,
+        "targetIsPlayer": false,
+        "targetMod": 1
+      },
+      "message": "raw: expected 210, actual 262.5; damage: expected 210, actual 263",
+      "ruleId": "damage.blow_formula",
+      "vectorId": "blow-shield-pdef-10-pdef-40"
+    },
+    {
+      "expected": {
+        "critical": false,
+        "damage": 21000,
+        "raw": 21000
+      },
+      "file": "damage-formulas.json",
+      "inputs": {
+        "attributeMod": 1,
+        "burst": 1,
+        "critAdd": 0,
+        "critDamage": 1,
+        "critical": false,
+        "pAtk": 100,
+        "pDef": 0.5,
+        "positionalCritAdd": 0,
+        "positionalCritMul": 1,
+        "power": 50,
+        "pvpMod": 1,
+        "shieldPDef": 0,
+        "spread": 1,
+        "targetIsPlayer": false,
+        "targetMod": 1
+      },
+      "message": "raw: expected 21000, actual 10500; damage: expected 21000, actual 10500",
+      "ruleId": "damage.blow_formula",
+      "vectorId": "blow-pdef-half"
+    },
+    {
+      "expected": {
+        "critical": false,
+        "damage": 175,
+        "raw": 175
+      },
+      "file": "damage-formulas.json",
+      "inputs": {
+        "attributeMod": 1,
+        "burst": 2,
+        "critAdd": 0,
+        "critDamage": 1,
+        "critical": false,
+        "pAtk": 100,
+        "pDef": 50,
+        "positionalCritAdd": 0,
+        "positionalCritMul": 1,
+        "power": 50,
+        "pvpMod": 1,
+        "shieldPDef": 0,
+        "spread": 0.5,
+        "targetIsPlayer": false,
+        "targetMod": 1
+      },
+      "message": "raw: expected 175, actual 210; damage: expected 175, actual 210",
+      "ruleId": "damage.blow_formula",
+      "vectorId": "blow-burst-2-spread-half"
+    },
+    {
+      "expected": {
+        "critical": false,
+        "damage": 294,
+        "raw": 294
+      },
+      "file": "damage-formulas.json",
+      "inputs": {
+        "attributeMod": 1,
+        "burst": 1,
+        "critAdd": 0,
+        "critDamage": 1,
+        "critical": false,
+        "pAtk": 100,
+        "pDef": 50,
+        "positionalCritAdd": 10,
+        "positionalCritMul": 1,
+        "power": 50,
+        "pvpMod": 1,
+        "shieldPDef": 0,
+        "spread": 1,
+        "targetIsPlayer": false,
+        "targetMod": 1
+      },
+      "message": "raw: expected 294, actual 210; damage: expected 294, actual 210",
+      "ruleId": "damage.blow_formula",
+      "vectorId": "blow-positional-crit-add-10"
+    },
+    {
+      "expected": {
+        "critical": false,
+        "damage": 362,
+        "raw": 362.25
+      },
+      "file": "damage-formulas.json",
+      "inputs": {
+        "attributeMod": 1,
+        "burst": 1,
+        "critAdd": 0,
+        "critDamage": 1.5,
+        "critical": false,
+        "pAtk": 100,
+        "pDef": 50,
+        "positionalCritAdd": 0,
+        "positionalCritMul": 1.15,
+        "power": 50,
+        "pvpMod": 1,
+        "shieldPDef": 0,
+        "spread": 1,
+        "targetIsPlayer": false,
+        "targetMod": 1
+      },
+      "message": "raw: expected 362.25, actual 315; damage: expected 362, actual 315",
+      "ruleId": "damage.blow_formula",
+      "vectorId": "blow-crit-damage-mul-positional"
+    },
+    {
+      "expected": {
+        "critical": false,
+        "damage": 252,
+        "raw": 252
+      },
+      "file": "damage-formulas.json",
+      "inputs": {
+        "attributeMod": 1.2,
+        "burst": 1,
+        "critAdd": 0,
+        "critDamage": 1,
+        "critical": false,
+        "pAtk": 100,
+        "pDef": 50,
+        "positionalCritAdd": 0,
+        "positionalCritMul": 1,
+        "power": 50,
+        "pvpMod": 1,
+        "shieldPDef": 0,
+        "spread": 1,
+        "targetIsPlayer": false,
+        "targetMod": 1
+      },
+      "message": "raw: expected 252, actual 210; damage: expected 252, actual 210",
+      "ruleId": "damage.blow_formula",
+      "vectorId": "blow-attribute-mod-1.2"
+    },
+    {
+      "expected": {
+        "critical": false,
+        "damage": 189,
+        "raw": 189
+      },
+      "file": "damage-formulas.json",
+      "inputs": {
+        "attributeMod": 1,
+        "burst": 1,
+        "critAdd": 0,
+        "critDamage": 1,
+        "critical": false,
+        "pAtk": 100,
+        "pDef": 50,
+        "positionalCritAdd": 0,
+        "positionalCritMul": 1,
+        "power": 50,
+        "pvpMod": 1,
+        "shieldPDef": 0,
+        "spread": 1,
+        "targetIsPlayer": false,
+        "targetMod": 0.9
+      },
+      "message": "raw: expected 189, actual 210; damage: expected 189, actual 210",
+      "ruleId": "damage.blow_formula",
+      "vectorId": "blow-target-mod-0.9"
+    },
+    {
+      "expected": {
+        "critical": false,
+        "damage": 140,
+        "raw": 140
+      },
+      "file": "damage-formulas.json",
+      "inputs": {
+        "attributeMod": 1,
+        "burst": 1,
+        "critAdd": 0,
+        "critDamage": 1,
+        "critical": false,
+        "pAtk": 100,
+        "pDef": 30,
+        "positionalCritAdd": 0,
+        "positionalCritMul": 1,
+        "power": 0,
+        "pvpMod": 1,
+        "shieldPDef": 20,
+        "spread": 1,
+        "targetIsPlayer": false,
+        "targetMod": 1
+      },
+      "message": "raw: expected 140, actual 233.33333333333334; damage: expected 140, actual 233",
+      "ruleId": "damage.blow_formula",
+      "vectorId": "blow-power-zero"
+    },
+    {
+      "expected": {
+        "c4MinDamage": 0,
+        "jsRounded": -1,
+        "nativeDamage": 0,
+        "truncTowardZero": 0
+      },
+      "file": "damage-formulas.json",
+      "inputs": {
+        "raw": -0.6,
+        "rule": "physical"
+      },
+      "message": "nativeDamage: expected 0, actual -1",
+      "ruleId": "damage.rounding_and_minimum",
+      "vectorId": "round-round-negative"
+    },
+    {
+      "expected": {
         "context": {
           "arena": false,
           "clanWar": false,
@@ -2589,6 +3394,444 @@
     },
     {
       "expected": {
+        "magicCritRate": 0.5
+      },
+      "file": "hit-crit.json",
+      "inputs": {
+        "add": 0,
+        "casterWitFactor": 1,
+        "id": "wit20-base",
+        "mul": 1
+      },
+      "message": "magicCritRate: expected 0.5, actual 8",
+      "ruleId": "crit.magic",
+      "vectorId": "magic-rate-wit20-base"
+    },
+    {
+      "expected": {
+        "magicCritRate": 2
+      },
+      "file": "hit-crit.json",
+      "inputs": {
+        "add": 0,
+        "casterWitFactor": 1,
+        "id": "wit20-wild-magic-x4",
+        "mul": 4
+      },
+      "message": "magicCritRate: expected 2, actual 32",
+      "ruleId": "crit.magic",
+      "vectorId": "magic-rate-wit20-wild-magic-x4"
+    },
+    {
+      "expected": {
+        "magicCritRate": 10.5
+      },
+      "file": "hit-crit.json",
+      "inputs": {
+        "add": 10,
+        "casterWitFactor": 1,
+        "id": "wit20-add-10",
+        "mul": 1
+      },
+      "message": "magicCritRate: expected 10.5, actual 18",
+      "ruleId": "crit.magic",
+      "vectorId": "magic-rate-wit20-add-10"
+    },
+    {
+      "expected": {
+        "magicCritRate": 0.5
+      },
+      "file": "hit-crit.json",
+      "inputs": {
+        "add": 0,
+        "casterWitFactor": 1,
+        "id": "wit20-legacy-armed-same",
+        "mul": 1
+      },
+      "message": "magicCritRate: expected 0.5, actual 8",
+      "ruleId": "crit.magic",
+      "vectorId": "magic-rate-wit20-legacy-armed-same"
+    },
+    {
+      "expected": {
+        "magicCritRate": 0.35
+      },
+      "file": "hit-crit.json",
+      "inputs": {
+        "add": 0,
+        "casterWitFactor": 1,
+        "id": "curse-of-abyss-0p7",
+        "mul": 0.7
+      },
+      "message": "magicCritRate: expected 0.35, actual 5.6",
+      "ruleId": "crit.magic",
+      "vectorId": "magic-rate-curse-of-abyss-0p7"
+    },
+    {
+      "expected": {
+        "magicCritRate": -99.5
+      },
+      "file": "hit-crit.json",
+      "inputs": {
+        "add": -100,
+        "casterWitFactor": 1,
+        "id": "add-negative-wit20",
+        "mul": 1
+      },
+      "message": "magicCritRate: expected -99.5, actual 0",
+      "ruleId": "crit.magic",
+      "vectorId": "magic-rate-add-negative-wit20"
+    },
+    {
+      "expected": {
+        "critical": false,
+        "magicCritRate": 2
+      },
+      "file": "hit-crit.json",
+      "inputs": {
+        "add": 0,
+        "casterWitFactor": 1,
+        "mul": 4,
+        "roll": 0.02
+      },
+      "message": "magicCritRate: expected 2, actual 32; critical: expected false, actual true",
+      "ruleId": "crit.magic",
+      "vectorId": "magic-roll-chance2-at"
+    },
+    {
+      "expected": {
+        "critical": true,
+        "magicCritRate": 2
+      },
+      "file": "hit-crit.json",
+      "inputs": {
+        "add": 0,
+        "casterWitFactor": 1,
+        "mul": 4,
+        "roll": 0.0199
+      },
+      "message": "magicCritRate: expected 2, actual 32",
+      "ruleId": "crit.magic",
+      "vectorId": "magic-roll-chance2-below"
+    },
+    {
+      "expected": {
+        "critical": false,
+        "magicCritRate": 0.5
+      },
+      "file": "hit-crit.json",
+      "inputs": {
+        "add": 0,
+        "casterWitFactor": 1,
+        "mul": 1,
+        "roll": 0.005
+      },
+      "message": "magicCritRate: expected 0.5, actual 8; critical: expected false, actual true",
+      "ruleId": "crit.magic",
+      "vectorId": "magic-roll-chance0p5-at"
+    },
+    {
+      "expected": {
+        "critical": true,
+        "magicCritRate": 0.5
+      },
+      "file": "hit-crit.json",
+      "inputs": {
+        "add": 0,
+        "casterWitFactor": 1,
+        "mul": 1,
+        "roll": 0.0049
+      },
+      "message": "magicCritRate: expected 0.5, actual 8",
+      "ruleId": "crit.magic",
+      "vectorId": "magic-roll-chance0p5-below"
+    },
+    {
+      "expected": {
+        "perfect": 0.00132613,
+        "succeed": 0.06432387
+      },
+      "file": "hit-land.json",
+      "inputs": {
+        "bow": true,
+        "dex": 20,
+        "facing": true,
+        "shieldRate": 5,
+        "targetDexFactor": 1.01
+      },
+      "message": "perfect: expected 0.00132613, actual 0.05; succeed: expected 0.06432387, actual 0.0623675",
+      "ruleId": "hit.shield_block",
+      "vectorId": "shield-chances-5-20-f-bow"
+    },
+    {
+      "expected": {
+        "perfect": 0.0010201,
+        "succeed": 0.04947989999999999
+      },
+      "file": "hit-land.json",
+      "inputs": {
+        "bow": false,
+        "dex": 20,
+        "facing": true,
+        "shieldRate": 5,
+        "targetDexFactor": 1.01
+      },
+      "message": "perfect: expected 0.0010201, actual 0.05; succeed: expected 0.04947989999999999, actual 0.047975",
+      "ruleId": "hit.shield_block",
+      "vectorId": "shield-chances-5-20-f-melee"
+    },
+    {
+      "expected": {
+        "perfect": 0.00530452,
+        "succeed": 0.25729548
+      },
+      "file": "hit-land.json",
+      "inputs": {
+        "bow": true,
+        "dex": 20,
+        "facing": true,
+        "shieldRate": 20,
+        "targetDexFactor": 1.01
+      },
+      "message": "perfect: expected 0.00530452, actual 0.05; succeed: expected 0.25729548, actual 0.24947",
+      "ruleId": "hit.shield_block",
+      "vectorId": "shield-chances-20-20-f-bow"
+    },
+    {
+      "expected": {
+        "perfect": 0.0040804,
+        "succeed": 0.19791959999999997
+      },
+      "file": "hit-land.json",
+      "inputs": {
+        "bow": false,
+        "dex": 20,
+        "facing": true,
+        "shieldRate": 20,
+        "targetDexFactor": 1.01
+      },
+      "message": "perfect: expected 0.0040804, actual 0.05; succeed: expected 0.19791959999999997, actual 0.1919",
+      "ruleId": "hit.shield_block",
+      "vectorId": "shield-chances-20-20-f-melee"
+    },
+    {
+      "expected": {
+        "perfect": 0.01060904,
+        "succeed": 0.51459096
+      },
+      "file": "hit-land.json",
+      "inputs": {
+        "bow": true,
+        "dex": 20,
+        "facing": true,
+        "shieldRate": 40,
+        "targetDexFactor": 1.01
+      },
+      "message": "perfect: expected 0.01060904, actual 0.05; succeed: expected 0.51459096, actual 0.49894",
+      "ruleId": "hit.shield_block",
+      "vectorId": "shield-chances-40-20-f-bow"
+    },
+    {
+      "expected": {
+        "perfect": 0.0081608,
+        "succeed": 0.39583919999999995
+      },
+      "file": "hit-land.json",
+      "inputs": {
+        "bow": false,
+        "dex": 20,
+        "facing": true,
+        "shieldRate": 40,
+        "targetDexFactor": 1.01
+      },
+      "message": "perfect: expected 0.0081608, actual 0.05; succeed: expected 0.39583919999999995, actual 0.3838",
+      "ruleId": "hit.shield_block",
+      "vectorId": "shield-chances-40-20-f-melee"
+    },
+    {
+      "expected": {
+        "perfect": 0.0010201,
+        "succeed": 0.04947989999999999
+      },
+      "file": "hit-land.json",
+      "inputs": {
+        "bow": false,
+        "dex": 20,
+        "facing": true,
+        "shieldRate": 5,
+        "targetDexFactor": 1.01
+      },
+      "message": "perfect: expected 0.0010201, actual 0.05; succeed: expected 0.04947989999999999, actual 0.047975",
+      "ruleId": "hit.shield_block",
+      "vectorId": "shield-chances-rate5-dex20"
+    },
+    {
+      "expected": {
+        "perfect": 0.00132613,
+        "succeed": 0.06432387
+      },
+      "file": "hit-land.json",
+      "inputs": {
+        "bow": true,
+        "dex": 20,
+        "facing": true,
+        "shieldRate": 5,
+        "targetDexFactor": 1.01
+      },
+      "message": "perfect: expected 0.00132613, actual 0.05; succeed: expected 0.06432387, actual 0.0623675",
+      "ruleId": "hit.shield_block",
+      "vectorId": "shield-chances-rate5-bow-dex20"
+    },
+    {
+      "expected": {
+        "perfect": 0.0040804,
+        "succeed": 0.19791959999999997
+      },
+      "file": "hit-land.json",
+      "inputs": {
+        "bow": false,
+        "dex": 20,
+        "facing": true,
+        "shieldRate": 20,
+        "targetDexFactor": 1.01
+      },
+      "message": "perfect: expected 0.0040804, actual 0.05; succeed: expected 0.19791959999999997, actual 0.1919",
+      "ruleId": "hit.shield_block",
+      "vectorId": "shield-chances-rate20-dex20"
+    },
+    {
+      "expected": {
+        "perfect": 0.0081608,
+        "succeed": 0.39583919999999995
+      },
+      "file": "hit-land.json",
+      "inputs": {
+        "bow": false,
+        "dex": 20,
+        "facing": true,
+        "shieldRate": 40,
+        "targetDexFactor": 1.01
+      },
+      "message": "perfect: expected 0.0081608, actual 0.05; succeed: expected 0.39583919999999995, actual 0.3838",
+      "ruleId": "hit.shield_block",
+      "vectorId": "shield-chances-rate40-dex20"
+    },
+    {
+      "expected": {
+        "perfect": 0.0202,
+        "succeed": 0.9798
+      },
+      "file": "hit-land.json",
+      "inputs": {
+        "bow": false,
+        "dex": 20,
+        "facing": true,
+        "shieldRate": 200,
+        "targetDexFactor": 1.01
+      },
+      "message": "perfect: expected 0.0202, actual 0.05; succeed: expected 0.9798, actual 0.95",
+      "ruleId": "hit.shield_block",
+      "vectorId": "shield-chances-rate200-dex20"
+    },
+    {
+      "expected": {
+        "perfect": 0.0048400000000000006,
+        "succeed": 0.21516
+      },
+      "file": "hit-land.json",
+      "inputs": {
+        "bow": false,
+        "dex": 30,
+        "facing": true,
+        "shieldRate": 20,
+        "targetDexFactor": 1.1
+      },
+      "message": "perfect: expected 0.0048400000000000006, actual 0.05; succeed: expected 0.21516, actual 0.209",
+      "ruleId": "hit.shield_block",
+      "vectorId": "shield-chances-rate20-dex30"
+    },
+    {
+      "expected": {
+        "outcome": "failed"
+      },
+      "file": "hit-land.json",
+      "inputs": {
+        "bow": false,
+        "dex": 20,
+        "facing": true,
+        "rolls": [
+          0.5,
+          0
+        ],
+        "shieldRate": 20,
+        "targetDexFactor": 1.01
+      },
+      "message": "outcome: expected \"failed\", actual \"succeed\"",
+      "ruleId": "hit.shield_block",
+      "vectorId": "shield-outcome-block-miss-perfect-roll-0"
+    },
+    {
+      "expected": {
+        "outcome": "perfect"
+      },
+      "file": "hit-land.json",
+      "inputs": {
+        "bow": false,
+        "dex": 20,
+        "facing": true,
+        "rolls": [
+          0.1,
+          0.0202
+        ],
+        "shieldRate": 20,
+        "targetDexFactor": 1.01
+      },
+      "message": "outcome: expected \"perfect\", actual \"succeed\"",
+      "ruleId": "hit.shield_block",
+      "vectorId": "shield-outcome-block-success-perfect-0.0202"
+    },
+    {
+      "expected": {
+        "outcome": "perfect"
+      },
+      "file": "hit-land.json",
+      "inputs": {
+        "bow": false,
+        "dex": 99,
+        "facing": true,
+        "rolls": [
+          0.3,
+          0.03
+        ],
+        "shieldRate": 40,
+        "targetDexFactor": 2.04
+      },
+      "message": "outcome: expected \"perfect\", actual \"succeed\"",
+      "ruleId": "hit.shield_block",
+      "vectorId": "shield-outcome-block-dex99-perfect-0.03"
+    },
+    {
+      "expected": {
+        "outcome": "perfect"
+      },
+      "file": "hit-land.json",
+      "inputs": {
+        "bow": false,
+        "dex": 99,
+        "facing": true,
+        "rolls": [
+          0.3,
+          0.0408
+        ],
+        "shieldRate": 40,
+        "targetDexFactor": 2.04
+      },
+      "message": "outcome: expected \"perfect\", actual \"succeed\"",
+      "ruleId": "hit.shield_block",
+      "vectorId": "shield-outcome-block-dex99-perfect-0.0408"
+    },
+    {
+      "expected": {
         "chance": 2.4986390000000003
       },
       "file": "hit-land.json",
@@ -4152,13 +5395,13 @@
       "vectors": 8
     },
     {
-      "executed": 0,
-      "fail": 0,
-      "hasAdapter": false,
+      "executed": 19,
+      "fail": 10,
+      "hasAdapter": true,
       "pass": 0,
       "ruleId": "crit.magic",
-      "supported": 0,
-      "unsupported": 0,
+      "supported": 10,
+      "unsupported": 9,
       "vectors": 19
     },
     {
@@ -4182,13 +5425,13 @@
       "vectors": 22
     },
     {
-      "executed": 0,
-      "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "executed": 15,
+      "fail": 11,
+      "hasAdapter": true,
+      "pass": 1,
       "ruleId": "damage.blow_formula",
-      "supported": 0,
-      "unsupported": 0,
+      "supported": 12,
+      "unsupported": 3,
       "vectors": 15
     },
     {
@@ -4202,12 +5445,12 @@
       "vectors": 7
     },
     {
-      "executed": 0,
+      "executed": 16,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 16,
       "ruleId": "damage.magic_formula",
-      "supported": 0,
+      "supported": 16,
       "unsupported": 0,
       "vectors": 16
     },
@@ -4222,22 +5465,22 @@
       "vectors": 9
     },
     {
-      "executed": 0,
-      "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "executed": 26,
+      "fail": 7,
+      "hasAdapter": true,
+      "pass": 19,
       "ruleId": "damage.physical_formula",
-      "supported": 0,
+      "supported": 26,
       "unsupported": 0,
       "vectors": 26
     },
     {
-      "executed": 0,
-      "fail": 0,
-      "hasAdapter": false,
+      "executed": 9,
+      "fail": 9,
+      "hasAdapter": true,
       "pass": 0,
       "ruleId": "damage.physical_skill_resolution",
-      "supported": 0,
+      "supported": 9,
       "unsupported": 0,
       "vectors": 9
     },
@@ -4252,13 +5495,13 @@
       "vectors": 8
     },
     {
-      "executed": 0,
-      "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "executed": 17,
+      "fail": 1,
+      "hasAdapter": true,
+      "pass": 7,
       "ruleId": "damage.rounding_and_minimum",
-      "supported": 0,
-      "unsupported": 0,
+      "supported": 8,
+      "unsupported": 9,
       "vectors": 17
     },
     {
@@ -4822,12 +6065,12 @@
       "vectors": 14
     },
     {
-      "executed": 0,
-      "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "executed": 46,
+      "fail": 16,
+      "hasAdapter": true,
+      "pass": 30,
       "ruleId": "hit.shield_block",
-      "supported": 0,
+      "supported": 46,
       "unsupported": 0,
       "vectors": 46
     },
@@ -6905,14 +8148,14 @@
   "schemaVersion": 1,
   "tool": "l2-c4-conformance",
   "totals": {
-    "executed": 4306,
-    "fail": 129,
-    "pass": 3263,
+    "executed": 4454,
+    "fail": 183,
+    "pass": 3336,
     "rules": 316,
-    "rulesWithAdapter": 178,
-    "rulesWithAdapterExecution": 145,
-    "supported": 3392,
-    "unsupported": 914,
+    "rulesWithAdapter": 185,
+    "rulesWithAdapterExecution": 152,
+    "supported": 3519,
+    "unsupported": 935,
     "vectors": 7428
   },
   "unsupported": [
@@ -7326,6 +8569,24 @@
     },
     {
       "file": "damage-formulas.json",
+      "message": "damage.blow_formula: critical/roll blow inputs are not exposed by pure calc_blow_damage",
+      "ruleId": "damage.blow_formula",
+      "vectorId": "blow-crit"
+    },
+    {
+      "file": "damage-formulas.json",
+      "message": "damage.blow_formula: critical/roll blow inputs are not exposed by pure calc_blow_damage",
+      "ruleId": "damage.blow_formula",
+      "vectorId": "blow-crit-roll-below"
+    },
+    {
+      "file": "damage-formulas.json",
+      "message": "damage.blow_formula: critical/roll blow inputs are not exposed by pure calc_blow_damage",
+      "ruleId": "damage.blow_formula",
+      "vectorId": "blow-crit-roll-above"
+    },
+    {
+      "file": "damage-formulas.json",
       "message": "damage.overhit_capture: overhit capture context lives in l2-server combat path",
       "ruleId": "damage.overhit_capture",
       "vectorId": "overhit-overhit-kill"
@@ -7359,6 +8620,60 @@
       "message": "damage.overhit_capture: overhit capture context lives in l2-server combat path",
       "ruleId": "damage.overhit_capture",
       "vectorId": "overhit-tiny-overhit"
+    },
+    {
+      "file": "damage-formulas.json",
+      "message": "damage.rounding_and_minimum: edge-case kind vector has no standalone pure helper",
+      "ruleId": "damage.rounding_and_minimum",
+      "vectorId": "edge-perfect-block"
+    },
+    {
+      "file": "damage-formulas.json",
+      "message": "damage.rounding_and_minimum: edge-case kind vector has no standalone pure helper",
+      "ruleId": "damage.rounding_and_minimum",
+      "vectorId": "edge-magic-half-0.5"
+    },
+    {
+      "file": "damage-formulas.json",
+      "message": "damage.rounding_and_minimum: edge-case kind vector has no standalone pure helper",
+      "ruleId": "damage.rounding_and_minimum",
+      "vectorId": "edge-magic-half-1.5"
+    },
+    {
+      "file": "damage-formulas.json",
+      "message": "damage.rounding_and_minimum: edge-case kind vector has no standalone pure helper",
+      "ruleId": "damage.rounding_and_minimum",
+      "vectorId": "edge-magic-half-2.4"
+    },
+    {
+      "file": "damage-formulas.json",
+      "message": "damage.rounding_and_minimum: edge-case kind vector has no standalone pure helper",
+      "ruleId": "damage.rounding_and_minimum",
+      "vectorId": "edge-magic-full-resist"
+    },
+    {
+      "file": "damage-formulas.json",
+      "message": "damage.rounding_and_minimum: edge-case kind vector has no standalone pure helper",
+      "ruleId": "damage.rounding_and_minimum",
+      "vectorId": "trunc-0.5"
+    },
+    {
+      "file": "damage-formulas.json",
+      "message": "damage.rounding_and_minimum: edge-case kind vector has no standalone pure helper",
+      "ruleId": "damage.rounding_and_minimum",
+      "vectorId": "trunc-1.5"
+    },
+    {
+      "file": "damage-formulas.json",
+      "message": "damage.rounding_and_minimum: edge-case kind vector has no standalone pure helper",
+      "ruleId": "damage.rounding_and_minimum",
+      "vectorId": "trunc-2.4"
+    },
+    {
+      "file": "damage-formulas.json",
+      "message": "damage.rounding_and_minimum: edge-case kind vector has no standalone pure helper",
+      "ruleId": "damage.rounding_and_minimum",
+      "vectorId": "trunc-negative-0.6"
     },
     {
       "file": "death-exp-loss.json",
@@ -8670,9 +9985,63 @@
     },
     {
       "file": "hit-crit.json",
+      "message": "crit.magic: pure magic_critical_rate takes wit:i32, not arbitrary casterWitFactor",
+      "ruleId": "crit.magic",
+      "vectorId": "magic-rate-wit30-base"
+    },
+    {
+      "file": "hit-crit.json",
+      "message": "crit.magic: pure magic_critical_rate takes wit:i32, not arbitrary casterWitFactor",
+      "ruleId": "crit.magic",
+      "vectorId": "magic-rate-wit30-wild-magic"
+    },
+    {
+      "file": "hit-crit.json",
+      "message": "crit.magic: pure magic_critical_rate takes wit:i32, not arbitrary casterWitFactor",
+      "ruleId": "crit.magic",
+      "vectorId": "magic-rate-wit30-wild-magic-add"
+    },
+    {
+      "file": "hit-crit.json",
+      "message": "crit.magic: pure magic_critical_rate takes wit:i32, not arbitrary casterWitFactor",
+      "ruleId": "crit.magic",
+      "vectorId": "magic-rate-wit40-base"
+    },
+    {
+      "file": "hit-crit.json",
+      "message": "crit.magic: pure magic_critical_rate takes wit:i32, not arbitrary casterWitFactor",
+      "ruleId": "crit.magic",
+      "vectorId": "magic-rate-wit99-no-cap"
+    },
+    {
+      "file": "hit-crit.json",
+      "message": "crit.magic: pure magic_critical_rate takes wit:i32, not arbitrary casterWitFactor",
+      "ruleId": "crit.magic",
+      "vectorId": "magic-rate-mul100-wit30"
+    },
+    {
+      "file": "hit-crit.json",
+      "message": "crit.magic: combined crit+damage vector requires full magic crit pipeline",
+      "ruleId": "crit.magic",
+      "vectorId": "magic-noncrit"
+    },
+    {
+      "file": "hit-crit.json",
+      "message": "crit.magic: combined crit+damage vector requires full magic crit pipeline",
+      "ruleId": "crit.magic",
+      "vectorId": "magic-crit"
+    },
+    {
+      "file": "hit-crit.json",
       "message": "crit.physical_skill: data-audit vector (no baseCritRate)",
       "ruleId": "crit.physical_skill",
       "vectorId": "data-audit-base-crit-rate-skills"
+    },
+    {
+      "file": "hit-crit.json",
+      "message": "crit.magic: static skill data-audit vector has no pure-core evaluator",
+      "ruleId": "crit.magic",
+      "vectorId": "data-audit-mcrit-rate-skills"
     },
     {
       "file": "item-rules.json",
