@@ -102,14 +102,6 @@
       "issue": "https://github.com/TON14/L2Solo/issues/295",
       "note": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
     },
-    "exp.party_bonus_table": {
-      "verdict": "explained",
-      "divergenceIds": [
-        "exp.party_bonus_table#1"
-      ],
-      "issue": "https://github.com/TON14/L2Solo/issues/291",
-      "note": "v2.1 canonical 10-entry table 1.0..1.72 with empty/>9 no-partyexprate fallback applied in C4Spec/vectors; frozen runtime keeps 1.71 (exp.party_bonus_table#1). Clean-core follow-up TON14/L2Solo#291 / TON14/L2Solo#363 (overall TON14/L2Solo#375); not an adapter bug."
-    },
     "party.reward_scope": {
       "verdict": "explained",
       "divergenceIds": [

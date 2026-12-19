@@ -7,12 +7,12 @@
     "timestamps": false,
     "inputs": {
       "mapping.json": {
-        "sha256": "821885b12d908103b0c186394b0313096ea3b79f9b3b5d00b3ef513626d34d5c",
-        "bytes": 647150
+        "sha256": "e1cbcea532a21b7271e0e8220fae7314d3cea8ad2bb8579b044ceae0b033f3c6",
+        "bytes": 646950
       },
       "adapter-results.json": {
-        "sha256": "952dc78d464d170623a65d655d248639f1745e18054fd568a8b2b58d676801b4",
-        "bytes": 616440
+        "sha256": "e06dc7dba41b65b8c1085b6fd03fada531eb8d001de61ddf6575688ce1435e66",
+        "bytes": 559645
       },
       "existing-test-results.json": {
         "sha256": "b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6",
@@ -31,8 +31,8 @@
         "bytes": 738814
       },
       "divergence-crosswalk.json": {
-        "sha256": "4d580b492473bae0700f9f824940dc913537123def19fee50005387c340b5321",
-        "bytes": 14411
+        "sha256": "483eb0cf9cd09a65a65885df11320286a15d5784d5cc319d7d74b999e3e53d6e",
+        "bytes": 13934
       },
       "model-corrections.json": {
         "sha256": "4f4ab24a5b3211ee73312ff2201943743030e2814b432e58a1ac057689387b3a",
@@ -46,15 +46,15 @@
       "executed": 211,
       "notExecuted": 105,
       "byStatus": {
-        "pass": 100,
-        "fail": 32,
+        "pass": 102,
+        "fail": 30,
         "unsupported": 79,
         "not-executed": 105
       },
       "byConformanceClass": {
-        "vector-executable": 184,
+        "vector-executable": 185,
         "known-divergence": 45,
-        "uncovered": 29,
+        "uncovered": 28,
         "runtime-path": 31,
         "data-only": 17,
         "model-only": 10
@@ -74,10 +74,10 @@
       "files": 103,
       "total": 7428,
       "adapterHandled": 6002,
-      "adapterSupported": 5102,
-      "adapterPass": 4861,
-      "adapterFail": 241,
-      "adapterUnsupported": 900,
+      "adapterSupported": 5103,
+      "adapterPass": 4900,
+      "adapterFail": 203,
+      "adapterUnsupported": 899,
       "executableByExistingOracleTests": 626,
       "fileLevelByExistingOracleTests": 626,
       "executedByExistingOracleTests": 549,
@@ -99,16 +99,16 @@
         "vectorsUpperBound": 422
       },
       "union": {
-        "lowerBound": 5229,
-        "upperBound": 5229,
+        "lowerBound": 5230,
+        "upperBound": 5230,
         "exact": true
       },
       "coverage": {
-        "adapterVerdictPct": 68.69,
+        "adapterVerdictPct": 68.7,
         "adapterHandledPct": 80.8,
         "existingOracleTestsPct": 7.39,
-        "combinedLowerBoundPct": 70.4,
-        "combinedUpperBoundPct": 70.4
+        "combinedLowerBoundPct": 70.41,
+        "combinedUpperBoundPct": 70.41
       },
       "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7428 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
     },
@@ -124,28 +124,28 @@
       "rules": 316,
       "rulesWithAdapter": 207,
       "rulesExecuted": 207,
-      "rulesSupported": 179,
-      "rulesFullyPassing": 96,
-      "rulesWithFailures": 32,
-      "rulesWithUnsupported": 91,
-      "rulesAllUnsupported": 28,
+      "rulesSupported": 180,
+      "rulesFullyPassing": 98,
+      "rulesWithFailures": 30,
+      "rulesWithUnsupported": 90,
+      "rulesAllUnsupported": 27,
       "vectors": 7428,
       "executed": 6002,
-      "supported": 5102,
-      "rulesWithAdapterExecution": 179,
-      "pass": 4861,
-      "fail": 241,
-      "unsupported": 900
+      "supported": 5103,
+      "rulesWithAdapterExecution": 180,
+      "pass": 4900,
+      "fail": 203,
+      "unsupported": 899
     },
     "failures": {
-      "adapter": 241,
+      "adapter": 203,
       "existingTests": 0
     },
     "mismatches": {
-      "vectors": 241,
-      "rules": 32,
-      "documentedRules": 32,
-      "documentedVectors": 241,
+      "vectors": 203,
+      "rules": 30,
+      "documentedRules": 30,
+      "documentedVectors": 203,
       "newFindingRules": 0,
       "newFindingVectors": 0,
       "existingTestFailures": 0
@@ -158,21 +158,21 @@
       "openRules": 0
     },
     "unsupported": {
-      "vectors": 900,
-      "rules": 91,
-      "allUnsupportedRules": 28,
-      "allUnsupportedVectors": 578
+      "vectors": 899,
+      "rules": 90,
+      "allUnsupportedRules": 27,
+      "allUnsupportedVectors": 577
     },
     "uncovered": {
-      "rules": 29,
+      "rules": 28,
       "noExecutorRules": 105,
-      "mappingTotal": 29
+      "mappingTotal": 28
     },
     "handoff": {
       "P0": 15,
-      "P1": 43,
+      "P1": 42,
       "P2": 2,
-      "none": 256,
+      "none": 257,
       "total": 316
     },
     "blocking": {
@@ -280,34 +280,34 @@
   },
   "byConformanceClass": {
     "vector-executable": {
-      "rules": 184,
-      "executed": 184,
+      "rules": 185,
+      "executed": 185,
       "notExecuted": 0,
-      "passing": 100,
-      "failing": 32,
-      "unsupported": 52,
+      "passing": 102,
+      "failing": 30,
+      "unsupported": 53,
       "byStatus": {
-        "pass": 100,
-        "fail": 32,
-        "unsupported": 52,
+        "pass": 102,
+        "fail": 30,
+        "unsupported": 53,
         "not-executed": 0
       },
       "oracleVectors": {
-        "total": 5711,
+        "total": 5712,
         "executableByExistingOracleTests": 626,
         "executedByExistingOracleTests": 549,
-        "adapterHandled": 5502,
-        "adapterSupported": 5102,
-        "unionLowerBound": 5229,
-        "unionUpperBound": 5229
+        "adapterHandled": 5503,
+        "adapterSupported": 5103,
+        "unionLowerBound": 5230,
+        "unionUpperBound": 5230
       },
       "adapter": {
-        "rulesWithAdapter": 180,
-        "rulesExecuted": 180,
-        "supported": 5102,
-        "executed": 5502,
-        "pass": 4861,
-        "fail": 241,
+        "rulesWithAdapter": 181,
+        "rulesExecuted": 181,
+        "supported": 5103,
+        "executed": 5503,
+        "pass": 4900,
+        "fail": 203,
         "unsupported": 400,
         "allUnsupportedRules": 1
       },
@@ -319,7 +319,7 @@
         "failedTests": 0,
         "missingTestRefs": 0
       },
-      "percentOfRules": 58.23
+      "percentOfRules": 58.54
     },
     "known-divergence": {
       "rules": 45,
@@ -364,36 +364,36 @@
       "percentOfRules": 14.24
     },
     "uncovered": {
-      "rules": 29,
-      "executed": 18,
+      "rules": 28,
+      "executed": 17,
       "notExecuted": 11,
       "passing": 0,
       "failing": 0,
-      "unsupported": 18,
+      "unsupported": 17,
       "byStatus": {
         "pass": 0,
         "fail": 0,
-        "unsupported": 18,
+        "unsupported": 17,
         "not-executed": 11
       },
       "oracleVectors": {
-        "total": 463,
+        "total": 462,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 250,
+        "adapterHandled": 249,
         "adapterSupported": 0,
         "unionLowerBound": 0,
         "unionUpperBound": 0
       },
       "adapter": {
-        "rulesWithAdapter": 18,
-        "rulesExecuted": 18,
+        "rulesWithAdapter": 17,
+        "rulesExecuted": 17,
         "supported": 0,
-        "executed": 250,
+        "executed": 249,
         "pass": 0,
         "fail": 0,
-        "unsupported": 250,
-        "allUnsupportedRules": 18
+        "unsupported": 249,
+        "allUnsupportedRules": 17
       },
       "existingTests": {
         "rulesWithExistingTests": 0,
@@ -403,7 +403,7 @@
         "failedTests": 0,
         "missingTestRefs": 0
       },
-      "percentOfRules": 9.18
+      "percentOfRules": 8.86
     },
     "runtime-path": {
       "rules": 31,
@@ -537,12 +537,12 @@
       "rules": 51,
       "executed": 51,
       "notExecuted": 0,
-      "passing": 17,
-      "failing": 18,
+      "passing": 19,
+      "failing": 16,
       "unsupported": 16,
       "byStatus": {
-        "pass": 17,
-        "fail": 18,
+        "pass": 19,
+        "fail": 16,
         "unsupported": 16,
         "not-executed": 0
       },
@@ -560,8 +560,8 @@
         "rulesExecuted": 51,
         "supported": 1629,
         "executed": 2021,
-        "pass": 1491,
-        "fail": 138,
+        "pass": 1524,
+        "fail": 105,
         "unsupported": 392,
         "allUnsupportedRules": 11
       },
@@ -740,19 +740,19 @@
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 132,
-        "adapterSupported": 93,
-        "unionLowerBound": 93,
-        "unionUpperBound": 93
+        "adapterSupported": 94,
+        "unionLowerBound": 94,
+        "unionUpperBound": 94
       },
       "adapter": {
         "rulesWithAdapter": 10,
         "rulesExecuted": 10,
-        "supported": 93,
+        "supported": 94,
         "executed": 132,
-        "pass": 87,
-        "fail": 6,
-        "unsupported": 39,
-        "allUnsupportedRules": 2
+        "pass": 93,
+        "fail": 1,
+        "unsupported": 38,
+        "allUnsupportedRules": 1
       },
       "existingTests": {
         "rulesWithExistingTests": 1,
@@ -763,9 +763,9 @@
         "missingTestRefs": 0
       },
       "byClass": {
-        "vector-executable": 8,
+        "vector-executable": 9,
         "known-divergence": 4,
-        "uncovered": 3,
+        "uncovered": 2,
         "runtime-path": 1,
         "model-only": 4
       }
@@ -915,10 +915,10 @@
     "files": 103,
     "total": 7428,
     "adapterHandled": 6002,
-    "adapterSupported": 5102,
-    "adapterPass": 4861,
-    "adapterFail": 241,
-    "adapterUnsupported": 900,
+    "adapterSupported": 5103,
+    "adapterPass": 4900,
+    "adapterFail": 203,
+    "adapterUnsupported": 899,
     "executableByExistingOracleTests": 626,
     "fileLevelByExistingOracleTests": 626,
     "executedByExistingOracleTests": 549,
@@ -940,16 +940,16 @@
       "vectorsUpperBound": 422
     },
     "union": {
-      "lowerBound": 5229,
-      "upperBound": 5229,
+      "lowerBound": 5230,
+      "upperBound": 5230,
       "exact": true
     },
     "coverage": {
-      "adapterVerdictPct": 68.69,
+      "adapterVerdictPct": 68.7,
       "adapterHandledPct": 80.8,
       "existingOracleTestsPct": 7.39,
-      "combinedLowerBoundPct": 70.4,
-      "combinedUpperBoundPct": 70.4
+      "combinedLowerBoundPct": 70.41,
+      "combinedUpperBoundPct": 70.41
     },
     "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7428 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
   },
@@ -1045,18 +1045,18 @@
     "rules": 316,
     "rulesWithAdapter": 207,
     "rulesExecuted": 207,
-    "rulesSupported": 179,
-    "rulesFullyPassing": 96,
-    "rulesWithFailures": 32,
-    "rulesWithUnsupported": 91,
-    "rulesAllUnsupported": 28,
+    "rulesSupported": 180,
+    "rulesFullyPassing": 98,
+    "rulesWithFailures": 30,
+    "rulesWithUnsupported": 90,
+    "rulesAllUnsupported": 27,
     "vectors": 7428,
     "executed": 6002,
-    "supported": 5102,
-    "rulesWithAdapterExecution": 179,
-    "pass": 4861,
-    "fail": 241,
-    "unsupported": 900
+    "supported": 5103,
+    "rulesWithAdapterExecution": 180,
+    "pass": 4900,
+    "fail": 203,
+    "unsupported": 899
   },
   "failures": [
     {
@@ -4399,179 +4399,6 @@
     },
     {
       "ruleId": "exp.kill_pipeline_rounding",
-      "vectorId": "party10-bonus-fallback-one",
-      "file": "exp-kill-pipeline.json",
-      "message": "bonus: expected 1, actual 1.71; expShares: expected [10,10,10,10,10,10,10,10,10,10], actual [17,17,17,17,17,17,17,17,17,17]; spShares: expected [2,2,2,2,2,2,2,2,2,2], actual [3,3,3,3,3,3,3,3,3,3]; grants[0].shareExp: expected 10, actual 17; grants[0].shareSp: expected 2, actual 3; grants[0].exp: expected 10, actual 17; grants[0].sp: expected 2, actual 3; grants[1].shareExp: expected 10, actual 17; grants[1].shareSp: expected 2, actual 3; grants[1].exp: expected 10, actual 17; grants[1].sp: expected 2, actual 3; grants[2].shareExp: expected 10, actual 17; grants[2].shareSp: expected 2, actual 3; grants[2].exp: expected 10, actual 17; grants[2].sp: expected 2, actual 3; grants[3].shareExp: expected 10, actual 17; grants[3].shareSp: expected 2, actual 3; grants[3].exp: expected 10, actual 17; grants[3].sp: expected 2, actual 3; grants[4].shareExp: expected 10, actual 17; grants[4].shareSp: expected 2, actual 3; grants[4].exp: expected 10, actual 17; grants[4].sp: expected 2, actual 3; grants[5].shareExp: expected 10, actual 17; grants[5].shareSp: expected 2, actual 3; grants[5].exp: expected 10, actual 17; grants[5].sp: expected 2, actual 3; grants[6].shareExp: expected 10, actual 17; grants[6].shareSp: expected 2, actual 3; grants[6].exp: expected 10, actual 17; grants[6].sp: expected 2, actual 3; grants[7].shareExp: expected 10, actual 17; grants[7].shareSp: expected 2, actual 3; grants[7].exp: expected 10, actual 17; grants[7].sp: expected 2, actual 3; grants[8].shareExp: expected 10, actual 17; grants[8].shareSp: expected 2, actual 3; grants[8].exp: expected 10, actual 17; grants[8].sp: expected 2, actual 3; grants[9].shareExp: expected 10, actual 17; grants[9].shareSp: expected 2, actual 3; grants[9].exp: expected 10, actual 17; grants[9].sp: expected 2, actual 3",
-      "expected": {
-        "bonus": 1,
-        "bonusIndex": 10,
-        "expShares": [
-          10,
-          10,
-          10,
-          10,
-          10,
-          10,
-          10,
-          10,
-          10,
-          10
-        ],
-        "grants": [
-          {
-            "exp": 10,
-            "gap": 0,
-            "gapDivisor": 1,
-            "gappedExp": 10,
-            "gappedSp": 2,
-            "index": 0,
-            "overhitExp": 10,
-            "shareExp": 10,
-            "shareSp": 2,
-            "sp": 2
-          },
-          {
-            "exp": 10,
-            "gap": 0,
-            "gapDivisor": 1,
-            "gappedExp": 10,
-            "gappedSp": 2,
-            "index": 1,
-            "overhitExp": 10,
-            "shareExp": 10,
-            "shareSp": 2,
-            "sp": 2
-          },
-          {
-            "exp": 10,
-            "gap": 0,
-            "gapDivisor": 1,
-            "gappedExp": 10,
-            "gappedSp": 2,
-            "index": 2,
-            "overhitExp": 10,
-            "shareExp": 10,
-            "shareSp": 2,
-            "sp": 2
-          },
-          {
-            "exp": 10,
-            "gap": 0,
-            "gapDivisor": 1,
-            "gappedExp": 10,
-            "gappedSp": 2,
-            "index": 3,
-            "overhitExp": 10,
-            "shareExp": 10,
-            "shareSp": 2,
-            "sp": 2
-          },
-          {
-            "exp": 10,
-            "gap": 0,
-            "gapDivisor": 1,
-            "gappedExp": 10,
-            "gappedSp": 2,
-            "index": 4,
-            "overhitExp": 10,
-            "shareExp": 10,
-            "shareSp": 2,
-            "sp": 2
-          },
-          {
-            "exp": 10,
-            "gap": 0,
-            "gapDivisor": 1,
-            "gappedExp": 10,
-            "gappedSp": 2,
-            "index": 5,
-            "overhitExp": 10,
-            "shareExp": 10,
-            "shareSp": 2,
-            "sp": 2
-          },
-          {
-            "exp": 10,
-            "gap": 0,
-            "gapDivisor": 1,
-            "gappedExp": 10,
-            "gappedSp": 2,
-            "index": 6,
-            "overhitExp": 10,
-            "shareExp": 10,
-            "shareSp": 2,
-            "sp": 2
-          },
-          {
-            "exp": 10,
-            "gap": 0,
-            "gapDivisor": 1,
-            "gappedExp": 10,
-            "gappedSp": 2,
-            "index": 7,
-            "overhitExp": 10,
-            "shareExp": 10,
-            "shareSp": 2,
-            "sp": 2
-          },
-          {
-            "exp": 10,
-            "gap": 0,
-            "gapDivisor": 1,
-            "gappedExp": 10,
-            "gappedSp": 2,
-            "index": 8,
-            "overhitExp": 10,
-            "shareExp": 10,
-            "shareSp": 2,
-            "sp": 2
-          },
-          {
-            "exp": 10,
-            "gap": 0,
-            "gapDivisor": 1,
-            "gappedExp": 10,
-            "gappedSp": 2,
-            "index": 9,
-            "overhitExp": 10,
-            "shareExp": 10,
-            "shareSp": 2,
-            "sp": 2
-          }
-        ],
-        "lowLevelCount": 0,
-        "overhitMultiplier": 1,
-        "poolExp": 100,
-        "poolSp": 20,
-        "remainderExp": 0,
-        "remainderSp": 0,
-        "spShares": [
-          2,
-          2,
-          2,
-          2,
-          2,
-          2,
-          2,
-          2,
-          2,
-          2
-        ],
-        "systemMessage361": false
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "exp.kill_pipeline_rounding#1",
-        "exp.kill_pipeline_rounding#2",
-        "exp.kill_pipeline_rounding#3"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): exp.kill_pipeline_rounding#1, exp.kill_pipeline_rounding#2, exp.kill_pipeline_rounding#3; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "exp.kill_pipeline_rounding",
       "vectorId": "party2-expMul-half-tie",
       "file": "exp-kill-pipeline.json",
       "message": "grants[0].exp: expected 97, actual 98; grants[0].sp: expected 19, actual 13",
@@ -4633,70 +4460,9 @@
     },
     {
       "ruleId": "exp.kill_pipeline_rounding",
-      "vectorId": "party2-low-level-bonus-excluded",
-      "file": "exp-kill-pipeline.json",
-      "message": "bonus: expected 1, actual 1.3; expShares: expected [23,6], actual [29]; spShares: expected [2,0], actual [2]; grants: expected len 2, actual 1",
-      "expected": {
-        "bonus": 1,
-        "bonusIndex": 1,
-        "expShares": [
-          23,
-          6
-        ],
-        "grants": [
-          {
-            "exp": 0,
-            "gap": 39,
-            "gapDivisor": 492.223524295202,
-            "gappedExp": 0,
-            "gappedSp": 0,
-            "index": 0,
-            "overhitExp": 0,
-            "shareExp": 23,
-            "shareSp": 2,
-            "sp": 0
-          },
-          {
-            "exp": 0,
-            "gap": 19,
-            "gapDivisor": 12.839184645488633,
-            "gappedExp": 0,
-            "gappedSp": 0,
-            "index": 1,
-            "overhitExp": 0,
-            "shareExp": 6,
-            "shareSp": 0,
-            "sp": 0
-          }
-        ],
-        "lowLevelCount": 1,
-        "overhitMultiplier": 1,
-        "poolExp": 29,
-        "poolSp": 2,
-        "remainderExp": 1,
-        "remainderSp": 1,
-        "spShares": [
-          2,
-          0
-        ],
-        "systemMessage361": false
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "exp.kill_pipeline_rounding#1",
-        "exp.kill_pipeline_rounding#2",
-        "exp.kill_pipeline_rounding#3"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): exp.kill_pipeline_rounding#1, exp.kill_pipeline_rounding#2, exp.kill_pipeline_rounding#3; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "exp.kill_pipeline_rounding",
       "vectorId": "party2-low-level-bonus-rate",
       "file": "exp-kill-pipeline.json",
-      "message": "bonus: expected 2, actual 1.3; expShares: expected [160,40], actual [100]; spShares: expected [32,8], actual [20]; grants: expected len 2, actual 1",
+      "message": "grants[0].exp: expected 160, actual 80; grants[0].sp: expected 32, actual 16; grants[1].exp: expected 40, actual 20; grants[1].sp: expected 8, actual 4",
       "expected": {
         "bonus": 2,
         "bonusIndex": 1,
@@ -4757,7 +4523,7 @@
       "ruleId": "exp.kill_pipeline_rounding",
       "vectorId": "party2-overhit",
       "file": "exp-kill-pipeline.json",
-      "message": "expShares: expected [18,18], actual [19,19]; grants[0].shareExp: expected 18, actual 19; grants[0].exp: expected 22, actual 23; grants[1].shareExp: expected 18, actual 19; grants[1].exp: expected 22, actual 23",
+      "message": "grants[0].exp: expected 22, actual 23; grants[1].exp: expected 22, actual 23",
       "expected": {
         "bonus": 1.3,
         "bonusIndex": 2,
@@ -4940,7 +4706,7 @@
       "ruleId": "exp.kill_pipeline_rounding",
       "vectorId": "party3-expMul-mixed",
       "file": "exp-kill-pipeline.json",
-      "message": "spShares: expected [2,0,0], actual [1,1,1]; grants[0].shareSp: expected 2, actual 1; grants[0].sp: expected 2, actual 1; grants[1].shareSp: expected 0, actual 1; grants[1].exp: expected 19, actual 20; grants[1].sp: expected 0, actual 1; grants[2].shareSp: expected 0, actual 1; grants[2].exp: expected 2, actual 3; grants[2].sp: expected 0, actual 1",
+      "message": "grants[1].exp: expected 19, actual 20; grants[2].exp: expected 2, actual 3",
       "expected": {
         "bonus": 1.39,
         "bonusIndex": 3,
@@ -4976,81 +4742,6 @@
           },
           {
             "exp": 2,
-            "gap": 0,
-            "gapDivisor": 1,
-            "gappedExp": 13,
-            "gappedSp": 0,
-            "index": 2,
-            "overhitExp": 13,
-            "shareExp": 13,
-            "shareSp": 0,
-            "sp": 0
-          }
-        ],
-        "lowLevelCount": 0,
-        "overhitMultiplier": 1,
-        "poolExp": 29,
-        "poolSp": 2,
-        "remainderExp": 0,
-        "remainderSp": 2,
-        "spShares": [
-          2,
-          0,
-          0
-        ],
-        "systemMessage361": false
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "exp.kill_pipeline_rounding#1",
-        "exp.kill_pipeline_rounding#2",
-        "exp.kill_pipeline_rounding#3"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): exp.kill_pipeline_rounding#1, exp.kill_pipeline_rounding#2, exp.kill_pipeline_rounding#3; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "exp.kill_pipeline_rounding",
-      "vectorId": "party3-l1",
-      "file": "exp-kill-pipeline.json",
-      "message": "spShares: expected [2,0,0], actual [1,1,1]; grants[0].shareSp: expected 2, actual 1; grants[0].sp: expected 2, actual 1; grants[1].shareSp: expected 0, actual 1; grants[1].sp: expected 0, actual 1; grants[2].shareSp: expected 0, actual 1; grants[2].sp: expected 0, actual 1",
-      "expected": {
-        "bonus": 1.39,
-        "bonusIndex": 3,
-        "expShares": [
-          13,
-          13,
-          13
-        ],
-        "grants": [
-          {
-            "exp": 13,
-            "gap": 0,
-            "gapDivisor": 1,
-            "gappedExp": 13,
-            "gappedSp": 2,
-            "index": 0,
-            "overhitExp": 13,
-            "shareExp": 13,
-            "shareSp": 2,
-            "sp": 2
-          },
-          {
-            "exp": 13,
-            "gap": 0,
-            "gapDivisor": 1,
-            "gappedExp": 13,
-            "gappedSp": 0,
-            "index": 1,
-            "overhitExp": 13,
-            "shareExp": 13,
-            "shareSp": 0,
-            "sp": 0
-          },
-          {
-            "exp": 13,
             "gap": 0,
             "gapDivisor": 1,
             "gappedExp": 13,
@@ -5341,469 +5032,6 @@
       "divergenceNote": "D-09 canonical overhit is double+truncate (four-build cross-check; decrees DEC-27); exp.overhit_bonus#2 documents the internal-canonical vs public/runtime round-half-up divergence, now reflected in the half-tie/fractional exp-overhit vectors. Frozen runtime keeps Math.round; clean-core follow-up TON14/L2Solo#361."
     },
     {
-      "ruleId": "exp.party_bonus_table",
-      "vectorId": "bonus-10",
-      "file": "exp-party.json",
-      "message": "bonus: expected 1, actual 1.71",
-      "expected": {
-        "bonus": 1,
-        "bonusIndex": 0,
-        "fallback": true
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "exp.party_bonus_table#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/291",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "v2.1 canonical 10-entry table 1.0..1.72 with empty/>9 no-partyexprate fallback applied in C4Spec/vectors; frozen runtime keeps 1.71 (exp.party_bonus_table#1). Clean-core follow-up TON14/L2Solo#291 / TON14/L2Solo#363 (overall TON14/L2Solo#375); not an adapter bug."
-    },
-    {
-      "ruleId": "exp.party_bonus_table",
-      "vectorId": "bonus-11",
-      "file": "exp-party.json",
-      "message": "bonus: expected 1, actual 1.71",
-      "expected": {
-        "bonus": 1,
-        "bonusIndex": 0,
-        "fallback": true
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "exp.party_bonus_table#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/291",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "v2.1 canonical 10-entry table 1.0..1.72 with empty/>9 no-partyexprate fallback applied in C4Spec/vectors; frozen runtime keeps 1.71 (exp.party_bonus_table#1). Clean-core follow-up TON14/L2Solo#291 / TON14/L2Solo#363 (overall TON14/L2Solo#375); not an adapter bug."
-    },
-    {
-      "ruleId": "exp.party_bonus_table",
-      "vectorId": "bonus-12",
-      "file": "exp-party.json",
-      "message": "bonus: expected 1, actual 1.71",
-      "expected": {
-        "bonus": 1,
-        "bonusIndex": 0,
-        "fallback": true
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "exp.party_bonus_table#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/291",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "v2.1 canonical 10-entry table 1.0..1.72 with empty/>9 no-partyexprate fallback applied in C4Spec/vectors; frozen runtime keeps 1.71 (exp.party_bonus_table#1). Clean-core follow-up TON14/L2Solo#291 / TON14/L2Solo#363 (overall TON14/L2Solo#375); not an adapter bug."
-    },
-    {
-      "ruleId": "exp.party_bonus_table",
-      "vectorId": "bonus-2",
-      "file": "exp-party.json",
-      "message": "bonus: expected 2.6, actual 1.3",
-      "expected": {
-        "bonus": 2.6,
-        "bonusIndex": 2,
-        "fallback": false
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "exp.party_bonus_table#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/291",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "v2.1 canonical 10-entry table 1.0..1.72 with empty/>9 no-partyexprate fallback applied in C4Spec/vectors; frozen runtime keeps 1.71 (exp.party_bonus_table#1). Clean-core follow-up TON14/L2Solo#291 / TON14/L2Solo#363 (overall TON14/L2Solo#375); not an adapter bug."
-    },
-    {
-      "ruleId": "exp.party_bonus_table",
-      "vectorId": "bonus-9",
-      "file": "exp-party.json",
-      "message": "bonus: expected 3.44, actual 1.71",
-      "expected": {
-        "bonus": 3.44,
-        "bonusIndex": 9,
-        "fallback": false
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "exp.party_bonus_table#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/291",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "v2.1 canonical 10-entry table 1.0..1.72 with empty/>9 no-partyexprate fallback applied in C4Spec/vectors; frozen runtime keeps 1.71 (exp.party_bonus_table#1). Clean-core follow-up TON14/L2Solo#291 / TON14/L2Solo#363 (overall TON14/L2Solo#375); not an adapter bug."
-    },
-    {
-      "ruleId": "exp.party_shares",
-      "vectorId": "shares-01",
-      "file": "exp-party.json",
-      "message": "bonus: expected 1, actual 1.3; expShares: expected [{\"exp\":80,\"index\":0},{\"exp\":21,\"index\":1}], actual [{\"exp\":101,\"index\":0}]; spShares: expected [{\"index\":0,\"sp\":8},{\"index\":1,\"sp\":2}], actual [{\"index\":0,\"sp\":10}]",
-      "expected": {
-        "bonus": 1,
-        "bonusIndex": 1,
-        "expRemainderPicks": [
-          1
-        ],
-        "expShares": [
-          {
-            "exp": 80,
-            "index": 0
-          },
-          {
-            "exp": 21,
-            "index": 1
-          }
-        ],
-        "lowLevelCount": 1,
-        "poolExp": 101,
-        "poolSp": 10,
-        "remainderExp": 1,
-        "remainderSp": 0,
-        "spRemainderPicks": [],
-        "spShares": [
-          {
-            "index": 0,
-            "sp": 8
-          },
-          {
-            "index": 1,
-            "sp": 2
-          }
-        ]
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "exp.party_shares#1",
-        "exp.party_shares#2"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): exp.party_shares#1, exp.party_shares#2; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "exp.party_shares",
-      "vectorId": "shares-02",
-      "file": "exp-party.json",
-      "message": "bonus: expected 1, actual 1.3; expShares: expected [{\"exp\":81,\"index\":0},{\"exp\":19,\"index\":1}], actual [{\"exp\":100,\"index\":0}]; spShares: expected [{\"index\":0,\"sp\":17},{\"index\":1,\"sp\":3}], actual [{\"index\":0,\"sp\":20}]",
-      "expected": {
-        "bonus": 1,
-        "bonusIndex": 1,
-        "expRemainderPicks": [
-          1
-        ],
-        "expShares": [
-          {
-            "exp": 81,
-            "index": 0
-          },
-          {
-            "exp": 19,
-            "index": 1
-          }
-        ],
-        "lowLevelCount": 1,
-        "poolExp": 100,
-        "poolSp": 20,
-        "remainderExp": 1,
-        "remainderSp": 1,
-        "spRemainderPicks": [
-          0
-        ],
-        "spShares": [
-          {
-            "index": 0,
-            "sp": 17
-          },
-          {
-            "index": 1,
-            "sp": 3
-          }
-        ]
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "exp.party_shares#1",
-        "exp.party_shares#2"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): exp.party_shares#1, exp.party_shares#2; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "exp.party_shares",
-      "vectorId": "shares-03",
-      "file": "exp-party.json",
-      "message": "bonus: expected 1, actual 1.39; expShares: expected [{\"exp\":67,\"index\":0},{\"exp\":16,\"index\":1},{\"exp\":17,\"index\":2}], actual [{\"exp\":93,\"index\":0},{\"exp\":23,\"index\":1},{\"exp\":23,\"index\":2}]; spShares: expected [{\"index\":0,\"sp\":6},{\"index\":1,\"sp\":3},{\"index\":2,\"sp\":1}], actual [{\"index\":0,\"sp\":9},{\"index\":1,\"sp\":2},{\"index\":2,\"sp\":2}]",
-      "expected": {
-        "bonus": 1,
-        "bonusIndex": 1,
-        "expRemainderPicks": [
-          2,
-          0
-        ],
-        "expShares": [
-          {
-            "exp": 67,
-            "index": 0
-          },
-          {
-            "exp": 16,
-            "index": 1
-          },
-          {
-            "exp": 17,
-            "index": 2
-          }
-        ],
-        "lowLevelCount": 2,
-        "poolExp": 100,
-        "poolSp": 10,
-        "remainderExp": 2,
-        "remainderSp": 2,
-        "spRemainderPicks": [
-          1,
-          1
-        ],
-        "spShares": [
-          {
-            "index": 0,
-            "sp": 6
-          },
-          {
-            "index": 1,
-            "sp": 3
-          },
-          {
-            "index": 2,
-            "sp": 1
-          }
-        ]
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "exp.party_shares#1",
-        "exp.party_shares#2"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): exp.party_shares#1, exp.party_shares#2; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "exp.party_shares",
-      "vectorId": "shares-04",
-      "file": "exp-party.json",
-      "message": "expShares: expected [{\"exp\":65,\"index\":0},{\"exp\":65,\"index\":1}], actual [{\"exp\":66,\"index\":0},{\"exp\":66,\"index\":1}]",
-      "expected": {
-        "bonus": 1.3,
-        "bonusIndex": 2,
-        "expRemainderPicks": [],
-        "expShares": [
-          {
-            "exp": 65,
-            "index": 0
-          },
-          {
-            "exp": 65,
-            "index": 1
-          }
-        ],
-        "lowLevelCount": 0,
-        "poolExp": 101,
-        "poolSp": 20,
-        "remainderExp": 0,
-        "remainderSp": 0,
-        "spRemainderPicks": [],
-        "spShares": [
-          {
-            "index": 0,
-            "sp": 13
-          },
-          {
-            "index": 1,
-            "sp": 13
-          }
-        ]
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "exp.party_shares#1",
-        "exp.party_shares#2"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): exp.party_shares#1, exp.party_shares#2; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "exp.party_shares",
-      "vectorId": "shares-05",
-      "file": "exp-party.json",
-      "message": "bonus: expected 1, actual 1.71; expShares: expected [{\"exp\":10,\"index\":0},{\"exp\":10,\"index\":1},{\"exp\":10,\"index\":2},{\"exp\":10,\"index\":3},{\"exp\":10,\"index\":4},{\"exp\":10,\"index\":5},{\"exp\":10,\"index\":6},{\"exp\":10,\"index\":7},{\"exp\":10,\"index\":8},{\"exp\":10,\"index\":9}], actual [{\"exp\":17,\"index\":0},{\"exp\":17,\"index\":1},{\"exp\":17,\"index\":2},{\"exp\":17,\"index\":3},{\"exp\":17,\"index\":4},{\"exp\":17,\"index\":5},{\"exp\":17,\"index\":6},{\"exp\":17,\"index\":7},{\"exp\":17,\"index\":8},{\"exp\":17,\"index\":9}]; spShares: expected [{\"index\":0,\"sp\":1},{\"index\":1,\"sp\":1},{\"index\":2,\"sp\":1},{\"index\":3,\"sp\":1},{\"index\":4,\"sp\":1},{\"index\":5,\"sp\":1},{\"index\":6,\"sp\":1},{\"index\":7,\"sp\":1},{\"index\":8,\"sp\":1},{\"index\":9,\"sp\":1}], actual [{\"index\":0,\"sp\":2},{\"index\":1,\"sp\":2},{\"index\":2,\"sp\":2},{\"index\":3,\"sp\":2},{\"index\":4,\"sp\":2},{\"index\":5,\"sp\":2},{\"index\":6,\"sp\":2},{\"index\":7,\"sp\":2},{\"index\":8,\"sp\":2},{\"index\":9,\"sp\":2}]",
-      "expected": {
-        "bonus": 1,
-        "bonusIndex": 10,
-        "expRemainderPicks": [],
-        "expShares": [
-          {
-            "exp": 10,
-            "index": 0
-          },
-          {
-            "exp": 10,
-            "index": 1
-          },
-          {
-            "exp": 10,
-            "index": 2
-          },
-          {
-            "exp": 10,
-            "index": 3
-          },
-          {
-            "exp": 10,
-            "index": 4
-          },
-          {
-            "exp": 10,
-            "index": 5
-          },
-          {
-            "exp": 10,
-            "index": 6
-          },
-          {
-            "exp": 10,
-            "index": 7
-          },
-          {
-            "exp": 10,
-            "index": 8
-          },
-          {
-            "exp": 10,
-            "index": 9
-          }
-        ],
-        "lowLevelCount": 0,
-        "poolExp": 100,
-        "poolSp": 10,
-        "remainderExp": 0,
-        "remainderSp": 0,
-        "spRemainderPicks": [],
-        "spShares": [
-          {
-            "index": 0,
-            "sp": 1
-          },
-          {
-            "index": 1,
-            "sp": 1
-          },
-          {
-            "index": 2,
-            "sp": 1
-          },
-          {
-            "index": 3,
-            "sp": 1
-          },
-          {
-            "index": 4,
-            "sp": 1
-          },
-          {
-            "index": 5,
-            "sp": 1
-          },
-          {
-            "index": 6,
-            "sp": 1
-          },
-          {
-            "index": 7,
-            "sp": 1
-          },
-          {
-            "index": 8,
-            "sp": 1
-          },
-          {
-            "index": 9,
-            "sp": 1
-          }
-        ]
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "exp.party_shares#1",
-        "exp.party_shares#2"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): exp.party_shares#1, exp.party_shares#2; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "exp.party_shares",
-      "vectorId": "shares-06",
-      "file": "exp-party.json",
-      "message": "bonus: expected 2, actual 1.39; expShares: expected [{\"exp\":1472,\"index\":0},{\"exp\":163,\"index\":1},{\"exp\":163,\"index\":2}], actual [{\"exp\":1024,\"index\":0},{\"exp\":114,\"index\":1},{\"exp\":114,\"index\":2}]; spShares: expected [{\"index\":0,\"sp\":147},{\"index\":1,\"sp\":16},{\"index\":2,\"sp\":16}], actual [{\"index\":0,\"sp\":102},{\"index\":1,\"sp\":11},{\"index\":2,\"sp\":11}]",
-      "expected": {
-        "bonus": 2,
-        "bonusIndex": 1,
-        "expRemainderPicks": [],
-        "expShares": [
-          {
-            "exp": 1472,
-            "index": 0
-          },
-          {
-            "exp": 163,
-            "index": 1
-          },
-          {
-            "exp": 163,
-            "index": 2
-          }
-        ],
-        "lowLevelCount": 2,
-        "poolExp": 900,
-        "poolSp": 90,
-        "remainderExp": 0,
-        "remainderSp": 0,
-        "spRemainderPicks": [],
-        "spShares": [
-          {
-            "index": 0,
-            "sp": 147
-          },
-          {
-            "index": 1,
-            "sp": 16
-          },
-          {
-            "index": 2,
-            "sp": 16
-          }
-        ]
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "exp.party_shares#1",
-        "exp.party_shares#2"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): exp.party_shares#1, exp.party_shares#2; confirm they explain these mismatches (not new)."
-    },
-    {
       "ruleId": "exp.party_shares",
       "vectorId": "shares-07",
       "file": "exp-party.json",
@@ -5848,569 +5076,6 @@
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
       "divergenceNote": "rule has matching divergence id(s): exp.party_shares#1, exp.party_shares#2; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "exp.party_shares",
-      "vectorId": "shares-08",
-      "file": "exp-party.json",
-      "message": "spShares: expected [{\"index\":0,\"sp\":2},{\"index\":1,\"sp\":0},{\"index\":2,\"sp\":0}], actual [{\"index\":0,\"sp\":1},{\"index\":1,\"sp\":1},{\"index\":2,\"sp\":1}]",
-      "expected": {
-        "bonus": 1.39,
-        "bonusIndex": 3,
-        "expRemainderPicks": [],
-        "expShares": [
-          {
-            "exp": 13,
-            "index": 0
-          },
-          {
-            "exp": 13,
-            "index": 1
-          },
-          {
-            "exp": 13,
-            "index": 2
-          }
-        ],
-        "lowLevelCount": 0,
-        "poolExp": 29,
-        "poolSp": 2,
-        "remainderExp": 0,
-        "remainderSp": 2,
-        "spRemainderPicks": [
-          0,
-          0
-        ],
-        "spShares": [
-          {
-            "index": 0,
-            "sp": 2
-          },
-          {
-            "index": 1,
-            "sp": 0
-          },
-          {
-            "index": 2,
-            "sp": 0
-          }
-        ]
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "exp.party_shares#1",
-        "exp.party_shares#2"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): exp.party_shares#1, exp.party_shares#2; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "exp.party_shares",
-      "vectorId": "shares-09",
-      "file": "exp-party.json",
-      "message": "expShares: expected [{\"exp\":6,\"index\":0},{\"exp\":6,\"index\":1}], actual [{\"exp\":7,\"index\":0},{\"exp\":7,\"index\":1}]; spShares: expected [{\"index\":0,\"sp\":6},{\"index\":1,\"sp\":6}], actual [{\"index\":0,\"sp\":7},{\"index\":1,\"sp\":7}]",
-      "expected": {
-        "bonus": 1.3,
-        "bonusIndex": 2,
-        "expRemainderPicks": [],
-        "expShares": [
-          {
-            "exp": 6,
-            "index": 0
-          },
-          {
-            "exp": 6,
-            "index": 1
-          }
-        ],
-        "lowLevelCount": 0,
-        "poolExp": 10,
-        "poolSp": 10,
-        "remainderExp": 0,
-        "remainderSp": 0,
-        "spRemainderPicks": [],
-        "spShares": [
-          {
-            "index": 0,
-            "sp": 6
-          },
-          {
-            "index": 1,
-            "sp": 6
-          }
-        ]
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "exp.party_shares#1",
-        "exp.party_shares#2"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): exp.party_shares#1, exp.party_shares#2; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "exp.party_shares",
-      "vectorId": "shares-10",
-      "file": "exp-party.json",
-      "message": "bonus: expected 1.72, actual 1.71; expShares: expected [{\"exp\":0,\"index\":0},{\"exp\":2,\"index\":1},{\"exp\":4,\"index\":2},{\"exp\":8,\"index\":3},{\"exp\":13,\"index\":4},{\"exp\":19,\"index\":5},{\"exp\":26,\"index\":6},{\"exp\":34,\"index\":7},{\"exp\":43,\"index\":8}], actual [{\"exp\":8,\"index\":3},{\"exp\":13,\"index\":4},{\"exp\":19,\"index\":5},{\"exp\":26,\"index\":6},{\"exp\":34,\"index\":7},{\"exp\":43,\"index\":8}]; spShares: expected [{\"index\":0,\"sp\":0},{\"index\":1,\"sp\":0},{\"index\":2,\"sp\":0},{\"index\":3,\"sp\":0},{\"index\":4,\"sp\":1},{\"index\":5,\"sp\":1},{\"index\":6,\"sp\":2},{\"index\":7,\"sp\":3},{\"index\":8,\"sp\":4}], actual [{\"index\":3,\"sp\":1},{\"index\":4,\"sp\":1},{\"index\":5,\"sp\":2},{\"index\":6,\"sp\":3},{\"index\":7,\"sp\":3},{\"index\":8,\"sp\":4}]",
-      "expected": {
-        "bonus": 1.72,
-        "bonusIndex": 9,
-        "expRemainderPicks": [],
-        "expShares": [
-          {
-            "exp": 0,
-            "index": 0
-          },
-          {
-            "exp": 2,
-            "index": 1
-          },
-          {
-            "exp": 4,
-            "index": 2
-          },
-          {
-            "exp": 8,
-            "index": 3
-          },
-          {
-            "exp": 13,
-            "index": 4
-          },
-          {
-            "exp": 19,
-            "index": 5
-          },
-          {
-            "exp": 26,
-            "index": 6
-          },
-          {
-            "exp": 34,
-            "index": 7
-          },
-          {
-            "exp": 43,
-            "index": 8
-          }
-        ],
-        "lowLevelCount": 0,
-        "poolExp": 90,
-        "poolSp": 9,
-        "remainderExp": 0,
-        "remainderSp": 0,
-        "spRemainderPicks": [],
-        "spShares": [
-          {
-            "index": 0,
-            "sp": 0
-          },
-          {
-            "index": 1,
-            "sp": 0
-          },
-          {
-            "index": 2,
-            "sp": 0
-          },
-          {
-            "index": 3,
-            "sp": 0
-          },
-          {
-            "index": 4,
-            "sp": 1
-          },
-          {
-            "index": 5,
-            "sp": 1
-          },
-          {
-            "index": 6,
-            "sp": 2
-          },
-          {
-            "index": 7,
-            "sp": 3
-          },
-          {
-            "index": 8,
-            "sp": 4
-          }
-        ]
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "exp.party_shares#1",
-        "exp.party_shares#2"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): exp.party_shares#1, exp.party_shares#2; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "exp.party_shares",
-      "vectorId": "shares-11",
-      "file": "exp-party.json",
-      "message": "expShares: expected [{\"exp\":100,\"index\":0}], actual [{\"exp\":101,\"index\":0}]; spShares: expected [{\"index\":0,\"sp\":10}], actual [{\"index\":0,\"sp\":11}]",
-      "expected": {
-        "bonus": 1,
-        "bonusIndex": 1,
-        "expRemainderPicks": [],
-        "expShares": [
-          {
-            "exp": 100,
-            "index": 0
-          }
-        ],
-        "lowLevelCount": 0,
-        "poolExp": 100.5,
-        "poolSp": 10.5,
-        "remainderExp": 0,
-        "remainderSp": 0,
-        "spRemainderPicks": [],
-        "spShares": [
-          {
-            "index": 0,
-            "sp": 10
-          }
-        ]
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "exp.party_shares#1",
-        "exp.party_shares#2"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): exp.party_shares#1, exp.party_shares#2; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "exp.party_shares",
-      "vectorId": "shares-14",
-      "file": "exp-party.json",
-      "message": "bonus: expected 2, actual 1.3; expShares: expected [{\"exp\":160,\"index\":0},{\"exp\":40,\"index\":1}], actual [{\"exp\":100,\"index\":0}]; spShares: expected [{\"index\":0,\"sp\":32},{\"index\":1,\"sp\":8}], actual [{\"index\":0,\"sp\":20}]",
-      "expected": {
-        "bonus": 2,
-        "bonusIndex": 1,
-        "expRemainderPicks": [],
-        "expShares": [
-          {
-            "exp": 160,
-            "index": 0
-          },
-          {
-            "exp": 40,
-            "index": 1
-          }
-        ],
-        "lowLevelCount": 1,
-        "poolExp": 100,
-        "poolSp": 20,
-        "remainderExp": 0,
-        "remainderSp": 0,
-        "spRemainderPicks": [],
-        "spShares": [
-          {
-            "index": 0,
-            "sp": 32
-          },
-          {
-            "index": 1,
-            "sp": 8
-          }
-        ]
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "exp.party_shares#1",
-        "exp.party_shares#2"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): exp.party_shares#1, exp.party_shares#2; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "exp.party_shares",
-      "vectorId": "shares-15",
-      "file": "exp-party.json",
-      "message": "expShares: expected [{\"exp\":0,\"index\":0},{\"exp\":0,\"index\":1},{\"exp\":1,\"index\":2}], actual [{\"exp\":0,\"index\":0},{\"exp\":0,\"index\":1},{\"exp\":0,\"index\":2}]; spShares: expected [{\"index\":0,\"sp\":0},{\"index\":1,\"sp\":1},{\"index\":2,\"sp\":0}], actual [{\"index\":0,\"sp\":0},{\"index\":1,\"sp\":0},{\"index\":2,\"sp\":0}]",
-      "expected": {
-        "bonus": 1.39,
-        "bonusIndex": 3,
-        "expRemainderPicks": [
-          2
-        ],
-        "expShares": [
-          {
-            "exp": 0,
-            "index": 0
-          },
-          {
-            "exp": 0,
-            "index": 1
-          },
-          {
-            "exp": 1,
-            "index": 2
-          }
-        ],
-        "lowLevelCount": 0,
-        "poolExp": 1,
-        "poolSp": 1,
-        "remainderExp": 1,
-        "remainderSp": 1,
-        "spRemainderPicks": [
-          1
-        ],
-        "spShares": [
-          {
-            "index": 0,
-            "sp": 0
-          },
-          {
-            "index": 1,
-            "sp": 1
-          },
-          {
-            "index": 2,
-            "sp": 0
-          }
-        ]
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "exp.party_shares#1",
-        "exp.party_shares#2"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): exp.party_shares#1, exp.party_shares#2; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "exp.party_valid_cutoff",
-      "vectorId": "cutoff-01",
-      "file": "exp-party.json",
-      "message": "bonus: expected 1, actual 1.3; eligibleCount: expected 2, actual 1",
-      "expected": {
-        "bonus": 1,
-        "bonusIndex": 1,
-        "cutoff": null,
-        "eligibleCount": 2,
-        "lowLevelCount": 1,
-        "lowLevelMembersExcludedFromBonusOnly": true,
-        "noMarginalOrSqLevelCutoff": true,
-        "squaredLevelSum": 2000
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "exp.party_valid_cutoff#1"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): exp.party_valid_cutoff#1; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "exp.party_valid_cutoff",
-      "vectorId": "cutoff-02",
-      "file": "exp-party.json",
-      "message": "bonus: expected 1, actual 1.3; eligibleCount: expected 2, actual 1",
-      "expected": {
-        "bonus": 1,
-        "bonusIndex": 1,
-        "cutoff": null,
-        "eligibleCount": 2,
-        "lowLevelCount": 1,
-        "lowLevelMembersExcludedFromBonusOnly": true,
-        "noMarginalOrSqLevelCutoff": true,
-        "squaredLevelSum": 1961
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "exp.party_valid_cutoff#1"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): exp.party_valid_cutoff#1; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "exp.party_valid_cutoff",
-      "vectorId": "cutoff-03",
-      "file": "exp-party.json",
-      "message": "bonus: expected 1, actual 1.39",
-      "expected": {
-        "bonus": 1,
-        "bonusIndex": 1,
-        "cutoff": null,
-        "eligibleCount": 3,
-        "lowLevelCount": 2,
-        "lowLevelMembersExcludedFromBonusOnly": true,
-        "noMarginalOrSqLevelCutoff": true,
-        "squaredLevelSum": 1100
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "exp.party_valid_cutoff#1"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): exp.party_valid_cutoff#1; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "exp.party_valid_cutoff",
-      "vectorId": "cutoff-04",
-      "file": "exp-party.json",
-      "message": "bonus: expected 1, actual 1.3",
-      "expected": {
-        "bonus": 1,
-        "bonusIndex": 1,
-        "cutoff": null,
-        "eligibleCount": 2,
-        "lowLevelCount": 1,
-        "lowLevelMembersExcludedFromBonusOnly": true,
-        "noMarginalOrSqLevelCutoff": true,
-        "squaredLevelSum": 9448
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "exp.party_valid_cutoff#1"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): exp.party_valid_cutoff#1; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "exp.party_valid_cutoff",
-      "vectorId": "cutoff-05",
-      "file": "exp-party.json",
-      "message": "bonus: expected 1, actual 1.3",
-      "expected": {
-        "bonus": 1,
-        "bonusIndex": 1,
-        "cutoff": null,
-        "eligibleCount": 2,
-        "lowLevelCount": 1,
-        "lowLevelMembersExcludedFromBonusOnly": true,
-        "noMarginalOrSqLevelCutoff": true,
-        "squaredLevelSum": 9333
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "exp.party_valid_cutoff#1"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): exp.party_valid_cutoff#1; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "exp.party_valid_cutoff",
-      "vectorId": "cutoff-08",
-      "file": "exp-party.json",
-      "message": "bonus: expected 1.39, actual 1.5; eligibleCount: expected 4, actual 3",
-      "expected": {
-        "bonus": 1.39,
-        "bonusIndex": 3,
-        "cutoff": null,
-        "eligibleCount": 4,
-        "lowLevelCount": 1,
-        "lowLevelMembersExcludedFromBonusOnly": true,
-        "noMarginalOrSqLevelCutoff": true,
-        "squaredLevelSum": 4801
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "exp.party_valid_cutoff#1"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): exp.party_valid_cutoff#1; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "exp.party_valid_cutoff",
-      "vectorId": "cutoff-09",
-      "file": "exp-party.json",
-      "message": "bonus: expected 1.72, actual 1.71",
-      "expected": {
-        "bonus": 1.72,
-        "bonusIndex": 9,
-        "cutoff": null,
-        "eligibleCount": 9,
-        "lowLevelCount": 0,
-        "lowLevelMembersExcludedFromBonusOnly": true,
-        "noMarginalOrSqLevelCutoff": true,
-        "squaredLevelSum": 14400
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "exp.party_valid_cutoff#1"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): exp.party_valid_cutoff#1; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "exp.party_valid_cutoff",
-      "vectorId": "cutoff-10",
-      "file": "exp-party.json",
-      "message": "bonus: expected 1, actual 1.71",
-      "expected": {
-        "bonus": 1,
-        "bonusIndex": 10,
-        "cutoff": null,
-        "eligibleCount": 10,
-        "lowLevelCount": 0,
-        "lowLevelMembersExcludedFromBonusOnly": true,
-        "noMarginalOrSqLevelCutoff": true,
-        "squaredLevelSum": 16000
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "exp.party_valid_cutoff#1"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): exp.party_valid_cutoff#1; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "exp.party_valid_cutoff",
-      "vectorId": "cutoff-12",
-      "file": "exp-party.json",
-      "message": "bonus: expected 1.72, actual 1.71; eligibleCount: expected 9, actual 6",
-      "expected": {
-        "bonus": 1.72,
-        "bonusIndex": 9,
-        "cutoff": null,
-        "eligibleCount": 9,
-        "lowLevelCount": 0,
-        "lowLevelMembersExcludedFromBonusOnly": true,
-        "noMarginalOrSqLevelCutoff": true,
-        "squaredLevelSum": 285
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "exp.party_valid_cutoff#1"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): exp.party_valid_cutoff#1; confirm they explain these mismatches (not new)."
     },
     {
       "ruleId": "hit.blow_land",
@@ -7277,217 +5942,6 @@
     },
     {
       "ruleId": "party.group_scope",
-      "vectorId": "low-level-bonus-exclusion-with-channel-levels",
-      "file": "party-scope.json",
-      "message": "bonus: expected 2, actual 1.39; expShares: expected [{\"exp\":1600,\"index\":0},{\"exp\":100,\"index\":1},{\"exp\":100,\"index\":2}], actual [{\"exp\":900,\"index\":0}]; spShares: expected [{\"index\":0,\"sp\":160},{\"index\":1,\"sp\":10},{\"index\":2,\"sp\":10}], actual [{\"index\":0,\"sp\":90}]; eligibleCount: expected 3, actual 1",
-      "expected": {
-        "bonus": 2,
-        "bonusIndex": 1,
-        "channelMembersIgnored": 2,
-        "commandChannel": true,
-        "eligibleCount": 3,
-        "expShares": [
-          {
-            "exp": 1600,
-            "index": 0
-          },
-          {
-            "exp": 100,
-            "index": 1
-          },
-          {
-            "exp": 100,
-            "index": 2
-          }
-        ],
-        "lowLevelCount": 2,
-        "npcKind": "ordinary",
-        "partySize": 3,
-        "poolExp": 900,
-        "poolSp": 90,
-        "raidBossUsesPartyBonus": true,
-        "remainderExp": 0,
-        "remainderSp": 0,
-        "spShares": [
-          {
-            "index": 0,
-            "sp": 160
-          },
-          {
-            "index": 1,
-            "sp": 10
-          },
-          {
-            "index": 2,
-            "sp": 10
-          }
-        ]
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "party.group_scope#1"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): party.group_scope#1; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "party.group_scope",
-      "vectorId": "low-level-pair-remainder",
-      "file": "party-scope.json",
-      "message": "bonus: expected 1, actual 1.3; expShares: expected [{\"exp\":80,\"index\":0},{\"exp\":21,\"index\":1}], actual [{\"exp\":101,\"index\":0}]; spShares: expected [{\"index\":0,\"sp\":8},{\"index\":1,\"sp\":2}], actual [{\"index\":0,\"sp\":10}]; eligibleCount: expected 2, actual 1",
-      "expected": {
-        "bonus": 1,
-        "bonusIndex": 1,
-        "channelMembersIgnored": 0,
-        "commandChannel": false,
-        "eligibleCount": 2,
-        "expShares": [
-          {
-            "exp": 80,
-            "index": 0
-          },
-          {
-            "exp": 21,
-            "index": 1
-          }
-        ],
-        "lowLevelCount": 1,
-        "npcKind": "ordinary",
-        "partySize": 2,
-        "poolExp": 101,
-        "poolSp": 10,
-        "raidBossUsesPartyBonus": true,
-        "remainderExp": 1,
-        "remainderSp": 0,
-        "spShares": [
-          {
-            "index": 0,
-            "sp": 8
-          },
-          {
-            "index": 1,
-            "sp": 2
-          }
-        ]
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "party.group_scope#1"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): party.group_scope#1; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "party.group_scope",
-      "vectorId": "nine-member-party",
-      "file": "party-scope.json",
-      "message": "bonus: expected 1.72, actual 1.71; expShares: expected [{\"exp\":1720,\"index\":0},{\"exp\":1720,\"index\":1},{\"exp\":1720,\"index\":2},{\"exp\":1720,\"index\":3},{\"exp\":1720,\"index\":4},{\"exp\":1720,\"index\":5},{\"exp\":1720,\"index\":6},{\"exp\":1720,\"index\":7},{\"exp\":1720,\"index\":8}], actual [{\"exp\":1710,\"index\":0},{\"exp\":1710,\"index\":1},{\"exp\":1710,\"index\":2},{\"exp\":1710,\"index\":3},{\"exp\":1710,\"index\":4},{\"exp\":1710,\"index\":5},{\"exp\":1710,\"index\":6},{\"exp\":1710,\"index\":7},{\"exp\":1710,\"index\":8}]; spShares: expected [{\"index\":0,\"sp\":172},{\"index\":1,\"sp\":172},{\"index\":2,\"sp\":172},{\"index\":3,\"sp\":172},{\"index\":4,\"sp\":172},{\"index\":5,\"sp\":172},{\"index\":6,\"sp\":172},{\"index\":7,\"sp\":172},{\"index\":8,\"sp\":172}], actual [{\"index\":0,\"sp\":171},{\"index\":1,\"sp\":171},{\"index\":2,\"sp\":171},{\"index\":3,\"sp\":171},{\"index\":4,\"sp\":171},{\"index\":5,\"sp\":171},{\"index\":6,\"sp\":171},{\"index\":7,\"sp\":171},{\"index\":8,\"sp\":171}]",
-      "expected": {
-        "bonus": 1.72,
-        "bonusIndex": 9,
-        "channelMembersIgnored": 0,
-        "commandChannel": false,
-        "eligibleCount": 9,
-        "expShares": [
-          {
-            "exp": 1720,
-            "index": 0
-          },
-          {
-            "exp": 1720,
-            "index": 1
-          },
-          {
-            "exp": 1720,
-            "index": 2
-          },
-          {
-            "exp": 1720,
-            "index": 3
-          },
-          {
-            "exp": 1720,
-            "index": 4
-          },
-          {
-            "exp": 1720,
-            "index": 5
-          },
-          {
-            "exp": 1720,
-            "index": 6
-          },
-          {
-            "exp": 1720,
-            "index": 7
-          },
-          {
-            "exp": 1720,
-            "index": 8
-          }
-        ],
-        "lowLevelCount": 0,
-        "npcKind": "ordinary",
-        "partySize": 9,
-        "poolExp": 9000,
-        "poolSp": 900,
-        "raidBossUsesPartyBonus": true,
-        "remainderExp": 0,
-        "remainderSp": 0,
-        "spShares": [
-          {
-            "index": 0,
-            "sp": 172
-          },
-          {
-            "index": 1,
-            "sp": 172
-          },
-          {
-            "index": 2,
-            "sp": 172
-          },
-          {
-            "index": 3,
-            "sp": 172
-          },
-          {
-            "index": 4,
-            "sp": 172
-          },
-          {
-            "index": 5,
-            "sp": 172
-          },
-          {
-            "index": 6,
-            "sp": 172
-          },
-          {
-            "index": 7,
-            "sp": 172
-          },
-          {
-            "index": 8,
-            "sp": 172
-          }
-        ]
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "party.group_scope#1"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): party.group_scope#1; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "party.group_scope",
       "vectorId": "partial-damage-pool",
       "file": "party-scope.json",
       "message": "expShares: expected [{\"exp\":487,\"index\":0},{\"exp\":487,\"index\":1}], actual [{\"exp\":650,\"index\":0},{\"exp\":650,\"index\":1}]; spShares: expected [{\"index\":0,\"sp\":48},{\"index\":1,\"sp\":48}], actual [{\"index\":0,\"sp\":65},{\"index\":1,\"sp\":65}]",
@@ -7536,302 +5990,81 @@
       "divergenceNote": "rule has matching divergence id(s): party.group_scope#1; confirm they explain these mismatches (not new)."
     },
     {
-      "ruleId": "party.group_scope",
-      "vectorId": "ten-member-fallback-bonus-one",
-      "file": "party-scope.json",
-      "message": "bonus: expected 1, actual 1.71; expShares: expected [{\"exp\":900,\"index\":0},{\"exp\":900,\"index\":1},{\"exp\":900,\"index\":2},{\"exp\":900,\"index\":3},{\"exp\":900,\"index\":4},{\"exp\":900,\"index\":5},{\"exp\":900,\"index\":6},{\"exp\":900,\"index\":7},{\"exp\":900,\"index\":8},{\"exp\":900,\"index\":9}], actual [{\"exp\":1539,\"index\":0},{\"exp\":1539,\"index\":1},{\"exp\":1539,\"index\":2},{\"exp\":1539,\"index\":3},{\"exp\":1539,\"index\":4},{\"exp\":1539,\"index\":5},{\"exp\":1539,\"index\":6},{\"exp\":1539,\"index\":7},{\"exp\":1539,\"index\":8},{\"exp\":1539,\"index\":9}]; spShares: expected [{\"index\":0,\"sp\":90},{\"index\":1,\"sp\":90},{\"index\":2,\"sp\":90},{\"index\":3,\"sp\":90},{\"index\":4,\"sp\":90},{\"index\":5,\"sp\":90},{\"index\":6,\"sp\":90},{\"index\":7,\"sp\":90},{\"index\":8,\"sp\":90},{\"index\":9,\"sp\":90}], actual [{\"index\":0,\"sp\":154},{\"index\":1,\"sp\":154},{\"index\":2,\"sp\":154},{\"index\":3,\"sp\":154},{\"index\":4,\"sp\":154},{\"index\":5,\"sp\":154},{\"index\":6,\"sp\":154},{\"index\":7,\"sp\":154},{\"index\":8,\"sp\":154},{\"index\":9,\"sp\":154}]",
+      "ruleId": "pvp.config_defaults",
+      "vectorId": "lisvus-and-native-config-audit",
+      "file": "pvp-flags.json",
+      "message": "nativeVsReference.partyRewardRadius.native: expected 2500, actual 1500",
       "expected": {
-        "bonus": 1,
-        "bonusIndex": 10,
-        "channelMembersIgnored": 0,
-        "commandChannel": false,
-        "eligibleCount": 10,
-        "expShares": [
-          {
-            "exp": 900,
-            "index": 0
+        "altSettings": {
+          "AltChannelActivationCount": 5,
+          "AltKarmaPlayerCanBeKilledInPeaceZone": false,
+          "AltKarmaPlayerCanShop": true,
+          "AltKarmaPlayerCanTeleport": true,
+          "AltKarmaPlayerCanTrade": true,
+          "AltKarmaPlayerCanUseGK": false,
+          "AltKarmaPlayerCanUseWareHouse": true,
+          "AltPartyRange": 1600,
+          "AltPartyRange2": 1400
+        },
+        "nativeVsReference": {
+          "exposedConfig": [
+            "[General] pkDeathDropChance=0.7"
+          ],
+          "flagMs": {
+            "native": 15000,
+            "note": "L2Solo parity value; C4 PvP-target 20000 + blink in last 5 s is a reference variant",
+            "reference": 40000
           },
-          {
-            "exp": 900,
-            "index": 1
-          },
-          {
-            "exp": 900,
-            "index": 2
-          },
-          {
-            "exp": 900,
-            "index": 3
-          },
-          {
-            "exp": 900,
-            "index": 4
-          },
-          {
-            "exp": 900,
-            "index": 5
-          },
-          {
-            "exp": 900,
-            "index": 6
-          },
-          {
-            "exp": 900,
-            "index": 7
-          },
-          {
-            "exp": 900,
-            "index": 8
-          },
-          {
-            "exp": 900,
-            "index": 9
+          "hardCoded": [
+            "flag 15000",
+            "MinKarma 240",
+            "MaxKarma 10000",
+            "PK threshold 5",
+            "party radii",
+            "invite timeout 15 s",
+            "channel activation 5"
+          ],
+          "partyCutoffDefault": "auto (corrects earlier percentage wording; Config.java fallback is percentage)",
+          "partyRewardRadius": {
+            "canonical": 1500,
+            "native": 2500,
+            "note": "v2.1 canonical strict 3-D 1500 kill/party reward range; frozen native runtime is 2500; AltPartyRange2 loot/quest range 1400; quest kill-credit 2500/400 kept separate",
+            "reference": 1600,
+            "strict3d": true
           }
-        ],
-        "lowLevelCount": 0,
-        "npcKind": "ordinary",
-        "partySize": 10,
-        "poolExp": 9000,
-        "poolSp": 900,
-        "raidBossUsesPartyBonus": true,
-        "remainderExp": 0,
-        "remainderSp": 0,
-        "spShares": [
-          {
-            "index": 0,
-            "sp": 90
-          },
-          {
-            "index": 1,
-            "sp": 90
-          },
-          {
-            "index": 2,
-            "sp": 90
-          },
-          {
-            "index": 3,
-            "sp": 90
-          },
-          {
-            "index": 4,
-            "sp": 90
-          },
-          {
-            "index": 5,
-            "sp": 90
-          },
-          {
-            "index": 6,
-            "sp": 90
-          },
-          {
-            "index": 7,
-            "sp": 90
-          },
-          {
-            "index": 8,
-            "sp": 90
-          },
-          {
-            "index": 9,
-            "sp": 90
-          }
-        ]
+        },
+        "otherProperties": {
+          "PartyXpCutoffLevel": 30,
+          "PartyXpCutoffMethod": "auto",
+          "PartyXpCutoffPercent": 3
+        },
+        "pvpProperties": {
+          "AwardPKKillPVPPoint": true,
+          "BaseKarmaLost": 0,
+          "MaxKarma": 10000,
+          "MinKarma": 240,
+          "MinimumPKRequiredToDrop": 5,
+          "PvPVsNormalTime": 40000,
+          "PvPVsPvPTime": 20000,
+          "XPDivider": 260
+        },
+        "ratesProperties": {
+          "KarmaDropLimit": 10,
+          "KarmaRateDrop": 70,
+          "KarmaRateDropEquip": 40,
+          "KarmaRateDropEquipWeapon": 10,
+          "KarmaRateDropItem": 50
+        },
+        "requestTimeoutSeconds": 15
       },
       "actual": null,
       "matchingDivergenceIds": [
-        "party.group_scope#1"
+        "pvp.config_defaults#1"
       ],
       "trackingIssue": null,
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): party.group_scope#1; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "party.reward_scope",
-      "vectorId": "dead-offline-boundary-3d-excluded",
-      "file": "party-state.json",
-      "message": "out.bonusIndex: missing in actual ({\"bonusPct\":154,\"ccMembersIncluded\":false,\"participants\":[1,4,5,6,7],\"questRecipients\":[4,5,6,7],\"raidBossSamePipeline\":true,\"raidPipeline\":\"ordinary attackable\",\"validIndexes\":[0,1,2,3,4]}); out.bonusPct: expected 130, actual 154; out.lowLevelCount: missing in actual ({\"bonusPct\":154,\"ccMembersIncluded\":false,\"participants\":[1,4,5,6,7],\"questRecipients\":[4,5,6,7],\"raidBossSamePipeline\":true,\"raidPipeline\":\"ordinary attackable\",\"validIndexes\":[0,1,2,3,4]}); out.participants: expected array length 2, actual 5; out.questRecipients: expected array length 3, actual 4",
-      "expected": {
-        "bonusIndex": 2,
-        "bonusPct": 130,
-        "ccMembersIncluded": false,
-        "lowLevelCount": 0,
-        "participants": [
-          1,
-          5
-        ],
-        "questRecipients": [
-          4,
-          5,
-          7
-        ],
-        "raidBossSamePipeline": true
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "party.reward_scope#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/291",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "v2.1 canonical strict 3-D 1500 reward range and 10-entry/>=20/truncation+remainder party pipeline applied in C4Spec/vectors; frozen runtime keeps 2500 2-D and legacy party pipeline (party.reward_scope#1). Quest credit 2500/400 and pet radius 2500 remain separate. Clean-core follow-up TON14/L2Solo#291 / TON14/L2Solo#363 (overall TON14/L2Solo#375); not an adapter bug."
-    },
-    {
-      "ruleId": "party.reward_scope",
-      "vectorId": "low-level-excluded-from-bonus-count",
-      "file": "party-state.json",
-      "message": "out.bonusIndex: missing in actual ({\"bonusPct\":100,\"ccMembersIncluded\":false,\"participants\":[1,2],\"questRecipients\":[2],\"raidBossSamePipeline\":true,\"raidPipeline\":\"ordinary attackable\",\"validIndexes\":[0]}); out.lowLevelCount: missing in actual ({\"bonusPct\":100,\"ccMembersIncluded\":false,\"participants\":[1,2],\"questRecipients\":[2],\"raidBossSamePipeline\":true,\"raidPipeline\":\"ordinary attackable\",\"validIndexes\":[0]})",
-      "expected": {
-        "bonusIndex": 1,
-        "bonusPct": 100,
-        "ccMembersIncluded": false,
-        "lowLevelCount": 1,
-        "participants": [
-          1,
-          2
-        ],
-        "questRecipients": [
-          2
-        ],
-        "raidBossSamePipeline": true
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "party.reward_scope#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/291",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "v2.1 canonical strict 3-D 1500 reward range and 10-entry/>=20/truncation+remainder party pipeline applied in C4Spec/vectors; frozen runtime keeps 2500 2-D and legacy party pipeline (party.reward_scope#1). Quest credit 2500/400 and pet radius 2500 remain separate. Clean-core follow-up TON14/L2Solo#291 / TON14/L2Solo#363 (overall TON14/L2Solo#375); not an adapter bug."
-    },
-    {
-      "ruleId": "party.reward_scope",
-      "vectorId": "party-3-cc-5-ignored",
-      "file": "party-state.json",
-      "message": "out.bonusIndex: missing in actual ({\"bonusPct\":139,\"ccMembersIncluded\":false,\"participants\":[1,2,3],\"questRecipients\":[2,3],\"raidBossSamePipeline\":true,\"raidPipeline\":\"ordinary attackable\",\"validIndexes\":[0,1,2]}); out.lowLevelCount: missing in actual ({\"bonusPct\":139,\"ccMembersIncluded\":false,\"participants\":[1,2,3],\"questRecipients\":[2,3],\"raidBossSamePipeline\":true,\"raidPipeline\":\"ordinary attackable\",\"validIndexes\":[0,1,2]})",
-      "expected": {
-        "bonusIndex": 3,
-        "bonusPct": 139,
-        "ccMembersIncluded": false,
-        "lowLevelCount": 0,
-        "participants": [
-          1,
-          2,
-          3
-        ],
-        "questRecipients": [
-          2,
-          3
-        ],
-        "raidBossSamePipeline": true
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "party.reward_scope#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/291",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "v2.1 canonical strict 3-D 1500 reward range and 10-entry/>=20/truncation+remainder party pipeline applied in C4Spec/vectors; frozen runtime keeps 2500 2-D and legacy party pipeline (party.reward_scope#1). Quest credit 2500/400 and pet radius 2500 remain separate. Clean-core follow-up TON14/L2Solo#291 / TON14/L2Solo#363 (overall TON14/L2Solo#375); not an adapter bug."
-    },
-    {
-      "ruleId": "party.reward_scope",
-      "vectorId": "party-9-cc-10-ignored",
-      "file": "party-state.json",
-      "message": "out.bonusIndex: missing in actual ({\"bonusPct\":171,\"ccMembersIncluded\":false,\"participants\":[1,2,3,4,5,6,7,8,9],\"questRecipients\":[2,3,4,5,6,7,8,9],\"raidBossSamePipeline\":true,\"raidPipeline\":\"ordinary attackable\",\"validIndexes\":[0,1,2,3,4,5,6,7,8]}); out.bonusPct: expected 172, actual 171; out.lowLevelCount: missing in actual ({\"bonusPct\":171,\"ccMembersIncluded\":false,\"participants\":[1,2,3,4,5,6,7,8,9],\"questRecipients\":[2,3,4,5,6,7,8,9],\"raidBossSamePipeline\":true,\"raidPipeline\":\"ordinary attackable\",\"validIndexes\":[0,1,2,3,4,5,6,7,8]})",
-      "expected": {
-        "bonusIndex": 9,
-        "bonusPct": 172,
-        "ccMembersIncluded": false,
-        "lowLevelCount": 0,
-        "participants": [
-          1,
-          2,
-          3,
-          4,
-          5,
-          6,
-          7,
-          8,
-          9
-        ],
-        "questRecipients": [
-          2,
-          3,
-          4,
-          5,
-          6,
-          7,
-          8,
-          9
-        ],
-        "raidBossSamePipeline": true
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "party.reward_scope#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/291",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "v2.1 canonical strict 3-D 1500 reward range and 10-entry/>=20/truncation+remainder party pipeline applied in C4Spec/vectors; frozen runtime keeps 2500 2-D and legacy party pipeline (party.reward_scope#1). Quest credit 2500/400 and pet radius 2500 remain separate. Clean-core follow-up TON14/L2Solo#291 / TON14/L2Solo#363 (overall TON14/L2Solo#375); not an adapter bug."
-    },
-    {
-      "ruleId": "party.reward_scope",
-      "vectorId": "quest-height-400",
-      "file": "party-state.json",
-      "message": "out.bonusIndex: missing in actual ({\"bonusPct\":130,\"ccMembersIncluded\":false,\"participants\":[2,3],\"questRecipients\":[2],\"raidBossSamePipeline\":true,\"raidPipeline\":\"ordinary attackable\",\"validIndexes\":[0,1]}); out.lowLevelCount: missing in actual ({\"bonusPct\":130,\"ccMembersIncluded\":false,\"participants\":[2,3],\"questRecipients\":[2],\"raidBossSamePipeline\":true,\"raidPipeline\":\"ordinary attackable\",\"validIndexes\":[0,1]}); out.questMaxHeightDiff: missing in actual ({\"bonusPct\":130,\"ccMembersIncluded\":false,\"participants\":[2,3],\"questRecipients\":[2],\"raidBossSamePipeline\":true,\"raidPipeline\":\"ordinary attackable\",\"validIndexes\":[0,1]})",
-      "expected": {
-        "bonusIndex": 2,
-        "bonusPct": 130,
-        "ccMembersIncluded": false,
-        "lowLevelCount": 0,
-        "participants": [
-          2,
-          3
-        ],
-        "questMaxHeightDiff": 400,
-        "questRecipients": [
-          2
-        ],
-        "raidBossSamePipeline": true
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "party.reward_scope#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/291",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "v2.1 canonical strict 3-D 1500 reward range and 10-entry/>=20/truncation+remainder party pipeline applied in C4Spec/vectors; frozen runtime keeps 2500 2-D and legacy party pipeline (party.reward_scope#1). Quest credit 2500/400 and pet radius 2500 remain separate. Clean-core follow-up TON14/L2Solo#291 / TON14/L2Solo#363 (overall TON14/L2Solo#375); not an adapter bug."
-    },
-    {
-      "ruleId": "party.reward_scope",
-      "vectorId": "raid-boss-same-pipeline",
-      "file": "party-state.json",
-      "message": "out.bonusIndex: missing in actual ({\"bonusPct\":100,\"ccMembersIncluded\":false,\"participants\":[1],\"questRecipients\":[],\"raidBossSamePipeline\":true,\"raidPipeline\":\"ordinary attackable\",\"validIndexes\":[0]}); out.lowLevelCount: missing in actual ({\"bonusPct\":100,\"ccMembersIncluded\":false,\"participants\":[1],\"questRecipients\":[],\"raidBossSamePipeline\":true,\"raidPipeline\":\"ordinary attackable\",\"validIndexes\":[0]})",
-      "expected": {
-        "bonusIndex": 1,
-        "bonusPct": 100,
-        "ccMembersIncluded": false,
-        "lowLevelCount": 0,
-        "participants": [
-          1
-        ],
-        "questRecipients": [],
-        "raidBossSamePipeline": true,
-        "raidPipeline": "ordinary attackable"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "party.reward_scope#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/291",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "v2.1 canonical strict 3-D 1500 reward range and 10-entry/>=20/truncation+remainder party pipeline applied in C4Spec/vectors; frozen runtime keeps 2500 2-D and legacy party pipeline (party.reward_scope#1). Quest credit 2500/400 and pet radius 2500 remain separate. Clean-core follow-up TON14/L2Solo#291 / TON14/L2Solo#363 (overall TON14/L2Solo#375); not an adapter bug."
+      "divergenceNote": "rule has matching divergence id(s): pvp.config_defaults#1; confirm they explain these mismatches (not new)."
     },
     {
       "ruleId": "quest.clan_sp_reward",
@@ -8532,10 +6765,10 @@
   ],
   "mismatchAnalysis": {
     "counts": {
-      "rules": 32,
-      "vectors": 241,
-      "documentedRules": 32,
-      "documentedVectors": 241,
+      "rules": 30,
+      "vectors": 203,
+      "documentedRules": 30,
+      "documentedVectors": 203,
       "newFindingRules": 0,
       "newFindingVectors": 0
     },
@@ -8946,17 +7179,14 @@
         "domain": "D1",
         "title": "Kill reward ordering and post-share nested truncations",
         "conformanceClass": "vector-executable",
-        "vectors": 13,
+        "vectors": 10,
         "vectorIds": [
-          "party10-bonus-fallback-one",
           "party2-expMul-half-tie",
-          "party2-low-level-bonus-excluded",
           "party2-low-level-bonus-rate",
           "party2-overhit",
           "party2-partial-damage-pool",
           "party2-rate-expMul",
           "party3-expMul-mixed",
-          "party3-l1",
           "solo-expMul-expertise",
           "solo-overhit-after-gap",
           "solo-overhit-fraction-truncates",
@@ -9078,77 +7308,13 @@
         }
       },
       {
-        "ruleId": "exp.party_bonus_table",
-        "domain": "D1",
-        "title": "Party EXP/SP bonus table (10 entries; 1.72 ninth-member row; empty/>9 fallback)",
-        "conformanceClass": "vector-executable",
-        "vectors": 5,
-        "vectorIds": [
-          "bonus-10",
-          "bonus-11",
-          "bonus-12",
-          "bonus-2",
-          "bonus-9"
-        ],
-        "matchingDivergenceIds": [
-          "exp.party_bonus_table#1"
-        ],
-        "divergences": [
-          {
-            "id": "exp.party_bonus_table#1",
-            "classification": "reference_divergence",
-            "severity": "low",
-            "summary": "Public emulators and pre-cutover JS disagree at the 9th row: Mobius C4 has 8 entries ending 1.67; Lisvus and pre-cutover JS use 9 entries ending 1.71. The retained 10-entry table (index 0..9 ending at 1.72) is publicly corroborated for entries 2-9: the official C3.06 patch note lists 2-8 = 30/39/50/54/58/63/67%, and public C4-era before-tables in the High Five Part 3 patch-notes translation and the High Five guide list 2-9 = 30/39/50/54/58/63/67/72% (publicly corroborating the 9th row 1.72; the C3.06 page stops at 8 and the 9th row is also verified in the internal reference table). L2 Classic (+10/+20/+30/+50/+60/+70/+80/+100% -> 1.1..2.0) and High Five (+10/+20/+30/+40/+50/+100/+110/+120% -> 1.1..1.5/2.0/2.1/2.2) use distinct tables recorded separately. Empty/>9 falls back to exactly 1.0 (no partyexprate). Frozen runtime still uses 1.71; clean-core follow-up (DEC-25).",
-            "issue": null
-          }
-        ],
-        "assessment": {
-          "verdict": "documented",
-          "label": "documented divergence (confirm; not new)",
-          "crosswalkApplied": true,
-          "note": "v2.1 canonical 10-entry table 1.0..1.72 with empty/>9 no-partyexprate fallback applied in C4Spec/vectors; frozen runtime keeps 1.71 (exp.party_bonus_table#1). Clean-core follow-up TON14/L2Solo#291 / TON14/L2Solo#363 (overall TON14/L2Solo#375); not an adapter bug."
-        },
-        "trackingIssue": "https://github.com/TON14/L2Solo/issues/291",
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-party-core/src/shares.rs::party_bonus"
-          ],
-          "runtime": [
-            "crates/l2-party-core/src/shares.rs::shares_for_levels",
-            "crates/l2-server/src/game_server/party_rewards.rs::grant_party_kill_experience"
-          ]
-        },
-        "issue": "https://github.com/TON14/L2Solo/issues/291",
-        "knownDivergences": 1,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [
-            "D-08"
-          ],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
         "ruleId": "exp.party_shares",
         "domain": "D1",
         "title": "Party shares: pool before bonus, truncation and random remainder units",
         "conformanceClass": "vector-executable",
-        "vectors": 13,
+        "vectors": 1,
         "vectorIds": [
-          "shares-01",
-          "shares-02",
-          "shares-03",
-          "shares-04",
-          "shares-05",
-          "shares-06",
-          "shares-07",
-          "shares-08",
-          "shares-09",
-          "shares-10",
-          "shares-11",
-          "shares-14",
-          "shares-15"
+          "shares-07"
         ],
         "matchingDivergenceIds": [
           "exp.party_shares#1",
@@ -9188,62 +7354,6 @@
         },
         "issue": null,
         "knownDivergences": 2,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [
-            "D-08"
-          ],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "exp.party_valid_cutoff",
-        "domain": "D1",
-        "title": "Party >=20 low-level exclusion from bonus count only (no marginal/sqLevel cutoff)",
-        "conformanceClass": "vector-executable",
-        "vectors": 9,
-        "vectorIds": [
-          "cutoff-01",
-          "cutoff-02",
-          "cutoff-03",
-          "cutoff-04",
-          "cutoff-05",
-          "cutoff-08",
-          "cutoff-09",
-          "cutoff-10",
-          "cutoff-12"
-        ],
-        "matchingDivergenceIds": [
-          "exp.party_valid_cutoff#1"
-        ],
-        "divergences": [
-          {
-            "id": "exp.party_valid_cutoff#1",
-            "classification": "reference_divergence",
-            "severity": "medium",
-            "summary": "Public references disagree with the internal canonical rule: Mobius C4 AUTO uses sqLevel >= sqLevelSum/(listSize^2); Lisvus ships PartyXpCutoffMethod=auto (percentage 3.0 fallback) and pre-cutover JS applies a marginal cutoff. Internal reference review (not a public citation; four-build cross-check) finds no cutoff and only a >=20-level exclusion from the bonus count (low-level members remain in sum(level^2) and shares). Frozen runtime keeps the old cutoff (DEC-25; clean-core follow-up).",
-            "issue": null
-          }
-        ],
-        "assessment": {
-          "verdict": "documented",
-          "label": "documented divergence (confirm; not new)",
-          "crosswalkApplied": false,
-          "note": "rule has matching divergence id(s): exp.party_valid_cutoff#1; confirm they explain these mismatches (not new)."
-        },
-        "trackingIssue": null,
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-party-core/src/shares.rs::valid_member_indexes"
-          ],
-          "runtime": [
-            "crates/l2-party-core/src/shares.rs::shares_for_levels",
-            "crates/l2-server/src/game_server/party_rewards.rs::reward_participants"
-          ]
-        },
-        "issue": null,
-        "knownDivergences": 1,
         "modelCorrection": {
           "level": null,
           "label": null,
@@ -9323,13 +7433,9 @@
         "domain": "D1",
         "title": "Party-only reward sharing scope (no command-channel or raid-group share)",
         "conformanceClass": "vector-executable",
-        "vectors": 5,
+        "vectors": 1,
         "vectorIds": [
-          "low-level-bonus-exclusion-with-channel-levels",
-          "low-level-pair-remainder",
-          "nine-member-party",
-          "partial-damage-pool",
-          "ten-member-fallback-bonus-one"
+          "partial-damage-pool"
         ],
         "matchingDivergenceIds": [
           "party.group_scope#1"
@@ -10443,56 +8549,48 @@
         }
       },
       {
-        "ruleId": "party.reward_scope",
+        "ruleId": "pvp.config_defaults",
         "domain": "D5",
-        "title": "Party reward scope: attacker party only, strict 3-D 1500 reward range, separate quest credit",
+        "title": "C4/Lisvus PvP, karma, party and request config defaults audit",
         "conformanceClass": "vector-executable",
-        "vectors": 6,
+        "vectors": 1,
         "vectorIds": [
-          "dead-offline-boundary-3d-excluded",
-          "low-level-excluded-from-bonus-count",
-          "party-3-cc-5-ignored",
-          "party-9-cc-10-ignored",
-          "quest-height-400",
-          "raid-boss-same-pipeline"
+          "lisvus-and-native-config-audit"
         ],
         "matchingDivergenceIds": [
-          "party.reward_scope#1"
+          "pvp.config_defaults#1"
         ],
         "divergences": [
           {
-            "id": "party.reward_scope#1",
-            "classification": "policy_decision",
-            "severity": "medium",
-            "summary": "Internal reference review (not a public citation; four-build cross-check) adopts strict 3-D party reward range 1500 (DEC-13/DEC-25); public Lisvus uses 1600 attackable and 1400 loot (3-D with collision radii) plus 1600 quest range; the frozen runtime and pre-cutover JS use 2500 (2-D) and the old cutoff/shares. Canonical party award also uses the 10-entry table (1.72)/>=20 bonus-only exclusion/truncation+remainder (exp.party_* rules). Party quest kill credit keeps its separate 2-D 2500/400 gate. Recorded divergence; clean-core follow-up.",
-            "issue": "https://github.com/TON14/L2Solo/issues/291"
+            "id": "pvp.config_defaults#1",
+            "classification": "documented_exception",
+            "severity": "low",
+            "summary": "Native exposes only pkDeathDropChance; flag duration, karma caps/threshold, party ranges, invite timeout and channel activation are hard-coded. L2Solo uses 15 s flag and frozen 2500 party radius; v2.1 canonical party reward radius is strict 3-D 1500 (internal reference review, not a public citation; four-build cross-check) and reference AltPartyRange is 1600/1400; canonical 1500 < reference 1600 and frozen native 2500 are recorded relations.",
+            "issue": "https://github.com/TON14/L2Solo/issues/332"
           }
         ],
         "assessment": {
           "verdict": "documented",
           "label": "documented divergence (confirm; not new)",
-          "crosswalkApplied": true,
-          "note": "v2.1 canonical strict 3-D 1500 reward range and 10-entry/>=20/truncation+remainder party pipeline applied in C4Spec/vectors; frozen runtime keeps 2500 2-D and legacy party pipeline (party.reward_scope#1). Quest credit 2500/400 and pet radius 2500 remain separate. Clean-core follow-up TON14/L2Solo#291 / TON14/L2Solo#363 (overall TON14/L2Solo#375); not an adapter bug."
+          "crosswalkApplied": false,
+          "note": "rule has matching divergence id(s): pvp.config_defaults#1; confirm they explain these mismatches (not new)."
         },
-        "trackingIssue": "https://github.com/TON14/L2Solo/issues/291",
+        "trackingIssue": null,
         "rustImpl": {
           "pureCore": [
-            "crates/l2-party-core/src/shares.rs::PARTY_REWARD_RADIUS",
-            "crates/l2-party-core/src/shares.rs::PARTY_QUEST_MAX_HEIGHT_DIFFERENCE"
+            "crates/l2-c4-rules-core/src/pvp.rs::PVP_FLAG_MS",
+            "crates/l2-cold-world-core/src/pk_drop.rs::PK_DROP_MIN_PK"
           ],
           "runtime": [
-            "crates/l2-server/src/game_server/party_rewards.rs::reward_participants",
-            "crates/l2-server/src/game_server/party_rewards.rs::party_quest_recipients"
+            "crates/l2-server/src/config.rs::pk_death_drop_chance"
           ]
         },
-        "issue": "https://github.com/TON14/L2Solo/issues/291",
+        "issue": "https://github.com/TON14/L2Solo/issues/332",
         "knownDivergences": 1,
         "modelCorrection": {
           "level": null,
           "label": null,
-          "decisionIds": [
-            "D-08"
-          ],
+          "decisionIds": [],
           "doNotTreatAsFinal": false
         }
       },
@@ -10639,15 +8737,6 @@
         ],
         "applied": true,
         "note": "D-09 canonical overhit is double+truncate (four-build cross-check; decrees DEC-27); exp.overhit_bonus#2 documents the internal-canonical vs public/runtime round-half-up divergence, now reflected in the half-tie/fractional exp-overhit vectors. Frozen runtime keeps Math.round; clean-core follow-up TON14/L2Solo#361."
-      },
-      {
-        "ruleId": "exp.party_bonus_table",
-        "verdict": "explained",
-        "divergenceIds": [
-          "exp.party_bonus_table#1"
-        ],
-        "applied": true,
-        "note": "v2.1 canonical 10-entry table 1.0..1.72 with empty/>9 no-partyexprate fallback applied in C4Spec/vectors; frozen runtime keeps 1.71 (exp.party_bonus_table#1). Clean-core follow-up TON14/L2Solo#291 / TON14/L2Solo#363 (overall TON14/L2Solo#375); not an adapter bug."
       },
       {
         "ruleId": "hit.blow_land",
@@ -10940,12 +9029,12 @@
     }
   },
   "unsupported": {
-    "vectors": 900,
-    "rules": 91,
-    "withMatchingDivergence": 71,
+    "vectors": 899,
+    "rules": 90,
+    "withMatchingDivergence": 70,
     "allUnsupported": {
-      "count": 28,
-      "vectors": 578,
+      "count": 27,
+      "vectors": 577,
       "ruleIds": [
         "aggro.hate_table",
         "clan.invite_conditions",
@@ -10963,7 +9052,6 @@
         "pet.xp_rates_and_caps",
         "progression.level_up_skills",
         "prototype.geodata_model",
-        "pvp.config_defaults",
         "pvp.flag_state",
         "quest.state_machine",
         "restart.location_flags",
@@ -10996,7 +9084,6 @@
         "pet.xp_rates_and_caps",
         "progression.level_up_skills",
         "prototype.geodata_model",
-        "pvp.config_defaults",
         "pvp.flag_state",
         "quest.state_machine",
         "restart.location_flags",
@@ -13529,33 +11616,6 @@
           "label": "all vectors unsupported - adapter cannot execute this rule (unsupported-shape limitation; not adapter-executable)",
           "crosswalkApplied": false,
           "note": "all 1 vector(s) unsupported: adapter-shape limitation, not adapter-executable; rule has no existing-test coverage, so it is not executable by the current harness; related documented divergence(s): prototype.geodata_model#1"
-        }
-      },
-      {
-        "ruleId": "pvp.config_defaults",
-        "vectors": 1,
-        "messages": [
-          "config-default audit: pure dependency constants verified for [pvpProperties.MinKarma, pvpProperties.MaxKarma, pvpProperties.XPDivider, pvpProperties.MinimumPKRequiredToDrop, ratesProperties.KarmaDropLimit, ratesProperties.KarmaRateDrop, ratesProperties.KarmaRateDropItem, ratesProperties.KarmaRateDropEquip, ratesProperties.KarmaRateDropEquipWeapon, nativeVsReference.flagMs.native, nativeVsReference.partyRewardRadius.native], but reference/runtime config fields are unverified (pvpProperties.BaseKarmaLost/AwardPKKillPVPPoint/PvPVsNormalTime/PvPVsPvPTime, altSettings.*, otherProperties.{PartyXpCutoffMethod,PartyXpCutoffPercent,PartyXpCutoffLevel}, requestTimeoutSeconds, nativeVsReference reference values/notes); no public pure Rust functions/constants expose them, so full vector execution is blocked"
-        ],
-        "matchingDivergenceIds": [
-          "pvp.config_defaults#1"
-        ],
-        "divergences": [
-          {
-            "id": "pvp.config_defaults#1",
-            "classification": "documented_exception",
-            "severity": "low",
-            "summary": "Native exposes only pkDeathDropChance; flag duration, karma caps/threshold, party ranges, invite timeout and channel activation are hard-coded. L2Solo uses 15 s flag and frozen 2500 party radius; v2.1 canonical party reward radius is strict 3-D 1500 (internal reference review, not a public citation; four-build cross-check) and reference AltPartyRange is 1600/1400; canonical 1500 < reference 1600 and frozen native 2500 are recorded relations.",
-            "issue": "https://github.com/TON14/L2Solo/issues/332"
-          }
-        ],
-        "allUnsupported": true,
-        "existingTestExecutable": false,
-        "assessment": {
-          "verdict": "unsupported",
-          "label": "all vectors unsupported - adapter cannot execute this rule (unsupported-shape limitation; not adapter-executable)",
-          "crosswalkApplied": false,
-          "note": "all 1 vector(s) unsupported: adapter-shape limitation, not adapter-executable; rule has no existing-test coverage, so it is not executable by the current harness; related documented divergence(s): pvp.config_defaults#1"
         }
       },
       {
@@ -17480,12 +15540,6 @@
         "message": "prototype.geodata_model: proof-inventory audit vector over formal/aeneas/geodata/GeodataLean/Proofs.lean and the geodata manifest; no public pure Rust function produces theorem/rule/unproven inventory lists (the pureCore geodata functions are exercised by the geodata.* rules)"
       },
       {
-        "ruleId": "pvp.config_defaults",
-        "vectorId": "lisvus-and-native-config-audit",
-        "file": "pvp-flags.json",
-        "message": "config-default audit: pure dependency constants verified for [pvpProperties.MinKarma, pvpProperties.MaxKarma, pvpProperties.XPDivider, pvpProperties.MinimumPKRequiredToDrop, ratesProperties.KarmaDropLimit, ratesProperties.KarmaRateDrop, ratesProperties.KarmaRateDropItem, ratesProperties.KarmaRateDropEquip, ratesProperties.KarmaRateDropEquipWeapon, nativeVsReference.flagMs.native, nativeVsReference.partyRewardRadius.native], but reference/runtime config fields are unverified (pvpProperties.BaseKarmaLost/AwardPKKillPVPPoint/PvPVsNormalTime/PvPVsPvPTime, altSettings.*, otherProperties.{PartyXpCutoffMethod,PartyXpCutoffPercent,PartyXpCutoffLevel}, requestTimeoutSeconds, nativeVsReference reference values/notes); no public pure Rust functions/constants expose them, so full vector execution is blocked"
-      },
-      {
         "ruleId": "pvp.damage_multiplier",
         "vectorId": "data-audit-pvp-damage-sources",
         "file": "damage-modifiers.json",
@@ -19276,8 +17330,8 @@
     ]
   },
   "uncovered": {
-    "count": 29,
-    "mappingTotal": 29,
+    "count": 28,
+    "mappingTotal": 28,
     "rules": [
       {
         "ruleId": "exp.kill_reward_eligibility",
@@ -20161,59 +18215,6 @@
         }
       },
       {
-        "ruleId": "pvp.config_defaults",
-        "domain": "D5",
-        "title": "C4/Lisvus PvP, karma, party and request config defaults audit",
-        "conformanceClass": "uncovered",
-        "handoffPriority": "P1",
-        "reason": "uncovered: pure-core implementation exists (2 symbol(s)) and 1 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial; adapter registered but all 1 vectors are Unsupported (shape/runtime limitation); falls back to uncovered.",
-        "issue": "https://github.com/TON14/L2Solo/issues/332",
-        "status": "unsupported",
-        "executed": true,
-        "oracleVectors": {
-          "total": 1,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 1,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/pvp-flags.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "executed": 1,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 1
-        },
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-c4-rules-core/src/pvp.rs::PVP_FLAG_MS",
-            "crates/l2-cold-world-core/src/pk_drop.rs::PK_DROP_MIN_PK"
-          ],
-          "runtime": [
-            "crates/l2-server/src/config.rs::pk_death_drop_chance"
-          ]
-        },
-        "knownDivergences": 1,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
         "ruleId": "pvp.flag_state",
         "domain": "D5",
         "title": "PvP flag state machine: 15 s L2Solo parity and C4 40/20 s blink reference",
@@ -20956,16 +18957,16 @@
   "handoff": {
     "counts": {
       "P0": 15,
-      "P1": 43,
+      "P1": 42,
       "P2": 2,
-      "none": 256,
+      "none": 257,
       "total": 316
     },
     "mappingTotals": {
       "handoffP0": 15,
-      "handoffP1": 43,
+      "handoffP1": 42,
       "handoffP2": 2,
-      "uncovered": 29
+      "uncovered": 28
     },
     "P0": [
       {
@@ -22767,59 +20768,6 @@
           "runtime": [
             "crates/l2-server/src/game_server/teleport.rs::refuse_karma_teleport",
             "crates/l2-server/src/game_server/npc_dialog.rs::on_npc_talk"
-          ]
-        },
-        "knownDivergences": 1,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "pvp.config_defaults",
-        "domain": "D5",
-        "title": "C4/Lisvus PvP, karma, party and request config defaults audit",
-        "conformanceClass": "uncovered",
-        "handoffPriority": "P1",
-        "reason": "uncovered: pure-core implementation exists (2 symbol(s)) and 1 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial; adapter registered but all 1 vectors are Unsupported (shape/runtime limitation); falls back to uncovered.",
-        "issue": "https://github.com/TON14/L2Solo/issues/332",
-        "status": "unsupported",
-        "executed": true,
-        "oracleVectors": {
-          "total": 1,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 1,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/pvp-flags.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "executed": 1,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 1
-        },
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-c4-rules-core/src/pvp.rs::PVP_FLAG_MS",
-            "crates/l2-cold-world-core/src/pk_drop.rs::PK_DROP_MIN_PK"
-          ],
-          "runtime": [
-            "crates/l2-server/src/config.rs::pk_death_drop_chance"
           ]
         },
         "knownDivergences": 1,
@@ -25894,7 +23842,7 @@
       "leanStatus": "math-model",
       "issue": "https://github.com/TON14/L2Solo/issues/322",
       "knownDivergences": 3,
-      "reason": "vector-executable: existing fixture-corpus test(s) exp_overhit_vectors_match_rust, exp_solo_kill_rate_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/17 oracle vectors executed); l2-c4-conformance adapter supported 17/17 vectors (pass 4, fail 13, unsupported 0).",
+      "reason": "vector-executable: existing fixture-corpus test(s) exp_overhit_vectors_match_rust, exp_solo_kill_rate_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/17 oracle vectors executed); l2-c4-conformance adapter supported 17/17 vectors (pass 7, fail 10, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-cold-world-core/src/rewards.rs::kill_base_rewards",
@@ -25912,7 +23860,7 @@
       "executed": true,
       "status": "fail",
       "reasons": [
-        "adapter: 13 vector(s) failed",
+        "adapter: 10 vector(s) failed",
         "existing tests: 2 passed"
       ],
       "oracleVectors": {
@@ -25980,8 +23928,8 @@
         "vectors": 17,
         "executed": 17,
         "supported": 17,
-        "pass": 4,
-        "fail": 13,
+        "pass": 7,
+        "fail": 10,
         "unsupported": 0,
         "allUnsupported": false
       },
@@ -26313,7 +24261,7 @@
       "leanStatus": "proven",
       "issue": null,
       "knownDivergences": 1,
-      "reason": "vector-executable: existing fixture-corpus test(s) exp_party_bonus_and_shares_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/13 oracle vectors executed); l2-c4-conformance adapter supported 13/13 vectors (pass 8, fail 5, unsupported 0).",
+      "reason": "vector-executable: existing fixture-corpus test(s) exp_party_bonus_and_shares_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/13 oracle vectors executed); l2-c4-conformance adapter supported 13/13 vectors (pass 13, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-party-core/src/shares.rs::party_bonus"
@@ -26325,9 +24273,9 @@
       },
       "blocking": false,
       "executed": true,
-      "status": "fail",
+      "status": "pass",
       "reasons": [
-        "adapter: 5 vector(s) failed",
+        "adapter: 13/13 vector(s) passed",
         "existing tests: 1 passed"
       ],
       "oracleVectors": {
@@ -26345,26 +24293,7 @@
       "referenceDivergenceIds": [
         "exp.party_bonus_table#1"
       ],
-      "divergenceAssessment": {
-        "kind": "mismatch",
-        "verdict": "documented",
-        "label": "documented divergence (confirm; not new)",
-        "matchingDivergenceIds": [
-          "exp.party_bonus_table#1"
-        ],
-        "crosswalkApplied": true,
-        "issue": "https://github.com/TON14/L2Solo/issues/291",
-        "note": "v2.1 canonical 10-entry table 1.0..1.72 with empty/>9 no-partyexprate fallback applied in C4Spec/vectors; frozen runtime keeps 1.71 (exp.party_bonus_table#1). Clean-core follow-up TON14/L2Solo#291 / TON14/L2Solo#363 (overall TON14/L2Solo#375); not an adapter bug.",
-        "divergences": [
-          {
-            "id": "exp.party_bonus_table#1",
-            "classification": "reference_divergence",
-            "severity": "low",
-            "summary": "Public emulators and pre-cutover JS disagree at the 9th row: Mobius C4 has 8 entries ending 1.67; Lisvus and pre-cutover JS use 9 entries ending 1.71. The retained 10-entry table (index 0..9 ending at 1.72) is publicly corroborated for entries 2-9: the official C3.06 patch note lists 2-8 = 30/39/50/54/58/63/67%, and public C4-era before-tables in the High Five Part 3 patch-notes translation and the High Five guide list 2-9 = 30/39/50/54/58/63/67/72% (publicly corroborating the 9th row 1.72; the C3.06 page stops at 8 and the 9th row is also verified in the internal reference table). L2 Classic (+10/+20/+30/+50/+60/+70/+80/+100% -> 1.1..2.0) and High Five (+10/+20/+30/+40/+50/+100/+110/+120% -> 1.1..1.5/2.0/2.1/2.2) use distinct tables recorded separately. Empty/>9 falls back to exactly 1.0 (no partyexprate). Frozen runtime still uses 1.71; clean-core follow-up (DEC-25).",
-            "issue": null
-          }
-        ]
-      },
+      "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -26379,8 +24308,8 @@
         "vectors": 13,
         "executed": 13,
         "supported": 13,
-        "pass": 8,
-        "fail": 5,
+        "pass": 13,
+        "fail": 0,
         "unsupported": 0,
         "allUnsupported": false
       },
@@ -26413,7 +24342,7 @@
       "leanStatus": "math-model",
       "issue": null,
       "knownDivergences": 2,
-      "reason": "vector-executable: existing fixture-corpus test(s) exp_party_bonus_and_shares_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/15 oracle vectors executed); l2-c4-conformance adapter supported 15/15 vectors (pass 2, fail 13, unsupported 0).",
+      "reason": "vector-executable: existing fixture-corpus test(s) exp_party_bonus_and_shares_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/15 oracle vectors executed); l2-c4-conformance adapter supported 15/15 vectors (pass 14, fail 1, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-party-core/src/shares.rs::shares_for_levels",
@@ -26427,7 +24356,7 @@
       "executed": true,
       "status": "fail",
       "reasons": [
-        "adapter: 13 vector(s) failed",
+        "adapter: 1 vector(s) failed",
         "existing tests: 1 passed"
       ],
       "oracleVectors": {
@@ -26488,8 +24417,8 @@
         "vectors": 15,
         "executed": 15,
         "supported": 15,
-        "pass": 2,
-        "fail": 13,
+        "pass": 14,
+        "fail": 1,
         "unsupported": 0,
         "allUnsupported": false
       },
@@ -26522,7 +24451,7 @@
       "leanStatus": "math-model",
       "issue": null,
       "knownDivergences": 1,
-      "reason": "vector-executable: existing fixture-corpus test(s) exp_party_bonus_and_shares_vectors_match_rust, exp_party_cutoff_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/12 oracle vectors executed); l2-c4-conformance adapter supported 12/12 vectors (pass 3, fail 9, unsupported 0).",
+      "reason": "vector-executable: existing fixture-corpus test(s) exp_party_bonus_and_shares_vectors_match_rust, exp_party_cutoff_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/12 oracle vectors executed); l2-c4-conformance adapter supported 12/12 vectors (pass 12, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-party-core/src/shares.rs::valid_member_indexes"
@@ -26534,9 +24463,9 @@
       },
       "blocking": false,
       "executed": true,
-      "status": "fail",
+      "status": "pass",
       "reasons": [
-        "adapter: 9 vector(s) failed",
+        "adapter: 12/12 vector(s) passed",
         "existing tests: 2 passed"
       ],
       "oracleVectors": {
@@ -26554,26 +24483,7 @@
       "referenceDivergenceIds": [
         "exp.party_valid_cutoff#1"
       ],
-      "divergenceAssessment": {
-        "kind": "mismatch",
-        "verdict": "documented",
-        "label": "documented divergence (confirm; not new)",
-        "matchingDivergenceIds": [
-          "exp.party_valid_cutoff#1"
-        ],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "rule has matching divergence id(s): exp.party_valid_cutoff#1; confirm they explain these mismatches (not new).",
-        "divergences": [
-          {
-            "id": "exp.party_valid_cutoff#1",
-            "classification": "reference_divergence",
-            "severity": "medium",
-            "summary": "Public references disagree with the internal canonical rule: Mobius C4 AUTO uses sqLevel >= sqLevelSum/(listSize^2); Lisvus ships PartyXpCutoffMethod=auto (percentage 3.0 fallback) and pre-cutover JS applies a marginal cutoff. Internal reference review (not a public citation; four-build cross-check) finds no cutoff and only a >=20-level exclusion from the bonus count (low-level members remain in sum(level^2) and shares). Frozen runtime keeps the old cutoff (DEC-25; clean-core follow-up).",
-            "issue": null
-          }
-        ]
-      },
+      "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -26588,8 +24498,8 @@
         "vectors": 12,
         "executed": 12,
         "supported": 12,
-        "pass": 3,
-        "fail": 9,
+        "pass": 12,
+        "fail": 0,
         "unsupported": 0,
         "allUnsupported": false
       },
@@ -26862,7 +24772,7 @@
       "leanStatus": "proven-component",
       "issue": null,
       "knownDivergences": 1,
-      "reason": "vector-executable: l2-c4-conformance adapter supported 8/8 vectors (pass 3, fail 5, unsupported 0).",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 8/8 vectors (pass 7, fail 1, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-party-core/src/shares.rs::party_bonus",
@@ -26878,7 +24788,7 @@
       "executed": true,
       "status": "fail",
       "reasons": [
-        "adapter: 5 vector(s) failed"
+        "adapter: 1 vector(s) failed"
       ],
       "oracleVectors": {
         "total": 8,
@@ -26929,8 +24839,8 @@
         "vectors": 8,
         "executed": 8,
         "supported": 8,
-        "pass": 3,
-        "fail": 5,
+        "pass": 7,
+        "fail": 1,
         "unsupported": 0,
         "allUnsupported": false
       },
@@ -43728,7 +41638,7 @@
       "leanStatus": "proven-component",
       "issue": "https://github.com/TON14/L2Solo/issues/291",
       "knownDivergences": 1,
-      "reason": "vector-executable: l2-c4-conformance adapter supported 6/7 vectors (pass 0, fail 6, unsupported 1).",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 6/7 vectors (pass 6, fail 0, unsupported 1).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-party-core/src/shares.rs::PARTY_REWARD_RADIUS",
@@ -43741,9 +41651,8 @@
       },
       "blocking": false,
       "executed": true,
-      "status": "fail",
+      "status": "unsupported",
       "reasons": [
-        "adapter: 6 vector(s) failed",
         "adapter: 1 vector(s) unsupported"
       ],
       "oracleVectors": {
@@ -43762,15 +41671,15 @@
         "party.reward_scope#1"
       ],
       "divergenceAssessment": {
-        "kind": "mismatch",
-        "verdict": "documented",
-        "label": "documented divergence (confirm; not new)",
+        "kind": "unsupported",
+        "verdict": "unsupported",
+        "label": "adapter limitation (not a mismatch)",
         "matchingDivergenceIds": [
           "party.reward_scope#1"
         ],
         "crosswalkApplied": true,
         "issue": "https://github.com/TON14/L2Solo/issues/291",
-        "note": "v2.1 canonical strict 3-D 1500 reward range and 10-entry/>=20/truncation+remainder party pipeline applied in C4Spec/vectors; frozen runtime keeps 2500 2-D and legacy party pipeline (party.reward_scope#1). Quest credit 2500/400 and pet radius 2500 remain separate. Clean-core follow-up TON14/L2Solo#291 / TON14/L2Solo#363 (overall TON14/L2Solo#375); not an adapter bug.",
+        "note": "adapter limitation (not a mismatch); related documented divergence(s): party.reward_scope#1",
         "divergences": [
           {
             "id": "party.reward_scope#1",
@@ -43795,8 +41704,8 @@
         "vectors": 7,
         "executed": 7,
         "supported": 6,
-        "pass": 0,
-        "fail": 6,
+        "pass": 6,
+        "fail": 0,
         "unsupported": 1,
         "allUnsupported": false
       },
@@ -43815,13 +41724,13 @@
       "ruleId": "pvp.config_defaults",
       "domain": "D5",
       "title": "C4/Lisvus PvP, karma, party and request config defaults audit",
-      "conformanceClass": "uncovered",
-      "handoffPriority": "P1",
+      "conformanceClass": "vector-executable",
+      "handoffPriority": "none",
       "classification": "data-verified",
       "leanStatus": "data-invariant",
       "issue": "https://github.com/TON14/L2Solo/issues/332",
       "knownDivergences": 1,
-      "reason": "uncovered: pure-core implementation exists (2 symbol(s)) and 1 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial; adapter registered but all 1 vectors are Unsupported (shape/runtime limitation); falls back to uncovered.",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 1/1 vectors (pass 0, fail 1, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-c4-rules-core/src/pvp.rs::PVP_FLAG_MS",
@@ -43833,18 +41742,18 @@
       },
       "blocking": false,
       "executed": true,
-      "status": "unsupported",
+      "status": "fail",
       "reasons": [
-        "adapter: 1 vector(s) unsupported"
+        "adapter: 1 vector(s) failed"
       ],
       "oracleVectors": {
         "total": 1,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 1,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterSupported": 1,
+        "unionLowerBound": 1,
+        "unionUpperBound": 1
       },
       "oracleFiles": [
         "oracle-vectors/pvp-flags.json"
@@ -43853,15 +41762,15 @@
         "pvp.config_defaults#1"
       ],
       "divergenceAssessment": {
-        "kind": "unsupported",
-        "verdict": "unsupported",
-        "label": "adapter limitation (not a mismatch)",
+        "kind": "mismatch",
+        "verdict": "documented",
+        "label": "documented divergence (confirm; not new)",
         "matchingDivergenceIds": [
           "pvp.config_defaults#1"
         ],
         "crosswalkApplied": false,
         "issue": null,
-        "note": "adapter limitation (not a mismatch); related documented divergence(s): pvp.config_defaults#1",
+        "note": "rule has matching divergence id(s): pvp.config_defaults#1; confirm they explain these mismatches (not new).",
         "divergences": [
           {
             "id": "pvp.config_defaults#1",
@@ -43883,11 +41792,11 @@
         "hasAdapter": true,
         "vectors": 1,
         "executed": 1,
-        "supported": 0,
+        "supported": 1,
         "pass": 0,
-        "fail": 0,
-        "unsupported": 1,
-        "allUnsupported": true
+        "fail": 1,
+        "unsupported": 0,
+        "allUnsupported": false
       },
       "existingTests": {
         "referenced": [],

@@ -24,7 +24,7 @@ use l2_cold_world_core::rewards::{
 use l2_hot_combat_core::distance_2d;
 use l2_hot_world_core::FLAG_ALIVE;
 use l2_party_core::{
-    shares_for_levels, PARTY_QUEST_MAX_HEIGHT_DIFFERENCE, PARTY_REWARD_RADIUS,
+    shares_for_levels, PARTY_QUEST_MAX_HEIGHT_DIFFERENCE, PARTY_QUEST_RADIUS, PARTY_REWARD_RADIUS,
 };
 use l2_progression_verified::resolve_exp_progression;
 
@@ -162,7 +162,7 @@ pub(super) fn party_quest_recipients(
             f64::from(npc_snap.x),
             f64::from(npc_snap.y),
         );
-        if distance > PARTY_REWARD_RADIUS {
+        if distance > PARTY_QUEST_RADIUS {
             continue;
         }
         if (f64::from(snap.z) - f64::from(npc_snap.z)).abs()
@@ -772,16 +772,18 @@ mod tests {
             now,
             &mut out,
         );
-        // 29 EXP / 2 SP with 3 equal level-1 members: bonus 1.39 ->
-        // round(29*1.39/3)=13 EXP and round(2*1.39/3)=1 SP each.
-        for &char_id in &f.chars {
-            assert_eq!(exp_state(&f.store, char_id), (1, 13, 1), "char {char_id}");
+        // C4 v2.1: 29 EXP / 2 SP with 3 equal level-1 members (bonus 1.39):
+        // floor(29*1.39/3)=13 EXP each; floor(2*1.39/3)=0 SP with remainder 2
+        // assigned to index 0 (default roll 0).
+        let expected = [(1, 13, 2), (1, 13, 0), (1, 13, 0)];
+        for (&char_id, &exp) in f.chars.iter().zip(expected.iter()) {
+            assert_eq!(exp_state(&f.store, char_id), exp, "char {char_id}");
         }
         let earned = earned_messages(&out);
         assert_eq!(earned.len(), 3, "one ConsoleText 95 per member: {earned:?}");
-        assert!(earned
-            .iter()
-            .all(|(_, text, params)| *text == 95 && params.as_slice() == [(1, 13), (1, 1)]));
+        assert!(earned.contains(&(1, 95, vec![(1, 13), (1, 2)])));
+        assert!(earned.contains(&(2, 95, vec![(1, 13), (1, 0)])));
+        assert!(earned.contains(&(3, 95, vec![(1, 13), (1, 0)])));
         for conn in [1u64, 2, 3] {
             let ops = opcodes_for(&out, conn);
             assert!(ops.contains(&0x04), "conn {conn} UserInfo: {ops:?}");
@@ -809,13 +811,13 @@ mod tests {
             now,
             &mut out,
         );
-        assert_eq!(exp_state(&f.store, f.chars[0]), (1, 19, 1));
-        assert_eq!(exp_state(&f.store, f.chars[1]), (1, 19, 1));
+        assert_eq!(exp_state(&f.store, f.chars[0]), (1, 18, 1));
+        assert_eq!(exp_state(&f.store, f.chars[1]), (1, 18, 1));
         assert_eq!(exp_state(&f.store, f.chars[2]), (1, 0, 0), "dead member earns nothing");
         let earned = earned_messages(&out);
         assert_eq!(earned.len(), 2, "only the two living members: {earned:?}");
         assert!(earned.iter().all(|(conn, text, params)| {
-            *text == 95 && params.as_slice() == [(1, 19), (1, 1)] && (*conn == 1 || *conn == 2)
+            *text == 95 && params.as_slice() == [(1, 18), (1, 1)] && (*conn == 1 || *conn == 2)
         }));
 
         // Offline/stale member C: excluded the same way.
@@ -834,8 +836,8 @@ mod tests {
             now2,
             &mut out2,
         );
-        assert_eq!(exp_state(&f2.store, f2.chars[0]), (1, 19, 1));
-        assert_eq!(exp_state(&f2.store, f2.chars[1]), (1, 19, 1));
+        assert_eq!(exp_state(&f2.store, f2.chars[0]), (1, 18, 1));
+        assert_eq!(exp_state(&f2.store, f2.chars[1]), (1, 18, 1));
         assert_eq!(exp_state(&f2.store, f2.chars[2]), (1, 0, 0), "offline member earns nothing");
         assert_eq!(earned_messages(&out2).len(), 2);
     }
@@ -857,9 +859,14 @@ mod tests {
             now,
             &mut out,
         );
+        // C4 v2.1: [20, 1] has gap 19 (< 20), so both share (bonus 1.3).
+        // Member 0 (weight 400/401) gets floor(2*1.3*400/401)=2 EXP; member 1 gets 0.
         assert_eq!(exp_state(&f.store, f.chars[0]), (20, 2, 0));
         assert_eq!(exp_state(&f.store, f.chars[1]), (1, 0, 0));
-        assert_eq!(earned_messages(&out), vec![(1, 95, vec![(1, 2), (1, 0)])]);
+        let earned = earned_messages(&out);
+        assert_eq!(earned.len(), 2, "{earned:?}");
+        assert!(earned.contains(&(1, 95, vec![(1, 2), (1, 0)])));
+        assert!(earned.contains(&(2, 95, vec![(1, 0), (1, 0)])));
     }
 
     #[test]
@@ -878,12 +885,12 @@ mod tests {
             now,
             &mut out,
         );
-        assert_eq!(exp_state(&f.store, f.chars[0]), (1, 13, 1));
-        assert_eq!(exp_state(&f.store, f.chars[1]), (1, 20, 1), "expMul 1.5: round(13*1.5)=20");
-        assert_eq!(exp_state(&f.store, f.chars[2]), (1, 13, 1));
+        assert_eq!(exp_state(&f.store, f.chars[0]), (1, 13, 2));
+        assert_eq!(exp_state(&f.store, f.chars[1]), (1, 20, 0), "expMul 1.5: round(13*1.5)=20");
+        assert_eq!(exp_state(&f.store, f.chars[2]), (1, 13, 0));
         let earned = earned_messages(&out);
-        assert!(earned.contains(&(2, 95, vec![(1, 20), (1, 1)])), "{earned:?}");
-        assert!(earned.contains(&(1, 95, vec![(1, 13), (1, 1)])), "{earned:?}");
+        assert!(earned.contains(&(2, 95, vec![(1, 20), (1, 0)])), "{earned:?}");
+        assert!(earned.contains(&(1, 95, vec![(1, 13), (1, 2)])), "{earned:?}");
 
         // Cap 1: max allowed EXP for level 1 is thresholds[1]-1 = 67. A starts at
         // 60 EXP and can accept only 7 of its 13 share (still level 1); the
@@ -900,15 +907,15 @@ mod tests {
             now2,
             &mut out2,
         );
-        assert_eq!(exp_state(&f2.store, f2.chars[0]), (1, 67, 1), "accepted EXP clamps to 67");
-        assert_eq!(exp_state(&f2.store, f2.chars[1]), (1, 13, 1));
-        assert_eq!(exp_state(&f2.store, f2.chars[2]), (1, 13, 1));
+        assert_eq!(exp_state(&f2.store, f2.chars[0]), (1, 67, 2), "accepted EXP clamps to 67");
+        assert_eq!(exp_state(&f2.store, f2.chars[1]), (1, 13, 0));
+        assert_eq!(exp_state(&f2.store, f2.chars[2]), (1, 13, 0));
         let earned2 = earned_messages(&out2);
         assert!(
-            earned2.contains(&(1, 95, vec![(1, 7), (1, 1)])),
+            earned2.contains(&(1, 95, vec![(1, 7), (1, 2)])),
             "capped member reports accepted EXP 7: {earned2:?}"
         );
-        assert!(earned2.contains(&(2, 95, vec![(1, 13), (1, 1)])), "{earned2:?}");
+        assert!(earned2.contains(&(2, 95, vec![(1, 13), (1, 0)])), "{earned2:?}");
     }
 
     #[test]
@@ -927,15 +934,15 @@ mod tests {
             now,
             &mut out,
         );
-        assert_eq!(exp_state(&f.store, f.chars[0]), (2, 69, 1), "A levels up and keeps 1 SP");
-        assert_eq!(exp_state(&f.store, f.chars[1]), (1, 19, 1), "killer stays level 1");
+        assert_eq!(exp_state(&f.store, f.chars[0]), (2, 68, 1), "A levels up and keeps 1 SP");
+        assert_eq!(exp_state(&f.store, f.chars[1]), (1, 18, 1), "killer stays level 1");
         let a_ops = opcodes_for(&out, 1);
         assert!(a_ops.contains(&0x2d), "A gets SocialAction level-up: {a_ops:?}");
         assert!(a_ops.contains(&0x04), "A gets UserInfo: {a_ops:?}");
         assert!(a_ops.contains(&0x0e), "A gets full StatusUpdate: {a_ops:?}");
         let a_texts = console_texts_for(&out, 1);
         assert!(
-            a_texts.iter().any(|(id, params)| *id == 95 && params.as_slice() == [(1, 19), (1, 1)]),
+            a_texts.iter().any(|(id, params)| *id == 95 && params.as_slice() == [(1, 18), (1, 1)]),
             "A ConsoleText 95: {a_texts:?}"
         );
         assert!(
@@ -974,8 +981,9 @@ mod tests {
             now,
             &mut out,
         );
-        for &char_id in &f.chars {
-            assert_eq!(exp_state(&f.store, char_id), (1, 17, 1), "char {char_id}");
+        let expected_oh = [(1, 16, 2), (1, 16, 0), (1, 16, 0)];
+        for (&char_id, &exp) in f.chars.iter().zip(expected_oh.iter()) {
+            assert_eq!(exp_state(&f.store, char_id), exp, "char {char_id}");
         }
         assert!(f.state.npc_world.overhit_context.is_empty(), "overhit context consumed");
         let killer_texts = console_texts_for(&out, 2);
@@ -992,14 +1000,11 @@ mod tests {
         }
         let earned = earned_messages(&out);
         assert_eq!(earned.len(), 3, "{earned:?}");
-        assert!(
-            earned
-                .iter()
-                .all(|(_, text, params)| *text == 95 && params.as_slice() == [(1, 17), (1, 1)]),
-            "{earned:?}"
-        );
+        assert!(earned.contains(&(1, 95, vec![(1, 16), (1, 2)])), "{earned:?}");
+        assert!(earned.contains(&(2, 95, vec![(1, 16), (1, 0)])), "{earned:?}");
+        assert!(earned.contains(&(3, 95, vec![(1, 16), (1, 0)])), "{earned:?}");
 
-        // Ineligible overhit context: no bonus and no 361 (normal 13/1 shares).
+        // Ineligible overhit context: no bonus and no 361 (normal 13/2,0,0 shares).
         let mut f2 = fixture(&[1, 1, 1], &[0, 0, 0], crate::config::C4_MAX_LEVEL);
         let now2 = f2.state.wall_clock.now_ms();
         f2.state.npc_world.overhit_context.insert(
@@ -1023,8 +1028,9 @@ mod tests {
             now2,
             &mut out2,
         );
-        for &char_id in &f2.chars {
-            assert_eq!(exp_state(&f2.store, char_id), (1, 13, 1), "char {char_id}");
+        let expected_in = [(1, 13, 2), (1, 13, 0), (1, 13, 0)];
+        for (&char_id, &exp) in f2.chars.iter().zip(expected_in.iter()) {
+            assert_eq!(exp_state(&f2.store, char_id), exp, "char {char_id}");
         }
         assert!(!console_texts_for(&out2, 2).iter().any(|(id, _)| *id == 361));
     }
@@ -1061,17 +1067,13 @@ mod tests {
             assert_eq!(a.karma, 4, "A washed 1 karma from 260 accepted EXP");
             assert_eq!(b.level, 20);
             assert_eq!(b.exp, 260, "B accepted its full 260 share");
-            assert_eq!(b.sp, 1);
+            assert_eq!(b.sp, 0);
             assert_eq!(b.karma, 2, "B washed 1 karma from 260 accepted EXP");
         }
         let earned = earned_messages(&out);
         assert_eq!(earned.len(), 2, "{earned:?}");
-        assert!(
-            earned
-                .iter()
-                .all(|(_, text, params)| *text == 95 && params.as_slice() == [(1, 260), (1, 1)]),
-            "{earned:?}"
-        );
+        assert!(earned.contains(&(1, 95, vec![(1, 260), (1, 1)])), "{earned:?}");
+        assert!(earned.contains(&(2, 95, vec![(1, 260), (1, 0)])), "{earned:?}");
     }
 
     #[test]
@@ -1120,13 +1122,13 @@ mod tests {
             &mut out2,
         );
         for &char_id in &f2.chars {
-            assert_eq!(exp_state(&f2.store, char_id), (7, 16, 1), "normal char {char_id}");
+            assert_eq!(exp_state(&f2.store, char_id), (7, 15, 1), "normal char {char_id}");
         }
         let earned2 = earned_messages(&out2);
         assert!(
             earned2
                 .iter()
-                .all(|(_, text, params)| *text == 95 && params.as_slice() == [(1, 16), (1, 1)]),
+                .all(|(_, text, params)| *text == 95 && params.as_slice() == [(1, 15), (1, 1)]),
             "{earned2:?}"
         );
     }

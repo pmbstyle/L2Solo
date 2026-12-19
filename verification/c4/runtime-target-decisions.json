@@ -79,20 +79,20 @@
       "known-divergence": 45,
       "model-only": 10,
       "runtime-path": 31,
-      "uncovered": 29,
-      "vector-executable": 184
+      "uncovered": 28,
+      "vector-executable": 185
     },
     "conformanceStatus": {
-      "pass": 100,
-      "fail": 32,
+      "pass": 102,
+      "fail": 30,
       "unsupported": 79,
       "not-executed": 105
     },
     "handoffPriority": {
       "P0": 15,
-      "P1": 43,
+      "P1": 42,
       "P2": 2,
-      "none": 256
+      "none": 257
     },
     "bridgedRules": 27,
     "bridgedProven": 25,
@@ -137,29 +137,29 @@
       "rulesAtTarget": 316
     },
     "conformance": {
-      "pass": 100,
-      "fail": 32,
+      "pass": 102,
+      "fail": 30,
       "unsupported": 79,
       "notExecuted": 105
     },
     "adapter": {
       "handled": 6002,
-      "supported": 5102,
-      "pass": 4861,
-      "fail": 241,
-      "unsupported": 900,
+      "supported": 5103,
+      "pass": 4900,
+      "fail": 203,
+      "unsupported": 899,
       "rulesWithAdapter": 207,
-      "rulesWithAdapterExecution": 179,
-      "rulesAllUnsupported": 28
+      "rulesWithAdapterExecution": 180,
+      "rulesAllUnsupported": 27
     },
     "existingOracle": {
       "executed": 549,
       "fileLevel": 626,
-      "unionLower": 5229,
-      "unionUpper": 5229,
+      "unionLower": 5230,
+      "unionUpper": 5230,
       "unionTotal": 7428,
-      "unionPct": 70.4,
-      "adapterSupportedPct": 68.69,
+      "unionPct": 70.41,
+      "adapterSupportedPct": 68.7,
       "adapterHandledPct": 80.8
     },
     "existingTests": {
@@ -171,15 +171,15 @@
       "complete": true
     },
     "mismatch": {
-      "rules": 32,
-      "vectors": 241,
-      "documentedRules": 32,
-      "documentedVectors": 241
+      "rules": 30,
+      "vectors": 203,
+      "documentedRules": 30,
+      "documentedVectors": 203
     },
     "crosswalk": {
-      "entries": 22,
-      "explained": 20,
-      "explainedRuntimeLag": 15,
+      "entries": 21,
+      "explained": 19,
+      "explainedRuntimeLag": 14,
       "unsupported": 2,
       "unapplied": 0
     },
@@ -209,15 +209,13 @@
       "exp.exp_mul_application",
       "exp.kill_pipeline_rounding",
       "exp.overhit_bonus",
-      "exp.party_bonus_table",
       "exp.party_shares",
-      "exp.party_valid_cutoff",
       "hit.blow_land",
       "hit.shield_block",
       "karma.exp_wash",
       "magic.resist_outcome",
       "party.group_scope",
-      "party.reward_scope",
+      "pvp.config_defaults",
       "quest.clan_sp_reward",
       "rates.preset_normalization",
       "rates.progression_profile",

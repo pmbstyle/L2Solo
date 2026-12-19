@@ -33,8 +33,10 @@ use l2_cold_world_core::rewards::{
 };
 use l2_cold_world_core::rng::{js_round, SliceRng};
 use l2_party_core::{
-    comp_shares_experience, normalized_level, party_bonus, shares_for_levels, valid_member_indexes,
-    PARTY_QUEST_MAX_HEIGHT_DIFFERENCE, PARTY_REWARD_RADIUS,
+    bonus_index, comp_shares_experience, low_level_count, normalized_level, party_bonus,
+    party_bonus_for_levels, party_bonus_with_rate, shares_for_levels,
+    shares_for_levels_with_rate_and_rolls, valid_member_indexes, PARTY_QUEST_MAX_HEIGHT_DIFFERENCE,
+    PARTY_QUEST_RADIUS, PARTY_REWARD_RADIUS,
 };
 use l2_progression_verified::{
     apply_exp_award, clamp_level, clamp_total_experience, effective_level_cap,
@@ -582,8 +584,18 @@ fn exp_kill_pipeline_rounding(vector: &Value) -> Outcome {
         .collect();
 
     if expected.get("rewardLevel").is_none() && expected.get("poolExp").is_some() {
-        let bonus = party_bonus(participants.len());
-        let raw_shares = shares_for_levels(&participants, base_exp, base_sp);
+        let party_exprate = jf(inputs, "partyExprate").unwrap_or(1.0);
+        let rolls_exp = usize_vec(inputs, "rollsExp");
+        let rolls_sp = usize_vec(inputs, "rollsSp");
+        let bonus = party_bonus_for_levels(&participants, party_exprate);
+        let raw_shares = shares_for_levels_with_rate_and_rolls(
+            &participants,
+            base_exp,
+            base_sp,
+            party_exprate,
+            &rolls_exp,
+            &rolls_sp,
+        );
         let exp_shares: Vec<i64> = raw_shares.iter().map(|s| s.exp).collect();
         let sp_shares: Vec<i64> = raw_shares.iter().map(|s| s.sp).collect();
         let mut diffs = Vec::new();
@@ -723,6 +735,17 @@ fn exp_kill_pipeline_rounding(vector: &Value) -> Outcome {
     finish(diffs)
 }
 
+fn usize_vec(v: &Value, key: &str) -> Vec<usize> {
+    arr(v, key)
+        .map(|a| {
+            a.iter()
+                .filter_map(as_i64)
+                .filter_map(|n| usize::try_from(n).ok())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 fn exp_party_bonus_table(vector: &Value) -> Outcome {
     let Some((inputs, expected)) = inputs_expected(vector) else {
         return Outcome::Unsupported("missing inputs/expected".to_string());
@@ -730,7 +753,11 @@ fn exp_party_bonus_table(vector: &Value) -> Outcome {
     let Some(count) = ji(inputs, "memberCount") else {
         return Outcome::Unsupported("party_bonus needs memberCount".to_string());
     };
-    let actual = party_bonus(count.max(0) as usize);
+    let actual = if let Some(rate) = jf(inputs, "partyExprate") {
+        party_bonus_with_rate(count.max(0) as usize, rate)
+    } else {
+        party_bonus(count.max(0) as usize)
+    };
     let mut diffs = Vec::new();
     match jf(expected, "bonus") {
         Some(exp) => cmp_f("bonus", exp, actual, &mut diffs),
@@ -759,16 +786,22 @@ fn exp_party_valid_cutoff(vector: &Value) -> Outcome {
             n * n
         })
         .sum();
-    let n = levels.len();
-    let prev_bonus = party_bonus(n.saturating_sub(1));
-    let current_bonus = party_bonus(n);
-    let cutoff = squared_sum * (1.0 - (1.0 / (1.0 + current_bonus - prev_bonus)));
+    let party_exprate = jf(inputs, "partyExprate").unwrap_or(1.0);
+    let current_bonus = party_bonus_for_levels(&levels, party_exprate);
     let mut diffs = Vec::new();
     if expected.get("validIndexes").is_none() && expected.get("bonus").is_some() {
         let mut checked = false;
         if let Some(exp) = jf(expected, "bonus") {
             checked = true;
             cmp_f("bonus", exp, current_bonus, &mut diffs);
+        }
+        if let Some(exp) = ji(expected, "bonusIndex") {
+            checked = true;
+            cmp_i("bonusIndex", exp, bonus_index(&levels) as i64, &mut diffs);
+        }
+        if let Some(exp) = ji(expected, "lowLevelCount") {
+            checked = true;
+            cmp_i("lowLevelCount", exp, low_level_count(&levels) as i64, &mut diffs);
         }
         if let Some(exp) = ji(expected, "eligibleCount") {
             checked = true;
@@ -783,6 +816,9 @@ fn exp_party_valid_cutoff(vector: &Value) -> Outcome {
         }
         return finish(diffs);
     }
+    let n = levels.len();
+    let prev_bonus = party_bonus(n.saturating_sub(1));
+    let cutoff = squared_sum * (1.0 - (1.0 / (1.0 + party_bonus(n) - prev_bonus)));
     match expected.get("validIndexes") {
         Some(exp) => cmp_val("validIndexes", exp, &json!(valid), &mut diffs),
         None => return Outcome::Unsupported("expected validIndexes missing".to_string()),
@@ -816,7 +852,17 @@ fn exp_party_shares(vector: &Value) -> Outcome {
     let (Some(exp), Some(sp)) = (jf(inputs, "exp"), jf(inputs, "sp")) else {
         return Outcome::Unsupported("party_shares needs exp/sp".to_string());
     };
-    let shares = shares_for_levels(&levels, exp, sp);
+    let party_exprate = jf(inputs, "partyExprate").unwrap_or(1.0);
+    let rolls_exp = usize_vec(inputs, "rollsExp");
+    let rolls_sp = usize_vec(inputs, "rollsSp");
+    let shares = shares_for_levels_with_rate_and_rolls(
+        &levels,
+        exp,
+        sp,
+        party_exprate,
+        &rolls_exp,
+        &rolls_sp,
+    );
     let mut diffs = Vec::new();
     if expected.get("shares").is_none()
         && (expected.get("expShares").is_some() || expected.get("bonus").is_some())
@@ -824,7 +870,12 @@ fn exp_party_shares(vector: &Value) -> Outcome {
         let mut checked = false;
         if let Some(exp_bonus) = jf(expected, "bonus") {
             checked = true;
-            cmp_f("bonus", exp_bonus, party_bonus(levels.len()), &mut diffs);
+            cmp_f(
+                "bonus",
+                exp_bonus,
+                party_bonus_for_levels(&levels, party_exprate),
+                &mut diffs,
+            );
         }
         if let Some(exp_shares) = expected.get("expShares") {
             checked = true;
@@ -1700,7 +1751,7 @@ fn member_eligible(member: &Value, npc_z: f64) -> bool {
         && in_world
         && !leaving
         && !is_bot
-        && distance <= PARTY_REWARD_RADIUS
+        && distance <= PARTY_QUEST_RADIUS
         && (z - npc_z).abs() <= PARTY_QUEST_MAX_HEIGHT_DIFFERENCE
 }
 
@@ -3063,9 +3114,19 @@ fn party_group_scope(vector: &Value) -> Outcome {
     let channel_extra = arr(inputs, "channelExtraLevels")
         .cloned()
         .unwrap_or_default();
-    let bonus = party_bonus(levels.len());
+    let party_exprate = jf(inputs, "partyExprate").unwrap_or(1.0);
+    let rolls_exp = usize_vec(inputs, "rollsExp");
+    let rolls_sp = usize_vec(inputs, "rollsSp");
+    let bonus = party_bonus_for_levels(&levels, party_exprate);
     let valid = valid_member_indexes(&levels);
-    let shares = shares_for_levels(&levels, exp, sp);
+    let shares = shares_for_levels_with_rate_and_rolls(
+        &levels,
+        exp,
+        sp,
+        party_exprate,
+        &rolls_exp,
+        &rolls_sp,
+    );
     let npc_kind = js(inputs, "npcKind").unwrap_or("ordinary");
     let command_channel = jbool(inputs, "commandChannel").unwrap_or(false);
     let mut diffs = Vec::new();

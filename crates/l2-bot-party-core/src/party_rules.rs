@@ -1843,8 +1843,9 @@ mod tests {
 
     #[test]
     fn test_comp_shares_experience_beginners() {
-        // Levels 1 & 4 do not share XP because 1^2 < cutoff
-        assert!(!comp_shares_experience(&[1.0, 4.0]));
+        // Canonical C4 v2.1: gap >= 20 excludes from bonus count; small gaps share.
+        assert!(comp_shares_experience(&[1.0, 4.0]));
+        assert!(!comp_shares_experience(&[1.0, 21.0]));
         assert!(comp_shares_experience(&[20.0, 21.0, 19.0]));
         assert!(comp_shares_experience(&[1.0]));
         assert!(!comp_shares_experience(&[f64::NAN, 10.0]));
