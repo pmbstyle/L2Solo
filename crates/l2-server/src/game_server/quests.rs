@@ -25,7 +25,7 @@ use l2_quest_core::declarative::{
 };
 use l2_quest_core::low_level_defs;
 use l2_quest_core::registry::disabled_reason;
-use l2_cold_world_core::rewards::{quest_adena_rate, quest_rates, quest_reward_experience};
+use l2_cold_world_core::rewards::{c4_quest_reward_experience, quest_adena_rate, quest_rates};
 use l2_world_data::ADENA_ITEM_ID;
 
 use crate::data_loader::LoadedWorldData;
@@ -784,7 +784,7 @@ fn apply_step_and_notify(
         general.quest_sp_rate,
     );
     let (scaled_exp, scaled_sp) =
-        quest_reward_experience(step.exp, step.sp, quest_exp_rate, quest_sp_rate, exp_mul);
+        c4_quest_reward_experience(step.exp, step.sp, quest_exp_rate, quest_sp_rate, exp_mul);
     // JS `QuestStep.apply` emits the earned-exp ConsoleText and refreshes UserInfo
     // whenever the raw step requests EXP/SP (`exp || sp`), even if configured
     // rates scale the award to 0/0.
@@ -2226,16 +2226,16 @@ mod tests {
         ));
         drop(state);
         let pkts = packets_from(&out);
-        // questExp = preset 10 * questExpRate 3.0 = 30; expMul 0.22:
-        // round(1000 * 30 * 0.22) = 6600. questSp = 10 * 4.0 = 40 -> 400.
+        // questExp = preset 10 * questExpRate 3.0 = 30; expMul 0.22 applies to both EXP and SP:
+        // round(1000 * 30 * 0.22) = 6600; questSp = 10 * 4.0 = 40 -> round(10 * 40 * 0.22) = 88.
         assert_eq!(
             console_text_params(&pkts, 95),
-            Some(vec![6_600, 400]),
+            Some(vec![6_600, 88]),
             "ConsoleText 95 must carry the scaled quest EXP/SP"
         );
         let ch = runtime.store.lock().unwrap().character_by_id(char_id).unwrap();
         assert_eq!(ch.exp, exp_before + 6_600);
-        assert_eq!(ch.sp, sp_before + 400);
+        assert_eq!(ch.sp, sp_before + 88);
         assert_eq!(ch.level, level_before);
 
         // Negative control: remove the grade-penalized equipment -> expMul 1.0,
@@ -2284,7 +2284,7 @@ mod tests {
         );
         let ch2 = runtime.store.lock().unwrap().character_by_id(char_id).unwrap();
         assert_eq!(ch2.exp, exp_before + 6_600 + 30_000);
-        assert_eq!(ch2.sp, sp_before + 400 + 400);
+        assert_eq!(ch2.sp, sp_before + 88 + 400);
     }
 
     #[test]
