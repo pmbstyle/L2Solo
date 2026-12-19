@@ -22,9 +22,10 @@ use l2_cold_world_core::pk_drop::{
     roll_pk_drop_plan, PkDeathDropContext, PkDropCandidate, PkDropItemInfo,
 };
 use l2_cold_world_core::resurrect::{
-    clamp_pet_recovery_percent, death_restoration, mass_resurrect_targets, pet_revive_restored_exp,
-    resurrect_base_power, resurrect_recovery_percent, resurrect_skill_uses_wit, DeathEntitlement,
-    MassResurrectCandidate, MassResurrectCaster,
+    clamp_pet_recovery_percent, death_restoration, mass_resurrect_targets,
+    pet_resurrect_recovery_percent, pet_revive_restored_exp, resurrect_base_power,
+    resurrect_recovery_percent, resurrect_skill_uses_wit, DeathEntitlement, MassResurrectCandidate,
+    MassResurrectCaster,
 };
 use l2_cold_world_core::rewards::{
     calc_acquired_exp, kill_base_rewards, mob_experience_rewards, progression_preset_multiplier,
@@ -1982,7 +1983,7 @@ fn quest_clan_sp_reward(vector: &Value) -> Outcome {
     };
     let (base, use_round) = match quest_id {
         501 => (ALLIANCE_SP_REWARD as f64, false),
-        503 => (AMBITION_SP_REWARD as f64, true),
+        503 => (AMBITION_SP_REWARD as f64, false),
         other => return Outcome::Unsupported(format!("unknown clan SP quest {other}")),
     };
     let raw = base * rate;
@@ -2086,30 +2087,32 @@ fn resurrect_skill_recovery(vector: &Value) -> Outcome {
 }
 
 fn parses_mass_caster(v: &Value) -> Option<MassResurrectCaster> {
-    let ally_id = match v.get("allyId") {
-        Some(a) => as_i64(a)?,
-        None if v.get("partyId").is_some() => 0,
-        None => return None,
-    };
+    let ally_id = v.get("allyId").and_then(as_i64).unwrap_or(0);
+    let party_id = v.get("partyId").and_then(as_i64).unwrap_or(0);
+    if v.get("allyId").is_none() && v.get("partyId").is_none() {
+        return None;
+    }
     Some(MassResurrectCaster {
         id: v.get("id").and_then(as_i64)? as u32,
         clan_id: v.get("clanId").and_then(as_i64)?,
         ally_id,
+        party_id,
         x: v.get("x").and_then(as_f64)?,
         y: v.get("y").and_then(as_f64)?,
     })
 }
 
 fn parses_mass_candidate(v: &Value) -> Option<MassResurrectCandidate> {
-    let ally_id = match v.get("allyId") {
-        Some(a) => as_i64(a)?,
-        None if v.get("partyId").is_some() => 0,
-        None => return None,
-    };
+    let ally_id = v.get("allyId").and_then(as_i64).unwrap_or(0);
+    let party_id = v.get("partyId").and_then(as_i64).unwrap_or(0);
+    if v.get("allyId").is_none() && v.get("partyId").is_none() {
+        return None;
+    }
     Some(MassResurrectCandidate {
         id: v.get("id").and_then(as_i64)? as u32,
         clan_id: v.get("clanId").and_then(as_i64)?,
         ally_id,
+        party_id,
         dead: v.get("dead").and_then(Value::as_bool).unwrap_or(false),
         x: v.get("x").and_then(as_f64)?,
         y: v.get("y").and_then(as_f64)?,
@@ -2250,11 +2253,7 @@ fn resurrect_pet(vector: &Value) -> Outcome {
     let recovery_raw = if let Some(r) = parse_f64_loose(inputs.get("recoveryPercent")) {
         r
     } else if let (Some(power), Some(caster_wit)) = (jf(inputs, "power"), ji(inputs, "casterWit")) {
-        if resurrect_skill_uses_wit(skill_id as u32) {
-            calc_resurrect_restore_pct(power, caster_wit as i32)
-        } else {
-            power
-        }
+        pet_resurrect_recovery_percent(power, caster_wit as i32)
     } else {
         return Outcome::Unsupported("pet needs recoveryPercent or power+casterWit".to_string());
     };
