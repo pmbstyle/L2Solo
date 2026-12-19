@@ -10,7 +10,7 @@
 use std::sync::OnceLock;
 
 use crate::{
-    arr, as_f64, as_i64, b, cmp_b, cmp_f, cmp_i, cmp_s, finish, i, obj, opt_i, s, u,
+    arr, as_f64, as_i64, as_u64, b, cmp_b, cmp_f, cmp_i, cmp_s, cmp_u, finish, i, obj, opt_i, s, u,
     AdapterFn, Outcome,
 };
 use super::d4::cmp_value;
@@ -1866,10 +1866,81 @@ fn skill_cleanse_cancel_bane(vector: &Value) -> Outcome {
             || options.get("skillId").is_some()
             || options.get("maxLevel").is_some()
         {
-            return Outcome::Unsupported(
-                "skill.cleanse_cancel_bane: cleanse matching/removal (category/skillId/maxLevel) lives in private l2-server apply_skill_cleanse; resolve_rule only resolves cleanse config from skill data and the vector carries effects/options directly"
-                    .into(),
-            );
+            let Some(expected) = expected_of(vector) else {
+                return Outcome::Unsupported("missing expected".into());
+            };
+            if expected.get("removed").is_none() && expected.get("kept").is_none() {
+                return Outcome::Unsupported("skill.cleanse_cancel_bane: missing expected removed/kept".into());
+            }
+            let Some(effects) = inputs.get("effects").and_then(Value::as_array) else {
+                return Outcome::Unsupported("skill.cleanse_cancel_bane: missing effects array".into());
+            };
+            let opt_cat = match options.get("category") {
+                None | Some(Value::Null) => None,
+                Some(Value::String(st)) => Some(st.as_str()),
+                Some(_) => {
+                    return Outcome::Unsupported("skill.cleanse_cancel_bane: invalid category".into());
+                }
+            };
+            let opt_sid = match options.get("skillId") {
+                None | Some(Value::Null) => None,
+                Some(v) => match as_i64(v).and_then(|n| i32::try_from(n).ok()) {
+                    Some(id) => Some(id),
+                    None => return Outcome::Unsupported("skill.cleanse_cancel_bane: invalid skillId".into()),
+                },
+            };
+            let opt_max_lv = match options.get("maxLevel") {
+                None | Some(Value::Null) => None,
+                Some(v) => match as_i64(v).and_then(|n| i32::try_from(n).ok()) {
+                    Some(lv) => Some(lv),
+                    None => return Outcome::Unsupported("skill.cleanse_cancel_bane: invalid maxLevel".into()),
+                },
+            };
+            let mut removed = Vec::new();
+            let mut kept = Vec::new();
+            for eff in effects {
+                let Some(key) = eff.get("key").and_then(Value::as_str) else {
+                    return Outcome::Unsupported("skill.cleanse_cancel_bane: invalid effect key".into());
+                };
+                let Some(cat) = eff.get("category").and_then(Value::as_str) else {
+                    return Outcome::Unsupported("skill.cleanse_cancel_bane: invalid effect category".into());
+                };
+                let Some(sid) = eff
+                    .get("skillId")
+                    .and_then(as_i64)
+                    .and_then(|n| i32::try_from(n).ok())
+                else {
+                    return Outcome::Unsupported("skill.cleanse_cancel_bane: invalid effect skillId".into());
+                };
+                let Some(lv) = eff
+                    .get("level")
+                    .and_then(as_i64)
+                    .and_then(|n| i32::try_from(n).ok())
+                else {
+                    return Outcome::Unsupported("skill.cleanse_cancel_bane: invalid effect level".into());
+                };
+                if l2_skills_core::lifecycle::cleanse_matches(
+                    key, cat, sid, lv, opt_cat, opt_sid, opt_max_lv,
+                ) {
+                    removed.push(Value::String(key.to_string()));
+                } else {
+                    kept.push(Value::String(key.to_string()));
+                }
+            }
+            let mut diffs = Vec::new();
+            if let Some(exp_rem) = expected.get("removed") {
+                let act_rem = Value::Array(removed);
+                if exp_rem != &act_rem {
+                    diffs.push(format!("removed: expected {exp_rem}, actual {act_rem}"));
+                }
+            }
+            if let Some(exp_kept) = expected.get("kept") {
+                let act_kept = Value::Array(kept);
+                if exp_kept != &act_kept {
+                    diffs.push(format!("kept: expected {exp_kept}, actual {act_kept}"));
+                }
+            }
+            return finish(diffs);
         }
         if options.get("rolls").is_some()
             || options.get("maxCancelled").is_some()
@@ -1895,11 +1966,86 @@ fn skillreq_conditions_and_reagents(vector: &Value) -> Outcome {
     let Some(inputs) = inputs_of(vector) else {
         return Outcome::Unsupported("missing inputs".into());
     };
-    if inputs.get("op").is_some() {
-        return Outcome::Unsupported(
-            "skillreq.conditions_and_reagents: charge lifecycle (add/consume/expire/death) lives in private l2-server skill runtime; l2-cold-world-core exposes CHARGE_EXPIRY_MS only and no public pure charge-state transition"
-                .into(),
-        );
+    if let Some(op_val) = inputs.get("op") {
+        let Some(op) = op_val.as_str() else {
+            return Outcome::Unsupported("skillreq.conditions_and_reagents: invalid non-string op".into());
+        };
+        let Some(expected) = expected_of(vector) else {
+            return Outcome::Unsupported("missing expected".into());
+        };
+        let Some(current) = inputs
+            .get("current")
+            .and_then(as_i64)
+            .and_then(|n| i32::try_from(n).ok())
+        else {
+            return Outcome::Unsupported("skillreq.conditions_and_reagents: invalid current charges".into());
+        };
+        let mut diffs = Vec::new();
+        match op {
+            "add" => {
+                let Some(max) = inputs
+                    .get("max")
+                    .and_then(as_i64)
+                    .and_then(|n| i32::try_from(n).ok())
+                else {
+                    return Outcome::Unsupported("skillreq.conditions_and_reagents: invalid max charges".into());
+                };
+                if expected.get("charges").is_none() {
+                    return Outcome::Unsupported("skillreq.conditions_and_reagents: missing expected.charges".into());
+                }
+                let next = l2_skills_core::lifecycle::next_charge_add(current, 1, max);
+                if let Some(v) = expected.get("charges") {
+                    match as_i64(v) {
+                        Some(x) => cmp_i("charges", x, i64::from(next), &mut diffs),
+                        None => diffs.push(format!("charges: expected int {v}")),
+                    }
+                }
+                if let Some(v) = expected.get("expiryMs") {
+                    match as_u64(v) {
+                        Some(x) => cmp_u("expiryMs", x, l2_skills_core::lifecycle::CHARGE_EXPIRY_MS, &mut diffs),
+                        None => diffs.push(format!("expiryMs: expected uint {v}")),
+                    }
+                }
+                return finish(diffs);
+            }
+            "consume" => {
+                let Some(need) = inputs
+                    .get("need")
+                    .and_then(as_i64)
+                    .and_then(|n| i32::try_from(n).ok())
+                else {
+                    return Outcome::Unsupported("skillreq.conditions_and_reagents: invalid need charges".into());
+                };
+                if expected.get("allowed").is_none() && expected.get("charges").is_none() {
+                    return Outcome::Unsupported("skillreq.conditions_and_reagents: missing expected allowed/charges".into());
+                }
+                let (allowed, next) = l2_skills_core::lifecycle::next_charge_consume(current, need);
+                if let Some(v) = expected.get("allowed") {
+                    match v.as_bool() {
+                        Some(x) => cmp_b("allowed", x, allowed, &mut diffs),
+                        None => diffs.push(format!("allowed: expected bool {v}")),
+                    }
+                }
+                if let Some(v) = expected.get("charges") {
+                    match as_i64(v) {
+                        Some(x) => cmp_i("charges", x, i64::from(next), &mut diffs),
+                        None => diffs.push(format!("charges: expected int {v}")),
+                    }
+                }
+                return finish(diffs);
+            }
+            "expire" | "death" => {
+                return Outcome::Unsupported(
+                    "skillreq.conditions_and_reagents: expire/death reset happens in session state handler"
+                        .into(),
+                );
+            }
+            _ => {
+                return Outcome::Unsupported(format!(
+                    "skillreq.conditions_and_reagents: unknown charge op {op}"
+                ));
+            }
+        }
     }
     if inputs.get("requirements").is_some() {
         return Outcome::Unsupported(

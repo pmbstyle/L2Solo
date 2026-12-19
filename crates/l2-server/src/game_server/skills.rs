@@ -1858,17 +1858,15 @@ fn apply_skill_cleanse(
     }
     let matches = |eff: &super::effects::ActiveEffect| -> bool {
         semantic.cleanse.iter().any(|entry| {
-            let level_ok = entry.max_level.is_none_or(|max| eff.level <= max);
-            if !level_ok {
-                return false;
-            }
-            if let Some(skill_id) = entry.skill_id {
-                return eff.id as i32 == skill_id;
-            }
-            match entry.category {
-                Some(category) => eff.key == category || eff.category == category,
-                None => false,
-            }
+            l2_skills_core::lifecycle::cleanse_matches(
+                &eff.key,
+                &eff.category,
+                eff.id as i32,
+                eff.level,
+                entry.category,
+                entry.skill_id,
+                entry.max_level,
+            )
         })
     };
     if let Some(&target_conn) = state.char_to_conn.get(&i64::from(cast.target_id)) {

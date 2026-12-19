@@ -7,12 +7,12 @@
     "timestamps": false,
     "inputs": {
       "mapping.json": {
-        "sha256": "51f36a850060c51ac63b3467843e591809129b78b00ae7fd8bc3f8322ab68bd9",
-        "bytes": 644604
+        "sha256": "bc4b5946811b141857021253c78fbc4232443daa170ad22c048d9ac151068cb5",
+        "bytes": 644196
       },
       "adapter-results.json": {
-        "sha256": "1cf207653a9663d8e3ebc68595b0cc5522464f4125e519fcc72c03fee06087c8",
-        "bytes": 319429
+        "sha256": "5f21f9e35d8638d2e3be8fcdb823e1b1b46d05bdbe20bdbe82243d9a7682734a",
+        "bytes": 314954
       },
       "existing-test-results.json": {
         "sha256": "b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6",
@@ -52,9 +52,9 @@
         "not-executed": 101
       },
       "byConformanceClass": {
-        "vector-executable": 195,
+        "vector-executable": 197,
         "known-divergence": 38,
-        "uncovered": 25,
+        "uncovered": 23,
         "runtime-path": 31,
         "data-only": 17,
         "model-only": 10
@@ -74,10 +74,10 @@
       "files": 103,
       "total": 7428,
       "adapterHandled": 6249,
-      "adapterSupported": 5544,
-      "adapterPass": 5533,
+      "adapterSupported": 5555,
+      "adapterPass": 5544,
       "adapterFail": 11,
-      "adapterUnsupported": 705,
+      "adapterUnsupported": 694,
       "executableByExistingOracleTests": 626,
       "fileLevelByExistingOracleTests": 626,
       "executedByExistingOracleTests": 549,
@@ -100,16 +100,16 @@
         "vectorsUpperBound": 495
       },
       "union": {
-        "lowerBound": 5598,
-        "upperBound": 5598,
+        "lowerBound": 5609,
+        "upperBound": 5609,
         "exact": true
       },
       "coverage": {
-        "adapterVerdictPct": 74.64,
+        "adapterVerdictPct": 74.78,
         "adapterHandledPct": 84.13,
         "existingOracleTestsPct": 7.39,
-        "combinedLowerBoundPct": 75.36,
-        "combinedUpperBoundPct": 75.36
+        "combinedLowerBoundPct": 75.51,
+        "combinedUpperBoundPct": 75.51
       },
       "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7428 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
     },
@@ -125,18 +125,18 @@
       "rules": 316,
       "rulesWithAdapter": 212,
       "rulesExecuted": 212,
-      "rulesSupported": 191,
+      "rulesSupported": 193,
       "rulesFullyPassing": 123,
       "rulesWithFailures": 5,
       "rulesWithUnsupported": 85,
-      "rulesAllUnsupported": 21,
+      "rulesAllUnsupported": 19,
       "vectors": 7428,
       "executed": 6249,
-      "supported": 5544,
-      "rulesWithAdapterExecution": 191,
-      "pass": 5533,
+      "supported": 5555,
+      "rulesWithAdapterExecution": 193,
+      "pass": 5544,
       "fail": 11,
-      "unsupported": 705
+      "unsupported": 694
     },
     "failures": {
       "adapter": 11,
@@ -159,21 +159,21 @@
       "openRules": 0
     },
     "unsupported": {
-      "vectors": 705,
+      "vectors": 694,
       "rules": 85,
-      "allUnsupportedRules": 21,
-      "allUnsupportedVectors": 377
+      "allUnsupportedRules": 19,
+      "allUnsupportedVectors": 314
     },
     "uncovered": {
-      "rules": 25,
+      "rules": 23,
       "noExecutorRules": 101,
-      "mappingTotal": 25
+      "mappingTotal": 23
     },
     "handoff": {
       "P0": 14,
-      "P1": 40,
+      "P1": 38,
       "P2": 2,
-      "none": 260,
+      "none": 262,
       "total": 316
     },
     "blocking": {
@@ -281,35 +281,35 @@
   },
   "byConformanceClass": {
     "vector-executable": {
-      "rules": 195,
-      "executed": 195,
+      "rules": 197,
+      "executed": 197,
       "notExecuted": 0,
       "passing": 126,
       "failing": 5,
-      "unsupported": 64,
+      "unsupported": 66,
       "byStatus": {
         "pass": 126,
         "fail": 5,
-        "unsupported": 64,
+        "unsupported": 66,
         "not-executed": 0
       },
       "oracleVectors": {
-        "total": 6023,
+        "total": 6086,
         "executableByExistingOracleTests": 626,
         "executedByExistingOracleTests": 549,
-        "adapterHandled": 5950,
-        "adapterSupported": 5544,
-        "unionLowerBound": 5598,
-        "unionUpperBound": 5598
+        "adapterHandled": 6013,
+        "adapterSupported": 5555,
+        "unionLowerBound": 5609,
+        "unionUpperBound": 5609
       },
       "adapter": {
-        "rulesWithAdapter": 192,
-        "rulesExecuted": 192,
-        "supported": 5544,
-        "executed": 5950,
-        "pass": 5533,
+        "rulesWithAdapter": 194,
+        "rulesExecuted": 194,
+        "supported": 5555,
+        "executed": 6013,
+        "pass": 5544,
         "fail": 11,
-        "unsupported": 406,
+        "unsupported": 458,
         "allUnsupportedRules": 1
       },
       "existingTests": {
@@ -320,7 +320,7 @@
         "failedTests": 0,
         "missingTestRefs": 0
       },
-      "percentOfRules": 61.71
+      "percentOfRules": 62.34
     },
     "known-divergence": {
       "rules": 38,
@@ -365,36 +365,36 @@
       "percentOfRules": 12.03
     },
     "uncovered": {
-      "rules": 25,
-      "executed": 16,
+      "rules": 23,
+      "executed": 14,
       "notExecuted": 9,
       "passing": 0,
       "failing": 0,
-      "unsupported": 16,
+      "unsupported": 14,
       "byStatus": {
         "pass": 0,
         "fail": 0,
-        "unsupported": 16,
+        "unsupported": 14,
         "not-executed": 9
       },
       "oracleVectors": {
-        "total": 382,
+        "total": 319,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 230,
+        "adapterHandled": 167,
         "adapterSupported": 0,
         "unionLowerBound": 0,
         "unionUpperBound": 0
       },
       "adapter": {
-        "rulesWithAdapter": 16,
-        "rulesExecuted": 16,
+        "rulesWithAdapter": 14,
+        "rulesExecuted": 14,
         "supported": 0,
-        "executed": 230,
+        "executed": 167,
         "pass": 0,
         "fail": 0,
-        "unsupported": 230,
-        "allUnsupportedRules": 16
+        "unsupported": 167,
+        "allUnsupportedRules": 14
       },
       "existingTests": {
         "rulesWithExistingTests": 0,
@@ -404,7 +404,7 @@
         "failedTests": 0,
         "missingTestRefs": 0
       },
-      "percentOfRules": 7.91
+      "percentOfRules": 7.28
     },
     "runtime-path": {
       "rules": 31,
@@ -646,19 +646,19 @@
         "executableByExistingOracleTests": 78,
         "executedByExistingOracleTests": 78,
         "adapterHandled": 2103,
-        "adapterSupported": 1919,
-        "unionLowerBound": 1925,
-        "unionUpperBound": 1925
+        "adapterSupported": 1930,
+        "unionLowerBound": 1936,
+        "unionUpperBound": 1936
       },
       "adapter": {
         "rulesWithAdapter": 59,
         "rulesExecuted": 59,
-        "supported": 1919,
+        "supported": 1930,
         "executed": 2103,
-        "pass": 1918,
+        "pass": 1929,
         "fail": 1,
-        "unsupported": 184,
-        "allUnsupportedRules": 3
+        "unsupported": 173,
+        "allUnsupportedRules": 1
       },
       "existingTests": {
         "rulesWithExistingTests": 23,
@@ -669,9 +669,8 @@
         "missingTestRefs": 0
       },
       "byClass": {
-        "vector-executable": 57,
+        "vector-executable": 59,
         "known-divergence": 10,
-        "uncovered": 2,
         "runtime-path": 2
       }
     },
@@ -916,10 +915,10 @@
     "files": 103,
     "total": 7428,
     "adapterHandled": 6249,
-    "adapterSupported": 5544,
-    "adapterPass": 5533,
+    "adapterSupported": 5555,
+    "adapterPass": 5544,
     "adapterFail": 11,
-    "adapterUnsupported": 705,
+    "adapterUnsupported": 694,
     "executableByExistingOracleTests": 626,
     "fileLevelByExistingOracleTests": 626,
     "executedByExistingOracleTests": 549,
@@ -942,16 +941,16 @@
       "vectorsUpperBound": 495
     },
     "union": {
-      "lowerBound": 5598,
-      "upperBound": 5598,
+      "lowerBound": 5609,
+      "upperBound": 5609,
       "exact": true
     },
     "coverage": {
-      "adapterVerdictPct": 74.64,
+      "adapterVerdictPct": 74.78,
       "adapterHandledPct": 84.13,
       "existingOracleTestsPct": 7.39,
-      "combinedLowerBoundPct": 75.36,
-      "combinedUpperBoundPct": 75.36
+      "combinedLowerBoundPct": 75.51,
+      "combinedUpperBoundPct": 75.51
     },
     "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7428 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
   },
@@ -1047,18 +1046,18 @@
     "rules": 316,
     "rulesWithAdapter": 212,
     "rulesExecuted": 212,
-    "rulesSupported": 191,
+    "rulesSupported": 193,
     "rulesFullyPassing": 123,
     "rulesWithFailures": 5,
     "rulesWithUnsupported": 85,
-    "rulesAllUnsupported": 21,
+    "rulesAllUnsupported": 19,
     "vectors": 7428,
     "executed": 6249,
-    "supported": 5544,
-    "rulesWithAdapterExecution": 191,
-    "pass": 5533,
+    "supported": 5555,
+    "rulesWithAdapterExecution": 193,
+    "pass": 5544,
     "fail": 11,
-    "unsupported": 705
+    "unsupported": 694
   },
   "failures": [
     {
@@ -1885,12 +1884,12 @@
     }
   },
   "unsupported": {
-    "vectors": 705,
+    "vectors": 694,
     "rules": 85,
     "withMatchingDivergence": 65,
     "allUnsupported": {
-      "count": 21,
-      "vectors": 377,
+      "count": 19,
+      "vectors": 314,
       "ruleIds": [
         "aggro.hate_table",
         "clan.invite_conditions",
@@ -1909,8 +1908,6 @@
         "siege.headquarters_and_siege_skills",
         "siege.registration_eligibility",
         "siege.relation_bits",
-        "skill.cleanse_cancel_bane",
-        "skillreq.conditions_and_reagents",
         "store.settlement_conservation",
         "trade.settlement_conservation"
       ],
@@ -1935,8 +1932,6 @@
         "siege.headquarters_and_siege_skills",
         "siege.registration_eligibility",
         "siege.relation_bits",
-        "skill.cleanse_cancel_bane",
-        "skillreq.conditions_and_reagents",
         "store.settlement_conservation",
         "trade.settlement_conservation"
       ]
@@ -1961,9 +1956,9 @@
       },
       {
         "ruleId": "skillreq.conditions_and_reagents",
-        "vectors": 36,
+        "vectors": 31,
         "messages": [
-          "skillreq.conditions_and_reagents: charge lifecycle (add/consume/expire/death) lives in private l2-server skill runtime; l2-cold-world-core exposes CHARGE_EXPIRY_MS only and no public pure charge-state transition",
+          "skillreq.conditions_and_reagents: expire/death reset happens in session state handler",
           "skillreq.conditions_and_reagents: reagent consumption / createItem material lifecycle lives in private l2-server skills/skill_requirements runtime; resolve_rule only resolves item_consume/create_item config from a skill id and the vector supplies skillType/counts directly",
           "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly"
         ],
@@ -1979,51 +1974,13 @@
             "issue": "https://github.com/TON14/L2Solo/issues/293"
           }
         ],
-        "allUnsupported": true,
+        "allUnsupported": false,
         "existingTestExecutable": false,
         "assessment": {
           "verdict": "unsupported",
-          "label": "all vectors unsupported - adapter cannot execute this rule (unsupported-shape limitation; not adapter-executable)",
+          "label": "adapter limitation (not a mismatch)",
           "crosswalkApplied": false,
-          "note": "all 36 vector(s) unsupported: adapter-shape limitation, not adapter-executable; rule has no existing-test coverage, so it is not executable by the current harness; related documented divergence(s): skillreq.conditions_and_reagents#1"
-        }
-      },
-      {
-        "ruleId": "skill.cleanse_cancel_bane",
-        "vectors": 27,
-        "messages": [
-          "skill.cleanse_cancel_bane: bane selection/removal (family+level+roll) lives in private l2-server skills runtime; l2-skills-core::skill_rules::resolve_rule exposes only bane_stack_families config and the vector carries effects/family/level/roll directly",
-          "skill.cleanse_cancel_bane: cancel attempt/rate selection (rolls/maxCancelled/landed) lives in private l2-server skills runtime; resolve_rule exposes only negate_stats/max_cancelled config and the vector carries effects/options directly",
-          "skill.cleanse_cancel_bane: cleanse matching/removal (category/skillId/maxLevel) lives in private l2-server apply_skill_cleanse; resolve_rule only resolves cleanse config from skill data and the vector carries effects/options directly",
-          "skill.cleanse_cancel_bane: negate removal (negateStats/negatePower) lives in private l2-server skills runtime; resolve_rule exposes only negate_stats/negate_power config and the vector carries effects/options directly"
-        ],
-        "matchingDivergenceIds": [
-          "skill.cleanse_cancel_bane#1",
-          "skill.cleanse_cancel_bane#2"
-        ],
-        "divergences": [
-          {
-            "id": "skill.cleanse_cancel_bane#1",
-            "classification": "implementation_gap",
-            "severity": "medium",
-            "summary": "D3b-2: cancel and bane casts execute no effect branch on hot; cleanse is implemented and tested per JS/native semantics (no dispellable filter).",
-            "issue": "https://github.com/TON14/L2Solo/issues/331"
-          },
-          {
-            "id": "skill.cleanse_cancel_bane#2",
-            "classification": "reference_divergence",
-            "severity": "medium",
-            "summary": "Public C4 skill effect data resolves most semantics: Purify 1018 Dispel-by-slot thresholds Poison/Bleed 3/7/9, Paralyze 1, Turn stone 1 at L2+; Cancel 1056 Dispel-by-category Buff rate 25 at all levels; Banes 1350/1351 fixed 80% on abnormal slots. JS/native mapping is unsupported; split rule and DEC-24; runtime gap #331.",
-            "issue": "https://github.com/TON14/L2Solo/issues/331"
-          }
-        ],
-        "allUnsupported": true,
-        "existingTestExecutable": false,
-        "assessment": {
-          "verdict": "unsupported",
-          "label": "all vectors unsupported - adapter cannot execute this rule (unsupported-shape limitation; not adapter-executable)",
-          "crosswalkApplied": false,
-          "note": "all 27 vector(s) unsupported: adapter-shape limitation, not adapter-executable; rule has no existing-test coverage, so it is not executable by the current harness; related documented divergence(s): skill.cleanse_cancel_bane#1, skill.cleanse_cancel_bane#2"
+          "note": "adapter limitation (not a mismatch); related documented divergence(s): skillreq.conditions_and_reagents#1"
         }
       },
       {
@@ -2135,6 +2092,43 @@
           "label": "all vectors unsupported - adapter cannot execute this rule (unsupported-shape limitation; not adapter-executable)",
           "crosswalkApplied": false,
           "note": "all 22 vector(s) unsupported: adapter-shape limitation, not adapter-executable; rule has no existing-test coverage, so it is not executable by the current harness; related documented divergence(s): progression.level_up_skills#1"
+        }
+      },
+      {
+        "ruleId": "skill.cleanse_cancel_bane",
+        "vectors": 21,
+        "messages": [
+          "skill.cleanse_cancel_bane: bane selection/removal (family+level+roll) lives in private l2-server skills runtime; l2-skills-core::skill_rules::resolve_rule exposes only bane_stack_families config and the vector carries effects/family/level/roll directly",
+          "skill.cleanse_cancel_bane: cancel attempt/rate selection (rolls/maxCancelled/landed) lives in private l2-server skills runtime; resolve_rule exposes only negate_stats/max_cancelled config and the vector carries effects/options directly",
+          "skill.cleanse_cancel_bane: negate removal (negateStats/negatePower) lives in private l2-server skills runtime; resolve_rule exposes only negate_stats/negate_power config and the vector carries effects/options directly"
+        ],
+        "matchingDivergenceIds": [
+          "skill.cleanse_cancel_bane#1",
+          "skill.cleanse_cancel_bane#2"
+        ],
+        "divergences": [
+          {
+            "id": "skill.cleanse_cancel_bane#1",
+            "classification": "implementation_gap",
+            "severity": "medium",
+            "summary": "D3b-2: cancel and bane casts execute no effect branch on hot; cleanse is implemented and tested per JS/native semantics (no dispellable filter).",
+            "issue": "https://github.com/TON14/L2Solo/issues/331"
+          },
+          {
+            "id": "skill.cleanse_cancel_bane#2",
+            "classification": "reference_divergence",
+            "severity": "medium",
+            "summary": "Public C4 skill effect data resolves most semantics: Purify 1018 Dispel-by-slot thresholds Poison/Bleed 3/7/9, Paralyze 1, Turn stone 1 at L2+; Cancel 1056 Dispel-by-category Buff rate 25 at all levels; Banes 1350/1351 fixed 80% on abnormal slots. JS/native mapping is unsupported; split rule and DEC-24; runtime gap #331.",
+            "issue": "https://github.com/TON14/L2Solo/issues/331"
+          }
+        ],
+        "allUnsupported": false,
+        "existingTestExecutable": false,
+        "assessment": {
+          "verdict": "unsupported",
+          "label": "adapter limitation (not a mismatch)",
+          "crosswalkApplied": false,
+          "note": "adapter limitation (not a mismatch); related documented divergence(s): skill.cleanse_cancel_bane#1, skill.cleanse_cancel_bane#2"
         }
       },
       {
@@ -8301,42 +8295,6 @@
       },
       {
         "ruleId": "skill.cleanse_cancel_bane",
-        "vectorId": "cleanse-category",
-        "file": "skill-restore.json",
-        "message": "skill.cleanse_cancel_bane: cleanse matching/removal (category/skillId/maxLevel) lives in private l2-server apply_skill_cleanse; resolve_rule only resolves cleanse config from skill data and the vector carries effects/options directly"
-      },
-      {
-        "ruleId": "skill.cleanse_cancel_bane",
-        "vectorId": "cleanse-max-level",
-        "file": "skill-restore.json",
-        "message": "skill.cleanse_cancel_bane: cleanse matching/removal (category/skillId/maxLevel) lives in private l2-server apply_skill_cleanse; resolve_rule only resolves cleanse config from skill data and the vector carries effects/options directly"
-      },
-      {
-        "ruleId": "skill.cleanse_cancel_bane",
-        "vectorId": "cleanse-max-level-inclusive",
-        "file": "skill-restore.json",
-        "message": "skill.cleanse_cancel_bane: cleanse matching/removal (category/skillId/maxLevel) lives in private l2-server apply_skill_cleanse; resolve_rule only resolves cleanse config from skill data and the vector carries effects/options directly"
-      },
-      {
-        "ruleId": "skill.cleanse_cancel_bane",
-        "vectorId": "cleanse-removes-non-dispellable",
-        "file": "skill-restore.json",
-        "message": "skill.cleanse_cancel_bane: cleanse matching/removal (category/skillId/maxLevel) lives in private l2-server apply_skill_cleanse; resolve_rule only resolves cleanse config from skill data and the vector carries effects/options directly"
-      },
-      {
-        "ruleId": "skill.cleanse_cancel_bane",
-        "vectorId": "cleanse-skill-id",
-        "file": "skill-restore.json",
-        "message": "skill.cleanse_cancel_bane: cleanse matching/removal (category/skillId/maxLevel) lives in private l2-server apply_skill_cleanse; resolve_rule only resolves cleanse config from skill data and the vector carries effects/options directly"
-      },
-      {
-        "ruleId": "skill.cleanse_cancel_bane",
-        "vectorId": "cleanse-skill-id-non-dispellable",
-        "file": "skill-restore.json",
-        "message": "skill.cleanse_cancel_bane: cleanse matching/removal (category/skillId/maxLevel) lives in private l2-server apply_skill_cleanse; resolve_rule only resolves cleanse config from skill data and the vector carries effects/options directly"
-      },
-      {
-        "ruleId": "skill.cleanse_cancel_bane",
         "vectorId": "negate-buff-power-0-all",
         "file": "skill-restore.json",
         "message": "skill.cleanse_cancel_bane: negate removal (negateStats/negatePower) lives in private l2-server skills runtime; resolve_rule exposes only negate_stats/negate_power config and the vector carries effects/options directly"
@@ -8475,45 +8433,15 @@
       },
       {
         "ruleId": "skillreq.conditions_and_reagents",
-        "vectorId": "charge-charge-add-0-to-1",
-        "file": "skillreq.json",
-        "message": "skillreq.conditions_and_reagents: charge lifecycle (add/consume/expire/death) lives in private l2-server skill runtime; l2-cold-world-core exposes CHARGE_EXPIRY_MS only and no public pure charge-state transition"
-      },
-      {
-        "ruleId": "skillreq.conditions_and_reagents",
-        "vectorId": "charge-charge-add-cap-3",
-        "file": "skillreq.json",
-        "message": "skillreq.conditions_and_reagents: charge lifecycle (add/consume/expire/death) lives in private l2-server skill runtime; l2-cold-world-core exposes CHARGE_EXPIRY_MS only and no public pure charge-state transition"
-      },
-      {
-        "ruleId": "skillreq.conditions_and_reagents",
-        "vectorId": "charge-charge-add-uncapped",
-        "file": "skillreq.json",
-        "message": "skillreq.conditions_and_reagents: charge lifecycle (add/consume/expire/death) lives in private l2-server skill runtime; l2-cold-world-core exposes CHARGE_EXPIRY_MS only and no public pure charge-state transition"
-      },
-      {
-        "ruleId": "skillreq.conditions_and_reagents",
-        "vectorId": "charge-charge-consume-fail",
-        "file": "skillreq.json",
-        "message": "skillreq.conditions_and_reagents: charge lifecycle (add/consume/expire/death) lives in private l2-server skill runtime; l2-cold-world-core exposes CHARGE_EXPIRY_MS only and no public pure charge-state transition"
-      },
-      {
-        "ruleId": "skillreq.conditions_and_reagents",
-        "vectorId": "charge-charge-consume-pass",
-        "file": "skillreq.json",
-        "message": "skillreq.conditions_and_reagents: charge lifecycle (add/consume/expire/death) lives in private l2-server skill runtime; l2-cold-world-core exposes CHARGE_EXPIRY_MS only and no public pure charge-state transition"
-      },
-      {
-        "ruleId": "skillreq.conditions_and_reagents",
         "vectorId": "charge-charge-death-clear",
         "file": "skillreq.json",
-        "message": "skillreq.conditions_and_reagents: charge lifecycle (add/consume/expire/death) lives in private l2-server skill runtime; l2-cold-world-core exposes CHARGE_EXPIRY_MS only and no public pure charge-state transition"
+        "message": "skillreq.conditions_and_reagents: expire/death reset happens in session state handler"
       },
       {
         "ruleId": "skillreq.conditions_and_reagents",
         "vectorId": "charge-charge-expire",
         "file": "skillreq.json",
-        "message": "skillreq.conditions_and_reagents: charge lifecycle (add/consume/expire/death) lives in private l2-server skill runtime; l2-cold-world-core exposes CHARGE_EXPIRY_MS only and no public pure charge-state transition"
+        "message": "skillreq.conditions_and_reagents: expire/death reset happens in session state handler"
       },
       {
         "ruleId": "skillreq.conditions_and_reagents",
@@ -8860,8 +8788,8 @@
     ]
   },
   "uncovered": {
-    "count": 25,
-    "mappingTotal": 25,
+    "count": 23,
+    "mappingTotal": 23,
     "rules": [
       {
         "ruleId": "exp.kill_reward_eligibility",
@@ -9244,117 +9172,6 @@
           ]
         },
         "knownDivergences": 2,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "skill.cleanse_cancel_bane",
-        "domain": "D3",
-        "title": "Cleanse, Cancel, Negate and Bane effect-removal rules",
-        "conformanceClass": "uncovered",
-        "handoffPriority": "P1",
-        "reason": "uncovered: pure-core implementation exists (1 symbol(s)) and 27 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial; adapter registered but all 27 vectors are Unsupported (shape/runtime limitation); falls back to uncovered.",
-        "issue": "https://github.com/TON14/L2Solo/issues/331",
-        "status": "unsupported",
-        "executed": true,
-        "oracleVectors": {
-          "total": 27,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 27,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/skill-restore.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "executed": 27,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 27
-        },
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-skills-core/src/skill_rules.rs::resolve_rule"
-          ],
-          "runtime": [
-            "crates/l2-server/src/game_server/skills.rs::apply_skill_cleanse",
-            "crates/l2-server/src/game_server/skills.rs::handle_skill_use_request"
-          ]
-        },
-        "knownDivergences": 2,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "skillreq.conditions_and_reagents",
-        "domain": "D3",
-        "title": "Active cast conditions, reagent/charge requirements, createItem and charge lifecycle",
-        "conformanceClass": "uncovered",
-        "handoffPriority": "P1",
-        "reason": "uncovered: pure-core implementation exists (1 symbol(s)) and 36 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial; adapter registered but all 36 vectors are Unsupported (shape/runtime limitation); falls back to uncovered.",
-        "issue": "https://github.com/TON14/L2Solo/issues/293",
-        "status": "unsupported",
-        "executed": true,
-        "oracleVectors": {
-          "total": 36,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 36,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/skillreq.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "executed": 36,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 36
-        },
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-skills-core/src/skill_rules.rs::resolve_rule"
-          ],
-          "runtime": [
-            "crates/l2-server/src/game_server/skill_requirements.rs::requirement_failure_text",
-            "crates/l2-server/src/game_server/skill_requirements.rs::active_skill_requirement_failure",
-            "crates/l2-server/src/game_server/skill_requirements.rs::resolve_create_item_spec",
-            "crates/l2-server/src/game_server/skill_requirements.rs::apply_create_item",
-            "crates/l2-server/src/game_server/skills.rs::skill_item_requirement",
-            "crates/l2-server/src/game_server/skills.rs::should_consume_skill_items",
-            "crates/l2-server/src/game_server/toggle_skills.rs::handle_toggle_request"
-          ]
-        },
-        "knownDivergences": 1,
         "modelCorrection": {
           "level": null,
           "label": null,
@@ -10316,16 +10133,16 @@
   "handoff": {
     "counts": {
       "P0": 14,
-      "P1": 40,
+      "P1": 38,
       "P2": 2,
-      "none": 260,
+      "none": 262,
       "total": 316
     },
     "mappingTotals": {
       "handoffP0": 14,
-      "handoffP1": 40,
+      "handoffP1": 38,
       "handoffP2": 2,
-      "uncovered": 25
+      "uncovered": 23
     },
     "P0": [
       {
@@ -11542,59 +11359,6 @@
         }
       },
       {
-        "ruleId": "skill.cleanse_cancel_bane",
-        "domain": "D3",
-        "title": "Cleanse, Cancel, Negate and Bane effect-removal rules",
-        "conformanceClass": "uncovered",
-        "handoffPriority": "P1",
-        "reason": "uncovered: pure-core implementation exists (1 symbol(s)) and 27 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial; adapter registered but all 27 vectors are Unsupported (shape/runtime limitation); falls back to uncovered.",
-        "issue": "https://github.com/TON14/L2Solo/issues/331",
-        "status": "unsupported",
-        "executed": true,
-        "oracleVectors": {
-          "total": 27,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 27,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/skill-restore.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "executed": 27,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 27
-        },
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-skills-core/src/skill_rules.rs::resolve_rule"
-          ],
-          "runtime": [
-            "crates/l2-server/src/game_server/skills.rs::apply_skill_cleanse",
-            "crates/l2-server/src/game_server/skills.rs::handle_skill_use_request"
-          ]
-        },
-        "knownDivergences": 2,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
         "ruleId": "skill.toggle_lifecycle",
         "domain": "D3",
         "title": "Toggle skill activation, upkeep drains, stop conditions and Fake Death/Relax state",
@@ -11644,64 +11408,6 @@
           ]
         },
         "knownDivergences": 0,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "skillreq.conditions_and_reagents",
-        "domain": "D3",
-        "title": "Active cast conditions, reagent/charge requirements, createItem and charge lifecycle",
-        "conformanceClass": "uncovered",
-        "handoffPriority": "P1",
-        "reason": "uncovered: pure-core implementation exists (1 symbol(s)) and 36 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial; adapter registered but all 36 vectors are Unsupported (shape/runtime limitation); falls back to uncovered.",
-        "issue": "https://github.com/TON14/L2Solo/issues/293",
-        "status": "unsupported",
-        "executed": true,
-        "oracleVectors": {
-          "total": 36,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 36,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/skillreq.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "executed": 36,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 36
-        },
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-skills-core/src/skill_rules.rs::resolve_rule"
-          ],
-          "runtime": [
-            "crates/l2-server/src/game_server/skill_requirements.rs::requirement_failure_text",
-            "crates/l2-server/src/game_server/skill_requirements.rs::active_skill_requirement_failure",
-            "crates/l2-server/src/game_server/skill_requirements.rs::resolve_create_item_spec",
-            "crates/l2-server/src/game_server/skill_requirements.rs::apply_create_item",
-            "crates/l2-server/src/game_server/skills.rs::skill_item_requirement",
-            "crates/l2-server/src/game_server/skills.rs::should_consume_skill_items",
-            "crates/l2-server/src/game_server/toggle_skills.rs::handle_toggle_request"
-          ]
-        },
-        "knownDivergences": 1,
         "modelCorrection": {
           "level": null,
           "label": null,
@@ -25968,13 +25674,13 @@
       "ruleId": "skill.cleanse_cancel_bane",
       "domain": "D3",
       "title": "Cleanse, Cancel, Negate and Bane effect-removal rules",
-      "conformanceClass": "uncovered",
-      "handoffPriority": "P1",
+      "conformanceClass": "vector-executable",
+      "handoffPriority": "none",
       "classification": "tested-only",
       "leanStatus": "proven-component",
       "issue": "https://github.com/TON14/L2Solo/issues/331",
       "knownDivergences": 2,
-      "reason": "uncovered: pure-core implementation exists (1 symbol(s)) and 27 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial; adapter registered but all 27 vectors are Unsupported (shape/runtime limitation); falls back to uncovered.",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 6/27 vectors (pass 6, fail 0, unsupported 21).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-skills-core/src/skill_rules.rs::resolve_rule"
@@ -25988,16 +25694,16 @@
       "executed": true,
       "status": "unsupported",
       "reasons": [
-        "adapter: 27 vector(s) unsupported"
+        "adapter: 21 vector(s) unsupported"
       ],
       "oracleVectors": {
         "total": 27,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 27,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterSupported": 6,
+        "unionLowerBound": 6,
+        "unionUpperBound": 6
       },
       "oracleFiles": [
         "oracle-vectors/skill-restore.json"
@@ -26045,11 +25751,11 @@
         "hasAdapter": true,
         "vectors": 27,
         "executed": 27,
-        "supported": 0,
-        "pass": 0,
+        "supported": 6,
+        "pass": 6,
         "fail": 0,
-        "unsupported": 27,
-        "allUnsupported": true
+        "unsupported": 21,
+        "allUnsupported": false
       },
       "existingTests": {
         "referenced": [],
@@ -26769,13 +26475,13 @@
       "ruleId": "skillreq.conditions_and_reagents",
       "domain": "D3",
       "title": "Active cast conditions, reagent/charge requirements, createItem and charge lifecycle",
-      "conformanceClass": "uncovered",
-      "handoffPriority": "P1",
+      "conformanceClass": "vector-executable",
+      "handoffPriority": "none",
       "classification": "tested-only",
       "leanStatus": "proven-component",
       "issue": "https://github.com/TON14/L2Solo/issues/293",
       "knownDivergences": 1,
-      "reason": "uncovered: pure-core implementation exists (1 symbol(s)) and 36 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial; adapter registered but all 36 vectors are Unsupported (shape/runtime limitation); falls back to uncovered.",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 5/36 vectors (pass 5, fail 0, unsupported 31).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-skills-core/src/skill_rules.rs::resolve_rule"
@@ -26794,16 +26500,16 @@
       "executed": true,
       "status": "unsupported",
       "reasons": [
-        "adapter: 36 vector(s) unsupported"
+        "adapter: 31 vector(s) unsupported"
       ],
       "oracleVectors": {
         "total": 36,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 36,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterSupported": 5,
+        "unionLowerBound": 5,
+        "unionUpperBound": 5
       },
       "oracleFiles": [
         "oracle-vectors/skillreq.json"
@@ -26842,11 +26548,11 @@
         "hasAdapter": true,
         "vectors": 36,
         "executed": 36,
-        "supported": 0,
-        "pass": 0,
+        "supported": 5,
+        "pass": 5,
         "fail": 0,
-        "unsupported": 36,
-        "allUnsupported": true
+        "unsupported": 31,
+        "allUnsupported": false
       },
       "existingTests": {
         "referenced": [],
