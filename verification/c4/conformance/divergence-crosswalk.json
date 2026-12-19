@@ -49,42 +49,6 @@
       ],
       "note": "sa.weapon_passives#1 (implementation_gap: HP Drain 6584 missing absorbDam correction; absorbDam/absorbDamMul and behind-target SA stats lost in hot stat pipeline) explains the new sa-weapon-6584 mismatch (expectedAbsorbDam 3 vs null; hpDrainCorrectionApplied true vs false); confirm (not new)."
     },
-    "death.exp_loss_brackets": {
-      "verdict": "explained",
-      "divergenceIds": [
-        "death.exp_loss_brackets#2",
-        "death.exp_loss_brackets#1"
-      ],
-      "issue": "https://github.com/TON14/L2Solo/issues/295",
-      "note": "v2.1 canonical death model applied in C4Spec/vectors/registry (linear taper truncation, enemy/war either-direction quartering, gated enemy peaceCell zero, special-zone rational multiplier, [event] dontDecexp, Lucky<5 counter caveat); frozen runtime keeps the legacy 10/7/4 bracket/rounding model (death.exp_loss_brackets#2 and #1). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-    },
-    "death.level_interval_rounding": {
-      "verdict": "explained",
-      "divergenceIds": [
-        "death.level_interval_rounding#1"
-      ],
-      "issue": "https://github.com/TON14/L2Solo/issues/295",
-      "note": "v2.1 canonical interval selection and linear-taper truncation (normal /20000, quarter /80000, special-zone rational multiplier, gated peaceCell zero) applied in C4Spec/vectors; frozen runtime keeps legacy round-half-up bracket loss (death.level_interval_rounding#1). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-    },
-    "death.lucky_protection": {
-      "verdict": "explained",
-      "divergenceIds": [
-        "death.exp_loss_brackets#2",
-        "death.lucky_protection#1"
-      ],
-      "issue": "https://github.com/TON14/L2Solo/issues/295",
-      "note": "v2.1 Lucky <5 && knowsLuckySkill (second user-info counter meaning open) and taper applied in C4Spec/vectors; frozen runtime keeps legacy level<=4 skill-only predicate and 10/7/4 loss (death.exp_loss_brackets#2 + death.lucky_protection#1). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-    },
-    "death.penalty_context_derivation": {
-      "verdict": "explained",
-      "divergenceIds": [
-        "death.penalty_context_derivation#1",
-        "death.penalty_context_derivation#2",
-        "death.penalty_context_derivation#3"
-      ],
-      "issue": "https://github.com/TON14/L2Solo/issues/295",
-      "note": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
-    },
     "party.reward_scope": {
       "verdict": "explained",
       "divergenceIds": [

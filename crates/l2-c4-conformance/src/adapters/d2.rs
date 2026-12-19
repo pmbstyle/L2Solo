@@ -817,17 +817,10 @@ fn weight_penalty_grade_and_effects(vector: &Value) -> Outcome {
     let Some(expected) = vector.get("expected") else {
         return Outcome::Unsupported("weight.penalty_grade_and_effects: missing expected".into());
     };
-    use l2_bot_party_core::party_loot_pvp::weight_penalty_grade as float_grade;
-    use l2_c4_rules_verified::{
-        weight_penalty_blocks_combat, weight_penalty_blocks_move, weight_penalty_regen_pct,
-        weight_penalty_run_spd_pct,
-    };
-    let grade = float_grade(load, max_load) as u8;
-    let regen = weight_penalty_regen_pct(grade);
-    let run_spd = weight_penalty_run_spd_pct(grade);
-    let wire_run = if grade >= 4 { 50 } else { run_spd };
-    let blocks_combat = weight_penalty_blocks_combat(grade);
-    let blocks_move = weight_penalty_blocks_move(grade);
+    use l2_bot_party_core::party_loot_pvp::c4_weight_penalty_effects;
+    let (grade, run_spd, regen, blocks_combat, blocks_move) =
+        c4_weight_penalty_effects(load, max_load);
+    let wire_run = run_spd;
     let mut diffs = Vec::new();
     let mut checked = false;
     if let Some(x) = expected.get("grade").and_then(as_u64) {

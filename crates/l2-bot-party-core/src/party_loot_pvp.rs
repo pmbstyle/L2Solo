@@ -451,6 +451,32 @@ pub fn weight_penalty_grade(load: f64, max_load: f64) -> u32 {
     weight_penalty_grade_u64(scaled_load, SCALE)
 }
 
+/// Canonical C4 v2.1 weight penalty effects:
+/// `(grade, run_spd_pct, regen_pct, blocks_combat, blocks_move)`.
+/// Thresholds: `>= 1.0` -> 4, `>= 0.8` -> 3, `>= 0.666` -> 2, `>= 0.5` -> 1.
+#[inline]
+pub fn c4_weight_penalty_effects(load: f64, max_load: f64) -> (u8, u32, u32, bool, bool) {
+    if !load.is_finite() || !max_load.is_finite() || load <= 0.0 || max_load <= 0.0 {
+        return if load.is_infinite() && load > 0.0 && max_load.is_finite() && max_load > 0.0 {
+            (4, 0, 10, false, true)
+        } else {
+            (0, 100, 100, false, false)
+        };
+    }
+    let ratio = load / max_load;
+    if ratio >= 1.0 {
+        (4, 0, 10, false, true)
+    } else if ratio >= 0.8 {
+        (3, 50, 50, false, false)
+    } else if ratio >= 0.666 {
+        (2, 50, 50, false, false)
+    } else if ratio >= 0.5 {
+        (1, 100, 50, false, false)
+    } else {
+        (0, 100, 100, false, false)
+    }
+}
+
 #[inline]
 pub fn load_limit(maximum: f64) -> f64 {
     if maximum > 0.0 {

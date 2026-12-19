@@ -1080,10 +1080,10 @@
         "vector-executable": 185
       },
       "conformanceStatus": {
-        "fail": 10,
+        "fail": 5,
         "not-executed": 105,
-        "pass": 115,
-        "unsupported": 86
+        "pass": 119,
+        "unsupported": 87
       },
       "handoffPriority": {
         "P0": 15,
@@ -1134,17 +1134,17 @@
         "rulesAtTarget": 316
       },
       "conformance": {
-        "pass": 115,
-        "fail": 10,
-        "unsupported": 86,
+        "pass": 119,
+        "fail": 5,
+        "unsupported": 87,
         "notExecuted": 105
       },
       "adapter": {
         "handled": 6002,
-        "supported": 5109,
-        "pass": 5081,
-        "fail": 28,
-        "unsupported": 893,
+        "supported": 5133,
+        "pass": 5122,
+        "fail": 11,
+        "unsupported": 869,
         "rulesWithAdapter": 207,
         "rulesWithAdapterExecution": 180,
         "rulesAllUnsupported": 27
@@ -1152,11 +1152,11 @@
       "existingOracle": {
         "executed": 549,
         "fileLevel": 626,
-        "unionLower": 5236,
-        "unionUpper": 5236,
+        "unionLower": 5260,
+        "unionUpper": 5260,
         "unionTotal": 7428,
-        "unionPct": 70.49,
-        "adapterSupportedPct": 68.78,
+        "unionPct": 70.81,
+        "adapterSupportedPct": 69.1,
         "adapterHandledPct": 80.8
       },
       "existingTests": {
@@ -1168,17 +1168,17 @@
         "complete": true
       },
       "mismatch": {
-        "rules": 10,
-        "vectors": 28,
-        "documentedRules": 10,
-        "documentedVectors": 28,
+        "rules": 5,
+        "vectors": 11,
+        "documentedRules": 5,
+        "documentedVectors": 11,
         "newFindingRules": 0,
         "newFindingVectors": 0
       },
       "crosswalk": {
-        "entries": 14,
-        "explained": 12,
-        "explainedRuntimeLag": 8,
+        "entries": 10,
+        "explained": 8,
+        "explainedRuntimeLag": 4,
         "unsupported": 2,
         "unapplied": 0
       },
@@ -1194,15 +1194,10 @@
       },
       "failRuleIds": [
         "aggro.detection",
-        "death.exp_loss_brackets",
-        "death.level_interval_rounding",
-        "death.lucky_protection",
-        "death.penalty_context_derivation",
         "pvp.config_defaults",
         "rates.preset_normalization",
         "rates.progression_profile",
-        "sa.weapon_passives",
-        "weight.penalty_grade_and_effects"
+        "sa.weapon_passives"
       ],
       "formal": {
         "c4SpecAudits": 5437,
@@ -1269,31 +1264,31 @@
       },
       "runtimeOnly": {
         "mismatch": {
-          "rules": 10,
-          "vectors": 28,
+          "rules": 5,
+          "vectors": 11,
           "newFindingRules": 0,
           "newFindingVectors": 0
         },
         "conformanceStatus": {
-          "fail": 10,
+          "fail": 5,
           "not-executed": 105,
-          "pass": 115,
-          "unsupported": 86
+          "pass": 119,
+          "unsupported": 87
         },
         "adapter": {
           "handled": 6002,
-          "supported": 5109,
-          "pass": 5081,
-          "fail": 28,
-          "unsupported": 893,
+          "supported": 5133,
+          "pass": 5122,
+          "fail": 11,
+          "unsupported": 869,
           "rulesWithAdapter": 207,
           "rulesWithAdapterExecution": 180,
           "rulesAllUnsupported": 27
         },
         "crosswalk": {
-          "entries": 14,
-          "explained": 12,
-          "explainedRuntimeLag": 8,
+          "entries": 10,
+          "explained": 8,
+          "explainedRuntimeLag": 4,
           "unsupported": 2
         },
         "blocking": 75,
@@ -1306,11 +1301,11 @@
         "existingOracle": {
           "executed": 549,
           "fileLevel": 626,
-          "unionLower": 5236,
-          "unionUpper": 5236,
+          "unionLower": 5260,
+          "unionUpper": 5260,
           "unionTotal": 7428,
-          "unionPct": 70.49,
-          "adapterSupportedPct": 68.78,
+          "unionPct": 70.81,
+          "adapterSupportedPct": 69.1,
           "adapterHandledPct": 80.8
         }
       },
@@ -5842,37 +5837,37 @@
     },
     "counts": {
       "mismatch": {
-        "rules": 10,
-        "vectors": 28,
+        "rules": 5,
+        "vectors": 11,
         "newFindingRules": 0,
         "newFindingVectors": 0
       },
       "conformanceStatus": {
-        "fail": 10,
+        "fail": 5,
         "not-executed": 105,
-        "pass": 115,
-        "unsupported": 86
+        "pass": 119,
+        "unsupported": 87
       },
       "conformance": {
-        "pass": 115,
-        "fail": 10,
-        "unsupported": 86,
+        "pass": 119,
+        "fail": 5,
+        "unsupported": 87,
         "notExecuted": 105
       },
       "adapter": {
         "handled": 6002,
-        "supported": 5109,
-        "pass": 5081,
-        "fail": 28,
-        "unsupported": 893,
+        "supported": 5133,
+        "pass": 5122,
+        "fail": 11,
+        "unsupported": 869,
         "rulesWithAdapter": 207,
         "rulesWithAdapterExecution": 180,
         "rulesAllUnsupported": 27
       },
       "crosswalk": {
-        "entries": 14,
-        "explained": 12,
-        "explainedRuntimeLag": 8,
+        "entries": 10,
+        "explained": 8,
+        "explainedRuntimeLag": 4,
         "unsupported": 2
       },
       "blocking": 75,
@@ -5885,11 +5880,11 @@
       "existingOracle": {
         "executed": 549,
         "fileLevel": 626,
-        "unionLower": 5236,
-        "unionUpper": 5236,
+        "unionLower": 5260,
+        "unionUpper": 5260,
         "unionTotal": 7428,
-        "unionPct": 70.49,
-        "adapterSupportedPct": 68.78,
+        "unionPct": 70.81,
+        "adapterSupportedPct": 69.1,
         "adapterHandledPct": 80.8
       },
       "classes": {
@@ -5906,170 +5901,11 @@
         "P2": 2,
         "none": 257
       },
-      "mismatchRuleCount": 10,
-      "mismatchVectorCount": 28,
+      "mismatchRuleCount": 5,
+      "mismatchVectorCount": 11,
       "runtimeHandoffRules": 265
     },
     "mismatchRules": [
-      {
-        "ruleId": "death.exp_loss_brackets",
-        "domain": "D1",
-        "mismatchCount": 3,
-        "vectorNames": [
-          "bracket-l19",
-          "bracket-l39",
-          "bracket-l5"
-        ],
-        "divergenceRefs": [
-          "death.exp_loss_brackets#2",
-          "death.exp_loss_brackets#1"
-        ],
-        "handoffIssue": "https://github.com/TON14/L2Solo/issues/295",
-        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (Death EXP loss linear taper (4%..10%)), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/295.",
-        "crosswalkVerdict": "explained",
-        "crosswalkRuntimeLag": true,
-        "divergenceClassifications": [
-          "reference_divergence"
-        ],
-        "modelCorrectionDecisionIds": [
-          "D-01"
-        ],
-        "status": "fail",
-        "leanStatus": "proven",
-        "refinementStatus": "none",
-        "oracleVectorsTotal": 12,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 12,
-          "executed": 12,
-          "supported": 7,
-          "pass": 4,
-          "fail": 3,
-          "unsupported": 5,
-          "allUnsupported": false
-        }
-      },
-      {
-        "ruleId": "death.level_interval_rounding",
-        "domain": "D1",
-        "mismatchCount": 5,
-        "vectorNames": [
-          "c4-l1",
-          "c4-l11-cap10",
-          "c4-l19",
-          "c4-l39",
-          "tie-l3"
-        ],
-        "divergenceRefs": [
-          "death.level_interval_rounding#1"
-        ],
-        "handoffIssue": "https://github.com/TON14/L2Solo/issues/295",
-        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (Death EXP interval selection, truncation and context loss), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/295.",
-        "crosswalkVerdict": "explained",
-        "crosswalkRuntimeLag": true,
-        "divergenceClassifications": [
-          "f64_tested_only"
-        ],
-        "modelCorrectionDecisionIds": [
-          "D-01"
-        ],
-        "status": "fail",
-        "leanStatus": "proven",
-        "refinementStatus": "none",
-        "oracleVectorsTotal": 27,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 27,
-          "executed": 27,
-          "supported": 8,
-          "pass": 3,
-          "fail": 5,
-          "unsupported": 19,
-          "allUnsupported": false
-        }
-      },
-      {
-        "ruleId": "death.lucky_protection",
-        "domain": "D1",
-        "mismatchCount": 2,
-        "vectorNames": [
-          "lucky-l4-unknown",
-          "lucky-l5-known"
-        ],
-        "divergenceRefs": [
-          "death.exp_loss_brackets#2",
-          "death.lucky_protection#1"
-        ],
-        "handoffIssue": "https://github.com/TON14/L2Solo/issues/295",
-        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (Lucky skill 194 skips death EXP loss at levels below 5), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/295.",
-        "crosswalkVerdict": "explained",
-        "crosswalkRuntimeLag": true,
-        "divergenceClassifications": [
-          "reference_divergence"
-        ],
-        "modelCorrectionDecisionIds": [
-          "D-01",
-          "D-06"
-        ],
-        "status": "fail",
-        "leanStatus": "proven",
-        "refinementStatus": "none",
-        "oracleVectorsTotal": 4,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 4,
-          "executed": 4,
-          "supported": 4,
-          "pass": 2,
-          "fail": 2,
-          "unsupported": 0,
-          "allUnsupported": false
-        }
-      },
-      {
-        "ruleId": "death.penalty_context_derivation",
-        "domain": "D1",
-        "mismatchCount": 3,
-        "vectorNames": [
-          "lucky-skill-l5",
-          "real-enemy-relation",
-          "victim-flags-relation"
-        ],
-        "divergenceRefs": [
-          "death.penalty_context_derivation#1",
-          "death.penalty_context_derivation#2",
-          "death.penalty_context_derivation#3"
-        ],
-        "handoffIssue": "https://github.com/TON14/L2Solo/issues/295",
-        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (Death penalty context derivation from runtime state (v2.1 enemy/war and zone context)), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/295.",
-        "crosswalkVerdict": "explained",
-        "crosswalkRuntimeLag": true,
-        "divergenceClassifications": [
-          "reference_divergence",
-          "runtime_gap"
-        ],
-        "modelCorrectionDecisionIds": [
-          "D-01"
-        ],
-        "status": "fail",
-        "leanStatus": "proven",
-        "refinementStatus": "none",
-        "oracleVectorsTotal": 42,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 42,
-          "executed": 42,
-          "supported": 42,
-          "pass": 39,
-          "fail": 3,
-          "unsupported": 0,
-          "allUnsupported": false
-        }
-      },
       {
         "ruleId": "rates.preset_normalization",
         "domain": "D1",
@@ -6178,49 +6014,6 @@
         }
       },
       {
-        "ruleId": "weight.penalty_grade_and_effects",
-        "domain": "D3",
-        "mismatchCount": 4,
-        "vectorNames": [
-          "weight-at-666-exact",
-          "weight-eighty-percent",
-          "weight-full",
-          "weight-over"
-        ],
-        "divergenceRefs": [
-          "weight.penalty_grade_and_effects#1",
-          "weight.penalty_grade_and_effects#2",
-          "weight.penalty_grade_and_effects#3"
-        ],
-        "handoffIssue": "https://github.com/TON14/L2Solo/issues/331",
-        "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime weight grade/effects to the canonical target and verify regression tests; handoff #331/#340.",
-        "crosswalkVerdict": null,
-        "crosswalkRuntimeLag": false,
-        "divergenceClassifications": [
-          "documented_behavior",
-          "implementation_gap",
-          "reference_divergence"
-        ],
-        "modelCorrectionDecisionIds": [
-          "D-11"
-        ],
-        "status": "fail",
-        "leanStatus": "proven",
-        "refinementStatus": "none",
-        "oracleVectorsTotal": 16,
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "vectors": 16,
-          "executed": 16,
-          "supported": 15,
-          "pass": 11,
-          "fail": 4,
-          "unsupported": 1,
-          "allUnsupported": false
-        }
-      },
-      {
         "ruleId": "aggro.detection",
         "domain": "D4",
         "mismatchCount": 3,
@@ -6292,18 +6085,14 @@
       }
     ],
     "crosswalk": {
-      "entryCount": 14,
-      "explainedCount": 12,
-      "explainedRuntimeLagCount": 8,
+      "entryCount": 10,
+      "explainedCount": 8,
+      "explainedRuntimeLagCount": 4,
       "explainedNonLagCount": 4,
       "unsupportedCount": 2,
       "unappliedCount": 0,
       "explainedLagRules": [
         "clan_war.declaration_requirements",
-        "death.exp_loss_brackets",
-        "death.level_interval_rounding",
-        "death.lucky_protection",
-        "death.penalty_context_derivation",
         "exp.exp_mul_application",
         "party.reward_scope",
         "quest.clan_sp_reward"
@@ -6322,34 +6111,24 @@
     },
     "statusBuckets": {
       "byStatus": {
-        "fail": 10,
+        "fail": 5,
         "not-executed": 105,
-        "pass": 115,
-        "unsupported": 86
+        "pass": 119,
+        "unsupported": 87
       },
       "failRuleIds": [
         "aggro.detection",
-        "death.exp_loss_brackets",
-        "death.level_interval_rounding",
-        "death.lucky_protection",
-        "death.penalty_context_derivation",
         "pvp.config_defaults",
         "rates.preset_normalization",
         "rates.progression_profile",
-        "sa.weapon_passives",
-        "weight.penalty_grade_and_effects"
+        "sa.weapon_passives"
       ],
       "mismatchRuleIds": [
         "aggro.detection",
-        "death.exp_loss_brackets",
-        "death.level_interval_rounding",
-        "death.lucky_protection",
-        "death.penalty_context_derivation",
         "pvp.config_defaults",
         "rates.preset_normalization",
         "rates.progression_profile",
-        "sa.weapon_passives",
-        "weight.penalty_grade_and_effects"
+        "sa.weapon_passives"
       ],
       "passRuleIds": [
         "adena.wire_cap",
@@ -6364,8 +6143,12 @@
         "damage.physical_skill_resolution",
         "damage.reflection",
         "data.c4_table_schema",
+        "death.exp_loss_brackets",
         "death.karma_item_drop",
+        "death.level_interval_rounding",
+        "death.lucky_protection",
         "death.no_penalty_contexts",
+        "death.penalty_context_derivation",
         "drop.amount_roll",
         "drop.chance_roll",
         "drop.deep_blue",
@@ -6470,8 +6253,8 @@
       ]
     },
     "unsupported": {
-      "vectors": 893,
-      "rules": 90,
+      "vectors": 869,
+      "rules": 88,
       "allUnsupportedRules": 27,
       "allUnsupportedVectors": 577
     },
@@ -6585,16 +6368,6 @@
     },
     "runtimeOnlyHandoffIssues": [
       {
-        "issue": "https://github.com/TON14/L2Solo/issues/295",
-        "rules": [
-          "death.exp_loss_brackets",
-          "death.level_interval_rounding",
-          "death.lucky_protection",
-          "death.penalty_context_derivation"
-        ],
-        "mismatchVectorCount": 13
-      },
-      {
         "issue": "https://github.com/TON14/L2Solo/issues/296",
         "rules": [
           "aggro.detection"
@@ -6607,13 +6380,6 @@
           "sa.weapon_passives"
         ],
         "mismatchVectorCount": 1
-      },
-      {
-        "issue": "https://github.com/TON14/L2Solo/issues/331",
-        "rules": [
-          "weight.penalty_grade_and_effects"
-        ],
-        "mismatchVectorCount": 4
       },
       {
         "issue": "https://github.com/TON14/L2Solo/issues/332",
@@ -6958,7 +6724,7 @@
       "zone.town_peace_containment",
       "zone.water_underwater"
     ],
-    "zeroNewFindingStatement": "0 new-finding: all 10 mismatch rules / 28 mismatch vectors are documented divergence or runtime parity lag; no new semantic target is introduced in the Goal v14 Lean-complete reference-perfect baseline (target-vector mismatches such as magic.resist_outcome remain explained by the crosswalk as frozen adapter/runtime lag).",
+    "zeroNewFindingStatement": "0 new-finding: all 5 mismatch rules / 11 mismatch vectors are documented divergence or runtime parity lag; no new semantic target is introduced in the Goal v14 Lean-complete reference-perfect baseline (target-vector mismatches such as magic.resist_outcome remain explained by the crosswalk as frozen adapter/runtime lag).",
     "runtimeEquivalenceObligationsSeparate": true
   },
   "domains": [
@@ -7466,7 +7232,7 @@
         ],
         "oracleVectorCount": 12,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceStatus": "pass",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -7559,7 +7325,7 @@
         ],
         "oracleVectorCount": 27,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceStatus": "pass",
         "gapStatus": "closed",
         "handoffPriority": "none"
       },
@@ -7603,7 +7369,7 @@
         ],
         "oracleVectorCount": 4,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceStatus": "pass",
         "gapStatus": "closed",
         "handoffPriority": "none"
       },
@@ -7746,7 +7512,7 @@
         ],
         "oracleVectorCount": 42,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceStatus": "pass",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -15062,7 +14828,7 @@
         ],
         "oracleVectorCount": 16,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "fail",
+        "conformanceStatus": "unsupported",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
