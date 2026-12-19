@@ -175,16 +175,16 @@ pub(super) fn total_item_load(world_data: &LoadedWorldData, ch: &CharacterRecord
     total
 }
 
-/// C4 Weight Penalty (skill 4270) grade 0..4 for `load / max_load` at the
-/// 50% / 66.67% / 80% / 100% thresholds. Uses the shared C4 float wrapper so
-/// boundary comparisons match the pre-cutover JS `C4RulesNative.weightPenaltyGrade`.
+/// C4 v2.1 Weight Penalty (skill 4270) grade 0..4 for `load / max_load` at the
+/// 50% / 66.6% / 80% / 100% thresholds.
+#[cfg(test)]
 pub(super) fn weight_penalty_grade_for(load: f64, max_load: f64) -> i32 {
-    l2_bot_party_core::party_loot_pvp::weight_penalty_grade(load, max_load) as i32
+    l2_bot_party_core::party_loot_pvp::c4_weight_penalty_effects(load, max_load).0 as i32
 }
 
-/// C4 Weight Penalty Lv3+ mutes combat (physical/magic skills and attacks).
-pub(super) fn weight_penalty_blocks_combat(grade: i32) -> bool {
-    u8::try_from(grade).is_ok_and(l2_c4_rules_core::weight_penalty_blocks_combat)
+/// C4 v2.1 Weight Penalty does not block combat (attacks/skills remain usable).
+pub(super) fn weight_penalty_blocks_combat(_grade: i32) -> bool {
+    false
 }
 
 /// C4 Weight Penalty Lv4 immobilizes the character.
@@ -210,10 +210,9 @@ pub(super) fn weight_penalty_blocks_move_for(state: &super::WorldState, conn_id:
         .is_some_and(|actor| weight_penalty_blocks_move(actor.weight_penalty))
 }
 
-/// `C4WeightPenalty.effect`: applies the C4 Lv1-4 stat penalties to `mods` and
-/// returns the grade. Regen multipliers come from the verified C4 rules
-/// (Lv1-2: 0.5, Lv3-4: 0.1); Lv2+ halves run speed, and Lv3+ is reported as a
-/// combat mute, Lv4 as immobile (enforced by the movement/attack/skill guards).
+/// Applies canonical C4 v2.1 Weight Penalty (skill 4270) Lv1-4 stat penalties
+/// to `mods` and returns the grade: regen `(0.5, 0.5, 0.5, 0.1)`, run speed
+/// `(1.0, 0.5, 0.5, 0.0)`. Combat is never blocked; Lv4 blocks movement.
 fn apply_weight_penalty(
     mods: &mut EffectStatModifiers,
     world_data: &LoadedWorldData,
@@ -222,19 +221,18 @@ fn apply_weight_penalty(
     let (eff_con, _) = effective_con_men(world_data, ch, mods);
     let max_load = (world_data.max_load_for_con(eff_con) * mods.max_load_mul) + mods.max_load_add;
     let load = total_item_load(world_data, ch);
-    let grade = weight_penalty_grade_for(load, max_load);
+    let (grade_u8, run_spd_pct, regen_pct, _, _) =
+        l2_bot_party_core::party_loot_pvp::c4_weight_penalty_effects(load, max_load);
+    let grade = i32::from(grade_u8);
     if grade <= 0 {
         return 0;
     }
-    let regen = f64::from(l2_c4_rules_core::weight_penalty_regen_pct(grade as u8)) / 100.0;
+    let regen = f64::from(regen_pct) / 100.0;
     mods.apply_stat("regHp", regen);
     mods.apply_stat("regMp", regen);
     mods.apply_stat("regCp", regen);
-    // JS C4WeightPenalty.effect keeps runSpdMul 0.5 for Lv2-4; the verified
-    // run_spd_pct(4) = 0 encodes the Lv4 immobile block, not a different wire
-    // stat, so the hot-world UserInfo/CharInfo multiplier stays 0.5.
-    if grade >= 2 {
-        mods.apply_stat("runSpdMul", 0.5);
+    if run_spd_pct < 100 {
+        mods.apply_stat("runSpdMul", f64::from(run_spd_pct) / 100.0);
     }
     grade
 }
@@ -1862,10 +1860,10 @@ mod source_tests {
         assert_eq!(weight_penalty_grade_for(500.0, 0.0), 0);
         assert_eq!(weight_penalty_grade_for(0.0, 0.0), 0);
 
-        // Lv3+ blocks attacks/casts; Lv4 blocks movement (verified C4 rules).
+        // C4 v2.1 Weight Penalty does not block combat; Lv4 blocks movement.
         assert!(!weight_penalty_blocks_combat(2));
-        assert!(weight_penalty_blocks_combat(3));
-        assert!(weight_penalty_blocks_combat(4));
+        assert!(!weight_penalty_blocks_combat(3));
+        assert!(!weight_penalty_blocks_combat(4));
         assert!(!weight_penalty_blocks_move(3));
         assert!(weight_penalty_blocks_move(4));
         assert!(!weight_penalty_blocks_combat(0));

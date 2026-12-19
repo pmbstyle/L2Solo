@@ -1138,8 +1138,7 @@ fn weight_penalty_thresholds_etc_status_stats_and_action_restrictions() {
         assert_eq!(etc[i][4], 0, "no Expertise penalty in this test");
     }
 
-    // Run speed: grade 0/1 full speed; grade 2+ gets runSpdMul 0.5; grade 4
-    // keeps the 0.5 UserInfo stat multiplier while immobile blocks movement.
+    // Run speed: grade 0/1 full speed; grade 2/3 get runSpdMul 0.5; grade 4 gets 0.
     let run_speeds: Vec<i32> = ids
         .iter()
         .map(|(_, id)| {
@@ -1155,7 +1154,7 @@ fn weight_penalty_thresholds_etc_status_stats_and_action_restrictions() {
         .collect();
     assert_eq!(run_speeds[0], run_speeds[1], "grade 1 keeps full run speed");
     assert_eq!(run_speeds[2], run_speeds[3], "grade 2/3 share the half run speed");
-    assert_eq!(run_speeds[2], run_speeds[4], "grade 4 keeps the half speed stat");
+    assert_eq!(run_speeds[4], 0, "grade 4 drops run speed to 0");
     assert!(
         run_speeds[2] < run_speeds[0],
         "grade 2 halves run speed: {} vs {}",
@@ -1169,8 +1168,8 @@ fn weight_penalty_thresholds_etc_status_stats_and_action_restrictions() {
         run_speeds[0]
     );
 
-    // Regen multipliers by grade: 1.0, 0.5, 0.5, 0.1, 0.1 (idle 1.1x on top).
-    let regen_mul = [1.0, 0.5, 0.5, 0.1, 0.1];
+    // Regen multipliers by grade: 1.0, 0.5, 0.5, 0.5, 0.1 (idle 1.1x on top).
+    let regen_mul = [1.0, 0.5, 0.5, 0.5, 0.1];
     for (i, (grade, id)) in ids.iter().enumerate() {
         let (hp, mp, cp) = env.step_gain(*id, 5.0);
         let mult = regen_mul[i];
@@ -1261,8 +1260,8 @@ fn weight_penalty_thresholds_etc_status_stats_and_action_restrictions() {
         "equipping a C-grade weapon mid-leg must update the movement leg speed (was {w1_old_move_speed})"
     );
 
-    // Skill restriction: grade 2 may cast (positive control); grade 3/4 are
-    // physical/magic muted by Weight Penalty 4270.
+    // Skill restriction: C4 v2.1 weight penalty does not block combat; grade 2
+    // starts a cast (grade 4 checked right after its immobile move check).
     drain_packets(&mut clients[2], Duration::from_millis(80));
     send_skill_use(&mut clients[2], 1216);
     let control_reply = recv_until_any_opcode(&mut clients[2], &[0x48, 0x25], Duration::from_millis(1000));
@@ -1271,16 +1270,6 @@ fn weight_penalty_thresholds_etc_status_stats_and_action_restrictions() {
         Some(0x48),
         "grade 2 Self Heal starts a cast (SkillStarted)"
     );
-    for i in [3usize, 4] {
-        drain_packets(&mut clients[i], Duration::from_millis(80));
-        send_skill_use(&mut clients[i], 1216);
-        let reply = recv_until_any_opcode(&mut clients[i], &[0x48, 0x25], Duration::from_millis(1000));
-        assert_eq!(
-            reply,
-            Some(0x25),
-            "grade {i} skill must be rejected with ActionFailed"
-        );
-    }
 
     // Movement restriction: grade 3 may still move (slowly); grade 4 is immobile.
     drain_packets(&mut clients[3], Duration::from_millis(80));
@@ -1388,6 +1377,21 @@ fn weight_penalty_thresholds_etc_status_stats_and_action_restrictions() {
         .get_entity(w4_id as u32)
         .is_some_and(|snap| (snap.flags & FLAG_MOVING) != 0);
     assert!(!moving4, "grade 4 must not enter FLAG_MOVING");
+    // Grade 4 still accepts skill casts (C4 v2.1 weight penalty does not block combat).
+    drain_packets(&mut clients[4], Duration::from_millis(80));
+    send_skill_use(&mut clients[4], 1216);
+    let g4_cast_reply =
+        recv_until_any_opcode(&mut clients[4], &[0x48, 0x25], Duration::from_millis(1000));
+    assert_eq!(
+        g4_cast_reply,
+        Some(0x48),
+        "grade 4 skill starts a cast (C4 v2.1 weight penalty does not block combat)"
+    );
+    {
+        let mut state = env.server.runtime.state.lock().unwrap();
+        let w4_conn = *state.char_to_conn.get(&w4_id).unwrap();
+        state.sessions.get_mut(&w4_conn).unwrap().combat.active_cast = None;
+    }
 
     // Load change through TrashItem: dropping 45 of 91 stackable packages lowers
     // load to 46*750 = 34500 (51.0%) -> grade 1. The refresh must emit
@@ -1435,8 +1439,7 @@ fn weight_penalty_thresholds_etc_status_stats_and_action_restrictions() {
 
     // Pickup load change during a cast: w5 is grade 2 (78.7%) and starts Self
     // Heal; picking up 2 packages crosses 80% (grade 3), which must emit
-    // EtcStatusUpdate(weightPenalty=3) and interrupt the in-flight cast
-    // (MagicSkillCanceled 0x49 + ActionFailed; JS Attack.abortCast).
+    // EtcStatusUpdate(weightPenalty=3) without interrupting the in-flight cast.
     let (mut w5_client, w5_packets) = env.login_capture("headless_w5");
     let w5_etc = parse_etc_status(
         w5_packets
@@ -1489,8 +1492,8 @@ fn weight_penalty_thresholds_etc_status_stats_and_action_restrictions() {
         }
     }
     assert!(
-        saw_cast_cancel,
-        "crossing 80% weight while casting must interrupt the cast (MagicSkillCanceled)"
+        !saw_cast_cancel,
+        "C4 v2.1 weight penalty at 80% (grade 3) must not interrupt an in-flight cast"
     );
     assert_eq!(
         w5_weight_grade,
@@ -1499,10 +1502,6 @@ fn weight_penalty_thresholds_etc_status_stats_and_action_restrictions() {
     );
     {
         let state = env.server.runtime.state.lock().unwrap();
-        assert!(
-            state.sessions[&w5_conn].combat.active_cast.is_none(),
-            "interrupted cast must be cleared"
-        );
         assert_eq!(
             state.sessions[&w5_conn].actor.as_ref().unwrap().weight_penalty,
             3

@@ -10,7 +10,7 @@
 //! helpers in this module.
 
 use l2_cold_world_core::death::{
-    death_penalty, derive_death_penalty_context, DeathContextInputs, DeathSourceKind,
+    c4_death_penalty, derive_death_penalty_context, DeathContextInputs, DeathSourceKind,
 };
 use l2_cold_world_core::karma::death_karma_wash;
 use l2_cold_world_core::pk_drop::{
@@ -276,7 +276,7 @@ pub(super) fn on_player_died(
     let max_level = state.sim.config.general.max_level;
     let effective_cap = state.sim.config.effective_max_level().max(1);
     let thresholds = &world_data.static_world.experience().levels;
-    let outcome = death_penalty(ch_before.exp, ch_before.level, max_level, thresholds, ctx);
+    let outcome = c4_death_penalty(ch_before.exp, ch_before.level, max_level, thresholds, ctx);
 
     if !outcome.eligible {
         // JS clears any stale pending entitlement when the death is not penalized.
@@ -1315,7 +1315,7 @@ mod tests {
         )
         .expect("death penalty outcome");
         assert!(outcome.eligible);
-        assert_eq!(outcome.exp_lost, 2_297);
+        assert_eq!(outcome.exp_lost, 2_038);
         mark_dead(&mut state, char_id as u32);
         let snap = state.hot_world.get_entity(char_id as u32).unwrap();
         let expected_respawn_hp = (f64::from(snap.max_hp) * 0.7).round();
@@ -1381,7 +1381,7 @@ mod tests {
         assert_eq!(row.resolution_reason, "restart_to_town");
         assert!(row.resolved_at.is_some());
         let ch = store.lock().unwrap().character_by_id(char_id).unwrap();
-        assert_eq!((ch.level, ch.exp), (10, 52_703), "restart does not restore EXP");
+        assert_eq!((ch.level, ch.exp), (10, 52_962), "restart does not restore EXP");
         assert!((ch.hp - expected_respawn_hp).abs() <= 0.001);
     }
 
@@ -1496,10 +1496,10 @@ mod tests {
         );
         drop(state);
 
-        let restored = expected_restored_exp(2_297, percent);
-        assert_eq!(restored, 1_599, "2297 * 69.6% rounds to 1599");
-        let expected_total = 55_000i64.min(55_000 - 2_297 + restored);
-        assert_eq!(expected_total, 54_302);
+        let restored = expected_restored_exp(2_038, percent);
+        assert_eq!(restored, 1_418, "2038 * 69.6% rounds to 1418");
+        let expected_total = 55_000i64.min(55_000 - 2_038 + restored);
+        assert_eq!(expected_total, 54_380);
         let row = store
             .lock()
             .unwrap()
@@ -1509,7 +1509,7 @@ mod tests {
         assert!(!row.pending_restoration);
         assert_eq!(row.resolution_reason, "resurrection");
         let ch = store.lock().unwrap().character_by_id(victim_id).unwrap();
-        assert_eq!((ch.level, ch.exp), (10, 54_302));
+        assert_eq!((ch.level, ch.exp), (10, 54_380));
         let pkt_bodies = bodies(&land_out);
         let ops: Vec<u8> = pkt_bodies.iter().map(|b| b[0]).collect();
         assert!(ops.contains(&0x07), "Revive packet after 1016 landing: {ops:?}");
@@ -1550,12 +1550,12 @@ mod tests {
         let _ = kill_and_cast_resurrect(&world_data, &store, &mut state, victim_id, caster_conn, 1016);
         drop(state);
 
-        let restored = expected_restored_exp(2_297, percent);
-        assert_eq!(restored, 1_608, "2297 * 70% rounds to 1608");
-        let expected_total = 55_000i64.min(55_000 - 2_297 + restored);
-        assert_eq!(expected_total, 54_311);
+        let restored = expected_restored_exp(2_038, percent);
+        assert_eq!(restored, 1_427, "2038 * 70% rounds to 1427");
+        let expected_total = 55_000i64.min(55_000 - 2_038 + restored);
+        assert_eq!(expected_total, 54_389);
         let ch = store.lock().unwrap().character_by_id(victim_id).unwrap();
-        assert_eq!((ch.level, ch.exp), (10, 54_311));
+        assert_eq!((ch.level, ch.exp), (10, 54_389));
         let row = store
             .lock()
             .unwrap()
@@ -1627,12 +1627,12 @@ mod tests {
         let _ = kill_and_cast_resurrect(&world_data, &store, &mut state, victim_id, caster_conn, 1016);
         drop(state);
 
-        let restored = expected_restored_exp(2_297, percent);
-        assert_eq!(restored, 1_838, "2297 * 80% rounds to 1838");
-        let expected_total = 55_000i64.min(55_000 - 2_297 + restored);
-        assert_eq!(expected_total, 54_541);
+        let restored = expected_restored_exp(2_038, percent);
+        assert_eq!(restored, 1_630, "2038 * 80% rounds to 1630");
+        let expected_total = 55_000i64.min(55_000 - 2_038 + restored);
+        assert_eq!(expected_total, 54_592);
         let ch = store.lock().unwrap().character_by_id(victim_id).unwrap();
-        assert_eq!((ch.level, ch.exp), (10, 54_541));
+        assert_eq!((ch.level, ch.exp), (10, 54_592));
     }
 
     #[test]
@@ -2021,11 +2021,11 @@ mod tests {
         )
         .expect("death outcome");
         assert!(outcome.eligible);
-        assert_eq!(outcome.exp_lost, 2_297);
+        assert_eq!(outcome.exp_lost, 2_038);
         assert_eq!(state.ground_items.len(), expected.len());
         let st = store.lock().unwrap();
         let ch = st.character_by_id(char_id).unwrap();
-        assert_eq!((ch.level, ch.exp, ch.karma), (10, 55_000 - 2_297, 240 - 8));
+        assert_eq!((ch.level, ch.exp, ch.karma), (10, 55_000 - 2_038, 240 - 7));
         for (i, self_id) in [1060u32, 1835].into_iter().enumerate() {
             let present = ch.items.iter().any(|item| item.self_id == self_id);
             assert_eq!(present, !expected.contains(&i), "item {self_id} drop state");
@@ -2057,12 +2057,12 @@ mod tests {
         .expect("death outcome");
         assert!(outcome.eligible);
         assert_eq!(
-            outcome.exp_lost, 574,
-            "outgoing clan war quarters the level-10 loss 2297 -> 574"
+            outcome.exp_lost, 509,
+            "outgoing clan war quarters the level-10 loss 2038 -> 509"
         );
         let st = store.lock().unwrap();
         let ch = st.character_by_id(char_id).unwrap();
-        assert_eq!((ch.level, ch.exp), (10, 55_000 - 574));
+        assert_eq!((ch.level, ch.exp), (10, 55_000 - 509));
         let row = st
             .fetch_character_death_experience(char_id)
             .unwrap()
@@ -2105,7 +2105,7 @@ mod tests {
         )
         .expect("death outcome");
         assert!(outcome.eligible);
-        assert_eq!(outcome.exp_lost, 2_297, "incoming-only war does not quarter");
+        assert_eq!(outcome.exp_lost, 2_038, "incoming-only war does not quarter");
         let st = store.lock().unwrap();
         let row = st
             .fetch_character_death_experience(char_id)
@@ -2182,7 +2182,7 @@ mod tests {
         .expect("death outcome");
         assert!(outcome.eligible);
         assert_eq!(
-            outcome.exp_lost, 574,
+            outcome.exp_lost, 509,
             "owner-resolved clan war must quarter the level-10 loss"
         );
         let st = store.lock().unwrap();
@@ -2236,7 +2236,7 @@ mod tests {
         )
         .expect("death outcome");
         assert!(outcome.eligible, "no-killer death is not a siege-participant exemption");
-        assert_eq!(outcome.exp_lost, 2_297);
+        assert_eq!(outcome.exp_lost, 2_038);
         assert_eq!(
             state.ground_items.len(),
             0,
@@ -2286,10 +2286,10 @@ mod tests {
         )
         .expect("death outcome");
         assert!(outcome.eligible);
-        assert_eq!(outcome.exp_lost, 2_297);
+        assert_eq!(outcome.exp_lost, 2_038);
         let st = store.lock().unwrap();
         let ch = st.character_by_id(char_id).unwrap();
-        assert_eq!(ch.karma, 500 - 8, "death EXP loss washes karma by floor(2297/260)=8");
+        assert_eq!(ch.karma, 500 - 7, "death EXP loss washes karma by floor(2038/260)=7");
         let row = st
             .fetch_character_death_experience(char_id)
             .unwrap()
@@ -2343,8 +2343,8 @@ mod tests {
     fn resurrection_scrolls_2014_2049_2062_use_raw_power_and_consume_scroll_items() {
         for (skill_id, item_id, expected_restored) in [
             (2014, 737u32, 0i64),
-            (2049, 3936, 2_297),
-            (2062, 3959, 2_297),
+            (2049, 3936, 2_038),
+            (2062, 3959, 2_038),
         ] {
             let (_temp, runtime, _victim_conn, victim_id, caster_conn, caster_id) =
                 setup_real_cast_runtime(29, 7);
@@ -2375,7 +2375,7 @@ mod tests {
             drop(state);
 
             let ch = store.lock().unwrap().character_by_id(victim_id).unwrap();
-            let expected_total = 55_000i64 - 2_297 + expected_restored;
+            let expected_total = 55_000i64 - 2_038 + expected_restored;
             assert_eq!(
                 (ch.level, ch.exp),
                 (10, expected_total),
