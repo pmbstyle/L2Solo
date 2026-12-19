@@ -101,14 +101,6 @@
       "issue": "https://github.com/TON14/L2Solo/issues/291",
       "note": "v2.1 canonical strict 3-D 1500 reward range and 10-entry/>=20/truncation+remainder party pipeline applied in C4Spec/vectors; frozen runtime keeps 2500 2-D and legacy party pipeline (party.reward_scope#1). Quest credit 2500/400 and pet radius 2500 remain separate. Clean-core follow-up TON14/L2Solo#291 / TON14/L2Solo#363 (overall TON14/L2Solo#375); not an adapter bug."
     },
-    "exp.overhit_bonus": {
-      "verdict": "explained",
-      "divergenceIds": [
-        "exp.overhit_bonus#2"
-      ],
-      "note": "D-09 canonical overhit is double+truncate (four-build cross-check; decrees DEC-27); exp.overhit_bonus#2 documents the internal-canonical vs public/runtime round-half-up divergence, now reflected in the half-tie/fractional exp-overhit vectors. Frozen runtime keeps Math.round; clean-core follow-up TON14/L2Solo#361.",
-      "issue": "https://github.com/TON14/L2Solo/issues/361"
-    },
     "exp.exp_mul_application": {
       "verdict": "explained",
       "divergenceIds": [

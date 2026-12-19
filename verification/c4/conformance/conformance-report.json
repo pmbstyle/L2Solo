@@ -7,12 +7,12 @@
     "timestamps": false,
     "inputs": {
       "mapping.json": {
-        "sha256": "31a775b3e13c87e8757078aed6a0fc520bd58050bcf35f29552f3ebeea25328b",
-        "bytes": 646951
+        "sha256": "030b8636b2baff7c04ec1566b9400474c583c902840e7381a1c2ae010f9b4064",
+        "bytes": 646953
       },
       "adapter-results.json": {
-        "sha256": "6b7b028a9eb2a28b504d2c1a44361027b809d72620fb4e3e92db0d55cd59184c",
-        "bytes": 422080
+        "sha256": "a97c5050f9f993a6c65f7e10470a39674c061c685e58abd4b3fa8091de13eab8",
+        "bytes": 396346
       },
       "existing-test-results.json": {
         "sha256": "b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6",
@@ -31,8 +31,8 @@
         "bytes": 738814
       },
       "divergence-crosswalk.json": {
-        "sha256": "b0cee1aee867f85aa76cdaca736331a5b042b6677d4725004422653d8defe22f",
-        "bytes": 8665
+        "sha256": "2e169f71079fac2639f8e3395d0a92fa10190ea2ee47203a1c3e85114ed7d416",
+        "bytes": 8145
       },
       "model-corrections.json": {
         "sha256": "4f4ab24a5b3211ee73312ff2201943743030e2814b432e58a1ac057689387b3a",
@@ -46,9 +46,9 @@
       "executed": 211,
       "notExecuted": 105,
       "byStatus": {
-        "pass": 109,
-        "fail": 18,
-        "unsupported": 84,
+        "pass": 113,
+        "fail": 13,
+        "unsupported": 85,
         "not-executed": 105
       },
       "byConformanceClass": {
@@ -75,8 +75,8 @@
       "total": 7428,
       "adapterHandled": 6002,
       "adapterSupported": 5109,
-      "adapterPass": 5042,
-      "adapterFail": 67,
+      "adapterPass": 5068,
+      "adapterFail": 41,
       "adapterUnsupported": 893,
       "executableByExistingOracleTests": 626,
       "fileLevelByExistingOracleTests": 626,
@@ -125,27 +125,27 @@
       "rulesWithAdapter": 207,
       "rulesExecuted": 207,
       "rulesSupported": 180,
-      "rulesFullyPassing": 105,
-      "rulesWithFailures": 18,
+      "rulesFullyPassing": 109,
+      "rulesWithFailures": 13,
       "rulesWithUnsupported": 90,
       "rulesAllUnsupported": 27,
       "vectors": 7428,
       "executed": 6002,
       "supported": 5109,
       "rulesWithAdapterExecution": 180,
-      "pass": 5042,
-      "fail": 67,
+      "pass": 5068,
+      "fail": 41,
       "unsupported": 893
     },
     "failures": {
-      "adapter": 67,
+      "adapter": 41,
       "existingTests": 0
     },
     "mismatches": {
-      "vectors": 67,
-      "rules": 18,
-      "documentedRules": 18,
-      "documentedVectors": 67,
+      "vectors": 41,
+      "rules": 13,
+      "documentedRules": 13,
+      "documentedVectors": 41,
       "newFindingRules": 0,
       "newFindingVectors": 0,
       "existingTestFailures": 0
@@ -283,13 +283,13 @@
       "rules": 185,
       "executed": 185,
       "notExecuted": 0,
-      "passing": 109,
-      "failing": 18,
-      "unsupported": 58,
+      "passing": 113,
+      "failing": 13,
+      "unsupported": 59,
       "byStatus": {
-        "pass": 109,
-        "fail": 18,
-        "unsupported": 58,
+        "pass": 113,
+        "fail": 13,
+        "unsupported": 59,
         "not-executed": 0
       },
       "oracleVectors": {
@@ -306,8 +306,8 @@
         "rulesExecuted": 181,
         "supported": 5109,
         "executed": 5503,
-        "pass": 5042,
-        "fail": 67,
+        "pass": 5068,
+        "fail": 41,
         "unsupported": 394,
         "allUnsupportedRules": 1
       },
@@ -537,13 +537,13 @@
       "rules": 51,
       "executed": 51,
       "notExecuted": 0,
-      "passing": 22,
-      "failing": 12,
-      "unsupported": 17,
+      "passing": 26,
+      "failing": 7,
+      "unsupported": 18,
       "byStatus": {
-        "pass": 22,
-        "fail": 12,
-        "unsupported": 17,
+        "pass": 26,
+        "fail": 7,
+        "unsupported": 18,
         "not-executed": 0
       },
       "oracleVectors": {
@@ -560,8 +560,8 @@
         "rulesExecuted": 51,
         "supported": 1629,
         "executed": 2021,
-        "pass": 1583,
-        "fail": 46,
+        "pass": 1609,
+        "fail": 20,
         "unsupported": 392,
         "allUnsupportedRules": 11
       },
@@ -916,8 +916,8 @@
     "total": 7428,
     "adapterHandled": 6002,
     "adapterSupported": 5109,
-    "adapterPass": 5042,
-    "adapterFail": 67,
+    "adapterPass": 5068,
+    "adapterFail": 41,
     "adapterUnsupported": 893,
     "executableByExistingOracleTests": 626,
     "fileLevelByExistingOracleTests": 626,
@@ -1046,16 +1046,16 @@
     "rulesWithAdapter": 207,
     "rulesExecuted": 207,
     "rulesSupported": 180,
-    "rulesFullyPassing": 105,
-    "rulesWithFailures": 18,
+    "rulesFullyPassing": 109,
+    "rulesWithFailures": 13,
     "rulesWithUnsupported": 90,
     "rulesAllUnsupported": 27,
     "vectors": 7428,
     "executed": 6002,
     "supported": 5109,
     "rulesWithAdapterExecution": 180,
-    "pass": 5042,
-    "fail": 67,
+    "pass": 5068,
+    "fail": 41,
     "unsupported": 893
   },
   "failures": [
@@ -1729,917 +1729,6 @@
       "divergenceNote": "v2.1 derivation adds incoming/real-enemy/victim-flag enemy relation, dontDecexp, peaceCell, specialZone/zoneMultiplier and updated PK-drop guards; frozen runtime keeps the legacy derivation (death.penalty_context_derivation#1, #2, #3). Clean-core follow-up TON14/L2Solo#295 (overall TON14/L2Solo#375); not an adapter bug."
     },
     {
-      "ruleId": "exp.exp_mul_application",
-      "vectorId": "kill-expertise-022",
-      "file": "exp-mul-application.json",
-      "message": "sp: expected 14, actual 64; spUnaffectedByExpMul: expected false, actual true",
-      "expected": {
-        "exp": 22,
-        "expWithAlt": 100,
-        "sp": 14,
-        "spUnaffectedByExpMul": false,
-        "spWithAlt": 64
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "exp.exp_mul_application#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/387",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "D-07/DEC-19 canonical shared EXP/EXPSP multiplier applies to both EXP and SP; exp.exp_mul_application#1 records the frozen-runtime EXP-only parity divergence. Vectors now pin canonical EXP+SP (kill/party/quest); runtime clean-core follow-up TON14/L2Solo#387."
-    },
-    {
-      "ruleId": "exp.exp_mul_application",
-      "vectorId": "kill-expmul-1",
-      "file": "exp-mul-application.json",
-      "message": "spWithAlt: expected 14, actual 64; spUnaffectedByExpMul: expected false, actual true",
-      "expected": {
-        "exp": 100,
-        "expWithAlt": 22,
-        "sp": 64,
-        "spUnaffectedByExpMul": false,
-        "spWithAlt": 14
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "exp.exp_mul_application#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/387",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "D-07/DEC-19 canonical shared EXP/EXPSP multiplier applies to both EXP and SP; exp.exp_mul_application#1 records the frozen-runtime EXP-only parity divergence. Vectors now pin canonical EXP+SP (kill/party/quest); runtime clean-core follow-up TON14/L2Solo#387."
-    },
-    {
-      "ruleId": "exp.exp_mul_application",
-      "vectorId": "kill-fractional",
-      "file": "exp-mul-application.json",
-      "message": "sp: expected 12, actual 54; spUnaffectedByExpMul: expected false, actual true",
-      "expected": {
-        "exp": 11,
-        "expWithAlt": 50,
-        "sp": 12,
-        "spUnaffectedByExpMul": false,
-        "spWithAlt": 54
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "exp.exp_mul_application#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/387",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "D-07/DEC-19 canonical shared EXP/EXPSP multiplier applies to both EXP and SP; exp.exp_mul_application#1 records the frozen-runtime EXP-only parity divergence. Vectors now pin canonical EXP+SP (kill/party/quest); runtime clean-core follow-up TON14/L2Solo#387."
-    },
-    {
-      "ruleId": "exp.exp_mul_application",
-      "vectorId": "kill-half-tie-01",
-      "file": "exp-mul-application.json",
-      "message": "sp: expected 1, actual 5; spUnaffectedByExpMul: expected false, actual true",
-      "expected": {
-        "exp": 1,
-        "expWithAlt": 5,
-        "sp": 1,
-        "spUnaffectedByExpMul": false,
-        "spWithAlt": 5
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "exp.exp_mul_application#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/387",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "D-07/DEC-19 canonical shared EXP/EXPSP multiplier applies to both EXP and SP; exp.exp_mul_application#1 records the frozen-runtime EXP-only parity divergence. Vectors now pin canonical EXP+SP (kill/party/quest); runtime clean-core follow-up TON14/L2Solo#387."
-    },
-    {
-      "ruleId": "exp.exp_mul_application",
-      "vectorId": "kill-rate-order",
-      "file": "exp-mul-application.json",
-      "message": "sp: expected 3, actual 5; spUnaffectedByExpMul: expected false, actual true",
-      "expected": {
-        "exp": 3,
-        "expWithAlt": 6,
-        "sp": 3,
-        "spUnaffectedByExpMul": false,
-        "spWithAlt": 5
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "exp.exp_mul_application#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/387",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "D-07/DEC-19 canonical shared EXP/EXPSP multiplier applies to both EXP and SP; exp.exp_mul_application#1 records the frozen-runtime EXP-only parity divergence. Vectors now pin canonical EXP+SP (kill/party/quest); runtime clean-core follow-up TON14/L2Solo#387."
-    },
-    {
-      "ruleId": "exp.exp_mul_application",
-      "vectorId": "kill-sp-rate-different",
-      "file": "exp-mul-application.json",
-      "message": "sp: expected 70, actual 320; spUnaffectedByExpMul: expected false, actual true",
-      "expected": {
-        "exp": 66,
-        "expWithAlt": 300,
-        "sp": 70,
-        "spUnaffectedByExpMul": false,
-        "spWithAlt": 320
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "exp.exp_mul_application#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/387",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "D-07/DEC-19 canonical shared EXP/EXPSP multiplier applies to both EXP and SP; exp.exp_mul_application#1 records the frozen-runtime EXP-only parity divergence. Vectors now pin canonical EXP+SP (kill/party/quest); runtime clean-core follow-up TON14/L2Solo#387."
-    },
-    {
-      "ruleId": "exp.exp_mul_application",
-      "vectorId": "kill-zero-expmul",
-      "file": "exp-mul-application.json",
-      "message": "sp: expected 0, actual 64; spUnaffectedByExpMul: expected false, actual true",
-      "expected": {
-        "exp": 0,
-        "expWithAlt": 100,
-        "sp": 0,
-        "spUnaffectedByExpMul": false,
-        "spWithAlt": 64
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "exp.exp_mul_application#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/387",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "D-07/DEC-19 canonical shared EXP/EXPSP multiplier applies to both EXP and SP; exp.exp_mul_application#1 records the frozen-runtime EXP-only parity divergence. Vectors now pin canonical EXP+SP (kill/party/quest); runtime clean-core follow-up TON14/L2Solo#387."
-    },
-    {
-      "ruleId": "exp.exp_mul_application",
-      "vectorId": "quest-expertise-022",
-      "file": "exp-mul-application.json",
-      "message": "sp: expected 330, actual 1500; spUnaffectedByExpMul: expected false, actual true",
-      "expected": {
-        "exp": 660,
-        "expWithAlt": 3000,
-        "sp": 330,
-        "spUnaffectedByExpMul": false,
-        "spWithAlt": 1500
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "exp.exp_mul_application#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/387",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "D-07/DEC-19 canonical shared EXP/EXPSP multiplier applies to both EXP and SP; exp.exp_mul_application#1 records the frozen-runtime EXP-only parity divergence. Vectors now pin canonical EXP+SP (kill/party/quest); runtime clean-core follow-up TON14/L2Solo#387."
-    },
-    {
-      "ruleId": "exp.exp_mul_application",
-      "vectorId": "quest-fractional-mul",
-      "file": "exp-mul-application.json",
-      "message": "sp: expected 81, actual 54; spUnaffectedByExpMul: expected false, actual true",
-      "expected": {
-        "exp": 74,
-        "expWithAlt": 50,
-        "sp": 81,
-        "spUnaffectedByExpMul": false,
-        "spWithAlt": 54
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "exp.exp_mul_application#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/387",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "D-07/DEC-19 canonical shared EXP/EXPSP multiplier applies to both EXP and SP; exp.exp_mul_application#1 records the frozen-runtime EXP-only parity divergence. Vectors now pin canonical EXP+SP (kill/party/quest); runtime clean-core follow-up TON14/L2Solo#387."
-    },
-    {
-      "ruleId": "exp.exp_mul_application",
-      "vectorId": "quest-half-tie",
-      "file": "exp-mul-application.json",
-      "message": "spWithAlt: expected 0, actual 1; spUnaffectedByExpMul: expected false, actual true",
-      "expected": {
-        "exp": 1,
-        "expWithAlt": 0,
-        "sp": 1,
-        "spUnaffectedByExpMul": false,
-        "spWithAlt": 0
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "exp.exp_mul_application#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/387",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "D-07/DEC-19 canonical shared EXP/EXPSP multiplier applies to both EXP and SP; exp.exp_mul_application#1 records the frozen-runtime EXP-only parity divergence. Vectors now pin canonical EXP+SP (kill/party/quest); runtime clean-core follow-up TON14/L2Solo#387."
-    },
-    {
-      "ruleId": "exp.exp_mul_application",
-      "vectorId": "quest-zero-expmul",
-      "file": "exp-mul-application.json",
-      "message": "sp: expected 0, actual 1500; spUnaffectedByExpMul: expected false, actual true",
-      "expected": {
-        "exp": 0,
-        "expWithAlt": 3000,
-        "sp": 0,
-        "spUnaffectedByExpMul": false,
-        "spWithAlt": 1500
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "exp.exp_mul_application#1"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/387",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "D-07/DEC-19 canonical shared EXP/EXPSP multiplier applies to both EXP and SP; exp.exp_mul_application#1 records the frozen-runtime EXP-only parity divergence. Vectors now pin canonical EXP+SP (kill/party/quest); runtime clean-core follow-up TON14/L2Solo#387."
-    },
-    {
-      "ruleId": "exp.kill_pipeline_rounding",
-      "vectorId": "party2-expMul-half-tie",
-      "file": "exp-kill-pipeline.json",
-      "message": "grants[0].exp: expected 97, actual 98; grants[0].sp: expected 19, actual 13",
-      "expected": {
-        "bonus": 1.3,
-        "bonusIndex": 2,
-        "expShares": [
-          65,
-          65
-        ],
-        "grants": [
-          {
-            "exp": 97,
-            "gap": 0,
-            "gapDivisor": 1,
-            "gappedExp": 65,
-            "gappedSp": 13,
-            "index": 0,
-            "overhitExp": 65,
-            "shareExp": 65,
-            "shareSp": 13,
-            "sp": 19
-          },
-          {
-            "exp": 65,
-            "gap": 0,
-            "gapDivisor": 1,
-            "gappedExp": 65,
-            "gappedSp": 13,
-            "index": 1,
-            "overhitExp": 65,
-            "shareExp": 65,
-            "shareSp": 13,
-            "sp": 13
-          }
-        ],
-        "lowLevelCount": 0,
-        "overhitMultiplier": 1,
-        "poolExp": 100,
-        "poolSp": 20,
-        "remainderExp": 0,
-        "remainderSp": 0,
-        "spShares": [
-          13,
-          13
-        ],
-        "systemMessage361": false
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "exp.kill_pipeline_rounding#1",
-        "exp.kill_pipeline_rounding#2",
-        "exp.kill_pipeline_rounding#3"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): exp.kill_pipeline_rounding#1, exp.kill_pipeline_rounding#2, exp.kill_pipeline_rounding#3; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "exp.kill_pipeline_rounding",
-      "vectorId": "party2-low-level-bonus-rate",
-      "file": "exp-kill-pipeline.json",
-      "message": "grants[0].exp: expected 160, actual 80; grants[0].sp: expected 32, actual 16; grants[1].exp: expected 40, actual 20; grants[1].sp: expected 8, actual 4",
-      "expected": {
-        "bonus": 2,
-        "bonusIndex": 1,
-        "expShares": [
-          160,
-          40
-        ],
-        "grants": [
-          {
-            "exp": 160,
-            "gap": 0,
-            "gapDivisor": 1,
-            "gappedExp": 160,
-            "gappedSp": 32,
-            "index": 0,
-            "overhitExp": 160,
-            "shareExp": 160,
-            "shareSp": 32,
-            "sp": 32
-          },
-          {
-            "exp": 40,
-            "gap": 0,
-            "gapDivisor": 1,
-            "gappedExp": 40,
-            "gappedSp": 8,
-            "index": 1,
-            "overhitExp": 40,
-            "shareExp": 40,
-            "shareSp": 8,
-            "sp": 8
-          }
-        ],
-        "lowLevelCount": 1,
-        "overhitMultiplier": 1,
-        "poolExp": 100,
-        "poolSp": 20,
-        "remainderExp": 0,
-        "remainderSp": 0,
-        "spShares": [
-          32,
-          8
-        ],
-        "systemMessage361": false
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "exp.kill_pipeline_rounding#1",
-        "exp.kill_pipeline_rounding#2",
-        "exp.kill_pipeline_rounding#3"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): exp.kill_pipeline_rounding#1, exp.kill_pipeline_rounding#2, exp.kill_pipeline_rounding#3; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "exp.kill_pipeline_rounding",
-      "vectorId": "party2-overhit",
-      "file": "exp-kill-pipeline.json",
-      "message": "grants[0].exp: expected 22, actual 23; grants[1].exp: expected 22, actual 23",
-      "expected": {
-        "bonus": 1.3,
-        "bonusIndex": 2,
-        "expShares": [
-          18,
-          18
-        ],
-        "grants": [
-          {
-            "exp": 22,
-            "gap": 0,
-            "gapDivisor": 1,
-            "gappedExp": 18,
-            "gappedSp": 1,
-            "index": 0,
-            "overhitExp": 22,
-            "shareExp": 18,
-            "shareSp": 1,
-            "sp": 1
-          },
-          {
-            "exp": 22,
-            "gap": 0,
-            "gapDivisor": 1,
-            "gappedExp": 18,
-            "gappedSp": 1,
-            "index": 1,
-            "overhitExp": 22,
-            "shareExp": 18,
-            "shareSp": 1,
-            "sp": 1
-          }
-        ],
-        "lowLevelCount": 0,
-        "overhitMultiplier": 1.25,
-        "poolExp": 29,
-        "poolSp": 2,
-        "remainderExp": 0,
-        "remainderSp": 0,
-        "spShares": [
-          1,
-          1
-        ],
-        "systemMessage361": true
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "exp.kill_pipeline_rounding#1",
-        "exp.kill_pipeline_rounding#2",
-        "exp.kill_pipeline_rounding#3"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): exp.kill_pipeline_rounding#1, exp.kill_pipeline_rounding#2, exp.kill_pipeline_rounding#3; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "exp.kill_pipeline_rounding",
-      "vectorId": "party2-partial-damage-pool",
-      "file": "exp-kill-pipeline.json",
-      "message": "poolExp: expected 75, actual 100; poolSp: expected 15, actual 20; expShares: expected [48,48], actual [65,65]; spShares: expected [9,9], actual [13,13]; grants[0].shareExp: expected 48, actual 65; grants[0].shareSp: expected 9, actual 13; grants[0].exp: expected 48, actual 65; grants[0].sp: expected 9, actual 13; grants[1].shareExp: expected 48, actual 65; grants[1].shareSp: expected 9, actual 13; grants[1].exp: expected 48, actual 65; grants[1].sp: expected 9, actual 13",
-      "expected": {
-        "bonus": 1.3,
-        "bonusIndex": 2,
-        "expShares": [
-          48,
-          48
-        ],
-        "grants": [
-          {
-            "exp": 48,
-            "gap": 0,
-            "gapDivisor": 1,
-            "gappedExp": 48,
-            "gappedSp": 9,
-            "index": 0,
-            "overhitExp": 48,
-            "shareExp": 48,
-            "shareSp": 9,
-            "sp": 9
-          },
-          {
-            "exp": 48,
-            "gap": 0,
-            "gapDivisor": 1,
-            "gappedExp": 48,
-            "gappedSp": 9,
-            "index": 1,
-            "overhitExp": 48,
-            "shareExp": 48,
-            "shareSp": 9,
-            "sp": 9
-          }
-        ],
-        "lowLevelCount": 0,
-        "overhitMultiplier": 1,
-        "poolExp": 75,
-        "poolSp": 15,
-        "remainderExp": 0,
-        "remainderSp": 0,
-        "spShares": [
-          9,
-          9
-        ],
-        "systemMessage361": false
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "exp.kill_pipeline_rounding#1",
-        "exp.kill_pipeline_rounding#2",
-        "exp.kill_pipeline_rounding#3"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): exp.kill_pipeline_rounding#1, exp.kill_pipeline_rounding#2, exp.kill_pipeline_rounding#3; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "exp.kill_pipeline_rounding",
-      "vectorId": "party2-rate-expMul",
-      "file": "exp-kill-pipeline.json",
-      "message": "grants[0].sp: expected 58, actual 39",
-      "expected": {
-        "bonus": 1.3,
-        "bonusIndex": 2,
-        "expShares": [
-          65,
-          65
-        ],
-        "grants": [
-          {
-            "exp": 195,
-            "gap": 0,
-            "gapDivisor": 1,
-            "gappedExp": 65,
-            "gappedSp": 13,
-            "index": 0,
-            "overhitExp": 65,
-            "shareExp": 65,
-            "shareSp": 13,
-            "sp": 58
-          },
-          {
-            "exp": 130,
-            "gap": 0,
-            "gapDivisor": 1,
-            "gappedExp": 65,
-            "gappedSp": 13,
-            "index": 1,
-            "overhitExp": 65,
-            "shareExp": 65,
-            "shareSp": 13,
-            "sp": 39
-          }
-        ],
-        "lowLevelCount": 0,
-        "overhitMultiplier": 1,
-        "poolExp": 100,
-        "poolSp": 20,
-        "remainderExp": 0,
-        "remainderSp": 0,
-        "spShares": [
-          13,
-          13
-        ],
-        "systemMessage361": false
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "exp.kill_pipeline_rounding#1",
-        "exp.kill_pipeline_rounding#2",
-        "exp.kill_pipeline_rounding#3"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): exp.kill_pipeline_rounding#1, exp.kill_pipeline_rounding#2, exp.kill_pipeline_rounding#3; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "exp.kill_pipeline_rounding",
-      "vectorId": "party3-expMul-mixed",
-      "file": "exp-kill-pipeline.json",
-      "message": "grants[1].exp: expected 19, actual 20; grants[2].exp: expected 2, actual 3",
-      "expected": {
-        "bonus": 1.39,
-        "bonusIndex": 3,
-        "expShares": [
-          13,
-          13,
-          13
-        ],
-        "grants": [
-          {
-            "exp": 13,
-            "gap": 0,
-            "gapDivisor": 1,
-            "gappedExp": 13,
-            "gappedSp": 2,
-            "index": 0,
-            "overhitExp": 13,
-            "shareExp": 13,
-            "shareSp": 2,
-            "sp": 2
-          },
-          {
-            "exp": 19,
-            "gap": 0,
-            "gapDivisor": 1,
-            "gappedExp": 13,
-            "gappedSp": 0,
-            "index": 1,
-            "overhitExp": 13,
-            "shareExp": 13,
-            "shareSp": 0,
-            "sp": 0
-          },
-          {
-            "exp": 2,
-            "gap": 0,
-            "gapDivisor": 1,
-            "gappedExp": 13,
-            "gappedSp": 0,
-            "index": 2,
-            "overhitExp": 13,
-            "shareExp": 13,
-            "shareSp": 0,
-            "sp": 0
-          }
-        ],
-        "lowLevelCount": 0,
-        "overhitMultiplier": 1,
-        "poolExp": 29,
-        "poolSp": 2,
-        "remainderExp": 0,
-        "remainderSp": 2,
-        "spShares": [
-          2,
-          0,
-          0
-        ],
-        "systemMessage361": false
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "exp.kill_pipeline_rounding#1",
-        "exp.kill_pipeline_rounding#2",
-        "exp.kill_pipeline_rounding#3"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): exp.kill_pipeline_rounding#1, exp.kill_pipeline_rounding#2, exp.kill_pipeline_rounding#3; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "exp.kill_pipeline_rounding",
-      "vectorId": "solo-expMul-expertise",
-      "file": "exp-kill-pipeline.json",
-      "message": "grants[0].sp: expected 0, actual 2",
-      "expected": {
-        "bonus": 1,
-        "bonusIndex": 1,
-        "expShares": [
-          29
-        ],
-        "grants": [
-          {
-            "exp": 6,
-            "gap": 0,
-            "gapDivisor": 1,
-            "gappedExp": 29,
-            "gappedSp": 2,
-            "index": 0,
-            "overhitExp": 29,
-            "shareExp": 29,
-            "shareSp": 2,
-            "sp": 0
-          }
-        ],
-        "lowLevelCount": 0,
-        "overhitMultiplier": 1,
-        "poolExp": 29,
-        "poolSp": 2,
-        "remainderExp": 0,
-        "remainderSp": 0,
-        "spShares": [
-          2
-        ],
-        "systemMessage361": false
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "exp.kill_pipeline_rounding#1",
-        "exp.kill_pipeline_rounding#2",
-        "exp.kill_pipeline_rounding#3"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): exp.kill_pipeline_rounding#1, exp.kill_pipeline_rounding#2, exp.kill_pipeline_rounding#3; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "exp.kill_pipeline_rounding",
-      "vectorId": "solo-overhit-after-gap",
-      "file": "exp-kill-pipeline.json",
-      "message": "grants[0].exp: expected 2, actual 3",
-      "expected": {
-        "bonus": 1,
-        "bonusIndex": 1,
-        "expShares": [
-          29
-        ],
-        "grants": [
-          {
-            "exp": 2,
-            "gap": 19,
-            "gapDivisor": 12.839184645488633,
-            "gappedExp": 2,
-            "gappedSp": 0,
-            "index": 0,
-            "overhitExp": 2,
-            "shareExp": 29,
-            "shareSp": 2,
-            "sp": 0
-          }
-        ],
-        "lowLevelCount": 0,
-        "overhitMultiplier": 1.25,
-        "poolExp": 29,
-        "poolSp": 2,
-        "remainderExp": 0,
-        "remainderSp": 0,
-        "spShares": [
-          2
-        ],
-        "systemMessage361": true
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "exp.kill_pipeline_rounding#1",
-        "exp.kill_pipeline_rounding#2",
-        "exp.kill_pipeline_rounding#3"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): exp.kill_pipeline_rounding#1, exp.kill_pipeline_rounding#2, exp.kill_pipeline_rounding#3; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "exp.kill_pipeline_rounding",
-      "vectorId": "solo-overhit-fraction-truncates",
-      "file": "exp-kill-pipeline.json",
-      "message": "overhitMultiplier: expected 1.25, actual 1; systemMessage361: expected true, actual false; grants[0].exp: expected 0, actual 1",
-      "expected": {
-        "bonus": 1,
-        "bonusIndex": 1,
-        "expShares": [
-          1
-        ],
-        "grants": [
-          {
-            "exp": 0,
-            "gap": 0,
-            "gapDivisor": 1,
-            "gappedExp": 1,
-            "gappedSp": 0,
-            "index": 0,
-            "overhitExp": 1,
-            "shareExp": 1,
-            "shareSp": 0,
-            "sp": 0
-          }
-        ],
-        "lowLevelCount": 0,
-        "overhitMultiplier": 1.25,
-        "poolExp": 1,
-        "poolSp": 0,
-        "remainderExp": 0,
-        "remainderSp": 0,
-        "spShares": [
-          0
-        ],
-        "systemMessage361": true
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "exp.kill_pipeline_rounding#1",
-        "exp.kill_pipeline_rounding#2",
-        "exp.kill_pipeline_rounding#3"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): exp.kill_pipeline_rounding#1, exp.kill_pipeline_rounding#2, exp.kill_pipeline_rounding#3; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "exp.kill_pipeline_rounding",
-      "vectorId": "solo-overhit-half-tie",
-      "file": "exp-kill-pipeline.json",
-      "message": "grants[0].exp: expected 37, actual 38",
-      "expected": {
-        "bonus": 1,
-        "bonusIndex": 1,
-        "expShares": [
-          30
-        ],
-        "grants": [
-          {
-            "exp": 37,
-            "gap": 0,
-            "gapDivisor": 1,
-            "gappedExp": 30,
-            "gappedSp": 0,
-            "index": 0,
-            "overhitExp": 37,
-            "shareExp": 30,
-            "shareSp": 0,
-            "sp": 0
-          }
-        ],
-        "lowLevelCount": 0,
-        "overhitMultiplier": 1.25,
-        "poolExp": 30,
-        "poolSp": 0,
-        "remainderExp": 0,
-        "remainderSp": 0,
-        "spShares": [
-          0
-        ],
-        "systemMessage361": true
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "exp.kill_pipeline_rounding#1",
-        "exp.kill_pipeline_rounding#2",
-        "exp.kill_pipeline_rounding#3"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): exp.kill_pipeline_rounding#1, exp.kill_pipeline_rounding#2, exp.kill_pipeline_rounding#3; confirm they explain these mismatches (not new)."
-    },
-    {
-      "ruleId": "exp.overhit_bonus",
-      "vectorId": "overhit-02",
-      "file": "exp-overhit.json",
-      "message": "bonusExp: expected 3, actual 4; adjustedExp: expected 32, actual 33",
-      "expected": {
-        "adjustedExp": 32,
-        "baseExp": 29,
-        "bonusExp": 3,
-        "bonusRatio": 0.125,
-        "eligible": true,
-        "rounding": "double_truncate"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "exp.overhit_bonus#2"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/361",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "D-09 canonical overhit is double+truncate (four-build cross-check; decrees DEC-27); exp.overhit_bonus#2 documents the internal-canonical vs public/runtime round-half-up divergence, now reflected in the half-tie/fractional exp-overhit vectors. Frozen runtime keeps Math.round; clean-core follow-up TON14/L2Solo#361."
-    },
-    {
-      "ruleId": "exp.overhit_bonus",
-      "vectorId": "overhit-03",
-      "file": "exp-overhit.json",
-      "message": "bonusExp: expected 7, actual 8; adjustedExp: expected 37, actual 38",
-      "expected": {
-        "adjustedExp": 37,
-        "baseExp": 30,
-        "bonusExp": 7,
-        "bonusRatio": 0.25,
-        "eligible": true,
-        "rounding": "double_truncate"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "exp.overhit_bonus#2"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/361",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "D-09 canonical overhit is double+truncate (four-build cross-check; decrees DEC-27); exp.overhit_bonus#2 documents the internal-canonical vs public/runtime round-half-up divergence, now reflected in the half-tie/fractional exp-overhit vectors. Frozen runtime keeps Math.round; clean-core follow-up TON14/L2Solo#361."
-    },
-    {
-      "ruleId": "exp.overhit_bonus",
-      "vectorId": "overhit-11",
-      "file": "exp-overhit.json",
-      "message": "eligible: expected false, actual true; bonusExp: expected 0, actual 1; adjustedExp: expected 2, actual 3",
-      "expected": {
-        "adjustedExp": 2,
-        "baseExp": 2,
-        "bonusExp": 0,
-        "bonusRatio": 0.25,
-        "eligible": false,
-        "rounding": "double_truncate"
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "exp.overhit_bonus#2"
-      ],
-      "trackingIssue": "https://github.com/TON14/L2Solo/issues/361",
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "D-09 canonical overhit is double+truncate (four-build cross-check; decrees DEC-27); exp.overhit_bonus#2 documents the internal-canonical vs public/runtime round-half-up divergence, now reflected in the half-tie/fractional exp-overhit vectors. Frozen runtime keeps Math.round; clean-core follow-up TON14/L2Solo#361."
-    },
-    {
-      "ruleId": "exp.party_shares",
-      "vectorId": "shares-07",
-      "file": "exp-party.json",
-      "message": "expShares: expected [{\"exp\":48,\"index\":0},{\"exp\":48,\"index\":1}], actual [{\"exp\":65,\"index\":0},{\"exp\":65,\"index\":1}]; spShares: expected [{\"index\":0,\"sp\":9},{\"index\":1,\"sp\":9}], actual [{\"index\":0,\"sp\":13},{\"index\":1,\"sp\":13}]",
-      "expected": {
-        "bonus": 1.3,
-        "bonusIndex": 2,
-        "expRemainderPicks": [],
-        "expShares": [
-          {
-            "exp": 48,
-            "index": 0
-          },
-          {
-            "exp": 48,
-            "index": 1
-          }
-        ],
-        "lowLevelCount": 0,
-        "poolExp": 75,
-        "poolSp": 15,
-        "remainderExp": 0,
-        "remainderSp": 0,
-        "spRemainderPicks": [],
-        "spShares": [
-          {
-            "index": 0,
-            "sp": 9
-          },
-          {
-            "index": 1,
-            "sp": 9
-          }
-        ]
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "exp.party_shares#1",
-        "exp.party_shares#2"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): exp.party_shares#1, exp.party_shares#2; confirm they explain these mismatches (not new)."
-    },
-    {
       "ruleId": "karma.exp_wash",
       "vectorId": "large-exp-wash",
       "file": "karma-exp-wash.json",
@@ -2659,55 +1748,6 @@
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
       "divergenceNote": "karma.exp_wash#2 (tested_only: native i32 karma counter / i64 EXP magnitude capping vs pre-cutover JS |exp|/260 flooring) is the documented divergence covering this mismatch; confirm and do not treat as new."
-    },
-    {
-      "ruleId": "party.group_scope",
-      "vectorId": "partial-damage-pool",
-      "file": "party-scope.json",
-      "message": "expShares: expected [{\"exp\":487,\"index\":0},{\"exp\":487,\"index\":1}], actual [{\"exp\":650,\"index\":0},{\"exp\":650,\"index\":1}]; spShares: expected [{\"index\":0,\"sp\":48},{\"index\":1,\"sp\":48}], actual [{\"index\":0,\"sp\":65},{\"index\":1,\"sp\":65}]",
-      "expected": {
-        "bonus": 1.3,
-        "bonusIndex": 2,
-        "channelMembersIgnored": 0,
-        "commandChannel": false,
-        "eligibleCount": 2,
-        "expShares": [
-          {
-            "exp": 487,
-            "index": 0
-          },
-          {
-            "exp": 487,
-            "index": 1
-          }
-        ],
-        "lowLevelCount": 0,
-        "npcKind": "ordinary",
-        "partySize": 2,
-        "poolExp": 750,
-        "poolSp": 75,
-        "raidBossUsesPartyBonus": true,
-        "remainderExp": 0,
-        "remainderSp": 0,
-        "spShares": [
-          {
-            "index": 0,
-            "sp": 48
-          },
-          {
-            "index": 1,
-            "sp": 48
-          }
-        ]
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "party.group_scope#1"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "rule has matching divergence id(s): party.group_scope#1; confirm they explain these mismatches (not new)."
     },
     {
       "ruleId": "pvp.config_defaults",
@@ -3034,10 +2074,10 @@
   ],
   "mismatchAnalysis": {
     "counts": {
-      "rules": 18,
-      "vectors": 67,
-      "documentedRules": 18,
-      "documentedVectors": 67,
+      "rules": 13,
+      "vectors": 41,
+      "documentedRules": 13,
+      "documentedVectors": 41,
       "newFindingRules": 0,
       "newFindingVectors": 0
     },
@@ -3278,262 +2318,6 @@
         }
       },
       {
-        "ruleId": "exp.exp_mul_application",
-        "domain": "D1",
-        "title": "EXP/EXPSP multiplier (expMul) application to EXP and SP",
-        "conformanceClass": "vector-executable",
-        "vectors": 11,
-        "vectorIds": [
-          "kill-expertise-022",
-          "kill-expmul-1",
-          "kill-fractional",
-          "kill-half-tie-01",
-          "kill-rate-order",
-          "kill-sp-rate-different",
-          "kill-zero-expmul",
-          "quest-expertise-022",
-          "quest-fractional-mul",
-          "quest-half-tie",
-          "quest-zero-expmul"
-        ],
-        "matchingDivergenceIds": [
-          "exp.exp_mul_application#1"
-        ],
-        "divergences": [
-          {
-            "id": "exp.exp_mul_application#1",
-            "classification": "reference_divergence",
-            "severity": "medium",
-            "summary": "Internal canonical (four-build cross-check; internal reference review) and public references agree: the shared EXP/EXPSP multiplier applies to both EXP and SP (four builds apply [event] exprate to both EXP and SP; Lisvus L2Attackable/L2Party/QuestState, Mobius Attackable/Party and NodeL2 apply the rate/EXPSP_RATE multiplier to both; C4 Grade Penalty skill 4267 is the rExp source). For the fixed pet split, the same event exprate multiplies owner and pet EXP and SP alike (C4Spec.ExpMul.petOwnerAward/petShareAward; pet-rewards and exp-mul-application pet-split vectors), using integer truncation toward zero. Frozen pre-cutover JS uses round and EXP-only SP for pet rewards, a recorded parity divergence. The four-build cross-check establishes the shared event exprate on owner/pet EXP and SP; no separate actor-Expertise-on-pets multiplier is observed in the distributor (documented as a finalized negative-evidence default). The frozen L2Solo runtime applies expMul to EXP only (kill/party/quest and pet pipeline SP omit it), recorded as a parity divergence with Goal v15 one-pass clean-core runtime handoff (DEC-19, TON14/L2Solo#387; pet pipeline TON14/L2Solo#322/#387).",
-            "issue": "https://github.com/TON14/L2Solo/issues/295"
-          },
-          {
-            "id": "exp.exp_mul_application#2",
-            "classification": "f64_tested_only",
-            "severity": "low",
-            "summary": "Internal canonical (four-build cross-check) uses the shared EXP+SP expMul in kill/party/quest and pet fixed-split pipelines; C4Spec.ExpMul models it with truncation toward zero for fixed pet splits; frozen pre-cutover JS/runtime applies EXP-only expMul (including pet SP), a recorded parity divergence with Goal v15 one-pass clean-core runtime handoff (TON14/L2Solo#322/#387).",
-            "issue": "https://github.com/TON14/L2Solo/issues/295"
-          }
-        ],
-        "assessment": {
-          "verdict": "documented",
-          "label": "documented divergence (confirm; not new)",
-          "crosswalkApplied": true,
-          "note": "D-07/DEC-19 canonical shared EXP/EXPSP multiplier applies to both EXP and SP; exp.exp_mul_application#1 records the frozen-runtime EXP-only parity divergence. Vectors now pin canonical EXP+SP (kill/party/quest); runtime clean-core follow-up TON14/L2Solo#387."
-        },
-        "trackingIssue": "https://github.com/TON14/L2Solo/issues/387",
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-cold-world-core/src/rewards.rs::scale_kill_reward"
-          ],
-          "runtime": [
-            "crates/l2-server/src/game_server/progression.rs::actor_exp_mul",
-            "crates/l2-server/src/game_server/progression.rs::grant_kill_experience",
-            "crates/l2-server/src/game_server/party_rewards.rs::grant_party_kill_experience",
-            "crates/l2-server/src/game_server/quests.rs::execute_quest_outcome"
-          ]
-        },
-        "issue": "https://github.com/TON14/L2Solo/issues/295",
-        "knownDivergences": 2,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [
-            "D-07"
-          ],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "exp.kill_pipeline_rounding",
-        "domain": "D1",
-        "title": "Kill reward ordering and post-share nested truncations",
-        "conformanceClass": "vector-executable",
-        "vectors": 10,
-        "vectorIds": [
-          "party2-expMul-half-tie",
-          "party2-low-level-bonus-rate",
-          "party2-overhit",
-          "party2-partial-damage-pool",
-          "party2-rate-expMul",
-          "party3-expMul-mixed",
-          "solo-expMul-expertise",
-          "solo-overhit-after-gap",
-          "solo-overhit-fraction-truncates",
-          "solo-overhit-half-tie"
-        ],
-        "matchingDivergenceIds": [
-          "exp.kill_pipeline_rounding#1",
-          "exp.kill_pipeline_rounding#2",
-          "exp.kill_pipeline_rounding#3"
-        ],
-        "divergences": [
-          {
-            "id": "exp.kill_pipeline_rounding#1",
-            "classification": "runtime_gap",
-            "severity": "medium",
-            "summary": "Pre-cutover JS NpcDied applies the level-gap factor and overhit before party shares and uses Math.round at each stage, and applies expMul to EXP only; the v2.1/v2.2 canonical model applies pool-before-bonus shares first and then per-member gap/overhit (EXP-only, double+truncate)/spRate/expRate/shared EXP+SP expMul with nested truncations. Pet damage shares and servitor penalty remain separate stages/rules; frozen runtime still uses the old order/rounding and EXP-only expMul (DEC-25/DEC-19; clean-core follow-up TON14/L2Solo#295/#383).",
-            "issue": "https://github.com/TON14/L2Solo/issues/322"
-          },
-          {
-            "id": "exp.kill_pipeline_rounding#2",
-            "classification": "runtime_gap",
-            "severity": "low",
-            "summary": "Pre-cutover JS consumes overhit and can emit SystemMessage 361 even when the participant list is empty; the canonical model keeps systemMessage361 = overhit.eligible for context while shares/grants are empty when eligible levels are empty. Frozen runtime divergence.",
-            "issue": "https://github.com/TON14/L2Solo/issues/322"
-          },
-          {
-            "id": "exp.kill_pipeline_rounding#3",
-            "classification": "implementation_bug",
-            "severity": "high",
-            "summary": "Hot kill paths omitted the Strong Type maxHpMul reward multiplier at baseline; fixed in https://github.com/pmbstyle/L2Solo/pull/434 (commit 0a5f4a7e1), see exp.strong_type_reward.",
-            "issue": "https://github.com/TON14/L2Solo/issues/322"
-          }
-        ],
-        "assessment": {
-          "verdict": "documented",
-          "label": "documented divergence (confirm; not new)",
-          "crosswalkApplied": false,
-          "note": "rule has matching divergence id(s): exp.kill_pipeline_rounding#1, exp.kill_pipeline_rounding#2, exp.kill_pipeline_rounding#3; confirm they explain these mismatches (not new)."
-        },
-        "trackingIssue": null,
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-cold-world-core/src/rewards.rs::kill_base_rewards",
-            "crates/l2-cold-world-core/src/rewards.rs::scale_kill_reward",
-            "crates/l2-cold-world-core/src/rewards.rs::solo_kill_experience",
-            "crates/l2-party-core/src/shares.rs::party_kill_rewards"
-          ],
-          "runtime": [
-            "crates/l2-server/src/game_server/progression.rs::grant_kill_experience",
-            "crates/l2-server/src/game_server/party_rewards.rs::grant_party_kill_experience",
-            "crates/l2-server/src/game_server/death.rs::SYSTEM_MESSAGE_OVERHIT"
-          ]
-        },
-        "issue": "https://github.com/TON14/L2Solo/issues/322",
-        "knownDivergences": 3,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "exp.overhit_bonus",
-        "domain": "D1",
-        "title": "Overhit bonus ratio capped at 25% and double+truncate bonus",
-        "conformanceClass": "vector-executable",
-        "vectors": 3,
-        "vectorIds": [
-          "overhit-02",
-          "overhit-03",
-          "overhit-11"
-        ],
-        "matchingDivergenceIds": [
-          "exp.overhit_bonus#2"
-        ],
-        "divergences": [
-          {
-            "id": "exp.overhit_bonus#1",
-            "classification": "f64_tested_only",
-            "severity": "low",
-            "summary": "Division, floor and finite-input guards (targetMaxHp > 0, overhitDamage > 0, non-finite values) are tested through vectors rather than modelled in Lean.",
-            "issue": "https://github.com/TON14/L2Solo/issues/361"
-          },
-          {
-            "id": "exp.overhit_bonus#2",
-            "classification": "reference_divergence",
-            "severity": "medium",
-            "summary": "Internal canonical (four-build cross-check) uses double+truncate for overhit: the stored double multiplier 1 + min(0.25, overkill/maxHP) is applied in double precision and truncated toward zero, equivalent for integral base EXP to bonus = floor(baseExp * ratio). Public C4 data carries no rounding rule; both public emulators use round-half-up (Lisvus truncates base EXP then rounds the bonus; Mobius rounds total/per member); pre-cutover JS and the frozen runtime use Math.round on the bonus and can differ in both bonus and eligibility at fractional/half-tie cases. Recorded internal-vs-public/runtime divergence (DEC-27); Goal v15 one-pass clean-core runtime handoff (TON14/L2Solo#361).",
-            "issue": "https://github.com/TON14/L2Solo/issues/361"
-          }
-        ],
-        "assessment": {
-          "verdict": "documented",
-          "label": "documented divergence (confirm; not new)",
-          "crosswalkApplied": true,
-          "note": "D-09 canonical overhit is double+truncate (four-build cross-check; decrees DEC-27); exp.overhit_bonus#2 documents the internal-canonical vs public/runtime round-half-up divergence, now reflected in the half-tie/fractional exp-overhit vectors. Frozen runtime keeps Math.round; clean-core follow-up TON14/L2Solo#361."
-        },
-        "trackingIssue": "https://github.com/TON14/L2Solo/issues/361",
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-cold-world-core/src/rewards.rs::resolve_overhit"
-          ],
-          "runtime": [
-            "crates/l2-cold-world-core/src/rewards.rs::kill_base_rewards",
-            "crates/l2-server/src/game_server/progression.rs::grant_kill_experience",
-            "crates/l2-server/src/game_server/party_rewards.rs::grant_party_kill_experience"
-          ]
-        },
-        "issue": "https://github.com/TON14/L2Solo/issues/361",
-        "knownDivergences": 2,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [
-            "D-09"
-          ],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "exp.party_shares",
-        "domain": "D1",
-        "title": "Party shares: pool before bonus, truncation and random remainder units",
-        "conformanceClass": "vector-executable",
-        "vectors": 1,
-        "vectorIds": [
-          "shares-07"
-        ],
-        "matchingDivergenceIds": [
-          "exp.party_shares#1",
-          "exp.party_shares#2"
-        ],
-        "divergences": [
-          {
-            "id": "exp.party_shares#1",
-            "classification": "f64_tested_only",
-            "severity": "low",
-            "summary": "Non-finite input behavior differs: JS Number(exp || 0) can propagate Infinity while Rust bounded_nonneg_i64 maps non-finite to 0; finite C4 data is unaffected and covered by vectors.",
-            "issue": null
-          },
-          {
-            "id": "exp.party_shares#2",
-            "classification": "reference_divergence",
-            "severity": "medium",
-            "summary": "Internal canonical (four-build cross-check) uses per-member truncation plus random one-unit remainder distribution from trunc(pool) before bonus; pre-cutover JS/Lisvus use round-half-up and Mobius uses its own share rounding; public evidence does not establish truncation+remainder. With bonus > 1 truncated shares can exceed pool (remainder 0). Frozen runtime keeps round/cutoff/1.71 (DEC-25; Goal v15 one-pass clean-core runtime handoff TON14/L2Solo#363).",
-            "issue": null
-          }
-        ],
-        "assessment": {
-          "verdict": "documented",
-          "label": "documented divergence (confirm; not new)",
-          "crosswalkApplied": false,
-          "note": "rule has matching divergence id(s): exp.party_shares#1, exp.party_shares#2; confirm they explain these mismatches (not new)."
-        },
-        "trackingIssue": null,
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-party-core/src/shares.rs::shares_for_levels",
-            "crates/l2-party-core/src/shares.rs::scale_share"
-          ],
-          "runtime": [
-            "crates/l2-server/src/game_server/party_rewards.rs::grant_party_kill_experience"
-          ]
-        },
-        "issue": null,
-        "knownDivergences": 2,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [
-            "D-08"
-          ],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
         "ruleId": "karma.exp_wash",
         "domain": "D1",
         "title": "EXP-driven karma wash and death-loss karma reduction",
@@ -3595,56 +2379,6 @@
           "level": null,
           "label": null,
           "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "party.group_scope",
-        "domain": "D1",
-        "title": "Party-only reward sharing scope (no command-channel or raid-group share)",
-        "conformanceClass": "vector-executable",
-        "vectors": 1,
-        "vectorIds": [
-          "partial-damage-pool"
-        ],
-        "matchingDivergenceIds": [
-          "party.group_scope#1"
-        ],
-        "divergences": [
-          {
-            "id": "party.group_scope#1",
-            "classification": "scope_negative",
-            "severity": "low",
-            "summary": "No command-channel or raid-group share/bonus/low-level weight exists in C4 references or native runtime; command-channel reward semantics remain party-only. The internal v2.1 party pipeline (1.72, >=20 bonus-count exclusion, truncation+remainder) diverges from public emulators/JS (1.71/1.67, cutoff, round) and the frozen runtime; recorded clean-core follow-up.",
-            "issue": null
-          }
-        ],
-        "assessment": {
-          "verdict": "documented",
-          "label": "documented divergence (confirm; not new)",
-          "crosswalkApplied": false,
-          "note": "rule has matching divergence id(s): party.group_scope#1; confirm they explain these mismatches (not new)."
-        },
-        "trackingIssue": null,
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-party-core/src/shares.rs::party_bonus",
-            "crates/l2-party-core/src/shares.rs::valid_member_indexes",
-            "crates/l2-party-core/src/shares.rs::shares_for_levels"
-          ],
-          "runtime": [
-            "crates/l2-server/src/game_server/party_rewards.rs::reward_participants",
-            "crates/l2-server/src/game_server/party_rewards.rs::grant_party_kill_experience"
-          ]
-        },
-        "issue": null,
-        "knownDivergences": 1,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [
-            "D-08"
-          ],
           "doNotTreatAsFinal": false
         }
       },
@@ -4183,15 +2917,6 @@
         ],
         "applied": true,
         "note": "D-07/DEC-19 canonical shared EXP/EXPSP multiplier applies to both EXP and SP; exp.exp_mul_application#1 records the frozen-runtime EXP-only parity divergence. Vectors now pin canonical EXP+SP (kill/party/quest); runtime clean-core follow-up TON14/L2Solo#387."
-      },
-      {
-        "ruleId": "exp.overhit_bonus",
-        "verdict": "explained",
-        "divergenceIds": [
-          "exp.overhit_bonus#2"
-        ],
-        "applied": true,
-        "note": "D-09 canonical overhit is double+truncate (four-build cross-check; decrees DEC-27); exp.overhit_bonus#2 documents the internal-canonical vs public/runtime round-half-up divergence, now reflected in the half-tie/fractional exp-overhit vectors. Frozen runtime keeps Math.round; clean-core follow-up TON14/L2Solo#361."
       },
       {
         "ruleId": "karma.exp_wash",
@@ -18994,7 +17719,7 @@
       "leanStatus": "math-model",
       "issue": "https://github.com/TON14/L2Solo/issues/295",
       "knownDivergences": 2,
-      "reason": "vector-executable: existing fixture-corpus test(s) exp_overhit_vectors_match_rust, exp_solo_kill_rate_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/15 oracle vectors executed); l2-c4-conformance adapter supported 12/15 vectors (pass 1, fail 11, unsupported 3).",
+      "reason": "vector-executable: existing fixture-corpus test(s) exp_overhit_vectors_match_rust, exp_solo_kill_rate_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/15 oracle vectors executed); l2-c4-conformance adapter supported 12/15 vectors (pass 12, fail 0, unsupported 3).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-cold-world-core/src/rewards.rs::scale_kill_reward"
@@ -19008,9 +17733,8 @@
       },
       "blocking": false,
       "executed": true,
-      "status": "fail",
+      "status": "unsupported",
       "reasons": [
-        "adapter: 11 vector(s) failed",
         "adapter: 3 vector(s) unsupported",
         "existing tests: 2 passed"
       ],
@@ -19031,15 +17755,15 @@
         "exp.exp_mul_application#2"
       ],
       "divergenceAssessment": {
-        "kind": "mismatch",
-        "verdict": "documented",
-        "label": "documented divergence (confirm; not new)",
+        "kind": "unsupported",
+        "verdict": "unsupported",
+        "label": "adapter limitation (not a mismatch)",
         "matchingDivergenceIds": [
           "exp.exp_mul_application#1"
         ],
         "crosswalkApplied": true,
         "issue": "https://github.com/TON14/L2Solo/issues/387",
-        "note": "D-07/DEC-19 canonical shared EXP/EXPSP multiplier applies to both EXP and SP; exp.exp_mul_application#1 records the frozen-runtime EXP-only parity divergence. Vectors now pin canonical EXP+SP (kill/party/quest); runtime clean-core follow-up TON14/L2Solo#387.",
+        "note": "adapter limitation (not a mismatch); related documented divergence(s): exp.exp_mul_application#1",
         "divergences": [
           {
             "id": "exp.exp_mul_application#1",
@@ -19071,8 +17795,8 @@
         "vectors": 15,
         "executed": 15,
         "supported": 12,
-        "pass": 1,
-        "fail": 11,
+        "pass": 12,
+        "fail": 0,
         "unsupported": 3,
         "allUnsupported": false
       },
@@ -19197,7 +17921,7 @@
       "leanStatus": "math-model",
       "issue": "https://github.com/TON14/L2Solo/issues/322",
       "knownDivergences": 3,
-      "reason": "vector-executable: existing fixture-corpus test(s) exp_overhit_vectors_match_rust, exp_solo_kill_rate_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/17 oracle vectors executed); l2-c4-conformance adapter supported 17/17 vectors (pass 7, fail 10, unsupported 0).",
+      "reason": "vector-executable: existing fixture-corpus test(s) exp_overhit_vectors_match_rust, exp_solo_kill_rate_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/17 oracle vectors executed); l2-c4-conformance adapter supported 17/17 vectors (pass 17, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-cold-world-core/src/rewards.rs::kill_base_rewards",
@@ -19213,9 +17937,9 @@
       },
       "blocking": false,
       "executed": true,
-      "status": "fail",
+      "status": "pass",
       "reasons": [
-        "adapter: 10 vector(s) failed",
+        "adapter: 17/17 vector(s) passed",
         "existing tests: 2 passed"
       ],
       "oracleVectors": {
@@ -19235,42 +17959,7 @@
         "exp.kill_pipeline_rounding#2",
         "exp.kill_pipeline_rounding#3"
       ],
-      "divergenceAssessment": {
-        "kind": "mismatch",
-        "verdict": "documented",
-        "label": "documented divergence (confirm; not new)",
-        "matchingDivergenceIds": [
-          "exp.kill_pipeline_rounding#1",
-          "exp.kill_pipeline_rounding#2",
-          "exp.kill_pipeline_rounding#3"
-        ],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "rule has matching divergence id(s): exp.kill_pipeline_rounding#1, exp.kill_pipeline_rounding#2, exp.kill_pipeline_rounding#3; confirm they explain these mismatches (not new).",
-        "divergences": [
-          {
-            "id": "exp.kill_pipeline_rounding#1",
-            "classification": "runtime_gap",
-            "severity": "medium",
-            "summary": "Pre-cutover JS NpcDied applies the level-gap factor and overhit before party shares and uses Math.round at each stage, and applies expMul to EXP only; the v2.1/v2.2 canonical model applies pool-before-bonus shares first and then per-member gap/overhit (EXP-only, double+truncate)/spRate/expRate/shared EXP+SP expMul with nested truncations. Pet damage shares and servitor penalty remain separate stages/rules; frozen runtime still uses the old order/rounding and EXP-only expMul (DEC-25/DEC-19; clean-core follow-up TON14/L2Solo#295/#383).",
-            "issue": "https://github.com/TON14/L2Solo/issues/322"
-          },
-          {
-            "id": "exp.kill_pipeline_rounding#2",
-            "classification": "runtime_gap",
-            "severity": "low",
-            "summary": "Pre-cutover JS consumes overhit and can emit SystemMessage 361 even when the participant list is empty; the canonical model keeps systemMessage361 = overhit.eligible for context while shares/grants are empty when eligible levels are empty. Frozen runtime divergence.",
-            "issue": "https://github.com/TON14/L2Solo/issues/322"
-          },
-          {
-            "id": "exp.kill_pipeline_rounding#3",
-            "classification": "implementation_bug",
-            "severity": "high",
-            "summary": "Hot kill paths omitted the Strong Type maxHpMul reward multiplier at baseline; fixed in https://github.com/pmbstyle/L2Solo/pull/434 (commit 0a5f4a7e1), see exp.strong_type_reward.",
-            "issue": "https://github.com/TON14/L2Solo/issues/322"
-          }
-        ]
-      },
+      "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -19283,8 +17972,8 @@
         "vectors": 17,
         "executed": 17,
         "supported": 17,
-        "pass": 7,
-        "fail": 10,
+        "pass": 17,
+        "fail": 0,
         "unsupported": 0,
         "allUnsupported": false
       },
@@ -19507,7 +18196,7 @@
       "leanStatus": "math-model",
       "issue": "https://github.com/TON14/L2Solo/issues/361",
       "knownDivergences": 2,
-      "reason": "vector-executable: existing fixture-corpus test(s) exp_overhit_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/11 oracle vectors executed); l2-c4-conformance adapter supported 11/11 vectors (pass 8, fail 3, unsupported 0).",
+      "reason": "vector-executable: existing fixture-corpus test(s) exp_overhit_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/11 oracle vectors executed); l2-c4-conformance adapter supported 11/11 vectors (pass 11, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-cold-world-core/src/rewards.rs::resolve_overhit"
@@ -19520,9 +18209,9 @@
       },
       "blocking": false,
       "executed": true,
-      "status": "fail",
+      "status": "pass",
       "reasons": [
-        "adapter: 3 vector(s) failed",
+        "adapter: 11/11 vector(s) passed",
         "existing tests: 1 passed"
       ],
       "oracleVectors": {
@@ -19541,33 +18230,7 @@
         "exp.overhit_bonus#1",
         "exp.overhit_bonus#2"
       ],
-      "divergenceAssessment": {
-        "kind": "mismatch",
-        "verdict": "documented",
-        "label": "documented divergence (confirm; not new)",
-        "matchingDivergenceIds": [
-          "exp.overhit_bonus#2"
-        ],
-        "crosswalkApplied": true,
-        "issue": "https://github.com/TON14/L2Solo/issues/361",
-        "note": "D-09 canonical overhit is double+truncate (four-build cross-check; decrees DEC-27); exp.overhit_bonus#2 documents the internal-canonical vs public/runtime round-half-up divergence, now reflected in the half-tie/fractional exp-overhit vectors. Frozen runtime keeps Math.round; clean-core follow-up TON14/L2Solo#361.",
-        "divergences": [
-          {
-            "id": "exp.overhit_bonus#1",
-            "classification": "f64_tested_only",
-            "severity": "low",
-            "summary": "Division, floor and finite-input guards (targetMaxHp > 0, overhitDamage > 0, non-finite values) are tested through vectors rather than modelled in Lean.",
-            "issue": "https://github.com/TON14/L2Solo/issues/361"
-          },
-          {
-            "id": "exp.overhit_bonus#2",
-            "classification": "reference_divergence",
-            "severity": "medium",
-            "summary": "Internal canonical (four-build cross-check) uses double+truncate for overhit: the stored double multiplier 1 + min(0.25, overkill/maxHP) is applied in double precision and truncated toward zero, equivalent for integral base EXP to bonus = floor(baseExp * ratio). Public C4 data carries no rounding rule; both public emulators use round-half-up (Lisvus truncates base EXP then rounds the bonus; Mobius rounds total/per member); pre-cutover JS and the frozen runtime use Math.round on the bonus and can differ in both bonus and eligibility at fractional/half-tie cases. Recorded internal-vs-public/runtime divergence (DEC-27); Goal v15 one-pass clean-core runtime handoff (TON14/L2Solo#361).",
-            "issue": "https://github.com/TON14/L2Solo/issues/361"
-          }
-        ]
-      },
+      "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -19582,8 +18245,8 @@
         "vectors": 11,
         "executed": 11,
         "supported": 11,
-        "pass": 8,
-        "fail": 3,
+        "pass": 11,
+        "fail": 0,
         "unsupported": 0,
         "allUnsupported": false
       },
@@ -19697,7 +18360,7 @@
       "leanStatus": "math-model",
       "issue": null,
       "knownDivergences": 2,
-      "reason": "vector-executable: existing fixture-corpus test(s) exp_party_bonus_and_shares_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/15 oracle vectors executed); l2-c4-conformance adapter supported 15/15 vectors (pass 14, fail 1, unsupported 0).",
+      "reason": "vector-executable: existing fixture-corpus test(s) exp_party_bonus_and_shares_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/15 oracle vectors executed); l2-c4-conformance adapter supported 15/15 vectors (pass 15, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-party-core/src/shares.rs::shares_for_levels",
@@ -19709,9 +18372,9 @@
       },
       "blocking": false,
       "executed": true,
-      "status": "fail",
+      "status": "pass",
       "reasons": [
-        "adapter: 1 vector(s) failed",
+        "adapter: 15/15 vector(s) passed",
         "existing tests: 1 passed"
       ],
       "oracleVectors": {
@@ -19730,34 +18393,7 @@
         "exp.party_shares#1",
         "exp.party_shares#2"
       ],
-      "divergenceAssessment": {
-        "kind": "mismatch",
-        "verdict": "documented",
-        "label": "documented divergence (confirm; not new)",
-        "matchingDivergenceIds": [
-          "exp.party_shares#1",
-          "exp.party_shares#2"
-        ],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "rule has matching divergence id(s): exp.party_shares#1, exp.party_shares#2; confirm they explain these mismatches (not new).",
-        "divergences": [
-          {
-            "id": "exp.party_shares#1",
-            "classification": "f64_tested_only",
-            "severity": "low",
-            "summary": "Non-finite input behavior differs: JS Number(exp || 0) can propagate Infinity while Rust bounded_nonneg_i64 maps non-finite to 0; finite C4 data is unaffected and covered by vectors.",
-            "issue": null
-          },
-          {
-            "id": "exp.party_shares#2",
-            "classification": "reference_divergence",
-            "severity": "medium",
-            "summary": "Internal canonical (four-build cross-check) uses per-member truncation plus random one-unit remainder distribution from trunc(pool) before bonus; pre-cutover JS/Lisvus use round-half-up and Mobius uses its own share rounding; public evidence does not establish truncation+remainder. With bonus > 1 truncated shares can exceed pool (remainder 0). Frozen runtime keeps round/cutoff/1.71 (DEC-25; Goal v15 one-pass clean-core runtime handoff TON14/L2Solo#363).",
-            "issue": null
-          }
-        ]
-      },
+      "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -19772,8 +18408,8 @@
         "vectors": 15,
         "executed": 15,
         "supported": 15,
-        "pass": 14,
-        "fail": 1,
+        "pass": 15,
+        "fail": 0,
         "unsupported": 0,
         "allUnsupported": false
       },
@@ -20127,7 +18763,7 @@
       "leanStatus": "proven-component",
       "issue": null,
       "knownDivergences": 1,
-      "reason": "vector-executable: l2-c4-conformance adapter supported 8/8 vectors (pass 7, fail 1, unsupported 0).",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 8/8 vectors (pass 8, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-party-core/src/shares.rs::party_bonus",
@@ -20141,9 +18777,9 @@
       },
       "blocking": false,
       "executed": true,
-      "status": "fail",
+      "status": "pass",
       "reasons": [
-        "adapter: 1 vector(s) failed"
+        "adapter: 8/8 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 8,
@@ -20160,26 +18796,7 @@
       "referenceDivergenceIds": [
         "party.group_scope#1"
       ],
-      "divergenceAssessment": {
-        "kind": "mismatch",
-        "verdict": "documented",
-        "label": "documented divergence (confirm; not new)",
-        "matchingDivergenceIds": [
-          "party.group_scope#1"
-        ],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "rule has matching divergence id(s): party.group_scope#1; confirm they explain these mismatches (not new).",
-        "divergences": [
-          {
-            "id": "party.group_scope#1",
-            "classification": "scope_negative",
-            "severity": "low",
-            "summary": "No command-channel or raid-group share/bonus/low-level weight exists in C4 references or native runtime; command-channel reward semantics remain party-only. The internal v2.1 party pipeline (1.72, >=20 bonus-count exclusion, truncation+remainder) diverges from public emulators/JS (1.71/1.67, cutoff, round) and the frozen runtime; recorded clean-core follow-up.",
-            "issue": null
-          }
-        ]
-      },
+      "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -20194,8 +18811,8 @@
         "vectors": 8,
         "executed": 8,
         "supported": 8,
-        "pass": 7,
-        "fail": 1,
+        "pass": 8,
+        "fail": 0,
         "unsupported": 0,
         "allUnsupported": false
       },

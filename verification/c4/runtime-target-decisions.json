@@ -83,9 +83,9 @@
       "vector-executable": 185
     },
     "conformanceStatus": {
-      "pass": 109,
-      "fail": 18,
-      "unsupported": 84,
+      "pass": 113,
+      "fail": 13,
+      "unsupported": 85,
       "not-executed": 105
     },
     "handoffPriority": {
@@ -137,16 +137,16 @@
       "rulesAtTarget": 316
     },
     "conformance": {
-      "pass": 109,
-      "fail": 18,
-      "unsupported": 84,
+      "pass": 113,
+      "fail": 13,
+      "unsupported": 85,
       "notExecuted": 105
     },
     "adapter": {
       "handled": 6002,
       "supported": 5109,
-      "pass": 5042,
-      "fail": 67,
+      "pass": 5068,
+      "fail": 41,
       "unsupported": 893,
       "rulesWithAdapter": 207,
       "rulesWithAdapterExecution": 180,
@@ -171,15 +171,15 @@
       "complete": true
     },
     "mismatch": {
-      "rules": 18,
-      "vectors": 67,
-      "documentedRules": 18,
-      "documentedVectors": 67
+      "rules": 13,
+      "vectors": 41,
+      "documentedRules": 13,
+      "documentedVectors": 41
     },
     "crosswalk": {
-      "entries": 16,
-      "explained": 14,
-      "explainedRuntimeLag": 9,
+      "entries": 15,
+      "explained": 13,
+      "explainedRuntimeLag": 8,
       "unsupported": 2,
       "unapplied": 0
     },
@@ -201,12 +201,7 @@
       "death.level_interval_rounding",
       "death.lucky_protection",
       "death.penalty_context_derivation",
-      "exp.exp_mul_application",
-      "exp.kill_pipeline_rounding",
-      "exp.overhit_bonus",
-      "exp.party_shares",
       "karma.exp_wash",
-      "party.group_scope",
       "pvp.config_defaults",
       "rates.preset_normalization",
       "rates.progression_profile",
