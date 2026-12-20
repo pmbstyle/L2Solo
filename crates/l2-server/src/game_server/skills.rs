@@ -167,10 +167,7 @@ fn skill_item_requirement(
 /// native skill-path scroll casts consume the same item (737/3936/3959) at
 /// landing; 1016 has no reagent and 1254/2179 are rejected before casting.
 fn should_consume_skill_items(skill_type: &str) -> bool {
-    matches!(
-        skill_type,
-        "damage" | "effect" | "healPercent" | "siegeFlag" | "resurrect"
-    )
+    l2_skills_core::lifecycle::should_consume_skill_items(skill_type)
 }
 
 fn has_required_skill_items(
