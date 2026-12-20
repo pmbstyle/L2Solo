@@ -655,9 +655,14 @@ pub(super) fn bot_relation_attackable(
     if bot_karma > 0 {
         return true;
     }
+    let same_clan = viewer_clan_id != 0 && bot.clan_id != 0 && viewer_clan_id == bot.clan_id;
+    let (_, can_hostile) = l2_party_core::evaluate_non_hostility(&l2_party_core::NonHostilityContext {
+        same_clan,
+        ..Default::default()
+    });
     viewer_clan_id != 0
         && bot.clan_id != 0
-        && viewer_clan_id != bot.clan_id
+        && can_hostile
         && living
             .clans
             .iter()

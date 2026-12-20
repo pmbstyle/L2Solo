@@ -272,12 +272,12 @@
       "vectors": 25
     },
     {
-      "executed": 0,
+      "executed": 4,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 4,
       "ruleId": "aggro.festival_swarm",
-      "supported": 0,
+      "supported": 4,
       "unsupported": 0,
       "vectors": 4
     },
@@ -342,13 +342,13 @@
       "vectors": 5
     },
     {
-      "executed": 0,
+      "executed": 7,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 6,
       "ruleId": "alliance.management",
-      "supported": 0,
-      "unsupported": 0,
+      "supported": 6,
+      "unsupported": 1,
       "vectors": 7
     },
     {
@@ -582,12 +582,12 @@
       "vectors": 4
     },
     {
-      "executed": 0,
+      "executed": 22,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 22,
       "ruleId": "command_channel.membership_invariants",
-      "supported": 0,
+      "supported": 22,
       "unsupported": 0,
       "vectors": 22
     },
@@ -1822,12 +1822,12 @@
       "vectors": 8
     },
     {
-      "executed": 0,
+      "executed": 9,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 9,
       "ruleId": "party.loot_allocation",
-      "supported": 0,
+      "supported": 9,
       "unsupported": 0,
       "vectors": 9
     },
@@ -1842,12 +1842,12 @@
       "vectors": 32
     },
     {
-      "executed": 0,
+      "executed": 7,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 7,
       "ruleId": "party.non_hostility",
-      "supported": 0,
+      "supported": 7,
       "unsupported": 0,
       "vectors": 7
     },
@@ -2402,13 +2402,13 @@
       "vectors": 19
     },
     {
-      "executed": 0,
+      "executed": 4,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 3,
       "ruleId": "restart.arena_death",
-      "supported": 0,
-      "unsupported": 0,
+      "supported": 3,
+      "unsupported": 1,
       "vectors": 4
     },
     {
@@ -3415,14 +3415,14 @@
   "schemaVersion": 1,
   "tool": "l2-c4-conformance",
   "totals": {
-    "executed": 6881,
+    "executed": 6934,
     "fail": 10,
-    "pass": 6302,
+    "pass": 6353,
     "rules": 316,
-    "rulesWithAdapter": 266,
-    "rulesWithAdapterExecution": 260,
-    "supported": 6312,
-    "unsupported": 569,
+    "rulesWithAdapter": 272,
+    "rulesWithAdapterExecution": 266,
+    "supported": 6363,
+    "unsupported": 571,
     "vectors": 7428
   },
   "unsupported": [
@@ -3563,6 +3563,12 @@
       "message": "pure war_declaration has no war-privilege parameter (privilege gate is l2-server runtime)",
       "ruleId": "clan_war.declaration_requirements",
       "vectorId": "declare-no-war-privilege"
+    },
+    {
+      "file": "clan-war.json",
+      "message": "alliance.management: implementation gap/authority audit",
+      "ruleId": "alliance.management",
+      "vectorId": "gap-audit"
     },
     {
       "file": "craft.json",
@@ -5813,6 +5819,12 @@
       "message": "regen.posture_residence: data-audit vector",
       "ruleId": "regen.posture_residence",
       "vectorId": "npc-unscaled-audit"
+    },
+    {
+      "file": "restart-locations.json",
+      "message": "restart.arena_death: vector overloads reason with deathPenaltyContext ('arena')",
+      "ruleId": "restart.arena_death",
+      "vectorId": "arena-death-suppresses-exp-penalty"
     },
     {
       "file": "sa-sets-enchant.json",

@@ -1,8 +1,9 @@
 {
   "schemaVersion": 1,
-  "note": "Stable passing rule groups promoted to blocking (advisory first). A rule or cohesive group may be promoted here only after it passes consistently in the C4 conformance workflow (adapter supported verdict with zero fail/unsupported, linked existing tests green). --blocking exits 1 when any listed rule has fail/unsupported/missing executor result, or when any existing C4 Rust conformance test fails. Keep rule ids sorted and matching rule-registry.json; the report and report provenance hash record the exact list. Current promoted set (181 rules): previous 177-rule set plus 4 D4 movement/spawn/water rules (movement.player_destination, spawn.day_night_period, spawn.territory_point, zone.water_underwater). All mismatch, unsupported, all-unsupported and unadapted rules stay advisory.",
+  "note": "Stable passing rule groups promoted to blocking (advisory first). A rule or cohesive group may be promoted here only after it passes consistently in the C4 conformance workflow (adapter supported verdict with zero fail/unsupported, linked existing tests green). --blocking exits 1 when any listed rule has fail/unsupported/missing executor result, or when any existing C4 Rust conformance test fails. Keep rule ids sorted and matching rule-registry.json; the report and report provenance hash record the exact list. Current promoted set (185 rules): previous 181-rule set plus 4 party/command-channel/festival rules (aggro.festival_swarm, command_channel.membership_invariants, party.loot_allocation, party.non_hostility). All mismatch, unsupported, all-unsupported and unadapted rules stay advisory.",
   "rules": [
     "adena.wire_cap",
+    "aggro.festival_swarm",
     "aggro.social_assist",
     "aggro.spawn_grace",
     "aggro.target_validity",
@@ -20,6 +21,7 @@
     "clan_war.direction_and_state",
     "clan_war.quartering_input",
     "clan_war.relation_bits",
+    "command_channel.membership_invariants",
     "craft.craft_level_and_learning",
     "craft.manufacture_station",
     "craft.recipe_data",
@@ -89,6 +91,8 @@
     "movement.validate_position",
     "party.distribution_mode",
     "party.group_scope",
+    "party.loot_allocation",
+    "party.non_hostility",
     "pet.damage_share",
     "pet.death_loss",
     "pet.level_penalty",

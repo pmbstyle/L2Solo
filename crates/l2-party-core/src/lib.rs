@@ -12,11 +12,19 @@
 //! No `napi`, no `unsafe`, no I/O: safe for worker threads and unit/golden/
 //! property tests.
 
+pub mod command_channel;
 pub mod roster;
 pub mod shares;
 
+pub use command_channel::{
+    can_create_command_channel, cc_leader_propagates, cc_reward_scope,
+    cc_same_channel_non_hostile, evaluate_cc_activation, remove_party_from_cc,
+    try_add_party_to_cc, try_oust_party_from_cc, CC_MAX_PARTIES, CC_MIN_ACTIVATION_PARTIES,
+    CC_MIN_CLAN_LEVEL,
+};
 pub use roster::{
-    DismissOutcome, LeaveOutcome, OustOutcome, PartyError, PartyRoster,
+    allocate_party_loot, evaluate_non_hostility, DismissOutcome, LeaveOutcome,
+    NonHostilityContext, OustOutcome, PartyError, PartyRoster,
 };
 pub use shares::{
     bonus_index, comp_shares_experience, low_level_count, max_level_in, normalized_level,

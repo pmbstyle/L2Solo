@@ -88,6 +88,7 @@ pub fn adapter(rule: &str) -> Option<AdapterFn> {
         "restart.town_destination" => Some(restart_town_destination),
         "restart.chaotic_point" => Some(restart_chaotic_point),
         "restart.revive_state" => Some(restart_revive_state),
+        "restart.arena_death" => Some(restart_arena_death),
         "movement.validate_position" => Some(movement_validate_position),
         "movement.fall_damage" => Some(movement_fall_damage),
         "movement.underground_snap" => Some(movement_underground_snap),
@@ -101,6 +102,7 @@ pub fn adapter(rule: &str) -> Option<AdapterFn> {
         "aggro.town_guard" => Some(aggro_town_guard),
         "aggro.target_validity" => Some(aggro_target_validity),
         "aggro.social_assist" => Some(aggro_social_assist),
+        "aggro.festival_swarm" => Some(aggro_festival_swarm),
         "targeting.player_select_attack" => Some(targeting_player_select_attack),
         "geodata.barrier_siege" => Some(geodata_barrier_siege),
         "prototype.geodata_model" => Some(prototype_geodata_model),
@@ -3278,4 +3280,145 @@ fn spawn_managed_spawns(vector: &Value) -> Outcome {
         );
     }
     Outcome::Unsupported("spawn.managed_spawns: unrecognized shape".to_string())
+}
+
+// ---------------------------------------------------------------------------
+// aggro.festival_swarm
+// ---------------------------------------------------------------------------
+
+fn aggro_festival_swarm(vector: &Value) -> Outcome {
+    use l2_hot_world_core::{evaluate_festival_swarm_aggro, AggroDetectionInput};
+    let Some(inputs) = inputs_of(vector).filter(|v| v.is_object()) else {
+        return Outcome::Unsupported("missing inputs".to_string());
+    };
+    let Some(expected) = expected_of(vector).filter(|v| v.is_object()) else {
+        return Outcome::Unsupported("missing expected".to_string());
+    };
+    if expected.as_object().is_some_and(|m| m.is_empty()) {
+        return Outcome::Unsupported("aggro.festival_swarm: empty expected".to_string());
+    }
+    let (
+        Some(hostile),
+        Some(town_guard),
+        Some(dead),
+        Some(in_combat),
+        Some(eligible),
+        Some(silent),
+        Some(raid_boss),
+        Some(siege_guard),
+        Some(festival_active),
+        Some(festival_member),
+        Some(festival_swarm),
+        Some(base_range),
+        Some(horizontal),
+        Some(dz),
+        Some(los),
+    ) = (
+        b(inputs, "hostile"),
+        b(inputs, "townGuard"),
+        b(inputs, "dead"),
+        b(inputs, "inCombat"),
+        b(inputs, "eligible"),
+        b(inputs, "silent"),
+        b(inputs, "raidBoss"),
+        b(inputs, "siegeGuard"),
+        b(inputs, "festivalActive"),
+        b(inputs, "festivalMember"),
+        b(inputs, "festivalSwarm"),
+        f(inputs, "baseRange"),
+        f(inputs, "horizontal"),
+        f(inputs, "dz"),
+        b(inputs, "los"),
+    ) else {
+        return Outcome::Unsupported("aggro.festival_swarm: missing or mistyped inputs".into());
+    };
+    let attack_range = match opt_f64_strict(inputs, "attackRange") {
+        Ok(v) => v,
+        Err(msg) => return Outcome::Unsupported(format!("aggro.festival_swarm: {msg}")),
+    };
+    let engages = evaluate_festival_swarm_aggro(&AggroDetectionInput {
+        hostile,
+        town_guard,
+        dead,
+        in_combat,
+        eligible,
+        silent,
+        raid_boss,
+        siege_guard,
+        festival_active,
+        festival_member,
+        festival_swarm,
+        base_range,
+        attack_range,
+        horizontal,
+        dz,
+        los,
+    });
+    finish_actual(expected, &json!({ "engages": engages }))
+}
+
+// ---------------------------------------------------------------------------
+// restart.arena_death
+// ---------------------------------------------------------------------------
+
+fn restart_arena_death(vector: &Value) -> Outcome {
+    use l2_world_data::restart::evaluate_arena_death_restart;
+    let Some(inputs) = inputs_of(vector).filter(|v| v.is_object()) else {
+        return Outcome::Unsupported("missing inputs".to_string());
+    };
+    let Some(expected) = expected_of(vector).filter(|v| v.is_object()) else {
+        return Outcome::Unsupported("missing expected".to_string());
+    };
+    if expected.as_object().is_some_and(|m| m.is_empty()) {
+        return Outcome::Unsupported("restart.arena_death: empty expected".to_string());
+    }
+    let (arena_duel, active_siege) = if s(inputs, "source") == Some("GiranArena.RESTART") {
+        (true, false)
+    } else if let Some(ad) = b(inputs, "arenaDuel") {
+        let siege = if ad {
+            match opt_bool_strict(inputs, "activeSiege", false) {
+                Ok(v) => v,
+                Err(msg) => return Outcome::Unsupported(format!("restart.arena_death: {msg}")),
+            }
+        } else {
+            match b(inputs, "activeSiege") {
+                Some(v) => v,
+                None => {
+                    return Outcome::Unsupported(
+                        "restart.arena_death: non-arena vector requires boolean activeSiege"
+                            .to_string(),
+                    );
+                }
+            }
+        };
+        (ad, siege)
+    } else {
+        return Outcome::Unsupported("restart.arena_death: unrecognized shape".into());
+    };
+    if vector.get("id").and_then(Value::as_str) == Some("arena-death-suppresses-exp-penalty") {
+        return Outcome::Unsupported(
+            "restart.arena_death: vector overloads reason with deathPenaltyContext ('arena')"
+                .to_string(),
+        );
+    }
+    let out = evaluate_arena_death_restart(arena_duel, active_siege);
+    let destination = out
+        .destination
+        .map(|(x, y, z)| json!({ "locX": x, "locY": y, "locZ": z }))
+        .unwrap_or(Value::Null);
+    finish_actual(
+        expected,
+        &json!({
+            "destination": destination,
+            "deathContextArena": out.death_context_arena,
+            "pkDropSkipped": out.pk_drop_skipped,
+            "expRestorePercent": out.exp_restore_percent,
+            "restoreExpPercent": out.exp_restore_percent,
+            "expLoss": out.exp_loss,
+            "deathPenaltyContext": out.death_penalty_context,
+            "reason": out.reason,
+            "release": out.release,
+            "pvpFlagAndTallySuppressed": out.pvp_flag_and_tally_suppressed,
+        }),
+    )
 }

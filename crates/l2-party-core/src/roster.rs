@@ -388,4 +388,92 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn loot_allocation_and_non_hostility_match_c4() {
+        let elig = [10, 20, 30];
+        assert_eq!(allocate_party_loot(0, false, &elig, 0, 0, 99), (99, 0));
+        assert_eq!(allocate_party_loot(1, false, &elig, 0, 4, 99), (20, 0));
+        assert_eq!(allocate_party_loot(1, true, &elig, 0, 4, 99), (99, 0));
+        assert_eq!(allocate_party_loot(2, false, &elig, 0, 4, 99), (20, 0));
+        assert_eq!(allocate_party_loot(2, true, &elig, 0, 4, 99), (20, 0));
+        assert_eq!(allocate_party_loot(3, false, &elig, 0, 0, 99), (10, 1));
+        assert_eq!(allocate_party_loot(3, false, &elig, 3, 0, 99), (10, 4));
+        assert_eq!(allocate_party_loot(3, true, &elig, 2, 0, 99), (99, 2));
+        assert_eq!(allocate_party_loot(4, true, &elig, 4, 0, 99), (20, 5));
+        assert_eq!(allocate_party_loot(2, true, &[], 0, 4, 99), (99, 0));
+
+        assert_eq!(evaluate_non_hostility(&NonHostilityContext::default()), (false, true));
+        assert_eq!(
+            evaluate_non_hostility(&NonHostilityContext {
+                same_party: true,
+                ..Default::default()
+            }),
+            (true, false)
+        );
+        assert_eq!(
+            evaluate_non_hostility(&NonHostilityContext {
+                same_siege_side: true,
+                ..Default::default()
+            }),
+            (true, false)
+        );
+    }
+}
+
+/// Allocates a single dropped item among eligible party members (`party.loot_allocation`).
+///
+/// Modes: `0` Finder's Keepers, `1` Random, `2` Random incl. Spoil,
+/// `3` By Turn, `4` By Turn incl. Spoil. Returns `(recipient, cursor_after)`.
+///
+/// In mode `3` (`By Turn`, excluding spoil), spoil drops route to `fallback`
+/// without advancing the turn cursor so the next non-spoil drop preserves order.
+#[inline]
+pub fn allocate_party_loot(
+    mode: i32,
+    is_spoil: bool,
+    eligible: &[i64],
+    cursor: usize,
+    roll: usize,
+    fallback: i64,
+) -> (i64, usize) {
+    if eligible.is_empty() {
+        return (fallback, cursor);
+    }
+    match mode {
+        1 if !is_spoil => (eligible[roll % eligible.len()], cursor),
+        2 => (eligible[roll % eligible.len()], cursor),
+        3 if !is_spoil => (
+            eligible[cursor % eligible.len()],
+            cursor.saturating_add(1),
+        ),
+        4 => (
+            eligible[cursor % eligible.len()],
+            cursor.saturating_add(1),
+        ),
+        _ => (fallback, cursor),
+    }
+}
+
+/// Shared affiliation flags evaluated for friendly-fire/non-hostility (`party.non_hostility`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct NonHostilityContext {
+    pub same_party: bool,
+    pub same_command_channel: bool,
+    pub same_event_team: bool,
+    pub same_clan: bool,
+    pub same_ally: bool,
+    pub same_siege_side: bool,
+}
+
+/// Returns `(non_hostile, auto_attackable)` for a pair of playable actors.
+#[inline]
+pub fn evaluate_non_hostility(ctx: &NonHostilityContext) -> (bool, bool) {
+    let non_hostile = ctx.same_party
+        || ctx.same_command_channel
+        || ctx.same_event_team
+        || ctx.same_clan
+        || ctx.same_ally
+        || ctx.same_siege_side;
+    (non_hostile, !non_hostile)
 }
