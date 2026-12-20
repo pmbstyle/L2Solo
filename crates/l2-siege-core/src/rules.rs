@@ -251,6 +251,180 @@ pub fn side(
     None
 }
 
+/// C4 siege `RelationChanged` bitmask constants.
+pub const SIEGE_RELATION_PARTICIPANT: i32 = 0x200;
+pub const SIEGE_RELATION_ATTACKER: i32 = 0x400;
+pub const SIEGE_RELATION_ALLY: i32 = 0x800;
+pub const SIEGE_RELATION_ENEMY: i32 = 0x1000;
+
+/// Computes C4 siege `RelationChanged` bits and `auto_attackable` flag for a target/viewer pair.
+pub fn siege_relation_bits(
+    active: bool,
+    participant: bool,
+    attacker: bool,
+    viewer_active: bool,
+    viewer_participant: bool,
+    viewer_attacker: bool,
+    same_clan: bool,
+) -> (i32, bool) {
+    if !active || !participant {
+        return (0, false);
+    }
+    let mut bits = SIEGE_RELATION_PARTICIPANT | if attacker { SIEGE_RELATION_ATTACKER } else { 0 };
+    let mut auto_attackable = false;
+    if viewer_active && viewer_participant {
+        let enemies = !same_clan && (attacker || viewer_attacker);
+        if enemies {
+            bits |= SIEGE_RELATION_ENEMY;
+            auto_attackable = true;
+        } else {
+            bits |= SIEGE_RELATION_ALLY;
+        }
+    }
+    (bits, auto_attackable)
+}
+
+/// Result of C4 siege registration / approval / cancel eligibility check.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SiegeRegistrationCheck {
+    pub ok: bool,
+    pub code: Option<&'static str>,
+    pub registration_open: bool,
+    pub pending: Option<bool>,
+    pub approved: Option<bool>,
+}
+
+/// Checks C4 siege registration eligibility in canonical order.
+#[allow(clippy::too_many_arguments)]
+pub fn check_siege_registration(
+    has_clan: bool,
+    is_leader: bool,
+    level: i32,
+    active: bool,
+    now: i64,
+    starts_at: i64,
+    lead: i64,
+    owns_another_castle: bool,
+    action: &str,
+    has_player_owner: bool,
+    is_owner: bool,
+) -> SiegeRegistrationCheck {
+    let registration_open = !active && now.saturating_add(lead) < starts_at;
+    let fail = |code: &'static str| SiegeRegistrationCheck {
+        ok: false,
+        code: Some(code),
+        registration_open,
+        pending: None,
+        approved: None,
+    };
+    if !has_clan {
+        return fail("no_clan");
+    }
+    if !is_leader {
+        return fail("not_leader");
+    }
+    if level < MIN_CLAN_LEVEL {
+        return fail("level_too_low");
+    }
+    if active {
+        return fail("siege_active");
+    }
+    if !registration_open {
+        return fail("registration_closed");
+    }
+    match action {
+        "attack" => {
+            if owns_another_castle {
+                return fail("owns_another_castle");
+            }
+            SiegeRegistrationCheck {
+                ok: true,
+                code: None,
+                registration_open,
+                pending: Some(false),
+                approved: None,
+            }
+        }
+        "defend" => {
+            if !has_player_owner {
+                return fail("no_player_owner");
+            }
+            SiegeRegistrationCheck {
+                ok: true,
+                code: None,
+                registration_open,
+                pending: Some(true),
+                approved: None,
+            }
+        }
+        "approve" => {
+            if !is_owner {
+                return fail("not_owner");
+            }
+            SiegeRegistrationCheck {
+                ok: true,
+                code: None,
+                registration_open,
+                pending: None,
+                approved: Some(true),
+            }
+        }
+        "cancel" => SiegeRegistrationCheck {
+            ok: true,
+            code: None,
+            registration_open,
+            pending: Some(false),
+            approved: None,
+        },
+        _ => fail("invalid_action"),
+    }
+}
+
+/// Checks C4 siege HQ placement eligibility (skill 247).
+#[allow(clippy::too_many_arguments)]
+pub fn check_hq_placement(
+    active: bool,
+    attacker: bool,
+    leader: bool,
+    level: i32,
+    in_hq_field: bool,
+    in_no_hq_area: bool,
+    in_castle_grounds: bool,
+    on_dry_ground: bool,
+    existing_hq: bool,
+) -> bool {
+    active
+        && attacker
+        && leader
+        && level >= MIN_CLAN_LEVEL
+        && in_hq_field
+        && !in_no_hq_area
+        && !in_castle_grounds
+        && on_dry_ground
+        && !existing_hq
+}
+
+/// Classifies a siege skill id (`246`, `247`, `13`, `299`, `4079`, `4230`).
+/// Returns `(usable, door_only, consumes_item)`.
+pub fn classify_siege_skill(
+    skill_id: i32,
+    active: bool,
+    attacker: bool,
+    leader: bool,
+    level: i32,
+) -> (bool, bool, bool) {
+    if !active || !attacker || level < MIN_CLAN_LEVEL {
+        return (false, false, false);
+    }
+    match skill_id {
+        SEAL => (leader, false, false),
+        HEADQUARTERS => (leader, false, true),
+        id if SIEGE_SUMMONS.contains(&id) => (true, false, false),
+        4079 | 4230 => (true, true, false),
+        _ => (false, false, false),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -264,5 +438,24 @@ mod tests {
             side(20, 15, Some("defender"), true, 10, false),
             Some(SiegeSide::Attacker)
         );
+    }
+
+    #[test]
+    fn siege_relation_registration_and_skills_match_c4() {
+        assert_eq!(siege_relation_bits(false, true, false, false, false, false, false), (0, false));
+        assert_eq!(siege_relation_bits(true, true, false, true, true, true, false), (4608, true));
+        assert_eq!(siege_relation_bits(true, true, true, true, true, true, false), (5632, true));
+        assert_eq!(siege_relation_bits(true, true, true, true, true, false, true), (3584, false));
+
+        assert!(check_siege_registration(true, true, 4, false, 100, 1000, 100, false, "attack", true, false).ok);
+        assert_eq!(check_siege_registration(true, true, 4, false, 900, 1000, 100, false, "attack", true, false).code, Some("registration_closed"));
+        assert!(check_siege_registration(true, true, 4, false, 100, 1000, 100, true, "defend", true, false).ok);
+
+        assert!(check_hq_placement(true, true, true, 4, true, false, false, true, false));
+        assert!(!check_hq_placement(true, true, true, 4, true, true, false, true, false));
+        assert_eq!(classify_siege_skill(246, true, true, true, 4), (true, false, false));
+        assert_eq!(classify_siege_skill(247, true, true, true, 4), (true, false, true));
+        assert_eq!(classify_siege_skill(4079, true, true, false, 4), (true, true, false));
+        assert_eq!(classify_siege_skill(1, true, true, true, 4), (false, false, false));
     }
 }

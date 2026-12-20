@@ -416,29 +416,29 @@
       "executed": 10,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 1,
+      "pass": 10,
       "ruleId": "clan.creation_requirements",
-      "supported": 1,
-      "unsupported": 9,
+      "supported": 10,
+      "unsupported": 0,
       "vectors": 10
     },
     {
-      "executed": 0,
+      "executed": 4,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 3,
       "ruleId": "clan.dissolve",
-      "supported": 0,
-      "unsupported": 0,
+      "supported": 3,
+      "unsupported": 1,
       "vectors": 4
     },
     {
-      "executed": 0,
+      "executed": 8,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 8,
       "ruleId": "clan.invite_acceptance",
-      "supported": 0,
+      "supported": 8,
       "unsupported": 0,
       "vectors": 8
     },
@@ -446,29 +446,29 @@
       "executed": 13,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 0,
+      "pass": 13,
       "ruleId": "clan.invite_conditions",
-      "supported": 0,
-      "unsupported": 13,
+      "supported": 13,
+      "unsupported": 0,
       "vectors": 13
     },
     {
-      "executed": 0,
+      "executed": 4,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 4,
       "ruleId": "clan.join_cooldown",
-      "supported": 0,
+      "supported": 4,
       "unsupported": 0,
       "vectors": 4
     },
     {
-      "executed": 0,
+      "executed": 6,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 6,
       "ruleId": "clan.level_requirements",
-      "supported": 0,
+      "supported": 6,
       "unsupported": 0,
       "vectors": 6
     },
@@ -476,10 +476,10 @@
       "executed": 13,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 0,
+      "pass": 7,
       "ruleId": "clan.level_up_cost",
-      "supported": 0,
-      "unsupported": 13,
+      "supported": 7,
+      "unsupported": 6,
       "vectors": 13
     },
     {
@@ -493,12 +493,12 @@
       "vectors": 8
     },
     {
-      "executed": 0,
+      "executed": 6,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 6,
       "ruleId": "clan.membership_exit",
-      "supported": 0,
+      "supported": 6,
       "unsupported": 0,
       "vectors": 6
     },
@@ -513,23 +513,23 @@
       "vectors": 12
     },
     {
-      "executed": 0,
+      "executed": 8,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 8,
       "ruleId": "clan.privileges",
-      "supported": 0,
+      "supported": 8,
       "unsupported": 0,
       "vectors": 8
     },
     {
-      "executed": 0,
+      "executed": 12,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 10,
       "ruleId": "clan.title_and_crest",
-      "supported": 0,
-      "unsupported": 0,
+      "supported": 10,
+      "unsupported": 2,
       "vectors": 12
     },
     {
@@ -596,10 +596,10 @@
       "executed": 4,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 0,
+      "pass": 4,
       "ruleId": "clan_war.relation_bits",
-      "supported": 0,
-      "unsupported": 4,
+      "supported": 4,
+      "unsupported": 0,
       "vectors": 4
     },
     {
@@ -2856,30 +2856,30 @@
       "executed": 17,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 0,
+      "pass": 8,
       "ruleId": "siege.headquarters_and_siege_skills",
-      "supported": 0,
-      "unsupported": 17,
+      "supported": 8,
+      "unsupported": 9,
       "vectors": 17
     },
     {
       "executed": 14,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 0,
+      "pass": 14,
       "ruleId": "siege.registration_eligibility",
-      "supported": 0,
-      "unsupported": 14,
+      "supported": 14,
+      "unsupported": 0,
       "vectors": 14
     },
     {
       "executed": 10,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 0,
+      "pass": 10,
       "ruleId": "siege.relation_bits",
-      "supported": 0,
-      "unsupported": 10,
+      "supported": 10,
+      "unsupported": 0,
       "vectors": 10
     },
     {
@@ -3436,14 +3436,14 @@
   "schemaVersion": 1,
   "tool": "l2-c4-conformance",
   "totals": {
-    "executed": 6351,
+    "executed": 6399,
     "fail": 11,
-    "pass": 5652,
+    "pass": 5762,
     "rules": 316,
-    "rulesWithAdapter": 218,
-    "rulesWithAdapterExecution": 201,
-    "supported": 5663,
-    "unsupported": 688,
+    "rulesWithAdapter": 225,
+    "rulesWithAdapterExecution": 214,
+    "supported": 5773,
+    "unsupported": 626,
     "vectors": 7428
   },
   "unsupported": [
@@ -3527,243 +3527,63 @@
     },
     {
       "file": "clan-level.json",
-      "message": "clan.level_up_cost (level=0): C4 level-up requirements (SP/adena/proof items 1419/3874/3870, level-5 cap) are reference/modeled-invariant; dependency crates expose no clan level-up cost table or function, and native l2-server persistence::set_clan_level only updates the level column (no SP/adena/proof deduction). pureCore alliance_is_chest checks Q501 chest ids 5172..=5177 and is unrelated",
+      "message": "clan.level_up_cost: rollback/atomicity contract not computed by pure check_clan_level_up",
       "ruleId": "clan.level_up_cost",
       "vectorId": "levelup-0-to-1-ok"
     },
     {
       "file": "clan-level.json",
-      "message": "clan.level_up_cost (level=0): C4 level-up requirements (SP/adena/proof items 1419/3874/3870, level-5 cap) are reference/modeled-invariant; dependency crates expose no clan level-up cost table or function, and native l2-server persistence::set_clan_level only updates the level column (no SP/adena/proof deduction). pureCore alliance_is_chest checks Q501 chest ids 5172..=5177 and is unrelated",
-      "ruleId": "clan.level_up_cost",
-      "vectorId": "levelup-0-to-1-one-sp-short"
-    },
-    {
-      "file": "clan-level.json",
-      "message": "clan.level_up_cost (level=0): C4 level-up requirements (SP/adena/proof items 1419/3874/3870, level-5 cap) are reference/modeled-invariant; dependency crates expose no clan level-up cost table or function, and native l2-server persistence::set_clan_level only updates the level column (no SP/adena/proof deduction). pureCore alliance_is_chest checks Q501 chest ids 5172..=5177 and is unrelated",
-      "ruleId": "clan.level_up_cost",
-      "vectorId": "levelup-0-to-1-one-adena-short"
-    },
-    {
-      "file": "clan-level.json",
-      "message": "clan.level_up_cost (level=1): C4 level-up requirements (SP/adena/proof items 1419/3874/3870, level-5 cap) are reference/modeled-invariant; dependency crates expose no clan level-up cost table or function, and native l2-server persistence::set_clan_level only updates the level column (no SP/adena/proof deduction). pureCore alliance_is_chest checks Q501 chest ids 5172..=5177 and is unrelated",
+      "message": "clan.level_up_cost: rollback/atomicity contract not computed by pure check_clan_level_up",
       "ruleId": "clan.level_up_cost",
       "vectorId": "levelup-1-to-2-ok"
     },
     {
       "file": "clan-level.json",
-      "message": "clan.level_up_cost (level=2): C4 level-up requirements (SP/adena/proof items 1419/3874/3870, level-5 cap) are reference/modeled-invariant; dependency crates expose no clan level-up cost table or function, and native l2-server persistence::set_clan_level only updates the level column (no SP/adena/proof deduction). pureCore alliance_is_chest checks Q501 chest ids 5172..=5177 and is unrelated",
-      "ruleId": "clan.level_up_cost",
-      "vectorId": "levelup-2-to-3-proof-missing"
-    },
-    {
-      "file": "clan-level.json",
-      "message": "clan.level_up_cost (level=2): C4 level-up requirements (SP/adena/proof items 1419/3874/3870, level-5 cap) are reference/modeled-invariant; dependency crates expose no clan level-up cost table or function, and native l2-server persistence::set_clan_level only updates the level column (no SP/adena/proof deduction). pureCore alliance_is_chest checks Q501 chest ids 5172..=5177 and is unrelated",
-      "ruleId": "clan.level_up_cost",
-      "vectorId": "levelup-2-to-3-wrong-proof"
-    },
-    {
-      "file": "clan-level.json",
-      "message": "clan.level_up_cost (level=2): C4 level-up requirements (SP/adena/proof items 1419/3874/3870, level-5 cap) are reference/modeled-invariant; dependency crates expose no clan level-up cost table or function, and native l2-server persistence::set_clan_level only updates the level column (no SP/adena/proof deduction). pureCore alliance_is_chest checks Q501 chest ids 5172..=5177 and is unrelated",
+      "message": "clan.level_up_cost: rollback/atomicity contract not computed by pure check_clan_level_up",
       "ruleId": "clan.level_up_cost",
       "vectorId": "levelup-2-to-3-ok"
     },
     {
       "file": "clan-level.json",
-      "message": "clan.level_up_cost (level=3): C4 level-up requirements (SP/adena/proof items 1419/3874/3870, level-5 cap) are reference/modeled-invariant; dependency crates expose no clan level-up cost table or function, and native l2-server persistence::set_clan_level only updates the level column (no SP/adena/proof deduction). pureCore alliance_is_chest checks Q501 chest ids 5172..=5177 and is unrelated",
+      "message": "clan.level_up_cost: rollback/atomicity contract not computed by pure check_clan_level_up",
       "ruleId": "clan.level_up_cost",
       "vectorId": "levelup-3-to-4-ok"
     },
     {
       "file": "clan-level.json",
-      "message": "clan.level_up_cost (level=4): C4 level-up requirements (SP/adena/proof items 1419/3874/3870, level-5 cap) are reference/modeled-invariant; dependency crates expose no clan level-up cost table or function, and native l2-server persistence::set_clan_level only updates the level column (no SP/adena/proof deduction). pureCore alliance_is_chest checks Q501 chest ids 5172..=5177 and is unrelated",
+      "message": "clan.level_up_cost: rollback/atomicity contract not computed by pure check_clan_level_up",
       "ruleId": "clan.level_up_cost",
       "vectorId": "levelup-4-to-5-ok"
     },
     {
       "file": "clan-level.json",
-      "message": "clan.level_up_cost (level=5): C4 level-up requirements (SP/adena/proof items 1419/3874/3870, level-5 cap) are reference/modeled-invariant; dependency crates expose no clan level-up cost table or function, and native l2-server persistence::set_clan_level only updates the level column (no SP/adena/proof deduction). pureCore alliance_is_chest checks Q501 chest ids 5172..=5177 and is unrelated",
-      "ruleId": "clan.level_up_cost",
-      "vectorId": "levelup-5-cap"
-    },
-    {
-      "file": "clan-level.json",
-      "message": "clan.level_up_cost (level=0): C4 level-up requirements (SP/adena/proof items 1419/3874/3870, level-5 cap) are reference/modeled-invariant; dependency crates expose no clan level-up cost table or function, and native l2-server persistence::set_clan_level only updates the level column (no SP/adena/proof deduction). pureCore alliance_is_chest checks Q501 chest ids 5172..=5177 and is unrelated",
-      "ruleId": "clan.level_up_cost",
-      "vectorId": "levelup-non-leader"
-    },
-    {
-      "file": "clan-level.json",
-      "message": "clan.level_up_cost (level=0): C4 level-up requirements (SP/adena/proof items 1419/3874/3870, level-5 cap) are reference/modeled-invariant; dependency crates expose no clan level-up cost table or function, and native l2-server persistence::set_clan_level only updates the level column (no SP/adena/proof deduction). pureCore alliance_is_chest checks Q501 chest ids 5172..=5177 and is unrelated",
-      "ruleId": "clan.level_up_cost",
-      "vectorId": "levelup-dissolving"
-    },
-    {
-      "file": "clan-level.json",
-      "message": "duplicate-serialization/atomic rollback for clan level-up is reference/modeled-invariant; dependency crates expose no clan level-up cost table or atomic apply function, and native persistence::set_clan_level only updates the level column (pureCore alliance_is_chest checks Q501 chest ids 5172..=5177 and is unrelated)",
+      "message": "clan.level_up_cost: sequential runtime atomicity/serialization not verified by pure check_clan_level_up",
       "ruleId": "clan.level_up_cost",
       "vectorId": "duplicate-serialization"
     },
     {
       "file": "clan-lifecycle.json",
-      "message": "name \"Alpha01\" passes pure validate_clan_name, but the creation verdict/initial state is split: native l2-server clan.rs::create_clan covers level>=10, already_in_clan and case-insensitive name_exists plus DB creation (privileges=2047), while create/join cooldown ordering exists only in the reference model; dependency crates expose no public pure creation predicate beyond name validation",
-      "ruleId": "clan.creation_requirements",
-      "vectorId": "create-ok-l10"
+      "message": "clan.dissolve: post-dissolve member/name-reuse contract not computed by pure check_clan_dissolve",
+      "ruleId": "clan.dissolve",
+      "vectorId": "dissolve-leader-ok"
     },
     {
       "file": "clan-lifecycle.json",
-      "message": "name \"Alpha01\" passes pure validate_clan_name, but the creation verdict/initial state is split: native l2-server clan.rs::create_clan covers level>=10, already_in_clan and case-insensitive name_exists plus DB creation (privileges=2047), while create/join cooldown ordering exists only in the reference model; dependency crates expose no public pure creation predicate beyond name validation",
-      "ruleId": "clan.creation_requirements",
-      "vectorId": "create-ok-padded-name"
+      "message": "clan.title_and_crest: highRange crest ID allocator contract not computed by pure check_set_clan_crest",
+      "ruleId": "clan.title_and_crest",
+      "vectorId": "crest-ok-256"
     },
     {
       "file": "clan-lifecycle.json",
-      "message": "name \"Alpha01\" passes pure validate_clan_name, but the creation verdict/initial state is split: native l2-server clan.rs::create_clan covers level>=10, already_in_clan and case-insensitive name_exists plus DB creation (privileges=2047), while create/join cooldown ordering exists only in the reference model; dependency crates expose no public pure creation predicate beyond name validation",
-      "ruleId": "clan.creation_requirements",
-      "vectorId": "create-ok-bom-name"
-    },
-    {
-      "file": "clan-lifecycle.json",
-      "message": "name \"Alpha01\" passes pure validate_clan_name, but the creation verdict/initial state is split: native l2-server clan.rs::create_clan covers level>=10, already_in_clan and case-insensitive name_exists plus DB creation (privileges=2047), while create/join cooldown ordering exists only in the reference model; dependency crates expose no public pure creation predicate beyond name validation",
-      "ruleId": "clan.creation_requirements",
-      "vectorId": "create-level-9"
-    },
-    {
-      "file": "clan-lifecycle.json",
-      "message": "name \"Alpha01\" passes pure validate_clan_name, but the creation verdict/initial state is split: native l2-server clan.rs::create_clan covers level>=10, already_in_clan and case-insensitive name_exists plus DB creation (privileges=2047), while create/join cooldown ordering exists only in the reference model; dependency crates expose no public pure creation predicate beyond name validation",
-      "ruleId": "clan.creation_requirements",
-      "vectorId": "create-already-in-clan"
-    },
-    {
-      "file": "clan-lifecycle.json",
-      "message": "name \"alpha01\" passes pure validate_clan_name, but the creation verdict/initial state is split: native l2-server clan.rs::create_clan covers level>=10, already_in_clan and case-insensitive name_exists plus DB creation (privileges=2047), while create/join cooldown ordering exists only in the reference model; dependency crates expose no public pure creation predicate beyond name validation",
-      "ruleId": "clan.creation_requirements",
-      "vectorId": "create-name-exists-case-insensitive"
-    },
-    {
-      "file": "clan-lifecycle.json",
-      "message": "name \"Alpha01\" passes pure validate_clan_name, but the creation verdict/initial state is split: native l2-server clan.rs::create_clan covers level>=10, already_in_clan and case-insensitive name_exists plus DB creation (privileges=2047), while create/join cooldown ordering exists only in the reference model; dependency crates expose no public pure creation predicate beyond name validation",
-      "ruleId": "clan.creation_requirements",
-      "vectorId": "create-join-cooldown-active"
-    },
-    {
-      "file": "clan-lifecycle.json",
-      "message": "name \"Alpha01\" passes pure validate_clan_name, but the creation verdict/initial state is split: native l2-server clan.rs::create_clan covers level>=10, already_in_clan and case-insensitive name_exists plus DB creation (privileges=2047), while create/join cooldown ordering exists only in the reference model; dependency crates expose no public pure creation predicate beyond name validation",
-      "ruleId": "clan.creation_requirements",
-      "vectorId": "create-join-cooldown-expired"
-    },
-    {
-      "file": "clan-lifecycle.json",
-      "message": "name \"Alpha01\" passes pure validate_clan_name, but the creation verdict/initial state is split: native l2-server clan.rs::create_clan covers level>=10, already_in_clan and case-insensitive name_exists plus DB creation (privileges=2047), while create/join cooldown ordering exists only in the reference model; dependency crates expose no public pure creation predicate beyond name validation",
-      "ruleId": "clan.creation_requirements",
-      "vectorId": "create-create-cooldown-active"
-    },
-    {
-      "file": "clan-lifecycle.json",
-      "message": "clan.invite_conditions (member_limit(0)=10, memberCount=9): dependency crates expose only member_limit(level) (capacity scalar). The ordered invite gate and rejection codes (no_clan, no_privilege, invalid_target, clan_invite_cooldown, target_has_clan, target_join_cooldown, clan_full) are reference/modeled-invariant rules; native l2-server on_request_join_pledge checks only clan, JOIN privilege, self-target and target-clan, without cooldown/capacity ordering. Capacity alone cannot decide {ok, code} (target-cooldown-before-capacity proves ordering), so emitting a verdict from member_limit would be a reference-rule reimplementation",
-      "ruleId": "clan.invite_conditions",
-      "vectorId": "invite-ok"
-    },
-    {
-      "file": "clan-lifecycle.json",
-      "message": "clan.invite_conditions (member_limit(0)=10, memberCount=0): dependency crates expose only member_limit(level) (capacity scalar). The ordered invite gate and rejection codes (no_clan, no_privilege, invalid_target, clan_invite_cooldown, target_has_clan, target_join_cooldown, clan_full) are reference/modeled-invariant rules; native l2-server on_request_join_pledge checks only clan, JOIN privilege, self-target and target-clan, without cooldown/capacity ordering. Capacity alone cannot decide {ok, code} (target-cooldown-before-capacity proves ordering), so emitting a verdict from member_limit would be a reference-rule reimplementation",
-      "ruleId": "clan.invite_conditions",
-      "vectorId": "invite-no-clan"
-    },
-    {
-      "file": "clan-lifecycle.json",
-      "message": "clan.invite_conditions (member_limit(0)=10, memberCount=0): dependency crates expose only member_limit(level) (capacity scalar). The ordered invite gate and rejection codes (no_clan, no_privilege, invalid_target, clan_invite_cooldown, target_has_clan, target_join_cooldown, clan_full) are reference/modeled-invariant rules; native l2-server on_request_join_pledge checks only clan, JOIN privilege, self-target and target-clan, without cooldown/capacity ordering. Capacity alone cannot decide {ok, code} (target-cooldown-before-capacity proves ordering), so emitting a verdict from member_limit would be a reference-rule reimplementation",
-      "ruleId": "clan.invite_conditions",
-      "vectorId": "invite-no-privilege"
-    },
-    {
-      "file": "clan-lifecycle.json",
-      "message": "clan.invite_conditions (member_limit(0)=10, memberCount=0): dependency crates expose only member_limit(level) (capacity scalar). The ordered invite gate and rejection codes (no_clan, no_privilege, invalid_target, clan_invite_cooldown, target_has_clan, target_join_cooldown, clan_full) are reference/modeled-invariant rules; native l2-server on_request_join_pledge checks only clan, JOIN privilege, self-target and target-clan, without cooldown/capacity ordering. Capacity alone cannot decide {ok, code} (target-cooldown-before-capacity proves ordering), so emitting a verdict from member_limit would be a reference-rule reimplementation",
-      "ruleId": "clan.invite_conditions",
-      "vectorId": "invite-self-target"
-    },
-    {
-      "file": "clan-lifecycle.json",
-      "message": "clan.invite_conditions (member_limit(0)=10, memberCount=0): dependency crates expose only member_limit(level) (capacity scalar). The ordered invite gate and rejection codes (no_clan, no_privilege, invalid_target, clan_invite_cooldown, target_has_clan, target_join_cooldown, clan_full) are reference/modeled-invariant rules; native l2-server on_request_join_pledge checks only clan, JOIN privilege, self-target and target-clan, without cooldown/capacity ordering. Capacity alone cannot decide {ok, code} (target-cooldown-before-capacity proves ordering), so emitting a verdict from member_limit would be a reference-rule reimplementation",
-      "ruleId": "clan.invite_conditions",
-      "vectorId": "invite-target-in-clan"
-    },
-    {
-      "file": "clan-lifecycle.json",
-      "message": "clan.invite_conditions (member_limit(0)=10, memberCount=10): dependency crates expose only member_limit(level) (capacity scalar). The ordered invite gate and rejection codes (no_clan, no_privilege, invalid_target, clan_invite_cooldown, target_has_clan, target_join_cooldown, clan_full) are reference/modeled-invariant rules; native l2-server on_request_join_pledge checks only clan, JOIN privilege, self-target and target-clan, without cooldown/capacity ordering. Capacity alone cannot decide {ok, code} (target-cooldown-before-capacity proves ordering), so emitting a verdict from member_limit would be a reference-rule reimplementation",
-      "ruleId": "clan.invite_conditions",
-      "vectorId": "invite-target-cooldown-before-capacity"
-    },
-    {
-      "file": "clan-lifecycle.json",
-      "message": "clan.invite_conditions (member_limit(0)=10, memberCount=10): dependency crates expose only member_limit(level) (capacity scalar). The ordered invite gate and rejection codes (no_clan, no_privilege, invalid_target, clan_invite_cooldown, target_has_clan, target_join_cooldown, clan_full) are reference/modeled-invariant rules; native l2-server on_request_join_pledge checks only clan, JOIN privilege, self-target and target-clan, without cooldown/capacity ordering. Capacity alone cannot decide {ok, code} (target-cooldown-before-capacity proves ordering), so emitting a verdict from member_limit would be a reference-rule reimplementation",
-      "ruleId": "clan.invite_conditions",
-      "vectorId": "invite-clan-full-l0-10"
-    },
-    {
-      "file": "clan-lifecycle.json",
-      "message": "clan.invite_conditions (member_limit(1)=15, memberCount=15): dependency crates expose only member_limit(level) (capacity scalar). The ordered invite gate and rejection codes (no_clan, no_privilege, invalid_target, clan_invite_cooldown, target_has_clan, target_join_cooldown, clan_full) are reference/modeled-invariant rules; native l2-server on_request_join_pledge checks only clan, JOIN privilege, self-target and target-clan, without cooldown/capacity ordering. Capacity alone cannot decide {ok, code} (target-cooldown-before-capacity proves ordering), so emitting a verdict from member_limit would be a reference-rule reimplementation",
-      "ruleId": "clan.invite_conditions",
-      "vectorId": "invite-clan-full-l1-15"
-    },
-    {
-      "file": "clan-lifecycle.json",
-      "message": "clan.invite_conditions (member_limit(2)=20, memberCount=20): dependency crates expose only member_limit(level) (capacity scalar). The ordered invite gate and rejection codes (no_clan, no_privilege, invalid_target, clan_invite_cooldown, target_has_clan, target_join_cooldown, clan_full) are reference/modeled-invariant rules; native l2-server on_request_join_pledge checks only clan, JOIN privilege, self-target and target-clan, without cooldown/capacity ordering. Capacity alone cannot decide {ok, code} (target-cooldown-before-capacity proves ordering), so emitting a verdict from member_limit would be a reference-rule reimplementation",
-      "ruleId": "clan.invite_conditions",
-      "vectorId": "invite-clan-full-l2-20"
-    },
-    {
-      "file": "clan-lifecycle.json",
-      "message": "clan.invite_conditions (member_limit(3)=30, memberCount=30): dependency crates expose only member_limit(level) (capacity scalar). The ordered invite gate and rejection codes (no_clan, no_privilege, invalid_target, clan_invite_cooldown, target_has_clan, target_join_cooldown, clan_full) are reference/modeled-invariant rules; native l2-server on_request_join_pledge checks only clan, JOIN privilege, self-target and target-clan, without cooldown/capacity ordering. Capacity alone cannot decide {ok, code} (target-cooldown-before-capacity proves ordering), so emitting a verdict from member_limit would be a reference-rule reimplementation",
-      "ruleId": "clan.invite_conditions",
-      "vectorId": "invite-clan-full-l3-30"
-    },
-    {
-      "file": "clan-lifecycle.json",
-      "message": "clan.invite_conditions (member_limit(4)=40, memberCount=40): dependency crates expose only member_limit(level) (capacity scalar). The ordered invite gate and rejection codes (no_clan, no_privilege, invalid_target, clan_invite_cooldown, target_has_clan, target_join_cooldown, clan_full) are reference/modeled-invariant rules; native l2-server on_request_join_pledge checks only clan, JOIN privilege, self-target and target-clan, without cooldown/capacity ordering. Capacity alone cannot decide {ok, code} (target-cooldown-before-capacity proves ordering), so emitting a verdict from member_limit would be a reference-rule reimplementation",
-      "ruleId": "clan.invite_conditions",
-      "vectorId": "invite-clan-full-l4-40"
-    },
-    {
-      "file": "clan-lifecycle.json",
-      "message": "clan.invite_conditions (member_limit(4)=40, memberCount=39): dependency crates expose only member_limit(level) (capacity scalar). The ordered invite gate and rejection codes (no_clan, no_privilege, invalid_target, clan_invite_cooldown, target_has_clan, target_join_cooldown, clan_full) are reference/modeled-invariant rules; native l2-server on_request_join_pledge checks only clan, JOIN privilege, self-target and target-clan, without cooldown/capacity ordering. Capacity alone cannot decide {ok, code} (target-cooldown-before-capacity proves ordering), so emitting a verdict from member_limit would be a reference-rule reimplementation",
-      "ruleId": "clan.invite_conditions",
-      "vectorId": "invite-under-limit-l4-39"
-    },
-    {
-      "file": "clan-lifecycle.json",
-      "message": "clan.invite_conditions (member_limit(0)=10, memberCount=0): dependency crates expose only member_limit(level) (capacity scalar). The ordered invite gate and rejection codes (no_clan, no_privilege, invalid_target, clan_invite_cooldown, target_has_clan, target_join_cooldown, clan_full) are reference/modeled-invariant rules; native l2-server on_request_join_pledge checks only clan, JOIN privilege, self-target and target-clan, without cooldown/capacity ordering. Capacity alone cannot decide {ok, code} (target-cooldown-before-capacity proves ordering), so emitting a verdict from member_limit would be a reference-rule reimplementation",
-      "ruleId": "clan.invite_conditions",
-      "vectorId": "invite-clan-invite-penalty"
+      "message": "clan.title_and_crest: crestId allocation/reset not computed by pure check_set_clan_crest",
+      "ruleId": "clan.title_and_crest",
+      "vectorId": "crest-empty-clear"
     },
     {
       "file": "clan-war.json",
       "message": "pure war_declaration has no war-privilege parameter (privilege gate is l2-server runtime)",
       "ruleId": "clan_war.declaration_requirements",
       "vectorId": "declare-no-war-privilege"
-    },
-    {
-      "file": "clan-war.json",
-      "message": "clan_war.relation_bits (outgoing=false, incoming=false): pure war_relation() returns outgoing/incoming/mutual/revision/status only; dependency crates expose no RelationChanged masks (0x10000 declaration, 0x08000 mutual), autoAttackable, or nonDeclarationBitSet (0x04000) check. Native l2-server does not model clan-war relation bits yet (relation_mask_for_target comment: not modelled while no native clan-war state exists; bot_visibility::relation_changed_from emits only a symmetric 0x8000|0x10000 approximation)",
-      "ruleId": "clan_war.relation_bits",
-      "vectorId": "bits-neutral"
-    },
-    {
-      "file": "clan-war.json",
-      "message": "clan_war.relation_bits (outgoing=false, incoming=true): pure war_relation() returns outgoing/incoming/mutual/revision/status only; dependency crates expose no RelationChanged masks (0x10000 declaration, 0x08000 mutual), autoAttackable, or nonDeclarationBitSet (0x04000) check. Native l2-server does not model clan-war relation bits yet (relation_mask_for_target comment: not modelled while no native clan-war state exists; bot_visibility::relation_changed_from emits only a symmetric 0x8000|0x10000 approximation)",
-      "ruleId": "clan_war.relation_bits",
-      "vectorId": "bits-incoming-only"
-    },
-    {
-      "file": "clan-war.json",
-      "message": "clan_war.relation_bits (outgoing=true, incoming=false): pure war_relation() returns outgoing/incoming/mutual/revision/status only; dependency crates expose no RelationChanged masks (0x10000 declaration, 0x08000 mutual), autoAttackable, or nonDeclarationBitSet (0x04000) check. Native l2-server does not model clan-war relation bits yet (relation_mask_for_target comment: not modelled while no native clan-war state exists; bot_visibility::relation_changed_from emits only a symmetric 0x8000|0x10000 approximation)",
-      "ruleId": "clan_war.relation_bits",
-      "vectorId": "bits-outgoing-only"
-    },
-    {
-      "file": "clan-war.json",
-      "message": "clan_war.relation_bits (outgoing=true, incoming=true): pure war_relation() returns outgoing/incoming/mutual/revision/status only; dependency crates expose no RelationChanged masks (0x10000 declaration, 0x08000 mutual), autoAttackable, or nonDeclarationBitSet (0x04000) check. Native l2-server does not model clan-war relation bits yet (relation_mask_for_target comment: not modelled while no native clan-war state exists; bot_visibility::relation_changed_from emits only a symmetric 0x8000|0x10000 approximation)",
-      "ruleId": "clan_war.relation_bits",
-      "vectorId": "bits-mutual"
     },
     {
       "file": "clan-war.json",
@@ -6581,90 +6401,6 @@
     },
     {
       "file": "siege-rules.json",
-      "message": "siege.registration_eligibility (action=\"attack\"): registration/approval rules (hasClan, isLeader, level>=4, active, now+lead<startsAt, ownsAnotherCastle, no_player_owner, not_owner, pending/cancel, ordered codes) are reference/modeled-invariant; dependency crates expose only schedule helpers l2_siege_core::rules::{first_window,next_start_at,settings} (no vector exercises schedule config) and side(), with no pure eligibility predicate. Native l2-server herald bypass implements only a partial attack/cancel path without the code ordering or owns-another-castle/no-player-owner/approve rules",
-      "ruleId": "siege.registration_eligibility",
-      "vectorId": "register-attack-ok"
-    },
-    {
-      "file": "siege-rules.json",
-      "message": "siege.registration_eligibility (action=\"attack\"): registration/approval rules (hasClan, isLeader, level>=4, active, now+lead<startsAt, ownsAnotherCastle, no_player_owner, not_owner, pending/cancel, ordered codes) are reference/modeled-invariant; dependency crates expose only schedule helpers l2_siege_core::rules::{first_window,next_start_at,settings} (no vector exercises schedule config) and side(), with no pure eligibility predicate. Native l2-server herald bypass implements only a partial attack/cancel path without the code ordering or owns-another-castle/no-player-owner/approve rules",
-      "ruleId": "siege.registration_eligibility",
-      "vectorId": "register-non-leader"
-    },
-    {
-      "file": "siege-rules.json",
-      "message": "siege.registration_eligibility (action=\"attack\"): registration/approval rules (hasClan, isLeader, level>=4, active, now+lead<startsAt, ownsAnotherCastle, no_player_owner, not_owner, pending/cancel, ordered codes) are reference/modeled-invariant; dependency crates expose only schedule helpers l2_siege_core::rules::{first_window,next_start_at,settings} (no vector exercises schedule config) and side(), with no pure eligibility predicate. Native l2-server herald bypass implements only a partial attack/cancel path without the code ordering or owns-another-castle/no-player-owner/approve rules",
-      "ruleId": "siege.registration_eligibility",
-      "vectorId": "register-no-clan"
-    },
-    {
-      "file": "siege-rules.json",
-      "message": "siege.registration_eligibility (action=\"attack\"): registration/approval rules (hasClan, isLeader, level>=4, active, now+lead<startsAt, ownsAnotherCastle, no_player_owner, not_owner, pending/cancel, ordered codes) are reference/modeled-invariant; dependency crates expose only schedule helpers l2_siege_core::rules::{first_window,next_start_at,settings} (no vector exercises schedule config) and side(), with no pure eligibility predicate. Native l2-server herald bypass implements only a partial attack/cancel path without the code ordering or owns-another-castle/no-player-owner/approve rules",
-      "ruleId": "siege.registration_eligibility",
-      "vectorId": "register-level-3"
-    },
-    {
-      "file": "siege-rules.json",
-      "message": "siege.registration_eligibility (action=\"attack\"): registration/approval rules (hasClan, isLeader, level>=4, active, now+lead<startsAt, ownsAnotherCastle, no_player_owner, not_owner, pending/cancel, ordered codes) are reference/modeled-invariant; dependency crates expose only schedule helpers l2_siege_core::rules::{first_window,next_start_at,settings} (no vector exercises schedule config) and side(), with no pure eligibility predicate. Native l2-server herald bypass implements only a partial attack/cancel path without the code ordering or owns-another-castle/no-player-owner/approve rules",
-      "ruleId": "siege.registration_eligibility",
-      "vectorId": "register-active-siege"
-    },
-    {
-      "file": "siege-rules.json",
-      "message": "siege.registration_eligibility (action=\"attack\"): registration/approval rules (hasClan, isLeader, level>=4, active, now+lead<startsAt, ownsAnotherCastle, no_player_owner, not_owner, pending/cancel, ordered codes) are reference/modeled-invariant; dependency crates expose only schedule helpers l2_siege_core::rules::{first_window,next_start_at,settings} (no vector exercises schedule config) and side(), with no pure eligibility predicate. Native l2-server herald bypass implements only a partial attack/cancel path without the code ordering or owns-another-castle/no-player-owner/approve rules",
-      "ruleId": "siege.registration_eligibility",
-      "vectorId": "register-at-close"
-    },
-    {
-      "file": "siege-rules.json",
-      "message": "siege.registration_eligibility (action=\"attack\"): registration/approval rules (hasClan, isLeader, level>=4, active, now+lead<startsAt, ownsAnotherCastle, no_player_owner, not_owner, pending/cancel, ordered codes) are reference/modeled-invariant; dependency crates expose only schedule helpers l2_siege_core::rules::{first_window,next_start_at,settings} (no vector exercises schedule config) and side(), with no pure eligibility predicate. Native l2-server herald bypass implements only a partial attack/cancel path without the code ordering or owns-another-castle/no-player-owner/approve rules",
-      "ruleId": "siege.registration_eligibility",
-      "vectorId": "register-after-close"
-    },
-    {
-      "file": "siege-rules.json",
-      "message": "siege.registration_eligibility (action=\"attack\"): registration/approval rules (hasClan, isLeader, level>=4, active, now+lead<startsAt, ownsAnotherCastle, no_player_owner, not_owner, pending/cancel, ordered codes) are reference/modeled-invariant; dependency crates expose only schedule helpers l2_siege_core::rules::{first_window,next_start_at,settings} (no vector exercises schedule config) and side(), with no pure eligibility predicate. Native l2-server herald bypass implements only a partial attack/cancel path without the code ordering or owns-another-castle/no-player-owner/approve rules",
-      "ruleId": "siege.registration_eligibility",
-      "vectorId": "register-attack-owns-another-castle"
-    },
-    {
-      "file": "siege-rules.json",
-      "message": "siege.registration_eligibility (action=\"defend\"): registration/approval rules (hasClan, isLeader, level>=4, active, now+lead<startsAt, ownsAnotherCastle, no_player_owner, not_owner, pending/cancel, ordered codes) are reference/modeled-invariant; dependency crates expose only schedule helpers l2_siege_core::rules::{first_window,next_start_at,settings} (no vector exercises schedule config) and side(), with no pure eligibility predicate. Native l2-server herald bypass implements only a partial attack/cancel path without the code ordering or owns-another-castle/no-player-owner/approve rules",
-      "ruleId": "siege.registration_eligibility",
-      "vectorId": "register-defend-owns-another-castle-ok"
-    },
-    {
-      "file": "siege-rules.json",
-      "message": "siege.registration_eligibility (action=\"defend\"): registration/approval rules (hasClan, isLeader, level>=4, active, now+lead<startsAt, ownsAnotherCastle, no_player_owner, not_owner, pending/cancel, ordered codes) are reference/modeled-invariant; dependency crates expose only schedule helpers l2_siege_core::rules::{first_window,next_start_at,settings} (no vector exercises schedule config) and side(), with no pure eligibility predicate. Native l2-server herald bypass implements only a partial attack/cancel path without the code ordering or owns-another-castle/no-player-owner/approve rules",
-      "ruleId": "siege.registration_eligibility",
-      "vectorId": "register-defend-pending"
-    },
-    {
-      "file": "siege-rules.json",
-      "message": "siege.registration_eligibility (action=\"defend\"): registration/approval rules (hasClan, isLeader, level>=4, active, now+lead<startsAt, ownsAnotherCastle, no_player_owner, not_owner, pending/cancel, ordered codes) are reference/modeled-invariant; dependency crates expose only schedule helpers l2_siege_core::rules::{first_window,next_start_at,settings} (no vector exercises schedule config) and side(), with no pure eligibility predicate. Native l2-server herald bypass implements only a partial attack/cancel path without the code ordering or owns-another-castle/no-player-owner/approve rules",
-      "ruleId": "siege.registration_eligibility",
-      "vectorId": "register-defend-no-player-owner"
-    },
-    {
-      "file": "siege-rules.json",
-      "message": "siege.registration_eligibility (action=\"approve\"): registration/approval rules (hasClan, isLeader, level>=4, active, now+lead<startsAt, ownsAnotherCastle, no_player_owner, not_owner, pending/cancel, ordered codes) are reference/modeled-invariant; dependency crates expose only schedule helpers l2_siege_core::rules::{first_window,next_start_at,settings} (no vector exercises schedule config) and side(), with no pure eligibility predicate. Native l2-server herald bypass implements only a partial attack/cancel path without the code ordering or owns-another-castle/no-player-owner/approve rules",
-      "ruleId": "siege.registration_eligibility",
-      "vectorId": "register-approve-owner"
-    },
-    {
-      "file": "siege-rules.json",
-      "message": "siege.registration_eligibility (action=\"approve\"): registration/approval rules (hasClan, isLeader, level>=4, active, now+lead<startsAt, ownsAnotherCastle, no_player_owner, not_owner, pending/cancel, ordered codes) are reference/modeled-invariant; dependency crates expose only schedule helpers l2_siege_core::rules::{first_window,next_start_at,settings} (no vector exercises schedule config) and side(), with no pure eligibility predicate. Native l2-server herald bypass implements only a partial attack/cancel path without the code ordering or owns-another-castle/no-player-owner/approve rules",
-      "ruleId": "siege.registration_eligibility",
-      "vectorId": "register-approve-non-owner"
-    },
-    {
-      "file": "siege-rules.json",
-      "message": "siege.registration_eligibility (action=\"cancel\"): registration/approval rules (hasClan, isLeader, level>=4, active, now+lead<startsAt, ownsAnotherCastle, no_player_owner, not_owner, pending/cancel, ordered codes) are reference/modeled-invariant; dependency crates expose only schedule helpers l2_siege_core::rules::{first_window,next_start_at,settings} (no vector exercises schedule config) and side(), with no pure eligibility predicate. Native l2-server herald bypass implements only a partial attack/cancel path without the code ordering or owns-another-castle/no-player-owner/approve rules",
-      "ruleId": "siege.registration_eligibility",
-      "vectorId": "register-cancel"
-    },
-    {
-      "file": "siege-rules.json",
       "message": "siege participant/admitted derivation has no pure fn (l2-server Siege.Runtime); side() covers only the side truth table",
       "ruleId": "siege.side_and_participant",
       "vectorId": "participant-active-attacker-inside"
@@ -6701,165 +6437,57 @@
     },
     {
       "file": "siege-rules.json",
-      "message": "siege.relation_bits (active=false, participant=true): RelationChanged bits 0x200 participant / 0x400 attacker / 0x800 ally / 0x1000 enemy and autoAttackable are assembled in l2-server siege.rs::relation_bits through active_siege_participant state; dependency crates define no siege relation-bit constants or function. Pure side() takes owner/clan/registration/hasBattle/formerOwner inputs absent from these vectors and returns only attacker/defender, not participant/ally/enemy bits",
-      "ruleId": "siege.relation_bits",
-      "vectorId": "relation-inactive"
-    },
-    {
-      "file": "siege-rules.json",
-      "message": "siege.relation_bits (active=true, participant=false): RelationChanged bits 0x200 participant / 0x400 attacker / 0x800 ally / 0x1000 enemy and autoAttackable are assembled in l2-server siege.rs::relation_bits through active_siege_participant state; dependency crates define no siege relation-bit constants or function. Pure side() takes owner/clan/registration/hasBattle/formerOwner inputs absent from these vectors and returns only attacker/defender, not participant/ally/enemy bits",
-      "ruleId": "siege.relation_bits",
-      "vectorId": "relation-nonparticipant"
-    },
-    {
-      "file": "siege-rules.json",
-      "message": "siege.relation_bits (active=true, participant=true): RelationChanged bits 0x200 participant / 0x400 attacker / 0x800 ally / 0x1000 enemy and autoAttackable are assembled in l2-server siege.rs::relation_bits through active_siege_participant state; dependency crates define no siege relation-bit constants or function. Pure side() takes owner/clan/registration/hasBattle/formerOwner inputs absent from these vectors and returns only attacker/defender, not participant/ally/enemy bits",
-      "ruleId": "siege.relation_bits",
-      "vectorId": "relation-defender-alone"
-    },
-    {
-      "file": "siege-rules.json",
-      "message": "siege.relation_bits (active=true, participant=true): RelationChanged bits 0x200 participant / 0x400 attacker / 0x800 ally / 0x1000 enemy and autoAttackable are assembled in l2-server siege.rs::relation_bits through active_siege_participant state; dependency crates define no siege relation-bit constants or function. Pure side() takes owner/clan/registration/hasBattle/formerOwner inputs absent from these vectors and returns only attacker/defender, not participant/ally/enemy bits",
-      "ruleId": "siege.relation_bits",
-      "vectorId": "relation-attacker-alone"
-    },
-    {
-      "file": "siege-rules.json",
-      "message": "siege.relation_bits (active=true, participant=true): RelationChanged bits 0x200 participant / 0x400 attacker / 0x800 ally / 0x1000 enemy and autoAttackable are assembled in l2-server siege.rs::relation_bits through active_siege_participant state; dependency crates define no siege relation-bit constants or function. Pure side() takes owner/clan/registration/hasBattle/formerOwner inputs absent from these vectors and returns only attacker/defender, not participant/ally/enemy bits",
-      "ruleId": "siege.relation_bits",
-      "vectorId": "relation-defender-viewer-same-clan"
-    },
-    {
-      "file": "siege-rules.json",
-      "message": "siege.relation_bits (active=true, participant=true): RelationChanged bits 0x200 participant / 0x400 attacker / 0x800 ally / 0x1000 enemy and autoAttackable are assembled in l2-server siege.rs::relation_bits through active_siege_participant state; dependency crates define no siege relation-bit constants or function. Pure side() takes owner/clan/registration/hasBattle/formerOwner inputs absent from these vectors and returns only attacker/defender, not participant/ally/enemy bits",
-      "ruleId": "siege.relation_bits",
-      "vectorId": "relation-defender-viewer-other-clan"
-    },
-    {
-      "file": "siege-rules.json",
-      "message": "siege.relation_bits (active=true, participant=true): RelationChanged bits 0x200 participant / 0x400 attacker / 0x800 ally / 0x1000 enemy and autoAttackable are assembled in l2-server siege.rs::relation_bits through active_siege_participant state; dependency crates define no siege relation-bit constants or function. Pure side() takes owner/clan/registration/hasBattle/formerOwner inputs absent from these vectors and returns only attacker/defender, not participant/ally/enemy bits",
-      "ruleId": "siege.relation_bits",
-      "vectorId": "relation-defender-viewer-attacker"
-    },
-    {
-      "file": "siege-rules.json",
-      "message": "siege.relation_bits (active=true, participant=true): RelationChanged bits 0x200 participant / 0x400 attacker / 0x800 ally / 0x1000 enemy and autoAttackable are assembled in l2-server siege.rs::relation_bits through active_siege_participant state; dependency crates define no siege relation-bit constants or function. Pure side() takes owner/clan/registration/hasBattle/formerOwner inputs absent from these vectors and returns only attacker/defender, not participant/ally/enemy bits",
-      "ruleId": "siege.relation_bits",
-      "vectorId": "relation-attacker-viewer-defender-same-clan"
-    },
-    {
-      "file": "siege-rules.json",
-      "message": "siege.relation_bits (active=true, participant=true): RelationChanged bits 0x200 participant / 0x400 attacker / 0x800 ally / 0x1000 enemy and autoAttackable are assembled in l2-server siege.rs::relation_bits through active_siege_participant state; dependency crates define no siege relation-bit constants or function. Pure side() takes owner/clan/registration/hasBattle/formerOwner inputs absent from these vectors and returns only attacker/defender, not participant/ally/enemy bits",
-      "ruleId": "siege.relation_bits",
-      "vectorId": "relation-attacker-viewer-attacker-other-clan"
-    },
-    {
-      "file": "siege-rules.json",
-      "message": "siege.relation_bits (active=true, participant=true): RelationChanged bits 0x200 participant / 0x400 attacker / 0x800 ally / 0x1000 enemy and autoAttackable are assembled in l2-server siege.rs::relation_bits through active_siege_participant state; dependency crates define no siege relation-bit constants or function. Pure side() takes owner/clan/registration/hasBattle/formerOwner inputs absent from these vectors and returns only attacker/defender, not participant/ally/enemy bits",
-      "ruleId": "siege.relation_bits",
-      "vectorId": "relation-viewer-outside"
-    },
-    {
-      "file": "siege-rules.json",
-      "message": "siege HQ placement gate (skillId=247): dependency crates expose only constants SEAL=246, HEADQUARTERS=247, SIEGE_SUMMONS=[13,299], MIN_CLAN_LEVEL=4 and catalog zone defs; inputs inHqField/inNoHqArea/inCastleGrounds/onDryGround/existingHq are precomputed booleans and the ok/consumesSkillItem/flagHpTemplateDriven conjunction is a reference/modeled-invariant gate with no pure dependency function or full l2-server implementation",
+      "message": "siege.hq: consumesSkillItem/flagHpTemplateDriven runtime contract not yet implemented",
       "ruleId": "siege.headquarters_and_siege_skills",
       "vectorId": "hq-ok"
     },
     {
       "file": "siege-rules.json",
-      "message": "siege HQ placement gate (skillId=247): dependency crates expose only constants SEAL=246, HEADQUARTERS=247, SIEGE_SUMMONS=[13,299], MIN_CLAN_LEVEL=4 and catalog zone defs; inputs inHqField/inNoHqArea/inCastleGrounds/onDryGround/existingHq are precomputed booleans and the ok/consumesSkillItem/flagHpTemplateDriven conjunction is a reference/modeled-invariant gate with no pure dependency function or full l2-server implementation",
+      "message": "siege.hq: consumesSkillItem/flagHpTemplateDriven runtime contract not yet implemented",
       "ruleId": "siege.headquarters_and_siege_skills",
       "vectorId": "hq-inactive"
     },
     {
       "file": "siege-rules.json",
-      "message": "siege HQ placement gate (skillId=247): dependency crates expose only constants SEAL=246, HEADQUARTERS=247, SIEGE_SUMMONS=[13,299], MIN_CLAN_LEVEL=4 and catalog zone defs; inputs inHqField/inNoHqArea/inCastleGrounds/onDryGround/existingHq are precomputed booleans and the ok/consumesSkillItem/flagHpTemplateDriven conjunction is a reference/modeled-invariant gate with no pure dependency function or full l2-server implementation",
+      "message": "siege.hq: consumesSkillItem/flagHpTemplateDriven runtime contract not yet implemented",
       "ruleId": "siege.headquarters_and_siege_skills",
       "vectorId": "hq-defender"
     },
     {
       "file": "siege-rules.json",
-      "message": "siege HQ placement gate (skillId=247): dependency crates expose only constants SEAL=246, HEADQUARTERS=247, SIEGE_SUMMONS=[13,299], MIN_CLAN_LEVEL=4 and catalog zone defs; inputs inHqField/inNoHqArea/inCastleGrounds/onDryGround/existingHq are precomputed booleans and the ok/consumesSkillItem/flagHpTemplateDriven conjunction is a reference/modeled-invariant gate with no pure dependency function or full l2-server implementation",
+      "message": "siege.hq: consumesSkillItem/flagHpTemplateDriven runtime contract not yet implemented",
       "ruleId": "siege.headquarters_and_siege_skills",
       "vectorId": "hq-level-3"
     },
     {
       "file": "siege-rules.json",
-      "message": "siege HQ placement gate (skillId=247): dependency crates expose only constants SEAL=246, HEADQUARTERS=247, SIEGE_SUMMONS=[13,299], MIN_CLAN_LEVEL=4 and catalog zone defs; inputs inHqField/inNoHqArea/inCastleGrounds/onDryGround/existingHq are precomputed booleans and the ok/consumesSkillItem/flagHpTemplateDriven conjunction is a reference/modeled-invariant gate with no pure dependency function or full l2-server implementation",
+      "message": "siege.hq: consumesSkillItem/flagHpTemplateDriven runtime contract not yet implemented",
       "ruleId": "siege.headquarters_and_siege_skills",
       "vectorId": "hq-no-zone"
     },
     {
       "file": "siege-rules.json",
-      "message": "siege HQ placement gate (skillId=247): dependency crates expose only constants SEAL=246, HEADQUARTERS=247, SIEGE_SUMMONS=[13,299], MIN_CLAN_LEVEL=4 and catalog zone defs; inputs inHqField/inNoHqArea/inCastleGrounds/onDryGround/existingHq are precomputed booleans and the ok/consumesSkillItem/flagHpTemplateDriven conjunction is a reference/modeled-invariant gate with no pure dependency function or full l2-server implementation",
+      "message": "siege.hq: consumesSkillItem/flagHpTemplateDriven runtime contract not yet implemented",
       "ruleId": "siege.headquarters_and_siege_skills",
       "vectorId": "hq-no-hq-zone"
     },
     {
       "file": "siege-rules.json",
-      "message": "siege HQ placement gate (skillId=247): dependency crates expose only constants SEAL=246, HEADQUARTERS=247, SIEGE_SUMMONS=[13,299], MIN_CLAN_LEVEL=4 and catalog zone defs; inputs inHqField/inNoHqArea/inCastleGrounds/onDryGround/existingHq are precomputed booleans and the ok/consumesSkillItem/flagHpTemplateDriven conjunction is a reference/modeled-invariant gate with no pure dependency function or full l2-server implementation",
+      "message": "siege.hq: consumesSkillItem/flagHpTemplateDriven runtime contract not yet implemented",
       "ruleId": "siege.headquarters_and_siege_skills",
       "vectorId": "hq-castle-grounds"
     },
     {
       "file": "siege-rules.json",
-      "message": "siege HQ placement gate (skillId=247): dependency crates expose only constants SEAL=246, HEADQUARTERS=247, SIEGE_SUMMONS=[13,299], MIN_CLAN_LEVEL=4 and catalog zone defs; inputs inHqField/inNoHqArea/inCastleGrounds/onDryGround/existingHq are precomputed booleans and the ok/consumesSkillItem/flagHpTemplateDriven conjunction is a reference/modeled-invariant gate with no pure dependency function or full l2-server implementation",
+      "message": "siege.hq: consumesSkillItem/flagHpTemplateDriven runtime contract not yet implemented",
       "ruleId": "siege.headquarters_and_siege_skills",
       "vectorId": "hq-water"
     },
     {
       "file": "siege-rules.json",
-      "message": "siege HQ placement gate (skillId=247): dependency crates expose only constants SEAL=246, HEADQUARTERS=247, SIEGE_SUMMONS=[13,299], MIN_CLAN_LEVEL=4 and catalog zone defs; inputs inHqField/inNoHqArea/inCastleGrounds/onDryGround/existingHq are precomputed booleans and the ok/consumesSkillItem/flagHpTemplateDriven conjunction is a reference/modeled-invariant gate with no pure dependency function or full l2-server implementation",
+      "message": "siege.hq: consumesSkillItem/flagHpTemplateDriven runtime contract not yet implemented",
       "ruleId": "siege.headquarters_and_siege_skills",
       "vectorId": "hq-already-placed"
-    },
-    {
-      "file": "siege-rules.json",
-      "message": "siege skill gate (skillId=246, SEAL): dependency crates expose siege skill-id constants and some skill_rules_data conditions/item-consume data (246 leader/attacker, 247 item_consume 2131), but no pure usability/doorOnly/consumesItem classifier; 4079/4230 siege-weapon doorOnly classification and the active/attacker/leader/level usable gate are reference/modeled-invariant (no full l2-server implementation; skills.rs only allows the siegeFlag skill type)",
-      "ruleId": "siege.headquarters_and_siege_skills",
-      "vectorId": "skill-seal-246-attacker-leader"
-    },
-    {
-      "file": "siege-rules.json",
-      "message": "siege skill gate (skillId=246, SEAL): dependency crates expose siege skill-id constants and some skill_rules_data conditions/item-consume data (246 leader/attacker, 247 item_consume 2131), but no pure usability/doorOnly/consumesItem classifier; 4079/4230 siege-weapon doorOnly classification and the active/attacker/leader/level usable gate are reference/modeled-invariant (no full l2-server implementation; skills.rs only allows the siegeFlag skill type)",
-      "ruleId": "siege.headquarters_and_siege_skills",
-      "vectorId": "skill-seal-246-defender"
-    },
-    {
-      "file": "siege-rules.json",
-      "message": "siege skill gate (skillId=247, HEADQUARTERS): dependency crates expose siege skill-id constants and some skill_rules_data conditions/item-consume data (246 leader/attacker, 247 item_consume 2131), but no pure usability/doorOnly/consumesItem classifier; 4079/4230 siege-weapon doorOnly classification and the active/attacker/leader/level usable gate are reference/modeled-invariant (no full l2-server implementation; skills.rs only allows the siegeFlag skill type)",
-      "ruleId": "siege.headquarters_and_siege_skills",
-      "vectorId": "skill-hq-247-leader"
-    },
-    {
-      "file": "siege-rules.json",
-      "message": "siege skill gate (skillId=13, SIEGE_SUMMONS): dependency crates expose siege skill-id constants and some skill_rules_data conditions/item-consume data (246 leader/attacker, 247 item_consume 2131), but no pure usability/doorOnly/consumesItem classifier; 4079/4230 siege-weapon doorOnly classification and the active/attacker/leader/level usable gate are reference/modeled-invariant (no full l2-server implementation; skills.rs only allows the siegeFlag skill type)",
-      "ruleId": "siege.headquarters_and_siege_skills",
-      "vectorId": "skill-summon-13"
-    },
-    {
-      "file": "siege-rules.json",
-      "message": "siege skill gate (skillId=299, SIEGE_SUMMONS): dependency crates expose siege skill-id constants and some skill_rules_data conditions/item-consume data (246 leader/attacker, 247 item_consume 2131), but no pure usability/doorOnly/consumesItem classifier; 4079/4230 siege-weapon doorOnly classification and the active/attacker/leader/level usable gate are reference/modeled-invariant (no full l2-server implementation; skills.rs only allows the siegeFlag skill type)",
-      "ruleId": "siege.headquarters_and_siege_skills",
-      "vectorId": "skill-summon-299"
-    },
-    {
-      "file": "siege-rules.json",
-      "message": "siege skill gate (skillId=4079, not exposed as a pure l2-siege-core constant): dependency crates expose siege skill-id constants and some skill_rules_data conditions/item-consume data (246 leader/attacker, 247 item_consume 2131), but no pure usability/doorOnly/consumesItem classifier; 4079/4230 siege-weapon doorOnly classification and the active/attacker/leader/level usable gate are reference/modeled-invariant (no full l2-server implementation; skills.rs only allows the siegeFlag skill type)",
-      "ruleId": "siege.headquarters_and_siege_skills",
-      "vectorId": "skill-siege-weapon-4079"
-    },
-    {
-      "file": "siege-rules.json",
-      "message": "siege skill gate (skillId=4230, not exposed as a pure l2-siege-core constant): dependency crates expose siege skill-id constants and some skill_rules_data conditions/item-consume data (246 leader/attacker, 247 item_consume 2131), but no pure usability/doorOnly/consumesItem classifier; 4079/4230 siege-weapon doorOnly classification and the active/attacker/leader/level usable gate are reference/modeled-invariant (no full l2-server implementation; skills.rs only allows the siegeFlag skill type)",
-      "ruleId": "siege.headquarters_and_siege_skills",
-      "vectorId": "skill-siege-weapon-4230"
-    },
-    {
-      "file": "siege-rules.json",
-      "message": "siege skill gate (skillId=1, not exposed as a pure l2-siege-core constant): dependency crates expose siege skill-id constants and some skill_rules_data conditions/item-consume data (246 leader/attacker, 247 item_consume 2131), but no pure usability/doorOnly/consumesItem classifier; 4079/4230 siege-weapon doorOnly classification and the active/attacker/leader/level usable gate are reference/modeled-invariant (no full l2-server implementation; skills.rs only allows the siegeFlag skill type)",
-      "ruleId": "siege.headquarters_and_siege_skills",
-      "vectorId": "skill-non-siege-skill"
     },
     {
       "file": "siege-rules.json",

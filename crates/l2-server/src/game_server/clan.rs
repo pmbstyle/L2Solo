@@ -14,19 +14,11 @@ use crate::persistence::{ClanRecord, WorldStore};
 use super::*;
 use super::items::refresh_actor_equipment_and_stats;
 
-/// `ClanRules.CP_CL_JOIN_CLAN`.
-pub(super) const CLAN_PRIV_JOIN: i32 = 1;
-/// `ClanRules.CP_CL_GIVE_TITLE`.
-const CLAN_PRIV_GIVE_TITLE: i32 = 2;
-/// `ClanRules.CP_CL_MANAGE_CREST`.
-const CLAN_PRIV_MANAGE_CREST: i32 = 8;
-/// `ClanRules.CP_ALL`.
-const CLAN_PRIV_ALL: i32 = 2047;
-const CLAN_CREATE_MIN_LEVEL: i32 = 10;
-const CLAN_TITLE_MIN_LEVEL: i32 = 3;
-const CLAN_CREST_MIN_LEVEL: i32 = 3;
-const MAX_CLAN_TITLE_UTF16: usize = 32;
-const MAX_CLAN_CREST_BYTES: usize = 256;
+use l2_clan_core::lifecycle::{
+    check_clan_creation, check_clan_dissolve, check_clan_exit, check_clan_invite,
+    check_clan_invite_acceptance, check_set_clan_crest, check_set_clan_privileges,
+    check_set_clan_title,
+};
 
 fn actor_info(state: &WorldState, conn_id: u64) -> Option<(i64, String, i32, i64, i32)> {
     let session = state.sessions.get(&conn_id)?;
@@ -260,13 +252,20 @@ fn create_clan(
     let Some((char_id, char_name, level, current_clan, _)) = actor_info(state, conn_id) else {
         return;
     };
-    if current_clan != 0 || level < CLAN_CREATE_MIN_LEVEL {
-        clan_html(state, conn_id, "You cannot create a clan yet.", outbound);
-        return;
-    }
-    let Ok(name) = l2_clan_core::rules::validate_clan_name(raw_name) else {
-        clan_html(state, conn_id, "Invalid clan name.", outbound);
-        return;
+    let check = check_clan_creation(level, current_clan, raw_name, 0, 0, 0, false);
+    let name = match check.code {
+        Some("already_in_clan") | Some("level_too_low") => {
+            clan_html(state, conn_id, "You cannot create a clan yet.", outbound);
+            return;
+        }
+        Some(_) => {
+            clan_html(state, conn_id, "Invalid clan name.", outbound);
+            return;
+        }
+        None => match check.name {
+            Some(valid) => valid,
+            None => return,
+        },
     };
     let created = {
         let Ok(mut store) = runtime.store.lock() else {
@@ -323,7 +322,7 @@ fn dissolve_clan(
         let Some(clan) = store.clan_by_id(clan_id) else {
             return;
         };
-        if clan.leader_id != char_id {
+        if check_clan_dissolve(true, clan.leader_id == char_id, false).is_err() {
             drop(store);
             clan_html(state, conn_id, "Only the clan leader may dissolve the clan.", outbound);
             return;
@@ -408,10 +407,19 @@ impl GameRuntime {
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
         };
-        let can_invite = clan_id != 0
-            && (privileges & CLAN_PRIV_JOIN) == CLAN_PRIV_JOIN
-            && target_char_id != requestor_id
-            && target_clan == 0;
+        let can_invite = check_clan_invite(
+            clan_id != 0,
+            privileges,
+            true,
+            target_char_id == requestor_id,
+            0,
+            target_clan,
+            0,
+            0,
+            0,
+            0,
+        )
+        .is_ok();
         let clan = {
             let Ok(store) = self.store.lock() else {
                 return;
@@ -467,7 +475,18 @@ impl GameRuntime {
             return;
         }
         let requestor_ok = actor_info(state, invite.requestor_conn).is_some_and(|(_, _, _, c, p)| {
-            c == invite.clan_id && (p & CLAN_PRIV_JOIN) == CLAN_PRIV_JOIN
+            check_clan_invite_acceptance(
+                answer,
+                true,
+                true,
+                c == invite.clan_id,
+                p,
+                0,
+                0,
+                0,
+                0,
+            )
+            .is_ok()
         });
         if !requestor_ok {
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
@@ -592,7 +611,7 @@ impl GameRuntime {
                 .clan_by_id(clan_id)
                 .is_some_and(|c| c.leader_id == char_id)
         };
-        if is_leader {
+        if check_clan_exit("leave", true, is_leader, is_leader, true, true, 0).is_err() {
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
         }
@@ -729,10 +748,7 @@ impl GameRuntime {
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
         };
-        if clan_id == 0
-            || (privileges & CLAN_PRIV_MANAGE_CREST) != CLAN_PRIV_MANAGE_CREST
-            || data.len() > MAX_CLAN_CREST_BYTES
-        {
+        if check_set_clan_crest(clan_id != 0, privileges, false, i32::MAX, data.len()).is_err() {
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
         }
@@ -742,8 +758,14 @@ impl GameRuntime {
                 return;
             };
             store.clan_by_id(clan_id).is_some_and(|clan| {
-                clan.dissolving_expiry_time <= now_ms
-                    && (data.is_empty() || clan.level >= CLAN_CREST_MIN_LEVEL)
+                check_set_clan_crest(
+                    true,
+                    privileges,
+                    clan.dissolving_expiry_time > now_ms,
+                    clan.level,
+                    data.len(),
+                )
+                .is_ok()
             })
         };
         if !clan_ok {
@@ -809,10 +831,7 @@ impl GameRuntime {
         else {
             return;
         };
-        if clan_id == 0
-            || (privileges & CLAN_PRIV_GIVE_TITLE) != CLAN_PRIV_GIVE_TITLE
-            || title.encode_utf16().count() > MAX_CLAN_TITLE_UTF16
-        {
+        if check_set_clan_title(clan_id != 0, privileges, i32::MAX, true, &title).is_err() {
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
         }
@@ -824,7 +843,7 @@ impl GameRuntime {
                 queue_send(&mut state.sessions, conn_id, &fail, outbound);
                 return;
             };
-            if clan.level < CLAN_TITLE_MIN_LEVEL {
+            if check_set_clan_title(true, privileges, clan.level, true, &title).is_err() {
                 (None, clan.leader_id)
             } else {
                 (
@@ -946,7 +965,16 @@ impl GameRuntime {
                     queue_send(&mut state.sessions, conn_id, &fail, outbound);
                     return;
                 };
-                let value = privileges_arg & CLAN_PRIV_ALL;
+                let Ok(value) = check_set_clan_privileges(
+                    clan.leader_id == char_id,
+                    true,
+                    i64::from(member_id) == char_id,
+                    true,
+                    f64::from(privileges_arg),
+                ) else {
+                    queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                    return;
+                };
                 let updated = {
                     let Ok(mut store) = self.store.lock() else {
                         return;
@@ -1014,7 +1042,7 @@ impl GameRuntime {
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
         };
-        if clan.leader_id != char_id {
+        if check_clan_exit("oust", true, false, clan.leader_id == char_id, false, true, 0).is_err() {
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
         }
@@ -1030,7 +1058,7 @@ impl GameRuntime {
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
         };
-        if member.id == char_id {
+        if check_clan_exit("oust", true, false, true, member.id == char_id, true, 0).is_err() {
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
         }

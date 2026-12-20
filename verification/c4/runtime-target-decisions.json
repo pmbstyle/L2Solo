@@ -75,24 +75,24 @@
       "partial": 184
     },
     "conformanceClass": {
-      "vector-executable": 205,
+      "vector-executable": 218,
       "known-divergence": 38,
-      "uncovered": 18,
-      "runtime-path": 28,
+      "uncovered": 12,
+      "runtime-path": 21,
       "model-only": 10,
       "data-only": 17
     },
     "conformanceStatus": {
-      "pass": 131,
-      "unsupported": 85,
+      "pass": 141,
+      "unsupported": 82,
       "fail": 5,
-      "not-executed": 95
+      "not-executed": 88
     },
     "handoffPriority": {
-      "P0": 13,
-      "P1": 31,
+      "P0": 12,
+      "P1": 19,
       "P2": 2,
-      "none": 270
+      "none": 283
     },
     "bridgedRules": 27,
     "bridgedProven": 25,
@@ -137,30 +137,30 @@
       "rulesAtTarget": 316
     },
     "conformance": {
-      "pass": 131,
+      "pass": 141,
       "fail": 5,
-      "unsupported": 85,
-      "notExecuted": 95
+      "unsupported": 82,
+      "notExecuted": 88
     },
     "adapter": {
-      "handled": 6351,
-      "supported": 5663,
-      "pass": 5652,
+      "handled": 6399,
+      "supported": 5773,
+      "pass": 5762,
       "fail": 11,
-      "unsupported": 688,
-      "rulesWithAdapter": 218,
-      "rulesWithAdapterExecution": 201,
-      "rulesAllUnsupported": 17
+      "unsupported": 626,
+      "rulesWithAdapter": 225,
+      "rulesWithAdapterExecution": 214,
+      "rulesAllUnsupported": 11
     },
     "existingOracle": {
       "executed": 549,
       "fileLevel": 626,
       "unionTotal": 7428,
-      "unionPct": 76.97,
-      "adapterSupportedPct": 76.24,
-      "adapterHandledPct": 85.5,
-      "unionLower": 5717,
-      "unionUpper": 5717
+      "unionPct": 78.45,
+      "adapterSupportedPct": 77.72,
+      "adapterHandledPct": 86.15,
+      "unionLower": 5827,
+      "unionUpper": 5827
     },
     "existingTests": {
       "binaries": 6,
@@ -184,7 +184,7 @@
       "unapplied": 0
     },
     "blocking": {
-      "rules": 131,
+      "rules": 141,
       "status": "pass",
       "violations": 0,
       "existingTestsPass": true

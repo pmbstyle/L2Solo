@@ -7,20 +7,20 @@
     "timestamps": false,
     "inputs": {
       "mapping.json": {
-        "sha256": "59c0aac3910b108a42656be39a76a72ee5640c15bf0ff000eac4bda1e264d8f0",
-        "bytes": 643179
+        "sha256": "b4afb3f2eba25d86d28e7a0d5e21a58897a90b1246567c30fa3047bd5fa82c77",
+        "bytes": 640959
       },
       "adapter-results.json": {
-        "sha256": "c44f96186440f008e70e820619b878d7405c3d047f22f423789b77bf584f2ab1",
-        "bytes": 308736
+        "sha256": "010912b2aa561a8611b87674f5d79a4c0dfd85c3a03580dc9cdee89018b6c420",
+        "bytes": 260861
       },
       "existing-test-results.json": {
         "sha256": "b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6",
         "bytes": 6341
       },
       "blocking-rules.json": {
-        "sha256": "4e87de7cf432a83e1bfe163259e56d52e4a4740ea5ac2c142e7b679f0869df9a",
-        "bytes": 4726
+        "sha256": "001f9dc86c4fc191d7f28ece87d2c8ab35b8d22c852f30c95092e1d2e041421b",
+        "bytes": 4964
       },
       "handoff-notes.md": {
         "sha256": "fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e",
@@ -43,19 +43,19 @@
   "summary": {
     "rules": {
       "total": 316,
-      "executed": 221,
-      "notExecuted": 95,
+      "executed": 228,
+      "notExecuted": 88,
       "byStatus": {
-        "pass": 131,
+        "pass": 141,
         "fail": 5,
-        "unsupported": 85,
-        "not-executed": 95
+        "unsupported": 82,
+        "not-executed": 88
       },
       "byConformanceClass": {
-        "vector-executable": 205,
+        "vector-executable": 218,
         "known-divergence": 38,
-        "uncovered": 18,
-        "runtime-path": 28,
+        "uncovered": 12,
+        "runtime-path": 21,
         "data-only": 17,
         "model-only": 10
       },
@@ -73,11 +73,11 @@
     "oracleVectors": {
       "files": 103,
       "total": 7428,
-      "adapterHandled": 6351,
-      "adapterSupported": 5663,
-      "adapterPass": 5652,
+      "adapterHandled": 6399,
+      "adapterSupported": 5773,
+      "adapterPass": 5762,
       "adapterFail": 11,
-      "adapterUnsupported": 688,
+      "adapterUnsupported": 626,
       "executableByExistingOracleTests": 626,
       "fileLevelByExistingOracleTests": 626,
       "executedByExistingOracleTests": 549,
@@ -100,16 +100,16 @@
         "vectorsUpperBound": 495
       },
       "union": {
-        "lowerBound": 5717,
-        "upperBound": 5717,
+        "lowerBound": 5827,
+        "upperBound": 5827,
         "exact": true
       },
       "coverage": {
-        "adapterVerdictPct": 76.24,
-        "adapterHandledPct": 85.5,
+        "adapterVerdictPct": 77.72,
+        "adapterHandledPct": 86.15,
         "existingOracleTestsPct": 7.39,
-        "combinedLowerBoundPct": 76.97,
-        "combinedUpperBoundPct": 76.97
+        "combinedLowerBoundPct": 78.45,
+        "combinedUpperBoundPct": 78.45
       },
       "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7428 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
     },
@@ -123,20 +123,20 @@
     },
     "adapters": {
       "rules": 316,
-      "rulesWithAdapter": 218,
-      "rulesExecuted": 218,
-      "rulesSupported": 201,
-      "rulesFullyPassing": 128,
+      "rulesWithAdapter": 225,
+      "rulesExecuted": 225,
+      "rulesSupported": 214,
+      "rulesFullyPassing": 138,
       "rulesWithFailures": 5,
-      "rulesWithUnsupported": 86,
-      "rulesAllUnsupported": 17,
+      "rulesWithUnsupported": 83,
+      "rulesAllUnsupported": 11,
       "vectors": 7428,
-      "executed": 6351,
-      "supported": 5663,
-      "rulesWithAdapterExecution": 201,
-      "pass": 5652,
+      "executed": 6399,
+      "supported": 5773,
+      "rulesWithAdapterExecution": 214,
+      "pass": 5762,
       "fail": 11,
-      "unsupported": 688
+      "unsupported": 626
     },
     "failures": {
       "adapter": 11,
@@ -159,26 +159,26 @@
       "openRules": 0
     },
     "unsupported": {
-      "vectors": 688,
-      "rules": 86,
-      "allUnsupportedRules": 17,
-      "allUnsupportedVectors": 277
+      "vectors": 626,
+      "rules": 83,
+      "allUnsupportedRules": 11,
+      "allUnsupportedVectors": 206
     },
     "uncovered": {
-      "rules": 18,
-      "noExecutorRules": 95,
-      "mappingTotal": 18
+      "rules": 12,
+      "noExecutorRules": 88,
+      "mappingTotal": 12
     },
     "handoff": {
-      "P0": 13,
-      "P1": 31,
+      "P0": 12,
+      "P1": 19,
       "P2": 2,
-      "none": 270,
+      "none": 283,
       "total": 316
     },
     "blocking": {
       "configured": true,
-      "rules": 131,
+      "rules": 141,
       "status": "pass",
       "existingTestsPass": true,
       "violations": 0
@@ -187,17 +187,25 @@
   "groups": {
     "advisory": {
       "description": "All mapped rules that are not listed in blocking-rules.json, together with adapter vector mismatches, unsupported vectors, uncovered/handoff items and runtime-path rules, are advisory: reported in conformance-report.{json,md} and uploaded as a CI artifact, but never fail the workflow.",
-      "ruleCount": 185
+      "ruleCount": 175
     },
     "blocking": {
       "description": "Blocking gate: the six existing C4 Rust conformance test binaries (always blocking and also exercised by pr-checks.yml) plus every rule id listed in blocking-rules.json. A blocking run fails when any existing test fails or the run is incomplete, or when any listed rule has a failing/unsupported vector or no passing executor result.",
-      "ruleCount": 131,
+      "ruleCount": 141,
       "rules": [
         "adena.wire_cap",
         "aggro.spawn_grace",
+        "clan.creation_requirements",
+        "clan.invite_acceptance",
+        "clan.invite_conditions",
+        "clan.join_cooldown",
+        "clan.level_requirements",
         "clan.member_limit",
+        "clan.membership_exit",
         "clan.name_validation",
+        "clan.privileges",
         "clan_war.direction_and_state",
+        "clan_war.relation_bits",
         "craft.recipe_data",
         "damage.life_steal",
         "damage.magic_formula",
@@ -302,6 +310,8 @@
         "shop.sell_price_and_guards",
         "shot.loading_consumption",
         "siege.castle_services_and_recovery",
+        "siege.registration_eligibility",
+        "siege.relation_bits",
         "siege.zone_and_territory",
         "skill.item_skill_use",
         "skillreq.weapon_mask_and_weapons_allowed",
@@ -337,35 +347,35 @@
   },
   "byConformanceClass": {
     "vector-executable": {
-      "rules": 205,
-      "executed": 205,
+      "rules": 218,
+      "executed": 218,
       "notExecuted": 0,
-      "passing": 131,
+      "passing": 141,
       "failing": 5,
-      "unsupported": 69,
+      "unsupported": 72,
       "byStatus": {
-        "pass": 131,
+        "pass": 141,
         "fail": 5,
-        "unsupported": 69,
+        "unsupported": 72,
         "not-executed": 0
       },
       "oracleVectors": {
-        "total": 6225,
+        "total": 6344,
         "executableByExistingOracleTests": 626,
         "executedByExistingOracleTests": 549,
-        "adapterHandled": 6152,
-        "adapterSupported": 5663,
-        "unionLowerBound": 5717,
-        "unionUpperBound": 5717
+        "adapterHandled": 6271,
+        "adapterSupported": 5773,
+        "unionLowerBound": 5827,
+        "unionUpperBound": 5827
       },
       "adapter": {
-        "rulesWithAdapter": 202,
-        "rulesExecuted": 202,
-        "supported": 5663,
-        "executed": 6152,
-        "pass": 5652,
+        "rulesWithAdapter": 215,
+        "rulesExecuted": 215,
+        "supported": 5773,
+        "executed": 6271,
+        "pass": 5762,
         "fail": 11,
-        "unsupported": 489,
+        "unsupported": 498,
         "allUnsupportedRules": 1
       },
       "existingTests": {
@@ -376,7 +386,7 @@
         "failedTests": 0,
         "missingTestRefs": 0
       },
-      "percentOfRules": 64.87
+      "percentOfRules": 68.99
     },
     "known-divergence": {
       "rules": 38,
@@ -421,36 +431,36 @@
       "percentOfRules": 12.03
     },
     "uncovered": {
-      "rules": 18,
-      "executed": 12,
+      "rules": 12,
+      "executed": 6,
       "notExecuted": 6,
       "passing": 0,
       "failing": 0,
-      "unsupported": 12,
+      "unsupported": 6,
       "byStatus": {
         "pass": 0,
         "fail": 0,
-        "unsupported": 12,
+        "unsupported": 6,
         "not-executed": 6
       },
       "oracleVectors": {
-        "total": 213,
+        "total": 142,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 130,
+        "adapterHandled": 59,
         "adapterSupported": 0,
         "unionLowerBound": 0,
         "unionUpperBound": 0
       },
       "adapter": {
-        "rulesWithAdapter": 12,
-        "rulesExecuted": 12,
+        "rulesWithAdapter": 6,
+        "rulesExecuted": 6,
         "supported": 0,
-        "executed": 130,
+        "executed": 59,
         "pass": 0,
         "fail": 0,
-        "unsupported": 130,
-        "allUnsupportedRules": 12
+        "unsupported": 59,
+        "allUnsupportedRules": 6
       },
       "existingTests": {
         "rulesWithExistingTests": 0,
@@ -460,12 +470,12 @@
         "failedTests": 0,
         "missingTestRefs": 0
       },
-      "percentOfRules": 5.7
+      "percentOfRules": 3.8
     },
     "runtime-path": {
-      "rules": 28,
+      "rules": 21,
       "executed": 1,
-      "notExecuted": 27,
+      "notExecuted": 20,
       "passing": 0,
       "failing": 0,
       "unsupported": 1,
@@ -473,10 +483,10 @@
         "pass": 0,
         "fail": 0,
         "unsupported": 1,
-        "not-executed": 27
+        "not-executed": 20
       },
       "oracleVectors": {
-        "total": 254,
+        "total": 206,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 22,
@@ -502,7 +512,7 @@
         "failedTests": 0,
         "missingTestRefs": 0
       },
-      "percentOfRules": 8.86
+      "percentOfRules": 6.65
     },
     "data-only": {
       "rules": 17,
@@ -827,35 +837,35 @@
     },
     "D6": {
       "rules": 54,
-      "executed": 22,
-      "notExecuted": 32,
-      "passing": 9,
+      "executed": 29,
+      "notExecuted": 25,
+      "passing": 19,
       "failing": 0,
-      "unsupported": 13,
+      "unsupported": 10,
       "byStatus": {
-        "pass": 9,
+        "pass": 19,
         "fail": 0,
-        "unsupported": 13,
-        "not-executed": 32
+        "unsupported": 10,
+        "not-executed": 25
       },
       "oracleVectors": {
         "total": 611,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 235,
-        "adapterSupported": 123,
-        "unionLowerBound": 123,
-        "unionUpperBound": 123
+        "adapterHandled": 283,
+        "adapterSupported": 233,
+        "unionLowerBound": 233,
+        "unionUpperBound": 233
       },
       "adapter": {
-        "rulesWithAdapter": 21,
-        "rulesExecuted": 21,
-        "supported": 123,
-        "executed": 235,
-        "pass": 123,
+        "rulesWithAdapter": 28,
+        "rulesExecuted": 28,
+        "supported": 233,
+        "executed": 283,
+        "pass": 233,
         "fail": 0,
-        "unsupported": 112,
-        "allUnsupportedRules": 6
+        "unsupported": 50,
+        "allUnsupportedRules": 0
       },
       "existingTests": {
         "rulesWithExistingTests": 1,
@@ -866,10 +876,10 @@
         "missingTestRefs": 0
       },
       "byClass": {
-        "vector-executable": 16,
+        "vector-executable": 29,
         "known-divergence": 6,
-        "uncovered": 10,
-        "runtime-path": 14,
+        "uncovered": 4,
+        "runtime-path": 7,
         "data-only": 3,
         "model-only": 5
       }
@@ -969,11 +979,11 @@
   "oracleVectors": {
     "files": 103,
     "total": 7428,
-    "adapterHandled": 6351,
-    "adapterSupported": 5663,
-    "adapterPass": 5652,
+    "adapterHandled": 6399,
+    "adapterSupported": 5773,
+    "adapterPass": 5762,
     "adapterFail": 11,
-    "adapterUnsupported": 688,
+    "adapterUnsupported": 626,
     "executableByExistingOracleTests": 626,
     "fileLevelByExistingOracleTests": 626,
     "executedByExistingOracleTests": 549,
@@ -996,16 +1006,16 @@
       "vectorsUpperBound": 495
     },
     "union": {
-      "lowerBound": 5717,
-      "upperBound": 5717,
+      "lowerBound": 5827,
+      "upperBound": 5827,
       "exact": true
     },
     "coverage": {
-      "adapterVerdictPct": 76.24,
-      "adapterHandledPct": 85.5,
+      "adapterVerdictPct": 77.72,
+      "adapterHandledPct": 86.15,
       "existingOracleTestsPct": 7.39,
-      "combinedLowerBoundPct": 76.97,
-      "combinedUpperBoundPct": 76.97
+      "combinedLowerBoundPct": 78.45,
+      "combinedUpperBoundPct": 78.45
     },
     "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7428 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
   },
@@ -1099,20 +1109,20 @@
   },
   "adapters": {
     "rules": 316,
-    "rulesWithAdapter": 218,
-    "rulesExecuted": 218,
-    "rulesSupported": 201,
-    "rulesFullyPassing": 128,
+    "rulesWithAdapter": 225,
+    "rulesExecuted": 225,
+    "rulesSupported": 214,
+    "rulesFullyPassing": 138,
     "rulesWithFailures": 5,
-    "rulesWithUnsupported": 86,
-    "rulesAllUnsupported": 17,
+    "rulesWithUnsupported": 83,
+    "rulesAllUnsupported": 11,
     "vectors": 7428,
-    "executed": 6351,
-    "supported": 5663,
-    "rulesWithAdapterExecution": 201,
-    "pass": 5652,
+    "executed": 6399,
+    "supported": 5773,
+    "rulesWithAdapterExecution": 214,
+    "pass": 5762,
     "fail": 11,
-    "unsupported": 688
+    "unsupported": 626
   },
   "failures": [
     {
@@ -1939,16 +1949,13 @@
     }
   },
   "unsupported": {
-    "vectors": 688,
-    "rules": 86,
+    "vectors": 626,
+    "rules": 83,
     "withMatchingDivergence": 66,
     "allUnsupported": {
-      "count": 17,
-      "vectors": 277,
+      "count": 11,
+      "vectors": 206,
       "ruleIds": [
-        "clan.invite_conditions",
-        "clan.level_up_cost",
-        "clan_war.relation_bits",
         "death.npc_kill_item_drop",
         "event.seven_signs_festival_kill",
         "exp.experience_table",
@@ -1958,9 +1965,6 @@
         "quest.state_machine",
         "restart.location_flags",
         "sa.weapon_procs",
-        "siege.headquarters_and_siege_skills",
-        "siege.registration_eligibility",
-        "siege.relation_bits",
         "store.settlement_conservation",
         "trade.settlement_conservation"
       ],
@@ -1969,9 +1973,6 @@
         "exp.experience_table"
       ],
       "notExecutableRuleIds": [
-        "clan.invite_conditions",
-        "clan.level_up_cost",
-        "clan_war.relation_bits",
         "death.npc_kill_item_drop",
         "event.seven_signs_festival_kill",
         "exp.kill_reward_eligibility",
@@ -1980,9 +1981,6 @@
         "quest.state_machine",
         "restart.location_flags",
         "sa.weapon_procs",
-        "siege.headquarters_and_siege_skills",
-        "siege.registration_eligibility",
-        "siege.relation_bits",
         "store.settlement_conservation",
         "trade.settlement_conservation"
       ]
@@ -2261,30 +2259,6 @@
         }
       },
       {
-        "ruleId": "siege.headquarters_and_siege_skills",
-        "vectors": 17,
-        "messages": [
-          "siege HQ placement gate (skillId=247): dependency crates expose only constants SEAL=246, HEADQUARTERS=247, SIEGE_SUMMONS=[13,299], MIN_CLAN_LEVEL=4 and catalog zone defs; inputs inHqField/inNoHqArea/inCastleGrounds/onDryGround/existingHq are precomputed booleans and the ok/consumesSkillItem/flagHpTemplateDriven conjunction is a reference/modeled-invariant gate with no pure dependency function or full l2-server implementation",
-          "siege skill gate (skillId=247, HEADQUARTERS): dependency crates expose siege skill-id constants and some skill_rules_data conditions/item-consume data (246 leader/attacker, 247 item_consume 2131), but no pure usability/doorOnly/consumesItem classifier; 4079/4230 siege-weapon doorOnly classification and the active/attacker/leader/level usable gate are reference/modeled-invariant (no full l2-server implementation; skills.rs only allows the siegeFlag skill type)",
-          "siege skill gate (skillId=1, not exposed as a pure l2-siege-core constant): dependency crates expose siege skill-id constants and some skill_rules_data conditions/item-consume data (246 leader/attacker, 247 item_consume 2131), but no pure usability/doorOnly/consumesItem classifier; 4079/4230 siege-weapon doorOnly classification and the active/attacker/leader/level usable gate are reference/modeled-invariant (no full l2-server implementation; skills.rs only allows the siegeFlag skill type)",
-          "siege skill gate (skillId=246, SEAL): dependency crates expose siege skill-id constants and some skill_rules_data conditions/item-consume data (246 leader/attacker, 247 item_consume 2131), but no pure usability/doorOnly/consumesItem classifier; 4079/4230 siege-weapon doorOnly classification and the active/attacker/leader/level usable gate are reference/modeled-invariant (no full l2-server implementation; skills.rs only allows the siegeFlag skill type)",
-          "siege skill gate (skillId=4079, not exposed as a pure l2-siege-core constant): dependency crates expose siege skill-id constants and some skill_rules_data conditions/item-consume data (246 leader/attacker, 247 item_consume 2131), but no pure usability/doorOnly/consumesItem classifier; 4079/4230 siege-weapon doorOnly classification and the active/attacker/leader/level usable gate are reference/modeled-invariant (no full l2-server implementation; skills.rs only allows the siegeFlag skill type)",
-          "siege skill gate (skillId=4230, not exposed as a pure l2-siege-core constant): dependency crates expose siege skill-id constants and some skill_rules_data conditions/item-consume data (246 leader/attacker, 247 item_consume 2131), but no pure usability/doorOnly/consumesItem classifier; 4079/4230 siege-weapon doorOnly classification and the active/attacker/leader/level usable gate are reference/modeled-invariant (no full l2-server implementation; skills.rs only allows the siegeFlag skill type)",
-          "siege skill gate (skillId=13, SIEGE_SUMMONS): dependency crates expose siege skill-id constants and some skill_rules_data conditions/item-consume data (246 leader/attacker, 247 item_consume 2131), but no pure usability/doorOnly/consumesItem classifier; 4079/4230 siege-weapon doorOnly classification and the active/attacker/leader/level usable gate are reference/modeled-invariant (no full l2-server implementation; skills.rs only allows the siegeFlag skill type)",
-          "siege skill gate (skillId=299, SIEGE_SUMMONS): dependency crates expose siege skill-id constants and some skill_rules_data conditions/item-consume data (246 leader/attacker, 247 item_consume 2131), but no pure usability/doorOnly/consumesItem classifier; 4079/4230 siege-weapon doorOnly classification and the active/attacker/leader/level usable gate are reference/modeled-invariant (no full l2-server implementation; skills.rs only allows the siegeFlag skill type)"
-        ],
-        "matchingDivergenceIds": [],
-        "divergences": [],
-        "allUnsupported": true,
-        "existingTestExecutable": false,
-        "assessment": {
-          "verdict": "unsupported",
-          "label": "all vectors unsupported - adapter cannot execute this rule (unsupported-shape limitation; not adapter-executable)",
-          "crosswalkApplied": false,
-          "note": "all 17 vector(s) unsupported: adapter-shape limitation, not adapter-executable; rule has no existing-test coverage, so it is not executable by the current harness; no matching reference divergence"
-        }
-      },
-      {
         "ruleId": "restart.location_flags",
         "vectors": 15,
         "messages": [
@@ -2413,73 +2387,6 @@
           "label": "adapter limitation (not a mismatch)",
           "crosswalkApplied": false,
           "note": "adapter limitation (not a mismatch); related documented divergence(s): shop.price_resolution#1, shop.price_resolution#2"
-        }
-      },
-      {
-        "ruleId": "siege.registration_eligibility",
-        "vectors": 14,
-        "messages": [
-          "siege.registration_eligibility (action=\"attack\"): registration/approval rules (hasClan, isLeader, level>=4, active, now+lead<startsAt, ownsAnotherCastle, no_player_owner, not_owner, pending/cancel, ordered codes) are reference/modeled-invariant; dependency crates expose only schedule helpers l2_siege_core::rules::{first_window,next_start_at,settings} (no vector exercises schedule config) and side(), with no pure eligibility predicate. Native l2-server herald bypass implements only a partial attack/cancel path without the code ordering or owns-another-castle/no-player-owner/approve rules",
-          "siege.registration_eligibility (action=\"approve\"): registration/approval rules (hasClan, isLeader, level>=4, active, now+lead<startsAt, ownsAnotherCastle, no_player_owner, not_owner, pending/cancel, ordered codes) are reference/modeled-invariant; dependency crates expose only schedule helpers l2_siege_core::rules::{first_window,next_start_at,settings} (no vector exercises schedule config) and side(), with no pure eligibility predicate. Native l2-server herald bypass implements only a partial attack/cancel path without the code ordering or owns-another-castle/no-player-owner/approve rules",
-          "siege.registration_eligibility (action=\"cancel\"): registration/approval rules (hasClan, isLeader, level>=4, active, now+lead<startsAt, ownsAnotherCastle, no_player_owner, not_owner, pending/cancel, ordered codes) are reference/modeled-invariant; dependency crates expose only schedule helpers l2_siege_core::rules::{first_window,next_start_at,settings} (no vector exercises schedule config) and side(), with no pure eligibility predicate. Native l2-server herald bypass implements only a partial attack/cancel path without the code ordering or owns-another-castle/no-player-owner/approve rules",
-          "siege.registration_eligibility (action=\"defend\"): registration/approval rules (hasClan, isLeader, level>=4, active, now+lead<startsAt, ownsAnotherCastle, no_player_owner, not_owner, pending/cancel, ordered codes) are reference/modeled-invariant; dependency crates expose only schedule helpers l2_siege_core::rules::{first_window,next_start_at,settings} (no vector exercises schedule config) and side(), with no pure eligibility predicate. Native l2-server herald bypass implements only a partial attack/cancel path without the code ordering or owns-another-castle/no-player-owner/approve rules"
-        ],
-        "matchingDivergenceIds": [],
-        "divergences": [],
-        "allUnsupported": true,
-        "existingTestExecutable": false,
-        "assessment": {
-          "verdict": "unsupported",
-          "label": "all vectors unsupported - adapter cannot execute this rule (unsupported-shape limitation; not adapter-executable)",
-          "crosswalkApplied": false,
-          "note": "all 14 vector(s) unsupported: adapter-shape limitation, not adapter-executable; rule has no existing-test coverage, so it is not executable by the current harness; no matching reference divergence"
-        }
-      },
-      {
-        "ruleId": "clan.invite_conditions",
-        "vectors": 13,
-        "messages": [
-          "clan.invite_conditions (member_limit(0)=10, memberCount=10): dependency crates expose only member_limit(level) (capacity scalar). The ordered invite gate and rejection codes (no_clan, no_privilege, invalid_target, clan_invite_cooldown, target_has_clan, target_join_cooldown, clan_full) are reference/modeled-invariant rules; native l2-server on_request_join_pledge checks only clan, JOIN privilege, self-target and target-clan, without cooldown/capacity ordering. Capacity alone cannot decide {ok, code} (target-cooldown-before-capacity proves ordering), so emitting a verdict from member_limit would be a reference-rule reimplementation",
-          "clan.invite_conditions (member_limit(1)=15, memberCount=15): dependency crates expose only member_limit(level) (capacity scalar). The ordered invite gate and rejection codes (no_clan, no_privilege, invalid_target, clan_invite_cooldown, target_has_clan, target_join_cooldown, clan_full) are reference/modeled-invariant rules; native l2-server on_request_join_pledge checks only clan, JOIN privilege, self-target and target-clan, without cooldown/capacity ordering. Capacity alone cannot decide {ok, code} (target-cooldown-before-capacity proves ordering), so emitting a verdict from member_limit would be a reference-rule reimplementation",
-          "clan.invite_conditions (member_limit(2)=20, memberCount=20): dependency crates expose only member_limit(level) (capacity scalar). The ordered invite gate and rejection codes (no_clan, no_privilege, invalid_target, clan_invite_cooldown, target_has_clan, target_join_cooldown, clan_full) are reference/modeled-invariant rules; native l2-server on_request_join_pledge checks only clan, JOIN privilege, self-target and target-clan, without cooldown/capacity ordering. Capacity alone cannot decide {ok, code} (target-cooldown-before-capacity proves ordering), so emitting a verdict from member_limit would be a reference-rule reimplementation",
-          "clan.invite_conditions (member_limit(3)=30, memberCount=30): dependency crates expose only member_limit(level) (capacity scalar). The ordered invite gate and rejection codes (no_clan, no_privilege, invalid_target, clan_invite_cooldown, target_has_clan, target_join_cooldown, clan_full) are reference/modeled-invariant rules; native l2-server on_request_join_pledge checks only clan, JOIN privilege, self-target and target-clan, without cooldown/capacity ordering. Capacity alone cannot decide {ok, code} (target-cooldown-before-capacity proves ordering), so emitting a verdict from member_limit would be a reference-rule reimplementation",
-          "clan.invite_conditions (member_limit(4)=40, memberCount=40): dependency crates expose only member_limit(level) (capacity scalar). The ordered invite gate and rejection codes (no_clan, no_privilege, invalid_target, clan_invite_cooldown, target_has_clan, target_join_cooldown, clan_full) are reference/modeled-invariant rules; native l2-server on_request_join_pledge checks only clan, JOIN privilege, self-target and target-clan, without cooldown/capacity ordering. Capacity alone cannot decide {ok, code} (target-cooldown-before-capacity proves ordering), so emitting a verdict from member_limit would be a reference-rule reimplementation",
-          "clan.invite_conditions (member_limit(0)=10, memberCount=0): dependency crates expose only member_limit(level) (capacity scalar). The ordered invite gate and rejection codes (no_clan, no_privilege, invalid_target, clan_invite_cooldown, target_has_clan, target_join_cooldown, clan_full) are reference/modeled-invariant rules; native l2-server on_request_join_pledge checks only clan, JOIN privilege, self-target and target-clan, without cooldown/capacity ordering. Capacity alone cannot decide {ok, code} (target-cooldown-before-capacity proves ordering), so emitting a verdict from member_limit would be a reference-rule reimplementation",
-          "clan.invite_conditions (member_limit(0)=10, memberCount=9): dependency crates expose only member_limit(level) (capacity scalar). The ordered invite gate and rejection codes (no_clan, no_privilege, invalid_target, clan_invite_cooldown, target_has_clan, target_join_cooldown, clan_full) are reference/modeled-invariant rules; native l2-server on_request_join_pledge checks only clan, JOIN privilege, self-target and target-clan, without cooldown/capacity ordering. Capacity alone cannot decide {ok, code} (target-cooldown-before-capacity proves ordering), so emitting a verdict from member_limit would be a reference-rule reimplementation",
-          "clan.invite_conditions (member_limit(4)=40, memberCount=39): dependency crates expose only member_limit(level) (capacity scalar). The ordered invite gate and rejection codes (no_clan, no_privilege, invalid_target, clan_invite_cooldown, target_has_clan, target_join_cooldown, clan_full) are reference/modeled-invariant rules; native l2-server on_request_join_pledge checks only clan, JOIN privilege, self-target and target-clan, without cooldown/capacity ordering. Capacity alone cannot decide {ok, code} (target-cooldown-before-capacity proves ordering), so emitting a verdict from member_limit would be a reference-rule reimplementation"
-        ],
-        "matchingDivergenceIds": [],
-        "divergences": [],
-        "allUnsupported": true,
-        "existingTestExecutable": false,
-        "assessment": {
-          "verdict": "unsupported",
-          "label": "all vectors unsupported - adapter cannot execute this rule (unsupported-shape limitation; not adapter-executable)",
-          "crosswalkApplied": false,
-          "note": "all 13 vector(s) unsupported: adapter-shape limitation, not adapter-executable; rule has no existing-test coverage, so it is not executable by the current harness; no matching reference divergence"
-        }
-      },
-      {
-        "ruleId": "clan.level_up_cost",
-        "vectors": 13,
-        "messages": [
-          "duplicate-serialization/atomic rollback for clan level-up is reference/modeled-invariant; dependency crates expose no clan level-up cost table or atomic apply function, and native persistence::set_clan_level only updates the level column (pureCore alliance_is_chest checks Q501 chest ids 5172..=5177 and is unrelated)",
-          "clan.level_up_cost (level=0): C4 level-up requirements (SP/adena/proof items 1419/3874/3870, level-5 cap) are reference/modeled-invariant; dependency crates expose no clan level-up cost table or function, and native l2-server persistence::set_clan_level only updates the level column (no SP/adena/proof deduction). pureCore alliance_is_chest checks Q501 chest ids 5172..=5177 and is unrelated",
-          "clan.level_up_cost (level=1): C4 level-up requirements (SP/adena/proof items 1419/3874/3870, level-5 cap) are reference/modeled-invariant; dependency crates expose no clan level-up cost table or function, and native l2-server persistence::set_clan_level only updates the level column (no SP/adena/proof deduction). pureCore alliance_is_chest checks Q501 chest ids 5172..=5177 and is unrelated",
-          "clan.level_up_cost (level=2): C4 level-up requirements (SP/adena/proof items 1419/3874/3870, level-5 cap) are reference/modeled-invariant; dependency crates expose no clan level-up cost table or function, and native l2-server persistence::set_clan_level only updates the level column (no SP/adena/proof deduction). pureCore alliance_is_chest checks Q501 chest ids 5172..=5177 and is unrelated",
-          "clan.level_up_cost (level=3): C4 level-up requirements (SP/adena/proof items 1419/3874/3870, level-5 cap) are reference/modeled-invariant; dependency crates expose no clan level-up cost table or function, and native l2-server persistence::set_clan_level only updates the level column (no SP/adena/proof deduction). pureCore alliance_is_chest checks Q501 chest ids 5172..=5177 and is unrelated",
-          "clan.level_up_cost (level=4): C4 level-up requirements (SP/adena/proof items 1419/3874/3870, level-5 cap) are reference/modeled-invariant; dependency crates expose no clan level-up cost table or function, and native l2-server persistence::set_clan_level only updates the level column (no SP/adena/proof deduction). pureCore alliance_is_chest checks Q501 chest ids 5172..=5177 and is unrelated",
-          "clan.level_up_cost (level=5): C4 level-up requirements (SP/adena/proof items 1419/3874/3870, level-5 cap) are reference/modeled-invariant; dependency crates expose no clan level-up cost table or function, and native l2-server persistence::set_clan_level only updates the level column (no SP/adena/proof deduction). pureCore alliance_is_chest checks Q501 chest ids 5172..=5177 and is unrelated"
-        ],
-        "matchingDivergenceIds": [],
-        "divergences": [],
-        "allUnsupported": true,
-        "existingTestExecutable": false,
-        "assessment": {
-          "verdict": "unsupported",
-          "label": "all vectors unsupported - adapter cannot execute this rule (unsupported-shape limitation; not adapter-executable)",
-          "crosswalkApplied": false,
-          "note": "all 13 vector(s) unsupported: adapter-shape limitation, not adapter-executable; rule has no existing-test coverage, so it is not executable by the current harness; no matching reference divergence"
         }
       },
       {
@@ -2660,43 +2567,6 @@
         }
       },
       {
-        "ruleId": "siege.relation_bits",
-        "vectors": 10,
-        "messages": [
-          "siege.relation_bits (active=true, participant=true): RelationChanged bits 0x200 participant / 0x400 attacker / 0x800 ally / 0x1000 enemy and autoAttackable are assembled in l2-server siege.rs::relation_bits through active_siege_participant state; dependency crates define no siege relation-bit constants or function. Pure side() takes owner/clan/registration/hasBattle/formerOwner inputs absent from these vectors and returns only attacker/defender, not participant/ally/enemy bits",
-          "siege.relation_bits (active=false, participant=true): RelationChanged bits 0x200 participant / 0x400 attacker / 0x800 ally / 0x1000 enemy and autoAttackable are assembled in l2-server siege.rs::relation_bits through active_siege_participant state; dependency crates define no siege relation-bit constants or function. Pure side() takes owner/clan/registration/hasBattle/formerOwner inputs absent from these vectors and returns only attacker/defender, not participant/ally/enemy bits",
-          "siege.relation_bits (active=true, participant=false): RelationChanged bits 0x200 participant / 0x400 attacker / 0x800 ally / 0x1000 enemy and autoAttackable are assembled in l2-server siege.rs::relation_bits through active_siege_participant state; dependency crates define no siege relation-bit constants or function. Pure side() takes owner/clan/registration/hasBattle/formerOwner inputs absent from these vectors and returns only attacker/defender, not participant/ally/enemy bits"
-        ],
-        "matchingDivergenceIds": [],
-        "divergences": [],
-        "allUnsupported": true,
-        "existingTestExecutable": false,
-        "assessment": {
-          "verdict": "unsupported",
-          "label": "all vectors unsupported - adapter cannot execute this rule (unsupported-shape limitation; not adapter-executable)",
-          "crosswalkApplied": false,
-          "note": "all 10 vector(s) unsupported: adapter-shape limitation, not adapter-executable; rule has no existing-test coverage, so it is not executable by the current harness; no matching reference divergence"
-        }
-      },
-      {
-        "ruleId": "clan.creation_requirements",
-        "vectors": 9,
-        "messages": [
-          "name \"Alpha01\" passes pure validate_clan_name, but the creation verdict/initial state is split: native l2-server clan.rs::create_clan covers level>=10, already_in_clan and case-insensitive name_exists plus DB creation (privileges=2047), while create/join cooldown ordering exists only in the reference model; dependency crates expose no public pure creation predicate beyond name validation",
-          "name \"alpha01\" passes pure validate_clan_name, but the creation verdict/initial state is split: native l2-server clan.rs::create_clan covers level>=10, already_in_clan and case-insensitive name_exists plus DB creation (privileges=2047), while create/join cooldown ordering exists only in the reference model; dependency crates expose no public pure creation predicate beyond name validation"
-        ],
-        "matchingDivergenceIds": [],
-        "divergences": [],
-        "allUnsupported": false,
-        "existingTestExecutable": false,
-        "assessment": {
-          "verdict": "unsupported",
-          "label": "adapter limitation (not a mismatch)",
-          "crosswalkApplied": false,
-          "note": "adapter limitation (not a mismatch); no matching reference divergence"
-        }
-      },
-      {
         "ruleId": "damage.rounding_and_minimum",
         "vectors": 9,
         "messages": [
@@ -2765,6 +2635,23 @@
           "label": "adapter limitation (not a mismatch)",
           "crosswalkApplied": false,
           "note": "adapter limitation (not a mismatch); related documented divergence(s): shot.item_grade_compatibility#1, shot.item_grade_compatibility#2, shot.item_grade_compatibility#3"
+        }
+      },
+      {
+        "ruleId": "siege.headquarters_and_siege_skills",
+        "vectors": 9,
+        "messages": [
+          "siege.hq: consumesSkillItem/flagHpTemplateDriven runtime contract not yet implemented"
+        ],
+        "matchingDivergenceIds": [],
+        "divergences": [],
+        "allUnsupported": false,
+        "existingTestExecutable": false,
+        "assessment": {
+          "verdict": "unsupported",
+          "label": "adapter limitation (not a mismatch)",
+          "crosswalkApplied": false,
+          "note": "adapter limitation (not a mismatch); no matching reference divergence"
         }
       },
       {
@@ -3170,6 +3057,24 @@
           "label": "adapter limitation (not a mismatch)",
           "crosswalkApplied": false,
           "note": "adapter limitation (not a mismatch); related documented divergence(s): zone.siege_battlefield#1"
+        }
+      },
+      {
+        "ruleId": "clan.level_up_cost",
+        "vectors": 6,
+        "messages": [
+          "clan.level_up_cost: sequential runtime atomicity/serialization not verified by pure check_clan_level_up",
+          "clan.level_up_cost: rollback/atomicity contract not computed by pure check_clan_level_up"
+        ],
+        "matchingDivergenceIds": [],
+        "divergences": [],
+        "allUnsupported": false,
+        "existingTestExecutable": false,
+        "assessment": {
+          "verdict": "unsupported",
+          "label": "adapter limitation (not a mismatch)",
+          "crosswalkApplied": false,
+          "note": "adapter limitation (not a mismatch); no matching reference divergence"
         }
       },
       {
@@ -3622,26 +3527,6 @@
         }
       },
       {
-        "ruleId": "clan_war.relation_bits",
-        "vectors": 4,
-        "messages": [
-          "clan_war.relation_bits (outgoing=false, incoming=true): pure war_relation() returns outgoing/incoming/mutual/revision/status only; dependency crates expose no RelationChanged masks (0x10000 declaration, 0x08000 mutual), autoAttackable, or nonDeclarationBitSet (0x04000) check. Native l2-server does not model clan-war relation bits yet (relation_mask_for_target comment: not modelled while no native clan-war state exists; bot_visibility::relation_changed_from emits only a symmetric 0x8000|0x10000 approximation)",
-          "clan_war.relation_bits (outgoing=true, incoming=true): pure war_relation() returns outgoing/incoming/mutual/revision/status only; dependency crates expose no RelationChanged masks (0x10000 declaration, 0x08000 mutual), autoAttackable, or nonDeclarationBitSet (0x04000) check. Native l2-server does not model clan-war relation bits yet (relation_mask_for_target comment: not modelled while no native clan-war state exists; bot_visibility::relation_changed_from emits only a symmetric 0x8000|0x10000 approximation)",
-          "clan_war.relation_bits (outgoing=false, incoming=false): pure war_relation() returns outgoing/incoming/mutual/revision/status only; dependency crates expose no RelationChanged masks (0x10000 declaration, 0x08000 mutual), autoAttackable, or nonDeclarationBitSet (0x04000) check. Native l2-server does not model clan-war relation bits yet (relation_mask_for_target comment: not modelled while no native clan-war state exists; bot_visibility::relation_changed_from emits only a symmetric 0x8000|0x10000 approximation)",
-          "clan_war.relation_bits (outgoing=true, incoming=false): pure war_relation() returns outgoing/incoming/mutual/revision/status only; dependency crates expose no RelationChanged masks (0x10000 declaration, 0x08000 mutual), autoAttackable, or nonDeclarationBitSet (0x04000) check. Native l2-server does not model clan-war relation bits yet (relation_mask_for_target comment: not modelled while no native clan-war state exists; bot_visibility::relation_changed_from emits only a symmetric 0x8000|0x10000 approximation)"
-        ],
-        "matchingDivergenceIds": [],
-        "divergences": [],
-        "allUnsupported": true,
-        "existingTestExecutable": false,
-        "assessment": {
-          "verdict": "unsupported",
-          "label": "all vectors unsupported - adapter cannot execute this rule (unsupported-shape limitation; not adapter-executable)",
-          "crosswalkApplied": false,
-          "note": "all 4 vector(s) unsupported: adapter-shape limitation, not adapter-executable; rule has no existing-test coverage, so it is not executable by the current harness; no matching reference divergence"
-        }
-      },
-      {
         "ruleId": "craft.craft_level_and_learning",
         "vectors": 4,
         "messages": [
@@ -3948,6 +3833,24 @@
         }
       },
       {
+        "ruleId": "clan.title_and_crest",
+        "vectors": 2,
+        "messages": [
+          "clan.title_and_crest: crestId allocation/reset not computed by pure check_set_clan_crest",
+          "clan.title_and_crest: highRange crest ID allocator contract not computed by pure check_set_clan_crest"
+        ],
+        "matchingDivergenceIds": [],
+        "divergences": [],
+        "allUnsupported": false,
+        "existingTestExecutable": false,
+        "assessment": {
+          "verdict": "unsupported",
+          "label": "adapter limitation (not a mismatch)",
+          "crosswalkApplied": false,
+          "note": "adapter limitation (not a mismatch); no matching reference divergence"
+        }
+      },
+      {
         "ruleId": "damage.target_modifiers",
         "vectors": 2,
         "messages": [
@@ -4085,6 +3988,23 @@
           "label": "adapter limitation (not a mismatch)",
           "crosswalkApplied": true,
           "note": "adapter limitation (not a mismatch); related documented divergence(s): aggro.detection#1"
+        }
+      },
+      {
+        "ruleId": "clan.dissolve",
+        "vectors": 1,
+        "messages": [
+          "clan.dissolve: post-dissolve member/name-reuse contract not computed by pure check_clan_dissolve"
+        ],
+        "matchingDivergenceIds": [],
+        "divergences": [],
+        "allUnsupported": false,
+        "existingTestExecutable": false,
+        "assessment": {
+          "verdict": "unsupported",
+          "label": "adapter limitation (not a mismatch)",
+          "crosswalkApplied": false,
+          "note": "adapter limitation (not a mismatch); no matching reference divergence"
         }
       },
       {
@@ -4781,214 +4701,58 @@
         "message": "aggro.hate_table: switch-to-higher-hate (multi-target table) transition has no public pure hate-table API in l2-cold-world-core"
       },
       {
-        "ruleId": "clan.creation_requirements",
-        "vectorId": "create-already-in-clan",
+        "ruleId": "clan.dissolve",
+        "vectorId": "dissolve-leader-ok",
         "file": "clan-lifecycle.json",
-        "message": "name \"Alpha01\" passes pure validate_clan_name, but the creation verdict/initial state is split: native l2-server clan.rs::create_clan covers level>=10, already_in_clan and case-insensitive name_exists plus DB creation (privileges=2047), while create/join cooldown ordering exists only in the reference model; dependency crates expose no public pure creation predicate beyond name validation"
-      },
-      {
-        "ruleId": "clan.creation_requirements",
-        "vectorId": "create-create-cooldown-active",
-        "file": "clan-lifecycle.json",
-        "message": "name \"Alpha01\" passes pure validate_clan_name, but the creation verdict/initial state is split: native l2-server clan.rs::create_clan covers level>=10, already_in_clan and case-insensitive name_exists plus DB creation (privileges=2047), while create/join cooldown ordering exists only in the reference model; dependency crates expose no public pure creation predicate beyond name validation"
-      },
-      {
-        "ruleId": "clan.creation_requirements",
-        "vectorId": "create-join-cooldown-active",
-        "file": "clan-lifecycle.json",
-        "message": "name \"Alpha01\" passes pure validate_clan_name, but the creation verdict/initial state is split: native l2-server clan.rs::create_clan covers level>=10, already_in_clan and case-insensitive name_exists plus DB creation (privileges=2047), while create/join cooldown ordering exists only in the reference model; dependency crates expose no public pure creation predicate beyond name validation"
-      },
-      {
-        "ruleId": "clan.creation_requirements",
-        "vectorId": "create-join-cooldown-expired",
-        "file": "clan-lifecycle.json",
-        "message": "name \"Alpha01\" passes pure validate_clan_name, but the creation verdict/initial state is split: native l2-server clan.rs::create_clan covers level>=10, already_in_clan and case-insensitive name_exists plus DB creation (privileges=2047), while create/join cooldown ordering exists only in the reference model; dependency crates expose no public pure creation predicate beyond name validation"
-      },
-      {
-        "ruleId": "clan.creation_requirements",
-        "vectorId": "create-level-9",
-        "file": "clan-lifecycle.json",
-        "message": "name \"Alpha01\" passes pure validate_clan_name, but the creation verdict/initial state is split: native l2-server clan.rs::create_clan covers level>=10, already_in_clan and case-insensitive name_exists plus DB creation (privileges=2047), while create/join cooldown ordering exists only in the reference model; dependency crates expose no public pure creation predicate beyond name validation"
-      },
-      {
-        "ruleId": "clan.creation_requirements",
-        "vectorId": "create-name-exists-case-insensitive",
-        "file": "clan-lifecycle.json",
-        "message": "name \"alpha01\" passes pure validate_clan_name, but the creation verdict/initial state is split: native l2-server clan.rs::create_clan covers level>=10, already_in_clan and case-insensitive name_exists plus DB creation (privileges=2047), while create/join cooldown ordering exists only in the reference model; dependency crates expose no public pure creation predicate beyond name validation"
-      },
-      {
-        "ruleId": "clan.creation_requirements",
-        "vectorId": "create-ok-bom-name",
-        "file": "clan-lifecycle.json",
-        "message": "name \"Alpha01\" passes pure validate_clan_name, but the creation verdict/initial state is split: native l2-server clan.rs::create_clan covers level>=10, already_in_clan and case-insensitive name_exists plus DB creation (privileges=2047), while create/join cooldown ordering exists only in the reference model; dependency crates expose no public pure creation predicate beyond name validation"
-      },
-      {
-        "ruleId": "clan.creation_requirements",
-        "vectorId": "create-ok-l10",
-        "file": "clan-lifecycle.json",
-        "message": "name \"Alpha01\" passes pure validate_clan_name, but the creation verdict/initial state is split: native l2-server clan.rs::create_clan covers level>=10, already_in_clan and case-insensitive name_exists plus DB creation (privileges=2047), while create/join cooldown ordering exists only in the reference model; dependency crates expose no public pure creation predicate beyond name validation"
-      },
-      {
-        "ruleId": "clan.creation_requirements",
-        "vectorId": "create-ok-padded-name",
-        "file": "clan-lifecycle.json",
-        "message": "name \"Alpha01\" passes pure validate_clan_name, but the creation verdict/initial state is split: native l2-server clan.rs::create_clan covers level>=10, already_in_clan and case-insensitive name_exists plus DB creation (privileges=2047), while create/join cooldown ordering exists only in the reference model; dependency crates expose no public pure creation predicate beyond name validation"
-      },
-      {
-        "ruleId": "clan.invite_conditions",
-        "vectorId": "invite-clan-full-l0-10",
-        "file": "clan-lifecycle.json",
-        "message": "clan.invite_conditions (member_limit(0)=10, memberCount=10): dependency crates expose only member_limit(level) (capacity scalar). The ordered invite gate and rejection codes (no_clan, no_privilege, invalid_target, clan_invite_cooldown, target_has_clan, target_join_cooldown, clan_full) are reference/modeled-invariant rules; native l2-server on_request_join_pledge checks only clan, JOIN privilege, self-target and target-clan, without cooldown/capacity ordering. Capacity alone cannot decide {ok, code} (target-cooldown-before-capacity proves ordering), so emitting a verdict from member_limit would be a reference-rule reimplementation"
-      },
-      {
-        "ruleId": "clan.invite_conditions",
-        "vectorId": "invite-clan-full-l1-15",
-        "file": "clan-lifecycle.json",
-        "message": "clan.invite_conditions (member_limit(1)=15, memberCount=15): dependency crates expose only member_limit(level) (capacity scalar). The ordered invite gate and rejection codes (no_clan, no_privilege, invalid_target, clan_invite_cooldown, target_has_clan, target_join_cooldown, clan_full) are reference/modeled-invariant rules; native l2-server on_request_join_pledge checks only clan, JOIN privilege, self-target and target-clan, without cooldown/capacity ordering. Capacity alone cannot decide {ok, code} (target-cooldown-before-capacity proves ordering), so emitting a verdict from member_limit would be a reference-rule reimplementation"
-      },
-      {
-        "ruleId": "clan.invite_conditions",
-        "vectorId": "invite-clan-full-l2-20",
-        "file": "clan-lifecycle.json",
-        "message": "clan.invite_conditions (member_limit(2)=20, memberCount=20): dependency crates expose only member_limit(level) (capacity scalar). The ordered invite gate and rejection codes (no_clan, no_privilege, invalid_target, clan_invite_cooldown, target_has_clan, target_join_cooldown, clan_full) are reference/modeled-invariant rules; native l2-server on_request_join_pledge checks only clan, JOIN privilege, self-target and target-clan, without cooldown/capacity ordering. Capacity alone cannot decide {ok, code} (target-cooldown-before-capacity proves ordering), so emitting a verdict from member_limit would be a reference-rule reimplementation"
-      },
-      {
-        "ruleId": "clan.invite_conditions",
-        "vectorId": "invite-clan-full-l3-30",
-        "file": "clan-lifecycle.json",
-        "message": "clan.invite_conditions (member_limit(3)=30, memberCount=30): dependency crates expose only member_limit(level) (capacity scalar). The ordered invite gate and rejection codes (no_clan, no_privilege, invalid_target, clan_invite_cooldown, target_has_clan, target_join_cooldown, clan_full) are reference/modeled-invariant rules; native l2-server on_request_join_pledge checks only clan, JOIN privilege, self-target and target-clan, without cooldown/capacity ordering. Capacity alone cannot decide {ok, code} (target-cooldown-before-capacity proves ordering), so emitting a verdict from member_limit would be a reference-rule reimplementation"
-      },
-      {
-        "ruleId": "clan.invite_conditions",
-        "vectorId": "invite-clan-full-l4-40",
-        "file": "clan-lifecycle.json",
-        "message": "clan.invite_conditions (member_limit(4)=40, memberCount=40): dependency crates expose only member_limit(level) (capacity scalar). The ordered invite gate and rejection codes (no_clan, no_privilege, invalid_target, clan_invite_cooldown, target_has_clan, target_join_cooldown, clan_full) are reference/modeled-invariant rules; native l2-server on_request_join_pledge checks only clan, JOIN privilege, self-target and target-clan, without cooldown/capacity ordering. Capacity alone cannot decide {ok, code} (target-cooldown-before-capacity proves ordering), so emitting a verdict from member_limit would be a reference-rule reimplementation"
-      },
-      {
-        "ruleId": "clan.invite_conditions",
-        "vectorId": "invite-clan-invite-penalty",
-        "file": "clan-lifecycle.json",
-        "message": "clan.invite_conditions (member_limit(0)=10, memberCount=0): dependency crates expose only member_limit(level) (capacity scalar). The ordered invite gate and rejection codes (no_clan, no_privilege, invalid_target, clan_invite_cooldown, target_has_clan, target_join_cooldown, clan_full) are reference/modeled-invariant rules; native l2-server on_request_join_pledge checks only clan, JOIN privilege, self-target and target-clan, without cooldown/capacity ordering. Capacity alone cannot decide {ok, code} (target-cooldown-before-capacity proves ordering), so emitting a verdict from member_limit would be a reference-rule reimplementation"
-      },
-      {
-        "ruleId": "clan.invite_conditions",
-        "vectorId": "invite-no-clan",
-        "file": "clan-lifecycle.json",
-        "message": "clan.invite_conditions (member_limit(0)=10, memberCount=0): dependency crates expose only member_limit(level) (capacity scalar). The ordered invite gate and rejection codes (no_clan, no_privilege, invalid_target, clan_invite_cooldown, target_has_clan, target_join_cooldown, clan_full) are reference/modeled-invariant rules; native l2-server on_request_join_pledge checks only clan, JOIN privilege, self-target and target-clan, without cooldown/capacity ordering. Capacity alone cannot decide {ok, code} (target-cooldown-before-capacity proves ordering), so emitting a verdict from member_limit would be a reference-rule reimplementation"
-      },
-      {
-        "ruleId": "clan.invite_conditions",
-        "vectorId": "invite-no-privilege",
-        "file": "clan-lifecycle.json",
-        "message": "clan.invite_conditions (member_limit(0)=10, memberCount=0): dependency crates expose only member_limit(level) (capacity scalar). The ordered invite gate and rejection codes (no_clan, no_privilege, invalid_target, clan_invite_cooldown, target_has_clan, target_join_cooldown, clan_full) are reference/modeled-invariant rules; native l2-server on_request_join_pledge checks only clan, JOIN privilege, self-target and target-clan, without cooldown/capacity ordering. Capacity alone cannot decide {ok, code} (target-cooldown-before-capacity proves ordering), so emitting a verdict from member_limit would be a reference-rule reimplementation"
-      },
-      {
-        "ruleId": "clan.invite_conditions",
-        "vectorId": "invite-ok",
-        "file": "clan-lifecycle.json",
-        "message": "clan.invite_conditions (member_limit(0)=10, memberCount=9): dependency crates expose only member_limit(level) (capacity scalar). The ordered invite gate and rejection codes (no_clan, no_privilege, invalid_target, clan_invite_cooldown, target_has_clan, target_join_cooldown, clan_full) are reference/modeled-invariant rules; native l2-server on_request_join_pledge checks only clan, JOIN privilege, self-target and target-clan, without cooldown/capacity ordering. Capacity alone cannot decide {ok, code} (target-cooldown-before-capacity proves ordering), so emitting a verdict from member_limit would be a reference-rule reimplementation"
-      },
-      {
-        "ruleId": "clan.invite_conditions",
-        "vectorId": "invite-self-target",
-        "file": "clan-lifecycle.json",
-        "message": "clan.invite_conditions (member_limit(0)=10, memberCount=0): dependency crates expose only member_limit(level) (capacity scalar). The ordered invite gate and rejection codes (no_clan, no_privilege, invalid_target, clan_invite_cooldown, target_has_clan, target_join_cooldown, clan_full) are reference/modeled-invariant rules; native l2-server on_request_join_pledge checks only clan, JOIN privilege, self-target and target-clan, without cooldown/capacity ordering. Capacity alone cannot decide {ok, code} (target-cooldown-before-capacity proves ordering), so emitting a verdict from member_limit would be a reference-rule reimplementation"
-      },
-      {
-        "ruleId": "clan.invite_conditions",
-        "vectorId": "invite-target-cooldown-before-capacity",
-        "file": "clan-lifecycle.json",
-        "message": "clan.invite_conditions (member_limit(0)=10, memberCount=10): dependency crates expose only member_limit(level) (capacity scalar). The ordered invite gate and rejection codes (no_clan, no_privilege, invalid_target, clan_invite_cooldown, target_has_clan, target_join_cooldown, clan_full) are reference/modeled-invariant rules; native l2-server on_request_join_pledge checks only clan, JOIN privilege, self-target and target-clan, without cooldown/capacity ordering. Capacity alone cannot decide {ok, code} (target-cooldown-before-capacity proves ordering), so emitting a verdict from member_limit would be a reference-rule reimplementation"
-      },
-      {
-        "ruleId": "clan.invite_conditions",
-        "vectorId": "invite-target-in-clan",
-        "file": "clan-lifecycle.json",
-        "message": "clan.invite_conditions (member_limit(0)=10, memberCount=0): dependency crates expose only member_limit(level) (capacity scalar). The ordered invite gate and rejection codes (no_clan, no_privilege, invalid_target, clan_invite_cooldown, target_has_clan, target_join_cooldown, clan_full) are reference/modeled-invariant rules; native l2-server on_request_join_pledge checks only clan, JOIN privilege, self-target and target-clan, without cooldown/capacity ordering. Capacity alone cannot decide {ok, code} (target-cooldown-before-capacity proves ordering), so emitting a verdict from member_limit would be a reference-rule reimplementation"
-      },
-      {
-        "ruleId": "clan.invite_conditions",
-        "vectorId": "invite-under-limit-l4-39",
-        "file": "clan-lifecycle.json",
-        "message": "clan.invite_conditions (member_limit(4)=40, memberCount=39): dependency crates expose only member_limit(level) (capacity scalar). The ordered invite gate and rejection codes (no_clan, no_privilege, invalid_target, clan_invite_cooldown, target_has_clan, target_join_cooldown, clan_full) are reference/modeled-invariant rules; native l2-server on_request_join_pledge checks only clan, JOIN privilege, self-target and target-clan, without cooldown/capacity ordering. Capacity alone cannot decide {ok, code} (target-cooldown-before-capacity proves ordering), so emitting a verdict from member_limit would be a reference-rule reimplementation"
+        "message": "clan.dissolve: post-dissolve member/name-reuse contract not computed by pure check_clan_dissolve"
       },
       {
         "ruleId": "clan.level_up_cost",
         "vectorId": "duplicate-serialization",
         "file": "clan-level.json",
-        "message": "duplicate-serialization/atomic rollback for clan level-up is reference/modeled-invariant; dependency crates expose no clan level-up cost table or atomic apply function, and native persistence::set_clan_level only updates the level column (pureCore alliance_is_chest checks Q501 chest ids 5172..=5177 and is unrelated)"
+        "message": "clan.level_up_cost: sequential runtime atomicity/serialization not verified by pure check_clan_level_up"
       },
       {
         "ruleId": "clan.level_up_cost",
         "vectorId": "levelup-0-to-1-ok",
         "file": "clan-level.json",
-        "message": "clan.level_up_cost (level=0): C4 level-up requirements (SP/adena/proof items 1419/3874/3870, level-5 cap) are reference/modeled-invariant; dependency crates expose no clan level-up cost table or function, and native l2-server persistence::set_clan_level only updates the level column (no SP/adena/proof deduction). pureCore alliance_is_chest checks Q501 chest ids 5172..=5177 and is unrelated"
-      },
-      {
-        "ruleId": "clan.level_up_cost",
-        "vectorId": "levelup-0-to-1-one-adena-short",
-        "file": "clan-level.json",
-        "message": "clan.level_up_cost (level=0): C4 level-up requirements (SP/adena/proof items 1419/3874/3870, level-5 cap) are reference/modeled-invariant; dependency crates expose no clan level-up cost table or function, and native l2-server persistence::set_clan_level only updates the level column (no SP/adena/proof deduction). pureCore alliance_is_chest checks Q501 chest ids 5172..=5177 and is unrelated"
-      },
-      {
-        "ruleId": "clan.level_up_cost",
-        "vectorId": "levelup-0-to-1-one-sp-short",
-        "file": "clan-level.json",
-        "message": "clan.level_up_cost (level=0): C4 level-up requirements (SP/adena/proof items 1419/3874/3870, level-5 cap) are reference/modeled-invariant; dependency crates expose no clan level-up cost table or function, and native l2-server persistence::set_clan_level only updates the level column (no SP/adena/proof deduction). pureCore alliance_is_chest checks Q501 chest ids 5172..=5177 and is unrelated"
+        "message": "clan.level_up_cost: rollback/atomicity contract not computed by pure check_clan_level_up"
       },
       {
         "ruleId": "clan.level_up_cost",
         "vectorId": "levelup-1-to-2-ok",
         "file": "clan-level.json",
-        "message": "clan.level_up_cost (level=1): C4 level-up requirements (SP/adena/proof items 1419/3874/3870, level-5 cap) are reference/modeled-invariant; dependency crates expose no clan level-up cost table or function, and native l2-server persistence::set_clan_level only updates the level column (no SP/adena/proof deduction). pureCore alliance_is_chest checks Q501 chest ids 5172..=5177 and is unrelated"
+        "message": "clan.level_up_cost: rollback/atomicity contract not computed by pure check_clan_level_up"
       },
       {
         "ruleId": "clan.level_up_cost",
         "vectorId": "levelup-2-to-3-ok",
         "file": "clan-level.json",
-        "message": "clan.level_up_cost (level=2): C4 level-up requirements (SP/adena/proof items 1419/3874/3870, level-5 cap) are reference/modeled-invariant; dependency crates expose no clan level-up cost table or function, and native l2-server persistence::set_clan_level only updates the level column (no SP/adena/proof deduction). pureCore alliance_is_chest checks Q501 chest ids 5172..=5177 and is unrelated"
-      },
-      {
-        "ruleId": "clan.level_up_cost",
-        "vectorId": "levelup-2-to-3-proof-missing",
-        "file": "clan-level.json",
-        "message": "clan.level_up_cost (level=2): C4 level-up requirements (SP/adena/proof items 1419/3874/3870, level-5 cap) are reference/modeled-invariant; dependency crates expose no clan level-up cost table or function, and native l2-server persistence::set_clan_level only updates the level column (no SP/adena/proof deduction). pureCore alliance_is_chest checks Q501 chest ids 5172..=5177 and is unrelated"
-      },
-      {
-        "ruleId": "clan.level_up_cost",
-        "vectorId": "levelup-2-to-3-wrong-proof",
-        "file": "clan-level.json",
-        "message": "clan.level_up_cost (level=2): C4 level-up requirements (SP/adena/proof items 1419/3874/3870, level-5 cap) are reference/modeled-invariant; dependency crates expose no clan level-up cost table or function, and native l2-server persistence::set_clan_level only updates the level column (no SP/adena/proof deduction). pureCore alliance_is_chest checks Q501 chest ids 5172..=5177 and is unrelated"
+        "message": "clan.level_up_cost: rollback/atomicity contract not computed by pure check_clan_level_up"
       },
       {
         "ruleId": "clan.level_up_cost",
         "vectorId": "levelup-3-to-4-ok",
         "file": "clan-level.json",
-        "message": "clan.level_up_cost (level=3): C4 level-up requirements (SP/adena/proof items 1419/3874/3870, level-5 cap) are reference/modeled-invariant; dependency crates expose no clan level-up cost table or function, and native l2-server persistence::set_clan_level only updates the level column (no SP/adena/proof deduction). pureCore alliance_is_chest checks Q501 chest ids 5172..=5177 and is unrelated"
+        "message": "clan.level_up_cost: rollback/atomicity contract not computed by pure check_clan_level_up"
       },
       {
         "ruleId": "clan.level_up_cost",
         "vectorId": "levelup-4-to-5-ok",
         "file": "clan-level.json",
-        "message": "clan.level_up_cost (level=4): C4 level-up requirements (SP/adena/proof items 1419/3874/3870, level-5 cap) are reference/modeled-invariant; dependency crates expose no clan level-up cost table or function, and native l2-server persistence::set_clan_level only updates the level column (no SP/adena/proof deduction). pureCore alliance_is_chest checks Q501 chest ids 5172..=5177 and is unrelated"
+        "message": "clan.level_up_cost: rollback/atomicity contract not computed by pure check_clan_level_up"
       },
       {
-        "ruleId": "clan.level_up_cost",
-        "vectorId": "levelup-5-cap",
-        "file": "clan-level.json",
-        "message": "clan.level_up_cost (level=5): C4 level-up requirements (SP/adena/proof items 1419/3874/3870, level-5 cap) are reference/modeled-invariant; dependency crates expose no clan level-up cost table or function, and native l2-server persistence::set_clan_level only updates the level column (no SP/adena/proof deduction). pureCore alliance_is_chest checks Q501 chest ids 5172..=5177 and is unrelated"
+        "ruleId": "clan.title_and_crest",
+        "vectorId": "crest-empty-clear",
+        "file": "clan-lifecycle.json",
+        "message": "clan.title_and_crest: crestId allocation/reset not computed by pure check_set_clan_crest"
       },
       {
-        "ruleId": "clan.level_up_cost",
-        "vectorId": "levelup-dissolving",
-        "file": "clan-level.json",
-        "message": "clan.level_up_cost (level=0): C4 level-up requirements (SP/adena/proof items 1419/3874/3870, level-5 cap) are reference/modeled-invariant; dependency crates expose no clan level-up cost table or function, and native l2-server persistence::set_clan_level only updates the level column (no SP/adena/proof deduction). pureCore alliance_is_chest checks Q501 chest ids 5172..=5177 and is unrelated"
-      },
-      {
-        "ruleId": "clan.level_up_cost",
-        "vectorId": "levelup-non-leader",
-        "file": "clan-level.json",
-        "message": "clan.level_up_cost (level=0): C4 level-up requirements (SP/adena/proof items 1419/3874/3870, level-5 cap) are reference/modeled-invariant; dependency crates expose no clan level-up cost table or function, and native l2-server persistence::set_clan_level only updates the level column (no SP/adena/proof deduction). pureCore alliance_is_chest checks Q501 chest ids 5172..=5177 and is unrelated"
+        "ruleId": "clan.title_and_crest",
+        "vectorId": "crest-ok-256",
+        "file": "clan-lifecycle.json",
+        "message": "clan.title_and_crest: highRange crest ID allocator contract not computed by pure check_set_clan_crest"
       },
       {
         "ruleId": "clan_war.declaration_requirements",
@@ -5019,30 +4783,6 @@
         "vectorId": "quarter-outgoing-one-sided-kill",
         "file": "clan-war.json",
         "message": "expected.bps missing"
-      },
-      {
-        "ruleId": "clan_war.relation_bits",
-        "vectorId": "bits-incoming-only",
-        "file": "clan-war.json",
-        "message": "clan_war.relation_bits (outgoing=false, incoming=true): pure war_relation() returns outgoing/incoming/mutual/revision/status only; dependency crates expose no RelationChanged masks (0x10000 declaration, 0x08000 mutual), autoAttackable, or nonDeclarationBitSet (0x04000) check. Native l2-server does not model clan-war relation bits yet (relation_mask_for_target comment: not modelled while no native clan-war state exists; bot_visibility::relation_changed_from emits only a symmetric 0x8000|0x10000 approximation)"
-      },
-      {
-        "ruleId": "clan_war.relation_bits",
-        "vectorId": "bits-mutual",
-        "file": "clan-war.json",
-        "message": "clan_war.relation_bits (outgoing=true, incoming=true): pure war_relation() returns outgoing/incoming/mutual/revision/status only; dependency crates expose no RelationChanged masks (0x10000 declaration, 0x08000 mutual), autoAttackable, or nonDeclarationBitSet (0x04000) check. Native l2-server does not model clan-war relation bits yet (relation_mask_for_target comment: not modelled while no native clan-war state exists; bot_visibility::relation_changed_from emits only a symmetric 0x8000|0x10000 approximation)"
-      },
-      {
-        "ruleId": "clan_war.relation_bits",
-        "vectorId": "bits-neutral",
-        "file": "clan-war.json",
-        "message": "clan_war.relation_bits (outgoing=false, incoming=false): pure war_relation() returns outgoing/incoming/mutual/revision/status only; dependency crates expose no RelationChanged masks (0x10000 declaration, 0x08000 mutual), autoAttackable, or nonDeclarationBitSet (0x04000) check. Native l2-server does not model clan-war relation bits yet (relation_mask_for_target comment: not modelled while no native clan-war state exists; bot_visibility::relation_changed_from emits only a symmetric 0x8000|0x10000 approximation)"
-      },
-      {
-        "ruleId": "clan_war.relation_bits",
-        "vectorId": "bits-outgoing-only",
-        "file": "clan-war.json",
-        "message": "clan_war.relation_bits (outgoing=true, incoming=false): pure war_relation() returns outgoing/incoming/mutual/revision/status only; dependency crates expose no RelationChanged masks (0x10000 declaration, 0x08000 mutual), autoAttackable, or nonDeclarationBitSet (0x04000) check. Native l2-server does not model clan-war relation bits yet (relation_mask_for_target comment: not modelled while no native clan-war state exists; bot_visibility::relation_changed_from emits only a symmetric 0x8000|0x10000 approximation)"
       },
       {
         "ruleId": "craft.craft_level_and_learning",
@@ -7862,247 +7602,55 @@
         "ruleId": "siege.headquarters_and_siege_skills",
         "vectorId": "hq-already-placed",
         "file": "siege-rules.json",
-        "message": "siege HQ placement gate (skillId=247): dependency crates expose only constants SEAL=246, HEADQUARTERS=247, SIEGE_SUMMONS=[13,299], MIN_CLAN_LEVEL=4 and catalog zone defs; inputs inHqField/inNoHqArea/inCastleGrounds/onDryGround/existingHq are precomputed booleans and the ok/consumesSkillItem/flagHpTemplateDriven conjunction is a reference/modeled-invariant gate with no pure dependency function or full l2-server implementation"
+        "message": "siege.hq: consumesSkillItem/flagHpTemplateDriven runtime contract not yet implemented"
       },
       {
         "ruleId": "siege.headquarters_and_siege_skills",
         "vectorId": "hq-castle-grounds",
         "file": "siege-rules.json",
-        "message": "siege HQ placement gate (skillId=247): dependency crates expose only constants SEAL=246, HEADQUARTERS=247, SIEGE_SUMMONS=[13,299], MIN_CLAN_LEVEL=4 and catalog zone defs; inputs inHqField/inNoHqArea/inCastleGrounds/onDryGround/existingHq are precomputed booleans and the ok/consumesSkillItem/flagHpTemplateDriven conjunction is a reference/modeled-invariant gate with no pure dependency function or full l2-server implementation"
+        "message": "siege.hq: consumesSkillItem/flagHpTemplateDriven runtime contract not yet implemented"
       },
       {
         "ruleId": "siege.headquarters_and_siege_skills",
         "vectorId": "hq-defender",
         "file": "siege-rules.json",
-        "message": "siege HQ placement gate (skillId=247): dependency crates expose only constants SEAL=246, HEADQUARTERS=247, SIEGE_SUMMONS=[13,299], MIN_CLAN_LEVEL=4 and catalog zone defs; inputs inHqField/inNoHqArea/inCastleGrounds/onDryGround/existingHq are precomputed booleans and the ok/consumesSkillItem/flagHpTemplateDriven conjunction is a reference/modeled-invariant gate with no pure dependency function or full l2-server implementation"
+        "message": "siege.hq: consumesSkillItem/flagHpTemplateDriven runtime contract not yet implemented"
       },
       {
         "ruleId": "siege.headquarters_and_siege_skills",
         "vectorId": "hq-inactive",
         "file": "siege-rules.json",
-        "message": "siege HQ placement gate (skillId=247): dependency crates expose only constants SEAL=246, HEADQUARTERS=247, SIEGE_SUMMONS=[13,299], MIN_CLAN_LEVEL=4 and catalog zone defs; inputs inHqField/inNoHqArea/inCastleGrounds/onDryGround/existingHq are precomputed booleans and the ok/consumesSkillItem/flagHpTemplateDriven conjunction is a reference/modeled-invariant gate with no pure dependency function or full l2-server implementation"
+        "message": "siege.hq: consumesSkillItem/flagHpTemplateDriven runtime contract not yet implemented"
       },
       {
         "ruleId": "siege.headquarters_and_siege_skills",
         "vectorId": "hq-level-3",
         "file": "siege-rules.json",
-        "message": "siege HQ placement gate (skillId=247): dependency crates expose only constants SEAL=246, HEADQUARTERS=247, SIEGE_SUMMONS=[13,299], MIN_CLAN_LEVEL=4 and catalog zone defs; inputs inHqField/inNoHqArea/inCastleGrounds/onDryGround/existingHq are precomputed booleans and the ok/consumesSkillItem/flagHpTemplateDriven conjunction is a reference/modeled-invariant gate with no pure dependency function or full l2-server implementation"
+        "message": "siege.hq: consumesSkillItem/flagHpTemplateDriven runtime contract not yet implemented"
       },
       {
         "ruleId": "siege.headquarters_and_siege_skills",
         "vectorId": "hq-no-hq-zone",
         "file": "siege-rules.json",
-        "message": "siege HQ placement gate (skillId=247): dependency crates expose only constants SEAL=246, HEADQUARTERS=247, SIEGE_SUMMONS=[13,299], MIN_CLAN_LEVEL=4 and catalog zone defs; inputs inHqField/inNoHqArea/inCastleGrounds/onDryGround/existingHq are precomputed booleans and the ok/consumesSkillItem/flagHpTemplateDriven conjunction is a reference/modeled-invariant gate with no pure dependency function or full l2-server implementation"
+        "message": "siege.hq: consumesSkillItem/flagHpTemplateDriven runtime contract not yet implemented"
       },
       {
         "ruleId": "siege.headquarters_and_siege_skills",
         "vectorId": "hq-no-zone",
         "file": "siege-rules.json",
-        "message": "siege HQ placement gate (skillId=247): dependency crates expose only constants SEAL=246, HEADQUARTERS=247, SIEGE_SUMMONS=[13,299], MIN_CLAN_LEVEL=4 and catalog zone defs; inputs inHqField/inNoHqArea/inCastleGrounds/onDryGround/existingHq are precomputed booleans and the ok/consumesSkillItem/flagHpTemplateDriven conjunction is a reference/modeled-invariant gate with no pure dependency function or full l2-server implementation"
+        "message": "siege.hq: consumesSkillItem/flagHpTemplateDriven runtime contract not yet implemented"
       },
       {
         "ruleId": "siege.headquarters_and_siege_skills",
         "vectorId": "hq-ok",
         "file": "siege-rules.json",
-        "message": "siege HQ placement gate (skillId=247): dependency crates expose only constants SEAL=246, HEADQUARTERS=247, SIEGE_SUMMONS=[13,299], MIN_CLAN_LEVEL=4 and catalog zone defs; inputs inHqField/inNoHqArea/inCastleGrounds/onDryGround/existingHq are precomputed booleans and the ok/consumesSkillItem/flagHpTemplateDriven conjunction is a reference/modeled-invariant gate with no pure dependency function or full l2-server implementation"
+        "message": "siege.hq: consumesSkillItem/flagHpTemplateDriven runtime contract not yet implemented"
       },
       {
         "ruleId": "siege.headquarters_and_siege_skills",
         "vectorId": "hq-water",
         "file": "siege-rules.json",
-        "message": "siege HQ placement gate (skillId=247): dependency crates expose only constants SEAL=246, HEADQUARTERS=247, SIEGE_SUMMONS=[13,299], MIN_CLAN_LEVEL=4 and catalog zone defs; inputs inHqField/inNoHqArea/inCastleGrounds/onDryGround/existingHq are precomputed booleans and the ok/consumesSkillItem/flagHpTemplateDriven conjunction is a reference/modeled-invariant gate with no pure dependency function or full l2-server implementation"
-      },
-      {
-        "ruleId": "siege.headquarters_and_siege_skills",
-        "vectorId": "skill-hq-247-leader",
-        "file": "siege-rules.json",
-        "message": "siege skill gate (skillId=247, HEADQUARTERS): dependency crates expose siege skill-id constants and some skill_rules_data conditions/item-consume data (246 leader/attacker, 247 item_consume 2131), but no pure usability/doorOnly/consumesItem classifier; 4079/4230 siege-weapon doorOnly classification and the active/attacker/leader/level usable gate are reference/modeled-invariant (no full l2-server implementation; skills.rs only allows the siegeFlag skill type)"
-      },
-      {
-        "ruleId": "siege.headquarters_and_siege_skills",
-        "vectorId": "skill-non-siege-skill",
-        "file": "siege-rules.json",
-        "message": "siege skill gate (skillId=1, not exposed as a pure l2-siege-core constant): dependency crates expose siege skill-id constants and some skill_rules_data conditions/item-consume data (246 leader/attacker, 247 item_consume 2131), but no pure usability/doorOnly/consumesItem classifier; 4079/4230 siege-weapon doorOnly classification and the active/attacker/leader/level usable gate are reference/modeled-invariant (no full l2-server implementation; skills.rs only allows the siegeFlag skill type)"
-      },
-      {
-        "ruleId": "siege.headquarters_and_siege_skills",
-        "vectorId": "skill-seal-246-attacker-leader",
-        "file": "siege-rules.json",
-        "message": "siege skill gate (skillId=246, SEAL): dependency crates expose siege skill-id constants and some skill_rules_data conditions/item-consume data (246 leader/attacker, 247 item_consume 2131), but no pure usability/doorOnly/consumesItem classifier; 4079/4230 siege-weapon doorOnly classification and the active/attacker/leader/level usable gate are reference/modeled-invariant (no full l2-server implementation; skills.rs only allows the siegeFlag skill type)"
-      },
-      {
-        "ruleId": "siege.headquarters_and_siege_skills",
-        "vectorId": "skill-seal-246-defender",
-        "file": "siege-rules.json",
-        "message": "siege skill gate (skillId=246, SEAL): dependency crates expose siege skill-id constants and some skill_rules_data conditions/item-consume data (246 leader/attacker, 247 item_consume 2131), but no pure usability/doorOnly/consumesItem classifier; 4079/4230 siege-weapon doorOnly classification and the active/attacker/leader/level usable gate are reference/modeled-invariant (no full l2-server implementation; skills.rs only allows the siegeFlag skill type)"
-      },
-      {
-        "ruleId": "siege.headquarters_and_siege_skills",
-        "vectorId": "skill-siege-weapon-4079",
-        "file": "siege-rules.json",
-        "message": "siege skill gate (skillId=4079, not exposed as a pure l2-siege-core constant): dependency crates expose siege skill-id constants and some skill_rules_data conditions/item-consume data (246 leader/attacker, 247 item_consume 2131), but no pure usability/doorOnly/consumesItem classifier; 4079/4230 siege-weapon doorOnly classification and the active/attacker/leader/level usable gate are reference/modeled-invariant (no full l2-server implementation; skills.rs only allows the siegeFlag skill type)"
-      },
-      {
-        "ruleId": "siege.headquarters_and_siege_skills",
-        "vectorId": "skill-siege-weapon-4230",
-        "file": "siege-rules.json",
-        "message": "siege skill gate (skillId=4230, not exposed as a pure l2-siege-core constant): dependency crates expose siege skill-id constants and some skill_rules_data conditions/item-consume data (246 leader/attacker, 247 item_consume 2131), but no pure usability/doorOnly/consumesItem classifier; 4079/4230 siege-weapon doorOnly classification and the active/attacker/leader/level usable gate are reference/modeled-invariant (no full l2-server implementation; skills.rs only allows the siegeFlag skill type)"
-      },
-      {
-        "ruleId": "siege.headquarters_and_siege_skills",
-        "vectorId": "skill-summon-13",
-        "file": "siege-rules.json",
-        "message": "siege skill gate (skillId=13, SIEGE_SUMMONS): dependency crates expose siege skill-id constants and some skill_rules_data conditions/item-consume data (246 leader/attacker, 247 item_consume 2131), but no pure usability/doorOnly/consumesItem classifier; 4079/4230 siege-weapon doorOnly classification and the active/attacker/leader/level usable gate are reference/modeled-invariant (no full l2-server implementation; skills.rs only allows the siegeFlag skill type)"
-      },
-      {
-        "ruleId": "siege.headquarters_and_siege_skills",
-        "vectorId": "skill-summon-299",
-        "file": "siege-rules.json",
-        "message": "siege skill gate (skillId=299, SIEGE_SUMMONS): dependency crates expose siege skill-id constants and some skill_rules_data conditions/item-consume data (246 leader/attacker, 247 item_consume 2131), but no pure usability/doorOnly/consumesItem classifier; 4079/4230 siege-weapon doorOnly classification and the active/attacker/leader/level usable gate are reference/modeled-invariant (no full l2-server implementation; skills.rs only allows the siegeFlag skill type)"
-      },
-      {
-        "ruleId": "siege.registration_eligibility",
-        "vectorId": "register-active-siege",
-        "file": "siege-rules.json",
-        "message": "siege.registration_eligibility (action=\"attack\"): registration/approval rules (hasClan, isLeader, level>=4, active, now+lead<startsAt, ownsAnotherCastle, no_player_owner, not_owner, pending/cancel, ordered codes) are reference/modeled-invariant; dependency crates expose only schedule helpers l2_siege_core::rules::{first_window,next_start_at,settings} (no vector exercises schedule config) and side(), with no pure eligibility predicate. Native l2-server herald bypass implements only a partial attack/cancel path without the code ordering or owns-another-castle/no-player-owner/approve rules"
-      },
-      {
-        "ruleId": "siege.registration_eligibility",
-        "vectorId": "register-after-close",
-        "file": "siege-rules.json",
-        "message": "siege.registration_eligibility (action=\"attack\"): registration/approval rules (hasClan, isLeader, level>=4, active, now+lead<startsAt, ownsAnotherCastle, no_player_owner, not_owner, pending/cancel, ordered codes) are reference/modeled-invariant; dependency crates expose only schedule helpers l2_siege_core::rules::{first_window,next_start_at,settings} (no vector exercises schedule config) and side(), with no pure eligibility predicate. Native l2-server herald bypass implements only a partial attack/cancel path without the code ordering or owns-another-castle/no-player-owner/approve rules"
-      },
-      {
-        "ruleId": "siege.registration_eligibility",
-        "vectorId": "register-approve-non-owner",
-        "file": "siege-rules.json",
-        "message": "siege.registration_eligibility (action=\"approve\"): registration/approval rules (hasClan, isLeader, level>=4, active, now+lead<startsAt, ownsAnotherCastle, no_player_owner, not_owner, pending/cancel, ordered codes) are reference/modeled-invariant; dependency crates expose only schedule helpers l2_siege_core::rules::{first_window,next_start_at,settings} (no vector exercises schedule config) and side(), with no pure eligibility predicate. Native l2-server herald bypass implements only a partial attack/cancel path without the code ordering or owns-another-castle/no-player-owner/approve rules"
-      },
-      {
-        "ruleId": "siege.registration_eligibility",
-        "vectorId": "register-approve-owner",
-        "file": "siege-rules.json",
-        "message": "siege.registration_eligibility (action=\"approve\"): registration/approval rules (hasClan, isLeader, level>=4, active, now+lead<startsAt, ownsAnotherCastle, no_player_owner, not_owner, pending/cancel, ordered codes) are reference/modeled-invariant; dependency crates expose only schedule helpers l2_siege_core::rules::{first_window,next_start_at,settings} (no vector exercises schedule config) and side(), with no pure eligibility predicate. Native l2-server herald bypass implements only a partial attack/cancel path without the code ordering or owns-another-castle/no-player-owner/approve rules"
-      },
-      {
-        "ruleId": "siege.registration_eligibility",
-        "vectorId": "register-at-close",
-        "file": "siege-rules.json",
-        "message": "siege.registration_eligibility (action=\"attack\"): registration/approval rules (hasClan, isLeader, level>=4, active, now+lead<startsAt, ownsAnotherCastle, no_player_owner, not_owner, pending/cancel, ordered codes) are reference/modeled-invariant; dependency crates expose only schedule helpers l2_siege_core::rules::{first_window,next_start_at,settings} (no vector exercises schedule config) and side(), with no pure eligibility predicate. Native l2-server herald bypass implements only a partial attack/cancel path without the code ordering or owns-another-castle/no-player-owner/approve rules"
-      },
-      {
-        "ruleId": "siege.registration_eligibility",
-        "vectorId": "register-attack-ok",
-        "file": "siege-rules.json",
-        "message": "siege.registration_eligibility (action=\"attack\"): registration/approval rules (hasClan, isLeader, level>=4, active, now+lead<startsAt, ownsAnotherCastle, no_player_owner, not_owner, pending/cancel, ordered codes) are reference/modeled-invariant; dependency crates expose only schedule helpers l2_siege_core::rules::{first_window,next_start_at,settings} (no vector exercises schedule config) and side(), with no pure eligibility predicate. Native l2-server herald bypass implements only a partial attack/cancel path without the code ordering or owns-another-castle/no-player-owner/approve rules"
-      },
-      {
-        "ruleId": "siege.registration_eligibility",
-        "vectorId": "register-attack-owns-another-castle",
-        "file": "siege-rules.json",
-        "message": "siege.registration_eligibility (action=\"attack\"): registration/approval rules (hasClan, isLeader, level>=4, active, now+lead<startsAt, ownsAnotherCastle, no_player_owner, not_owner, pending/cancel, ordered codes) are reference/modeled-invariant; dependency crates expose only schedule helpers l2_siege_core::rules::{first_window,next_start_at,settings} (no vector exercises schedule config) and side(), with no pure eligibility predicate. Native l2-server herald bypass implements only a partial attack/cancel path without the code ordering or owns-another-castle/no-player-owner/approve rules"
-      },
-      {
-        "ruleId": "siege.registration_eligibility",
-        "vectorId": "register-cancel",
-        "file": "siege-rules.json",
-        "message": "siege.registration_eligibility (action=\"cancel\"): registration/approval rules (hasClan, isLeader, level>=4, active, now+lead<startsAt, ownsAnotherCastle, no_player_owner, not_owner, pending/cancel, ordered codes) are reference/modeled-invariant; dependency crates expose only schedule helpers l2_siege_core::rules::{first_window,next_start_at,settings} (no vector exercises schedule config) and side(), with no pure eligibility predicate. Native l2-server herald bypass implements only a partial attack/cancel path without the code ordering or owns-another-castle/no-player-owner/approve rules"
-      },
-      {
-        "ruleId": "siege.registration_eligibility",
-        "vectorId": "register-defend-no-player-owner",
-        "file": "siege-rules.json",
-        "message": "siege.registration_eligibility (action=\"defend\"): registration/approval rules (hasClan, isLeader, level>=4, active, now+lead<startsAt, ownsAnotherCastle, no_player_owner, not_owner, pending/cancel, ordered codes) are reference/modeled-invariant; dependency crates expose only schedule helpers l2_siege_core::rules::{first_window,next_start_at,settings} (no vector exercises schedule config) and side(), with no pure eligibility predicate. Native l2-server herald bypass implements only a partial attack/cancel path without the code ordering or owns-another-castle/no-player-owner/approve rules"
-      },
-      {
-        "ruleId": "siege.registration_eligibility",
-        "vectorId": "register-defend-owns-another-castle-ok",
-        "file": "siege-rules.json",
-        "message": "siege.registration_eligibility (action=\"defend\"): registration/approval rules (hasClan, isLeader, level>=4, active, now+lead<startsAt, ownsAnotherCastle, no_player_owner, not_owner, pending/cancel, ordered codes) are reference/modeled-invariant; dependency crates expose only schedule helpers l2_siege_core::rules::{first_window,next_start_at,settings} (no vector exercises schedule config) and side(), with no pure eligibility predicate. Native l2-server herald bypass implements only a partial attack/cancel path without the code ordering or owns-another-castle/no-player-owner/approve rules"
-      },
-      {
-        "ruleId": "siege.registration_eligibility",
-        "vectorId": "register-defend-pending",
-        "file": "siege-rules.json",
-        "message": "siege.registration_eligibility (action=\"defend\"): registration/approval rules (hasClan, isLeader, level>=4, active, now+lead<startsAt, ownsAnotherCastle, no_player_owner, not_owner, pending/cancel, ordered codes) are reference/modeled-invariant; dependency crates expose only schedule helpers l2_siege_core::rules::{first_window,next_start_at,settings} (no vector exercises schedule config) and side(), with no pure eligibility predicate. Native l2-server herald bypass implements only a partial attack/cancel path without the code ordering or owns-another-castle/no-player-owner/approve rules"
-      },
-      {
-        "ruleId": "siege.registration_eligibility",
-        "vectorId": "register-level-3",
-        "file": "siege-rules.json",
-        "message": "siege.registration_eligibility (action=\"attack\"): registration/approval rules (hasClan, isLeader, level>=4, active, now+lead<startsAt, ownsAnotherCastle, no_player_owner, not_owner, pending/cancel, ordered codes) are reference/modeled-invariant; dependency crates expose only schedule helpers l2_siege_core::rules::{first_window,next_start_at,settings} (no vector exercises schedule config) and side(), with no pure eligibility predicate. Native l2-server herald bypass implements only a partial attack/cancel path without the code ordering or owns-another-castle/no-player-owner/approve rules"
-      },
-      {
-        "ruleId": "siege.registration_eligibility",
-        "vectorId": "register-no-clan",
-        "file": "siege-rules.json",
-        "message": "siege.registration_eligibility (action=\"attack\"): registration/approval rules (hasClan, isLeader, level>=4, active, now+lead<startsAt, ownsAnotherCastle, no_player_owner, not_owner, pending/cancel, ordered codes) are reference/modeled-invariant; dependency crates expose only schedule helpers l2_siege_core::rules::{first_window,next_start_at,settings} (no vector exercises schedule config) and side(), with no pure eligibility predicate. Native l2-server herald bypass implements only a partial attack/cancel path without the code ordering or owns-another-castle/no-player-owner/approve rules"
-      },
-      {
-        "ruleId": "siege.registration_eligibility",
-        "vectorId": "register-non-leader",
-        "file": "siege-rules.json",
-        "message": "siege.registration_eligibility (action=\"attack\"): registration/approval rules (hasClan, isLeader, level>=4, active, now+lead<startsAt, ownsAnotherCastle, no_player_owner, not_owner, pending/cancel, ordered codes) are reference/modeled-invariant; dependency crates expose only schedule helpers l2_siege_core::rules::{first_window,next_start_at,settings} (no vector exercises schedule config) and side(), with no pure eligibility predicate. Native l2-server herald bypass implements only a partial attack/cancel path without the code ordering or owns-another-castle/no-player-owner/approve rules"
-      },
-      {
-        "ruleId": "siege.relation_bits",
-        "vectorId": "relation-attacker-alone",
-        "file": "siege-rules.json",
-        "message": "siege.relation_bits (active=true, participant=true): RelationChanged bits 0x200 participant / 0x400 attacker / 0x800 ally / 0x1000 enemy and autoAttackable are assembled in l2-server siege.rs::relation_bits through active_siege_participant state; dependency crates define no siege relation-bit constants or function. Pure side() takes owner/clan/registration/hasBattle/formerOwner inputs absent from these vectors and returns only attacker/defender, not participant/ally/enemy bits"
-      },
-      {
-        "ruleId": "siege.relation_bits",
-        "vectorId": "relation-attacker-viewer-attacker-other-clan",
-        "file": "siege-rules.json",
-        "message": "siege.relation_bits (active=true, participant=true): RelationChanged bits 0x200 participant / 0x400 attacker / 0x800 ally / 0x1000 enemy and autoAttackable are assembled in l2-server siege.rs::relation_bits through active_siege_participant state; dependency crates define no siege relation-bit constants or function. Pure side() takes owner/clan/registration/hasBattle/formerOwner inputs absent from these vectors and returns only attacker/defender, not participant/ally/enemy bits"
-      },
-      {
-        "ruleId": "siege.relation_bits",
-        "vectorId": "relation-attacker-viewer-defender-same-clan",
-        "file": "siege-rules.json",
-        "message": "siege.relation_bits (active=true, participant=true): RelationChanged bits 0x200 participant / 0x400 attacker / 0x800 ally / 0x1000 enemy and autoAttackable are assembled in l2-server siege.rs::relation_bits through active_siege_participant state; dependency crates define no siege relation-bit constants or function. Pure side() takes owner/clan/registration/hasBattle/formerOwner inputs absent from these vectors and returns only attacker/defender, not participant/ally/enemy bits"
-      },
-      {
-        "ruleId": "siege.relation_bits",
-        "vectorId": "relation-defender-alone",
-        "file": "siege-rules.json",
-        "message": "siege.relation_bits (active=true, participant=true): RelationChanged bits 0x200 participant / 0x400 attacker / 0x800 ally / 0x1000 enemy and autoAttackable are assembled in l2-server siege.rs::relation_bits through active_siege_participant state; dependency crates define no siege relation-bit constants or function. Pure side() takes owner/clan/registration/hasBattle/formerOwner inputs absent from these vectors and returns only attacker/defender, not participant/ally/enemy bits"
-      },
-      {
-        "ruleId": "siege.relation_bits",
-        "vectorId": "relation-defender-viewer-attacker",
-        "file": "siege-rules.json",
-        "message": "siege.relation_bits (active=true, participant=true): RelationChanged bits 0x200 participant / 0x400 attacker / 0x800 ally / 0x1000 enemy and autoAttackable are assembled in l2-server siege.rs::relation_bits through active_siege_participant state; dependency crates define no siege relation-bit constants or function. Pure side() takes owner/clan/registration/hasBattle/formerOwner inputs absent from these vectors and returns only attacker/defender, not participant/ally/enemy bits"
-      },
-      {
-        "ruleId": "siege.relation_bits",
-        "vectorId": "relation-defender-viewer-other-clan",
-        "file": "siege-rules.json",
-        "message": "siege.relation_bits (active=true, participant=true): RelationChanged bits 0x200 participant / 0x400 attacker / 0x800 ally / 0x1000 enemy and autoAttackable are assembled in l2-server siege.rs::relation_bits through active_siege_participant state; dependency crates define no siege relation-bit constants or function. Pure side() takes owner/clan/registration/hasBattle/formerOwner inputs absent from these vectors and returns only attacker/defender, not participant/ally/enemy bits"
-      },
-      {
-        "ruleId": "siege.relation_bits",
-        "vectorId": "relation-defender-viewer-same-clan",
-        "file": "siege-rules.json",
-        "message": "siege.relation_bits (active=true, participant=true): RelationChanged bits 0x200 participant / 0x400 attacker / 0x800 ally / 0x1000 enemy and autoAttackable are assembled in l2-server siege.rs::relation_bits through active_siege_participant state; dependency crates define no siege relation-bit constants or function. Pure side() takes owner/clan/registration/hasBattle/formerOwner inputs absent from these vectors and returns only attacker/defender, not participant/ally/enemy bits"
-      },
-      {
-        "ruleId": "siege.relation_bits",
-        "vectorId": "relation-inactive",
-        "file": "siege-rules.json",
-        "message": "siege.relation_bits (active=false, participant=true): RelationChanged bits 0x200 participant / 0x400 attacker / 0x800 ally / 0x1000 enemy and autoAttackable are assembled in l2-server siege.rs::relation_bits through active_siege_participant state; dependency crates define no siege relation-bit constants or function. Pure side() takes owner/clan/registration/hasBattle/formerOwner inputs absent from these vectors and returns only attacker/defender, not participant/ally/enemy bits"
-      },
-      {
-        "ruleId": "siege.relation_bits",
-        "vectorId": "relation-nonparticipant",
-        "file": "siege-rules.json",
-        "message": "siege.relation_bits (active=true, participant=false): RelationChanged bits 0x200 participant / 0x400 attacker / 0x800 ally / 0x1000 enemy and autoAttackable are assembled in l2-server siege.rs::relation_bits through active_siege_participant state; dependency crates define no siege relation-bit constants or function. Pure side() takes owner/clan/registration/hasBattle/formerOwner inputs absent from these vectors and returns only attacker/defender, not participant/ally/enemy bits"
-      },
-      {
-        "ruleId": "siege.relation_bits",
-        "vectorId": "relation-viewer-outside",
-        "file": "siege-rules.json",
-        "message": "siege.relation_bits (active=true, participant=true): RelationChanged bits 0x200 participant / 0x400 attacker / 0x800 ally / 0x1000 enemy and autoAttackable are assembled in l2-server siege.rs::relation_bits through active_siege_participant state; dependency crates define no siege relation-bit constants or function. Pure side() takes owner/clan/registration/hasBattle/formerOwner inputs absent from these vectors and returns only attacker/defender, not participant/ally/enemy bits"
+        "message": "siege.hq: consumesSkillItem/flagHpTemplateDriven runtime contract not yet implemented"
       },
       {
         "ruleId": "siege.side_and_participant",
@@ -8833,8 +8381,8 @@
     ]
   },
   "uncovered": {
-    "count": 18,
-    "mappingTotal": 18,
+    "count": 12,
+    "mappingTotal": 12,
     "rules": [
       {
         "ruleId": "exp.kill_reward_eligibility",
@@ -9276,165 +8824,6 @@
         }
       },
       {
-        "ruleId": "clan.invite_conditions",
-        "domain": "D6",
-        "title": "Clan invite conditions and rejection order",
-        "conformanceClass": "uncovered",
-        "handoffPriority": "P1",
-        "reason": "uncovered: pure-core implementation exists (1 symbol(s)) and 13 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial; adapter registered but all 13 vectors are Unsupported (shape/runtime limitation); falls back to uncovered.",
-        "issue": "https://github.com/TON14/L2Solo/issues/325",
-        "status": "unsupported",
-        "executed": true,
-        "oracleVectors": {
-          "total": 13,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 13,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/clan-lifecycle.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "executed": 13,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 13
-        },
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-clan-core/src/rules.rs::member_limit"
-          ],
-          "runtime": [
-            "crates/l2-server/src/game_server/clan.rs::on_request_join_pledge"
-          ]
-        },
-        "knownDivergences": 0,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "clan.level_up_cost",
-        "domain": "D6",
-        "title": "Clan level-up SP/Adena/proof-item deduction and serialization",
-        "conformanceClass": "uncovered",
-        "handoffPriority": "P1",
-        "reason": "uncovered: pure-core implementation exists (1 symbol(s)) and 13 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial; adapter registered but all 13 vectors are Unsupported (shape/runtime limitation); falls back to uncovered.",
-        "issue": "https://github.com/TON14/L2Solo/issues/326",
-        "status": "unsupported",
-        "executed": true,
-        "oracleVectors": {
-          "total": 13,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 13,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/clan-level.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "executed": 13,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 13
-        },
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-clan-core/src/clan_rules_ext.rs::alliance_is_chest"
-          ],
-          "runtime": [
-            "crates/l2-server/src/persistence.rs::set_clan_level",
-            "crates/l2-server/src/game_server/living_world.rs::review_clans"
-          ]
-        },
-        "knownDivergences": 0,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "clan_war.relation_bits",
-        "domain": "D6",
-        "title": "Viewer-relative clan-war RelationChanged bits",
-        "conformanceClass": "uncovered",
-        "handoffPriority": "P1",
-        "reason": "uncovered: pure-core implementation exists (1 symbol(s)) and 4 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial; adapter registered but all 4 vectors are Unsupported (shape/runtime limitation); falls back to uncovered.",
-        "issue": "https://github.com/TON14/L2Solo/issues/334",
-        "status": "unsupported",
-        "executed": true,
-        "oracleVectors": {
-          "total": 4,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 4,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/clan-war.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "executed": 4,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 4
-        },
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-clan-core/src/clan_rules_ext.rs::war_relation"
-          ],
-          "runtime": [
-            "crates/l2-server/src/game_server/clan.rs::relation_mask_for_target",
-            "crates/l2-server/src/game_server/clan.rs::broadcast_relation_changed_for",
-            "crates/l2-server/src/game_server/bot_visibility.rs::relation_changed_from"
-          ]
-        },
-        "knownDivergences": 0,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
         "ruleId": "seven_signs.contribution_exchange",
         "domain": "D6",
         "title": "Seal-stone contribution, conversion and limits",
@@ -9634,171 +9023,9 @@
           "decisionIds": [],
           "doNotTreatAsFinal": false
         }
-      },
-      {
-        "ruleId": "siege.headquarters_and_siege_skills",
-        "domain": "D6",
-        "title": "Headquarters placement and siege skill gates",
-        "conformanceClass": "uncovered",
-        "handoffPriority": "P0",
-        "reason": "uncovered: pure-core implementation exists (2 symbol(s)) and 17 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=open; adapter registered but all 17 vectors are Unsupported (shape/runtime limitation); falls back to uncovered.",
-        "issue": "https://github.com/TON14/L2Solo/issues/334",
-        "status": "unsupported",
-        "executed": true,
-        "oracleVectors": {
-          "total": 17,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 17,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/siege-rules.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "executed": 17,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 17
-        },
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-siege-core/src/rules.rs::SEAL",
-            "crates/l2-siege-core/src/rules.rs::HEADQUARTERS"
-          ],
-          "runtime": [
-            "crates/l2-server/src/game_server/siege.rs::active_siege_participant"
-          ]
-        },
-        "knownDivergences": 0,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "siege.registration_eligibility",
-        "domain": "D6",
-        "title": "Siege registration eligibility and defender approval",
-        "conformanceClass": "uncovered",
-        "handoffPriority": "P1",
-        "reason": "uncovered: pure-core implementation exists (3 symbol(s)) and 14 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial; adapter registered but all 14 vectors are Unsupported (shape/runtime limitation); falls back to uncovered.",
-        "issue": "https://github.com/TON14/L2Solo/issues/334",
-        "status": "unsupported",
-        "executed": true,
-        "oracleVectors": {
-          "total": 14,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 14,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/siege-rules.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "executed": 14,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 14
-        },
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-siege-core/src/rules.rs::first_window",
-            "crates/l2-siege-core/src/rules.rs::next_start_at",
-            "crates/l2-siege-core/src/rules.rs::settings"
-          ],
-          "runtime": [
-            "crates/l2-server/src/game_server/siege.rs::build_view",
-            "crates/l2-server/src/game_server/siege.rs::castle_owner_id_for_clan"
-          ]
-        },
-        "knownDivergences": 0,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "siege.relation_bits",
-        "domain": "D6",
-        "title": "Viewer-relative siege RelationChanged contributions",
-        "conformanceClass": "uncovered",
-        "handoffPriority": "P1",
-        "reason": "uncovered: pure-core implementation exists (1 symbol(s)) and 10 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial; adapter registered but all 10 vectors are Unsupported (shape/runtime limitation); falls back to uncovered.",
-        "issue": "https://github.com/TON14/L2Solo/issues/334",
-        "status": "unsupported",
-        "executed": true,
-        "oracleVectors": {
-          "total": 10,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 10,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/siege-rules.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "executed": 10,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 10
-        },
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-siege-core/src/rules.rs::side"
-          ],
-          "runtime": [
-            "crates/l2-server/src/game_server/siege.rs::relation_bits",
-            "crates/l2-server/src/game_server/siege.rs::siege_enemies",
-            "crates/l2-server/src/game_server/clan.rs::relation_mask_for_target"
-          ]
-        },
-        "knownDivergences": 0,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
       }
     ],
-    "noExecutorCount": 95,
+    "noExecutorCount": 88,
     "noExecutorRules": [
       "aggro.festival_swarm",
       "aggro.social_assist",
@@ -9810,13 +9037,6 @@
       "arena.combat_isolation",
       "arena.duel_state_machine",
       "arena.giran_zone",
-      "clan.dissolve",
-      "clan.invite_acceptance",
-      "clan.join_cooldown",
-      "clan.level_requirements",
-      "clan.membership_exit",
-      "clan.privileges",
-      "clan.title_and_crest",
       "clan_hall.auction_and_rent",
       "clan_hall.functions",
       "clan_war.period_and_cooldown",
@@ -9899,17 +9119,17 @@
   },
   "handoff": {
     "counts": {
-      "P0": 13,
-      "P1": 31,
+      "P0": 12,
+      "P1": 19,
       "P2": 2,
-      "none": 270,
+      "none": 283,
       "total": 316
     },
     "mappingTotals": {
-      "handoffP0": 13,
-      "handoffP1": 31,
+      "handoffP0": 12,
+      "handoffP1": 19,
       "handoffP2": 2,
-      "uncovered": 18
+      "uncovered": 12
     },
     "P0": [
       {
@@ -10364,59 +9584,6 @@
           "pureCore": [],
           "runtime": [
             "crates/l2-server/src/game_server/living_world.rs::tick_sieges"
-          ]
-        },
-        "knownDivergences": 0,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "siege.headquarters_and_siege_skills",
-        "domain": "D6",
-        "title": "Headquarters placement and siege skill gates",
-        "conformanceClass": "uncovered",
-        "handoffPriority": "P0",
-        "reason": "uncovered: pure-core implementation exists (2 symbol(s)) and 17 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=open; adapter registered but all 17 vectors are Unsupported (shape/runtime limitation); falls back to uncovered.",
-        "issue": "https://github.com/TON14/L2Solo/issues/334",
-        "status": "unsupported",
-        "executed": true,
-        "oracleVectors": {
-          "total": 17,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 17,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/siege-rules.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "executed": 17,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 17
-        },
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-siege-core/src/rules.rs::SEAL",
-            "crates/l2-siege-core/src/rules.rs::HEADQUARTERS"
-          ],
-          "runtime": [
-            "crates/l2-server/src/game_server/siege.rs::active_siege_participant"
           ]
         },
         "knownDivergences": 0,
@@ -11176,526 +10343,6 @@
         }
       },
       {
-        "ruleId": "clan.dissolve",
-        "domain": "D6",
-        "title": "Clan dissolve releases members and clears titles",
-        "conformanceClass": "runtime-path",
-        "handoffPriority": "P1",
-        "reason": "runtime-path: no pure-core executor (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); runtime implementation exists (2 symbol(s)) and needs a headless l2-server + TCP player client + temp SQLite DB (clan/siege/event state) harness. gapStatus=partial.",
-        "issue": "https://github.com/TON14/L2Solo/issues/325",
-        "status": "not-executed",
-        "executed": false,
-        "oracleVectors": {
-          "total": 4,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 0,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/clan-lifecycle.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": false,
-          "hasAdapter": false,
-          "executed": 0,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 0
-        },
-        "rustImpl": {
-          "pureCore": [],
-          "runtime": [
-            "crates/l2-server/src/game_server/clan.rs::handle_bypass_clan",
-            "crates/l2-server/src/persistence.rs::dissolve_clan"
-          ]
-        },
-        "knownDivergences": 0,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "clan.invite_acceptance",
-        "domain": "D6",
-        "title": "Clan invite acceptance revalidation and commit",
-        "conformanceClass": "runtime-path",
-        "handoffPriority": "P1",
-        "reason": "runtime-path: no pure-core executor (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); runtime implementation exists (2 symbol(s)) and needs a headless l2-server + TCP player client + temp SQLite DB (clan/siege/event state) harness. gapStatus=partial.",
-        "issue": "https://github.com/TON14/L2Solo/issues/325",
-        "status": "not-executed",
-        "executed": false,
-        "oracleVectors": {
-          "total": 8,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 0,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/clan-lifecycle.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": false,
-          "hasAdapter": false,
-          "executed": 0,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 0
-        },
-        "rustImpl": {
-          "pureCore": [],
-          "runtime": [
-            "crates/l2-server/src/game_server/clan.rs::on_request_answer_join_pledge",
-            "crates/l2-server/src/persistence.rs::add_clan_member"
-          ]
-        },
-        "knownDivergences": 0,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "clan.invite_conditions",
-        "domain": "D6",
-        "title": "Clan invite conditions and rejection order",
-        "conformanceClass": "uncovered",
-        "handoffPriority": "P1",
-        "reason": "uncovered: pure-core implementation exists (1 symbol(s)) and 13 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial; adapter registered but all 13 vectors are Unsupported (shape/runtime limitation); falls back to uncovered.",
-        "issue": "https://github.com/TON14/L2Solo/issues/325",
-        "status": "unsupported",
-        "executed": true,
-        "oracleVectors": {
-          "total": 13,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 13,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/clan-lifecycle.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "executed": 13,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 13
-        },
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-clan-core/src/rules.rs::member_limit"
-          ],
-          "runtime": [
-            "crates/l2-server/src/game_server/clan.rs::on_request_join_pledge"
-          ]
-        },
-        "knownDivergences": 0,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "clan.join_cooldown",
-        "domain": "D6",
-        "title": "24h clan join cooldown on leave/oust",
-        "conformanceClass": "runtime-path",
-        "handoffPriority": "P1",
-        "reason": "runtime-path: no pure-core executor (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); runtime implementation exists (4 symbol(s)) and needs a headless l2-server + TCP player client + temp SQLite DB (clan/siege/event state) harness. gapStatus=partial.",
-        "issue": "https://github.com/TON14/L2Solo/issues/325",
-        "status": "not-executed",
-        "executed": false,
-        "oracleVectors": {
-          "total": 4,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 0,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/clan-lifecycle.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": false,
-          "hasAdapter": false,
-          "executed": 0,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 0
-        },
-        "rustImpl": {
-          "pureCore": [],
-          "runtime": [
-            "crates/l2-server/src/persistence.rs::remove_clan_member",
-            "crates/l2-server/src/persistence.rs::dissolve_clan",
-            "crates/l2-server/src/game_server/clan.rs::on_request_withdrawal_pledge",
-            "crates/l2-server/src/game_server/clan.rs::on_request_oust_pledge_member"
-          ]
-        },
-        "knownDivergences": 0,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "clan.level_requirements",
-        "domain": "D6",
-        "title": "C4 clan level-up cost table and cap",
-        "conformanceClass": "runtime-path",
-        "handoffPriority": "P1",
-        "reason": "runtime-path: no pure-core executor (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); runtime implementation exists (2 symbol(s)) and needs a headless l2-server + TCP player client + temp SQLite DB (clan/siege/event state) harness. gapStatus=partial.",
-        "issue": "https://github.com/TON14/L2Solo/issues/326",
-        "status": "not-executed",
-        "executed": false,
-        "oracleVectors": {
-          "total": 6,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 0,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/clan-level.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": false,
-          "hasAdapter": false,
-          "executed": 0,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 0
-        },
-        "rustImpl": {
-          "pureCore": [],
-          "runtime": [
-            "crates/l2-server/src/game_server/clan.rs::handle_bypass_clan",
-            "crates/l2-server/src/persistence.rs::set_clan_level"
-          ]
-        },
-        "knownDivergences": 0,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "clan.level_up_cost",
-        "domain": "D6",
-        "title": "Clan level-up SP/Adena/proof-item deduction and serialization",
-        "conformanceClass": "uncovered",
-        "handoffPriority": "P1",
-        "reason": "uncovered: pure-core implementation exists (1 symbol(s)) and 13 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial; adapter registered but all 13 vectors are Unsupported (shape/runtime limitation); falls back to uncovered.",
-        "issue": "https://github.com/TON14/L2Solo/issues/326",
-        "status": "unsupported",
-        "executed": true,
-        "oracleVectors": {
-          "total": 13,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 13,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/clan-level.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "executed": 13,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 13
-        },
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-clan-core/src/clan_rules_ext.rs::alliance_is_chest"
-          ],
-          "runtime": [
-            "crates/l2-server/src/persistence.rs::set_clan_level",
-            "crates/l2-server/src/game_server/living_world.rs::review_clans"
-          ]
-        },
-        "knownDivergences": 0,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "clan.membership_exit",
-        "domain": "D6",
-        "title": "Voluntary leave and leader oust",
-        "conformanceClass": "runtime-path",
-        "handoffPriority": "P1",
-        "reason": "runtime-path: no pure-core executor (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); runtime implementation exists (3 symbol(s)) and needs a headless l2-server + TCP player client + temp SQLite DB (clan/siege/event state) harness. gapStatus=partial.",
-        "issue": "https://github.com/TON14/L2Solo/issues/325",
-        "status": "not-executed",
-        "executed": false,
-        "oracleVectors": {
-          "total": 6,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 0,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/clan-lifecycle.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": false,
-          "hasAdapter": false,
-          "executed": 0,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 0
-        },
-        "rustImpl": {
-          "pureCore": [],
-          "runtime": [
-            "crates/l2-server/src/game_server/clan.rs::on_request_withdrawal_pledge",
-            "crates/l2-server/src/game_server/clan.rs::on_request_oust_pledge_member",
-            "crates/l2-server/src/persistence.rs::remove_clan_member"
-          ]
-        },
-        "knownDivergences": 0,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "clan.privileges",
-        "domain": "D6",
-        "title": "C4 clan privilege bitmask and set rules",
-        "conformanceClass": "runtime-path",
-        "handoffPriority": "P1",
-        "reason": "runtime-path: no pure-core executor (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); runtime implementation exists (1 symbol(s)) and needs a headless l2-server + TCP player client + temp SQLite DB (clan/siege/event state) harness. gapStatus=partial.",
-        "issue": "https://github.com/TON14/L2Solo/issues/334",
-        "status": "not-executed",
-        "executed": false,
-        "oracleVectors": {
-          "total": 8,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 0,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/clan-lifecycle.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": false,
-          "hasAdapter": false,
-          "executed": 0,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 0
-        },
-        "rustImpl": {
-          "pureCore": [],
-          "runtime": [
-            "crates/l2-server/src/game_server/clan.rs::on_request_pledge_power"
-          ]
-        },
-        "knownDivergences": 0,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "clan.title_and_crest",
-        "domain": "D6",
-        "title": "Clan member title and crest constraints",
-        "conformanceClass": "runtime-path",
-        "handoffPriority": "P1",
-        "reason": "runtime-path: no pure-core executor (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); runtime implementation exists (4 symbol(s)) and needs a headless l2-server + TCP player client + temp SQLite DB (clan/siege/event state) harness. gapStatus=partial.",
-        "issue": "https://github.com/TON14/L2Solo/issues/325",
-        "status": "not-executed",
-        "executed": false,
-        "oracleVectors": {
-          "total": 12,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 0,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/clan-lifecycle.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": false,
-          "hasAdapter": false,
-          "executed": 0,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 0
-        },
-        "rustImpl": {
-          "pureCore": [],
-          "runtime": [
-            "crates/l2-server/src/game_server/clan.rs::on_request_give_nick_name",
-            "crates/l2-server/src/game_server/clan.rs::on_request_set_pledge_crest",
-            "crates/l2-server/src/game_server/clan.rs::on_request_pledge_crest",
-            "crates/l2-server/src/persistence.rs::set_clan_crest"
-          ]
-        },
-        "knownDivergences": 0,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "clan_war.relation_bits",
-        "domain": "D6",
-        "title": "Viewer-relative clan-war RelationChanged bits",
-        "conformanceClass": "uncovered",
-        "handoffPriority": "P1",
-        "reason": "uncovered: pure-core implementation exists (1 symbol(s)) and 4 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial; adapter registered but all 4 vectors are Unsupported (shape/runtime limitation); falls back to uncovered.",
-        "issue": "https://github.com/TON14/L2Solo/issues/334",
-        "status": "unsupported",
-        "executed": true,
-        "oracleVectors": {
-          "total": 4,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 4,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/clan-war.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "executed": 4,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 4
-        },
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-clan-core/src/clan_rules_ext.rs::war_relation"
-          ],
-          "runtime": [
-            "crates/l2-server/src/game_server/clan.rs::relation_mask_for_target",
-            "crates/l2-server/src/game_server/clan.rs::broadcast_relation_changed_for",
-            "crates/l2-server/src/game_server/bot_visibility.rs::relation_changed_from"
-          ]
-        },
-        "knownDivergences": 0,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
         "ruleId": "seven_signs.cycle_periods",
         "domain": "D6",
         "title": "Seven Signs cycle periods, transitions and carry-over",
@@ -11888,115 +10535,6 @@
             "crates/l2-server/src/game_server/seven_signs.rs::team_standings"
           ],
           "runtime": []
-        },
-        "knownDivergences": 0,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "siege.registration_eligibility",
-        "domain": "D6",
-        "title": "Siege registration eligibility and defender approval",
-        "conformanceClass": "uncovered",
-        "handoffPriority": "P1",
-        "reason": "uncovered: pure-core implementation exists (3 symbol(s)) and 14 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial; adapter registered but all 14 vectors are Unsupported (shape/runtime limitation); falls back to uncovered.",
-        "issue": "https://github.com/TON14/L2Solo/issues/334",
-        "status": "unsupported",
-        "executed": true,
-        "oracleVectors": {
-          "total": 14,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 14,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/siege-rules.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "executed": 14,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 14
-        },
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-siege-core/src/rules.rs::first_window",
-            "crates/l2-siege-core/src/rules.rs::next_start_at",
-            "crates/l2-siege-core/src/rules.rs::settings"
-          ],
-          "runtime": [
-            "crates/l2-server/src/game_server/siege.rs::build_view",
-            "crates/l2-server/src/game_server/siege.rs::castle_owner_id_for_clan"
-          ]
-        },
-        "knownDivergences": 0,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "siege.relation_bits",
-        "domain": "D6",
-        "title": "Viewer-relative siege RelationChanged contributions",
-        "conformanceClass": "uncovered",
-        "handoffPriority": "P1",
-        "reason": "uncovered: pure-core implementation exists (1 symbol(s)) and 10 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial; adapter registered but all 10 vectors are Unsupported (shape/runtime limitation); falls back to uncovered.",
-        "issue": "https://github.com/TON14/L2Solo/issues/334",
-        "status": "unsupported",
-        "executed": true,
-        "oracleVectors": {
-          "total": 10,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 10,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/siege-rules.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "executed": 10,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 10
-        },
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-siege-core/src/rules.rs::side"
-          ],
-          "runtime": [
-            "crates/l2-server/src/game_server/siege.rs::relation_bits",
-            "crates/l2-server/src/game_server/siege.rs::siege_enemies",
-            "crates/l2-server/src/game_server/clan.rs::relation_mask_for_target"
-          ]
         },
         "knownDivergences": 0,
         "modelCorrection": {
@@ -12324,9 +10862,17 @@
     "ruleIds": [
       "adena.wire_cap",
       "aggro.spawn_grace",
+      "clan.creation_requirements",
+      "clan.invite_acceptance",
+      "clan.invite_conditions",
+      "clan.join_cooldown",
+      "clan.level_requirements",
       "clan.member_limit",
+      "clan.membership_exit",
       "clan.name_validation",
+      "clan.privileges",
       "clan_war.direction_and_state",
+      "clan_war.relation_bits",
       "craft.recipe_data",
       "damage.life_steal",
       "damage.magic_formula",
@@ -12431,6 +10977,8 @@
       "shop.sell_price_and_guards",
       "shot.loading_consumption",
       "siege.castle_services_and_recovery",
+      "siege.registration_eligibility",
+      "siege.relation_bits",
       "siege.zone_and_territory",
       "skill.item_skill_use",
       "skillreq.weapon_mask_and_weapons_allowed",
@@ -12466,7 +11014,37 @@
         "reasons": []
       },
       {
+        "ruleId": "clan.creation_requirements",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "clan.invite_acceptance",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "clan.invite_conditions",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "clan.join_cooldown",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "clan.level_requirements",
+        "status": "pass",
+        "reasons": []
+      },
+      {
         "ruleId": "clan.member_limit",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "clan.membership_exit",
         "status": "pass",
         "reasons": []
       },
@@ -12476,7 +11054,17 @@
         "reasons": []
       },
       {
+        "ruleId": "clan.privileges",
+        "status": "pass",
+        "reasons": []
+      },
+      {
         "ruleId": "clan_war.direction_and_state",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "clan_war.relation_bits",
         "status": "pass",
         "reasons": []
       },
@@ -12997,6 +11585,16 @@
       },
       {
         "ruleId": "siege.castle_services_and_recovery",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "siege.registration_eligibility",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "siege.relation_bits",
         "status": "pass",
         "reasons": []
       },
@@ -32417,7 +31015,7 @@
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/325",
       "knownDivergences": 0,
-      "reason": "vector-executable: l2-c4-conformance adapter supported 1/10 vectors (pass 1, fail 0, unsupported 9).",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 10/10 vectors (pass 10, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-clan-core/src/rules.rs::validate_clan_name"
@@ -32427,20 +31025,86 @@
           "crates/l2-server/src/persistence.rs::create_clan"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
-      "status": "unsupported",
+      "status": "pass",
       "reasons": [
-        "adapter: 9 vector(s) unsupported"
+        "adapter: 10/10 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 10,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 10,
-        "adapterSupported": 1,
-        "unionLowerBound": 1,
-        "unionUpperBound": 1
+        "adapterSupported": 10,
+        "unionLowerBound": 10,
+        "unionUpperBound": 10
+      },
+      "oracleFiles": [
+        "oracle-vectors/clan-lifecycle.json"
+      ],
+      "referenceDivergenceIds": [],
+      "divergenceAssessment": null,
+      "modelCorrection": {
+        "level": null,
+        "label": null,
+        "decisionIds": [],
+        "doNotTreatAsFinal": false
+      },
+      "adapter": {
+        "expected": true,
+        "hasAdapter": true,
+        "vectors": 10,
+        "executed": 10,
+        "supported": 10,
+        "pass": 10,
+        "fail": 0,
+        "unsupported": 0,
+        "allUnsupported": false
+      },
+      "existingTests": {
+        "referenced": [],
+        "resolved": [],
+        "pass": 0,
+        "fail": 0,
+        "ignored": 0,
+        "missing": [],
+        "oracleTests": [],
+        "oracleVectorsExecuted": 0
+      }
+    },
+    {
+      "ruleId": "clan.dissolve",
+      "domain": "D6",
+      "title": "Clan dissolve releases members and clears titles",
+      "conformanceClass": "vector-executable",
+      "handoffPriority": "none",
+      "classification": "modeled-invariant",
+      "leanStatus": "proven",
+      "issue": "https://github.com/TON14/L2Solo/issues/325",
+      "knownDivergences": 0,
+      "reason": "vector-executable: l2-c4-conformance adapter supported 3/4 vectors (pass 3, fail 0, unsupported 1).",
+      "rustImpl": {
+        "pureCore": [],
+        "runtime": [
+          "crates/l2-server/src/game_server/clan.rs::handle_bypass_clan",
+          "crates/l2-server/src/persistence.rs::dissolve_clan"
+        ]
+      },
+      "blocking": false,
+      "executed": true,
+      "status": "unsupported",
+      "reasons": [
+        "adapter: 1 vector(s) unsupported"
+      ],
+      "oracleVectors": {
+        "total": 4,
+        "executableByExistingOracleTests": 0,
+        "executedByExistingOracleTests": 0,
+        "adapterHandled": 4,
+        "adapterSupported": 3,
+        "unionLowerBound": 3,
+        "unionUpperBound": 3
       },
       "oracleFiles": [
         "oracle-vectors/clan-lifecycle.json"
@@ -32465,78 +31129,12 @@
       "adapter": {
         "expected": true,
         "hasAdapter": true,
-        "vectors": 10,
-        "executed": 10,
-        "supported": 1,
-        "pass": 1,
-        "fail": 0,
-        "unsupported": 9,
-        "allUnsupported": false
-      },
-      "existingTests": {
-        "referenced": [],
-        "resolved": [],
-        "pass": 0,
-        "fail": 0,
-        "ignored": 0,
-        "missing": [],
-        "oracleTests": [],
-        "oracleVectorsExecuted": 0
-      }
-    },
-    {
-      "ruleId": "clan.dissolve",
-      "domain": "D6",
-      "title": "Clan dissolve releases members and clears titles",
-      "conformanceClass": "runtime-path",
-      "handoffPriority": "P1",
-      "classification": "modeled-invariant",
-      "leanStatus": "proven",
-      "issue": "https://github.com/TON14/L2Solo/issues/325",
-      "knownDivergences": 0,
-      "reason": "runtime-path: no pure-core executor (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); runtime implementation exists (2 symbol(s)) and needs a headless l2-server + TCP player client + temp SQLite DB (clan/siege/event state) harness. gapStatus=partial.",
-      "rustImpl": {
-        "pureCore": [],
-        "runtime": [
-          "crates/l2-server/src/game_server/clan.rs::handle_bypass_clan",
-          "crates/l2-server/src/persistence.rs::dissolve_clan"
-        ]
-      },
-      "blocking": false,
-      "executed": false,
-      "status": "not-executed",
-      "reasons": [
-        "no executor mapped (no existing test and no adapter)"
-      ],
-      "oracleVectors": {
-        "total": 4,
-        "executableByExistingOracleTests": 0,
-        "executedByExistingOracleTests": 0,
-        "adapterHandled": 0,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
-      },
-      "oracleFiles": [
-        "oracle-vectors/clan-lifecycle.json"
-      ],
-      "referenceDivergenceIds": [],
-      "divergenceAssessment": null,
-      "modelCorrection": {
-        "level": null,
-        "label": null,
-        "decisionIds": [],
-        "doNotTreatAsFinal": false
-      },
-      "adapter": {
-        "expected": false,
-        "hasAdapter": false,
         "vectors": 4,
-        "executed": 0,
-        "supported": 0,
-        "pass": 0,
+        "executed": 4,
+        "supported": 3,
+        "pass": 3,
         "fail": 0,
-        "unsupported": 0,
+        "unsupported": 1,
         "allUnsupported": false
       },
       "existingTests": {
@@ -32554,13 +31152,13 @@
       "ruleId": "clan.invite_acceptance",
       "domain": "D6",
       "title": "Clan invite acceptance revalidation and commit",
-      "conformanceClass": "runtime-path",
-      "handoffPriority": "P1",
+      "conformanceClass": "vector-executable",
+      "handoffPriority": "none",
       "classification": "modeled-invariant",
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/325",
       "knownDivergences": 0,
-      "reason": "runtime-path: no pure-core executor (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); runtime implementation exists (2 symbol(s)) and needs a headless l2-server + TCP player client + temp SQLite DB (clan/siege/event state) harness. gapStatus=partial.",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 8/8 vectors (pass 8, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -32568,20 +31166,20 @@
           "crates/l2-server/src/persistence.rs::add_clan_member"
         ]
       },
-      "blocking": false,
-      "executed": false,
-      "status": "not-executed",
+      "blocking": true,
+      "executed": true,
+      "status": "pass",
       "reasons": [
-        "no executor mapped (no existing test and no adapter)"
+        "adapter: 8/8 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 8,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 0,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterHandled": 8,
+        "adapterSupported": 8,
+        "unionLowerBound": 8,
+        "unionUpperBound": 8
       },
       "oracleFiles": [
         "oracle-vectors/clan-lifecycle.json"
@@ -32595,12 +31193,12 @@
         "doNotTreatAsFinal": false
       },
       "adapter": {
-        "expected": false,
-        "hasAdapter": false,
+        "expected": true,
+        "hasAdapter": true,
         "vectors": 8,
-        "executed": 0,
-        "supported": 0,
-        "pass": 0,
+        "executed": 8,
+        "supported": 8,
+        "pass": 8,
         "fail": 0,
         "unsupported": 0,
         "allUnsupported": false
@@ -32620,13 +31218,13 @@
       "ruleId": "clan.invite_conditions",
       "domain": "D6",
       "title": "Clan invite conditions and rejection order",
-      "conformanceClass": "uncovered",
-      "handoffPriority": "P1",
+      "conformanceClass": "vector-executable",
+      "handoffPriority": "none",
       "classification": "modeled-invariant",
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/325",
       "knownDivergences": 0,
-      "reason": "uncovered: pure-core implementation exists (1 symbol(s)) and 13 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial; adapter registered but all 13 vectors are Unsupported (shape/runtime limitation); falls back to uncovered.",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 13/13 vectors (pass 13, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-clan-core/src/rules.rs::member_limit"
@@ -32635,35 +31233,26 @@
           "crates/l2-server/src/game_server/clan.rs::on_request_join_pledge"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
-      "status": "unsupported",
+      "status": "pass",
       "reasons": [
-        "adapter: 13 vector(s) unsupported"
+        "adapter: 13/13 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 13,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 13,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterSupported": 13,
+        "unionLowerBound": 13,
+        "unionUpperBound": 13
       },
       "oracleFiles": [
         "oracle-vectors/clan-lifecycle.json"
       ],
       "referenceDivergenceIds": [],
-      "divergenceAssessment": {
-        "kind": "unsupported",
-        "verdict": "unsupported",
-        "label": "adapter limitation (not a mismatch)",
-        "matchingDivergenceIds": [],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "adapter limitation (not a mismatch); no matching reference divergence",
-        "divergences": []
-      },
+      "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -32675,11 +31264,11 @@
         "hasAdapter": true,
         "vectors": 13,
         "executed": 13,
-        "supported": 0,
-        "pass": 0,
+        "supported": 13,
+        "pass": 13,
         "fail": 0,
-        "unsupported": 13,
-        "allUnsupported": true
+        "unsupported": 0,
+        "allUnsupported": false
       },
       "existingTests": {
         "referenced": [],
@@ -32696,13 +31285,13 @@
       "ruleId": "clan.join_cooldown",
       "domain": "D6",
       "title": "24h clan join cooldown on leave/oust",
-      "conformanceClass": "runtime-path",
-      "handoffPriority": "P1",
+      "conformanceClass": "vector-executable",
+      "handoffPriority": "none",
       "classification": "modeled-invariant",
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/325",
       "knownDivergences": 0,
-      "reason": "runtime-path: no pure-core executor (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); runtime implementation exists (4 symbol(s)) and needs a headless l2-server + TCP player client + temp SQLite DB (clan/siege/event state) harness. gapStatus=partial.",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 4/4 vectors (pass 4, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -32712,20 +31301,20 @@
           "crates/l2-server/src/game_server/clan.rs::on_request_oust_pledge_member"
         ]
       },
-      "blocking": false,
-      "executed": false,
-      "status": "not-executed",
+      "blocking": true,
+      "executed": true,
+      "status": "pass",
       "reasons": [
-        "no executor mapped (no existing test and no adapter)"
+        "adapter: 4/4 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 4,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 0,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterHandled": 4,
+        "adapterSupported": 4,
+        "unionLowerBound": 4,
+        "unionUpperBound": 4
       },
       "oracleFiles": [
         "oracle-vectors/clan-lifecycle.json"
@@ -32739,12 +31328,12 @@
         "doNotTreatAsFinal": false
       },
       "adapter": {
-        "expected": false,
-        "hasAdapter": false,
+        "expected": true,
+        "hasAdapter": true,
         "vectors": 4,
-        "executed": 0,
-        "supported": 0,
-        "pass": 0,
+        "executed": 4,
+        "supported": 4,
+        "pass": 4,
         "fail": 0,
         "unsupported": 0,
         "allUnsupported": false
@@ -32764,13 +31353,13 @@
       "ruleId": "clan.level_requirements",
       "domain": "D6",
       "title": "C4 clan level-up cost table and cap",
-      "conformanceClass": "runtime-path",
-      "handoffPriority": "P1",
+      "conformanceClass": "vector-executable",
+      "handoffPriority": "none",
       "classification": "modeled-invariant",
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/326",
       "knownDivergences": 0,
-      "reason": "runtime-path: no pure-core executor (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); runtime implementation exists (2 symbol(s)) and needs a headless l2-server + TCP player client + temp SQLite DB (clan/siege/event state) harness. gapStatus=partial.",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 6/6 vectors (pass 6, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -32778,20 +31367,20 @@
           "crates/l2-server/src/persistence.rs::set_clan_level"
         ]
       },
-      "blocking": false,
-      "executed": false,
-      "status": "not-executed",
+      "blocking": true,
+      "executed": true,
+      "status": "pass",
       "reasons": [
-        "no executor mapped (no existing test and no adapter)"
+        "adapter: 6/6 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 6,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 0,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterHandled": 6,
+        "adapterSupported": 6,
+        "unionLowerBound": 6,
+        "unionUpperBound": 6
       },
       "oracleFiles": [
         "oracle-vectors/clan-level.json"
@@ -32805,12 +31394,12 @@
         "doNotTreatAsFinal": false
       },
       "adapter": {
-        "expected": false,
-        "hasAdapter": false,
+        "expected": true,
+        "hasAdapter": true,
         "vectors": 6,
-        "executed": 0,
-        "supported": 0,
-        "pass": 0,
+        "executed": 6,
+        "supported": 6,
+        "pass": 6,
         "fail": 0,
         "unsupported": 0,
         "allUnsupported": false
@@ -32830,13 +31419,13 @@
       "ruleId": "clan.level_up_cost",
       "domain": "D6",
       "title": "Clan level-up SP/Adena/proof-item deduction and serialization",
-      "conformanceClass": "uncovered",
-      "handoffPriority": "P1",
+      "conformanceClass": "vector-executable",
+      "handoffPriority": "none",
       "classification": "modeled-invariant",
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/326",
       "knownDivergences": 0,
-      "reason": "uncovered: pure-core implementation exists (1 symbol(s)) and 13 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial; adapter registered but all 13 vectors are Unsupported (shape/runtime limitation); falls back to uncovered.",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 7/13 vectors (pass 7, fail 0, unsupported 6).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-clan-core/src/clan_rules_ext.rs::alliance_is_chest"
@@ -32850,16 +31439,16 @@
       "executed": true,
       "status": "unsupported",
       "reasons": [
-        "adapter: 13 vector(s) unsupported"
+        "adapter: 6 vector(s) unsupported"
       ],
       "oracleVectors": {
         "total": 13,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 13,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterSupported": 7,
+        "unionLowerBound": 7,
+        "unionUpperBound": 7
       },
       "oracleFiles": [
         "oracle-vectors/clan-level.json"
@@ -32886,11 +31475,11 @@
         "hasAdapter": true,
         "vectors": 13,
         "executed": 13,
-        "supported": 0,
-        "pass": 0,
+        "supported": 7,
+        "pass": 7,
         "fail": 0,
-        "unsupported": 13,
-        "allUnsupported": true
+        "unsupported": 6,
+        "allUnsupported": false
       },
       "existingTests": {
         "referenced": [],
@@ -32976,13 +31565,13 @@
       "ruleId": "clan.membership_exit",
       "domain": "D6",
       "title": "Voluntary leave and leader oust",
-      "conformanceClass": "runtime-path",
-      "handoffPriority": "P1",
+      "conformanceClass": "vector-executable",
+      "handoffPriority": "none",
       "classification": "modeled-invariant",
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/325",
       "knownDivergences": 0,
-      "reason": "runtime-path: no pure-core executor (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); runtime implementation exists (3 symbol(s)) and needs a headless l2-server + TCP player client + temp SQLite DB (clan/siege/event state) harness. gapStatus=partial.",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 6/6 vectors (pass 6, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -32991,20 +31580,20 @@
           "crates/l2-server/src/persistence.rs::remove_clan_member"
         ]
       },
-      "blocking": false,
-      "executed": false,
-      "status": "not-executed",
+      "blocking": true,
+      "executed": true,
+      "status": "pass",
       "reasons": [
-        "no executor mapped (no existing test and no adapter)"
+        "adapter: 6/6 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 6,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 0,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterHandled": 6,
+        "adapterSupported": 6,
+        "unionLowerBound": 6,
+        "unionUpperBound": 6
       },
       "oracleFiles": [
         "oracle-vectors/clan-lifecycle.json"
@@ -33018,12 +31607,12 @@
         "doNotTreatAsFinal": false
       },
       "adapter": {
-        "expected": false,
-        "hasAdapter": false,
+        "expected": true,
+        "hasAdapter": true,
         "vectors": 6,
-        "executed": 0,
-        "supported": 0,
-        "pass": 0,
+        "executed": 6,
+        "supported": 6,
+        "pass": 6,
         "fail": 0,
         "unsupported": 0,
         "allUnsupported": false
@@ -33112,33 +31701,33 @@
       "ruleId": "clan.privileges",
       "domain": "D6",
       "title": "C4 clan privilege bitmask and set rules",
-      "conformanceClass": "runtime-path",
-      "handoffPriority": "P1",
+      "conformanceClass": "vector-executable",
+      "handoffPriority": "none",
       "classification": "modeled-invariant",
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/334",
       "knownDivergences": 0,
-      "reason": "runtime-path: no pure-core executor (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); runtime implementation exists (1 symbol(s)) and needs a headless l2-server + TCP player client + temp SQLite DB (clan/siege/event state) harness. gapStatus=partial.",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 8/8 vectors (pass 8, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
           "crates/l2-server/src/game_server/clan.rs::on_request_pledge_power"
         ]
       },
-      "blocking": false,
-      "executed": false,
-      "status": "not-executed",
+      "blocking": true,
+      "executed": true,
+      "status": "pass",
       "reasons": [
-        "no executor mapped (no existing test and no adapter)"
+        "adapter: 8/8 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 8,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 0,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterHandled": 8,
+        "adapterSupported": 8,
+        "unionLowerBound": 8,
+        "unionUpperBound": 8
       },
       "oracleFiles": [
         "oracle-vectors/clan-lifecycle.json"
@@ -33152,12 +31741,12 @@
         "doNotTreatAsFinal": false
       },
       "adapter": {
-        "expected": false,
-        "hasAdapter": false,
+        "expected": true,
+        "hasAdapter": true,
         "vectors": 8,
-        "executed": 0,
-        "supported": 0,
-        "pass": 0,
+        "executed": 8,
+        "supported": 8,
+        "pass": 8,
         "fail": 0,
         "unsupported": 0,
         "allUnsupported": false
@@ -33177,13 +31766,13 @@
       "ruleId": "clan.title_and_crest",
       "domain": "D6",
       "title": "Clan member title and crest constraints",
-      "conformanceClass": "runtime-path",
-      "handoffPriority": "P1",
+      "conformanceClass": "vector-executable",
+      "handoffPriority": "none",
       "classification": "modeled-invariant",
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/325",
       "knownDivergences": 0,
-      "reason": "runtime-path: no pure-core executor (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); runtime implementation exists (4 symbol(s)) and needs a headless l2-server + TCP player client + temp SQLite DB (clan/siege/event state) harness. gapStatus=partial.",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 10/12 vectors (pass 10, fail 0, unsupported 2).",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -33194,25 +31783,34 @@
         ]
       },
       "blocking": false,
-      "executed": false,
-      "status": "not-executed",
+      "executed": true,
+      "status": "unsupported",
       "reasons": [
-        "no executor mapped (no existing test and no adapter)"
+        "adapter: 2 vector(s) unsupported"
       ],
       "oracleVectors": {
         "total": 12,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 0,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterHandled": 12,
+        "adapterSupported": 10,
+        "unionLowerBound": 10,
+        "unionUpperBound": 10
       },
       "oracleFiles": [
         "oracle-vectors/clan-lifecycle.json"
       ],
       "referenceDivergenceIds": [],
-      "divergenceAssessment": null,
+      "divergenceAssessment": {
+        "kind": "unsupported",
+        "verdict": "unsupported",
+        "label": "adapter limitation (not a mismatch)",
+        "matchingDivergenceIds": [],
+        "crosswalkApplied": false,
+        "issue": null,
+        "note": "adapter limitation (not a mismatch); no matching reference divergence",
+        "divergences": []
+      },
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -33220,14 +31818,14 @@
         "doNotTreatAsFinal": false
       },
       "adapter": {
-        "expected": false,
-        "hasAdapter": false,
+        "expected": true,
+        "hasAdapter": true,
         "vectors": 12,
-        "executed": 0,
-        "supported": 0,
-        "pass": 0,
+        "executed": 12,
+        "supported": 10,
+        "pass": 10,
         "fail": 0,
-        "unsupported": 0,
+        "unsupported": 2,
         "allUnsupported": false
       },
       "existingTests": {
@@ -33682,13 +32280,13 @@
       "ruleId": "clan_war.relation_bits",
       "domain": "D6",
       "title": "Viewer-relative clan-war RelationChanged bits",
-      "conformanceClass": "uncovered",
-      "handoffPriority": "P1",
+      "conformanceClass": "vector-executable",
+      "handoffPriority": "none",
       "classification": "modeled-invariant",
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/334",
       "knownDivergences": 0,
-      "reason": "uncovered: pure-core implementation exists (1 symbol(s)) and 4 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial; adapter registered but all 4 vectors are Unsupported (shape/runtime limitation); falls back to uncovered.",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 4/4 vectors (pass 4, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-clan-core/src/clan_rules_ext.rs::war_relation"
@@ -33699,35 +32297,26 @@
           "crates/l2-server/src/game_server/bot_visibility.rs::relation_changed_from"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
-      "status": "unsupported",
+      "status": "pass",
       "reasons": [
-        "adapter: 4 vector(s) unsupported"
+        "adapter: 4/4 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 4,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 4,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterSupported": 4,
+        "unionLowerBound": 4,
+        "unionUpperBound": 4
       },
       "oracleFiles": [
         "oracle-vectors/clan-war.json"
       ],
       "referenceDivergenceIds": [],
-      "divergenceAssessment": {
-        "kind": "unsupported",
-        "verdict": "unsupported",
-        "label": "adapter limitation (not a mismatch)",
-        "matchingDivergenceIds": [],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "adapter limitation (not a mismatch); no matching reference divergence",
-        "divergences": []
-      },
+      "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -33739,11 +32328,11 @@
         "hasAdapter": true,
         "vectors": 4,
         "executed": 4,
-        "supported": 0,
-        "pass": 0,
+        "supported": 4,
+        "pass": 4,
         "fail": 0,
-        "unsupported": 4,
-        "allUnsupported": true
+        "unsupported": 0,
+        "allUnsupported": false
       },
       "existingTests": {
         "referenced": [],
@@ -35563,13 +34152,13 @@
       "ruleId": "siege.headquarters_and_siege_skills",
       "domain": "D6",
       "title": "Headquarters placement and siege skill gates",
-      "conformanceClass": "uncovered",
-      "handoffPriority": "P0",
+      "conformanceClass": "vector-executable",
+      "handoffPriority": "none",
       "classification": "modeled-invariant",
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/334",
       "knownDivergences": 0,
-      "reason": "uncovered: pure-core implementation exists (2 symbol(s)) and 17 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=open; adapter registered but all 17 vectors are Unsupported (shape/runtime limitation); falls back to uncovered.",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 8/17 vectors (pass 8, fail 0, unsupported 9).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-siege-core/src/rules.rs::SEAL",
@@ -35583,16 +34172,16 @@
       "executed": true,
       "status": "unsupported",
       "reasons": [
-        "adapter: 17 vector(s) unsupported"
+        "adapter: 9 vector(s) unsupported"
       ],
       "oracleVectors": {
         "total": 17,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 17,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterSupported": 8,
+        "unionLowerBound": 8,
+        "unionUpperBound": 8
       },
       "oracleFiles": [
         "oracle-vectors/siege-rules.json"
@@ -35619,11 +34208,11 @@
         "hasAdapter": true,
         "vectors": 17,
         "executed": 17,
-        "supported": 0,
-        "pass": 0,
+        "supported": 8,
+        "pass": 8,
         "fail": 0,
-        "unsupported": 17,
-        "allUnsupported": true
+        "unsupported": 9,
+        "allUnsupported": false
       },
       "existingTests": {
         "referenced": [],
@@ -35640,13 +34229,13 @@
       "ruleId": "siege.registration_eligibility",
       "domain": "D6",
       "title": "Siege registration eligibility and defender approval",
-      "conformanceClass": "uncovered",
-      "handoffPriority": "P1",
+      "conformanceClass": "vector-executable",
+      "handoffPriority": "none",
       "classification": "modeled-invariant",
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/334",
       "knownDivergences": 0,
-      "reason": "uncovered: pure-core implementation exists (3 symbol(s)) and 14 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial; adapter registered but all 14 vectors are Unsupported (shape/runtime limitation); falls back to uncovered.",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 14/14 vectors (pass 14, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-siege-core/src/rules.rs::first_window",
@@ -35658,35 +34247,26 @@
           "crates/l2-server/src/game_server/siege.rs::castle_owner_id_for_clan"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
-      "status": "unsupported",
+      "status": "pass",
       "reasons": [
-        "adapter: 14 vector(s) unsupported"
+        "adapter: 14/14 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 14,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 14,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterSupported": 14,
+        "unionLowerBound": 14,
+        "unionUpperBound": 14
       },
       "oracleFiles": [
         "oracle-vectors/siege-rules.json"
       ],
       "referenceDivergenceIds": [],
-      "divergenceAssessment": {
-        "kind": "unsupported",
-        "verdict": "unsupported",
-        "label": "adapter limitation (not a mismatch)",
-        "matchingDivergenceIds": [],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "adapter limitation (not a mismatch); no matching reference divergence",
-        "divergences": []
-      },
+      "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -35698,11 +34278,11 @@
         "hasAdapter": true,
         "vectors": 14,
         "executed": 14,
-        "supported": 0,
-        "pass": 0,
+        "supported": 14,
+        "pass": 14,
         "fail": 0,
-        "unsupported": 14,
-        "allUnsupported": true
+        "unsupported": 0,
+        "allUnsupported": false
       },
       "existingTests": {
         "referenced": [],
@@ -35719,13 +34299,13 @@
       "ruleId": "siege.relation_bits",
       "domain": "D6",
       "title": "Viewer-relative siege RelationChanged contributions",
-      "conformanceClass": "uncovered",
-      "handoffPriority": "P1",
+      "conformanceClass": "vector-executable",
+      "handoffPriority": "none",
       "classification": "modeled-invariant",
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/334",
       "knownDivergences": 0,
-      "reason": "uncovered: pure-core implementation exists (1 symbol(s)) and 10 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial; adapter registered but all 10 vectors are Unsupported (shape/runtime limitation); falls back to uncovered.",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 10/10 vectors (pass 10, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-siege-core/src/rules.rs::side"
@@ -35736,35 +34316,26 @@
           "crates/l2-server/src/game_server/clan.rs::relation_mask_for_target"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
-      "status": "unsupported",
+      "status": "pass",
       "reasons": [
-        "adapter: 10 vector(s) unsupported"
+        "adapter: 10/10 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 10,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 10,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterSupported": 10,
+        "unionLowerBound": 10,
+        "unionUpperBound": 10
       },
       "oracleFiles": [
         "oracle-vectors/siege-rules.json"
       ],
       "referenceDivergenceIds": [],
-      "divergenceAssessment": {
-        "kind": "unsupported",
-        "verdict": "unsupported",
-        "label": "adapter limitation (not a mismatch)",
-        "matchingDivergenceIds": [],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "adapter limitation (not a mismatch); no matching reference divergence",
-        "divergences": []
-      },
+      "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -35776,11 +34347,11 @@
         "hasAdapter": true,
         "vectors": 10,
         "executed": 10,
-        "supported": 0,
-        "pass": 0,
+        "supported": 10,
+        "pass": 10,
         "fail": 0,
-        "unsupported": 10,
-        "allUnsupported": true
+        "unsupported": 0,
+        "allUnsupported": false
       },
       "existingTests": {
         "referenced": [],
