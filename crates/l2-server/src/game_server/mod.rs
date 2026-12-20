@@ -1333,6 +1333,13 @@ impl GameRuntime {
             self.opts.show_monster_level,
             &mut outbound,
         );
+        tick_npc_wander(
+            &self.world_data,
+            &mut state,
+            now_ms,
+            self.opts.aoi_radius,
+            &mut outbound,
+        );
 
         // Native living world: one scheduler pass per second. The living world
         // and observer use wall-clock epoch milliseconds so persisted rows,
@@ -2008,6 +2015,8 @@ mod tests {
             clan_ally_id: 0,
             clan_ally_crest_id: 0,
             clan_leader_id: 0,
+            clan_join_expiry_time: 0,
+            clan_create_expiry_time: 0,
             items,
             passive_skills: Vec::new(),
         };
@@ -3512,6 +3521,9 @@ mod tests {
             state_attack: false,
             combat: None,
             spoil: None,
+            home_x: 0,
+            home_y: 0,
+            home_z: 0,
         };
         let cat_snap = l2_hot_world_core::EntitySnapshot {
             entity_id: 1_033_995,

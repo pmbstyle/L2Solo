@@ -99,6 +99,9 @@ pub(super) struct NpcInstance {
     pub show_summon_animation: bool,
     pub combat: Option<NpcCombatState>,
     pub spoil: Option<NpcSpoilState>,
+    pub home_x: i32,
+    pub home_y: i32,
+    pub home_z: i32,
 }
 
 #[derive(Debug, Clone)]
@@ -176,6 +179,12 @@ pub(super) struct NpcWorld {
     pub aggro_spawn_at_ms: u64,
     /// Next 1 Hz auto-aggro sweep deadline.
     pub next_aggro_sweep_ms: u64,
+    /// Next 1 Hz idle NPC wander sweep deadline.
+    pub next_wander_tick_ms: u64,
+    /// Rotating cursor into AOI wander candidates so NPCs past index 32 are visited.
+    pub wander_cursor: usize,
+    /// NPCs currently executing an idle wander or post-combat return-home walk.
+    pub active_wander_npcs: HashSet<u32>,
     /// Last overhit-eligible hit context per living NPC: `(attacker_id,
     /// OverhitInput)`, consumed by the kill-reward path on death and cleared by
     /// any subsequent non-overhit hit or corpse decay.
@@ -203,6 +212,9 @@ impl NpcWorld {
             rng: CombatRng::new(seed),
             aggro_spawn_at_ms: 0,
             next_aggro_sweep_ms: 0,
+            next_wander_tick_ms: 0,
+            wander_cursor: 0,
+            active_wander_npcs: HashSet::new(),
             overhit_context: HashMap::new(),
         }
     }
@@ -220,6 +232,9 @@ impl NpcWorld {
         self.pending_respawns.clear();
         self.aggro_spawn_at_ms = 0;
         self.next_aggro_sweep_ms = 0;
+        self.next_wander_tick_ms = 0;
+        self.wander_cursor = 0;
+        self.active_wander_npcs.clear();
         self.overhit_context.clear();
     }
 
@@ -331,7 +346,7 @@ pub(super) fn respawn_delay_ms(respawn_sec: u32, bias_sec: u32, rng: &mut Combat
     delay_ms.max(0) as u64
 }
 
-fn point_in_polygon(x: f64, y: f64, bounds: &[NpcTerritoryBound]) -> bool {
+pub(super) fn point_in_polygon(x: f64, y: f64, bounds: &[NpcTerritoryBound]) -> bool {
     let n = bounds.len();
     if n < 3 {
         return false;
@@ -487,6 +502,9 @@ pub(super) fn spawn_instance_from_blueprint(
             state_attack: false,
             combat: None,
             spoil: None,
+            home_x: loc_x,
+            home_y: loc_y,
+            home_z: loc_z,
         },
     );
 
@@ -751,6 +769,275 @@ pub(super) fn tick_npc_lifecycle(
     }
 }
 
+fn npc_territory_membership(
+    blueprint: Option<&Arc<SpawnBlueprint>>,
+    nx: f64,
+    ny: f64,
+    home_x: f64,
+    home_y: f64,
+) -> (Option<bool>, Option<bool>) {
+    let Some(bp) = blueprint else {
+        return (None, None);
+    };
+    if bp.bounds.len() < 3 {
+        return (None, None);
+    }
+    (
+        Some(point_in_polygon(nx, ny, &bp.bounds)),
+        Some(point_in_polygon(home_x, home_y, &bp.bounds)),
+    )
+}
+
+fn start_npc_walk(
+    state: &mut WorldState,
+    npc_id: u32,
+    cur_x: f64,
+    cur_y: f64,
+    cur_z: f64,
+    dest_x: f64,
+    dest_y: f64,
+    dest_z: f64,
+    walk_spd: i32,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
+    let ix = f64_to_i32(cur_x);
+    let iy = f64_to_i32(cur_y);
+    let iz = f64_to_i32(cur_z);
+    let dx = f64_to_i32(dest_x);
+    let dy = f64_to_i32(dest_y);
+    let dz = f64_to_i32(dest_z);
+    if dx == ix && dy == iy {
+        return false;
+    }
+    if !state
+        .hot_world
+        .set_destination(npc_id, dx as f32, dy as f32, dz as f32, walk_spd as f32)
+    {
+        return false;
+    }
+    let switched_to_walk = if let Some(npc) = state.npc_world.npcs.get_mut(&npc_id) {
+        npc.head = compute_l2_heading(f64::from(dx - ix), f64::from(dy - iy), npc.head);
+        let was_running = npc.state_run;
+        npc.state_run = false;
+        was_running
+    } else {
+        false
+    };
+    state.npc_world.active_wander_npcs.insert(npc_id);
+    if switched_to_walk {
+        let walk_pkt = l2_c4_protocol::game_responses::encode_walk_and_run(npc_id as i32, 0);
+        broadcast_to_npc_viewers(state, npc_id, None, &walk_pkt, outbound);
+    }
+    let move_pkt = encode_move_to_location(npc_id as i32, dx, dy, dz, ix, iy, iz);
+    broadcast_to_npc_viewers(state, npc_id, None, &move_pkt, outbound);
+    true
+}
+
+/// Checks if a post-combat living NPC is away from its spawn home and starts a
+/// walk back toward `(home_x, home_y, home_z)` (`npc.ai.wander_return`).
+pub(super) fn npc_return_home_step(
+    state: &mut WorldState,
+    npc_id: u32,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
+    use l2_hot_world_core::npc_ai::{
+        compute_wander_destination, npc_is_away_from_home, WANDER_AWAY_THRESHOLD,
+    };
+
+    let Some(snap) = state.hot_world.get_entity(npc_id) else {
+        return false;
+    };
+    if (snap.flags & FLAG_ALIVE) == 0 || (snap.flags & FLAG_TOWN_GUARD) != 0 {
+        return false;
+    }
+    let Some(npc) = state.npc_world.npcs.get(&npc_id) else {
+        return false;
+    };
+    if npc.dead
+        || npc.combat.is_some()
+        || npc.blueprint.is_none()
+        || npc.template.kind != "Monster"
+        || npc.template.raid_boss
+        || npc.template.walk_spd <= 0
+    {
+        return false;
+    }
+    let nx = f64::from(snap.x);
+    let ny = f64::from(snap.y);
+    let nz = f64::from(snap.z);
+    let hx = f64::from(npc.home_x);
+    let hy = f64::from(npc.home_y);
+    let hz = f64::from(npc.home_z);
+    let dist_home = (nx - hx).hypot(ny - hy);
+    let (inside_from, home_inside) =
+        npc_territory_membership(npc.blueprint.as_ref(), nx, ny, hx, hy);
+    if !npc_is_away_from_home(dist_home, inside_from, home_inside) {
+        return false;
+    }
+    let (away, dest_x, dest_y, _) =
+        compute_wander_destination(nx, ny, nz, hx, hy, 0.5, dist_home.max(WANDER_AWAY_THRESHOLD));
+    let (tx, ty) = if away { (dest_x, dest_y) } else { (hx, hy) };
+    let walk_spd = npc.template.walk_spd;
+    start_npc_walk(state, npc_id, nx, ny, nz, tx, ty, hz, walk_spd, outbound)
+}
+
+/// Bounded 1 Hz idle NPC wander and return-home sweep (`npc.ai.wander_return`).
+///
+/// Only evaluates living monster NPCs inside online players' AOI radius and
+/// enforces `WANDER_MAX_ACTIVE_WALKS` / `WANDER_MAX_GEO_CHECKS` per tick.
+pub(super) fn tick_npc_wander(
+    world_data: &LoadedWorldData,
+    state: &mut WorldState,
+    now_ms: u64,
+    aoi_radius: f64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    use l2_hot_world_core::npc_ai::{
+        compute_wander_destination, is_npc_wander_eligible, npc_is_away_from_home,
+        should_wander_this_tick, WanderEligibilityInput, WANDER_AWAY_THRESHOLD,
+        WANDER_MAX_ACTIVE_WALKS, WANDER_MAX_GEO_CHECKS, WANDER_WALK_RATE,
+    };
+
+    if now_ms < state.npc_world.next_wander_tick_ms {
+        return;
+    }
+    state.npc_world.next_wander_tick_ms = now_ms.saturating_add(1_000);
+
+    // Sync AOI positions for active wanderers and prune stopped/dead/fighting ones.
+    let mut finished = Vec::new();
+    for &npc_id in &state.npc_world.active_wander_npcs {
+        let Some(snap) = state.hot_world.get_entity(npc_id) else {
+            finished.push(npc_id);
+            continue;
+        };
+        state
+            .aoi_grid
+            .upsert(npc_id, f64::from(snap.x), f64::from(snap.y));
+        let moving = (snap.flags & l2_hot_world_core::FLAG_MOVING) != 0;
+        let alive = (snap.flags & FLAG_ALIVE) != 0;
+        let in_combat = state
+            .npc_world
+            .npcs
+            .get(&npc_id)
+            .is_none_or(|n| n.dead || n.combat.is_some());
+        if !moving || !alive || in_combat {
+            finished.push(npc_id);
+        }
+    }
+    for npc_id in finished {
+        state.npc_world.active_wander_npcs.remove(&npc_id);
+    }
+
+    if state.npc_world.active_wander_npcs.len() >= WANDER_MAX_ACTIVE_WALKS {
+        return;
+    }
+
+    let player_coords: Vec<(f64, f64)> = state
+        .char_to_conn
+        .keys()
+        .filter_map(|&cid| {
+            let snap = state.hot_world.get_entity(cid as u32)?;
+            Some((f64::from(snap.x), f64::from(snap.y)))
+        })
+        .collect();
+    if player_coords.is_empty() {
+        return;
+    }
+
+    let mut seen = HashSet::new();
+    let mut candidates = Vec::new();
+    for (px, py) in player_coords {
+        for entity_id in state.aoi_grid.query_radius(px, py, aoi_radius) {
+            if entity_id >= INITIAL_NPC_OBJECT_ID
+                && state.npc_world.npcs.contains_key(&entity_id)
+                && seen.insert(entity_id)
+            {
+                candidates.push(entity_id);
+            }
+        }
+    }
+
+    let cand_len = candidates.len();
+    if cand_len == 0 {
+        return;
+    }
+    let start_idx = state.npc_world.wander_cursor % cand_len;
+    let mut visited = 0usize;
+    let mut checked = 0usize;
+    for offset in 0..cand_len {
+        if checked >= WANDER_MAX_GEO_CHECKS
+            || state.npc_world.active_wander_npcs.len() >= WANDER_MAX_ACTIVE_WALKS
+        {
+            break;
+        }
+        visited += 1;
+        let npc_id = candidates[(start_idx + offset) % cand_len];
+        let Some(snap) = state.hot_world.get_entity(npc_id) else {
+            continue;
+        };
+        let Some(npc) = state.npc_world.npcs.get(&npc_id) else {
+            continue;
+        };
+        let input = WanderEligibilityInput {
+            kind: &npc.template.kind,
+            has_spawn_def: npc.blueprint.is_some(),
+            siege_guard: false,
+            excluded: world_data
+                .npc_wander_exclusions
+                .contains(&npc.template.self_id),
+            raid_boss: npc.template.raid_boss,
+            summon: state.npc_world.summons.contains_key(&npc_id),
+            pet: false,
+            minion: false,
+            quest_monster: false,
+            town_guard: (snap.flags & FLAG_TOWN_GUARD) != 0,
+            alive: !npc.dead && (snap.flags & FLAG_ALIVE) != 0,
+            in_combat: npc.combat.is_some() || (snap.flags & FLAG_COMBAT) != 0,
+            in_motion: (snap.flags & l2_hot_world_core::FLAG_MOVING) != 0,
+            blocked: false,
+            invisible: false,
+            walk_spd: f64::from(npc.template.walk_spd),
+        };
+        if !is_npc_wander_eligible(&input) {
+            continue;
+        }
+        checked += 1;
+
+        let nx = f64::from(snap.x);
+        let ny = f64::from(snap.y);
+        let nz = f64::from(snap.z);
+        let hx = f64::from(npc.home_x);
+        let hy = f64::from(npc.home_y);
+        let hz = f64::from(npc.home_z);
+        let walk_spd = npc.template.walk_spd;
+        let dist_home = (nx - hx).hypot(ny - hy);
+        let (inside_from, home_inside) =
+            npc_territory_membership(npc.blueprint.as_ref(), nx, ny, hx, hy);
+        let away = npc_is_away_from_home(dist_home, inside_from, home_inside);
+        let roll = state.npc_world.rng.next_f64();
+        if !away && !should_wander_this_tick(roll, WANDER_WALK_RATE) {
+            continue;
+        }
+        let rand_offset = state.npc_world.rng.next_f64();
+        let (computed_away, dest_x, dest_y, _) =
+            compute_wander_destination(nx, ny, nz, hx, hy, rand_offset, WANDER_AWAY_THRESHOLD);
+        let (tx, ty, tz) = if away && !computed_away {
+            (hx, hy, hz)
+        } else {
+            (dest_x, dest_y, nz)
+        };
+        if !away {
+            if let Some(bp) = npc.blueprint.as_ref() {
+                if bp.bounds.len() >= 3 && !point_in_polygon(tx, ty, &bp.bounds) {
+                    continue;
+                }
+            }
+        }
+        start_npc_walk(state, npc_id, nx, ny, nz, tx, ty, tz, walk_spd, outbound);
+    }
+    state.npc_world.wander_cursor = (start_idx + visited) % cand_len;
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -764,6 +1051,10 @@ mod tests {
         assert!(
             world_data.npc_aggro_ranges.len() > 1_000,
             "expected C4 aggro ranges from data/Npcs/aggro-ranges.json"
+        );
+        assert!(
+            world_data.npc_wander_exclusions.len() > 500,
+            "expected C4 wander exclusions from data/Npcs/wander-exclusions.json"
         );
         let goblin_clan = world_data.npc_clans.get(&3).expect("Goblin clan metadata");
         assert_eq!(goblin_clan.clan_name, "goblin_clan");
@@ -960,5 +1251,268 @@ mod tests {
         npc_world.schedule_respawn(mk_bp(ord_tmpl, 0, 0), now_ms);
         assert!(npc_world.pending_respawns.is_empty());
         assert_eq!(npc_world.rng.next_u64(), rng_ref.next_u64());
+    }
+
+    #[test]
+    fn npc_wander_moves_eligible_skips_excluded_and_returns_home_after_combat() {
+        let data_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world_data = LoadedWorldData::load_from_dir(&data_dir).expect("load real data");
+        let wall_clock = WallClock::new();
+        let start_ms = wall_clock.now_ms();
+        let mut state = WorldState {
+            sim: WorldSim::default(),
+            sessions: HashMap::new(),
+            char_to_conn: HashMap::new(),
+            hot_world: HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
+            aoi_grid: SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
+            geodata: geodata::NativeGeodata::new(std::path::PathBuf::new()),
+            npc_world: NpcWorld::new(7),
+            ground_items: GroundItemWorld::new(),
+            arena_duel: None,
+            clock: MultiRateClock::new(start_ms),
+            wall_clock,
+            tick_count: 0,
+            last_committed_pos: HashMap::new(),
+            last_checkpoint_ms: start_ms,
+            closing: false,
+            scratch_combat_conns: Vec::new(),
+            aoi_online_scratch: Vec::new(),
+            aoi_scratch_ids: Vec::new(),
+            aoi_desired_actors: HashSet::new(),
+            aoi_desired_npcs: HashSet::new(),
+            aoi_desired_ground_items: HashSet::new(),
+            aoi_arrived_actors: Vec::new(),
+            aoi_departed_actors: Vec::new(),
+            aoi_arrived_npcs: Vec::new(),
+            aoi_departed_npcs: Vec::new(),
+            aoi_arrived_ground_items: Vec::new(),
+            aoi_departed_ground_items: Vec::new(),
+        };
+
+        // Spawn one eligible Monster (Gremlin 5198) and one excluded NPC from wander-exclusions.json.
+        let excluded_id = *world_data
+            .npc_wander_exclusions
+            .iter()
+            .find(|id| {
+                world_data
+                    .npc_templates
+                    .get(id)
+                    .is_some_and(|t| t.kind == "Monster" && !t.raid_boss && t.walk_spd > 0)
+            })
+            .expect("at least one excluded Monster template in wander-exclusions.json");
+        let gremlin_tmpl = Arc::clone(world_data.npc_templates.get(&5198).expect("Gremlin 5198"));
+        let excluded_tmpl = Arc::clone(world_data.npc_templates.get(&excluded_id).expect("excluded"));
+
+        let mk_bp = |tmpl: Arc<NpcTemplate>| {
+            Arc::new(SpawnBlueprint {
+                template: tmpl,
+                fixed_coord: Some(NpcSpawnCoord {
+                    loc_x: 1000,
+                    loc_y: 1000,
+                    loc_z: -100,
+                    head: 0,
+                }),
+                bounds: Arc::from([]),
+                respawn_sec: 60,
+                bias_sec: 0,
+                period: SpawnPeriod::Always,
+                aggro_radius: 0.0,
+                clan_name: Arc::from(""),
+                help_radius: 0.0,
+                has_spoils: false,
+            })
+        };
+        let (mob_id, _, _, _) = spawn_instance_from_blueprint(
+            &mut state.npc_world,
+            &mut state.hot_world,
+            &mut state.aoi_grid,
+            &mk_bp(gremlin_tmpl),
+        )
+        .unwrap();
+        let (ex_id, _, _, _) = spawn_instance_from_blueprint(
+            &mut state.npc_world,
+            &mut state.hot_world,
+            &mut state.aoi_grid,
+            &mk_bp(excluded_tmpl),
+        )
+        .unwrap();
+
+        // Add an online player watching both NPCs.
+        let player_id = 2_000_001u32;
+        let _ = state.hot_world.upsert_entity(EntitySpec {
+            entity_id: player_id,
+            flags: FLAG_ALIVE | FLAG_REAL_PLAYER,
+            hp: 100.0,
+            max_hp: 100.0,
+            mp: 100.0,
+            max_mp: 100.0,
+            cp: 0.0,
+            max_cp: 0.0,
+            hp_regen: 1.0,
+            mp_regen: 1.0,
+            cp_regen: 0.0,
+            x: 1050.0,
+            y: 1050.0,
+            z: -100.0,
+            move_speed: 120.0,
+            aggro_radius: 0.0,
+            aggro_eligible_at_ms: 0,
+            lod_tier: 0,
+        });
+        let mut session = ConnSession::new([0u8; 8]);
+        session.phase = ConnPhase::InWorld;
+        session.known_npcs.insert(mob_id);
+        session.known_npcs.insert(ex_id);
+        state.sessions.insert(1, session);
+        state.char_to_conn.insert(i64::from(player_id), 1);
+
+        // Run wander sweeps until eligible Gremlin starts moving; excluded NPC must never move.
+        let mut mob_moved = false;
+        let mut now_ms = 1_000u64;
+        for _ in 0..300 {
+            let mut out = Vec::new();
+            tick_npc_wander(&world_data, &mut state, now_ms, 3200.0, &mut out);
+            now_ms += 1_000;
+            if state
+                .hot_world
+                .get_entity(mob_id)
+                .is_some_and(|s| (s.flags & l2_hot_world_core::FLAG_MOVING) != 0)
+            {
+                mob_moved = true;
+                assert!(
+                    out.iter().any(|cmd| matches!(cmd, OutboundCmd::Send(1, _))),
+                    "wander move must emit MoveToLocation to viewer"
+                );
+                break;
+            }
+        }
+        assert!(mob_moved, "eligible idle monster must eventually wander");
+        assert_eq!(
+            state.hot_world.get_entity(ex_id).unwrap().flags & l2_hot_world_core::FLAG_MOVING,
+            0,
+            "excluded NPC must stay put during wander sweeps"
+        );
+
+        // Return-home after combat: move mob >400u from home (1000,1000) and call npc_return_home_step.
+        let _ = state.hot_world.stop_movement(mob_id);
+        let _ = state.hot_world.set_position(mob_id, 1700.0, 1000.0, -100.0);
+        state.npc_world.active_wander_npcs.remove(&mob_id);
+        let mut out = Vec::new();
+        assert!(
+            npc_return_home_step(&mut state, mob_id, &mut out),
+            "away-from-home living monster must start walking home"
+        );
+        assert_ne!(
+            state.hot_world.get_entity(mob_id).unwrap().flags & l2_hot_world_core::FLAG_MOVING,
+            0
+        );
+        assert!(
+            out.iter().any(|cmd| match cmd {
+                OutboundCmd::Send(1, framed) => {
+                    unframe_body(framed).is_ok_and(|b| b.first() == Some(&0x01))
+                }
+                _ => false,
+            }),
+            "return-home must emit MoveToLocation (0x01)"
+        );
+
+        // Negative control: at home (<=400u) does not trigger return-home.
+        let _ = state.hot_world.stop_movement(mob_id);
+        let _ = state.hot_world.set_position(mob_id, 1100.0, 1000.0, -100.0);
+        out.clear();
+        assert!(!npc_return_home_step(&mut state, mob_id, &mut out));
+        assert!(out.is_empty());
+
+        // Narrow territory polygon check: an idle monster inside a tight box must
+        // never step outside its polygon bounds on wander ticks.
+        let narrow_bounds: Arc<[NpcTerritoryBound]> = Arc::from([
+            NpcTerritoryBound { loc_x: 980, loc_y: 980, min_z: -200, max_z: 0 },
+            NpcTerritoryBound { loc_x: 1020, loc_y: 980, min_z: -200, max_z: 0 },
+            NpcTerritoryBound { loc_x: 1020, loc_y: 1020, min_z: -200, max_z: 0 },
+            NpcTerritoryBound { loc_x: 980, loc_y: 1020, min_z: -200, max_z: 0 },
+        ]);
+        let narrow_bp = Arc::new(SpawnBlueprint {
+            template: Arc::clone(world_data.npc_templates.get(&5198).expect("Gremlin 5198")),
+            fixed_coord: Some(NpcSpawnCoord {
+                loc_x: 1000,
+                loc_y: 1000,
+                loc_z: -100,
+                head: 0,
+            }),
+            bounds: Arc::clone(&narrow_bounds),
+            respawn_sec: 60,
+            bias_sec: 0,
+            period: SpawnPeriod::Always,
+            aggro_radius: 0.0,
+            clan_name: Arc::from(""),
+            help_radius: 0.0,
+            has_spoils: false,
+        });
+        let (narrow_id, _, _, _) = spawn_instance_from_blueprint(
+            &mut state.npc_world,
+            &mut state.hot_world,
+            &mut state.aoi_grid,
+            &narrow_bp,
+        )
+        .unwrap();
+        state.sessions.get_mut(&1).unwrap().known_npcs.insert(narrow_id);
+        for _ in 0..100 {
+            let mut wout = Vec::new();
+            tick_npc_wander(&world_data, &mut state, now_ms, 3200.0, &mut wout);
+            now_ms += 1_000;
+            if state
+                .hot_world
+                .get_entity(narrow_id)
+                .is_some_and(|s| (s.flags & l2_hot_world_core::FLAG_MOVING) != 0)
+            {
+                let mut found_dest = None;
+                for cmd in &wout {
+                    if let OutboundCmd::Send(1, framed) = cmd {
+                        if let Ok(body) = unframe_body(framed) {
+                            if body.len() >= 17 && body[0] == 0x01 {
+                                let oid = u32::from_le_bytes([body[1], body[2], body[3], body[4]]);
+                                if oid == narrow_id {
+                                    let tx = i32::from_le_bytes([body[5], body[6], body[7], body[8]]);
+                                    let ty = i32::from_le_bytes([body[9], body[10], body[11], body[12]]);
+                                    found_dest = Some((tx, ty));
+                                }
+                            }
+                        }
+                    }
+                }
+                if let Some((tx, ty)) = found_dest {
+                    assert!(
+                        point_in_polygon(f64::from(tx), f64::from(ty), &narrow_bounds),
+                        "wander destination ({tx}, {ty}) must stay inside narrow territory polygon"
+                    );
+                }
+                let _ = state.hot_world.stop_movement(narrow_id);
+            }
+        }
+
+        // Rotating cursor check: with >32 eligible monsters in AOI, wander_cursor advances
+        // across ticks so monsters past index 32 are visited instead of starving.
+        let mut extra_ids = Vec::new();
+        let gremlin_tmpl2 = Arc::clone(world_data.npc_templates.get(&5198).expect("Gremlin 5198"));
+        for _ in 0..40 {
+            let (id, _, _, _) = spawn_instance_from_blueprint(
+                &mut state.npc_world,
+                &mut state.hot_world,
+                &mut state.aoi_grid,
+                &mk_bp(Arc::clone(&gremlin_tmpl2)),
+            )
+            .unwrap();
+            extra_ids.push(id);
+        }
+        state.npc_world.wander_cursor = 0;
+        let mut wout = Vec::new();
+        tick_npc_wander(&world_data, &mut state, now_ms, 3200.0, &mut wout);
+        let c1 = state.npc_world.wander_cursor;
+        assert!(c1 > 0, "wander_cursor must advance after checking first batch");
+        now_ms += 1_000;
+        wout.clear();
+        tick_npc_wander(&world_data, &mut state, now_ms, 3200.0, &mut wout);
+        assert_ne!(state.npc_world.wander_cursor, c1, "wander_cursor must keep rotating across ticks");
+        let _ = extra_ids;
     }
 }

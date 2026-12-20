@@ -23,6 +23,7 @@ use l2_quest_core::declarative::{
     self, ActorContext, DeclarativeMeta, DeclarativeQuestDef, NameLookup, QuestOutcome,
     QuestStatus, QuestStepSpec,
 };
+use l2_quest_core::forest_watch::{self, ForestContext, ForestMeta};
 use l2_quest_core::low_level_defs;
 use l2_quest_core::registry::disabled_reason;
 use l2_cold_world_core::rewards::{c4_quest_reward_experience, quest_adena_rate, quest_rates};
@@ -54,6 +55,14 @@ pub(super) trait QuestHandler: Send + Sync {
         true
     }
     fn can_talk(&self, ctx: &ActorContext, npc_id: i32) -> bool;
+    fn can_talk_with_states(
+        &self,
+        ctx: &ActorContext,
+        npc_id: i32,
+        _quest_states: &[CharacterQuestRecord],
+    ) -> bool {
+        self.can_talk(ctx, npc_id)
+    }
     fn event_permits_npc(&self, event: &str, npc_id: i32) -> bool;
     fn on_talk(
         &self,
@@ -62,6 +71,16 @@ pub(super) trait QuestHandler: Send + Sync {
         names: &WorldNameLookup<'_>,
         rng: &mut dyn FnMut() -> f64,
     ) -> QuestOutcome;
+    fn on_talk_with_states(
+        &self,
+        ctx: &ActorContext,
+        npc_id: i32,
+        _quest_states: &[CharacterQuestRecord],
+        names: &WorldNameLookup<'_>,
+        rng: &mut dyn FnMut() -> f64,
+    ) -> QuestOutcome {
+        self.on_talk(ctx, npc_id, names, rng)
+    }
     fn on_event(
         &self,
         ctx: &ActorContext,
@@ -69,6 +88,17 @@ pub(super) trait QuestHandler: Send + Sync {
         names: &WorldNameLookup<'_>,
         rng: &mut dyn FnMut() -> f64,
     ) -> QuestOutcome;
+    fn on_event_at_npc(
+        &self,
+        ctx: &ActorContext,
+        _npc_id: i32,
+        event: &str,
+        _quest_states: &[CharacterQuestRecord],
+        names: &WorldNameLookup<'_>,
+        rng: &mut dyn FnMut() -> f64,
+    ) -> QuestOutcome {
+        self.on_event(ctx, event, names, rng)
+    }
     fn on_kill(
         &self,
         ctx: &ActorContext,
@@ -189,6 +219,184 @@ impl QuestHandler for DeclarativeQuestHandler {
 
     fn on_abort(&self, ctx: &ActorContext) -> QuestStepSpec {
         declarative::on_abort(self.def, ctx)
+    }
+}
+
+struct NoopNames;
+
+impl NameLookup for NoopNames {
+    fn item_name(&self, id: i32) -> String {
+        format!("item {id}")
+    }
+    fn npc_name(&self, id: i32) -> String {
+        format!("NPC {id}")
+    }
+}
+
+struct ForestWatchHandler {
+    id: i32,
+    meta: ForestMeta,
+}
+
+impl ForestWatchHandler {
+    fn new(id: i32) -> Option<Self> {
+        let meta = forest_watch::meta(id)?;
+        Some(Self { id, meta })
+    }
+
+    fn forest_context(
+        &self,
+        ctx: &ActorContext,
+        quest_states: &[CharacterQuestRecord],
+    ) -> ForestContext {
+        let cond = ctx
+            .variables
+            .get("cond")
+            .and_then(|s| s.trim().parse::<f64>().ok())
+            .filter(|n| n.is_finite())
+            .map(|n| n as i32)
+            .unwrap_or(0);
+        let kills = forest_watch::decode_kills_var(
+            ctx.variables.get("kills_json").map(String::as_str),
+        );
+        let prev_completed = self.meta.prev_id.is_some_and(|pid| {
+            quest_states
+                .iter()
+                .any(|r| r.quest_id == pid && r.state == "completed")
+        });
+        let next_started_or_completed = self.meta.next_id.is_some_and(|nid| {
+            quest_states
+                .iter()
+                .any(|r| r.quest_id == nid && (r.state == "started" || r.state == "completed"))
+        });
+        ForestContext {
+            status: ctx.status,
+            cond,
+            kills,
+            variables: ctx.variables.clone(),
+            level: ctx.level,
+            quest_adena_rate: ctx.quest_adena_rate,
+            unequipped_counts: ctx.unequipped_item_counts.clone(),
+            prev_completed,
+            next_started_or_completed,
+        }
+    }
+}
+
+impl QuestHandler for ForestWatchHandler {
+    fn id(&self) -> i32 {
+        self.id
+    }
+
+    fn name(&self) -> &str {
+        self.meta.name
+    }
+
+    fn npcs(&self) -> &[i32] {
+        &self.meta.npcs
+    }
+
+    fn start_npcs(&self) -> &[i32] {
+        &self.meta.start_npcs
+    }
+
+    fn kill_npcs(&self) -> &[i32] {
+        &self.meta.kill_npcs
+    }
+
+    fn can_talk(&self, ctx: &ActorContext, npc_id: i32) -> bool {
+        let fctx = self.forest_context(ctx, &[]);
+        forest_watch::can_talk(self.id, &fctx, npc_id)
+    }
+
+    fn can_talk_with_states(
+        &self,
+        ctx: &ActorContext,
+        npc_id: i32,
+        quest_states: &[CharacterQuestRecord],
+    ) -> bool {
+        let fctx = self.forest_context(ctx, quest_states);
+        forest_watch::can_talk(self.id, &fctx, npc_id)
+    }
+
+    fn event_permits_npc(&self, event: &str, npc_id: i32) -> bool {
+        forest_watch::event_npcs(self.id, event).contains(&npc_id)
+    }
+
+    fn on_talk(
+        &self,
+        ctx: &ActorContext,
+        npc_id: i32,
+        names: &WorldNameLookup<'_>,
+        rng: &mut dyn FnMut() -> f64,
+    ) -> QuestOutcome {
+        self.on_talk_with_states(ctx, npc_id, &[], names, rng)
+    }
+
+    fn on_talk_with_states(
+        &self,
+        ctx: &ActorContext,
+        npc_id: i32,
+        quest_states: &[CharacterQuestRecord],
+        names: &WorldNameLookup<'_>,
+        _rng: &mut dyn FnMut() -> f64,
+    ) -> QuestOutcome {
+        let fctx = self.forest_context(ctx, quest_states);
+        match forest_watch::on_talk(self.id, &fctx, npc_id, names) {
+            Some(html) => QuestOutcome::HtmlOnly { html },
+            None => QuestOutcome::None,
+        }
+    }
+
+    fn on_event(
+        &self,
+        ctx: &ActorContext,
+        event: &str,
+        names: &WorldNameLookup<'_>,
+        rng: &mut dyn FnMut() -> f64,
+    ) -> QuestOutcome {
+        let npc_id = self.meta.start_npcs.first().copied().unwrap_or(0);
+        self.on_event_at_npc(ctx, npc_id, event, &[], names, rng)
+    }
+
+    fn on_event_at_npc(
+        &self,
+        ctx: &ActorContext,
+        npc_id: i32,
+        event: &str,
+        quest_states: &[CharacterQuestRecord],
+        names: &WorldNameLookup<'_>,
+        _rng: &mut dyn FnMut() -> f64,
+    ) -> QuestOutcome {
+        let fctx = self.forest_context(ctx, quest_states);
+        forest_watch::on_event(self.id, &fctx, npc_id, event, names)
+    }
+
+    fn on_kill(
+        &self,
+        ctx: &ActorContext,
+        npc_id: i32,
+        _rng: &mut dyn FnMut() -> f64,
+    ) -> QuestOutcome {
+        let fctx = self.forest_context(ctx, &[]);
+        forest_watch::on_kill(self.id, &fctx, npc_id)
+    }
+
+    fn on_abort(&self, ctx: &ActorContext) -> QuestStepSpec {
+        let fctx = self.forest_context(ctx, &[]);
+        let npc_id = self.meta.npcs.first().copied().unwrap_or(0);
+        match forest_watch::on_event(self.id, &fctx, npc_id, "abandon", &NoopNames) {
+            QuestOutcome::Abort { step, .. } => step,
+            _ => QuestStepSpec {
+                takes: Vec::new(),
+                gives: Vec::new(),
+                exp: 0,
+                sp: 0,
+                status: QuestStatus::Created,
+                variables: BTreeMap::new(),
+                beginner_received: None,
+            },
+        }
     }
 }
 
@@ -394,6 +602,14 @@ impl QuestRegistry {
                 continue;
             }
             handlers.push(Box::new(DeclarativeQuestHandler::new(def)));
+        }
+        for ch in forest_watch::CHAPTERS {
+            if disabled_reason(ch.id).is_some() {
+                continue;
+            }
+            if let Some(handler) = ForestWatchHandler::new(ch.id) {
+                handlers.push(Box::new(handler));
+            }
         }
         #[cfg(test)]
         handlers.push(Box::new(test_hooks::TestHookHandler));
@@ -646,7 +862,7 @@ fn talk_quests_for_npc<'a>(
         let Some(ctx) = build_actor_context(store, char_id, row, quest_adena) else {
             continue;
         };
-        if handler.can_talk(&ctx, npc_id) {
+        if handler.can_talk_with_states(&ctx, npc_id, quest_states) {
             out.push(handler);
         }
     }
@@ -981,10 +1197,12 @@ fn run_talk_for_quest(
     retalk_depth: usize,
     outbound: &mut Vec<OutboundCmd>,
 ) -> Option<String> {
-    let row = state
+    let quest_states = state
         .sessions
         .get(&conn_id)
-        .and_then(|s| quest_record(&s.quest_states, handler.id()).cloned());
+        .map(|s| s.quest_states.clone())
+        .unwrap_or_default();
+    let row = quest_record(&quest_states, handler.id()).cloned();
     let ctx = build_actor_context(
         store,
         char_id,
@@ -993,7 +1211,7 @@ fn run_talk_for_quest(
     )?;
     let names = WorldNameLookup { world_data };
     let mut rng = || state.npc_world.rng.next_f64();
-    let outcome = handler.on_talk(&ctx, npc_self_id, &names, &mut rng);
+    let outcome = handler.on_talk_with_states(&ctx, npc_self_id, &quest_states, &names, &mut rng);
     execute_quest_outcome(
         world_data,
         store,
@@ -1213,7 +1431,7 @@ pub(super) fn handle_bypass_quest(
                 row,
                 effective_quest_adena_rate(&state.sim.config.general),
             )
-                .is_some_and(|ctx| handler.can_talk(&ctx, npc_id))
+                .is_some_and(|ctx| handler.can_talk_with_states(&ctx, npc_id, &sess.quest_states))
         };
         if !l2_quest_core::runtime_rules::check_quest_bypass_gate(
             npc_in_quest,
@@ -1243,10 +1461,12 @@ pub(super) fn handle_bypass_quest(
         true,
         true,
     ) {
-        let row = state
+        let quest_states = state
             .sessions
             .get(&conn_id)
-            .and_then(|s| quest_record(&s.quest_states, quest_id).cloned());
+            .map(|s| s.quest_states.clone())
+            .unwrap_or_default();
+        let row = quest_record(&quest_states, quest_id).cloned();
         if let Some(ctx) = build_actor_context(
             &runtime.store,
             char_id,
@@ -1257,7 +1477,8 @@ pub(super) fn handle_bypass_quest(
                 world_data: &runtime.world_data,
             };
             let mut rng = || state.npc_world.rng.next_f64();
-            let outcome = handler.on_event(&ctx, event_name, &names, &mut rng);
+            let outcome =
+                handler.on_event_at_npc(&ctx, npc_id, event_name, &quest_states, &names, &mut rng);
             execute_quest_outcome(
                 &runtime.world_data,
                 &runtime.store,
@@ -1791,6 +2012,9 @@ mod tests {
                 state_attack: false,
                 combat: None,
                 spoil: None,
+                home_x: 0,
+                home_y: 0,
+                home_z: 0,
             },
         );
 
@@ -2685,5 +2909,122 @@ mod tests {
         );
         let ch = runtime.store.lock().unwrap().character_by_id(char_id).unwrap();
         assert_eq!((ch.exp, ch.sp), (exp_before, sp_before));
+    }
+
+    #[test]
+    fn forest_watch_chain_registered_talk_event_kill_and_abort() {
+        let reg = QuestRegistry::global();
+        for id in 1002..=1006 {
+            assert!(reg.get(id).is_some(), "Q{id} must be registered in QuestRegistry");
+        }
+        assert!(handles_npc(l2_quest_core::forest_watch::MATHIAS as u32));
+
+        // Negative control: Lv64 cannot start Q1002.
+        let (_t64, rt64, conn64, char64, obj64) = setup_quest_runtime(64);
+        {
+            let mut st = rt64.state.lock().unwrap();
+            let mut out = Vec::new();
+            assert!(!on_talk(
+                &rt64.world_data,
+                &rt64.store,
+                &mut st,
+                conn64,
+                l2_quest_core::forest_watch::MATHIAS as u32,
+                obj64,
+                &mut out,
+            ));
+            let _ = char64;
+        }
+
+        // Positive flow: Lv65 talks Mathias (8340), starts Q1002, advances Ilyana -> Sirius to complete.
+        let (_t65, rt65, conn65, char65, obj65) = setup_quest_runtime(65);
+        let mut st = rt65.state.lock().unwrap();
+        let mut out = Vec::new();
+        assert!(on_talk(
+            &rt65.world_data,
+            &rt65.store,
+            &mut st,
+            conn65,
+            l2_quest_core::forest_watch::MATHIAS as u32,
+            obj65,
+            &mut out,
+        ));
+        st.sessions.get_mut(&conn65).unwrap().active_npc_talk = Some(ActiveNpcTalk {
+            object_id: obj65,
+            self_id: l2_quest_core::forest_watch::MATHIAS as u32,
+            name: "Mathias".to_string(),
+            title: String::new(),
+        });
+        out.clear();
+        handle_bypass_quest(&rt65, &mut st, conn65, &["quest", "1002", "start"], &mut out);
+        assert_eq!(
+            quest_record(&st.sessions[&conn65].quest_states, 1002).unwrap().state,
+            "started"
+        );
+
+        // Wrong NPC cannot advance stage 1 (requires Ilyana 8320).
+        out.clear();
+        handle_bypass_quest(&rt65, &mut st, conn65, &["quest", "1002", "advance"], &mut out);
+        assert_eq!(
+            quest_record(&st.sessions[&conn65].quest_states, 1002)
+                .unwrap()
+                .variables
+                .get("cond")
+                .map(String::as_str),
+            Some("1")
+        );
+
+        // Ilyana advances cond 1 -> 2, Sirius completes Q1002.
+        st.sessions.get_mut(&conn65).unwrap().active_npc_talk.as_mut().unwrap().self_id =
+            l2_quest_core::forest_watch::ILYANA as u32;
+        out.clear();
+        handle_bypass_quest(&rt65, &mut st, conn65, &["quest", "1002", "advance"], &mut out);
+        assert_eq!(
+            quest_record(&st.sessions[&conn65].quest_states, 1002)
+                .unwrap()
+                .variables
+                .get("cond")
+                .map(String::as_str),
+            Some("2")
+        );
+        st.sessions.get_mut(&conn65).unwrap().active_npc_talk.as_mut().unwrap().self_id =
+            l2_quest_core::forest_watch::SIRIUS as u32;
+        out.clear();
+        handle_bypass_quest(&rt65, &mut st, conn65, &["quest", "1002", "advance"], &mut out);
+        assert_eq!(
+            quest_record(&st.sessions[&conn65].quest_states, 1002).unwrap().state,
+            "completed"
+        );
+
+        // Q1003 now unlocked at Sirius: start, record kill 1551, then abort cleanly.
+        out.clear();
+        handle_bypass_quest(&rt65, &mut st, conn65, &["quest", "1003", "start"], &mut out);
+        assert_eq!(
+            quest_record(&st.sessions[&conn65].quest_states, 1003).unwrap().state,
+            "started"
+        );
+        out.clear();
+        on_npc_kill(&rt65.world_data, &rt65.store, &mut st, conn65, 1551, &mut out);
+        let kills = l2_quest_core::forest_watch::decode_kills_var(
+            quest_record(&st.sessions[&conn65].quest_states, 1003)
+                .unwrap()
+                .variables
+                .get("kills_json")
+                .map(String::as_str),
+        );
+        assert_eq!(kills, vec![1]);
+
+        out.clear();
+        handle_bypass_quest(&rt65, &mut st, conn65, &["quest", "1003", "abandon"], &mut out);
+        let row_after = quest_record(&st.sessions[&conn65].quest_states, 1003).unwrap();
+        assert_eq!(row_after.state, "created");
+        assert!(!row_after.variables.contains_key("cond"));
+        assert!(!row_after.variables.contains_key("kills_json"));
+        assert!(
+            row_after.variables.keys().all(|k| k == "revision"),
+            "abort must clear quest variables except persistence revision, got {:?}",
+            row_after.variables
+        );
+        let _ = char65;
     }
 }

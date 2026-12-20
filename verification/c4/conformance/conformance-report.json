@@ -23,8 +23,8 @@
         "bytes": 7424
       },
       "runtime-wiring.json": {
-        "sha256": "52382acba3f7db527109fc4dbfa680f83478aee24a46f43b0a64d372841b6fe2",
-        "bytes": 62663
+        "sha256": "ad73cf06a257d2842b9595108ef6387953c6bfddbdfaf88bed5adc3783c32bc6",
+        "bytes": 64341
       },
       "handoff-notes.md": {
         "sha256": "fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e",
@@ -188,8 +188,8 @@
       "violations": 0,
       "runtimeWiring": {
         "total": 220,
-        "runtimeWired": 189,
-        "coreOnly": 25,
+        "runtimeWired": 194,
+        "coreOnly": 20,
         "dataOnly": 6
       }
     }
@@ -7458,13 +7458,13 @@
       {
         "ruleId": "clan.join_cooldown",
         "status": "pass",
-        "wiring": "core-only",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "clan.level_requirements",
         "status": "pass",
-        "wiring": "core-only",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
@@ -7986,7 +7986,7 @@
       {
         "ruleId": "npc.ai.wander_return",
         "status": "pass",
-        "wiring": "core-only",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
@@ -8172,13 +8172,13 @@
       {
         "ruleId": "quest.first_profession_transfer",
         "status": "pass",
-        "wiring": "core-only",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "quest.forest_watch_chain",
         "status": "pass",
-        "wiring": "core-only",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
@@ -8688,8 +8688,8 @@
     ],
     "runtimeWiring": {
       "total": 220,
-      "runtimeWired": 189,
-      "coreOnly": 25,
+      "runtimeWired": 194,
+      "coreOnly": 20,
       "dataOnly": 6
     },
     "existingTestsPass": true,

@@ -425,6 +425,8 @@ pub struct LoadedWorldData {
     /// C4 per-NPC aggro range (`data/Npcs/aggro-ranges.json`); missing ids fall
     /// back to the 500-unit default used by `NpcAggroRange`.
     pub npc_aggro_ranges: HashMap<u32, f32>,
+    /// C4 NPC template ids excluded from idle wandering (`data/Npcs/wander-exclusions.json`).
+    pub npc_wander_exclusions: HashSet<u32>,
     /// C4 per-NPC clan name and help radius (`npcs.json` `clan` block).
     pub npc_clans: HashMap<u32, NpcClanMeta>,
     /// C4 town and peace-zone polygons (`data/World/c4_town_zones.json`).
@@ -499,6 +501,7 @@ impl LoadedWorldData {
 
         let (mut npc_templates, mut npc_clans) = load_npc_templates(data_dir)?;
         let npc_aggro_ranges = load_npc_aggro_ranges(data_dir)?;
+        let npc_wander_exclusions = load_npc_wander_exclusions(data_dir)?;
         let zones = load_world_zones(data_dir)?;
         let water_zones = load_water_zones(data_dir)?;
         let npc_spawns = load_npc_spawns(data_dir)?;
@@ -558,6 +561,7 @@ impl LoadedWorldData {
             diamond_exchanges,
             weapon_sa,
             npc_aggro_ranges,
+            npc_wander_exclusions,
             npc_clans,
             zones,
             water_zones,
@@ -1067,6 +1071,7 @@ impl LoadedWorldData {
             diamond_exchanges: DiamondExchangeTable::default(),
             weapon_sa: HashMap::new(),
             npc_aggro_ranges: HashMap::new(),
+            npc_wander_exclusions: HashSet::new(),
             npc_clans: HashMap::new(),
             zones: l2_world_data::zones::ZoneIndex::default(),
             water_zones: Vec::new(),
@@ -2570,6 +2575,31 @@ fn load_npc_aggro_ranges(data_dir: &Path) -> Result<HashMap<u32, f32>, DataLoadE
         };
         if range.is_finite() && range > 0.0 {
             out.insert(self_id, range as f32);
+        }
+    }
+    Ok(out)
+}
+
+/// Loads C4 NPC wander-exclusion template ids from `data/Npcs/wander-exclusions.json`.
+/// Missing file leaves an empty set.
+fn load_npc_wander_exclusions(data_dir: &Path) -> Result<HashSet<u32>, DataLoadError> {
+    let path = data_dir.join("Npcs").join("wander-exclusions.json");
+    let mut out = HashSet::new();
+    if !path.exists() {
+        return Ok(out);
+    }
+    let root = read_json_file(&path)?;
+    let Some(groups) = root.get("groups").and_then(JsonValue::as_object) else {
+        return Ok(out);
+    };
+    for entries in groups.values() {
+        let Some(arr) = entries.as_array() else {
+            continue;
+        };
+        for value in arr {
+            if let Some(id) = value.as_i64().and_then(|v| u32::try_from(v).ok()) {
+                out.insert(id);
+            }
         }
     }
     Ok(out)

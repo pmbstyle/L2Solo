@@ -17,8 +17,9 @@ use super::items::refresh_actor_equipment_and_stats;
 use l2_clan_core::clan_rules_ext::{c4_war_declaration_with_privilege, WarClanRef};
 use l2_clan_core::lifecycle::{
     check_clan_creation, check_clan_exit, check_clan_invite, check_clan_invite_acceptance,
-    check_set_clan_crest, check_set_clan_privileges, check_set_clan_title, evaluate_clan_dissolve,
-    CLAN_PRIV_CL_CLAN_WAR,
+    check_clan_level_up, check_set_clan_crest, check_set_clan_privileges, check_set_clan_title,
+    clan_join_cooldown, clan_level_requirement, evaluate_clan_dissolve, CLAN_JOIN_COOLDOWN_MS,
+    CLAN_MAX_LEVEL, CLAN_PRIV_CL_CLAN_WAR,
 };
 
 fn actor_info(state: &WorldState, conn_id: u64) -> Option<(i64, String, i32, i64, i32)> {
@@ -279,7 +280,15 @@ pub(super) fn handle_bypass_clan(
             create_clan(runtime, state, conn_id, name, outbound);
         }
         "dissolve" => dissolve_clan(runtime, state, conn_id, outbound),
-        "menu" => clan_html(state, conn_id, "menu", outbound),
+        "level-up" => level_up_clan(runtime, state, conn_id, outbound),
+        "menu" => clan_html(
+            state,
+            conn_id,
+            "<a action=\"bypass -h clan create-form\">Create Clan</a><br>\
+             <a action=\"bypass -h clan level-info\">Increase Clan Level</a><br>\
+             <a action=\"bypass -h clan dissolve-confirm\">Dissolve Clan</a>",
+            outbound,
+        ),
         "create-form" => clan_html(
             state,
             conn_id,
@@ -288,8 +297,222 @@ pub(super) fn handle_bypass_clan(
         ),
         "dissolve-confirm" => clan_html(state, conn_id, "Dissolve this clan?", outbound),
         "members" => clan_html(state, conn_id, "Clan Members", outbound),
-        "level-info" => clan_html(state, conn_id, "Clan Levels", outbound),
+        "level-info" => clan_level_info(runtime, state, conn_id, outbound),
         _ => {}
+    }
+}
+
+fn cooldown_remaining_label(expiry_ms: i64, now_ms: i64) -> String {
+    let removed_at = expiry_ms.saturating_sub(CLAN_JOIN_COOLDOWN_MS);
+    clan_join_cooldown(removed_at, now_ms)
+        .remaining_text
+        .unwrap_or_else(|| "a short while".to_string())
+}
+
+fn clan_level_info(
+    runtime: &GameRuntime,
+    state: &mut WorldState,
+    conn_id: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some((_, _, _, clan_id, _)) = actor_info(state, conn_id) else {
+        return;
+    };
+    if clan_id == 0 {
+        clan_html(state, conn_id, "No clan.", outbound);
+        return;
+    }
+    let clan = {
+        let Ok(store) = runtime.store.lock() else {
+            return;
+        };
+        store.clan_by_id(clan_id)
+    };
+    let Some(clan) = clan else {
+        clan_html(state, conn_id, "No clan.", outbound);
+        return;
+    };
+    let Some(req) = clan_level_requirement(clan.level) else {
+        clan_html(
+            state,
+            conn_id,
+            &format!("Clan is already at maximum level ({CLAN_MAX_LEVEL})."),
+            outbound,
+        );
+        return;
+    };
+    let proof = match req.item_id {
+        Some(item_id) => {
+            let name = runtime
+                .world_data
+                .item_wire
+                .get(&item_id)
+                .map(|w| w.name.as_str())
+                .unwrap_or("Proof Item");
+            format!("<br>Proof Item: <font color=\"LEVEL\">{name}</font>")
+        }
+        None => String::new(),
+    };
+    let body = format!(
+        "Clan Level: <font color=\"LEVEL\">{}</font> -&gt; <font color=\"LEVEL\">{}</font><br>\
+         SP: {}<br>Adena: {}{}<br><br>\
+         <a action=\"bypass -h clan level-up\">Increase Clan Level</a>",
+        clan.level, req.next_level, req.sp, req.adena, proof
+    );
+    clan_html(state, conn_id, &body, outbound);
+}
+
+fn level_up_clan(
+    runtime: &GameRuntime,
+    state: &mut WorldState,
+    conn_id: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some((char_id, char_name, clan_id, dead, busy)) = state.sessions.get(&conn_id).and_then(|s| {
+        if s.phase != ConnPhase::InWorld {
+            return None;
+        }
+        let actor = s.actor.as_ref()?;
+        let dead = state
+            .hot_world
+            .get_entity(actor.char_id as u32)
+            .is_none_or(|snap| (snap.flags & FLAG_ALIVE) == 0);
+        let busy = s.combat.is_active()
+            || actor.private_store_type != 0
+            || s.active_trade.is_some()
+            || s.active_merchant_trade.is_some()
+            || s.active_enchant_item.is_some();
+        Some((actor.char_id, actor.name.clone(), actor.clan_id, dead, busy))
+    }) else {
+        return;
+    };
+    if dead || busy {
+        clan_html(
+            state,
+            conn_id,
+            "You cannot increase the clan level while dead, in combat, trading, or busy.",
+            outbound,
+        );
+        return;
+    }
+    if super::teleport::has_nearby_talk_npc(state, conn_id).is_none() {
+        queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+        return;
+    }
+    if clan_id == 0 {
+        clan_html(state, conn_id, "No clan.", outbound);
+        return;
+    }
+    let now_ms = state.epoch_now_ms();
+    let result: Result<(ClanRecord, i32), &'static str> = {
+        let Ok(mut store) = runtime.store.lock() else {
+            return;
+        };
+        let Some(clan) = store.clan_by_id(clan_id) else {
+            drop(store);
+            clan_html(state, conn_id, "No clan.", outbound);
+            return;
+        };
+        let Some(ch) = store.character_by_id(char_id) else {
+            return;
+        };
+        let adena: i64 = ch
+            .items
+            .iter()
+            .filter(|it| it.self_id == l2_world_data::ADENA_ITEM_ID && it.amount > 0)
+            .fold(0i64, |acc, it| acc.saturating_add(it.amount));
+        let proof_item_id = clan_level_requirement(clan.level)
+            .and_then(|req| req.item_id)
+            .filter(|&pid| {
+                ch.items
+                    .iter()
+                    .any(|it| it.self_id == pid && !it.equipped && it.amount > 0)
+            });
+        match check_clan_level_up(
+            clan.level,
+            clan.leader_id == char_id,
+            clan.dissolving_expiry_time > now_ms,
+            ch.sp,
+            adena,
+            proof_item_id,
+        ) {
+            Err(code) => Err(code),
+            Ok(outcome) => {
+                let req = clan_level_requirement(clan.level).expect("checked requirement");
+                match store.level_up_clan_atomic(
+                    clan.id,
+                    char_id,
+                    clan.level,
+                    outcome.next_level,
+                    req.sp,
+                    req.adena,
+                    outcome.consumed_item_id,
+                    now_ms,
+                ) {
+                    Ok(Ok(_)) => match store.clan_by_id(clan.id) {
+                        Some(updated) => Ok((updated, outcome.next_level)),
+                        None => Err("no_clan"),
+                    },
+                    Ok(Err(code)) => Err(code),
+                    Err(_) => Err("storage_error"),
+                }
+            }
+        }
+    };
+    match result {
+        Ok((updated_clan, next_level)) => {
+            let _ = refresh_actor_equipment_and_stats(
+                &runtime.world_data,
+                &runtime.store,
+                state,
+                conn_id,
+                true,
+                true,
+                true,
+                outbound,
+            );
+            let info_pkt = {
+                let Ok(store) = runtime.store.lock() else {
+                    return;
+                };
+                build_pledge_info_packet(&store, state, &updated_clan, now_ms.max(0) as u64)
+            };
+            for cid in online_clan_conns(state, updated_clan.id) {
+                if cid != conn_id {
+                    queue_send(&mut state.sessions, cid, &info_pkt, outbound);
+                }
+            }
+            send_pledge_refresh(runtime, state, conn_id, &updated_clan, true, outbound);
+            speak_to(
+                state,
+                conn_id,
+                char_id,
+                &char_name,
+                &format!("Clan {} is now level {next_level}.", updated_clan.name),
+                outbound,
+            );
+            clan_html(
+                state,
+                conn_id,
+                &format!(
+                    "Clan <font color=\"LEVEL\">{}</font> has been raised to level <font color=\"LEVEL\">{next_level}</font>.",
+                    updated_clan.name
+                ),
+                outbound,
+            );
+        }
+        Err(code) => {
+            let msg = match code {
+                "not_leader" => "Only the clan leader may increase the clan level.",
+                "clan_dissolving" => "You cannot increase the level of a dissolving clan.",
+                "max_level" => "Your clan has already reached the maximum level.",
+                "insufficient_sp" => "You do not have enough SP to increase the clan level.",
+                "insufficient_adena" => "You do not have enough Adena to increase the clan level.",
+                "missing_proof_item" => "You are missing the required proof item.",
+                _ => "The clan level could not be increased.",
+            };
+            clan_html(state, conn_id, msg, outbound);
+        }
     }
 }
 
@@ -303,10 +526,39 @@ fn create_clan(
     let Some((char_id, char_name, level, current_clan, _)) = actor_info(state, conn_id) else {
         return;
     };
-    let check = check_clan_creation(level, current_clan, raw_name, 0, 0, 0, false);
+    let now_ms = state.epoch_now_ms();
+    let (join_expiry, create_expiry) = {
+        let Ok(store) = runtime.store.lock() else {
+            return;
+        };
+        store
+            .character_by_id(char_id)
+            .map(|c| (c.clan_join_expiry_time, c.clan_create_expiry_time))
+            .unwrap_or((0, 0))
+    };
+    let check = check_clan_creation(
+        level,
+        current_clan,
+        raw_name,
+        now_ms,
+        join_expiry,
+        create_expiry,
+        false,
+    );
     let name = match check.code {
         Some("already_in_clan") | Some("level_too_low") => {
             clan_html(state, conn_id, "You cannot create a clan yet.", outbound);
+            return;
+        }
+        Some("join_cooldown") | Some("create_cooldown") => {
+            let active_expiry = join_expiry.max(create_expiry);
+            let remaining = cooldown_remaining_label(active_expiry, now_ms);
+            clan_html(
+                state,
+                conn_id,
+                &format!("You cannot create a clan for another {remaining}."),
+                outbound,
+            );
             return;
         }
         Some(_) => {
@@ -648,29 +900,60 @@ impl GameRuntime {
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
         };
-        let can_invite = check_clan_invite(
-            clan_id != 0,
-            privileges,
-            true,
-            target_char_id == requestor_id,
-            0,
-            target_clan,
-            0,
-            0,
-            0,
-            0,
-        )
-        .is_ok();
-        let clan = {
+        let now_ms = state.epoch_now_ms();
+        let (clan, invite_err, target_join_expiry) = {
             let Ok(store) = self.store.lock() else {
                 return;
             };
-            if can_invite {
+            let target_join_expiry = store
+                .character_by_id(target_char_id)
+                .map(|c| c.clan_join_expiry_time)
+                .unwrap_or(0);
+            let clan = if clan_id != 0 {
                 store.clan_by_id(clan_id)
             } else {
                 None
-            }
+            };
+            let (clan_penalty, member_count, clan_level) = match clan.as_ref() {
+                Some(c) => (
+                    c.char_penalty_expiry_time,
+                    store.fetch_clan_members(c.id).len() as i64,
+                    c.level,
+                ),
+                None => (0, 0, 0),
+            };
+            let err = check_clan_invite(
+                clan_id != 0,
+                privileges,
+                true,
+                target_char_id == requestor_id,
+                clan_penalty,
+                target_clan,
+                target_join_expiry,
+                member_count,
+                clan_level,
+                now_ms,
+            )
+            .err();
+            (clan, err, target_join_expiry)
         };
+        if let Some(code) = invite_err {
+            if code == "target_join_cooldown" {
+                let remaining = cooldown_remaining_label(target_join_expiry, now_ms);
+                if let Some((req_id, req_name, _, _, _)) = actor_info(state, conn_id) {
+                    system_to(
+                        state,
+                        conn_id,
+                        req_id,
+                        &req_name,
+                        &format!("Target cannot join a clan for another {remaining}."),
+                        outbound,
+                    );
+                }
+            }
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
         let Some(clan) = clan else {
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
@@ -715,21 +998,54 @@ impl GameRuntime {
             queue_send(&mut state.sessions, invite.requestor_conn, &fail, outbound);
             return;
         }
-        let requestor_ok = actor_info(state, invite.requestor_conn).is_some_and(|(_, _, _, c, p)| {
-            check_clan_invite_acceptance(
+        let now_ms = state.epoch_now_ms();
+        let requestor_info = actor_info(state, invite.requestor_conn);
+        let (accept_err, target_join_expiry) = {
+            let Ok(store) = self.store.lock() else {
+                return;
+            };
+            let target_char = store.character_by_id(char_id);
+            let target_still_clanless = target_char.as_ref().is_some_and(|c| c.clan_id == 0);
+            let target_join_expiry = target_char
+                .as_ref()
+                .map(|c| c.clan_join_expiry_time)
+                .unwrap_or(0);
+            let (inviter_in_clan, inviter_privs) = requestor_info
+                .as_ref()
+                .map(|(_, _, _, c, p)| (*c == invite.clan_id, *p))
+                .unwrap_or((false, 0));
+            let (member_count, clan_level) = store
+                .clan_by_id(invite.clan_id)
+                .map(|c| (store.fetch_clan_members(c.id).len() as i64, c.level))
+                .unwrap_or((0, 0));
+            let err = check_clan_invite_acceptance(
                 answer,
                 true,
-                true,
-                c == invite.clan_id,
-                p,
-                0,
-                0,
-                0,
-                0,
+                target_still_clanless,
+                inviter_in_clan,
+                inviter_privs,
+                target_join_expiry,
+                member_count,
+                clan_level,
+                now_ms,
             )
-            .is_ok()
-        });
-        if !requestor_ok {
+            .err();
+            (err, target_join_expiry)
+        };
+        if let Some(code) = accept_err {
+            if code == "target_join_cooldown" {
+                let remaining = cooldown_remaining_label(target_join_expiry, now_ms);
+                if let Some((cid, cname, _, _, _)) = actor_info(state, conn_id) {
+                    system_to(
+                        state,
+                        conn_id,
+                        cid,
+                        &cname,
+                        &format!("You cannot join a clan for another {remaining}."),
+                        outbound,
+                    );
+                }
+            }
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
         }
@@ -852,15 +1168,19 @@ impl GameRuntime {
                 .clan_by_id(clan_id)
                 .is_some_and(|c| c.leader_id == char_id)
         };
-        if check_clan_exit("leave", true, is_leader, is_leader, true, true, 0).is_err() {
+        let now_ms = state.epoch_now_ms();
+        let Ok(exit) = check_clan_exit("leave", true, is_leader, is_leader, true, true, now_ms)
+        else {
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
-        }
+        };
         let removed = {
             let Ok(mut store) = self.store.lock() else {
                 return;
             };
-            store.remove_clan_member(char_id).unwrap_or(false)
+            store
+                .remove_clan_member(char_id, exit.join_expiry)
+                .unwrap_or(false)
         };
         if !removed {
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
@@ -1283,7 +1603,18 @@ impl GameRuntime {
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
         };
-        if check_clan_exit("oust", true, false, clan.leader_id == char_id, false, true, 0).is_err() {
+        let now_ms = state.epoch_now_ms();
+        if check_clan_exit(
+            "oust",
+            true,
+            false,
+            clan.leader_id == char_id,
+            false,
+            true,
+            now_ms,
+        )
+        .is_err()
+        {
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
         }
@@ -1299,15 +1630,25 @@ impl GameRuntime {
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
         };
-        if check_clan_exit("oust", true, false, true, member.id == char_id, true, 0).is_err() {
+        let Ok(exit) = check_clan_exit(
+            "oust",
+            true,
+            false,
+            true,
+            member.id == char_id,
+            true,
+            now_ms,
+        ) else {
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
-        }
+        };
         let removed = {
             let Ok(mut store) = self.store.lock() else {
                 return;
             };
-            store.remove_clan_member(member.id).unwrap_or(false)
+            store
+                .remove_clan_member(member.id, exit.join_expiry)
+                .unwrap_or(false)
         };
         if !removed {
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
@@ -1532,5 +1873,489 @@ mod tests {
         // Truncated BMP also passes through unchanged.
         let truncated = bmp[..500].to_vec();
         assert_eq!(client_crest_data(&truncated), truncated);
+    }
+
+    struct ClanTestDir(std::path::PathBuf);
+
+    impl ClanTestDir {
+        fn new(tag: &str) -> Self {
+            static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+            let n = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let path = std::env::temp_dir().join(format!(
+                "l2_clan_test_{tag}_{}_{}",
+                std::process::id(),
+                n
+            ));
+            let _ = std::fs::remove_dir_all(&path);
+            std::fs::create_dir_all(&path).unwrap();
+            Self(path)
+        }
+    }
+
+    impl Drop for ClanTestDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn setup_clan_runtime(tag: &str) -> (ClanTestDir, GameRuntime) {
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world_data = Arc::new(LoadedWorldData::load_from_dir(&data_dir).expect("load data"));
+        let temp = ClanTestDir::new(tag);
+        let (mut store, _) = WorldStore::open(&temp.0.join("world.sqlite")).unwrap();
+        store.set_world_data(Arc::clone(&world_data));
+        let store = Arc::new(Mutex::new(store));
+        let wall_clock = WallClock::new();
+        let start_ms = wall_clock.now_ms();
+        let state = WorldState {
+            sim: WorldSim::default(),
+            sessions: HashMap::new(),
+            char_to_conn: HashMap::new(),
+            hot_world: HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
+            aoi_grid: SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
+            geodata: geodata::NativeGeodata::new(std::path::PathBuf::new()),
+            npc_world: NpcWorld::new(start_ms),
+            ground_items: GroundItemWorld::new(),
+            arena_duel: None,
+            clock: MultiRateClock::new(start_ms),
+            wall_clock,
+            tick_count: 0,
+            last_committed_pos: HashMap::new(),
+            last_checkpoint_ms: start_ms,
+            closing: false,
+            scratch_combat_conns: Vec::new(),
+            aoi_online_scratch: Vec::new(),
+            aoi_scratch_ids: Vec::new(),
+            aoi_desired_actors: HashSet::new(),
+            aoi_desired_npcs: HashSet::new(),
+            aoi_desired_ground_items: HashSet::new(),
+            aoi_arrived_actors: Vec::new(),
+            aoi_departed_actors: Vec::new(),
+            aoi_arrived_npcs: Vec::new(),
+            aoi_departed_npcs: Vec::new(),
+            aoi_arrived_ground_items: Vec::new(),
+            aoi_departed_ground_items: Vec::new(),
+        };
+        let runtime = GameRuntime {
+            opts: GameServerOptions::default(),
+            world_data,
+            store,
+            admissions: SessionAdmissionBook::new(),
+            state: Mutex::new(state),
+            tcp: Mutex::new(None),
+            tick_stop: (Mutex::new(false), Condvar::new()),
+        };
+        (temp, runtime)
+    }
+
+    fn spawn_clan_player(
+        runtime: &GameRuntime,
+        state: &mut WorldState,
+        conn_id: u64,
+        account: &str,
+        name: &str,
+        level: i32,
+    ) -> i64 {
+        let ch = {
+            let mut st = runtime.store.lock().unwrap();
+            st.ensure_account(account, "test").unwrap();
+            st.create_character(NewCharacterSpec {
+                username: account.to_string(),
+                name: name.to_string(),
+                class_id: 0,
+                race: 0,
+                sex: 0,
+                face: 0,
+                hair: 0,
+                hair_color: 0,
+                level,
+                hp: 200.0,
+                max_hp: 200.0,
+                mp: 100.0,
+                max_mp: 100.0,
+                cp: 50.0,
+                max_cp: 50.0,
+                loc_x: 0,
+                loc_y: 0,
+                loc_z: 0,
+                starter_items: vec![],
+                starter_skills: vec![],
+                starter_shortcuts: vec![],
+            })
+            .unwrap()
+        };
+        let (_, view) = build_user_info_and_view(&ch, &runtime.world_data, 0);
+        let mut session = ConnSession::new([0u8; 8]);
+        session.phase = ConnPhase::InWorld;
+        session.username = Some(account.to_string());
+        session.selected_char_id = Some(ch.id);
+        session.actor = Some(view);
+        state.sessions.insert(conn_id, session);
+        state.char_to_conn.insert(ch.id, conn_id);
+        let _ = state.hot_world.upsert_entity(EntitySpec {
+            entity_id: ch.id as u32,
+            flags: FLAG_ALIVE | FLAG_REAL_PLAYER,
+            hp: 200.0,
+            max_hp: 200.0,
+            mp: 100.0,
+            max_mp: 100.0,
+            cp: 50.0,
+            max_cp: 50.0,
+            hp_regen: 1.0,
+            mp_regen: 1.0,
+            cp_regen: 0.0,
+            x: 0.0,
+            y: 0.0,
+            z: 0.0,
+            move_speed: 120.0,
+            aggro_radius: 0.0,
+            aggro_eligible_at_ms: 0,
+            lod_tier: 0,
+        });
+        ch.id
+    }
+
+    fn pkts_for(outbound: &[OutboundCmd], conn_id: u64) -> Vec<Vec<u8>> {
+        outbound
+            .iter()
+            .filter_map(|cmd| match cmd {
+                OutboundCmd::Send(cid, framed) if *cid == conn_id => {
+                    unframe_body(framed).ok().map(|b| b.to_vec())
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn clan_join_cooldown_persists_enforces_and_expires() {
+        let (_temp, runtime) = setup_clan_runtime("cooldown");
+        let mut state = runtime.state.lock().unwrap();
+        let leader = spawn_clan_player(&runtime, &mut state, 1, "headless_1", "ClanLead", 20);
+        let member = spawn_clan_player(&runtime, &mut state, 2, "headless_2", "ClanMate", 20);
+        let other = spawn_clan_player(&runtime, &mut state, 3, "headless_3", "ClanOust", 20);
+
+        let clan_id = {
+            let mut st = runtime.store.lock().unwrap();
+            let clan = st.create_clan("CoolClan", leader).unwrap();
+            assert!(st.add_clan_member(member, clan.id, 0).unwrap());
+            assert!(st.add_clan_member(other, clan.id, 0).unwrap());
+            clan.id
+        };
+        for (cid, char_id) in [(1, leader), (2, member), (3, other)] {
+            let _ = refresh_actor_equipment_and_stats(
+                &runtime.world_data,
+                &runtime.store,
+                &mut state,
+                cid,
+                false,
+                false,
+                false,
+                &mut Vec::new(),
+            );
+            assert_eq!(state.sessions[&cid].actor.as_ref().unwrap().clan_id, clan_id);
+            let _ = char_id;
+        }
+
+        let now_before = state.epoch_now_ms();
+        // 1. Voluntary withdrawal writes real 24h clanJoinExpiryTime.
+        let mut out = Vec::new();
+        runtime.on_request_withdrawal_pledge(&mut state, 2, &mut out);
+        let exp_withdraw = runtime
+            .store
+            .lock()
+            .unwrap()
+            .character_by_id(member)
+            .unwrap()
+            .clan_join_expiry_time;
+        assert!(
+            exp_withdraw >= now_before + CLAN_JOIN_COOLDOWN_MS - 5_000,
+            "withdrawal must persist 24h clanJoinExpiryTime, got {exp_withdraw}"
+        );
+
+        // 2. Oust writes real 24h clanJoinExpiryTime too.
+        out.clear();
+        runtime.on_request_oust_pledge_member(&mut state, 1, "ClanOust".to_string(), &mut out);
+        let exp_oust = runtime
+            .store
+            .lock()
+            .unwrap()
+            .character_by_id(other)
+            .unwrap()
+            .clan_join_expiry_time;
+        assert!(
+            exp_oust >= now_before + CLAN_JOIN_COOLDOWN_MS - 5_000,
+            "oust must persist 24h clanJoinExpiryTime, got {exp_oust}"
+        );
+
+        // 3. Active cooldown blocks invite, acceptance, and clan creation.
+        out.clear();
+        runtime.on_request_join_pledge(&mut state, 1, member as i32, &mut out);
+        let inv_pkts = pkts_for(&out, 1);
+        assert!(inv_pkts.iter().any(|p| p[0] == 0x25), "invite rejected with ActionFailed");
+        assert!(
+            state.sessions[&2].pending_clan_invite.is_none(),
+            "cooldown target must not receive pending invite"
+        );
+
+        state.sessions.get_mut(&2).unwrap().pending_clan_invite = Some(PendingClanInvite {
+            requestor_conn: 1,
+            requestor_char_id: leader,
+            invited_char_id: member,
+            clan_id,
+        });
+        out.clear();
+        runtime.on_request_answer_join_pledge(&mut state, 2, 1, &mut out);
+        assert_eq!(
+            runtime.store.lock().unwrap().character_by_id(member).unwrap().clan_id,
+            0,
+            "cooldown target must not accept invite"
+        );
+        assert!(pkts_for(&out, 2).iter().any(|p| p[0] == 0x25));
+
+        out.clear();
+        create_clan(&runtime, &mut state, 2, "BlockedClan", &mut out);
+        assert!(
+            runtime.store.lock().unwrap().clan_by_name("BlockedClan").is_none(),
+            "cooldown target must not create a clan"
+        );
+        assert_eq!(
+            runtime.store.lock().unwrap().character_by_id(member).unwrap().clan_id,
+            0
+        );
+
+        // 4. Positive control: expired cooldown permits both re-invite/accept and create.
+        {
+            let mut st = runtime.store.lock().unwrap();
+            let expired = now_before - 1_000;
+            assert!(st.add_clan_member(member, clan_id, 0).unwrap());
+            assert!(st.remove_clan_member(member, expired).unwrap());
+            assert!(st.add_clan_member(other, clan_id, 0).unwrap());
+            assert!(st.remove_clan_member(other, expired).unwrap());
+        }
+        out.clear();
+        runtime.on_request_join_pledge(&mut state, 1, member as i32, &mut out);
+        assert!(state.sessions[&2].pending_clan_invite.is_some());
+        out.clear();
+        runtime.on_request_answer_join_pledge(&mut state, 2, 1, &mut out);
+        assert_eq!(
+            runtime.store.lock().unwrap().character_by_id(member).unwrap().clan_id,
+            clan_id
+        );
+
+        out.clear();
+        create_clan(&runtime, &mut state, 3, "FreshClan", &mut out);
+        assert!(runtime.store.lock().unwrap().clan_by_name("FreshClan").is_some());
+    }
+
+    #[test]
+    fn clan_level_up_validates_sp_adena_proof_and_max_level() {
+        let (_temp, runtime) = setup_clan_runtime("levelup");
+        let mut state = runtime.state.lock().unwrap();
+        let leader = spawn_clan_player(&runtime, &mut state, 1, "headless_1", "LvLead", 40);
+        let member = spawn_clan_player(&runtime, &mut state, 2, "headless_2", "LvMate", 40);
+        let clan_id = {
+            let mut st = runtime.store.lock().unwrap();
+            let clan = st.create_clan("LevelClan", leader).unwrap();
+            assert!(st.add_clan_member(member, clan.id, 0).unwrap());
+            clan.id
+        };
+        for cid in [1, 2] {
+            let _ = refresh_actor_equipment_and_stats(
+                &runtime.world_data,
+                &runtime.store,
+                &mut state,
+                cid,
+                false,
+                false,
+                false,
+                &mut Vec::new(),
+            );
+        }
+
+        let npc_html_for = |outbound: &[OutboundCmd], cid: u64| -> String {
+            let pkt = pkts_for(outbound, cid)
+                .into_iter()
+                .find(|p| p.first() == Some(&0x0f))
+                .expect("expected NpcHtmlMessage (0x0f)");
+            let mut r = l2_c4_protocol::PacketReader::new(&pkt);
+            let _ = r.read_d().unwrap();
+            r.read_s().unwrap()
+        };
+
+        // Attach a nearby talked Village Master NPC (within talk distance of origin).
+        let vm_id = state.npc_world.allocate_id();
+        let _ = state.hot_world.upsert_entity(EntitySpec {
+            entity_id: vm_id,
+            flags: FLAG_ALIVE | l2_hot_world_core::FLAG_NPC,
+            hp: 100.0,
+            max_hp: 100.0,
+            mp: 100.0,
+            max_mp: 100.0,
+            cp: 0.0,
+            max_cp: 0.0,
+            hp_regen: 1.0,
+            mp_regen: 1.0,
+            cp_regen: 0.0,
+            x: 10.0,
+            y: 10.0,
+            z: 0.0,
+            move_speed: 80.0,
+            aggro_radius: 0.0,
+            aggro_eligible_at_ms: 0,
+            lod_tier: 0,
+        });
+        let vm_tmpl = Arc::clone(runtime.world_data.npc_templates.get(&7070).expect("npc 7070"));
+        state.npc_world.npcs.insert(
+            vm_id,
+            NpcInstance {
+                id: vm_id,
+                template: vm_tmpl,
+                blueprint: None,
+                head: 0,
+                dead: false,
+                state_run: false,
+                state_attack: false,
+                show_summon_animation: false,
+                combat: None,
+                spoil: None,
+                home_x: 10,
+                home_y: 10,
+                home_z: 0,
+            },
+        );
+        for cid in [1, 2] {
+            state.sessions.get_mut(&cid).unwrap().active_npc_talk = Some(ActiveNpcTalk {
+                object_id: vm_id,
+                self_id: 7070,
+                name: "Village Master".to_string(),
+                title: String::new(),
+            });
+        }
+
+        // Missing SP/Adena refused with explicit SP message.
+        let mut out = Vec::new();
+        handle_bypass_clan(&runtime, &mut state, 1, &["clan", "level-up"], &mut out);
+        assert!(npc_html_for(&out, 1).contains("not have enough SP"));
+        assert_eq!(runtime.store.lock().unwrap().clan_by_id(clan_id).unwrap().level, 0);
+
+        // Give exact Lv0->1 requirements (30_000 SP, 650_000 Adena) BEFORE testing guards
+        // so removing any single guard would actually succeed and fail the test.
+        {
+            let mut st = runtime.store.lock().unwrap();
+            let req0 = clan_level_requirement(0).unwrap();
+            st.record_experience(leader, 1, 0, req0.sp, true).unwrap();
+            st.add_item(
+                leader,
+                crate::persistence::AddItemSpec {
+                    self_id: 57,
+                    name: "Adena".to_string(),
+                    amount: req0.adena,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap();
+        }
+
+        // Without a nearby talked NPC, level-up is refused with ActionFailed (0x25).
+        let saved_talk = state.sessions.get_mut(&1).unwrap().active_npc_talk.take();
+        out.clear();
+        handle_bypass_clan(&runtime, &mut state, 1, &["clan", "level-up"], &mut out);
+        assert!(pkts_for(&out, 1).iter().any(|p| p[0] == 0x25));
+        assert_eq!(runtime.store.lock().unwrap().clan_by_id(clan_id).unwrap().level, 0);
+        state.sessions.get_mut(&1).unwrap().active_npc_talk = saved_talk;
+
+        // Dead leader refused with explicit dead/busy HTML.
+        let orig_flags = state.hot_world.get_entity(leader as u32).unwrap().flags;
+        let _ = state.hot_world.set_flags(leader as u32, orig_flags & !FLAG_ALIVE);
+        out.clear();
+        handle_bypass_clan(&runtime, &mut state, 1, &["clan", "level-up"], &mut out);
+        assert!(npc_html_for(&out, 1).contains("dead, in combat, trading, or busy"));
+        assert_eq!(runtime.store.lock().unwrap().clan_by_id(clan_id).unwrap().level, 0);
+        let _ = state.hot_world.set_flags(leader as u32, orig_flags);
+
+        // Busy leader (private store) refused with explicit dead/busy HTML.
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().private_store_type = 1;
+        out.clear();
+        handle_bypass_clan(&runtime, &mut state, 1, &["clan", "level-up"], &mut out);
+        assert!(npc_html_for(&out, 1).contains("dead, in combat, trading, or busy"));
+        assert_eq!(runtime.store.lock().unwrap().clan_by_id(clan_id).unwrap().level, 0);
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().private_store_type = 0;
+
+        // Non-leader refused with explicit leader-only HTML.
+        out.clear();
+        handle_bypass_clan(&runtime, &mut state, 2, &["clan", "level-up"], &mut out);
+        assert!(npc_html_for(&out, 2).contains("Only the clan leader"));
+        assert_eq!(runtime.store.lock().unwrap().clan_by_id(clan_id).unwrap().level, 0);
+
+        // Positive control: valid Lv0->1 succeeds and consumes exact SP/Adena.
+        out.clear();
+        handle_bypass_clan(&runtime, &mut state, 1, &["clan", "level-up"], &mut out);
+        {
+            let st = runtime.store.lock().unwrap();
+            assert_eq!(st.clan_by_id(clan_id).unwrap().level, 1);
+            let ch = st.character_by_id(leader).unwrap();
+            assert_eq!(ch.sp, 0);
+            assert!(ch.items.iter().all(|i| i.self_id != 57));
+        }
+
+        // Lv2->3 requires proof item 1419 (Blood Mark) + 500_000 SP.
+        {
+            let mut st = runtime.store.lock().unwrap();
+            st.set_clan_level(clan_id, 2).unwrap();
+            st.record_experience(leader, 40, 0, 500_000, true).unwrap();
+        }
+        out.clear();
+        handle_bypass_clan(&runtime, &mut state, 1, &["clan", "level-up"], &mut out);
+        assert_eq!(
+            runtime.store.lock().unwrap().clan_by_id(clan_id).unwrap().level,
+            2,
+            "missing proof item 1419 must refuse Lv2->3"
+        );
+        assert_eq!(
+            runtime.store.lock().unwrap().character_by_id(leader).unwrap().sp,
+            500_000,
+            "failed level-up must not debit SP"
+        );
+
+        {
+            let mut st = runtime.store.lock().unwrap();
+            st.add_item(
+                leader,
+                crate::persistence::AddItemSpec {
+                    self_id: 1419,
+                    name: "Blood Mark".to_string(),
+                    amount: 1,
+                    enchant: 0,
+                    slot: 0,
+                    stackable: true,
+                },
+            )
+            .unwrap();
+        }
+        out.clear();
+        handle_bypass_clan(&runtime, &mut state, 1, &["clan", "level-up"], &mut out);
+        {
+            let st = runtime.store.lock().unwrap();
+            assert_eq!(st.clan_by_id(clan_id).unwrap().level, 3);
+            let ch = st.character_by_id(leader).unwrap();
+            assert_eq!(ch.sp, 0);
+            assert!(ch.items.iter().all(|i| i.self_id != 1419), "proof item consumed");
+        }
+
+        // Max level (Lv5) refused.
+        {
+            let mut st = runtime.store.lock().unwrap();
+            st.set_clan_level(clan_id, CLAN_MAX_LEVEL).unwrap();
+            st.record_experience(leader, 40, 0, 10_000_000, true).unwrap();
+        }
+        out.clear();
+        handle_bypass_clan(&runtime, &mut state, 1, &["clan", "level-up"], &mut out);
+        assert_eq!(
+            runtime.store.lock().unwrap().clan_by_id(clan_id).unwrap().level,
+            CLAN_MAX_LEVEL
+        );
     }
 }
