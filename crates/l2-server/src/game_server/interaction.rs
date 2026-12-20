@@ -253,7 +253,14 @@ impl GameRuntime {
                 return;
             };
 
-            if prev_target != Some(target_id) {
+            let same_target = prev_target == Some(target_id);
+            let click_action = l2_hot_world_core::evaluate_player_click(
+                if same_target { 2 } else { 1 },
+                l2_hot_world_core::PlayerClickTarget::Npc,
+                same_target,
+                None,
+            );
+            if click_action == l2_hot_world_core::PlayerClickAction::Select {
                 if let Some(session) = state.sessions.get_mut(&conn_id) {
                     session.target_id = Some(target_id);
                     session.player_approach = None;
@@ -275,7 +282,7 @@ impl GameRuntime {
                 queue_send(&mut state.sessions, conn_id, &status_pkt, outbound);
             } else if state.npc_world.is_owned_summon(npc_u32, self_char_id) {
                 super::summon::show_status_window(state, conn_id, npc_u32, outbound);
-            } else {
+            } else if click_action == l2_hot_world_core::PlayerClickAction::AttackRequest {
                 self.on_attack_request(state, conn_id, target_id, false, outbound);
             }
             return;

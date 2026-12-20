@@ -2494,32 +2494,50 @@ pub(super) fn handle_bot_click(
         queue_send(&mut state.sessions, conn_id, &fail, outbound);
         return BotClick::Rejected;
     }
-    if prev_target != Some(target_id) {
-        let lvl_diff = (i64::from(player_level) - i64::from(bot_level))
-            .clamp(i64::from(i16::MIN), i64::from(i16::MAX)) as i16;
-        let sel_pkt = encode_dest_selected(target_id, lvl_diff);
-        let relation = relation_changed_packet(state, viewer_clan, bot_id);
-        let status_pkt = bot_vitals_packet(state, bot_id);
-        if let Some(session) = state.sessions.get_mut(&conn_id) {
-            session.target_id = Some(target_id);
-            session.player_approach = None;
-            session.skill_approach = None;
+    let same_target = prev_target == Some(target_id);
+    let click_target = if is_merchant {
+        l2_hot_world_core::PlayerClickTarget::Merchant
+    } else {
+        l2_hot_world_core::PlayerClickTarget::Bot
+    };
+    match l2_hot_world_core::evaluate_player_click(
+        if same_target { 2 } else { 1 },
+        click_target,
+        same_target,
+        None,
+    ) {
+        l2_hot_world_core::PlayerClickAction::Select => {
+            let lvl_diff = (i64::from(player_level) - i64::from(bot_level))
+                .clamp(i64::from(i16::MIN), i64::from(i16::MAX)) as i16;
+            let sel_pkt = encode_dest_selected(target_id, lvl_diff);
+            let relation = relation_changed_packet(state, viewer_clan, bot_id);
+            let status_pkt = bot_vitals_packet(state, bot_id);
+            if let Some(session) = state.sessions.get_mut(&conn_id) {
+                session.target_id = Some(target_id);
+                session.player_approach = None;
+                session.skill_approach = None;
+            }
+            queue_send(&mut state.sessions, conn_id, &sel_pkt, outbound);
+            if let Some(pkt) = status_pkt {
+                queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+            }
+            queue_send(&mut state.sessions, conn_id, &relation, outbound);
+            BotClick::Selected
         }
-        queue_send(&mut state.sessions, conn_id, &sel_pkt, outbound);
-        if let Some(pkt) = status_pkt {
-            queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+        l2_hot_world_core::PlayerClickAction::OpenMerchant => {
+            if open_bot_store(world_data, store, state, conn_id, bot_id, outbound) {
+                BotClick::StoreOpened
+            } else {
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                BotClick::Rejected
+            }
         }
-        queue_send(&mut state.sessions, conn_id, &relation, outbound);
-        return BotClick::Selected;
+        l2_hot_world_core::PlayerClickAction::AttackRequest => BotClick::Attack,
+        _ => {
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            BotClick::Rejected
+        }
     }
-    if is_merchant {
-        if open_bot_store(world_data, store, state, conn_id, bot_id, outbound) {
-            return BotClick::StoreOpened;
-        }
-        queue_send(&mut state.sessions, conn_id, &fail, outbound);
-        return BotClick::Rejected;
-    }
-    BotClick::Attack
 }
 
 /// Echoes a whisper to a visible bot (bots have no client socket, so the
