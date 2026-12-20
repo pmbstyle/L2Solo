@@ -57,6 +57,11 @@ pub(super) fn refuse_peace_zone_attack(
     target_pos: (f64, f64, f64),
     outbound: &mut Vec<OutboundCmd>,
 ) -> bool {
+    if l2_world_data::zones::is_in_giran_arena(attacker_pos.0, attacker_pos.1, attacker_pos.2)
+        && l2_world_data::zones::is_in_giran_arena(target_pos.0, target_pos.1, target_pos.2)
+    {
+        return false;
+    }
     if in_peace_zone(world_data, attacker_pos.0, attacker_pos.1, attacker_pos.2)
         || in_peace_zone(world_data, target_pos.0, target_pos.1, target_pos.2)
     {
@@ -65,6 +70,16 @@ pub(super) fn refuse_peace_zone_attack(
     } else {
         false
     }
+}
+
+fn entity_in_giran_arena(state: &WorldState, entity_id: u32) -> bool {
+    state.hot_world.get_entity(entity_id).is_some_and(|snap| {
+        l2_world_data::zones::is_in_giran_arena(
+            f64::from(snap.x),
+            f64::from(snap.y),
+            f64::from(snap.z),
+        )
+    })
 }
 
 fn bot_clan_at_war(state: &WorldState, viewer_clan: i64, bot_clan_id: i64) -> bool {
@@ -151,6 +166,9 @@ pub(super) fn mark_attack_on_bot(
 ) {
     let target_i64 = i64::from(target_id);
     if !super::bot_visibility::is_bot_id(state, target_id) {
+        return;
+    }
+    if entity_in_giran_arena(state, player_id) && entity_in_giran_arena(state, target_id) {
         return;
     }
     let Some(viewer_clan) = state
@@ -248,6 +266,9 @@ pub(super) fn on_bot_killed(
         return;
     };
     let bot_i64 = i64::from(bot_id);
+    if entity_in_giran_arena(state, attacker_id) && entity_in_giran_arena(state, bot_id) {
+        return;
+    }
     let Some(&idx) = state.sim.living.by_id.get(&bot_i64) else {
         return;
     };
