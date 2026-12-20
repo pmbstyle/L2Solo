@@ -1817,29 +1817,22 @@ fn sa_weapon_passives(vector: &Value) -> Outcome {
         .cloned()
         .unwrap_or_else(|| json!([]));
     let passive = w.get("passive").cloned().unwrap_or(Value::Null);
-    // The Rust weapon-SA loader keeps only numeric inline stats and the
-    // conditional blocks; the reference HP_DRAIN correction (6584 adds
-    // absorbDam 3) is not implemented in the Rust loader/stat core, so the
-    // actual correction flag is always false and raw absent absorbDam stays
-    // null. Vector 6584 therefore reports the documented divergence
-    // sa.weapon_passives#1 as a genuine Fail below.
     let raw_absorb = stats.get("absorbDam").and_then(as_f64);
+    let correction = u32::try_from(self_id)
+        .ok()
+        .and_then(l2_items_core::equipment_skills::weapon_sa_hp_drain_correction);
+    let expected_absorb = raw_absorb.or(correction);
+    let hp_drain_correction_applied = raw_absorb.is_none() && correction.is_some();
     let actual = json!({
         "name": w.get("name").and_then(Value::as_str).unwrap_or(""),
         "stats": stats,
         "conditionalStats": conditional_stats,
         "passive": passive,
-        "expectedAbsorbDam": raw_absorb,
-        "hpDrainCorrectionApplied": false,
+        "expectedAbsorbDam": expected_absorb,
+        "hpDrainCorrectionApplied": hp_drain_correction_applied,
     });
     let mut diffs = Vec::new();
     cmp_value("out", exp, &actual, &mut diffs);
-    if !diffs.is_empty() && b(exp, "hpDrainCorrectionApplied") == Some(true) {
-        diffs.push(
-            "note: HP Drain 6584 absorbDam correction is absent in the Rust loader/pure core (documented divergence sa.weapon_passives#1)"
-                .to_string(),
-        );
-    }
     finish(diffs)
 }
 

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "note": "Stable passing rule groups promoted to blocking (advisory first). A rule or cohesive group may be promoted here only after it passes consistently in the C4 conformance workflow (adapter supported verdict with zero fail/unsupported, linked existing tests green). --blocking exits 1 when any listed rule has fail/unsupported/missing executor result, or when any existing C4 Rust conformance test fails. Keep rule ids sorted and matching rule-registry.json; the report and report provenance hash record the exact list. Current promoted set (157 rules): previous 153-rule set plus 4 strictly pure Wave T D1/D4/D7 rules. All mismatch, unsupported, all-unsupported and unadapted rules stay advisory.",
+  "note": "Stable passing rule groups promoted to blocking (advisory first). A rule or cohesive group may be promoted here only after it passes consistently in the C4 conformance workflow (adapter supported verdict with zero fail/unsupported, linked existing tests green). --blocking exits 1 when any listed rule has fail/unsupported/missing executor result, or when any existing C4 Rust conformance test fails. Keep rule ids sorted and matching rule-registry.json; the report and report provenance hash record the exact list. Current promoted set (158 rules): previous 157-rule set plus sa.weapon_passives (HP Drain 6584 correction). All mismatch, unsupported, all-unsupported and unadapted rules stay advisory.",
   "rules": [
     "adena.wire_cap",
     "aggro.spawn_grace",
@@ -122,6 +122,7 @@
     "resurrect.restore_percent",
     "resurrect.skill_recovery",
     "rng.roll_semantics",
+    "sa.weapon_passives",
     "servitor.exp_penalty",
     "seven_signs.claim_and_cash",
     "seven_signs.contribution_exchange",

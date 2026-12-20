@@ -247,27 +247,6 @@
       "message": "normalizedPreset: expected \"x1\", actual \"x01\"",
       "ruleId": "rates.preset_normalization",
       "vectorId": "preset-\"x01\""
-    },
-    {
-      "expected": {
-        "conditionalStats": [],
-        "expectedAbsorbDam": 3,
-        "hpDrainCorrectionApplied": true,
-        "name": "Basalt Battlehammer - HP Drain",
-        "passive": null,
-        "stats": {
-          "pvpMagicalDmg": 1.05,
-          "pvpPhysDmg": 1.05,
-          "pvpPhysSkillsDmg": 1.05
-        }
-      },
-      "file": "sa-sets-enchant.json",
-      "inputs": {
-        "selfId": 6584
-      },
-      "message": "out.expectedAbsorbDam: expected 3, actual null; out.hpDrainCorrectionApplied: expected true, actual false; note: HP Drain 6584 absorbDam correction is absent in the Rust loader/pure core (documented divergence sa.weapon_passives#1)",
-      "ruleId": "sa.weapon_passives",
-      "vectorId": "sa-weapon-6584"
     }
   ],
   "files": 103,
@@ -2584,9 +2563,9 @@
     },
     {
       "executed": 10,
-      "fail": 1,
+      "fail": 0,
       "hasAdapter": true,
-      "pass": 9,
+      "pass": 10,
       "ruleId": "sa.weapon_passives",
       "supported": 10,
       "unsupported": 0,
@@ -3437,8 +3416,8 @@
   "tool": "l2-c4-conformance",
   "totals": {
     "executed": 6655,
-    "fail": 11,
-    "pass": 6054,
+    "fail": 10,
+    "pass": 6055,
     "rules": 316,
     "rulesWithAdapter": 249,
     "rulesWithAdapterExecution": 243,
