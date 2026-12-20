@@ -75,24 +75,24 @@
       "partial": 184
     },
     "conformanceClass": {
-      "vector-executable": 234,
+      "vector-executable": 239,
       "known-divergence": 38,
-      "uncovered": 3,
-      "runtime-path": 14,
+      "runtime-path": 10,
+      "uncovered": 2,
       "model-only": 10,
       "data-only": 17
     },
     "conformanceStatus": {
-      "pass": 150,
-      "unsupported": 86,
+      "pass": 153,
+      "unsupported": 87,
       "fail": 5,
-      "not-executed": 75
+      "not-executed": 71
     },
     "handoffPriority": {
       "P0": 4,
-      "P1": 11,
+      "P1": 6,
       "P2": 2,
-      "none": 299
+      "none": 304
     },
     "bridgedRules": 27,
     "bridgedProven": 25,
@@ -137,30 +137,30 @@
       "rulesAtTarget": 316
     },
     "conformance": {
-      "pass": 150,
+      "pass": 153,
       "fail": 5,
-      "unsupported": 86,
-      "notExecuted": 75
+      "unsupported": 87,
+      "notExecuted": 71
     },
     "adapter": {
-      "handled": 6560,
-      "supported": 5957,
-      "pass": 5946,
+      "handled": 6602,
+      "supported": 6009,
+      "pass": 5998,
       "fail": 11,
-      "unsupported": 603,
-      "rulesWithAdapter": 238,
-      "rulesWithAdapterExecution": 230,
-      "rulesAllUnsupported": 8
+      "unsupported": 593,
+      "rulesWithAdapter": 242,
+      "rulesWithAdapterExecution": 235,
+      "rulesAllUnsupported": 7
     },
     "existingOracle": {
       "executed": 549,
       "fileLevel": 626,
       "unionTotal": 7428,
-      "unionPct": 80.92,
-      "adapterSupportedPct": 80.2,
-      "adapterHandledPct": 88.31,
-      "unionLower": 6011,
-      "unionUpper": 6011
+      "unionPct": 81.62,
+      "adapterSupportedPct": 80.9,
+      "adapterHandledPct": 88.88,
+      "unionLower": 6063,
+      "unionUpper": 6063
     },
     "existingTests": {
       "binaries": 6,
@@ -184,7 +184,7 @@
       "unapplied": 0
     },
     "blocking": {
-      "rules": 150,
+      "rules": 153,
       "status": "pass",
       "violations": 0,
       "existingTestsPass": true

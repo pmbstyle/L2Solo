@@ -33,6 +33,7 @@ pub fn adapter(rule: &str) -> Option<AdapterFn> {
         "pvp.flag_state" => Some(pvp_flag_state),
         "pvp.relation_state" => Some(pvp_relation_state),
         "karma.pk_state" => Some(karma_pk_state),
+        "karma.access_restrictions" => Some(karma_access_restrictions),
         "karma.town_travel_bot" => Some(karma_town_travel_bot),
         "party.membership_invariants" => Some(party_membership_invariants),
         "party.reward_scope" => Some(party_reward_scope),
@@ -913,4 +914,54 @@ fn pvp_relation_state(vector: &Value) -> Outcome {
         return finish_actual(expected, &json!({ "autoAttackable": actual }));
     }
     Outcome::Unsupported("unrecognized pvp.relation_state shape".to_string())
+}
+
+fn karma_access_restrictions(vector: &Value) -> Outcome {
+    use l2_c4_rules_core::pvp::{check_gatekeeper_karma_access, check_peace_zone_red_targetability};
+    let (Some(inputs), Some(expected)) = (inputs_of(vector), expected_of(vector)) else {
+        return Outcome::Unsupported("karma.access_restrictions: missing inputs/expected".into());
+    };
+    if inputs.get("source").is_some()
+        && inputs.get("karma").is_none()
+        && inputs.get("bothInTownPeaceZone").is_none()
+    {
+        return Outcome::Unsupported(
+            "karma.access_restrictions: AltSettings.properties config audit not a pure predicate".into(),
+        );
+    }
+    if let Some(karma_i) = i(inputs, "karma") {
+        let Ok(karma) = i32::try_from(karma_i) else {
+            return Outcome::Unsupported("karma.access_restrictions: karma out of i32".into());
+        };
+        let out = check_gatekeeper_karma_access(karma);
+        return finish_actual(
+            expected,
+            &json!({
+                "refused": out.refused,
+                "text": out.text,
+                "actionFailed": out.action_failed,
+                "adenaUnchanged": out.adena_unchanged,
+                "order": out.order,
+            }),
+        );
+    }
+    if let (Some(att_i), Some(tgt_i), Some(both_peace)) = (
+        i(inputs, "attackerKarma"),
+        i(inputs, "targetKarma"),
+        b(inputs, "bothInTownPeaceZone"),
+    ) {
+        let (Ok(att_k), Ok(tgt_k)) = (i32::try_from(att_i), i32::try_from(tgt_i)) else {
+            return Outcome::Unsupported("karma.access_restrictions: karma out of i32".into());
+        };
+        let (attack_refused, c4_default) =
+            check_peace_zone_red_targetability(att_k, tgt_k, both_peace);
+        return finish_actual(
+            expected,
+            &json!({
+                "attackRefused": attack_refused,
+                "c4DefaultKillInPeaceZone": c4_default,
+            }),
+        );
+    }
+    Outcome::Unsupported("karma.access_restrictions: unrecognized shape".into())
 }

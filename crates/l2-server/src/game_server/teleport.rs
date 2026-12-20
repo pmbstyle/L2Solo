@@ -607,10 +607,18 @@ fn refuse_karma_teleport(
     }) else {
         return false;
     };
-    if karma <= 0 {
+    let check = l2_c4_rules_core::pvp::check_gatekeeper_karma_access(karma);
+    if !check.refused {
         return false;
     }
-    let speak = encode_speak(char_id, 0, &name, "Go away, you're not welcome here.");
+    let speak = encode_speak(
+        char_id,
+        0,
+        &name,
+        check
+            .text
+            .unwrap_or(l2_c4_rules_core::pvp::GATEKEEPER_KARMA_REFUSAL_TEXT),
+    );
     let fail = encode_action_failed();
     queue_send(&mut state.sessions, conn_id, &speak, outbound);
     queue_send(&mut state.sessions, conn_id, &fail, outbound);

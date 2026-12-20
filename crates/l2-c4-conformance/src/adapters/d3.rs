@@ -132,6 +132,8 @@ pub fn adapter(rule: &str) -> Option<AdapterFn> {
         "shot.damage_heal_multipliers" => Some(shot_damage_heal_multipliers),
         "skill.cleanse_cancel_bane" => Some(skill_cleanse_cancel_bane),
         "skillreq.conditions_and_reagents" => Some(skillreq_conditions_and_reagents),
+        "req.condition_flags" => Some(req_condition_flags),
+        "skill.toggle_lifecycle" => Some(skill_toggle_lifecycle),
         "summon.servitor_lifecycle" => Some(summon_servitor_lifecycle),
         _ => None,
     }
@@ -3256,4 +3258,132 @@ fn skill_heal(vector: &Value) -> Outcome {
     let mut diffs = Vec::new();
     cmp_f("amount", exp_amt, calc_heal_amount(power, ss, bss), &mut diffs);
     finish(diffs)
+}
+
+fn strict_opt_bool(v: &Value, key: &str) -> Option<bool> {
+    match v.get(key) {
+        None | Some(Value::Null) => Some(false),
+        Some(Value::Bool(flag)) => Some(*flag),
+        Some(_) => None,
+    }
+}
+
+fn strict_opt_f64(v: &Value, key: &str, default: f64) -> Option<f64> {
+    match v.get(key) {
+        None | Some(Value::Null) => Some(default),
+        Some(x) => x.as_f64().or_else(|| x.as_i64().map(|n| n as f64)),
+    }
+}
+
+fn req_condition_flags(vector: &Value) -> Outcome {
+    use l2_c4_rules_core::condition_flags_hold;
+    let (Some(inputs), Some(exp)) = (inputs_of(vector), expected_of(vector)) else {
+        return Outcome::Unsupported("req.condition_flags: missing inputs/expected".into());
+    };
+    let (Some(flags_u), Some(sit)) = (
+        u(inputs, "flags").and_then(|v| u32::try_from(v).ok()),
+        inputs.get("situation").filter(|v| v.is_object()),
+    ) else {
+        return Outcome::Unsupported("req.condition_flags: missing flags/situation".into());
+    };
+    let (Some(seated), Some(is_night), Some(moving), Some(walking), Some(hp), Some(max_hp)) = (
+        strict_opt_bool(sit, "seated"),
+        strict_opt_bool(sit, "isNight"),
+        strict_opt_bool(sit, "moving"),
+        strict_opt_bool(sit, "walking"),
+        strict_opt_f64(sit, "hp", 0.0),
+        strict_opt_f64(sit, "maxHp", f64::NAN),
+    ) else {
+        return Outcome::Unsupported("req.condition_flags: invalid situation field type".into());
+    };
+    let hp_pct_at_most = match inputs.get("hpPercentAtMost") {
+        None | Some(Value::Null) => None,
+        Some(x) => match x.as_f64().or_else(|| x.as_i64().map(|n| n as f64)) {
+            Some(v) => Some(v),
+            None => {
+                return Outcome::Unsupported(
+                    "req.condition_flags: invalid hpPercentAtMost type".into(),
+                );
+            }
+        },
+    };
+    let holds = condition_flags_hold(
+        flags_u,
+        seated,
+        is_night,
+        moving,
+        walking,
+        hp,
+        max_hp,
+        hp_pct_at_most,
+    );
+    let Some(exp_holds) = b(exp, "holds") else {
+        return Outcome::Unsupported("req.condition_flags: missing expected.holds".into());
+    };
+    let mut diffs = Vec::new();
+    cmp_b("holds", exp_holds, holds, &mut diffs);
+    finish(diffs)
+}
+
+fn skill_toggle_lifecycle(vector: &Value) -> Outcome {
+    use l2_c4_rules_core::{should_stop_toggle, toggle_mp_drain};
+    let (Some(inputs), Some(exp)) = (inputs_of(vector), expected_of(vector)) else {
+        return Outcome::Unsupported("skill.toggle_lifecycle: missing inputs/expected".into());
+    };
+    if inputs.get("audit").is_some() {
+        return Outcome::Unsupported(
+            "skill.toggle_lifecycle: switch.json data audit not loaded in pure core".into(),
+        );
+    }
+    if let (Some(level_i), Some(consume), Some(per_level), Some(interval_ms)) = (
+        i(inputs, "level").and_then(|v| i32::try_from(v).ok()),
+        opt_f(inputs, "consume"),
+        b(inputs, "perLevel"),
+        opt_f(inputs, "intervalMs"),
+    ) {
+        let Some(exp_drain) = opt_f(exp, "mpDrain") else {
+            return Outcome::Unsupported("skill.toggle_lifecycle: missing expected.mpDrain".into());
+        };
+        let actual = toggle_mp_drain(level_i, consume, per_level, interval_ms);
+        let mut diffs = Vec::new();
+        cmp_f("mpDrain", exp_drain, actual, &mut diffs);
+        return finish(diffs);
+    }
+    if let (
+        Some(requires_seated),
+        Some(seated),
+        Some(hp),
+        Some(max_hp),
+        Some(mp),
+        Some(mp_drain),
+        Some(hp_drain),
+        Some(stop_at_full_hp),
+    ) = (
+        b(inputs, "requiresSeated"),
+        b(inputs, "seated"),
+        opt_f(inputs, "hp"),
+        opt_f(inputs, "maxHp"),
+        opt_f(inputs, "mp"),
+        opt_f(inputs, "mpDrain"),
+        opt_f(inputs, "hpDrain"),
+        b(inputs, "stopAtFullHp"),
+    ) {
+        let Some(exp_stop) = b(exp, "stop") else {
+            return Outcome::Unsupported("skill.toggle_lifecycle: missing expected.stop".into());
+        };
+        let actual = should_stop_toggle(
+            requires_seated,
+            seated,
+            hp,
+            max_hp,
+            mp,
+            mp_drain,
+            hp_drain,
+            stop_at_full_hp,
+        );
+        let mut diffs = Vec::new();
+        cmp_b("stop", exp_stop, actual, &mut diffs);
+        return finish(diffs);
+    }
+    Outcome::Unsupported("skill.toggle_lifecycle: unrecognized shape".into())
 }

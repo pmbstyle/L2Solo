@@ -622,24 +622,23 @@ fn process_toggle_tick(
         }
         return;
     }
-    // EffectTicker manaDot: per-level consumes `(level - 1) / 7.5 * value * periodSeconds`.
-    let mp_amount = if entry.mana_consume > 0.0 {
-        if entry.mana_per_level {
-            (f64::from((char_level - 1).max(0)) / 7.5)
-                * entry.mana_consume
-                * (entry.interval_ms as f64 / 1000.0)
-        } else {
-            entry.mana_consume
-        }
-    } else {
-        0.0
-    };
+    let mp_amount = l2_c4_rules_core::toggle_mp_drain(
+        char_level,
+        entry.mana_consume,
+        entry.mana_per_level,
+        entry.interval_ms as f64,
+    );
     let hp_amount = entry.health_consume.max(0.0);
-    let stop = (entry.requires_seated && !seated)
-        || (entry.stop_at_full_hp && hp >= max_hp)
-        || (mp_amount > 0.0 && mp_amount > mp)
-        // EffectDamOverTime: a toggle whose tick would reach the 1 HP floor ends.
-        || (hp_amount > 0.0 && hp_amount >= hp - 1.0);
+    let stop = l2_c4_rules_core::should_stop_toggle(
+        entry.requires_seated,
+        seated,
+        hp,
+        max_hp,
+        mp,
+        mp_amount,
+        hp_amount,
+        entry.stop_at_full_hp,
+    );
     if stop {
         let fake_death = entry.fake_death;
         if let Some(session) = state.sessions.get_mut(&conn_id) {

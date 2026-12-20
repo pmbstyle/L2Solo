@@ -1075,21 +1075,21 @@
         "data-only": 17,
         "known-divergence": 38,
         "model-only": 10,
-        "runtime-path": 14,
-        "uncovered": 3,
-        "vector-executable": 234
+        "runtime-path": 10,
+        "uncovered": 2,
+        "vector-executable": 239
       },
       "conformanceStatus": {
         "fail": 5,
-        "not-executed": 75,
-        "pass": 150,
-        "unsupported": 86
+        "not-executed": 71,
+        "pass": 153,
+        "unsupported": 87
       },
       "handoffPriority": {
         "P0": 4,
-        "P1": 11,
+        "P1": 6,
         "P2": 2,
-        "none": 299
+        "none": 304
       },
       "bridgedRules": 27,
       "bridgedProven": 25,
@@ -1134,30 +1134,30 @@
         "rulesAtTarget": 316
       },
       "conformance": {
-        "pass": 150,
+        "pass": 153,
         "fail": 5,
-        "unsupported": 86,
-        "notExecuted": 75
+        "unsupported": 87,
+        "notExecuted": 71
       },
       "adapter": {
-        "handled": 6560,
-        "supported": 5957,
-        "pass": 5946,
+        "handled": 6602,
+        "supported": 6009,
+        "pass": 5998,
         "fail": 11,
-        "unsupported": 603,
-        "rulesWithAdapter": 238,
-        "rulesWithAdapterExecution": 230,
-        "rulesAllUnsupported": 8
+        "unsupported": 593,
+        "rulesWithAdapter": 242,
+        "rulesWithAdapterExecution": 235,
+        "rulesAllUnsupported": 7
       },
       "existingOracle": {
         "executed": 549,
         "fileLevel": 626,
-        "unionLower": 6011,
-        "unionUpper": 6011,
+        "unionLower": 6063,
+        "unionUpper": 6063,
         "unionTotal": 7428,
-        "unionPct": 80.92,
-        "adapterSupportedPct": 80.2,
-        "adapterHandledPct": 88.31
+        "unionPct": 81.62,
+        "adapterSupportedPct": 80.9,
+        "adapterHandledPct": 88.88
       },
       "existingTests": {
         "binaries": 6,
@@ -1183,7 +1183,7 @@
         "unapplied": 0
       },
       "blocking": {
-        "rules": 150,
+        "rules": 153,
         "status": "pass",
         "violations": 0,
         "existingTestsPass": true
@@ -1271,19 +1271,19 @@
         },
         "conformanceStatus": {
           "fail": 5,
-          "not-executed": 75,
-          "pass": 150,
-          "unsupported": 86
+          "not-executed": 71,
+          "pass": 153,
+          "unsupported": 87
         },
         "adapter": {
-          "handled": 6560,
-          "supported": 5957,
-          "pass": 5946,
+          "handled": 6602,
+          "supported": 6009,
+          "pass": 5998,
           "fail": 11,
-          "unsupported": 603,
-          "rulesWithAdapter": 238,
-          "rulesWithAdapterExecution": 230,
-          "rulesAllUnsupported": 8
+          "unsupported": 593,
+          "rulesWithAdapter": 242,
+          "rulesWithAdapterExecution": 235,
+          "rulesAllUnsupported": 7
         },
         "crosswalk": {
           "entries": 10,
@@ -1291,7 +1291,7 @@
           "explainedRuntimeLag": 4,
           "unsupported": 2
         },
-        "blocking": 150,
+        "blocking": 153,
         "existingTests": {
           "tests": 40,
           "pass": 40,
@@ -1301,12 +1301,12 @@
         "existingOracle": {
           "executed": 549,
           "fileLevel": 626,
-          "unionLower": 6011,
-          "unionUpper": 6011,
+          "unionLower": 6063,
+          "unionUpper": 6063,
           "unionTotal": 7428,
-          "unionPct": 80.92,
-          "adapterSupportedPct": 80.2,
-          "adapterHandledPct": 88.31
+          "unionPct": 81.62,
+          "adapterSupportedPct": 80.9,
+          "adapterHandledPct": 88.88
         }
       },
       "signOff": {
@@ -5844,25 +5844,25 @@
       },
       "conformanceStatus": {
         "fail": 5,
-        "not-executed": 75,
-        "pass": 150,
-        "unsupported": 86
+        "not-executed": 71,
+        "pass": 153,
+        "unsupported": 87
       },
       "conformance": {
-        "pass": 150,
+        "pass": 153,
         "fail": 5,
-        "unsupported": 86,
-        "notExecuted": 75
+        "unsupported": 87,
+        "notExecuted": 71
       },
       "adapter": {
-        "handled": 6560,
-        "supported": 5957,
-        "pass": 5946,
+        "handled": 6602,
+        "supported": 6009,
+        "pass": 5998,
         "fail": 11,
-        "unsupported": 603,
-        "rulesWithAdapter": 238,
-        "rulesWithAdapterExecution": 230,
-        "rulesAllUnsupported": 8
+        "unsupported": 593,
+        "rulesWithAdapter": 242,
+        "rulesWithAdapterExecution": 235,
+        "rulesAllUnsupported": 7
       },
       "crosswalk": {
         "entries": 10,
@@ -5870,7 +5870,7 @@
         "explainedRuntimeLag": 4,
         "unsupported": 2
       },
-      "blocking": 150,
+      "blocking": 153,
       "existingTests": {
         "tests": 40,
         "pass": 40,
@@ -5880,26 +5880,26 @@
       "existingOracle": {
         "executed": 549,
         "fileLevel": 626,
-        "unionLower": 6011,
-        "unionUpper": 6011,
+        "unionLower": 6063,
+        "unionUpper": 6063,
         "unionTotal": 7428,
-        "unionPct": 80.92,
-        "adapterSupportedPct": 80.2,
-        "adapterHandledPct": 88.31
+        "unionPct": 81.62,
+        "adapterSupportedPct": 80.9,
+        "adapterHandledPct": 88.88
       },
       "classes": {
         "data-only": 17,
         "known-divergence": 38,
         "model-only": 10,
-        "runtime-path": 14,
-        "uncovered": 3,
-        "vector-executable": 234
+        "runtime-path": 10,
+        "uncovered": 2,
+        "vector-executable": 239
       },
       "handoffPriority": {
         "P0": 4,
-        "P1": 11,
+        "P1": 6,
         "P2": 2,
-        "none": 299
+        "none": 304
       },
       "mismatchRuleCount": 5,
       "mismatchVectorCount": 11,
@@ -6112,9 +6112,9 @@
     "statusBuckets": {
       "byStatus": {
         "fail": 5,
-        "not-executed": 75,
-        "pass": 150,
-        "unsupported": 86
+        "not-executed": 71,
+        "pass": 153,
+        "unsupported": 87
       },
       "failRuleIds": [
         "aggro.detection",
@@ -6133,6 +6133,7 @@
       "passRuleIds": [
         "adena.wire_cap",
         "aggro.spawn_grace",
+        "alliance.identity_and_relations",
         "clan.creation_requirements",
         "clan.invite_acceptance",
         "clan.invite_conditions",
@@ -6171,6 +6172,7 @@
         "enchant.valid_target",
         "exp.acquired_exp",
         "exp.kill_pipeline_rounding",
+        "exp.kill_reward_eligibility",
         "exp.level_gap_factor",
         "exp.overhit_bonus",
         "exp.party_bonus_table",
@@ -6232,6 +6234,7 @@
         "quest.reward_scaling",
         "regen.tick_formula",
         "req.bitmask_evaluator",
+        "req.condition_flags",
         "req.gear_requirements",
         "restart.chaotic_point",
         "restart.escape_recall",
@@ -6284,35 +6287,36 @@
       ]
     },
     "unsupported": {
-      "vectors": 603,
-      "rules": 87,
-      "allUnsupportedRules": 8,
-      "allUnsupportedVectors": 174
+      "vectors": 593,
+      "rules": 88,
+      "allUnsupportedRules": 7,
+      "allUnsupportedVectors": 162
     },
     "notExecuted": {
-      "count": 75,
+      "count": 71,
       "byClass": {
         "data-only": 17,
         "known-divergence": 35,
         "model-only": 10,
-        "runtime-path": 13
+        "runtime-path": 9
       },
       "byHandoffPriority": {
         "P0": 4,
-        "P1": 8,
+        "P1": 4,
         "P2": 1,
         "none": 62
       }
     },
     "blocking": {
       "configured": true,
-      "rules": 150,
+      "rules": 153,
       "status": "pass",
       "violations": 0,
       "existingTestsPass": true,
       "ruleIds": [
         "adena.wire_cap",
         "aggro.spawn_grace",
+        "alliance.identity_and_relations",
         "clan.creation_requirements",
         "clan.invite_acceptance",
         "clan.invite_conditions",
@@ -6351,6 +6355,7 @@
         "enchant.valid_target",
         "exp.acquired_exp",
         "exp.kill_pipeline_rounding",
+        "exp.kill_reward_eligibility",
         "exp.level_gap_factor",
         "exp.overhit_bonus",
         "exp.party_bonus_table",
@@ -6412,6 +6417,7 @@
         "quest.reward_scaling",
         "regen.tick_formula",
         "req.bitmask_evaluator",
+        "req.condition_flags",
         "req.gear_requirements",
         "restart.chaotic_point",
         "restart.escape_recall",
@@ -7942,10 +7948,10 @@
           "oracle-vectors/exp-kill-eligibility.json"
         ],
         "oracleVectorCount": 12,
-        "conformanceClass": "uncovered",
-        "conformanceStatus": "unsupported",
+        "conformanceClass": "vector-executable",
+        "conformanceStatus": "pass",
         "gapStatus": "partial",
-        "handoffPriority": "P1"
+        "handoffPriority": "none"
       },
       "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (Kill reward participant eligibility: strict 3-D 1500 range, attackable/dead guards), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/291, https://github.com/TON14/L2Solo/issues/363.",
       "handoffIssue": "https://github.com/TON14/L2Solo/issues/291",
@@ -13302,10 +13308,10 @@
           "oracle-vectors/requirements.json"
         ],
         "oracleVectorCount": 18,
-        "conformanceClass": "runtime-path",
-        "conformanceStatus": "not-executed",
+        "conformanceClass": "vector-executable",
+        "conformanceStatus": "pass",
         "gapStatus": "partial",
-        "handoffPriority": "P1"
+        "handoffPriority": "none"
       },
       "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (Situation and condition flags for HP%, night, seated, moving/walking gating), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/346.",
       "handoffIssue": "https://github.com/TON14/L2Solo/issues/346",
@@ -14317,10 +14323,10 @@
           "oracle-vectors/skill-restore.json"
         ],
         "oracleVectorCount": 13,
-        "conformanceClass": "runtime-path",
-        "conformanceStatus": "not-executed",
+        "conformanceClass": "vector-executable",
+        "conformanceStatus": "unsupported",
         "gapStatus": "partial",
-        "handoffPriority": "P1"
+        "handoffPriority": "none"
       },
       "runtimeExpectation": "Goal v15 one-pass clean-core runtime: implement fake-death/cast-interruption wiring, toggle/tick CP-DoT routing and packet refresh under the final gate model; sync hit.cast_break and periodic routing; add gate-matrix runtime tests. Handoff #331/#293/#345.",
       "handoffIssue": "https://github.com/TON14/L2Solo/issues/331",
@@ -17134,10 +17140,10 @@
           "oracle-vectors/karma-pk.json"
         ],
         "oracleVectorCount": 6,
-        "conformanceClass": "runtime-path",
-        "conformanceStatus": "not-executed",
+        "conformanceClass": "vector-executable",
+        "conformanceStatus": "unsupported",
         "gapStatus": "partial",
-        "handoffPriority": "P1"
+        "handoffPriority": "none"
       },
       "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (Karma access restrictions: gatekeeper refusal and C4 AltKarma defaults), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/284.",
       "handoffIssue": "https://github.com/TON14/L2Solo/issues/284",
@@ -17814,10 +17820,10 @@
           "oracle-vectors/clan-war.json"
         ],
         "oracleVectorCount": 5,
-        "conformanceClass": "runtime-path",
-        "conformanceStatus": "not-executed",
+        "conformanceClass": "vector-executable",
+        "conformanceStatus": "pass",
         "gapStatus": "partial",
-        "handoffPriority": "P1"
+        "handoffPriority": "none"
       },
       "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (Alliance identity, ally display and same-alliance refusal), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/334.",
       "handoffIssue": "https://github.com/TON14/L2Solo/issues/334",

@@ -72,6 +72,7 @@ pub fn adapter(rule: &str) -> Option<AdapterFn> {
         "seven_signs.festival_round" => Some(seven_signs_festival_round),
         "seven_signs.record_item" => Some(seven_signs_record_item),
         "rift.diamond_exchange" => Some(rift_diamond_exchange),
+        "alliance.identity_and_relations" => Some(alliance_identity_and_relations),
         _ => None,
     }
 }
@@ -2413,6 +2414,55 @@ fn rift_diamond_exchange(vector: &Value) -> Outcome {
             "diamondsAfter": out.diamonds_after,
             "scrollsAfter": out.scrolls_after,
             "scrollMass": out.scroll_mass,
+        }),
+    )
+}
+
+fn alliance_identity_and_relations(vector: &Value) -> Outcome {
+    use l2_clan_core::lifecycle::evaluate_alliance_identity;
+    let Some((inputs, expected)) = parts(vector) else {
+        return Outcome::Unsupported("missing inputs/expected object".into());
+    };
+    let (
+        Some(ally_id),
+        Some(ally_name),
+        Some(ally_crest_id),
+        Some(target_ally_id),
+        Some(member_clan_id),
+        Some(castle_owner_clan_id),
+        Some(clans_arr),
+    ) = (
+        i(inputs, "allyId"),
+        s(inputs, "allyName"),
+        i(inputs, "allyCrestId"),
+        i(inputs, "targetAllyId"),
+        i(inputs, "memberClanId"),
+        i(inputs, "castleOwnerClanId"),
+        inputs.get("allianceClans").and_then(Value::as_array),
+    ) else {
+        return Outcome::Unsupported("alliance.identity_and_relations: incomplete inputs".into());
+    };
+    let Some(alliance_clans) = clans_arr.iter().map(as_i64).collect::<Option<Vec<_>>>() else {
+        return Outcome::Unsupported("alliance.identity_and_relations: invalid allianceClans".into());
+    };
+    let out = evaluate_alliance_identity(
+        ally_id,
+        ally_name,
+        ally_crest_id,
+        target_ally_id,
+        member_clan_id,
+        castle_owner_clan_id,
+        &alliance_clans,
+    );
+    strict_cmp(
+        expected,
+        &json!({
+            "sameAllianceRefusesWar": out.same_alliance_refuses_war,
+            "memberClanIsCastleClan": out.member_clan_is_castle_clan,
+            "fields": l2_clan_core::lifecycle::ALLIANCE_IDENTITY_FIELDS,
+            "allyId": out.ally_id,
+            "allyName": out.ally_name,
+            "allyCrestId": out.ally_crest_id,
         }),
     )
 }

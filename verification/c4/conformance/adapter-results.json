@@ -353,12 +353,12 @@
       "vectors": 21
     },
     {
-      "executed": 0,
+      "executed": 5,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 5,
       "ruleId": "alliance.identity_and_relations",
-      "supported": 0,
+      "supported": 5,
       "unsupported": 0,
       "vectors": 5
     },
@@ -1116,10 +1116,10 @@
       "executed": 12,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 0,
+      "pass": 12,
       "ruleId": "exp.kill_reward_eligibility",
-      "supported": 0,
-      "unsupported": 12,
+      "supported": 12,
+      "unsupported": 0,
       "vectors": 12
     },
     {
@@ -1453,13 +1453,13 @@
       "vectors": 22
     },
     {
-      "executed": 0,
+      "executed": 6,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 5,
       "ruleId": "karma.access_restrictions",
-      "supported": 0,
-      "unsupported": 0,
+      "supported": 5,
+      "unsupported": 1,
       "vectors": 6
     },
     {
@@ -2403,12 +2403,12 @@
       "vectors": 17
     },
     {
-      "executed": 0,
+      "executed": 18,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 18,
       "ruleId": "req.condition_flags",
-      "supported": 0,
+      "supported": 18,
       "unsupported": 0,
       "vectors": 18
     },
@@ -3033,13 +3033,13 @@
       "vectors": 11
     },
     {
-      "executed": 0,
+      "executed": 13,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 12,
       "ruleId": "skill.toggle_lifecycle",
-      "supported": 0,
-      "unsupported": 0,
+      "supported": 12,
+      "unsupported": 1,
       "vectors": 13
     },
     {
@@ -3436,14 +3436,14 @@
   "schemaVersion": 1,
   "tool": "l2-c4-conformance",
   "totals": {
-    "executed": 6560,
+    "executed": 6602,
     "fail": 11,
-    "pass": 5946,
+    "pass": 5998,
     "rules": 316,
-    "rulesWithAdapter": 238,
-    "rulesWithAdapterExecution": 230,
-    "supported": 5957,
-    "unsupported": 603,
+    "rulesWithAdapter": 242,
+    "rulesWithAdapterExecution": 235,
+    "supported": 6009,
+    "unsupported": 593,
     "vectors": 7428
   },
   "unsupported": [
@@ -4214,78 +4214,6 @@
       "message": "Seven Signs festival kill override lives in l2-server SevenSignsState/kill_rewards; no pure-core function in permitted crates",
       "ruleId": "event.seven_signs_festival_kill",
       "vectorId": "distance-1301-rejected"
-    },
-    {
-      "file": "exp-kill-eligibility.json",
-      "message": "expected gapExp missing",
-      "ruleId": "exp.kill_reward_eligibility",
-      "vectorId": "solo-inside-3d-1499"
-    },
-    {
-      "file": "exp-kill-eligibility.json",
-      "message": "expected gapExp missing",
-      "ruleId": "exp.kill_reward_eligibility",
-      "vectorId": "solo-strict-boundary-1500"
-    },
-    {
-      "file": "exp-kill-eligibility.json",
-      "message": "expected gapExp missing",
-      "ruleId": "exp.kill_reward_eligibility",
-      "vectorId": "solo-out-of-range-1501"
-    },
-    {
-      "file": "exp-kill-eligibility.json",
-      "message": "expected gapExp missing",
-      "ruleId": "exp.kill_reward_eligibility",
-      "vectorId": "solo-3d-inside"
-    },
-    {
-      "file": "exp-kill-eligibility.json",
-      "message": "expected gapExp missing",
-      "ruleId": "exp.kill_reward_eligibility",
-      "vectorId": "solo-3d-outside"
-    },
-    {
-      "file": "exp-kill-eligibility.json",
-      "message": "expected gapExp missing",
-      "ruleId": "exp.kill_reward_eligibility",
-      "vectorId": "non-attackable-npc"
-    },
-    {
-      "file": "exp-kill-eligibility.json",
-      "message": "expected gapExp missing",
-      "ruleId": "exp.kill_reward_eligibility",
-      "vectorId": "dead-killer"
-    },
-    {
-      "file": "exp-kill-eligibility.json",
-      "message": "expected gapExp missing",
-      "ruleId": "exp.kill_reward_eligibility",
-      "vectorId": "killer-not-in-world"
-    },
-    {
-      "file": "exp-kill-eligibility.json",
-      "message": "expected gapExp missing",
-      "ruleId": "exp.kill_reward_eligibility",
-      "vectorId": "party-filter-mixed-3d"
-    },
-    {
-      "file": "exp-kill-eligibility.json",
-      "message": "expected gapExp missing",
-      "ruleId": "exp.kill_reward_eligibility",
-      "vectorId": "party-reward-level-killer-highest"
-    },
-    {
-      "file": "exp-kill-eligibility.json",
-      "message": "expected gapExp missing",
-      "ruleId": "exp.kill_reward_eligibility",
-      "vectorId": "party-dead-killer-nothing"
-    },
-    {
-      "file": "exp-kill-eligibility.json",
-      "message": "expected gapExp missing",
-      "ruleId": "exp.kill_reward_eligibility",
-      "vectorId": "owner-resolved-killer-level"
     },
     {
       "file": "exp-mul-application.json",
@@ -5204,6 +5132,12 @@
       "message": "persistence/behaviour audit vector (characters pvp/pk/karma columns; no pure function)",
       "ruleId": "karma.pk_state",
       "vectorId": "persistence-audit"
+    },
+    {
+      "file": "karma-pk.json",
+      "message": "karma.access_restrictions: AltSettings.properties config audit not a pure predicate",
+      "ruleId": "karma.access_restrictions",
+      "vectorId": "alt-karma-defaults"
     },
     {
       "file": "manor-fishing-rift.json",
@@ -6716,6 +6650,12 @@
       "message": "vector expects cpAfter=1 on sourceFormula lethal; pure hit_rules::lethal_strike models HP only; CP application lives in runtime/oracle; lethal#1 hot implementation gap",
       "ruleId": "skill.lethal_strike",
       "vectorId": "lethal-app-lethal-sourceformula"
+    },
+    {
+      "file": "skill-restore.json",
+      "message": "skill.toggle_lifecycle: switch.json data audit not loaded in pure core",
+      "ruleId": "skill.toggle_lifecycle",
+      "vectorId": "toggle-data-audit"
     },
     {
       "file": "skill-targets-summon.json",

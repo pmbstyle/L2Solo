@@ -297,9 +297,7 @@ pub(super) fn resolve_stat_additions_with_effects(
 /// HP-percent condition evaluation shared with the combat/regen refresh path.
 #[inline]
 pub(super) fn hp_condition_holds(hp: f64, max_hp: f64, threshold: f64) -> bool {
-    let max_hp = if max_hp.is_finite() { max_hp } else { 0.0 };
-    let hp = if hp.is_finite() { hp } else { 0.0 };
-    max_hp > 0.0 && hp * 100.0 / max_hp <= threshold
+    l2_c4_rules_core::hp_percent_condition_holds(hp, max_hp, threshold)
 }
 
 fn non_hp_passive_condition_met(condition: Option<&ConditionDef>, situation: &StatSituation) -> bool {
