@@ -2301,6 +2301,14 @@ fn fake_death_blocks_actions_and_toggle_off_restores() {
     assert!(abnormal_effect_ids(&pkts).contains(&60));
     assert!(has_toggle_effect(&w, 60), "Fake Death toggle effect stored");
     assert!(super::toggle_skills::is_fake_dead(w.session()), "fake-death flag set");
+    let now = w.state.clock.now_ms();
+    let imp = super::effects::player_impairments(w.session(), now);
+    assert!(imp.fake_death && !imp.disabled);
+    assert!(super::effects::basic_action_blocked(w.session(), now));
+    assert!(!l2_hot_combat_core::can_attack(&imp));
+    assert!(!l2_hot_combat_core::can_move(&imp));
+    assert!(!l2_hot_combat_core::can_cast(&imp, false));
+    assert!(!l2_hot_combat_core::can_cast(&imp, true));
     assert!(
         (w.entity_mp(w.player_id) - (mp - 200.0)).abs() < 1e-4,
         "Fake Death initial MP 200"

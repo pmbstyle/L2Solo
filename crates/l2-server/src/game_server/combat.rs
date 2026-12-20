@@ -17,7 +17,6 @@ use l2_hot_world_core::{
     FLAG_SIEGE_GUARD, FLAG_SILENT_MOVING, FLAG_TOWN_GUARD, PASSIVE_GRAND_BOSS_SELF_ID,
     SOCIAL_ASSIST_SCRIPT_SELF_ID, TOWN_GUARD_AGGRO_RADIUS,
 };
-use l2_cold_world_core::rewards::OverhitInput;
 
 use super::npc_world::NPC_COMBAT_START_DELAY_MS;
 use super::skills::{
@@ -354,21 +353,12 @@ fn apply_damage_to_npc(
     // the skill has `overHit` and the raw damage overkills the target's HP. Any
     // other hit replaces/clears the context, exactly like `capture` deleting the
     // previous `overhitContext` before evaluating the new hit.
-    let overhit = if over_hit_skill {
-        let hp_before = f64::from(snap.hp);
-        let dmg_f = f64::from(dmg);
-        if dmg_f > hp_before {
-            OverhitInput {
-                eligible: true,
-                overhit_damage: dmg_f - hp_before,
-                target_max_hp: f64::from(snap.max_hp).max(1.0),
-            }
-        } else {
-            OverhitInput::none()
-        }
-    } else {
-        OverhitInput::none()
-    };
+    let overhit = l2_cold_world_core::rewards::capture_overhit(
+        over_hit_skill,
+        f64::from(dmg),
+        f64::from(snap.hp),
+        f64::from(snap.max_hp),
+    );
     if overhit.eligible {
         state
             .npc_world
@@ -4806,7 +4796,7 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
             gremlin_id,
             (
                 player_id,
-                OverhitInput {
+                l2_cold_world_core::rewards::OverhitInput {
                     eligible: true,
                     overhit_damage: 100.0,
                     target_max_hp: 10.0,

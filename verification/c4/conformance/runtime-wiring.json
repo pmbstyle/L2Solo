@@ -243,6 +243,19 @@
       "status": "data-only",
       "reason": "static C4 data table / manifest / schema check"
     },
+    "crit.physical": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/packets.rs",
+          "symbol": "compute_player_combat_stats_with_effects"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/combat.rs",
+          "symbol": "resolve_melee_hit"
+        }
+      ]
+    },
     "crit.physical_skill": {
       "status": "runtime-wired",
       "calls": [
@@ -276,6 +289,15 @@
         {
           "file": "crates/l2-server/src/game_server/skills.rs",
           "symbol": "compute_skill_damage"
+        }
+      ]
+    },
+    "damage.overhit_capture": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/combat.rs",
+          "symbol": "capture_overhit"
         }
       ]
     },
@@ -444,6 +466,19 @@
         {
           "file": "crates/l2-server/src/game_server/effects.rs",
           "symbol": "select_slot_evictions"
+        }
+      ]
+    },
+    "effect.impairment_gates": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/effects.rs",
+          "symbol": "player_impairments"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/effects.rs",
+          "symbol": "can_use_basic_action"
         }
       ]
     },

@@ -34,7 +34,9 @@ use l2_cold_world_core::hit_rules::{
     shield_block_rate, shield_chances, CombatView, SHIELD_DEFENSE_PERFECT_BLOCK,
     SHIELD_DEFENSE_SUCCEED,
 };
-use l2_cold_world_core::rewards::{resolve_overhit, spoil_magic_failure_threshold, OverhitInput};
+use l2_cold_world_core::rewards::{
+    capture_overhit, resolve_overhit, spoil_magic_failure_threshold, OverhitInput,
+};
 use l2_cold_world_core::rng::{js_round as cold_js_round, SliceRng};
 use l2_hot_combat_core::effects::{
     abnormal_mask_for_key, can_attack, can_cast, can_move, can_use_basic_action,
@@ -51,7 +53,7 @@ use l2_hot_combat_core::{
     attack_times, c4_blow_crit_chance_pct, c4_blow_crit_rolls, c4_blow_land_chance, c4_blow_lands, c4_blow_raw_damage, c4_calc_melee_damage,
     c4_magic_crit_rate_pct, c4_magic_outcome, c4_magic_outcome_damage, c4_roll_shield,
     c4_shield_chances, calc_accur, calc_atk_spd, calc_blow_damage, calc_bow_attack_times,
-    calc_cast_spd, calc_critical, calc_evasion, calc_level_mod, calc_magic_damage,
+    calc_cast_spd, calc_critical, calc_critical_with_mods, calc_evasion, calc_level_mod, calc_magic_damage,
     calc_melee_damage, calc_m_def, calc_p_atk, calc_p_def, calc_skill_hit_time,
     calc_skill_mp_cost, calc_speed, critical_anger_add, critical_anger_proc, hit_chance,
     is_playable_entity_id, js_round, physical_skill_crit_rate, pvp_multiplier, roll_critical,
@@ -984,7 +986,7 @@ fn effect_damage_reflection(vector: &Value) -> Outcome {
     }
     if exp.get("reflectsSkill").is_some() {
         return Outcome::Unsupported(
-            "effect.damage_reflection: reflectsSkill roll has no pure-core helper (runtime effects.rs)".into(),
+            "effect.damage_reflection: reflectsSkill roll deferred until runtime skills.rs reflection wiring".into(),
         );
     }
     Outcome::Unsupported("effect.damage_reflection: data-audit vector".into())
@@ -1065,15 +1067,13 @@ fn effect_buff_slot_limits(vector: &Value) -> Outcome {
 fn effect_impairment_gates(vector: &Value) -> Outcome {
     let Some(inputs) = inputs_of(vector) else { return Outcome::Unsupported("missing inputs".into()) };
     let Some(exp) = expected_of(vector) else { return Outcome::Unsupported("missing expected".into()) };
-    if b_or(inputs, "fakeDeath", false) {
-        return Outcome::Unsupported(
-            "effect.impairment_gates: fakeDeath gate lives in l2-server toggle_skills, not EffectImpairments".into(),
-        );
-    }
     let Some(effects_v) = arr(inputs, "effects") else {
         return Outcome::Unsupported("effect.impairment_gates: missing effects".into());
     };
-    let mut imp = EffectImpairments::default();
+    let mut imp = EffectImpairments {
+        fake_death: b_or(inputs, "fakeDeath", false),
+        ..Default::default()
+    };
     for e in effects_v {
         let key = s(e, "key").unwrap_or("");
         let category = s(e, "category").unwrap_or("");
@@ -1502,8 +1502,32 @@ fn damage_overhit_capture(vector: &Value) -> Outcome {
         compare_f(exp, "ratio", outcome.bonus_ratio, &mut diffs);
         return finish(diffs);
     }
+    if exp.get("context").is_some() {
+        let over_hit = b_or(inputs, "overHit", false);
+        let damage = f_or(inputs, "damage", 0.0);
+        let hp_before = f_or(inputs, "hpBefore", 0.0);
+        let max_hp = f_or(inputs, "maxHp", 0.0);
+        let captured = capture_overhit(over_hit, damage, hp_before, max_hp);
+        let mut diffs = Vec::new();
+        if let Some(ctx) = exp.get("context") {
+            if ctx.is_null() {
+                if captured.eligible {
+                    diffs.push(format!(
+                        "context: expected null, got eligible overhitDamage={}",
+                        captured.overhit_damage
+                    ));
+                }
+            } else if !captured.eligible {
+                diffs.push("context: expected overhit context, got none".into());
+            } else {
+                compare_f(ctx, "overhitDamage", captured.overhit_damage, &mut diffs);
+                compare_f(ctx, "targetMaxHp", captured.target_max_hp, &mut diffs);
+            }
+        }
+        return finish(diffs);
+    }
     Outcome::Unsupported(
-        "damage.overhit_capture: overhit capture context lives in l2-server combat path".into(),
+        "damage.overhit_capture: unsupported vector shape".into(),
     )
 }
 
@@ -3546,10 +3570,35 @@ fn crit_physical(vector: &Value) -> Outcome {
         return Outcome::Unsupported("crit.physical: missing inputs/expected".into());
     };
     if inputs.get("baseCritRate").is_some() {
-        return Outcome::Unsupported(
-            "crit.physical: combined blow crit+damage shape not handled by single melee helper"
-                .into(),
-        );
+        let (Some(p_atk), Some(p_atk_rnd), Some(p_def), Some(power), Some(spread), Some(base_cr), Some(str_val), Some(crit_roll)) = (
+            opt_f(inputs, "pAtk"),
+            opt_f(inputs, "pAtkRnd"),
+            opt_f(inputs, "pDef"),
+            opt_f(inputs, "power"),
+            opt_f(inputs, "spreadRoll"),
+            opt_f(inputs, "baseCritRate"),
+            opt_f(inputs, "str"),
+            opt_f(inputs, "critRoll"),
+        ) else {
+            return Outcome::Unsupported("crit.physical: incomplete blow crit+damage inputs".into());
+        };
+        let mul = opt_f(inputs, "critDamageMul").unwrap_or(1.0);
+        let add = opt_f(inputs, "critDamageAdd").unwrap_or(0.0);
+        let skill_cr = cold_physical_skill_crit_rate(base_cr, str_val);
+        let is_crit = roll_critical(skill_cr, crit_roll);
+        let raw = calc_blow_damage(p_atk, p_atk_rnd, p_def, power, false, mul, add, spread);
+        let dmg = raw.trunc() * if is_crit { 2.0 } else { 1.0 };
+        let mut diffs = Vec::new();
+        if let Some(ec) = b(exp, "critical") {
+            cmp_b("critical", ec, is_crit, &mut diffs);
+        }
+        if let Some(er) = opt_f(exp, "skillCritRate") {
+            cmp_f("skillCritRate", er, skill_cr, &mut diffs);
+        }
+        if let Some(ed) = opt_f(exp, "damage") {
+            cmp_f("damage", ed, dmg, &mut diffs);
+        }
+        return finish(diffs);
     }
     // Rate-only shape: dex, weaponCrit, pCritRateMul, pCritRateAdd
     if let (Some(dex), Some(wcrit)) = (
@@ -3558,16 +3607,11 @@ fn crit_physical(vector: &Value) -> Outcome {
     ) {
         let mul = opt_f(inputs, "pCritRateMul").unwrap_or(1.0);
         let add = opt_f(inputs, "pCritRateAdd").unwrap_or(0.0);
-        if (mul - 1.0).abs() > 1e-9 || add.abs() > 1e-9 {
-            return Outcome::Unsupported(
-                "crit.physical: pure calc_critical omits pCritRateMul/pCritRateAdd".into(),
-            );
-        }
         let Some(er) = opt_f(exp, "critRate") else {
             return Outcome::Unsupported("crit.physical: missing expected.critRate".into());
         };
         let mut diffs = Vec::new();
-        cmp_f("critRate", er, calc_critical(dex, wcrit), &mut diffs);
+        cmp_f("critRate", er, calc_critical_with_mods(dex, wcrit, mul, add), &mut diffs);
         return finish(diffs);
     }
     // Roll-only shape: critical, roll
