@@ -516,6 +516,23 @@ pub fn check_seal_of_ruler(
         && !already_own_seal
 }
 
+/// Evaluates siege guard respawn gating (`siege.structures_and_guards`).
+/// Each door tuple is `(group, hp, open)`.
+/// Returns `(outer_breached, guard_respawn_allowed, blocked_by_all_towers_dead)`.
+#[inline]
+pub fn evaluate_siege_guard_respawn(
+    doors: &[(&str, i64, bool)],
+    life_tower_alive: bool,
+    guard_dead: bool,
+) -> (bool, bool, bool) {
+    let outer_breached = doors
+        .iter()
+        .any(|&(group, hp, open)| group == "outer" && (hp <= 0 || open));
+    let blocked = !life_tower_alive;
+    let allowed = guard_dead && life_tower_alive;
+    (outer_breached, allowed, blocked)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -583,5 +600,8 @@ mod tests {
         assert_eq!(select_siege_restart_destination(false, true, true), "massPlatform");
         assert_eq!(select_siege_restart_destination(false, true, false), "defenderCastle");
         assert_eq!(select_siege_restart_destination(false, false, true), "town");
+        assert_eq!(evaluate_siege_guard_respawn(&[("outer", 0, true), ("service", 316_500, false)], false, true), (true, false, true));
+        assert_eq!(evaluate_siege_guard_respawn(&[("outer", 100, false)], true, true), (false, true, false));
+        assert_eq!(evaluate_siege_guard_respawn(&[("outer", 100, true)], true, false), (true, false, false));
     }
 }

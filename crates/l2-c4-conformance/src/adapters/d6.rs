@@ -79,6 +79,9 @@ pub fn adapter(rule: &str) -> Option<AdapterFn> {
         "alliance.management" => Some(alliance_management),
         "clan_war.period_and_cooldown" => Some(clan_war_period_and_cooldown),
         "clan_hall.auction_and_rent" => Some(clan_hall_auction_and_rent),
+        "clan_hall.functions" => Some(clan_hall_functions),
+        "seven_signs.mammon_market_forge" => Some(seven_signs_mammon_market_forge),
+        "siege.structures_and_guards" => Some(siege_structures_and_guards),
         "manor.order_and_trade" => Some(manor_order_and_trade),
         "seven_signs.certificates" => Some(seven_signs_certificates),
         "seven_signs.priest_blessing" => Some(seven_signs_priest_blessing),
@@ -3787,6 +3790,395 @@ fn olympiad_hero_selection_and_status(vector: &Value) -> Outcome {
         );
     }
     Outcome::Unsupported("olympiad.hero_selection_and_status: unrecognized shape".into())
+}
+
+// ---------------------------------------------------------------------------
+// clan_hall.functions
+// ---------------------------------------------------------------------------
+
+fn clan_hall_support_doc() -> Result<Value, String> {
+    for root in repo_roots() {
+        let path = root.join("data/ClanHalls/support.json");
+        if path.exists() {
+            let raw = std::fs::read_to_string(&path)
+                .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+            return serde_json::from_str(&raw)
+                .map_err(|e| format!("invalid {}: {e}", path.display()));
+        }
+    }
+    Err("data/ClanHalls/support.json not found".into())
+}
+
+fn clan_hall_functions(vector: &Value) -> Outcome {
+    use l2_clan_core::clan_hall::*;
+    let Some((inputs, expected)) = parts(vector) else {
+        return Outcome::Unsupported("clan_hall.functions: missing inputs/expected".into());
+    };
+    let vid = vector.get("id").and_then(Value::as_str).unwrap_or("");
+    if vid == "fee-level-tables" {
+        let Some(tables) = inputs.get("tables").and_then(Value::as_object) else {
+            return Outcome::Unsupported("clan_hall.functions: missing tables".into());
+        };
+        let Some(grades) = inputs.get("gradeLevels").and_then(Value::as_object) else {
+            return Outcome::Unsupported("clan_hall.functions: missing gradeLevels".into());
+        };
+        let Some(support_buffs) = inputs.get("supportBuffs").and_then(Value::as_object) else {
+            return Outcome::Unsupported("clan_hall.functions: missing supportBuffs".into());
+        };
+        let support_doc = match clan_hall_support_doc() {
+            Ok(v) => v,
+            Err(e) => return Outcome::Unsupported(format!("clan_hall.functions: {e}")),
+        };
+        let Some(support_obj) = support_doc.as_object() else {
+            return Outcome::Unsupported("clan_hall.functions: support.json is not an object".into());
+        };
+        let mut tables_match = true;
+        for (kind, levels_v) in tables {
+            let Some(levels) = levels_v.as_object() else {
+                return Outcome::Unsupported("clan_hall.functions: invalid table row".into());
+            };
+            for (lvl_s, fee_v) in levels {
+                let (Ok(lvl), Some(fee)) = (lvl_s.parse::<i64>(), fee_v.as_i64()) else {
+                    return Outcome::Unsupported("clan_hall.functions: invalid table entry".into());
+                };
+                tables_match &= clan_hall_function_fee(kind, lvl) == Some(fee);
+            }
+        }
+        for (grade_s, kinds_v) in grades {
+            let (Ok(grade), Some(kinds)) = (grade_s.parse::<i64>(), kinds_v.as_object()) else {
+                return Outcome::Unsupported("clan_hall.functions: invalid grade row".into());
+            };
+            for (kind, lvls_v) in kinds {
+                let Some(lvls_arr) = lvls_v.as_array() else {
+                    return Outcome::Unsupported("clan_hall.functions: invalid gradeLevels array".into());
+                };
+                let parsed: Option<Vec<i64>> = lvls_arr.iter().map(Value::as_i64).collect();
+                let Some(parsed) = parsed else {
+                    return Outcome::Unsupported("clan_hall.functions: non-int grade level".into());
+                };
+                tables_match &= clan_hall_grade_levels(grade, kind) == parsed.as_slice();
+            }
+        }
+        let mut support_match = support_obj.len() == support_buffs.len();
+        for (tier, cnt_v) in support_buffs {
+            let actual_cnt = support_obj
+                .get(tier)
+                .and_then(Value::as_array)
+                .map(|a| a.len() as i64);
+            support_match &= actual_cnt == cnt_v.as_i64();
+        }
+        return strict_cmp(
+            expected,
+            &json!({
+                "tablesMatch": tables_match,
+                "supportTierCount": support_obj.len(),
+                "supportTiersMatchData": support_match,
+            }),
+        );
+    }
+    if let (Some(mgr), Some(own), Some(ldr), Some(due), Some(grade), Some(kind), Some(level)) = (
+        b(inputs, "managerNpc"),
+        b(inputs, "ownerClan"),
+        b(inputs, "leader"),
+        b(inputs, "serviceDue"),
+        i(inputs, "grade"),
+        s(inputs, "kind"),
+        i(inputs, "level"),
+    ) {
+        let out = evaluate_clan_hall_function_set(mgr, own, ldr, due, grade, kind, level);
+        return strict_cmp_without_prose(
+            expected,
+            &json!({
+                "ok": out.ok,
+                "enabled": out.enabled,
+                "stateChanged": out.state_changed,
+                "error": out.error,
+                "fee": out.fee,
+                "serviceDueAtDeltaMs": out.service_due_at_delta_ms,
+                "serviceDueAtUnchanged": out.service_due_at_unchanged,
+            }),
+            &["errorLabelNote"],
+        );
+    }
+    if let (Some(spendable), Some(due), Some(weekly_rent)) = (
+        i(inputs, "spendable"),
+        i(inputs, "due"),
+        i(inputs, "weeklyRent"),
+    ) {
+        let (disable, reserve) = evaluate_clan_hall_reserve(spendable, due, weekly_rent);
+        return strict_cmp(
+            expected,
+            &json!({
+                "disable": disable,
+                "stateChanged": disable,
+                "reserve": reserve,
+            }),
+        );
+    }
+    if let (Some(kind), Some(level)) = (s(inputs, "kind"), i(inputs, "level")) {
+        let (fee, mult, exp_restore) = evaluate_clan_hall_regen(kind, level);
+        return strict_cmp(
+            expected,
+            &json!({
+                "fee": fee,
+                "regenMultiplier": mult,
+                "expRestore": exp_restore,
+            }),
+        );
+    }
+    if vid == "door-and-leave" {
+        return Outcome::Unsupported(
+            "clan_hall.functions: door-and-leave covers unmodeled runtime door/leave policy".into(),
+        );
+    }
+    Outcome::Unsupported("clan_hall.functions: unrecognized shape".into())
+}
+
+// ---------------------------------------------------------------------------
+// seven_signs.mammon_market_forge
+// ---------------------------------------------------------------------------
+
+fn seven_signs_doc() -> Result<Value, String> {
+    for root in repo_roots() {
+        let path = root.join("data/World/c4_seven_signs.json");
+        if path.exists() {
+            let raw = std::fs::read_to_string(&path)
+                .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+            return serde_json::from_str(&raw)
+                .map_err(|e| format!("invalid {}: {e}", path.display()));
+        }
+    }
+    Err("data/World/c4_seven_signs.json not found".into())
+}
+
+fn seven_signs_mammon_market_forge(vector: &Value) -> Outcome {
+    use l2_siege_core::seven_signs::*;
+    let Some((inputs, expected)) = parts(vector) else {
+        return Outcome::Unsupported("seven_signs.mammon_market_forge: missing inputs/expected".into());
+    };
+    if s(inputs, "source") == Some("data/World/c4_seven_signs.json") {
+        let doc = match seven_signs_doc() {
+            Ok(v) => v,
+            Err(e) => return Outcome::Unsupported(format!("mammon: {e}")),
+        };
+        let arr_len = |k: &str| doc.get(k).and_then(Value::as_array).map(|a| a.len());
+        let obj_len = |k: &str| doc.get(k).and_then(Value::as_object).map(|o| o.len());
+        let (Some(store), Some(merchant), Some(unseal), Some(upgrade), Some(travel), Some(mercs)) = (
+            arr_len("store"),
+            arr_len("merchant"),
+            arr_len("unseal"),
+            arr_len("upgrade"),
+            arr_len("travel"),
+            obj_len("mercenaries"),
+        ) else {
+            return Outcome::Unsupported("mammon: incomplete c4_seven_signs.json".into());
+        };
+        return strict_cmp(
+            expected,
+            &json!({
+                "store": store,
+                "merchant": merchant,
+                "unseal": unseal,
+                "upgrade": upgrade,
+                "travel": travel,
+                "mercenaries": mercs,
+            }),
+        );
+    }
+    if let (Some(npc_id), Some(winner), Some(side), Some(av), Some(gn)) = (
+        i(inputs, "npcId"),
+        i(inputs, "winner"),
+        i(inputs, "side"),
+        b(inputs, "controlsAvarice"),
+        b(inputs, "controlsGnosis"),
+    ) {
+        let Some(usable) = mammon_npc_usable(npc_id, winner, side, av, gn) else {
+            return Outcome::Unsupported("mammon: unknown npcId".into());
+        };
+        return strict_cmp(expected, &json!({ "usable": usable }));
+    }
+    if let (Some(action), Some(fe), Some(te), Some(from), Some(to)) = (
+        s(inputs, "action"),
+        i(inputs, "fromEnchant"),
+        i(inputs, "toEnchant"),
+        i(inputs, "from"),
+        i(inputs, "to"),
+    ) {
+        let opt_f64 = |key: &str, default: f64| -> Result<f64, &'static str> {
+            match inputs.get(key) {
+                None => Ok(default),
+                Some(v) => v.as_f64().ok_or("non-numeric load field"),
+            }
+        };
+        let pet_locked = match inputs.get("petLocked") {
+            None => false,
+            Some(Value::Bool(v)) => *v,
+            Some(_) => return Outcome::Unsupported("mammon: invalid petLocked".into()),
+        };
+        let (Ok(cur_load), Ok(from_mass), Ok(to_mass), Ok(max_load)) = (
+            opt_f64("currentLoad", 0.0),
+            opt_f64("fromMass", 0.0),
+            opt_f64("toMass", 0.0),
+            opt_f64("maxLoad", f64::INFINITY),
+        ) else {
+            return Outcome::Unsupported("mammon: invalid load field".into());
+        };
+        let doc = match seven_signs_doc() {
+            Ok(v) => v,
+            Err(e) => return Outcome::Unsupported(format!("mammon: {e}")),
+        };
+        let Some(rows) = doc.get(action).and_then(Value::as_array) else {
+            return Outcome::Unsupported(format!("mammon: missing table '{action}'"));
+        };
+        let Some((tbl_from, tbl_to, tbl_price)) = rows.iter().find_map(|r| {
+            let arr = r.as_array()?;
+            if arr.len() < 5 {
+                return None;
+            }
+            let r_to = arr[0].as_i64()?;
+            let r_from = arr[1].as_i64()?;
+            let r_qty = arr[2].as_i64()?;
+            let r_cur = arr[3].as_i64()?;
+            let r_price = arr[4].as_i64()?;
+            if r_to == to && r_from == from && r_qty == 1 && r_cur == i64::from(ANCIENT_ADENA) {
+                Some((r_from, r_to, r_price))
+            } else {
+                None
+            }
+        }) else {
+            return Outcome::Unsupported(format!(
+                "mammon: transform {from}->{to} not found in '{action}' table"
+            ));
+        };
+        let Some((ok, ench_preserved)) =
+            evaluate_mammon_forge(action, fe, te, cur_load, from_mass, to_mass, max_load, pet_locked)
+        else {
+            return Outcome::Unsupported("mammon: invalid forge input".into());
+        };
+        return strict_cmp(
+            expected,
+            &json!({
+                "ok": ok,
+                "enchantPreserved": ench_preserved,
+                "priceAA": tbl_price,
+                "transform": [tbl_from, tbl_to],
+            }),
+        );
+    }
+    if inputs.get("maxPerPurchase").is_some() && inputs.get("aaItem").is_some() {
+        if i(inputs, "maxPerPurchase").is_none() || i(inputs, "aaItem").is_none() {
+            return Outcome::Unsupported("mammon: invalid purchase bounds input".into());
+        }
+        if inputs.get("storeRows").is_some() && i(inputs, "storeRows").is_none() {
+            return Outcome::Unsupported("mammon: invalid storeRows input".into());
+        }
+        let doc = match seven_signs_doc() {
+            Ok(v) => v,
+            Err(e) => return Outcome::Unsupported(format!("mammon: {e}")),
+        };
+        let Some(store_rows) = doc.get("store").and_then(Value::as_array).map(|a| a.len()) else {
+            return Outcome::Unsupported("mammon: missing store table".into());
+        };
+        return strict_cmp(
+            expected,
+            &json!({
+                "maxPerPurchase": MAMMON_MAX_PER_PURCHASE,
+                "aaItem": ANCIENT_ADENA,
+                "storeRows": store_rows,
+            }),
+        );
+    }
+    Outcome::Unsupported("seven_signs.mammon_market_forge: unrecognized shape".into())
+}
+
+// ---------------------------------------------------------------------------
+// siege.structures_and_guards
+// ---------------------------------------------------------------------------
+
+fn siege_structures_and_guards(vector: &Value) -> Outcome {
+    let Some((inputs, expected)) = parts(vector) else {
+        return Outcome::Unsupported("siege.structures_and_guards: missing inputs/expected".into());
+    };
+    let vid = vector.get("id").and_then(Value::as_str).unwrap_or("");
+    if vid == "door-hp-and-structure-counts" {
+        let uniform_group_hp = |group: &str| -> Option<i64> {
+            let mut hps = GLUDIO_DEF.doors.iter().filter(|d| d.group == group).map(|d| d.hp);
+            let first = hps.next()?;
+            hps.all(|hp| hp == first).then_some(first)
+        };
+        let gludio_service_hp = uniform_group_hp("service");
+        let gludio_outer_hp = uniform_group_hp("outer");
+        let non_gludio_158250 = CASTLE_DEFS
+            .iter()
+            .flat_map(|c| c.doors.iter())
+            .filter(|d| d.group == "service" && d.hp == 158_250)
+            .count() as i64;
+        let doors = GLUDIO_DEF.doors.len() as i64
+            + CASTLE_DEFS.iter().map(|c| c.doors.len() as i64).sum::<i64>();
+        let towers = GLUDIO_DEF.towers.len() as i64
+            + CASTLE_DEFS.iter().map(|c| c.towers.len() as i64).sum::<i64>();
+        let npc_templates = SIEGE_NPC_TEMPLATES.len() as i64;
+        let guard_skill_rows = GUARD_SKILLS.len() as i64;
+        let guard_skills = GUARD_SKILLS
+            .iter()
+            .map(|g| g.skill_id)
+            .collect::<HashSet<_>>()
+            .len() as i64;
+        let guard_skill_npcs = GUARD_SKILLS
+            .iter()
+            .map(|g| g.npc_id)
+            .collect::<HashSet<_>>()
+            .len() as i64;
+        let samples = inputs.get("samples");
+        let counts = inputs.get("counts");
+        let door_hp_matches = samples.and_then(|o| i(o, "gludioServiceDoor")) == gludio_service_hp
+            && samples.and_then(|o| i(o, "gludioOuterDoor")) == gludio_outer_hp
+            && samples.and_then(|o| i(o, "nonGludioServiceDoorsFrom158250"))
+                == Some(non_gludio_158250);
+        let counts_match = counts.and_then(|o| i(o, "doors")) == Some(doors)
+            && counts.and_then(|o| i(o, "towers")) == Some(towers)
+            && counts.and_then(|o| i(o, "lifeTowers")) == Some(towers)
+            && counts.and_then(|o| i(o, "npcTemplates")) == Some(npc_templates)
+            && counts.and_then(|o| i(o, "guardSkills")) == Some(guard_skills)
+            && counts.and_then(|o| i(o, "guardSkillRows")) == Some(guard_skill_rows)
+            && counts.and_then(|o| i(o, "guardSkillNpcs")) == Some(guard_skill_npcs);
+        return strict_cmp(
+            expected,
+            &json!({
+                "doorHpMatches": door_hp_matches,
+                "countsMatch": counts_match,
+                "gludioServiceDoor": gludio_service_hp,
+                "gludioOuterDoor": gludio_outer_hp,
+            }),
+        );
+    }
+    if let (Some(doors), Some(tower_alive), Some(guard_dead)) = (
+        inputs.get("doors").and_then(Value::as_array),
+        b(inputs, "lifeTowerAlive"),
+        b(inputs, "guardDead"),
+    ) {
+        let mut parsed_doors = Vec::with_capacity(doors.len());
+        for d in doors {
+            let Some(grp) = s(d, "group") else {
+                return Outcome::Unsupported("siege.structures_and_guards: door missing group".into());
+            };
+            let (Some(hp), Some(open)) = (i(d, "hp"), b(d, "open")) else {
+                return Outcome::Unsupported("siege.structures_and_guards: invalid door row".into());
+            };
+            parsed_doors.push((grp, hp, open));
+        }
+        let (breached, allowed, blocked) =
+            l2_siege_core::rules::evaluate_siege_guard_respawn(&parsed_doors, tower_alive, guard_dead);
+        return strict_cmp(
+            expected,
+            &json!({
+                "outerBreached": breached,
+                "guardRespawnAllowed": allowed,
+                "respawnBlockedByAllTowersDead": blocked,
+            }),
+        );
+    }
+    Outcome::Unsupported("siege.structures_and_guards: unrecognized shape".into())
 }
 
 #[allow(dead_code)]

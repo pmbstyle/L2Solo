@@ -1019,6 +1019,27 @@ mod tests {
         assert_eq!(evaluate_ssq_priest_blessing(3, true, 2, 2, 501.0, false, true), (false, None, 1_200_000));
         assert_eq!(evaluate_ssq_priest_blessing(3, true, 2, 2, 400.0, true, true), (false, None, 1_200_000));
     }
+
+    #[test]
+    fn mammon_npc_and_forge_match_c4() {
+        assert_eq!(mammon_npc_usable(8092, 0, 0, false, false), Some(true));
+        assert_eq!(mammon_npc_usable(8112, 0, 0, false, false), Some(true));
+        assert_eq!(mammon_npc_usable(8111, 2, 2, true, false), Some(true));
+        assert_eq!(mammon_npc_usable(8111, 2, 2, false, true), Some(false));
+        assert_eq!(mammon_npc_usable(8113, 2, 2, true, false), Some(true));
+        assert_eq!(mammon_npc_usable(8126, 2, 2, false, true), Some(true));
+        assert_eq!(mammon_npc_usable(8126, 2, 1, false, true), Some(false));
+        assert_eq!(mammon_npc_usable(9999, 2, 2, true, true), None);
+
+        assert_eq!(evaluate_mammon_forge("unseal", 5, 5, 0.0, 0.0, 0.0, f64::INFINITY, false), Some((true, Some(true))));
+        assert_eq!(evaluate_mammon_forge("unseal", 5, 4, 0.0, 0.0, 0.0, f64::INFINITY, false), Some((false, Some(false))));
+        assert_eq!(evaluate_mammon_forge("unseal", 5, 5, 0.0, 0.0, 0.0, f64::INFINITY, true), Some((false, Some(true))));
+        assert_eq!(evaluate_mammon_forge("upgrade", 0, 0, 100.0, 50.0, 40.0, 100.0, false), Some((true, None)));
+        assert_eq!(evaluate_mammon_forge("upgrade", 0, 0, 100.0, 50.0, 60.0, 100.0, false), Some((false, None)));
+        assert_eq!(evaluate_mammon_forge("upgrade", 1, 1, 0.0, 0.0, 0.0, 100.0, false), Some((false, None)));
+        assert_eq!(evaluate_mammon_forge("bogus", 0, 0, 0.0, 0.0, 0.0, 100.0, false), None);
+        assert_eq!(evaluate_mammon_forge("upgrade", 0, 0, f64::NAN, 0.0, 0.0, 100.0, false), None);
+    }
 }
 
 pub const SSQ_CERTIFICATE_CAP: i64 = 300;
@@ -1109,4 +1130,59 @@ pub fn evaluate_ssq_priest_blessing(
         (false, false) => SSQ_BLESSING_LOSER_FIGHTER,
     };
     (true, Some(eff_id), SSQ_PRIEST_BLESSING_DURATION_MS)
+}
+
+/// Maximum items purchased per single Merchant of Mammon transaction.
+pub const MAMMON_MAX_PER_PURCHASE: i64 = 1000;
+
+/// Evaluates whether a player may use a Seven Signs dungeon/Mammon NPC.
+/// - `8092` / `8112` (exit / general priest): always usable.
+/// - `8111` / `8113` (entrance / Merchant of Mammon): requires winning side holding Seal of Avarice.
+/// - `8126` (Blacksmith of Mammon): requires winning side holding Seal of Gnosis.
+/// Returns `None` for unrecognized NPC IDs.
+#[inline]
+pub fn mammon_npc_usable(
+    npc_id: i64,
+    winner: i64,
+    side: i64,
+    controls_avarice: bool,
+    controls_gnosis: bool,
+) -> Option<bool> {
+    let winner_side = winner != 0 && side == winner;
+    match npc_id {
+        8092 | 8112 => Some(true),
+        8111 | 8113 => Some(winner_side && controls_avarice),
+        8126 => Some(winner_side && controls_gnosis),
+        _ => None,
+    }
+}
+
+/// Evaluates Blacksmith of Mammon unseal/upgrade preconditions.
+/// Returns `Some((ok, enchant_preserved))` or `None` for unknown actions.
+#[allow(clippy::too_many_arguments)]
+#[inline]
+pub fn evaluate_mammon_forge(
+    action: &str,
+    from_enchant: i64,
+    to_enchant: i64,
+    current_load: f64,
+    from_mass: f64,
+    to_mass: f64,
+    max_load: f64,
+    pet_locked: bool,
+) -> Option<(bool, Option<bool>)> {
+    if !current_load.is_finite() || !from_mass.is_finite() || !to_mass.is_finite() || max_load.is_nan()
+    {
+        return None;
+    }
+    let (enchant_ok, enchant_preserved) = match action {
+        "unseal" => {
+            let eq = from_enchant == to_enchant;
+            (eq, Some(eq))
+        }
+        "upgrade" => (from_enchant == 0, None),
+        _ => return None,
+    };
+    let load_ok = current_load + to_mass - from_mass <= max_load;
+    Some((enchant_ok && load_ok && !pet_locked, enchant_preserved))
 }

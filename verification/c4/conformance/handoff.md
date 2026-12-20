@@ -4,15 +4,15 @@
 
 ## Snapshot
 
-- Rules mapped: **316** (D1-D8); executed: **294**; not executed: **22**.
-- Oracle vectors: **7,428** in **103** files; adapter-handled (incl. unsupported) **7,261** (97.75%), adapter supported (pass+fail, vectors with a verdict) **6,658** (89.63%); existing oracle-corpus tests execute **549** (7.39%; file-level linked vectors: **626**); combined per-rule union **6,712..6,712** (90.36%..90.36%) - exact at rule level; overlap 11 rule(s) / 495..495 vector(s).
-- Coverage statement: at least 89.63% of oracle vectors have an adapter verdict (pass+fail); existing oracle tests additionally execute 549 oracle vectors at vector level (7.39%; file-level linked vectors: 626). Adapter-handled (7,261) includes unsupported outcomes and is not a verdict count.
-- Adapters: **291** rules with adapter (284 with supported verdict, 7 all-unsupported/not executable); vectors: 7,261 adapter-handled (incl. unsupported), 6,658 supported (pass+fail): 6,648 pass, 10 fail, 603 unsupported.
+- Rules mapped: **316** (D1-D8); executed: **297**; not executed: **19**.
+- Oracle vectors: **7,428** in **103** files; adapter-handled (incl. unsupported) **7,294** (98.2%), adapter supported (pass+fail, vectors with a verdict) **6,690** (90.06%); existing oracle-corpus tests execute **549** (7.39%; file-level linked vectors: **626**); combined per-rule union **6,744..6,744** (90.79%..90.79%) - exact at rule level; overlap 11 rule(s) / 495..495 vector(s).
+- Coverage statement: at least 90.06% of oracle vectors have an adapter verdict (pass+fail); existing oracle tests additionally execute 549 oracle vectors at vector level (7.39%; file-level linked vectors: 626). Adapter-handled (7,294) includes unsupported outcomes and is not a verdict count.
+- Adapters: **294** rules with adapter (287 with supported verdict, 7 all-unsupported/not executable); vectors: 7,294 adapter-handled (incl. unsupported), 6,690 supported (pass+fail): 6,680 pass, 10 fail, 604 unsupported.
 - Existing C4 Rust tests: **40/40** passed across **6** binaries; failed: **0**.
-- Blocking gate: **PASS**; blocking rules configured: **193**.
-- Mismatch candidates: **10** vector(s) across **4** rule(s): documented divergences **4** rule(s) / 10 vector(s), new findings **0** rule(s) / **0** vector(s); unsupported (adapter limitations): **603** across **98** rule(s).
+- Blocking gate: **PASS**; blocking rules configured: **195**.
+- Mismatch candidates: **10** vector(s) across **4** rule(s): documented divergences **4** rule(s) / 10 vector(s), new findings **0** rule(s) / **0** vector(s); unsupported (adapter limitations): **604** across **99** rule(s).
 - Model correction status: **0** pending model correction rule(s); follow-up **0**; open **0**.
-- Provenance: mapping.json `6e59d1e6964347a9416062d075279d9b24a144904ebf345130503d20437e8d99`; adapter-results.json `0a977c3b588c2e29d80d2bb587f121ed23a5a2c7bbb7467a3fc6762fd17165c2`; existing-test-results.json `b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6`; blocking-rules.json `5ab4d258a7ede38205d05ac1ed16cc0e22d766c66a35e7c3f556f0f67a603793`; reference-divergences.json `35e489fa76b737c37f57cb5468a85e49372a3d8b3ccd15e2a988678094514627`; divergence-crosswalk.json `8c39603a50cfd438fc08b9d23d4ee9316f932b19db36664063feddb730bdf571`; model-corrections.json `4f4ab24a5b3211ee73312ff2201943743030e2814b432e58a1ac057689387b3a`; handoff-notes.md `fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e`.
+- Provenance: mapping.json `83a430fa1f48edbf7d91b1602ea91841ee7b1eecc89864d93ba1cfb1ade84057`; adapter-results.json `c9d78b6c98f9c930914542ca38f62376ae0af9b4da111e1062271a8e379c92d6`; existing-test-results.json `b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6`; blocking-rules.json `595c2643b47b63d1464accd5ceeafb1aa91d8fcc9851d56daac5ae743681a1f3`; reference-divergences.json `35e489fa76b737c37f57cb5468a85e49372a3d8b3ccd15e2a988678094514627`; divergence-crosswalk.json `8c39603a50cfd438fc08b9d23d4ee9316f932b19db36664063feddb730bdf571`; model-corrections.json `4f4ab24a5b3211ee73312ff2201943743030e2814b432e58a1ac057689387b3a`; handoff-notes.md `fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e`.
 
 ## Model correction status (lead decisions)
 
@@ -40,7 +40,7 @@ This draft reflects the state at the provenance hashes above (final regeneration
 
 - Mismatch candidates: **10** vector(s) across **4** rule(s): **4** documented-divergence rule(s) (10 vector(s)) and **0** new finding rule(s) (0 vector(s)).
 - Existing C4 Rust test failures: **0** (separate from divergence cross-reference; runtime/test regressions).
-- Unsupported vectors (adapter limitations, not mismatches): **603** across **98** rule(s); matching documented divergence ids on **73** rule(s).
+- Unsupported vectors (adapter limitations, not mismatches): **604** across **99** rule(s); matching documented divergence ids on **73** rule(s).
 - Divergence crosswalk entries: **7**.
 
 ### 1.1 Mismatch candidates by assessment
@@ -76,7 +76,7 @@ None.
 
 None.
 
-### 1.3 Unsupported vectors - adapter limitations, not mismatches (603 across 98 rules)
+### 1.3 Unsupported vectors - adapter limitations, not mismatches (604 across 99 rules)
 
 An unsupported vector means an adapter was selected for the rule but could not execute that vector shape against the pure kernel; it is not a mismatch candidate. Matching documented divergence ids, when present, are informational only.
 
@@ -149,6 +149,7 @@ An unsupported vector means an adapter was selected for the rule but could not e
 | `alliance.management` | 1 | partial (some vectors supported) | alliance.management#1, alliance.management#2 | adapter limitation (not a mismatch); related documented divergence(s): alliance.management#1, alliance.management#2 | - | alliance.management: implementation gap/authority audit |
 | `arena.giran_zone` | 1 | partial (some vectors supported) | arena.giran_zone#1 | adapter limitation (not a mismatch); related documented divergence(s): arena.giran_zone#1 | - | arena.giran_zone: external lisvusArenaZones XML list not in data/ |
 | `clan.dissolve` | 1 | partial (some vectors supported) | - | adapter limitation (not a mismatch); no matching reference divergence | - | clan.dissolve: post-dissolve member/name-reuse contract not computed by pure check_clan_dissolve |
+| `clan_hall.functions` | 1 | partial (some vectors supported) | - | adapter limitation (not a mismatch); no matching reference divergence | - | clan_hall.functions: door-and-leave covers unmodeled runtime door/leave policy |
 | `clan_war.declaration_requirements` | 1 | partial (some vectors supported) | clan_war.declaration_requirements#1 | adapter limitation (not a mismatch); related documented divergence(s): clan_war.declaration_requirements#1 | - | pure war_declaration has no war-privilege parameter (privilege gate is l2-server runtime) |
 | `clan_war.period_and_cooldown` | 1 | all vectors unsupported (not executable) | clan_war.period_and_cooldown#1 | all 1 vector(s) unsupported: adapter-shape limitation, not adapter-executable; rule has no existing-test coverage, so it is not executable by the current harness; related documented divergence(s): cl... | - | clan_war.period_and_cooldown: policy-timer constants have no live war-timer runtime |
 | `crit.physical_skill` | 1 | partial (some vectors supported) | crit.physical_skill#1, crit.physical_skill#2 | adapter limitation (not a mismatch); related documented divergence(s): crit.physical_skill#1, crit.physical_skill#2 | - | crit.physical_skill: data-audit vector (no baseCritRate) |
@@ -186,8 +187,8 @@ An unsupported vector means an adapter was selected for the rule but could not e
 
 ## 2. Rules without executor or test (clean-core handoff priority)
 
-Rules with no passing executor result (not executed by an existing test or adapter): **22**. Rules with no mapped executor (no existing test, no adapter): **22**. Grouped by `handoffPriority` from `mapping.json`: P0 **1**, P1 **2**, P2 **1**, none **312** (counts cover all rules; this section lists rules without a passing executor result).
-- Rules without a passing executor result by conformance class: data-only 17, known-divergence 1, model-only 2, runtime-path 2. `uncovered` rules have pure-core/vector material but no executor; `runtime-path` rules need a runtime harness or kernel extraction; `data-only` / `model-only` / `known-divergence` rules are not vector-executable by design.
+Rules with no passing executor result (not executed by an existing test or adapter): **19**. Rules with no mapped executor (no existing test, no adapter): **19**. Grouped by `handoffPriority` from `mapping.json`: P0 **1**, P1 **2**, P2 **1**, none **312** (counts cover all rules; this section lists rules without a passing executor result).
+- Rules without a passing executor result by conformance class: data-only 14, known-divergence 1, model-only 2, runtime-path 2. `uncovered` rules have pure-core/vector material but no executor; `runtime-path` rules need a runtime harness or kernel extraction; `data-only` / `model-only` / `known-divergence` rules are not vector-executable by design.
 
 ### P0 (1 rules)
 
@@ -201,15 +202,12 @@ Rules with no passing executor result (not executed by an existing test or adapt
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `quest.client_journal_condition` | D7 | runtime-path | not-executed | runtime-path: no pure-core executor (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); runtime implementation exists (2 symbol(s)) ... | 5 | - | none | https://github.com/TON14/L2Solo/issues/327 | - | runtime: crates/l2-server/src/game_server/quests.rs::active_quest_entries, crates/l2-server/src/game_server/quests.rs::on_quest_list |
 
-### none (20 rules)
+### none (17 rules)
 
 | Rule | Domain | Class | Status | Reason | Oracle vectors | Existing tests | Adapter | Issue | Model correction | Rust location |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `clan_hall.functions` | D6 | data-only | not-executed | data-only: data-audit snapshot rule (classification=data-verified, leanStatus=data-invariant) with 16 oracle vector(s) and no executable pure-core formula; ver... | 16 | - | none | https://github.com/TON14/L2Solo/issues/349 | - | not mapped in mapping.json |
 | `fishing.activity` | D6 | model-only | not-executed | model-only: no Rust implementation (rustImpl.pureCore and runtime are empty) and not a data-audit rule; 1 model/oracle vector(s) only (leanStatus=proven-compon... | 1 | - | none | https://github.com/TON14/L2Solo/issues/348 | - | not mapped in mapping.json |
 | `rift.passage_access` | D6 | model-only | not-executed | model-only: no Rust implementation (rustImpl.pureCore and runtime are empty) and not a data-audit rule; 1 model/oracle vector(s) only (leanStatus=proven-compon... | 1 | - | none | https://github.com/TON14/L2Solo/issues/327 | - | not mapped in mapping.json |
-| `seven_signs.mammon_market_forge` | D6 | data-only | not-executed | data-only: data-audit snapshot rule (classification=data-verified, leanStatus=data-invariant) with 15 oracle vector(s) and no executable pure-core formula; ver... | 15 | - | none | https://github.com/TON14/L2Solo/issues/333 | - | runtime: crates/l2-server/src/data_loader.rs::load_seven_signs_npcs |
-| `siege.structures_and_guards` | D6 | data-only | not-executed | data-only: data-audit snapshot rule (classification=data-verified, leanStatus=data-invariant) with 2 oracle vector(s) and no executable pure-core formula; veri... | 2 | - | none | https://github.com/TON14/L2Solo/issues/212 | - | runtime: crates/l2-server/src/game_server/siege.rs::zone_contains |
 | `content.audit_coverage` | D7 | data-only | not-executed | data-only: data-audit snapshot rule (classification=data-verified, leanStatus=data-invariant) with 1 oracle vector(s) and no executable pure-core formula; veri... | 1 | - | none | https://github.com/TON14/L2Solo/issues/288 | - | not mapped in mapping.json |
 | `content.cross_reference_integrity` | D7 | data-only | not-executed | data-only: data-audit snapshot rule (classification=data-verified, leanStatus=data-invariant) with 1 oracle vector(s) and no executable pure-core formula; veri... | 1 | - | none | https://github.com/TON14/L2Solo/issues/288 | - | runtime: crates/l2-server/src/data_loader.rs::load_from_dir |
 | `content.hash_manifest` | D7 | data-only | not-executed | data-only: data-audit snapshot rule (classification=data-verified, leanStatus=data-invariant) with 1 oracle vector(s) and no executable pure-core formula; veri... | 1 | - | none | - | - | not mapped in mapping.json |
