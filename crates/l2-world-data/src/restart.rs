@@ -912,6 +912,89 @@ pub fn respawn_hp(max_hp: f64) -> i32 {
     (raw * 0.7).round().max(1.0) as i32
 }
 
+/// Outcome of evaluating a C4 `RestartPoint` location request (`restart.location_flags`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RestartLocationOutcome {
+    pub accepted: bool,
+    pub action: Option<&'static str>,
+    pub destination: Option<&'static str>,
+    pub reason: Option<&'static str>,
+    pub follow_companions: Option<bool>,
+    pub die_clan_hall: bool,
+    pub die_castle: bool,
+    pub die_headquarters: bool,
+    pub release_arena: bool,
+}
+
+/// Evaluates a C4 `RestartPoint` location selection and `Die` flag resolution.
+/// Follows `C4Spec/WorldRules.lean`: `die_clan_hall = !siege && hall`, and
+/// `location` availability is validated before applying an arena override.
+#[allow(clippy::too_many_arguments)]
+pub fn resolve_restart_location(
+    location: i32,
+    siege: bool,
+    hall: bool,
+    castle: bool,
+    hq: bool,
+    arena_death: bool,
+    duel: bool,
+    siege_town: bool,
+) -> RestartLocationOutcome {
+    let die_clan_hall = !siege && hall;
+    let reject = RestartLocationOutcome {
+        accepted: false,
+        action: Some("ActionFailed"),
+        destination: None,
+        reason: None,
+        follow_companions: None,
+        die_clan_hall,
+        die_castle: castle,
+        die_headquarters: hq,
+        release_arena: false,
+    };
+    let accept = |destination: &'static str,
+                  reason: &'static str,
+                  follow_companions: bool,
+                  release_arena: bool| RestartLocationOutcome {
+        accepted: true,
+        action: None,
+        destination: Some(destination),
+        reason: Some(reason),
+        follow_companions: Some(follow_companions),
+        die_clan_hall,
+        die_castle: castle,
+        die_headquarters: hq,
+        release_arena,
+    };
+    let available = match location {
+        0 => true,
+        1 => !siege && hall,
+        2 => castle,
+        3 => hq,
+        _ => false,
+    };
+    if !available {
+        return reject;
+    }
+    if arena_death && duel {
+        return accept("giran_arena_restart", "restart_to_town", true, true);
+    }
+    match location {
+        0 => {
+            let dest = if siege_town {
+                "siege_town_restart"
+            } else {
+                "town_chaotic_restart"
+            };
+            accept(dest, "restart_to_town", true, false)
+        }
+        1 => accept("clan_hall_restart", "restart_to_clan_hall", true, false),
+        2 => accept("castle_restart", "restart_to_town", false, false),
+        3 => accept("siege_hq_restart", "restart_to_town", false, false),
+        _ => reject,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1135,5 +1218,22 @@ mod tests {
         assert_eq!(respawn_hp(0.0), 1);
         assert_eq!(respawn_hp(f64::NAN), 1);
         assert_eq!(REVIVE_SOCIAL_ACTION_ID, 9);
+    }
+
+    #[test]
+    fn resolve_restart_location_matches_c4_flags() {
+        let ok0 = resolve_restart_location(0, false, true, true, true, false, false, false);
+        assert!(ok0.accepted);
+        assert_eq!(ok0.destination, Some("town_chaotic_restart"));
+        assert!(!resolve_restart_location(1, true, true, false, false, false, false, false).accepted);
+        let arena = resolve_restart_location(1, false, true, false, false, true, true, false);
+        assert!(arena.accepted && arena.release_arena);
+        assert_eq!(arena.destination, Some("giran_arena_restart"));
+        let castle = resolve_restart_location(2, false, false, true, false, false, false, false);
+        assert!(castle.accepted);
+        assert_eq!(castle.follow_companions, Some(false));
+        assert!(!resolve_restart_location(0, true, true, false, false, false, false, false).die_clan_hall);
+        assert!(!resolve_restart_location(1, true, true, false, false, true, true, false).accepted);
+        assert!(!resolve_restart_location(2, false, false, false, false, true, true, false).accepted);
     }
 }

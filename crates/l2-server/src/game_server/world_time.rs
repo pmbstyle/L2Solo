@@ -10,7 +10,6 @@ use std::sync::OnceLock;
 const GAME_DAY_MS: i64 = 86_400_000;
 const GAME_CYCLE_MS: i64 = 4 * 60 * 60 * 1000;
 const GAME_MINUTE_MS: i64 = 10_000;
-const SUNRISE_GAME_MINUTE: i64 = 6 * 60;
 
 /// JS `GameTime.isNight(Date.now())` at the given epoch milliseconds.
 pub(super) fn is_game_night(unix_ms: i64) -> bool {
@@ -23,7 +22,7 @@ pub(super) fn game_is_night(unix_ms: i64, offset_secs: i32) -> bool {
     let since_midnight = local_ms.rem_euclid(GAME_DAY_MS);
     let in_cycle = since_midnight.rem_euclid(GAME_CYCLE_MS);
     let game_minute = (in_cycle / GAME_MINUTE_MS) % 1440;
-    game_minute < SUNRISE_GAME_MINUTE
+    l2_world_data::spawn::is_night_game_minute(game_minute)
 }
 
 #[derive(Clone, Debug, Default)]

@@ -7,20 +7,20 @@
     "timestamps": false,
     "inputs": {
       "mapping.json": {
-        "sha256": "027eabfb0b01057048bbac56ca06b40280baa7d148bc29565b506606b6273d64",
-        "bytes": 640066
+        "sha256": "e2df8eb1d3cee884c69b179e1bee2cd81262f9bdff0a030966b46090eadd0793",
+        "bytes": 639074
       },
       "adapter-results.json": {
-        "sha256": "e35db39cd2a0a14cd6aeb19c33346007096c1eb5bfa08b6e5cfd88f22022fff1",
-        "bytes": 262463
+        "sha256": "df74d37449b1038186ec674caac297bcd66ab006f9fcb5534894743191f43495",
+        "bytes": 244887
       },
       "existing-test-results.json": {
         "sha256": "b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6",
         "bytes": 6341
       },
       "blocking-rules.json": {
-        "sha256": "9c88ba5591dedca08b21674cb61dcb7ffa2e25173c12f851947b0b8e6487d6e3",
-        "bytes": 5095
+        "sha256": "3d6df3fee6f41721d69b4bb24b0c90d4de2cb3424c51e8e99425a4843eea7285",
+        "bytes": 5254
       },
       "handoff-notes.md": {
         "sha256": "fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e",
@@ -43,19 +43,19 @@
   "summary": {
     "rules": {
       "total": 316,
-      "executed": 237,
-      "notExecuted": 79,
+      "executed": 241,
+      "notExecuted": 75,
       "byStatus": {
-        "pass": 145,
+        "pass": 150,
         "fail": 5,
-        "unsupported": 87,
-        "not-executed": 79
+        "unsupported": 86,
+        "not-executed": 75
       },
       "byConformanceClass": {
-        "vector-executable": 227,
+        "vector-executable": 234,
         "known-divergence": 38,
-        "uncovered": 8,
-        "runtime-path": 16,
+        "uncovered": 3,
+        "runtime-path": 14,
         "data-only": 17,
         "model-only": 10
       },
@@ -73,11 +73,11 @@
     "oracleVectors": {
       "files": 103,
       "total": 7428,
-      "adapterHandled": 6507,
-      "adapterSupported": 5874,
-      "adapterPass": 5863,
+      "adapterHandled": 6560,
+      "adapterSupported": 5957,
+      "adapterPass": 5946,
       "adapterFail": 11,
-      "adapterUnsupported": 633,
+      "adapterUnsupported": 603,
       "executableByExistingOracleTests": 626,
       "fileLevelByExistingOracleTests": 626,
       "executedByExistingOracleTests": 549,
@@ -100,16 +100,16 @@
         "vectorsUpperBound": 495
       },
       "union": {
-        "lowerBound": 5928,
-        "upperBound": 5928,
+        "lowerBound": 6011,
+        "upperBound": 6011,
         "exact": true
       },
       "coverage": {
-        "adapterVerdictPct": 79.08,
-        "adapterHandledPct": 87.6,
+        "adapterVerdictPct": 80.2,
+        "adapterHandledPct": 88.31,
         "existingOracleTestsPct": 7.39,
-        "combinedLowerBoundPct": 79.81,
-        "combinedUpperBoundPct": 79.81
+        "combinedLowerBoundPct": 80.92,
+        "combinedUpperBoundPct": 80.92
       },
       "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7428 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
     },
@@ -123,20 +123,20 @@
     },
     "adapters": {
       "rules": 316,
-      "rulesWithAdapter": 234,
-      "rulesExecuted": 234,
-      "rulesSupported": 223,
-      "rulesFullyPassing": 142,
+      "rulesWithAdapter": 238,
+      "rulesExecuted": 238,
+      "rulesSupported": 230,
+      "rulesFullyPassing": 147,
       "rulesWithFailures": 5,
-      "rulesWithUnsupported": 88,
-      "rulesAllUnsupported": 11,
+      "rulesWithUnsupported": 87,
+      "rulesAllUnsupported": 8,
       "vectors": 7428,
-      "executed": 6507,
-      "supported": 5874,
-      "rulesWithAdapterExecution": 223,
-      "pass": 5863,
+      "executed": 6560,
+      "supported": 5957,
+      "rulesWithAdapterExecution": 230,
+      "pass": 5946,
       "fail": 11,
-      "unsupported": 633
+      "unsupported": 603
     },
     "failures": {
       "adapter": 11,
@@ -159,26 +159,26 @@
       "openRules": 0
     },
     "unsupported": {
-      "vectors": 633,
-      "rules": 88,
-      "allUnsupportedRules": 11,
-      "allUnsupportedVectors": 206
+      "vectors": 603,
+      "rules": 87,
+      "allUnsupportedRules": 8,
+      "allUnsupportedVectors": 174
     },
     "uncovered": {
-      "rules": 8,
-      "noExecutorRules": 79,
-      "mappingTotal": 8
+      "rules": 3,
+      "noExecutorRules": 75,
+      "mappingTotal": 3
     },
     "handoff": {
-      "P0": 7,
-      "P1": 15,
+      "P0": 4,
+      "P1": 11,
       "P2": 2,
-      "none": 292,
+      "none": 299,
       "total": 316
     },
     "blocking": {
       "configured": true,
-      "rules": 145,
+      "rules": 150,
       "status": "pass",
       "existingTestsPass": true,
       "violations": 0
@@ -187,11 +187,11 @@
   "groups": {
     "advisory": {
       "description": "All mapped rules that are not listed in blocking-rules.json, together with adapter vector mismatches, unsupported vectors, uncovered/handoff items and runtime-path rules, are advisory: reported in conformance-report.{json,md} and uploaded as a CI artifact, but never fail the workflow.",
-      "ruleCount": 171
+      "ruleCount": 166
     },
     "blocking": {
       "description": "Blocking gate: the six existing C4 Rust conformance test binaries (always blocking and also exercised by pr-checks.yml) plus every rule id listed in blocking-rules.json. A blocking run fails when any existing test fails or the run is incomplete, or when any listed rule has a failing/unsupported vector or no passing executor result.",
-      "ruleCount": 145,
+      "ruleCount": 150,
       "rules": [
         "adena.wire_cap",
         "aggro.spawn_grace",
@@ -206,6 +206,7 @@
         "clan.privileges",
         "clan_war.direction_and_state",
         "clan_war.relation_bits",
+        "craft.manufacture_station",
         "craft.recipe_data",
         "damage.life_steal",
         "damage.magic_formula",
@@ -296,6 +297,7 @@
         "req.gear_requirements",
         "restart.chaotic_point",
         "restart.escape_recall",
+        "restart.location_flags",
         "restart.revive_state",
         "restart.town_destination",
         "resurrect.death_restoration",
@@ -331,8 +333,11 @@
         "stats.hard_caps",
         "stats.vitals_and_load",
         "store.limits_and_restrictions",
+        "store.settlement_conservation",
         "trade.capacity_guards",
+        "trade.escrow_lifecycle",
         "trade.item_eligibility",
+        "trade.settlement_conservation",
         "warehouse.capacity",
         "warehouse.deposit_fee",
         "warehouse.deposit_withdraw_conservation",
@@ -351,35 +356,35 @@
   },
   "byConformanceClass": {
     "vector-executable": {
-      "rules": 227,
-      "executed": 227,
+      "rules": 234,
+      "executed": 234,
       "notExecuted": 0,
-      "passing": 145,
+      "passing": 150,
       "failing": 5,
-      "unsupported": 77,
+      "unsupported": 79,
       "byStatus": {
-        "pass": 145,
+        "pass": 150,
         "fail": 5,
-        "unsupported": 77,
+        "unsupported": 79,
         "not-executed": 0
       },
       "oracleVectors": {
-        "total": 6452,
+        "total": 6537,
         "executableByExistingOracleTests": 626,
         "executedByExistingOracleTests": 549,
-        "adapterHandled": 6379,
-        "adapterSupported": 5874,
-        "unionLowerBound": 5928,
-        "unionUpperBound": 5928
+        "adapterHandled": 6464,
+        "adapterSupported": 5957,
+        "unionLowerBound": 6011,
+        "unionUpperBound": 6011
       },
       "adapter": {
-        "rulesWithAdapter": 224,
-        "rulesExecuted": 224,
-        "supported": 5874,
-        "executed": 6379,
-        "pass": 5863,
+        "rulesWithAdapter": 231,
+        "rulesExecuted": 231,
+        "supported": 5957,
+        "executed": 6464,
+        "pass": 5946,
         "fail": 11,
-        "unsupported": 505,
+        "unsupported": 507,
         "allUnsupportedRules": 1
       },
       "existingTests": {
@@ -390,7 +395,7 @@
         "failedTests": 0,
         "missingTestRefs": 0
       },
-      "percentOfRules": 71.84
+      "percentOfRules": 74.05
     },
     "known-divergence": {
       "rules": 38,
@@ -435,36 +440,36 @@
       "percentOfRules": 12.03
     },
     "uncovered": {
-      "rules": 8,
-      "executed": 6,
-      "notExecuted": 2,
+      "rules": 3,
+      "executed": 3,
+      "notExecuted": 0,
       "passing": 0,
       "failing": 0,
-      "unsupported": 6,
+      "unsupported": 3,
       "byStatus": {
         "pass": 0,
         "fail": 0,
-        "unsupported": 6,
-        "not-executed": 2
+        "unsupported": 3,
+        "not-executed": 0
       },
       "oracleVectors": {
-        "total": 84,
+        "total": 27,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 59,
+        "adapterHandled": 27,
         "adapterSupported": 0,
         "unionLowerBound": 0,
         "unionUpperBound": 0
       },
       "adapter": {
-        "rulesWithAdapter": 6,
-        "rulesExecuted": 6,
+        "rulesWithAdapter": 3,
+        "rulesExecuted": 3,
         "supported": 0,
-        "executed": 59,
+        "executed": 27,
         "pass": 0,
         "fail": 0,
-        "unsupported": 59,
-        "allUnsupportedRules": 6
+        "unsupported": 27,
+        "allUnsupportedRules": 3
       },
       "existingTests": {
         "rulesWithExistingTests": 0,
@@ -474,12 +479,12 @@
         "failedTests": 0,
         "missingTestRefs": 0
       },
-      "percentOfRules": 2.53
+      "percentOfRules": 0.95
     },
     "runtime-path": {
-      "rules": 16,
+      "rules": 14,
       "executed": 1,
-      "notExecuted": 15,
+      "notExecuted": 13,
       "passing": 0,
       "failing": 0,
       "unsupported": 1,
@@ -487,10 +492,10 @@
         "pass": 0,
         "fail": 0,
         "unsupported": 1,
-        "not-executed": 15
+        "not-executed": 13
       },
       "oracleVectors": {
-        "total": 156,
+        "total": 128,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 22,
@@ -516,7 +521,7 @@
         "failedTests": 0,
         "missingTestRefs": 0
       },
-      "percentOfRules": 5.06
+      "percentOfRules": 4.43
     },
     "data-only": {
       "rules": 17,
@@ -653,35 +658,35 @@
     },
     "D2": {
       "rules": 40,
-      "executed": 37,
-      "notExecuted": 3,
-      "passing": 27,
+      "executed": 39,
+      "notExecuted": 1,
+      "passing": 31,
       "failing": 0,
-      "unsupported": 10,
+      "unsupported": 8,
       "byStatus": {
-        "pass": 27,
+        "pass": 31,
         "fail": 0,
-        "unsupported": 10,
-        "not-executed": 3
+        "unsupported": 8,
+        "not-executed": 1
       },
       "oracleVectors": {
         "total": 1064,
         "executableByExistingOracleTests": 184,
         "executedByExistingOracleTests": 121,
-        "adapterHandled": 971,
-        "adapterSupported": 867,
-        "unionLowerBound": 915,
-        "unionUpperBound": 915
+        "adapterHandled": 1001,
+        "adapterSupported": 914,
+        "unionLowerBound": 962,
+        "unionUpperBound": 962
       },
       "adapter": {
-        "rulesWithAdapter": 36,
-        "rulesExecuted": 36,
-        "supported": 867,
-        "executed": 971,
-        "pass": 867,
+        "rulesWithAdapter": 38,
+        "rulesExecuted": 38,
+        "supported": 914,
+        "executed": 1001,
+        "pass": 914,
         "fail": 0,
-        "unsupported": 104,
-        "allUnsupportedRules": 2
+        "unsupported": 87,
+        "allUnsupportedRules": 0
       },
       "existingTests": {
         "rulesWithExistingTests": 13,
@@ -692,10 +697,8 @@
         "missingTestRefs": 0
       },
       "byClass": {
-        "vector-executable": 35,
-        "known-divergence": 1,
-        "uncovered": 3,
-        "runtime-path": 1
+        "vector-executable": 39,
+        "known-divergence": 1
       }
     },
     "D3": {
@@ -746,35 +749,35 @@
     },
     "D4": {
       "rules": 43,
-      "executed": 26,
-      "notExecuted": 17,
-      "passing": 14,
+      "executed": 28,
+      "notExecuted": 15,
+      "passing": 15,
       "failing": 1,
-      "unsupported": 11,
+      "unsupported": 12,
       "byStatus": {
-        "pass": 14,
+        "pass": 15,
         "fail": 1,
-        "unsupported": 11,
-        "not-executed": 17
+        "unsupported": 12,
+        "not-executed": 15
       },
       "oracleVectors": {
         "total": 864,
         "executableByExistingOracleTests": 296,
         "executedByExistingOracleTests": 296,
-        "adapterHandled": 629,
-        "adapterSupported": 565,
-        "unionLowerBound": 565,
-        "unionUpperBound": 565
+        "adapterHandled": 652,
+        "adapterSupported": 601,
+        "unionLowerBound": 601,
+        "unionUpperBound": 601
       },
       "adapter": {
-        "rulesWithAdapter": 26,
-        "rulesExecuted": 26,
-        "supported": 565,
-        "executed": 629,
-        "pass": 562,
+        "rulesWithAdapter": 28,
+        "rulesExecuted": 28,
+        "supported": 601,
+        "executed": 652,
+        "pass": 598,
         "fail": 3,
-        "unsupported": 64,
-        "allUnsupportedRules": 2
+        "unsupported": 51,
+        "allUnsupportedRules": 1
       },
       "existingTests": {
         "rulesWithExistingTests": 6,
@@ -785,10 +788,10 @@
         "missingTestRefs": 0
       },
       "byClass": {
-        "vector-executable": 24,
+        "vector-executable": 27,
         "known-divergence": 13,
-        "uncovered": 3,
-        "runtime-path": 2,
+        "uncovered": 1,
+        "runtime-path": 1,
         "model-only": 1
       }
     },
@@ -982,11 +985,11 @@
   "oracleVectors": {
     "files": 103,
     "total": 7428,
-    "adapterHandled": 6507,
-    "adapterSupported": 5874,
-    "adapterPass": 5863,
+    "adapterHandled": 6560,
+    "adapterSupported": 5957,
+    "adapterPass": 5946,
     "adapterFail": 11,
-    "adapterUnsupported": 633,
+    "adapterUnsupported": 603,
     "executableByExistingOracleTests": 626,
     "fileLevelByExistingOracleTests": 626,
     "executedByExistingOracleTests": 549,
@@ -1009,16 +1012,16 @@
       "vectorsUpperBound": 495
     },
     "union": {
-      "lowerBound": 5928,
-      "upperBound": 5928,
+      "lowerBound": 6011,
+      "upperBound": 6011,
       "exact": true
     },
     "coverage": {
-      "adapterVerdictPct": 79.08,
-      "adapterHandledPct": 87.6,
+      "adapterVerdictPct": 80.2,
+      "adapterHandledPct": 88.31,
       "existingOracleTestsPct": 7.39,
-      "combinedLowerBoundPct": 79.81,
-      "combinedUpperBoundPct": 79.81
+      "combinedLowerBoundPct": 80.92,
+      "combinedUpperBoundPct": 80.92
     },
     "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7428 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
   },
@@ -1112,20 +1115,20 @@
   },
   "adapters": {
     "rules": 316,
-    "rulesWithAdapter": 234,
-    "rulesExecuted": 234,
-    "rulesSupported": 223,
-    "rulesFullyPassing": 142,
+    "rulesWithAdapter": 238,
+    "rulesExecuted": 238,
+    "rulesSupported": 230,
+    "rulesFullyPassing": 147,
     "rulesWithFailures": 5,
-    "rulesWithUnsupported": 88,
-    "rulesAllUnsupported": 11,
+    "rulesWithUnsupported": 87,
+    "rulesAllUnsupported": 8,
     "vectors": 7428,
-    "executed": 6507,
-    "supported": 5874,
-    "rulesWithAdapterExecution": 223,
-    "pass": 5863,
+    "executed": 6560,
+    "supported": 5957,
+    "rulesWithAdapterExecution": 230,
+    "pass": 5946,
     "fail": 11,
-    "unsupported": 633
+    "unsupported": 603
   },
   "failures": [
     {
@@ -1952,12 +1955,12 @@
     }
   },
   "unsupported": {
-    "vectors": 633,
-    "rules": 88,
-    "withMatchingDivergence": 67,
+    "vectors": 603,
+    "rules": 87,
+    "withMatchingDivergence": 66,
     "allUnsupported": {
-      "count": 11,
-      "vectors": 206,
+      "count": 8,
+      "vectors": 174,
       "ruleIds": [
         "death.npc_kill_item_drop",
         "event.seven_signs_festival_kill",
@@ -1966,10 +1969,7 @@
         "progression.level_up_skills",
         "prototype.geodata_model",
         "quest.state_machine",
-        "restart.location_flags",
-        "sa.weapon_procs",
-        "store.settlement_conservation",
-        "trade.settlement_conservation"
+        "sa.weapon_procs"
       ],
       "adapterExecutableRuleIds": [],
       "existingTestExecutableRuleIds": [
@@ -1982,10 +1982,7 @@
         "progression.level_up_skills",
         "prototype.geodata_model",
         "quest.state_machine",
-        "restart.location_flags",
-        "sa.weapon_procs",
-        "store.settlement_conservation",
-        "trade.settlement_conservation"
+        "sa.weapon_procs"
       ]
     },
     "byRule": [
@@ -2259,36 +2256,6 @@
           "label": "adapter limitation (not a mismatch)",
           "crosswalkApplied": false,
           "note": "adapter limitation (not a mismatch); related documented divergence(s): item.drop_restrictions_and_pet_metadata#1, item.drop_restrictions_and_pet_metadata#2"
-        }
-      },
-      {
-        "ruleId": "restart.location_flags",
-        "vectors": 15,
-        "messages": [
-          "restart.location_flags: clan-hall restart selection (location 1) and Die clanHall flag live only in private l2-server interaction::on_restart_point (native currently accepts location 0 only; documented divergence restart.location_flags#1); l2-world-data::restart::restart_coords only selects coordinates from position+karma while these vectors carry location flags without coordinates/karma",
-          "restart.location_flags: town restart destination/reason/Die flags/arena duel/siege-town override live only in private l2-server interaction::on_restart_point (native currently accepts location 0 only; documented divergence restart.location_flags#1); l2-world-data::restart::restart_coords only selects coordinates from position+karma while these vectors carry location flags without coordinates/karma",
-          "restart.location_flags: castle restart selection (location 2), followCompanions and Die castle flag live only in private l2-server interaction::on_restart_point (native currently accepts location 0 only; documented divergence restart.location_flags#1); l2-world-data::restart::restart_coords only selects coordinates from position+karma while these vectors carry location flags without coordinates/karma",
-          "restart.location_flags: siege-HQ restart selection (location 3) and Die headquarters flag live only in private l2-server interaction::on_restart_point (native currently accepts location 0 only; documented divergence restart.location_flags#1); l2-world-data::restart::restart_coords only selects coordinates from position+karma while these vectors carry location flags without coordinates/karma"
-        ],
-        "matchingDivergenceIds": [
-          "restart.location_flags#1"
-        ],
-        "divergences": [
-          {
-            "id": "restart.location_flags#1",
-            "classification": "implementation_gap",
-            "severity": "medium",
-            "summary": "Only RestartPoint(0) is implemented; locations 1/2/3, Die restart flags, recovery EXP and restart_to_clan_hall are absent.",
-            "issue": "https://github.com/TON14/L2Solo/issues/295"
-          }
-        ],
-        "allUnsupported": true,
-        "existingTestExecutable": false,
-        "assessment": {
-          "verdict": "unsupported",
-          "label": "all vectors unsupported - adapter cannot execute this rule (unsupported-shape limitation; not adapter-executable)",
-          "crosswalkApplied": false,
-          "note": "all 15 vector(s) unsupported: adapter-shape limitation, not adapter-executable; rule has no existing-test coverage, so it is not executable by the current harness; related documented divergence(s): restart.location_flags#1"
         }
       },
       {
@@ -2693,50 +2660,6 @@
         }
       },
       {
-        "ruleId": "store.settlement_conservation",
-        "vectors": 9,
-        "messages": [
-          "store.settlement_conservation: settlement rejection outcome/reason ordering (insufficient-adena, seller-cap, stock, duplicate-object-id, stack-overflow) is private l2-server settlement validation; pure transfer_adena/split_stack/merge_stacks primitives can only test individual bounds and no public pure API produces the admission decision",
-          "store.settlement_conservation: accepted buy-from-sell-store vectors need the full settlement orchestration (objectId uniqueness, seller stock lookup, slot/weight/stack capacity, buyer/seller after-maps and conservation flags) implemented only in private l2-server persistence::buy_items_from_live_private_store/private_store.rs; pure primitives transfer_adena/split_stack/merge_stacks cannot produce settlement outcomes without reimplementing that private orchestration"
-        ],
-        "matchingDivergenceIds": [
-          "store.settlement_conservation#1",
-          "store.settlement_conservation#2",
-          "store.settlement_conservation#3"
-        ],
-        "divergences": [
-          {
-            "id": "store.settlement_conservation#1",
-            "classification": "feature_gap",
-            "severity": "medium",
-            "summary": "Buy stores (WTB) and selling into buy stores are absent natively; only buying from a live player sell store is implemented (issue 339).",
-            "issue": "https://github.com/TON14/L2Solo/issues/339"
-          },
-          {
-            "id": "store.settlement_conservation#2",
-            "classification": "implementation_edge",
-            "severity": "low",
-            "summary": "Native buyer capacity check rejects projected rows > capacity even when the buyer is already over capacity and receives a stack merge; trade.capacity_guards allows projected <= max(current, limit). Only already-over-capacity buyers are affected.",
-            "issue": "https://github.com/TON14/L2Solo/issues/339"
-          },
-          {
-            "id": "store.settlement_conservation#3",
-            "classification": "representation",
-            "severity": "low",
-            "summary": "Native inserts received non-stackable rows with slot 0; pre-cutover store delivery preserves the source slot convention where applicable; conservation is unaffected.",
-            "issue": "https://github.com/TON14/L2Solo/issues/339"
-          }
-        ],
-        "allUnsupported": true,
-        "existingTestExecutable": false,
-        "assessment": {
-          "verdict": "unsupported",
-          "label": "all vectors unsupported - adapter cannot execute this rule (unsupported-shape limitation; not adapter-executable)",
-          "crosswalkApplied": false,
-          "note": "all 9 vector(s) unsupported: adapter-shape limitation, not adapter-executable; rule has no existing-test coverage, so it is not executable by the current harness; related documented divergence(s): store.settlement_conservation#1, store.settlement_conservation#2, store.settlement_conservation#3"
-        }
-      },
-      {
         "ruleId": "crit.physical",
         "vectors": 8,
         "messages": [
@@ -2959,42 +2882,6 @@
           "label": "adapter limitation (not a mismatch)",
           "crosswalkApplied": false,
           "note": "adapter limitation (not a mismatch); related documented divergence(s): skill.aggro_effects#1"
-        }
-      },
-      {
-        "ruleId": "trade.settlement_conservation",
-        "vectors": 8,
-        "messages": [
-          "trade.settlement_conservation: accepted trade settlement vectors need full escrow/swap orchestration (offer ownership, receiver capacity, simultaneous removal/delivery, after-maps, conservation flags) implemented only in private l2-server persistence::settle_player_trade/trade.rs; pure split_stack/merge_stacks/trade_capacity primitives cannot produce settlement outcomes without reimplementing that private orchestration",
-          "trade.settlement_conservation: rejection outcome/reason (offer-not-owned, stack-overflow) needs private l2-server trade settlement validation/rollback order; l2-items-core::trade_capacity::project_trade_receiver_capacity can project receiver stack capacity and split_stack can check offer counts, but no public pure API decides the settlement outcome/reason or delivers after-maps"
-        ],
-        "matchingDivergenceIds": [
-          "trade.settlement_conservation#1",
-          "trade.settlement_conservation#2"
-        ],
-        "divergences": [
-          {
-            "id": "trade.settlement_conservation#1",
-            "classification": "representation",
-            "severity": "low",
-            "summary": "Native inserts received non-stackable rows with slot 0 while pre-cutover JS transfers the line slot for inserted items; both preserve enchant and pet metadata and do not affect conservation.",
-            "issue": "https://github.com/TON14/L2Solo/issues/360"
-          },
-          {
-            "id": "trade.settlement_conservation#2",
-            "classification": "policy_decision",
-            "severity": "low",
-            "summary": "D2-12: native allows an empty swap while pre-cutover bot trade rejects an empty trade; bot retain/amount/line limits differ from native player trade. Signed-off A10-10: native player superset preserved; bot limits bot-only.",
-            "issue": "https://github.com/TON14/L2Solo/issues/360"
-          }
-        ],
-        "allUnsupported": true,
-        "existingTestExecutable": false,
-        "assessment": {
-          "verdict": "unsupported",
-          "label": "all vectors unsupported - adapter cannot execute this rule (unsupported-shape limitation; not adapter-executable)",
-          "crosswalkApplied": false,
-          "note": "all 8 vector(s) unsupported: adapter-shape limitation, not adapter-executable; rule has no existing-test coverage, so it is not executable by the current harness; related documented divergence(s): trade.settlement_conservation#1, trade.settlement_conservation#2"
         }
       },
       {
@@ -4584,6 +4471,60 @@
           "label": "adapter limitation (not a mismatch)",
           "crosswalkApplied": true,
           "note": "adapter limitation (not a mismatch); skill.lethal_strike#1 (implementation_gap: hot blow/damage never applies lethal; only cold hit_rules/fight_loop implement it): pure-core CP gap; adapter returns Unsupported until the runtime applies lethal.; related documented divergence(s): skill.lethal_strike#1"
+        }
+      },
+      {
+        "ruleId": "spawn.corpse_decay",
+        "vectors": 1,
+        "messages": [
+          "spawn.corpse_decay: JS-source schedule audit not a pure predicate"
+        ],
+        "matchingDivergenceIds": [
+          "spawn.corpse_decay#1"
+        ],
+        "divergences": [
+          {
+            "id": "spawn.corpse_decay#1",
+            "classification": "implementation_edge",
+            "severity": "low",
+            "summary": "Native removes corpses with a single scheduled decay; NpcDecay's 1 s retry up to 3 failures then discard is not ported.",
+            "issue": "https://github.com/TON14/L2Solo/issues/362"
+          }
+        ],
+        "allUnsupported": false,
+        "existingTestExecutable": false,
+        "assessment": {
+          "verdict": "unsupported",
+          "label": "adapter limitation (not a mismatch)",
+          "crosswalkApplied": false,
+          "note": "adapter limitation (not a mismatch); related documented divergence(s): spawn.corpse_decay#1"
+        }
+      },
+      {
+        "ruleId": "spawn.day_night_period",
+        "vectors": 1,
+        "messages": [
+          "spawn.day_night_period: spawn JSON data census not loaded in pure core"
+        ],
+        "matchingDivergenceIds": [
+          "spawn.day_night_period#1"
+        ],
+        "divergences": [
+          {
+            "id": "spawn.day_night_period#1",
+            "classification": "implementation_gap",
+            "severity": "high",
+            "summary": "Night spawn definitions are never spawned and there is no day/night mode change or periodRevision guard; booting at night still spawns day-only NPCs.",
+            "issue": "https://github.com/TON14/L2Solo/issues/353"
+          }
+        ],
+        "allUnsupported": false,
+        "existingTestExecutable": false,
+        "assessment": {
+          "verdict": "unsupported",
+          "label": "adapter limitation (not a mismatch)",
+          "crosswalkApplied": false,
+          "note": "adapter limitation (not a mismatch); related documented divergence(s): spawn.day_night_period#1"
         }
       },
       {
@@ -7229,96 +7170,6 @@
         "message": "regen.posture_residence: residence rate formula has no pure-core helper"
       },
       {
-        "ruleId": "restart.location_flags",
-        "vectorId": "arena-death-overrides-hall",
-        "file": "restart-locations.json",
-        "message": "restart.location_flags: clan-hall restart selection (location 1) and Die clanHall flag live only in private l2-server interaction::on_restart_point (native currently accepts location 0 only; documented divergence restart.location_flags#1); l2-world-data::restart::restart_coords only selects coordinates from position+karma while these vectors carry location flags without coordinates/karma"
-      },
-      {
-        "ruleId": "restart.location_flags",
-        "vectorId": "arena-death-overrides-town",
-        "file": "restart-locations.json",
-        "message": "restart.location_flags: town restart destination/reason/Die flags/arena duel/siege-town override live only in private l2-server interaction::on_restart_point (native currently accepts location 0 only; documented divergence restart.location_flags#1); l2-world-data::restart::restart_coords only selects coordinates from position+karma while these vectors carry location flags without coordinates/karma"
-      },
-      {
-        "ruleId": "restart.location_flags",
-        "vectorId": "arena-flag-without-duel-ignored",
-        "file": "restart-locations.json",
-        "message": "restart.location_flags: town restart destination/reason/Die flags/arena duel/siege-town override live only in private l2-server interaction::on_restart_point (native currently accepts location 0 only; documented divergence restart.location_flags#1); l2-world-data::restart::restart_coords only selects coordinates from position+karma while these vectors carry location flags without coordinates/karma"
-      },
-      {
-        "ruleId": "restart.location_flags",
-        "vectorId": "castle-restart-no-companions",
-        "file": "restart-locations.json",
-        "message": "restart.location_flags: castle restart selection (location 2), followCompanions and Die castle flag live only in private l2-server interaction::on_restart_point (native currently accepts location 0 only; documented divergence restart.location_flags#1); l2-world-data::restart::restart_coords only selects coordinates from position+karma while these vectors carry location flags without coordinates/karma"
-      },
-      {
-        "ruleId": "restart.location_flags",
-        "vectorId": "location-0-ignores-hall-castle",
-        "file": "restart-locations.json",
-        "message": "restart.location_flags: town restart destination/reason/Die flags/arena duel/siege-town override live only in private l2-server interaction::on_restart_point (native currently accepts location 0 only; documented divergence restart.location_flags#1); l2-world-data::restart::restart_coords only selects coordinates from position+karma while these vectors carry location flags without coordinates/karma"
-      },
-      {
-        "ruleId": "restart.location_flags",
-        "vectorId": "location-0-town",
-        "file": "restart-locations.json",
-        "message": "restart.location_flags: town restart destination/reason/Die flags/arena duel/siege-town override live only in private l2-server interaction::on_restart_point (native currently accepts location 0 only; documented divergence restart.location_flags#1); l2-world-data::restart::restart_coords only selects coordinates from position+karma while these vectors carry location flags without coordinates/karma"
-      },
-      {
-        "ruleId": "restart.location_flags",
-        "vectorId": "location-1-clan-hall",
-        "file": "restart-locations.json",
-        "message": "restart.location_flags: clan-hall restart selection (location 1) and Die clanHall flag live only in private l2-server interaction::on_restart_point (native currently accepts location 0 only; documented divergence restart.location_flags#1); l2-world-data::restart::restart_coords only selects coordinates from position+karma while these vectors carry location flags without coordinates/karma"
-      },
-      {
-        "ruleId": "restart.location_flags",
-        "vectorId": "location-1-during-siege-rejected",
-        "file": "restart-locations.json",
-        "message": "restart.location_flags: clan-hall restart selection (location 1) and Die clanHall flag live only in private l2-server interaction::on_restart_point (native currently accepts location 0 only; documented divergence restart.location_flags#1); l2-world-data::restart::restart_coords only selects coordinates from position+karma while these vectors carry location flags without coordinates/karma"
-      },
-      {
-        "ruleId": "restart.location_flags",
-        "vectorId": "location-1-no-hall-rejected",
-        "file": "restart-locations.json",
-        "message": "restart.location_flags: clan-hall restart selection (location 1) and Die clanHall flag live only in private l2-server interaction::on_restart_point (native currently accepts location 0 only; documented divergence restart.location_flags#1); l2-world-data::restart::restart_coords only selects coordinates from position+karma while these vectors carry location flags without coordinates/karma"
-      },
-      {
-        "ruleId": "restart.location_flags",
-        "vectorId": "location-2-castle",
-        "file": "restart-locations.json",
-        "message": "restart.location_flags: castle restart selection (location 2), followCompanions and Die castle flag live only in private l2-server interaction::on_restart_point (native currently accepts location 0 only; documented divergence restart.location_flags#1); l2-world-data::restart::restart_coords only selects coordinates from position+karma while these vectors carry location flags without coordinates/karma"
-      },
-      {
-        "ruleId": "restart.location_flags",
-        "vectorId": "location-2-no-castle-rejected",
-        "file": "restart-locations.json",
-        "message": "restart.location_flags: castle restart selection (location 2), followCompanions and Die castle flag live only in private l2-server interaction::on_restart_point (native currently accepts location 0 only; documented divergence restart.location_flags#1); l2-world-data::restart::restart_coords only selects coordinates from position+karma while these vectors carry location flags without coordinates/karma"
-      },
-      {
-        "ruleId": "restart.location_flags",
-        "vectorId": "location-3-hq",
-        "file": "restart-locations.json",
-        "message": "restart.location_flags: siege-HQ restart selection (location 3) and Die headquarters flag live only in private l2-server interaction::on_restart_point (native currently accepts location 0 only; documented divergence restart.location_flags#1); l2-world-data::restart::restart_coords only selects coordinates from position+karma while these vectors carry location flags without coordinates/karma"
-      },
-      {
-        "ruleId": "restart.location_flags",
-        "vectorId": "location-3-no-hq-rejected",
-        "file": "restart-locations.json",
-        "message": "restart.location_flags: siege-HQ restart selection (location 3) and Die headquarters flag live only in private l2-server interaction::on_restart_point (native currently accepts location 0 only; documented divergence restart.location_flags#1); l2-world-data::restart::restart_coords only selects coordinates from position+karma while these vectors carry location flags without coordinates/karma"
-      },
-      {
-        "ruleId": "restart.location_flags",
-        "vectorId": "priority-clan-hall-over-castle",
-        "file": "restart-locations.json",
-        "message": "restart.location_flags: clan-hall restart selection (location 1) and Die clanHall flag live only in private l2-server interaction::on_restart_point (native currently accepts location 0 only; documented divergence restart.location_flags#1); l2-world-data::restart::restart_coords only selects coordinates from position+karma while these vectors carry location flags without coordinates/karma"
-      },
-      {
-        "ruleId": "restart.location_flags",
-        "vectorId": "siege-town-fallback",
-        "file": "restart-locations.json",
-        "message": "restart.location_flags: town restart destination/reason/Die flags/arena duel/siege-town override live only in private l2-server interaction::on_restart_point (native currently accepts location 0 only; documented divergence restart.location_flags#1); l2-world-data::restart::restart_coords only selects coordinates from position+karma while these vectors carry location flags without coordinates/karma"
-      },
-      {
         "ruleId": "rift.diamond_exchange",
         "vectorId": "diamond-catalog-census",
         "file": "manor-fishing-rift.json",
@@ -8351,118 +8202,28 @@
         "message": "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly"
       },
       {
+        "ruleId": "spawn.corpse_decay",
+        "vectorId": "decay-schedule-audit",
+        "file": "spawn-respawn.json",
+        "message": "spawn.corpse_decay: JS-source schedule audit not a pure predicate"
+      },
+      {
+        "ruleId": "spawn.day_night_period",
+        "vectorId": "period-data-audit",
+        "file": "spawn-respawn.json",
+        "message": "spawn.day_night_period: spawn JSON data census not loaded in pure core"
+      },
+      {
         "ruleId": "stats.situational_stat_multipliers",
         "vectorId": "situational-data-audit",
         "file": "stats-base.json",
         "message": "stats.situational_stat_multipliers: data-audit vector"
       },
       {
-        "ruleId": "store.settlement_conservation",
-        "vectorId": "settlement-buyer-underfunded",
-        "file": "store.json",
-        "message": "store.settlement_conservation: settlement rejection outcome/reason ordering (insufficient-adena, seller-cap, stock, duplicate-object-id, stack-overflow) is private l2-server settlement validation; pure transfer_adena/split_stack/merge_stacks primitives can only test individual bounds and no public pure API produces the admission decision"
-      },
-      {
-        "ruleId": "store.settlement_conservation",
-        "vectorId": "settlement-duplicate-object-id",
-        "file": "store.json",
-        "message": "store.settlement_conservation: settlement rejection outcome/reason ordering (insufficient-adena, seller-cap, stock, duplicate-object-id, stack-overflow) is private l2-server settlement validation; pure transfer_adena/split_stack/merge_stacks primitives can only test individual bounds and no public pure API produces the admission decision"
-      },
-      {
-        "ruleId": "store.settlement_conservation",
-        "vectorId": "settlement-enchant-keyed-stock",
-        "file": "store.json",
-        "message": "store.settlement_conservation: accepted buy-from-sell-store vectors need the full settlement orchestration (objectId uniqueness, seller stock lookup, slot/weight/stack capacity, buyer/seller after-maps and conservation flags) implemented only in private l2-server persistence::buy_items_from_live_private_store/private_store.rs; pure primitives transfer_adena/split_stack/merge_stacks cannot produce settlement outcomes without reimplementing that private orchestration"
-      },
-      {
-        "ruleId": "store.settlement_conservation",
-        "vectorId": "settlement-multi-line",
-        "file": "store.json",
-        "message": "store.settlement_conservation: accepted buy-from-sell-store vectors need the full settlement orchestration (objectId uniqueness, seller stock lookup, slot/weight/stack capacity, buyer/seller after-maps and conservation flags) implemented only in private l2-server persistence::buy_items_from_live_private_store/private_store.rs; pure primitives transfer_adena/split_stack/merge_stacks cannot produce settlement outcomes without reimplementing that private orchestration"
-      },
-      {
-        "ruleId": "store.settlement_conservation",
-        "vectorId": "settlement-seller-cap",
-        "file": "store.json",
-        "message": "store.settlement_conservation: settlement rejection outcome/reason ordering (insufficient-adena, seller-cap, stock, duplicate-object-id, stack-overflow) is private l2-server settlement validation; pure transfer_adena/split_stack/merge_stacks primitives can only test individual bounds and no public pure API produces the admission decision"
-      },
-      {
-        "ruleId": "store.settlement_conservation",
-        "vectorId": "settlement-single-line",
-        "file": "store.json",
-        "message": "store.settlement_conservation: accepted buy-from-sell-store vectors need the full settlement orchestration (objectId uniqueness, seller stock lookup, slot/weight/stack capacity, buyer/seller after-maps and conservation flags) implemented only in private l2-server persistence::buy_items_from_live_private_store/private_store.rs; pure primitives transfer_adena/split_stack/merge_stacks cannot produce settlement outcomes without reimplementing that private orchestration"
-      },
-      {
-        "ruleId": "store.settlement_conservation",
-        "vectorId": "settlement-stack-overflow-buyer",
-        "file": "store.json",
-        "message": "store.settlement_conservation: settlement rejection outcome/reason ordering (insufficient-adena, seller-cap, stock, duplicate-object-id, stack-overflow) is private l2-server settlement validation; pure transfer_adena/split_stack/merge_stacks primitives can only test individual bounds and no public pure API produces the admission decision"
-      },
-      {
-        "ruleId": "store.settlement_conservation",
-        "vectorId": "settlement-stock-short",
-        "file": "store.json",
-        "message": "store.settlement_conservation: settlement rejection outcome/reason ordering (insufficient-adena, seller-cap, stock, duplicate-object-id, stack-overflow) is private l2-server settlement validation; pure transfer_adena/split_stack/merge_stacks primitives can only test individual bounds and no public pure API produces the admission decision"
-      },
-      {
-        "ruleId": "store.settlement_conservation",
-        "vectorId": "settlement-zero-price-allowed",
-        "file": "store.json",
-        "message": "store.settlement_conservation: accepted buy-from-sell-store vectors need the full settlement orchestration (objectId uniqueness, seller stock lookup, slot/weight/stack capacity, buyer/seller after-maps and conservation flags) implemented only in private l2-server persistence::buy_items_from_live_private_store/private_store.rs; pure primitives transfer_adena/split_stack/merge_stacks cannot produce settlement outcomes without reimplementing that private orchestration"
-      },
-      {
         "ruleId": "summon.servitor_lifecycle",
         "vectorId": "summon-action-map",
         "file": "skill-targets-summon.json",
         "message": "summon.servitor_lifecycle: summon action/protocol map (action ids, attackMode=not-portable, summon skill action range) lives in l2-server packet/runtime code; no public pure function exposes the action map"
-      },
-      {
-        "ruleId": "trade.settlement_conservation",
-        "vectorId": "settlement-adena-swap",
-        "file": "trade-settlement.json",
-        "message": "trade.settlement_conservation: accepted trade settlement vectors need full escrow/swap orchestration (offer ownership, receiver capacity, simultaneous removal/delivery, after-maps, conservation flags) implemented only in private l2-server persistence::settle_player_trade/trade.rs; pure split_stack/merge_stacks/trade_capacity primitives cannot produce settlement outcomes without reimplementing that private orchestration"
-      },
-      {
-        "ruleId": "trade.settlement_conservation",
-        "vectorId": "settlement-double-swap-same-kind",
-        "file": "trade-settlement.json",
-        "message": "trade.settlement_conservation: accepted trade settlement vectors need full escrow/swap orchestration (offer ownership, receiver capacity, simultaneous removal/delivery, after-maps, conservation flags) implemented only in private l2-server persistence::settle_player_trade/trade.rs; pure split_stack/merge_stacks/trade_capacity primitives cannot produce settlement outcomes without reimplementing that private orchestration"
-      },
-      {
-        "ruleId": "trade.settlement_conservation",
-        "vectorId": "settlement-empty-swap",
-        "file": "trade-settlement.json",
-        "message": "trade.settlement_conservation: accepted trade settlement vectors need full escrow/swap orchestration (offer ownership, receiver capacity, simultaneous removal/delivery, after-maps, conservation flags) implemented only in private l2-server persistence::settle_player_trade/trade.rs; pure split_stack/merge_stacks/trade_capacity primitives cannot produce settlement outcomes without reimplementing that private orchestration"
-      },
-      {
-        "ruleId": "trade.settlement_conservation",
-        "vectorId": "settlement-enchant-keyed-stacks",
-        "file": "trade-settlement.json",
-        "message": "trade.settlement_conservation: accepted trade settlement vectors need full escrow/swap orchestration (offer ownership, receiver capacity, simultaneous removal/delivery, after-maps, conservation flags) implemented only in private l2-server persistence::settle_player_trade/trade.rs; pure split_stack/merge_stacks/trade_capacity primitives cannot produce settlement outcomes without reimplementing that private orchestration"
-      },
-      {
-        "ruleId": "trade.settlement_conservation",
-        "vectorId": "settlement-offer-missing-item",
-        "file": "trade-settlement.json",
-        "message": "trade.settlement_conservation: rejection outcome/reason (offer-not-owned, stack-overflow) needs private l2-server trade settlement validation/rollback order; l2-items-core::trade_capacity::project_trade_receiver_capacity can project receiver stack capacity and split_stack can check offer counts, but no public pure API decides the settlement outcome/reason or delivers after-maps"
-      },
-      {
-        "ruleId": "trade.settlement_conservation",
-        "vectorId": "settlement-same-item-stacks",
-        "file": "trade-settlement.json",
-        "message": "trade.settlement_conservation: accepted trade settlement vectors need full escrow/swap orchestration (offer ownership, receiver capacity, simultaneous removal/delivery, after-maps, conservation flags) implemented only in private l2-server persistence::settle_player_trade/trade.rs; pure split_stack/merge_stacks/trade_capacity primitives cannot produce settlement outcomes without reimplementing that private orchestration"
-      },
-      {
-        "ruleId": "trade.settlement_conservation",
-        "vectorId": "settlement-single-item-swap",
-        "file": "trade-settlement.json",
-        "message": "trade.settlement_conservation: accepted trade settlement vectors need full escrow/swap orchestration (offer ownership, receiver capacity, simultaneous removal/delivery, after-maps, conservation flags) implemented only in private l2-server persistence::settle_player_trade/trade.rs; pure split_stack/merge_stacks/trade_capacity primitives cannot produce settlement outcomes without reimplementing that private orchestration"
-      },
-      {
-        "ruleId": "trade.settlement_conservation",
-        "vectorId": "settlement-stack-overflow-receiver",
-        "file": "trade-settlement.json",
-        "message": "trade.settlement_conservation: rejection outcome/reason (offer-not-owned, stack-overflow) needs private l2-server trade settlement validation/rollback order; l2-items-core::trade_capacity::project_trade_receiver_capacity can project receiver stack capacity and split_stack can check offer counts, but no public pure API decides the settlement outcome/reason or delivers after-maps"
       },
       {
         "ruleId": "weight.penalty_grade_and_effects",
@@ -8521,8 +8282,8 @@
     ]
   },
   "uncovered": {
-    "count": 8,
-    "mappingTotal": 8,
+    "count": 3,
+    "mappingTotal": 3,
     "rules": [
       {
         "ruleId": "exp.kill_reward_eligibility",
@@ -8635,172 +8396,6 @@
         }
       },
       {
-        "ruleId": "craft.manufacture_station",
-        "domain": "D2",
-        "title": "Manufacture/recipe shop and public station rules (feature gap)",
-        "conformanceClass": "uncovered",
-        "handoffPriority": "P0",
-        "reason": "uncovered: pure-core implementation exists (1 symbol(s)) and 13 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=open.",
-        "issue": "https://github.com/TON14/L2Solo/issues/339",
-        "status": "not-executed",
-        "executed": false,
-        "oracleVectors": {
-          "total": 13,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 0,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/craft.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": false,
-          "hasAdapter": false,
-          "executed": 0,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 0
-        },
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-server/src/game_server/craft.rs::craft_level_for"
-          ],
-          "runtime": [
-            "crates/l2-server/src/game_server/client_requests.rs::on_recipe_shop_manage_list",
-            "crates/l2-server/src/game_server/client_requests.rs::on_recipe_shop_make_info",
-            "crates/l2-server/src/game_server/client_requests.rs::on_recipe_shop_make_item",
-            "crates/l2-server/src/game_server/client_requests.rs::on_recipe_shop_manage_prev"
-          ]
-        },
-        "knownDivergences": 1,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "store.settlement_conservation",
-        "domain": "D2",
-        "title": "Buy-from-sell-store settlement conservation and atomicity",
-        "conformanceClass": "uncovered",
-        "handoffPriority": "P1",
-        "reason": "uncovered: pure-core implementation exists (3 symbol(s)) and 9 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial; adapter registered but all 9 vectors are Unsupported (shape/runtime limitation); falls back to uncovered.",
-        "issue": "https://github.com/TON14/L2Solo/issues/339",
-        "status": "unsupported",
-        "executed": true,
-        "oracleVectors": {
-          "total": 9,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 9,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/store.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "executed": 9,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 9
-        },
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-economy-verified/src/lib.rs::transfer_adena",
-            "crates/l2-economy-verified/src/lib.rs::split_stack",
-            "crates/l2-economy-verified/src/lib.rs::merge_stacks"
-          ],
-          "runtime": [
-            "crates/l2-server/src/persistence.rs::buy_items_from_live_private_store",
-            "crates/l2-server/src/game_server/private_store.rs::on_private_store_buy",
-            "crates/l2-server/src/game_server/private_store.rs::on_interact_with_private_store"
-          ]
-        },
-        "knownDivergences": 3,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "trade.settlement_conservation",
-        "domain": "D2",
-        "title": "Player trade settlement conservation and atomicity",
-        "conformanceClass": "uncovered",
-        "handoffPriority": "P1",
-        "reason": "uncovered: pure-core implementation exists (3 symbol(s)) and 8 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial; adapter registered but all 8 vectors are Unsupported (shape/runtime limitation); falls back to uncovered.",
-        "issue": "https://github.com/TON14/L2Solo/issues/360",
-        "status": "unsupported",
-        "executed": true,
-        "oracleVectors": {
-          "total": 8,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 8,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/trade-settlement.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "executed": 8,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 8
-        },
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-items-core/src/trade_capacity.rs::project_trade_receiver_capacity",
-            "crates/l2-economy-verified/src/lib.rs::split_stack",
-            "crates/l2-economy-verified/src/lib.rs::merge_stacks"
-          ],
-          "runtime": [
-            "crates/l2-server/src/persistence.rs::settle_player_trade",
-            "crates/l2-server/src/game_server/trade.rs::on_trade_done"
-          ]
-        },
-        "knownDivergences": 2,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
         "ruleId": "prototype.geodata_model",
         "domain": "D4",
         "title": "Promoted geodata Lean pair: C4-derived components and implementation boundaries",
@@ -8855,116 +8450,9 @@
           "decisionIds": [],
           "doNotTreatAsFinal": false
         }
-      },
-      {
-        "ruleId": "restart.location_flags",
-        "domain": "D4",
-        "title": "RestartPoint locations 1/2/3 selection, Die flags and recovery reason",
-        "conformanceClass": "uncovered",
-        "handoffPriority": "P0",
-        "reason": "uncovered: pure-core implementation exists (1 symbol(s)) and 15 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=open; adapter registered but all 15 vectors are Unsupported (shape/runtime limitation); falls back to uncovered.",
-        "issue": "https://github.com/TON14/L2Solo/issues/295",
-        "status": "unsupported",
-        "executed": true,
-        "oracleVectors": {
-          "total": 15,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 15,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/restart-locations.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "executed": 15,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 15
-        },
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-world-data/src/restart.rs::restart_coords"
-          ],
-          "runtime": [
-            "crates/l2-server/src/game_server/interaction.rs::on_restart_point"
-          ]
-        },
-        "knownDivergences": 1,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "spawn.day_night_period",
-        "domain": "D4",
-        "title": "Spawn periods and day/night mode switch (periodRevision)",
-        "conformanceClass": "uncovered",
-        "handoffPriority": "P0",
-        "reason": "uncovered: pure-core implementation exists (2 symbol(s)) and 12 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=open.",
-        "issue": "https://github.com/TON14/L2Solo/issues/353",
-        "status": "not-executed",
-        "executed": false,
-        "oracleVectors": {
-          "total": 12,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 0,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/spawn-respawn.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": false,
-          "hasAdapter": false,
-          "executed": 0,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 0
-        },
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-server/src/game_server/world_time.rs::is_game_night",
-            "crates/l2-server/src/game_server/world_time.rs::game_is_night"
-          ],
-          "runtime": [
-            "crates/l2-server/src/game_server/npc_world.rs::spawn_period_active",
-            "crates/l2-server/src/game_server/npc_world.rs::spawn_initial_npcs",
-            "crates/l2-server/src/game_server/npc_world.rs::tick_npc_lifecycle"
-          ]
-        },
-        "knownDivergences": 1,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
       }
     ],
-    "noExecutorCount": 79,
+    "noExecutorCount": 75,
     "noExecutorRules": [
       "aggro.festival_swarm",
       "aggro.social_assist",
@@ -8983,7 +8471,6 @@
       "content.audit_coverage",
       "content.cross_reference_integrity",
       "content.hash_manifest",
-      "craft.manufacture_station",
       "drop.ground_scatter_and_instances",
       "effect.expiry_persistence",
       "fishing.activity",
@@ -9034,196 +8521,31 @@
       "skill.npc_skill_execution",
       "skill.recall_escape",
       "skill.toggle_lifecycle",
-      "spawn.corpse_decay",
-      "spawn.day_night_period",
       "spawn.grand_boss_respawn",
       "spawn.managed_spawns",
       "spawn.respawn_delay",
       "spawn.territory_point",
       "summon.pet_cubic",
       "targeting.player_select_attack",
-      "trade.escrow_lifecycle",
       "zone.arena_giran",
       "zone.water_underwater"
     ]
   },
   "handoff": {
     "counts": {
-      "P0": 7,
-      "P1": 15,
+      "P0": 4,
+      "P1": 11,
       "P2": 2,
-      "none": 292,
+      "none": 299,
       "total": 316
     },
     "mappingTotals": {
-      "handoffP0": 7,
-      "handoffP1": 15,
+      "handoffP0": 4,
+      "handoffP1": 11,
       "handoffP2": 2,
-      "uncovered": 8
+      "uncovered": 3
     },
     "P0": [
-      {
-        "ruleId": "craft.manufacture_station",
-        "domain": "D2",
-        "title": "Manufacture/recipe shop and public station rules (feature gap)",
-        "conformanceClass": "uncovered",
-        "handoffPriority": "P0",
-        "reason": "uncovered: pure-core implementation exists (1 symbol(s)) and 13 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=open.",
-        "issue": "https://github.com/TON14/L2Solo/issues/339",
-        "status": "not-executed",
-        "executed": false,
-        "oracleVectors": {
-          "total": 13,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 0,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/craft.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": false,
-          "hasAdapter": false,
-          "executed": 0,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 0
-        },
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-server/src/game_server/craft.rs::craft_level_for"
-          ],
-          "runtime": [
-            "crates/l2-server/src/game_server/client_requests.rs::on_recipe_shop_manage_list",
-            "crates/l2-server/src/game_server/client_requests.rs::on_recipe_shop_make_info",
-            "crates/l2-server/src/game_server/client_requests.rs::on_recipe_shop_make_item",
-            "crates/l2-server/src/game_server/client_requests.rs::on_recipe_shop_manage_prev"
-          ]
-        },
-        "knownDivergences": 1,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "restart.location_flags",
-        "domain": "D4",
-        "title": "RestartPoint locations 1/2/3 selection, Die flags and recovery reason",
-        "conformanceClass": "uncovered",
-        "handoffPriority": "P0",
-        "reason": "uncovered: pure-core implementation exists (1 symbol(s)) and 15 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=open; adapter registered but all 15 vectors are Unsupported (shape/runtime limitation); falls back to uncovered.",
-        "issue": "https://github.com/TON14/L2Solo/issues/295",
-        "status": "unsupported",
-        "executed": true,
-        "oracleVectors": {
-          "total": 15,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 15,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/restart-locations.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "executed": 15,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 15
-        },
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-world-data/src/restart.rs::restart_coords"
-          ],
-          "runtime": [
-            "crates/l2-server/src/game_server/interaction.rs::on_restart_point"
-          ]
-        },
-        "knownDivergences": 1,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "spawn.day_night_period",
-        "domain": "D4",
-        "title": "Spawn periods and day/night mode switch (periodRevision)",
-        "conformanceClass": "uncovered",
-        "handoffPriority": "P0",
-        "reason": "uncovered: pure-core implementation exists (2 symbol(s)) and 12 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=open.",
-        "issue": "https://github.com/TON14/L2Solo/issues/353",
-        "status": "not-executed",
-        "executed": false,
-        "oracleVectors": {
-          "total": 12,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 0,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/spawn-respawn.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": false,
-          "hasAdapter": false,
-          "executed": 0,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 0
-        },
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-server/src/game_server/world_time.rs::is_game_night",
-            "crates/l2-server/src/game_server/world_time.rs::game_is_night"
-          ],
-          "runtime": [
-            "crates/l2-server/src/game_server/npc_world.rs::spawn_period_active",
-            "crates/l2-server/src/game_server/npc_world.rs::spawn_initial_npcs",
-            "crates/l2-server/src/game_server/npc_world.rs::tick_npc_lifecycle"
-          ]
-        },
-        "knownDivergences": 1,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
       {
         "ruleId": "siege.artifacts_and_capture",
         "domain": "D6",
@@ -9537,171 +8859,6 @@
         }
       },
       {
-        "ruleId": "store.settlement_conservation",
-        "domain": "D2",
-        "title": "Buy-from-sell-store settlement conservation and atomicity",
-        "conformanceClass": "uncovered",
-        "handoffPriority": "P1",
-        "reason": "uncovered: pure-core implementation exists (3 symbol(s)) and 9 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial; adapter registered but all 9 vectors are Unsupported (shape/runtime limitation); falls back to uncovered.",
-        "issue": "https://github.com/TON14/L2Solo/issues/339",
-        "status": "unsupported",
-        "executed": true,
-        "oracleVectors": {
-          "total": 9,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 9,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/store.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "executed": 9,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 9
-        },
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-economy-verified/src/lib.rs::transfer_adena",
-            "crates/l2-economy-verified/src/lib.rs::split_stack",
-            "crates/l2-economy-verified/src/lib.rs::merge_stacks"
-          ],
-          "runtime": [
-            "crates/l2-server/src/persistence.rs::buy_items_from_live_private_store",
-            "crates/l2-server/src/game_server/private_store.rs::on_private_store_buy",
-            "crates/l2-server/src/game_server/private_store.rs::on_interact_with_private_store"
-          ]
-        },
-        "knownDivergences": 3,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "trade.escrow_lifecycle",
-        "domain": "D2",
-        "title": "Player trade escrow lifecycle and confirmation state machine",
-        "conformanceClass": "runtime-path",
-        "handoffPriority": "P1",
-        "reason": "runtime-path: no pure-core executor (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); runtime implementation exists (5 symbol(s)) and needs a headless l2-server + TCP player client + temp SQLite DB (shop/trade session state) harness. gapStatus=partial.",
-        "issue": "https://github.com/TON14/L2Solo/issues/360",
-        "status": "not-executed",
-        "executed": false,
-        "oracleVectors": {
-          "total": 17,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 0,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/trade-settlement.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": false,
-          "hasAdapter": false,
-          "executed": 0,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 0
-        },
-        "rustImpl": {
-          "pureCore": [],
-          "runtime": [
-            "crates/l2-server/src/game_server/trade.rs::on_trade_request",
-            "crates/l2-server/src/game_server/trade.rs::on_answer_trade_request",
-            "crates/l2-server/src/game_server/trade.rs::on_add_trade_item",
-            "crates/l2-server/src/game_server/trade.rs::on_trade_done",
-            "crates/l2-server/src/game_server/trade.rs::tick_trades"
-          ]
-        },
-        "knownDivergences": 2,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "trade.settlement_conservation",
-        "domain": "D2",
-        "title": "Player trade settlement conservation and atomicity",
-        "conformanceClass": "uncovered",
-        "handoffPriority": "P1",
-        "reason": "uncovered: pure-core implementation exists (3 symbol(s)) and 8 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial; adapter registered but all 8 vectors are Unsupported (shape/runtime limitation); falls back to uncovered.",
-        "issue": "https://github.com/TON14/L2Solo/issues/360",
-        "status": "unsupported",
-        "executed": true,
-        "oracleVectors": {
-          "total": 8,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 8,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/trade-settlement.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "executed": 8,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 8
-        },
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-items-core/src/trade_capacity.rs::project_trade_receiver_capacity",
-            "crates/l2-economy-verified/src/lib.rs::split_stack",
-            "crates/l2-economy-verified/src/lib.rs::merge_stacks"
-          ],
-          "runtime": [
-            "crates/l2-server/src/persistence.rs::settle_player_trade",
-            "crates/l2-server/src/game_server/trade.rs::on_trade_done"
-          ]
-        },
-        "knownDivergences": 2,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
         "ruleId": "req.condition_flags",
         "domain": "D3",
         "title": "Situation and condition flags for HP%, night, seated, moving/walking gating",
@@ -9858,58 +9015,6 @@
           ],
           "runtime": [
             "crates/l2-server/src/game_server/geodata.rs::find_path"
-          ]
-        },
-        "knownDivergences": 1,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "spawn.corpse_decay",
-        "domain": "D4",
-        "title": "NPC corpse decay time, retries and discard",
-        "conformanceClass": "runtime-path",
-        "handoffPriority": "P1",
-        "reason": "runtime-path: no pure-core executor (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); runtime implementation exists (3 symbol(s)) and needs a headless l2-server + TCP player client (world-tick movement/spawn/NPC-AI state) harness. gapStatus=partial.",
-        "issue": "https://github.com/TON14/L2Solo/issues/362",
-        "status": "not-executed",
-        "executed": false,
-        "oracleVectors": {
-          "total": 11,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 0,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/spawn-respawn.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": false,
-          "hasAdapter": false,
-          "executed": 0,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 0
-        },
-        "rustImpl": {
-          "pureCore": [],
-          "runtime": [
-            "crates/l2-server/src/game_server/npc_world.rs::schedule_decay",
-            "crates/l2-server/src/game_server/npc_world.rs::tick_npc_lifecycle",
-            "crates/l2-server/src/game_server/spoil_sweep.rs::SPOILED_CORPSE_TIME_MS"
           ]
         },
         "knownDivergences": 1,
@@ -10351,6 +9456,7 @@
       "clan.privileges",
       "clan_war.direction_and_state",
       "clan_war.relation_bits",
+      "craft.manufacture_station",
       "craft.recipe_data",
       "damage.life_steal",
       "damage.magic_formula",
@@ -10441,6 +9547,7 @@
       "req.gear_requirements",
       "restart.chaotic_point",
       "restart.escape_recall",
+      "restart.location_flags",
       "restart.revive_state",
       "restart.town_destination",
       "resurrect.death_restoration",
@@ -10476,8 +9583,11 @@
       "stats.hard_caps",
       "stats.vitals_and_load",
       "store.limits_and_restrictions",
+      "store.settlement_conservation",
       "trade.capacity_guards",
+      "trade.escrow_lifecycle",
       "trade.item_eligibility",
+      "trade.settlement_conservation",
       "warehouse.capacity",
       "warehouse.deposit_fee",
       "warehouse.deposit_withdraw_conservation",
@@ -10547,6 +9657,11 @@
       },
       {
         "ruleId": "clan_war.relation_bits",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "craft.manufacture_station",
         "status": "pass",
         "reasons": []
       },
@@ -11001,6 +10116,11 @@
         "reasons": []
       },
       {
+        "ruleId": "restart.location_flags",
+        "status": "pass",
+        "reasons": []
+      },
+      {
         "ruleId": "restart.revive_state",
         "status": "pass",
         "reasons": []
@@ -11176,12 +10296,27 @@
         "reasons": []
       },
       {
+        "ruleId": "store.settlement_conservation",
+        "status": "pass",
+        "reasons": []
+      },
+      {
         "ruleId": "trade.capacity_guards",
         "status": "pass",
         "reasons": []
       },
       {
+        "ruleId": "trade.escrow_lifecycle",
+        "status": "pass",
+        "reasons": []
+      },
+      {
         "ruleId": "trade.item_eligibility",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "trade.settlement_conservation",
         "status": "pass",
         "reasons": []
       },
@@ -15839,13 +14974,13 @@
       "ruleId": "craft.manufacture_station",
       "domain": "D2",
       "title": "Manufacture/recipe shop and public station rules (feature gap)",
-      "conformanceClass": "uncovered",
-      "handoffPriority": "P0",
+      "conformanceClass": "vector-executable",
+      "handoffPriority": "none",
       "classification": "open-gap",
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/339",
       "knownDivergences": 1,
-      "reason": "uncovered: pure-core implementation exists (1 symbol(s)) and 13 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=open.",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 13/13 vectors (pass 13, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-server/src/game_server/craft.rs::craft_level_for"
@@ -15857,20 +14992,20 @@
           "crates/l2-server/src/game_server/client_requests.rs::on_recipe_shop_manage_prev"
         ]
       },
-      "blocking": false,
-      "executed": false,
-      "status": "not-executed",
+      "blocking": true,
+      "executed": true,
+      "status": "pass",
       "reasons": [
-        "no executor mapped (no existing test and no adapter)"
+        "adapter: 13/13 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 13,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 0,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterHandled": 13,
+        "adapterSupported": 13,
+        "unionLowerBound": 13,
+        "unionUpperBound": 13
       },
       "oracleFiles": [
         "oracle-vectors/craft.json"
@@ -15886,12 +15021,12 @@
         "doNotTreatAsFinal": false
       },
       "adapter": {
-        "expected": false,
-        "hasAdapter": false,
+        "expected": true,
+        "hasAdapter": true,
         "vectors": 13,
-        "executed": 0,
-        "supported": 0,
-        "pass": 0,
+        "executed": 13,
+        "supported": 13,
+        "pass": 13,
         "fail": 0,
         "unsupported": 0,
         "allUnsupported": false
@@ -18378,13 +17513,13 @@
       "ruleId": "store.settlement_conservation",
       "domain": "D2",
       "title": "Buy-from-sell-store settlement conservation and atomicity",
-      "conformanceClass": "uncovered",
-      "handoffPriority": "P1",
+      "conformanceClass": "vector-executable",
+      "handoffPriority": "none",
       "classification": "tested-only",
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/339",
       "knownDivergences": 3,
-      "reason": "uncovered: pure-core implementation exists (3 symbol(s)) and 9 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial; adapter registered but all 9 vectors are Unsupported (shape/runtime limitation); falls back to uncovered.",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 9/9 vectors (pass 9, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-economy-verified/src/lib.rs::transfer_adena",
@@ -18397,20 +17532,20 @@
           "crates/l2-server/src/game_server/private_store.rs::on_interact_with_private_store"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
-      "status": "unsupported",
+      "status": "pass",
       "reasons": [
-        "adapter: 9 vector(s) unsupported"
+        "adapter: 9/9 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 9,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 9,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterSupported": 9,
+        "unionLowerBound": 9,
+        "unionUpperBound": 9
       },
       "oracleFiles": [
         "oracle-vectors/store.json"
@@ -18420,42 +17555,7 @@
         "store.settlement_conservation#2",
         "store.settlement_conservation#3"
       ],
-      "divergenceAssessment": {
-        "kind": "unsupported",
-        "verdict": "unsupported",
-        "label": "adapter limitation (not a mismatch)",
-        "matchingDivergenceIds": [
-          "store.settlement_conservation#1",
-          "store.settlement_conservation#2",
-          "store.settlement_conservation#3"
-        ],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "adapter limitation (not a mismatch); related documented divergence(s): store.settlement_conservation#1, store.settlement_conservation#2, store.settlement_conservation#3",
-        "divergences": [
-          {
-            "id": "store.settlement_conservation#1",
-            "classification": "feature_gap",
-            "severity": "medium",
-            "summary": "Buy stores (WTB) and selling into buy stores are absent natively; only buying from a live player sell store is implemented (issue 339).",
-            "issue": "https://github.com/TON14/L2Solo/issues/339"
-          },
-          {
-            "id": "store.settlement_conservation#2",
-            "classification": "implementation_edge",
-            "severity": "low",
-            "summary": "Native buyer capacity check rejects projected rows > capacity even when the buyer is already over capacity and receives a stack merge; trade.capacity_guards allows projected <= max(current, limit). Only already-over-capacity buyers are affected.",
-            "issue": "https://github.com/TON14/L2Solo/issues/339"
-          },
-          {
-            "id": "store.settlement_conservation#3",
-            "classification": "representation",
-            "severity": "low",
-            "summary": "Native inserts received non-stackable rows with slot 0; pre-cutover store delivery preserves the source slot convention where applicable; conservation is unaffected.",
-            "issue": "https://github.com/TON14/L2Solo/issues/339"
-          }
-        ]
-      },
+      "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -18467,11 +17567,11 @@
         "hasAdapter": true,
         "vectors": 9,
         "executed": 9,
-        "supported": 0,
-        "pass": 0,
+        "supported": 9,
+        "pass": 9,
         "fail": 0,
-        "unsupported": 9,
-        "allUnsupported": true
+        "unsupported": 0,
+        "allUnsupported": false
       },
       "existingTests": {
         "referenced": [],
@@ -18561,13 +17661,13 @@
       "ruleId": "trade.escrow_lifecycle",
       "domain": "D2",
       "title": "Player trade escrow lifecycle and confirmation state machine",
-      "conformanceClass": "runtime-path",
-      "handoffPriority": "P1",
+      "conformanceClass": "vector-executable",
+      "handoffPriority": "none",
       "classification": "tested-only",
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/360",
       "knownDivergences": 2,
-      "reason": "runtime-path: no pure-core executor (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); runtime implementation exists (5 symbol(s)) and needs a headless l2-server + TCP player client + temp SQLite DB (shop/trade session state) harness. gapStatus=partial.",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 17/17 vectors (pass 17, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -18578,20 +17678,20 @@
           "crates/l2-server/src/game_server/trade.rs::tick_trades"
         ]
       },
-      "blocking": false,
-      "executed": false,
-      "status": "not-executed",
+      "blocking": true,
+      "executed": true,
+      "status": "pass",
       "reasons": [
-        "no executor mapped (no existing test and no adapter)"
+        "adapter: 17/17 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 17,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 0,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterHandled": 17,
+        "adapterSupported": 17,
+        "unionLowerBound": 17,
+        "unionUpperBound": 17
       },
       "oracleFiles": [
         "oracle-vectors/trade-settlement.json"
@@ -18608,12 +17708,12 @@
         "doNotTreatAsFinal": false
       },
       "adapter": {
-        "expected": false,
-        "hasAdapter": false,
+        "expected": true,
+        "hasAdapter": true,
         "vectors": 17,
-        "executed": 0,
-        "supported": 0,
-        "pass": 0,
+        "executed": 17,
+        "supported": 17,
+        "pass": 17,
         "fail": 0,
         "unsupported": 0,
         "allUnsupported": false
@@ -18704,13 +17804,13 @@
       "ruleId": "trade.settlement_conservation",
       "domain": "D2",
       "title": "Player trade settlement conservation and atomicity",
-      "conformanceClass": "uncovered",
-      "handoffPriority": "P1",
+      "conformanceClass": "vector-executable",
+      "handoffPriority": "none",
       "classification": "tested-only",
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/360",
       "knownDivergences": 2,
-      "reason": "uncovered: pure-core implementation exists (3 symbol(s)) and 8 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial; adapter registered but all 8 vectors are Unsupported (shape/runtime limitation); falls back to uncovered.",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 8/8 vectors (pass 8, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-items-core/src/trade_capacity.rs::project_trade_receiver_capacity",
@@ -18722,20 +17822,20 @@
           "crates/l2-server/src/game_server/trade.rs::on_trade_done"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
-      "status": "unsupported",
+      "status": "pass",
       "reasons": [
-        "adapter: 8 vector(s) unsupported"
+        "adapter: 8/8 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 8,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 8,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterSupported": 8,
+        "unionLowerBound": 8,
+        "unionUpperBound": 8
       },
       "oracleFiles": [
         "oracle-vectors/trade-settlement.json"
@@ -18744,34 +17844,7 @@
         "trade.settlement_conservation#1",
         "trade.settlement_conservation#2"
       ],
-      "divergenceAssessment": {
-        "kind": "unsupported",
-        "verdict": "unsupported",
-        "label": "adapter limitation (not a mismatch)",
-        "matchingDivergenceIds": [
-          "trade.settlement_conservation#1",
-          "trade.settlement_conservation#2"
-        ],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "adapter limitation (not a mismatch); related documented divergence(s): trade.settlement_conservation#1, trade.settlement_conservation#2",
-        "divergences": [
-          {
-            "id": "trade.settlement_conservation#1",
-            "classification": "representation",
-            "severity": "low",
-            "summary": "Native inserts received non-stackable rows with slot 0 while pre-cutover JS transfers the line slot for inserted items; both preserve enchant and pet metadata and do not affect conservation.",
-            "issue": "https://github.com/TON14/L2Solo/issues/360"
-          },
-          {
-            "id": "trade.settlement_conservation#2",
-            "classification": "policy_decision",
-            "severity": "low",
-            "summary": "D2-12: native allows an empty swap while pre-cutover bot trade rejects an empty trade; bot retain/amount/line limits differ from native player trade. Signed-off A10-10: native player superset preserved; bot limits bot-only.",
-            "issue": "https://github.com/TON14/L2Solo/issues/360"
-          }
-        ]
-      },
+      "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -18783,11 +17856,11 @@
         "hasAdapter": true,
         "vectors": 8,
         "executed": 8,
-        "supported": 0,
-        "pass": 0,
+        "supported": 8,
+        "pass": 8,
         "fail": 0,
-        "unsupported": 8,
-        "allUnsupported": true
+        "unsupported": 0,
+        "allUnsupported": false
       },
       "existingTests": {
         "referenced": [],
@@ -27705,13 +26778,13 @@
       "ruleId": "restart.location_flags",
       "domain": "D4",
       "title": "RestartPoint locations 1/2/3 selection, Die flags and recovery reason",
-      "conformanceClass": "uncovered",
-      "handoffPriority": "P0",
+      "conformanceClass": "vector-executable",
+      "handoffPriority": "none",
       "classification": "open-gap",
       "leanStatus": "proven-component",
       "issue": "https://github.com/TON14/L2Solo/issues/295",
       "knownDivergences": 1,
-      "reason": "uncovered: pure-core implementation exists (1 symbol(s)) and 15 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=open; adapter registered but all 15 vectors are Unsupported (shape/runtime limitation); falls back to uncovered.",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 15/15 vectors (pass 15, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-world-data/src/restart.rs::restart_coords"
@@ -27720,20 +26793,20 @@
           "crates/l2-server/src/game_server/interaction.rs::on_restart_point"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
-      "status": "unsupported",
+      "status": "pass",
       "reasons": [
-        "adapter: 15 vector(s) unsupported"
+        "adapter: 15/15 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 15,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 15,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterSupported": 15,
+        "unionLowerBound": 15,
+        "unionUpperBound": 15
       },
       "oracleFiles": [
         "oracle-vectors/restart-locations.json"
@@ -27741,26 +26814,7 @@
       "referenceDivergenceIds": [
         "restart.location_flags#1"
       ],
-      "divergenceAssessment": {
-        "kind": "unsupported",
-        "verdict": "unsupported",
-        "label": "adapter limitation (not a mismatch)",
-        "matchingDivergenceIds": [
-          "restart.location_flags#1"
-        ],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "adapter limitation (not a mismatch); related documented divergence(s): restart.location_flags#1",
-        "divergences": [
-          {
-            "id": "restart.location_flags#1",
-            "classification": "implementation_gap",
-            "severity": "medium",
-            "summary": "Only RestartPoint(0) is implemented; locations 1/2/3, Die restart flags, recovery EXP and restart_to_clan_hall are absent.",
-            "issue": "https://github.com/TON14/L2Solo/issues/295"
-          }
-        ]
-      },
+      "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -27772,11 +26826,11 @@
         "hasAdapter": true,
         "vectors": 15,
         "executed": 15,
-        "supported": 0,
-        "pass": 0,
+        "supported": 15,
+        "pass": 15,
         "fail": 0,
-        "unsupported": 15,
-        "allUnsupported": true
+        "unsupported": 0,
+        "allUnsupported": false
       },
       "existingTests": {
         "referenced": [],
@@ -27988,13 +27042,13 @@
       "ruleId": "spawn.corpse_decay",
       "domain": "D4",
       "title": "NPC corpse decay time, retries and discard",
-      "conformanceClass": "runtime-path",
-      "handoffPriority": "P1",
+      "conformanceClass": "vector-executable",
+      "handoffPriority": "none",
       "classification": "tested-only",
       "leanStatus": "proven-component",
       "issue": "https://github.com/TON14/L2Solo/issues/362",
       "knownDivergences": 1,
-      "reason": "runtime-path: no pure-core executor (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); runtime implementation exists (3 symbol(s)) and needs a headless l2-server + TCP player client (world-tick movement/spawn/NPC-AI state) harness. gapStatus=partial.",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 10/11 vectors (pass 10, fail 0, unsupported 1).",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -28004,19 +27058,19 @@
         ]
       },
       "blocking": false,
-      "executed": false,
-      "status": "not-executed",
+      "executed": true,
+      "status": "unsupported",
       "reasons": [
-        "no executor mapped (no existing test and no adapter)"
+        "adapter: 1 vector(s) unsupported"
       ],
       "oracleVectors": {
         "total": 11,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 0,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterHandled": 11,
+        "adapterSupported": 10,
+        "unionLowerBound": 10,
+        "unionUpperBound": 10
       },
       "oracleFiles": [
         "oracle-vectors/spawn-respawn.json"
@@ -28024,7 +27078,26 @@
       "referenceDivergenceIds": [
         "spawn.corpse_decay#1"
       ],
-      "divergenceAssessment": null,
+      "divergenceAssessment": {
+        "kind": "unsupported",
+        "verdict": "unsupported",
+        "label": "adapter limitation (not a mismatch)",
+        "matchingDivergenceIds": [
+          "spawn.corpse_decay#1"
+        ],
+        "crosswalkApplied": false,
+        "issue": null,
+        "note": "adapter limitation (not a mismatch); related documented divergence(s): spawn.corpse_decay#1",
+        "divergences": [
+          {
+            "id": "spawn.corpse_decay#1",
+            "classification": "implementation_edge",
+            "severity": "low",
+            "summary": "Native removes corpses with a single scheduled decay; NpcDecay's 1 s retry up to 3 failures then discard is not ported.",
+            "issue": "https://github.com/TON14/L2Solo/issues/362"
+          }
+        ]
+      },
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -28032,14 +27105,14 @@
         "doNotTreatAsFinal": false
       },
       "adapter": {
-        "expected": false,
-        "hasAdapter": false,
+        "expected": true,
+        "hasAdapter": true,
         "vectors": 11,
-        "executed": 0,
-        "supported": 0,
-        "pass": 0,
+        "executed": 11,
+        "supported": 10,
+        "pass": 10,
         "fail": 0,
-        "unsupported": 0,
+        "unsupported": 1,
         "allUnsupported": false
       },
       "existingTests": {
@@ -28057,13 +27130,13 @@
       "ruleId": "spawn.day_night_period",
       "domain": "D4",
       "title": "Spawn periods and day/night mode switch (periodRevision)",
-      "conformanceClass": "uncovered",
-      "handoffPriority": "P0",
+      "conformanceClass": "vector-executable",
+      "handoffPriority": "none",
       "classification": "open-gap",
       "leanStatus": "proven-component",
       "issue": "https://github.com/TON14/L2Solo/issues/353",
       "knownDivergences": 1,
-      "reason": "uncovered: pure-core implementation exists (2 symbol(s)) and 12 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=open.",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 11/12 vectors (pass 11, fail 0, unsupported 1).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-server/src/game_server/world_time.rs::is_game_night",
@@ -28076,19 +27149,19 @@
         ]
       },
       "blocking": false,
-      "executed": false,
-      "status": "not-executed",
+      "executed": true,
+      "status": "unsupported",
       "reasons": [
-        "no executor mapped (no existing test and no adapter)"
+        "adapter: 1 vector(s) unsupported"
       ],
       "oracleVectors": {
         "total": 12,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 0,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterHandled": 12,
+        "adapterSupported": 11,
+        "unionLowerBound": 11,
+        "unionUpperBound": 11
       },
       "oracleFiles": [
         "oracle-vectors/spawn-respawn.json"
@@ -28096,7 +27169,26 @@
       "referenceDivergenceIds": [
         "spawn.day_night_period#1"
       ],
-      "divergenceAssessment": null,
+      "divergenceAssessment": {
+        "kind": "unsupported",
+        "verdict": "unsupported",
+        "label": "adapter limitation (not a mismatch)",
+        "matchingDivergenceIds": [
+          "spawn.day_night_period#1"
+        ],
+        "crosswalkApplied": false,
+        "issue": null,
+        "note": "adapter limitation (not a mismatch); related documented divergence(s): spawn.day_night_period#1",
+        "divergences": [
+          {
+            "id": "spawn.day_night_period#1",
+            "classification": "implementation_gap",
+            "severity": "high",
+            "summary": "Night spawn definitions are never spawned and there is no day/night mode change or periodRevision guard; booting at night still spawns day-only NPCs.",
+            "issue": "https://github.com/TON14/L2Solo/issues/353"
+          }
+        ]
+      },
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -28104,14 +27196,14 @@
         "doNotTreatAsFinal": false
       },
       "adapter": {
-        "expected": false,
-        "hasAdapter": false,
+        "expected": true,
+        "hasAdapter": true,
         "vectors": 12,
-        "executed": 0,
-        "supported": 0,
-        "pass": 0,
+        "executed": 12,
+        "supported": 11,
+        "pass": 11,
         "fail": 0,
-        "unsupported": 0,
+        "unsupported": 1,
         "allUnsupported": false
       },
       "existingTests": {
