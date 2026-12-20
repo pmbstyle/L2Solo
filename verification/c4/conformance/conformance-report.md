@@ -10,9 +10,9 @@
 | adapter-results.json | `6b85f5412f6f60940c90c1fcdca8cc1ba1dc78a94e791cecb29c9e76165a9183` | 197,145 |
 | existing-test-results.json | `b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6` | 6,341 |
 | blocking-rules.json | `831e532be0c852762d8cdaa048100c190ca3cbbe1d0c91ea9370ba4182e4c683` | 7,401 |
-| runtime-wiring.json | `3cef03567de333420bf16df0e8558836cb38f3920bdfb6181b77e0f3328b0e50` | 58,943 |
+| runtime-wiring.json | `3df0edc7b40056e106cd5b6757f5c9b9663ccdeb6600a9ebcc863559a8426541` | 59,619 |
 | handoff-notes.md | `fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e` | 65,969 |
-| verification/c4/reference-divergences.json | `35e489fa76b737c37f57cb5468a85e49372a3d8b3ccd15e2a988678094514627` | 738,814 |
+| verification/c4/reference-divergences.json | `964a948ba7a3367af615ea3771834d3de470faf9d3f03f3d0e765adf1cd27a57` | 738,835 |
 | divergence-crosswalk.json | `acdd59d6daa26b8b0aefec301a5bc47c1625c2dcf86a2eb048f9bc68dffedb2b` | 2,876 |
 | model-corrections.json | `4f4ab24a5b3211ee73312ff2201943743030e2814b432e58a1ac057689387b3a` | 26,456 |
 
@@ -40,7 +40,7 @@
 | Model correction status | 11 decision(s); pending model correction: 0 rule(s) (-); follow-up: 0; open: 0 |
 | Pending model correction rules | none |
 | Blocking gate | PASS - 219 blocking rule(s) configured; existing tests pass |
-| Runtime wiring breakdown | runtime-wired 171 / core-only 42 / data-only 6 (total 219) |
+| Runtime wiring breakdown | runtime-wired 176 / core-only 37 / data-only 6 (total 219) |
 
 ## Advisory vs blocking groups
 
@@ -132,7 +132,7 @@ Every rule starts advisory. A rule or cohesive group is promoted to `blocking-ru
 | `hit.blow_land` | pass | runtime-wired | - |
 | `hit.cast_break` | pass | runtime-wired | - |
 | `hit.effect_land` | pass | runtime-wired | - |
-| `hit.lethal_strike` | pass | core-only | - |
+| `hit.lethal_strike` | pass | runtime-wired | - |
 | `hit.night` | pass | runtime-wired | - |
 | `hit.physical` | pass | runtime-wired | - |
 | `hit.shield_block` | pass | runtime-wired | - |
@@ -195,7 +195,7 @@ Every rule starts advisory. A rule or cohesive group is promoted to `blocking-ru
 | `quest.reward_scaling` | pass | runtime-wired | - |
 | `quest.state_machine` | pass | runtime-wired | - |
 | `regen.tick_formula` | pass | runtime-wired | - |
-| `req.bitmask_evaluator` | pass | core-only | - |
+| `req.bitmask_evaluator` | pass | runtime-wired | - |
 | `req.condition_flags` | pass | runtime-wired | - |
 | `req.gear_requirements` | pass | runtime-wired | - |
 | `restart.chaotic_point` | pass | runtime-wired | - |
@@ -205,13 +205,13 @@ Every rule starts advisory. A rule or cohesive group is promoted to `blocking-ru
 | `restart.town_destination` | pass | runtime-wired | - |
 | `resurrect.death_restoration` | pass | runtime-wired | - |
 | `resurrect.entitlement_lifecycle` | pass | runtime-wired | - |
-| `resurrect.mass` | pass | core-only | - |
+| `resurrect.mass` | pass | runtime-wired | - |
 | `resurrect.pet` | pass | core-only | - |
 | `resurrect.restore_percent` | pass | runtime-wired | - |
 | `resurrect.skill_recovery` | pass | runtime-wired | - |
 | `rift.diamond_exchange` | pass | core-only | - |
 | `rng.roll_semantics` | pass | runtime-wired | - |
-| `sa.attack_angle` | pass | core-only | - |
+| `sa.attack_angle` | pass | runtime-wired | - |
 | `sa.weapon_passives` | pass | runtime-wired | - |
 | `servitor.exp_penalty` | pass | core-only | - |
 | `seven_signs.certificates` | pass | core-only | - |
@@ -236,7 +236,7 @@ Every rule starts advisory. A rule or cohesive group is promoted to `blocking-ru
 | `skill.cp_and_balance` | pass | runtime-wired | - |
 | `skill.hot_mana_hot` | pass | runtime-wired | - |
 | `skill.item_skill_use` | pass | runtime-wired | - |
-| `skill.lethal_strike` | pass | core-only | - |
+| `skill.lethal_strike` | pass | runtime-wired | - |
 | `skill.mana_restore` | pass | runtime-wired | - |
 | `skill.npc_skill_execution` | pass | runtime-wired | - |
 | `skill.recall_escape` | pass | runtime-wired | - |

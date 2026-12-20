@@ -4004,7 +4004,6 @@ mod tests {
             lethal: None,
             is_resurrect_skill: false,
             resurrect_percent: 0.0,
-            lethal: None,
             is_summon_skill: false,
             absorb_part: 0.4,
             absorb_abs: 0.0,

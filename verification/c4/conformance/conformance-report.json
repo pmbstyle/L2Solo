@@ -23,16 +23,16 @@
         "bytes": 7401
       },
       "runtime-wiring.json": {
-        "sha256": "3cef03567de333420bf16df0e8558836cb38f3920bdfb6181b77e0f3328b0e50",
-        "bytes": 58943
+        "sha256": "3df0edc7b40056e106cd5b6757f5c9b9663ccdeb6600a9ebcc863559a8426541",
+        "bytes": 59619
       },
       "handoff-notes.md": {
         "sha256": "fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e",
         "bytes": 65969
       },
       "verification/c4/reference-divergences.json": {
-        "sha256": "35e489fa76b737c37f57cb5468a85e49372a3d8b3ccd15e2a988678094514627",
-        "bytes": 738814
+        "sha256": "964a948ba7a3367af615ea3771834d3de470faf9d3f03f3d0e765adf1cd27a57",
+        "bytes": 738835
       },
       "divergence-crosswalk.json": {
         "sha256": "acdd59d6daa26b8b0aefec301a5bc47c1625c2dcf86a2eb048f9bc68dffedb2b",
@@ -188,8 +188,8 @@
       "violations": 0,
       "runtimeWiring": {
         "total": 219,
-        "runtimeWired": 171,
-        "coreOnly": 42,
+        "runtimeWired": 176,
+        "coreOnly": 37,
         "dataOnly": 6
       }
     }
@@ -7975,7 +7975,7 @@
       {
         "ruleId": "hit.lethal_strike",
         "status": "pass",
-        "wiring": "core-only",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
@@ -8353,7 +8353,7 @@
       {
         "ruleId": "req.bitmask_evaluator",
         "status": "pass",
-        "wiring": "core-only",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
@@ -8413,7 +8413,7 @@
       {
         "ruleId": "resurrect.mass",
         "status": "pass",
-        "wiring": "core-only",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
@@ -8449,7 +8449,7 @@
       {
         "ruleId": "sa.attack_angle",
         "status": "pass",
-        "wiring": "core-only",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
@@ -8599,7 +8599,7 @@
       {
         "ruleId": "skill.lethal_strike",
         "status": "pass",
-        "wiring": "core-only",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
@@ -8821,8 +8821,8 @@
     ],
     "runtimeWiring": {
       "total": 219,
-      "runtimeWired": 171,
-      "coreOnly": 42,
+      "runtimeWired": 176,
+      "coreOnly": 37,
       "dataOnly": 6
     },
     "existingTestsPass": true,
