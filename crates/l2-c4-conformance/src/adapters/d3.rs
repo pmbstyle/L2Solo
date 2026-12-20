@@ -3464,10 +3464,53 @@ fn skill_toggle_lifecycle(vector: &Value) -> Outcome {
     let (Some(inputs), Some(exp)) = (inputs_of(vector), expected_of(vector)) else {
         return Outcome::Unsupported("skill.toggle_lifecycle: missing inputs/expected".into());
     };
-    if inputs.get("audit").is_some() {
-        return Outcome::Unsupported(
-            "skill.toggle_lifecycle: switch.json data audit not loaded in pure core".into(),
-        );
+    if s(inputs, "audit") == Some("data/Skills/Switch/switch.json") {
+        let root = match std::fs::canonicalize(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."),
+        ) {
+            Ok(p) => p,
+            Err(e) => return Outcome::Unsupported(format!("skill.toggle_lifecycle: repo root: {e}")),
+        };
+        let path = match std::fs::canonicalize(root.join("data/Skills/Switch/switch.json")) {
+            Ok(p) if p.starts_with(&root) => p,
+            _ => return Outcome::Unsupported("skill.toggle_lifecycle: switch.json unavailable".into()),
+        };
+        let raw = match std::fs::read_to_string(&path) {
+            Ok(s) => s,
+            Err(e) => return Outcome::Unsupported(format!("skill.toggle_lifecycle: read: {e}")),
+        };
+        let val: Value = match serde_json::from_str(&raw) {
+            Ok(v) => v,
+            Err(e) => return Outcome::Unsupported(format!("skill.toggle_lifecycle: parse: {e}")),
+        };
+        let Some(arr) = val.as_array() else {
+            return Outcome::Unsupported("skill.toggle_lifecycle: switch.json not array".into());
+        };
+        let mut ids: Vec<i64> = Vec::with_capacity(arr.len());
+        for row in arr {
+            let Some(sid) = i(row, "selfId") else {
+                return Outcome::Unsupported("skill.toggle_lifecycle: switch row missing selfId".into());
+            };
+            ids.push(sid);
+        }
+        ids.sort_unstable();
+        let mut diffs = Vec::new();
+        match i(exp, "toggleCount") {
+            Some(ec) => cmp_i("toggleCount", ec, ids.len() as i64, &mut diffs),
+            None => diffs.push("toggleCount: missing expected int".into()),
+        }
+        match exp.get("toggleIds").and_then(Value::as_array) {
+            Some(earr) => {
+                let exp_ids: Option<Vec<i64>> = earr.iter().map(as_i64).collect();
+                match exp_ids {
+                    Some(eids) if eids == ids => {}
+                    Some(eids) => diffs.push(format!("toggleIds: expected {eids:?}, actual {ids:?}")),
+                    None => diffs.push("toggleIds: invalid expected array".into()),
+                }
+            }
+            None => diffs.push("toggleIds: missing expected array".into()),
+        }
+        return finish(diffs);
     }
     if let (Some(level_i), Some(consume), Some(per_level), Some(interval_ms)) = (
         i(inputs, "level").and_then(|v| i32::try_from(v).ok()),
