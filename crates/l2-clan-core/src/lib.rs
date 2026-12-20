@@ -4,6 +4,7 @@
 //! Zero external dependencies, zero `napi` dependencies, deterministic across
 //! main and worker threads.
 
+pub mod clan_hall;
 pub mod clan_rules_ext;
 pub mod contracts_config;
 pub mod contribution;

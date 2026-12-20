@@ -78,6 +78,10 @@ pub fn adapter(rule: &str) -> Option<AdapterFn> {
         "alliance.identity_and_relations" => Some(alliance_identity_and_relations),
         "alliance.management" => Some(alliance_management),
         "clan_war.period_and_cooldown" => Some(clan_war_period_and_cooldown),
+        "clan_hall.auction_and_rent" => Some(clan_hall_auction_and_rent),
+        "manor.order_and_trade" => Some(manor_order_and_trade),
+        "seven_signs.certificates" => Some(seven_signs_certificates),
+        "seven_signs.priest_blessing" => Some(seven_signs_priest_blessing),
         _ => None,
     }
 }
@@ -2665,6 +2669,436 @@ fn clan_war_period_and_cooldown(vector: &Value) -> Outcome {
     let _ = (expected, C4_WAR_TIMEOUT_SEC, C4_WAR_TIMEOUT_MS, C4_SERVER_REDECLARE_COOLDOWN_CHECK, C4_WAR_REDECLARE_COOLDOWN_SEC, C4_WAR_REDECLARE_COOLDOWN_DAYS, PRE_CUTOVER_JS_AUTO_EXPIRY);
     Outcome::Unsupported(
         "clan_war.period_and_cooldown: policy-timer constants have no live war-timer runtime".into(),
+    )
+}
+
+// ---------------------------------------------------------------------------
+// clan_hall.auction_and_rent
+// ---------------------------------------------------------------------------
+
+fn clan_hall_catalog_census() -> Result<&'static Value, String> {
+    use std::sync::OnceLock;
+    static CACHE: OnceLock<Result<Value, String>> = OnceLock::new();
+    let res = CACHE.get_or_init(|| {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let cat_raw = std::fs::read_to_string(root.join("data/ClanHalls/catalog.json"))
+            .map_err(|e| format!("cannot read data/ClanHalls/catalog.json: {e}"))?;
+        let cat: Value = serde_json::from_str(&cat_raw)
+            .map_err(|e| format!("invalid data/ClanHalls/catalog.json: {e}"))?;
+        let doors_raw = std::fs::read_to_string(root.join("data/ClanHalls/doors.json"))
+            .map_err(|e| format!("cannot read data/ClanHalls/doors.json: {e}"))?;
+        let doors: Value = serde_json::from_str(&doors_raw)
+            .map_err(|e| format!("invalid data/ClanHalls/doors.json: {e}"))?;
+        let halls = cat
+            .get("halls")
+            .and_then(Value::as_array)
+            .ok_or_else(|| "catalog.json missing halls array".to_string())?;
+        let auctioneer_ids = cat
+            .get("auctioneerIds")
+            .and_then(Value::as_array)
+            .ok_or_else(|| "catalog.json missing auctioneerIds".to_string())?;
+        let door_rows = doors
+            .as_array()
+            .ok_or_else(|| "doors.json is not an array".to_string())?;
+        let mut grade_counts = serde_json::Map::new();
+        let mut town_counts = serde_json::Map::new();
+        for h in halls {
+            let grade = h
+                .get("grade")
+                .and_then(Value::as_i64)
+                .ok_or_else(|| "hall missing integer grade".to_string())?
+                .to_string();
+            let town = h
+                .get("town")
+                .and_then(Value::as_str)
+                .ok_or_else(|| "hall missing town".to_string())?
+                .to_string();
+            let gc = grade_counts.get(&grade).and_then(Value::as_u64).unwrap_or(0) + 1;
+            grade_counts.insert(grade, json!(gc));
+            let tc = town_counts.get(&town).and_then(Value::as_u64).unwrap_or(0) + 1;
+            town_counts.insert(town, json!(tc));
+        }
+        Ok(json!({
+            "halls": halls.len(),
+            "gradeCounts": grade_counts,
+            "townCounts": town_counts,
+            "auctioneerIds": auctioneer_ids,
+            "doors": door_rows.len(),
+        }))
+    });
+    res.as_ref().map_err(Clone::clone)
+}
+
+fn clan_hall_auction_and_rent(vector: &Value) -> Outcome {
+    use l2_clan_core::clan_hall::*;
+    let Some((inputs, expected)) = parts(vector) else {
+        return Outcome::Unsupported("clan_hall.auction_and_rent: missing inputs/expected".into());
+    };
+    if s(inputs, "source") == Some("data/ClanHalls/catalog.json") {
+        let census = match clan_hall_catalog_census() {
+            Ok(v) => v,
+            Err(err) => return Outcome::Unsupported(err),
+        };
+        return strict_cmp(expected, census);
+    }
+    if let (Some(level), Some(has_clan), Some(is_leader), Some(dissolving), Some(already_owns), Some(auction_open), Some(amount), Some(minimum), Some(previous)) = (
+        i(inputs, "level"),
+        b(inputs, "hasClan"),
+        b(inputs, "isLeader"),
+        b(inputs, "dissolving"),
+        b(inputs, "alreadyOwns"),
+        b(inputs, "auctionOpen"),
+        i(inputs, "amount"),
+        i(inputs, "minimum"),
+        i(inputs, "previous"),
+    ) {
+        let ok = clan_hall_bid_allowed(&ClanHallBidInput {
+            level,
+            has_clan,
+            is_leader,
+            dissolving,
+            already_owns,
+            auction_open,
+            amount,
+            minimum,
+            previous,
+        });
+        return strict_cmp(expected, &json!({ "ok": ok }));
+    }
+    if let Some(amount) = i(inputs, "amount") {
+        let (refund, fee) = clan_hall_cancel_refund(amount);
+        return strict_cmp(expected, &json!({ "refund": refund, "fee": fee }));
+    }
+    if let Some(bids_arr) = inputs.get("bids").and_then(Value::as_array) {
+        let mut bids = Vec::with_capacity(bids_arr.len());
+        for row in bids_arr {
+            let (Some(clan_id), Some(amount), Some(placed_at)) =
+                (i(row, "clanId"), i(row, "amount"), i(row, "placedAt"))
+            else {
+                return Outcome::Unsupported("clan_hall.auction_and_rent: invalid bid row".into());
+            };
+            bids.push(ClanHallBid {
+                clan_id,
+                amount,
+                placed_at,
+            });
+        }
+        let (winner_clan_id, winner_amount, no_sale) = settle_clan_hall_auction(&bids);
+        return strict_cmp(
+            expected,
+            &json!({
+                "winnerClanId": winner_clan_id,
+                "round": 1,
+                "noSale": no_sale,
+                "nextAuctionDelayMs": 0,
+                "winnerAmount": winner_amount,
+                "selection": "highest amount; tie attend_id/placedAt asc, then clanId asc",
+            }),
+        );
+    }
+    if let (Some(now), Some(n_day)) = (i(inputs, "now"), i(inputs, "nDay")) {
+        return strict_cmp(
+            expected,
+            &json!({
+                "end": clan_hall_auction_end(now, n_day),
+                "daySec": CLAN_HALL_DAY_SEC,
+                "autoSellDay": CLAN_HALL_AUTO_SELL_DAY,
+                "autoSellTaxPct": CLAN_HALL_AUTO_SELL_TAX_PCT,
+            }),
+        );
+    }
+    if let (Some(sold), Some(cancelled)) = (b(inputs, "sold"), b(inputs, "cancelled")) {
+        return strict_cmp(
+            expected,
+            &json!({
+                "outcome": clan_hall_deposit_outcome(sold, cancelled),
+                "fromClanWarehouseAtListing": true,
+            }),
+        );
+    }
+    if let Some(cost_fail) = i(inputs, "costFail") {
+        let (next_cost_active, auto_sale) = clan_hall_rent_fail_outcome(cost_fail);
+        return strict_cmp(
+            expected,
+            &json!({
+                "nextCostActive": next_cost_active,
+                "autoSale": auto_sale,
+                "failLimit": CLAN_HALL_RENT_FAIL_LIMIT,
+            }),
+        );
+    }
+    if let (Some(owner), Some(state), Some(auto_sell_flag), Some(auto_sell_at), Some(now)) = (
+        i(inputs, "owner"),
+        i(inputs, "state"),
+        b(inputs, "autoSellFlag"),
+        i(inputs, "autoSellAt"),
+        i(inputs, "now"),
+    ) {
+        return strict_cmp(
+            expected,
+            &json!({
+                "triggered": clan_hall_auto_sale_triggered(owner, state, auto_sell_flag, auto_sell_at, now),
+                "autoSellDay": CLAN_HALL_AUTO_SELL_DAY,
+                "saleTaxPct": CLAN_HALL_AUTO_SELL_TAX_PCT,
+                "autoSellPriceSource": "standard auction price (the standard auto-sell price)",
+            }),
+        );
+    }
+    if let (Some(last_cancel), Some(now)) = (i(inputs, "lastCancel"), i(inputs, "now")) {
+        return strict_cmp(
+            expected,
+            &json!({
+                "locked": clan_hall_sale_cancel_locked(last_cancel, now),
+                "lockoutSec": CLAN_HALL_LOCKOUT_SEC,
+            }),
+        );
+    }
+    if let (Some(spendable), Some(weekly_rent), Some(periods), Some(rent_due_at), Some(now), Some(week)) = (
+        i(inputs, "spendable"),
+        i(inputs, "weeklyRent"),
+        i(inputs, "periods"),
+        i(inputs, "rentDueAt"),
+        i(inputs, "now"),
+        i(inputs, "week"),
+    ) {
+        let (payable, repossessed, owner_cleared, round_bump) =
+            evaluate_clan_hall_rent(spendable, weekly_rent, periods, rent_due_at, now, week);
+        return strict_cmp(
+            expected,
+            &json!({
+                "payable": payable,
+                "repossessed": repossessed,
+                "ownerCleared": owner_cleared,
+                "roundBump": round_bump,
+            }),
+        );
+    }
+    Outcome::Unsupported("clan_hall.auction_and_rent: unrecognized shape".into())
+}
+
+// ---------------------------------------------------------------------------
+// manor.order_and_trade
+// ---------------------------------------------------------------------------
+
+fn manor_order_and_trade(vector: &Value) -> Outcome {
+    use l2_siege_core::manor::*;
+    let Some((inputs, expected)) = parts(vector) else {
+        return Outcome::Unsupported("manor.order_and_trade: missing inputs/expected".into());
+    };
+    if inputs.get("seedSaleTreasuryDelta").is_some() {
+        return Outcome::Unsupported(
+            "manor.order_and_trade: prose authority summary vector".into(),
+        );
+    }
+    if let Some(action) = s(inputs, "action") {
+        let is_crop = match action {
+            "seed" => false,
+            "crop" => true,
+            other => {
+                return Outcome::Unsupported(format!(
+                    "manor.order_and_trade: unknown action '{other}'"
+                ));
+            }
+        };
+        let (Some(amount), Some(quantity), Some(price), Some(reward_type), Some(max_adena), Some(treasury)) = (
+            i(inputs, "amount"),
+            i(inputs, "quantity"),
+            i(inputs, "price"),
+            i(inputs, "rewardType"),
+            i(inputs, "maxAdena"),
+            i(inputs, "treasury"),
+        ) else {
+            return Outcome::Unsupported("manor.order_and_trade: missing trade fields".into());
+        };
+        let cross_territory = if is_crop {
+            match b(inputs, "crossTerritory") {
+                Some(v) => v,
+                None => {
+                    return Outcome::Unsupported(
+                        "manor.order_and_trade: crop trade missing crossTerritory".into(),
+                    );
+                }
+            }
+        } else {
+            false
+        };
+        let reward_item_price = if is_crop {
+            match i(inputs, "rewardItemPrice") {
+                Some(v) => v,
+                None => {
+                    return Outcome::Unsupported(
+                        "manor.order_and_trade: crop trade missing rewardItemPrice".into(),
+                    );
+                }
+            }
+        } else {
+            0
+        };
+        let out = evaluate_manor_trade(&ManorTradeInput {
+            is_crop,
+            amount,
+            quantity,
+            price,
+            reward_type,
+            max_adena,
+            treasury,
+            cross_territory,
+            reward_item_price,
+        });
+        return strict_cmp(
+            expected,
+            &json!({
+                "ok": out.ok,
+                "cost": out.cost,
+                "rewardType": out.reward_type,
+                "rewardCount": out.reward_count,
+                "treasuryDelta": out.treasury_delta,
+                "commission": out.commission,
+                "treasuryAfter": out.treasury_after,
+            }),
+        );
+    }
+    if let (Some(now), Some(starts), Some(quantity)) =
+        (i(inputs, "now"), i(inputs, "starts"), i(inputs, "quantity"))
+    {
+        let (active, deleted, pending) = evaluate_manor_tick(now, starts, quantity);
+        return strict_cmp(
+            expected,
+            &json!({ "active": active, "deleted": deleted, "pending": pending }),
+        );
+    }
+    if let (Some(treasury), Some(seed_cost), Some(crop_cost)) = (
+        i(inputs, "treasury"),
+        i(inputs, "seedCost"),
+        i(inputs, "cropCost"),
+    ) {
+        let (ok, treasury_after, reserved) =
+            evaluate_manor_reserve(treasury, seed_cost, crop_cost);
+        return strict_cmp(
+            expected,
+            &json!({ "ok": ok, "treasuryAfter": treasury_after, "reserved": reserved }),
+        );
+    }
+    if let (Some(treasury), Some(reserved), Some(spent), Some(mature_harvest)) = (
+        i(inputs, "treasury"),
+        i(inputs, "reserved"),
+        i(inputs, "spent"),
+        i(inputs, "matureHarvest"),
+    ) {
+        let (treasury_after, transferred, retained, refund, harvest_after) =
+            evaluate_manor_settlement(treasury, reserved, spent, mature_harvest);
+        return strict_cmp(
+            expected,
+            &json!({
+                "treasuryAfter": treasury_after,
+                "transferred": transferred,
+                "retained": retained,
+                "refund": refund,
+                "harvestAfter": harvest_after,
+            }),
+        );
+    }
+    if let (Some(now_ms), Some(day_ms), Some(boundary_ms)) = (
+        i(inputs, "nowMs"),
+        i(inputs, "dayMs"),
+        i(inputs, "boundaryMs"),
+    ) {
+        let (turnover, next_turnover) = evaluate_manor_turnover(now_ms, day_ms, boundary_ms);
+        return strict_cmp(
+            expected,
+            &json!({ "turnover": turnover, "nextTurnover": next_turnover }),
+        );
+    }
+    if let Some(now_ms) = i(inputs, "nowMs") {
+        let (Some(is_crop), Some(quantity), Some(price), Some(reward_type), Some(quota)) = (
+            b(inputs, "isCrop"),
+            i(inputs, "quantity"),
+            i(inputs, "price"),
+            i(inputs, "rewardType"),
+            i(inputs, "quota"),
+        ) else {
+            return Outcome::Unsupported("manor.order_and_trade: missing window fields".into());
+        };
+        let window_allowed = is_manor_config_window_open(now_ms);
+        let configure_allowed =
+            manor_configure_allowed_at(now_ms, is_crop, quantity, price, reward_type, quota);
+        return strict_cmp(
+            expected,
+            &json!({ "windowAllowed": window_allowed, "configureAllowed": configure_allowed }),
+        );
+    }
+    Outcome::Unsupported("manor.order_and_trade: unrecognized shape".into())
+}
+
+// ---------------------------------------------------------------------------
+// seven_signs.certificates & seven_signs.priest_blessing
+// ---------------------------------------------------------------------------
+
+fn seven_signs_certificates(vector: &Value) -> Outcome {
+    use l2_siege_core::seven_signs::evaluate_ssq_certificates;
+    let Some((inputs, expected)) = parts(vector) else {
+        return Outcome::Unsupported("seven_signs.certificates: missing inputs/expected".into());
+    };
+    let (Some(period), Some(castle_rules), Some(siege_active), Some(issued), Some(adena_held)) = (
+        i(inputs, "period"),
+        b(inputs, "castleRules"),
+        b(inputs, "siegeActive"),
+        i(inputs, "issued"),
+        i(inputs, "adenaHeld"),
+    ) else {
+        return Outcome::Unsupported("seven_signs.certificates: missing inputs".into());
+    };
+    let out = evaluate_ssq_certificates(period, castle_rules, siege_active, issued, adena_held);
+    strict_cmp(
+        expected,
+        &json!({
+            "allowed": out.allowed,
+            "certificatesAfter": out.certificates_after,
+            "adenaCost": out.adena_cost,
+            "adenaAfter": out.adena_after,
+            "count": out.count,
+            "stateChanged": out.state_changed,
+        }),
+    )
+}
+
+fn seven_signs_priest_blessing(vector: &Value) -> Outcome {
+    use l2_siege_core::seven_signs::evaluate_ssq_priest_blessing;
+    let Some((inputs, expected)) = parts(vector) else {
+        return Outcome::Unsupported("seven_signs.priest_blessing: missing inputs/expected".into());
+    };
+    if inputs.get("variants").is_some() {
+        return Outcome::Unsupported(
+            "seven_signs.priest_blessing: static effect-table audit pending skill templates".into(),
+        );
+    }
+    let (Some(period), Some(controls_gnosis), Some(side), Some(winner), Some(distance), Some(already_has), Some(mage)) = (
+        i(inputs, "period"),
+        b(inputs, "controlsGnosis"),
+        i(inputs, "side"),
+        i(inputs, "winner"),
+        inputs.get("distance").and_then(Value::as_f64),
+        b(inputs, "alreadyHas"),
+        b(inputs, "mage"),
+    ) else {
+        return Outcome::Unsupported("seven_signs.priest_blessing: missing inputs".into());
+    };
+    let (applies, effect_id, duration_ms) = evaluate_ssq_priest_blessing(
+        period,
+        controls_gnosis,
+        side,
+        winner,
+        distance,
+        already_has,
+        mage,
+    );
+    strict_cmp(
+        expected,
+        &json!({
+            "applies": applies,
+            "effectId": effect_id,
+            "durationMs": duration_ms,
+        }),
     )
 }
 

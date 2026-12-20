@@ -112,4 +112,239 @@ mod tests {
         assert_eq!(sow_success_chance(999_999, 10, 10), 0);
         assert!(harvest_items(999_999, 10, &[]).is_none());
     }
+
+    #[test]
+    fn manor_trade_tick_reserve_settlement_window_and_turnover_match_c4() {
+        let seed_ok = evaluate_manor_trade(&ManorTradeInput {
+            is_crop: false,
+            amount: 10,
+            quantity: 10,
+            price: 100,
+            reward_type: 0,
+            max_adena: 2_147_483_647,
+            treasury: 500,
+            cross_territory: false,
+            reward_item_price: 0,
+        });
+        assert!(seed_ok.ok && seed_ok.cost == 1000 && seed_ok.treasury_after == 1500);
+
+        let crop_fee = evaluate_manor_trade(&ManorTradeInput {
+            is_crop: true,
+            amount: 1,
+            quantity: 1,
+            price: 101,
+            reward_type: 1,
+            max_adena: 2_147_483_647,
+            treasury: 1000,
+            cross_territory: true,
+            reward_item_price: 101,
+        });
+        assert!(crop_fee.ok && crop_fee.commission == 5 && crop_fee.treasury_delta == -106);
+
+        assert_eq!(evaluate_manor_tick(1000, 1001, 10), (false, false, true));
+        assert_eq!(evaluate_manor_tick(1001, 1001, 0), (false, true, false));
+        assert_eq!(evaluate_manor_reserve(1000, 100, 200), (true, Some(700), Some(300)));
+        assert_eq!(evaluate_manor_reserve(100, 100, 1), (false, None, None));
+        assert_eq!(evaluate_manor_reserve(i64::MAX, i64::MAX, 1), (false, None, None));
+        assert_eq!(evaluate_manor_settlement(500, 1000, 600, 100), (900, 90, 10, 400, 0));
+        let (_, tr_big, ret_big, _, _) = evaluate_manor_settlement(0, 0, 0, i64::MAX);
+        assert!(tr_big > ret_big && tr_big + ret_big == i64::MAX);
+        assert!(manor_configure_allowed_at(72_000_000, true, 10, 100, 1, 9000));
+        assert!(!manor_configure_allowed_at(72_000_000, true, 10, 100, 3, 9000));
+        assert!(!manor_configure_allowed_at(72_000_000, true, 9001, 100, 1, 9000));
+        assert!(!manor_configure_allowed_at(71_940_000, true, 10, 100, 1, 9000));
+        assert!(is_manor_config_window_open(72_000_000));
+        assert!(!is_manor_config_window_open(71_940_000));
+        assert!(is_manor_config_window_open(21_540_000));
+        assert!(!is_manor_config_window_open(21_600_000));
+        assert_eq!(evaluate_manor_turnover(72_001_000, 86_400_000, 72_360_000), (-86_400_000, 0));
+        assert_eq!(evaluate_manor_turnover(72_360_000, 86_400_000, 72_360_000), (0, 86_400_000));
+    }
+}
+
+pub const MANOR_MAX_AMOUNT: i64 = 50_000;
+pub const MANOR_MAX_PRICE: i64 = 1_000_000;
+pub const MANOR_CROSS_TERRITORY_FEE_PCT: i64 = 5;
+pub const MANOR_MATURE_TRANSFER_PCT: i64 = 90;
+pub const MANOR_DAY_MS: i64 = 86_400_000;
+pub const MANOR_WINDOW_START_MS: i64 = 72_000_000;
+pub const MANOR_WINDOW_END_MS: i64 = 21_600_000;
+
+/// Inputs for one manor seed buy or crop sell settlement (`manor.order_and_trade`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ManorTradeInput {
+    pub is_crop: bool,
+    pub amount: i64,
+    pub quantity: i64,
+    pub price: i64,
+    pub reward_type: i64,
+    pub max_adena: i64,
+    pub treasury: i64,
+    pub cross_territory: bool,
+    pub reward_item_price: i64,
+}
+
+/// Outcome of one manor seed buy or crop sell settlement.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ManorTradeOutcome {
+    pub ok: bool,
+    pub cost: i64,
+    pub reward_type: Option<&'static str>,
+    pub reward_count: Option<i64>,
+    pub treasury_delta: i64,
+    pub commission: i64,
+    pub treasury_after: i64,
+}
+
+/// Evaluates manor seed purchase or crop sale settlement rules.
+#[inline]
+pub fn evaluate_manor_trade(input: &ManorTradeInput) -> ManorTradeOutcome {
+    let cost = input.amount.saturating_mul(input.price);
+    let base_ok = input.amount > 0
+        && input.amount <= MANOR_MAX_AMOUNT
+        && input.price > 0
+        && input.price <= MANOR_MAX_PRICE
+        && input.amount <= input.quantity;
+    if !input.is_crop {
+        let ok = base_ok && cost <= input.max_adena;
+        let delta = if ok { cost } else { 0 };
+        return ManorTradeOutcome {
+            ok,
+            cost,
+            reward_type: None,
+            reward_count: None,
+            treasury_delta: delta,
+            commission: 0,
+            treasury_after: input.treasury.saturating_add(delta),
+        };
+    }
+    let reward_type_valid = matches!(input.reward_type, 1 | 2);
+    let reward_label = if input.reward_type == 2 {
+        Some("secondary")
+    } else {
+        Some("primary")
+    };
+    let reward_count = if input.reward_item_price > 0 {
+        cost / input.reward_item_price
+    } else {
+        0
+    };
+    let commission = if input.cross_territory {
+        cost.saturating_mul(MANOR_CROSS_TERRITORY_FEE_PCT) / 100
+    } else {
+        0
+    };
+    let total_debit = cost.saturating_add(commission);
+    let ok = base_ok
+        && reward_type_valid
+        && reward_count > 0
+        && cost <= i32::MAX as i64
+        && total_debit <= i32::MAX as i64
+        && total_debit <= input.treasury;
+    let delta = if ok { -total_debit } else { 0 };
+    ManorTradeOutcome {
+        ok,
+        cost,
+        reward_type: reward_label,
+        reward_count: Some(reward_count),
+        treasury_delta: delta,
+        commission,
+        treasury_after: input.treasury.saturating_add(delta),
+    }
+}
+
+/// Evaluates manor order tick state: `(active, deleted, pending)`.
+#[inline]
+pub fn evaluate_manor_tick(now: i64, starts: i64, quantity: i64) -> (bool, bool, bool) {
+    if now < starts {
+        (false, false, true)
+    } else if quantity <= 0 {
+        (false, true, false)
+    } else {
+        (true, false, false)
+    }
+}
+
+/// Reserves manor budget from castle treasury: `(ok, treasury_after, reserved)`.
+#[inline]
+pub fn evaluate_manor_reserve(
+    treasury: i64,
+    seed_cost: i64,
+    crop_cost: i64,
+) -> (bool, Option<i64>, Option<i64>) {
+    if seed_cost < 0 || crop_cost < 0 {
+        return (false, None, None);
+    }
+    let Some(reserved) = seed_cost.checked_add(crop_cost) else {
+        return (false, None, None);
+    };
+    if reserved > treasury {
+        (false, None, None)
+    } else {
+        (true, Some(treasury - reserved), Some(reserved))
+    }
+}
+
+/// Settles end-of-cycle manor funds and mature harvest transfer (90% transferred).
+/// Returns `(treasury_after, transferred, retained, refund, harvest_after)`.
+#[inline]
+pub fn evaluate_manor_settlement(
+    treasury: i64,
+    reserved: i64,
+    spent: i64,
+    mature_harvest: i64,
+) -> (i64, i64, i64, i64, i64) {
+    let refund = reserved.max(0).saturating_sub(spent.max(0)).max(0);
+    let harvest = mature_harvest.max(0);
+    let transferred = ((harvest as i128) * (MANOR_MATURE_TRANSFER_PCT as i128) / 100) as i64;
+    let retained = harvest.saturating_sub(transferred);
+    (
+        treasury.saturating_add(refund),
+        transferred,
+        retained,
+        refund,
+        0,
+    )
+}
+
+/// Whether the daily manor configuration window (`20:00..06:00`) is open.
+#[inline]
+pub fn is_manor_config_window_open(now_ms: i64) -> bool {
+    let tod = now_ms.rem_euclid(MANOR_DAY_MS);
+    tod >= MANOR_WINDOW_START_MS || tod < MANOR_WINDOW_END_MS
+}
+
+/// Whether configuring a manor seed/crop order is allowed at `now_ms`.
+#[inline]
+pub fn manor_configure_allowed_at(
+    now_ms: i64,
+    is_crop: bool,
+    quantity: i64,
+    price: i64,
+    reward_type: i64,
+    quota: i64,
+) -> bool {
+    let window_ok = is_manor_config_window_open(now_ms);
+    let qty_ok = quantity >= 0 && quantity <= quota && quantity <= MANOR_MAX_AMOUNT;
+    let price_ok = price > 0 && price <= MANOR_MAX_PRICE;
+    let reward_ok = if is_crop {
+        matches!(reward_type, 1 | 2)
+    } else {
+        true
+    };
+    window_ok && qty_ok && price_ok && reward_ok
+}
+
+/// Evaluates daily manor turnover offsets relative to `boundary_ms` (`20:06`).
+#[inline]
+pub fn evaluate_manor_turnover(now_ms: i64, day_ms: i64, boundary_ms: i64) -> (i64, i64) {
+    if day_ms <= 0 {
+        return (0, 0);
+    }
+    let tod = now_ms.rem_euclid(day_ms);
+    if tod < boundary_ms {
+        (-day_ms, 0)
+    } else {
+        (0, day_ms)
+    }
 }

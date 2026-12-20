@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "note": "Stable passing rule groups promoted to blocking (advisory first). A rule or cohesive group may be promoted here only after it passes consistently in the C4 conformance workflow (adapter supported verdict with zero fail/unsupported, linked existing tests green). --blocking exits 1 when any listed rule has fail/unsupported/missing executor result, or when any existing C4 Rust conformance test fails. Keep rule ids sorted and matching rule-registry.json; the report and report provenance hash record the exact list. Current promoted set (191 rules): previous 190-rule set plus 1 NPC AI wander/return rule (npc.ai.wander_return). All mismatch, unsupported, all-unsupported and unadapted rules stay advisory.",
+  "note": "Stable passing rule groups promoted to blocking (advisory first). A rule or cohesive group may be promoted here only after it passes consistently in the C4 conformance workflow (adapter supported verdict with zero fail/unsupported, linked existing tests green). --blocking exits 1 when any listed rule has fail/unsupported/missing executor result, or when any existing C4 Rust conformance test fails. Keep rule ids sorted and matching rule-registry.json; the report and report provenance hash record the exact list. Current promoted set (193 rules): previous 191-rule set plus 2 clan-hall/seven-signs rules (clan_hall.auction_and_rent, seven_signs.certificates). All mismatch, unsupported, all-unsupported and unadapted rules stay advisory.",
   "rules": [
     "adena.wire_cap",
     "aggro.festival_swarm",
@@ -21,6 +21,7 @@
     "clan.membership_exit",
     "clan.name_validation",
     "clan.privileges",
+    "clan_hall.auction_and_rent",
     "clan_war.direction_and_state",
     "clan_war.quartering_input",
     "clan_war.relation_bits",
@@ -144,6 +145,7 @@
     "sa.attack_angle",
     "sa.weapon_passives",
     "servitor.exp_penalty",
+    "seven_signs.certificates",
     "seven_signs.claim_and_cash",
     "seven_signs.contribution_exchange",
     "seven_signs.faction_join",
