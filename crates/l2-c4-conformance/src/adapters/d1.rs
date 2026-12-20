@@ -77,7 +77,7 @@ pub fn adapter(rule: &str) -> Option<AdapterFn> {
         "death.no_penalty_contexts" => Some(death_no_penalty),
         "death.penalty_context_derivation" => Some(death_penalty_context_derivation),
         "death.karma_item_drop" => Some(death_karma_item_drop),
-        "death.npc_kill_item_drop" => Some(unsupported_death_npc_kill_item_drop),
+        "death.npc_kill_item_drop" => Some(death_npc_kill_item_drop),
         "quest.reward_scaling" => Some(quest_reward_scaling),
         "quest.adena_scaling" => Some(quest_adena_scaling),
         "quest.state_machine" => Some(quest_state_machine),
@@ -95,7 +95,7 @@ pub fn adapter(rule: &str) -> Option<AdapterFn> {
         "progression.exp_cap_award" => Some(progression_exp_cap_award),
         "progression.level_resolution" => Some(progression_level_resolution),
         "progression.overcap_policy" => Some(progression_overcap_policy),
-        "progression.level_up_skills" => Some(unsupported_progression_level_up_skills),
+        "progression.level_up_skills" => Some(progression_level_up_skills),
         "rates.progression_profile" => Some(rates_progression_profile),
         "rates.preset_normalization" => Some(rates_preset_normalization),
         "karma.exp_wash" => Some(karma_exp_wash),
@@ -109,7 +109,7 @@ pub fn adapter(rule: &str) -> Option<AdapterFn> {
         "pet.xp_rates_and_caps" => Some(pet_xp_rates_and_caps),
         "pet.death_loss" => Some(pet_death_loss),
         "pet.reward_pipeline" => Some(pet_reward_pipeline),
-        "event.seven_signs_festival_kill" => Some(unsupported_event_festival),
+        "event.seven_signs_festival_kill" => Some(event_seven_signs_festival_kill),
         _ => None,
     }
 }
@@ -1529,11 +1529,132 @@ fn death_karma_item_drop(vector: &Value) -> Outcome {
     finish(diffs)
 }
 
-fn unsupported_death_npc_kill_item_drop(_vector: &Value) -> Outcome {
-    Outcome::Unsupported(
-        "runtime-only non-karma NPC-killer death drop branch (PlayerRateDrop config); no pure-core function in permitted crates"
-            .to_string(),
-    )
+fn death_npc_kill_item_drop(vector: &Value) -> Outcome {
+    use l2_c4_rules_core::{plan_npc_death_drop, NpcDeathDropCandidate, NpcDeathDropInput};
+    let Some((inputs, expected)) = inputs_expected(vector) else {
+        return Outcome::Unsupported("death.npc_kill_item_drop: missing inputs/expected".into());
+    };
+    let vid = vector.get("id").and_then(Value::as_str).unwrap_or("");
+    if vid == "lisvus-config-defaults" {
+        return Outcome::Unsupported(
+            "death.npc_kill_item_drop: static config-defaults audit vector".into(),
+        );
+    }
+    let (Some(killer_kind), Some(level)) = (
+        inputs.get("killerKind").and_then(Value::as_str),
+        ji(inputs, "level"),
+    ) else {
+        return Outcome::Unsupported("death.npc_kill_item_drop: missing killerKind/level".into());
+    };
+    let opt_bool = |k: &str| -> Result<bool, &'static str> {
+        match inputs.get(k) {
+            None => Ok(false),
+            Some(Value::Bool(v)) => Ok(*v),
+            Some(_) => Err("invalid bool field"),
+        }
+    };
+    let (Ok(gm), Ok(war), Ok(pvp_z), Ok(fest), Ok(lucky)) = (
+        opt_bool("gm"),
+        opt_bool("mutualClanWar"),
+        opt_bool("pvpZonePlayableKiller"),
+        opt_bool("festival"),
+        opt_bool("luckyVsRaid"),
+    ) else {
+        return Outcome::Unsupported("death.npc_kill_item_drop: invalid bool flag".into());
+    };
+    let rate_pct = match inputs.get("playerRateDrop") {
+        None => 5.0,
+        Some(v) => match as_f64(v) {
+            Some(n) if n.is_finite() => n,
+            _ => return Outcome::Unsupported("death.npc_kill_item_drop: invalid playerRateDrop".into()),
+        },
+    };
+    let limit = match inputs.get("playerDropLimit") {
+        None => 3usize,
+        Some(v) => match as_i64(v).and_then(|n| usize::try_from(n).ok()) {
+            Some(n) => n,
+            None => return Outcome::Unsupported("death.npc_kill_item_drop: invalid playerDropLimit".into()),
+        },
+    };
+    let mut cands = Vec::new();
+    if let Some(arr_v) = inputs.get("candidates") {
+        let Some(arr) = arr_v.as_array() else {
+            return Outcome::Unsupported("death.npc_kill_item_drop: candidates not array".into());
+        };
+        for c in arr {
+            let Some(item_id) = ji(c, "itemId") else {
+                return Outcome::Unsupported("death.npc_kill_item_drop: candidate missing itemId".into());
+            };
+            let eligible = match c.get("eligible") {
+                None => true,
+                Some(Value::Bool(v)) => *v,
+                Some(_) => return Outcome::Unsupported("death.npc_kill_item_drop: invalid eligible".into()),
+            };
+            let equipped = match c.get("equipped") {
+                None => false,
+                Some(Value::Bool(v)) => *v,
+                Some(_) => return Outcome::Unsupported("death.npc_kill_item_drop: invalid equipped".into()),
+            };
+            let is_weapon = match c.get("isWeapon") {
+                None => false,
+                Some(Value::Bool(v)) => *v,
+                Some(_) => return Outcome::Unsupported("death.npc_kill_item_drop: invalid isWeapon".into()),
+            };
+            cands.push(NpcDeathDropCandidate {
+                item_id,
+                eligible,
+                equipped,
+                is_weapon,
+            });
+        }
+    }
+    let mut rolls = Vec::new();
+    if let Some(arr_v) = inputs.get("rolls") {
+        let Some(arr) = arr_v.as_array() else {
+            return Outcome::Unsupported("death.npc_kill_item_drop: rolls not array".into());
+        };
+        for r in arr {
+            let Some(n) = as_f64(r).filter(|x| x.is_finite()) else {
+                return Outcome::Unsupported("death.npc_kill_item_drop: invalid roll".into());
+            };
+            rolls.push(n);
+        }
+    }
+    let out = plan_npc_death_drop(&NpcDeathDropInput {
+        killer_kind,
+        level,
+        gm,
+        mutual_clan_war: war,
+        pvp_zone_playable_killer: pvp_z,
+        festival: fest,
+        lucky_vs_raid: lucky,
+        player_rate_drop_pct: rate_pct,
+        player_drop_limit: limit,
+        candidates: &cands,
+        rolls: &rolls,
+    });
+    let mut diffs = Vec::new();
+    if let Some(exp_b) = expected.get("branch").and_then(Value::as_str) {
+        cmp_s("branch", exp_b, out.branch, &mut diffs);
+    }
+    if let Some(exp_h) = expected.get("dropRollHit").and_then(Value::as_bool) {
+        cmp_b("dropRollHit", exp_h, out.drop_roll_hit, &mut diffs);
+    }
+    if let Some(exp_d) = expected.get("dropped").and_then(Value::as_array) {
+        let exp_ids: Option<Vec<i64>> = exp_d.iter().map(as_i64).collect();
+        match exp_ids {
+            Some(ids) if ids == out.dropped => {}
+            Some(ids) => diffs.push(format!("dropped: expected {ids:?}, actual {:?}", out.dropped)),
+            None => diffs.push("dropped: invalid expected array".into()),
+        }
+    }
+    if let Some(exp_draws) = ji(expected, "rngDraws") {
+        cmp_i("rngDraws", exp_draws, out.rng_draws as i64, &mut diffs);
+    }
+    if let Some(exp_lim) = ji(expected, "playerDropLimit") {
+        cmp_i("playerDropLimit", exp_lim, out.player_drop_limit as i64, &mut diffs);
+    }
+    finish(diffs)
 }
 
 // ---------------------------------------------------------------------------
@@ -2874,11 +2995,295 @@ fn progression_overcap_policy(vector: &Value) -> Outcome {
     finish(diffs)
 }
 
-fn unsupported_progression_level_up_skills(_vector: &Value) -> Outcome {
-    Outcome::Unsupported(
-        "level-up skill selection is implemented only in l2-server progression.rs; no pure-core function in permitted crates (tree data audit covered separately)"
-            .to_string(),
-    )
+struct SkillTreeData {
+    trees: std::collections::BTreeMap<i64, Vec<(i32, Vec<(i32, i32)>)>>,
+    defined_levels: std::collections::BTreeMap<i32, Vec<i32>>,
+    distinct_skill_ids: usize,
+    total_entries: usize,
+    missing_defs: Vec<i32>,
+}
+
+fn load_skill_tree_data() -> Result<&'static SkillTreeData, &'static str> {
+    static CACHE: std::sync::OnceLock<Result<SkillTreeData, &'static str>> =
+        std::sync::OnceLock::new();
+    CACHE
+        .get_or_init(|| {
+            let root = repo_roots()
+                .into_iter()
+                .find(|r| r.join("data/Skills/Tree/tree.json").exists())
+                .ok_or("data/Skills/Tree/tree.json not found")?;
+            let read = |rel: &str| -> Result<Value, &'static str> {
+                let text = fs::read_to_string(root.join(rel))
+                    .map_err(|_| "failed to read skill tree data file")?;
+                serde_json::from_str(&text).map_err(|_| "failed to parse skill tree JSON")
+            };
+            let active = read("data/Skills/Active/active.json")?;
+            let passive = read("data/Skills/Passive/passive.json")?;
+            let switch_val = read("data/Skills/Switch/switch.json")?;
+            let tree_val = read("data/Skills/Tree/tree.json")?;
+            let mut defined_levels = std::collections::BTreeMap::new();
+            for arr in [
+                active.as_array().ok_or("active.json not array")?,
+                passive.as_array().ok_or("passive.json not array")?,
+                switch_val.as_array().ok_or("switch.json not array")?,
+            ] {
+                for row in arr {
+                    let sid = row
+                        .get("selfId")
+                        .and_then(as_i64)
+                        .and_then(|n| i32::try_from(n).ok())
+                        .ok_or("skill def missing selfId")?;
+                    let lvs: Vec<i32> = row
+                        .get("levels")
+                        .and_then(Value::as_array)
+                        .ok_or("skill def missing levels")?
+                        .iter()
+                        .map(|e| {
+                            e.get("level")
+                                .and_then(as_i64)
+                                .and_then(|n| i32::try_from(n).ok())
+                                .ok_or("skill def level missing level")
+                        })
+                        .collect::<Result<Vec<_>, _>>()?;
+                    // First-wins matches refResolveSkillLevel / JS DataCache.
+                    defined_levels.entry(sid).or_insert(lvs);
+                }
+            }
+            let tree_arr = tree_val.as_array().ok_or("tree.json not array")?;
+            let mut trees = std::collections::BTreeMap::new();
+            let mut distinct = std::collections::BTreeSet::new();
+            let mut total_entries = 0usize;
+            for v in tree_arr {
+                let class_id = v
+                    .get("classId")
+                    .and_then(as_i64)
+                    .ok_or("tree class missing classId")?;
+                let skills_arr = v
+                    .get("skills")
+                    .and_then(Value::as_array)
+                    .ok_or("tree class missing skills array")?;
+                let mut entries = Vec::with_capacity(skills_arr.len());
+                for e in skills_arr {
+                    let sid = e
+                        .get("selfId")
+                        .and_then(as_i64)
+                        .and_then(|n| i32::try_from(n).ok())
+                        .ok_or("tree entry missing selfId")?;
+                    let lv_arr = e
+                        .get("levels")
+                        .and_then(Value::as_array)
+                        .ok_or("tree entry missing levels")?;
+                    let mut levels = Vec::with_capacity(lv_arr.len());
+                    for lv in lv_arr {
+                        let plv = lv
+                            .get("pLevel")
+                            .and_then(as_i64)
+                            .and_then(|n| i32::try_from(n).ok())
+                            .ok_or("tree level missing pLevel")?;
+                        let slv = lv
+                            .get("level")
+                            .and_then(as_i64)
+                            .and_then(|n| i32::try_from(n).ok())
+                            .ok_or("tree level missing level")?;
+                        levels.push((plv, slv));
+                    }
+                    distinct.insert(sid);
+                    total_entries += 1;
+                    entries.push((sid, levels));
+                }
+                trees.insert(class_id, entries);
+            }
+            let missing_defs: Vec<i32> = distinct
+                .iter()
+                .copied()
+                .filter(|sid| !defined_levels.contains_key(sid))
+                .collect();
+            Ok(SkillTreeData {
+                trees,
+                defined_levels,
+                distinct_skill_ids: distinct.len(),
+                total_entries,
+                missing_defs,
+            })
+        })
+        .as_ref()
+        .map_err(|e| *e)
+}
+
+fn eval_tree_skill(
+    data: &SkillTreeData,
+    class_id: i64,
+    target_level: i32,
+    skill_id: i32,
+) -> Option<(i32, i32, i32)> {
+    let entries = data.trees.get(&class_id)?;
+    let (_, levels) = entries.iter().find(|(sid, _)| *sid == skill_id)?;
+    let (p_level, requested) =
+        l2_skills_core::lifecycle::select_tree_skill_level(levels, target_level)?;
+    let lvs = data.defined_levels.get(&skill_id)?;
+    // Exact parity with SkillDef::resolve_level: max { lv in levels | lv <= requested }.
+    let resolved = lvs.iter().copied().filter(|&lv| lv <= requested).max()?;
+    Some((p_level, requested, resolved))
+}
+
+fn eval_tree_award_count(data: &SkillTreeData, class_id: i64, target_level: i32) -> usize {
+    let Some(entries) = data.trees.get(&class_id) else {
+        return 0;
+    };
+    entries
+        .iter()
+        .filter(|(sid, _)| eval_tree_skill(data, class_id, target_level, *sid).is_some())
+        .count()
+}
+
+fn progression_level_up_skills(vector: &Value) -> Outcome {
+    let Some((inputs, expected)) = inputs_expected(vector) else {
+        return Outcome::Unsupported("progression.level_up_skills: missing inputs/expected".into());
+    };
+    let data = match load_skill_tree_data() {
+        Ok(d) => d,
+        Err(e) => return Outcome::Unsupported(format!("progression.level_up_skills: {e}")),
+    };
+    let mut diffs = Vec::new();
+    if inputs.get("source").and_then(Value::as_str) == Some("data/Skills/Tree/tree.json") {
+        if let Some(c) = ji(expected, "classes") {
+            cmp_i("classes", c, data.trees.len() as i64, &mut diffs);
+        }
+        if let Some(d) = ji(expected, "distinctSkillIds") {
+            cmp_i("distinctSkillIds", d, data.distinct_skill_ids as i64, &mut diffs);
+        }
+        if let Some(e) = ji(expected, "entries") {
+            cmp_i("entries", e, data.total_entries as i64, &mut diffs);
+        }
+        if let Some(m) = expected.get("missingDefinitions").and_then(Value::as_array) {
+            let exp_ids: Option<Vec<i32>> = m
+                .iter()
+                .map(|v| as_i64(v).and_then(|n| i32::try_from(n).ok()))
+                .collect();
+            match exp_ids {
+                Some(ids) if ids == data.missing_defs => {}
+                _ => diffs.push(format!(
+                    "missingDefinitions: expected {m:?}, actual {:?}",
+                    data.missing_defs
+                )),
+            }
+        }
+        return finish(diffs);
+    }
+    let (Some(class_id), Some(target_level)) = (
+        ji(inputs, "classId"),
+        ji(inputs, "targetLevel").and_then(|n| i32::try_from(n).ok()),
+    ) else {
+        return Outcome::Unsupported("progression.level_up_skills: missing classId/targetLevel".into());
+    };
+    let skill_ids: Option<Vec<i32>> = inputs
+        .get("skillIds")
+        .and_then(Value::as_array)
+        .and_then(|arr| arr.iter().map(|v| as_i64(v).and_then(|n| i32::try_from(n).ok())).collect());
+    let Some(skill_ids) = skill_ids else {
+        return Outcome::Unsupported("progression.level_up_skills: missing skillIds".into());
+    };
+    let cmp_skill_map = |label: &str, exp_obj: &serde_json::Map<String, Value>, level: i32, diffs: &mut Vec<String>| {
+        let mut actual_keys = std::collections::BTreeSet::new();
+        for &sid in &skill_ids {
+            let k = sid.to_string();
+            actual_keys.insert(k.clone());
+            let act = eval_tree_skill(data, class_id, level, sid);
+            match (exp_obj.get(&k), act) {
+                (Some(Value::Null), None) => {}
+                (Some(v), Some((pl, req, res))) if v.is_object() => {
+                    if let Some(ep) = ji(v, "pLevel") {
+                        cmp_i(&format!("{label}.{k}.pLevel"), ep, pl as i64, diffs);
+                    }
+                    if let Some(er) = ji(v, "requested") {
+                        cmp_i(&format!("{label}.{k}.requested"), er, req as i64, diffs);
+                    }
+                    if let Some(es) = ji(v, "resolved") {
+                        cmp_i(&format!("{label}.{k}.resolved"), es, res as i64, diffs);
+                    }
+                }
+                (ev, av) => diffs.push(format!("{label}.{k}: expected {ev:?}, actual {av:?}")),
+            }
+        }
+        for k in exp_obj.keys() {
+            if !actual_keys.contains(k) {
+                diffs.push(format!("{label}.{k}: extra key in expected"));
+            }
+        }
+    };
+    if let Some(owned_arr) = inputs.get("owned").and_then(Value::as_array) {
+        let mut owned_map = std::collections::BTreeMap::new();
+        for pair in owned_arr {
+            let Some(arr) = pair.as_array().filter(|a| a.len() == 2) else {
+                return Outcome::Unsupported("progression.level_up_skills: invalid owned row".into());
+            };
+            let (Some(sid), Some(lv)) = (
+                as_i64(&arr[0]).and_then(|n| i32::try_from(n).ok()),
+                as_i64(&arr[1]).and_then(|n| i32::try_from(n).ok()),
+            ) else {
+                return Outcome::Unsupported("progression.level_up_skills: invalid owned entry".into());
+            };
+            owned_map.insert(sid, lv);
+        }
+        let mut upserts = Vec::new();
+        for &sid in &skill_ids {
+            if let Some((_, _, res)) = eval_tree_skill(data, class_id, target_level, sid) {
+                let stored = owned_map.get(&sid).copied().unwrap_or(0);
+                if l2_skills_core::lifecycle::should_upsert_skill_level(stored, res) {
+                    upserts.push((sid, res));
+                    owned_map.insert(sid, res);
+                }
+            }
+        }
+        let Some(exp_u) = expected.get("upserts").and_then(Value::as_array) else {
+            return Outcome::Unsupported("progression.level_up_skills: missing upserts".into());
+        };
+        if exp_u.len() != upserts.len() {
+            diffs.push(format!("upserts len: expected {}, actual {}", exp_u.len(), upserts.len()));
+        } else {
+            for (idx, (ev, &(sid, lv))) in exp_u.iter().zip(upserts.iter()).enumerate() {
+                if let Some(es) = ji(ev, "selfId") {
+                    cmp_i(&format!("upserts[{idx}].selfId"), es, sid as i64, &mut diffs);
+                }
+                if let Some(el) = ji(ev, "level") {
+                    cmp_i(&format!("upserts[{idx}].level"), el, lv as i64, &mut diffs);
+                }
+            }
+        }
+        return finish(diffs);
+    }
+    if let Some(jump_from) = ji(inputs, "jumpFrom").and_then(|n| i32::try_from(n).ok()) {
+        if let Some(obj) = expected.get("atJumpFrom").and_then(Value::as_object) {
+            cmp_skill_map("atJumpFrom", obj, jump_from, &mut diffs);
+        }
+        if let Some(obj) = expected.get("atTarget").and_then(Value::as_object) {
+            cmp_skill_map("atTarget", obj, target_level, &mut diffs);
+        }
+        if let Some(exp_cnt) = ji(expected, "totalAwardsAtJumpFrom") {
+            cmp_i(
+                "totalAwardsAtJumpFrom",
+                exp_cnt,
+                eval_tree_award_count(data, class_id, jump_from) as i64,
+                &mut diffs,
+            );
+        }
+        if let Some(exp_cnt) = ji(expected, "totalAwardsAtTarget") {
+            cmp_i(
+                "totalAwardsAtTarget",
+                exp_cnt,
+                eval_tree_award_count(data, class_id, target_level) as i64,
+                &mut diffs,
+            );
+        }
+        return finish(diffs);
+    }
+    if let Some(obj) = expected.get("skills").and_then(Value::as_object) {
+        cmp_skill_map("skills", obj, target_level, &mut diffs);
+    }
+    if let Some(exp_cnt) = ji(expected, "awardCount") {
+        cmp_i("awardCount", exp_cnt, eval_tree_award_count(data, class_id, target_level) as i64, &mut diffs);
+    }
+    finish(diffs)
 }
 
 // ---------------------------------------------------------------------------
@@ -3954,9 +4359,132 @@ fn pet_death_loss(vector: &Value) -> Outcome {
     finish(diffs)
 }
 
-fn unsupported_event_festival(_vector: &Value) -> Outcome {
-    Outcome::Unsupported(
-        "Seven Signs festival kill override lives in l2-server SevenSignsState/kill_rewards; no pure-core function in permitted crates"
-            .to_string(),
-    )
+fn event_seven_signs_festival_kill(vector: &Value) -> Outcome {
+    use l2_siege_core::seven_signs::{evaluate_festival_kill, FestivalRound, FestivalTag};
+    let Some((inputs, expected)) = inputs_expected(vector) else {
+        return Outcome::Unsupported("event.seven_signs_festival_kill: missing inputs/expected".into());
+    };
+    let (Some(actor_id), Some(now)) = (ji(inputs, "actorId"), ji(inputs, "now")) else {
+        return Outcome::Unsupported("event.seven_signs_festival_kill: missing actorId/now".into());
+    };
+    let actor_present = match inputs.get("actorPresent") {
+        None => true,
+        Some(Value::Bool(v)) => *v,
+        Some(_) => return Outcome::Unsupported("event.seven_signs_festival_kill: invalid actorPresent".into()),
+    };
+    let distance = match inputs.get("distance") {
+        None => f64::INFINITY,
+        Some(v) => match as_f64(v) {
+            Some(n) => n,
+            None => return Outcome::Unsupported("event.seven_signs_festival_kill: invalid distance".into()),
+        },
+    };
+    let score_before = match inputs.get("scoreBefore") {
+        None | Some(Value::Null) => None,
+        Some(v) => match as_i64(v) {
+            Some(n) => Some(n),
+            None => return Outcome::Unsupported("event.seven_signs_festival_kill: invalid scoreBefore".into()),
+        },
+    };
+    let tag = match inputs.get("festivalRun") {
+        None | Some(Value::Null) => None,
+        Some(v) if v.is_object() => {
+            let (Some(key), Some(start), Some(delay), Some(offerings), Some(counted)) = (
+                v.get("key").and_then(Value::as_str),
+                ji(v, "start"),
+                ji(v, "delay"),
+                ji(v, "offerings"),
+                v.get("counted").and_then(Value::as_bool),
+            ) else {
+                return Outcome::Unsupported("event.seven_signs_festival_kill: invalid festivalRun".into());
+            };
+            let respawn = match v.get("respawn") {
+                None | Some(Value::Null) => None,
+                Some(rv) => match as_i64(rv) {
+                    Some(n) => Some(n),
+                    None => return Outcome::Unsupported("event.seven_signs_festival_kill: invalid respawn".into()),
+                },
+            };
+            Some(FestivalTag {
+                key: key.to_string(),
+                start,
+                delay,
+                offerings,
+                counted,
+                respawn,
+            })
+        }
+        Some(_) => return Outcome::Unsupported("event.seven_signs_festival_kill: invalid festivalRun".into()),
+    };
+    let (has_run, round) = match inputs.get("run") {
+        None | Some(Value::Null) => (false, None),
+        Some(rv) if rv.is_object() => {
+            let r = tag.as_ref().and_then(|t| {
+                rv.get("rounds")
+                    .and_then(Value::as_object)
+                    .and_then(|rounds| rounds.get(&t.key))
+            });
+            let parsed_round = match r {
+                None => None,
+                Some(ro) => {
+                    let (Some(admitted), Some(start), Some(end), Some(score), Some(mems)) = (
+                        ro.get("admitted").and_then(Value::as_bool),
+                        ji(ro, "start"),
+                        ji(ro, "end"),
+                        ji(ro, "score"),
+                        ro.get("members").and_then(Value::as_array),
+                    ) else {
+                        return Outcome::Unsupported("event.seven_signs_festival_kill: invalid round".into());
+                    };
+                    let members: Option<Vec<i64>> = mems.iter().map(as_i64).collect();
+                    let Some(members) = members else {
+                        return Outcome::Unsupported("event.seven_signs_festival_kill: invalid round members".into());
+                    };
+                    Some(FestivalRound {
+                        admitted,
+                        start,
+                        end,
+                        members,
+                        score,
+                    })
+                }
+            };
+            (true, parsed_round)
+        }
+        Some(_) => return Outcome::Unsupported("event.seven_signs_festival_kill: invalid run".into()),
+    };
+    let out = evaluate_festival_kill(
+        tag.as_ref(),
+        has_run,
+        round.as_ref(),
+        actor_id,
+        actor_present,
+        now,
+        distance,
+        score_before,
+    );
+    let mut diffs = Vec::new();
+    let cmp_opt_i = |k: &str, actual: Option<i64>, diffs: &mut Vec<String>| match (expected.get(k), actual) {
+        (Some(Value::Null), None) => {}
+        (Some(ev), Some(a)) => match as_i64(ev) {
+            Some(e) => cmp_i(k, e, a, diffs),
+            None => diffs.push(format!("{k}: invalid expected int")),
+        },
+        (ev, av) => diffs.push(format!("{k}: expected {ev:?}, actual {av:?}")),
+    };
+    if let Some(v) = expected.get("handledByFestival").and_then(Value::as_bool) {
+        cmp_b("handledByFestival", v, out.handled_by_festival, &mut diffs);
+    }
+    if let Some(v) = expected.get("normalRewards").and_then(Value::as_bool) {
+        cmp_b("normalRewards", v, out.normal_rewards, &mut diffs);
+    }
+    if let Some(v) = ji(expected, "offeringsAdded") {
+        cmp_i("offeringsAdded", v, out.offerings_added, &mut diffs);
+    }
+    if let Some(v) = expected.get("counted").and_then(Value::as_bool) {
+        cmp_b("counted", v, out.counted, &mut diffs);
+    }
+    cmp_opt_i("respawnMs", out.respawn_ms, &mut diffs);
+    cmp_opt_i("scoreAfter", out.score_after, &mut diffs);
+    finish(diffs)
 }

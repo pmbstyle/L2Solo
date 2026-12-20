@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "note": "Stable passing rule groups promoted to blocking (advisory first). A rule or cohesive group may be promoted here only after it passes consistently in the C4 conformance workflow (adapter supported verdict with zero fail/unsupported, linked existing tests green). --blocking exits 1 when any listed rule has fail/unsupported/missing executor result, or when any existing C4 Rust conformance test fails. Keep rule ids sorted and matching rule-registry.json; the report and report provenance hash record the exact list. Current promoted set (196 rules): previous 195-rule set plus 1 D7 data-backed rule (content.hash_manifest). All mismatch, unsupported, all-unsupported and unadapted rules stay advisory.",
+  "note": "Stable passing rule groups promoted to blocking (advisory first). A rule or cohesive group may be promoted here only after it passes consistently in the C4 conformance workflow (adapter supported verdict with zero fail/unsupported, linked existing tests green). --blocking exits 1 when any listed rule has fail/unsupported/missing executor result, or when any existing C4 Rust conformance test fails. Keep rule ids sorted and matching rule-registry.json; the report and report provenance hash record the exact list. Current promoted set (198 rules): previous 196-rule set plus 2 D1 rules (event.seven_signs_festival_kill, progression.level_up_skills). All mismatch, unsupported, all-unsupported and unadapted rules stay advisory.",
   "rules": [
     "adena.wire_cap",
     "aggro.festival_swarm",
@@ -54,6 +54,7 @@
     "enchant.outcome_and_break",
     "enchant.stat_scaling",
     "enchant.valid_target",
+    "event.seven_signs_festival_kill",
     "exp.acquired_exp",
     "exp.kill_pipeline_rounding",
     "exp.kill_reward_eligibility",
@@ -106,6 +107,7 @@
     "pet.xp_rates_and_caps",
     "progression.exp_cap_award",
     "progression.level_resolution",
+    "progression.level_up_skills",
     "progression.max_level",
     "progression.overcap_policy",
     "pvp.flag_trigger",

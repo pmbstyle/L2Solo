@@ -1040,6 +1040,33 @@ mod tests {
         assert_eq!(evaluate_mammon_forge("bogus", 0, 0, 0.0, 0.0, 0.0, 100.0, false), None);
         assert_eq!(evaluate_mammon_forge("upgrade", 0, 0, f64::NAN, 0.0, 0.0, 100.0, false), None);
     }
+
+    #[test]
+    fn festival_kill_matches_c4() {
+        let tag = FestivalTag {
+            key: "1-0".into(),
+            start: 1000,
+            delay: 60_000,
+            offerings: 2,
+            counted: false,
+            respawn: None,
+        };
+        let round = FestivalRound {
+            admitted: true,
+            start: 1000,
+            end: 2000,
+            members: vec![7, 8],
+            score: 3,
+        };
+        let untagged = evaluate_festival_kill(None, false, None, 7, true, 1500, 10.0, None);
+        assert!(!untagged.handled_by_festival && untagged.normal_rewards);
+        let ok = evaluate_festival_kill(Some(&tag), true, Some(&round), 7, true, 1500, 1300.0, Some(3));
+        assert!(ok.handled_by_festival && !ok.normal_rewards && ok.offerings_added == 2 && ok.counted && ok.respawn_ms == Some(61_500) && ok.score_after == Some(5));
+        let far = evaluate_festival_kill(Some(&tag), true, Some(&round), 7, true, 1500, 1301.0, Some(3));
+        assert!(far.counted && far.offerings_added == 0 && far.score_after == Some(3) && far.respawn_ms == Some(61_500));
+        let no_run = evaluate_festival_kill(Some(&tag), false, None, 7, true, 1500, 10.0, None);
+        assert!(no_run.handled_by_festival && !no_run.counted && no_run.respawn_ms.is_none());
+    }
 }
 
 pub const SSQ_CERTIFICATE_CAP: i64 = 300;
@@ -1185,4 +1212,99 @@ pub fn evaluate_mammon_forge(
     };
     let load_ok = current_load + to_mass - from_mass <= max_load;
     Some((enchant_ok && load_ok && !pet_locked, enchant_preserved))
+}
+
+/// Seven Signs Festival monster tag (`event.seven_signs_festival_kill`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FestivalTag {
+    pub key: String,
+    pub start: i64,
+    pub delay: i64,
+    pub offerings: i64,
+    pub counted: bool,
+    pub respawn: Option<i64>,
+}
+
+/// Active Seven Signs Festival round entry matching `tag.key`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FestivalRound {
+    pub admitted: bool,
+    pub start: i64,
+    pub end: i64,
+    pub members: Vec<i64>,
+    pub score: i64,
+}
+
+/// Outcome of `evaluate_festival_kill`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FestivalKillOutcome {
+    pub handled_by_festival: bool,
+    pub normal_rewards: bool,
+    pub offerings_added: i64,
+    pub counted: bool,
+    pub respawn_ms: Option<i64>,
+    pub score_after: Option<i64>,
+}
+
+/// Evaluates Seven Signs Festival monster kill override matching `Festival.kill`.
+/// Note: when an active run exists, the tag is not yet counted, and the session has
+/// an actor, `counted` and `respawn_ms` are updated even if eligibility fails.
+pub fn evaluate_festival_kill(
+    tag: Option<&FestivalTag>,
+    has_run: bool,
+    round: Option<&FestivalRound>,
+    actor_id: i64,
+    actor_present: bool,
+    now: i64,
+    distance: f64,
+    score_before: Option<i64>,
+) -> FestivalKillOutcome {
+    let Some(t) = tag else {
+        return FestivalKillOutcome {
+            handled_by_festival: false,
+            normal_rewards: true,
+            offerings_added: 0,
+            counted: false,
+            respawn_ms: None,
+            score_after: None,
+        };
+    };
+    if !has_run || t.counted || !actor_present {
+        return FestivalKillOutcome {
+            handled_by_festival: true,
+            normal_rewards: false,
+            offerings_added: 0,
+            counted: t.counted,
+            respawn_ms: t.respawn,
+            score_after: score_before,
+        };
+    }
+    let respawn_ms = now.saturating_add(t.delay);
+    let eligible = round.is_some_and(|r| {
+        r.admitted
+            && r.start == t.start
+            && now < r.end
+            && r.members.contains(&actor_id)
+            && distance.is_finite()
+            && distance <= 1300.0
+    });
+    if !eligible {
+        return FestivalKillOutcome {
+            handled_by_festival: true,
+            normal_rewards: false,
+            offerings_added: 0,
+            counted: true,
+            respawn_ms: Some(respawn_ms),
+            score_after: round.map(|r| r.score).or(score_before),
+        };
+    }
+    let r = round.unwrap();
+    FestivalKillOutcome {
+        handled_by_festival: true,
+        normal_rewards: false,
+        offerings_added: t.offerings,
+        counted: true,
+        respawn_ms: Some(respawn_ms),
+        score_after: Some(r.score.saturating_add(t.offerings)),
+    }
 }

@@ -1073,23 +1073,22 @@
       },
       "conformanceClass": {
         "data-only": 11,
-        "known-divergence": 5,
+        "known-divergence": 2,
         "model-only": 2,
-        "runtime-path": 3,
+        "runtime-path": 2,
         "uncovered": 1,
-        "vector-executable": 294
+        "vector-executable": 298
       },
       "conformanceStatus": {
         "fail": 4,
         "not-executed": 16,
-        "pass": 196,
-        "unsupported": 100
+        "pass": 198,
+        "unsupported": 98
       },
       "handoffPriority": {
         "P0": 1,
         "P1": 2,
-        "P2": 1,
-        "none": 312
+        "none": 313
       },
       "bridgedRules": 27,
       "bridgedProven": 25,
@@ -1134,29 +1133,29 @@
         "rulesAtTarget": 316
       },
       "conformance": {
-        "pass": 196,
+        "pass": 198,
         "fail": 4,
-        "unsupported": 100,
+        "unsupported": 98,
         "notExecuted": 16
       },
       "adapter": {
         "handled": 7305,
-        "supported": 6698,
-        "pass": 6688,
+        "supported": 6761,
+        "pass": 6751,
         "fail": 10,
-        "unsupported": 607,
+        "unsupported": 544,
         "rulesWithAdapter": 297,
-        "rulesWithAdapterExecution": 290,
-        "rulesAllUnsupported": 7
+        "rulesWithAdapterExecution": 294,
+        "rulesAllUnsupported": 3
       },
       "existingOracle": {
         "executed": 549,
         "fileLevel": 626,
-        "unionLower": 6752,
-        "unionUpper": 6752,
+        "unionLower": 6815,
+        "unionUpper": 6815,
         "unionTotal": 7428,
-        "unionPct": 90.9,
-        "adapterSupportedPct": 90.17,
+        "unionPct": 91.75,
+        "adapterSupportedPct": 91.02,
         "adapterHandledPct": 98.34
       },
       "existingTests": {
@@ -1183,7 +1182,7 @@
         "unapplied": 0
       },
       "blocking": {
-        "rules": 196,
+        "rules": 198,
         "status": "pass",
         "violations": 0,
         "existingTestsPass": true
@@ -1271,18 +1270,18 @@
         "conformanceStatus": {
           "fail": 4,
           "not-executed": 16,
-          "pass": 196,
-          "unsupported": 100
+          "pass": 198,
+          "unsupported": 98
         },
         "adapter": {
           "handled": 7305,
-          "supported": 6698,
-          "pass": 6688,
+          "supported": 6761,
+          "pass": 6751,
           "fail": 10,
-          "unsupported": 607,
+          "unsupported": 544,
           "rulesWithAdapter": 297,
-          "rulesWithAdapterExecution": 290,
-          "rulesAllUnsupported": 7
+          "rulesWithAdapterExecution": 294,
+          "rulesAllUnsupported": 3
         },
         "crosswalk": {
           "entries": 7,
@@ -1290,7 +1289,7 @@
           "explainedRuntimeLag": 4,
           "unsupported": 0
         },
-        "blocking": 196,
+        "blocking": 198,
         "existingTests": {
           "tests": 40,
           "pass": 40,
@@ -1300,11 +1299,11 @@
         "existingOracle": {
           "executed": 549,
           "fileLevel": 626,
-          "unionLower": 6752,
-          "unionUpper": 6752,
+          "unionLower": 6815,
+          "unionUpper": 6815,
           "unionTotal": 7428,
-          "unionPct": 90.9,
-          "adapterSupportedPct": 90.17,
+          "unionPct": 91.75,
+          "adapterSupportedPct": 91.02,
           "adapterHandledPct": 98.34
         }
       },
@@ -5844,24 +5843,24 @@
       "conformanceStatus": {
         "fail": 4,
         "not-executed": 16,
-        "pass": 196,
-        "unsupported": 100
+        "pass": 198,
+        "unsupported": 98
       },
       "conformance": {
-        "pass": 196,
+        "pass": 198,
         "fail": 4,
-        "unsupported": 100,
+        "unsupported": 98,
         "notExecuted": 16
       },
       "adapter": {
         "handled": 7305,
-        "supported": 6698,
-        "pass": 6688,
+        "supported": 6761,
+        "pass": 6751,
         "fail": 10,
-        "unsupported": 607,
+        "unsupported": 544,
         "rulesWithAdapter": 297,
-        "rulesWithAdapterExecution": 290,
-        "rulesAllUnsupported": 7
+        "rulesWithAdapterExecution": 294,
+        "rulesAllUnsupported": 3
       },
       "crosswalk": {
         "entries": 7,
@@ -5869,7 +5868,7 @@
         "explainedRuntimeLag": 4,
         "unsupported": 0
       },
-      "blocking": 196,
+      "blocking": 198,
       "existingTests": {
         "tests": 40,
         "pass": 40,
@@ -5879,26 +5878,25 @@
       "existingOracle": {
         "executed": 549,
         "fileLevel": 626,
-        "unionLower": 6752,
-        "unionUpper": 6752,
+        "unionLower": 6815,
+        "unionUpper": 6815,
         "unionTotal": 7428,
-        "unionPct": 90.9,
-        "adapterSupportedPct": 90.17,
+        "unionPct": 91.75,
+        "adapterSupportedPct": 91.02,
         "adapterHandledPct": 98.34
       },
       "classes": {
         "data-only": 11,
-        "known-divergence": 5,
+        "known-divergence": 2,
         "model-only": 2,
-        "runtime-path": 3,
+        "runtime-path": 2,
         "uncovered": 1,
-        "vector-executable": 294
+        "vector-executable": 298
       },
       "handoffPriority": {
         "P0": 1,
         "P1": 2,
-        "P2": 1,
-        "none": 312
+        "none": 313
       },
       "mismatchRuleCount": 4,
       "mismatchVectorCount": 10,
@@ -6074,8 +6072,8 @@
       "byStatus": {
         "fail": 4,
         "not-executed": 16,
-        "pass": 196,
-        "unsupported": 100
+        "pass": 198,
+        "unsupported": 98
       },
       "failRuleIds": [
         "aggro.detection",
@@ -6142,6 +6140,7 @@
         "enchant.outcome_and_break",
         "enchant.stat_scaling",
         "enchant.valid_target",
+        "event.seven_signs_festival_kill",
         "exp.acquired_exp",
         "exp.kill_pipeline_rounding",
         "exp.kill_reward_eligibility",
@@ -6194,6 +6193,7 @@
         "pet.xp_rates_and_caps",
         "progression.exp_cap_award",
         "progression.level_resolution",
+        "progression.level_up_skills",
         "progression.max_level",
         "progression.overcap_policy",
         "pvp.flag_trigger",
@@ -6289,10 +6289,10 @@
       ]
     },
     "unsupported": {
-      "vectors": 607,
-      "rules": 101,
-      "allUnsupportedRules": 7,
-      "allUnsupportedVectors": 149
+      "vectors": 544,
+      "rules": 99,
+      "allUnsupportedRules": 3,
+      "allUnsupportedVectors": 80
     },
     "notExecuted": {
       "count": 16,
@@ -6310,7 +6310,7 @@
     },
     "blocking": {
       "configured": true,
-      "rules": 196,
+      "rules": 198,
       "status": "pass",
       "violations": 0,
       "existingTestsPass": true,
@@ -6367,6 +6367,7 @@
         "enchant.outcome_and_break",
         "enchant.stat_scaling",
         "enchant.valid_target",
+        "event.seven_signs_festival_kill",
         "exp.acquired_exp",
         "exp.kill_pipeline_rounding",
         "exp.kill_reward_eligibility",
@@ -6419,6 +6420,7 @@
         "pet.xp_rates_and_caps",
         "progression.exp_cap_award",
         "progression.level_resolution",
+        "progression.level_up_skills",
         "progression.max_level",
         "progression.overcap_policy",
         "pvp.flag_trigger",
@@ -7608,7 +7610,7 @@
           "oracle-vectors/npc-death-drop.json"
         ],
         "oracleVectorCount": 19,
-        "conformanceClass": "known-divergence",
+        "conformanceClass": "vector-executable",
         "conformanceStatus": "unsupported",
         "gapStatus": "open",
         "handoffPriority": "none"
@@ -7751,8 +7753,8 @@
           "oracle-vectors/event-festival.json"
         ],
         "oracleVectorCount": 13,
-        "conformanceClass": "known-divergence",
-        "conformanceStatus": "unsupported",
+        "conformanceClass": "vector-executable",
+        "conformanceStatus": "pass",
         "gapStatus": "open",
         "handoffPriority": "none"
       },
@@ -8788,10 +8790,10 @@
           "oracle-vectors/progression-level-up.json"
         ],
         "oracleVectorCount": 22,
-        "conformanceClass": "runtime-path",
-        "conformanceStatus": "unsupported",
+        "conformanceClass": "vector-executable",
+        "conformanceStatus": "pass",
         "gapStatus": "closed",
-        "handoffPriority": "P2"
+        "handoffPriority": "none"
       },
       "runtimeExpectation": "Goal v15 one-pass clean-core runtime: no target change required; keep existing runtime behavior aligned to the final reference target (Level-up class skill award selection and non-downgrading upsert) and keep oracle/vector parity.",
       "handoffIssue": null,
@@ -13529,7 +13531,7 @@
           "oracle-vectors/sa-sets-enchant.json"
         ],
         "oracleVectorCount": 15,
-        "conformanceClass": "known-divergence",
+        "conformanceClass": "vector-executable",
         "conformanceStatus": "unsupported",
         "gapStatus": "open",
         "handoffPriority": "none"

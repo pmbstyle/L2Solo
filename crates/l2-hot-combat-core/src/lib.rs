@@ -783,6 +783,52 @@ pub fn critical_anger_add(weapon_self_id: u32, hp: f64) -> f64 {
     }
 }
 
+/// Full Critical Anger proc outcome `(add, hp_cost, hp_after)` for Stormbringer `4681`.
+/// Non-finite HP returns `(0.0, 0.0, 0.0)`.
+#[inline]
+pub fn critical_anger_proc(weapon_self_id: u32, hp: f64) -> (f64, f64, f64) {
+    if !hp.is_finite() {
+        return (0.0, 0.0, 0.0);
+    }
+    let add = critical_anger_add(weapon_self_id, hp);
+    if add > 0.0 {
+        (add, CRITICAL_ANGER_MIN_HP, hp - CRITICAL_ANGER_MIN_HP)
+    } else {
+        (0.0, 0.0, hp)
+    }
+}
+
+/// Whether a weapon SA proc roll triggers (`roll * 100 < chance`, independent of resist).
+#[inline]
+pub fn sa_proc_triggered(chance_pct: f64, roll: f64) -> Option<bool> {
+    if !chance_pct.is_finite() || !roll.is_finite() {
+        return None;
+    }
+    Some(roll * 100.0 < chance_pct)
+}
+
+/// Reference max HP used by the C4 Critical Drain SA oracle vectors.
+pub const SA_CRITICAL_DRAIN_REF_MAX_HP: f64 = 1000.0;
+
+/// Critical Drain SA heal capped by missing HP (assuming 1000 max HP), HP damage, and drain cap.
+#[inline]
+pub fn sa_critical_drain_heal(hp: f64, max_hp: f64, hp_damage: f64, crit_drain: f64) -> Option<f64> {
+    if !hp.is_finite() || !max_hp.is_finite() || !hp_damage.is_finite() || !crit_drain.is_finite() {
+        return None;
+    }
+    let missing = (max_hp - hp).max(0.0);
+    Some(missing.min(hp_damage.min(crit_drain)).max(0.0))
+}
+
+/// HP Drain 3% SA heal (`floor(3 / 100 * hp_damage)`).
+#[inline]
+pub fn sa_hp_drain_3pct(hp_damage: f64) -> Option<f64> {
+    if !hp_damage.is_finite() {
+        return None;
+    }
+    Some((3.0 / 100.0 * hp_damage.max(0.0)).floor())
+}
+
 /// Shield block percentage (`Formulas.shieldBlockRate`).
 #[inline]
 pub fn shield_block_rate(shield_rate: f64, dex: i32, facing: bool, bow: bool) -> f64 {
@@ -2328,6 +2374,16 @@ mod blow_tests {
         close(physical_skill_crit_rate(15.0, 0.0), 45.0, "STR 0 falls back to 1");
         close(physical_skill_crit_rate(0.0, 40.0), 0.0, "no base rate -> 0");
         close(physical_skill_crit_rate(-5.0, 40.0), 0.0, "negative base -> 0");
+        assert_eq!(sa_proc_triggered(20.0, 0.19), Some(true));
+        assert_eq!(sa_proc_triggered(20.0, 0.2), Some(false));
+        assert_eq!(sa_proc_triggered(f64::NAN, 0.1), None);
+        assert_eq!(sa_critical_drain_heal(500.0, 1000.0, 100.0, 19.0), Some(19.0));
+        assert_eq!(sa_critical_drain_heal(500.0, 1000.0, 10.0, 19.0), Some(10.0));
+        assert_eq!(sa_critical_drain_heal(990.0, 1000.0, 100.0, 19.0), Some(10.0));
+        assert_eq!(sa_hp_drain_3pct(100.0), Some(3.0));
+        assert_eq!(sa_hp_drain_3pct(0.0), Some(0.0));
+        assert_eq!(critical_anger_proc(4681, 13.0), (248.0, 12.0, 1.0));
+        assert_eq!(critical_anger_proc(4681, 12.0), (0.0, 0.0, 12.0));
         // Roll boundary: strict `rate > rng * 1000` (`Formulas.rollCritical`).
         assert!(roll_physical_skill_crit(15.0, 40.0, 0.1799));
         assert!(!roll_physical_skill_crit(15.0, 40.0, 0.18));

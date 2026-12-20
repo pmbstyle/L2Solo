@@ -53,10 +53,11 @@ use l2_hot_combat_core::{
     c4_shield_chances, calc_accur, calc_atk_spd, calc_blow_damage, calc_bow_attack_times,
     calc_cast_spd, calc_critical, calc_evasion, calc_level_mod, calc_magic_damage,
     calc_melee_damage, calc_m_def, calc_p_atk, calc_p_def, calc_skill_hit_time,
-    calc_skill_mp_cost, calc_speed, critical_anger_add, hit_chance, is_playable_entity_id,
-    js_round, physical_skill_crit_rate, pvp_multiplier, roll_critical,
-    roll_physical_skill_crit, target_modifier, DamageModifierStats, EffectStatModifiers,
-    PositionContext, PvpDamageKind, TargetModifierHit, WeaponKind,
+    calc_skill_mp_cost, calc_speed, critical_anger_add, critical_anger_proc, hit_chance,
+    is_playable_entity_id, js_round, physical_skill_crit_rate, pvp_multiplier, roll_critical,
+    roll_physical_skill_crit, sa_critical_drain_heal, sa_hp_drain_3pct, sa_proc_triggered,
+    target_modifier, DamageModifierStats, EffectStatModifiers, PositionContext, PvpDamageKind,
+    TargetModifierHit, WeaponKind, SA_CRITICAL_DRAIN_REF_MAX_HP,
 };
 use l2_items_core::armor_sets::{
     active_set_indices, ArmorSetDef, ARMOR_SETS,
@@ -3058,26 +3059,78 @@ fn sa_weapon_procs(vector: &Value) -> Outcome {
     let (Some(inputs), Some(exp)) = (inputs_of(vector), expected_of(vector)) else {
         return Outcome::Unsupported("sa.weapon_procs: missing inputs/expected".into());
     };
-    if exp.get("hpCost").is_some() || exp.get("hpAfter").is_some() {
-        return Outcome::Unsupported(
-            "sa.weapon_procs: pure critical_anger_add omits hpCost/hpAfter drain state".into(),
-        );
+    let vid = vector.get("id").and_then(Value::as_str).unwrap_or("");
+    if matches!(
+        vid,
+        "sa-proc-audit"
+            | "sa-proc-samples"
+            | "proc-magic-paralyze-data"
+            | "proc-magic-paralyze-bindings"
+            | "proc-5606"
+    ) {
+        return Outcome::Unsupported(format!(
+            "sa.weapon_procs: static catalog/unmodeled-chance vector '{vid}'"
+        ));
+    }
+    if let (Some(chance), Some(roll)) = (opt_f(inputs, "chance"), opt_f(inputs, "roll")) {
+        let Some(triggered) = sa_proc_triggered(chance, roll) else {
+            return Outcome::Unsupported("sa.weapon_procs: invalid chance/roll".into());
+        };
+        let mut diffs = Vec::new();
+        if let Some(et) = exp.get("triggered").and_then(Value::as_bool) {
+            cmp_b("triggered", et, triggered, &mut diffs);
+        } else {
+            return Outcome::Unsupported("sa.weapon_procs: missing expected.triggered".into());
+        }
+        // Weapon SA proc rolls do not pass through magic-resist gating; compare only triggered.
+        return finish(diffs);
+    }
+    if let (Some(hp), Some(hp_dmg), Some(crit_drain)) = (
+        opt_f(inputs, "hp"),
+        opt_f(inputs, "hpDamage"),
+        opt_f(inputs, "critDrain"),
+    ) {
+        let Some(heal) =
+            sa_critical_drain_heal(hp, SA_CRITICAL_DRAIN_REF_MAX_HP, hp_dmg, crit_drain)
+        else {
+            return Outcome::Unsupported("sa.weapon_procs: invalid critical drain input".into());
+        };
+        let Some(eh) = opt_f(exp, "heal") else {
+            return Outcome::Unsupported("sa.weapon_procs: missing expected.heal".into());
+        };
+        let mut diffs = Vec::new();
+        cmp_f("heal", eh, heal, &mut diffs);
+        return finish(diffs);
+    }
+    if let (Some(_hp), Some(damage)) = (opt_f(inputs, "hp"), opt_f(inputs, "damage")) {
+        let Some(heal) = sa_hp_drain_3pct(damage) else {
+            return Outcome::Unsupported("sa.weapon_procs: invalid hp drain input".into());
+        };
+        let Some(eh) = opt_f(exp, "heal") else {
+            return Outcome::Unsupported("sa.weapon_procs: missing expected.heal".into());
+        };
+        let mut diffs = Vec::new();
+        cmp_f("heal", eh, heal, &mut diffs);
+        return finish(diffs);
     }
     if let (Some(wid), Some(hp)) = (
         i(inputs, "weaponId").and_then(|x| u32::try_from(x).ok()),
         opt_f(inputs, "hp"),
     ) {
-        if let Some(exp_add) = opt_f(exp, "add") {
-            let add = critical_anger_add(wid, hp);
-            let mut diffs = Vec::new();
-            cmp_f("add", exp_add, add, &mut diffs);
-            return finish(diffs);
+        let (add, hp_cost, hp_after) = critical_anger_proc(wid, hp);
+        let mut diffs = Vec::new();
+        if let Some(ea) = opt_f(exp, "add") {
+            cmp_f("add", ea, add, &mut diffs);
         }
+        if let Some(ec) = opt_f(exp, "hpCost") {
+            cmp_f("hpCost", ec, hp_cost, &mut diffs);
+        }
+        if let Some(eh) = opt_f(exp, "hpAfter") {
+            cmp_f("hpAfter", eh, hp_after, &mut diffs);
+        }
+        return finish(diffs);
     }
-    Outcome::Unsupported(
-        "sa.weapon_procs: audit/drain/proc-chance vector lives in l2-server or static catalog"
-            .into(),
-    )
+    Outcome::Unsupported("sa.weapon_procs: unrecognized vector shape".into())
 }
 
 // ---------------------------------------------------------------------------

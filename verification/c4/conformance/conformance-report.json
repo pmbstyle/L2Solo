@@ -7,20 +7,20 @@
     "timestamps": false,
     "inputs": {
       "mapping.json": {
-        "sha256": "223d541cde1bc7589d48df1652970bbe4c8c74dcb725561a13297eddd52bba14",
-        "bytes": 630320
+        "sha256": "27a66ffd750c05a2fba60a90984824ab4e5dede191e700bd050c75980ae1f46c",
+        "bytes": 628983
       },
       "adapter-results.json": {
-        "sha256": "791584c640c390902e9b6aa85384ee19c2d463f6b6b3ee3949a7c9afe3ae940f",
-        "bytes": 242224
+        "sha256": "c9d1937d4fe4f605fe12fef3529f6f5a86275c2c8f6ed488474dc4a8e47a9be6",
+        "bytes": 224126
       },
       "existing-test-results.json": {
         "sha256": "b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6",
         "bytes": 6341
       },
       "blocking-rules.json": {
-        "sha256": "6152ad340a9ee7970b2695d06b4552f86c52ac5343baf2dd551dd47787d7297e",
-        "bytes": 6659
+        "sha256": "7b8e17b8ad295257019630e79f379541c944677b68312983f90b8165936c6e8d",
+        "bytes": 6761
       },
       "handoff-notes.md": {
         "sha256": "fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e",
@@ -46,16 +46,16 @@
       "executed": 300,
       "notExecuted": 16,
       "byStatus": {
-        "pass": 196,
+        "pass": 198,
         "fail": 4,
-        "unsupported": 100,
+        "unsupported": 98,
         "not-executed": 16
       },
       "byConformanceClass": {
-        "vector-executable": 294,
-        "known-divergence": 5,
+        "vector-executable": 298,
+        "known-divergence": 2,
         "uncovered": 1,
-        "runtime-path": 3,
+        "runtime-path": 2,
         "data-only": 11,
         "model-only": 2
       },
@@ -74,10 +74,10 @@
       "files": 103,
       "total": 7428,
       "adapterHandled": 7305,
-      "adapterSupported": 6698,
-      "adapterPass": 6688,
+      "adapterSupported": 6761,
+      "adapterPass": 6751,
       "adapterFail": 10,
-      "adapterUnsupported": 607,
+      "adapterUnsupported": 544,
       "executableByExistingOracleTests": 626,
       "fileLevelByExistingOracleTests": 626,
       "executedByExistingOracleTests": 549,
@@ -100,16 +100,16 @@
         "vectorsUpperBound": 495
       },
       "union": {
-        "lowerBound": 6752,
-        "upperBound": 6752,
+        "lowerBound": 6815,
+        "upperBound": 6815,
         "exact": true
       },
       "coverage": {
-        "adapterVerdictPct": 90.17,
+        "adapterVerdictPct": 91.02,
         "adapterHandledPct": 98.34,
         "existingOracleTestsPct": 7.39,
-        "combinedLowerBoundPct": 90.9,
-        "combinedUpperBoundPct": 90.9
+        "combinedLowerBoundPct": 91.75,
+        "combinedUpperBoundPct": 91.75
       },
       "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7428 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
     },
@@ -125,18 +125,18 @@
       "rules": 316,
       "rulesWithAdapter": 297,
       "rulesExecuted": 297,
-      "rulesSupported": 290,
-      "rulesFullyPassing": 193,
+      "rulesSupported": 294,
+      "rulesFullyPassing": 195,
       "rulesWithFailures": 4,
-      "rulesWithUnsupported": 101,
-      "rulesAllUnsupported": 7,
+      "rulesWithUnsupported": 99,
+      "rulesAllUnsupported": 3,
       "vectors": 7428,
       "executed": 7305,
-      "supported": 6698,
-      "rulesWithAdapterExecution": 290,
-      "pass": 6688,
+      "supported": 6761,
+      "rulesWithAdapterExecution": 294,
+      "pass": 6751,
       "fail": 10,
-      "unsupported": 607
+      "unsupported": 544
     },
     "failures": {
       "adapter": 10,
@@ -159,10 +159,10 @@
       "openRules": 0
     },
     "unsupported": {
-      "vectors": 607,
-      "rules": 101,
-      "allUnsupportedRules": 7,
-      "allUnsupportedVectors": 149
+      "vectors": 544,
+      "rules": 99,
+      "allUnsupportedRules": 3,
+      "allUnsupportedVectors": 80
     },
     "uncovered": {
       "rules": 1,
@@ -172,13 +172,13 @@
     "handoff": {
       "P0": 1,
       "P1": 2,
-      "P2": 1,
-      "none": 312,
+      "P2": 0,
+      "none": 313,
       "total": 316
     },
     "blocking": {
       "configured": true,
-      "rules": 196,
+      "rules": 198,
       "status": "pass",
       "existingTestsPass": true,
       "violations": 0
@@ -187,11 +187,11 @@
   "groups": {
     "advisory": {
       "description": "All mapped rules that are not listed in blocking-rules.json, together with adapter vector mismatches, unsupported vectors, uncovered/handoff items and runtime-path rules, are advisory: reported in conformance-report.{json,md} and uploaded as a CI artifact, but never fail the workflow.",
-      "ruleCount": 120
+      "ruleCount": 118
     },
     "blocking": {
       "description": "Blocking gate: the six existing C4 Rust conformance test binaries (always blocking and also exercised by pr-checks.yml) plus every rule id listed in blocking-rules.json. A blocking run fails when any existing test fails or the run is incomplete, or when any listed rule has a failing/unsupported vector or no passing executor result.",
-      "ruleCount": 196,
+      "ruleCount": 198,
       "rules": [
         "adena.wire_cap",
         "aggro.festival_swarm",
@@ -245,6 +245,7 @@
         "enchant.outcome_and_break",
         "enchant.stat_scaling",
         "enchant.valid_target",
+        "event.seven_signs_festival_kill",
         "exp.acquired_exp",
         "exp.kill_pipeline_rounding",
         "exp.kill_reward_eligibility",
@@ -297,6 +298,7 @@
         "pet.xp_rates_and_caps",
         "progression.exp_cap_award",
         "progression.level_resolution",
+        "progression.level_up_skills",
         "progression.max_level",
         "progression.overcap_policy",
         "pvp.flag_trigger",
@@ -402,35 +404,35 @@
   },
   "byConformanceClass": {
     "vector-executable": {
-      "rules": 294,
-      "executed": 294,
+      "rules": 298,
+      "executed": 298,
       "notExecuted": 0,
-      "passing": 196,
+      "passing": 198,
       "failing": 4,
-      "unsupported": 94,
+      "unsupported": 96,
       "byStatus": {
-        "pass": 196,
+        "pass": 198,
         "fail": 4,
-        "unsupported": 94,
+        "unsupported": 96,
         "not-executed": 0
       },
       "oracleVectors": {
-        "total": 7307,
+        "total": 7376,
         "executableByExistingOracleTests": 626,
         "executedByExistingOracleTests": 549,
-        "adapterHandled": 7234,
-        "adapterSupported": 6698,
-        "unionLowerBound": 6752,
-        "unionUpperBound": 6752
+        "adapterHandled": 7303,
+        "adapterSupported": 6761,
+        "unionLowerBound": 6815,
+        "unionUpperBound": 6815
       },
       "adapter": {
-        "rulesWithAdapter": 291,
-        "rulesExecuted": 291,
-        "supported": 6698,
-        "executed": 7234,
-        "pass": 6688,
+        "rulesWithAdapter": 295,
+        "rulesExecuted": 295,
+        "supported": 6761,
+        "executed": 7303,
+        "pass": 6751,
         "fail": 10,
-        "unsupported": 536,
+        "unsupported": 542,
         "allUnsupportedRules": 1
       },
       "existingTests": {
@@ -441,39 +443,39 @@
         "failedTests": 0,
         "missingTestRefs": 0
       },
-      "percentOfRules": 93.04
+      "percentOfRules": 94.3
     },
     "known-divergence": {
-      "rules": 5,
-      "executed": 4,
+      "rules": 2,
+      "executed": 1,
       "notExecuted": 1,
       "passing": 0,
       "failing": 0,
-      "unsupported": 4,
+      "unsupported": 1,
       "byStatus": {
         "pass": 0,
         "fail": 0,
-        "unsupported": 4,
+        "unsupported": 1,
         "not-executed": 1
       },
       "oracleVectors": {
-        "total": 65,
+        "total": 18,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 48,
+        "adapterHandled": 1,
         "adapterSupported": 0,
         "unionLowerBound": 0,
         "unionUpperBound": 0
       },
       "adapter": {
-        "rulesWithAdapter": 4,
-        "rulesExecuted": 4,
+        "rulesWithAdapter": 1,
+        "rulesExecuted": 1,
         "supported": 0,
-        "executed": 48,
+        "executed": 1,
         "pass": 0,
         "fail": 0,
-        "unsupported": 48,
-        "allUnsupportedRules": 4
+        "unsupported": 1,
+        "allUnsupportedRules": 1
       },
       "existingTests": {
         "rulesWithExistingTests": 0,
@@ -483,7 +485,7 @@
         "failedTests": 0,
         "missingTestRefs": 0
       },
-      "percentOfRules": 1.58
+      "percentOfRules": 0.63
     },
     "uncovered": {
       "rules": 1,
@@ -528,36 +530,36 @@
       "percentOfRules": 0.32
     },
     "runtime-path": {
-      "rules": 3,
-      "executed": 1,
+      "rules": 2,
+      "executed": 0,
       "notExecuted": 2,
       "passing": 0,
       "failing": 0,
-      "unsupported": 1,
+      "unsupported": 0,
       "byStatus": {
         "pass": 0,
         "fail": 0,
-        "unsupported": 1,
+        "unsupported": 0,
         "not-executed": 2
       },
       "oracleVectors": {
-        "total": 33,
+        "total": 11,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 22,
+        "adapterHandled": 0,
         "adapterSupported": 0,
         "unionLowerBound": 0,
         "unionUpperBound": 0
       },
       "adapter": {
-        "rulesWithAdapter": 1,
-        "rulesExecuted": 1,
+        "rulesWithAdapter": 0,
+        "rulesExecuted": 0,
         "supported": 0,
-        "executed": 22,
+        "executed": 0,
         "pass": 0,
         "fail": 0,
-        "unsupported": 22,
-        "allUnsupportedRules": 1
+        "unsupported": 0,
+        "allUnsupportedRules": 0
       },
       "existingTests": {
         "rulesWithExistingTests": 0,
@@ -567,7 +569,7 @@
         "failedTests": 0,
         "missingTestRefs": 0
       },
-      "percentOfRules": 0.95
+      "percentOfRules": 0.63
     },
     "data-only": {
       "rules": 11,
@@ -659,13 +661,13 @@
       "rules": 51,
       "executed": 51,
       "notExecuted": 0,
-      "passing": 39,
+      "passing": 41,
       "failing": 2,
-      "unsupported": 10,
+      "unsupported": 8,
       "byStatus": {
-        "pass": 39,
+        "pass": 41,
         "fail": 2,
-        "unsupported": 10,
+        "unsupported": 8,
         "not-executed": 0
       },
       "oracleVectors": {
@@ -673,19 +675,19 @@
         "executableByExistingOracleTests": 68,
         "executedByExistingOracleTests": 54,
         "adapterHandled": 2021,
-        "adapterSupported": 1864,
-        "unionLowerBound": 1864,
-        "unionUpperBound": 1864
+        "adapterSupported": 1917,
+        "unionLowerBound": 1917,
+        "unionUpperBound": 1917
       },
       "adapter": {
         "rulesWithAdapter": 51,
         "rulesExecuted": 51,
-        "supported": 1864,
+        "supported": 1917,
         "executed": 2021,
-        "pass": 1858,
+        "pass": 1911,
         "fail": 6,
-        "unsupported": 157,
-        "allUnsupportedRules": 4
+        "unsupported": 104,
+        "allUnsupportedRules": 1
       },
       "existingTests": {
         "rulesWithExistingTests": 24,
@@ -696,9 +698,7 @@
         "missingTestRefs": 0
       },
       "byClass": {
-        "vector-executable": 48,
-        "known-divergence": 2,
-        "runtime-path": 1
+        "vector-executable": 51
       }
     },
     "D2": {
@@ -763,19 +763,19 @@
         "executableByExistingOracleTests": 78,
         "executedByExistingOracleTests": 78,
         "adapterHandled": 2236,
-        "adapterSupported": 2066,
-        "unionLowerBound": 2072,
-        "unionUpperBound": 2072
+        "adapterSupported": 2076,
+        "unionLowerBound": 2082,
+        "unionUpperBound": 2082
       },
       "adapter": {
         "rulesWithAdapter": 70,
         "rulesExecuted": 70,
-        "supported": 2066,
+        "supported": 2076,
         "executed": 2236,
-        "pass": 2066,
+        "pass": 2076,
         "fail": 0,
-        "unsupported": 170,
-        "allUnsupportedRules": 1
+        "unsupported": 160,
+        "allUnsupportedRules": 0
       },
       "existingTests": {
         "rulesWithExistingTests": 23,
@@ -786,8 +786,7 @@
         "missingTestRefs": 0
       },
       "byClass": {
-        "vector-executable": 70,
-        "known-divergence": 1
+        "vector-executable": 71
       }
     },
     "D4": {
@@ -1021,10 +1020,10 @@
     "files": 103,
     "total": 7428,
     "adapterHandled": 7305,
-    "adapterSupported": 6698,
-    "adapterPass": 6688,
+    "adapterSupported": 6761,
+    "adapterPass": 6751,
     "adapterFail": 10,
-    "adapterUnsupported": 607,
+    "adapterUnsupported": 544,
     "executableByExistingOracleTests": 626,
     "fileLevelByExistingOracleTests": 626,
     "executedByExistingOracleTests": 549,
@@ -1047,16 +1046,16 @@
       "vectorsUpperBound": 495
     },
     "union": {
-      "lowerBound": 6752,
-      "upperBound": 6752,
+      "lowerBound": 6815,
+      "upperBound": 6815,
       "exact": true
     },
     "coverage": {
-      "adapterVerdictPct": 90.17,
+      "adapterVerdictPct": 91.02,
       "adapterHandledPct": 98.34,
       "existingOracleTestsPct": 7.39,
-      "combinedLowerBoundPct": 90.9,
-      "combinedUpperBoundPct": 90.9
+      "combinedLowerBoundPct": 91.75,
+      "combinedUpperBoundPct": 91.75
     },
     "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7428 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
   },
@@ -1152,18 +1151,18 @@
     "rules": 316,
     "rulesWithAdapter": 297,
     "rulesExecuted": 297,
-    "rulesSupported": 290,
-    "rulesFullyPassing": 193,
+    "rulesSupported": 294,
+    "rulesFullyPassing": 195,
     "rulesWithFailures": 4,
-    "rulesWithUnsupported": 101,
-    "rulesAllUnsupported": 7,
+    "rulesWithUnsupported": 99,
+    "rulesAllUnsupported": 3,
     "vectors": 7428,
     "executed": 7305,
-    "supported": 6698,
-    "rulesWithAdapterExecution": 290,
-    "pass": 6688,
+    "supported": 6761,
+    "rulesWithAdapterExecution": 294,
+    "pass": 6751,
     "fail": 10,
-    "unsupported": 607
+    "unsupported": 544
   },
   "failures": [
     {
@@ -1888,20 +1887,16 @@
     }
   },
   "unsupported": {
-    "vectors": 607,
-    "rules": 101,
-    "withMatchingDivergence": 73,
+    "vectors": 544,
+    "rules": 99,
+    "withMatchingDivergence": 71,
     "allUnsupported": {
-      "count": 7,
-      "vectors": 149,
+      "count": 3,
+      "vectors": 80,
       "ruleIds": [
         "clan_war.period_and_cooldown",
-        "death.npc_kill_item_drop",
-        "event.seven_signs_festival_kill",
         "exp.experience_table",
-        "progression.level_up_skills",
-        "prototype.geodata_model",
-        "sa.weapon_procs"
+        "prototype.geodata_model"
       ],
       "adapterExecutableRuleIds": [],
       "existingTestExecutableRuleIds": [
@@ -1909,11 +1904,7 @@
       ],
       "notExecutableRuleIds": [
         "clan_war.period_and_cooldown",
-        "death.npc_kill_item_drop",
-        "event.seven_signs_festival_kill",
-        "progression.level_up_skills",
-        "prototype.geodata_model",
-        "sa.weapon_procs"
+        "prototype.geodata_model"
       ]
     },
     "byRule": [
@@ -2015,33 +2006,6 @@
         }
       },
       {
-        "ruleId": "progression.level_up_skills",
-        "vectors": 22,
-        "messages": [
-          "level-up skill selection is implemented only in l2-server progression.rs; no pure-core function in permitted crates (tree data audit covered separately)"
-        ],
-        "matchingDivergenceIds": [
-          "progression.level_up_skills#1"
-        ],
-        "divergences": [
-          {
-            "id": "progression.level_up_skills#1",
-            "classification": "scope_note",
-            "severity": "low",
-            "summary": "Pre-cutover LevelUp.js/Skillset.js treat Lucky (194) and Expertise (239) as ordinary pLevel-1 skill-tree entries with no Lucky removal or Expertise grant at level-up; native follows the tree data. C4/Lisvus bonus-skill handling is not applied here and is recorded as a scope note, not a runtime discrepancy.",
-            "issue": null
-          }
-        ],
-        "allUnsupported": true,
-        "existingTestExecutable": false,
-        "assessment": {
-          "verdict": "unsupported",
-          "label": "all vectors unsupported - adapter cannot execute this rule (unsupported-shape limitation; not adapter-executable)",
-          "crosswalkApplied": false,
-          "note": "all 22 vector(s) unsupported: adapter-shape limitation, not adapter-executable; rule has no existing-test coverage, so it is not executable by the current harness; related documented divergence(s): progression.level_up_skills#1"
-        }
-      },
-      {
         "ruleId": "skill.cleanse_cancel_bane",
         "vectors": 21,
         "messages": [
@@ -2120,41 +2084,6 @@
         }
       },
       {
-        "ruleId": "death.npc_kill_item_drop",
-        "vectors": 19,
-        "messages": [
-          "runtime-only non-karma NPC-killer death drop branch (PlayerRateDrop config); no pure-core function in permitted crates"
-        ],
-        "matchingDivergenceIds": [
-          "death.npc_kill_item_drop#1",
-          "death.npc_kill_item_drop#2"
-        ],
-        "divergences": [
-          {
-            "id": "death.npc_kill_item_drop#1",
-            "classification": "runtime_gap",
-            "severity": "medium",
-            "summary": "C4/Lisvus NPC-killer non-karma PlayerRateDrop item-drop branch is absent in pre-cutover JS and native; native implements only the karma/PK branch. Reference plan vectors cover guards, chance classes, the 3-item limit, ineligible skip and RNG draw order; runtime remains deferred to issue 342.",
-            "issue": "https://github.com/TON14/L2Solo/issues/342"
-          },
-          {
-            "id": "death.npc_kill_item_drop#2",
-            "classification": "reference_divergence",
-            "severity": "low",
-            "summary": "Reference lists pinned: Lisvus PVP.properties non-droppable/pet item lists, L2PcInstance.onDieDropItem guards and item XML is_dropable=false (2,785 ids). Current fixed exclusions narrower; item taxonomy cross-link remains D2/DEC-10 and runtime gap #342.",
-            "issue": "https://github.com/TON14/L2Solo/issues/342"
-          }
-        ],
-        "allUnsupported": true,
-        "existingTestExecutable": false,
-        "assessment": {
-          "verdict": "unsupported",
-          "label": "all vectors unsupported - adapter cannot execute this rule (unsupported-shape limitation; not adapter-executable)",
-          "crosswalkApplied": false,
-          "note": "all 19 vector(s) unsupported: adapter-shape limitation, not adapter-executable; rule has no existing-test coverage, so it is not executable by the current harness; related documented divergence(s): death.npc_kill_item_drop#1, death.npc_kill_item_drop#2"
-        }
-      },
-      {
         "ruleId": "item.drop_restrictions_and_pet_metadata",
         "vectors": 17,
         "messages": [
@@ -2190,42 +2119,6 @@
         }
       },
       {
-        "ruleId": "sa.weapon_procs",
-        "vectors": 15,
-        "messages": [
-          "sa.weapon_procs: audit/drain/proc-chance vector lives in l2-server or static catalog",
-          "sa.weapon_procs: pure critical_anger_add omits hpCost/hpAfter drain state"
-        ],
-        "matchingDivergenceIds": [
-          "sa.weapon_procs#1",
-          "sa.weapon_procs#2"
-        ],
-        "divergences": [
-          {
-            "id": "sa.weapon_procs#1",
-            "classification": "implementation_gap",
-            "severity": "high",
-            "summary": "D3b-3: all 36 procs, 49 oncrit and 55 oncast weapon-SA active effects are dead data in native hot; WEAPON_SA.md combat behavior is not implemented.",
-            "issue": "https://github.com/TON14/L2Solo/issues/329"
-          },
-          {
-            "id": "sa.weapon_procs#2",
-            "classification": "reference_divergence",
-            "severity": "medium",
-            "summary": "Public C4 data/guides corroborate 120 s, activate_rate 20, basic_property WIT and 5% bindings; Mobius 30 s/MEN and Lisvus missing body are documented public divergences; frozen L2Solo 15 s catalog is an explicit compatibility policy override; four-build effect pump confirms action-block and no -50% speed modifiers. Final SA Magic Paralyze target: skills 3075/3079 are action-block/paralyze for 120 s with activate_rate 20, lv_bonus_rate 1, basic_property WIT, enemy_only/single, effect_point -100, magic levels 64/67 (3075 L1-2) and 46/49/52/55/28/61 (3079 L1-6); item bindings 5639 -> 3075 level 1 at 5%, 6315/7718 -> 3079 level 3 at 5%; no -50% speed modifiers. Order: 5% item proc roll first; on proc, resolve the SA skill through standard effect landing using activate_rate=20, lv_bonus_rate=1, magic level, basic_property WIT (+target WIT); activate_rate is a landing parameter, not a second proc roll; on success apply action-block/paralyze for 120 s. Frozen 15 s catalog differences are a compatibility policy override; data/runtime adoption is a Goal v15 one-pass clean-core runtime-equivalence obligation (#329).",
-            "issue": "https://github.com/TON14/L2Solo/issues/329"
-          }
-        ],
-        "allUnsupported": true,
-        "existingTestExecutable": false,
-        "assessment": {
-          "verdict": "unsupported",
-          "label": "all vectors unsupported - adapter cannot execute this rule (unsupported-shape limitation; not adapter-executable)",
-          "crosswalkApplied": false,
-          "note": "all 15 vector(s) unsupported: adapter-shape limitation, not adapter-executable; rule has no existing-test coverage, so it is not executable by the current harness; related documented divergence(s): sa.weapon_procs#1, sa.weapon_procs#2"
-        }
-      },
-      {
         "ruleId": "shop.price_resolution",
         "vectors": 14,
         "messages": [
@@ -2258,41 +2151,6 @@
           "label": "adapter limitation (not a mismatch)",
           "crosswalkApplied": false,
           "note": "adapter limitation (not a mismatch); related documented divergence(s): shop.price_resolution#1, shop.price_resolution#2"
-        }
-      },
-      {
-        "ruleId": "event.seven_signs_festival_kill",
-        "vectors": 13,
-        "messages": [
-          "Seven Signs festival kill override lives in l2-server SevenSignsState/kill_rewards; no pure-core function in permitted crates"
-        ],
-        "matchingDivergenceIds": [
-          "event.seven_signs_festival_kill#1",
-          "event.seven_signs_festival_kill#2"
-        ],
-        "divergences": [
-          {
-            "id": "event.seven_signs_festival_kill#1",
-            "classification": "runtime_gap",
-            "severity": "medium",
-            "summary": "Native Seven Signs has no festival rooms/waves/festivalRun tags or kill override; festival deaths also lack the quartering context (issues 333, 295).",
-            "issue": "https://github.com/TON14/L2Solo/issues/333"
-          },
-          {
-            "id": "event.seven_signs_festival_kill#2",
-            "classification": "documented_exception",
-            "severity": "low",
-            "summary": "Offering tiers 1/2/5 match Lisvus setOfferingBonus/default; festival room gating, distance 1300 and tag-consumption order are L2Solo event design. Runtime festival gap remains #333.",
-            "issue": "https://github.com/TON14/L2Solo/issues/333"
-          }
-        ],
-        "allUnsupported": true,
-        "existingTestExecutable": false,
-        "assessment": {
-          "verdict": "unsupported",
-          "label": "all vectors unsupported - adapter cannot execute this rule (unsupported-shape limitation; not adapter-executable)",
-          "crosswalkApplied": false,
-          "note": "all 13 vector(s) unsupported: adapter-shape limitation, not adapter-executable; rule has no existing-test coverage, so it is not executable by the current harness; related documented divergence(s): event.seven_signs_festival_kill#1, event.seven_signs_festival_kill#2"
         }
       },
       {
@@ -3404,6 +3262,45 @@
         }
       },
       {
+        "ruleId": "sa.weapon_procs",
+        "vectors": 5,
+        "messages": [
+          "sa.weapon_procs: static catalog/unmodeled-chance vector 'proc-5606'",
+          "sa.weapon_procs: static catalog/unmodeled-chance vector 'proc-magic-paralyze-bindings'",
+          "sa.weapon_procs: static catalog/unmodeled-chance vector 'proc-magic-paralyze-data'",
+          "sa.weapon_procs: static catalog/unmodeled-chance vector 'sa-proc-audit'",
+          "sa.weapon_procs: static catalog/unmodeled-chance vector 'sa-proc-samples'"
+        ],
+        "matchingDivergenceIds": [
+          "sa.weapon_procs#1",
+          "sa.weapon_procs#2"
+        ],
+        "divergences": [
+          {
+            "id": "sa.weapon_procs#1",
+            "classification": "implementation_gap",
+            "severity": "high",
+            "summary": "D3b-3: all 36 procs, 49 oncrit and 55 oncast weapon-SA active effects are dead data in native hot; WEAPON_SA.md combat behavior is not implemented.",
+            "issue": "https://github.com/TON14/L2Solo/issues/329"
+          },
+          {
+            "id": "sa.weapon_procs#2",
+            "classification": "reference_divergence",
+            "severity": "medium",
+            "summary": "Public C4 data/guides corroborate 120 s, activate_rate 20, basic_property WIT and 5% bindings; Mobius 30 s/MEN and Lisvus missing body are documented public divergences; frozen L2Solo 15 s catalog is an explicit compatibility policy override; four-build effect pump confirms action-block and no -50% speed modifiers. Final SA Magic Paralyze target: skills 3075/3079 are action-block/paralyze for 120 s with activate_rate 20, lv_bonus_rate 1, basic_property WIT, enemy_only/single, effect_point -100, magic levels 64/67 (3075 L1-2) and 46/49/52/55/28/61 (3079 L1-6); item bindings 5639 -> 3075 level 1 at 5%, 6315/7718 -> 3079 level 3 at 5%; no -50% speed modifiers. Order: 5% item proc roll first; on proc, resolve the SA skill through standard effect landing using activate_rate=20, lv_bonus_rate=1, magic level, basic_property WIT (+target WIT); activate_rate is a landing parameter, not a second proc roll; on success apply action-block/paralyze for 120 s. Frozen 15 s catalog differences are a compatibility policy override; data/runtime adoption is a Goal v15 one-pass clean-core runtime-equivalence obligation (#329).",
+            "issue": "https://github.com/TON14/L2Solo/issues/329"
+          }
+        ],
+        "allUnsupported": false,
+        "existingTestExecutable": false,
+        "assessment": {
+          "verdict": "unsupported",
+          "label": "adapter limitation (not a mismatch)",
+          "crosswalkApplied": false,
+          "note": "adapter limitation (not a mismatch); related documented divergence(s): sa.weapon_procs#1, sa.weapon_procs#2"
+        }
+      },
+      {
         "ruleId": "skill.hot_mana_hot",
         "vectors": 5,
         "messages": [
@@ -4098,6 +3995,41 @@
           "label": "adapter limitation (not a mismatch)",
           "crosswalkApplied": false,
           "note": "adapter limitation (not a mismatch); related documented divergence(s): crit.physical_skill#1, crit.physical_skill#2"
+        }
+      },
+      {
+        "ruleId": "death.npc_kill_item_drop",
+        "vectors": 1,
+        "messages": [
+          "death.npc_kill_item_drop: static config-defaults audit vector"
+        ],
+        "matchingDivergenceIds": [
+          "death.npc_kill_item_drop#1",
+          "death.npc_kill_item_drop#2"
+        ],
+        "divergences": [
+          {
+            "id": "death.npc_kill_item_drop#1",
+            "classification": "runtime_gap",
+            "severity": "medium",
+            "summary": "C4/Lisvus NPC-killer non-karma PlayerRateDrop item-drop branch is absent in pre-cutover JS and native; native implements only the karma/PK branch. Reference plan vectors cover guards, chance classes, the 3-item limit, ineligible skip and RNG draw order; runtime remains deferred to issue 342.",
+            "issue": "https://github.com/TON14/L2Solo/issues/342"
+          },
+          {
+            "id": "death.npc_kill_item_drop#2",
+            "classification": "reference_divergence",
+            "severity": "low",
+            "summary": "Reference lists pinned: Lisvus PVP.properties non-droppable/pet item lists, L2PcInstance.onDieDropItem guards and item XML is_dropable=false (2,785 ids). Current fixed exclusions narrower; item taxonomy cross-link remains D2/DEC-10 and runtime gap #342.",
+            "issue": "https://github.com/TON14/L2Solo/issues/342"
+          }
+        ],
+        "allUnsupported": false,
+        "existingTestExecutable": false,
+        "assessment": {
+          "verdict": "unsupported",
+          "label": "adapter limitation (not a mismatch)",
+          "crosswalkApplied": false,
+          "note": "adapter limitation (not a mismatch); related documented divergence(s): death.npc_kill_item_drop#1, death.npc_kill_item_drop#2"
         }
       },
       {
@@ -5449,117 +5381,9 @@
       },
       {
         "ruleId": "death.npc_kill_item_drop",
-        "vectorId": "drop-roll-hit-one-unequipped",
-        "file": "npc-death-drop.json",
-        "message": "runtime-only non-karma NPC-killer death drop branch (PlayerRateDrop config); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "death.npc_kill_item_drop",
-        "vectorId": "drop-roll-miss",
-        "file": "npc-death-drop.json",
-        "message": "runtime-only non-karma NPC-killer death drop branch (PlayerRateDrop config); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "death.npc_kill_item_drop",
-        "vectorId": "equipped-armor-25",
-        "file": "npc-death-drop.json",
-        "message": "runtime-only non-karma NPC-killer death drop branch (PlayerRateDrop config); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "death.npc_kill_item_drop",
-        "vectorId": "equipped-weapon-5",
-        "file": "npc-death-drop.json",
-        "message": "runtime-only non-karma NPC-killer death drop branch (PlayerRateDrop config); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "death.npc_kill_item_drop",
-        "vectorId": "equipped-weapon-5-miss",
-        "file": "npc-death-drop.json",
-        "message": "runtime-only non-karma NPC-killer death drop branch (PlayerRateDrop config); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "death.npc_kill_item_drop",
-        "vectorId": "ineligible-items-skip-roll",
-        "file": "npc-death-drop.json",
-        "message": "runtime-only non-karma NPC-killer death drop branch (PlayerRateDrop config); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "death.npc_kill_item_drop",
-        "vectorId": "limit-3-stops-rolling",
-        "file": "npc-death-drop.json",
-        "message": "runtime-only non-karma NPC-killer death drop branch (PlayerRateDrop config); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "death.npc_kill_item_drop",
         "vectorId": "lisvus-config-defaults",
         "file": "npc-death-drop.json",
-        "message": "runtime-only non-karma NPC-killer death drop branch (PlayerRateDrop config); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "death.npc_kill_item_drop",
-        "vectorId": "no-killer-none",
-        "file": "npc-death-drop.json",
-        "message": "runtime-only non-karma NPC-killer death drop branch (PlayerRateDrop config); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "death.npc_kill_item_drop",
-        "vectorId": "npc-killer-festival-exempt",
-        "file": "npc-death-drop.json",
-        "message": "runtime-only non-karma NPC-killer death drop branch (PlayerRateDrop config); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "death.npc_kill_item_drop",
-        "vectorId": "npc-killer-gm-exempt",
-        "file": "npc-death-drop.json",
-        "message": "runtime-only non-karma NPC-killer death drop branch (PlayerRateDrop config); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "death.npc_kill_item_drop",
-        "vectorId": "npc-killer-level-4-exempt",
-        "file": "npc-death-drop.json",
-        "message": "runtime-only non-karma NPC-killer death drop branch (PlayerRateDrop config); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "death.npc_kill_item_drop",
-        "vectorId": "npc-killer-level-5-eligible",
-        "file": "npc-death-drop.json",
-        "message": "runtime-only non-karma NPC-killer death drop branch (PlayerRateDrop config); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "death.npc_kill_item_drop",
-        "vectorId": "npc-killer-lucky-raid-exempt",
-        "file": "npc-death-drop.json",
-        "message": "runtime-only non-karma NPC-killer death drop branch (PlayerRateDrop config); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "death.npc_kill_item_drop",
-        "vectorId": "npc-killer-mutual-war-exempt",
-        "file": "npc-death-drop.json",
-        "message": "runtime-only non-karma NPC-killer death drop branch (PlayerRateDrop config); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "death.npc_kill_item_drop",
-        "vectorId": "npc-killer-normal",
-        "file": "npc-death-drop.json",
-        "message": "runtime-only non-karma NPC-killer death drop branch (PlayerRateDrop config); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "death.npc_kill_item_drop",
-        "vectorId": "npc-killer-pvp-zone-playable-exempt",
-        "file": "npc-death-drop.json",
-        "message": "runtime-only non-karma NPC-killer death drop branch (PlayerRateDrop config); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "death.npc_kill_item_drop",
-        "vectorId": "player-killer-karma-branch",
-        "file": "npc-death-drop.json",
-        "message": "runtime-only non-karma NPC-killer death drop branch (PlayerRateDrop config); no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "death.npc_kill_item_drop",
-        "vectorId": "unequipped-item-roll-miss-at-70",
-        "file": "npc-death-drop.json",
-        "message": "runtime-only non-karma NPC-killer death drop branch (PlayerRateDrop config); no pure-core function in permitted crates"
+        "message": "death.npc_kill_item_drop: static config-defaults audit vector"
       },
       {
         "ruleId": "death.quarter_penalty",
@@ -5722,84 +5546,6 @@
         "vectorId": "stack-family-order-audit",
         "file": "effects.json",
         "message": "effect.stack_displacement: data-audit vector"
-      },
-      {
-        "ruleId": "event.seven_signs_festival_kill",
-        "vectorId": "actor-not-member",
-        "file": "event-festival.json",
-        "message": "Seven Signs festival kill override lives in l2-server SevenSignsState/kill_rewards; no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "event.seven_signs_festival_kill",
-        "vectorId": "after-end",
-        "file": "event-festival.json",
-        "message": "Seven Signs festival kill override lives in l2-server SevenSignsState/kill_rewards; no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "event.seven_signs_festival_kill",
-        "vectorId": "already-counted",
-        "file": "event-festival.json",
-        "message": "Seven Signs festival kill override lives in l2-server SevenSignsState/kill_rewards; no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "event.seven_signs_festival_kill",
-        "vectorId": "chest-offering-5",
-        "file": "event-festival.json",
-        "message": "Seven Signs festival kill override lives in l2-server SevenSignsState/kill_rewards; no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "event.seven_signs_festival_kill",
-        "vectorId": "distance-1300-allowed",
-        "file": "event-festival.json",
-        "message": "Seven Signs festival kill override lives in l2-server SevenSignsState/kill_rewards; no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "event.seven_signs_festival_kill",
-        "vectorId": "distance-1301-rejected",
-        "file": "event-festival.json",
-        "message": "Seven Signs festival kill override lives in l2-server SevenSignsState/kill_rewards; no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "event.seven_signs_festival_kill",
-        "vectorId": "no-active-run",
-        "file": "event-festival.json",
-        "message": "Seven Signs festival kill override lives in l2-server SevenSignsState/kill_rewards; no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "event.seven_signs_festival_kill",
-        "vectorId": "no-session-actor",
-        "file": "event-festival.json",
-        "message": "Seven Signs festival kill override lives in l2-server SevenSignsState/kill_rewards; no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "event.seven_signs_festival_kill",
-        "vectorId": "primary-offering-1",
-        "file": "event-festival.json",
-        "message": "Seven Signs festival kill override lives in l2-server SevenSignsState/kill_rewards; no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "event.seven_signs_festival_kill",
-        "vectorId": "round-not-admitted",
-        "file": "event-festival.json",
-        "message": "Seven Signs festival kill override lives in l2-server SevenSignsState/kill_rewards; no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "event.seven_signs_festival_kill",
-        "vectorId": "secondary-offering-2",
-        "file": "event-festival.json",
-        "message": "Seven Signs festival kill override lives in l2-server SevenSignsState/kill_rewards; no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "event.seven_signs_festival_kill",
-        "vectorId": "start-mismatch",
-        "file": "event-festival.json",
-        "message": "Seven Signs festival kill override lives in l2-server SevenSignsState/kill_rewards; no pure-core function in permitted crates"
-      },
-      {
-        "ruleId": "event.seven_signs_festival_kill",
-        "vectorId": "untagged-npc-normal-rewards",
-        "file": "event-festival.json",
-        "message": "Seven Signs festival kill override lives in l2-server SevenSignsState/kill_rewards; no pure-core function in permitted crates"
       },
       {
         "ruleId": "exp.exp_mul_application",
@@ -7110,138 +6856,6 @@
         "message": "pet.reward_pipeline: ownerShare=0 / servitorPenalty=0.3 split is pre-cutover JS/model policy absent from dependency pure crates; verified native l2-server has no owner-share or servitor-penalty reward stage (servitor_exp_penalty_pct is unused by runtime); only the zero-share/zero-penalty control shape is executable"
       },
       {
-        "ruleId": "progression.level_up_skills",
-        "vectorId": "class-0-level-1",
-        "file": "progression-level-up.json",
-        "message": "level-up skill selection is implemented only in l2-server progression.rs; no pure-core function in permitted crates (tree data audit covered separately)"
-      },
-      {
-        "ruleId": "progression.level_up_skills",
-        "vectorId": "class-0-level-10",
-        "file": "progression-level-up.json",
-        "message": "level-up skill selection is implemented only in l2-server progression.rs; no pure-core function in permitted crates (tree data audit covered separately)"
-      },
-      {
-        "ruleId": "progression.level_up_skills",
-        "vectorId": "class-0-level-20",
-        "file": "progression-level-up.json",
-        "message": "level-up skill selection is implemented only in l2-server progression.rs; no pure-core function in permitted crates (tree data audit covered separately)"
-      },
-      {
-        "ruleId": "progression.level_up_skills",
-        "vectorId": "class-0-level-40",
-        "file": "progression-level-up.json",
-        "message": "level-up skill selection is implemented only in l2-server progression.rs; no pure-core function in permitted crates (tree data audit covered separately)"
-      },
-      {
-        "ruleId": "progression.level_up_skills",
-        "vectorId": "class-0-level-5",
-        "file": "progression-level-up.json",
-        "message": "level-up skill selection is implemented only in l2-server progression.rs; no pure-core function in permitted crates (tree data audit covered separately)"
-      },
-      {
-        "ruleId": "progression.level_up_skills",
-        "vectorId": "class-0-level-78",
-        "file": "progression-level-up.json",
-        "message": "level-up skill selection is implemented only in l2-server progression.rs; no pure-core function in permitted crates (tree data audit covered separately)"
-      },
-      {
-        "ruleId": "progression.level_up_skills",
-        "vectorId": "class-10-level-1",
-        "file": "progression-level-up.json",
-        "message": "level-up skill selection is implemented only in l2-server progression.rs; no pure-core function in permitted crates (tree data audit covered separately)"
-      },
-      {
-        "ruleId": "progression.level_up_skills",
-        "vectorId": "class-10-level-10",
-        "file": "progression-level-up.json",
-        "message": "level-up skill selection is implemented only in l2-server progression.rs; no pure-core function in permitted crates (tree data audit covered separately)"
-      },
-      {
-        "ruleId": "progression.level_up_skills",
-        "vectorId": "class-10-level-20",
-        "file": "progression-level-up.json",
-        "message": "level-up skill selection is implemented only in l2-server progression.rs; no pure-core function in permitted crates (tree data audit covered separately)"
-      },
-      {
-        "ruleId": "progression.level_up_skills",
-        "vectorId": "class-10-level-40",
-        "file": "progression-level-up.json",
-        "message": "level-up skill selection is implemented only in l2-server progression.rs; no pure-core function in permitted crates (tree data audit covered separately)"
-      },
-      {
-        "ruleId": "progression.level_up_skills",
-        "vectorId": "class-10-level-78",
-        "file": "progression-level-up.json",
-        "message": "level-up skill selection is implemented only in l2-server progression.rs; no pure-core function in permitted crates (tree data audit covered separately)"
-      },
-      {
-        "ruleId": "progression.level_up_skills",
-        "vectorId": "class-118-level-40",
-        "file": "progression-level-up.json",
-        "message": "level-up skill selection is implemented only in l2-server progression.rs; no pure-core function in permitted crates (tree data audit covered separately)"
-      },
-      {
-        "ruleId": "progression.level_up_skills",
-        "vectorId": "class-118-level-78",
-        "file": "progression-level-up.json",
-        "message": "level-up skill selection is implemented only in l2-server progression.rs; no pure-core function in permitted crates (tree data audit covered separately)"
-      },
-      {
-        "ruleId": "progression.level_up_skills",
-        "vectorId": "class-44-level-20",
-        "file": "progression-level-up.json",
-        "message": "level-up skill selection is implemented only in l2-server progression.rs; no pure-core function in permitted crates (tree data audit covered separately)"
-      },
-      {
-        "ruleId": "progression.level_up_skills",
-        "vectorId": "class-44-level-40",
-        "file": "progression-level-up.json",
-        "message": "level-up skill selection is implemented only in l2-server progression.rs; no pure-core function in permitted crates (tree data audit covered separately)"
-      },
-      {
-        "ruleId": "progression.level_up_skills",
-        "vectorId": "class-44-level-78",
-        "file": "progression-level-up.json",
-        "message": "level-up skill selection is implemented only in l2-server progression.rs; no pure-core function in permitted crates (tree data audit covered separately)"
-      },
-      {
-        "ruleId": "progression.level_up_skills",
-        "vectorId": "level-1-initial-awards",
-        "file": "progression-level-up.json",
-        "message": "level-up skill selection is implemented only in l2-server progression.rs; no pure-core function in permitted crates (tree data audit covered separately)"
-      },
-      {
-        "ruleId": "progression.level_up_skills",
-        "vectorId": "multi-level-jump-final-level-once",
-        "file": "progression-level-up.json",
-        "message": "level-up skill selection is implemented only in l2-server progression.rs; no pure-core function in permitted crates (tree data audit covered separately)"
-      },
-      {
-        "ruleId": "progression.level_up_skills",
-        "vectorId": "no-downgrade-owned-higher",
-        "file": "progression-level-up.json",
-        "message": "level-up skill selection is implemented only in l2-server progression.rs; no pure-core function in permitted crates (tree data audit covered separately)"
-      },
-      {
-        "ruleId": "progression.level_up_skills",
-        "vectorId": "non-tree-skill-not-awarded",
-        "file": "progression-level-up.json",
-        "message": "level-up skill selection is implemented only in l2-server progression.rs; no pure-core function in permitted crates (tree data audit covered separately)"
-      },
-      {
-        "ruleId": "progression.level_up_skills",
-        "vectorId": "tree-data-coverage",
-        "file": "progression-level-up.json",
-        "message": "level-up skill selection is implemented only in l2-server progression.rs; no pure-core function in permitted crates (tree data audit covered separately)"
-      },
-      {
-        "ruleId": "progression.level_up_skills",
-        "vectorId": "unknown-class-no-awards",
-        "file": "progression-level-up.json",
-        "message": "level-up skill selection is implemented only in l2-server progression.rs; no pure-core function in permitted crates (tree data audit covered separately)"
-      },
-      {
         "ruleId": "prototype.geodata_model",
         "vectorId": "geodata-proof-inventory",
         "file": "d4-prototype-boundary.json",
@@ -7491,91 +7105,31 @@
         "ruleId": "sa.weapon_procs",
         "vectorId": "proc-5606",
         "file": "sa-sets-enchant.json",
-        "message": "sa.weapon_procs: audit/drain/proc-chance vector lives in l2-server or static catalog"
-      },
-      {
-        "ruleId": "sa.weapon_procs",
-        "vectorId": "proc-chance-proc-chance-boundary",
-        "file": "sa-sets-enchant.json",
-        "message": "sa.weapon_procs: audit/drain/proc-chance vector lives in l2-server or static catalog"
-      },
-      {
-        "ruleId": "sa.weapon_procs",
-        "vectorId": "proc-chance-proc-chance-fail",
-        "file": "sa-sets-enchant.json",
-        "message": "sa.weapon_procs: audit/drain/proc-chance vector lives in l2-server or static catalog"
-      },
-      {
-        "ruleId": "sa.weapon_procs",
-        "vectorId": "proc-chance-proc-chance-pass",
-        "file": "sa-sets-enchant.json",
-        "message": "sa.weapon_procs: audit/drain/proc-chance vector lives in l2-server or static catalog"
-      },
-      {
-        "ruleId": "sa.weapon_procs",
-        "vectorId": "proc-critical-anger",
-        "file": "sa-sets-enchant.json",
-        "message": "sa.weapon_procs: pure critical_anger_add omits hpCost/hpAfter drain state"
-      },
-      {
-        "ruleId": "sa.weapon_procs",
-        "vectorId": "proc-critical-anger-hp12",
-        "file": "sa-sets-enchant.json",
-        "message": "sa.weapon_procs: pure critical_anger_add omits hpCost/hpAfter drain state"
-      },
-      {
-        "ruleId": "sa.weapon_procs",
-        "vectorId": "proc-critical-drain-cap",
-        "file": "sa-sets-enchant.json",
-        "message": "sa.weapon_procs: audit/drain/proc-chance vector lives in l2-server or static catalog"
-      },
-      {
-        "ruleId": "sa.weapon_procs",
-        "vectorId": "proc-critical-drain-low-damage",
-        "file": "sa-sets-enchant.json",
-        "message": "sa.weapon_procs: audit/drain/proc-chance vector lives in l2-server or static catalog"
-      },
-      {
-        "ruleId": "sa.weapon_procs",
-        "vectorId": "proc-critical-drain-missing-hp",
-        "file": "sa-sets-enchant.json",
-        "message": "sa.weapon_procs: audit/drain/proc-chance vector lives in l2-server or static catalog"
-      },
-      {
-        "ruleId": "sa.weapon_procs",
-        "vectorId": "proc-hp-drain-3pct",
-        "file": "sa-sets-enchant.json",
-        "message": "sa.weapon_procs: audit/drain/proc-chance vector lives in l2-server or static catalog"
-      },
-      {
-        "ruleId": "sa.weapon_procs",
-        "vectorId": "proc-hp-drain-cp-excluded",
-        "file": "sa-sets-enchant.json",
-        "message": "sa.weapon_procs: audit/drain/proc-chance vector lives in l2-server or static catalog"
+        "message": "sa.weapon_procs: static catalog/unmodeled-chance vector 'proc-5606'"
       },
       {
         "ruleId": "sa.weapon_procs",
         "vectorId": "proc-magic-paralyze-bindings",
         "file": "sa-sets-enchant.json",
-        "message": "sa.weapon_procs: audit/drain/proc-chance vector lives in l2-server or static catalog"
+        "message": "sa.weapon_procs: static catalog/unmodeled-chance vector 'proc-magic-paralyze-bindings'"
       },
       {
         "ruleId": "sa.weapon_procs",
         "vectorId": "proc-magic-paralyze-data",
         "file": "sa-sets-enchant.json",
-        "message": "sa.weapon_procs: audit/drain/proc-chance vector lives in l2-server or static catalog"
+        "message": "sa.weapon_procs: static catalog/unmodeled-chance vector 'proc-magic-paralyze-data'"
       },
       {
         "ruleId": "sa.weapon_procs",
         "vectorId": "sa-proc-audit",
         "file": "sa-sets-enchant.json",
-        "message": "sa.weapon_procs: audit/drain/proc-chance vector lives in l2-server or static catalog"
+        "message": "sa.weapon_procs: static catalog/unmodeled-chance vector 'sa-proc-audit'"
       },
       {
         "ruleId": "sa.weapon_procs",
         "vectorId": "sa-proc-samples",
         "file": "sa-sets-enchant.json",
-        "message": "sa.weapon_procs: audit/drain/proc-chance vector lives in l2-server or static catalog"
+        "message": "sa.weapon_procs: static catalog/unmodeled-chance vector 'sa-proc-samples'"
       },
       {
         "ruleId": "sets.armor_set_bonus",
@@ -8696,14 +8250,14 @@
     "counts": {
       "P0": 1,
       "P1": 2,
-      "P2": 1,
-      "none": 312,
+      "P2": 0,
+      "none": 313,
       "total": 316
     },
     "mappingTotals": {
       "handoffP0": 1,
       "handoffP1": 2,
-      "handoffP2": 1,
+      "handoffP2": 0,
       "uncovered": 1
     },
     "P0": [
@@ -8867,59 +8421,7 @@
         }
       }
     ],
-    "P2": [
-      {
-        "ruleId": "progression.level_up_skills",
-        "domain": "D1",
-        "title": "Level-up class skill award selection and non-downgrading upsert",
-        "conformanceClass": "runtime-path",
-        "handoffPriority": "P2",
-        "reason": "runtime-path: no pure-core executor (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); runtime implementation exists (2 symbol(s)) and needs a headless l2-server + temp SQLite DB (character progression/skill-state flow) harness. gapStatus=closed; adapter registered but all 22 vectors are Unsupported (shape/runtime limitation); falls back to runtime-path.",
-        "issue": null,
-        "status": "unsupported",
-        "executed": true,
-        "oracleVectors": {
-          "total": 22,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 22,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/progression-level-up.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": true,
-          "hasAdapter": true,
-          "executed": 22,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 22
-        },
-        "rustImpl": {
-          "pureCore": [],
-          "runtime": [
-            "crates/l2-server/src/game_server/progression.rs::award_skills_for_class_and_level",
-            "crates/l2-server/src/game_server/progression.rs::apply_level_up_sequence"
-          ]
-        },
-        "knownDivergences": 1,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      }
-    ]
+    "P2": []
   },
   "blocking": {
     "configured": true,
@@ -8976,6 +8478,7 @@
       "enchant.outcome_and_break",
       "enchant.stat_scaling",
       "enchant.valid_target",
+      "event.seven_signs_festival_kill",
       "exp.acquired_exp",
       "exp.kill_pipeline_rounding",
       "exp.kill_reward_eligibility",
@@ -9028,6 +8531,7 @@
       "pet.xp_rates_and_caps",
       "progression.exp_cap_award",
       "progression.level_resolution",
+      "progression.level_up_skills",
       "progression.max_level",
       "progression.overcap_policy",
       "pvp.flag_trigger",
@@ -9383,6 +8887,11 @@
         "reasons": []
       },
       {
+        "ruleId": "event.seven_signs_festival_kill",
+        "status": "pass",
+        "reasons": []
+      },
+      {
         "ruleId": "exp.acquired_exp",
         "status": "pass",
         "reasons": []
@@ -9639,6 +9148,11 @@
       },
       {
         "ruleId": "progression.level_resolution",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "progression.level_up_skills",
         "status": "pass",
         "reasons": []
       },
@@ -10585,13 +10099,13 @@
       "ruleId": "death.npc_kill_item_drop",
       "domain": "D1",
       "title": "C4 non-karma NPC-killer death item-drop branch (PlayerRateDrop)",
-      "conformanceClass": "known-divergence",
+      "conformanceClass": "vector-executable",
       "handoffPriority": "none",
       "classification": "tested-only",
       "leanStatus": "math-model",
       "issue": "https://github.com/TON14/L2Solo/issues/342",
       "knownDivergences": 2,
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) reference_divergence, runtime_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable; adapter registered but all 19 vectors are Unsupported (shape/runtime limitation); falls back to known-divergence.",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 18/19 vectors (pass 18, fail 0, unsupported 1).",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -10602,16 +10116,16 @@
       "executed": true,
       "status": "unsupported",
       "reasons": [
-        "adapter: 19 vector(s) unsupported"
+        "adapter: 1 vector(s) unsupported"
       ],
       "oracleVectors": {
         "total": 19,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 19,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterSupported": 18,
+        "unionLowerBound": 18,
+        "unionUpperBound": 18
       },
       "oracleFiles": [
         "oracle-vectors/npc-death-drop.json"
@@ -10661,11 +10175,11 @@
         "hasAdapter": true,
         "vectors": 19,
         "executed": 19,
-        "supported": 0,
-        "pass": 0,
+        "supported": 18,
+        "pass": 18,
         "fail": 0,
-        "unsupported": 19,
-        "allUnsupported": true
+        "unsupported": 1,
+        "allUnsupported": false
       },
       "existingTests": {
         "referenced": [],
@@ -10891,13 +10405,13 @@
       "ruleId": "event.seven_signs_festival_kill",
       "domain": "D1",
       "title": "Seven Signs Festival run NPC kill override and offerings",
-      "conformanceClass": "known-divergence",
+      "conformanceClass": "vector-executable",
       "handoffPriority": "none",
       "classification": "tested-only",
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/333",
       "knownDivergences": 2,
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) documented_exception, runtime_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable; adapter registered but all 13 vectors are Unsupported (shape/runtime limitation); falls back to known-divergence.",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 13/13 vectors (pass 13, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -10906,20 +10420,20 @@
           "crates/l2-server/src/game_server/death.rs::on_player_died"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
-      "status": "unsupported",
+      "status": "pass",
       "reasons": [
-        "adapter: 13 vector(s) unsupported"
+        "adapter: 13/13 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 13,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 13,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterSupported": 13,
+        "unionLowerBound": 13,
+        "unionUpperBound": 13
       },
       "oracleFiles": [
         "oracle-vectors/event-festival.json"
@@ -10928,34 +10442,7 @@
         "event.seven_signs_festival_kill#1",
         "event.seven_signs_festival_kill#2"
       ],
-      "divergenceAssessment": {
-        "kind": "unsupported",
-        "verdict": "unsupported",
-        "label": "adapter limitation (not a mismatch)",
-        "matchingDivergenceIds": [
-          "event.seven_signs_festival_kill#1",
-          "event.seven_signs_festival_kill#2"
-        ],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "adapter limitation (not a mismatch); related documented divergence(s): event.seven_signs_festival_kill#1, event.seven_signs_festival_kill#2",
-        "divergences": [
-          {
-            "id": "event.seven_signs_festival_kill#1",
-            "classification": "runtime_gap",
-            "severity": "medium",
-            "summary": "Native Seven Signs has no festival rooms/waves/festivalRun tags or kill override; festival deaths also lack the quartering context (issues 333, 295).",
-            "issue": "https://github.com/TON14/L2Solo/issues/333"
-          },
-          {
-            "id": "event.seven_signs_festival_kill#2",
-            "classification": "documented_exception",
-            "severity": "low",
-            "summary": "Offering tiers 1/2/5 match Lisvus setOfferingBonus/default; festival room gating, distance 1300 and tag-consumption order are L2Solo event design. Runtime festival gap remains #333.",
-            "issue": "https://github.com/TON14/L2Solo/issues/333"
-          }
-        ]
-      },
+      "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -10967,11 +10454,11 @@
         "hasAdapter": true,
         "vectors": 13,
         "executed": 13,
-        "supported": 0,
-        "pass": 0,
+        "supported": 13,
+        "pass": 13,
         "fail": 0,
-        "unsupported": 13,
-        "allUnsupported": true
+        "unsupported": 0,
+        "allUnsupported": false
       },
       "existingTests": {
         "referenced": [],
@@ -12756,13 +12243,13 @@
       "ruleId": "progression.level_up_skills",
       "domain": "D1",
       "title": "Level-up class skill award selection and non-downgrading upsert",
-      "conformanceClass": "runtime-path",
-      "handoffPriority": "P2",
+      "conformanceClass": "vector-executable",
+      "handoffPriority": "none",
       "classification": "tested-only",
       "leanStatus": "proven",
       "issue": null,
       "knownDivergences": 1,
-      "reason": "runtime-path: no pure-core executor (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); runtime implementation exists (2 symbol(s)) and needs a headless l2-server + temp SQLite DB (character progression/skill-state flow) harness. gapStatus=closed; adapter registered but all 22 vectors are Unsupported (shape/runtime limitation); falls back to runtime-path.",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 22/22 vectors (pass 22, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -12770,20 +12257,20 @@
           "crates/l2-server/src/game_server/progression.rs::apply_level_up_sequence"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
-      "status": "unsupported",
+      "status": "pass",
       "reasons": [
-        "adapter: 22 vector(s) unsupported"
+        "adapter: 22/22 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 22,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 22,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterSupported": 22,
+        "unionLowerBound": 22,
+        "unionUpperBound": 22
       },
       "oracleFiles": [
         "oracle-vectors/progression-level-up.json"
@@ -12791,26 +12278,7 @@
       "referenceDivergenceIds": [
         "progression.level_up_skills#1"
       ],
-      "divergenceAssessment": {
-        "kind": "unsupported",
-        "verdict": "unsupported",
-        "label": "adapter limitation (not a mismatch)",
-        "matchingDivergenceIds": [
-          "progression.level_up_skills#1"
-        ],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "adapter limitation (not a mismatch); related documented divergence(s): progression.level_up_skills#1",
-        "divergences": [
-          {
-            "id": "progression.level_up_skills#1",
-            "classification": "scope_note",
-            "severity": "low",
-            "summary": "Pre-cutover LevelUp.js/Skillset.js treat Lucky (194) and Expertise (239) as ordinary pLevel-1 skill-tree entries with no Lucky removal or Expertise grant at level-up; native follows the tree data. C4/Lisvus bonus-skill handling is not applied here and is recorded as a scope note, not a runtime discrepancy.",
-            "issue": null
-          }
-        ]
-      },
+      "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -12822,11 +12290,11 @@
         "hasAdapter": true,
         "vectors": 22,
         "executed": 22,
-        "supported": 0,
-        "pass": 0,
+        "supported": 22,
+        "pass": 22,
         "fail": 0,
-        "unsupported": 22,
-        "allUnsupported": true
+        "unsupported": 0,
+        "allUnsupported": false
       },
       "existingTests": {
         "referenced": [],
@@ -21370,13 +20838,13 @@
       "ruleId": "sa.weapon_procs",
       "domain": "D3",
       "title": "Weapon SA active critical/magic procs, HP/critical drains and Critical Anger",
-      "conformanceClass": "known-divergence",
+      "conformanceClass": "vector-executable",
       "handoffPriority": "none",
       "classification": "open-gap",
       "leanStatus": "math-model",
       "issue": "https://github.com/TON14/L2Solo/issues/329",
       "knownDivergences": 2,
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap, reference_divergence (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable; adapter registered but all 15 vectors are Unsupported (shape/runtime limitation); falls back to known-divergence.",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 10/15 vectors (pass 10, fail 0, unsupported 5).",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -21389,16 +20857,16 @@
       "executed": true,
       "status": "unsupported",
       "reasons": [
-        "adapter: 15 vector(s) unsupported"
+        "adapter: 5 vector(s) unsupported"
       ],
       "oracleVectors": {
         "total": 15,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 15,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterSupported": 10,
+        "unionLowerBound": 10,
+        "unionUpperBound": 10
       },
       "oracleFiles": [
         "oracle-vectors/sa-sets-enchant.json"
@@ -21448,11 +20916,11 @@
         "hasAdapter": true,
         "vectors": 15,
         "executed": 15,
-        "supported": 0,
-        "pass": 0,
+        "supported": 10,
+        "pass": 10,
         "fail": 0,
-        "unsupported": 15,
-        "allUnsupported": true
+        "unsupported": 5,
+        "allUnsupported": false
       },
       "existingTests": {
         "referenced": [],

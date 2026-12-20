@@ -55,6 +55,28 @@ pub fn cleanse_matches(
     }
 }
 
+/// Selects the last entry in `levels` whose `p_level(item) <= target_level` (zero-allocation).
+#[inline]
+pub fn select_tree_skill_by<T>(
+    levels: &[T],
+    target_level: i32,
+    p_level: impl Fn(&T) -> i32,
+) -> Option<&T> {
+    levels.iter().rfind(|item| p_level(item) <= target_level)
+}
+
+/// Selects the last `(p_level, requested_level)` entry whose `p_level <= target_level`.
+#[inline]
+pub fn select_tree_skill_level(levels: &[(i32, i32)], target_level: i32) -> Option<(i32, i32)> {
+    select_tree_skill_by(levels, target_level, |&(p_lv, _)| p_lv).copied()
+}
+
+/// Non-downgrading skill-upsert check: returns `true` only when `resolved_level > stored_level`.
+#[inline]
+pub fn should_upsert_skill_level(stored_level: i32, resolved_level: i32) -> bool {
+    resolved_level > stored_level
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -80,5 +102,17 @@ mod tests {
         assert!(cleanse_matches("poison", "poison", 101, 3, Some("poison"), None, Some(3)));
         assert!(!cleanse_matches("poison", "poison", 101, 4, Some("poison"), None, Some(3)));
         assert!(!cleanse_matches("poison", "poison", 101, 1, None, None, None));
+    }
+
+    #[test]
+    fn tree_skill_selection_and_non_downgrade_match_c4() {
+        let levels = [(1, 1), (5, 3), (10, 6), (15, 9)];
+        assert_eq!(select_tree_skill_level(&levels, 0), None);
+        assert_eq!(select_tree_skill_level(&levels, 1), Some((1, 1)));
+        assert_eq!(select_tree_skill_level(&levels, 7), Some((5, 3)));
+        assert_eq!(select_tree_skill_level(&levels, 40), Some((15, 9)));
+        assert!(!should_upsert_skill_level(9, 6));
+        assert!(!should_upsert_skill_level(6, 6));
+        assert!(should_upsert_skill_level(2, 6));
     }
 }
