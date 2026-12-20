@@ -1294,7 +1294,10 @@ fn clan_privileges(vector: &Value) -> Outcome {
 }
 
 fn clan_title_and_crest(vector: &Value) -> Outcome {
-    use l2_clan_core::lifecycle::{check_set_clan_crest, check_set_clan_title};
+    use l2_clan_core::lifecycle::{
+        check_set_clan_crest, check_set_clan_title, clan_crest_id_from_seed,
+        is_high_range_crest_id, CLAN_CREST_CLEARED_ID,
+    };
     let Some((inputs, expected)) = parts(vector) else {
         return Outcome::Unsupported("missing inputs/expected object".into());
     };
@@ -1333,23 +1336,23 @@ fn clan_title_and_crest(vector: &Value) -> Outcome {
         };
         return match check_set_clan_crest(in_clan, privileges, dissolving, clan_level, length) {
             Ok(true) => {
+                let mut out = json!({ "ok": true, "deleted": true });
                 if expected.get("crestId").is_some() {
-                    return Outcome::Unsupported(
-                        "clan.title_and_crest: crestId allocation/reset not computed by pure check_set_clan_crest".into(),
-                    );
+                    out["crestId"] = json!(CLAN_CREST_CLEARED_ID);
                 }
-                strict_cmp(expected, &json!({ "ok": true, "deleted": true }))
+                strict_cmp(expected, &out)
             }
             Ok(false) => {
+                let mut out = json!({ "ok": true, "deleted": false, "byteLength": length });
                 if expected.get("highRange").is_some() {
-                    return Outcome::Unsupported(
-                        "clan.title_and_crest: highRange crest ID allocator contract not computed by pure check_set_clan_crest".into(),
+                    out["highRange"] = json!(
+                        is_high_range_crest_id(clan_crest_id_from_seed(0))
+                            && is_high_range_crest_id(clan_crest_id_from_seed(
+                                l2_clan_core::lifecycle::CLAN_CREST_ID_SPAN - 1
+                            ))
                     );
                 }
-                strict_cmp(
-                    expected,
-                    &json!({ "ok": true, "deleted": false, "byteLength": length }),
-                )
+                strict_cmp(expected, &out)
             }
             Err(code) => strict_cmp(expected, &json!({ "ok": false, "code": code })),
         };

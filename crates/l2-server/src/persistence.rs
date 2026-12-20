@@ -392,19 +392,13 @@ fn serialize_macro_commands(commands: &[MacroCommandRecord]) -> String {
     serde_json::Value::Array(items).to_string()
 }
 
-/// C4 crest ids live in the client's high random range so the local `Crest.utx`
-/// cache cannot alias another crest. The reference draws ids from
-/// `randomInt(0x10000000, 0x80000000)`, i.e. `0x1000_0000..=0x7fff_ffff`.
-const MIN_CLAN_CREST_ID: i32 = 0x1000_0000;
-const MAX_CLAN_CREST_ID: i32 = i32::MAX;
-const CLAN_CREST_ID_SPAN: u64 = 0x7000_0000;
-const CLAN_CREST_RETRY_LIMIT: u64 = 32;
+use l2_clan_core::lifecycle::{
+    clan_crest_id_from_seed, CLAN_CREST_CLEARED_ID, MAX_CLAN_CREST_ID, MIN_CLAN_CREST_ID,
+};
+#[cfg(test)]
+use l2_clan_core::lifecycle::CLAN_CREST_ID_SPAN;
 
-/// Maps a 64-bit seed into the C4 high crest-id range.
-fn clan_crest_id_from_seed(seed: u64) -> i32 {
-    let offset = seed % CLAN_CREST_ID_SPAN;
-    (u64::from(MIN_CLAN_CREST_ID as u32) + offset) as i32
-}
+const CLAN_CREST_RETRY_LIMIT: u64 = 32;
 
 /// Builds an unpredictable-enough seed without adding an RNG dependency:
 /// `RandomState` is OS/thread seeded and mixed with the wall-clock nanoseconds
@@ -1118,8 +1112,8 @@ impl WorldStore {
         }
         let crest_id = if data.is_empty() {
             tx.execute(
-                "UPDATE clans SET crestId = 0 WHERE id = ?1",
-                params![clan_id],
+                "UPDATE clans SET crestId = ?1 WHERE id = ?2",
+                params![CLAN_CREST_CLEARED_ID, clan_id],
             )
             .map_err(sql_err)?;
             None

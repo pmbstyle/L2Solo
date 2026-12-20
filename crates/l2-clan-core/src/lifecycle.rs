@@ -395,6 +395,28 @@ pub fn check_set_clan_title(
     Ok(())
 }
 
+/// C4 cleared crest id (`clan.title_and_crest`).
+pub const CLAN_CREST_CLEARED_ID: i32 = 0;
+
+/// C4 crest ids live in the client's high random range so the local `Crest.utx`
+/// cache cannot alias another crest (`0x1000_0000..=0x7fff_ffff`).
+pub const MIN_CLAN_CREST_ID: i32 = 0x1000_0000;
+pub const MAX_CLAN_CREST_ID: i32 = i32::MAX;
+pub const CLAN_CREST_ID_SPAN: u64 = 0x7000_0000;
+
+/// Maps a 64-bit seed into the C4 high crest-id range (`0x1000_0000..=0x7fff_ffff`).
+#[inline]
+pub fn clan_crest_id_from_seed(seed: u64) -> i32 {
+    let offset = seed % CLAN_CREST_ID_SPAN;
+    (u64::from(MIN_CLAN_CREST_ID as u32) + offset) as i32
+}
+
+/// Returns whether `id` falls within the C4 high random crest-id range.
+#[inline]
+pub fn is_high_range_crest_id(id: i32) -> bool {
+    (MIN_CLAN_CREST_ID..=MAX_CLAN_CREST_ID).contains(&id)
+}
+
 /// Checks C4 clan crest upload/clear eligibility. Returns `true` when `length == 0` (clear/delete).
 pub fn check_set_clan_crest(
     in_clan: bool,
@@ -744,4 +766,24 @@ pub fn evaluate_alliance_cooldowns(days_since_dissolve: i64, hours_since_oust: i
         days_since_dissolve >= ALLIANCE_CREATE_AFTER_DISSOLVE_DAYS,
         hours_since_oust >= ALLIANCE_OUST_DISMISS_PENALTY_HOURS,
     )
+}
+
+#[cfg(test)]
+mod crest_id_tests {
+    use super::*;
+
+    #[test]
+    fn crest_id_mapping_stays_in_high_range_and_cleared_is_zero() {
+        assert_eq!(CLAN_CREST_CLEARED_ID, 0);
+        assert!(!is_high_range_crest_id(CLAN_CREST_CLEARED_ID));
+        assert!(!is_high_range_crest_id(MIN_CLAN_CREST_ID - 1));
+        assert_eq!(clan_crest_id_from_seed(0), MIN_CLAN_CREST_ID);
+        assert_eq!(
+            clan_crest_id_from_seed(CLAN_CREST_ID_SPAN - 1),
+            MAX_CLAN_CREST_ID
+        );
+        for seed in [0u64, 1, 12_345, CLAN_CREST_ID_SPAN, u64::MAX] {
+            assert!(is_high_range_crest_id(clan_crest_id_from_seed(seed)));
+        }
+    }
 }

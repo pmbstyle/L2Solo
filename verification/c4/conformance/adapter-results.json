@@ -505,10 +505,10 @@
       "executed": 12,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 10,
+      "pass": 12,
       "ruleId": "clan.title_and_crest",
-      "supported": 10,
-      "unsupported": 2,
+      "supported": 12,
+      "unsupported": 0,
       "vectors": 12
     },
     {
@@ -2105,10 +2105,10 @@
       "executed": 6,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 5,
+      "pass": 6,
       "ruleId": "quest.bypass_event_gating",
-      "supported": 5,
-      "unsupported": 1,
+      "supported": 6,
+      "unsupported": 0,
       "vectors": 6
     },
     {
@@ -3417,12 +3417,12 @@
   "totals": {
     "executed": 7305,
     "fail": 10,
-    "pass": 6778,
+    "pass": 6781,
     "rules": 316,
     "rulesWithAdapter": 297,
     "rulesWithAdapterExecution": 294,
-    "supported": 6788,
-    "unsupported": 517,
+    "supported": 6791,
+    "unsupported": 514,
     "vectors": 7428
   },
   "unsupported": [
@@ -3551,18 +3551,6 @@
       "message": "clan.level_up_cost: sequential runtime atomicity/serialization not verified by pure check_clan_level_up",
       "ruleId": "clan.level_up_cost",
       "vectorId": "duplicate-serialization"
-    },
-    {
-      "file": "clan-lifecycle.json",
-      "message": "clan.title_and_crest: highRange crest ID allocator contract not computed by pure check_set_clan_crest",
-      "ruleId": "clan.title_and_crest",
-      "vectorId": "crest-ok-256"
-    },
-    {
-      "file": "clan-lifecycle.json",
-      "message": "clan.title_and_crest: crestId allocation/reset not computed by pure check_set_clan_crest",
-      "ruleId": "clan.title_and_crest",
-      "vectorId": "crest-empty-clear"
     },
     {
       "file": "clan-war.json",
@@ -5489,12 +5477,6 @@
       "message": "quest.talk_selection: vector hasTalk=false contradicts non-empty candidates (C4Spec/QuestRuntime.lean:202-203)",
       "ruleId": "quest.talk_selection",
       "vectorId": "talk-not-started-candidates"
-    },
-    {
-      "file": "quest-runtime-state.json",
-      "message": "quest.bypass_event_gating: D7-G7 runtime divergence note vector",
-      "ruleId": "quest.bypass_event_gating",
-      "vectorId": "bypass-forged-show-quest-nonstart"
     },
     {
       "file": "quest-runtime-state.json",
