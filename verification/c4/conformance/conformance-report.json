@@ -7,24 +7,24 @@
     "timestamps": false,
     "inputs": {
       "mapping.json": {
-        "sha256": "811ce404077da776aead6d9ae24417d4ac47fced263f8e14c003052f7e749db8",
-        "bytes": 628993
+        "sha256": "fbbd2a7a3295e64292f17482d1811b068ae641852f7658df7bdb60b3204f18fc",
+        "bytes": 628992
       },
       "adapter-results.json": {
-        "sha256": "6b85f5412f6f60940c90c1fcdca8cc1ba1dc78a94e791cecb29c9e76165a9183",
-        "bytes": 197145
+        "sha256": "a6df5a9fe711d0dfe623906acb2222f1e329d73564f151638d4f1d85195c5592",
+        "bytes": 194491
       },
       "existing-test-results.json": {
         "sha256": "b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6",
         "bytes": 6341
       },
       "blocking-rules.json": {
-        "sha256": "831e532be0c852762d8cdaa048100c190ca3cbbe1d0c91ea9370ba4182e4c683",
-        "bytes": 7401
+        "sha256": "b94437dc202ee991a05c5fa432a5386c04a78dd7835719c82675903db036540f",
+        "bytes": 7424
       },
       "runtime-wiring.json": {
-        "sha256": "d2c0119441ef7ac724380555bd5b31c37901bb698fb3c8106a11f577bc65ccd6",
-        "bytes": 61955
+        "sha256": "52382acba3f7db527109fc4dbfa680f83478aee24a46f43b0a64d372841b6fe2",
+        "bytes": 62663
       },
       "handoff-notes.md": {
         "sha256": "fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e",
@@ -35,8 +35,8 @@
         "bytes": 738814
       },
       "divergence-crosswalk.json": {
-        "sha256": "acdd59d6daa26b8b0aefec301a5bc47c1625c2dcf86a2eb048f9bc68dffedb2b",
-        "bytes": 2876
+        "sha256": "9eeb366000d658a9c2fac52be7a6043a68058b3975b7d2074775f6dcc1dbbd4f",
+        "bytes": 2553
       },
       "model-corrections.json": {
         "sha256": "4f4ab24a5b3211ee73312ff2201943743030e2814b432e58a1ac057689387b3a",
@@ -50,8 +50,8 @@
       "executed": 300,
       "notExecuted": 16,
       "byStatus": {
-        "pass": 219,
-        "fail": 4,
+        "pass": 220,
+        "fail": 3,
         "unsupported": 77,
         "not-executed": 16
       },
@@ -78,10 +78,10 @@
       "files": 103,
       "total": 7428,
       "adapterHandled": 7305,
-      "adapterSupported": 6849,
-      "adapterPass": 6839,
-      "adapterFail": 10,
-      "adapterUnsupported": 456,
+      "adapterSupported": 6850,
+      "adapterPass": 6843,
+      "adapterFail": 7,
+      "adapterUnsupported": 455,
       "executableByExistingOracleTests": 626,
       "fileLevelByExistingOracleTests": 626,
       "executedByExistingOracleTests": 549,
@@ -104,16 +104,16 @@
         "vectorsUpperBound": 496
       },
       "union": {
-        "lowerBound": 6902,
-        "upperBound": 6902,
+        "lowerBound": 6903,
+        "upperBound": 6903,
         "exact": true
       },
       "coverage": {
-        "adapterVerdictPct": 92.21,
+        "adapterVerdictPct": 92.22,
         "adapterHandledPct": 98.34,
         "existingOracleTestsPct": 7.39,
-        "combinedLowerBoundPct": 92.92,
-        "combinedUpperBoundPct": 92.92
+        "combinedLowerBoundPct": 92.93,
+        "combinedUpperBoundPct": 92.93
       },
       "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7428 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
     },
@@ -130,27 +130,27 @@
       "rulesWithAdapter": 297,
       "rulesExecuted": 297,
       "rulesSupported": 294,
-      "rulesFullyPassing": 216,
-      "rulesWithFailures": 4,
-      "rulesWithUnsupported": 78,
+      "rulesFullyPassing": 217,
+      "rulesWithFailures": 3,
+      "rulesWithUnsupported": 77,
       "rulesAllUnsupported": 3,
       "vectors": 7428,
       "executed": 7305,
-      "supported": 6849,
+      "supported": 6850,
       "rulesWithAdapterExecution": 294,
-      "pass": 6839,
-      "fail": 10,
-      "unsupported": 456
+      "pass": 6843,
+      "fail": 7,
+      "unsupported": 455
     },
     "failures": {
-      "adapter": 10,
+      "adapter": 7,
       "existingTests": 0
     },
     "mismatches": {
-      "vectors": 10,
-      "rules": 4,
-      "documentedRules": 4,
-      "documentedVectors": 10,
+      "vectors": 7,
+      "rules": 3,
+      "documentedRules": 3,
+      "documentedVectors": 7,
       "newFindingRules": 0,
       "newFindingVectors": 0,
       "existingTestFailures": 0
@@ -163,8 +163,8 @@
       "openRules": 0
     },
     "unsupported": {
-      "vectors": 456,
-      "rules": 78,
+      "vectors": 455,
+      "rules": 77,
       "allUnsupportedRules": 3,
       "allUnsupportedVectors": 80
     },
@@ -182,14 +182,14 @@
     },
     "blocking": {
       "configured": true,
-      "rules": 219,
+      "rules": 220,
       "status": "pass",
       "existingTestsPass": true,
       "violations": 0,
       "runtimeWiring": {
-        "total": 219,
-        "runtimeWired": 187,
-        "coreOnly": 26,
+        "total": 220,
+        "runtimeWired": 189,
+        "coreOnly": 25,
         "dataOnly": 6
       }
     }
@@ -197,13 +197,14 @@
   "groups": {
     "advisory": {
       "description": "All mapped rules that are not listed in blocking-rules.json, together with adapter vector mismatches, unsupported vectors, uncovered/handoff items and runtime-path rules, are advisory: reported in conformance-report.{json,md} and uploaded as a CI artifact, but never fail the workflow.",
-      "ruleCount": 97
+      "ruleCount": 96
     },
     "blocking": {
       "description": "Blocking gate: the six existing C4 Rust conformance test binaries (always blocking and also exercised by pr-checks.yml) plus every rule id listed in blocking-rules.json. A blocking run fails when any existing test fails or the run is incomplete, or when any listed rule has a failing/unsupported vector or no passing executor result.",
-      "ruleCount": 219,
+      "ruleCount": 220,
       "rules": [
         "adena.wire_cap",
+        "aggro.detection",
         "aggro.festival_swarm",
         "aggro.social_assist",
         "aggro.spawn_grace",
@@ -438,12 +439,12 @@
       "rules": 298,
       "executed": 298,
       "notExecuted": 0,
-      "passing": 219,
-      "failing": 4,
+      "passing": 220,
+      "failing": 3,
       "unsupported": 75,
       "byStatus": {
-        "pass": 219,
-        "fail": 4,
+        "pass": 220,
+        "fail": 3,
         "unsupported": 75,
         "not-executed": 0
       },
@@ -452,18 +453,18 @@
         "executableByExistingOracleTests": 626,
         "executedByExistingOracleTests": 549,
         "adapterHandled": 7303,
-        "adapterSupported": 6849,
-        "unionLowerBound": 6902,
-        "unionUpperBound": 6902
+        "adapterSupported": 6850,
+        "unionLowerBound": 6903,
+        "unionUpperBound": 6903
       },
       "adapter": {
         "rulesWithAdapter": 295,
         "rulesExecuted": 295,
-        "supported": 6849,
+        "supported": 6850,
         "executed": 7303,
-        "pass": 6839,
-        "fail": 10,
-        "unsupported": 454,
+        "pass": 6843,
+        "fail": 7,
+        "unsupported": 453,
         "allUnsupportedRules": 1
       },
       "existingTests": {
@@ -824,12 +825,12 @@
       "rules": 43,
       "executed": 43,
       "notExecuted": 0,
-      "passing": 28,
-      "failing": 1,
+      "passing": 29,
+      "failing": 0,
       "unsupported": 14,
       "byStatus": {
-        "pass": 28,
-        "fail": 1,
+        "pass": 29,
+        "fail": 0,
         "unsupported": 14,
         "not-executed": 0
       },
@@ -838,18 +839,18 @@
         "executableByExistingOracleTests": 296,
         "executedByExistingOracleTests": 296,
         "adapterHandled": 864,
-        "adapterSupported": 810,
-        "unionLowerBound": 810,
-        "unionUpperBound": 810
+        "adapterSupported": 811,
+        "unionLowerBound": 811,
+        "unionUpperBound": 811
       },
       "adapter": {
         "rulesWithAdapter": 43,
         "rulesExecuted": 43,
-        "supported": 810,
+        "supported": 811,
         "executed": 864,
-        "pass": 807,
-        "fail": 3,
-        "unsupported": 54,
+        "pass": 811,
+        "fail": 0,
+        "unsupported": 53,
         "allUnsupportedRules": 1
       },
       "existingTests": {
@@ -1051,10 +1052,10 @@
     "files": 103,
     "total": 7428,
     "adapterHandled": 7305,
-    "adapterSupported": 6849,
-    "adapterPass": 6839,
-    "adapterFail": 10,
-    "adapterUnsupported": 456,
+    "adapterSupported": 6850,
+    "adapterPass": 6843,
+    "adapterFail": 7,
+    "adapterUnsupported": 455,
     "executableByExistingOracleTests": 626,
     "fileLevelByExistingOracleTests": 626,
     "executedByExistingOracleTests": 549,
@@ -1077,16 +1078,16 @@
       "vectorsUpperBound": 496
     },
     "union": {
-      "lowerBound": 6902,
-      "upperBound": 6902,
+      "lowerBound": 6903,
+      "upperBound": 6903,
       "exact": true
     },
     "coverage": {
-      "adapterVerdictPct": 92.21,
+      "adapterVerdictPct": 92.22,
       "adapterHandledPct": 98.34,
       "existingOracleTestsPct": 7.39,
-      "combinedLowerBoundPct": 92.92,
-      "combinedUpperBoundPct": 92.92
+      "combinedLowerBoundPct": 92.93,
+      "combinedUpperBoundPct": 92.93
     },
     "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7428 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
   },
@@ -1183,70 +1184,19 @@
     "rulesWithAdapter": 297,
     "rulesExecuted": 297,
     "rulesSupported": 294,
-    "rulesFullyPassing": 216,
-    "rulesWithFailures": 4,
-    "rulesWithUnsupported": 78,
+    "rulesFullyPassing": 217,
+    "rulesWithFailures": 3,
+    "rulesWithUnsupported": 77,
     "rulesAllUnsupported": 3,
     "vectors": 7428,
     "executed": 7305,
-    "supported": 6849,
+    "supported": 6850,
     "rulesWithAdapterExecution": 294,
-    "pass": 6839,
-    "fail": 10,
-    "unsupported": 456
+    "pass": 6843,
+    "fail": 7,
+    "unsupported": 455
   },
   "failures": [
-    {
-      "ruleId": "aggro.detection",
-      "vectorId": "festival-member-swarm-range-1200",
-      "file": "aggro-detection.json",
-      "message": "out.engages: expected true, actual false; note: pure sweep_aggro has no festival-run/member/swarm state (documented aggro.detection#1)",
-      "expected": {
-        "engages": true
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "aggro.detection#1"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "aggro.detection#1 (implementation_gap: LOS treated clear, no festival-run state) explains the current out.engages mismatches (festival member/nonmember, no-los)."
-    },
-    {
-      "ruleId": "aggro.detection",
-      "vectorId": "festival-nonmember",
-      "file": "aggro-detection.json",
-      "message": "out.engages: expected false, actual true; note: pure sweep_aggro has no festival-run/member/swarm state (documented aggro.detection#1)",
-      "expected": {
-        "engages": false
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "aggro.detection#1"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "aggro.detection#1 (implementation_gap: LOS treated clear, no festival-run state) explains the current out.engages mismatches (festival member/nonmember, no-los)."
-    },
-    {
-      "ruleId": "aggro.detection",
-      "vectorId": "no-los",
-      "file": "aggro-detection.json",
-      "message": "out.engages: expected false, actual true; note: pure sweep_aggro has no LOS input and treats LOS as clear (documented aggro.detection#1)",
-      "expected": {
-        "engages": false
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "aggro.detection#1"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "aggro.detection#1 (implementation_gap: LOS treated clear, no festival-run state) explains the current out.engages mismatches (festival member/nonmember, no-los)."
-    },
     {
       "ruleId": "pvp.config_defaults",
       "vectorId": "lisvus-and-native-config-audit",
@@ -1446,10 +1396,10 @@
   ],
   "mismatchAnalysis": {
     "counts": {
-      "rules": 4,
-      "vectors": 10,
-      "documentedRules": 4,
-      "documentedVectors": 10,
+      "rules": 3,
+      "vectors": 7,
+      "documentedRules": 3,
+      "documentedVectors": 7,
       "newFindingRules": 0,
       "newFindingVectors": 0
     },
@@ -1572,54 +1522,6 @@
         }
       },
       {
-        "ruleId": "aggro.detection",
-        "domain": "D4",
-        "title": "1 Hz auto-aggro detection: range, Z, silent, raid, siege guard, festival and grace",
-        "conformanceClass": "vector-executable",
-        "vectors": 3,
-        "vectorIds": [
-          "festival-member-swarm-range-1200",
-          "festival-nonmember",
-          "no-los"
-        ],
-        "matchingDivergenceIds": [
-          "aggro.detection#1"
-        ],
-        "divergences": [
-          {
-            "id": "aggro.detection#1",
-            "classification": "implementation_gap",
-            "severity": "high",
-            "summary": "Aggro sweep skips hot bots/summons, treats LOS as clear, never sets FLAG_SIEGE_GUARD and has no festival-run state; town guards are 2-D with no LOS/siege exclusion.",
-            "issue": "https://github.com/TON14/L2Solo/issues/296"
-          }
-        ],
-        "assessment": {
-          "verdict": "documented",
-          "label": "documented divergence (confirm; not new)",
-          "crosswalkApplied": true,
-          "note": "aggro.detection#1 (implementation_gap: LOS treated clear, no festival-run state) explains the current out.engages mismatches (festival member/nonmember, no-los)."
-        },
-        "trackingIssue": null,
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-hot-world-core/src/aosoa.rs::sweep_aggro"
-          ],
-          "runtime": [
-            "crates/l2-server/src/game_server/combat.rs::tick_npc_aggro",
-            "crates/l2-server/src/game_server/combat.rs::enter_npc_combat"
-          ]
-        },
-        "issue": "https://github.com/TON14/L2Solo/issues/296",
-        "knownDivergences": 1,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
         "ruleId": "pvp.config_defaults",
         "domain": "D5",
         "title": "C4/Lisvus PvP, karma, party and request config defaults audit",
@@ -1672,15 +1574,6 @@
     "source": "divergence-crosswalk.json",
     "present": true,
     "entries": [
-      {
-        "ruleId": "aggro.detection",
-        "verdict": "explained",
-        "divergenceIds": [
-          "aggro.detection#1"
-        ],
-        "applied": true,
-        "note": "aggro.detection#1 (implementation_gap: LOS treated clear, no festival-run state) explains the current out.engages mismatches (festival member/nonmember, no-los)."
-      },
       {
         "ruleId": "exp.exp_mul_application",
         "verdict": "explained",
@@ -1900,9 +1793,9 @@
     }
   },
   "unsupported": {
-    "vectors": 456,
-    "rules": 78,
-    "withMatchingDivergence": 57,
+    "vectors": 455,
+    "rules": 77,
+    "withMatchingDivergence": 56,
     "allUnsupported": {
       "count": 3,
       "vectors": 80,
@@ -3516,33 +3409,6 @@
         }
       },
       {
-        "ruleId": "aggro.detection",
-        "vectors": 1,
-        "messages": [
-          "data-invariant aggro range table audit vector (data/Npcs/aggro-ranges.json)"
-        ],
-        "matchingDivergenceIds": [
-          "aggro.detection#1"
-        ],
-        "divergences": [
-          {
-            "id": "aggro.detection#1",
-            "classification": "implementation_gap",
-            "severity": "high",
-            "summary": "Aggro sweep skips hot bots/summons, treats LOS as clear, never sets FLAG_SIEGE_GUARD and has no festival-run state; town guards are 2-D with no LOS/siege exclusion.",
-            "issue": "https://github.com/TON14/L2Solo/issues/296"
-          }
-        ],
-        "allUnsupported": false,
-        "existingTestExecutable": false,
-        "assessment": {
-          "verdict": "unsupported",
-          "label": "adapter limitation (not a mismatch)",
-          "crosswalkApplied": true,
-          "note": "adapter limitation (not a mismatch); related documented divergence(s): aggro.detection#1"
-        }
-      },
-      {
         "ruleId": "alliance.management",
         "vectors": 1,
         "messages": [
@@ -4284,12 +4150,6 @@
       }
     ],
     "entries": [
-      {
-        "ruleId": "aggro.detection",
-        "vectorId": "aggro-range-table-audit",
-        "file": "aggro-detection.json",
-        "message": "data-invariant aggro range table audit vector (data/Npcs/aggro-ranges.json)"
-      },
       {
         "ruleId": "aggro.hate_table",
         "vectorId": "add-negative",
@@ -7284,6 +7144,7 @@
     "configured": true,
     "ruleIds": [
       "adena.wire_cap",
+      "aggro.detection",
       "aggro.festival_swarm",
       "aggro.social_assist",
       "aggro.spawn_grace",
@@ -7506,6 +7367,12 @@
     "rules": [
       {
         "ruleId": "adena.wire_cap",
+        "status": "pass",
+        "wiring": "runtime-wired",
+        "reasons": []
+      },
+      {
+        "ruleId": "aggro.detection",
         "status": "pass",
         "wiring": "runtime-wired",
         "reasons": []
@@ -8461,7 +8328,7 @@
       {
         "ruleId": "servitor.exp_penalty",
         "status": "pass",
-        "wiring": "core-only",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
@@ -8820,9 +8687,9 @@
       }
     ],
     "runtimeWiring": {
-      "total": 219,
-      "runtimeWired": 187,
-      "coreOnly": 26,
+      "total": 220,
+      "runtimeWired": 189,
+      "coreOnly": 25,
       "dataOnly": 6
     },
     "existingTestsPass": true,
@@ -22519,7 +22386,7 @@
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/296",
       "knownDivergences": 1,
-      "reason": "vector-executable: l2-c4-conformance adapter supported 24/25 vectors (pass 21, fail 3, unsupported 1).",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 25/25 vectors (pass 25, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-hot-world-core/src/aosoa.rs::sweep_aggro"
@@ -22529,21 +22396,20 @@
           "crates/l2-server/src/game_server/combat.rs::enter_npc_combat"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
-      "status": "fail",
+      "status": "pass",
       "reasons": [
-        "adapter: 3 vector(s) failed",
-        "adapter: 1 vector(s) unsupported"
+        "adapter: 25/25 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 25,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 25,
-        "adapterSupported": 24,
-        "unionLowerBound": 24,
-        "unionUpperBound": 24
+        "adapterSupported": 25,
+        "unionLowerBound": 25,
+        "unionUpperBound": 25
       },
       "oracleFiles": [
         "oracle-vectors/aggro-detection.json"
@@ -22551,26 +22417,7 @@
       "referenceDivergenceIds": [
         "aggro.detection#1"
       ],
-      "divergenceAssessment": {
-        "kind": "mismatch",
-        "verdict": "documented",
-        "label": "documented divergence (confirm; not new)",
-        "matchingDivergenceIds": [
-          "aggro.detection#1"
-        ],
-        "crosswalkApplied": true,
-        "issue": null,
-        "note": "aggro.detection#1 (implementation_gap: LOS treated clear, no festival-run state) explains the current out.engages mismatches (festival member/nonmember, no-los).",
-        "divergences": [
-          {
-            "id": "aggro.detection#1",
-            "classification": "implementation_gap",
-            "severity": "high",
-            "summary": "Aggro sweep skips hot bots/summons, treats LOS as clear, never sets FLAG_SIEGE_GUARD and has no festival-run state; town guards are 2-D with no LOS/siege exclusion.",
-            "issue": "https://github.com/TON14/L2Solo/issues/296"
-          }
-        ]
-      },
+      "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -22582,10 +22429,10 @@
         "hasAdapter": true,
         "vectors": 25,
         "executed": 25,
-        "supported": 24,
-        "pass": 21,
-        "fail": 3,
-        "unsupported": 1,
+        "supported": 25,
+        "pass": 25,
+        "fail": 0,
+        "unsupported": 0,
         "allUnsupported": false
       },
       "existingTests": {
