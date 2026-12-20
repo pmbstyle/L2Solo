@@ -412,10 +412,10 @@ pub(super) fn castle_owner_id_for_clan(state: &WorldState, clan_id: i64) -> i32 
 
 /// C4 siege relation bits (`Siege/Runtime.relation`): participant 0x200,
 /// attacker 0x400, and viewer-dependent ally 0x800 / enemy 0x1000.
-pub(super) const SIEGE_RELATION_PARTICIPANT: i32 = 0x200;
-pub(super) const SIEGE_RELATION_ATTACKER: i32 = 0x400;
-pub(super) const SIEGE_RELATION_ALLY: i32 = 0x800;
-pub(super) const SIEGE_RELATION_ENEMY: i32 = 0x1000;
+pub(super) const SIEGE_RELATION_PARTICIPANT: i32 = l2_c4_rules_core::pvp::RELATION_INSIEGE as i32;
+pub(super) const SIEGE_RELATION_ATTACKER: i32 = l2_c4_rules_core::pvp::RELATION_ATTACKER as i32;
+pub(super) const SIEGE_RELATION_ALLY: i32 = l2_c4_rules_core::pvp::RELATION_ALLY as i32;
+pub(super) const SIEGE_RELATION_ENEMY: i32 = l2_c4_rules_core::pvp::RELATION_ENEMY as i32;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum SiegeFaction {

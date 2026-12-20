@@ -27,9 +27,6 @@ const CLAN_TITLE_MIN_LEVEL: i32 = 3;
 const CLAN_CREST_MIN_LEVEL: i32 = 3;
 const MAX_CLAN_TITLE_UTF16: usize = 32;
 const MAX_CLAN_CREST_BYTES: usize = 256;
-/// `RelationChanged` relation bits (C4 client: clan member / clan leader).
-pub(super) const CLAN_RELATION_MEMBER: i32 = 0x40;
-pub(super) const CLAN_RELATION_LEADER: i32 = 0x80;
 
 fn actor_info(state: &WorldState, conn_id: u64) -> Option<(i64, String, i32, i64, i32)> {
     let session = state.sessions.get(&conn_id)?;
@@ -160,14 +157,12 @@ pub(super) fn relation_mask_for_target(
     target_char_id: i64,
     clan_leader_id: i64,
 ) -> i32 {
-    if target_clan_id == 0 {
-        return 0;
-    }
-    let mut relation = CLAN_RELATION_MEMBER;
-    if clan_leader_id == target_char_id {
-        relation |= CLAN_RELATION_LEADER;
-    }
-    relation
+    l2_c4_rules_core::pvp::compute_relation_mask(l2_c4_rules_core::pvp::RelationMaskInput {
+        clan: target_clan_id != 0,
+        clan_leader: target_clan_id != 0 && clan_leader_id == target_char_id,
+        ..Default::default()
+    })
+    .mask as i32
 }
 
 /// Turns a stored `clan_crests` payload into the client-wire crest bytes.

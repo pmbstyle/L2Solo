@@ -44,6 +44,38 @@ pub const FALLING_VALIDATION_DELAY_MS: u64 = 10_000;
 pub const IMMOBILE_XY_TOLERANCE: f64 = 16.0;
 /// `ValidatePosition.IMMOBILE_Z_TOLERANCE`: immobile report Z tolerance.
 pub const IMMOBILE_Z_TOLERANCE: f64 = 64.0;
+/// Native `ValidatePosition` / `StopMove` squared 3-D acceptance tolerance (`512^2`).
+pub const STOP_MOVE_TOLERANCE_SQ: f64 = 512.0 * 512.0;
+/// Pre-cutover JS `StopMove` handler never overwrote server coordinates from the client packet.
+pub const JS_STOP_MOVE_UPDATES_POSITION: bool = false;
+
+/// Computes the 16-bit Lineage 2 heading (`0..=65535`) for displacement `(dx, dy)`.
+/// Keeps `fallback` unchanged when inputs are non-finite or both components are zero.
+#[inline]
+pub fn compute_l2_heading(dx: f64, dy: f64, fallback: i32) -> i32 {
+    if !dx.is_finite() || !dy.is_finite() || (dx == 0.0 && dy == 0.0) {
+        return fallback;
+    }
+    let radians = dy.atan2(dx);
+    let raw = (radians * 32768.0 / std::f64::consts::PI).round() as i32;
+    raw & 0xFFFF
+}
+
+/// Squared 3-D Euclidean distance between two integer world coordinates.
+#[inline]
+pub fn dist_sq_3d(from: Coords, to: Coords) -> f64 {
+    let dx = f64::from(to.0) - f64::from(from.0);
+    let dy = f64::from(to.1) - f64::from(from.1);
+    let dz = f64::from(to.2) - f64::from(from.2);
+    dx * dx + dy * dy + dz * dz
+}
+
+/// Returns `(accepted_within_512, dist_sq)` for a `StopMove` / `ValidatePosition` report.
+#[inline]
+pub fn stop_move_tolerance_check(from: Coords, reported: Coords) -> (bool, f64) {
+    let dist_sq = dist_sq_3d(from, reported);
+    (dist_sq <= STOP_MOVE_TOLERANCE_SQ, dist_sq)
+}
 
 /// World coordinates `(x, y, z)`.
 pub type Coords = (i32, i32, i32);
@@ -755,5 +787,22 @@ mod tests {
             underground_snap(false, 0, -500, -400, true),
             UndergroundSnapOutcome::NotApplicable
         );
+    }
+
+    #[test]
+    fn heading_and_stop_move_tolerance_match_native_c4_rules() {
+        assert_eq!(compute_l2_heading(1.0, 0.0, 0), 0);
+        assert_eq!(compute_l2_heading(0.0, 1.0, 0), 16384);
+        assert_eq!(compute_l2_heading(-1.0, 0.0, 0), 32768);
+        assert_eq!(compute_l2_heading(0.0, -1.0, 0), 49152);
+        assert_eq!(compute_l2_heading(0.0, 0.0, 1234), 1234);
+        assert_eq!(compute_l2_heading(f64::NAN, 1.0, 1234), 1234);
+        assert_eq!(compute_l2_heading(1.0, f64::INFINITY, 1234), 1234);
+        assert_eq!(compute_l2_heading(f64::NEG_INFINITY, 0.0, 1234), 1234);
+
+        assert_eq!(stop_move_tolerance_check((0, 0, 0), (512, 0, 0)), (true, 262_144.0));
+        assert_eq!(stop_move_tolerance_check((0, 0, 0), (513, 0, 0)), (false, 263_169.0));
+        assert_eq!(stop_move_tolerance_check((0, 0, 0), (362, 362, 0)), (true, 262_088.0));
+        assert_eq!(stop_move_tolerance_check((0, 0, 0), (363, 363, 0)), (false, 263_538.0));
     }
 }

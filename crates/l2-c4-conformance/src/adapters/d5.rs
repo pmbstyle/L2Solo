@@ -31,6 +31,7 @@ pub fn adapter(rule: &str) -> Option<AdapterFn> {
         "pvp.zone_suppression" => Some(pvp_zone_suppression),
         "pvp.config_defaults" => Some(pvp_config_defaults),
         "pvp.flag_state" => Some(pvp_flag_state),
+        "pvp.relation_state" => Some(pvp_relation_state),
         "karma.pk_state" => Some(karma_pk_state),
         "karma.town_travel_bot" => Some(karma_town_travel_bot),
         "party.membership_invariants" => Some(party_membership_invariants),
@@ -763,4 +764,153 @@ fn pvp_flag_state(vector: &Value) -> Outcome {
         return finish(diffs);
     }
     Outcome::Unsupported("unrecognized pvp.flag_state shape".to_string())
+}
+
+// ---------------------------------------------------------------------------
+// pvp.relation_state
+// ---------------------------------------------------------------------------
+
+fn pvp_relation_state(vector: &Value) -> Outcome {
+    use l2_c4_rules_core::pvp::{
+        compute_relation_mask, is_auto_attackable, AutoAttackableInput, RelationMaskInput,
+    };
+    let Some(inputs) = inputs_of(vector) else {
+        return Outcome::Unsupported("missing inputs".to_string());
+    };
+    let Some(expected) = expected_of(vector) else {
+        return Outcome::Unsupported("missing expected".to_string());
+    };
+    if expected.get("relationMask").is_some() {
+        let (
+            Some(pvp_flag),
+            Some(karma),
+            Some(clan),
+            Some(clan_leader),
+            Some(same_party),
+            Some(party_index),
+            Some(siege_state),
+            Some(target_siege_state),
+            Some(target_at_war_with_my_clan),
+            Some(my_clan_at_war_with_target),
+        ) = (
+            b(inputs, "pvpFlag"),
+            i(inputs, "karma"),
+            b(inputs, "clan"),
+            b(inputs, "clanLeader"),
+            b(inputs, "sameParty"),
+            i(inputs, "partyIndex"),
+            i(inputs, "siegeState"),
+            i(inputs, "targetSiegeState"),
+            b(inputs, "targetAtWarWithMyClan"),
+            b(inputs, "myClanAtWarWithTarget"),
+        ) else {
+            return Outcome::Unsupported("pvp.relation_state: incomplete mask inputs".to_string());
+        };
+        let (Ok(karma), Ok(party_index), Ok(siege_state), Ok(target_siege_state)) = (
+            i32::try_from(karma),
+            i32::try_from(party_index),
+            i32::try_from(siege_state),
+            i32::try_from(target_siege_state),
+        ) else {
+            return Outcome::Unsupported(
+                "pvp.relation_state: integer input out of i32 range".to_string(),
+            );
+        };
+        let res = compute_relation_mask(RelationMaskInput {
+            pvp_flag,
+            karma,
+            clan,
+            clan_leader,
+            same_party,
+            party_index,
+            siege_state,
+            target_siege_state,
+            target_at_war_with_my_clan,
+            my_clan_at_war_with_target,
+        });
+        let actual = json!({
+            "relationMask": res.mask,
+            "bits": {
+                "pvpFlag": res.bits.pvp_flag,
+                "hasKarma": res.bits.has_karma,
+                "hasParty": res.bits.has_party,
+                "partyLeader": res.bits.party_leader,
+                "clanMember": res.bits.clan_member,
+                "clanLeader": res.bits.clan_leader,
+                "inSiege": res.bits.in_siege,
+                "attacker": res.bits.attacker,
+                "ally": res.bits.ally,
+                "enemy": res.bits.enemy,
+                "mutualWar": res.bits.mutual_war,
+                "oneSidedWar": res.bits.one_sided_war,
+            }
+        });
+        return finish_actual(expected, &actual);
+    }
+    if expected.get("autoAttackable").is_some() {
+        let (
+            Some(attacker_null),
+            Some(attacker_self),
+            Some(attacker_own_pet),
+            Some(attacker_monster),
+            Some(same_party),
+            Some(same_command_channel),
+            Some(same_event),
+            Some(same_event_team),
+            Some(peace_zone),
+            Some(same_siege_side),
+            Some(both_pvp_zone),
+            Some(same_clan),
+            Some(same_ally),
+            Some(mutual_war),
+            Some(karma),
+            Some(pvp_flag),
+        ) = (
+            b(inputs, "attackerNull"),
+            b(inputs, "attackerSelf"),
+            b(inputs, "attackerOwnPet"),
+            b(inputs, "attackerMonster"),
+            b(inputs, "sameParty"),
+            b(inputs, "sameCommandChannel"),
+            b(inputs, "sameEvent"),
+            b(inputs, "sameEventTeam"),
+            b(inputs, "peaceZone"),
+            b(inputs, "sameSiegeSide"),
+            b(inputs, "bothPvpZone"),
+            b(inputs, "sameClan"),
+            b(inputs, "sameAlly"),
+            b(inputs, "mutualWar"),
+            i(inputs, "karma"),
+            i(inputs, "pvpFlag"),
+        ) else {
+            return Outcome::Unsupported(
+                "pvp.relation_state: incomplete autoAttackable inputs".to_string(),
+            );
+        };
+        let (Ok(karma), Ok(pvp_flag)) = (i32::try_from(karma), i32::try_from(pvp_flag)) else {
+            return Outcome::Unsupported(
+                "pvp.relation_state: integer input out of i32 range".to_string(),
+            );
+        };
+        let actual = is_auto_attackable(AutoAttackableInput {
+            attacker_null,
+            attacker_self,
+            attacker_own_pet,
+            attacker_monster,
+            same_party,
+            same_command_channel,
+            same_event,
+            same_event_team,
+            peace_zone,
+            same_siege_side,
+            both_pvp_zone,
+            same_clan,
+            same_ally,
+            mutual_war,
+            karma,
+            pvp_flag,
+        });
+        return finish_actual(expected, &json!({ "autoAttackable": actual }));
+    }
+    Outcome::Unsupported("unrecognized pvp.relation_state shape".to_string())
 }

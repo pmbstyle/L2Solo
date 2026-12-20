@@ -91,6 +91,8 @@ pub fn adapter(rule: &str) -> Option<AdapterFn> {
         "movement.validate_position" => Some(movement_validate_position),
         "movement.fall_damage" => Some(movement_fall_damage),
         "movement.underground_snap" => Some(movement_underground_snap),
+        "movement.heading" => Some(movement_heading),
+        "movement.stop_move" => Some(movement_stop_move),
         "aggro.detection" => Some(aggro_detection),
         "aggro.hate_table" => Some(aggro_hate_table),
         "aggro.spawn_grace" => Some(aggro_spawn_grace),
@@ -2095,6 +2097,54 @@ fn movement_underground_snap(vector: &Value) -> Outcome {
             "outcome": snap.as_str(),
             "correctedZ": snap.corrected_z(),
             "fall": fall_json,
+        }),
+    )
+}
+
+fn movement_heading(vector: &Value) -> Outcome {
+    let Some(inputs) = inputs_of(vector) else {
+        return Outcome::Unsupported("missing inputs".to_string());
+    };
+    let Some(expected) = expected_of(vector) else {
+        return Outcome::Unsupported("missing expected".to_string());
+    };
+    if expected.as_object().is_some_and(|m| m.is_empty()) {
+        return Outcome::Unsupported("movement.heading: empty expected object".to_string());
+    }
+    let (Some(dx), Some(dy), Some(fallback)) = (
+        f(inputs, "dx"),
+        f(inputs, "dy"),
+        opt_i32(inputs, "fallback"),
+    ) else {
+        return Outcome::Unsupported("movement.heading: missing dx/dy/fallback".to_string());
+    };
+    let heading = l2_world_data::movement::compute_l2_heading(dx, dy, fallback);
+    finish_actual(expected, &json!({ "heading": heading }))
+}
+
+fn movement_stop_move(vector: &Value) -> Outcome {
+    let Some(inputs) = inputs_of(vector) else {
+        return Outcome::Unsupported("missing inputs".to_string());
+    };
+    let Some(expected) = expected_of(vector) else {
+        return Outcome::Unsupported("missing expected".to_string());
+    };
+    if expected.as_object().is_some_and(|m| m.is_empty()) {
+        return Outcome::Unsupported("movement.stop_move: empty expected object".to_string());
+    }
+    let (Some(from), Some(reported)) = (
+        coords_from(inputs, "from"),
+        coords_from(inputs, "reported"),
+    ) else {
+        return Outcome::Unsupported("movement.stop_move: missing from/reported".to_string());
+    };
+    let (accepted, dist_sq) = l2_world_data::movement::stop_move_tolerance_check(from, reported);
+    finish_actual(
+        expected,
+        &json!({
+            "jsServerUpdatesPosition": l2_world_data::movement::JS_STOP_MOVE_UPDATES_POSITION,
+            "nativeAcceptsWithin512": accepted,
+            "distSq": dist_sq,
         }),
     )
 }

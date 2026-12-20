@@ -7,20 +7,20 @@
     "timestamps": false,
     "inputs": {
       "mapping.json": {
-        "sha256": "0ed0902f2535e0271c86d7300b9911c43ce0358a408ddcfaa779c67aaaea4a69",
-        "bytes": 643798
+        "sha256": "59c0aac3910b108a42656be39a76a72ee5640c15bf0ff000eac4bda1e264d8f0",
+        "bytes": 643179
       },
       "adapter-results.json": {
-        "sha256": "a9eb78ec7ad6636ce602bd1b367396f0e4eab34c414147c01e3d9d210a77f4dd",
-        "bytes": 304745
+        "sha256": "c44f96186440f008e70e820619b878d7405c3d047f22f423789b77bf584f2ab1",
+        "bytes": 308736
       },
       "existing-test-results.json": {
         "sha256": "b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6",
         "bytes": 6341
       },
       "blocking-rules.json": {
-        "sha256": "7257395ddce1f3d2699cc310aaf5f5cbe9422e3541bbec7dac3b7b7ed19b4134",
-        "bytes": 4598
+        "sha256": "4e87de7cf432a83e1bfe163259e56d52e4a4740ea5ac2c142e7b679f0869df9a",
+        "bytes": 4726
       },
       "handoff-notes.md": {
         "sha256": "fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e",
@@ -43,19 +43,19 @@
   "summary": {
     "rules": {
       "total": 316,
-      "executed": 215,
-      "notExecuted": 101,
+      "executed": 221,
+      "notExecuted": 95,
       "byStatus": {
-        "pass": 126,
+        "pass": 131,
         "fail": 5,
-        "unsupported": 84,
-        "not-executed": 101
+        "unsupported": 85,
+        "not-executed": 95
       },
       "byConformanceClass": {
-        "vector-executable": 199,
+        "vector-executable": 205,
         "known-divergence": 38,
-        "uncovered": 21,
-        "runtime-path": 31,
+        "uncovered": 18,
+        "runtime-path": 28,
         "data-only": 17,
         "model-only": 10
       },
@@ -73,11 +73,11 @@
     "oracleVectors": {
       "files": 103,
       "total": 7428,
-      "adapterHandled": 6249,
-      "adapterSupported": 5575,
-      "adapterPass": 5564,
+      "adapterHandled": 6351,
+      "adapterSupported": 5663,
+      "adapterPass": 5652,
       "adapterFail": 11,
-      "adapterUnsupported": 674,
+      "adapterUnsupported": 688,
       "executableByExistingOracleTests": 626,
       "fileLevelByExistingOracleTests": 626,
       "executedByExistingOracleTests": 549,
@@ -100,16 +100,16 @@
         "vectorsUpperBound": 495
       },
       "union": {
-        "lowerBound": 5629,
-        "upperBound": 5629,
+        "lowerBound": 5717,
+        "upperBound": 5717,
         "exact": true
       },
       "coverage": {
-        "adapterVerdictPct": 75.05,
-        "adapterHandledPct": 84.13,
+        "adapterVerdictPct": 76.24,
+        "adapterHandledPct": 85.5,
         "existingOracleTestsPct": 7.39,
-        "combinedLowerBoundPct": 75.78,
-        "combinedUpperBoundPct": 75.78
+        "combinedLowerBoundPct": 76.97,
+        "combinedUpperBoundPct": 76.97
       },
       "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7428 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
     },
@@ -123,20 +123,20 @@
     },
     "adapters": {
       "rules": 316,
-      "rulesWithAdapter": 212,
-      "rulesExecuted": 212,
-      "rulesSupported": 195,
-      "rulesFullyPassing": 123,
+      "rulesWithAdapter": 218,
+      "rulesExecuted": 218,
+      "rulesSupported": 201,
+      "rulesFullyPassing": 128,
       "rulesWithFailures": 5,
-      "rulesWithUnsupported": 85,
+      "rulesWithUnsupported": 86,
       "rulesAllUnsupported": 17,
       "vectors": 7428,
-      "executed": 6249,
-      "supported": 5575,
-      "rulesWithAdapterExecution": 195,
-      "pass": 5564,
+      "executed": 6351,
+      "supported": 5663,
+      "rulesWithAdapterExecution": 201,
+      "pass": 5652,
       "fail": 11,
-      "unsupported": 674
+      "unsupported": 688
     },
     "failures": {
       "adapter": 11,
@@ -159,26 +159,26 @@
       "openRules": 0
     },
     "unsupported": {
-      "vectors": 674,
-      "rules": 85,
+      "vectors": 688,
+      "rules": 86,
       "allUnsupportedRules": 17,
       "allUnsupportedVectors": 277
     },
     "uncovered": {
-      "rules": 21,
-      "noExecutorRules": 101,
-      "mappingTotal": 21
+      "rules": 18,
+      "noExecutorRules": 95,
+      "mappingTotal": 18
     },
     "handoff": {
       "P0": 13,
-      "P1": 37,
+      "P1": 31,
       "P2": 2,
-      "none": 264,
+      "none": 270,
       "total": 316
     },
     "blocking": {
       "configured": true,
-      "rules": 126,
+      "rules": 131,
       "status": "pass",
       "existingTestsPass": true,
       "violations": 0
@@ -187,11 +187,11 @@
   "groups": {
     "advisory": {
       "description": "All mapped rules that are not listed in blocking-rules.json, together with adapter vector mismatches, unsupported vectors, uncovered/handoff items and runtime-path rules, are advisory: reported in conformance-report.{json,md} and uploaded as a CI artifact, but never fail the workflow.",
-      "ruleCount": 190
+      "ruleCount": 185
     },
     "blocking": {
       "description": "Blocking gate: the six existing C4 Rust conformance test binaries (always blocking and also exercised by pr-checks.yml) plus every rule id listed in blocking-rules.json. A blocking run fails when any existing test fails or the run is incomplete, or when any listed rule has a failing/unsupported vector or no passing executor result.",
-      "ruleCount": 126,
+      "ruleCount": 131,
       "rules": [
         "adena.wire_cap",
         "aggro.spawn_grace",
@@ -242,6 +242,7 @@
         "hit.shield_block",
         "inventory.capacity",
         "inventory.pickup_capacity",
+        "inventory.slot_accounting",
         "inventory.weight_limit_and_penalty",
         "item.data_reference_integrity",
         "karma.exp_wash",
@@ -253,6 +254,8 @@
         "manor.sow_chance",
         "math.f64_rounding",
         "movement.fall_damage",
+        "movement.heading",
+        "movement.stop_move",
         "movement.underground_snap",
         "movement.validate_position",
         "party.group_scope",
@@ -267,6 +270,7 @@
         "progression.overcap_policy",
         "pvp.flag_trigger",
         "pvp.kill_credit",
+        "pvp.relation_state",
         "pvp.zone_suppression",
         "quest.adena_scaling",
         "quest.beginner_reward_policy",
@@ -294,6 +298,7 @@
         "resurrect.skill_recovery",
         "rng.roll_semantics",
         "servitor.exp_penalty",
+        "shop.buy_guards",
         "shop.sell_price_and_guards",
         "shot.loading_consumption",
         "siege.castle_services_and_recovery",
@@ -332,35 +337,35 @@
   },
   "byConformanceClass": {
     "vector-executable": {
-      "rules": 199,
-      "executed": 199,
+      "rules": 205,
+      "executed": 205,
       "notExecuted": 0,
-      "passing": 126,
+      "passing": 131,
       "failing": 5,
-      "unsupported": 68,
+      "unsupported": 69,
       "byStatus": {
-        "pass": 126,
+        "pass": 131,
         "fail": 5,
-        "unsupported": 68,
+        "unsupported": 69,
         "not-executed": 0
       },
       "oracleVectors": {
-        "total": 6123,
+        "total": 6225,
         "executableByExistingOracleTests": 626,
         "executedByExistingOracleTests": 549,
-        "adapterHandled": 6050,
-        "adapterSupported": 5575,
-        "unionLowerBound": 5629,
-        "unionUpperBound": 5629
+        "adapterHandled": 6152,
+        "adapterSupported": 5663,
+        "unionLowerBound": 5717,
+        "unionUpperBound": 5717
       },
       "adapter": {
-        "rulesWithAdapter": 196,
-        "rulesExecuted": 196,
-        "supported": 5575,
-        "executed": 6050,
-        "pass": 5564,
+        "rulesWithAdapter": 202,
+        "rulesExecuted": 202,
+        "supported": 5663,
+        "executed": 6152,
+        "pass": 5652,
         "fail": 11,
-        "unsupported": 475,
+        "unsupported": 489,
         "allUnsupportedRules": 1
       },
       "existingTests": {
@@ -371,7 +376,7 @@
         "failedTests": 0,
         "missingTestRefs": 0
       },
-      "percentOfRules": 62.97
+      "percentOfRules": 64.87
     },
     "known-divergence": {
       "rules": 38,
@@ -416,9 +421,9 @@
       "percentOfRules": 12.03
     },
     "uncovered": {
-      "rules": 21,
+      "rules": 18,
       "executed": 12,
-      "notExecuted": 9,
+      "notExecuted": 6,
       "passing": 0,
       "failing": 0,
       "unsupported": 12,
@@ -426,10 +431,10 @@
         "pass": 0,
         "fail": 0,
         "unsupported": 12,
-        "not-executed": 9
+        "not-executed": 6
       },
       "oracleVectors": {
-        "total": 282,
+        "total": 213,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 130,
@@ -455,12 +460,12 @@
         "failedTests": 0,
         "missingTestRefs": 0
       },
-      "percentOfRules": 6.65
+      "percentOfRules": 5.7
     },
     "runtime-path": {
-      "rules": 31,
+      "rules": 28,
       "executed": 1,
-      "notExecuted": 30,
+      "notExecuted": 27,
       "passing": 0,
       "failing": 0,
       "unsupported": 1,
@@ -468,10 +473,10 @@
         "pass": 0,
         "fail": 0,
         "unsupported": 1,
-        "not-executed": 30
+        "not-executed": 27
       },
       "oracleVectors": {
-        "total": 287,
+        "total": 254,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 22,
@@ -497,7 +502,7 @@
         "failedTests": 0,
         "missingTestRefs": 0
       },
-      "percentOfRules": 9.81
+      "percentOfRules": 8.86
     },
     "data-only": {
       "rules": 17,
@@ -634,34 +639,34 @@
     },
     "D2": {
       "rules": 40,
-      "executed": 34,
-      "notExecuted": 6,
-      "passing": 25,
+      "executed": 37,
+      "notExecuted": 3,
+      "passing": 27,
       "failing": 0,
-      "unsupported": 9,
+      "unsupported": 10,
       "byStatus": {
-        "pass": 25,
+        "pass": 27,
         "fail": 0,
-        "unsupported": 9,
-        "not-executed": 6
+        "unsupported": 10,
+        "not-executed": 3
       },
       "oracleVectors": {
         "total": 1064,
         "executableByExistingOracleTests": 184,
         "executedByExistingOracleTests": 121,
-        "adapterHandled": 916,
-        "adapterSupported": 826,
-        "unionLowerBound": 874,
-        "unionUpperBound": 874
+        "adapterHandled": 971,
+        "adapterSupported": 867,
+        "unionLowerBound": 915,
+        "unionUpperBound": 915
       },
       "adapter": {
-        "rulesWithAdapter": 33,
-        "rulesExecuted": 33,
-        "supported": 826,
-        "executed": 916,
-        "pass": 826,
+        "rulesWithAdapter": 36,
+        "rulesExecuted": 36,
+        "supported": 867,
+        "executed": 971,
+        "pass": 867,
         "fail": 0,
-        "unsupported": 90,
+        "unsupported": 104,
         "allUnsupportedRules": 2
       },
       "existingTests": {
@@ -673,10 +678,10 @@
         "missingTestRefs": 0
       },
       "byClass": {
-        "vector-executable": 32,
+        "vector-executable": 35,
         "known-divergence": 1,
-        "uncovered": 5,
-        "runtime-path": 2
+        "uncovered": 3,
+        "runtime-path": 1
       }
     },
     "D3": {
@@ -727,32 +732,32 @@
     },
     "D4": {
       "rules": 43,
-      "executed": 24,
-      "notExecuted": 19,
-      "passing": 12,
+      "executed": 26,
+      "notExecuted": 17,
+      "passing": 14,
       "failing": 1,
       "unsupported": 11,
       "byStatus": {
-        "pass": 12,
+        "pass": 14,
         "fail": 1,
         "unsupported": 11,
-        "not-executed": 19
+        "not-executed": 17
       },
       "oracleVectors": {
         "total": 864,
         "executableByExistingOracleTests": 296,
         "executedByExistingOracleTests": 296,
-        "adapterHandled": 613,
-        "adapterSupported": 549,
-        "unionLowerBound": 549,
-        "unionUpperBound": 549
+        "adapterHandled": 629,
+        "adapterSupported": 565,
+        "unionLowerBound": 565,
+        "unionUpperBound": 565
       },
       "adapter": {
-        "rulesWithAdapter": 24,
-        "rulesExecuted": 24,
-        "supported": 549,
-        "executed": 613,
-        "pass": 546,
+        "rulesWithAdapter": 26,
+        "rulesExecuted": 26,
+        "supported": 565,
+        "executed": 629,
+        "pass": 562,
         "fail": 3,
         "unsupported": 64,
         "allUnsupportedRules": 2
@@ -766,41 +771,41 @@
         "missingTestRefs": 0
       },
       "byClass": {
-        "vector-executable": 22,
+        "vector-executable": 24,
         "known-divergence": 13,
         "uncovered": 3,
-        "runtime-path": 4,
+        "runtime-path": 2,
         "model-only": 1
       }
     },
     "D5": {
       "rules": 20,
-      "executed": 10,
-      "notExecuted": 10,
-      "passing": 4,
+      "executed": 11,
+      "notExecuted": 9,
+      "passing": 5,
       "failing": 1,
       "unsupported": 5,
       "byStatus": {
-        "pass": 4,
+        "pass": 5,
         "fail": 1,
         "unsupported": 5,
-        "not-executed": 10
+        "not-executed": 9
       },
       "oracleVectors": {
         "total": 289,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 132,
-        "adapterSupported": 104,
-        "unionLowerBound": 104,
-        "unionUpperBound": 104
+        "adapterHandled": 163,
+        "adapterSupported": 135,
+        "unionLowerBound": 135,
+        "unionUpperBound": 135
       },
       "adapter": {
-        "rulesWithAdapter": 10,
-        "rulesExecuted": 10,
-        "supported": 104,
-        "executed": 132,
-        "pass": 103,
+        "rulesWithAdapter": 11,
+        "rulesExecuted": 11,
+        "supported": 135,
+        "executed": 163,
+        "pass": 134,
         "fail": 1,
         "unsupported": 28,
         "allUnsupportedRules": 0
@@ -814,9 +819,8 @@
         "missingTestRefs": 0
       },
       "byClass": {
-        "vector-executable": 10,
+        "vector-executable": 11,
         "known-divergence": 4,
-        "uncovered": 1,
         "runtime-path": 1,
         "model-only": 4
       }
@@ -965,11 +969,11 @@
   "oracleVectors": {
     "files": 103,
     "total": 7428,
-    "adapterHandled": 6249,
-    "adapterSupported": 5575,
-    "adapterPass": 5564,
+    "adapterHandled": 6351,
+    "adapterSupported": 5663,
+    "adapterPass": 5652,
     "adapterFail": 11,
-    "adapterUnsupported": 674,
+    "adapterUnsupported": 688,
     "executableByExistingOracleTests": 626,
     "fileLevelByExistingOracleTests": 626,
     "executedByExistingOracleTests": 549,
@@ -992,16 +996,16 @@
       "vectorsUpperBound": 495
     },
     "union": {
-      "lowerBound": 5629,
-      "upperBound": 5629,
+      "lowerBound": 5717,
+      "upperBound": 5717,
       "exact": true
     },
     "coverage": {
-      "adapterVerdictPct": 75.05,
-      "adapterHandledPct": 84.13,
+      "adapterVerdictPct": 76.24,
+      "adapterHandledPct": 85.5,
       "existingOracleTestsPct": 7.39,
-      "combinedLowerBoundPct": 75.78,
-      "combinedUpperBoundPct": 75.78
+      "combinedLowerBoundPct": 76.97,
+      "combinedUpperBoundPct": 76.97
     },
     "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7428 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
   },
@@ -1095,20 +1099,20 @@
   },
   "adapters": {
     "rules": 316,
-    "rulesWithAdapter": 212,
-    "rulesExecuted": 212,
-    "rulesSupported": 195,
-    "rulesFullyPassing": 123,
+    "rulesWithAdapter": 218,
+    "rulesExecuted": 218,
+    "rulesSupported": 201,
+    "rulesFullyPassing": 128,
     "rulesWithFailures": 5,
-    "rulesWithUnsupported": 85,
+    "rulesWithUnsupported": 86,
     "rulesAllUnsupported": 17,
     "vectors": 7428,
-    "executed": 6249,
-    "supported": 5575,
-    "rulesWithAdapterExecution": 195,
-    "pass": 5564,
+    "executed": 6351,
+    "supported": 5663,
+    "rulesWithAdapterExecution": 201,
+    "pass": 5652,
     "fail": 11,
-    "unsupported": 674
+    "unsupported": 688
   },
   "failures": [
     {
@@ -1935,9 +1939,9 @@
     }
   },
   "unsupported": {
-    "vectors": 674,
-    "rules": 85,
-    "withMatchingDivergence": 65,
+    "vectors": 688,
+    "rules": 86,
+    "withMatchingDivergence": 66,
     "allUnsupported": {
       "count": 17,
       "vectors": 277,
@@ -2374,6 +2378,41 @@
           "label": "all vectors unsupported - adapter cannot execute this rule (unsupported-shape limitation; not adapter-executable)",
           "crosswalkApplied": false,
           "note": "all 14 vector(s) unsupported: adapter-shape limitation, not adapter-executable; rule has no existing-test coverage, so it is not executable by the current harness; related documented divergence(s): quest.state_machine#1"
+        }
+      },
+      {
+        "ruleId": "shop.price_resolution",
+        "vectors": 14,
+        "messages": [
+          "shop.price_resolution: full-datapack reconciliation audit vector requires external snapshot tables, not pure pricing logic"
+        ],
+        "matchingDivergenceIds": [
+          "shop.price_resolution#1",
+          "shop.price_resolution#2"
+        ],
+        "divergences": [
+          {
+            "id": "shop.price_resolution#1",
+            "classification": "implementation_edge",
+            "severity": "low",
+            "summary": "Native clamps the resolved price to i32::MAX and skips unknown item templates; pre-cutover JS has no explicit clamp and hydrates embedded entries. Current data is well below the cap (max base price 12,000,000) and every embedded entry resolves in the full C4 snapshot (3,832 entries / 544 unique ids / 0 missing templates); these edge differences are documented divergences.",
+            "issue": "https://github.com/TON14/L2Solo/issues/359"
+          },
+          {
+            "id": "shop.price_resolution#2",
+            "classification": "reference_data",
+            "severity": "low",
+            "summary": "Embedded shop buy-list/price provenance is closed at reference level by the D2-11 reconciliation audit: 87 lists, 100 NPC shops, 8 fallback keys, 3,832 entries, 544 unique ids, 3,799 explicit + 33 fallback prices, 0 bad, 0 missing templates; list 71 is byte-identical to LIST_72; NPC 7420 Tyra public shop mapping is recorded; public shop numbering differs from embedded list numbering. Local shop import/reconciliation is a Goal v15 one-pass clean-core runtime-equivalence data obligation (#359).",
+            "issue": "https://github.com/TON14/L2Solo/issues/359"
+          }
+        ],
+        "allUnsupported": false,
+        "existingTestExecutable": false,
+        "assessment": {
+          "verdict": "unsupported",
+          "label": "adapter limitation (not a mismatch)",
+          "crosswalkApplied": false,
+          "note": "adapter limitation (not a mismatch); related documented divergence(s): shop.price_resolution#1, shop.price_resolution#2"
         }
       },
       {
@@ -7640,6 +7679,90 @@
         "message": "shop.castle_tax: unrecognized vector shape"
       },
       {
+        "ruleId": "shop.price_resolution",
+        "vectorId": "duplicate-self-ids-reference",
+        "file": "d2-reconciliation.json",
+        "message": "shop.price_resolution: full-datapack reconciliation audit vector requires external snapshot tables, not pure pricing logic"
+      },
+      {
+        "ruleId": "shop.price_resolution",
+        "vectorId": "full-c4-item-catalog-census",
+        "file": "d2-reconciliation.json",
+        "message": "shop.price_resolution: full-datapack reconciliation audit vector requires external snapshot tables, not pure pricing logic"
+      },
+      {
+        "ruleId": "shop.price_resolution",
+        "vectorId": "issue-data-parts-closure",
+        "file": "d2-reconciliation.json",
+        "message": "shop.price_resolution: full-datapack reconciliation audit vector requires external snapshot tables, not pure pricing logic"
+      },
+      {
+        "ruleId": "shop.price_resolution",
+        "vectorId": "item-numeric-canonical-audit",
+        "file": "d2-reconciliation.json",
+        "message": "shop.price_resolution: full-datapack reconciliation audit vector requires external snapshot tables, not pure pricing logic"
+      },
+      {
+        "ruleId": "shop.price_resolution",
+        "vectorId": "local-snapshot-gap-census",
+        "file": "d2-reconciliation.json",
+        "message": "shop.price_resolution: full-datapack reconciliation audit vector requires external snapshot tables, not pure pricing logic"
+      },
+      {
+        "ruleId": "shop.price_resolution",
+        "vectorId": "recipe-5008-canonical-duplicate",
+        "file": "d2-reconciliation.json",
+        "message": "shop.price_resolution: full-datapack reconciliation audit vector requires external snapshot tables, not pure pricing logic"
+      },
+      {
+        "ruleId": "shop.price_resolution",
+        "vectorId": "recipe-closure-full-c4",
+        "file": "d2-reconciliation.json",
+        "message": "shop.price_resolution: full-datapack reconciliation audit vector requires external snapshot tables, not pure pricing logic"
+      },
+      {
+        "ruleId": "shop.price_resolution",
+        "vectorId": "recipe-closure-local-snapshot",
+        "file": "d2-reconciliation.json",
+        "message": "shop.price_resolution: full-datapack reconciliation audit vector requires external snapshot tables, not pure pricing logic"
+      },
+      {
+        "ruleId": "shop.price_resolution",
+        "vectorId": "recipe-npc-fee-canonical-vs-public",
+        "file": "d2-reconciliation.json",
+        "message": "shop.price_resolution: full-datapack reconciliation audit vector requires external snapshot tables, not pure pricing logic"
+      },
+      {
+        "ruleId": "shop.price_resolution",
+        "vectorId": "recipe-public-data-identity",
+        "file": "d2-reconciliation.json",
+        "message": "shop.price_resolution: full-datapack reconciliation audit vector requires external snapshot tables, not pure pricing logic"
+      },
+      {
+        "ruleId": "shop.price_resolution",
+        "vectorId": "recipe-source-catalog-closure",
+        "file": "d2-reconciliation.json",
+        "message": "shop.price_resolution: full-datapack reconciliation audit vector requires external snapshot tables, not pure pricing logic"
+      },
+      {
+        "ruleId": "shop.price_resolution",
+        "vectorId": "seven-signs-item-closure",
+        "file": "d2-reconciliation.json",
+        "message": "shop.price_resolution: full-datapack reconciliation audit vector requires external snapshot tables, not pure pricing logic"
+      },
+      {
+        "ruleId": "shop.price_resolution",
+        "vectorId": "shop-list-71-npc-7420",
+        "file": "d2-reconciliation.json",
+        "message": "shop.price_resolution: full-datapack reconciliation audit vector requires external snapshot tables, not pure pricing logic"
+      },
+      {
+        "ruleId": "shop.price_resolution",
+        "vectorId": "stackable-canonical-census",
+        "file": "d2-reconciliation.json",
+        "message": "shop.price_resolution: full-datapack reconciliation audit vector requires external snapshot tables, not pure pricing logic"
+      },
+      {
         "ruleId": "shot.damage_heal_multipliers",
         "vectorId": "cool-3000-speed333-noshot",
         "file": "shots.json",
@@ -8710,8 +8833,8 @@
     ]
   },
   "uncovered": {
-    "count": 21,
-    "mappingTotal": 21,
+    "count": 18,
+    "mappingTotal": 18,
     "rules": [
       {
         "ruleId": "exp.kill_reward_eligibility",
@@ -8871,118 +8994,6 @@
           ]
         },
         "knownDivergences": 1,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "inventory.slot_accounting",
-        "domain": "D2",
-        "title": "Inventory slot accounting conventions across pickup, warehouse, shop, craft and trade",
-        "conformanceClass": "uncovered",
-        "handoffPriority": "P1",
-        "reason": "uncovered: pure-core implementation exists (1 symbol(s)) and 6 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial.",
-        "issue": "https://github.com/TON14/L2Solo/issues/320",
-        "status": "not-executed",
-        "executed": false,
-        "oracleVectors": {
-          "total": 6,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 0,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/inventory-rules.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": false,
-          "hasAdapter": false,
-          "executed": 0,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 0
-        },
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-server/src/game_server/packets.rs::inventory_limit"
-          ],
-          "runtime": [
-            "crates/l2-server/src/persistence.rs::tx_add_item",
-            "crates/l2-server/src/persistence.rs::tx_inventory_slot_limit",
-            "crates/l2-server/src/game_server/ground_items.rs::execute_pickup_now",
-            "crates/l2-server/src/game_server/craft.rs::check_craft_limits",
-            "crates/l2-server/src/game_server/shop.rs::on_purchase",
-            "crates/l2-server/src/persistence.rs::settle_player_trade"
-          ]
-        },
-        "knownDivergences": 1,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "shop.price_resolution",
-        "domain": "D2",
-        "title": "NPC shop buy-list price resolution (rate=1, rounding, fallback and clamp)",
-        "conformanceClass": "uncovered",
-        "handoffPriority": "P1",
-        "reason": "uncovered: pure-core implementation exists (1 symbol(s)) and 32 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial.",
-        "issue": "https://github.com/TON14/L2Solo/issues/359",
-        "status": "not-executed",
-        "executed": false,
-        "oracleVectors": {
-          "total": 32,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 0,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/d2-reconciliation.json",
-          "oracle-vectors/shop-rules.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": false,
-          "hasAdapter": false,
-          "executed": 0,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 0
-        },
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-server/src/game_server/shop.rs::scale_npc_price"
-          ],
-          "runtime": [
-            "crates/l2-server/src/game_server/shop.rs::handle_bypass_buy_shop",
-            "crates/l2-server/src/game_server/shop.rs::on_purchase",
-            "crates/l2-server/src/data_loader.rs::insert_item_row"
-          ]
-        },
-        "knownDivergences": 2,
         "modelCorrection": {
           "level": null,
           "label": null,
@@ -9257,60 +9268,6 @@
           ]
         },
         "knownDivergences": 1,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "pvp.relation_state",
-        "domain": "D5",
-        "title": "Viewer-dependent PvP relation bits and auto-attackable table",
-        "conformanceClass": "uncovered",
-        "handoffPriority": "P1",
-        "reason": "uncovered: pure-core implementation exists (2 symbol(s)) and 31 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial.",
-        "issue": "https://github.com/TON14/L2Solo/issues/297",
-        "status": "not-executed",
-        "executed": false,
-        "oracleVectors": {
-          "total": 31,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 0,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/pvp-flags.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": false,
-          "hasAdapter": false,
-          "executed": 0,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 0
-        },
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-server/src/game_server/clan.rs::relation_mask_for_target",
-            "crates/l2-server/src/game_server/bot_visibility.rs::relation_changed_from"
-          ],
-          "runtime": [
-            "crates/l2-server/src/game_server/clan.rs::broadcast_relation_changed_for",
-            "crates/l2-server/src/game_server/bot_visibility.rs::bot_relation_attackable"
-          ]
-        },
-        "knownDivergences": 2,
         "modelCorrection": {
           "level": null,
           "label": null,
@@ -9841,7 +9798,7 @@
         }
       }
     ],
-    "noExecutorCount": 101,
+    "noExecutorCount": 95,
     "noExecutorRules": [
       "aggro.festival_swarm",
       "aggro.social_assist",
@@ -9872,13 +9829,10 @@
       "effect.expiry_persistence",
       "fishing.activity",
       "hit.cast_break",
-      "inventory.slot_accounting",
       "karma.access_restrictions",
       "karma.guard_engagement",
       "manor.order_and_trade",
-      "movement.heading",
       "movement.player_destination",
-      "movement.stop_move",
       "noblesse.grant_and_status",
       "npc.ai.combat_loop",
       "npc.ai.wander_return",
@@ -9897,7 +9851,6 @@
       "olympiad.hero_selection_and_status",
       "party.loot_allocation",
       "party.non_hostility",
-      "pvp.relation_state",
       "quest.authored_reward_data",
       "quest.bypass_event_gating",
       "quest.client_journal_condition",
@@ -9923,8 +9876,6 @@
       "seven_signs.priest_blessing",
       "seven_signs.record_item",
       "seven_signs.standings_and_seals",
-      "shop.buy_guards",
-      "shop.price_resolution",
       "shot.cost_modifiers",
       "siege.artifacts_and_capture",
       "siege.structures_and_guards",
@@ -9949,16 +9900,16 @@
   "handoff": {
     "counts": {
       "P0": 13,
-      "P1": 37,
+      "P1": 31,
       "P2": 2,
-      "none": 264,
+      "none": 270,
       "total": 316
     },
     "mappingTotals": {
       "handoffP0": 13,
-      "handoffP1": 37,
+      "handoffP1": 31,
       "handoffP2": 2,
-      "uncovered": 21
+      "uncovered": 18
     },
     "P0": [
       {
@@ -10739,171 +10690,6 @@
         }
       },
       {
-        "ruleId": "inventory.slot_accounting",
-        "domain": "D2",
-        "title": "Inventory slot accounting conventions across pickup, warehouse, shop, craft and trade",
-        "conformanceClass": "uncovered",
-        "handoffPriority": "P1",
-        "reason": "uncovered: pure-core implementation exists (1 symbol(s)) and 6 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial.",
-        "issue": "https://github.com/TON14/L2Solo/issues/320",
-        "status": "not-executed",
-        "executed": false,
-        "oracleVectors": {
-          "total": 6,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 0,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/inventory-rules.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": false,
-          "hasAdapter": false,
-          "executed": 0,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 0
-        },
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-server/src/game_server/packets.rs::inventory_limit"
-          ],
-          "runtime": [
-            "crates/l2-server/src/persistence.rs::tx_add_item",
-            "crates/l2-server/src/persistence.rs::tx_inventory_slot_limit",
-            "crates/l2-server/src/game_server/ground_items.rs::execute_pickup_now",
-            "crates/l2-server/src/game_server/craft.rs::check_craft_limits",
-            "crates/l2-server/src/game_server/shop.rs::on_purchase",
-            "crates/l2-server/src/persistence.rs::settle_player_trade"
-          ]
-        },
-        "knownDivergences": 1,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "shop.buy_guards",
-        "domain": "D2",
-        "title": "NPC purchase admission guards (list, amounts, price, overflow, stack, slots/weight, Adena, atomicity)",
-        "conformanceClass": "runtime-path",
-        "handoffPriority": "P1",
-        "reason": "runtime-path: no pure-core executor (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); runtime implementation exists (4 symbol(s)) and needs a headless l2-server + TCP player client + temp SQLite DB (shop/trade session state) harness. gapStatus=partial.",
-        "issue": "https://github.com/TON14/L2Solo/issues/317",
-        "status": "not-executed",
-        "executed": false,
-        "oracleVectors": {
-          "total": 17,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 0,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/shop-rules.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": false,
-          "hasAdapter": false,
-          "executed": 0,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 0
-        },
-        "rustImpl": {
-          "pureCore": [],
-          "runtime": [
-            "crates/l2-server/src/game_server/shop.rs::on_purchase",
-            "crates/l2-server/src/game_server/shop.rs::handle_bypass_buy_shop",
-            "crates/l2-server/src/game_server/shop.rs::is_nearby_npc_talk",
-            "crates/l2-server/src/persistence.rs::purchase_from_npc"
-          ]
-        },
-        "knownDivergences": 2,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "shop.price_resolution",
-        "domain": "D2",
-        "title": "NPC shop buy-list price resolution (rate=1, rounding, fallback and clamp)",
-        "conformanceClass": "uncovered",
-        "handoffPriority": "P1",
-        "reason": "uncovered: pure-core implementation exists (1 symbol(s)) and 32 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial.",
-        "issue": "https://github.com/TON14/L2Solo/issues/359",
-        "status": "not-executed",
-        "executed": false,
-        "oracleVectors": {
-          "total": 32,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 0,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/d2-reconciliation.json",
-          "oracle-vectors/shop-rules.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": false,
-          "hasAdapter": false,
-          "executed": 0,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 0
-        },
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-server/src/game_server/shop.rs::scale_npc_price"
-          ],
-          "runtime": [
-            "crates/l2-server/src/game_server/shop.rs::handle_bypass_buy_shop",
-            "crates/l2-server/src/game_server/shop.rs::on_purchase",
-            "crates/l2-server/src/data_loader.rs::insert_item_row"
-          ]
-        },
-        "knownDivergences": 2,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
         "ruleId": "store.settlement_conservation",
         "domain": "D2",
         "title": "Buy-from-sell-store settlement conservation and atomicity",
@@ -11180,108 +10966,6 @@
         }
       },
       {
-        "ruleId": "movement.heading",
-        "domain": "D4",
-        "title": "C4 16-bit movement heading convention and fallback",
-        "conformanceClass": "runtime-path",
-        "handoffPriority": "P1",
-        "reason": "runtime-path: no pure-core executor (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); runtime implementation exists (3 symbol(s)) and needs a headless l2-server + TCP player client (world-tick movement/spawn/NPC-AI state) harness. gapStatus=partial.",
-        "issue": "https://github.com/TON14/L2Solo/issues/357",
-        "status": "not-executed",
-        "executed": false,
-        "oracleVectors": {
-          "total": 9,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 0,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/movement-destination.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": false,
-          "hasAdapter": false,
-          "executed": 0,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 0
-        },
-        "rustImpl": {
-          "pureCore": [],
-          "runtime": [
-            "crates/l2-server/src/game_server/mod.rs::compute_l2_heading",
-            "crates/l2-server/src/game_server/movement.rs::start_player_move_to",
-            "crates/l2-server/src/game_server/combat.rs::tick_single_npc_combat"
-          ]
-        },
-        "knownDivergences": 1,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "movement.stop_move",
-        "domain": "D4",
-        "title": "StopMove client notification semantics and native 512 tolerance",
-        "conformanceClass": "runtime-path",
-        "handoffPriority": "P1",
-        "reason": "runtime-path: no pure-core executor (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); runtime implementation exists (1 symbol(s)) and needs a headless l2-server + TCP player client (world-tick movement/spawn/NPC-AI state) harness. gapStatus=partial.",
-        "issue": "https://github.com/TON14/L2Solo/issues/357",
-        "status": "not-executed",
-        "executed": false,
-        "oracleVectors": {
-          "total": 7,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 0,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/movement-destination.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": false,
-          "hasAdapter": false,
-          "executed": 0,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 0
-        },
-        "rustImpl": {
-          "pureCore": [],
-          "runtime": [
-            "crates/l2-server/src/game_server/movement.rs::on_stop_move"
-          ]
-        },
-        "knownDivergences": 1,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
         "ruleId": "prototype.geodata_model",
         "domain": "D4",
         "title": "Promoted geodata Lean pair: C4-derived components and implementation boundaries",
@@ -11433,60 +11117,6 @@
           ]
         },
         "knownDivergences": 1,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "pvp.relation_state",
-        "domain": "D5",
-        "title": "Viewer-dependent PvP relation bits and auto-attackable table",
-        "conformanceClass": "uncovered",
-        "handoffPriority": "P1",
-        "reason": "uncovered: pure-core implementation exists (2 symbol(s)) and 31 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial.",
-        "issue": "https://github.com/TON14/L2Solo/issues/297",
-        "status": "not-executed",
-        "executed": false,
-        "oracleVectors": {
-          "total": 31,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 0,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/pvp-flags.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": false,
-          "hasAdapter": false,
-          "executed": 0,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 0
-        },
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-server/src/game_server/clan.rs::relation_mask_for_target",
-            "crates/l2-server/src/game_server/bot_visibility.rs::relation_changed_from"
-          ],
-          "runtime": [
-            "crates/l2-server/src/game_server/clan.rs::broadcast_relation_changed_for",
-            "crates/l2-server/src/game_server/bot_visibility.rs::bot_relation_attackable"
-          ]
-        },
-        "knownDivergences": 2,
         "modelCorrection": {
           "level": null,
           "label": null,
@@ -12741,6 +12371,7 @@
       "hit.shield_block",
       "inventory.capacity",
       "inventory.pickup_capacity",
+      "inventory.slot_accounting",
       "inventory.weight_limit_and_penalty",
       "item.data_reference_integrity",
       "karma.exp_wash",
@@ -12752,6 +12383,8 @@
       "manor.sow_chance",
       "math.f64_rounding",
       "movement.fall_damage",
+      "movement.heading",
+      "movement.stop_move",
       "movement.underground_snap",
       "movement.validate_position",
       "party.group_scope",
@@ -12766,6 +12399,7 @@
       "progression.overcap_policy",
       "pvp.flag_trigger",
       "pvp.kill_credit",
+      "pvp.relation_state",
       "pvp.zone_suppression",
       "quest.adena_scaling",
       "quest.beginner_reward_policy",
@@ -12793,6 +12427,7 @@
       "resurrect.skill_recovery",
       "rng.roll_semantics",
       "servitor.exp_penalty",
+      "shop.buy_guards",
       "shop.sell_price_and_guards",
       "shot.loading_consumption",
       "siege.castle_services_and_recovery",
@@ -13066,6 +12701,11 @@
         "reasons": []
       },
       {
+        "ruleId": "inventory.slot_accounting",
+        "status": "pass",
+        "reasons": []
+      },
+      {
         "ruleId": "inventory.weight_limit_and_penalty",
         "status": "pass",
         "reasons": []
@@ -13117,6 +12757,16 @@
       },
       {
         "ruleId": "movement.fall_damage",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "movement.heading",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "movement.stop_move",
         "status": "pass",
         "reasons": []
       },
@@ -13187,6 +12837,11 @@
       },
       {
         "ruleId": "pvp.kill_credit",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "pvp.relation_state",
         "status": "pass",
         "reasons": []
       },
@@ -13322,6 +12977,11 @@
       },
       {
         "ruleId": "servitor.exp_penalty",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "shop.buy_guards",
         "status": "pass",
         "reasons": []
       },
@@ -19286,13 +18946,13 @@
       "ruleId": "inventory.slot_accounting",
       "domain": "D2",
       "title": "Inventory slot accounting conventions across pickup, warehouse, shop, craft and trade",
-      "conformanceClass": "uncovered",
-      "handoffPriority": "P1",
+      "conformanceClass": "vector-executable",
+      "handoffPriority": "none",
       "classification": "tested-only",
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/320",
       "knownDivergences": 1,
-      "reason": "uncovered: pure-core implementation exists (1 symbol(s)) and 6 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial.",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 6/6 vectors (pass 6, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-server/src/game_server/packets.rs::inventory_limit"
@@ -19306,20 +18966,20 @@
           "crates/l2-server/src/persistence.rs::settle_player_trade"
         ]
       },
-      "blocking": false,
-      "executed": false,
-      "status": "not-executed",
+      "blocking": true,
+      "executed": true,
+      "status": "pass",
       "reasons": [
-        "no executor mapped (no existing test and no adapter)"
+        "adapter: 6/6 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 6,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 0,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterHandled": 6,
+        "adapterSupported": 6,
+        "unionLowerBound": 6,
+        "unionUpperBound": 6
       },
       "oracleFiles": [
         "oracle-vectors/inventory-rules.json"
@@ -19335,12 +18995,12 @@
         "doNotTreatAsFinal": false
       },
       "adapter": {
-        "expected": false,
-        "hasAdapter": false,
+        "expected": true,
+        "hasAdapter": true,
         "vectors": 6,
-        "executed": 0,
-        "supported": 0,
-        "pass": 0,
+        "executed": 6,
+        "supported": 6,
+        "pass": 6,
         "fail": 0,
         "unsupported": 0,
         "allUnsupported": false
@@ -19926,13 +19586,13 @@
       "ruleId": "shop.buy_guards",
       "domain": "D2",
       "title": "NPC purchase admission guards (list, amounts, price, overflow, stack, slots/weight, Adena, atomicity)",
-      "conformanceClass": "runtime-path",
-      "handoffPriority": "P1",
+      "conformanceClass": "vector-executable",
+      "handoffPriority": "none",
       "classification": "tested-only",
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/317",
       "knownDivergences": 2,
-      "reason": "runtime-path: no pure-core executor (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); runtime implementation exists (4 symbol(s)) and needs a headless l2-server + TCP player client + temp SQLite DB (shop/trade session state) harness. gapStatus=partial.",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 17/17 vectors (pass 17, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -19942,20 +19602,20 @@
           "crates/l2-server/src/persistence.rs::purchase_from_npc"
         ]
       },
-      "blocking": false,
-      "executed": false,
-      "status": "not-executed",
+      "blocking": true,
+      "executed": true,
+      "status": "pass",
       "reasons": [
-        "no executor mapped (no existing test and no adapter)"
+        "adapter: 17/17 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 17,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 0,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterHandled": 17,
+        "adapterSupported": 17,
+        "unionLowerBound": 17,
+        "unionUpperBound": 17
       },
       "oracleFiles": [
         "oracle-vectors/shop-rules.json"
@@ -19972,12 +19632,12 @@
         "doNotTreatAsFinal": false
       },
       "adapter": {
-        "expected": false,
-        "hasAdapter": false,
+        "expected": true,
+        "hasAdapter": true,
         "vectors": 17,
-        "executed": 0,
-        "supported": 0,
-        "pass": 0,
+        "executed": 17,
+        "supported": 17,
+        "pass": 17,
         "fail": 0,
         "unsupported": 0,
         "allUnsupported": false
@@ -20181,13 +19841,13 @@
       "ruleId": "shop.price_resolution",
       "domain": "D2",
       "title": "NPC shop buy-list price resolution (rate=1, rounding, fallback and clamp)",
-      "conformanceClass": "uncovered",
-      "handoffPriority": "P1",
+      "conformanceClass": "vector-executable",
+      "handoffPriority": "none",
       "classification": "tested-only",
       "leanStatus": "math-model",
       "issue": "https://github.com/TON14/L2Solo/issues/359",
       "knownDivergences": 2,
-      "reason": "uncovered: pure-core implementation exists (1 symbol(s)) and 32 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial.",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 18/32 vectors (pass 18, fail 0, unsupported 14).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-server/src/game_server/shop.rs::scale_npc_price"
@@ -20199,19 +19859,19 @@
         ]
       },
       "blocking": false,
-      "executed": false,
-      "status": "not-executed",
+      "executed": true,
+      "status": "unsupported",
       "reasons": [
-        "no executor mapped (no existing test and no adapter)"
+        "adapter: 14 vector(s) unsupported"
       ],
       "oracleVectors": {
         "total": 32,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 0,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterHandled": 32,
+        "adapterSupported": 18,
+        "unionLowerBound": 18,
+        "unionUpperBound": 18
       },
       "oracleFiles": [
         "oracle-vectors/d2-reconciliation.json",
@@ -20221,7 +19881,34 @@
         "shop.price_resolution#1",
         "shop.price_resolution#2"
       ],
-      "divergenceAssessment": null,
+      "divergenceAssessment": {
+        "kind": "unsupported",
+        "verdict": "unsupported",
+        "label": "adapter limitation (not a mismatch)",
+        "matchingDivergenceIds": [
+          "shop.price_resolution#1",
+          "shop.price_resolution#2"
+        ],
+        "crosswalkApplied": false,
+        "issue": null,
+        "note": "adapter limitation (not a mismatch); related documented divergence(s): shop.price_resolution#1, shop.price_resolution#2",
+        "divergences": [
+          {
+            "id": "shop.price_resolution#1",
+            "classification": "implementation_edge",
+            "severity": "low",
+            "summary": "Native clamps the resolved price to i32::MAX and skips unknown item templates; pre-cutover JS has no explicit clamp and hydrates embedded entries. Current data is well below the cap (max base price 12,000,000) and every embedded entry resolves in the full C4 snapshot (3,832 entries / 544 unique ids / 0 missing templates); these edge differences are documented divergences.",
+            "issue": "https://github.com/TON14/L2Solo/issues/359"
+          },
+          {
+            "id": "shop.price_resolution#2",
+            "classification": "reference_data",
+            "severity": "low",
+            "summary": "Embedded shop buy-list/price provenance is closed at reference level by the D2-11 reconciliation audit: 87 lists, 100 NPC shops, 8 fallback keys, 3,832 entries, 544 unique ids, 3,799 explicit + 33 fallback prices, 0 bad, 0 missing templates; list 71 is byte-identical to LIST_72; NPC 7420 Tyra public shop mapping is recorded; public shop numbering differs from embedded list numbering. Local shop import/reconciliation is a Goal v15 one-pass clean-core runtime-equivalence data obligation (#359).",
+            "issue": "https://github.com/TON14/L2Solo/issues/359"
+          }
+        ]
+      },
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -20229,14 +19916,14 @@
         "doNotTreatAsFinal": false
       },
       "adapter": {
-        "expected": false,
-        "hasAdapter": false,
+        "expected": true,
+        "hasAdapter": true,
         "vectors": 32,
-        "executed": 0,
-        "supported": 0,
-        "pass": 0,
+        "executed": 32,
+        "supported": 18,
+        "pass": 18,
         "fail": 0,
-        "unsupported": 0,
+        "unsupported": 14,
         "allUnsupported": false
       },
       "existingTests": {
@@ -28888,13 +28575,13 @@
       "ruleId": "movement.heading",
       "domain": "D4",
       "title": "C4 16-bit movement heading convention and fallback",
-      "conformanceClass": "runtime-path",
-      "handoffPriority": "P1",
+      "conformanceClass": "vector-executable",
+      "handoffPriority": "none",
       "classification": "tested-only",
       "leanStatus": "math-model",
       "issue": "https://github.com/TON14/L2Solo/issues/357",
       "knownDivergences": 1,
-      "reason": "runtime-path: no pure-core executor (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); runtime implementation exists (3 symbol(s)) and needs a headless l2-server + TCP player client (world-tick movement/spawn/NPC-AI state) harness. gapStatus=partial.",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 9/9 vectors (pass 9, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -28903,20 +28590,20 @@
           "crates/l2-server/src/game_server/combat.rs::tick_single_npc_combat"
         ]
       },
-      "blocking": false,
-      "executed": false,
-      "status": "not-executed",
+      "blocking": true,
+      "executed": true,
+      "status": "pass",
       "reasons": [
-        "no executor mapped (no existing test and no adapter)"
+        "adapter: 9/9 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 9,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 0,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterHandled": 9,
+        "adapterSupported": 9,
+        "unionLowerBound": 9,
+        "unionUpperBound": 9
       },
       "oracleFiles": [
         "oracle-vectors/movement-destination.json"
@@ -28932,12 +28619,12 @@
         "doNotTreatAsFinal": false
       },
       "adapter": {
-        "expected": false,
-        "hasAdapter": false,
+        "expected": true,
+        "hasAdapter": true,
         "vectors": 9,
-        "executed": 0,
-        "supported": 0,
-        "pass": 0,
+        "executed": 9,
+        "supported": 9,
+        "pass": 9,
         "fail": 0,
         "unsupported": 0,
         "allUnsupported": false
@@ -29024,33 +28711,33 @@
       "ruleId": "movement.stop_move",
       "domain": "D4",
       "title": "StopMove client notification semantics and native 512 tolerance",
-      "conformanceClass": "runtime-path",
-      "handoffPriority": "P1",
+      "conformanceClass": "vector-executable",
+      "handoffPriority": "none",
       "classification": "tested-only",
       "leanStatus": "proven-component",
       "issue": "https://github.com/TON14/L2Solo/issues/357",
       "knownDivergences": 1,
-      "reason": "runtime-path: no pure-core executor (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); runtime implementation exists (1 symbol(s)) and needs a headless l2-server + TCP player client (world-tick movement/spawn/NPC-AI state) harness. gapStatus=partial.",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 7/7 vectors (pass 7, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
           "crates/l2-server/src/game_server/movement.rs::on_stop_move"
         ]
       },
-      "blocking": false,
-      "executed": false,
-      "status": "not-executed",
+      "blocking": true,
+      "executed": true,
+      "status": "pass",
       "reasons": [
-        "no executor mapped (no existing test and no adapter)"
+        "adapter: 7/7 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 7,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 0,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterHandled": 7,
+        "adapterSupported": 7,
+        "unionLowerBound": 7,
+        "unionUpperBound": 7
       },
       "oracleFiles": [
         "oracle-vectors/movement-destination.json"
@@ -29066,12 +28753,12 @@
         "doNotTreatAsFinal": false
       },
       "adapter": {
-        "expected": false,
-        "hasAdapter": false,
+        "expected": true,
+        "hasAdapter": true,
         "vectors": 7,
-        "executed": 0,
-        "supported": 0,
-        "pass": 0,
+        "executed": 7,
+        "supported": 7,
+        "pass": 7,
         "fail": 0,
         "unsupported": 0,
         "allUnsupported": false
@@ -32449,13 +32136,13 @@
       "ruleId": "pvp.relation_state",
       "domain": "D5",
       "title": "Viewer-dependent PvP relation bits and auto-attackable table",
-      "conformanceClass": "uncovered",
-      "handoffPriority": "P1",
+      "conformanceClass": "vector-executable",
+      "handoffPriority": "none",
       "classification": "tested-only",
       "leanStatus": "proven-component",
       "issue": "https://github.com/TON14/L2Solo/issues/297",
       "knownDivergences": 2,
-      "reason": "uncovered: pure-core implementation exists (2 symbol(s)) and 31 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial.",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 31/31 vectors (pass 31, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-server/src/game_server/clan.rs::relation_mask_for_target",
@@ -32466,20 +32153,20 @@
           "crates/l2-server/src/game_server/bot_visibility.rs::bot_relation_attackable"
         ]
       },
-      "blocking": false,
-      "executed": false,
-      "status": "not-executed",
+      "blocking": true,
+      "executed": true,
+      "status": "pass",
       "reasons": [
-        "no executor mapped (no existing test and no adapter)"
+        "adapter: 31/31 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 31,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 0,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterHandled": 31,
+        "adapterSupported": 31,
+        "unionLowerBound": 31,
+        "unionUpperBound": 31
       },
       "oracleFiles": [
         "oracle-vectors/pvp-flags.json"
@@ -32496,12 +32183,12 @@
         "doNotTreatAsFinal": false
       },
       "adapter": {
-        "expected": false,
-        "hasAdapter": false,
+        "expected": true,
+        "hasAdapter": true,
         "vectors": 31,
-        "executed": 0,
-        "supported": 0,
-        "pass": 0,
+        "executed": 31,
+        "supported": 31,
+        "pass": 31,
         "fail": 0,
         "unsupported": 0,
         "allUnsupported": false

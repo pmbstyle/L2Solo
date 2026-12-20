@@ -116,7 +116,6 @@ use warehouse::*;
 const DEFAULT_PROTOCOL: i32 = 656;
 const DEFAULT_AOI_RADIUS: f64 = 3200.0;
 const MAX_WORLD_BOUND: i32 = 1_000_000;
-const VALIDATE_TOLERANCE_SQ: f64 = 512.0 * 512.0;
 const DURABLE_MOVE_STEP_SQ: f64 = 16.0 * 16.0;
 const MAX_SPEAK_CHARS: usize = 256;
 const MAX_CHAR_NAME_LEN: usize = 16;
@@ -595,12 +594,7 @@ fn coords_within_world_bounds(x: i32, y: i32, z: i32) -> bool {
 }
 
 fn compute_l2_heading(dx: f64, dy: f64, fallback: i32) -> i32 {
-    if dx == 0.0 && dy == 0.0 {
-        return fallback;
-    }
-    let radians = dy.atan2(dx);
-    let raw = (radians * 32768.0 / std::f64::consts::PI).round() as i32;
-    raw & 0xFFFF
+    l2_world_data::movement::compute_l2_heading(dx, dy, fallback)
 }
 
 fn is_valid_char_create_appearance(race: i32, sex: i32, class_id: i32, hair: i32, hair_color: i32, face: i32) -> bool {
