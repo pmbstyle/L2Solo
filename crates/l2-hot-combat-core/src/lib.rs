@@ -1359,6 +1359,23 @@ pub fn c4_blow_raw_damage(
     }
 }
 
+/// Canonical C4 blow critical chance in percent (`C4Spec.Combat.blowCritChancePct`):
+/// `(dex_factor * crit_param) / 100.0`.
+#[inline]
+pub fn c4_blow_crit_chance_pct(dex_factor: f64, crit_param: f64) -> f64 {
+    (finite_or_zero(dex_factor) * finite_or_zero(crit_param)) / 100.0
+}
+
+/// Canonical C4 blow critical roll (`C4Spec.Combat.blowCritRolls`):
+/// `roll * 100.0 < blow_crit_chance_pct`.
+#[inline]
+pub fn c4_blow_crit_rolls(dex_factor: f64, crit_param: f64, roll: f64) -> bool {
+    if !roll.is_finite() {
+        return false;
+    }
+    roll * 100.0 < c4_blow_crit_chance_pct(dex_factor, crit_param)
+}
+
 /// Canonical C4 magic critical chance in percent (`C4Spec.Combat.magicCritRate`):
 /// `caster_wit_factor * 0.5 * mul + add`, no armed gate and no clamp.
 #[inline]
@@ -2422,5 +2439,9 @@ mod blow_tests {
         assert!(night.night);
         close(hit_chance(20.0, 20.0, day, 0.0), 0.80, "day neutral hit");
         close(hit_chance(20.0, 20.0, night, 0.0), 0.72, "night -10% hit");
+        close(c4_blow_crit_chance_pct(1.01, 45.0), 0.4545, "blow crit pct");
+        assert!(c4_blow_crit_rolls(1.01, 45.0, 0.004));
+        assert!(!c4_blow_crit_rolls(1.01, 45.0, 0.005));
+        assert!(!c4_blow_crit_rolls(1.01, 45.0, f64::NAN));
     }
 }

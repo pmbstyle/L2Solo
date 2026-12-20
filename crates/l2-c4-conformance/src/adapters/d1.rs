@@ -1857,16 +1857,33 @@ fn quest_item_rewards(vector: &Value) -> Outcome {
             }
         }
         "give" => {
-            return Outcome::Unsupported(
-                "quest.item_rewards give: row expansion (stackable -> 1 row x amount, non-stackable -> amount unit rows) is implemented only in private l2-server apply_step_and_notify/persistence; QuestStepSpec stores (item_id, amount) pairs and no pure row-plan function exists in dependency crates"
-                    .to_string(),
-            );
+            let (Some(stackable), Some(amount)) = (jbool(inputs, "stackable"), ji(inputs, "amount")) else {
+                return Outcome::Unsupported("quest.item_rewards give: missing stackable/amount".to_string());
+            };
+            let Some((rows, per_row, total)) =
+                l2_quest_core::runtime_rules::expand_item_give_rows(stackable, amount)
+            else {
+                return Outcome::Unsupported("quest.item_rewards give: negative amount".to_string());
+            };
+            let actual = json!({ "rows": rows, "perRowAmount": per_row, "total": total });
+            cmp_val("out", expected, &actual, &mut diffs);
         }
         "quest-drop" => {
-            return Outcome::Unsupported(
-                "quest.item_rewards quest-drop: questDropRate=1 and objectiveQuantity=authored*questDropRate are only encoded in Lean C4Spec/QuestState; no pure Rust constant/function exposes questDropRate or objective quantity (scripted/second_prof quest_drop_amount is a drop-quantity cap, not objective scaling)"
-                    .to_string(),
-            );
+            let Some(authored) = ji(inputs, "authored") else {
+                return Outcome::Unsupported("quest.item_rewards quest-drop: missing authored".to_string());
+            };
+            let rate = l2_quest_core::runtime_rules::QUEST_DROP_RATE;
+            let Some(obj_qty) =
+                l2_quest_core::runtime_rules::quest_drop_objective_quantity(authored, rate)
+            else {
+                return Outcome::Unsupported("quest.item_rewards quest-drop: invalid authored".to_string());
+            };
+            let actual = json!({
+                "authored": authored,
+                "objectiveQuantity": obj_qty,
+                "questDropRate": rate,
+            });
+            cmp_val("out", expected, &actual, &mut diffs);
         }
         other => {
             return Outcome::Unsupported(format!("quest.item_rewards: unsupported kind {other}"));

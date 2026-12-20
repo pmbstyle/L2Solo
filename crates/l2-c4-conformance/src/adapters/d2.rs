@@ -3951,8 +3951,41 @@ fn craft_craft_level_and_learning(vector: &Value) -> Outcome {
         expect_i(expected, "level", i64::from(lv), &mut diffs);
         return finish(diffs);
     }
-    // Shape 3: recipe scroll learning has no extracted pure-core helper yet.
-    Outcome::Unsupported("craft.craft_level_and_learning: recipe scroll learning helper not in pure core".into())
+    // Shape 3: recipe scroll learning (calls `l2_items_core::store_craft::evaluate_recipe_scroll_learn`).
+    if let (Some(known), Some(craft_lv_i), Some(recipe_lv_i), Some(scroll_cnt)) = (
+        b(inputs, "known"),
+        i(inputs, "craftLevel"),
+        i(inputs, "recipeLevel"),
+        i(inputs, "scrollCount"),
+    ) {
+        let (Ok(craft_lv), Ok(recipe_lv)) = (i32::try_from(craft_lv_i), i32::try_from(recipe_lv_i)) else {
+            return Outcome::Unsupported("craft.craft_level_and_learning: level out of i32".into());
+        };
+        let Some(out) = l2_items_core::store_craft::evaluate_recipe_scroll_learn(
+            known,
+            craft_lv,
+            recipe_lv,
+            scroll_cnt,
+        ) else {
+            return Outcome::Unsupported("craft.craft_level_and_learning: negative scrollCount".into());
+        };
+        let actual = json!({
+            "learnable": out.learnable,
+            "consumed": out.consumed,
+            "learned": out.learned,
+            "scrollAfter": out.scroll_after,
+        });
+        if expected.as_object().is_none_or(|m| m.is_empty()) {
+            return Outcome::Unsupported("craft.craft_level_and_learning: empty expected".into());
+        }
+        for (k, exp_v) in expected.as_object().unwrap() {
+            if actual.get(k) != Some(exp_v) {
+                diffs.push(format!("{k}: expected {exp_v}, actual {:?}", actual.get(k)));
+            }
+        }
+        return finish(diffs);
+    }
+    Outcome::Unsupported("craft.craft_level_and_learning: unrecognized shape".into())
 }
 
 fn craft_material_and_limits(vector: &Value) -> Outcome {

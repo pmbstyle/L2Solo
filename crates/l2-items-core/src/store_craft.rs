@@ -124,6 +124,40 @@ pub fn craft_level_for(
     }
 }
 
+/// Outcome of attempting to learn a recipe from a recipe scroll (`craft.craft_level_and_learning`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RecipeScrollLearnOutcome {
+    pub learnable: bool,
+    pub consumed: bool,
+    pub learned: bool,
+    pub scroll_after: i64,
+}
+
+/// Evaluates whether a recipe scroll can be learned and consumed.
+/// Returns `None` if `scroll_count` is negative.
+#[inline]
+pub fn evaluate_recipe_scroll_learn(
+    known: bool,
+    craft_level: i32,
+    recipe_level: i32,
+    scroll_count: i64,
+) -> Option<RecipeScrollLearnOutcome> {
+    if scroll_count < 0 {
+        return None;
+    }
+    let learnable = !known && craft_level >= recipe_level && scroll_count > 0;
+    Some(RecipeScrollLearnOutcome {
+        learnable,
+        consumed: learnable,
+        learned: learnable,
+        scroll_after: if learnable {
+            scroll_count - 1
+        } else {
+            scroll_count
+        },
+    })
+}
+
 /// Minimal inventory row view used by craft material planning and limit checks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CraftInventoryItem {
@@ -675,5 +709,14 @@ mod tests {
             Some("invalid-line")
         );
         assert_eq!(check_manufacture_batch(-10, 2), (false, 0));
+        let ok = evaluate_recipe_scroll_learn(false, 5, 5, 1).unwrap();
+        assert!(ok.learnable && ok.consumed && ok.learned && ok.scroll_after == 0);
+        let low = evaluate_recipe_scroll_learn(false, 4, 5, 1).unwrap();
+        assert!(!low.learnable && !low.consumed && !low.learned && low.scroll_after == 1);
+        let known = evaluate_recipe_scroll_learn(true, 9, 1, 2).unwrap();
+        assert!(!known.learnable && !known.consumed && !known.learned && known.scroll_after == 2);
+        let no_scroll = evaluate_recipe_scroll_learn(false, 8, 6, 0).unwrap();
+        assert!(!no_scroll.learnable && no_scroll.scroll_after == 0);
+        assert!(evaluate_recipe_scroll_learn(false, 8, 6, -1).is_none());
     }
 }

@@ -26,22 +26,6 @@
       "note": "aggro.detection#1 (implementation_gap: LOS treated clear, no festival-run state) explains the current out.engages mismatches (festival member/nonmember, no-los).",
       "issue": null
     },
-    "skill.lethal_strike": {
-      "verdict": "unsupported",
-      "divergenceIds": [
-        "skill.lethal_strike#1"
-      ],
-      "note": "skill.lethal_strike#1 (implementation_gap: hot blow/damage never applies lethal; only cold hit_rules/fight_loop implement it): pure-core CP gap; adapter returns Unsupported until the runtime applies lethal.",
-      "issue": null
-    },
-    "party.distribution_mode": {
-      "verdict": "unsupported",
-      "divergenceIds": [
-        "party.distribution_mode#1"
-      ],
-      "note": "negative-clamp vector unsupported: max(0, raw) clamp is not in l2-party-core (runtime clamps before the call); adapter returns Unsupported; related documented divergence party.distribution_mode#1 (implementation_edge: neither side rejects distribution >4).",
-      "issue": null
-    },
     "party.reward_scope": {
       "verdict": "explained",
       "divergenceIds": [

@@ -379,6 +379,36 @@ pub fn cast_time_spiritshot_multiplier(spiritshot: bool) -> f64 {
     }
 }
 
+/// Computes effective skill cool-time in ms (`Attack.calculatedSkillCoolTime`).
+#[inline]
+pub fn compute_skill_cool_time_ms(
+    base_cool_ms: f64,
+    speed: f64,
+    magic: bool,
+    spiritshot: bool,
+    static_hit_time: bool,
+) -> f64 {
+    let base = if base_cool_ms.is_finite() {
+        base_cool_ms.max(0.0)
+    } else {
+        0.0
+    };
+    if base <= 0.0 || static_hit_time {
+        return base.round().max(0.0);
+    }
+    let eff_speed = if speed.is_finite() && speed > 1.0 {
+        speed
+    } else {
+        1.0
+    };
+    let scaled = ((base * 333.0) / eff_speed).floor().max(0.0);
+    if magic && spiritshot {
+        (scaled * cast_time_spiritshot_multiplier(true)).floor()
+    } else {
+        scaled
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -575,5 +605,10 @@ mod tests {
         assert_eq!(200.0, effect_land_shot_modifier(true, true, true));
         assert_eq!(0.70, cast_time_spiritshot_multiplier(true));
         assert_eq!(1.0, cast_time_spiritshot_multiplier(false));
+        assert_eq!(3000.0, compute_skill_cool_time_ms(3000.0, 333.0, true, false, false));
+        assert_eq!(2100.0, compute_skill_cool_time_ms(3000.0, 333.0, true, true, false));
+        assert_eq!(3000.0, compute_skill_cool_time_ms(3000.0, 333.0, false, true, false));
+        assert_eq!(1500.0, compute_skill_cool_time_ms(1500.0, 666.0, true, true, true));
+        assert_eq!(0.0, compute_skill_cool_time_ms(f64::NAN, 333.0, true, true, false));
     }
 }

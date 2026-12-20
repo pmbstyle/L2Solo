@@ -277,6 +277,36 @@ pub fn evaluate_quest_spawn_ownership(
     Some((visible, despawned, false))
 }
 
+/// Canonical C4 quest drop rate multiplier (`quest.item_rewards`).
+pub const QUEST_DROP_RATE: i64 = 1;
+
+/// Expands a quest item grant into `(rows, per_row_amount, total)` based on `stackable`.
+/// Returns `None` if `amount < 0`.
+#[inline]
+pub fn expand_item_give_rows(stackable: bool, amount: i64) -> Option<(i64, i64, i64)> {
+    if amount < 0 {
+        return None;
+    }
+    if amount == 0 {
+        return Some((0, 0, 0));
+    }
+    if stackable {
+        Some((1, amount, amount))
+    } else {
+        Some((amount, 1, amount))
+    }
+}
+
+/// Computes quest drop objective quantity (`authored * quest_drop_rate`).
+/// Returns `None` on negative inputs or `i64` overflow.
+#[inline]
+pub fn quest_drop_objective_quantity(authored: i64, quest_drop_rate: i64) -> Option<i64> {
+    if authored < 0 || quest_drop_rate < 0 {
+        return None;
+    }
+    authored.checked_mul(quest_drop_rate)
+}
+
 /// Evaluates quest bypass/event gating (`quest.bypass_event_gating`).
 #[inline]
 pub fn check_quest_bypass_gate(
@@ -500,5 +530,12 @@ mod tests {
 
         assert!(check_quest_bypass_gate(true, true, true, true, true));
         assert!(!check_quest_bypass_gate(true, true, false, true, true));
+        assert_eq!(expand_item_give_rows(true, 5), Some((1, 5, 5)));
+        assert_eq!(expand_item_give_rows(false, 5), Some((5, 1, 5)));
+        assert_eq!(expand_item_give_rows(true, 0), Some((0, 0, 0)));
+        assert_eq!(expand_item_give_rows(true, -1), None);
+        assert_eq!(quest_drop_objective_quantity(7, QUEST_DROP_RATE), Some(7));
+        assert_eq!(quest_drop_objective_quantity(-1, QUEST_DROP_RATE), None);
+        assert_eq!(quest_drop_objective_quantity(i64::MAX, 2), None);
     }
 }

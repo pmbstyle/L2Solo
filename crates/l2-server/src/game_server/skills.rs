@@ -627,18 +627,13 @@ fn begin_skill_cast(
     };
     let land_at_ms = now_ms.saturating_add(hit_time_ms);
     let cool_ms = if semantic.next_action_attack {
-        let base_cool = semantic.cool_time.unwrap_or(0.0).max(0.0);
-        if base_cool <= 0.0 || semantic.static_hit_time {
-            base_cool.round().max(0.0) as u64
-        } else {
-            let scaled = ((base_cool * 333.0) / speed.max(1.0)).floor().max(0.0);
-            if magic_skill && cast_spiritshot {
-                (scaled * l2_hot_combat_core::shots::cast_time_spiritshot_multiplier(true)).floor()
-                    as u64
-            } else {
-                scaled as u64
-            }
-        }
+        l2_hot_combat_core::shots::compute_skill_cool_time_ms(
+            semantic.cool_time.unwrap_or(0.0),
+            speed,
+            magic_skill,
+            cast_spiritshot,
+            semantic.static_hit_time,
+        ) as u64
     } else {
         0
     };

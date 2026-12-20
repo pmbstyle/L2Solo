@@ -565,10 +565,10 @@
       "executed": 5,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 1,
+      "pass": 5,
       "ruleId": "clan_war.quartering_input",
-      "supported": 1,
-      "unsupported": 4,
+      "supported": 5,
+      "unsupported": 0,
       "vectors": 5
     },
     {
@@ -625,10 +625,10 @@
       "executed": 31,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 27,
+      "pass": 31,
       "ruleId": "craft.craft_level_and_learning",
-      "supported": 27,
-      "unsupported": 4,
+      "supported": 31,
+      "unsupported": 0,
       "vectors": 31
     },
     {
@@ -695,10 +695,10 @@
       "executed": 15,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 12,
+      "pass": 15,
       "ruleId": "damage.blow_formula",
-      "supported": 12,
-      "unsupported": 3,
+      "supported": 15,
+      "unsupported": 0,
       "vectors": 15
     },
     {
@@ -1805,10 +1805,10 @@
       "executed": 5,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 4,
+      "pass": 5,
       "ruleId": "party.distribution_mode",
-      "supported": 4,
-      "unsupported": 1,
+      "supported": 5,
+      "unsupported": 0,
       "vectors": 5
     },
     {
@@ -2245,10 +2245,10 @@
       "executed": 16,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 12,
+      "pass": 16,
       "ruleId": "quest.item_rewards",
-      "supported": 12,
-      "unsupported": 4,
+      "supported": 16,
+      "unsupported": 0,
       "vectors": 16
     },
     {
@@ -2775,10 +2775,10 @@
       "executed": 23,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 20,
+      "pass": 23,
       "ruleId": "shot.damage_heal_multipliers",
-      "supported": 20,
-      "unsupported": 3,
+      "supported": 23,
+      "unsupported": 0,
       "vectors": 23
     },
     {
@@ -2825,10 +2825,10 @@
       "executed": 8,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 4,
+      "pass": 8,
       "ruleId": "siege.death_and_restart",
-      "supported": 4,
-      "unsupported": 4,
+      "supported": 8,
+      "unsupported": 0,
       "vectors": 8
     },
     {
@@ -2975,10 +2975,10 @@
       "executed": 7,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 6,
+      "pass": 7,
       "ruleId": "skill.lethal_strike",
-      "supported": 6,
-      "unsupported": 1,
+      "supported": 7,
+      "unsupported": 0,
       "vectors": 7
     },
     {
@@ -3417,12 +3417,12 @@
   "totals": {
     "executed": 6655,
     "fail": 10,
-    "pass": 6055,
+    "pass": 6079,
     "rules": 316,
     "rulesWithAdapter": 249,
     "rulesWithAdapterExecution": 243,
-    "supported": 6065,
-    "unsupported": 590,
+    "supported": 6089,
+    "unsupported": 566,
     "vectors": 7428
   },
   "unsupported": [
@@ -3563,54 +3563,6 @@
       "message": "pure war_declaration has no war-privilege parameter (privilege gate is l2-server runtime)",
       "ruleId": "clan_war.declaration_requirements",
       "vectorId": "declare-no-war-privilege"
-    },
-    {
-      "file": "clan-war.json",
-      "message": "expected.bps missing",
-      "ruleId": "clan_war.quartering_input",
-      "vectorId": "quarter-outgoing-one-sided-kill"
-    },
-    {
-      "file": "clan-war.json",
-      "message": "expected.bps missing",
-      "ruleId": "clan_war.quartering_input",
-      "vectorId": "quarter-mutual-kill"
-    },
-    {
-      "file": "clan-war.json",
-      "message": "expected.bps missing",
-      "ruleId": "clan_war.quartering_input",
-      "vectorId": "quarter-incoming-only-victim-kill"
-    },
-    {
-      "file": "clan-war.json",
-      "message": "expected.bps missing",
-      "ruleId": "clan_war.quartering_input",
-      "vectorId": "quarter-neutral-kill"
-    },
-    {
-      "file": "craft.json",
-      "message": "craft.craft_level_and_learning: recipe scroll learning helper not in pure core",
-      "ruleId": "craft.craft_level_and_learning",
-      "vectorId": "learn-new-learnable"
-    },
-    {
-      "file": "craft.json",
-      "message": "craft.craft_level_and_learning: recipe scroll learning helper not in pure core",
-      "ruleId": "craft.craft_level_and_learning",
-      "vectorId": "learn-new-too-low"
-    },
-    {
-      "file": "craft.json",
-      "message": "craft.craft_level_and_learning: recipe scroll learning helper not in pure core",
-      "ruleId": "craft.craft_level_and_learning",
-      "vectorId": "learn-already-known"
-    },
-    {
-      "file": "craft.json",
-      "message": "craft.craft_level_and_learning: recipe scroll learning helper not in pure core",
-      "ruleId": "craft.craft_level_and_learning",
-      "vectorId": "learn-scroll-count-3"
     },
     {
       "file": "craft.json",
@@ -3845,24 +3797,6 @@
       "message": "prototype.geodata_model: proof-inventory audit vector over formal/aeneas/geodata/GeodataLean/Proofs.lean and the geodata manifest; no public pure Rust function produces theorem/rule/unproven inventory lists (the pureCore geodata functions are exercised by the geodata.* rules)",
       "ruleId": "prototype.geodata_model",
       "vectorId": "geodata-proof-inventory"
-    },
-    {
-      "file": "damage-formulas.json",
-      "message": "damage.blow_formula: critical/roll blow inputs are not exposed by pure calc_blow_damage",
-      "ruleId": "damage.blow_formula",
-      "vectorId": "blow-crit"
-    },
-    {
-      "file": "damage-formulas.json",
-      "message": "damage.blow_formula: critical/roll blow inputs are not exposed by pure calc_blow_damage",
-      "ruleId": "damage.blow_formula",
-      "vectorId": "blow-crit-roll-below"
-    },
-    {
-      "file": "damage-formulas.json",
-      "message": "damage.blow_formula: critical/roll blow inputs are not exposed by pure calc_blow_damage",
-      "ruleId": "damage.blow_formula",
-      "vectorId": "blow-crit-roll-above"
     },
     {
       "file": "damage-formulas.json",
@@ -5473,12 +5407,6 @@
       "vectorId": "radius-constants"
     },
     {
-      "file": "party-state.json",
-      "message": "clamp max(0,raw) is applied in l2-server caller party.rs:804/915; PartyRoster::new stores raw; pure-core coverage gap (handoff)",
-      "ruleId": "party.distribution_mode",
-      "vectorId": "new-party-negative-clamps-0"
-    },
-    {
       "file": "pet-rewards.json",
       "message": "pet.reward_pipeline: PetRuntime.rewardDamage pet-damage shares/level penalty and pet awards are pre-cutover JS/model policy absent from dependency pure crates; verified native l2-server has no pet reward/damage pipeline (SummonState is servitor lifecycle only); only the no-pet control shape is executable",
       "ruleId": "pet.reward_pipeline",
@@ -5851,30 +5779,6 @@
       "vectorId": "spawn-q501-chest-template"
     },
     {
-      "file": "quest-state.json",
-      "message": "quest.item_rewards give: row expansion (stackable -> 1 row x amount, non-stackable -> amount unit rows) is implemented only in private l2-server apply_step_and_notify/persistence; QuestStepSpec stores (item_id, amount) pairs and no pure row-plan function exists in dependency crates",
-      "ruleId": "quest.item_rewards",
-      "vectorId": "item-give--kind-give-stackable-true-amount-5-"
-    },
-    {
-      "file": "quest-state.json",
-      "message": "quest.item_rewards give: row expansion (stackable -> 1 row x amount, non-stackable -> amount unit rows) is implemented only in private l2-server apply_step_and_notify/persistence; QuestStepSpec stores (item_id, amount) pairs and no pure row-plan function exists in dependency crates",
-      "ruleId": "quest.item_rewards",
-      "vectorId": "item-give--kind-give-stackable-false-amount-5-"
-    },
-    {
-      "file": "quest-state.json",
-      "message": "quest.item_rewards give: row expansion (stackable -> 1 row x amount, non-stackable -> amount unit rows) is implemented only in private l2-server apply_step_and_notify/persistence; QuestStepSpec stores (item_id, amount) pairs and no pure row-plan function exists in dependency crates",
-      "ruleId": "quest.item_rewards",
-      "vectorId": "item-give--kind-give-stackable-true-amount-1-"
-    },
-    {
-      "file": "quest-state.json",
-      "message": "quest.item_rewards quest-drop: questDropRate=1 and objectiveQuantity=authored*questDropRate are only encoded in Lean C4Spec/QuestState; no pure Rust constant/function exposes questDropRate or objective quantity (scripted/second_prof quest_drop_amount is a drop-quantity cap, not objective scaling)",
-      "ruleId": "quest.item_rewards",
-      "vectorId": "item-quest-drop--kind-quest-drop-authored-7-"
-    },
-    {
       "file": "regen.json",
       "message": "regen.posture_residence: residence rate formula has no pure-core helper",
       "ruleId": "regen.posture_residence",
@@ -6193,24 +6097,6 @@
       "vectorId": "weapon-audit-totals"
     },
     {
-      "file": "shots.json",
-      "message": "shot.damage_heal_multipliers: cool-time vector has no standalone pure-core helper",
-      "ruleId": "shot.damage_heal_multipliers",
-      "vectorId": "cool-3000-speed333-noshot"
-    },
-    {
-      "file": "shots.json",
-      "message": "shot.damage_heal_multipliers: cool-time vector has no standalone pure-core helper",
-      "ruleId": "shot.damage_heal_multipliers",
-      "vectorId": "cool-3000-speed333-spiritshot"
-    },
-    {
-      "file": "shots.json",
-      "message": "shot.damage_heal_multipliers: cool-time vector has no standalone pure-core helper",
-      "ruleId": "shot.damage_heal_multipliers",
-      "vectorId": "cool-3000-speed333-physical-spiritshot"
-    },
-    {
       "file": "siege-rules.json",
       "message": "siege participant/admitted derivation has no pure fn (l2-server Siege.Runtime); side() covers only the side truth table",
       "ruleId": "siege.side_and_participant",
@@ -6335,30 +6221,6 @@
       "message": "siege.hq: consumesSkillItem/flagHpTemplateDriven runtime contract not yet implemented",
       "ruleId": "siege.headquarters_and_siege_skills",
       "vectorId": "hq-already-placed"
-    },
-    {
-      "file": "siege-rules.json",
-      "message": "siege restart destination selection has no pure fn (runtime Siege restartOptions); death_no_penalty_reason covers only death vectors",
-      "ruleId": "siege.death_and_restart",
-      "vectorId": "restart-attacker-hq"
-    },
-    {
-      "file": "siege-rules.json",
-      "message": "siege restart destination selection has no pure fn (runtime Siege restartOptions); death_no_penalty_reason covers only death vectors",
-      "ruleId": "siege.death_and_restart",
-      "vectorId": "restart-defender-active"
-    },
-    {
-      "file": "siege-rules.json",
-      "message": "siege restart destination selection has no pure fn (runtime Siege restartOptions); death_no_penalty_reason covers only death vectors",
-      "ruleId": "siege.death_and_restart",
-      "vectorId": "restart-defender-inactive"
-    },
-    {
-      "file": "siege-rules.json",
-      "message": "siege restart destination selection has no pure fn (runtime Siege restartOptions); death_no_penalty_reason covers only death vectors",
-      "ruleId": "siege.death_and_restart",
-      "vectorId": "restart-attacker-no-hq"
     },
     {
       "file": "skill-restore.json",
@@ -6605,12 +6467,6 @@
       "message": "skill.cleanse_cancel_bane: negate removal (negateStats/negatePower) lives in private l2-server skills runtime; resolve_rule exposes only negate_stats/negate_power config and the vector carries effects/options directly",
       "ruleId": "skill.cleanse_cancel_bane",
       "vectorId": "negate-land-fail"
-    },
-    {
-      "file": "skill-restore.json",
-      "message": "vector expects cpAfter=1 on sourceFormula lethal; pure hit_rules::lethal_strike models HP only; CP application lives in runtime/oracle; lethal#1 hot implementation gap",
-      "ruleId": "skill.lethal_strike",
-      "vectorId": "lethal-app-lethal-sourceformula"
     },
     {
       "file": "skill-restore.json",

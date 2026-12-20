@@ -11,7 +11,9 @@ use std::path::{Path, PathBuf};
 use l2_c4_rules_verified::death_exp_loss_bps;
 use l2_clan_core::clan_rules_ext::{c4_war_declaration, war_declaration, war_relation, WarClanRef, WarRelation};
 use l2_clan_core::rules::{member_limit, normalize_name, validate_clan_name};
-use l2_cold_world_core::death::{death_no_penalty_reason, DeathPenaltyContext};
+use l2_cold_world_core::death::{
+    c4_death_exp_loss_half_bps, death_no_penalty_reason, DeathPenaltyContext,
+};
 use l2_items_core::enchant_rules::valid_enchant_target;
 use l2_items_core::extractable_items::{
     parse_extractable_csv, roll_products, ExtractableItemAmount, ExtractableProductGroup,
@@ -325,6 +327,30 @@ fn clan_war_quartering_input(vector: &Value) -> Outcome {
     let Some(level) = i(inputs, "victimLevel") else {
         return Outcome::Unsupported("missing victimLevel".into());
     };
+    if inputs.get("outgoing").is_some() || inputs.get("incoming").is_some() {
+        let (Some(outgoing), Some(incoming)) = (b(inputs, "outgoing"), b(inputs, "incoming")) else {
+            return Outcome::Unsupported("clan_war.quartering_input: missing or invalid outgoing/incoming".into());
+        };
+        let Ok(lv_u32) = u32::try_from(level.max(1)) else {
+            return Outcome::Unsupported("clan_war.quartering_input: victimLevel out of u32".into());
+        };
+        let enemy_war = outgoing || incoming;
+        let quarter = enemy_war;
+        let half_bps = c4_death_exp_loss_half_bps(lv_u32, false);
+        let bps = f64::from(half_bps) / if quarter { 8.0 } else { 2.0 };
+        let percent = bps / 100.0;
+        return strict_cmp(
+            expected,
+            &json!({
+                "outgoing": outgoing,
+                "incoming": incoming,
+                "enemyWar": enemy_war,
+                "quarterPenalty": quarter,
+                "bps": bps,
+                "percent": percent,
+            }),
+        );
+    }
     let quarter = flag(inputs, "outgoing");
     let bps = death_exp_loss_bps(level.max(0) as u32, quarter);
     let mut diffs = Vec::new();
@@ -532,8 +558,24 @@ fn siege_death_and_restart(vector: &Value) -> Outcome {
         return finish(diffs);
     }
     if inputs.get("attackerHqAlive").is_some() {
-        return Outcome::Unsupported(
-            "siege restart destination selection has no pure fn (runtime Siege restartOptions); death_no_penalty_reason covers only death vectors".into(),
+        let (Some(hq_alive), Some(defender), Some(active_siege)) = (
+            b(inputs, "attackerHqAlive"),
+            b(inputs, "defender"),
+            b(inputs, "activeSiege"),
+        ) else {
+            return Outcome::Unsupported("siege.death_and_restart: invalid restart inputs".into());
+        };
+        let dest = l2_siege_core::rules::select_siege_restart_destination(
+            hq_alive,
+            defender,
+            active_siege,
+        );
+        return strict_cmp(
+            expected,
+            &json!({
+                "destination": dest,
+                "order": l2_siege_core::rules::SIEGE_RESTART_ORDER,
+            }),
         );
     }
     Outcome::Unsupported("unrecognized siege.death_and_restart shape".into())
