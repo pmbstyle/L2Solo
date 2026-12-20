@@ -19,9 +19,7 @@ use l2_hot_world_core::{
 };
 use l2_cold_world_core::rewards::OverhitInput;
 
-use super::npc_world::{
-    NPC_ATTACK_TIMEOUT_MS, NPC_CHASE_GIVEUP_RANGE, NPC_COMBAT_START_DELAY_MS,
-};
+use super::npc_world::NPC_COMBAT_START_DELAY_MS;
 use super::skills::{
     handle_skill_use_request, tick_player_skill_approach, tick_player_skill_cast, PlayerActiveCast,
 };
@@ -2212,8 +2210,10 @@ fn tick_single_npc_combat(
     let tz = f64::from(tsnap.z);
     let dist = distance_2d(nx, ny, tx, ty);
 
-    if dist >= NPC_CHASE_GIVEUP_RANGE
-        || now_ms.saturating_sub(combat.combat_active_at_ms) >= NPC_ATTACK_TIMEOUT_MS
+    if l2_hot_world_core::npc_ai::npc_should_forget_target(dist)
+        || l2_hot_world_core::npc_ai::npc_attack_timed_out(
+            now_ms.saturating_sub(combat.combat_active_at_ms),
+        )
     {
         end_npc_fight(state, npc_id, outbound);
         return false;

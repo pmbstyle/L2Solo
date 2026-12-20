@@ -90,6 +90,8 @@ pub fn adapter(rule: &str) -> Option<AdapterFn> {
         "restart.revive_state" => Some(restart_revive_state),
         "restart.arena_death" => Some(restart_arena_death),
         "zone.arena_giran" => Some(zone_arena_giran),
+        "npc.ai.combat_loop" => Some(npc_ai_combat_loop),
+        "npc.ai.wander_return" => Some(npc_ai_wander_return),
         "movement.validate_position" => Some(movement_validate_position),
         "movement.fall_damage" => Some(movement_fall_damage),
         "movement.underground_snap" => Some(movement_underground_snap),
@@ -2851,7 +2853,7 @@ fn water_zones_doc() -> Result<&'static WaterZonesDoc, String> {
     res.as_ref().map_err(Clone::clone)
 }
 
-fn grand_bosses_doc() -> Result<&'static Value, String> {
+pub(crate) fn grand_bosses_doc() -> Result<&'static Value, String> {
     static CACHE: OnceLock<Result<Value, String>> = OnceLock::new();
     let res = CACHE.get_or_init(|| {
         let path = d4_repo_root().join("data/RaidBoss/c4_grand_bosses.json");
@@ -3520,4 +3522,309 @@ fn zone_arena_giran(vector: &Value) -> Outcome {
         expected,
         &json!({ "inside": l2_world_data::zones::is_in_giran_arena(x, y, z) }),
     )
+}
+
+// ---------------------------------------------------------------------------
+// npc.ai.combat_loop & npc.ai.wander_return
+// ---------------------------------------------------------------------------
+
+fn npc_ai_combat_loop(vector: &Value) -> Outcome {
+    use l2_hot_world_core::npc_ai::{
+        decide_npc_combat_action, npc_attack_timed_out, npc_in_attack_range,
+        npc_should_forget_target, NpcCombatLoopInput,
+    };
+    let Some(inputs) = inputs_of(vector).filter(|v| v.is_object()) else {
+        return Outcome::Unsupported("missing inputs".to_string());
+    };
+    let Some(expected) = expected_of(vector).filter(|v| v.is_object()) else {
+        return Outcome::Unsupported("missing expected".to_string());
+    };
+    if expected.as_object().is_some_and(|m| m.is_empty()) {
+        return Outcome::Unsupported("npc.ai.combat_loop: empty expected".to_string());
+    }
+    if inputs.get("source").is_some() {
+        return Outcome::Unsupported(
+            "npc.ai.combat_loop: prose timing/pathing audit vector".to_string(),
+        );
+    }
+    let is_action_vector = inputs.get("hatedCount").is_some()
+        || inputs.get("targetValid").is_some()
+        || inputs.get("targetDead").is_some()
+        || inputs.get("targetFakeDead").is_some()
+        || inputs.get("impaired").is_some()
+        || inputs.get("sees").is_some();
+    if is_action_vector {
+        let opt_f64_strict = |key: &str| -> Result<Option<f64>, Outcome> {
+            match inputs.get(key) {
+                None | Some(Value::Null) => Ok(None),
+                Some(v) => v
+                    .as_f64()
+                    .filter(|n| n.is_finite())
+                    .map(Some)
+                    .ok_or_else(|| {
+                        Outcome::Unsupported(format!("npc.ai.combat_loop: invalid {key}"))
+                    }),
+            }
+        };
+        let opt_u64_strict = |key: &str| -> Result<Option<u64>, Outcome> {
+            match inputs.get(key) {
+                None | Some(Value::Null) => Ok(None),
+                Some(v) => v.as_u64().map(Some).ok_or_else(|| {
+                    Outcome::Unsupported(format!("npc.ai.combat_loop: invalid {key}"))
+                }),
+            }
+        };
+        let opt_b_strict = |key: &str| -> Result<Option<bool>, Outcome> {
+            match inputs.get(key) {
+                None | Some(Value::Null) => Ok(None),
+                Some(Value::Bool(v)) => Ok(Some(*v)),
+                Some(_) => Err(Outcome::Unsupported(format!(
+                    "npc.ai.combat_loop: invalid {key}"
+                ))),
+            }
+        };
+        let target_valid = match opt_bool_strict(inputs, "targetValid", true) {
+            Ok(v) => v,
+            Err(m) => return Outcome::Unsupported(format!("npc.ai.combat_loop: {m}")),
+        };
+        let target_dead = match opt_bool_strict(inputs, "targetDead", false) {
+            Ok(v) => v,
+            Err(m) => return Outcome::Unsupported(format!("npc.ai.combat_loop: {m}")),
+        };
+        let target_fake_dead = match opt_bool_strict(inputs, "targetFakeDead", false) {
+            Ok(v) => v,
+            Err(m) => return Outcome::Unsupported(format!("npc.ai.combat_loop: {m}")),
+        };
+        let impaired = match opt_bool_strict(inputs, "impaired", false) {
+            Ok(v) => v,
+            Err(m) => return Outcome::Unsupported(format!("npc.ai.combat_loop: {m}")),
+        };
+        let distance_2d = match opt_f64_strict("distance2d") {
+            Ok(v) => v,
+            Err(o) => return o,
+        };
+        let elapsed_ms = match opt_u64_strict("elapsedMs") {
+            Ok(v) => v,
+            Err(o) => return o,
+        };
+        let sees = match opt_b_strict("sees") {
+            Ok(v) => v,
+            Err(o) => return o,
+        };
+        let in_range = match opt_b_strict("inRange") {
+            Ok(v) => v,
+            Err(o) => return o,
+        };
+        let straight_walk = match opt_b_strict("straightWalk") {
+            Ok(v) => v,
+            Err(o) => return o,
+        };
+        let (action, native_action) = decide_npc_combat_action(&NpcCombatLoopInput {
+            target_valid,
+            target_dead,
+            target_fake_dead,
+            distance_2d,
+            elapsed_ms,
+            impaired,
+            sees,
+            in_range,
+            straight_walk,
+        });
+        let mut actual = json!({ "action": action });
+        if let Some(na) = native_action {
+            actual["nativeAction"] = json!(na);
+        }
+        return finish_actual(expected, &actual);
+    }
+    if let Some(dist2d) = inputs.get("distance2d").and_then(Value::as_f64) {
+        return finish_actual(
+            expected,
+            &json!({ "forgetTarget": npc_should_forget_target(dist2d) }),
+        );
+    }
+    if let Some(elapsed) = inputs.get("elapsedMs").and_then(Value::as_u64) {
+        return finish_actual(
+            expected,
+            &json!({ "timeout": npc_attack_timed_out(elapsed) }),
+        );
+    }
+    if let (Some(dist3d), Some(atk_range)) = (
+        inputs.get("dist3d").and_then(Value::as_f64),
+        inputs.get("atkRange").and_then(Value::as_f64),
+    ) {
+        return finish_actual(
+            expected,
+            &json!({ "inAttackRange": npc_in_attack_range(dist3d, atk_range) }),
+        );
+    }
+    Outcome::Unsupported("npc.ai.combat_loop: unrecognized shape".to_string())
+}
+
+struct WanderExclusionsDoc {
+    all_ids: std::collections::BTreeSet<i64>,
+    group_counts: serde_json::Map<String, Value>,
+}
+
+fn wander_exclusions_doc() -> Result<&'static WanderExclusionsDoc, String> {
+    static CACHE: OnceLock<Result<WanderExclusionsDoc, String>> = OnceLock::new();
+    let res = CACHE.get_or_init(|| {
+        let path = d4_repo_root().join("data/Npcs/wander-exclusions.json");
+        let raw = std::fs::read_to_string(&path)
+            .map_err(|err| format!("cannot read data/Npcs/wander-exclusions.json: {err}"))?;
+        let parsed: Value = serde_json::from_str(&raw)
+            .map_err(|err| format!("invalid wander-exclusions.json: {err}"))?;
+        let groups = parsed
+            .get("groups")
+            .and_then(Value::as_object)
+            .ok_or_else(|| "wander-exclusions.json missing groups object".to_string())?;
+        let mut all_ids = std::collections::BTreeSet::new();
+        let mut group_counts = serde_json::Map::new();
+        for (name, arr_v) in groups {
+            let arr = arr_v
+                .as_array()
+                .ok_or_else(|| format!("wander-exclusions group {name} is not an array"))?;
+            for v in arr {
+                let id = v
+                    .as_i64()
+                    .ok_or_else(|| format!("wander-exclusions group {name} has non-integer id"))?;
+                all_ids.insert(id);
+            }
+            group_counts.insert(name.clone(), json!(arr.len()));
+        }
+        Ok(WanderExclusionsDoc {
+            all_ids,
+            group_counts,
+        })
+    });
+    res.as_ref().map_err(Clone::clone)
+}
+
+fn npc_ai_wander_return(vector: &Value) -> Outcome {
+    use l2_hot_world_core::npc_ai::{
+        compute_wander_destination, is_npc_wander_eligible, npc_is_away_from_home,
+        should_wander_this_tick, WanderEligibilityInput, WANDER_AWAY_THRESHOLD, WANDER_DRIFT_RANGE,
+        WANDER_MAX_ACTIVE_WALKS, WANDER_MAX_GEO_CHECKS, WANDER_TERRITORY_RADIUS, WANDER_WALK_RATE,
+    };
+    let Some(inputs) = inputs_of(vector).filter(|v| v.is_object()) else {
+        return Outcome::Unsupported("missing inputs".to_string());
+    };
+    let Some(expected) = expected_of(vector).filter(|v| v.is_object()) else {
+        return Outcome::Unsupported("missing expected".to_string());
+    };
+    if expected.as_object().is_some_and(|m| m.is_empty()) {
+        return Outcome::Unsupported("npc.ai.wander_return: empty expected".to_string());
+    }
+    if s(inputs, "source") == Some("data/Npcs/wander-exclusions.json") {
+        let doc = match wander_exclusions_doc() {
+            Ok(d) => d,
+            Err(err) => return Outcome::Unsupported(err),
+        };
+        return finish_actual(
+            expected,
+            &json!({
+                "totalExcluded": doc.all_ids.len(),
+                "groups": doc.group_counts,
+                "walkRate": WANDER_WALK_RATE as i64,
+                "driftRange": WANDER_DRIFT_RANGE as i64,
+                "territoryRadius": WANDER_TERRITORY_RADIUS as i64,
+                "awayThreshold": WANDER_AWAY_THRESHOLD as i64,
+                "maxGeoChecks": WANDER_MAX_GEO_CHECKS,
+                "maxActiveWalks": WANDER_MAX_ACTIVE_WALKS,
+            }),
+        );
+    }
+    if let (Some(random), Some(walk_rate)) = (
+        inputs.get("random").and_then(Value::as_f64),
+        inputs.get("walkRate").and_then(Value::as_f64),
+    ) {
+        return finish_actual(
+            expected,
+            &json!({ "wanderThisTick": should_wander_this_tick(random, walk_rate) }),
+        );
+    }
+    if let (Some(from), Some(home), Some(random), Some(max_step)) = (
+        inputs.get("from").and_then(Value::as_object),
+        inputs.get("home").and_then(Value::as_object),
+        inputs.get("random").and_then(Value::as_f64),
+        inputs.get("maxStep").and_then(Value::as_f64),
+    ) {
+        let (Some(fx), Some(fy), Some(fz), Some(hx), Some(hy)) = (
+            from.get("locX").and_then(Value::as_f64),
+            from.get("locY").and_then(Value::as_f64),
+            from.get("locZ").and_then(Value::as_f64),
+            home.get("locX").and_then(Value::as_f64),
+            home.get("locY").and_then(Value::as_f64),
+        ) else {
+            return Outcome::Unsupported("npc.ai.wander_return: missing from/home coords".into());
+        };
+        let (away, dx, dy, dz) =
+            compute_wander_destination(fx, fy, fz, hx, hy, random, max_step);
+        return finish_actual(
+            expected,
+            &json!({
+                "away": away,
+                "destination": { "locX": dx, "locY": dy, "locZ": dz },
+            }),
+        );
+    }
+    if let Some(dist2d) = inputs.get("distance2d").and_then(Value::as_f64) {
+        let parse_opt_bool = |key: &str| -> Result<Option<bool>, Outcome> {
+            match inputs.get(key) {
+                None | Some(Value::Null) => Ok(None),
+                Some(Value::Bool(v)) => Ok(Some(*v)),
+                Some(_) => Err(Outcome::Unsupported(format!(
+                    "npc.ai.wander_return: invalid {key}"
+                ))),
+            }
+        };
+        let inside_from = match parse_opt_bool("insideFrom") {
+            Ok(v) => v,
+            Err(o) => return o,
+        };
+        let home_inside = match parse_opt_bool("homeInside") {
+            Ok(v) => v,
+            Err(o) => return o,
+        };
+        return finish_actual(
+            expected,
+            &json!({ "awayFromHome": npc_is_away_from_home(dist2d, inside_from, home_inside) }),
+        );
+    }
+    if let (Some(self_id), Some(kind)) = (i(inputs, "selfId"), s(inputs, "kind")) {
+        let doc = match wander_exclusions_doc() {
+            Ok(d) => d,
+            Err(err) => return Outcome::Unsupported(err),
+        };
+        let excluded = doc.all_ids.contains(&self_id);
+        let Some(inp) = (|| {
+            Some(WanderEligibilityInput {
+                kind,
+                has_spawn_def: b(inputs, "hasSpawnDef")?,
+                siege_guard: b(inputs, "siegeGuard")?,
+                excluded,
+                raid_boss: b(inputs, "raidBoss")?,
+                summon: b(inputs, "summon")?,
+                pet: b(inputs, "pet")?,
+                minion: b(inputs, "minion")?,
+                quest_monster: b(inputs, "questMonster")?,
+                town_guard: b(inputs, "townGuard")?,
+                alive: b(inputs, "alive")?,
+                in_combat: b(inputs, "inCombat")?,
+                in_motion: b(inputs, "inMotion")?,
+                blocked: b(inputs, "blocked")?,
+                invisible: b(inputs, "invisible")?,
+                walk_spd: inputs.get("walkSpd")?.as_f64()?,
+            })
+        })() else {
+            return Outcome::Unsupported("npc.ai.wander_return: missing eligibility fields".into());
+        };
+        return finish_actual(
+            expected,
+            &json!({
+                "excluded": excluded,
+                "eligible": is_npc_wander_eligible(&inp),
+            }),
+        );
+    }
+    Outcome::Unsupported("npc.ai.wander_return: unrecognized shape".to_string())
 }

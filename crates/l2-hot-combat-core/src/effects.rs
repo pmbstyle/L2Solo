@@ -914,6 +914,10 @@ mod tests {
         assert!(is_effect_active(Some(1001), 1000));
         assert!(should_persist_effect_all(Some(1001), 1000));
         assert!(!should_persist_effect_all(Some(1000), 1000));
+        assert_eq!(cubic_slots(0), 1);
+        assert_eq!(cubic_slots(1), 2);
+        assert_eq!(cubic_slots(5), 6);
+        assert_eq!(cubic_slots(-1), 1);
     }
 }
 
@@ -946,6 +950,12 @@ pub const PERSISTED_EFFECT_FIELDS: &[&str] = &[
     "periodic",
     "sequence",
 ];
+
+/// Number of active cubic slots granted by Cubic Mastery (skill 143).
+#[inline]
+pub fn cubic_slots(mastery_143_level: i32) -> i32 {
+    1_i32.saturating_add(mastery_143_level.max(0))
+}
 
 /// Whether an effect is eligible for persist-all serialization at `now_ms`
 /// (`effect.expiry_persistence` target policy).
