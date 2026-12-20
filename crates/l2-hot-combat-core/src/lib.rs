@@ -479,6 +479,8 @@ pub struct PlayerCombatStats {
     pub damage_modifiers: DamageModifierStats,
     /// Effective melee life-steal percent (`absorbDam * absorbDamMul`).
     pub absorb_dam: f64,
+    /// Effective melee damage-reflection percent (`reflectDam`).
+    pub reflect_dam: f64,
     pub dex: i32,
     pub wit: i32,
 }
@@ -646,6 +648,7 @@ pub fn compute_player_combat_stats_with_effects(
         m_crit_rate_add: mods.m_crit_rate_add,
         damage_modifiers: DamageModifierStats::from_modifiers(mods),
         absorb_dam: mods.effective_absorb_dam(),
+        reflect_dam: mods.reflect_dam.max(0.0),
         dex: eff_dex,
         wit: eff_wit,
     }

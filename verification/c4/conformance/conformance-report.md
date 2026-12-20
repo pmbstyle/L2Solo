@@ -10,7 +10,7 @@
 | adapter-results.json | `8db3ff64795c7799d69a9a5edd0e41cf9e51c0b22118a713fbf3813ecb11601a` | 221,581 |
 | existing-test-results.json | `b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6` | 6,341 |
 | blocking-rules.json | `d3812bbc1d959128f6c69c33b8ec2eb1b808262728f6c8b1efd96c82759cdc80` | 7,107 |
-| runtime-wiring.json | `f78a05467da7b22b27a21879399e78409ee1abbd35de0a040344149fcaec5006` | 53,911 |
+| runtime-wiring.json | `4d5682f689b3a139228b962fb9f7304f6aaceb83fcb9894738c91d170a53cec6` | 54,252 |
 | handoff-notes.md | `fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e` | 65,969 |
 | verification/c4/reference-divergences.json | `35e489fa76b737c37f57cb5468a85e49372a3d8b3ccd15e2a988678094514627` | 738,814 |
 | divergence-crosswalk.json | `acdd59d6daa26b8b0aefec301a5bc47c1625c2dcf86a2eb048f9bc68dffedb2b` | 2,876 |
@@ -40,7 +40,7 @@
 | Model correction status | 11 decision(s); pending model correction: 0 rule(s) (-); follow-up: 0; open: 0 |
 | Pending model correction rules | none |
 | Blocking gate | PASS - 209 blocking rule(s) configured; existing tests pass |
-| Runtime wiring breakdown | runtime-wired 151 / core-only 52 / data-only 6 (total 209) |
+| Runtime wiring breakdown | runtime-wired 153 / core-only 50 / data-only 6 (total 209) |
 
 ## Advisory vs blocking groups
 
@@ -78,7 +78,7 @@ Every rule starts advisory. A rule or cohesive group is promoted to `blocking-ru
 | `clan_war.declaration_requirements` | pass | runtime-wired | - |
 | `clan_war.direction_and_state` | pass | runtime-wired | - |
 | `clan_war.quartering_input` | pass | runtime-wired | - |
-| `clan_war.relation_bits` | pass | core-only | - |
+| `clan_war.relation_bits` | pass | runtime-wired | - |
 | `command_channel.membership_invariants` | pass | core-only | - |
 | `content.hash_manifest` | pass | data-only | - |
 | `craft.craft_level_and_learning` | pass | runtime-wired | - |
@@ -90,7 +90,7 @@ Every rule starts advisory. A rule or cohesive group is promoted to `blocking-ru
 | `damage.magic_formula` | pass | runtime-wired | - |
 | `damage.physical_formula` | pass | runtime-wired | - |
 | `damage.physical_skill_resolution` | pass | runtime-wired | - |
-| `damage.reflection` | pass | core-only | - |
+| `damage.reflection` | pass | runtime-wired | - |
 | `data.c4_table_schema` | pass | data-only | - |
 | `death.exp_loss_brackets` | pass | runtime-wired | - |
 | `death.karma_item_drop` | pass | runtime-wired | - |

@@ -51,6 +51,7 @@ pub(super) struct NpcPendingHit {
     pub hit_at_ms: u64,
     pub damage: i32,
     pub landed: bool,
+    pub reflected: i32,
 }
 
 /// Per-fighting-NPC combat loop state (absent on idle NPCs).

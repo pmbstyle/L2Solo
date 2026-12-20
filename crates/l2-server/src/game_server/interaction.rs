@@ -388,6 +388,8 @@ impl GameRuntime {
             // C4 RelationChanged is viewer-dependent: add active-siege
             // participant/attacker/ally/enemy bits and the siege-enemy
             // auto-attackable flag (JS Siege/Runtime.relation).
+            let (war_bits, war_attackable) =
+                super::clan::clan_war_relation_for_viewer(state, self_clan_id, target_clan_id);
             let relation = base_relation
                 | super::siege::relation_bits(
                     state,
@@ -396,7 +398,8 @@ impl GameRuntime {
                     target_y,
                     target_z,
                     Some((self_clan_id, self_x, self_y, self_z)),
-                );
+                )
+                | war_bits;
             let siege_enemy = super::siege::siege_enemies(
                 state,
                 target_clan_id,
@@ -409,7 +412,7 @@ impl GameRuntime {
                 self_z,
             );
             let auto_attackable =
-                i32::from(target_karma > 0 || target_pvp_flag > 0 || siege_enemy);
+                i32::from(target_karma > 0 || target_pvp_flag > 0 || siege_enemy || war_attackable);
             let rel_pkt = encode_relation_changed(
                 target_id,
                 relation,
