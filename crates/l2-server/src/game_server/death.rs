@@ -144,9 +144,10 @@ pub(super) fn clan_war_between(
 }
 
 /// Builds the `Die.js` death-context derivation inputs from live runtime state.
-/// Only flags with an existing native model are populated; arena/duel, event,
-/// festival, PvP-zone, killer-siege-NPC and explicit no-penalty contexts have no
-/// native model/caller yet and stay false/None (issue 295).
+/// Only flags with an existing native model are populated (including `arena`
+/// via Giran Arena bounds); duel, event, festival, PvP-zone, killer-siege-NPC
+/// and explicit no-penalty contexts have no native model/caller yet and stay
+/// false/None (issue 295).
 fn derive_death_context_inputs(
     state: &WorldState,
     conn_id: u64,
@@ -184,9 +185,9 @@ fn derive_death_context_inputs(
         killer_clan_id,
         clan_war_outgoing,
         active_siege_participant,
-        // Unwired flags: no native arena/duel, event, festival participant,
+        // Unwired flags: no native duel, event, festival participant,
         // PvP-zone or killer-siege-NPC model; no explicit no-penalty caller.
-        arena: false,
+        arena: l2_world_data::zones::is_in_giran_arena(x, y, z),
         explicit_duel: false,
         event: false,
         festival: false,
@@ -237,9 +238,10 @@ pub(super) fn on_player_died(
     let char_id = ch_before.id;
     let epoch_ms = state.epoch_now_ms();
 
-    // 1. Derive the C4/JS death-penalty context from live state. Arena/duel,
-    // event, festival, PvP-zone, killer-siege-NPC and explicit no-penalty flags
-    // have no native model/caller yet and stay false/None (issue 295).
+    // 1. Derive the C4/JS death-penalty context from live state (`arena` uses
+    // Giran Arena bounds). Duel, event, festival, PvP-zone, killer-siege-NPC
+    // and explicit no-penalty flags have no native model/caller yet and stay
+    // false/None (issue 295).
     let known_lucky = state
         .sessions
         .get(&conn_id)
@@ -2907,5 +2909,60 @@ mod tests {
             1,
             "disconnected-corpse rejection must not consume the scroll"
         );
+    }
+
+    #[test]
+    fn giran_arena_death_suppresses_exp_penalty_and_outside_penalizes() {
+        // Positive control: death inside Giran Arena bounds incurs no XP penalty.
+        let (_temp, runtime, conn_id, char_id) = setup_runtime(10, 55_000, 0, 0, false);
+        let wd = Arc::clone(&runtime.world_data);
+        let st = Arc::clone(&runtime.store);
+        let mut state = runtime.state.lock().unwrap();
+        let _ = state
+            .hot_world
+            .set_position(char_id as u32, 72_800.0, 142_700.0, -3_700.0);
+        let killer_id =
+            add_other_player(&runtime, &mut state, 2, "headless_2", "ArenaFoe", 10, 0);
+        let now_ms = state.wall_clock.now_ms() + 10;
+        let mut out = Vec::new();
+        let inside = on_player_died(
+            &wd,
+            &st,
+            &mut state,
+            conn_id,
+            char_id as u32,
+            killer_id as u32,
+            now_ms,
+            &mut out,
+        )
+        .expect("arena death outcome");
+        assert!(!inside.eligible);
+        assert_eq!(inside.exp_lost, 0);
+
+        // Negative control: same death just outside Giran Arena incurs normal penalty.
+        let (_temp2, runtime2, conn_id2, char_id2) = setup_runtime(10, 55_000, 0, 0, false);
+        let wd2 = Arc::clone(&runtime2.world_data);
+        let st2 = Arc::clone(&runtime2.store);
+        let mut state2 = runtime2.state.lock().unwrap();
+        let _ = state2
+            .hot_world
+            .set_position(char_id2 as u32, 72_000.0, 142_700.0, -3_700.0);
+        let killer_id2 =
+            add_other_player(&runtime2, &mut state2, 2, "headless_2", "ArenaFoe2", 10, 0);
+        let now2 = state2.wall_clock.now_ms() + 10;
+        let mut out2 = Vec::new();
+        let outside = on_player_died(
+            &wd2,
+            &st2,
+            &mut state2,
+            conn_id2,
+            char_id2 as u32,
+            killer_id2 as u32,
+            now2,
+            &mut out2,
+        )
+        .expect("outside death outcome");
+        assert!(outside.eligible);
+        assert!(outside.exp_lost > 0);
     }
 }

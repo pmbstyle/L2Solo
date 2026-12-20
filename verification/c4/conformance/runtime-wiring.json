@@ -1994,8 +1994,17 @@
       ]
     },
     "zone.arena_giran": {
-      "status": "core-only",
-      "reason": "is_in_giran_arena / giran_arena_manager_audit have no call site in crates/l2-server/src/"
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/death.rs",
+          "symbol": "is_in_giran_arena"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/pvp.rs",
+          "symbol": "is_in_giran_arena"
+        }
+      ]
     },
     "zone.peace_attack_refusal": {
       "status": "runtime-wired",

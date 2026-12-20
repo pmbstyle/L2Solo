@@ -574,8 +574,33 @@ pub(super) fn clear_bot_target_refs(session: &mut ConnSession, bot_id: i64) {
     }
 }
 
+/// Returns `(out_war, in_war)` between `viewer_clan_id` and `bot_clan_id`
+/// across both bot `SimClan::at_war_with` and `WorldSim::player_clan_wars`.
+fn bot_clan_war_directions(
+    clans: &[SimClan],
+    player_clan_wars: &HashSet<(i64, i64)>,
+    viewer_clan_id: i64,
+    bot_clan_id: i64,
+) -> (bool, bool) {
+    if bot_clan_id == 0 || viewer_clan_id == 0 || viewer_clan_id == bot_clan_id {
+        return (false, false);
+    }
+    let out_war = clans
+        .iter()
+        .find(|c| c.id == viewer_clan_id)
+        .is_some_and(|c| c.at_war_with.contains(&bot_clan_id))
+        || player_clan_wars.contains(&(viewer_clan_id, bot_clan_id));
+    let in_war = clans
+        .iter()
+        .find(|c| c.id == bot_clan_id)
+        .is_some_and(|c| c.at_war_with.contains(&viewer_clan_id))
+        || player_clan_wars.contains(&(bot_clan_id, viewer_clan_id));
+    (out_war, in_war)
+}
+
 fn relation_changed_from(
     clans: &[SimClan],
+    player_clan_wars: &HashSet<(i64, i64)>,
     bots: &[BotState],
     by_id: &HashMap<i64, usize>,
     views: &HashMap<i64, BotActorView>,
@@ -593,31 +618,30 @@ fn relation_changed_from(
             .iter()
             .find(|c| c.id == bot.clan_id)
             .is_some_and(|c| c.leader_id == bot_id);
-    let mutual_war = bot.clan_id != 0
-        && viewer_clan_id != 0
-        && viewer_clan_id != bot.clan_id
-        && clans
-            .iter()
-            .find(|c| c.id == bot.clan_id)
-            .is_some_and(|c| c.at_war_with.contains(&viewer_clan_id));
-    let relation = l2_c4_rules_core::pvp::compute_relation_mask(
+    let (out_war, in_war) =
+        bot_clan_war_directions(clans, player_clan_wars, viewer_clan_id, bot.clan_id);
+    let (war_bits, war_attackable, _) =
+        l2_clan_core::lifecycle::clan_war_relation_bits(out_war, in_war);
+    let mut relation = l2_c4_rules_core::pvp::compute_relation_mask(
         l2_c4_rules_core::pvp::RelationMaskInput {
             clan: bot.clan_id != 0,
             clan_leader,
-            target_at_war_with_my_clan: mutual_war,
-            my_clan_at_war_with_target: mutual_war,
             ..Default::default()
         },
     )
     .mask as i32;
-    let auto_attackable = i32::from(l2_c4_rules_core::pvp::is_auto_attackable(
-        l2_c4_rules_core::pvp::AutoAttackableInput {
-            mutual_war,
-            karma: bot_karma,
-            pvp_flag: bot_pvp,
-            ..Default::default()
-        },
-    ));
+    relation |= war_bits as i32;
+    let auto_attackable = i32::from(
+        war_attackable
+            || l2_c4_rules_core::pvp::is_auto_attackable(
+                l2_c4_rules_core::pvp::AutoAttackableInput {
+                    mutual_war: out_war && in_war,
+                    karma: bot_karma,
+                    pvp_flag: bot_pvp,
+                    ..Default::default()
+                },
+            ),
+    );
     encode_relation_changed(bot_id as i32, relation, auto_attackable, bot_karma, bot_pvp)
 }
 
@@ -625,6 +649,7 @@ fn relation_changed_packet(state: &WorldState, viewer_clan_id: i64, bot_id: i64)
     let living = &state.sim.living;
     relation_changed_from(
         &living.clans,
+        &state.sim.player_clan_wars,
         &living.bots,
         &living.by_id,
         &living.bot_visibility.views,
@@ -660,14 +685,14 @@ pub(super) fn bot_relation_attackable(
         same_clan,
         ..Default::default()
     });
-    viewer_clan_id != 0
-        && bot.clan_id != 0
-        && can_hostile
-        && living
-            .clans
-            .iter()
-            .find(|c| c.id == bot.clan_id)
-            .is_some_and(|c| c.at_war_with.contains(&viewer_clan_id))
+    let (out_war, in_war) = bot_clan_war_directions(
+        &living.clans,
+        &state.sim.player_clan_wars,
+        viewer_clan_id,
+        bot.clan_id,
+    );
+    let (_, war_attackable, _) = l2_clan_core::lifecycle::clan_war_relation_bits(out_war, in_war);
+    can_hostile && war_attackable
 }
 
 fn bot_char_info_from(
@@ -2036,6 +2061,7 @@ pub(super) fn sync_visible_bots(
                 for (viewer_conn, viewer_clan) in viewers {
                     let relation = relation_changed_from(
                         clans,
+                        &sim.player_clan_wars,
                         bots,
                         by_id,
                         &bot_visibility.views,
@@ -4595,6 +4621,17 @@ mod tests {
             let world_data = Arc::new(world);
             let rt = empty_runtime(Arc::clone(&world_data), Arc::clone(&store));
             let mut out = Vec::new();
+            // Negative control: incoming-only war (bot clan -> player clan) is not
+            // auto-attackable on a plain click (matches RelationChanged auto_attackable=0).
+            rt.on_action(&mut state, 1, BOT_ID as i32, &mut out);
+            assert!(
+                !attacked_or_approaching(&state, &packets(&out)),
+                "incoming-only war bot must not be attackable without Ctrl"
+            );
+
+            // Positive control: outgoing war (player clan -> bot clan) is auto-attackable.
+            state.sim.player_clan_wars.insert((100, 200));
+            out.clear();
             rt.on_action(&mut state, 1, BOT_ID as i32, &mut out);
             let pkts = packets(&out);
             assert!(
@@ -5904,5 +5941,74 @@ mod tests {
             "bot magic vs player applies pvpMagicalDmg 1.05"
         );
         assert_ne!(damage, js_round(raw) as i32);
+    }
+
+    #[test]
+    fn bot_relation_changed_emits_directional_clan_war_bits() {
+        let world = real_world_data();
+        let mut bot = make_test_bot(&world, 0, 0, 0, 0);
+        bot.id = 9001;
+        bot.clan_id = 200;
+        let bots = vec![bot];
+        let mut by_id = HashMap::new();
+        by_id.insert(9001, 0usize);
+        let views = HashMap::new();
+        let mut clans = vec![SimClan {
+            id: 200,
+            name: "EnemyClan".to_string(),
+            level: 3,
+            leader_id: 9002,
+            members: vec![9001, 9002],
+            founded_at: 0,
+            at_war_with: vec![100],
+        }];
+        let mut player_clan_wars = HashSet::new();
+        let read_rel_aa = |pkt: &[u8]| -> (i32, i32) {
+            assert_eq!(pkt[0], 0xce);
+            (
+                i32::from_le_bytes(pkt[5..9].try_into().unwrap()),
+                i32::from_le_bytes(pkt[9..13].try_into().unwrap()),
+            )
+        };
+        // Incoming-only war (bot clan -> viewer clan): no 1-sided/mutual war bit, not auto-attackable.
+        let (inc_rel, inc_aa) = read_rel_aa(&relation_changed_from(
+            &clans,
+            &player_clan_wars,
+            &bots,
+            &by_id,
+            &views,
+            100,
+            9001,
+        ));
+        assert_eq!(inc_rel & 0x18000, 0, "incoming-only must not set war bits");
+        assert_eq!(inc_aa, 0, "incoming-only must not be auto-attackable");
+
+        // Mutual war (viewer also declared via player_clan_wars): both 0x10000 and 0x08000 set.
+        player_clan_wars.insert((100, 200));
+        let (mut_rel, mut_aa) = read_rel_aa(&relation_changed_from(
+            &clans,
+            &player_clan_wars,
+            &bots,
+            &by_id,
+            &views,
+            100,
+            9001,
+        ));
+        assert_eq!(mut_rel & 0x18000, 0x18000);
+        assert_eq!(mut_aa, 1);
+
+        // Outgoing-only war (viewer -> bot clan only): 0x10000 set, auto-attackable = 1.
+        clans[0].at_war_with.clear();
+        let (out_rel, out_aa) = read_rel_aa(&relation_changed_from(
+            &clans,
+            &player_clan_wars,
+            &bots,
+            &by_id,
+            &views,
+            100,
+            9001,
+        ));
+        assert_eq!(out_rel & 0x18000, 0x10000);
+        assert_eq!(out_aa, 1);
     }
 }
