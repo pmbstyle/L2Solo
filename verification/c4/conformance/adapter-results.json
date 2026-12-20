@@ -865,10 +865,10 @@
       "executed": 12,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 4,
+      "pass": 12,
       "ruleId": "death.quarter_penalty",
-      "supported": 4,
-      "unsupported": 8,
+      "supported": 12,
+      "unsupported": 0,
       "vectors": 12
     },
     {
@@ -2915,10 +2915,10 @@
       "executed": 17,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 11,
+      "pass": 17,
       "ruleId": "skill.cast_timeline",
-      "supported": 11,
-      "unsupported": 6,
+      "supported": 17,
+      "unsupported": 0,
       "vectors": 17
     },
     {
@@ -3417,12 +3417,12 @@
   "totals": {
     "executed": 7305,
     "fail": 10,
-    "pass": 6781,
+    "pass": 6795,
     "rules": 316,
     "rulesWithAdapter": 297,
     "rulesWithAdapterExecution": 294,
-    "supported": 6791,
-    "unsupported": 514,
+    "supported": 6805,
+    "unsupported": 500,
     "vectors": 7428
   },
   "unsupported": [
@@ -3863,54 +3863,6 @@
       "message": "damage.target_modifiers: static NPC data-audit vector",
       "ruleId": "damage.target_modifiers",
       "vectorId": "data-audit-loaded-npc-passive-modifiers"
-    },
-    {
-      "file": "death-exp-loss.json",
-      "message": "expected bps missing",
-      "ruleId": "death.quarter_penalty",
-      "vectorId": "quarter-l2"
-    },
-    {
-      "file": "death-exp-loss.json",
-      "message": "expected bps missing",
-      "ruleId": "death.quarter_penalty",
-      "vectorId": "quarter-l4"
-    },
-    {
-      "file": "death-exp-loss.json",
-      "message": "expected bps missing",
-      "ruleId": "death.quarter_penalty",
-      "vectorId": "quarter-l5"
-    },
-    {
-      "file": "death-exp-loss.json",
-      "message": "expected bps missing",
-      "ruleId": "death.quarter_penalty",
-      "vectorId": "quarter-l19"
-    },
-    {
-      "file": "death-exp-loss.json",
-      "message": "expected bps missing",
-      "ruleId": "death.quarter_penalty",
-      "vectorId": "quarter-l20"
-    },
-    {
-      "file": "death-exp-loss.json",
-      "message": "expected bps missing",
-      "ruleId": "death.quarter_penalty",
-      "vectorId": "quarter-l39"
-    },
-    {
-      "file": "death-exp-loss.json",
-      "message": "expected bps missing",
-      "ruleId": "death.quarter_penalty",
-      "vectorId": "quarter-l40"
-    },
-    {
-      "file": "death-exp-loss.json",
-      "message": "expected bps missing",
-      "ruleId": "death.quarter_penalty",
-      "vectorId": "quarter-l48"
     },
     {
       "file": "drop-instances.json",
@@ -5909,42 +5861,6 @@
       "message": "siege.hq: consumesSkillItem/flagHpTemplateDriven runtime contract not yet implemented",
       "ruleId": "siege.headquarters_and_siege_skills",
       "vectorId": "hq-already-placed"
-    },
-    {
-      "file": "skill-restore.json",
-      "message": "skill.cast_timeline: cool-time vector has no standalone pure-core helper",
-      "ruleId": "skill.cast_timeline",
-      "vectorId": "cool-cool-3000"
-    },
-    {
-      "file": "skill-restore.json",
-      "message": "skill.cast_timeline: cool-time vector has no standalone pure-core helper",
-      "ruleId": "skill.cast_timeline",
-      "vectorId": "cool-cool-3000-spiritshot"
-    },
-    {
-      "file": "skill-restore.json",
-      "message": "skill.cast_timeline: cool-time vector has no standalone pure-core helper",
-      "ruleId": "skill.cast_timeline",
-      "vectorId": "cool-cool-3000-physical"
-    },
-    {
-      "file": "skill-restore.json",
-      "message": "skill.cast_timeline: cool-time vector has no standalone pure-core helper",
-      "ruleId": "skill.cast_timeline",
-      "vectorId": "cool-cool-1000-speed500"
-    },
-    {
-      "file": "skill-restore.json",
-      "message": "skill.cast_timeline: cool-time vector has no standalone pure-core helper",
-      "ruleId": "skill.cast_timeline",
-      "vectorId": "cool-cool-3000-static"
-    },
-    {
-      "file": "skill-restore.json",
-      "message": "skill.cast_timeline: cool-time vector has no standalone pure-core helper",
-      "ruleId": "skill.cast_timeline",
-      "vectorId": "cool-cool-zero"
     },
     {
       "file": "skill-restore.json",

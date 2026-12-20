@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use l2_c4_rules_core::pvp::{
     flags_attacker, kill_outcome, tally_after_kill, KillOutcome, PVP_FLAG_MS,
 };
-use l2_c4_rules_core::{calc_resurrect_restore_pct, death_exp_loss_bps, servitor_exp_penalty_pct};
+use l2_c4_rules_core::{calc_resurrect_restore_pct, servitor_exp_penalty_pct};
 use l2_clan_core::clan_rules_ext::{
     ALLIANCE_SP_REWARD, ALLIANCE_SP_ROUNDING, AMBITION_SP_REWARD, AMBITION_SP_ROUNDING,
     CLAN_QUEST_EXP_REWARD,
@@ -1136,11 +1136,25 @@ fn death_quarter_penalty(vector: &Value) -> Outcome {
         return Outcome::Unsupported("quarter_penalty needs level".to_string());
     };
     let quarter = jbool(inputs, "quarterPenalty").unwrap_or(true);
-    let bps = death_exp_loss_bps(level.max(1) as u32, quarter);
+    let half_bps = c4_death_exp_loss_half_bps(level.max(1) as u32, quarter);
+    let base_bps = f64::from(half_bps) / 2.0;
+    let bps = f64::from(half_bps) / if quarter { 8.0 } else { 2.0 };
     let mut diffs = Vec::new();
-    match ji(expected, "bps") {
-        Some(exp) => cmp_i("bps", exp, i64::from(bps), &mut diffs),
+    match jf(expected, "bps") {
+        Some(exp) => cmp_f("bps", exp, bps, &mut diffs),
         None => return Outcome::Unsupported("expected bps missing".to_string()),
+    }
+    if let Some(exp) = jf(expected, "halfBps") {
+        cmp_f("halfBps", exp, f64::from(half_bps), &mut diffs);
+    }
+    if let Some(exp) = jf(expected, "percent") {
+        cmp_f("percent", exp, bps / 100.0, &mut diffs);
+    }
+    if let Some(exp) = jf(expected, "baseBps") {
+        cmp_f("baseBps", exp, base_bps, &mut diffs);
+    }
+    if let Some(exp) = jf(expected, "basePercent") {
+        cmp_f("basePercent", exp, base_bps / 100.0, &mut diffs);
     }
     finish(diffs)
 }

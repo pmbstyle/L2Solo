@@ -416,6 +416,15 @@
         }
       ]
     },
+    "death.quarter_penalty": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/death.rs",
+          "symbol": "c4_death_penalty"
+        }
+      ]
+    },
     "drop.amount_roll": {
       "status": "runtime-wired",
       "calls": [
@@ -1604,6 +1613,19 @@
         {
           "file": "crates/l2-server/src/game_server/shop.rs",
           "symbol": "territory_castle_id"
+        }
+      ]
+    },
+    "skill.cast_timeline": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/skills.rs",
+          "symbol": "calc_skill_hit_time"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/skills.rs",
+          "symbol": "compute_skill_cool_time_ms"
         }
       ]
     },
