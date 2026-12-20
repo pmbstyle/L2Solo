@@ -982,10 +982,10 @@ impl GameRuntime {
                 self.on_finish_rotating();
             }
             GameRequest::ClanWarDeclare { name } => {
-                self.on_clan_war_request(state, conn_id, name.as_deref(), outbound);
+                self.on_clan_war_declare(state, conn_id, name.as_deref(), outbound);
             }
             GameRequest::ClanWarWithdraw { name } => {
-                self.on_clan_war_request(state, conn_id, name.as_deref(), outbound);
+                self.on_clan_war_withdraw(state, conn_id, name.as_deref(), outbound);
             }
             GameRequest::RequestSetPledgeCrest(outcome) => {
                 self.on_request_set_pledge_crest(state, conn_id, outcome, outbound);
@@ -1465,7 +1465,17 @@ impl GameServer {
             );
         }
 
-        let sim = WorldSim::new(sim_config, wall_clock.now_ms());
+        let mut sim = WorldSim::new(sim_config, wall_clock.now_ms());
+        if let Ok(st) = store.lock() {
+            match st.fetch_all_clan_wars() {
+                Ok(wars) => {
+                    sim.player_clan_wars = wars.into_iter().collect();
+                }
+                Err(err) => {
+                    eprintln!("l2-server: warning: failed to hydrate clan_wars: {err}");
+                }
+            }
+        }
         let runtime = Arc::new(GameRuntime {
             opts: normalized_opts.clone(),
             world_data,

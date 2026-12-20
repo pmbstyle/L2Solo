@@ -105,14 +105,9 @@ fn acting_clan_id(state: &WorldState, char_id: i64) -> i64 {
         .unwrap_or(0)
 }
 
-/// `(outgoing, incoming)` clan-war declarations between two clans in the live
-/// autonomous clan-war model: `SimClan.at_war_with` lists each clan's outgoing
-/// declarations (living_world writes both directions when a bot war starts).
-/// Note: `SimClan` is rebuilt only from bot-led clans, and player
-/// `RequestStartPledgeWar`/`RequestStopPledgeWar` requests are currently rejected
-/// (`on_clan_war_request`), so this relation is reachable in live play only from
-/// autonomous/bot simulation declarations (plus synthetic tests) until player
-/// clan wars exist.
+/// `(outgoing, incoming)` clan-war declarations between two clans: checks both
+/// the autonomous bot model (`SimClan.at_war_with`) and persisted player clan
+/// wars (`WorldSim.player_clan_wars`).
 fn clan_war_between(
     state: &WorldState,
     killer_clan_id: i64,
@@ -121,20 +116,30 @@ fn clan_war_between(
     if killer_clan_id == 0 || victim_clan_id == 0 || killer_clan_id == victim_clan_id {
         return (false, false);
     }
-    let outgoing = state
+    let bot_outgoing = state
         .sim
         .living
         .clans
         .iter()
         .find(|clan| clan.id == killer_clan_id)
         .is_some_and(|clan| clan.at_war_with.contains(&victim_clan_id));
-    let incoming = state
+    let bot_incoming = state
         .sim
         .living
         .clans
         .iter()
         .find(|clan| clan.id == victim_clan_id)
         .is_some_and(|clan| clan.at_war_with.contains(&killer_clan_id));
+    let outgoing = bot_outgoing
+        || state
+            .sim
+            .player_clan_wars
+            .contains(&(killer_clan_id, victim_clan_id));
+    let incoming = bot_incoming
+        || state
+            .sim
+            .player_clan_wars
+            .contains(&(victim_clan_id, killer_clan_id));
     (outgoing, incoming)
 }
 
@@ -2030,6 +2035,181 @@ mod tests {
             let present = ch.items.iter().any(|item| item.self_id == self_id);
             assert_eq!(present, !expected.contains(&i), "item {self_id} drop state");
         }
+    }
+
+    #[test]
+    fn clan_war_declare_and_withdraw_runtime_gates() {
+        let (_temp, runtime, conn_id, leader_a) = setup_runtime(40, 0, 0, 0, false);
+        let mut state = runtime.state.lock().unwrap();
+        let (clan_a, clan_b, leader_b) = {
+            let mut st = runtime.store.lock().unwrap();
+            let leader_b = st
+                .create_bot_character("bot_wb_0", "LeaderB", 0, 0, 0, 40, (0, 0, 0), 100.0, 100.0, 100.0, 100.0)
+                .unwrap();
+            let clan_a = st.create_clan("AlphaClan", leader_a).unwrap();
+            let clan_b = st.create_clan("BetaClan", leader_b).unwrap();
+            st.set_clan_level(clan_a.id, 3).unwrap();
+            st.set_clan_level(clan_b.id, 3).unwrap();
+            (clan_a, clan_b, leader_b)
+        };
+        let sess = state.sessions.get_mut(&conn_id).unwrap();
+        sess.actor.as_mut().unwrap().clan_id = clan_a.id;
+        sess.actor.as_mut().unwrap().clan_privileges = 0;
+
+        // 1. No privilege -> refused (no DB row, ActionFailed emitted).
+        let mut out = Vec::new();
+        runtime.on_clan_war_declare(&mut state, conn_id, Some("BetaClan"), &mut out);
+        assert!(state.sim.player_clan_wars.is_empty());
+        let expected_af_len = 2 + l2_c4_protocol::game_responses::encode_action_failed().len();
+        assert!(out.iter().any(|cmd| matches!(cmd, OutboundCmd::Send(_, bytes) if bytes.get(2) == Some(&0x25) && bytes.len() == expected_af_len)));
+        assert!(out.iter().any(|cmd| matches!(cmd, OutboundCmd::Send(_, bytes) if bytes.get(2) == Some(&0x4a) && bytes.len() >= 11 && i32::from_le_bytes([bytes[7], bytes[8], bytes[9], bytes[10]]) == 10)));
+
+        // Grant CLAN_PRIV_CL_CLAN_WAR (1024).
+        state.sessions.get_mut(&conn_id).unwrap().actor.as_mut().unwrap().clan_privileges =
+            l2_clan_core::lifecycle::CLAN_PRIV_CL_CLAN_WAR;
+
+        // 2. Own clan -> refused.
+        out.clear();
+        runtime.on_clan_war_declare(&mut state, conn_id, Some("AlphaClan"), &mut out);
+        assert!(state.sim.player_clan_wars.is_empty());
+
+        // 3. Clan members < 15 -> refused.
+        out.clear();
+        runtime.on_clan_war_declare(&mut state, conn_id, Some("BetaClan"), &mut out);
+        assert!(state.sim.player_clan_wars.is_empty());
+
+        // Populate clan_a to 15 members and clan_b to 15 members.
+        {
+            let mut st = runtime.store.lock().unwrap();
+            for i in 1..15 {
+                let m = st
+                    .create_bot_character(&format!("bot_wa_{i}"), &format!("MemA{i}"), 0, 0, 0, 20, (0, 0, 0), 100.0, 100.0, 100.0, 100.0)
+                    .unwrap();
+                st.add_clan_member(m, clan_a.id, 0).unwrap();
+            }
+            for i in 1..15 {
+                let m = st
+                    .create_bot_character(&format!("bot_wb_{i}"), &format!("MemB{i}"), 0, 0, 0, 20, (0, 0, 0), 100.0, 100.0, 100.0, 100.0)
+                    .unwrap();
+                st.add_clan_member(m, clan_b.id, 0).unwrap();
+            }
+        }
+
+        // 4. Clan level < 3 -> refused.
+        runtime.store.lock().unwrap().set_clan_level(clan_a.id, 2).unwrap();
+        out.clear();
+        runtime.on_clan_war_declare(&mut state, conn_id, Some("BetaClan"), &mut out);
+        assert!(state.sim.player_clan_wars.is_empty());
+        runtime.store.lock().unwrap().set_clan_level(clan_a.id, 3).unwrap();
+
+        // 5. Valid declare -> persisted + cached.
+        out.clear();
+        runtime.on_clan_war_declare(&mut state, conn_id, Some("betaclan"), &mut out);
+        assert!(state.sim.player_clan_wars.contains(&(clan_a.id, clan_b.id)));
+        assert!(runtime.store.lock().unwrap().has_clan_war(clan_a.id, clan_b.id).unwrap());
+
+        // 6. Duplicate declare -> refused (stays size 1).
+        out.clear();
+        runtime.on_clan_war_declare(&mut state, conn_id, Some("BetaClan"), &mut out);
+        assert_eq!(state.sim.player_clan_wars.len(), 1);
+        assert!(out.iter().any(|cmd| matches!(cmd, OutboundCmd::Send(_, bytes) if bytes.get(2) == Some(&0x25) && bytes.len() == expected_af_len)));
+
+        // 7. Withdraw without privilege -> refused.
+        state.sessions.get_mut(&conn_id).unwrap().actor.as_mut().unwrap().clan_privileges = 0;
+        out.clear();
+        runtime.on_clan_war_withdraw(&mut state, conn_id, Some("BetaClan"), &mut out);
+        assert!(state.sim.player_clan_wars.contains(&(clan_a.id, clan_b.id)));
+
+        // 8. Withdraw with privilege -> removes from DB + cache; repeat refused.
+        state.sessions.get_mut(&conn_id).unwrap().actor.as_mut().unwrap().clan_privileges =
+            l2_clan_core::lifecycle::CLAN_PRIV_CL_CLAN_WAR;
+        out.clear();
+        runtime.on_clan_war_withdraw(&mut state, conn_id, Some("BetaClan"), &mut out);
+        assert!(state.sim.player_clan_wars.is_empty());
+        assert!(!runtime.store.lock().unwrap().has_clan_war(clan_a.id, clan_b.id).unwrap());
+        out.clear();
+        runtime.on_clan_war_withdraw(&mut state, conn_id, Some("BetaClan"), &mut out);
+        assert!(out.iter().any(|cmd| matches!(cmd, OutboundCmd::Send(_, bytes) if bytes.get(2) == Some(&0x25) && bytes.len() == expected_af_len)));
+
+        // 9. Reply exemption: clan_c (already attacking clan_a) can be answered even with < 15 members in clan_c.
+        {
+            let mut st = runtime.store.lock().unwrap();
+            let leader_c = st
+                .create_bot_character("bot_wc_0", "LeaderC", 0, 0, 0, 40, (0, 0, 0), 100.0, 100.0, 100.0, 100.0)
+                .unwrap();
+            let clan_c = st.create_clan("TinyTarget", leader_c).unwrap();
+            st.set_clan_level(clan_c.id, 3).unwrap();
+            st.declare_clan_war(clan_c.id, clan_a.id, 999).unwrap();
+            state.sim.player_clan_wars.insert((clan_c.id, clan_a.id));
+            drop(st);
+            let _ = leader_b;
+            out.clear();
+            runtime.on_clan_war_declare(&mut state, conn_id, Some("TinyTarget"), &mut out);
+            assert!(state.sim.player_clan_wars.contains(&(clan_a.id, clan_c.id)));
+            assert!(runtime.store.lock().unwrap().has_clan_war(clan_a.id, clan_c.id).unwrap());
+        }
+    }
+
+    #[test]
+    fn player_clan_war_outgoing_quarters_death_exp_and_incoming_does_not() {
+        let (_temp, runtime, conn_id, char_id) = setup_runtime(10, 55_000, 0, 0, false);
+        let world_data = Arc::clone(&runtime.world_data);
+        let store = Arc::clone(&runtime.store);
+        let mut state = runtime.state.lock().unwrap();
+        set_actor_clan(&mut state, conn_id, 100);
+        let killer_id =
+            add_other_player(&runtime, &mut state, 2, "headless_2", "KillerHero", 10, 200);
+        // Outgoing war in WorldSim.player_clan_wars quarters the loss (no SimClan needed).
+        state.sim.player_clan_wars.insert((200, 100));
+        let now_ms = state.wall_clock.now_ms() + 10;
+        let mut out = Vec::new();
+        let outcome = on_player_died(
+            &world_data,
+            &store,
+            &mut state,
+            conn_id,
+            char_id as u32,
+            killer_id as u32,
+            now_ms,
+            &mut out,
+        )
+        .expect("death outcome");
+        assert!(outcome.eligible);
+        assert_eq!(outcome.exp_lost, 509);
+        let st = store.lock().unwrap();
+        let row = st.fetch_character_death_experience(char_id).unwrap().unwrap();
+        assert!(row.death_context.contains("\"clanWar\":true"));
+        drop(st);
+
+        // Negative control: incoming-only war does not quarter.
+        let (_temp2, runtime2, conn_id2, char_id2) = setup_runtime(10, 55_000, 0, 0, false);
+        let wd2 = Arc::clone(&runtime2.world_data);
+        let st2 = Arc::clone(&runtime2.store);
+        let mut state2 = runtime2.state.lock().unwrap();
+        set_actor_clan(&mut state2, conn_id2, 100);
+        let killer_id2 =
+            add_other_player(&runtime2, &mut state2, 2, "headless_2", "KillerHero", 10, 200);
+        state2.sim.player_clan_wars.insert((100, 200));
+        let now2 = state2.wall_clock.now_ms() + 10;
+        let mut out2 = Vec::new();
+        let outcome2 = on_player_died(
+            &wd2,
+            &st2,
+            &mut state2,
+            conn_id2,
+            char_id2 as u32,
+            killer_id2 as u32,
+            now2,
+            &mut out2,
+        )
+        .expect("incoming death outcome");
+        assert_eq!(outcome2.exp_lost, 2_038);
+        let st2_locked = st2.lock().unwrap();
+        let row2 = st2_locked
+            .fetch_character_death_experience(char_id2)
+            .unwrap()
+            .unwrap();
+        assert!(row2.death_context.contains("\"clanWar\":false"));
     }
 
     #[test]

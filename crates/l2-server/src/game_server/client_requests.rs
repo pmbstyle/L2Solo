@@ -901,28 +901,4 @@ impl GameRuntime {
     ) {
         send_action_failed_in_world(state, conn_id, outbound);
     }
-
-    /// Handles `RequestStartPledgeWar` (`0x4d`) / `RequestStopPledgeWar` (`0x4f`):
-    /// clan-war runtime actions are not implemented natively; answer with the C4
-    /// clan-war system line and `ActionFailed` like a rejected war request.
-    pub(super) fn on_clan_war_request(
-        &self,
-        state: &mut WorldState,
-        conn_id: u64,
-        name: Option<&str>,
-        outbound: &mut Vec<OutboundCmd>,
-    ) {
-        let Some((char_id, actor_name)) = actor_in_world(state, conn_id) else {
-            return;
-        };
-        let text = if name.is_some() {
-            "Clan war: war failed."
-        } else {
-            "Clan war: invalid clan name."
-        };
-        let pkt = encode_speak(char_id as i32, CHAT_SYSTEM, &actor_name, text);
-        queue_send(&mut state.sessions, conn_id, &pkt, outbound);
-        let fail = encode_action_failed();
-        queue_send(&mut state.sessions, conn_id, &fail, outbound);
-    }
 }

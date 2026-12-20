@@ -138,6 +138,8 @@ pub(super) struct WorldSim {
     pub epoch_origin_ms: i64,
     /// Player party registry (runtime-only; C4 does not persist party membership).
     pub parties: super::party::PartyRegistry,
+    /// Active persisted player clan wars `(attacker_clan_id, defender_clan_id)`.
+    pub player_clan_wars: std::collections::HashSet<(i64, i64)>,
 }
 
 impl WorldSim {
@@ -155,6 +157,7 @@ impl WorldSim {
             last_status_write_ms: 0,
             epoch_origin_ms,
             parties: Default::default(),
+            player_clan_wars: std::collections::HashSet::new(),
         }
     }
 }

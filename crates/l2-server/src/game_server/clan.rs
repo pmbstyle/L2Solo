@@ -14,9 +14,11 @@ use crate::persistence::{ClanRecord, WorldStore};
 use super::*;
 use super::items::refresh_actor_equipment_and_stats;
 
+use l2_clan_core::clan_rules_ext::{c4_war_declaration_with_privilege, WarClanRef};
 use l2_clan_core::lifecycle::{
     check_clan_creation, check_clan_exit, check_clan_invite, check_clan_invite_acceptance,
     check_set_clan_crest, check_set_clan_privileges, check_set_clan_title, evaluate_clan_dissolve,
+    CLAN_PRIV_CL_CLAN_WAR,
 };
 
 fn actor_info(state: &WorldState, conn_id: u64) -> Option<(i64, String, i32, i64, i32)> {
@@ -31,8 +33,15 @@ fn actor_info(state: &WorldState, conn_id: u64) -> Option<(i64, String, i32, i64
     ))
 }
 
+const CHAT_SYSTEM: i32 = 10;
+
 fn speak_to(state: &mut WorldState, conn_id: u64, actor_id: i64, name: &str, text: &str, outbound: &mut Vec<OutboundCmd>) {
     let pkt = encode_speak(actor_id as i32, CHAT_ALL, name, text);
+    queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+}
+
+fn system_to(state: &mut WorldState, conn_id: u64, actor_id: i64, name: &str, text: &str, outbound: &mut Vec<OutboundCmd>) {
+    let pkt = encode_speak(actor_id as i32, CHAT_SYSTEM, name, text);
     queue_send(&mut state.sessions, conn_id, &pkt, outbound);
 }
 
@@ -336,6 +345,10 @@ fn dissolve_clan(
             }
         }
     };
+    state
+        .sim
+        .player_clan_wars
+        .retain(|&(a, d)| a != clan_id && d != clan_id);
     let members: HashSet<i64> = member_ids.into_iter().collect();
     let conns: Vec<u64> = state
         .sessions
@@ -385,7 +398,190 @@ fn dissolve_clan(
     );
 }
 
+fn war_clan_ref(clan: &ClanRecord, member_count: usize) -> WarClanRef {
+    WarClanRef {
+        id: Some(clan.id as f64),
+        level: f64::from(clan.level),
+        members: member_count as f64,
+        ally_id: clan.ally_id as f64,
+        dissolving_expiry_time: clan.dissolving_expiry_time as f64,
+    }
+}
+
+fn war_refusal_message(code: &str) -> &'static str {
+    match code {
+        "no_privilege" => "Clan war: you do not have permission to declare war.",
+        "clan_not_found" => "Clan war: clan not found.",
+        "own_clan" => "Clan war: cannot declare war on your own clan.",
+        "same_alliance" => "Clan war: cannot declare war on an allied clan.",
+        "clan_dissolving" => "Clan war: clan is dissolving.",
+        "clan_level" => "Clan war: clan level must be at least 3.",
+        "clan_members" => "Clan war: clan must have at least 15 members.",
+        "war_limit" => "Clan war: maximum war declarations reached.",
+        _ => "Clan war: war failed.",
+    }
+}
+
 impl GameRuntime {
+    pub(super) fn on_clan_war_declare(
+        &self,
+        state: &mut WorldState,
+        conn_id: u64,
+        name: Option<&str>,
+        outbound: &mut Vec<OutboundCmd>,
+    ) {
+        let Some((char_id, char_name, _level, clan_id, privs)) = actor_info(state, conn_id) else {
+            return;
+        };
+        let Some(raw_name) = name.map(str::trim).filter(|s| !s.is_empty()) else {
+            system_to(state, conn_id, char_id, &char_name, "Clan war: invalid clan name.", outbound);
+            queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+            return;
+        };
+        let has_priv = (privs & CLAN_PRIV_CL_CLAN_WAR) != 0;
+        let now_ms = state.epoch_now_ms();
+        let result = {
+            let Ok(mut store) = self.store.lock() else {
+                return;
+            };
+            let actor_clan = if clan_id > 0 {
+                store.clan_by_id(clan_id)
+            } else {
+                None
+            };
+            let target_clan = store.clan_by_name(raw_name);
+            let actor_members = actor_clan
+                .as_ref()
+                .map(|c| store.fetch_clan_members(c.id).len())
+                .unwrap_or(0);
+            let target_members = target_clan
+                .as_ref()
+                .map(|c| store.fetch_clan_members(c.id).len())
+                .unwrap_or(0);
+            let outgoing = match actor_clan.as_ref() {
+                Some(c) => match store.clan_war_outgoing_count(c.id) {
+                    Ok(n) => Ok(n),
+                    Err(_) => Err("Clan war: war failed."),
+                },
+                None => Ok(0),
+            };
+            let replying = match (&actor_clan, &target_clan) {
+                (Some(a), Some(t)) => match store.has_clan_war(t.id, a.id) {
+                    Ok(flag) => Ok(flag),
+                    Err(_) => Err("Clan war: war failed."),
+                },
+                _ => Ok(false),
+            };
+            match (outgoing, replying) {
+                (Err(msg), _) | (_, Err(msg)) => Err(msg),
+                (Ok(outgoing), Ok(replying)) => {
+                    let actor_ref = actor_clan.as_ref().map(|c| war_clan_ref(c, actor_members));
+                    let target_ref = target_clan.as_ref().map(|c| war_clan_ref(c, target_members));
+                    if let Some(code) = c4_war_declaration_with_privilege(
+                        has_priv,
+                        actor_ref.as_ref(),
+                        target_ref.as_ref(),
+                        outgoing as f64,
+                        replying,
+                        true,
+                    ) {
+                        Err(war_refusal_message(code))
+                    } else {
+                        let (Some(a), Some(t)) = (actor_clan, target_clan) else {
+                            return;
+                        };
+                        match store.declare_clan_war(a.id, t.id, now_ms) {
+                            Ok(true) => Ok((a.id, t.id, t.name)),
+                            Ok(false) => Err("Clan war: war already declared."),
+                            Err(_) => Err("Clan war: war failed."),
+                        }
+                    }
+                }
+            }
+        };
+        match result {
+            Ok((attacker_id, defender_id, target_name)) => {
+                state.sim.player_clan_wars.insert((attacker_id, defender_id));
+                system_to(
+                    state,
+                    conn_id,
+                    char_id,
+                    &char_name,
+                    &format!("Clan war declared against {target_name}."),
+                    outbound,
+                );
+            }
+            Err(msg) => {
+                system_to(state, conn_id, char_id, &char_name, msg, outbound);
+                queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+            }
+        }
+    }
+
+    pub(super) fn on_clan_war_withdraw(
+        &self,
+        state: &mut WorldState,
+        conn_id: u64,
+        name: Option<&str>,
+        outbound: &mut Vec<OutboundCmd>,
+    ) {
+        let Some((char_id, char_name, _level, clan_id, privs)) = actor_info(state, conn_id) else {
+            return;
+        };
+        let Some(raw_name) = name.map(str::trim).filter(|s| !s.is_empty()) else {
+            system_to(state, conn_id, char_id, &char_name, "Clan war: invalid clan name.", outbound);
+            queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+            return;
+        };
+        if clan_id == 0 {
+            system_to(state, conn_id, char_id, &char_name, "Clan war: clan not found.", outbound);
+            queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+            return;
+        }
+        if (privs & CLAN_PRIV_CL_CLAN_WAR) == 0 {
+            system_to(
+                state,
+                conn_id,
+                char_id,
+                &char_name,
+                "Clan war: you do not have permission to end war.",
+                outbound,
+            );
+            queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+            return;
+        }
+        let result = {
+            let Ok(mut store) = self.store.lock() else {
+                return;
+            };
+            match store.clan_by_name(raw_name) {
+                None => Err("Clan war: clan not found."),
+                Some(target) => match store.stop_clan_war(clan_id, target.id) {
+                    Ok(true) => Ok((clan_id, target.id, target.name)),
+                    Ok(false) => Err("Clan war: war not found."),
+                    Err(_) => Err("Clan war: war failed."),
+                },
+            }
+        };
+        match result {
+            Ok((attacker_id, defender_id, target_name)) => {
+                state.sim.player_clan_wars.remove(&(attacker_id, defender_id));
+                system_to(
+                    state,
+                    conn_id,
+                    char_id,
+                    &char_name,
+                    &format!("Clan war with {target_name} ended."),
+                    outbound,
+                );
+            }
+            Err(msg) => {
+                system_to(state, conn_id, char_id, &char_name, msg, outbound);
+                queue_send(&mut state.sessions, conn_id, &encode_action_failed(), outbound);
+            }
+        }
+    }
+
     pub(super) fn on_request_join_pledge(
         &self,
         state: &mut WorldState,
