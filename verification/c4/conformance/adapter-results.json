@@ -512,12 +512,12 @@
       "vectors": 12
     },
     {
-      "executed": 0,
+      "executed": 40,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 40,
       "ruleId": "clan_hall.auction_and_rent",
-      "supported": 0,
+      "supported": 40,
       "unsupported": 0,
       "vectors": 40
     },
@@ -1512,13 +1512,13 @@
       "vectors": 18
     },
     {
-      "executed": 0,
+      "executed": 38,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 37,
       "ruleId": "manor.order_and_trade",
-      "supported": 0,
-      "unsupported": 0,
+      "supported": 37,
+      "unsupported": 1,
       "vectors": 38
     },
     {
@@ -2602,12 +2602,12 @@
       "vectors": 14
     },
     {
-      "executed": 0,
+      "executed": 6,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 6,
       "ruleId": "seven_signs.certificates",
-      "supported": 0,
+      "supported": 6,
       "unsupported": 0,
       "vectors": 6
     },
@@ -2682,13 +2682,13 @@
       "vectors": 15
     },
     {
-      "executed": 0,
+      "executed": 6,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 5,
       "ruleId": "seven_signs.priest_blessing",
-      "supported": 0,
-      "unsupported": 0,
+      "supported": 5,
+      "unsupported": 1,
       "vectors": 6
     },
     {
@@ -3415,14 +3415,14 @@
   "schemaVersion": 1,
   "tool": "l2-c4-conformance",
   "totals": {
-    "executed": 7121,
+    "executed": 7211,
     "fail": 10,
-    "pass": 6527,
+    "pass": 6615,
     "rules": 316,
-    "rulesWithAdapter": 284,
-    "rulesWithAdapterExecution": 277,
-    "supported": 6537,
-    "unsupported": 584,
+    "rulesWithAdapter": 288,
+    "rulesWithAdapterExecution": 281,
+    "supported": 6625,
+    "unsupported": 586,
     "vectors": 7428
   },
   "unsupported": [
@@ -5090,6 +5090,12 @@
     },
     {
       "file": "manor-fishing-rift.json",
+      "message": "manor.order_and_trade: prose authority summary vector",
+      "ruleId": "manor.order_and_trade",
+      "vectorId": "treasury-direction-confirmed"
+    },
+    {
+      "file": "manor-fishing-rift.json",
       "message": "rod grade table and item-template presence require the item catalog; no pure fn",
       "ruleId": "fishing.rod_and_shot",
       "vectorId": "rod-grades"
@@ -6095,6 +6101,12 @@
       "message": "seven_signs strife state, door-damage scaling and mercenary rows are runtime/data-only; only tax_limit_pct exists in pure core",
       "ruleId": "seven_signs.strife_effects",
       "vectorId": "strife-no-owner"
+    },
+    {
+      "file": "seven-signs.json",
+      "message": "seven_signs.priest_blessing: static effect-table audit pending skill templates",
+      "ruleId": "seven_signs.priest_blessing",
+      "vectorId": "effect-table"
     },
     {
       "file": "shop-tax.json",

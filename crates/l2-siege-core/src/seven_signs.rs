@@ -1000,4 +1000,113 @@ mod tests {
         );
         assert_eq!(DIAMOND_EXCHANGE_NPCS.len(), 18);
     }
+
+    #[test]
+    fn ssq_certificates_and_priest_blessing_match_c4() {
+        let ok = evaluate_ssq_certificates(1, true, false, 290, 20_000);
+        assert!(ok.allowed && ok.certificates_after == 300 && ok.adena_cost == 10_000 && ok.adena_after == 10_000 && ok.count == 10 && ok.state_changed);
+        let capped = evaluate_ssq_certificates(1, true, false, 300, 20_000);
+        assert!(!capped.allowed && capped.certificates_after == 300 && capped.count == 0 && !capped.state_changed);
+        assert!(!evaluate_ssq_certificates(2, true, false, 0, 20_000).allowed);
+        assert!(!evaluate_ssq_certificates(1, true, true, 0, 20_000).allowed);
+        assert!(!evaluate_ssq_certificates(1, false, false, 0, 20_000).allowed);
+        assert!(!evaluate_ssq_certificates(1, true, false, 0, 9_999).allowed);
+        assert!(!evaluate_ssq_certificates(1, true, false, -1, 20_000).allowed);
+
+        assert_eq!(evaluate_ssq_priest_blessing(3, true, 2, 2, 400.0, false, true), (true, Some(4365), 1_200_000));
+        assert_eq!(evaluate_ssq_priest_blessing(3, true, 1, 2, 400.0, false, false), (true, Some(4361), 1_200_000));
+        assert_eq!(evaluate_ssq_priest_blessing(3, false, 2, 2, 400.0, false, true), (false, None, 1_200_000));
+        assert_eq!(evaluate_ssq_priest_blessing(3, true, 2, 2, 501.0, false, true), (false, None, 1_200_000));
+        assert_eq!(evaluate_ssq_priest_blessing(3, true, 2, 2, 400.0, true, true), (false, None, 1_200_000));
+    }
+}
+
+pub const SSQ_CERTIFICATE_CAP: i64 = 300;
+pub const SSQ_CERTIFICATE_BATCH: i64 = 10;
+pub const SSQ_CERTIFICATE_UNIT_COST: i64 = 1_000;
+pub const SSQ_PRIEST_BLESSING_RADIUS: f64 = 500.0;
+pub const SSQ_PRIEST_BLESSING_DURATION_MS: i64 = 1_200_000;
+pub const SSQ_BLESSING_WINNER_MAGE: i32 = 4365;
+pub const SSQ_BLESSING_WINNER_FIGHTER: i32 = 4364;
+pub const SSQ_BLESSING_LOSER_MAGE: i32 = 4362;
+pub const SSQ_BLESSING_LOSER_FIGHTER: i32 = 4361;
+
+/// Outcome of a Seven Signs festival/registration certificate batch purchase (`seven_signs.certificates`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CertificateOutcome {
+    pub allowed: bool,
+    pub certificates_after: i64,
+    pub adena_cost: i64,
+    pub adena_after: i64,
+    pub count: i64,
+    pub state_changed: bool,
+}
+
+/// Evaluates issuing a batch of 10 Seven Signs certificates during Competition period (1).
+#[inline]
+pub fn evaluate_ssq_certificates(
+    period: i64,
+    castle_rules: bool,
+    siege_active: bool,
+    issued: i64,
+    adena_held: i64,
+) -> CertificateOutcome {
+    let batch_cost = SSQ_CERTIFICATE_BATCH * SSQ_CERTIFICATE_UNIT_COST;
+    let allowed = period == 1
+        && castle_rules
+        && !siege_active
+        && issued >= 0
+        && issued.saturating_add(SSQ_CERTIFICATE_BATCH) <= SSQ_CERTIFICATE_CAP
+        && adena_held >= batch_cost;
+    if allowed {
+        CertificateOutcome {
+            allowed: true,
+            certificates_after: issued.saturating_add(SSQ_CERTIFICATE_BATCH),
+            adena_cost: batch_cost,
+            adena_after: adena_held - batch_cost,
+            count: SSQ_CERTIFICATE_BATCH,
+            state_changed: true,
+        }
+    } else {
+        CertificateOutcome {
+            allowed: false,
+            certificates_after: issued,
+            adena_cost: 0,
+            adena_after: adena_held,
+            count: 0,
+            state_changed: false,
+        }
+    }
+}
+
+/// Evaluates Seven Signs Orator/Preacher blessing application (`seven_signs.priest_blessing`).
+/// Returns `(applies, effect_id, duration_ms)`.
+#[inline]
+pub fn evaluate_ssq_priest_blessing(
+    period: i64,
+    controls_gnosis: bool,
+    side: i64,
+    winner: i64,
+    distance: f64,
+    already_has: bool,
+    mage: bool,
+) -> (bool, Option<i32>, i64) {
+    let applies = period == 3
+        && controls_gnosis
+        && distance.is_finite()
+        && distance >= 0.0
+        && distance <= SSQ_PRIEST_BLESSING_RADIUS
+        && !already_has
+        && matches!(side, 1 | 2)
+        && matches!(winner, 1 | 2);
+    if !applies {
+        return (false, None, SSQ_PRIEST_BLESSING_DURATION_MS);
+    }
+    let eff_id = match (side == winner, mage) {
+        (true, true) => SSQ_BLESSING_WINNER_MAGE,
+        (true, false) => SSQ_BLESSING_WINNER_FIGHTER,
+        (false, true) => SSQ_BLESSING_LOSER_MAGE,
+        (false, false) => SSQ_BLESSING_LOSER_FIGHTER,
+    };
+    (true, Some(eff_id), SSQ_PRIEST_BLESSING_DURATION_MS)
 }
