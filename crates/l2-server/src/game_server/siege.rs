@@ -351,10 +351,20 @@ pub(super) fn siege_bypass(
     match action {
         "status" => {}
         "attack" | "defend" | "cancel" | "approve" => {
-            let leader_ok = view.viewer_is_leader
-                && view.viewer_clan_id > 0
-                && view.viewer_clan_level >= l2_siege_core::rules::MIN_CLAN_LEVEL;
-            if !leader_ok {
+            let leader_check = l2_siege_core::rules::check_siege_registration(
+                view.viewer_clan_id > 0,
+                view.viewer_is_leader,
+                view.viewer_clan_level,
+                false,
+                0,
+                1,
+                0,
+                false,
+                "cancel",
+                false,
+                false,
+            );
+            if !leader_check.ok {
                 message = "You must be a clan leader to register for this siege.".to_string();
             } else if let Some(index) = state
                 .sim
@@ -364,8 +374,20 @@ pub(super) fn siege_bypass(
                 .position(|c| c.id == castle_id)
             {
                 let castle = &mut state.sim.living.sieges[index];
-                let registration_open =
-                    !castle.active && now < castle.starts_at.saturating_sub(castle.lead_ms);
+                let attack_check = l2_siege_core::rules::check_siege_registration(
+                    true,
+                    true,
+                    view.viewer_clan_level,
+                    castle.active,
+                    now,
+                    castle.starts_at,
+                    castle.lead_ms,
+                    false,
+                    "attack",
+                    castle.owner_clan_id.is_some(),
+                    castle.owner_clan_id == Some(view.viewer_clan_id),
+                );
+                let registration_open = attack_check.registration_open;
                 match action {
                     "attack" if registration_open => {
                         if castle.owner_clan_id != Some(view.viewer_clan_id)
@@ -410,12 +432,6 @@ pub(super) fn castle_owner_id_for_clan(state: &WorldState, clan_id: i64) -> i32 
         .unwrap_or(0)
 }
 
-/// C4 siege relation bits (`Siege/Runtime.relation`): participant 0x200,
-/// attacker 0x400, and viewer-dependent ally 0x800 / enemy 0x1000.
-pub(super) const SIEGE_RELATION_PARTICIPANT: i32 = l2_c4_rules_core::pvp::RELATION_INSIEGE as i32;
-pub(super) const SIEGE_RELATION_ATTACKER: i32 = l2_c4_rules_core::pvp::RELATION_ATTACKER as i32;
-pub(super) const SIEGE_RELATION_ALLY: i32 = l2_c4_rules_core::pvp::RELATION_ALLY as i32;
-pub(super) const SIEGE_RELATION_ENEMY: i32 = l2_c4_rules_core::pvp::RELATION_ENEMY as i32;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum SiegeFaction {
@@ -569,27 +585,28 @@ pub(super) fn relation_bits(
     else {
         return 0;
     };
-    let mut bits = SIEGE_RELATION_PARTICIPANT
-        | if faction == SiegeFaction::Attacker {
-            SIEGE_RELATION_ATTACKER
-        } else {
-            0
-        };
-    if let Some((viewer_clan_id, viewer_x, viewer_y, viewer_z)) = viewer {
-        if let Some((viewer_castle, viewer_faction)) =
-            active_siege_participant(state, viewer_clan_id, viewer_x, viewer_y, viewer_z)
-        {
-            if viewer_castle == castle_id {
-                let enemies = actor_clan_id != viewer_clan_id
-                    && (faction == SiegeFaction::Attacker
-                        || viewer_faction == SiegeFaction::Attacker);
-                bits |= if enemies {
-                    SIEGE_RELATION_ENEMY
-                } else {
-                    SIEGE_RELATION_ALLY
-                };
+    let (viewer_active, viewer_participant, viewer_attacker, same_clan) = match viewer {
+        Some((viewer_clan_id, viewer_x, viewer_y, viewer_z)) => {
+            match active_siege_participant(state, viewer_clan_id, viewer_x, viewer_y, viewer_z) {
+                Some((viewer_castle, viewer_faction)) if viewer_castle == castle_id => (
+                    true,
+                    true,
+                    viewer_faction == SiegeFaction::Attacker,
+                    actor_clan_id == viewer_clan_id,
+                ),
+                _ => (false, false, false, false),
             }
         }
-    }
-    bits
+        None => (false, false, false, false),
+    };
+    l2_siege_core::rules::siege_relation_bits(
+        true,
+        true,
+        faction == SiegeFaction::Attacker,
+        viewer_active,
+        viewer_participant,
+        viewer_attacker,
+        same_clan,
+    )
+    .0
 }

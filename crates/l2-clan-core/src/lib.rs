@@ -9,6 +9,7 @@ pub mod contracts_config;
 pub mod contribution;
 pub mod equipment;
 pub mod goal;
+pub mod lifecycle;
 pub mod raid_failure;
 pub mod raid_ops;
 pub mod raid_policy;

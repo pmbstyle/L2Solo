@@ -39,6 +39,13 @@ pub fn adapter(rule: &str) -> Option<AdapterFn> {
         "clan.name_validation" => Some(clan_name_validation),
         "clan.creation_requirements" => Some(clan_creation_requirements),
         "clan.invite_conditions" => Some(clan_invite_conditions),
+        "clan.invite_acceptance" => Some(clan_invite_acceptance),
+        "clan.join_cooldown" => Some(clan_join_cooldown_adapter),
+        "clan.membership_exit" => Some(clan_membership_exit),
+        "clan.dissolve" => Some(clan_dissolve),
+        "clan.privileges" => Some(clan_privileges),
+        "clan.title_and_crest" => Some(clan_title_and_crest),
+        "clan.level_requirements" => Some(clan_level_requirements),
         "clan.level_up_cost" => Some(clan_level_up_cost),
         "clan_war.declaration_requirements" => Some(clan_war_declaration_requirements),
         "clan_war.direction_and_state" => Some(clan_war_direction_and_state),
@@ -887,58 +894,67 @@ fn seven_signs_strife_effects(vector: &Value) -> Outcome {
 // clan.creation_requirements
 // ---------------------------------------------------------------------------
 
+fn strict_cmp(expected: &Value, actual: &Value) -> Outcome {
+    if expected.as_object().is_some_and(|m| m.is_empty()) {
+        return Outcome::Unsupported("empty expected object".into());
+    }
+    let mut diffs = Vec::new();
+    super::d4::cmp_value("out", expected, actual, &mut diffs);
+    finish(diffs)
+}
+
+fn strict_flag(v: &Value, key: &str) -> Result<bool, String> {
+    match v.get(key) {
+        Some(Value::Bool(x)) => Ok(*x),
+        Some(x) => match as_i64(x) {
+            Some(0) => Ok(false),
+            Some(1) => Ok(true),
+            _ => Err(format!("{key}: expected bool or 0/1, got {x}")),
+        },
+        None => Err(format!("{key}: missing")),
+    }
+}
+
 fn clan_creation_requirements(vector: &Value) -> Outcome {
+    use l2_clan_core::lifecycle::check_clan_creation;
     let Some((inputs, expected)) = parts(vector) else {
         return Outcome::Unsupported("missing inputs/expected object".into());
     };
-    let raw = match inputs.get("name") {
-        Some(Value::String(x)) => x.clone(),
-        Some(Value::Null) | None => String::new(),
-        _ => return Outcome::Unsupported("name input is not a string".into()),
+    let (Some(level_i), Some(clan_id), Some(name), Some(now), Some(join_exp), Some(create_exp), Some(name_exists)) = (
+        i(inputs, "level"),
+        i(inputs, "clanId"),
+        s(inputs, "name"),
+        i(inputs, "now"),
+        i(inputs, "joinExpiry"),
+        i(inputs, "createExpiry"),
+        b(inputs, "nameExists"),
+    ) else {
+        return Outcome::Unsupported("clan.creation_requirements: incomplete inputs".into());
     };
-    let normalized = normalize_name(&raw);
-    match validate_clan_name(&raw) {
-        // Pure name validation fully decides the name-failure shape: code is the
-        // Err string and name is the normalized input. Only execute this path
-        // when every expected key is one of those pure name outputs.
-        Err(code) => {
-            let Some(exp_obj) = expected.as_object() else {
-                return Outcome::Unsupported("expected is not an object".into());
-            };
-            for key in exp_obj.keys() {
-                if !matches!(key.as_str(), "ok" | "code" | "name") {
-                    return Outcome::Unsupported(format!(
-                        "name-invalid path is pure, but expected also contains {key:?}, which belongs to the runtime clan-creation gate/initial state"
-                    ));
-                }
-            }
-            let mut diffs = Vec::new();
-            if let Some(exp_ok) = expected.get("ok").and_then(Value::as_bool) {
-                cmp_b("ok", exp_ok, false, &mut diffs);
-            }
-            if let Some(exp_code) = expected.get("code").and_then(Value::as_str) {
-                cmp_s("code", exp_code, code, &mut diffs);
-            }
-            if let Some(exp_name) = expected.get("name").and_then(Value::as_str) {
-                cmp_s("name", exp_name, normalized, &mut diffs);
-            }
-            finish(diffs)
+    let Ok(level) = i32::try_from(level_i) else {
+        return Outcome::Unsupported("clan.creation_requirements: level out of i32".into());
+    };
+    let res = check_clan_creation(level, clan_id, name, now, join_exp, create_exp, name_exists);
+    if res.ok {
+        strict_cmp(
+            expected,
+            &json!({
+                "ok": true,
+                "name": res.name,
+                "level": res.level,
+                "privileges": res.privileges,
+                "joinExpiry": res.join_expiry,
+                "createExpiry": res.create_expiry,
+            }),
+        )
+    } else {
+        let mut obj = serde_json::Map::new();
+        obj.insert("ok".into(), json!(false));
+        obj.insert("code".into(), json!(res.code));
+        if expected.get("name").is_some() {
+            obj.insert("name".into(), json!(res.name));
         }
-        Ok(valid) => {
-            // Name normalization/validation is pure; report a mismatch if the
-            // expected normalized name disagrees, otherwise leave the runtime
-            // creation verdict/initial state Unsupported.
-            let mut diffs = Vec::new();
-            if let Some(exp_name) = expected.get("name").and_then(Value::as_str) {
-                cmp_s("name", exp_name, &valid, &mut diffs);
-            }
-            if !diffs.is_empty() {
-                return finish(diffs);
-            }
-            Outcome::Unsupported(format!(
-                "name {valid:?} passes pure validate_clan_name, but the creation verdict/initial state is split: native l2-server clan.rs::create_clan covers level>=10, already_in_clan and case-insensitive name_exists plus DB creation (privileges=2047), while create/join cooldown ordering exists only in the reference model; dependency crates expose no public pure creation predicate beyond name validation"
-            ))
-        }
+        strict_cmp(expected, &Value::Object(obj))
     }
 }
 
@@ -947,25 +963,344 @@ fn clan_creation_requirements(vector: &Value) -> Outcome {
 // ---------------------------------------------------------------------------
 
 fn clan_invite_conditions(vector: &Value) -> Outcome {
-    let Some((inputs, _expected)) = parts(vector) else {
+    use l2_clan_core::lifecycle::check_clan_invite;
+    let Some((inputs, expected)) = parts(vector) else {
         return Outcome::Unsupported("missing inputs/expected object".into());
     };
-    // member_limit() is the only pure dependency-crate helper touching this gate,
-    // and it returns a capacity scalar. The vectors expect a full ordered verdict
-    // {ok, code}; capacity alone cannot decide it (the target-cooldown-before-
-    // capacity vector shows target cooldown ordering precedes the capacity check),
-    // so emitting ok/code from member_limit alone would be a reference-rule
-    // reimplementation rather than a pure-core call.
-    let capacity_note = match (i(inputs, "clanLevel"), i(inputs, "memberCount")) {
-        (Some(level), Some(count)) => {
-            let limit = member_limit(level as f64);
-            format!(" (member_limit({level})={limit}, memberCount={count})")
-        }
-        _ => String::new(),
+    let (
+        Some(in_clan),
+        Some(priv_i),
+        Some(target_exists),
+        Some(target_self),
+        Some(penalty),
+        Some(target_clan_id),
+        Some(target_join_expiry),
+        Some(member_count),
+        Some(clan_level_i),
+        Some(now),
+    ) = (
+        b(inputs, "inClan"),
+        i(inputs, "privileges"),
+        b(inputs, "targetExists"),
+        b(inputs, "targetSelf"),
+        i(inputs, "clanInvitePenalty"),
+        i(inputs, "targetClanId"),
+        i(inputs, "targetJoinExpiry"),
+        i(inputs, "memberCount"),
+        i(inputs, "clanLevel"),
+        i(inputs, "now"),
+    ) else {
+        return Outcome::Unsupported("clan.invite_conditions: incomplete inputs".into());
     };
-    Outcome::Unsupported(format!(
-        "clan.invite_conditions{capacity_note}: dependency crates expose only member_limit(level) (capacity scalar). The ordered invite gate and rejection codes (no_clan, no_privilege, invalid_target, clan_invite_cooldown, target_has_clan, target_join_cooldown, clan_full) are reference/modeled-invariant rules; native l2-server on_request_join_pledge checks only clan, JOIN privilege, self-target and target-clan, without cooldown/capacity ordering. Capacity alone cannot decide {{ok, code}} (target-cooldown-before-capacity proves ordering), so emitting a verdict from member_limit would be a reference-rule reimplementation"
-    ))
+    let (Ok(privileges), Ok(clan_level)) = (i32::try_from(priv_i), i32::try_from(clan_level_i)) else {
+        return Outcome::Unsupported("clan.invite_conditions: integer out of i32".into());
+    };
+    match check_clan_invite(
+        in_clan,
+        privileges,
+        target_exists,
+        target_self,
+        penalty,
+        target_clan_id,
+        target_join_expiry,
+        member_count,
+        clan_level,
+        now,
+    ) {
+        Ok(()) => strict_cmp(expected, &json!({ "ok": true })),
+        Err(code) => strict_cmp(expected, &json!({ "ok": false, "code": code })),
+    }
+}
+
+fn clan_invite_acceptance(vector: &Value) -> Outcome {
+    use l2_clan_core::lifecycle::check_clan_invite_acceptance;
+    let Some((inputs, expected)) = parts(vector) else {
+        return Outcome::Unsupported("missing inputs/expected object".into());
+    };
+    let (
+        Some(answer_i),
+        Some(invite_valid),
+        Some(target_still_clanless),
+        Some(inviter_still_in_clan),
+        Some(inviter_priv_i),
+        Some(target_join_expiry),
+        Some(member_count),
+        Some(clan_level_i),
+        Some(now),
+    ) = (
+        i(inputs, "answer"),
+        b(inputs, "inviteValid"),
+        b(inputs, "targetStillClanless"),
+        b(inputs, "inviterStillInClan"),
+        i(inputs, "inviterPrivileges"),
+        i(inputs, "targetJoinExpiry"),
+        i(inputs, "memberCount"),
+        i(inputs, "clanLevel"),
+        i(inputs, "now"),
+    ) else {
+        return Outcome::Unsupported("clan.invite_acceptance: incomplete inputs".into());
+    };
+    let (Ok(answer), Ok(inviter_privileges), Ok(clan_level)) = (
+        i32::try_from(answer_i),
+        i32::try_from(inviter_priv_i),
+        i32::try_from(clan_level_i),
+    ) else {
+        return Outcome::Unsupported("clan.invite_acceptance: integer out of i32".into());
+    };
+    match check_clan_invite_acceptance(
+        answer,
+        invite_valid,
+        target_still_clanless,
+        inviter_still_in_clan,
+        inviter_privileges,
+        target_join_expiry,
+        member_count,
+        clan_level,
+        now,
+    ) {
+        Ok(out) => strict_cmp(
+            expected,
+            &json!({
+                "ok": true,
+                "code": Value::Null,
+                "applied": out.applied,
+                "privileges": out.privileges,
+                "joinExpiry": out.join_expiry,
+                "createExpiry": out.create_expiry,
+            }),
+        ),
+        Err(code) => strict_cmp(
+            expected,
+            &json!({
+                "ok": false,
+                "code": code,
+                "applied": false,
+            }),
+        ),
+    }
+}
+
+fn clan_join_cooldown_adapter(vector: &Value) -> Outcome {
+    use l2_clan_core::lifecycle::clan_join_cooldown;
+    let Some((inputs, expected)) = parts(vector) else {
+        return Outcome::Unsupported("missing inputs/expected object".into());
+    };
+    let (Some(removed_at), Some(now)) = (i(inputs, "removedAt"), i(inputs, "now")) else {
+        return Outcome::Unsupported("clan.join_cooldown: missing removedAt/now".into());
+    };
+    let st = clan_join_cooldown(removed_at, now);
+    strict_cmp(
+        expected,
+        &json!({
+            "joinExpiry": st.join_expiry,
+            "remainingMs": st.remaining_ms,
+            "canJoin": st.can_join,
+            "canCreate": st.can_create,
+            "remainingText": st.remaining_text,
+        }),
+    )
+}
+
+fn clan_membership_exit(vector: &Value) -> Outcome {
+    use l2_clan_core::lifecycle::check_clan_exit;
+    let Some((inputs, expected)) = parts(vector) else {
+        return Outcome::Unsupported("missing inputs/expected object".into());
+    };
+    let (Some(action), Some(in_clan), Some(is_leader), Some(actor_is_leader), Some(target_self), Some(target_exists), Some(now)) = (
+        s(inputs, "action"),
+        b(inputs, "inClan"),
+        b(inputs, "isLeader"),
+        b(inputs, "actorIsLeader"),
+        b(inputs, "targetSelf"),
+        b(inputs, "targetExists"),
+        i(inputs, "now"),
+    ) else {
+        return Outcome::Unsupported("clan.membership_exit: incomplete inputs".into());
+    };
+    match check_clan_exit(action, in_clan, is_leader, actor_is_leader, target_self, target_exists, now) {
+        Ok(out) => strict_cmp(
+            expected,
+            &json!({
+                "ok": true,
+                "code": Value::Null,
+                "clanId": out.clan_id,
+                "privileges": out.privileges,
+                "title": out.title,
+                "joinExpiry": out.join_expiry,
+            }),
+        ),
+        Err(code) => strict_cmp(expected, &json!({ "ok": false, "code": code })),
+    }
+}
+
+fn clan_dissolve(vector: &Value) -> Outcome {
+    use l2_clan_core::lifecycle::check_clan_dissolve;
+    let Some((inputs, expected)) = parts(vector) else {
+        return Outcome::Unsupported("missing inputs/expected object".into());
+    };
+    let (Some(in_clan), Some(is_leader), Some(hall)) = (
+        b(inputs, "inClan"),
+        b(inputs, "isLeader"),
+        b(inputs, "hallOwnedOrBid"),
+    ) else {
+        return Outcome::Unsupported("clan.dissolve: incomplete inputs".into());
+    };
+    match check_clan_dissolve(in_clan, is_leader, hall) {
+        Ok(()) => {
+            if expected.get("nameReusable").is_some()
+                || expected.get("memberClanId").is_some()
+                || expected.get("memberPrivileges").is_some()
+                || expected.get("memberTitle").is_some()
+                || expected.get("memberJoinExpiry").is_some()
+                || expected.get("memberCreateExpiry").is_some()
+            {
+                return Outcome::Unsupported(
+                    "clan.dissolve: post-dissolve member/name-reuse contract not computed by pure check_clan_dissolve".into(),
+                );
+            }
+            strict_cmp(expected, &json!({ "ok": true, "code": Value::Null }))
+        }
+        Err(code) => strict_cmp(expected, &json!({ "ok": false, "code": code })),
+    }
+}
+
+fn clan_privileges(vector: &Value) -> Outcome {
+    use l2_clan_core::lifecycle::*;
+    let Some((inputs, expected)) = parts(vector) else {
+        return Outcome::Unsupported("missing inputs/expected object".into());
+    };
+    if inputs.get("constants").is_some() {
+        return strict_cmp(
+            expected,
+            &json!({
+                "constants": {
+                    "JOIN": CLAN_PRIV_JOIN,
+                    "GIVE_TITLE": CLAN_PRIV_GIVE_TITLE,
+                    "VIEW_WAREHOUSE": CLAN_PRIV_VIEW_WAREHOUSE,
+                    "MANAGE_CREST": CLAN_PRIV_MANAGE_CREST,
+                    "CH_OPEN_DOOR": CLAN_PRIV_CH_OPEN_DOOR,
+                    "CS_OPEN_DOOR": CLAN_PRIV_CS_OPEN_DOOR,
+                    "CS_OTHER_RIGHTS": CLAN_PRIV_CS_OTHER_RIGHTS,
+                    "CS_DISMISS": CLAN_PRIV_CS_DISMISS,
+                    "CL_CLAN_WAR": CLAN_PRIV_CL_CLAN_WAR,
+                    "ALL": CLAN_PRIV_ALL,
+                },
+                "mask": CLAN_PRIV_ALL,
+            }),
+        );
+    }
+    let (Some(is_leader), Some(actor_in_clan), Some(target_self), Some(target_in_clan), Some(raw)) = (
+        b(inputs, "isLeader"),
+        b(inputs, "actorInClan"),
+        b(inputs, "targetSelf"),
+        b(inputs, "targetInClan"),
+        f(inputs, "raw"),
+    ) else {
+        return Outcome::Unsupported("clan.privileges: incomplete inputs".into());
+    };
+    match check_set_clan_privileges(is_leader, actor_in_clan, target_self, target_in_clan, raw) {
+        Ok(value) => strict_cmp(expected, &json!({ "ok": true, "value": value })),
+        Err(code) => strict_cmp(expected, &json!({ "ok": false, "code": code })),
+    }
+}
+
+fn clan_title_and_crest(vector: &Value) -> Outcome {
+    use l2_clan_core::lifecycle::{check_set_clan_crest, check_set_clan_title};
+    let Some((inputs, expected)) = parts(vector) else {
+        return Outcome::Unsupported("missing inputs/expected object".into());
+    };
+    if let Some(title) = s(inputs, "title") {
+        let (Some(in_clan), Some(priv_i), Some(lvl_i), Some(target_in_clan)) = (
+            b(inputs, "inClan"),
+            i(inputs, "privileges"),
+            i(inputs, "clanLevel"),
+            b(inputs, "targetInClan"),
+        ) else {
+            return Outcome::Unsupported("clan.title_and_crest: incomplete title inputs".into());
+        };
+        let (Ok(privileges), Ok(clan_level)) = (i32::try_from(priv_i), i32::try_from(lvl_i)) else {
+            return Outcome::Unsupported("clan.title_and_crest: integer out of i32".into());
+        };
+        return match check_set_clan_title(in_clan, privileges, clan_level, target_in_clan, title) {
+            Ok(()) => strict_cmp(expected, &json!({ "ok": true, "title": title })),
+            Err(code) => strict_cmp(expected, &json!({ "ok": false, "code": code })),
+        };
+    }
+    if let Some(len_i) = i(inputs, "length") {
+        let (Some(in_clan), Some(priv_i), Some(dissolving), Some(lvl_i)) = (
+            b(inputs, "inClan"),
+            i(inputs, "privileges"),
+            b(inputs, "dissolving"),
+            i(inputs, "clanLevel"),
+        ) else {
+            return Outcome::Unsupported("clan.title_and_crest: incomplete crest inputs".into());
+        };
+        let (Ok(privileges), Ok(clan_level), Ok(length)) = (
+            i32::try_from(priv_i),
+            i32::try_from(lvl_i),
+            usize::try_from(len_i),
+        ) else {
+            return Outcome::Unsupported("clan.title_and_crest: integer out of range".into());
+        };
+        return match check_set_clan_crest(in_clan, privileges, dissolving, clan_level, length) {
+            Ok(true) => {
+                if expected.get("crestId").is_some() {
+                    return Outcome::Unsupported(
+                        "clan.title_and_crest: crestId allocation/reset not computed by pure check_set_clan_crest".into(),
+                    );
+                }
+                strict_cmp(expected, &json!({ "ok": true, "deleted": true }))
+            }
+            Ok(false) => {
+                if expected.get("highRange").is_some() {
+                    return Outcome::Unsupported(
+                        "clan.title_and_crest: highRange crest ID allocator contract not computed by pure check_set_clan_crest".into(),
+                    );
+                }
+                strict_cmp(
+                    expected,
+                    &json!({ "ok": true, "deleted": false, "byteLength": length }),
+                )
+            }
+            Err(code) => strict_cmp(expected, &json!({ "ok": false, "code": code })),
+        };
+    }
+    Outcome::Unsupported("clan.title_and_crest: unrecognized shape".into())
+}
+
+fn clan_level_requirements(vector: &Value) -> Outcome {
+    use l2_clan_core::lifecycle::clan_level_requirement;
+    let Some((inputs, expected)) = parts(vector) else {
+        return Outcome::Unsupported("missing inputs/expected object".into());
+    };
+    let Some(lvl_i) = i(inputs, "currentLevel") else {
+        return Outcome::Unsupported("clan.level_requirements: missing currentLevel".into());
+    };
+    let Ok(lvl) = i32::try_from(lvl_i) else {
+        return Outcome::Unsupported("clan.level_requirements: level out of i32".into());
+    };
+    match clan_level_requirement(lvl) {
+        Some(req) => strict_cmp(
+            expected,
+            &json!({
+                "nextLevel": req.next_level,
+                "sp": req.sp,
+                "adena": req.adena,
+                "itemId": req.item_id,
+                "cap": req.cap,
+            }),
+        ),
+        None => strict_cmp(
+            expected,
+            &json!({
+                "nextLevel": Value::Null,
+                "sp": Value::Null,
+                "adena": Value::Null,
+                "itemId": Value::Null,
+                "cap": l2_clan_core::lifecycle::CLAN_MAX_LEVEL,
+            }),
+        ),
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -973,19 +1308,46 @@ fn clan_invite_conditions(vector: &Value) -> Outcome {
 // ---------------------------------------------------------------------------
 
 fn clan_level_up_cost(vector: &Value) -> Outcome {
-    let Some((inputs, _expected)) = parts(vector) else {
+    use l2_clan_core::lifecycle::check_clan_level_up;
+    let Some((inputs, expected)) = parts(vector) else {
         return Outcome::Unsupported("missing inputs/expected object".into());
     };
-    if inputs.get("first").is_some() {
+    let eval_one = |obj: &Value| -> Option<Value> {
+        let lvl = i32::try_from(i(obj, "level")?).ok()?;
+        let is_leader = b(obj, "isLeader")?;
+        let dissolving = b(obj, "dissolving")?;
+        let sp = i(obj, "sp")?;
+        let adena = i(obj, "adena")?;
+        let proof = match obj.get("proofItemId") {
+            None | Some(Value::Null) => None,
+            Some(v) => Some(u32::try_from(as_i64(v)?).ok()?),
+        };
+        Some(match check_clan_level_up(lvl, is_leader, dissolving, sp, adena, proof) {
+            Ok(out) => json!({
+                "ok": true,
+                "code": Value::Null,
+                "nextLevel": out.next_level,
+                "spAfter": out.sp_after,
+                "adenaAfter": out.adena_after,
+                "consumedItemId": out.consumed_item_id,
+            }),
+            Err(code) => json!({ "ok": false, "code": code }),
+        })
+    };
+    if inputs.get("first").is_some() || inputs.get("second").is_some() {
         return Outcome::Unsupported(
-            "duplicate-serialization/atomic rollback for clan level-up is reference/modeled-invariant; dependency crates expose no clan level-up cost table or atomic apply function, and native persistence::set_clan_level only updates the level column (pureCore alliance_is_chest checks Q501 chest ids 5172..=5177 and is unrelated)"
-                .into(),
+            "clan.level_up_cost: sequential runtime atomicity/serialization not verified by pure check_clan_level_up".into(),
         );
     }
-    let level = i(inputs, "level").map(|v| v.to_string()).unwrap_or_else(|| "<missing>".to_string());
-    Outcome::Unsupported(format!(
-        "clan.level_up_cost (level={level}): C4 level-up requirements (SP/adena/proof items 1419/3874/3870, level-5 cap) are reference/modeled-invariant; dependency crates expose no clan level-up cost table or function, and native l2-server persistence::set_clan_level only updates the level column (no SP/adena/proof deduction). pureCore alliance_is_chest checks Q501 chest ids 5172..=5177 and is unrelated"
-    ))
+    if expected.get("rollback").is_some() || expected.get("atomic").is_some() {
+        return Outcome::Unsupported(
+            "clan.level_up_cost: rollback/atomicity contract not computed by pure check_clan_level_up".into(),
+        );
+    }
+    let Some(res) = eval_one(inputs) else {
+        return Outcome::Unsupported("clan.level_up_cost: incomplete inputs".into());
+    };
+    strict_cmp(expected, &res)
 }
 
 // ---------------------------------------------------------------------------
@@ -993,14 +1355,22 @@ fn clan_level_up_cost(vector: &Value) -> Outcome {
 // ---------------------------------------------------------------------------
 
 fn clan_war_relation_bits(vector: &Value) -> Outcome {
-    let Some((inputs, _expected)) = parts(vector) else {
+    use l2_clan_core::lifecycle::clan_war_relation_bits;
+    let Some((inputs, expected)) = parts(vector) else {
         return Outcome::Unsupported("missing inputs/expected object".into());
     };
-    let outgoing = flag(inputs, "outgoing");
-    let incoming = flag(inputs, "incoming");
-    Outcome::Unsupported(format!(
-        "clan_war.relation_bits (outgoing={outgoing}, incoming={incoming}): pure war_relation() returns outgoing/incoming/mutual/revision/status only; dependency crates expose no RelationChanged masks (0x10000 declaration, 0x08000 mutual), autoAttackable, or nonDeclarationBitSet (0x04000) check. Native l2-server does not model clan-war relation bits yet (relation_mask_for_target comment: not modelled while no native clan-war state exists; bot_visibility::relation_changed_from emits only a symmetric 0x8000|0x10000 approximation)"
-    ))
+    let (Some(outgoing), Some(incoming)) = (b(inputs, "outgoing"), b(inputs, "incoming")) else {
+        return Outcome::Unsupported("clan_war.relation_bits: missing outgoing/incoming".into());
+    };
+    let (bits, auto_attackable, non_decl) = clan_war_relation_bits(outgoing, incoming);
+    strict_cmp(
+        expected,
+        &json!({
+            "bits": bits,
+            "autoAttackable": auto_attackable,
+            "nonDeclarationBitSet": non_decl,
+        }),
+    )
 }
 
 // ---------------------------------------------------------------------------
@@ -1008,25 +1378,87 @@ fn clan_war_relation_bits(vector: &Value) -> Outcome {
 // ---------------------------------------------------------------------------
 
 fn siege_headquarters_and_siege_skills(vector: &Value) -> Outcome {
-    let Some((inputs, _expected)) = parts(vector) else {
+    use l2_siege_core::rules::{check_hq_placement, classify_siege_skill};
+    let Some((inputs, expected)) = parts(vector) else {
         return Outcome::Unsupported("missing inputs/expected object".into());
     };
-    let skill_id = i(inputs, "skillId");
-    let skill_label = skill_id.map(|v| v.to_string()).unwrap_or_else(|| "<missing>".to_string());
     if inputs.get("inHqField").is_some() || inputs.get("existingHq").is_some() {
-        return Outcome::Unsupported(format!(
-            "siege HQ placement gate (skillId={skill_label}): dependency crates expose only constants SEAL=246, HEADQUARTERS=247, SIEGE_SUMMONS=[13,299], MIN_CLAN_LEVEL=4 and catalog zone defs; inputs inHqField/inNoHqArea/inCastleGrounds/onDryGround/existingHq are precomputed booleans and the ok/consumesSkillItem/flagHpTemplateDriven conjunction is a reference/modeled-invariant gate with no pure dependency function or full l2-server implementation"
-        ));
+        if let Some(skill_v) = inputs.get("skillId") {
+            let Ok(skill_id) = as_i64(skill_v).and_then(|v| i32::try_from(v).ok()).ok_or(()) else {
+                return Outcome::Unsupported("siege.hq: invalid skillId".into());
+            };
+            if skill_id != l2_siege_core::rules::HEADQUARTERS {
+                return Outcome::Unsupported("siege.hq: unexpected skillId for HQ branch".into());
+            }
+        }
+        if expected.get("flagHpTemplateDriven").is_some()
+            || expected.get("consumesSkillItem").is_some()
+        {
+            return Outcome::Unsupported(
+                "siege.hq: consumesSkillItem/flagHpTemplateDriven runtime contract not yet implemented".into(),
+            );
+        }
+        let (
+            Some(active),
+            Some(attacker),
+            Some(leader),
+            Some(level_i),
+            Some(in_hq_field),
+            Some(in_no_hq_area),
+            Some(in_castle_grounds),
+            Some(on_dry_ground),
+            Some(existing_hq),
+        ) = (
+            b(inputs, "active"),
+            b(inputs, "attacker"),
+            b(inputs, "leader"),
+            i(inputs, "level"),
+            b(inputs, "inHqField"),
+            b(inputs, "inNoHqArea"),
+            b(inputs, "inCastleGrounds"),
+            b(inputs, "onDryGround"),
+            b(inputs, "existingHq"),
+        ) else {
+            return Outcome::Unsupported("siege.hq: incomplete inputs".into());
+        };
+        let Ok(level) = i32::try_from(level_i) else {
+            return Outcome::Unsupported("siege.hq: level out of i32".into());
+        };
+        let ok = check_hq_placement(
+            active,
+            attacker,
+            leader,
+            level,
+            in_hq_field,
+            in_no_hq_area,
+            in_castle_grounds,
+            on_dry_ground,
+            existing_hq,
+        );
+        return strict_cmp(expected, &json!({ "ok": ok }));
     }
-    let constant_note = match skill_id {
-        Some(246) => "SEAL",
-        Some(247) => "HEADQUARTERS",
-        Some(13) | Some(299) => "SIEGE_SUMMONS",
-        _ => "not exposed as a pure l2-siege-core constant",
+    let (Some(skill_i), Some(attacker), Some(leader), Some(level_i), Some(active)) = (
+        i(inputs, "skillId"),
+        b(inputs, "attacker"),
+        b(inputs, "leader"),
+        i(inputs, "level"),
+        b(inputs, "active"),
+    ) else {
+        return Outcome::Unsupported("siege.skills: incomplete inputs".into());
     };
-    Outcome::Unsupported(format!(
-        "siege skill gate (skillId={skill_label}, {constant_note}): dependency crates expose siege skill-id constants and some skill_rules_data conditions/item-consume data (246 leader/attacker, 247 item_consume 2131), but no pure usability/doorOnly/consumesItem classifier; 4079/4230 siege-weapon doorOnly classification and the active/attacker/leader/level usable gate are reference/modeled-invariant (no full l2-server implementation; skills.rs only allows the siegeFlag skill type)"
-    ))
+    let (Ok(skill_id), Ok(level)) = (i32::try_from(skill_i), i32::try_from(level_i)) else {
+        return Outcome::Unsupported("siege.skills: integer out of i32".into());
+    };
+    let (usable, door_only, consumes_item) =
+        classify_siege_skill(skill_id, active, attacker, leader, level);
+    strict_cmp(
+        expected,
+        &json!({
+            "usable": usable,
+            "doorOnly": door_only,
+            "consumesItem": consumes_item,
+        }),
+    )
 }
 
 // ---------------------------------------------------------------------------
@@ -1034,13 +1466,66 @@ fn siege_headquarters_and_siege_skills(vector: &Value) -> Outcome {
 // ---------------------------------------------------------------------------
 
 fn siege_registration_eligibility(vector: &Value) -> Outcome {
-    let Some((inputs, _expected)) = parts(vector) else {
+    use l2_siege_core::rules::check_siege_registration;
+    let Some((inputs, expected)) = parts(vector) else {
         return Outcome::Unsupported("missing inputs/expected object".into());
     };
-    let action = s(inputs, "action").unwrap_or("<missing>");
-    Outcome::Unsupported(format!(
-        "siege.registration_eligibility (action={action:?}): registration/approval rules (hasClan, isLeader, level>=4, active, now+lead<startsAt, ownsAnotherCastle, no_player_owner, not_owner, pending/cancel, ordered codes) are reference/modeled-invariant; dependency crates expose only schedule helpers l2_siege_core::rules::{{first_window,next_start_at,settings}} (no vector exercises schedule config) and side(), with no pure eligibility predicate. Native l2-server herald bypass implements only a partial attack/cancel path without the code ordering or owns-another-castle/no-player-owner/approve rules"
-    ))
+    let has_clan = match strict_flag(inputs, "hasClan") {
+        Ok(v) => v,
+        Err(msg) => return Outcome::Unsupported(format!("siege.registration_eligibility: {msg}")),
+    };
+    let (
+        Some(is_leader),
+        Some(level_i),
+        Some(active),
+        Some(now),
+        Some(starts_at),
+        Some(lead),
+        Some(owns_another_castle),
+        Some(action),
+        Some(has_player_owner),
+        Some(is_owner),
+    ) = (
+        b(inputs, "isLeader"),
+        i(inputs, "level"),
+        b(inputs, "active"),
+        i(inputs, "now"),
+        i(inputs, "startsAt"),
+        i(inputs, "lead"),
+        b(inputs, "ownsAnotherCastle"),
+        s(inputs, "action"),
+        b(inputs, "hasPlayerOwner"),
+        b(inputs, "isOwner"),
+    ) else {
+        return Outcome::Unsupported("siege.registration_eligibility: incomplete inputs".into());
+    };
+    let Ok(level) = i32::try_from(level_i) else {
+        return Outcome::Unsupported("siege.registration_eligibility: level out of i32".into());
+    };
+    let res = check_siege_registration(
+        has_clan,
+        is_leader,
+        level,
+        active,
+        now,
+        starts_at,
+        lead,
+        owns_another_castle,
+        action,
+        has_player_owner,
+        is_owner,
+    );
+    let mut obj = serde_json::Map::new();
+    obj.insert("ok".into(), json!(res.ok));
+    obj.insert("code".into(), json!(res.code));
+    obj.insert("registrationOpen".into(), json!(res.registration_open));
+    if let Some(p) = res.pending {
+        obj.insert("pending".into(), json!(p));
+    }
+    if let Some(a) = res.approved {
+        obj.insert("approved".into(), json!(a));
+    }
+    strict_cmp(expected, &Value::Object(obj))
 }
 
 // ---------------------------------------------------------------------------
@@ -1048,14 +1533,45 @@ fn siege_registration_eligibility(vector: &Value) -> Outcome {
 // ---------------------------------------------------------------------------
 
 fn siege_relation_bits(vector: &Value) -> Outcome {
-    let Some((inputs, _expected)) = parts(vector) else {
+    use l2_siege_core::rules::siege_relation_bits;
+    let Some((inputs, expected)) = parts(vector) else {
         return Outcome::Unsupported("missing inputs/expected object".into());
     };
-    let active = flag(inputs, "active");
-    let participant = flag(inputs, "participant");
-    Outcome::Unsupported(format!(
-        "siege.relation_bits (active={active}, participant={participant}): RelationChanged bits 0x200 participant / 0x400 attacker / 0x800 ally / 0x1000 enemy and autoAttackable are assembled in l2-server siege.rs::relation_bits through active_siege_participant state; dependency crates define no siege relation-bit constants or function. Pure side() takes owner/clan/registration/hasBattle/formerOwner inputs absent from these vectors and returns only attacker/defender, not participant/ally/enemy bits"
-    ))
+    let (
+        Some(active),
+        Some(participant),
+        Some(attacker),
+        Some(viewer_active),
+        Some(viewer_participant),
+        Some(viewer_attacker),
+        Some(same_clan),
+    ) = (
+        b(inputs, "active"),
+        b(inputs, "participant"),
+        b(inputs, "attacker"),
+        b(inputs, "viewerActive"),
+        b(inputs, "viewerParticipant"),
+        b(inputs, "viewerAttacker"),
+        b(inputs, "sameClan"),
+    ) else {
+        return Outcome::Unsupported("siege.relation_bits: incomplete inputs".into());
+    };
+    let (bits, auto_attackable) = siege_relation_bits(
+        active,
+        participant,
+        attacker,
+        viewer_active,
+        viewer_participant,
+        viewer_attacker,
+        same_clan,
+    );
+    strict_cmp(
+        expected,
+        &json!({
+            "bits": bits,
+            "autoAttackable": auto_attackable,
+        }),
+    )
 }
 
 #[allow(dead_code)]

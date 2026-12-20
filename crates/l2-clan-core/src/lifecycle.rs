@@ -1,0 +1,554 @@
+//! Pure-safe C4 player clan lifecycle, privilege, title/crest, cooldown, and level-up rules (D6).
+//!
+//! Single source of truth for both `crates/l2-server/src/game_server/clan.rs` and
+//! `l2-c4-conformance`. Zero external dependencies (`#![forbid(unsafe_code)]`).
+
+use crate::rules::{member_limit, normalize_name, validate_clan_name};
+
+/// `ClanRules.CP_*` privilege bits.
+pub const CLAN_PRIV_JOIN: i32 = 1;
+pub const CLAN_PRIV_GIVE_TITLE: i32 = 2;
+pub const CLAN_PRIV_VIEW_WAREHOUSE: i32 = 4;
+pub const CLAN_PRIV_MANAGE_CREST: i32 = 8;
+pub const CLAN_PRIV_CH_OPEN_DOOR: i32 = 16;
+pub const CLAN_PRIV_CS_OPEN_DOOR: i32 = 128;
+pub const CLAN_PRIV_CS_OTHER_RIGHTS: i32 = 256;
+pub const CLAN_PRIV_CS_DISMISS: i32 = 512;
+pub const CLAN_PRIV_CL_CLAN_WAR: i32 = 1024;
+pub const CLAN_PRIV_ALL: i32 = 2047;
+
+/// Minimum character level to create a clan.
+pub const CLAN_CREATE_MIN_LEVEL: i32 = 10;
+/// Minimum clan level to assign member titles.
+pub const CLAN_TITLE_MIN_LEVEL: i32 = 3;
+/// Minimum clan level to upload a non-empty clan crest.
+pub const CLAN_CREST_MIN_LEVEL: i32 = 3;
+/// Maximum clan title length in UTF-16 code units.
+pub const MAX_CLAN_TITLE_UTF16: usize = 32;
+/// Maximum clan crest payload size in bytes.
+pub const MAX_CLAN_CREST_BYTES: usize = 256;
+/// C4 player clan leave/oust join-and-create cooldown (24h).
+pub const CLAN_JOIN_COOLDOWN_MS: i64 = 86_400_000;
+/// Maximum player-path C4 clan level.
+pub const CLAN_MAX_LEVEL: i32 = 5;
+
+/// C4 `RelationChanged` clan-war declaration bit (`0x10000`).
+pub const CLAN_WAR_RELATION_1SIDED: u32 = 0x10000;
+/// C4 `RelationChanged` mutual clan-war bit (`0x08000`).
+pub const CLAN_WAR_RELATION_MUTUAL: u32 = 0x08000;
+/// Non-declaration clan-war bit (`0x04000`, must remain unset for war declarations).
+pub const CLAN_WAR_RELATION_NON_DECL: u32 = 0x04000;
+
+/// Result of clan creation eligibility and name validation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ClanCreationCheck {
+    pub ok: bool,
+    pub code: Option<&'static str>,
+    pub name: Option<String>,
+    pub level: i32,
+    pub privileges: i32,
+    pub join_expiry: i64,
+    pub create_expiry: i64,
+}
+
+/// Checks C4 clan creation requirements in canonical order.
+pub fn check_clan_creation(
+    level: i32,
+    clan_id: i64,
+    raw_name: &str,
+    now: i64,
+    join_expiry: i64,
+    create_expiry: i64,
+    name_exists: bool,
+) -> ClanCreationCheck {
+    let fail = |code: &'static str, name: Option<String>| ClanCreationCheck {
+        ok: false,
+        code: Some(code),
+        name,
+        level: 0,
+        privileges: 0,
+        join_expiry: 0,
+        create_expiry: 0,
+    };
+    if clan_id != 0 {
+        return fail("already_in_clan", None);
+    }
+    if level < CLAN_CREATE_MIN_LEVEL {
+        return fail("level_too_low", None);
+    }
+    if join_expiry > now {
+        return fail("join_cooldown", None);
+    }
+    if create_expiry > now {
+        return fail("create_cooldown", None);
+    }
+    let name = match validate_clan_name(raw_name) {
+        Ok(valid) => valid,
+        Err(code) => return fail(code, Some(normalize_name(raw_name).to_string())),
+    };
+    if name_exists {
+        return fail("name_exists", None);
+    }
+    ClanCreationCheck {
+        ok: true,
+        code: None,
+        name: Some(name),
+        level: 0,
+        privileges: CLAN_PRIV_ALL,
+        join_expiry: 0,
+        create_expiry: 0,
+    }
+}
+
+/// Checks ordered C4 clan invite preconditions.
+#[allow(clippy::too_many_arguments)]
+pub fn check_clan_invite(
+    in_clan: bool,
+    privileges: i32,
+    target_exists: bool,
+    target_self: bool,
+    clan_invite_penalty: i64,
+    target_clan_id: i64,
+    target_join_expiry: i64,
+    member_count: i64,
+    clan_level: i32,
+    now: i64,
+) -> Result<(), &'static str> {
+    if !in_clan {
+        return Err("no_clan");
+    }
+    if (privileges & CLAN_PRIV_JOIN) != CLAN_PRIV_JOIN {
+        return Err("no_privilege");
+    }
+    if !target_exists || target_self {
+        return Err("invalid_target");
+    }
+    if clan_invite_penalty > now {
+        return Err("clan_invite_cooldown");
+    }
+    if target_clan_id != 0 {
+        return Err("target_has_clan");
+    }
+    if target_join_expiry > now {
+        return Err("target_join_cooldown");
+    }
+    if member_count >= i64::from(member_limit(f64::from(clan_level))) {
+        return Err("clan_full");
+    }
+    Ok(())
+}
+
+/// Post-acceptance initial member state for a newly joined clan member.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ClanInviteAcceptOutcome {
+    pub applied: bool,
+    pub privileges: i32,
+    pub join_expiry: i64,
+    pub create_expiry: i64,
+}
+
+/// Checks C4 clan invite acceptance preconditions and returns initial member state.
+#[allow(clippy::too_many_arguments)]
+pub fn check_clan_invite_acceptance(
+    answer: i32,
+    invite_valid: bool,
+    target_still_clanless: bool,
+    inviter_still_in_clan: bool,
+    inviter_privileges: i32,
+    target_join_expiry: i64,
+    member_count: i64,
+    clan_level: i32,
+    now: i64,
+) -> Result<ClanInviteAcceptOutcome, &'static str> {
+    if answer != 1 {
+        return Err("declined");
+    }
+    if !invite_valid {
+        return Err("missing_invite");
+    }
+    if !target_still_clanless {
+        return Err("target_has_clan");
+    }
+    if !inviter_still_in_clan {
+        return Err("no_clan");
+    }
+    if (inviter_privileges & CLAN_PRIV_JOIN) != CLAN_PRIV_JOIN {
+        return Err("no_privilege");
+    }
+    if target_join_expiry > now {
+        return Err("target_join_cooldown");
+    }
+    if member_count >= i64::from(member_limit(f64::from(clan_level))) {
+        return Err("clan_full");
+    }
+    Ok(ClanInviteAcceptOutcome {
+        applied: true,
+        privileges: 0,
+        join_expiry: 0,
+        create_expiry: 0,
+    })
+}
+
+/// Computed clan leave/oust join cooldown state.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ClanCooldownState {
+    pub join_expiry: i64,
+    pub remaining_ms: i64,
+    pub can_join: bool,
+    pub can_create: bool,
+    pub remaining_text: Option<String>,
+}
+
+/// Computes the 24h C4 join/create cooldown remaining state from `removed_at` and `now`.
+pub fn clan_join_cooldown(removed_at: i64, now: i64) -> ClanCooldownState {
+    let join_expiry = removed_at.saturating_add(CLAN_JOIN_COOLDOWN_MS);
+    let remaining_ms = join_expiry.saturating_sub(now).max(0);
+    let active = remaining_ms > 0;
+    let remaining_text = if active {
+        let total_minutes = remaining_ms.saturating_add(59_999) / 60_000;
+        let hours = total_minutes / 60;
+        let minutes = total_minutes % 60;
+        Some(format!("{hours}h {minutes}m"))
+    } else {
+        None
+    };
+    ClanCooldownState {
+        join_expiry,
+        remaining_ms,
+        can_join: !active,
+        can_create: !active,
+        remaining_text,
+    }
+}
+
+/// Post-exit cleared member state for leave/oust.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ClanExitOutcome {
+    pub clan_id: i64,
+    pub privileges: i32,
+    pub title: &'static str,
+    pub join_expiry: i64,
+}
+
+/// Checks C4 clan leave or oust eligibility; returns cleared member fields and `join_expiry`.
+pub fn check_clan_exit(
+    action: &str,
+    in_clan: bool,
+    is_leader: bool,
+    actor_is_leader: bool,
+    target_self: bool,
+    target_exists: bool,
+    now: i64,
+) -> Result<ClanExitOutcome, &'static str> {
+    if !in_clan {
+        return Err("no_clan");
+    }
+    match action {
+        "leave" => {
+            if is_leader {
+                return Err("leader_cannot_leave");
+            }
+            Ok(ClanExitOutcome {
+                clan_id: 0,
+                privileges: 0,
+                title: "",
+                join_expiry: now.saturating_add(CLAN_JOIN_COOLDOWN_MS),
+            })
+        }
+        "oust" => {
+            if !actor_is_leader {
+                return Err("not_authorized");
+            }
+            if target_self || is_leader {
+                return Err("leader_cannot_leave");
+            }
+            if !target_exists {
+                return Err("not_member");
+            }
+            Ok(ClanExitOutcome {
+                clan_id: 0,
+                privileges: 0,
+                title: "",
+                join_expiry: now.saturating_add(CLAN_JOIN_COOLDOWN_MS),
+            })
+        }
+        _ => Err("invalid_action"),
+    }
+}
+
+/// Checks C4 clan dissolution eligibility.
+pub fn check_clan_dissolve(
+    in_clan: bool,
+    is_leader: bool,
+    hall_owned_or_bid: bool,
+) -> Result<(), &'static str> {
+    if !in_clan {
+        return Err("no_clan");
+    }
+    if !is_leader {
+        return Err("not_leader");
+    }
+    if hall_owned_or_bid {
+        return Err("clan_hall_owned_or_bid");
+    }
+    Ok(())
+}
+
+/// Validates setting a clan member's privilege mask (masks raw integer with `CLAN_PRIV_ALL`).
+pub fn check_set_clan_privileges(
+    is_leader: bool,
+    actor_in_clan: bool,
+    target_self: bool,
+    target_in_clan: bool,
+    raw: f64,
+) -> Result<i32, &'static str> {
+    if !actor_in_clan {
+        return Err("no_clan");
+    }
+    if !is_leader {
+        return Err("not_authorized");
+    }
+    if target_self {
+        return Err("cannot_change_self");
+    }
+    if !target_in_clan {
+        return Err("not_member");
+    }
+    if !raw.is_finite() || raw.fract() != 0.0 || raw < 0.0 || raw > f64::from(i32::MAX) {
+        return Err("invalid_privileges");
+    }
+    Ok((raw as i32) & CLAN_PRIV_ALL)
+}
+
+/// Checks C4 clan title assignment eligibility and UTF-16 length limit.
+pub fn check_set_clan_title(
+    in_clan: bool,
+    privileges: i32,
+    clan_level: i32,
+    target_in_clan: bool,
+    title: &str,
+) -> Result<(), &'static str> {
+    if !in_clan {
+        return Err("no_clan");
+    }
+    if (privileges & CLAN_PRIV_GIVE_TITLE) != CLAN_PRIV_GIVE_TITLE {
+        return Err("no_privilege");
+    }
+    if title.encode_utf16().count() > MAX_CLAN_TITLE_UTF16 {
+        return Err("title_too_long");
+    }
+    if clan_level < CLAN_TITLE_MIN_LEVEL {
+        return Err("level_too_low");
+    }
+    if !target_in_clan {
+        return Err("not_member");
+    }
+    Ok(())
+}
+
+/// Checks C4 clan crest upload/clear eligibility. Returns `true` when `length == 0` (clear/delete).
+pub fn check_set_clan_crest(
+    in_clan: bool,
+    privileges: i32,
+    dissolving: bool,
+    clan_level: i32,
+    length: usize,
+) -> Result<bool, &'static str> {
+    if !in_clan {
+        return Err("no_clan");
+    }
+    if (privileges & CLAN_PRIV_MANAGE_CREST) != CLAN_PRIV_MANAGE_CREST {
+        return Err("no_privilege");
+    }
+    if dissolving {
+        return Err("clan_dissolving");
+    }
+    if length > MAX_CLAN_CREST_BYTES {
+        return Err("crest_too_large");
+    }
+    if length == 0 {
+        return Ok(true);
+    }
+    if clan_level < CLAN_CREST_MIN_LEVEL {
+        return Err("level_too_low");
+    }
+    Ok(false)
+}
+
+/// C4 player clan level-up cost table entry (levels 0..=4 -> 1..=5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ClanLevelRequirement {
+    pub next_level: i32,
+    pub sp: i64,
+    pub adena: i64,
+    pub item_id: Option<u32>,
+    pub cap: i32,
+}
+
+/// Returns the C4 clan level-up requirement for `current_level` (`0..=4`), or `None` at cap.
+pub fn clan_level_requirement(current_level: i32) -> Option<ClanLevelRequirement> {
+    match current_level {
+        0 => Some(ClanLevelRequirement {
+            next_level: 1,
+            sp: 30_000,
+            adena: 650_000,
+            item_id: None,
+            cap: CLAN_MAX_LEVEL,
+        }),
+        1 => Some(ClanLevelRequirement {
+            next_level: 2,
+            sp: 150_000,
+            adena: 2_500_000,
+            item_id: None,
+            cap: CLAN_MAX_LEVEL,
+        }),
+        2 => Some(ClanLevelRequirement {
+            next_level: 3,
+            sp: 500_000,
+            adena: 0,
+            item_id: Some(1419),
+            cap: CLAN_MAX_LEVEL,
+        }),
+        3 => Some(ClanLevelRequirement {
+            next_level: 4,
+            sp: 1_400_000,
+            adena: 0,
+            item_id: Some(3874),
+            cap: CLAN_MAX_LEVEL,
+        }),
+        4 => Some(ClanLevelRequirement {
+            next_level: 5,
+            sp: 3_500_000,
+            adena: 0,
+            item_id: Some(3870),
+            cap: CLAN_MAX_LEVEL,
+        }),
+        _ => None,
+    }
+}
+
+/// Result of a validated C4 clan level-up attempt.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ClanLevelUpOutcome {
+    pub next_level: i32,
+    pub sp_after: i64,
+    pub adena_after: i64,
+    pub consumed_item_id: Option<u32>,
+}
+
+/// Evaluates a C4 clan level-up attempt atomically against SP, adena, and proof item.
+pub fn check_clan_level_up(
+    level: i32,
+    is_leader: bool,
+    dissolving: bool,
+    sp: i64,
+    adena: i64,
+    proof_item_id: Option<u32>,
+) -> Result<ClanLevelUpOutcome, &'static str> {
+    if !is_leader {
+        return Err("not_leader");
+    }
+    if dissolving {
+        return Err("clan_dissolving");
+    }
+    if level < 0 {
+        return Err("invalid_level");
+    }
+    let Some(req) = clan_level_requirement(level) else {
+        return Err("max_level");
+    };
+    if sp < req.sp {
+        return Err("insufficient_sp");
+    }
+    if adena < req.adena {
+        return Err("insufficient_adena");
+    }
+    if let Some(needed) = req.item_id {
+        if proof_item_id != Some(needed) {
+            return Err("missing_proof_item");
+        }
+    }
+    Ok(ClanLevelUpOutcome {
+        next_level: req.next_level,
+        sp_after: sp - req.sp,
+        adena_after: adena - req.adena,
+        consumed_item_id: req.item_id,
+    })
+}
+
+/// Pure C4 `RelationChanged` bits for clan war declarations (`outgoing`, `incoming`).
+/// Returns `(bits, auto_attackable, non_declaration_bit_set)`.
+#[inline]
+pub fn clan_war_relation_bits(outgoing: bool, incoming: bool) -> (u32, bool, bool) {
+    let bits = if outgoing && incoming {
+        CLAN_WAR_RELATION_MUTUAL | CLAN_WAR_RELATION_1SIDED
+    } else if outgoing {
+        CLAN_WAR_RELATION_1SIDED
+    } else {
+        0
+    };
+    let auto_attackable = outgoing;
+    let non_decl_set = (bits & CLAN_WAR_RELATION_NON_DECL) != 0;
+    (bits, auto_attackable, non_decl_set)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn clan_lifecycle_gates_and_cooldowns_match_c4() {
+        let ok = check_clan_creation(10, 0, "  Alpha01  ", 1000, 0, 0, false);
+        assert!(ok.ok);
+        assert_eq!(ok.name.as_deref(), Some("Alpha01"));
+        assert_eq!(ok.privileges, CLAN_PRIV_ALL);
+        assert_eq!(
+            check_clan_creation(9, 0, "Alpha01", 1000, 0, 0, false).code,
+            Some("level_too_low")
+        );
+        assert_eq!(
+            check_clan_invite(true, CLAN_PRIV_JOIN, true, false, 0, 0, 101, 10, 0, 100),
+            Err("target_join_cooldown")
+        );
+        assert_eq!(
+            check_clan_invite(true, CLAN_PRIV_JOIN, true, false, 0, 0, 0, 9, 0, 100),
+            Ok(())
+        );
+        assert_eq!(
+            check_clan_invite_acceptance(1, true, true, true, CLAN_PRIV_JOIN, 0, 5, 0, 100),
+            Ok(ClanInviteAcceptOutcome {
+                applied: true,
+                privileges: 0,
+                join_expiry: 0,
+                create_expiry: 0,
+            })
+        );
+        assert_eq!(
+            check_clan_invite_acceptance(0, true, true, true, CLAN_PRIV_JOIN, 0, 5, 0, 100),
+            Err("declined")
+        );
+        assert_eq!(
+            check_clan_level_up(-1, true, false, 100_000, 1_000_000, None),
+            Err("invalid_level")
+        );
+        let cd = clan_join_cooldown(1000, 86_400_999);
+        assert_eq!(cd.remaining_ms, 1);
+        assert_eq!(cd.remaining_text.as_deref(), Some("0h 1m"));
+        assert!(!cd.can_join);
+        assert_eq!(check_set_clan_privileges(true, true, false, true, 4095.0), Ok(CLAN_PRIV_ALL));
+        assert_eq!(check_set_clan_privileges(true, true, false, true, 1.5), Err("invalid_privileges"));
+        assert_eq!(check_set_clan_crest(true, CLAN_PRIV_MANAGE_CREST, false, 0, 0), Ok(true));
+        assert_eq!(check_set_clan_crest(true, CLAN_PRIV_MANAGE_CREST, false, 2, 100), Err("level_too_low"));
+        assert_eq!(
+            check_clan_level_up(2, true, false, 500_000, 0, Some(1419)).unwrap().next_level,
+            3
+        );
+        assert_eq!(
+            check_clan_level_up(2, true, false, 500_000, 0, Some(3874)),
+            Err("missing_proof_item")
+        );
+        assert_eq!(clan_war_relation_bits(false, true), (0, false, false));
+        assert_eq!(clan_war_relation_bits(true, false), (0x10000, true, false));
+        assert_eq!(clan_war_relation_bits(true, true), (0x18000, true, false));
+    }
+}
