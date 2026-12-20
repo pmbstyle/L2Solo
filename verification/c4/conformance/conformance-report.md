@@ -10,7 +10,7 @@
 | adapter-results.json | `6b85f5412f6f60940c90c1fcdca8cc1ba1dc78a94e791cecb29c9e76165a9183` | 197,145 |
 | existing-test-results.json | `b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6` | 6,341 |
 | blocking-rules.json | `831e532be0c852762d8cdaa048100c190ca3cbbe1d0c91ea9370ba4182e4c683` | 7,401 |
-| runtime-wiring.json | `b5d442873110613131ab6c8c7704b3b4a5013d1164371cb8c6b1325c971f6353` | 60,960 |
+| runtime-wiring.json | `d2c0119441ef7ac724380555bd5b31c37901bb698fb3c8106a11f577bc65ccd6` | 61,955 |
 | handoff-notes.md | `fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e` | 65,969 |
 | verification/c4/reference-divergences.json | `35e489fa76b737c37f57cb5468a85e49372a3d8b3ccd15e2a988678094514627` | 738,814 |
 | divergence-crosswalk.json | `acdd59d6daa26b8b0aefec301a5bc47c1625c2dcf86a2eb048f9bc68dffedb2b` | 2,876 |
@@ -40,7 +40,7 @@
 | Model correction status | 11 decision(s); pending model correction: 0 rule(s) (-); follow-up: 0; open: 0 |
 | Pending model correction rules | none |
 | Blocking gate | PASS - 219 blocking rule(s) configured; existing tests pass |
-| Runtime wiring breakdown | runtime-wired 184 / core-only 29 / data-only 6 (total 219) |
+| Runtime wiring breakdown | runtime-wired 187 / core-only 26 / data-only 6 (total 219) |
 
 ## Advisory vs blocking groups
 
@@ -61,9 +61,9 @@ Every rule starts advisory. A rule or cohesive group is promoted to `blocking-ru
 | `aggro.target_validity` | pass | runtime-wired | - |
 | `aggro.town_guard` | pass | runtime-wired | - |
 | `alliance.identity_and_relations` | pass | core-only | - |
-| `arena.buff_eligibility` | pass | core-only | - |
-| `arena.combat_isolation` | pass | core-only | - |
-| `arena.duel_state_machine` | pass | core-only | - |
+| `arena.buff_eligibility` | pass | runtime-wired | - |
+| `arena.combat_isolation` | pass | runtime-wired | - |
+| `arena.duel_state_machine` | pass | runtime-wired | - |
 | `clan.creation_requirements` | pass | runtime-wired | - |
 | `clan.dissolve` | pass | runtime-wired | - |
 | `clan.invite_acceptance` | pass | runtime-wired | - |

@@ -45,6 +45,7 @@ use crate::rsa_raw::is_valid_account_name;
 
 mod admin;
 mod aoi;
+mod arena;
 mod client_requests;
 mod bot_visibility;
 mod blow_skills;
@@ -471,6 +472,7 @@ struct WorldState {
     npc_world: NpcWorld,
     ground_items: GroundItemWorld,
     geodata: geodata::NativeGeodata,
+    pub(super) arena_duel: Option<arena::ActiveArenaDuel>,
     clock: MultiRateClock,
     wall_clock: WallClock,
     tick_count: u64,
@@ -1314,6 +1316,7 @@ impl GameRuntime {
         bot_visibility::tick_bot_trades(&mut state);
         party::tick_party(&mut state, now_ms, &mut outbound);
         trade::tick_trades(&mut state, now_ms, &mut outbound);
+        arena::tick_arena_duel(&mut state, now_ms, &mut outbound);
         tick_summons(&self.world_data, &self.store, &mut state, now_ms, &mut outbound);
         tick_effects(
             &self.world_data,
@@ -1518,6 +1521,7 @@ impl GameServer {
                 npc_world,
                 ground_items: GroundItemWorld::new(),
                 geodata: geodata::NativeGeodata::new(geodata_dir),
+                arena_duel: None,
                 clock: MultiRateClock::new(start_ms),
                 wall_clock,
                 tick_count: 0,
@@ -4787,6 +4791,7 @@ mod tests {
                 npc_world,
                 ground_items: GroundItemWorld::new(),
                 geodata: geodata::NativeGeodata::new(std::path::PathBuf::new()),
+                arena_duel: None,
                 clock: MultiRateClock::new(start_ms),
                 wall_clock: WallClock::new(),
                 tick_count: 0,

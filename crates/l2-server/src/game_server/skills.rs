@@ -381,6 +381,20 @@ fn target_is_valid(
         return Err(None);
     };
     let target_i64 = i64::from(target_id);
+    // Giran Arena combat isolation (`arena.combat_isolation`).
+    if !super::arena::check_arena_interaction(state, player_id, target_id).0 {
+        return Err(None);
+    }
+    if super::arena::is_arena_opponent(state, target_id) {
+        if semantic.target != "enemy" || semantic.undead_only {
+            return Err(Some(CONSOLE_INCORRECT_TARGET));
+        }
+        let Some((_, radius, x, y, z)) = super::arena::opponent_attack_target(state, target_id)
+        else {
+            return Err(None);
+        };
+        return Ok((x, y, z, radius));
+    }
     if session.known_bots.contains(&target_i64) {
         // Corpse-target skills only accept their own corpse domain; bot corpses
         // are not player resurrection targets (and cannot be revived by scrolls).
@@ -1688,6 +1702,9 @@ fn skill_target_defense(state: &WorldState, target_id: u32) -> Option<(i32, f64,
         let ta = state.sessions.get(&tconn)?.actor.as_ref()?;
         return Some((ta.level, ta.combat.m_def, ta.combat.p_def, false));
     }
+    if let Some((lvl, m_def, p_def)) = super::arena::opponent_skill_defender(state, target_id) {
+        return Some((lvl, m_def, p_def, false));
+    }
     super::bot_visibility::bot_skill_defender(state, target_id).map(|(l, m, p)| (l, m, p, false))
 }
 
@@ -2589,7 +2606,11 @@ fn apply_combat_point_damage(
 
     let mut targets = Vec::new();
     if cast.target_id != player_id && !in_caster_party(i64::from(cast.target_id)) {
-        let primary_ok = if let Some(npc) = state.npc_world.npcs.get(&cast.target_id) {
+        let primary_ok = if !super::arena::check_arena_interaction(state, player_id, cast.target_id).0 {
+            false
+        } else if super::arena::is_arena_opponent(state, cast.target_id) {
+            super::arena::opponent_alive(state, cast.target_id)
+        } else if let Some(npc) = state.npc_world.npcs.get(&cast.target_id) {
             !npc.dead && npc.template.is_attackable()
         } else if super::bot_visibility::is_bot_id(state, cast.target_id) {
             state.hot_world.get_entity(cast.target_id).is_some_and(|snap| {
@@ -2611,6 +2632,9 @@ fn apply_combat_point_damage(
         if tid == cast.target_id || in_caster_party(bot_id) {
             continue;
         }
+        if !super::arena::check_arena_interaction(state, player_id, tid).0 {
+            continue;
+        }
         if !super::bot_visibility::bot_relation_attackable(state, viewer_clan, bot_id) {
             continue;
         }
@@ -2626,6 +2650,9 @@ fn apply_combat_point_damage(
     }
     for npc_id in known_npcs {
         if npc_id == cast.target_id {
+            continue;
+        }
+        if !super::arena::check_arena_interaction(state, player_id, npc_id).0 {
             continue;
         }
         let Some(npc) = state.npc_world.npcs.get(&npc_id) else {
@@ -2663,6 +2690,7 @@ fn apply_combat_point_damage(
                 new_cp,
                 snap.max_cp,
             );
+            super::arena::sync_opponent_cp(state, tid, f64::from(new_cp));
         }
         if let Some(&tconn) = state.char_to_conn.get(&i64::from(tid)) {
             emit_vitals_status(
@@ -3415,6 +3443,7 @@ mod tests {
             npc_world,
             ground_items: GroundItemWorld::new(),
             geodata: geodata::NativeGeodata::new(std::path::PathBuf::new()),
+            arena_duel: None,
             clock: MultiRateClock::new(start_ms),
             wall_clock,
             tick_count: 0,

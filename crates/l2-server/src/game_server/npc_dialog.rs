@@ -128,6 +128,7 @@ const BYPASS_HANDLERS: &[(&str, BypassHandler)] = &[
     ("clan", super::clan::handle_bypass_clan),
     ("castle-siege", super::siege::siege_bypass),
     ("seven-signs", super::seven_signs::seven_signs_bypass),
+    ("arena", super::arena::handle_bypass_arena),
 ];
 
 #[inline]
@@ -350,6 +351,10 @@ pub(super) fn on_npc_talk(
         &npc_name,
         outbound,
     ) {
+        return;
+    }
+
+    if super::arena::on_npc_talk_arena(state, conn_id, npc_object_id, npc_self_id, outbound) {
         return;
     }
 
@@ -580,6 +585,7 @@ mod tests {
             npc_world: NpcWorld::new(start_ms),
             ground_items: GroundItemWorld::new(),
             geodata: geodata::NativeGeodata::new(std::path::PathBuf::new()),
+            arena_duel: None,
             clock: MultiRateClock::new(start_ms),
             wall_clock,
             tick_count: 0,

@@ -972,6 +972,9 @@ pub(super) fn bot_attack_target(
 
 /// Target radius for approach logic (bot first, then NPC).
 pub(super) fn approach_target_radius(state: &WorldState, target_id: u32) -> Option<f64> {
+    if super::arena::is_arena_opponent(state, target_id) {
+        return Some(super::arena::ARENA_OPPONENT_RADIUS);
+    }
     let target_i64 = i64::from(target_id);
     if is_bot_id(state, target_id) {
         Some(bot_target_radius(state, target_i64))
@@ -1198,6 +1201,9 @@ pub(super) fn apply_damage_to_bot(
 pub(super) fn notify_bot_attacked(state: &mut WorldState, bot_id: u32, attacker_player_id: u32) {
     let bot_i64 = i64::from(bot_id);
     let attacker_i64 = i64::from(attacker_player_id);
+    if !super::arena::check_arena_interaction(state, attacker_player_id, bot_id).0 {
+        return;
+    }
     if attacker_i64 == bot_i64
         || state.char_to_conn.contains_key(&bot_i64)
         || !state.char_to_conn.contains_key(&attacker_i64)
@@ -3041,6 +3047,7 @@ mod tests {
             npc_world: NpcWorld::new(start_ms),
             ground_items: GroundItemWorld::new(),
             geodata: geodata::NativeGeodata::new(std::path::PathBuf::new()),
+            arena_duel: None,
             clock: MultiRateClock::new(start_ms),
             wall_clock,
             tick_count: 0,

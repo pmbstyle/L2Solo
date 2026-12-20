@@ -82,6 +82,14 @@ pub(super) fn target_hit_terms(
             modifiers: actor.combat.damage_modifiers,
         });
     }
+    if super::arena::is_arena_opponent(state, target_id) {
+        return Some(TargetHitTerms {
+            playable: true,
+            undead: false,
+            race_bonus_stat: None,
+            modifiers: DamageModifierStats::default(),
+        });
+    }
     let bot_modifiers = super::bot_visibility::bot_damage_modifiers(state, target_id)?;
     Some(TargetHitTerms {
         playable: true,

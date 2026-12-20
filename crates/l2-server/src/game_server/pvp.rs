@@ -188,6 +188,10 @@ pub(super) fn mark_attack_on_bot(
     if !super::bot_visibility::is_bot_id(state, target_id) {
         return;
     }
+    let (can_interact, suppress) = super::arena::check_arena_interaction(state, player_id, target_id);
+    if !can_interact || suppress {
+        return;
+    }
     if entity_in_giran_arena(state, player_id) && entity_in_giran_arena(state, target_id) {
         return;
     }
@@ -286,6 +290,10 @@ pub(super) fn on_bot_killed(
         return;
     };
     let bot_i64 = i64::from(bot_id);
+    let (can_interact, suppress) = super::arena::check_arena_interaction(state, attacker_id, bot_id);
+    if !can_interact || suppress {
+        return;
+    }
     if entity_in_giran_arena(state, attacker_id) && entity_in_giran_arena(state, bot_id) {
         return;
     }

@@ -69,6 +69,20 @@ fn resolve_blow_target(state: &WorldState, target_id: u32, now_ms: u64) -> Optio
             terms,
         });
     }
+    if let Some((dead, head, p_def, _, dex)) = super::arena::opponent_melee_target(state, target_id) {
+        if dead {
+            return None;
+        }
+        return Some(BlowTarget {
+            p_def,
+            shield_p_def: 0.0,
+            shield_rate: 0.0,
+            shield_dex: dex as i32,
+            head,
+            npc_attackable: false,
+            terms,
+        });
+    }
     let bot = super::bot_visibility::bot_melee_target(state, target_id)?;
     if bot.dead {
         return None;

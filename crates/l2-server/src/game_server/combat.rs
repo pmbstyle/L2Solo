@@ -219,6 +219,13 @@ fn apply_damage_inner(
     refresh: Option<(&LoadedWorldData, &Arc<Mutex<WorldStore>>)>,
     over_hit_skill: bool,
 ) -> i32 {
+    if attacker_id != target_id && !super::arena::check_arena_interaction(state, attacker_id, target_id).0
+    {
+        return 0;
+    }
+    if super::arena::is_arena_opponent(state, target_id) {
+        return super::arena::apply_damage_to_opponent(state, attacker_id, target_id, damage, outbound);
+    }
     if super::bot_visibility::is_bot_id(state, target_id) {
         return super::bot_visibility::apply_damage_to_bot(
             state, attacker_id, target_id, damage, now_ms, outbound, refresh,
@@ -574,6 +581,7 @@ fn apply_damage_to_player(
             .hot_world
             .set_flags(player_id, snap.flags & !(FLAG_ALIVE | FLAG_COMBAT));
         let _ = state.hot_world.stop_movement(player_id);
+        super::arena::on_player_death(state, player_id, attacker_id);
         if let Some((world_data, store)) = refresh {
             let _ = super::death::on_player_died(
                 world_data,
@@ -990,16 +998,31 @@ impl GameRuntime {
             return;
         };
 
+        // Giran Arena combat isolation (`arena.combat_isolation`).
+        if player_id != target_u32
+            && !super::arena::check_arena_interaction(state, player_id, target_u32).0
+        {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
+
+        // Ephemeral arena duel opponent target.
+        let target_is_arena_opp = super::arena::is_arena_opponent(state, target_u32);
         // A visible hot bot target: neutral bots are only attackable with an
         // explicit Ctrl/force attack or when at karma/clan war (matching the
         // RelationChanged auto-attackable bit).
-        let target_is_bot = state
-            .sessions
-            .get(&conn_id)
-            .is_some_and(|s| s.known_bots.contains(&i64::from(target_id)))
+        let target_is_bot = !target_is_arena_opp
+            && state
+                .sessions
+                .get(&conn_id)
+                .is_some_and(|s| s.known_bots.contains(&i64::from(target_id)))
             && super::bot_visibility::is_bot_id(state, target_u32);
-        // Validate target exists as a visible, living, attackable NPC or bot.
-        let target_info = if target_is_bot {
+        // Validate target exists as a visible, living, attackable NPC, bot, or arena opponent.
+        let target_info = if target_is_arena_opp {
+            super::arena::opponent_attack_target(state, target_u32)
+                .map(|(dead, radius, x, y, z)| (true, dead, radius, x, y, z))
+        } else if target_is_bot {
             let attackable = ctrl
                 || super::bot_visibility::bot_relation_attackable(
                     state,
@@ -1279,8 +1302,24 @@ pub(super) fn start_player_melee_swing(
     else {
         return;
     };
-    // Resolve either a bot target (real cached gear stats) or an NPC template.
-    let target_def = if let Some(bot) = super::bot_visibility::bot_melee_target(state, target_id) {
+    // Resolve an ephemeral arena opponent, a bot target (real cached gear stats), or an NPC template.
+    let target_def = if let Some((dead, head, p_def, evasion, dex)) =
+        super::arena::opponent_melee_target(state, target_id)
+    {
+        (
+            dead,
+            head,
+            MeleeDefender {
+                p_def,
+                evasion,
+                shield_p_def: 0.0,
+                shield_rate: 0.0,
+                dex: dex as i32,
+                max_hp: f64::from(tsnap.max_hp),
+                reflect_pct: 0.0,
+            },
+        )
+    } else if let Some(bot) = super::bot_visibility::bot_melee_target(state, target_id) {
         (
             bot.dead,
             bot.head,
@@ -2032,7 +2071,9 @@ fn tick_player_combat(
                 s.player_approach = None;
             }
         } else if let Some((tsnap, t_dead, t_radius)) =
-            super::bot_visibility::approach_target_info(state, approach.target_id).or_else(|| {
+            super::arena::opponent_approach_info(state, approach.target_id)
+                .or_else(|| super::bot_visibility::approach_target_info(state, approach.target_id))
+                .or_else(|| {
                 state.npc_world.npcs.get(&approach.target_id).and_then(|n| {
                     Some((
                         state.hot_world.get_entity(approach.target_id)?,
@@ -2148,6 +2189,7 @@ fn tick_player_combat(
                 if !cur_player_alive {
                     break;
                 }
+                let target_is_arena_opp_hit = super::arena::is_arena_opponent(state, hit.target_id);
                 let target_is_bot_hit = super::bot_visibility::is_bot_id(state, hit.target_id);
                 let target_ok = state.hot_world.get_entity(hit.target_id).is_some_and(|ts| {
                     let d = distance_2d(
@@ -2157,7 +2199,9 @@ fn tick_player_combat(
                         f64::from(ts.y),
                     );
                     d < WORLD_CLIENT_VIEW_RADIUS
-                        && if target_is_bot_hit {
+                        && if target_is_arena_opp_hit {
+                            super::arena::opponent_alive(state, hit.target_id)
+                        } else if target_is_bot_hit {
                             super::bot_visibility::bot_alive_for_combat(state, hit.target_id)
                         } else {
                             state.npc_world.npcs.get(&hit.target_id).is_some_and(|n| !n.dead)
@@ -2365,7 +2409,9 @@ fn tick_player_combat(
                     outbound,
                 );
             } else if let Some(next_target_id) = next_target_opt {
-                let next_target_info = if super::bot_visibility::is_bot_id(state, next_target_id) {
+                let next_target_info = if super::arena::is_arena_opponent(state, next_target_id) {
+                    super::arena::opponent_approach_info(state, next_target_id)
+                } else if super::bot_visibility::is_bot_id(state, next_target_id) {
                     super::bot_visibility::approach_target_info(state, next_target_id)
                 } else {
                     state.npc_world.npcs.get(&next_target_id).and_then(|n| {
@@ -3071,6 +3117,7 @@ mod tests {
             npc_world,
             ground_items: GroundItemWorld::new(),
             geodata: geodata::NativeGeodata::new(std::path::PathBuf::new()),
+            arena_duel: None,
             clock: MultiRateClock::new(start_ms),
             wall_clock,
             tick_count: 0,
