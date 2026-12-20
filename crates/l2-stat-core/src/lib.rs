@@ -17,7 +17,11 @@ use l2_c4_rules_core::{
 };
 use l2_stat_verified::{
     clamp_effective_base_stat, clamp_magic_crit_permille, clamp_nonneg_stat, clamp_positive_stat,
-    clamp_vital_index, requirements_bitmask_holds,
+    clamp_vital_index,
+};
+pub use l2_stat_verified::{
+    requirements_bitmask_holds, REQ_FLAG_ARMOR_ALL, REQ_FLAG_ARMOR_ANY, REQ_FLAG_EXCL_ARMOR,
+    REQ_FLAG_EXCL_SET, REQ_FLAG_SET, REQ_FLAG_SHIELD, REQ_FLAG_WEAPON,
 };
 pub use l2_world_data::ClassVitals;
 use l2_world_data::StaticWorldData;

@@ -77,12 +77,14 @@ pub(super) fn reflect_dam_for_entity(state: &WorldState, entity_id: u32, now_ms:
         .unwrap_or(0.0)
 }
 
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Default)]
 pub(super) struct PlayerCombatState {
     pub auto_target_id: Option<u32>,
     pub repeat_target_id: Option<u32>,
     pub swing_end_ms: u64,
     pub pending_hit: Option<PlayerPendingHit>,
+    /// Extra targets swept by a polearm/cone melee swing (`sa.attack_angle`).
+    pub extra_hits: Vec<PlayerPendingHit>,
     pub active_cast: Option<PlayerActiveCast>,
     pub queued_skill: Option<(i32, bool)>,
     pub queued_move: Option<(i32, i32, i32)>,
@@ -99,6 +101,7 @@ impl PlayerCombatState {
         self.repeat_target_id = None;
         self.swing_end_ms = 0;
         self.pending_hit = None;
+        self.extra_hits.clear();
         self.active_cast = None;
         self.queued_skill = None;
         self.queued_move = None;
@@ -113,6 +116,7 @@ impl PlayerCombatState {
             || self.repeat_target_id.is_some()
             || self.swing_end_ms > 0
             || self.pending_hit.is_some()
+            || !self.extra_hits.is_empty()
             || self.active_cast.is_some()
             || self.in_stance
     }
@@ -1231,13 +1235,19 @@ pub(super) fn start_player_melee_swing(
     let Some(tsnap) = state.hot_world.get_entity(target_id) else {
         return;
     };
-    let Some((combat_stats, _prev_head, weapon_self_id)) = state
+    let Some((combat_stats, prev_head, weapon_self_id, player_radius, viewer_clan)) = state
         .sessions
         .get(&conn_id)
         .and_then(|s| {
-            s.actor
-                .as_ref()
-                .map(|a| (a.combat, a.head, a.equipped_weapon_self_id()))
+            s.actor.as_ref().map(|a| {
+                (
+                    a.combat,
+                    a.head,
+                    a.equipped_weapon_self_id(),
+                    a.radius,
+                    a.clan_id,
+                )
+            })
         })
     else {
         return;
@@ -1370,6 +1380,205 @@ pub(super) fn start_player_melee_swing(
         &mut state.npc_world.rng,
     );
 
+    let draw_ms = timing.draw_ms.round().max(1.0) as u64;
+    let cycle_ms = timing.cycle_ms.round().max(1.0) as u64;
+    let hit_at_ms = now_ms.saturating_add(draw_ms);
+
+    let mut additional_hits: Vec<l2_c4_protocol::game_responses::AttackHit> = Vec::new();
+    let mut extra_pending: Vec<PlayerPendingHit> = Vec::new();
+    if combat_stats.weapon_kind.is_polearm() {
+        let angle_deg = world_data
+            .weapon_sa
+            .get(&weapon_self_id)
+            .and_then(|sa| sa.attack_angle)
+            .unwrap_or(l2_hot_combat_core::DEFAULT_ATTACK_ANGLE_DEG);
+        let max_targets = (l2_hot_combat_core::BASE_POLEARM_MAX_TARGETS
+            + combat_stats.atk_count_max_add.round() as i64)
+            .max(1) as usize;
+        let max_extras = max_targets.saturating_sub(1);
+        if max_extras > 0 {
+            let primary_deg = if (tx - px).hypot(ty - py) > 1e-6 {
+                (ty - py).atan2(tx - px).to_degrees()
+            } else {
+                f64::from(prev_head) * 360.0 / 65536.0
+            };
+            let scan_r = (combat_stats.attack_range + player_radius + 100.0).max(150.0);
+            let mut candidate_ids = state.hot_world.query_npcs_in_radius(px, py, scan_r);
+            candidate_ids.extend(state.hot_world.query_actors_in_radius(px, py, scan_r));
+            candidate_ids.sort_unstable();
+            candidate_ids.dedup();
+            let mut chosen: Vec<(f64, u32)> = Vec::new();
+            for cand_id in candidate_ids {
+                if cand_id == player_id || cand_id == target_id {
+                    continue;
+                }
+                let Some(csnap) = state.hot_world.get_entity(cand_id) else {
+                    continue;
+                };
+                if (csnap.flags & FLAG_ALIVE) == 0 {
+                    continue;
+                }
+                let cx = f64::from(csnap.x);
+                let cy = f64::from(csnap.y);
+                let cz = f64::from(csnap.z);
+                let cand_radius = if let Some(bot) =
+                    super::bot_visibility::bot_melee_target(state, cand_id)
+                {
+                    if bot.dead
+                        || !super::bot_visibility::bot_relation_attackable(
+                            state,
+                            viewer_clan,
+                            i64::from(cand_id),
+                        )
+                        || super::pvp::is_peace_zone_blocked(
+                            world_data,
+                            (px, py, pz),
+                            (cx, cy, cz),
+                        )
+                    {
+                        continue;
+                    }
+                    super::bot_visibility::bot_skill_target(state, cand_id)
+                        .map(|(_, _, _, r)| r)
+                        .unwrap_or(10.0)
+                } else if let Some(npc) = state.npc_world.npcs.get(&cand_id) {
+                    if npc.dead || !npc.template.is_attackable() {
+                        continue;
+                    }
+                    npc.template.radius
+                } else {
+                    continue;
+                };
+                if !is_within_range(
+                    px,
+                    py,
+                    player_radius,
+                    cx,
+                    cy,
+                    cand_radius,
+                    combat_stats.attack_range,
+                ) {
+                    continue;
+                }
+                let offset_deg = if (cx - px).hypot(cy - py) > 1e-6 {
+                    (cy - py).atan2(cx - px).to_degrees() - primary_deg
+                } else {
+                    0.0
+                };
+                if !l2_hot_combat_core::attack_angle_facing(angle_deg, offset_deg) {
+                    continue;
+                }
+                let d2 = (cx - px) * (cx - px) + (cy - py) * (cy - py);
+                chosen.push((d2, cand_id));
+            }
+            chosen.sort_by(|a, b| {
+                a.0.partial_cmp(&b.0)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+                    .then_with(|| a.1.cmp(&b.1))
+            });
+            chosen.truncate(max_extras);
+            for (_, cand_id) in chosen {
+                let Some(csnap) = state.hot_world.get_entity(cand_id) else {
+                    continue;
+                };
+                let (cand_head, cand_defender) = if let Some(bot) =
+                    super::bot_visibility::bot_melee_target(state, cand_id)
+                {
+                    (
+                        bot.head,
+                        MeleeDefender {
+                            p_def: bot.p_def,
+                            evasion: bot.evasion,
+                            shield_p_def: bot.shield_p_def,
+                            shield_rate: bot.shield_rate,
+                            dex: bot.dex,
+                            max_hp: f64::from(csnap.max_hp),
+                            reflect_pct: reflect_dam_for_entity(state, cand_id, now_ms),
+                        },
+                    )
+                } else if let Some(npc) = state.npc_world.npcs.get(&cand_id) {
+                    (
+                        npc.head,
+                        MeleeDefender {
+                            p_def: npc.template.p_def,
+                            evasion: npc_collective_evasion(
+                                f64::from(npc.template.level),
+                                npc.template.base_dex,
+                                npc.template.evasion,
+                            ),
+                            shield_p_def: 0.0,
+                            shield_rate: 0.0,
+                            dex: npc.template.base_dex,
+                            max_hp: f64::from(csnap.max_hp),
+                            reflect_pct: reflect_dam_for_entity(state, cand_id, now_ms),
+                        },
+                    )
+                } else {
+                    continue;
+                };
+                let Some(cand_terms) = damage_modifiers::target_hit_terms(state, cand_id, now_ms)
+                else {
+                    continue;
+                };
+                let cand_mod = damage_modifiers::combined_damage_modifier(
+                    false,
+                    false,
+                    DamageTrait::None,
+                    combat_stats.weapon_kind,
+                    true,
+                    PvpDamageKind::Melee,
+                    &combat_stats.damage_modifiers,
+                    &cand_terms,
+                );
+                let cx = f64::from(csnap.x);
+                let cy = f64::from(csnap.y);
+                let cz = f64::from(csnap.z);
+                let cand_pos_ctx = position_context(
+                    px,
+                    py,
+                    cx,
+                    cy,
+                    cand_head,
+                    super::stat_sources::is_game_night_now(),
+                );
+                let cand_facing = is_facing(
+                    cx,
+                    cy,
+                    cand_head,
+                    px,
+                    py,
+                    l2_hot_combat_core::DEFAULT_SHIELD_DEFENCE_ANGLE,
+                );
+                let cand_outcome = resolve_melee_hit(
+                    &attacker,
+                    &cand_defender,
+                    cand_pos_ctx,
+                    pz - cz,
+                    cand_facing,
+                    cand_mod,
+                    &mut state.npc_world.rng,
+                );
+                additional_hits.push(l2_c4_protocol::game_responses::AttackHit {
+                    target_id: cand_id as i32,
+                    damage: cand_outcome.damage,
+                    flags: cand_outcome.flags,
+                });
+                extra_pending.push(PlayerPendingHit {
+                    target_id: cand_id,
+                    hit_at_ms,
+                    damage: cand_outcome.damage,
+                    landed: cand_outcome.landed,
+                    critical_anger_hp_cost: 0.0,
+                    reflected: if cand_outcome.landed {
+                        cand_outcome.reflected.max(0)
+                    } else {
+                        0
+                    },
+                });
+            }
+        }
+    }
+
     let atk_pkt = encode_attack(
         player_id as i32,
         target_id as i32,
@@ -1378,19 +1587,22 @@ pub(super) fn start_player_melee_swing(
         f64_to_i32(px),
         f64_to_i32(py),
         f64_to_i32(pz),
-        &[],
+        &additional_hits,
     );
     broadcast_to_player_and_viewers(state, conn_id, &atk_pkt, outbound);
 
-    let draw_ms = timing.draw_ms.round().max(1.0) as u64;
-    let cycle_ms = timing.cycle_ms.round().max(1.0) as u64;
+    let extra_bot_targets: Vec<u32> = extra_pending
+        .iter()
+        .map(|h| h.target_id)
+        .filter(|&id| super::bot_visibility::is_bot_id(state, id))
+        .collect();
     if let Some(session) = state.sessions.get_mut(&conn_id) {
         session.combat.auto_target_id = Some(target_id);
         session.combat.repeat_target_id = None;
         session.combat.swing_end_ms = now_ms.saturating_add(cycle_ms);
         session.combat.pending_hit = Some(PlayerPendingHit {
             target_id,
-            hit_at_ms: now_ms.saturating_add(draw_ms),
+            hit_at_ms,
             damage: outcome.damage,
             landed: outcome.landed,
             critical_anger_hp_cost: if outcome.landed && outcome.critical && anger_hp_cost > 0.0 {
@@ -1400,6 +1612,7 @@ pub(super) fn start_player_melee_swing(
             },
             reflected: if outcome.landed { outcome.reflected.max(0) } else { 0 },
         });
+        session.combat.extra_hits = extra_pending;
         session.combat.swing_with_soulshot = swung_with_soulshot;
     }
     // C4 sets the PvP flag at the swing, before it is known to land
@@ -1407,6 +1620,11 @@ pub(super) fn start_player_melee_swing(
     super::pvp::mark_attack_on_bot(
         world_data, store, state, conn_id, player_id, target_id, now_ms, outbound,
     );
+    for bot_id in extra_bot_targets {
+        super::pvp::mark_attack_on_bot(
+            world_data, store, state, conn_id, player_id, bot_id, now_ms, outbound,
+        );
+    }
 }
 
 /// Whether `session`'s actor is hidden from ordinary monster aggro via a
@@ -1737,6 +1955,7 @@ fn tick_player_combat(
             session.combat.repeat_target_id = None;
             session.combat.swing_end_ms = 0;
             session.combat.pending_hit = None;
+            session.combat.extra_hits.clear();
             session.combat.swing_with_soulshot = false;
             session.combat.queued_skill = None;
             session.combat.queued_move = None;
@@ -1885,25 +2104,34 @@ fn tick_player_combat(
     // 2. Land pending swing damage at `draw_ms`
     if let Some(hit) = pending_opt {
         if now_ms >= hit.hit_at_ms {
-            if let Some(s) = state.sessions.get_mut(&conn_id) {
+            let extra_hits = if let Some(s) = state.sessions.get_mut(&conn_id) {
                 s.combat.pending_hit = None;
-            }
-            let target_is_bot_hit = super::bot_visibility::is_bot_id(state, hit.target_id);
-            let target_ok = state.hot_world.get_entity(hit.target_id).is_some_and(|ts| {
-                let d = distance_2d(
-                    f64::from(psnap.x),
-                    f64::from(psnap.y),
-                    f64::from(ts.x),
-                    f64::from(ts.y),
-                );
-                d < WORLD_CLIENT_VIEW_RADIUS
-                    && if target_is_bot_hit {
-                        super::bot_visibility::bot_alive_for_combat(state, hit.target_id)
-                    } else {
-                        state.npc_world.npcs.get(&hit.target_id).is_some_and(|n| !n.dead)
-                    }
-            });
-            if player_alive && target_ok && l2_hot_combat_core::can_attack(&impairments) {
+                std::mem::take(&mut s.combat.extra_hits)
+            } else {
+                Vec::new()
+            };
+            let mut hits = Vec::with_capacity(1 + extra_hits.len());
+            hits.push(hit);
+            hits.extend(extra_hits);
+            for hit in hits {
+                let target_is_bot_hit = super::bot_visibility::is_bot_id(state, hit.target_id);
+                let target_ok = state.hot_world.get_entity(hit.target_id).is_some_and(|ts| {
+                    let d = distance_2d(
+                        f64::from(psnap.x),
+                        f64::from(psnap.y),
+                        f64::from(ts.x),
+                        f64::from(ts.y),
+                    );
+                    d < WORLD_CLIENT_VIEW_RADIUS
+                        && if target_is_bot_hit {
+                            super::bot_visibility::bot_alive_for_combat(state, hit.target_id)
+                        } else {
+                            state.npc_world.npcs.get(&hit.target_id).is_some_and(|n| !n.dead)
+                        }
+                });
+                if !(player_alive && target_ok && l2_hot_combat_core::can_attack(&impairments)) {
+                    continue;
+                }
                 if hit.landed && (hit.damage > 0 || hit.reflected > 0) {
                     let dealt = if hit.damage > 0 {
                         apply_damage_with_stats(
@@ -5282,6 +5510,7 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
             over_hit: false,
             is_resurrect_skill: false,
             resurrect_percent: 0.0,
+            lethal: None,
             is_summon_skill: false,
             absorb_part: 0.0,
             absorb_abs: 0.0,
@@ -5478,5 +5707,166 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
             0,
             "playable kill must clear victim PvP flag"
         );
+    }
+
+    #[test]
+    fn polearm_cleave_respects_attack_angle_cap_and_non_polearm() {
+        let (mut world_data, store, mut state, player_id, primary_id, _) =
+            test_world_state(5_000.0);
+        // Register custom Wide Blow polearm SA (180° cone) matching weapon_sa.json id 4842.
+        world_data.weapon_sa.insert(
+            4842,
+            crate::data_loader::WeaponSaDef {
+                name: "Body Slasher - Wide Blow".to_string(),
+                attack_angle: Some(180.0),
+                ..Default::default()
+            },
+        );
+        let psnap = state.hot_world.get_entity(player_id).unwrap();
+        let (px, py, pz) = (psnap.x, psnap.y, psnap.z);
+        let stale_npcs: Vec<u32> = state
+            .npc_world
+            .npcs
+            .keys()
+            .copied()
+            .filter(|&id| id != primary_id)
+            .collect();
+        for id in stale_npcs {
+            state.npc_world.npcs.remove(&id);
+            let _ = state.hot_world.remove_entity(id);
+        }
+        let base_template = Arc::clone(&state.npc_world.npcs[&primary_id].template);
+        let _ = state.hot_world.set_position(primary_id, px + 60.0, py, pz);
+        let mut next_id = 200_000u32;
+        let mut spawn_at = |dx: f32, dy: f32| -> u32 {
+            let id = next_id;
+            next_id += 1;
+            let _ = state.hot_world.upsert_entity(l2_hot_world_core::EntitySpec {
+                entity_id: id,
+                flags: FLAG_ALIVE | l2_hot_world_core::FLAG_NPC,
+                hp: 5_000.0,
+                max_hp: 5_000.0,
+                mp: 0.0,
+                max_mp: 0.0,
+                cp: 0.0,
+                max_cp: 0.0,
+                hp_regen: 0.0,
+                mp_regen: 0.0,
+                cp_regen: 0.0,
+                x: px + dx,
+                y: py + dy,
+                z: pz,
+                move_speed: 0.0,
+                aggro_radius: 0.0,
+                aggro_eligible_at_ms: 0,
+                lod_tier: 0,
+            });
+            state.npc_world.npcs.insert(
+                id,
+                super::npc_world::NpcInstance {
+                    id,
+                    template: Arc::clone(&base_template),
+                    blueprint: None,
+                    head: 0,
+                    dead: false,
+                    state_run: false,
+                    state_attack: false,
+                    show_summon_animation: false,
+                    combat: None,
+                    spoil: None,
+                },
+            );
+            id
+        };
+        let side_90 = spawn_at(0.0, 60.0); // 90° offset: inside 180°, outside 120°
+        let front_20a = spawn_at(56.0, 20.0);
+        let front_20b = spawn_at(56.0, -20.0);
+        let front_30 = spawn_at(52.0, 30.0);
+        let behind = spawn_at(-60.0, 0.0);
+
+        let parse_attack_extras = |out: &[OutboundCmd]| -> Vec<u32> {
+            out.iter()
+                .find_map(|cmd| {
+                    let OutboundCmd::Send(_, frame) = cmd else {
+                        return None;
+                    };
+                    let body = &frame[2..];
+                    if body.first() != Some(&0x05) || body.len() < 30 {
+                        return None;
+                    }
+                    let count = u16::from_le_bytes([body[26], body[27]]) as usize;
+                    let mut ids = Vec::with_capacity(count);
+                    for i in 0..count {
+                        let off = 28 + i * 9;
+                        if off + 4 <= body.len() {
+                            ids.push(u32::from_le_bytes([
+                                body[off],
+                                body[off + 1],
+                                body[off + 2],
+                                body[off + 3],
+                            ]));
+                        }
+                    }
+                    Some(ids)
+                })
+                .expect("Attack packet must be emitted")
+        };
+
+        // 1. Default 120° polearm: hits primary + 3 closest inside 120° (cap 4); skips 90° and behind.
+        {
+            let a = state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap();
+            a.combat.weapon_kind = l2_hot_combat_core::WeaponKind::Pole;
+            a.combat.attack_range = 80.0;
+            a.combat.atk_count_max_add = 0.0;
+            a.paperdoll[7].self_id = 299;
+        }
+        let mut out = Vec::new();
+        let now_ms = state.wall_clock.now_ms() + 10;
+        start_player_melee_swing(&world_data, &store, &mut state, 1, player_id, primary_id, now_ms, &mut out);
+        let extras_120 = parse_attack_extras(&out);
+        assert_eq!(extras_120.len(), 3, "base polearm cap is 4 total (primary + 3 extras)");
+        assert!(!extras_120.contains(&side_90), "90° target must be outside default 120° cone");
+        assert!(!extras_120.contains(&behind), "behind target must be outside cone");
+        assert!(extras_120.contains(&front_20a) && extras_120.contains(&front_20b) && extras_120.contains(&front_30));
+
+        // 2. Wide Blow SA (180° cone) + Polearm Mastery (+5 targets): hits side_90 too; still skips behind.
+        {
+            let s = state.sessions.get_mut(&1).unwrap();
+            s.combat.reset();
+            let a = s.actor.as_mut().unwrap();
+            a.paperdoll[7].self_id = 4842;
+            a.combat.atk_count_max_add = 5.0;
+            a.combat.accur = 200.0;
+            a.combat.p_atk = 500.0;
+        }
+        out.clear();
+        start_player_melee_swing(&world_data, &store, &mut state, 1, player_id, primary_id, now_ms, &mut out);
+        let extras_180 = parse_attack_extras(&out);
+        assert!(extras_180.contains(&side_90), "90° target must be inside Wide Blow 180° cone");
+        assert!(!extras_180.contains(&behind), "behind target must stay outside 180° cone");
+        let draw_ms = state.sessions[&1].combat.pending_hit.unwrap().hit_at_ms;
+        out.clear();
+        tick_player_combat(&world_data, &store, &mut state, 1, draw_ms, &mut out);
+        assert!(
+            state.hot_world.get_entity(side_90).unwrap().hp < 5_000.0,
+            "swept target inside 180° cone must take damage at draw_ms"
+        );
+        assert_eq!(
+            state.hot_world.get_entity(behind).unwrap().hp,
+            5_000.0,
+            "target outside 180° cone must take zero damage"
+        );
+
+        // 3. Non-polearm (Sword): strictly single-target.
+        {
+            let s = state.sessions.get_mut(&1).unwrap();
+            s.combat.reset();
+            let a = s.actor.as_mut().unwrap();
+            a.combat.weapon_kind = l2_hot_combat_core::WeaponKind::Sword;
+        }
+        out.clear();
+        start_player_melee_swing(&world_data, &store, &mut state, 1, player_id, primary_id, now_ms, &mut out);
+        let extras_sword = parse_attack_extras(&out);
+        assert!(extras_sword.is_empty(), "non-polearm must remain single-target");
     }
 }

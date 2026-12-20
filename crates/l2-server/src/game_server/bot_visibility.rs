@@ -530,6 +530,34 @@ pub(super) fn broadcast_bot_packet(
     }
 }
 
+pub(super) fn bot_tracked_cp(state: &WorldState, bot_id: i64) -> Option<f64> {
+    state
+        .sim
+        .living
+        .bot_visibility
+        .tracked
+        .get(&bot_id)
+        .map(|t| t.cp)
+}
+
+pub(super) fn set_bot_vitals_and_broadcast(
+    state: &mut WorldState,
+    idx: usize,
+    bot_id: i64,
+    new_hp: f64,
+    new_cp: f64,
+    status_pkt: &[u8],
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    if let Some(bot) = state.sim.living.bots.get_mut(idx) {
+        bot.hp = new_hp.min(bot.max_hp);
+    }
+    if let Some(track) = state.sim.living.bot_visibility.tracked.get_mut(&bot_id) {
+        track.cp = new_cp;
+    }
+    broadcast_bot_packet_in_state(state, bot_id, status_pkt, outbound);
+}
+
 fn broadcast_bot_packet_in_state(
     state: &mut WorldState,
     bot_id: i64,
@@ -571,6 +599,7 @@ pub(super) fn clear_bot_target_refs(session: &mut ConnSession, bot_id: i64) {
         .is_some_and(|h| h.target_id == entity)
     {
         session.combat.pending_hit = None;
+        session.combat.extra_hits.clear();
     }
 }
 
@@ -4137,6 +4166,7 @@ mod tests {
                 over_hit: false,
                 is_resurrect_skill: false,
                 resurrect_percent: 0.0,
+                lethal: None,
                 is_summon_skill: false,
                 absorb_part: 0.0,
                 absorb_abs: 0.0,
@@ -5093,6 +5123,7 @@ mod tests {
             session.combat.repeat_target_id = None;
             session.combat.swing_end_ms = 0;
             session.combat.pending_hit = None;
+        session.combat.extra_hits.clear();
         }
         state.sim.living.bots[0].clan_id = 0;
         state.sim.living.clans.clear();

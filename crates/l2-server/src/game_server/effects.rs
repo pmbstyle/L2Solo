@@ -1315,6 +1315,7 @@ fn interrupt_player_on_effect(
                 s.combat.auto_target_id = None;
                 s.combat.repeat_target_id = None;
                 s.combat.pending_hit = None;
+                s.combat.extra_hits.clear();
                 s.combat.swing_end_ms = 0;
                 s.combat.queued_move = None;
                 s.combat.queued_skill = None;

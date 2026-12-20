@@ -1643,7 +1643,7 @@ mod tests {
     }
 
     #[test]
-    fn unsupported_mass_and_pet_resurrection_are_rejected() {
+    fn unsupported_pet_resurrection_is_rejected() {
         let (_temp, runtime, _victim_conn, victim_id, caster_conn, _caster_id) =
             setup_real_cast_runtime(29, 2);
         let world_data = Arc::clone(&runtime.world_data);
@@ -1651,7 +1651,6 @@ mod tests {
         let mut state = runtime.state.lock().unwrap();
         {
             let caster = state.sessions.get_mut(&caster_conn).unwrap();
-            caster.known_skills.insert(1254, (2, false));
             caster.known_skills.insert(2179, (1, false));
         }
         let t0 = state.wall_clock.now_ms() + 10;
@@ -1667,7 +1666,7 @@ mod tests {
             &mut death_out,
         );
         assert!(dealt > 0);
-        for skill_id in [1254, 2179] {
+        for skill_id in [2179] {
             let mut out = Vec::new();
             super::super::skills::handle_skill_use_request(
                 &world_data,

@@ -748,8 +748,13 @@
       ]
     },
     "hit.lethal_strike": {
-      "status": "core-only",
-      "reason": "calc_lethal_strike_chance has no call site in crates/l2-server/src/"
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/skills.rs",
+          "symbol": "lethal_strike_with_cp"
+        }
+      ]
     },
     "hit.night": {
       "status": "runtime-wired",
@@ -1323,8 +1328,13 @@
       ]
     },
     "req.bitmask_evaluator": {
-      "status": "core-only",
-      "reason": "requirements_bitmask_holds has no call site in crates/l2-server/src/"
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/stat_sources.rs",
+          "symbol": "requirements_bitmask_holds"
+        }
+      ]
     },
     "req.condition_flags": {
       "status": "runtime-wired",
@@ -1433,8 +1443,18 @@
       ]
     },
     "resurrect.mass": {
-      "status": "core-only",
-      "reason": "skills.rs explicitly rejects skill 1254 (corpse_ally); mass_resurrect_targets has no call site in crates/l2-server/src/"
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/skills.rs",
+          "symbol": "mass_resurrect_targets"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/skills.rs",
+          "symbol": "MASS_RESURRECTION_RADIUS",
+          "kind": "const"
+        }
+      ]
     },
     "resurrect.pet": {
       "status": "core-only",
@@ -1472,8 +1492,23 @@
       ]
     },
     "sa.attack_angle": {
-      "status": "core-only",
-      "reason": "attack_angle_facing is only transitively used by is_facing for hardcoded front/shield cones; per-weapon attackAngle data and polearm multi-target fanout remain unwired in crates/l2-server/src/"
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/combat.rs",
+          "symbol": "attack_angle_facing"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/combat.rs",
+          "symbol": "DEFAULT_ATTACK_ANGLE_DEG",
+          "kind": "const"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/combat.rs",
+          "symbol": "BASE_POLEARM_MAX_TARGETS",
+          "kind": "const"
+        }
+      ]
     },
     "sa.weapon_passives": {
       "status": "runtime-wired",
@@ -1687,8 +1722,13 @@
       ]
     },
     "skill.lethal_strike": {
-      "status": "core-only",
-      "reason": "lethal_strike has no call site in crates/l2-server/src/"
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/skills.rs",
+          "symbol": "lethal_strike_with_cp"
+        }
+      ]
     },
     "skill.mana_restore": {
       "status": "runtime-wired",

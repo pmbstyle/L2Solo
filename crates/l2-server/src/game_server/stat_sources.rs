@@ -19,6 +19,10 @@ use l2_items_core::equipment_skills_data::StatKv;
 use l2_skills_core::skill_rules::{
     resolve_rule, CondStatConditionDef, CondStatRequiresDef, ConditionDef, RequiresDef, StatValue,
 };
+use l2_stat_core::{
+    requirements_bitmask_holds, REQ_FLAG_ARMOR_ALL, REQ_FLAG_ARMOR_ANY, REQ_FLAG_EXCL_ARMOR,
+    REQ_FLAG_EXCL_SET, REQ_FLAG_SET, REQ_FLAG_SHIELD, REQ_FLAG_WEAPON,
+};
 
 use crate::data_loader::{LoadedWorldData, WeaponSaDef};
 use crate::persistence::{CharacterRecord, ItemRecord};
@@ -769,6 +773,172 @@ fn apply_effect_conditional_stats(
     }
 }
 
+#[derive(Default)]
+struct KindBitEncoder<'a> {
+    kinds: [&'a str; 32],
+    len: usize,
+}
+
+impl<'a> KindBitEncoder<'a> {
+    fn try_bit(&mut self, kind: &'a str) -> Option<u32> {
+        if let Some(idx) = self.kinds[..self.len].iter().position(|&k| k == kind) {
+            return Some(1u32 << idx);
+        }
+        if self.len >= self.kinds.len() {
+            return None;
+        }
+        let idx = self.len;
+        self.kinds[idx] = kind;
+        self.len += 1;
+        Some(1u32 << idx)
+    }
+
+    fn try_mask(&mut self, kinds: impl IntoIterator<Item = &'a str>) -> Option<u32> {
+        let mut mask = 0u32;
+        for kind in kinds {
+            mask |= self.try_bit(kind)?;
+        }
+        Some(mask)
+    }
+}
+
+#[derive(Default)]
+struct GearRequirements<'a> {
+    weapon_kinds: &'a [&'a str],
+    armor_kind: Option<&'a str>,
+    armor_kinds: &'a [&'a str],
+    excluded_armor_kinds: &'a [&'a str],
+    armor_set_kind: Option<&'a str>,
+    excluded_armor_set_kinds: &'a [&'a str],
+    shield: bool,
+}
+
+/// Evaluates gear requirements via the verified bitmask evaluator
+/// (`l2_stat_core::requirements_bitmask_holds`).
+fn eval_gear_requirements<'a>(
+    req: GearRequirements<'a>,
+    gear: &'a GearContext,
+    extra_armor_kinds: impl IntoIterator<Item = &'a str>,
+    extra_excluded_armor_kinds: impl IntoIterator<Item = &'a str>,
+) -> bool {
+    let mut enc = KindBitEncoder::default();
+    let mut req_flags = 0u32;
+    let mut req_weapon = 0u32;
+    let mut req_armor_all = 0u32;
+    let mut req_armor_any = 0u32;
+    let mut excl_armor = 0u32;
+    let mut req_set = 0u32;
+    let mut excl_set = 0u32;
+
+    if !req.weapon_kinds.is_empty() {
+        let Some(mask) = enc.try_mask(req.weapon_kinds.iter().copied()) else {
+            return false;
+        };
+        req_flags |= REQ_FLAG_WEAPON;
+        req_weapon = mask;
+    }
+    if let Some(kind) = req.armor_kind {
+        let Some(bit) = enc.try_bit(kind) else {
+            return false;
+        };
+        req_flags |= REQ_FLAG_ARMOR_ALL;
+        req_armor_all |= bit;
+    }
+    let any_iter = req.armor_kinds.iter().copied().chain(extra_armor_kinds);
+    let mut has_any = false;
+    for kind in any_iter {
+        let Some(bit) = enc.try_bit(kind) else {
+            return false;
+        };
+        req_armor_any |= bit;
+        has_any = true;
+    }
+    if has_any {
+        req_flags |= REQ_FLAG_ARMOR_ANY;
+    }
+    let excl_iter = req
+        .excluded_armor_kinds
+        .iter()
+        .copied()
+        .chain(extra_excluded_armor_kinds);
+    let mut has_excl = false;
+    for kind in excl_iter {
+        let Some(bit) = enc.try_bit(kind) else {
+            return false;
+        };
+        excl_armor |= bit;
+        has_excl = true;
+    }
+    if has_excl {
+        req_flags |= REQ_FLAG_EXCL_ARMOR;
+    }
+    if let Some(kind) = req.armor_set_kind {
+        let Some(bit) = enc.try_bit(kind) else {
+            return false;
+        };
+        req_flags |= REQ_FLAG_SET;
+        req_set = bit;
+    }
+    if !req.excluded_armor_set_kinds.is_empty() {
+        let Some(mask) = enc.try_mask(req.excluded_armor_set_kinds.iter().copied()) else {
+            return false;
+        };
+        req_flags |= REQ_FLAG_EXCL_SET;
+        excl_set = mask;
+    }
+    if req.shield {
+        req_flags |= REQ_FLAG_SHIELD;
+    }
+    if req_flags == 0 {
+        return true;
+    }
+
+    let gear_weapon = if (req_flags & REQ_FLAG_WEAPON) != 0 && !gear.weapon_kind.is_empty() {
+        enc.try_bit(gear.weapon_kind.as_str()).unwrap_or(0)
+    } else {
+        0
+    };
+    let gear_armor = if (req_flags & (REQ_FLAG_ARMOR_ALL | REQ_FLAG_ARMOR_ANY | REQ_FLAG_EXCL_ARMOR))
+        != 0
+    {
+        let mut mask = 0u32;
+        for worn in &gear.armor_kinds {
+            if !worn.is_empty() {
+                let Some(bit) = enc.try_bit(worn.as_str()) else {
+                    return false;
+                };
+                mask |= bit;
+            }
+        }
+        mask
+    } else {
+        0
+    };
+    let gear_set =
+        if (req_flags & (REQ_FLAG_SET | REQ_FLAG_EXCL_SET)) != 0 && !gear.set_kind.is_empty() {
+            let Some(bit) = enc.try_bit(gear.set_kind.as_str()) else {
+                return false;
+            };
+            bit
+        } else {
+            0
+        };
+
+    requirements_bitmask_holds(
+        req_flags,
+        req_weapon,
+        req_armor_all,
+        req_armor_any,
+        excl_armor,
+        req_set,
+        excl_set,
+        gear_weapon,
+        gear_armor,
+        gear_set,
+        gear.shield,
+    )
+}
+
 /// Gear requirements for an active-effect conditional block (`SkillRequirements`).
 fn effect_cond_stat_requires_met(
     requires: Option<&EffectConditionalRequires>,
@@ -777,27 +947,15 @@ fn effect_cond_stat_requires_met(
     let Some(requires) = requires else {
         return true;
     };
-    if let Some(kind) = requires.armor_kind.as_deref() {
-        if !gear.armor_kinds.iter().any(|worn| worn == kind) {
-            return false;
-        }
-    }
-    if !requires.armor_kinds.is_empty()
-        && !requires
-            .armor_kinds
-            .iter()
-            .any(|kind| gear.armor_kinds.iter().any(|worn| worn == kind))
-    {
-        return false;
-    }
-    if requires
-        .excluded_armor_kinds
-        .iter()
-        .any(|kind| gear.armor_kinds.iter().any(|worn| worn == kind))
-    {
-        return false;
-    }
-    true
+    eval_gear_requirements(
+        GearRequirements {
+            armor_kind: requires.armor_kind.as_deref(),
+            ..Default::default()
+        },
+        gear,
+        requires.armor_kinds.iter().map(String::as_str),
+        requires.excluded_armor_kinds.iter().map(String::as_str),
+    )
 }
 
 /// Per-second player HP/MP/CP regeneration (before the hot-world posture state
@@ -893,32 +1051,19 @@ fn passive_requires_met(requires: Option<&RequiresDef>, gear: &GearContext) -> b
     let Some(requires) = requires else {
         return true;
     };
-    if !requires.weapon_kinds.is_empty()
-        && !requires.weapon_kinds.contains(&gear.weapon_kind.as_str())
-    {
-        return false;
-    }
-    if let Some(kind) = requires.armor_kind {
-        if !gear.armor_kinds.iter().any(|worn| worn == kind) {
-            return false;
-        }
-    }
-    if let Some(kind) = requires.armor_set_kind {
-        if gear.set_kind != kind {
-            return false;
-        }
-    }
-    if !requires.excluded_armor_set_kinds.is_empty()
-        && requires
-            .excluded_armor_set_kinds
-            .contains(&gear.set_kind.as_str())
-    {
-        return false;
-    }
-    if requires.shield == Some(true) && !gear.shield {
-        return false;
-    }
-    true
+    eval_gear_requirements(
+        GearRequirements {
+            weapon_kinds: requires.weapon_kinds,
+            armor_kind: requires.armor_kind,
+            armor_set_kind: requires.armor_set_kind,
+            excluded_armor_set_kinds: requires.excluded_armor_set_kinds,
+            shield: requires.shield == Some(true),
+            ..Default::default()
+        },
+        gear,
+        std::iter::empty(),
+        std::iter::empty(),
+    )
 }
 
 /// `SkillRequirements.requirementsMet` for a conditional stat block.
@@ -926,28 +1071,17 @@ fn cond_stat_requires_met(requires: Option<&CondStatRequiresDef>, gear: &GearCon
     let Some(requires) = requires else {
         return true;
     };
-    if let Some(kind) = requires.armor_kind {
-        if !gear.armor_kinds.iter().any(|worn| worn == kind) {
-            return false;
-        }
-    }
-    if !requires.armor_kinds.is_empty()
-        && !requires
-            .armor_kinds
-            .iter()
-            .any(|kind| gear.armor_kinds.iter().any(|worn| worn == kind))
-    {
-        return false;
-    }
-    if !requires.excluded_armor_kinds.is_empty()
-        && requires
-            .excluded_armor_kinds
-            .iter()
-            .any(|kind| gear.armor_kinds.iter().any(|worn| worn == kind))
-    {
-        return false;
-    }
-    true
+    eval_gear_requirements(
+        GearRequirements {
+            armor_kind: requires.armor_kind,
+            armor_kinds: requires.armor_kinds,
+            excluded_armor_kinds: requires.excluded_armor_kinds,
+            ..Default::default()
+        },
+        gear,
+        std::iter::empty(),
+        std::iter::empty(),
+    )
 }
 
 /// `SkillRequirements.conditionMet` for a passive skill's own condition. The
@@ -1889,5 +2023,100 @@ mod source_tests {
         assert_eq!(hp_condition_thresholds(real_world(), &only_290, &sit), vec![30.0]);
         let bow_only = character(vec![gear(1, 2369, 7, 0)], vec![(113, 2)]);
         assert!(hp_condition_thresholds(real_world(), &bow_only, &sit).is_empty());
+    }
+
+    #[test]
+    fn gear_requirements_delegate_to_bitmask_evaluator() {
+        let gear = GearContext {
+            weapon_kind: "Weapon.Pole".to_string(),
+            armor_kinds: vec!["Armor.Leather".to_string(), "Armor.Jewel".to_string()],
+            set_kind: "Armor.Leather".to_string(),
+            shield: false,
+            equipped_self_ids: Vec::new(),
+        };
+        let pole_req = RequiresDef {
+            weapons_allowed: None,
+            weapon_kinds: &["Weapon.Pole"],
+            item_kind: None,
+            armor_kind: Some("Armor.Leather"),
+            armor_set_kind: Some("Armor.Leather"),
+            excluded_armor_set_kinds: &["Armor.Chain"],
+            shield: None,
+            charges: None,
+            condition: None,
+            condition_value: None,
+        };
+        assert!(passive_requires_met(Some(&pole_req), &gear));
+
+        let wrong_weapon = RequiresDef {
+            weapon_kinds: &["Weapon.Sword"],
+            ..pole_req
+        };
+        assert!(!passive_requires_met(Some(&wrong_weapon), &gear));
+
+        let wrong_armor = RequiresDef {
+            armor_kind: Some("Armor.Chain"),
+            ..pole_req
+        };
+        assert!(!passive_requires_met(Some(&wrong_armor), &gear));
+
+        let wrong_set = RequiresDef {
+            armor_set_kind: Some("Armor.Fabric"),
+            ..pole_req
+        };
+        assert!(!passive_requires_met(Some(&wrong_set), &gear));
+
+        let excl_set = RequiresDef {
+            excluded_armor_set_kinds: &["Armor.Leather"],
+            ..pole_req
+        };
+        assert!(!passive_requires_met(Some(&excl_set), &gear));
+
+        let need_shield = RequiresDef {
+            shield: Some(true),
+            ..pole_req
+        };
+        assert!(!passive_requires_met(Some(&need_shield), &gear));
+        let mut with_shield = GearContext {
+            weapon_kind: gear.weapon_kind.clone(),
+            armor_kinds: gear.armor_kinds.clone(),
+            set_kind: gear.set_kind.clone(),
+            shield: true,
+            equipped_self_ids: Vec::new(),
+        };
+        assert!(passive_requires_met(Some(&need_shield), &with_shield));
+        with_shield.weapon_kind.clear();
+        assert!(!passive_requires_met(Some(&pole_req), &with_shield));
+
+        let cond_any = CondStatRequiresDef {
+            armor_kind: None,
+            armor_kinds: &["Armor.Chain", "Armor.Leather"],
+            excluded_armor_kinds: &["Armor.Fabric"],
+        };
+        assert!(cond_stat_requires_met(Some(&cond_any), &gear));
+        let cond_excl = CondStatRequiresDef {
+            armor_kind: None,
+            armor_kinds: &[],
+            excluded_armor_kinds: &["Armor.Leather"],
+        };
+        assert!(!cond_stat_requires_met(Some(&cond_excl), &gear));
+        let cond_unknown = CondStatRequiresDef {
+            armor_kind: Some("Armor.SyntheticUnknown"),
+            armor_kinds: &[],
+            excluded_armor_kinds: &[],
+        };
+        assert!(!cond_stat_requires_met(Some(&cond_unknown), &gear));
+
+        let eff_ok = EffectConditionalRequires {
+            armor_kind: Some("Armor.Leather".to_string()),
+            armor_kinds: vec!["Armor.Chain".to_string(), "Armor.Jewel".to_string()],
+            excluded_armor_kinds: vec!["Armor.Fabric".to_string()],
+        };
+        assert!(effect_cond_stat_requires_met(Some(&eff_ok), &gear));
+        let eff_excl = EffectConditionalRequires {
+            excluded_armor_kinds: vec!["Armor.Leather".to_string()],
+            ..eff_ok
+        };
+        assert!(!effect_cond_stat_requires_met(Some(&eff_excl), &gear));
     }
 }

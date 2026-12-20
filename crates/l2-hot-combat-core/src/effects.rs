@@ -138,6 +138,8 @@ pub struct EffectStatModifiers {
     /// Additive cast-break chance modifier (`cancelAdd`, e.g., Concentration /
     /// Dance of Concentration / robe sets). Negative values reduce break chance.
     pub cancel_add: f64,
+    /// Additive polearm/cone multi-target cap bonus (`atkCountMaxAdd`, e.g., Polearm Mastery 216).
+    pub atk_count_max_add: f64,
     pub fire_resist: f64,
     pub water_resist: f64,
     pub wind_resist: f64,
@@ -240,6 +242,7 @@ impl Default for EffectStatModifiers {
             stun_resist: 0.0,
             cancel_resist: 0.0,
             cancel_add: 0.0,
+            atk_count_max_add: 0.0,
             fire_resist: 0.0,
             water_resist: 0.0,
             wind_resist: 0.0,
@@ -365,6 +368,7 @@ impl EffectStatModifiers {
             "magicalMpConsumeMul" => self.magic_mp_consume_mul *= value,
             "physicalMpConsumeMul" => self.physical_mp_consume_mul *= value,
             "expMul" => self.exp_mul *= value,
+            "atkCountMaxAdd" => self.atk_count_max_add += value,
             _ => {}
         }
     }
