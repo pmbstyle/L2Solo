@@ -44,6 +44,22 @@ fn send_peace_zone_refusal(
     queue_send(&mut state.sessions, conn_id, &pkt, outbound);
 }
 
+/// Returns `true` when either position stands inside a peace zone unless both
+/// positions are inside the Giran Arena PvP override.
+pub(super) fn is_peace_zone_blocked(
+    world_data: &LoadedWorldData,
+    attacker_pos: (f64, f64, f64),
+    target_pos: (f64, f64, f64),
+) -> bool {
+    if l2_world_data::zones::is_in_giran_arena(attacker_pos.0, attacker_pos.1, attacker_pos.2)
+        && l2_world_data::zones::is_in_giran_arena(target_pos.0, target_pos.1, target_pos.2)
+    {
+        return false;
+    }
+    in_peace_zone(world_data, attacker_pos.0, attacker_pos.1, attacker_pos.2)
+        || in_peace_zone(world_data, target_pos.0, target_pos.1, target_pos.2)
+}
+
 /// Returns `true` (and sends the C4 refusal) when the attacker or the bot
 /// target stands inside a peace zone; callers must already have passed the
 /// Ctrl/hostile-relation permission gate, matching `AttackExec.handleUser`.
@@ -57,14 +73,7 @@ pub(super) fn refuse_peace_zone_attack(
     target_pos: (f64, f64, f64),
     outbound: &mut Vec<OutboundCmd>,
 ) -> bool {
-    if l2_world_data::zones::is_in_giran_arena(attacker_pos.0, attacker_pos.1, attacker_pos.2)
-        && l2_world_data::zones::is_in_giran_arena(target_pos.0, target_pos.1, target_pos.2)
-    {
-        return false;
-    }
-    if in_peace_zone(world_data, attacker_pos.0, attacker_pos.1, attacker_pos.2)
-        || in_peace_zone(world_data, target_pos.0, target_pos.1, target_pos.2)
-    {
+    if is_peace_zone_blocked(world_data, attacker_pos, target_pos) {
         send_peace_zone_refusal(state, conn_id, player_id, outbound);
         true
     } else {

@@ -16,6 +16,29 @@ pub const fn clear_charges_state() -> (i32, u64) {
     (0, 0)
 }
 
+/// Applies a C4 `giveSp` skill grant (`sp.give_sp_skill`): rounds finite
+/// `power` with ECMAScript `Math.round` semantics (ties toward `+infinity`)
+/// and saturates `current_sp + gained`. Returns `(gained_sp, sp_after)`.
+#[inline]
+pub fn apply_give_sp(current_sp: i64, power: f64) -> (i64, i64) {
+    let gained = if power.is_finite() {
+        let rounded = if power == 0.0 || (-0.5..0.0).contains(&power) {
+            0.0
+        } else {
+            let f = power.floor();
+            if power - f >= 0.5 {
+                f + 1.0
+            } else {
+                f
+            }
+        };
+        rounded as i64
+    } else {
+        0
+    };
+    (gained, current_sp.saturating_add(gained))
+}
+
 /// C4 `Attack.shouldConsumeSkillItems`: only `damage`, `effect`, `healPercent`,
 /// `siegeFlag`, and `resurrect` casts consume generic reagents at landing.
 #[inline]
@@ -412,5 +435,16 @@ mod tests {
             ),
             None
         );
+    }
+
+    #[test]
+    fn apply_give_sp_rounds_and_saturates() {
+        assert_eq!(apply_give_sp(100, 500.0), (500, 600));
+        assert_eq!(apply_give_sp(10, 2.5), (3, 13));
+        assert_eq!(apply_give_sp(10, -0.5), (0, 10));
+        assert_eq!(apply_give_sp(10, 0.49999999999999994), (0, 10));
+        assert_eq!(apply_give_sp(10, f64::NAN), (0, 10));
+        assert_eq!(apply_give_sp(10, f64::INFINITY), (0, 10));
+        assert_eq!(apply_give_sp(i64::MAX - 5, 100.0), (100, i64::MAX));
     }
 }

@@ -2694,6 +2694,69 @@ pub(super) fn on_bot_ask_for_team_up(
     true
 }
 
+    #[cfg(test)]
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn insert_test_bot_with_cp(
+        state: &mut WorldState,
+        world: &LoadedWorldData,
+        bot_id: i64,
+        x: i32,
+        y: i32,
+        z: i32,
+        cp: f64,
+        max_cp: f64,
+        karma: i32,
+        clan_id: i64,
+    ) {
+        let mut bot = tests::make_test_bot(world, 0, x, y, z);
+        bot.id = bot_id;
+        bot.clan_id = clan_id;
+        let mut view = build_bot_view_no_store(&bot, world);
+        view.view.karma = karma;
+        view.view.clan_id = clan_id;
+        let entity = bot_id as u32;
+        state
+            .hot_world
+            .upsert_entity(l2_hot_world_core::EntitySpec {
+                entity_id: entity,
+                flags: l2_hot_world_core::FLAG_ALIVE | l2_hot_world_core::FLAG_BOT,
+                hp: bot.max_hp as f32,
+                max_hp: bot.max_hp as f32,
+                mp: bot.max_mp as f32,
+                max_mp: bot.max_mp as f32,
+                cp: cp as f32,
+                max_cp: max_cp as f32,
+                hp_regen: 0.0,
+                mp_regen: 0.0,
+                cp_regen: 0.0,
+                x: x as f32,
+                y: y as f32,
+                z: z as f32,
+                move_speed: 0.0,
+                aggro_radius: 0.0,
+                aggro_eligible_at_ms: 0,
+                lod_tier: 0,
+            })
+            .unwrap();
+        state.aoi_grid.upsert(entity, f64::from(x), f64::from(y));
+        let idx = state.sim.living.bots.len();
+        state.sim.living.by_id.insert(bot_id, idx);
+        state.sim.living.bots.push(bot);
+        state.sim.living.bot_visibility.views.insert(bot_id, view);
+        state.sim.living.bot_visibility.tracked.insert(
+            bot_id,
+            BotTrack {
+                last_target: None,
+                last_pos: Some((x, y, z)),
+                last_store: None,
+                was_dead: false,
+                head: 0,
+                cp,
+                max_cp,
+            },
+        );
+    }
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2928,7 +2991,7 @@ mod tests {
         add_tracked_bot_class(state, world, x, y, z, 0, skill);
     }
 
-    fn make_test_bot(world: &LoadedWorldData, class_id: u32, x: i32, y: i32, z: i32) -> BotState {
+    pub(super) fn make_test_bot(world: &LoadedWorldData, class_id: u32, x: i32, y: i32, z: i32) -> BotState {
         let (max_hp, max_mp, _) = world.vitals_for(class_id, 5);
         BotState {
             id: BOT_ID,
@@ -4064,6 +4127,13 @@ mod tests {
                 is_drain_skill: false,
                 is_cleanse_skill: false,
                 is_create_item_skill: false,
+                landing_kind: super::super::skills::CastLandingKind::None,
+                area_radius: 0.0,
+                target_is_party: false,
+                target_is_ally: false,
+                cp_damage_percent: 0.0,
+                mana_heal_percent: 0.0,
+                recall_where: super::super::skills::RecallWhere::Town,
                 over_hit: false,
                 is_resurrect_skill: false,
                 resurrect_percent: 0.0,

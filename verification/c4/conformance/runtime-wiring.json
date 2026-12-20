@@ -1566,8 +1566,17 @@
       ]
     },
     "shot.damage_heal_multipliers": {
-      "status": "core-only",
-      "reason": "shot damage/heal multiplier core helper needs explicit call-site verification (calc_skill_hit_time is cast time only)"
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/skills.rs",
+          "symbol": "shot_boosts_heal"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/skills.rs",
+          "symbol": "calc_heal_amount"
+        }
+      ]
     },
     "shot.loading_consumption": {
       "status": "runtime-wired",
@@ -1643,8 +1652,21 @@
       ]
     },
     "skill.cp_and_balance": {
-      "status": "core-only",
-      "reason": "balance_life / combat_point_damage / combat_point_heal have no call site in crates/l2-server/src/"
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/skills.rs",
+          "symbol": "combat_point_heal"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/skills.rs",
+          "symbol": "combat_point_damage"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/skills.rs",
+          "symbol": "balance_life"
+        }
+      ]
     },
     "skill.hot_mana_hot": {
       "status": "runtime-wired",
@@ -1669,8 +1691,21 @@
       "reason": "lethal_strike has no call site in crates/l2-server/src/"
     },
     "skill.mana_restore": {
-      "status": "core-only",
-      "reason": "mana_heal_amount / mana_heal_percent / mana_recharge_amount have no call site in crates/l2-server/src/"
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/skills.rs",
+          "symbol": "mana_heal_amount"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/skills.rs",
+          "symbol": "mana_heal_percent"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/skills.rs",
+          "symbol": "mana_recharge_amount"
+        }
+      ]
     },
     "skill.npc_skill_execution": {
       "status": "runtime-wired",
@@ -1686,8 +1721,13 @@
       ]
     },
     "skill.recall_escape": {
-      "status": "core-only",
-      "reason": "evaluate_recall_escape has no call site in crates/l2-server/src/"
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/skills.rs",
+          "symbol": "evaluate_recall_escape"
+        }
+      ]
     },
     "skill.toggle_lifecycle": {
       "status": "runtime-wired",
@@ -1733,8 +1773,13 @@
       ]
     },
     "sp.give_sp_skill": {
-      "status": "core-only",
-      "reason": "GiveSp / give_sp skill handler has no call site in crates/l2-server/src/"
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/skills.rs",
+          "symbol": "apply_give_sp"
+        }
+      ]
     },
     "spawn.day_night_period": {
       "status": "runtime-wired",

@@ -10,7 +10,7 @@
 | adapter-results.json | `6b85f5412f6f60940c90c1fcdca8cc1ba1dc78a94e791cecb29c9e76165a9183` | 197,145 |
 | existing-test-results.json | `b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6` | 6,341 |
 | blocking-rules.json | `831e532be0c852762d8cdaa048100c190ca3cbbe1d0c91ea9370ba4182e4c683` | 7,401 |
-| runtime-wiring.json | `1b8702055530e16b1903b42080b3e2b35dacc9fbd17eaafa1bc0e4d4ca94dfec` | 58,102 |
+| runtime-wiring.json | `3cef03567de333420bf16df0e8558836cb38f3920bdfb6181b77e0f3328b0e50` | 58,943 |
 | handoff-notes.md | `fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e` | 65,969 |
 | verification/c4/reference-divergences.json | `35e489fa76b737c37f57cb5468a85e49372a3d8b3ccd15e2a988678094514627` | 738,814 |
 | divergence-crosswalk.json | `acdd59d6daa26b8b0aefec301a5bc47c1625c2dcf86a2eb048f9bc68dffedb2b` | 2,876 |
@@ -40,7 +40,7 @@
 | Model correction status | 11 decision(s); pending model correction: 0 rule(s) (-); follow-up: 0; open: 0 |
 | Pending model correction rules | none |
 | Blocking gate | PASS - 219 blocking rule(s) configured; existing tests pass |
-| Runtime wiring breakdown | runtime-wired 166 / core-only 47 / data-only 6 (total 219) |
+| Runtime wiring breakdown | runtime-wired 171 / core-only 42 / data-only 6 (total 219) |
 
 ## Advisory vs blocking groups
 
@@ -224,7 +224,7 @@ Every rule starts advisory. A rule or cohesive group is promoted to `blocking-ru
 | `shop.buy_guards` | pass | runtime-wired | - |
 | `shop.sell_price_and_guards` | pass | runtime-wired | - |
 | `shot.cost_modifiers` | pass | runtime-wired | - |
-| `shot.damage_heal_multipliers` | pass | core-only | - |
+| `shot.damage_heal_multipliers` | pass | runtime-wired | - |
 | `shot.loading_consumption` | pass | runtime-wired | - |
 | `siege.castle_services_and_recovery` | pass | core-only | - |
 | `siege.death_and_restart` | pass | core-only | - |
@@ -233,17 +233,17 @@ Every rule starts advisory. A rule or cohesive group is promoted to `blocking-ru
 | `siege.structures_and_guards` | pass | core-only | - |
 | `siege.zone_and_territory` | pass | runtime-wired | - |
 | `skill.cast_timeline` | pass | runtime-wired | - |
-| `skill.cp_and_balance` | pass | core-only | - |
+| `skill.cp_and_balance` | pass | runtime-wired | - |
 | `skill.hot_mana_hot` | pass | runtime-wired | - |
 | `skill.item_skill_use` | pass | runtime-wired | - |
 | `skill.lethal_strike` | pass | core-only | - |
-| `skill.mana_restore` | pass | core-only | - |
+| `skill.mana_restore` | pass | runtime-wired | - |
 | `skill.npc_skill_execution` | pass | runtime-wired | - |
-| `skill.recall_escape` | pass | core-only | - |
+| `skill.recall_escape` | pass | runtime-wired | - |
 | `skill.toggle_lifecycle` | pass | runtime-wired | - |
 | `skillreq.conditions_and_reagents` | pass | runtime-wired | - |
 | `skillreq.weapon_mask_and_weapons_allowed` | pass | runtime-wired | - |
-| `sp.give_sp_skill` | pass | core-only | - |
+| `sp.give_sp_skill` | pass | runtime-wired | - |
 | `spawn.day_night_period` | pass | runtime-wired | - |
 | `spawn.respawn_delay` | pass | runtime-wired | - |
 | `spawn.territory_point` | pass | runtime-wired | - |

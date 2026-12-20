@@ -644,6 +644,37 @@ pub(super) fn teleport_to(
     allow_dead: bool,
     outbound: &mut Vec<OutboundCmd>,
 ) -> bool {
+    teleport_to_with_deps(
+        &runtime.world_data,
+        &runtime.store,
+        state,
+        conn_id,
+        loc_x,
+        loc_y,
+        loc_z,
+        head,
+        allow_dead,
+        runtime.opts.aoi_radius,
+        runtime.opts.show_monster_level,
+        outbound,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn teleport_to_with_deps(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    loc_x: i32,
+    loc_y: i32,
+    loc_z: i32,
+    head: i32,
+    allow_dead: bool,
+    aoi_radius: f64,
+    show_monster_level: bool,
+    outbound: &mut Vec<OutboundCmd>,
+) -> bool {
     if !coords_within_world_bounds(loc_x, loc_y, loc_z) {
         return false;
     }
@@ -740,14 +771,14 @@ pub(super) fn teleport_to(
         .aoi_grid
         .upsert(entity_id, f64::from(loc_x), f64::from(loc_y));
 
-    if let Ok(mut st) = runtime.store.lock() {
+    if let Ok(mut st) = store.lock() {
         let _ = st.record_location(char_id, loc_x, loc_y, loc_z, head, true);
     }
     state.last_committed_pos.insert(char_id, (loc_x, loc_y, loc_z));
 
     refresh_actor_equipment_and_stats(
-        &runtime.world_data,
-        &runtime.store,
+        world_data,
+        store,
         state,
         conn_id,
         true,
@@ -772,12 +803,7 @@ pub(super) fn teleport_to(
         );
     }
 
-    refresh_all_aoi(
-        state,
-        runtime.opts.aoi_radius,
-        runtime.opts.show_monster_level,
-        outbound,
-    );
+    refresh_all_aoi(state, aoi_radius, show_monster_level, outbound);
 
     true
 }

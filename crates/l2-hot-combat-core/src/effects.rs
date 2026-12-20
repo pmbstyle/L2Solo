@@ -88,6 +88,9 @@ pub struct EffectStatModifiers {
     pub reg_mp_mul: f64,
     pub reg_mp_add: f64,
     pub reg_cp_mul: f64,
+    /// Flat bonus added to incoming `manaRecharge` amounts (`gainMp`), e.g.
+    /// passive skill 285 (Higher Mana Gain).
+    pub gain_mp: f64,
     pub p_crit_damage_mul: f64,
     pub p_crit_damage_add: f64,
     /// Blow land-rate multiplier (`EffectStats.multiplier(actor, 'blowRateMul')`),
@@ -205,6 +208,7 @@ impl Default for EffectStatModifiers {
             reg_mp_mul: 1.0,
             reg_mp_add: 0.0,
             reg_cp_mul: 1.0,
+            gain_mp: 0.0,
             p_crit_damage_mul: 1.0,
             p_crit_damage_add: 0.0,
             blow_rate_mul: 1.0,
@@ -310,6 +314,7 @@ impl EffectStatModifiers {
             "regMp" => self.reg_mp_mul *= value,
             "regMpAdd" => self.reg_mp_add += value,
             "regCp" => self.reg_cp_mul *= value,
+            "gainMp" => self.gain_mp += value,
             "pCritDamageMul" => self.p_crit_damage_mul *= value,
             "pCritDamageAdd" => self.p_crit_damage_add += value,
             "blowRateMul" => self.blow_rate_mul *= value,
@@ -1177,5 +1182,15 @@ mod periodic_tick_tests {
             simulate_periodic_heal_schedule(3, 1000, 10000, -5.0, 10.0, 100.0),
             (0, 10.0)
         );
+    }
+
+    #[test]
+    fn gain_mp_accumulates_additively() {
+        let mut mods = EffectStatModifiers::default();
+        assert_eq!(mods.gain_mp, 0.0);
+        mods.apply_stat("gainMp", 22.0);
+        mods.apply_stat("gainMp", 5.0);
+        mods.apply_stat("gainMp", f64::NAN);
+        assert_eq!(mods.gain_mp, 27.0);
     }
 }
