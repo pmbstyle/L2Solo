@@ -3282,6 +3282,89 @@ fn tx_debit_adena(tx: &Transaction<'_>, character_id: i64, amount: i64) -> io::R
     Ok(())
 }
 
+fn tx_debit_by_self_id(
+    tx: &Transaction<'_>,
+    character_id: i64,
+    self_id: u32,
+    amount: i64,
+) -> io::Result<()> {
+    if amount <= 0 {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "debit amount must be positive",
+        ));
+    }
+    if amount > i64::from(i32::MAX) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "debit amount exceeds Int32 limit",
+        ));
+    }
+    let mut stmt = tx
+        .prepare(
+            "SELECT id, amount FROM items \
+             WHERE characterId = ?1 AND selfId = ?2 AND equipped = 0 AND petData IS NULL AND amount > 0 \
+             ORDER BY id",
+        )
+        .map_err(sql_err)?;
+    let rows: Vec<(i64, i64)> = stmt
+        .query_map(params![character_id, i64::from(self_id)], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })
+        .map_err(sql_err)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(sql_err)?;
+    drop(stmt);
+
+    let total: i64 = rows
+        .iter()
+        .map(|&(_, amt)| amt)
+        .fold(0i64, i64::saturating_add);
+    if total < amount {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "insufficient item amount",
+        ));
+    }
+    let mut remaining = amount;
+    for (row_id, row_amount) in rows {
+        if remaining <= 0 {
+            break;
+        }
+        let Ok(cur_u64) = u64::try_from(row_amount) else {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "invalid item stack",
+            ));
+        };
+        let take_u64 = u64::try_from(remaining).unwrap_or(u64::MAX).min(cur_u64);
+        let split = split_stack(cur_u64, take_u64).ok_or_else(|| {
+            io::Error::new(io::ErrorKind::InvalidInput, "insufficient item amount")
+        })?;
+        remaining -= split.second as i64;
+        if split.first > 0 {
+            tx.execute(
+                "UPDATE items SET amount = ?1 WHERE id = ?2 AND characterId = ?3",
+                params![split.first as i64, row_id, character_id],
+            )
+            .map_err(sql_err)?;
+        } else {
+            tx.execute(
+                "DELETE FROM items WHERE id = ?1 AND characterId = ?2",
+                params![row_id, character_id],
+            )
+            .map_err(sql_err)?;
+        }
+    }
+    if remaining > 0 {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "insufficient item amount",
+        ));
+    }
+    Ok(())
+}
+
 /// Updates `castle_sieges.state.residence.tax` / `treasury` for one castle while
 /// preserving any other state JSON fields written by the JS server (owner,
 /// schedule, functions, ...).
@@ -3848,6 +3931,73 @@ impl WorldStore {
         tx.commit().map_err(sql_err)?;
         self.pending.remove(&character_id);
         Ok(outcome)
+    }
+
+    /// Atomically debits unequipped `take` `(self_id, amount)` entries and grants
+    /// `give` items inside a single `IMMEDIATE` transaction. Rolls back on any
+    /// shortfall, overflow, or SQLite error.
+    pub fn exchange_items(
+        &mut self,
+        character_id: i64,
+        take: &[(u32, i64)],
+        give: &[AddItemSpec],
+    ) -> io::Result<Vec<ItemRecord>> {
+        let world_data = self.world_data.clone();
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        flush_pending_chars_in_tx(&tx, &self.pending, &[character_id])?;
+        tx_require_character(&tx, character_id)?;
+
+        for &(self_id, amount) in take {
+            tx_debit_by_self_id(&tx, character_id, self_id, amount)?;
+        }
+        let mut created = Vec::new();
+        for spec in give {
+            let added = tx_add_item(&tx, world_data.as_deref(), character_id, spec.clone())?;
+            created.extend(added);
+        }
+
+        tx.commit().map_err(sql_err)?;
+        self.pending.remove(&character_id);
+        Ok(created)
+    }
+
+    /// Atomically consumes 1 unit of `item_id` and grants every rolled product in
+    /// `give` inside a single `IMMEDIATE` transaction.
+    pub fn open_extractable_item(
+        &mut self,
+        character_id: i64,
+        item_id: i64,
+        stackable: bool,
+        give: &[AddItemSpec],
+    ) -> io::Result<Vec<ItemRecord>> {
+        let world_data = self.world_data.clone();
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        flush_pending_chars_in_tx(&tx, &self.pending, &[character_id])?;
+        tx_require_character(&tx, character_id)?;
+
+        tx_consume_item(
+            &tx,
+            world_data.as_deref(),
+            character_id,
+            item_id,
+            1,
+            stackable,
+        )?;
+        let mut created = Vec::new();
+        for spec in give {
+            let added = tx_add_item(&tx, world_data.as_deref(), character_id, spec.clone())?;
+            created.extend(added);
+        }
+
+        tx.commit().map_err(sql_err)?;
+        self.pending.remove(&character_id);
+        Ok(created)
     }
 
     /// Atomically updates `(equipped, slot)` for one or more items of `character_id`.

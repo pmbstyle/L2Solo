@@ -673,8 +673,17 @@
       ]
     },
     "fishing.extractable_catch": {
-      "status": "core-only",
-      "reason": "parse_extractable_csv / roll_products have no call site in crates/l2-server/src/"
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/data_loader.rs",
+          "symbol": "parse_extractable_csv"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/items.rs",
+          "symbol": "roll_products"
+        }
+      ]
     },
     "geodata.astar_heuristic": {
       "status": "runtime-wired",
@@ -1489,8 +1498,17 @@
       ]
     },
     "rift.diamond_exchange": {
-      "status": "core-only",
-      "reason": "teleport.rs emits HTML bypass link only; no diamond-exchange handler exists in crates/l2-server/src/"
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/teleport.rs",
+          "symbol": "check_diamond_exchange"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/teleport.rs",
+          "symbol": "has_nearby_talk_npc"
+        }
+      ]
     },
     "rng.roll_semantics": {
       "status": "runtime-wired",
@@ -1542,12 +1560,30 @@
       "reason": "evaluate_ssq_certificates has no call site in crates/l2-server/src/"
     },
     "seven_signs.claim_and_cash": {
-      "status": "core-only",
-      "reason": "seven_signs.rs only renders status page 1; claim/cash handler has no call site in crates/l2-server/src/"
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/seven_signs.rs",
+          "symbol": "check_ancient_adena_cash"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/seven_signs.rs",
+          "symbol": "check_record_buy"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/seven_signs.rs",
+          "symbol": "evaluate_stone_exchange"
+        }
+      ]
     },
     "seven_signs.contribution_exchange": {
-      "status": "core-only",
-      "reason": "crates/l2-server/src/game_server/seven_signs.rs::seven_signs_bypass has no verified call site in non-test crates/l2-server/src/"
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/seven_signs.rs",
+          "symbol": "evaluate_stone_exchange"
+        }
+      ]
     },
     "seven_signs.faction_join": {
       "status": "runtime-wired",
@@ -1641,8 +1677,21 @@
       "reason": "siege_mass_teleporter_delay_ms has no call site in crates/l2-server/src/"
     },
     "siege.death_and_restart": {
-      "status": "core-only",
-      "reason": "select_siege_restart_destination has no call site in crates/l2-server/src/"
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/siege.rs",
+          "symbol": "select_siege_restart_destination"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/interaction.rs",
+          "symbol": "can_restart_at_castle"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/combat.rs",
+          "symbol": "can_restart_at_castle"
+        }
+      ]
     },
     "siege.registration_eligibility": {
       "status": "runtime-wired",

@@ -88,6 +88,10 @@ const BYPASS_HANDLERS: &[(&str, BypassHandler)] = &[
         super::teleport::handle_bypass_gatekeeper_quest,
     ),
     (
+        "diamond-exchange",
+        super::teleport::handle_bypass_diamond_exchange,
+    ),
+    (
         "cruma-tower-teleport",
         super::teleport::handle_bypass_cruma_tower_teleport,
     ),

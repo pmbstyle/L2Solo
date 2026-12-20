@@ -432,6 +432,82 @@ pub(super) fn castle_owner_id_for_clan(state: &WorldState, clan_id: i64) -> i32 
         .unwrap_or(0)
 }
 
+/// Defender restart coordinates inside `castle_id` from the C4 castle catalog.
+pub(super) fn castle_defender_restart_coords(castle_id: u32) -> Option<(i32, i32, i32)> {
+    let pos = if GLUDIO_DEF.id == castle_id {
+        GLUDIO_DEF.defender_restart
+    } else {
+        CASTLE_DEFS
+            .iter()
+            .find(|c| c.id == castle_id)?
+            .defender_restart
+    };
+    Some((
+        f64_to_i32(pos.loc_x),
+        f64_to_i32(pos.loc_y),
+        f64_to_i32(pos.loc_z),
+    ))
+}
+
+/// Computes `(restart_destination, active_siege, defender_castle_id)` via
+/// `l2_siege_core::rules::select_siege_restart_destination`.
+///
+/// `attacker_hq_alive` stays `false` until Siege HQ flags are spawned.
+pub(super) fn siege_restart_info(
+    state: &WorldState,
+    clan_id: i64,
+    x: f64,
+    y: f64,
+    z: f64,
+) -> (&'static str, bool, Option<u32>) {
+    let owned_castle_id = if clan_id > 0 {
+        castle_owner_id_for_clan(state, clan_id) as u32
+    } else {
+        0
+    };
+    let owns_castle = owned_castle_id > 0;
+    let participant = active_siege_participant(state, clan_id, x, y, z);
+    let owned_siege_active = owns_castle
+        && state
+            .sim
+            .living
+            .sieges
+            .iter()
+            .any(|c| c.id == owned_castle_id && c.active);
+    let is_defender =
+        owns_castle || matches!(participant, Some((_, SiegeFaction::Defender)));
+    let active_siege = participant.is_some() || owned_siege_active;
+    let dest = l2_siege_core::rules::select_siege_restart_destination(
+        false,
+        is_defender,
+        active_siege,
+    );
+    let defender_castle_id = if let Some((cid, SiegeFaction::Defender)) = participant {
+        Some(cid)
+    } else if owns_castle {
+        Some(owned_castle_id)
+    } else {
+        None
+    };
+    (dest, active_siege, defender_castle_id)
+}
+
+/// Whether the `Die` packet castle-restart button should be enabled and
+/// `RestartPoint(2)` accepted for this player.
+pub(super) fn can_restart_at_castle(
+    state: &WorldState,
+    clan_id: i64,
+    x: f64,
+    y: f64,
+    z: f64,
+) -> (bool, bool, Option<u32>) {
+    let (dest, active_siege, castle_id) = siege_restart_info(state, clan_id, x, y, z);
+    let valid_castle = castle_id.filter(|&cid| castle_defender_restart_coords(cid).is_some());
+    let castle_ok =
+        matches!(dest, "defenderCastle" | "massPlatform") && valid_castle.is_some();
+    (castle_ok, active_siege, valid_castle)
+}
+
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum SiegeFaction {

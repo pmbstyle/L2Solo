@@ -616,9 +616,21 @@ fn apply_damage_to_player(
         }
         // Die.js `ChargeLifecycle.clear`: drop sonic/force charges on death.
         super::skill_requirements::clear_charges(state, target_conn, outbound);
+        let victim_clan_id = state
+            .sessions
+            .get(&target_conn)
+            .and_then(|s| s.actor.as_ref().map(|a| a.clan_id))
+            .unwrap_or(0);
+        let (can_restart_castle, _, _) = super::siege::can_restart_at_castle(
+            state,
+            victim_clan_id,
+            f64::from(snap.x),
+            f64::from(snap.y),
+            f64::from(snap.z),
+        );
         let playable_kill =
             super::death::is_playable_death_source(state, player_id, attacker_id);
-        let die_pkt = encode_die(player_id as i32, false, false, false, false);
+        let die_pkt = encode_die(player_id as i32, false, false, can_restart_castle, false);
         broadcast_to_player_and_viewers(state, target_conn, &die_pkt, outbound);
         super::summon::unsummon_for_owner(state, i64::from(player_id), outbound);
         if playable_kill {
