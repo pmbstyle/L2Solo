@@ -138,6 +138,160 @@ pub fn evaluate_clan_hall_rent(
     }
 }
 
+/// Returns the weekly fee for a clan hall function `(kind, level)`.
+#[inline]
+pub fn clan_hall_function_fee(kind: &str, level: i64) -> Option<i64> {
+    let fee = match (kind, level) {
+        ("hp", 20) => 700,
+        ("hp", 40) => 800,
+        ("hp", 80) => 1000,
+        ("hp", 100) => 1167,
+        ("hp", 120) => 1500,
+        ("hp", 140) => 1750,
+        ("hp", 160) => 2000,
+        ("hp", 180) => 2250,
+        ("hp", 200) => 2500,
+        ("hp", 220) => 3250,
+        ("hp", 240) => 3750,
+        ("hp", 260) => 4250,
+        ("hp", 300) => 5167,
+        ("mp", 5) => 2000,
+        ("mp", 10) => 3750,
+        ("mp", 15) => 6500,
+        ("mp", 25) => 11250,
+        ("mp", 30) => 13750,
+        ("mp", 40) => 20000,
+        ("exp", 5) => 3000,
+        ("exp", 10) => 6000,
+        ("exp", 15) => 9000,
+        ("exp", 25) => 15000,
+        ("exp", 30) => 18000,
+        ("exp", 35) => 21000,
+        ("exp", 40) => 23334,
+        ("exp", 50) => 30000,
+        ("support", 1) => 2500,
+        ("support", 2) => 5000,
+        ("support", 3) => 7000,
+        ("support", 4) => 11000,
+        ("support", 5) => 21000,
+        ("support", 6) => 36000,
+        ("support", 7) => 37000,
+        ("support", 8) => 52000,
+        _ => return None,
+    };
+    Some(fee)
+}
+
+/// Allowed non-zero levels for `(grade, kind)` clan hall functions.
+#[inline]
+pub fn clan_hall_grade_levels(grade: i64, kind: &str) -> &'static [i64] {
+    match (grade, kind) {
+        (1, "hp") => &[40, 100, 160],
+        (1, "mp") => &[5, 15, 25],
+        (1, "exp") => &[5, 15, 30],
+        (1, "support") => &[1, 2, 4],
+        (2, "hp") => &[80, 140, 200, 260],
+        (2, "mp") => &[5, 15, 30],
+        (2, "exp") => &[5, 15, 25, 40],
+        (2, "support") => &[3, 4, 5],
+        (3, "hp") => &[80, 120, 180, 240, 300],
+        (3, "mp") => &[5, 15, 30, 40],
+        (3, "exp") => &[15, 25, 35, 50],
+        (3, "support") => &[3, 5, 7, 8],
+        _ => &[],
+    }
+}
+
+/// Outcome of configuring a clan hall function (`clan_hall.functions`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ClanHallFunctionSetOutcome {
+    pub ok: bool,
+    pub enabled: bool,
+    pub state_changed: bool,
+    pub error: Option<&'static str>,
+    pub fee: Option<i64>,
+    pub service_due_at_delta_ms: i64,
+    pub service_due_at_unchanged: bool,
+}
+
+/// Validates and evaluates a clan hall function configuration request.
+/// Configuring or rejecting a function never shifts `service_due_at`.
+#[allow(clippy::too_many_arguments)]
+#[inline]
+pub fn evaluate_clan_hall_function_set(
+    manager_npc: bool,
+    owner_clan: bool,
+    leader: bool,
+    service_due: bool,
+    grade: i64,
+    kind: &str,
+    level: i64,
+) -> ClanHallFunctionSetOutcome {
+    let deny = |error: &'static str| ClanHallFunctionSetOutcome {
+        ok: false,
+        enabled: false,
+        state_changed: false,
+        error: Some(error),
+        fee: None,
+        service_due_at_delta_ms: 0,
+        service_due_at_unchanged: true,
+    };
+    if !manager_npc || !owner_clan || !leader {
+        return deny("not_authorized");
+    }
+    if !service_due {
+        return deny("service_not_due");
+    }
+    let is_disable = level == 0;
+    let fee = if is_disable {
+        Some(0)
+    } else {
+        clan_hall_function_fee(kind, level)
+    };
+    let allowed = is_disable || clan_hall_grade_levels(grade, kind).contains(&level);
+    let Some(fee_val) = fee.filter(|_| allowed) else {
+        return deny("invalid_function");
+    };
+    ClanHallFunctionSetOutcome {
+        ok: true,
+        enabled: !is_disable,
+        state_changed: true,
+        error: None,
+        fee: Some(fee_val),
+        service_due_at_delta_ms: 0,
+        service_due_at_unchanged: true,
+    }
+}
+
+/// Evaluates whether the two-week rent reserve forces hall functions off.
+/// Returns `(disable, reserve)`.
+#[inline]
+pub fn evaluate_clan_hall_reserve(spendable: i64, due: i64, weekly_rent: i64) -> (bool, i64) {
+    let reserve_i128 = (weekly_rent.max(0) as i128) * 2;
+    let disable = (spendable as i128) < (due.max(0) as i128) + reserve_i128;
+    let reserve = reserve_i128.min(i64::MAX as i128) as i64;
+    (disable, reserve)
+}
+
+/// Evaluates `(fee, regen_multiplier, exp_restore)` for a clan hall function.
+/// Mirrors the pre-cutover oracle table formula `fee ? 1 + fee / 100 : 1`.
+#[inline]
+pub fn evaluate_clan_hall_regen(kind: &str, level: i64) -> (Option<i64>, f64, i64) {
+    let fee = clan_hall_function_fee(kind, level);
+    let mult = match fee {
+        Some(f) if f != 0 => 1.0 + (f as f64) / 100.0,
+        _ => 1.0,
+    };
+    let exp_restore = if kind == "exp" { level } else { 0 };
+    (fee, mult, exp_restore)
+}
+
+/// Evaluates clan hall door toggle permission.
+#[inline]
+pub fn clan_hall_can_toggle_door(is_owner: bool) -> bool {
+    is_owner
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -210,5 +364,31 @@ mod tests {
         assert!(!clan_hall_sale_cancel_locked(1000, 605_800));
         assert_eq!(evaluate_clan_hall_rent(0, 500_000, 1, 1000, 605_799, 604_800), (false, false, false, 0));
         assert_eq!(evaluate_clan_hall_rent(0, 500_000, 1, 1000, 605_800, 604_800), (false, true, true, 1));
+    }
+
+    #[test]
+    fn clan_hall_functions_match_c4() {
+        let ok = evaluate_clan_hall_function_set(true, true, true, true, 3, "hp", 180);
+        assert!(
+            ok.ok
+                && ok.enabled
+                && ok.state_changed
+                && ok.fee == Some(2250)
+                && ok.error.is_none()
+                && ok.service_due_at_delta_ms == 0
+                && ok.service_due_at_unchanged
+        );
+        let dis = evaluate_clan_hall_function_set(true, true, true, true, 3, "hp", 0);
+        assert!(dis.ok && !dis.enabled && dis.fee == Some(0));
+        assert_eq!(evaluate_clan_hall_function_set(false, true, true, true, 3, "hp", 180).error, Some("not_authorized"));
+        assert_eq!(evaluate_clan_hall_function_set(true, true, true, false, 3, "hp", 180).error, Some("service_not_due"));
+        assert_eq!(evaluate_clan_hall_function_set(true, true, true, true, 1, "hp", 180).error, Some("invalid_function"));
+        assert_eq!(evaluate_clan_hall_function_set(true, true, true, true, 3, "hp", 999).error, Some("invalid_function"));
+        assert_eq!(evaluate_clan_hall_reserve(999_999, 100_000, 500_000), (true, 1_000_000));
+        assert_eq!(evaluate_clan_hall_reserve(1_100_000, 100_000, 500_000), (false, 1_000_000));
+        assert_eq!(evaluate_clan_hall_regen("hp", 180), (Some(2250), 23.5, 0));
+        assert_eq!(evaluate_clan_hall_regen("exp", 50), (Some(30000), 301.0, 50));
+        assert!(clan_hall_can_toggle_door(true));
+        assert!(!clan_hall_can_toggle_door(false));
     }
 }

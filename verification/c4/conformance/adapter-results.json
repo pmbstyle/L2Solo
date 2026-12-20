@@ -522,13 +522,13 @@
       "vectors": 40
     },
     {
-      "executed": 0,
+      "executed": 16,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 15,
       "ruleId": "clan_hall.functions",
-      "supported": 0,
-      "unsupported": 0,
+      "supported": 15,
+      "unsupported": 1,
       "vectors": 16
     },
     {
@@ -2672,12 +2672,12 @@
       "vectors": 23
     },
     {
-      "executed": 0,
+      "executed": 15,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 15,
       "ruleId": "seven_signs.mammon_market_forge",
-      "supported": 0,
+      "supported": 15,
       "unsupported": 0,
       "vectors": 15
     },
@@ -2872,12 +2872,12 @@
       "vectors": 14
     },
     {
-      "executed": 0,
+      "executed": 2,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 2,
       "ruleId": "siege.structures_and_guards",
-      "supported": 0,
+      "supported": 2,
       "unsupported": 0,
       "vectors": 2
     },
@@ -3415,14 +3415,14 @@
   "schemaVersion": 1,
   "tool": "l2-c4-conformance",
   "totals": {
-    "executed": 7261,
+    "executed": 7294,
     "fail": 10,
-    "pass": 6648,
+    "pass": 6680,
     "rules": 316,
-    "rulesWithAdapter": 291,
-    "rulesWithAdapterExecution": 284,
-    "supported": 6658,
-    "unsupported": 603,
+    "rulesWithAdapter": 294,
+    "rulesWithAdapterExecution": 287,
+    "supported": 6690,
+    "unsupported": 604,
     "vectors": 7428
   },
   "unsupported": [
@@ -3509,6 +3509,12 @@
       "message": "arena.giran_zone: external lisvusArenaZones XML list not in data/",
       "ruleId": "arena.giran_zone",
       "vectorId": "arena-data-audit"
+    },
+    {
+      "file": "clan-hall.json",
+      "message": "clan_hall.functions: door-and-leave covers unmodeled runtime door/leave policy",
+      "ruleId": "clan_hall.functions",
+      "vectorId": "door-and-leave"
     },
     {
       "file": "clan-level.json",
