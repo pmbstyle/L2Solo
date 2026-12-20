@@ -23,8 +23,8 @@
         "bytes": 7401
       },
       "runtime-wiring.json": {
-        "sha256": "95f51932520920cd2cc7a7f6289d869f65581371be9966876baf9e4aeb394820",
-        "bytes": 59956
+        "sha256": "b5d442873110613131ab6c8c7704b3b4a5013d1164371cb8c6b1325c971f6353",
+        "bytes": 60960
       },
       "handoff-notes.md": {
         "sha256": "fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e",
@@ -188,8 +188,8 @@
       "violations": 0,
       "runtimeWiring": {
         "total": 219,
-        "runtimeWired": 179,
-        "coreOnly": 34,
+        "runtimeWired": 184,
+        "coreOnly": 29,
         "dataOnly": 6
       }
     }
@@ -7927,7 +7927,7 @@
       {
         "ruleId": "fishing.extractable_catch",
         "status": "pass",
-        "wiring": "core-only",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
@@ -8437,7 +8437,7 @@
       {
         "ruleId": "rift.diamond_exchange",
         "status": "pass",
-        "wiring": "core-only",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
@@ -8473,13 +8473,13 @@
       {
         "ruleId": "seven_signs.claim_and_cash",
         "status": "pass",
-        "wiring": "core-only",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "seven_signs.contribution_exchange",
         "status": "pass",
-        "wiring": "core-only",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
@@ -8545,7 +8545,7 @@
       {
         "ruleId": "siege.death_and_restart",
         "status": "pass",
-        "wiring": "core-only",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
@@ -8821,8 +8821,8 @@
     ],
     "runtimeWiring": {
       "total": 219,
-      "runtimeWired": 179,
-      "coreOnly": 34,
+      "runtimeWired": 184,
+      "coreOnly": 29,
       "dataOnly": 6
     },
     "existingTestsPass": true,

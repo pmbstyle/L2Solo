@@ -492,11 +492,15 @@ impl GameRuntime {
         location: i32,
         outbound: &mut Vec<OutboundCmd>,
     ) {
-        let Some((char_id, karma, head)) = state
+        let Some((char_id, clan_id, karma, head)) = state
             .sessions
             .get(&conn_id)
             .filter(|s| s.phase == ConnPhase::InWorld)
-            .and_then(|s| s.actor.as_ref().map(|a| (a.char_id, a.karma, a.head)))
+            .and_then(|s| {
+                s.actor
+                    .as_ref()
+                    .map(|a| (a.char_id, a.clan_id, a.karma, a.head))
+            })
         else {
             return;
         };
@@ -509,11 +513,25 @@ impl GameRuntime {
             return;
         }
 
-        // Delegate restart-location availability to l2-world-data::restart.
-        // Clan-hall, castle, and siege-HQ destinations are not modelled by the
-        // native runtime yet, so those capability flags remain false.
+        // Delegate siege restart eligibility to l2_siege_core::rules::select_siege_restart_destination
+        // and location availability to l2_world_data::restart. Clan-hall and siege-HQ
+        // destinations remain false until those subsystems spawn entities.
+        let (can_restart_castle, active_siege, castle_id_opt) = super::siege::can_restart_at_castle(
+            state,
+            clan_id,
+            f64::from(snap.x),
+            f64::from(snap.y),
+            f64::from(snap.z),
+        );
         let restart_decision = l2_world_data::restart::resolve_restart_location(
-            location, false, false, false, false, false, false, false,
+            location,
+            active_siege,
+            false,
+            can_restart_castle,
+            false,
+            false,
+            false,
+            false,
         );
         if !restart_decision.accepted {
             let fail = encode_action_failed();
@@ -521,10 +539,8 @@ impl GameRuntime {
             return;
         }
 
-        // Town restart resolves the pending death entitlement without restoring
-        // EXP (`Revive` -> `DeathExperience.clearPendingRestoration` with reason
-        // `restart_to_town`); clan-hall/castle/siege-flag destinations are not
-        // modelled by the native runtime yet and were rejected above.
+        // Non-resurrection restart resolves the pending death entitlement without
+        // restoring EXP (`Revive` -> `DeathExperience.clearPendingRestoration`).
         super::death::clear_pending_restoration_on_restart(
             &self.store,
             state,
@@ -532,37 +548,53 @@ impl GameRuntime {
             restart_decision.reason.unwrap_or("restart_to_town"),
         );
 
-        // `TownRespawn.restartCoords(actor)` (`RestartPoint` location 0): a
-        // positive-karma character restarts at its region group's C4 chaotic PK
-        // point (one RNG draw only when that group has a chaotic table);
-        // otherwise the regional town gatekeeper (dungeon override, respawn-zone
-        // polygon, region-cell group, nearest-town fallback, Floran -> Dion,
-        // gatekeeper offset (50, 0)). The old class starter spawn is no longer a
-        // town restart destination. The hot snapshot stores f32 positions and is
-        // rounded (`restart_lookup_coord`, half away from zero) before the map
-        // cell lookup; JS actor positions are integer movement positions, so a
-        // fractional snapshot within 0.5 of a cell boundary can round into the
-        // adjacent cell (documented caveat, unit-tested in l2-world-data).
-        let death_x = l2_world_data::restart::restart_lookup_coord(f64::from(snap.x));
-        let death_y = l2_world_data::restart::restart_lookup_coord(f64::from(snap.y));
-        let death_z = l2_world_data::restart::restart_lookup_coord(f64::from(snap.z));
-        let rng_roll = if l2_world_data::restart::restart_needs_roll(
-            death_x,
-            death_y,
-            Some(death_z),
-            karma,
-        ) {
-            state.npc_world.rng.next_f64()
+        let destination = if location == 2 {
+            if let Some((loc_x, loc_y, loc_z)) =
+                castle_id_opt.and_then(super::siege::castle_defender_restart_coords)
+            {
+                l2_world_data::restart::RestartDestination {
+                    loc_x,
+                    loc_y,
+                    loc_z,
+                }
+            } else {
+                let fail = encode_action_failed();
+                queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                return;
+            }
         } else {
-            0.0
+            // `TownRespawn.restartCoords(actor)` (`RestartPoint` location 0): a
+            // positive-karma character restarts at its region group's C4 chaotic PK
+            // point (one RNG draw only when that group has a chaotic table);
+            // otherwise the regional town gatekeeper (dungeon override, respawn-zone
+            // polygon, region-cell group, nearest-town fallback, Floran -> Dion,
+            // gatekeeper offset (50, 0)). The old class starter spawn is no longer a
+            // town restart destination. The hot snapshot stores f32 positions and is
+            // rounded (`restart_lookup_coord`, half away from zero) before the map
+            // cell lookup; JS actor positions are integer movement positions, so a
+            // fractional snapshot within 0.5 of a cell boundary can round into the
+            // adjacent cell (documented caveat, unit-tested in l2-world-data).
+            let death_x = l2_world_data::restart::restart_lookup_coord(f64::from(snap.x));
+            let death_y = l2_world_data::restart::restart_lookup_coord(f64::from(snap.y));
+            let death_z = l2_world_data::restart::restart_lookup_coord(f64::from(snap.z));
+            let rng_roll = if l2_world_data::restart::restart_needs_roll(
+                death_x,
+                death_y,
+                Some(death_z),
+                karma,
+            ) {
+                state.npc_world.rng.next_f64()
+            } else {
+                0.0
+            };
+            l2_world_data::restart::restart_coords(
+                death_x,
+                death_y,
+                Some(death_z),
+                karma,
+                rng_roll,
+            )
         };
-        let destination = l2_world_data::restart::restart_coords(
-            death_x,
-            death_y,
-            Some(death_z),
-            karma,
-            rng_roll,
-        );
 
         // Runtime reuses the stacked M2-3 resurrection helper; the D4 pure helper
         // l2_world_data::restart::respawn_hp is oracle-tested for parity.

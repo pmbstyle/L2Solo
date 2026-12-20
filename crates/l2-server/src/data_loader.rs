@@ -14,6 +14,7 @@ use std::sync::Arc;
 use l2_cold_world_core::rng::js_round;
 use l2_hot_combat_core::{is_undead_trait, DamageModifierStats, EffectStatModifiers};
 use l2_items_core::equipment_skills::weapon_sa_hp_drain_correction;
+use l2_items_core::extractable_items::{parse_extractable_csv, ExtractableEntry};
 use l2_items_core::recipe_items::{parse_recipes_csv, RecipeEntry};
 use l2_world_data::{
     ClassTemplate, ClassVitals, DropGroup, DropItemEntry, ExperienceTable, ItemTemplate,
@@ -383,6 +384,20 @@ impl fmt::Display for DataLoadError {
 
 impl std::error::Error for DataLoadError {}
 
+/// Dimensional Diamond exchange recipe (`data/Items/dimensional_diamond_exchanges.json`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DiamondExchangeRecipe {
+    pub item_id: u32,
+    pub cost: i64,
+}
+
+/// Gatekeeper Dimensional Diamond exchange catalog (`data/Items/dimensional_diamond_exchanges.json`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DiamondExchangeTable {
+    pub npcs: HashSet<u32>,
+    pub recipes: Vec<DiamondExchangeRecipe>,
+}
+
 /// Fully loaded static C4 world catalog and protocol metadata.
 pub struct LoadedWorldData {
     pub static_world: Arc<StaticWorldData>,
@@ -400,6 +415,10 @@ pub struct LoadedWorldData {
     pub html_pages: HashMap<String, String>,
     pub recipes_by_id: HashMap<i32, RecipeEntry>,
     pub recipes_by_item_id: HashMap<i32, RecipeEntry>,
+    /// Extractable item containers (`data/ExtractableItems/extractable_items.csv`) keyed by item `selfId`.
+    pub extractable_items: HashMap<u32, ExtractableEntry>,
+    /// Gatekeeper Dimensional Diamond exchange catalog (`data/Items/dimensional_diamond_exchanges.json`).
+    pub diamond_exchanges: DiamondExchangeTable,
     /// Weapon SA passive definitions keyed by item `selfId` (empty when the
     /// data directory has no `weapon_sa.json`).
     pub weapon_sa: HashMap<u32, WeaponSaDef>,
@@ -493,6 +512,8 @@ impl LoadedWorldData {
         apply_npc_passive_damage_modifiers(data_dir, &mut npc_templates)?;
         let html_pages = load_html_pages(data_dir)?;
         let (recipes_by_id, recipes_by_item_id) = load_recipes(data_dir)?;
+        let extractable_items = load_extractable_items(data_dir)?;
+        let diamond_exchanges = load_diamond_exchanges(data_dir)?;
         let weapon_sa = load_weapon_sa(data_dir)?;
         let npc_rewards = load_npc_rewards(data_dir)?;
 
@@ -533,6 +554,8 @@ impl LoadedWorldData {
             html_pages,
             recipes_by_id,
             recipes_by_item_id,
+            extractable_items,
+            diamond_exchanges,
             weapon_sa,
             npc_aggro_ranges,
             npc_clans,
@@ -1040,6 +1063,8 @@ impl LoadedWorldData {
             html_pages,
             recipes_by_id: HashMap::new(),
             recipes_by_item_id: HashMap::new(),
+            extractable_items: HashMap::new(),
+            diamond_exchanges: DiamondExchangeTable::default(),
             weapon_sa: HashMap::new(),
             npc_aggro_ranges: HashMap::new(),
             npc_clans: HashMap::new(),
@@ -1058,6 +1083,11 @@ impl LoadedWorldData {
         i32::try_from(self_id)
             .ok()
             .and_then(|id| self.recipes_by_item_id.get(&id))
+    }
+
+    #[inline]
+    pub fn extractable_by_item_id(&self, self_id: u32) -> Option<&ExtractableEntry> {
+        self.extractable_items.get(&self_id)
     }
 
     /// Return the template vitals `(max_hp, max_mp)` for `class_id` from `templates.json`.
@@ -2175,6 +2205,71 @@ fn load_recipes(
         }
     }
     Ok((by_id, by_item_id))
+}
+
+fn load_extractable_items(
+    data_dir: &Path,
+) -> Result<HashMap<u32, ExtractableEntry>, DataLoadError> {
+    let mut by_item_id = HashMap::new();
+    let csv_path = data_dir
+        .join("ExtractableItems")
+        .join("extractable_items.csv");
+    if !csv_path.exists() {
+        return Ok(by_item_id);
+    }
+    let raw = fs::read_to_string(&csv_path).map_err(|err| DataLoadError::Io {
+        path: csv_path.clone(),
+        message: err.to_string(),
+    })?;
+    for entry in parse_extractable_csv(&raw) {
+        if entry.self_id > 0 {
+            by_item_id
+                .entry(entry.self_id as u32)
+                .or_insert(entry);
+        }
+    }
+    Ok(by_item_id)
+}
+
+fn load_diamond_exchanges(data_dir: &Path) -> Result<DiamondExchangeTable, DataLoadError> {
+    let path = data_dir
+        .join("Items")
+        .join("dimensional_diamond_exchanges.json");
+    if !path.exists() {
+        return Ok(DiamondExchangeTable::default());
+    }
+    let root = read_json_file(&path)?;
+    let mut npcs = HashSet::new();
+    if let Some(arr) = root.get("npcs").and_then(JsonValue::as_array) {
+        for v in arr {
+            if let Some(id) = v.as_f64().and_then(|n| {
+                (n.is_finite() && n > 0.0).then_some(n as u32)
+            }) {
+                npcs.insert(id);
+            }
+        }
+    }
+    let mut recipes = Vec::new();
+    if let Some(arr) = root.get("recipes").and_then(JsonValue::as_array) {
+        for v in arr {
+            let Some(item_id) = v
+                .get("itemId")
+                .and_then(JsonValue::as_f64)
+                .and_then(|n| (n.is_finite() && n > 0.0).then_some(n as u32))
+            else {
+                continue;
+            };
+            let Some(cost) = v
+                .get("cost")
+                .and_then(JsonValue::as_f64)
+                .and_then(|n| (n.is_finite() && n > 0.0).then_some(n as i64))
+            else {
+                continue;
+            };
+            recipes.push(DiamondExchangeRecipe { item_id, cost });
+        }
+    }
+    Ok(DiamondExchangeTable { npcs, recipes })
 }
 
 /// Loads the passive part of `data/Items/weapon_sa.json` (`C4WeaponSA.effect`).

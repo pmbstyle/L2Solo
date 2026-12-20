@@ -1,7 +1,9 @@
 //! Inventory gear equip/unequip handlers (`UseItem` for wearables, `UnequipItem`)
 //! and actor combat-stat / load recomputation.
 
-use l2_c4_protocol::game_responses::{encode_action_failed, encode_console_text, ConsoleParam};
+use l2_c4_protocol::game_responses::{
+    encode_action_failed, encode_console_text, encode_speak, ConsoleParam,
+};
 use l2_hot_combat_core::shots::ShotKind;
 use l2_items_core::enchant_rules::resolve_enchant_scroll;
 use l2_items_core::paperdoll::{
@@ -15,7 +17,14 @@ use super::*;
 
 const CONSOLE_EQUIPPED: i32 = 49;
 const CONSOLE_UNEQUIPPED: i32 = 417;
+const CONSOLE_OBTAINED_ADENA: i32 = 28;
+const CONSOLE_OBTAINED_AMOUNT: i32 = 29;
+const CONSOLE_OBTAINED_SINGLE: i32 = 30;
+const CONSOLE_INVENTORY_FULL: i32 = 129;
+const CONSOLE_LOAD_LIMIT_EXCEEDED: i32 = 422;
+const CONSOLE_PARAM_NUMBER: i32 = 1;
 const CONSOLE_PARAM_ITEM: i32 = 3;
+const CHAT_SYSTEM: i32 = 10;
 const EXPAND_INVENTORY_SKILL_ID: i32 = 1372;
 
 #[inline]
@@ -517,6 +526,7 @@ impl GameRuntime {
         let target_id = i64::from(item_id);
         let mut enchant_scroll_use: Option<(i64, u32)> = None;
         let mut recipe_item_use: Option<(i64, u32)> = None;
+        let mut extractable_item_use: Option<(i64, u32)> = None;
         let mut shot_item_use: Option<u32> = None;
         let mut seven_signs_record = false;
         let console_msgs: Vec<Vec<u8>> = {
@@ -537,6 +547,13 @@ impl GameRuntime {
                 Vec::new()
             } else if self.world_data.recipe_by_item_id(target.self_id).is_some() {
                 recipe_item_use = Some((target.id, target.self_id));
+                Vec::new()
+            } else if self
+                .world_data
+                .extractable_by_item_id(target.self_id)
+                .is_some()
+            {
+                extractable_item_use = Some((target.id, target.self_id));
                 Vec::new()
             } else if resolve_enchant_scroll(target.self_id).is_some() {
                 enchant_scroll_use = Some((target.id, target.self_id));
@@ -633,6 +650,10 @@ impl GameRuntime {
             self.on_use_recipe_item(state, conn_id, rec_item_id, rec_self_id, outbound);
             return;
         }
+        if let Some((ext_item_id, ext_self_id)) = extractable_item_use {
+            self.on_use_extractable_item(state, conn_id, ext_item_id, ext_self_id, outbound);
+            return;
+        }
         if let Some((scroll_id, scroll_self_id)) = enchant_scroll_use {
             self.on_use_enchant_scroll(state, conn_id, scroll_id, scroll_self_id, outbound);
             return;
@@ -687,6 +708,232 @@ impl GameRuntime {
             conn_id,
             true,
             true,
+            true,
+            outbound,
+        );
+    }
+
+    fn on_use_extractable_item(
+        &self,
+        state: &mut WorldState,
+        conn_id: u64,
+        item_obj_id: i64,
+        item_self_id: u32,
+        outbound: &mut Vec<OutboundCmd>,
+    ) {
+        let Some(entry) = self.world_data.extractable_by_item_id(item_self_id) else {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        };
+        let Some((char_id, expand_inv_level, max_load, busy)) =
+            state.sessions.get(&conn_id).and_then(|s| {
+                let actor = s.actor.as_ref()?;
+                let busy = actor.private_store_type != 0
+                    || s.active_trade.is_some()
+                    || s.active_merchant_trade.is_some()
+                    || s.active_enchant_item.is_some();
+                Some((
+                    actor.char_id,
+                    actor.expand_inventory_level,
+                    actor.max_load,
+                    busy,
+                ))
+            })
+        else {
+            return;
+        };
+        if busy {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
+
+        let (race, items) = {
+            let Ok(st) = self.store.lock() else {
+                return;
+            };
+            let Some(ch) = st.character_by_id(char_id) else {
+                return;
+            };
+            (ch.race, ch.items)
+        };
+
+        let slot_limit = inventory_limit(race, expand_inv_level).max(0) as usize;
+        let mut current_load = 0.0f64;
+        let slot_rows: Vec<l2_items_core::shop_rules::InventorySlotItem> = items
+            .iter()
+            .filter(|it| it.amount > 0)
+            .map(|it| {
+                let wire = self.world_data.item_wire.get(&it.self_id);
+                let stackable = wire.is_some_and(|w| w.stackable);
+                if let Some(w) = wire {
+                    if w.mass.is_finite() && w.mass > 0.0 {
+                        current_load += (it.amount as f64) * w.mass;
+                    }
+                }
+                l2_items_core::shop_rules::InventorySlotItem {
+                    self_id: it.self_id,
+                    stackable,
+                    amount: it.amount,
+                    equipped: it.equipped,
+                }
+            })
+            .collect();
+        let summary = l2_items_core::shop_rules::account_inventory_slots(&slot_rows);
+        let base_used_slots = summary
+            .stack_kinds
+            .saturating_add(summary.non_stack_slots);
+        let base_seen_stack_ids: HashSet<u32> = items
+            .iter()
+            .filter(|it| {
+                it.amount > 0
+                    && it.enchant == 0
+                    && self
+                        .world_data
+                        .item_wire
+                        .get(&it.self_id)
+                        .is_some_and(|w| w.stackable)
+            })
+            .map(|it| it.self_id)
+            .collect();
+
+        // Worst-case pre-roll slot and weight check across all candidate product
+        // groups so a full or overweight inventory cannot roll-filter drops.
+        let mut worst_slots = base_used_slots;
+        let mut worst_mass = 0.0f64;
+        for group in &entry.products {
+            let mut group_slots = base_used_slots;
+            let mut group_seen = base_seen_stack_ids.clone();
+            let mut group_mass = 0.0f64;
+            let candidates = group.single.into_iter().chain(group.items.iter().copied());
+            for product in candidates {
+                if product.self_id <= 0 || product.amount <= 0 {
+                    continue;
+                }
+                let product_id = product.self_id as u32;
+                let amount = i64::from(product.amount);
+                let wire = self.world_data.item_wire.get(&product_id);
+                let stackable = wire.is_some_and(|w| w.stackable);
+                if let Some(w) = wire {
+                    if w.mass.is_finite() && w.mass > 0.0 {
+                        group_mass += (amount as f64) * w.mass;
+                    }
+                }
+                if stackable {
+                    if group_seen.insert(product_id) {
+                        group_slots = group_slots.saturating_add(1);
+                    }
+                } else {
+                    group_slots = group_slots.saturating_add(amount.max(0) as usize);
+                }
+            }
+            worst_slots = worst_slots.max(group_slots);
+            worst_mass = worst_mass.max(group_mass);
+        }
+        if worst_slots > slot_limit {
+            let full_msg = encode_console_text(CONSOLE_INVENTORY_FULL, &[]);
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &full_msg, outbound);
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
+        if max_load.is_finite() && max_load > 0.0 && current_load + worst_mass > max_load {
+            let weight_msg = encode_console_text(CONSOLE_LOAD_LIMIT_EXCEEDED, &[]);
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &weight_msg, outbound);
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
+
+        let rng_val = state.npc_world.rng.next_f64();
+        let rolled = l2_items_core::extractable_items::roll_products(&entry.products, rng_val);
+        let container_stackable = self
+            .world_data
+            .item_wire
+            .get(&item_self_id)
+            .is_some_and(|w| w.stackable);
+
+        let mut give_specs = Vec::with_capacity(rolled.len());
+        for product in &rolled {
+            let product_id = product.self_id as u32;
+            let amount = i64::from(product.amount);
+            let wire = self.world_data.item_wire.get(&product_id);
+            let stackable = wire.is_some_and(|w| w.stackable);
+            let name = wire.map(|w| w.name.clone()).unwrap_or_default();
+            give_specs.push(crate::persistence::AddItemSpec {
+                self_id: product_id,
+                name,
+                amount,
+                enchant: 0,
+                slot: 0,
+                stackable,
+            });
+        }
+
+        let committed = self
+            .store
+            .lock()
+            .ok()
+            .and_then(|mut st| {
+                st.open_extractable_item(char_id, item_obj_id, container_stackable, &give_specs)
+                    .ok()
+            })
+            .is_some();
+        if !committed {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
+
+        if rolled.is_empty() {
+            let msg = encode_speak(
+                char_id as i32,
+                CHAT_SYSTEM,
+                "",
+                "There was nothing found inside.",
+            );
+            queue_send(&mut state.sessions, conn_id, &msg, outbound);
+        } else {
+            for product in &rolled {
+                let product_id = product.self_id as u32;
+                let amount = product.amount;
+                let pkt = if product_id == l2_world_data::ADENA_ITEM_ID {
+                    encode_console_text(
+                        CONSOLE_OBTAINED_ADENA,
+                        &[ConsoleParam::Int {
+                            kind: CONSOLE_PARAM_NUMBER,
+                            value: amount,
+                        }],
+                    )
+                } else if amount > 1 {
+                    encode_console_text(
+                        CONSOLE_OBTAINED_AMOUNT,
+                        &[
+                            ConsoleParam::Int {
+                                kind: CONSOLE_PARAM_ITEM,
+                                value: product_id as i32,
+                            },
+                            ConsoleParam::Int {
+                                kind: CONSOLE_PARAM_NUMBER,
+                                value: amount,
+                            },
+                        ],
+                    )
+                } else {
+                    encode_console_text(CONSOLE_OBTAINED_SINGLE, &console_item(product_id))
+                };
+                queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+            }
+        }
+
+        refresh_actor_equipment_and_stats(
+            &self.world_data,
+            &self.store,
+            state,
+            conn_id,
+            false,
+            false,
             true,
             outbound,
         );
@@ -1787,6 +2034,191 @@ mod tests {
             user_info_pvp_flag(&last_user_info_body(&out2)),
             0,
             "unflagged crossing emits pvp_flag=0"
+        );
+    }
+
+    #[test]
+    fn extractable_item_consumes_container_and_grants_product_or_empty() {
+        // Real data contains 5134 -> 1835,300,100 (Compressed Soulshot Package: No-grade).
+        let (_dir, store, rt, mut state, char_id) = real_data_actor(
+            "extractable-positive",
+            vec![NewItemSpec {
+                self_id: 5134,
+                name: String::new(),
+                amount: 2,
+                equipped: false,
+                slot: 0,
+                class1: 0,
+                class2: 0,
+            }],
+            Vec::new(),
+            500.0,
+        );
+        let box_obj_id = store
+            .lock()
+            .unwrap()
+            .character_by_id(char_id)
+            .unwrap()
+            .items
+            .iter()
+            .find(|it| it.self_id == 5134)
+            .unwrap()
+            .id as i32;
+        let mut out = Vec::new();
+        rt.on_use_item(&mut state, 1, box_obj_id, &mut out);
+        assert!(!opcodes_of(&out).contains(&0x25), "should not send ActionFailed");
+        let items = store.lock().unwrap().character_by_id(char_id).unwrap().items;
+        assert_eq!(
+            items.iter().filter(|it| it.self_id == 5134).map(|it| it.amount).sum::<i64>(),
+            1,
+            "should consume 1 container"
+        );
+        assert_eq!(
+            items.iter().filter(|it| it.self_id == 1835).map(|it| it.amount).sum::<i64>(),
+            300,
+            "should grant 300 Soulshots"
+        );
+
+        // Positive control for empty roll (-1,0,100): consumes 1 cleanly, grants nothing, no crash.
+        let (_dir2, store2, mut rt2, mut state2, char_id2) = real_data_actor(
+            "extractable-empty",
+            vec![NewItemSpec {
+                self_id: 6411,
+                name: "Test Fish".to_string(),
+                amount: 1,
+                equipped: false,
+                slot: 0,
+                class1: 4,
+                class2: 0,
+            }],
+            Vec::new(),
+            500.0,
+        );
+        let mut wd_empty = LoadedWorldData::minimal_builtin();
+        wd_empty.extractable_items.insert(
+            6411,
+            l2_items_core::extractable_items::parse_extractable_csv("6411;-1,0,100\n")
+                .into_iter()
+                .next()
+                .unwrap(),
+        );
+        rt2.world_data = Arc::new(wd_empty);
+        let fish_obj_id = store2
+            .lock()
+            .unwrap()
+            .character_by_id(char_id2)
+            .unwrap()
+            .items
+            .iter()
+            .find(|it| it.self_id == 6411)
+            .unwrap()
+            .id as i32;
+        let mut out2 = Vec::new();
+        rt2.on_use_item(&mut state2, 1, fish_obj_id, &mut out2);
+        assert!(!opcodes_of(&out2).contains(&0x25));
+        let items2 = store2.lock().unwrap().character_by_id(char_id2).unwrap().items;
+        assert_eq!(items2.iter().filter(|it| it.self_id == 6411).count(), 0);
+
+        // Negative control: unknown non-wearable item (Adena 57) fails without consuming.
+        let (_dir3, store3, rt3, mut state3, char_id3) = real_data_actor(
+            "extractable-negative",
+            vec![NewItemSpec {
+                self_id: 57,
+                name: "Adena".to_string(),
+                amount: 50,
+                equipped: false,
+                slot: 0,
+                class1: 4,
+                class2: 4,
+            }],
+            Vec::new(),
+            500.0,
+        );
+        let adena_obj_id = store3
+            .lock()
+            .unwrap()
+            .character_by_id(char_id3)
+            .unwrap()
+            .items[0]
+            .id as i32;
+        let mut out3 = Vec::new();
+        rt3.on_use_item(&mut state3, 1, adena_obj_id, &mut out3);
+        assert!(opcodes_of(&out3).contains(&0x25), "unknown item must send ActionFailed");
+        assert_eq!(
+            store3.lock().unwrap().character_by_id(char_id3).unwrap().items[0].amount,
+            50
+        );
+
+        // Negative controls on real extractable 5134: busy, overweight, and full-inventory
+        // must all reject BEFORE consuming or rolling.
+        let (_dir4, store4, rt4, mut state4, char_id4) = real_data_actor(
+            "extractable-guards",
+            vec![NewItemSpec {
+                self_id: 5134,
+                name: String::new(),
+                amount: 1,
+                equipped: false,
+                slot: 0,
+                class1: 0,
+                class2: 0,
+            }],
+            Vec::new(),
+            500.0,
+        );
+        let box4_id = store4
+            .lock()
+            .unwrap()
+            .character_by_id(char_id4)
+            .unwrap()
+            .items[0]
+            .id as i32;
+        // Busy (active private store)
+        state4.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().private_store_type = 1;
+        let mut out4 = Vec::new();
+        rt4.on_use_item(&mut state4, 1, box4_id, &mut out4);
+        assert!(opcodes_of(&out4).contains(&0x25));
+        assert_eq!(store4.lock().unwrap().character_by_id(char_id4).unwrap().items[0].amount, 1);
+        state4.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().private_store_type = 0;
+        // Overweight (max_load smaller than 300 Soulshots)
+        state4.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().max_load = 1.0;
+        out4.clear();
+        rt4.on_use_item(&mut state4, 1, box4_id, &mut out4);
+        assert!(opcodes_of(&out4).contains(&0x25));
+        assert_eq!(store4.lock().unwrap().character_by_id(char_id4).unwrap().items[0].amount, 1);
+        state4.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().max_load = 999_999.0;
+        // Full inventory (80 non-stackable slots used for race 0)
+        {
+            let mut st = store4.lock().unwrap();
+            for _ in 0..80 {
+                st.add_item(
+                    char_id4,
+                    crate::persistence::AddItemSpec {
+                        self_id: 2369,
+                        name: "Squire's Sword".to_string(),
+                        amount: 1,
+                        enchant: 0,
+                        slot: 0,
+                        stackable: false,
+                    },
+                )
+                .unwrap();
+            }
+        }
+        out4.clear();
+        rt4.on_use_item(&mut state4, 1, box4_id, &mut out4);
+        assert!(opcodes_of(&out4).contains(&0x25));
+        assert_eq!(
+            store4
+                .lock()
+                .unwrap()
+                .character_by_id(char_id4)
+                .unwrap()
+                .items
+                .iter()
+                .filter(|it| it.self_id == 5134)
+                .map(|it| it.amount)
+                .sum::<i64>(),
+            1
         );
     }
 }

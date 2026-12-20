@@ -1000,6 +1000,259 @@ pub(super) fn handle_bypass_gatekeeper_quest(
     );
 }
 
+fn diamond_exchange_html(
+    world_data: &LoadedWorldData,
+    notice: &str,
+) -> String {
+    let mut body = String::new();
+    if !notice.is_empty() {
+        body.push_str(&format!("{}<br><br>", super::npc_dialog::html_esc(notice)));
+    }
+    body.push_str("Dimensional Diamond Exchange:<br>");
+    if world_data.diamond_exchanges.recipes.is_empty() {
+        body.push_str("No exchanges are currently available.<br>");
+    } else {
+        for recipe in &world_data.diamond_exchanges.recipes {
+            let fallback = format!("Item #{}", recipe.item_id);
+            let name = world_data
+                .item_wire
+                .get(&recipe.item_id)
+                .map(|w| w.name.as_str())
+                .unwrap_or(&fallback);
+            body.push_str(&format!(
+                r#"<a action="bypass -h diamond-exchange {}">{} ({} Dimensional Diamonds)</a><br1>"#,
+                recipe.item_id,
+                super::npc_dialog::html_esc(name),
+                recipe.cost
+            ));
+        }
+    }
+    format!("<html><body>{body}</body></html>")
+}
+
+/// Handles `bypass -h diamond-exchange [itemId]` (Gatekeeper Dimensional Diamond -> SoE exchange).
+pub(super) fn handle_bypass_diamond_exchange(
+    runtime: &GameRuntime,
+    state: &mut WorldState,
+    conn_id: u64,
+    parts: &[&str],
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    const DIMENSIONAL_DIAMOND_ID: u32 = 7562;
+
+    let Some((char_id, expand_inv_level, max_load, busy, talk)) =
+        state.sessions.get(&conn_id).and_then(|s| {
+            if s.phase != ConnPhase::InWorld {
+                return None;
+            }
+            let actor = s.actor.as_ref()?;
+            let talk = s.active_npc_talk.clone()?;
+            let busy = actor.private_store_type != 0
+                || s.active_trade.is_some()
+                || s.active_merchant_trade.is_some()
+                || s.active_enchant_item.is_some();
+            Some((
+                actor.char_id,
+                actor.expand_inventory_level,
+                actor.max_load,
+                busy,
+                talk,
+            ))
+        })
+    else {
+        return;
+    };
+
+    if !DIAMOND_EXCHANGE_NPCS.contains(&talk.self_id)
+        || !runtime
+            .world_data
+            .diamond_exchanges
+            .npcs
+            .contains(&talk.self_id)
+    {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+
+    let near_npc = has_nearby_talk_npc(state, conn_id).is_some();
+    if !near_npc {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+
+    let Some(raw_item_id) = parts.get(1).copied().filter(|s| !s.is_empty()) else {
+        let html = diamond_exchange_html(&runtime.world_data, "");
+        send_npc_html(&mut state.sessions, conn_id, talk.object_id, &html, outbound);
+        return;
+    };
+
+    let Ok(reward_id) = raw_item_id.parse::<u32>() else {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    };
+    let recipe = runtime
+        .world_data
+        .diamond_exchanges
+        .recipes
+        .iter()
+        .find(|r| r.item_id == reward_id)
+        .copied();
+    let (cost, recipe_exists) = match recipe {
+        Some(r) => (r.cost, true),
+        None => (0, false),
+    };
+
+    let wire = runtime.world_data.item_wire.get(&reward_id);
+    let reward_stackable = wire.is_some_and(|w| w.stackable);
+    let reward_mass = wire
+        .map(|w| if w.mass.is_finite() && w.mass > 0.0 { w.mass } else { 0.0 })
+        .unwrap_or(0.0);
+    let reward_name = wire
+        .map(|w| w.name.clone())
+        .unwrap_or_else(|| format!("Item #{reward_id}"));
+
+    let (diamonds_held, free_slot, stack_ok, current_load) = {
+        let Ok(st) = runtime.store.lock() else {
+            return;
+        };
+        let Some(ch) = st.character_by_id(char_id) else {
+            return;
+        };
+        let diamonds_held = ch
+            .items
+            .iter()
+            .filter(|it| it.self_id == DIMENSIONAL_DIAMOND_ID && !it.equipped && it.amount > 0)
+            .map(|it| it.amount)
+            .fold(0i64, i64::saturating_add);
+        let slot_limit = inventory_limit(ch.race, expand_inv_level).max(0) as usize;
+        let mut current_load = 0.0f64;
+        let mut slot_rows = Vec::with_capacity(ch.items.len());
+        let mut existing_reward_stack: Option<i64> = None;
+        for it in &ch.items {
+            if it.amount <= 0 {
+                continue;
+            }
+            let w = runtime.world_data.item_wire.get(&it.self_id);
+            let stackable = w.is_some_and(|m| m.stackable);
+            if let Some(m) = w {
+                if m.mass.is_finite() && m.mass > 0.0 {
+                    current_load += (it.amount as f64) * m.mass;
+                }
+            }
+            if reward_stackable && it.self_id == reward_id && it.enchant == 0 {
+                existing_reward_stack = Some(
+                    existing_reward_stack
+                        .unwrap_or(0)
+                        .saturating_add(it.amount),
+                );
+            }
+            slot_rows.push(l2_items_core::shop_rules::InventorySlotItem {
+                self_id: it.self_id,
+                stackable,
+                amount: it.amount,
+                equipped: it.equipped,
+            });
+        }
+        let summary = l2_items_core::shop_rules::account_inventory_slots(&slot_rows);
+        let used_slots = summary
+            .stack_kinds
+            .saturating_add(summary.non_stack_slots);
+        let free_slot = existing_reward_stack.is_some() || used_slots < slot_limit;
+        let stack_ok = existing_reward_stack
+            .is_none_or(|cur| cur.checked_add(1).is_some_and(|total| total <= i64::from(i32::MAX)));
+        (
+            diamonds_held,
+            free_slot,
+            stack_ok,
+            current_load.ceil().max(0.0) as i64,
+        )
+    };
+
+    let delta_mass = reward_mass.ceil().max(0.0) as i64;
+    let max_load_i64 = if max_load.is_finite() && max_load > 0.0 {
+        max_load.floor() as i64
+    } else {
+        i64::MAX
+    };
+    let in_catalog = runtime
+        .world_data
+        .diamond_exchanges
+        .npcs
+        .contains(&talk.self_id);
+    let outcome = l2_siege_core::seven_signs::check_diamond_exchange(
+        near_npc,
+        in_catalog,
+        busy,
+        diamonds_held,
+        cost,
+        recipe_exists,
+        reward_stackable && stack_ok,
+        free_slot,
+        current_load,
+        delta_mass,
+        max_load_i64,
+    );
+    if !outcome.ok || !stack_ok || !free_slot {
+        let notice = if !recipe_exists {
+            "Unknown exchange item."
+        } else if diamonds_held < cost {
+            "You do not have enough Dimensional Diamonds."
+        } else if !free_slot {
+            "Your inventory is full."
+        } else {
+            "You cannot complete that exchange right now."
+        };
+        let html = diamond_exchange_html(&runtime.world_data, notice);
+        send_npc_html(&mut state.sessions, conn_id, talk.object_id, &html, outbound);
+        return;
+    }
+
+    let give_spec = crate::persistence::AddItemSpec {
+        self_id: reward_id,
+        name: reward_name.clone(),
+        amount: outcome.scrolls_after,
+        enchant: 0,
+        slot: 0,
+        stackable: reward_stackable,
+    };
+    let committed = runtime
+        .store
+        .lock()
+        .ok()
+        .and_then(|mut st| {
+            st.exchange_items(
+                char_id,
+                &[(DIMENSIONAL_DIAMOND_ID, cost)],
+                &[give_spec],
+            )
+            .ok()
+        })
+        .is_some();
+    if !committed {
+        let fail = encode_action_failed();
+        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+        return;
+    }
+    refresh_actor_equipment_and_stats(
+        &runtime.world_data,
+        &runtime.store,
+        state,
+        conn_id,
+        false,
+        false,
+        true,
+        outbound,
+    );
+    let html = diamond_exchange_html(
+        &runtime.world_data,
+        &format!("Exchanged {cost} Dimensional Diamonds for 1 {reward_name}."),
+    );
+    send_npc_html(&mut state.sessions, conn_id, talk.object_id, &html, outbound);
+}
+
 /// Handles `bypass -h cruma-tower-teleport [routeId]` (`CrumaTowerTeleport.js`).
 pub(super) fn handle_bypass_cruma_tower_teleport(
     runtime: &GameRuntime,
@@ -1888,5 +2141,111 @@ mod tests {
         assert!((f64::from(adm_snap.y) - 147943.0).abs() <= 100.0);
         assert_eq!(adm_snap.z as i32, -3404);
         assert!(state.npc_world.summons[&summon_id].follow_owner);
+    }
+
+    #[test]
+    fn diamond_exchange_menu_and_exchange_contract() {
+        let (_temp, runtime) = setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        let char_id = add_player_in_world(&runtime, &mut state, 1, "headless_1", "DiaHero", 83400, 147943, -3404, 0);
+        let gk_obj = spawn_npc_in_world(&runtime.world_data, &mut state, 7059, 83410, 147943, -3404);
+        let non_gk_obj = spawn_npc_in_world(&runtime.world_data, &mut state, 7001, 83420, 147943, -3404);
+        runtime.store.lock().unwrap().add_item(
+            char_id,
+            crate::persistence::AddItemSpec {
+                self_id: 7562,
+                name: "Dimensional Diamond".to_string(),
+                amount: 6,
+                enchant: 0,
+                slot: 0,
+                stackable: true,
+            },
+        ).unwrap();
+
+        let html_of = |pkts: &[Vec<u8>]| -> String {
+            pkts.iter().find_map(|p| {
+                if p.first() == Some(&0x0f) {
+                    let mut r = PacketReader::new(p);
+                    let _ = r.read_d();
+                    r.read_s().ok()
+                } else {
+                    None
+                }
+            }).unwrap_or_default()
+        };
+        let has_action_failed = |pkts: &[Vec<u8>]| pkts.iter().any(|p| p.first() == Some(&0x25));
+        let item_amount = |cid: i64, self_id: u32| -> i64 {
+            runtime.store.lock().unwrap().character_by_id(cid).unwrap().items
+                .iter().filter(|it| it.self_id == self_id && it.amount > 0).map(|it| it.amount).sum()
+        };
+
+        // Positive: eligible Gatekeeper 7059 opens exchange menu listing recipe 7117.
+        state.sessions.get_mut(&1).unwrap().active_npc_talk = Some(ActiveNpcTalk {
+            self_id: 7059,
+            object_id: gk_obj,
+            name: "Wilford".to_string(),
+            title: String::new(),
+        });
+        let mut out = Vec::new();
+        runtime.on_html_link(&mut state, 1, "diamond-exchange", &mut out);
+        let pkts = packets_for(&out, 1);
+        assert!(html_of(&pkts).contains("diamond-exchange 7117"), "expected NpcHtml menu with recipe 7117");
+
+        // Positive: exchange 5 diamonds for Scroll of Escape: Talking Island (7117).
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "diamond-exchange 7117", &mut out);
+        let pkts = packets_for(&out, 1);
+        assert!(html_of(&pkts).contains("Exchanged 5 Dimensional Diamonds"));
+        assert_eq!(item_amount(char_id, 7562), 1);
+        assert_eq!(item_amount(char_id, 7117), 1);
+
+        // Negative: only 1 diamond left, cannot buy another 5-diamond scroll.
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "diamond-exchange 7117", &mut out);
+        let pkts = packets_for(&out, 1);
+        assert!(html_of(&pkts).contains("do not have enough Dimensional Diamonds"));
+        assert_eq!(item_amount(char_id, 7562), 1);
+        assert_eq!(item_amount(char_id, 7117), 1);
+
+        // Negative: unknown recipe rejected.
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "diamond-exchange 99999", &mut out);
+        assert!(html_of(&packets_for(&out, 1)).contains("Unknown exchange item"));
+
+        // Negative: ineligible NPC 7001 rejected even with enough diamonds.
+        runtime.store.lock().unwrap().add_item(
+            char_id,
+            crate::persistence::AddItemSpec {
+                self_id: 7562,
+                name: "Dimensional Diamond".to_string(),
+                amount: 10,
+                enchant: 0,
+                slot: 0,
+                stackable: true,
+            },
+        ).unwrap();
+        state.sessions.get_mut(&1).unwrap().active_npc_talk = Some(ActiveNpcTalk {
+            self_id: 7001,
+            object_id: non_gk_obj,
+            name: "OtherNpc".to_string(),
+            title: String::new(),
+        });
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "diamond-exchange 7117", &mut out);
+        assert!(has_action_failed(&packets_for(&out, 1)));
+        assert_eq!(item_amount(char_id, 7117), 1);
+
+        // Negative: active private store (private_store_type != 0) is rejected even on eligible NPC.
+        state.sessions.get_mut(&1).unwrap().active_npc_talk = Some(ActiveNpcTalk {
+            self_id: 7059,
+            object_id: gk_obj,
+            name: "Wilford".to_string(),
+            title: String::new(),
+        });
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().private_store_type = 1;
+        out.clear();
+        runtime.on_html_link(&mut state, 1, "diamond-exchange 7117", &mut out);
+        assert!(html_of(&packets_for(&out, 1)).contains("cannot complete that exchange"));
+        assert_eq!(item_amount(char_id, 7117), 1);
     }
 }

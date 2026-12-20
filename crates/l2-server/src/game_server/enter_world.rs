@@ -417,7 +417,14 @@ impl GameRuntime {
         );
 
         if is_dead {
-            let die_pkt = encode_die(entity_id as i32, false, false, false, false);
+            let (can_restart_castle, _, _) = super::siege::can_restart_at_castle(
+                state,
+                ch.clan_id,
+                f64::from(ch.loc_x),
+                f64::from(ch.loc_y),
+                f64::from(ch.loc_z),
+            );
+            let die_pkt = encode_die(entity_id as i32, false, false, can_restart_castle, false);
             broadcast_to_player_and_viewers(state, conn_id, &die_pkt, outbound);
         } else {
             super::movement::sync_water_state(

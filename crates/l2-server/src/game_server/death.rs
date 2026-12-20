@@ -2958,4 +2958,79 @@ mod tests {
         assert!(outside.eligible);
         assert!(outside.exp_lost > 0);
     }
+
+    #[test]
+    fn siege_restart_routes_owner_and_defender_to_castle_and_denies_non_owner() {
+        let (_temp, runtime, conn_id, char_id) = setup_runtime(40, 1_000_000, 0, 0, false);
+        let mut state = runtime.state.lock().unwrap();
+
+        // Gludio castle id=1; owner clan 77.
+        let gludio_restart = super::super::siege::castle_defender_restart_coords(1).unwrap();
+        state.sim.living.sieges.push(super::super::living_world::CastleState {
+            id: 1,
+            name: "Gludio".to_string(),
+            starts_at: 0,
+            ends_at: 0,
+            active: false,
+            owner_clan_id: Some(77),
+            attacker_clan_id: None,
+            tax_percent: 0,
+            treasury: 0,
+            registrations: Vec::new(),
+            score: 0.0,
+            herald_x: 0,
+            herald_y: 0,
+            herald_z: 0,
+            interval_ms: 0,
+            lead_ms: 0,
+            duration_ms: 0,
+            route: None,
+            route_requested: false,
+        });
+
+        // Negative control: non-owner cannot restart at castle (location 2).
+        state.sessions.get_mut(&conn_id).unwrap().actor.as_mut().unwrap().clan_id = 99;
+        let _ = state.hot_world.set_flags(char_id as u32, FLAG_REAL_PLAYER); // dead
+        let (can_castle_non, _, _) = super::super::siege::can_restart_at_castle(&state, 99, 0.0, 0.0, 0.0);
+        assert!(!can_castle_non);
+        let mut out = Vec::new();
+        runtime.on_restart_point(&mut state, conn_id, 2, &mut out);
+        assert!(
+            out.iter().any(|cmd| match cmd {
+                OutboundCmd::Send(_, frame) => unframe_body(frame).is_ok_and(|b| b.first() == Some(&0x25)),
+                _ => false,
+            }),
+            "non-owner RestartPoint(2) must send ActionFailed"
+        );
+
+        // Positive: castle owner outside siege gets defenderCastle -> castle restart button enabled.
+        state.sessions.get_mut(&conn_id).unwrap().actor.as_mut().unwrap().clan_id = 77;
+        let (dest_peace, active_peace, cid_peace) =
+            super::super::siege::siege_restart_info(&state, 77, 0.0, 0.0, 0.0);
+        assert_eq!((dest_peace, active_peace, cid_peace), ("defenderCastle", false, Some(1)));
+        let (can_castle_owner, _, _) = super::super::siege::can_restart_at_castle(&state, 77, 0.0, 0.0, 0.0);
+        assert!(can_castle_owner);
+        out.clear();
+        runtime.on_restart_point(&mut state, conn_id, 2, &mut out);
+        let snap = state.hot_world.get_entity(char_id as u32).unwrap();
+        assert_eq!((snap.x as i32, snap.y as i32, snap.z as i32), gludio_restart);
+        assert_ne!(snap.flags & FLAG_ALIVE, 0);
+
+        // Positive: active siege routes owner to massPlatform -> still castle restart enabled.
+        state.sim.living.sieges[0].active = true;
+        let (dest_war, active_war, cid_war) =
+            super::super::siege::siege_restart_info(&state, 77, 0.0, 0.0, 0.0);
+        assert_eq!((dest_war, active_war, cid_war), ("massPlatform", true, Some(1)));
+
+        // Positive: non-owner routed to town on location 0.
+        state.sessions.get_mut(&conn_id).unwrap().actor.as_mut().unwrap().clan_id = 0;
+        let _ = state.hot_world.set_flags(char_id as u32, FLAG_REAL_PLAYER); // dead
+        let (dest_town, _, _) = super::super::siege::siege_restart_info(&state, 0, 0.0, 0.0, 0.0);
+        assert_eq!(dest_town, "town");
+        out.clear();
+        runtime.on_restart_point(&mut state, conn_id, 0, &mut out);
+        let snap_town = state.hot_world.get_entity(char_id as u32).unwrap();
+        assert_ne!((snap_town.x as i32, snap_town.y as i32, snap_town.z as i32), gludio_restart);
+        assert_ne!(snap_town.flags & FLAG_ALIVE, 0);
+    }
 }

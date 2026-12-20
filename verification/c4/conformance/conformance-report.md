@@ -10,7 +10,7 @@
 | adapter-results.json | `6b85f5412f6f60940c90c1fcdca8cc1ba1dc78a94e791cecb29c9e76165a9183` | 197,145 |
 | existing-test-results.json | `b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6` | 6,341 |
 | blocking-rules.json | `831e532be0c852762d8cdaa048100c190ca3cbbe1d0c91ea9370ba4182e4c683` | 7,401 |
-| runtime-wiring.json | `95f51932520920cd2cc7a7f6289d869f65581371be9966876baf9e4aeb394820` | 59,956 |
+| runtime-wiring.json | `b5d442873110613131ab6c8c7704b3b4a5013d1164371cb8c6b1325c971f6353` | 60,960 |
 | handoff-notes.md | `fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e` | 65,969 |
 | verification/c4/reference-divergences.json | `35e489fa76b737c37f57cb5468a85e49372a3d8b3ccd15e2a988678094514627` | 738,814 |
 | divergence-crosswalk.json | `acdd59d6daa26b8b0aefec301a5bc47c1625c2dcf86a2eb048f9bc68dffedb2b` | 2,876 |
@@ -40,7 +40,7 @@
 | Model correction status | 11 decision(s); pending model correction: 0 rule(s) (-); follow-up: 0; open: 0 |
 | Pending model correction rules | none |
 | Blocking gate | PASS - 219 blocking rule(s) configured; existing tests pass |
-| Runtime wiring breakdown | runtime-wired 179 / core-only 34 / data-only 6 (total 219) |
+| Runtime wiring breakdown | runtime-wired 184 / core-only 29 / data-only 6 (total 219) |
 
 ## Advisory vs blocking groups
 
@@ -124,7 +124,7 @@ Every rule starts advisory. A rule or cohesive group is promoted to `blocking-ru
 | `exp.party_bonus_table` | pass | runtime-wired | - |
 | `exp.party_shares` | pass | runtime-wired | - |
 | `exp.party_valid_cutoff` | pass | runtime-wired | - |
-| `fishing.extractable_catch` | pass | core-only | - |
+| `fishing.extractable_catch` | pass | runtime-wired | - |
 | `geodata.astar_heuristic` | pass | runtime-wired | - |
 | `geodata.cell_step_rule` | pass | runtime-wired | - |
 | `geodata.region_cell_index` | pass | runtime-wired | - |
@@ -209,14 +209,14 @@ Every rule starts advisory. A rule or cohesive group is promoted to `blocking-ru
 | `resurrect.pet` | pass | core-only | - |
 | `resurrect.restore_percent` | pass | runtime-wired | - |
 | `resurrect.skill_recovery` | pass | runtime-wired | - |
-| `rift.diamond_exchange` | pass | core-only | - |
+| `rift.diamond_exchange` | pass | runtime-wired | - |
 | `rng.roll_semantics` | pass | runtime-wired | - |
 | `sa.attack_angle` | pass | runtime-wired | - |
 | `sa.weapon_passives` | pass | runtime-wired | - |
 | `servitor.exp_penalty` | pass | core-only | - |
 | `seven_signs.certificates` | pass | core-only | - |
-| `seven_signs.claim_and_cash` | pass | core-only | - |
-| `seven_signs.contribution_exchange` | pass | core-only | - |
+| `seven_signs.claim_and_cash` | pass | runtime-wired | - |
+| `seven_signs.contribution_exchange` | pass | runtime-wired | - |
 | `seven_signs.faction_join` | pass | runtime-wired | - |
 | `seven_signs.festival_round` | pass | core-only | - |
 | `seven_signs.mammon_market_forge` | pass | core-only | - |
@@ -227,7 +227,7 @@ Every rule starts advisory. A rule or cohesive group is promoted to `blocking-ru
 | `shot.damage_heal_multipliers` | pass | runtime-wired | - |
 | `shot.loading_consumption` | pass | runtime-wired | - |
 | `siege.castle_services_and_recovery` | pass | core-only | - |
-| `siege.death_and_restart` | pass | core-only | - |
+| `siege.death_and_restart` | pass | runtime-wired | - |
 | `siege.registration_eligibility` | pass | runtime-wired | - |
 | `siege.relation_bits` | pass | runtime-wired | - |
 | `siege.structures_and_guards` | pass | core-only | - |
