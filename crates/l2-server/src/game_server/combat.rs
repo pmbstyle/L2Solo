@@ -5988,7 +5988,7 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
             .npc_world
             .npcs
             .values()
-            .find(|n| n.id != gremlin_id)
+            .find(|n| n.template.self_id == 794)
             .unwrap()
             .id;
 
