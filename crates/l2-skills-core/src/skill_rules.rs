@@ -1022,4 +1022,61 @@ mod tests {
         assert_eq!(stun.stack_family.as_deref(), Some("Stun"));
         assert_eq!(stun.stack_order, Some(1.0));
     }
+
+    #[test]
+    fn periodic_rule_summary_and_lookup_match_rules_table() {
+        let summary = periodic_rule_summary();
+        assert_eq!(summary.dot_count, 33);
+        assert_eq!(summary.hot_count, 14);
+        assert_eq!(summary.manadot_count, 8);
+        let poison_84 = periodic_tick_def(84).expect("skill 84 tick");
+        assert_eq!(poison_84.count, 10);
+        assert_eq!(poison_84.interval_ms, 3000);
+        assert_eq!(poison_84.amount, None);
+        assert_eq!(poison_84.amount_by_level, &[38.0, 44.0, 48.0]);
+        assert!(periodic_tick_def(100).is_none());
+    }
+}
+
+/// Counts of periodic effect definitions stored in `skill_rules_data::RULES`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PeriodicRuleSummary {
+    pub dot_count: usize,
+    pub hot_count: usize,
+    pub manadot_count: usize,
+}
+
+/// Counts all `Dot`, `Hot`, and `ManaDot` entries in `skill_rules_data::RULES`.
+pub fn periodic_rule_summary() -> PeriodicRuleSummary {
+    let mut dot_count = 0usize;
+    let mut hot_count = 0usize;
+    let mut manadot_count = 0usize;
+    for entry in RULES {
+        for attr in entry.attrs {
+            match attr {
+                RuleAttr::Dot(_) => dot_count += 1,
+                RuleAttr::Hot(_) => hot_count += 1,
+                RuleAttr::ManaDot(_) => manadot_count += 1,
+                _ => {}
+            }
+        }
+    }
+    PeriodicRuleSummary {
+        dot_count,
+        hot_count,
+        manadot_count,
+    }
+}
+
+/// Looks up the first `Dot`, `Hot`, or `ManaDot` tick definition for `skill_id`
+/// in `skill_rules_data::RULES`.
+pub fn periodic_tick_def(skill_id: i32) -> Option<TickEffectDef> {
+    let entry = RULES.iter().find(|e| e.skill_id == skill_id)?;
+    for attr in entry.attrs {
+        match attr {
+            RuleAttr::Dot(t) | RuleAttr::Hot(t) | RuleAttr::ManaDot(t) => return Some(*t),
+            _ => {}
+        }
+    }
+    None
 }

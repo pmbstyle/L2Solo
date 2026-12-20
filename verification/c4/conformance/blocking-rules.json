@@ -57,6 +57,7 @@
     "drop.item_selection",
     "effect.buff_slot_limits",
     "effect.impairment_gates",
+    "effect.periodic_ticks",
     "enchant.chance_and_safe",
     "enchant.crystal_yield",
     "enchant.outcome_and_break",
