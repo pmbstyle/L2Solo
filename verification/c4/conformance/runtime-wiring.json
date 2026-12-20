@@ -165,6 +165,19 @@
         }
       ]
     },
+    "clan.title_and_crest": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/clan.rs",
+          "symbol": "check_set_clan_crest"
+        },
+        {
+          "file": "crates/l2-server/src/persistence.rs",
+          "symbol": "clan_crest_id_from_seed"
+        }
+      ]
+    },
     "clan_hall.auction_and_rent": {
       "status": "core-only",
       "reason": "clan hall auction/rent rules have no call site in crates/l2-server/src/"
@@ -1122,6 +1135,15 @@
         {
           "file": "crates/l2-server/src/persistence.rs",
           "symbol": "flag_for_new_character"
+        }
+      ]
+    },
+    "quest.bypass_event_gating": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/quests.rs",
+          "symbol": "check_quest_bypass_gate"
         }
       ]
     },

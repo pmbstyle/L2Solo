@@ -1982,14 +1982,6 @@ fn quest_bypass_event_gating(vector: &Value) -> Outcome {
     let Some((inputs, expected)) = parts(vector) else {
         return Outcome::Unsupported("quest.bypass_event_gating: missing inputs/expected".into());
     };
-    if expected
-        .get("currentNativeBehavior")
-        .is_some_and(|v| !v.is_null())
-    {
-        return Outcome::Unsupported(
-            "quest.bypass_event_gating: D7-G7 runtime divergence note vector".into(),
-        );
-    }
     let (Some(npc_in), Some(ev_ok), Some(talk_cand), Some(pers_ok), Some(spawn_ok)) = (
         b(inputs, "npcInQuest"),
         b(inputs, "eventPermitted"),
@@ -2000,13 +1992,12 @@ fn quest_bypass_event_gating(vector: &Value) -> Outcome {
         return Outcome::Unsupported("quest.bypass_event_gating: incomplete inputs".into());
     };
     let allowed = check_quest_bypass_gate(npc_in, ev_ok, talk_cand, pers_ok, spawn_ok);
-    finish_d7_json(
-        expected,
-        &serde_json::json!({
-            "allowed": allowed,
-            "currentNativeBehavior": Value::Null,
-        }),
-    )
+    let Some(exp_allowed) = b(expected, "allowed") else {
+        return Outcome::Unsupported("quest.bypass_event_gating: missing expected.allowed".into());
+    };
+    let mut diffs = Vec::new();
+    cmp_b("allowed", exp_allowed, allowed, &mut diffs);
+    finish(diffs)
 }
 
 fn overlay_row_from_npc(row: &Value, placeholder: &Value) -> Result<Value, String> {
