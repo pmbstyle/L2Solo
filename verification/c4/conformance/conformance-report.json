@@ -7,20 +7,20 @@
     "timestamps": false,
     "inputs": {
       "mapping.json": {
-        "sha256": "ccb7b47506f6f2bf24134e81cdfc3d1bdc099edb7905dd505c3aae6dc0d3d029",
-        "bytes": 637239
+        "sha256": "33b15dec836f2ce82ec62f08457c9d5ff5ef8bdd2e8b14f66fb61a2da5c0bc4c",
+        "bytes": 637241
       },
       "adapter-results.json": {
-        "sha256": "d1a7a530fcbeff75621bdf713713bf2b6f3a5f109cf53defcda07862daa9f023",
-        "bytes": 239810
+        "sha256": "8e252a6417f0c3d319dc9cd9658eef5e55d6325fe2977f20c6583ad539b95f6c",
+        "bytes": 239048
       },
       "existing-test-results.json": {
         "sha256": "b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6",
         "bytes": 6341
       },
       "blocking-rules.json": {
-        "sha256": "ba02a6dec635915f52f4e0ab906963fcdcb85be4fe7775718444fe05648db9bb",
-        "bytes": 5477
+        "sha256": "8c35c205863ca92fd0b777bc28e5ee507b6bfcfdef24d69ba8fff2576ec9afac",
+        "bytes": 5511
       },
       "handoff-notes.md": {
         "sha256": "fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e",
@@ -31,8 +31,8 @@
         "bytes": 738814
       },
       "divergence-crosswalk.json": {
-        "sha256": "6fec7912bd48ba7798d863b01caa6bf08395d44cd9293c18a4210e942bc55f90",
-        "bytes": 5297
+        "sha256": "e08baf2d791dc7a9b96b80792d39558f6955bf0b76ba880eb518af457ef22648",
+        "bytes": 4857
       },
       "model-corrections.json": {
         "sha256": "4f4ab24a5b3211ee73312ff2201943743030e2814b432e58a1ac057689387b3a",
@@ -46,8 +46,8 @@
       "executed": 252,
       "notExecuted": 64,
       "byStatus": {
-        "pass": 157,
-        "fail": 5,
+        "pass": 158,
+        "fail": 4,
         "unsupported": 90,
         "not-executed": 64
       },
@@ -75,8 +75,8 @@
       "total": 7428,
       "adapterHandled": 6655,
       "adapterSupported": 6065,
-      "adapterPass": 6054,
-      "adapterFail": 11,
+      "adapterPass": 6055,
+      "adapterFail": 10,
       "adapterUnsupported": 590,
       "executableByExistingOracleTests": 626,
       "fileLevelByExistingOracleTests": 626,
@@ -126,27 +126,27 @@
       "rulesWithAdapter": 249,
       "rulesExecuted": 249,
       "rulesSupported": 243,
-      "rulesFullyPassing": 154,
-      "rulesWithFailures": 5,
+      "rulesFullyPassing": 155,
+      "rulesWithFailures": 4,
       "rulesWithUnsupported": 91,
       "rulesAllUnsupported": 6,
       "vectors": 7428,
       "executed": 6655,
       "supported": 6065,
       "rulesWithAdapterExecution": 243,
-      "pass": 6054,
-      "fail": 11,
+      "pass": 6055,
+      "fail": 10,
       "unsupported": 590
     },
     "failures": {
-      "adapter": 11,
+      "adapter": 10,
       "existingTests": 0
     },
     "mismatches": {
-      "vectors": 11,
-      "rules": 5,
-      "documentedRules": 5,
-      "documentedVectors": 11,
+      "vectors": 10,
+      "rules": 4,
+      "documentedRules": 4,
+      "documentedVectors": 10,
       "newFindingRules": 0,
       "newFindingVectors": 0,
       "existingTestFailures": 0
@@ -178,7 +178,7 @@
     },
     "blocking": {
       "configured": true,
-      "rules": 157,
+      "rules": 158,
       "status": "pass",
       "existingTestsPass": true,
       "violations": 0
@@ -187,11 +187,11 @@
   "groups": {
     "advisory": {
       "description": "All mapped rules that are not listed in blocking-rules.json, together with adapter vector mismatches, unsupported vectors, uncovered/handoff items and runtime-path rules, are advisory: reported in conformance-report.{json,md} and uploaded as a CI artifact, but never fail the workflow.",
-      "ruleCount": 159
+      "ruleCount": 158
     },
     "blocking": {
       "description": "Blocking gate: the six existing C4 Rust conformance test binaries (always blocking and also exercised by pr-checks.yml) plus every rule id listed in blocking-rules.json. A blocking run fails when any existing test fails or the run is incomplete, or when any listed rule has a failing/unsupported vector or no passing executor result.",
-      "ruleCount": 157,
+      "ruleCount": 158,
       "rules": [
         "adena.wire_cap",
         "aggro.spawn_grace",
@@ -313,6 +313,7 @@
         "resurrect.restore_percent",
         "resurrect.skill_recovery",
         "rng.roll_semantics",
+        "sa.weapon_passives",
         "servitor.exp_penalty",
         "seven_signs.claim_and_cash",
         "seven_signs.contribution_exchange",
@@ -366,12 +367,12 @@
       "rules": 247,
       "executed": 247,
       "notExecuted": 0,
-      "passing": 157,
-      "failing": 5,
+      "passing": 158,
+      "failing": 4,
       "unsupported": 85,
       "byStatus": {
-        "pass": 157,
-        "fail": 5,
+        "pass": 158,
+        "fail": 4,
         "unsupported": 85,
         "not-executed": 0
       },
@@ -389,8 +390,8 @@
         "rulesExecuted": 244,
         "supported": 6065,
         "executed": 6585,
-        "pass": 6054,
-        "fail": 11,
+        "pass": 6055,
+        "fail": 10,
         "unsupported": 520,
         "allUnsupportedRules": 1
       },
@@ -711,12 +712,12 @@
       "rules": 71,
       "executed": 62,
       "notExecuted": 9,
-      "passing": 31,
-      "failing": 1,
+      "passing": 32,
+      "failing": 0,
       "unsupported": 30,
       "byStatus": {
-        "pass": 31,
-        "fail": 1,
+        "pass": 32,
+        "fail": 0,
         "unsupported": 30,
         "not-executed": 9
       },
@@ -734,8 +735,8 @@
         "rulesExecuted": 61,
         "supported": 1960,
         "executed": 2134,
-        "pass": 1959,
-        "fail": 1,
+        "pass": 1960,
+        "fail": 0,
         "unsupported": 174,
         "allUnsupportedRules": 1
       },
@@ -989,8 +990,8 @@
     "total": 7428,
     "adapterHandled": 6655,
     "adapterSupported": 6065,
-    "adapterPass": 6054,
-    "adapterFail": 11,
+    "adapterPass": 6055,
+    "adapterFail": 10,
     "adapterUnsupported": 590,
     "executableByExistingOracleTests": 626,
     "fileLevelByExistingOracleTests": 626,
@@ -1120,16 +1121,16 @@
     "rulesWithAdapter": 249,
     "rulesExecuted": 249,
     "rulesSupported": 243,
-    "rulesFullyPassing": 154,
-    "rulesWithFailures": 5,
+    "rulesFullyPassing": 155,
+    "rulesWithFailures": 4,
     "rulesWithUnsupported": 91,
     "rulesAllUnsupported": 6,
     "vectors": 7428,
     "executed": 6655,
     "supported": 6065,
     "rulesWithAdapterExecution": 243,
-    "pass": 6054,
-    "fail": 11,
+    "pass": 6055,
+    "fail": 10,
     "unsupported": 590
   },
   "failures": [
@@ -1379,40 +1380,14 @@
       "divergenceVerdict": "documented",
       "divergenceLabel": "documented divergence (confirm; not new)",
       "divergenceNote": "rates.progression_profile#3 (documented_exception: L2NODE_PROGRESSION_RATE QA override read only by the pre-cutover JS profile) is the documented divergence covering this mismatch; confirm (not new)."
-    },
-    {
-      "ruleId": "sa.weapon_passives",
-      "vectorId": "sa-weapon-6584",
-      "file": "sa-sets-enchant.json",
-      "message": "out.expectedAbsorbDam: expected 3, actual null; out.hpDrainCorrectionApplied: expected true, actual false; note: HP Drain 6584 absorbDam correction is absent in the Rust loader/pure core (documented divergence sa.weapon_passives#1)",
-      "expected": {
-        "conditionalStats": [],
-        "expectedAbsorbDam": 3,
-        "hpDrainCorrectionApplied": true,
-        "name": "Basalt Battlehammer - HP Drain",
-        "passive": null,
-        "stats": {
-          "pvpMagicalDmg": 1.05,
-          "pvpPhysDmg": 1.05,
-          "pvpPhysSkillsDmg": 1.05
-        }
-      },
-      "actual": null,
-      "matchingDivergenceIds": [
-        "sa.weapon_passives#1"
-      ],
-      "trackingIssue": null,
-      "divergenceVerdict": "documented",
-      "divergenceLabel": "documented divergence (confirm; not new)",
-      "divergenceNote": "sa.weapon_passives#1 (implementation_gap: HP Drain 6584 missing absorbDam correction; absorbDam/absorbDamMul and behind-target SA stats lost in hot stat pipeline) explains the new sa-weapon-6584 mismatch (expectedAbsorbDam 3 vs null; hpDrainCorrectionApplied true vs false); confirm (not new)."
     }
   ],
   "mismatchAnalysis": {
     "counts": {
-      "rules": 5,
-      "vectors": 11,
-      "documentedRules": 5,
-      "documentedVectors": 11,
+      "rules": 4,
+      "vectors": 10,
+      "documentedRules": 4,
+      "documentedVectors": 10,
       "newFindingRules": 0,
       "newFindingVectors": 0
     },
@@ -1527,55 +1502,6 @@
         },
         "issue": null,
         "knownDivergences": 3,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "sa.weapon_passives",
-        "domain": "D3",
-        "title": "Weapon Special Ability passive stats, conditional blocks and HP-drain corrections",
-        "conformanceClass": "vector-executable",
-        "vectors": 1,
-        "vectorIds": [
-          "sa-weapon-6584"
-        ],
-        "matchingDivergenceIds": [
-          "sa.weapon_passives#1"
-        ],
-        "divergences": [
-          {
-            "id": "sa.weapon_passives#1",
-            "classification": "implementation_gap",
-            "severity": "medium",
-            "summary": "HP Drain 6584 missing absorbDam correction; absorbDam/absorbDamMul and behind-target SA stats are lost in the hot stat pipeline; active proc/angle fields are ignored.",
-            "issue": "https://github.com/TON14/L2Solo/issues/329"
-          }
-        ],
-        "assessment": {
-          "verdict": "documented",
-          "label": "documented divergence (confirm; not new)",
-          "crosswalkApplied": true,
-          "note": "sa.weapon_passives#1 (implementation_gap: HP Drain 6584 missing absorbDam correction; absorbDam/absorbDamMul and behind-target SA stats lost in hot stat pipeline) explains the new sa-weapon-6584 mismatch (expectedAbsorbDam 3 vs null; hpDrainCorrectionApplied true vs false); confirm (not new)."
-        },
-        "trackingIssue": null,
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-items-core/src/equipment_skills.rs::situational_stats_for_items",
-            "crates/l2-items-core/src/equipment_skills.rs::condition_matches"
-          ],
-          "runtime": [
-            "crates/l2-server/src/data_loader.rs::load_weapon_sa",
-            "crates/l2-server/src/game_server/stat_sources.rs::apply_weapon_sa",
-            "crates/l2-server/src/game_server/stat_sources.rs::apply_equipment_item_skills",
-            "crates/l2-server/src/game_server/stat_sources.rs::hp_condition_thresholds_with_effects"
-          ]
-        },
-        "issue": "https://github.com/TON14/L2Solo/issues/329",
-        "knownDivergences": 1,
         "modelCorrection": {
           "level": null,
           "label": null,
@@ -1755,15 +1681,6 @@
         ],
         "applied": true,
         "note": "rates.progression_profile#3 (documented_exception: L2NODE_PROGRESSION_RATE QA override read only by the pre-cutover JS profile) is the documented divergence covering this mismatch; confirm (not new)."
-      },
-      {
-        "ruleId": "sa.weapon_passives",
-        "verdict": "explained",
-        "divergenceIds": [
-          "sa.weapon_passives#1"
-        ],
-        "applied": true,
-        "note": "sa.weapon_passives#1 (implementation_gap: HP Drain 6584 missing absorbDam correction; absorbDam/absorbDamMul and behind-target SA stats lost in hot stat pipeline) explains the new sa-weapon-6584 mismatch (expectedAbsorbDam 3 vs null; hpDrainCorrectionApplied true vs false); confirm (not new)."
       },
       {
         "ruleId": "skill.lethal_strike",
@@ -8737,6 +8654,7 @@
       "resurrect.restore_percent",
       "resurrect.skill_recovery",
       "rng.roll_semantics",
+      "sa.weapon_passives",
       "servitor.exp_penalty",
       "seven_signs.claim_and_cash",
       "seven_signs.contribution_exchange",
@@ -9373,6 +9291,11 @@
       },
       {
         "ruleId": "rng.roll_semantics",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "sa.weapon_passives",
         "status": "pass",
         "reasons": []
       },
@@ -20781,7 +20704,7 @@
       "leanStatus": "proven-component",
       "issue": "https://github.com/TON14/L2Solo/issues/329",
       "knownDivergences": 1,
-      "reason": "vector-executable: l2-c4-conformance adapter supported 10/10 vectors (pass 9, fail 1, unsupported 0).",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 10/10 vectors (pass 10, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-items-core/src/equipment_skills.rs::situational_stats_for_items",
@@ -20794,11 +20717,11 @@
           "crates/l2-server/src/game_server/stat_sources.rs::hp_condition_thresholds_with_effects"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
-      "status": "fail",
+      "status": "pass",
       "reasons": [
-        "adapter: 1 vector(s) failed"
+        "adapter: 10/10 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 10,
@@ -20815,26 +20738,7 @@
       "referenceDivergenceIds": [
         "sa.weapon_passives#1"
       ],
-      "divergenceAssessment": {
-        "kind": "mismatch",
-        "verdict": "documented",
-        "label": "documented divergence (confirm; not new)",
-        "matchingDivergenceIds": [
-          "sa.weapon_passives#1"
-        ],
-        "crosswalkApplied": true,
-        "issue": null,
-        "note": "sa.weapon_passives#1 (implementation_gap: HP Drain 6584 missing absorbDam correction; absorbDam/absorbDamMul and behind-target SA stats lost in hot stat pipeline) explains the new sa-weapon-6584 mismatch (expectedAbsorbDam 3 vs null; hpDrainCorrectionApplied true vs false); confirm (not new).",
-        "divergences": [
-          {
-            "id": "sa.weapon_passives#1",
-            "classification": "implementation_gap",
-            "severity": "medium",
-            "summary": "HP Drain 6584 missing absorbDam correction; absorbDam/absorbDamMul and behind-target SA stats are lost in the hot stat pipeline; active proc/angle fields are ignored.",
-            "issue": "https://github.com/TON14/L2Solo/issues/329"
-          }
-        ]
-      },
+      "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -20847,8 +20751,8 @@
         "vectors": 10,
         "executed": 10,
         "supported": 10,
-        "pass": 9,
-        "fail": 1,
+        "pass": 10,
+        "fail": 0,
         "unsupported": 0,
         "allUnsupported": false
       },

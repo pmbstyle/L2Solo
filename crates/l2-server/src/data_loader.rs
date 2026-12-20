@@ -13,6 +13,7 @@ use std::sync::Arc;
 
 use l2_cold_world_core::rng::js_round;
 use l2_hot_combat_core::{is_undead_trait, DamageModifierStats, EffectStatModifiers};
+use l2_items_core::equipment_skills::weapon_sa_hp_drain_correction;
 use l2_items_core::recipe_items::{parse_recipes_csv, RecipeEntry};
 use l2_world_data::{
     ClassTemplate, ClassVitals, DropGroup, DropItemEntry, ExperienceTable, ItemTemplate,
@@ -2203,7 +2204,12 @@ fn load_weapon_sa(data_dir: &Path) -> Result<HashMap<u32, WeaponSaDef>, DataLoad
             .and_then(|p| p.get("level"))
             .and_then(JsonValue::as_i64)
             .map(|v| v as i32);
-        let stats = numeric_stat_pairs(raw.get("stats"));
+        let mut stats = numeric_stat_pairs(raw.get("stats"));
+        if let Some(absorb_dam) = weapon_sa_hp_drain_correction(self_id) {
+            if !stats.iter().any(|(key, _)| key == "absorbDam") {
+                stats.push(("absorbDam".to_string(), absorb_dam));
+            }
+        }
         let mut conditional_stats = Vec::new();
         if let Some(entries) = raw.get("conditionalStats").and_then(JsonValue::as_array) {
             for entry in entries {
@@ -4471,5 +4477,51 @@ mod tests {
             1.0,
             "npc7 regular row for a grand-boss id must be skipped",
         );
+    }
+
+    #[test]
+    fn load_weapon_sa_applies_hp_drain_6584_correction() {
+        let root = std::env::temp_dir().join(format!(
+            "l2_weapon_sa_6584_test_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let items = root.join("Items");
+        std::fs::create_dir_all(&items).unwrap();
+        std::fs::write(
+            items.join("weapon_sa.json"),
+            r#"{"weapons":{
+                "6584":{"name":"Basalt Battlehammer - HP Drain","stats":{"pvpPhysDmg":1.05},"conditionalStats":[],"passive":null},
+                "6585":{"name":"Basalt Battlehammer - Health","stats":{"maxHpMul":1.25},"conditionalStats":[],"passive":null}
+            }}"#,
+        )
+        .unwrap();
+        let sa_res = load_weapon_sa(&root);
+        std::fs::write(
+            items.join("weapon_sa.json"),
+            r#"{"weapons":{
+                "6584":{"name":"Basalt Battlehammer - HP Drain","stats":{"absorbDam":5.0},"conditionalStats":[],"passive":null}
+            }}"#,
+        )
+        .unwrap();
+        let sa_override_res = load_weapon_sa(&root);
+        let _ = std::fs::remove_dir_all(&root);
+        let sa = sa_res.unwrap();
+        let hammer = sa.get(&6584).expect("6584 loaded");
+        assert!(hammer.stats.iter().any(|(k, v)| k == "absorbDam" && (*v - 3.0).abs() < 1e-12));
+        let health = sa.get(&6585).expect("6585 loaded");
+        assert!(!health.stats.iter().any(|(k, _)| k == "absorbDam"));
+        let sa_override = sa_override_res.unwrap();
+        let custom = sa_override.get(&6584).expect("6584 override loaded");
+        let custom_absorb: Vec<f64> = custom
+            .stats
+            .iter()
+            .filter(|(k, _)| k == "absorbDam")
+            .map(|(_, v)| *v)
+            .collect();
+        assert_eq!(custom_absorb, vec![5.0]);
     }
 }

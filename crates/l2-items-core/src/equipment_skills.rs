@@ -225,9 +225,27 @@ pub fn condition_key_for_items(item_self_ids: &[i32], ctx: EvalContext) -> Strin
     key
 }
 
+/// Reference HP Drain weapon-SA correction (`sa.weapon_passives`):
+/// Basalt Battlehammer - HP Drain (6584) contributes `absorbDam: 3.0`.
+#[inline]
+pub fn weapon_sa_hp_drain_correction(self_id: u32) -> Option<f64> {
+    if self_id == 6584 {
+        Some(3.0)
+    } else {
+        None
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn weapon_sa_hp_drain_correction_only_matches_6584() {
+        assert_eq!(weapon_sa_hp_drain_correction(6584), Some(3.0));
+        assert_eq!(weapon_sa_hp_drain_correction(6585), None);
+        assert_eq!(weapon_sa_hp_drain_correction(0), None);
+    }
 
     #[test]
     fn resolves_item_and_stats_and_conditions() {
