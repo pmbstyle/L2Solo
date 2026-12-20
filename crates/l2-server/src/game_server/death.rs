@@ -993,6 +993,7 @@ mod tests {
             summon_id,
             super::super::summon::SummonState {
                 owner_char_id,
+                summon_skill_id: 0,
                 control_mode: super::super::summon::SummonControlMode::Follow,
                 follow_owner: true,
                 time_remaining_ms: 60_000,

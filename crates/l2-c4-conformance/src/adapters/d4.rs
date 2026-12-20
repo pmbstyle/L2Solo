@@ -909,10 +909,41 @@ fn aggro_detection(vector: &Value) -> Outcome {
     let Some(expected) = expected_of(vector) else {
         return Outcome::Unsupported("missing expected".to_string());
     };
-    if inputs.get("source").is_some() {
-        return Outcome::Unsupported(
-            "data-invariant aggro range table audit vector (data/Npcs/aggro-ranges.json)".to_string(),
-        );
+    if let Some(src) = s(inputs, "source") {
+        if src != "data/Npcs/aggro-ranges.json" {
+            return Outcome::Unsupported(format!("unsupported aggro.detection source: {src}"));
+        }
+        let path = d4_repo_root().join(src);
+        let raw = match std::fs::read_to_string(&path) {
+            Ok(s) => s,
+            Err(err) => return Outcome::Unsupported(format!("cannot read {src}: {err}")),
+        };
+        let doc: Value = match serde_json::from_str(&raw) {
+            Ok(v) => v,
+            Err(err) => return Outcome::Unsupported(format!("cannot parse {src}: {err}")),
+        };
+        let Some(ranges) = doc.get("ranges").and_then(Value::as_object) else {
+            return Outcome::Unsupported(format!("{src} missing ranges object"));
+        };
+        let entries = ranges.len() as i64;
+        let max_range = ranges
+            .values()
+            .filter_map(Value::as_i64)
+            .max()
+            .unwrap_or(0);
+        let actual = json!({
+            "entries": entries,
+            "fallback": DEFAULT_HOSTILE_AGGRO_RANGE as i64,
+            "maxRange": max_range,
+            "zTolerance": NORMAL_AGGRO_MAX_Z as i64,
+            "scanRadius": AGGRO_SCAN_RADIUS as i64,
+            "spawnGraceMs": SPAWN_AGGRO_DELAY_MS as i64,
+            "silentGuardRadius": SILENT_SIEGE_GUARD_RADIUS as i64,
+            "townGuardRadius": TOWN_GUARD_AGGRO_RADIUS as i64,
+        });
+        let mut diffs = Vec::new();
+        cmp_value("out", expected, &actual, &mut diffs);
+        return finish(diffs);
     }
     let Some(self_id) = i(inputs, "selfId") else {
         return Outcome::Unsupported("missing selfId".to_string());
@@ -938,7 +969,8 @@ fn aggro_detection(vector: &Value) -> Outcome {
     };
     let bool_in = |key: &str| -> Option<bool> { b(inputs, key) };
     let (Some(hostile), Some(town_guard), Some(dead), Some(in_combat), Some(eligible), Some(silent),
-        Some(raid_boss), Some(siege_guard)) = (
+        Some(raid_boss), Some(siege_guard), Some(festival_active), Some(festival_member),
+        Some(festival_swarm), Some(los)) = (
         bool_in("hostile"),
         bool_in("townGuard"),
         bool_in("dead"),
@@ -947,6 +979,10 @@ fn aggro_detection(vector: &Value) -> Outcome {
         bool_in("silent"),
         bool_in("raidBoss"),
         bool_in("siegeGuard"),
+        bool_in("festivalActive"),
+        bool_in("festivalMember"),
+        bool_in("festivalSwarm"),
+        bool_in("los"),
     ) else {
         return Outcome::Unsupported("missing NPC flag inputs".to_string());
     };
@@ -959,6 +995,9 @@ fn aggro_detection(vector: &Value) -> Outcome {
     let mut actor_flags = FLAG_ALIVE;
     if silent {
         actor_flags |= FLAG_SILENT_MOVING;
+    }
+    if festival_member {
+        actor_flags |= FLAG_FESTIVAL_MEMBER;
     }
     let mut npc_flags = FLAG_NPC;
     if !dead {
@@ -978,6 +1017,12 @@ fn aggro_detection(vector: &Value) -> Outcome {
     }
     if siege_guard {
         npc_flags |= FLAG_SIEGE_GUARD;
+    }
+    if festival_active {
+        npc_flags |= FLAG_FESTIVAL_MOB;
+    }
+    if festival_swarm {
+        npc_flags |= FLAG_FESTIVAL_SWARM;
     }
     let range = if siege_guard {
         attack_range.unwrap_or(base_range)
@@ -1015,27 +1060,11 @@ fn aggro_detection(vector: &Value) -> Outcome {
         return Outcome::Unsupported(format!("upsert npc: {e}"));
     }
     // Reference aggro scan radius is 1200, max Z tolerance 400, silent guard radius 250.
-    let pairs = engine.sweep_aggro(0, 1200.0, 400.0, 250.0);
+    let pairs = engine.sweep_aggro_with_los(0, 1200.0, 400.0, 250.0, |_, _| los);
     let engages = pairs.iter().any(|&(a, n)| a == actor_id && n == npc_id);
     let actual = json!({"engages": engages});
     let mut diffs = Vec::new();
     cmp_value("out", expected, &actual, &mut diffs);
-    if !diffs.is_empty() {
-        // Pure sweep_aggro has no geodata LOS input and no festival-run/membership/
-        // swarm state; both live in runtime tick_npc_aggro (documented divergence
-        // aggro.detection#1: hot sweep treats LOS as clear and has no festival state).
-        if b(inputs, "los") == Some(false) {
-            diffs.push(
-                "note: pure sweep_aggro has no LOS input and treats LOS as clear (documented aggro.detection#1)"
-                    .to_string(),
-            );
-        } else if b(inputs, "festivalActive") == Some(true) {
-            diffs.push(
-                "note: pure sweep_aggro has no festival-run/member/swarm state (documented aggro.detection#1)"
-                    .to_string(),
-            );
-        }
-    }
     finish(diffs)
 }
 

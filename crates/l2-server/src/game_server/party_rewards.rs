@@ -284,8 +284,10 @@ pub(super) fn grant_party_kill_experience(
         };
         let exp_mul =
             super::progression::actor_exp_mul(world_data, state, member_conn, &ch_before, now_ms);
+        let share_exp =
+            (share.exp as f64) * super::progression::servitor_exp_factor(state, member_char);
         let (granted_exp, granted_sp) = c4_scale_kill_reward(
-            share.exp as f64,
+            share_exp,
             share.sp as f64,
             exp_rate,
             sp_rate,
@@ -1135,4 +1137,159 @@ mod tests {
         );
     }
 
+    fn attach_test_summon(state: &mut WorldState, owner_char_id: i64, skill_id: u32, dead: bool) {
+        let summon_id = state.npc_world.allocate_id();
+        let tmpl = Arc::new(test_mob(1, 0.0, 0));
+        let npc_flags = if dead {
+            l2_hot_world_core::FLAG_NPC
+        } else {
+            FLAG_ALIVE | l2_hot_world_core::FLAG_NPC
+        };
+        state.npc_world.npcs.insert(
+            summon_id,
+            NpcInstance {
+                id: summon_id,
+                template: tmpl,
+                blueprint: None,
+                head: 0,
+                dead,
+                state_run: false,
+                state_attack: false,
+                show_summon_animation: false,
+                combat: None,
+                spoil: None,
+            },
+        );
+        state.npc_world.summons.insert(
+            summon_id,
+            super::super::summon::SummonState {
+                owner_char_id,
+                summon_skill_id: skill_id,
+                control_mode: super::super::summon::SummonControlMode::Follow,
+                follow_owner: true,
+                time_remaining_ms: 60_000,
+                total_life_time_ms: 60_000,
+                time_lost_idle_ms: 0,
+                time_lost_active_ms: 0,
+                item_consume_id: 0,
+                item_consume_count: 0,
+                item_consume_steps: 0,
+                next_item_consume_time_ms: 0,
+                next_follow_tick_ms: 0,
+                next_lifetime_tick_ms: 0,
+            },
+        );
+        state
+            .npc_world
+            .owner_to_summon
+            .insert(owner_char_id, summon_id);
+        state
+            .hot_world
+            .upsert_entity(EntitySpec {
+                entity_id: summon_id,
+                flags: npc_flags,
+                hp: if dead { 0.0 } else { 100.0 },
+                max_hp: 100.0,
+                mp: 0.0,
+                max_mp: 0.0,
+                cp: 0.0,
+                max_cp: 0.0,
+                hp_regen: 0.0,
+                mp_regen: 0.0,
+                cp_regen: 0.0,
+                x: 0.0,
+                y: 0.0,
+                z: 0.0,
+                move_speed: 0.0,
+                aggro_radius: 0.0,
+                aggro_eligible_at_ms: 0,
+                lod_tier: 0,
+            })
+            .unwrap();
+    }
+
+    #[test]
+    fn servitor_exp_penalty_reduces_exp_without_affecting_sp() {
+        // Solo kill: base 29 EXP / 2 SP.
+        // 1) No servitor (control): full 29 EXP / 2 SP.
+        let mut f0 = fixture(&[1], &[0], crate::config::C4_MAX_LEVEL);
+        let now = f0.state.wall_clock.now_ms();
+        let mut out = Vec::new();
+        super::super::progression::grant_kill_experience(
+            &f0.world_data,
+            &f0.store,
+            &mut f0.state,
+            f0.chars[0] as u32,
+            f0.mob_id,
+            now,
+            &mut out,
+        );
+        assert_eq!(exp_state(&f0.store, f0.chars[0]), (1, 29, 2));
+
+        // 2) 30% servitor (skill 1111): round(29 * 0.70) = round(20.3) = 20 EXP, SP stays 2.
+        let mut f30 = fixture(&[1], &[0], crate::config::C4_MAX_LEVEL);
+        attach_test_summon(&mut f30.state, f30.chars[0], 1111, false);
+        let mut out = Vec::new();
+        super::super::progression::grant_kill_experience(
+            &f30.world_data,
+            &f30.store,
+            &mut f30.state,
+            f30.chars[0] as u32,
+            f30.mob_id,
+            now,
+            &mut out,
+        );
+        assert_eq!(exp_state(&f30.store, f30.chars[0]), (1, 20, 2));
+
+        // 3) 90% servitor (skill 1225): round(29 * 0.10) = round(2.9) = 3 EXP, SP stays 2.
+        let mut f90 = fixture(&[1], &[0], crate::config::C4_MAX_LEVEL);
+        attach_test_summon(&mut f90.state, f90.chars[0], 1225, false);
+        let mut out = Vec::new();
+        super::super::progression::grant_kill_experience(
+            &f90.world_data,
+            &f90.store,
+            &mut f90.state,
+            f90.chars[0] as u32,
+            f90.mob_id,
+            now,
+            &mut out,
+        );
+        assert_eq!(exp_state(&f90.store, f90.chars[0]), (1, 3, 2));
+
+        // 4) Dead servitor (negative control): zero penalty, full 29 EXP / 2 SP.
+        let mut fd = fixture(&[1], &[0], crate::config::C4_MAX_LEVEL);
+        attach_test_summon(&mut fd.state, fd.chars[0], 1225, true);
+        let mut out = Vec::new();
+        super::super::progression::grant_kill_experience(
+            &fd.world_data,
+            &fd.store,
+            &mut fd.state,
+            fd.chars[0] as u32,
+            fd.mob_id,
+            now,
+            &mut out,
+        );
+        assert_eq!(exp_state(&fd.store, fd.chars[0]), (1, 29, 2));
+
+        // 5) Party kill: 3 equal level-1 members (13 EXP each; SP 2, 0, 0).
+        // Member 0: no servitor -> 13 EXP / 2 SP.
+        // Member 1: 30% servitor (1111) -> round(13 * 0.70) = 9 EXP / 0 SP.
+        // Member 2: 90% servitor (1225) -> round(13 * 0.10) = 1 EXP / 0 SP.
+        let mut fp = fixture(&[1, 1, 1], &[0, 0, 0], crate::config::C4_MAX_LEVEL);
+        attach_test_summon(&mut fp.state, fp.chars[1], 1111, false);
+        attach_test_summon(&mut fp.state, fp.chars[2], 1225, false);
+        let mut out = Vec::new();
+        grant_party_kill_experience(
+            &fp.world_data,
+            &fp.store,
+            &mut fp.state,
+            fp.chars[0] as u32,
+            fp.mob_id,
+            now,
+            &mut out,
+        );
+        assert_eq!(exp_state(&fp.store, fp.chars[0]), (1, 13, 2));
+        assert_eq!(exp_state(&fp.store, fp.chars[1]), (1, 9, 0));
+        assert_eq!(exp_state(&fp.store, fp.chars[2]), (1, 1, 0));
+    }
 }

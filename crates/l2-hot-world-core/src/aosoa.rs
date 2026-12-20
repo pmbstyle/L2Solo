@@ -6,6 +6,7 @@ use std::collections::{HashMap, HashSet};
 
 use l2_spatial_core::{FlowField25D, SpatialGrid2D};
 
+use crate::aggro_rules::FESTIVAL_SWARM_AGGRO_RANGE;
 use crate::multi_rate::{assign_lod_tier, is_tier_due, period_for_tier, NUM_TIERS, TIER_FULL_32HZ};
 
 pub const LANES: usize = 16;
@@ -29,6 +30,9 @@ pub const FLAG_TOWN_GUARD: u32 = 1 << 9;
 pub const FLAG_BOT: u32 = 1 << 10;
 pub const FLAG_NPC: u32 = 1 << 11;
 pub const FLAG_PROMOTED: u32 = 1 << 12;
+pub const FLAG_FESTIVAL_MOB: u32 = 1 << 13;
+pub const FLAG_FESTIVAL_SWARM: u32 = 1 << 14;
+pub const FLAG_FESTIVAL_MEMBER: u32 = 1 << 15;
 
 pub const ALL_VALID_FLAGS: u32 = FLAG_ALIVE
     | FLAG_MOVING
@@ -42,7 +46,10 @@ pub const ALL_VALID_FLAGS: u32 = FLAG_ALIVE
     | FLAG_TOWN_GUARD
     | FLAG_BOT
     | FLAG_NPC
-    | FLAG_PROMOTED;
+    | FLAG_PROMOTED
+    | FLAG_FESTIVAL_MOB
+    | FLAG_FESTIVAL_SWARM
+    | FLAG_FESTIVAL_MEMBER;
 
 /// 64-byte aligned block of 16 hot entities (`16 * 4B = 64B` per f32/u32 column).
 /// Kept strictly separate from `FlowField25D` tables so hot combat/movement passes stay L1D-resident.
@@ -757,7 +764,7 @@ impl HotWorldEngine {
 
     /// Coarse-grained C4 auto-aggro candidate sweep matching `NpcAggro.js` numeric rules:
     /// checks every alive non-NPC actor against nearby hostile NPCs in `npc_grid`.
-    /// Returns deterministic sorted `(actor_id, npc_id)` pairs ready for LoS & faction checks.
+    /// Returns deterministic sorted `(actor_id, npc_id)` pairs ready for engagement.
     pub fn sweep_aggro(
         &mut self,
         now_ms: u64,
@@ -765,6 +772,47 @@ impl HotWorldEngine {
         max_z_diff: f32,
         silent_guard_radius: f32,
     ) -> Vec<(u32, u32)> {
+        self.sweep_aggro_with_los(now_ms, scan_radius, max_z_diff, silent_guard_radius, |_, _| true)
+    }
+
+    /// Auto-aggro sweep with festival gating (`FLAG_FESTIVAL_MOB`, `FLAG_FESTIVAL_MEMBER`,
+    /// `FLAG_FESTIVAL_SWARM`) and a caller-supplied line-of-sight predicate.
+    ///
+    /// `has_los(actor_id, npc_id)` is invoked only after all cheap flag, grace,
+    /// range, height, and Silent Move checks pass.
+    pub fn sweep_aggro_with_los<F>(
+        &mut self,
+        now_ms: u64,
+        scan_radius: f32,
+        max_z_diff: f32,
+        silent_guard_radius: f32,
+        mut has_los: F,
+    ) -> Vec<(u32, u32)>
+    where
+        F: FnMut(u32, u32) -> bool,
+    {
+        self.sweep_aggro_with_los_coords(
+            now_ms,
+            scan_radius,
+            max_z_diff,
+            silent_guard_radius,
+            |actor_id, _, npc_id, _| has_los(actor_id, npc_id),
+        )
+    }
+
+    /// Zero-allocation variant of `sweep_aggro_with_los` passing actor and NPC
+    /// world coordinates directly to `has_los(actor_id, actor_pos, npc_id, npc_pos)`.
+    pub fn sweep_aggro_with_los_coords<F>(
+        &mut self,
+        now_ms: u64,
+        scan_radius: f32,
+        max_z_diff: f32,
+        silent_guard_radius: f32,
+        mut has_los: F,
+    ) -> Vec<(u32, u32)>
+    where
+        F: FnMut(u32, (f32, f32, f32), u32, (f32, f32, f32)) -> bool,
+    {
         if !valid_non_neg(scan_radius)
             || !valid_non_neg(max_z_diff)
             || !valid_non_neg(silent_guard_radius)
@@ -787,10 +835,14 @@ impl HotWorldEngine {
                     continue;
                 }
                 let actor_id = self.blocks[bi].entity_id[l];
-                let ax = self.blocks[bi].x[l] as f64;
-                let ay = self.blocks[bi].y[l] as f64;
-                let az = self.blocks[bi].z[l] as f64;
+                let ax_f = self.blocks[bi].x[l];
+                let ay_f = self.blocks[bi].y[l];
+                let az_f = self.blocks[bi].z[l];
+                let ax = ax_f as f64;
+                let ay = ay_f as f64;
+                let az = az_f as f64;
                 let silent = (flags & FLAG_SILENT_MOVING) != 0;
+                let festival_member = (flags & FLAG_FESTIVAL_MEMBER) != 0;
 
                 self.npc_grid
                     .query_radius_into(ax, ay, scan_r, &mut self.scratch_ids);
@@ -809,13 +861,24 @@ impl HotWorldEngine {
                     {
                         continue;
                     }
-                    let range = nblk.aggro_radius[nl] as f64;
+                    let mut range = nblk.aggro_radius[nl] as f64;
+                    if (nflags & FLAG_FESTIVAL_MOB) != 0 {
+                        if !festival_member {
+                            continue;
+                        }
+                        if (nflags & FLAG_FESTIVAL_SWARM) != 0 {
+                            range = FESTIVAL_SWARM_AGGRO_RANGE;
+                        }
+                    }
                     if range <= 0.0 {
                         continue;
                     }
-                    let dx = (nblk.x[nl] as f64) - ax;
-                    let dy = (nblk.y[nl] as f64) - ay;
-                    let dz = (nblk.z[nl] as f64) - az;
+                    let nx_f = nblk.x[nl];
+                    let ny_f = nblk.y[nl];
+                    let nz_f = nblk.z[nl];
+                    let dx = (nx_f as f64) - ax;
+                    let dy = (ny_f as f64) - ay;
+                    let dz = (nz_f as f64) - az;
                     let horiz_sq = dx * dx + dy * dy;
                     let siege_guard = (nflags & FLAG_SIEGE_GUARD) != 0;
                     if siege_guard {
@@ -829,6 +892,9 @@ impl HotWorldEngine {
                         && (nflags & FLAG_RAID_BOSS) == 0
                         && (!siege_guard || horiz_sq > silent_guard_sq)
                     {
+                        continue;
+                    }
+                    if !has_los(actor_id, (ax_f, ay_f, az_f), npc_id, (nx_f, ny_f, nz_f)) {
                         continue;
                     }
                     pairs.push((actor_id, npc_id));
@@ -1318,5 +1384,82 @@ mod tests {
         assert!(atomic.upsert_entities_batch(&[valid, invalid]).is_err());
         assert!(atomic.is_empty());
         assert!(atomic.get_entity(1).is_none());
+    }
+
+    #[test]
+    fn sweep_aggro_with_los_enforces_los_and_festival_gates() {
+        let mut world = HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap();
+        let make_npc = |id: u32, flags: u32, x: f32, radius: f32| EntitySpec {
+            entity_id: id,
+            flags: FLAG_ALIVE | FLAG_NPC | FLAG_HOSTILE | flags,
+            hp: 100.0,
+            max_hp: 100.0,
+            mp: 0.0,
+            max_mp: 0.0,
+            cp: 0.0,
+            max_cp: 0.0,
+            hp_regen: 0.0,
+            mp_regen: 0.0,
+            cp_regen: 0.0,
+            x,
+            y: 0.0,
+            z: 0.0,
+            move_speed: 0.0,
+            aggro_radius: radius,
+            aggro_eligible_at_ms: 0,
+            lod_tier: 0,
+        };
+        let member = EntitySpec {
+            flags: FLAG_ALIVE | FLAG_REAL_PLAYER | FLAG_FESTIVAL_MEMBER,
+            ..make_bot(1, 0.0, 0.0, 0.0)
+        };
+        let outsider = EntitySpec {
+            flags: FLAG_ALIVE | FLAG_REAL_PLAYER,
+            ..make_bot(2, 0.0, 0.0, 0.0)
+        };
+        // Normal hostile mob in range (id 10).
+        world.upsert_entity(make_npc(10, 0, 200.0, 500.0)).unwrap();
+        // Normal hostile mob out of range (id 11) — LOS callback must NOT be called.
+        world.upsert_entity(make_npc(11, 0, 600.0, 500.0)).unwrap();
+        // Festival mob before swarm at 600 (base range 500) — misses even for member.
+        world
+            .upsert_entity(make_npc(12, FLAG_FESTIVAL_MOB, 600.0, 500.0))
+            .unwrap();
+        // Festival mob during swarm at 1200 — engages member, skips outsider.
+        world
+            .upsert_entity(make_npc(
+                13,
+                FLAG_FESTIVAL_MOB | FLAG_FESTIVAL_SWARM,
+                1200.0,
+                500.0,
+            ))
+            .unwrap();
+        // Festival mob during swarm at 1201 — misses even for member.
+        world
+            .upsert_entity(make_npc(
+                14,
+                FLAG_FESTIVAL_MOB | FLAG_FESTIVAL_SWARM,
+                1201.0,
+                500.0,
+            ))
+            .unwrap();
+
+        world.upsert_entity(member).unwrap();
+        world.upsert_entity(outsider).unwrap();
+
+        // Clear LOS: verify festival gating and exact 1200/1201 boundary, and verify
+        // LOS callback only fires for candidates passing all cheap flag/spatial gates.
+        let mut los_calls = Vec::new();
+        let pairs = world.sweep_aggro_with_los(0, 1200.0, 400.0, 250.0, |a, n| {
+            los_calls.push((a, n));
+            true
+        });
+        assert_eq!(pairs, vec![(1, 10), (1, 13), (2, 10)]);
+        los_calls.sort_unstable();
+        assert_eq!(los_calls, vec![(1, 10), (1, 13), (2, 10)]);
+
+        // Blocked LOS for npc 10 removes only npc 10; npc 13 still engages member 1.
+        let filtered = world.sweep_aggro_with_los(0, 1200.0, 400.0, 250.0, |_, n| n != 10);
+        assert_eq!(filtered, vec![(1, 13)]);
     }
 }

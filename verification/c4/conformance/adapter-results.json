@@ -2,90 +2,6 @@
   "failures": [
     {
       "expected": {
-        "engages": false
-      },
-      "file": "aggro-detection.json",
-      "inputs": {
-        "attackRange": null,
-        "baseRange": 500,
-        "dead": false,
-        "dz": 0,
-        "eligible": true,
-        "festivalActive": false,
-        "festivalMember": false,
-        "festivalSwarm": false,
-        "horizontal": 0,
-        "hostile": true,
-        "inCombat": false,
-        "los": false,
-        "raidBoss": false,
-        "selfId": 12,
-        "siegeGuard": false,
-        "silent": false,
-        "townGuard": false
-      },
-      "message": "out.engages: expected false, actual true; note: pure sweep_aggro has no LOS input and treats LOS as clear (documented aggro.detection#1)",
-      "ruleId": "aggro.detection",
-      "vectorId": "no-los"
-    },
-    {
-      "expected": {
-        "engages": false
-      },
-      "file": "aggro-detection.json",
-      "inputs": {
-        "attackRange": null,
-        "baseRange": 500,
-        "dead": false,
-        "dz": 0,
-        "eligible": true,
-        "festivalActive": true,
-        "festivalMember": false,
-        "festivalSwarm": false,
-        "horizontal": 0,
-        "hostile": true,
-        "inCombat": false,
-        "los": true,
-        "raidBoss": false,
-        "selfId": 12,
-        "siegeGuard": false,
-        "silent": false,
-        "townGuard": false
-      },
-      "message": "out.engages: expected false, actual true; note: pure sweep_aggro has no festival-run/member/swarm state (documented aggro.detection#1)",
-      "ruleId": "aggro.detection",
-      "vectorId": "festival-nonmember"
-    },
-    {
-      "expected": {
-        "engages": true
-      },
-      "file": "aggro-detection.json",
-      "inputs": {
-        "attackRange": null,
-        "baseRange": 500,
-        "dead": false,
-        "dz": 0,
-        "eligible": true,
-        "festivalActive": true,
-        "festivalMember": true,
-        "festivalSwarm": true,
-        "horizontal": 1200,
-        "hostile": true,
-        "inCombat": false,
-        "los": true,
-        "raidBoss": false,
-        "selfId": 12,
-        "siegeGuard": false,
-        "silent": false,
-        "townGuard": false
-      },
-      "message": "out.engages: expected true, actual false; note: pure sweep_aggro has no festival-run/member/swarm state (documented aggro.detection#1)",
-      "ruleId": "aggro.detection",
-      "vectorId": "festival-member-swarm-range-1200"
-    },
-    {
-      "expected": {
         "altSettings": {
           "AltChannelActivationCount": 5,
           "AltKarmaPlayerCanBeKilledInPeaceZone": false,
@@ -263,12 +179,12 @@
     },
     {
       "executed": 25,
-      "fail": 3,
+      "fail": 0,
       "hasAdapter": true,
-      "pass": 21,
+      "pass": 25,
       "ruleId": "aggro.detection",
-      "supported": 24,
-      "unsupported": 1,
+      "supported": 25,
+      "unsupported": 0,
       "vectors": 25
     },
     {
@@ -3416,22 +3332,16 @@
   "tool": "l2-c4-conformance",
   "totals": {
     "executed": 7305,
-    "fail": 10,
-    "pass": 6839,
+    "fail": 7,
+    "pass": 6843,
     "rules": 316,
     "rulesWithAdapter": 297,
     "rulesWithAdapterExecution": 294,
-    "supported": 6849,
-    "unsupported": 456,
+    "supported": 6850,
+    "unsupported": 455,
     "vectors": 7428
   },
   "unsupported": [
-    {
-      "file": "aggro-detection.json",
-      "message": "data-invariant aggro range table audit vector (data/Npcs/aggro-ranges.json)",
-      "ruleId": "aggro.detection",
-      "vectorId": "aggro-range-table-audit"
-    },
     {
       "file": "aggro-hate.json",
       "message": "aggro.hate_table: add/engage hate transition has no shared l2-server table API yet",
