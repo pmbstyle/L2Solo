@@ -78,7 +78,50 @@ pub const ALLIANCE_DROP_CHANCE: f64 = 0.35;
 pub const ALLIANCE_BOT_LEVEL: u32 = 60;
 pub const ALLIANCE_BOT_GAME_MINUTES: u32 = 30;
 pub const ALLIANCE_INTERACTION_RADIUS: u32 = 250;
+/// Rounding policy for clan quest SP rewards.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SpRounding {
+    Floor,
+    Round,
+}
+
+impl SpRounding {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Floor => "floor",
+            Self::Round => "round",
+        }
+    }
+
+    /// Applies the rounding mode using ECMA-262 `Math.round` semantics for `Round`,
+    /// returning `None` for non-finite values or results outside `i64`.
+    pub fn apply(self, raw: f64) -> Option<i64> {
+        if !raw.is_finite() {
+            return None;
+        }
+        let rounded = match self {
+            Self::Floor => raw.floor(),
+            Self::Round => {
+                let f = raw.floor();
+                if raw - f >= 0.5 {
+                    f + 1.0
+                } else {
+                    f
+                }
+            }
+        };
+        if !rounded.is_finite() || rounded < (i64::MIN as f64) || rounded >= 9_223_372_036_854_775_808.0
+        {
+            return None;
+        }
+        let out = rounded as i64;
+        Some(if out == 0 { 0 } else { out })
+    }
+}
+
 pub const ALLIANCE_SP_REWARD: u32 = 120_000;
+pub const ALLIANCE_SP_ROUNDING: SpRounding = SpRounding::Floor;
+pub const CLAN_QUEST_EXP_REWARD: i64 = 0;
 
 pub struct AllianceHerbDef {
     pub npc_id: u32,
@@ -565,6 +608,7 @@ pub fn raid_supply_advance_decision(
 pub const AMBITION_ID: u32 = 503;
 pub const AMBITION_KEYS: u32 = 6;
 pub const AMBITION_SP_REWARD: u32 = 250_000;
+pub const AMBITION_SP_ROUNDING: SpRounding = SpRounding::Floor;
 pub const AMBITION_BOT_MIN_LEVEL: u32 = 65;
 
 pub const AMBITION_KEEPER_BANISHMENT: (i32, i32, i32) = (185_462, 20_342, -3_250);
@@ -1930,5 +1974,26 @@ mod tests {
             c4_war_declaration_with_privilege(true, Some(&c15), Some(&t15), 0.0, false, true),
             None
         );
+    }
+
+    #[test]
+    fn sp_rounding_constants_and_modes_match_c4() {
+        assert_eq!(ALLIANCE_SP_ROUNDING, SpRounding::Floor);
+        assert_eq!(AMBITION_SP_ROUNDING, SpRounding::Floor);
+        assert_eq!(ALLIANCE_SP_ROUNDING.as_str(), "floor");
+        assert_eq!(SpRounding::Round.as_str(), "round");
+        assert_eq!(CLAN_QUEST_EXP_REWARD, 0);
+        // Positive and negative controls on fractional SP scaling.
+        assert_eq!(SpRounding::Floor.apply(1.5), Some(1));
+        assert_eq!(SpRounding::Round.apply(1.5), Some(2));
+        assert_eq!(SpRounding::Round.apply(f64::from_bits(0.5_f64.to_bits() - 1)), Some(0));
+        assert_eq!(SpRounding::Round.apply(-0.5), Some(0));
+        assert_eq!(SpRounding::Round.apply(-1.5), Some(-1));
+        assert_eq!(SpRounding::Floor.apply(f64::NAN), None);
+        assert_eq!(SpRounding::Round.apply(f64::INFINITY), None);
+        assert_eq!(SpRounding::Round.apply(f64::NEG_INFINITY), None);
+        assert_eq!(SpRounding::Round.apply(1e20), None);
+        assert_eq!(ALLIANCE_SP_ROUNDING.apply(ALLIANCE_SP_REWARD as f64 * 0.00001), Some(1));
+        assert_eq!(AMBITION_SP_ROUNDING.apply(AMBITION_SP_REWARD as f64 * 0.000006), Some(1));
     }
 }

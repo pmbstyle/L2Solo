@@ -1222,7 +1222,7 @@ fn clan_membership_exit(vector: &Value) -> Outcome {
 }
 
 fn clan_dissolve(vector: &Value) -> Outcome {
-    use l2_clan_core::lifecycle::check_clan_dissolve;
+    use l2_clan_core::lifecycle::evaluate_clan_dissolve;
     let Some((inputs, expected)) = parts(vector) else {
         return Outcome::Unsupported("missing inputs/expected object".into());
     };
@@ -1233,22 +1233,23 @@ fn clan_dissolve(vector: &Value) -> Outcome {
     ) else {
         return Outcome::Unsupported("clan.dissolve: incomplete inputs".into());
     };
-    match check_clan_dissolve(in_clan, is_leader, hall) {
-        Ok(()) => {
-            if expected.get("nameReusable").is_some()
-                || expected.get("memberClanId").is_some()
-                || expected.get("memberPrivileges").is_some()
-                || expected.get("memberTitle").is_some()
-                || expected.get("memberJoinExpiry").is_some()
-                || expected.get("memberCreateExpiry").is_some()
-            {
-                return Outcome::Unsupported(
-                    "clan.dissolve: post-dissolve member/name-reuse contract not computed by pure check_clan_dissolve".into(),
-                );
-            }
-            strict_cmp(expected, &json!({ "ok": true, "code": Value::Null }))
-        }
-        Err(code) => strict_cmp(expected, &json!({ "ok": false, "code": code })),
+    let out = evaluate_clan_dissolve(in_clan, is_leader, hall);
+    if out.ok {
+        strict_cmp(
+            expected,
+            &json!({
+                "ok": true,
+                "code": Value::Null,
+                "memberClanId": out.member_clan_id,
+                "memberPrivileges": out.member_privileges,
+                "memberTitle": out.member_title,
+                "memberJoinExpiry": out.member_join_expiry,
+                "memberCreateExpiry": out.member_create_expiry,
+                "nameReusable": out.name_reusable,
+            }),
+        )
+    } else {
+        strict_cmp(expected, &json!({ "ok": false, "code": out.code }))
     }
 }
 

@@ -252,9 +252,545 @@ fn compare_loaded(exp: &Value, loaded: &LoadedShots, diffs: &mut Vec<String>) {
 // npc.strong_type_max_hp
 // ---------------------------------------------------------------------------
 
+fn d3_norm_num(v: f64) -> Option<Value> {
+    if !v.is_finite() {
+        return None;
+    }
+    if v.fract() == 0.0 && v >= (i64::MIN as f64) && v < 9_223_372_036_854_775_808.0 {
+        let n = v as i64;
+        Some(serde_json::json!(if n == 0 { 0 } else { n }))
+    } else {
+        Some(serde_json::json!(v))
+    }
+}
+
+fn d3_key_fmt(v: f64) -> Option<String> {
+    if !v.is_finite() {
+        return None;
+    }
+    if v.fract() == 0.0 && v >= (i64::MIN as f64) && v < 9_223_372_036_854_775_808.0 {
+        let n = v as i64;
+        Some(format!("{}", if n == 0 { 0 } else { n }))
+    } else {
+        Some(format!("{v}"))
+    }
+}
+
+fn d3_exact_cmp(label: &str, expected: &Value, actual: &Value, diffs: &mut Vec<String>) {
+    match (expected, actual) {
+        (Value::Object(eo), Value::Object(ao)) => {
+            for (k, ev) in eo {
+                match ao.get(k) {
+                    Some(av) => d3_exact_cmp(&format!("{label}.{k}"), ev, av, diffs),
+                    None => diffs.push(format!("{label}.{k}: missing in actual")),
+                }
+            }
+            for k in ao.keys() {
+                if !eo.contains_key(k) {
+                    diffs.push(format!("{label}.{k}: unexpected key missing from expected"));
+                }
+            }
+        }
+        (Value::Array(ea), Value::Array(aa)) => {
+            if ea.len() != aa.len() {
+                diffs.push(format!("{label}: array len expected {}, actual {}", ea.len(), aa.len()));
+                return;
+            }
+            for (idx, (ev, av)) in ea.iter().zip(aa.iter()).enumerate() {
+                d3_exact_cmp(&format!("{label}[{idx}]"), ev, av, diffs);
+            }
+        }
+        _ => cmp_value(label, expected, actual, diffs),
+    }
+}
+
+fn d3_repo_root() -> Option<std::path::PathBuf> {
+    std::fs::canonicalize(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")).ok()
+}
+
+/// Resolves a relative repo path strictly within `root`.
+/// Returns `Ok(None)` only when the target does not exist; escapes/invalid paths return `Err`.
+fn d3_resolve_repo_path(root: &std::path::Path, rel: &str) -> Result<Option<std::path::PathBuf>, String> {
+    if rel.is_empty() {
+        return Err("empty relative path".into());
+    }
+    let p = std::path::Path::new(rel);
+    if p.is_absolute()
+        || !p
+            .components()
+            .all(|c| matches!(c, std::path::Component::Normal(_)))
+    {
+        return Err(format!("invalid relative path: {rel}"));
+    }
+    let joined = root.join(p);
+    match std::fs::canonicalize(&joined) {
+        Ok(canon) => {
+            if canon.starts_with(root) {
+                Ok(Some(canon))
+            } else {
+                Err(format!("path escapes repo root: {rel}"))
+            }
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(format!("canonicalize {rel}: {e}")),
+    }
+}
+
 fn npc_strong_type_max_hp(vector: &Value) -> Outcome {
     let Some(inputs) = inputs_of(vector) else { return Outcome::Unsupported("missing inputs".into()) };
     let Some(exp) = expected_of(vector) else { return Outcome::Unsupported("missing expected".into()) };
+    if vector.get("id").and_then(Value::as_str) == Some("data-audit-all-strong-type-npcs")
+        && inputs.get("sourceFiles").is_some()
+    {
+        use l2_skills_core::skill_rules::{resolve_rule, StatValue};
+        use l2_skills_core::skill_rules_data::RULES;
+        use std::collections::{BTreeMap, BTreeSet};
+
+        let Some(root) = d3_repo_root() else {
+            return Outcome::Unsupported("npc.strong_type_max_hp: repo root unavailable".into());
+        };
+        let req_path = |rel: &str| -> Result<std::path::PathBuf, String> {
+            match d3_resolve_repo_path(&root, rel)? {
+                Some(p) => Ok(p),
+                None => Err(format!("missing {rel}")),
+            }
+        };
+        let skills_dir = match req_path("data/Npcs/Skills") {
+            Ok(p) => p,
+            Err(e) => return Outcome::Unsupported(format!("npc.strong_type_max_hp: {e}")),
+        };
+        let npcs_dir = match req_path("data/Npcs") {
+            Ok(p) => p,
+            Err(e) => return Outcome::Unsupported(format!("npc.strong_type_max_hp: {e}")),
+        };
+        let qn_path = match req_path("data/Pets/c4-quest-npcs.json") {
+            Ok(p) => p,
+            Err(e) => return Outcome::Unsupported(format!("npc.strong_type_max_hp: {e}")),
+        };
+
+        // Derive passive maxHpMul and passive maxHpAdd skill ids strictly from RULES.
+        let mut strong_skill_ids_set = BTreeSet::<i32>::new();
+        let mut max_hp_add_skill_ids = BTreeSet::<i32>::new();
+        for entry in RULES {
+            let sem = resolve_rule(entry.skill_id, 1, "", 0.0, 0.0, false, 0.0);
+            if sem.skill_type == "passive" {
+                if sem
+                    .stats
+                    .iter()
+                    .find(|(k, _)| k == "maxHpMul")
+                    .is_some_and(|(_, v)| matches!(v, StatValue::Num(n) if n.is_finite() && *n != 1.0))
+                {
+                    strong_skill_ids_set.insert(entry.skill_id);
+                }
+                if sem
+                    .stats
+                    .iter()
+                    .find(|(k, _)| k == "maxHpAdd")
+                    .is_some_and(|(_, v)| matches!(v, StatValue::Num(n) if n.is_finite() && *n != 0.0))
+                {
+                    max_hp_add_skill_ids.insert(entry.skill_id);
+                }
+            }
+        }
+        let read_json = |path: &std::path::Path| -> Result<Value, String> {
+            let raw = std::fs::read_to_string(path)
+                .map_err(|e| format!("read {}: {e}", path.display()))?;
+            serde_json::from_str(&raw).map_err(|e| format!("parse {}: {e}", path.display()))
+        };
+
+        // Optional grand boss overlay (matches data_loader.rs epic_ids/skillRows/npcs).
+        let gb_val = match d3_resolve_repo_path(&root, "data/RaidBoss/c4_grand_bosses.json") {
+            Ok(Some(p)) => match read_json(&p) {
+                Ok(v) => Some(v),
+                Err(e) => return Outcome::Unsupported(format!("npc.strong_type_max_hp: {e}")),
+            },
+            Ok(None) => None,
+            Err(e) => return Outcome::Unsupported(format!("npc.strong_type_max_hp: {e}")),
+        };
+        let mut epic_ids = BTreeSet::<i64>::new();
+        if let Some(ref gb) = gb_val {
+            if let Some(rows) = gb.get("npcs").and_then(Value::as_array) {
+                for r in rows {
+                    if let Some(nid) = i(r, "selfId") {
+                        epic_ids.insert(nid);
+                    } else {
+                        return Outcome::Unsupported("npc.strong_type_max_hp: grand boss row missing selfId".into());
+                    }
+                }
+            } else if gb.get("npcs").is_some() {
+                return Outcome::Unsupported("npc.strong_type_max_hp: grand boss npcs not array".into());
+            }
+        }
+
+        // 1. Scan skill bindings in data/Npcs/Skills/*.json + c4-quest-npcs.json#skills + grand boss skillRows.
+        // Honor row["level"] (default 1, integer >= 1) and deduplicate (npcId, skillId, level).
+        let mut bindings = 0i64;
+        let mut passive_add_bindings = 0i64;
+        let mut seen_bindings = BTreeSet::<(i64, i32, i32)>::new();
+        let mut catalog_npcs = BTreeSet::<i64>::new();
+        let mut quest_npcs = BTreeSet::<i64>::new();
+        let mut by_npc = BTreeMap::<i64, Vec<(i32, f64)>>::new();
+        let mut strong_skill_muls = BTreeMap::<i32, f64>::new();
+        for &sid in &strong_skill_ids_set {
+            let sem = resolve_rule(sid, 1, "", 0.0, 0.0, false, 0.0);
+            if let Some(StatValue::Num(m)) = sem.stats.iter().find(|(k, _)| k == "maxHpMul").map(|(_, v)| v) {
+                if m.is_finite() && *m != 1.0 {
+                    strong_skill_muls.insert(sid, *m);
+                }
+            }
+        }
+        let mut scan_skill_rows = |rows: &[Value], is_quest: bool, skip_epics: bool| -> Result<(), String> {
+            for r in rows {
+                let (Some(npc_id), Some(skill_id)) = (i(r, "npcId"), i(r, "skillId")) else {
+                    return Err("skill row missing npcId/skillId".into());
+                };
+                if skip_epics && epic_ids.contains(&npc_id) {
+                    continue;
+                }
+                let Ok(sid) = i32::try_from(skill_id) else {
+                    return Err("skillId overflow".into());
+                };
+                let level = match r.get("level") {
+                    None => 1i32,
+                    Some(v) => v
+                        .as_i64()
+                        .and_then(|n| i32::try_from(n).ok())
+                        .filter(|&n| n >= 1)
+                        .ok_or_else(|| "skill row has invalid level".to_string())?,
+                };
+                if !seen_bindings.insert((npc_id, sid, level)) {
+                    continue;
+                }
+                if max_hp_add_skill_ids.contains(&sid) {
+                    passive_add_bindings += 1;
+                }
+                if strong_skill_ids_set.contains(&sid) {
+                    let sem = resolve_rule(sid, level, "", 0.0, 0.0, false, 0.0);
+                    let Some(StatValue::Num(mul)) = sem
+                        .stats
+                        .iter()
+                        .find(|(k, _)| k == "maxHpMul")
+                        .map(|(_, v)| v)
+                        .filter(|v| matches!(v, StatValue::Num(n) if n.is_finite() && *n != 1.0))
+                    else {
+                        return Err(format!("missing finite maxHpMul for skill {sid} level {level}"));
+                    };
+                    bindings += 1;
+                    if is_quest {
+                        quest_npcs.insert(npc_id);
+                    } else {
+                        catalog_npcs.insert(npc_id);
+                    }
+                    by_npc.entry(npc_id).or_default().push((sid, *mul));
+                }
+            }
+            Ok(())
+        };
+
+        let Ok(skill_entries) = std::fs::read_dir(&skills_dir) else {
+            return Outcome::Unsupported("npc.strong_type_max_hp: read_dir Skills failed".into());
+        };
+        let mut skill_files = Vec::new();
+        for entry_res in skill_entries {
+            let Ok(entry) = entry_res else {
+                return Outcome::Unsupported("npc.strong_type_max_hp: read_dir entry error".into());
+            };
+            let p = entry.path();
+            if p.is_file() && p.extension().and_then(|s| s.to_str()) == Some("json") {
+                skill_files.push(p);
+            }
+        }
+        skill_files.sort();
+        for p in skill_files {
+            let Ok(cp) = std::fs::canonicalize(&p) else {
+                return Outcome::Unsupported(format!("npc.strong_type_max_hp: canonicalize {}", p.display()));
+            };
+            if !cp.starts_with(&skills_dir) {
+                return Outcome::Unsupported(format!("npc.strong_type_max_hp: escaped path {}", p.display()));
+            }
+            let val = match read_json(&cp) {
+                Ok(v) => v,
+                Err(e) => return Outcome::Unsupported(format!("npc.strong_type_max_hp: {e}")),
+            };
+            let rows = if let Some(a) = val.as_array() {
+                a
+            } else if let Some(a) = val.get("rows").and_then(Value::as_array) {
+                a
+            } else {
+                continue;
+            };
+            if !rows.is_empty() && rows[0].get("npcId").is_none() {
+                // Template catalog JSON (e.g. active.json / *_templates.json) without npcId bindings.
+                continue;
+            }
+            if let Err(e) = scan_skill_rows(rows, false, true) {
+                return Outcome::Unsupported(format!("npc.strong_type_max_hp: {}: {e}", cp.display()));
+            }
+        }
+        let qn_val = match read_json(&qn_path) {
+            Ok(v) => v,
+            Err(e) => return Outcome::Unsupported(format!("npc.strong_type_max_hp: {e}")),
+        };
+        let Some(qn_skills) = qn_val.get("skills").and_then(Value::as_array) else {
+            return Outcome::Unsupported("npc.strong_type_max_hp: missing c4-quest-npcs skills".into());
+        };
+        if let Err(e) = scan_skill_rows(qn_skills, true, false) {
+            return Outcome::Unsupported(format!("npc.strong_type_max_hp: c4-quest-npcs skills: {e}"));
+        }
+        if let Some(ref gb) = gb_val {
+            if let Some(rows) = gb.get("skillRows").and_then(Value::as_array) {
+                if let Err(e) = scan_skill_rows(rows, false, false) {
+                    return Outcome::Unsupported(format!("npc.strong_type_max_hp: grand boss skillRows: {e}"));
+                }
+            } else if gb.get("skillRows").is_some() {
+                return Outcome::Unsupported("npc.strong_type_max_hp: grand boss skillRows not array".into());
+            }
+        }
+
+        // 2. Load base maxHp following canonical l2-server data_loader.rs order & first-write-wins semantics.
+        let mut base_hp_map = BTreeMap::<i64, f64>::new();
+        let record_npcs = |map: &mut BTreeMap<i64, f64>, rows: &[Value], skip_ids: Option<&BTreeSet<i64>>, skip_135: bool| -> Result<(), String> {
+            for r in rows {
+                let Some(nid) = i(r, "selfId").or_else(|| i(r, "id")) else {
+                    return Err("npc row missing selfId/id".into());
+                };
+                if skip_135 && nid == 135 {
+                    continue;
+                }
+                if skip_ids.is_some_and(|s| s.contains(&nid)) {
+                    continue;
+                }
+                let hp_val = r
+                    .get("vitals")
+                    .and_then(|v| v.get("maxHp"))
+                    .or_else(|| r.get("maxHp"))
+                    .or_else(|| r.get("stats").and_then(|v| v.get("maxHp")));
+                let Some(hp_v) = hp_val else {
+                    continue;
+                };
+                let Some(hp) = as_f64(hp_v).filter(|n| n.is_finite()) else {
+                    return Err(format!("npc {nid} invalid/non-finite maxHp"));
+                };
+                map.entry(nid).or_insert(hp);
+            }
+            Ok(())
+        };
+        let load_npc_array = |rel: &str, path: &std::path::Path| -> Result<Vec<Value>, String> {
+            let val = read_json(path)?;
+            val.as_array()
+                .cloned()
+                .ok_or_else(|| format!("{rel} is not an array"))
+        };
+
+        let legacy_rows = match d3_resolve_repo_path(&root, "data/Npcs/c4_legacy_monsters.json") {
+            Ok(Some(lp)) => match load_npc_array("data/Npcs/c4_legacy_monsters.json", &lp) {
+                Ok(a) => a,
+                Err(e) => return Outcome::Unsupported(format!("npc.strong_type_max_hp: {e}")),
+            },
+            Ok(None) => Vec::new(),
+            Err(e) => return Outcome::Unsupported(format!("npc.strong_type_max_hp: {e}")),
+        };
+        let mut legacy_ids = BTreeSet::<i64>::new();
+        for r in &legacy_rows {
+            let Some(nid) = i(r, "selfId").or_else(|| i(r, "id")) else {
+                return Outcome::Unsupported("npc.strong_type_max_hp: legacy row missing selfId/id".into());
+            };
+            legacy_ids.insert(nid);
+        }
+
+        for head_name in [
+            "c4_christmas.json",
+            "c4_heine.json",
+            "c4_goddard_rune.json",
+            "c4_symbol_makers.json",
+        ] {
+            let rel = format!("data/Npcs/{head_name}");
+            match d3_resolve_repo_path(&root, &rel) {
+                Ok(Some(p)) => match load_npc_array(&rel, &p) {
+                    Ok(arr) => {
+                        if let Err(e) = record_npcs(&mut base_hp_map, &arr, None, false) {
+                            return Outcome::Unsupported(format!("npc.strong_type_max_hp: {rel}: {e}"));
+                        }
+                    }
+                    Err(e) => return Outcome::Unsupported(format!("npc.strong_type_max_hp: {e}")),
+                },
+                Ok(None) => {}
+                Err(e) => return Outcome::Unsupported(format!("npc.strong_type_max_hp: {e}")),
+            }
+        }
+        let Some(qn_npcs) = qn_val.get("npcs").and_then(Value::as_array) else {
+            return Outcome::Unsupported("npc.strong_type_max_hp: c4-quest-npcs missing npcs array".into());
+        };
+        if let Err(e) = record_npcs(&mut base_hp_map, qn_npcs, None, false) {
+            return Outcome::Unsupported(format!("npc.strong_type_max_hp: c4-quest-npcs npcs: {e}"));
+        }
+        match d3_resolve_repo_path(&root, "data/Npcs/npcs.json") {
+            Ok(Some(npcs_base)) => match load_npc_array("data/Npcs/npcs.json", &npcs_base) {
+                Ok(arr) => {
+                    if let Err(e) = record_npcs(&mut base_hp_map, &arr, Some(&legacy_ids), true) {
+                        return Outcome::Unsupported(format!("npc.strong_type_max_hp: npcs.json: {e}"));
+                    }
+                }
+                Err(e) => return Outcome::Unsupported(format!("npc.strong_type_max_hp: {e}")),
+            },
+            Ok(None) => {}
+            Err(e) => return Outcome::Unsupported(format!("npc.strong_type_max_hp: {e}")),
+        }
+        if !legacy_rows.is_empty() {
+            if let Err(e) = record_npcs(&mut base_hp_map, &legacy_rows, None, false) {
+                return Outcome::Unsupported(format!("npc.strong_type_max_hp: legacy: {e}"));
+            }
+        }
+        match d3_resolve_repo_path(&root, "data/Npcs/summons.json") {
+            Ok(Some(sp)) => match load_npc_array("data/Npcs/summons.json", &sp) {
+                Ok(arr) => {
+                    if let Err(e) = record_npcs(&mut base_hp_map, &arr, None, false) {
+                        return Outcome::Unsupported(format!("npc.strong_type_max_hp: summons.json: {e}"));
+                    }
+                }
+                Err(e) => return Outcome::Unsupported(format!("npc.strong_type_max_hp: {e}")),
+            },
+            Ok(None) => {}
+            Err(e) => return Outcome::Unsupported(format!("npc.strong_type_max_hp: {e}")),
+        }
+        let Ok(npc_entries) = std::fs::read_dir(&npcs_dir) else {
+            return Outcome::Unsupported("npc.strong_type_max_hp: read_dir Npcs failed".into());
+        };
+        let mut extra_c4 = Vec::new();
+        for entry_res in npc_entries {
+            let Ok(entry) = entry_res else {
+                return Outcome::Unsupported("npc.strong_type_max_hp: read_dir Npcs entry error".into());
+            };
+            let p = entry.path();
+            if !p.is_file() {
+                continue;
+            }
+            let Some(fname) = p.file_name().and_then(|s| s.to_str()) else { continue };
+            if !fname.starts_with("c4_") || !fname.ends_with(".json") {
+                continue;
+            }
+            if matches!(
+                fname,
+                "c4_christmas.json"
+                    | "c4_heine.json"
+                    | "c4_goddard_rune.json"
+                    | "c4_symbol_makers.json"
+                    | "c4_legacy_monsters.json"
+                    | "c4_mobius_monsters.json"
+                    | "c4_heine_shops.json"
+                    | "c4_goddard_rune_shops.json"
+                    | "c4_goddard_rune_source.json"
+            ) {
+                continue;
+            }
+            extra_c4.push(p);
+        }
+        extra_c4.sort();
+        for p in extra_c4 {
+            let Ok(cp) = std::fs::canonicalize(&p) else {
+                return Outcome::Unsupported(format!("npc.strong_type_max_hp: canonicalize {}", p.display()));
+            };
+            if !cp.starts_with(&npcs_dir) {
+                return Outcome::Unsupported(format!("npc.strong_type_max_hp: escaped path {}", p.display()));
+            }
+            let rel = cp.display().to_string();
+            match load_npc_array(&rel, &cp) {
+                Ok(arr) => {
+                    if let Err(e) = record_npcs(&mut base_hp_map, &arr, None, false) {
+                        return Outcome::Unsupported(format!("npc.strong_type_max_hp: {e}"));
+                    }
+                }
+                Err(e) => return Outcome::Unsupported(format!("npc.strong_type_max_hp: {e}")),
+            }
+        }
+        for tail_name in ["c4_mobius_monsters.json", "clan_halls.json"] {
+            let rel = format!("data/Npcs/{tail_name}");
+            match d3_resolve_repo_path(&root, &rel) {
+                Ok(Some(tp)) => match load_npc_array(&rel, &tp) {
+                    Ok(arr) => {
+                        if let Err(e) = record_npcs(&mut base_hp_map, &arr, None, false) {
+                            return Outcome::Unsupported(format!("npc.strong_type_max_hp: {rel}: {e}"));
+                        }
+                    }
+                    Err(e) => return Outcome::Unsupported(format!("npc.strong_type_max_hp: {e}")),
+                },
+                Ok(None) => {}
+                Err(e) => return Outcome::Unsupported(format!("npc.strong_type_max_hp: {e}")),
+            }
+        }
+        // Apply grand boss overlay replacement matching data_loader.rs::apply_grand_boss_npc_overlay.
+        if let Some(ref gb) = gb_val {
+            if let Some(rows) = gb.get("npcs").and_then(Value::as_array) {
+                for &id in &epic_ids {
+                    base_hp_map.remove(&id);
+                }
+                if let Err(e) = record_npcs(&mut base_hp_map, rows, None, false) {
+                    return Outcome::Unsupported(format!("npc.strong_type_max_hp: grand boss npcs: {e}"));
+                }
+            }
+        }
+
+        let mut skill_muls_json = serde_json::Map::new();
+        for (&sid, &m) in &strong_skill_muls {
+            let Some(v) = d3_norm_num(m) else {
+                return Outcome::Unsupported(format!("npc.strong_type_max_hp: non-finite mul for {sid}"));
+            };
+            skill_muls_json.insert(sid.to_string(), v);
+        }
+        let mut mul_dist = serde_json::Map::new();
+        let mut base_by_npc = serde_json::Map::new();
+        let mut mul_by_npc = serde_json::Map::new();
+        let mut eff_by_npc = serde_json::Map::new();
+        let mut multi_skill_count = 0i64;
+        for (&nid, list) in &by_npc {
+            if list.len() > 1 {
+                multi_skill_count += 1;
+            }
+            let mut combined_mul = 1.0;
+            for &(_, m) in list {
+                combined_mul *= m;
+            }
+            let Some(dk) = d3_key_fmt(combined_mul) else {
+                return Outcome::Unsupported(format!("npc.strong_type_max_hp: non-finite mul for npc {nid}"));
+            };
+            let prev = mul_dist.get(&dk).and_then(Value::as_i64).unwrap_or(0);
+            mul_dist.insert(dk, serde_json::json!(prev + 1));
+            let Some(&base_hp) = base_hp_map.get(&nid) else {
+                return Outcome::Unsupported(format!("npc.strong_type_max_hp: missing base maxHp for npc {nid}"));
+            };
+            let eff_hp = cold_js_round(base_hp * combined_mul).max(1.0);
+            let (Some(bv), Some(mv), Some(ev)) = (
+                d3_norm_num(base_hp),
+                d3_norm_num(combined_mul),
+                d3_norm_num(eff_hp),
+            ) else {
+                return Outcome::Unsupported(format!("npc.strong_type_max_hp: non-finite hp for npc {nid}"));
+            };
+            base_by_npc.insert(nid.to_string(), bv);
+            mul_by_npc.insert(nid.to_string(), mv);
+            eff_by_npc.insert(nid.to_string(), ev);
+        }
+        let strong_skill_ids: Vec<i32> = strong_skill_muls.keys().copied().collect();
+        let add_skill_ids: Vec<i32> = max_hp_add_skill_ids.into_iter().collect();
+        let actual = serde_json::json!({
+            "strongNpcCount": by_npc.len(),
+            "catalogStrongNpcCount": catalog_npcs.len(),
+            "questStrongNpcCount": quest_npcs.len(),
+            "strongTypeSkillIds": strong_skill_ids,
+            "skillMultipliers": skill_muls_json,
+            "multiplierDistribution": mul_dist,
+            "strongTypeBindingRowCount": bindings,
+            "multiSkillNpcCount": multi_skill_count,
+            "maxHpAddSkillIds": add_skill_ids,
+            "passiveMaxHpAddBindingCount": passive_add_bindings,
+            "baseMaxHpByNpc": base_by_npc,
+            "maxHpMulByNpc": mul_by_npc,
+            "effectiveMaxHpByNpc": eff_by_npc,
+        });
+        let mut diffs = Vec::new();
+        d3_exact_cmp("out", exp, &actual, &mut diffs);
+        return finish(diffs);
+    }
     let Some(base) = opt_f(inputs, "baseMaxHp") else {
         return Outcome::Unsupported("npc.strong_type_max_hp: data-audit vector (no baseMaxHp)".into());
     };
@@ -275,6 +811,92 @@ fn npc_strong_type_max_hp(vector: &Value) -> Outcome {
 fn crit_physical_skill(vector: &Value) -> Outcome {
     let Some(inputs) = inputs_of(vector) else { return Outcome::Unsupported("missing inputs".into()) };
     let Some(exp) = expected_of(vector) else { return Outcome::Unsupported("missing expected".into()) };
+    if vector.get("id").and_then(Value::as_str) == Some("data-audit-base-crit-rate-skills")
+        && s(inputs, "source").is_some_and(|src| src.starts_with("crates/l2-skills-core/src/skill_rules_data.rs"))
+    {
+        use l2_skills_core::skill_rules::resolve_rule;
+        use l2_skills_core::skill_rules_data::RULES;
+        let Some(root) = d3_repo_root() else {
+            return Outcome::Unsupported("crit.physical_skill: repo root unavailable".into());
+        };
+        let active_path = match d3_resolve_repo_path(&root, "data/Skills/Active/active.json") {
+            Ok(Some(p)) => p,
+            Ok(None) => return Outcome::Unsupported("crit.physical_skill: active.json unavailable".into()),
+            Err(e) => return Outcome::Unsupported(format!("crit.physical_skill: {e}")),
+        };
+        let raw = match std::fs::read_to_string(&active_path) {
+            Ok(s) => s,
+            Err(e) => return Outcome::Unsupported(format!("crit.physical_skill: read active.json: {e}")),
+        };
+        let val: Value = match serde_json::from_str(&raw) {
+            Ok(v) => v,
+            Err(e) => return Outcome::Unsupported(format!("crit.physical_skill: parse active.json: {e}")),
+        };
+        let Some(rows) = val.as_array() else {
+            return Outcome::Unsupported("crit.physical_skill: active.json not array".into());
+        };
+        let mut names = std::collections::BTreeMap::<i32, String>::new();
+        for row in rows {
+            let Some(sid) = i(row, "selfId").and_then(|v| i32::try_from(v).ok()) else {
+                return Outcome::Unsupported("crit.physical_skill: active row missing selfId".into());
+            };
+            let Some(name) = row
+                .get("template")
+                .and_then(|t| t.get("name"))
+                .and_then(Value::as_str)
+            else {
+                return Outcome::Unsupported(format!("crit.physical_skill: skill {sid} missing template.name"));
+            };
+            names.entry(sid).or_insert_with(|| name.to_string());
+        }
+        let mut skill_rows: Vec<(i32, String, Value, String)> = Vec::new();
+        let mut blow_count = 0i64;
+        for entry in RULES {
+            let sem = resolve_rule(entry.skill_id, 1, "", 0.0, 0.0, false, 0.0);
+            let Some(bcr) = sem.base_crit_rate.filter(|r| r.is_finite() && *r > 0.0) else {
+                continue;
+            };
+            if sem.skill_type == "blow" {
+                blow_count += 1;
+            }
+            let Some(name) = names.get(&entry.skill_id) else {
+                return Outcome::Unsupported(format!(
+                    "crit.physical_skill: missing name for skill {}",
+                    entry.skill_id
+                ));
+            };
+            let Some(bcr_json) = d3_norm_num(bcr) else {
+                return Outcome::Unsupported(format!(
+                    "crit.physical_skill: non-finite baseCritRate for skill {}",
+                    entry.skill_id
+                ));
+            };
+            skill_rows.push((entry.skill_id, name.clone(), bcr_json, sem.skill_type.to_string()));
+        }
+        skill_rows.sort_by_key(|(id, _, _, _)| *id);
+        let skills: Vec<Value> = skill_rows
+            .into_iter()
+            .map(|(skill_id, name, base_crit_rate, skill_type)| {
+                serde_json::json!({
+                    "skillId": skill_id,
+                    "name": name,
+                    "baseCritRate": base_crit_rate,
+                    "skillType": skill_type,
+                })
+            })
+            .collect();
+        let actual = serde_json::json!({
+            "skillCount": skills.len(),
+            "skills": skills,
+            "blowSkillCountWithBaseCritRate": blow_count,
+        });
+        if exp.as_object().is_none_or(|m| m.is_empty()) {
+            return Outcome::Unsupported("crit.physical_skill: empty expected".into());
+        }
+        let mut diffs = Vec::new();
+        d3_exact_cmp("out", exp, &actual, &mut diffs);
+        return finish(diffs);
+    }
     let Some(base_rate) = opt_f(inputs, "baseCritRate") else {
         return Outcome::Unsupported("crit.physical_skill: data-audit vector (no baseCritRate)".into());
     };
@@ -1230,6 +1852,49 @@ fn stats_base_stat_composition(vector: &Value) -> Outcome {
 fn stats_situational_stat_multipliers(vector: &Value) -> Outcome {
     let Some(inputs) = inputs_of(vector) else { return Outcome::Unsupported("missing inputs".into()) };
     let Some(exp) = expected_of(vector) else { return Outcome::Unsupported("missing expected".into()) };
+    if s(inputs, "audit") == Some("behind-target-equipment-blocks") {
+        use l2_items_core::equipment_skills_data::CONDITIONAL_SKILL_STATS;
+        let mut entry_count = 0i64;
+        let mut mul_vals: Vec<f64> = Vec::new();
+        let mut add_vals: Vec<f64> = Vec::new();
+        for skill in CONDITIONAL_SKILL_STATS {
+            for lvl in skill.levels {
+                for entry in lvl.entries {
+                    if entry.behind_target == Some(true) {
+                        entry_count += 1;
+                        for kv in entry.stats {
+                            if !kv.val.is_finite() {
+                                return Outcome::Unsupported("stats.situational_stat_multipliers: non-finite stat value".into());
+                            }
+                            match kv.key {
+                                "pCritRateMul" => mul_vals.push(kv.val),
+                                "pCritRateAdd" => add_vals.push(kv.val),
+                                _ => {}
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        mul_vals.sort_by(|a, b| a.total_cmp(b));
+        add_vals.sort_by(|a, b| a.total_cmp(b));
+        let mul_json: Option<Vec<Value>> = mul_vals.into_iter().map(d3_norm_num).collect();
+        let add_json: Option<Vec<Value>> = add_vals.into_iter().map(d3_norm_num).collect();
+        let (Some(mul_json), Some(add_json)) = (mul_json, add_json) else {
+            return Outcome::Unsupported("stats.situational_stat_multipliers: non-finite output".into());
+        };
+        let actual = serde_json::json!({
+            "behindEntryCount": entry_count,
+            "pCritRateMulValues": mul_json,
+            "pCritRateAddValues": add_json,
+        });
+        if exp.as_object().is_none_or(|m| m.is_empty()) {
+            return Outcome::Unsupported("stats.situational_stat_multipliers: empty expected".into());
+        }
+        let mut diffs = Vec::new();
+        d3_exact_cmp("out", exp, &actual, &mut diffs);
+        return finish(diffs);
+    }
     if exp.get("critRate").is_none() {
         return Outcome::Unsupported("stats.situational_stat_multipliers: data-audit vector".into());
     }
@@ -3213,10 +3878,100 @@ fn pvp_damage_multiplier(vector: &Value) -> Outcome {
     let (Some(inputs), Some(exp)) = (inputs_of(vector), expected_of(vector)) else {
         return Outcome::Unsupported("pvp.damage_multiplier: missing inputs/expected".into());
     };
-    if inputs.get("audit").is_some() {
-        return Outcome::Unsupported(
-            "pvp.damage_multiplier: static weapon/equipment PvP data-audit vector".into(),
-        );
+    if s(inputs, "audit") == Some("pvp_damage_stat_sources") {
+        use l2_items_core::equipment_skills_data::SKILLS as EQUIP_SKILLS;
+        let Some(root) = d3_repo_root() else {
+            return Outcome::Unsupported("pvp.damage_multiplier: repo root unavailable".into());
+        };
+        let wsa_path = match d3_resolve_repo_path(&root, "data/Items/weapon_sa.json") {
+            Ok(Some(p)) => p,
+            Ok(None) => return Outcome::Unsupported("pvp.damage_multiplier: weapon_sa.json unavailable".into()),
+            Err(e) => return Outcome::Unsupported(format!("pvp.damage_multiplier: {e}")),
+        };
+        let raw = match std::fs::read_to_string(&wsa_path) {
+            Ok(s) => s,
+            Err(e) => return Outcome::Unsupported(format!("pvp.damage_multiplier: read: {e}")),
+        };
+        let doc: Value = match serde_json::from_str(&raw) {
+            Ok(v) => v,
+            Err(e) => return Outcome::Unsupported(format!("pvp.damage_multiplier: parse: {e}")),
+        };
+        let Some(weapons) = doc.get("weapons").and_then(Value::as_object) else {
+            return Outcome::Unsupported("pvp.damage_multiplier: missing weapons map".into());
+        };
+        const PVP_KEYS: [&str; 3] = ["pvpPhysDmg", "pvpPhysSkillsDmg", "pvpMagicalDmg"];
+        let mut wsa_ids: Vec<i64> = Vec::new();
+        let mut wsa_vals: Vec<f64> = Vec::new();
+        let mut wsa_occ = std::collections::BTreeMap::<&str, i64>::new();
+        for k in PVP_KEYS {
+            wsa_occ.insert(k, 0);
+        }
+        for (id_str, wobj) in weapons {
+            let Ok(wid) = id_str.parse::<i64>() else {
+                return Outcome::Unsupported(format!("pvp.damage_multiplier: non-int weapon id {id_str}"));
+            };
+            let Some(stats) = wobj.get("stats").and_then(Value::as_object) else {
+                return Outcome::Unsupported(format!("pvp.damage_multiplier: weapon {id_str} missing stats"));
+            };
+            let mut hit = false;
+            for k in PVP_KEYS {
+                if let Some(v) = stats.get(k) {
+                    let Some(fv) = v.as_f64().filter(|n| n.is_finite()) else {
+                        return Outcome::Unsupported(format!("pvp.damage_multiplier: weapon {id_str}.{k} non-numeric"));
+                    };
+                    *wsa_occ.entry(k).or_insert(0) += 1;
+                    if !wsa_vals.iter().any(|x| x.to_bits() == fv.to_bits()) {
+                        wsa_vals.push(fv);
+                    }
+                    hit = true;
+                }
+            }
+            if hit {
+                wsa_ids.push(wid);
+            }
+        }
+        wsa_ids.sort_unstable();
+        wsa_vals.sort_by(|a, b| a.total_cmp(b));
+        let mut equip_occ = std::collections::BTreeMap::<&str, i64>::new();
+        for k in PVP_KEYS {
+            equip_occ.insert(k, 0);
+        }
+        for sk in EQUIP_SKILLS {
+            for lvl in sk.levels {
+                for kv in lvl.stats {
+                    if let Some(c) = equip_occ.get_mut(kv.key) {
+                        *c += 1;
+                    }
+                }
+            }
+        }
+        let mut examples_actual = serde_json::Map::new();
+        let Some(exp_examples) = exp.get("examples").and_then(Value::as_object).filter(|m| !m.is_empty()) else {
+            return Outcome::Unsupported("pvp.damage_multiplier: missing or empty expected.examples".into());
+        };
+        for ex_id in exp_examples.keys() {
+            let Some(wobj) = weapons.get(ex_id) else {
+                return Outcome::Unsupported(format!("pvp.damage_multiplier: example {ex_id} missing from weapon_sa.json"));
+            };
+            let (Some(Value::String(name)), Some(stats)) = (wobj.get("name"), wobj.get("stats")) else {
+                return Outcome::Unsupported(format!("pvp.damage_multiplier: example {ex_id} missing string name/stats"));
+            };
+            examples_actual.insert(
+                ex_id.clone(),
+                serde_json::json!({ "name": name, "stats": stats }),
+            );
+        }
+        let actual = serde_json::json!({
+            "weaponSaPvpWeaponCount": wsa_ids.len(),
+            "weaponSaPvpWeaponIds": wsa_ids,
+            "weaponSaPvpValues": wsa_vals,
+            "weaponSaPvpKeyOccurrences": wsa_occ,
+            "equipmentSkillPvpKeyOccurrences": equip_occ,
+            "examples": examples_actual,
+        });
+        let mut diffs = Vec::new();
+        d3_exact_cmp("out", exp, &actual, &mut diffs);
+        return finish(diffs);
     }
     let (Some(att_playable), Some(tgt_playable), Some(kind_str), Some(exp_mul)) = (
         b(inputs, "attackerPlayable"),
