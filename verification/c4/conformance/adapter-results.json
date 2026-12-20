@@ -535,10 +535,10 @@
       "executed": 21,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 20,
+      "pass": 21,
       "ruleId": "clan_war.declaration_requirements",
-      "supported": 20,
-      "unsupported": 1,
+      "supported": 21,
+      "unsupported": 0,
       "vectors": 21
     },
     {
@@ -2525,10 +2525,10 @@
       "executed": 8,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 7,
+      "pass": 8,
       "ruleId": "rift.diamond_exchange",
-      "supported": 7,
-      "unsupported": 1,
+      "supported": 8,
+      "unsupported": 0,
       "vectors": 8
     },
     {
@@ -2665,10 +2665,10 @@
       "executed": 23,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 22,
+      "pass": 23,
       "ruleId": "seven_signs.festival_round",
-      "supported": 22,
-      "unsupported": 1,
+      "supported": 23,
+      "unsupported": 0,
       "vectors": 23
     },
     {
@@ -3015,10 +3015,10 @@
       "executed": 13,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 12,
+      "pass": 13,
       "ruleId": "skill.toggle_lifecycle",
-      "supported": 12,
-      "unsupported": 1,
+      "supported": 13,
+      "unsupported": 0,
       "vectors": 13
     },
     {
@@ -3395,10 +3395,10 @@
       "executed": 85,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 84,
+      "pass": 85,
       "ruleId": "zone.town_peace_containment",
-      "supported": 84,
-      "unsupported": 1,
+      "supported": 85,
+      "unsupported": 0,
       "vectors": 85
     },
     {
@@ -3417,12 +3417,12 @@
   "totals": {
     "executed": 7305,
     "fail": 10,
-    "pass": 6751,
+    "pass": 6756,
     "rules": 316,
     "rulesWithAdapter": 297,
     "rulesWithAdapterExecution": 294,
-    "supported": 6761,
-    "unsupported": 544,
+    "supported": 6766,
+    "unsupported": 539,
     "vectors": 7428
   },
   "unsupported": [
@@ -3569,12 +3569,6 @@
       "message": "clan.title_and_crest: crestId allocation/reset not computed by pure check_set_clan_crest",
       "ruleId": "clan.title_and_crest",
       "vectorId": "crest-empty-clear"
-    },
-    {
-      "file": "clan-war.json",
-      "message": "pure war_declaration has no war-privilege parameter (privilege gate is l2-server runtime)",
-      "ruleId": "clan_war.declaration_requirements",
-      "vectorId": "declare-no-war-privilege"
     },
     {
       "file": "clan-war.json",
@@ -5059,12 +5053,6 @@
       "vectorId": "shot-skill-catalog"
     },
     {
-      "file": "manor-fishing-rift.json",
-      "message": "rift.diamond_exchange: catalog JSON census not loaded in pure core",
-      "ruleId": "rift.diamond_exchange",
-      "vectorId": "diamond-catalog-census"
-    },
-    {
       "file": "npc-ai.json",
       "message": "reuseMs floor (1000 ms) is not exported as a pure function/constant; select_skill does not compute reuse times",
       "ruleId": "npc.ai.combat_skill_choice",
@@ -5774,12 +5762,6 @@
     },
     {
       "file": "seven-signs.json",
-      "message": "seven_signs.festival_round: content JSON census not loaded in pure core",
-      "ruleId": "seven_signs.festival_round",
-      "vectorId": "content-census"
-    },
-    {
-      "file": "seven-signs.json",
       "message": "seven_signs.record_item: item catalog source audit not checked in pure core",
       "ruleId": "seven_signs.record_item",
       "vectorId": "item-source-audit"
@@ -6319,12 +6301,6 @@
       "vectorId": "negate-land-fail"
     },
     {
-      "file": "skill-restore.json",
-      "message": "skill.toggle_lifecycle: switch.json data audit not loaded in pure core",
-      "ruleId": "skill.toggle_lifecycle",
-      "vectorId": "toggle-data-audit"
-    },
-    {
       "file": "skill-targets-summon.json",
       "message": "skill.area_and_party_targets: target selection lives in l2-server skills.rs",
       "ruleId": "skill.area_and_party_targets",
@@ -6641,12 +6617,6 @@
       "message": "weight.penalty_grade_and_effects: static audit table vector has no single-pair evaluator",
       "ruleId": "weight.penalty_grade_and_effects",
       "vectorId": "weight-effect-table"
-    },
-    {
-      "file": "zones-water.json",
-      "message": "data-invariant zone-table audit vector (data/World/c4_town_zones.json)",
-      "ruleId": "zone.town_peace_containment",
-      "vectorId": "zone-table-audit"
     },
     {
       "file": "zones-water.json",

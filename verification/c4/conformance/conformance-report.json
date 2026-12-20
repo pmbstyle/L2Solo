@@ -7,20 +7,20 @@
     "timestamps": false,
     "inputs": {
       "mapping.json": {
-        "sha256": "27a66ffd750c05a2fba60a90984824ab4e5dede191e700bd050c75980ae1f46c",
+        "sha256": "b26ddbd4efc3382297bf592e567a40f46142a9d29ee968376f70580849f6e4cf",
         "bytes": 628983
       },
       "adapter-results.json": {
-        "sha256": "c9d1937d4fe4f605fe12fef3529f6f5a86275c2c8f6ed488474dc4a8e47a9be6",
-        "bytes": 224126
+        "sha256": "a0512cc96427454ae004fd103cc022745f260d62f21e491706e071af286a2542",
+        "bytes": 222987
       },
       "existing-test-results.json": {
         "sha256": "b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6",
         "bytes": 6341
       },
       "blocking-rules.json": {
-        "sha256": "7b8e17b8ad295257019630e79f379541c944677b68312983f90b8165936c6e8d",
-        "bytes": 6761
+        "sha256": "325e828ab86e98cc7a5b77450ada97be9c1ecd0e0faed046ef47d2fa38438758",
+        "bytes": 6930
       },
       "handoff-notes.md": {
         "sha256": "fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e",
@@ -31,8 +31,8 @@
         "bytes": 738814
       },
       "divergence-crosswalk.json": {
-        "sha256": "8c39603a50cfd438fc08b9d23d4ee9316f932b19db36664063feddb730bdf571",
-        "bytes": 4043
+        "sha256": "b5d07b8f1b3737d90f137842e8dbea332b9c32f5cb0845fce170f5cd2a819b02",
+        "bytes": 3484
       },
       "model-corrections.json": {
         "sha256": "4f4ab24a5b3211ee73312ff2201943743030e2814b432e58a1ac057689387b3a",
@@ -46,9 +46,9 @@
       "executed": 300,
       "notExecuted": 16,
       "byStatus": {
-        "pass": 198,
+        "pass": 203,
         "fail": 4,
-        "unsupported": 98,
+        "unsupported": 93,
         "not-executed": 16
       },
       "byConformanceClass": {
@@ -74,10 +74,10 @@
       "files": 103,
       "total": 7428,
       "adapterHandled": 7305,
-      "adapterSupported": 6761,
-      "adapterPass": 6751,
+      "adapterSupported": 6766,
+      "adapterPass": 6756,
       "adapterFail": 10,
-      "adapterUnsupported": 544,
+      "adapterUnsupported": 539,
       "executableByExistingOracleTests": 626,
       "fileLevelByExistingOracleTests": 626,
       "executedByExistingOracleTests": 549,
@@ -100,16 +100,16 @@
         "vectorsUpperBound": 495
       },
       "union": {
-        "lowerBound": 6815,
-        "upperBound": 6815,
+        "lowerBound": 6820,
+        "upperBound": 6820,
         "exact": true
       },
       "coverage": {
-        "adapterVerdictPct": 91.02,
+        "adapterVerdictPct": 91.09,
         "adapterHandledPct": 98.34,
         "existingOracleTestsPct": 7.39,
-        "combinedLowerBoundPct": 91.75,
-        "combinedUpperBoundPct": 91.75
+        "combinedLowerBoundPct": 91.81,
+        "combinedUpperBoundPct": 91.81
       },
       "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7428 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
     },
@@ -126,17 +126,17 @@
       "rulesWithAdapter": 297,
       "rulesExecuted": 297,
       "rulesSupported": 294,
-      "rulesFullyPassing": 195,
+      "rulesFullyPassing": 200,
       "rulesWithFailures": 4,
-      "rulesWithUnsupported": 99,
+      "rulesWithUnsupported": 94,
       "rulesAllUnsupported": 3,
       "vectors": 7428,
       "executed": 7305,
-      "supported": 6761,
+      "supported": 6766,
       "rulesWithAdapterExecution": 294,
-      "pass": 6751,
+      "pass": 6756,
       "fail": 10,
-      "unsupported": 544
+      "unsupported": 539
     },
     "failures": {
       "adapter": 10,
@@ -159,8 +159,8 @@
       "openRules": 0
     },
     "unsupported": {
-      "vectors": 544,
-      "rules": 99,
+      "vectors": 539,
+      "rules": 94,
       "allUnsupportedRules": 3,
       "allUnsupportedVectors": 80
     },
@@ -178,7 +178,7 @@
     },
     "blocking": {
       "configured": true,
-      "rules": 198,
+      "rules": 203,
       "status": "pass",
       "existingTestsPass": true,
       "violations": 0
@@ -187,11 +187,11 @@
   "groups": {
     "advisory": {
       "description": "All mapped rules that are not listed in blocking-rules.json, together with adapter vector mismatches, unsupported vectors, uncovered/handoff items and runtime-path rules, are advisory: reported in conformance-report.{json,md} and uploaded as a CI artifact, but never fail the workflow.",
-      "ruleCount": 118
+      "ruleCount": 113
     },
     "blocking": {
       "description": "Blocking gate: the six existing C4 Rust conformance test binaries (always blocking and also exercised by pr-checks.yml) plus every rule id listed in blocking-rules.json. A blocking run fails when any existing test fails or the run is incomplete, or when any listed rule has a failing/unsupported vector or no passing executor result.",
-      "ruleCount": 198,
+      "ruleCount": 203,
       "rules": [
         "adena.wire_cap",
         "aggro.festival_swarm",
@@ -213,6 +213,7 @@
         "clan.name_validation",
         "clan.privileges",
         "clan_hall.auction_and_rent",
+        "clan_war.declaration_requirements",
         "clan_war.direction_and_state",
         "clan_war.quartering_input",
         "clan_war.relation_bits",
@@ -335,6 +336,7 @@
         "resurrect.pet",
         "resurrect.restore_percent",
         "resurrect.skill_recovery",
+        "rift.diamond_exchange",
         "rng.roll_semantics",
         "sa.attack_angle",
         "sa.weapon_passives",
@@ -343,6 +345,7 @@
         "seven_signs.claim_and_cash",
         "seven_signs.contribution_exchange",
         "seven_signs.faction_join",
+        "seven_signs.festival_round",
         "seven_signs.mammon_market_forge",
         "seven_signs.standings_and_seals",
         "shop.buy_guards",
@@ -362,6 +365,7 @@
         "skill.mana_restore",
         "skill.npc_skill_execution",
         "skill.recall_escape",
+        "skill.toggle_lifecycle",
         "skillreq.weapon_mask_and_weapons_allowed",
         "sp.give_sp_skill",
         "spawn.day_night_period",
@@ -390,6 +394,7 @@
         "warehouse.item_eligibility",
         "zone.arena_giran",
         "zone.peace_attack_refusal",
+        "zone.town_peace_containment",
         "zone.water_underwater"
       ],
       "existingTestBinaries": [
@@ -407,13 +412,13 @@
       "rules": 298,
       "executed": 298,
       "notExecuted": 0,
-      "passing": 198,
+      "passing": 203,
       "failing": 4,
-      "unsupported": 96,
+      "unsupported": 91,
       "byStatus": {
-        "pass": 198,
+        "pass": 203,
         "fail": 4,
-        "unsupported": 96,
+        "unsupported": 91,
         "not-executed": 0
       },
       "oracleVectors": {
@@ -421,18 +426,18 @@
         "executableByExistingOracleTests": 626,
         "executedByExistingOracleTests": 549,
         "adapterHandled": 7303,
-        "adapterSupported": 6761,
-        "unionLowerBound": 6815,
-        "unionUpperBound": 6815
+        "adapterSupported": 6766,
+        "unionLowerBound": 6820,
+        "unionUpperBound": 6820
       },
       "adapter": {
         "rulesWithAdapter": 295,
         "rulesExecuted": 295,
-        "supported": 6761,
+        "supported": 6766,
         "executed": 7303,
-        "pass": 6751,
+        "pass": 6756,
         "fail": 10,
-        "unsupported": 542,
+        "unsupported": 537,
         "allUnsupportedRules": 1
       },
       "existingTests": {
@@ -749,13 +754,13 @@
       "rules": 71,
       "executed": 71,
       "notExecuted": 0,
-      "passing": 42,
+      "passing": 43,
       "failing": 0,
-      "unsupported": 29,
+      "unsupported": 28,
       "byStatus": {
-        "pass": 42,
+        "pass": 43,
         "fail": 0,
-        "unsupported": 29,
+        "unsupported": 28,
         "not-executed": 0
       },
       "oracleVectors": {
@@ -763,18 +768,18 @@
         "executableByExistingOracleTests": 78,
         "executedByExistingOracleTests": 78,
         "adapterHandled": 2236,
-        "adapterSupported": 2076,
-        "unionLowerBound": 2082,
-        "unionUpperBound": 2082
+        "adapterSupported": 2077,
+        "unionLowerBound": 2083,
+        "unionUpperBound": 2083
       },
       "adapter": {
         "rulesWithAdapter": 70,
         "rulesExecuted": 70,
-        "supported": 2076,
+        "supported": 2077,
         "executed": 2236,
-        "pass": 2076,
+        "pass": 2077,
         "fail": 0,
-        "unsupported": 160,
+        "unsupported": 159,
         "allUnsupportedRules": 0
       },
       "existingTests": {
@@ -793,13 +798,13 @@
       "rules": 43,
       "executed": 43,
       "notExecuted": 0,
-      "passing": 27,
+      "passing": 28,
       "failing": 1,
-      "unsupported": 15,
+      "unsupported": 14,
       "byStatus": {
-        "pass": 27,
+        "pass": 28,
         "fail": 1,
-        "unsupported": 15,
+        "unsupported": 14,
         "not-executed": 0
       },
       "oracleVectors": {
@@ -807,18 +812,18 @@
         "executableByExistingOracleTests": 296,
         "executedByExistingOracleTests": 296,
         "adapterHandled": 864,
-        "adapterSupported": 809,
-        "unionLowerBound": 809,
-        "unionUpperBound": 809
+        "adapterSupported": 810,
+        "unionLowerBound": 810,
+        "unionUpperBound": 810
       },
       "adapter": {
         "rulesWithAdapter": 43,
         "rulesExecuted": 43,
-        "supported": 809,
+        "supported": 810,
         "executed": 864,
-        "pass": 806,
+        "pass": 807,
         "fail": 3,
-        "unsupported": 55,
+        "unsupported": 54,
         "allUnsupportedRules": 1
       },
       "existingTests": {
@@ -882,13 +887,13 @@
       "rules": 54,
       "executed": 52,
       "notExecuted": 2,
-      "passing": 30,
+      "passing": 33,
       "failing": 0,
-      "unsupported": 22,
+      "unsupported": 19,
       "byStatus": {
-        "pass": 30,
+        "pass": 33,
         "fail": 0,
-        "unsupported": 22,
+        "unsupported": 19,
         "not-executed": 2
       },
       "oracleVectors": {
@@ -896,18 +901,18 @@
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 592,
-        "adapterSupported": 515,
-        "unionLowerBound": 515,
-        "unionUpperBound": 515
+        "adapterSupported": 518,
+        "unionLowerBound": 518,
+        "unionUpperBound": 518
       },
       "adapter": {
         "rulesWithAdapter": 51,
         "rulesExecuted": 51,
-        "supported": 515,
+        "supported": 518,
         "executed": 592,
-        "pass": 515,
+        "pass": 518,
         "fail": 0,
-        "unsupported": 77,
+        "unsupported": 74,
         "allUnsupportedRules": 1
       },
       "existingTests": {
@@ -1020,10 +1025,10 @@
     "files": 103,
     "total": 7428,
     "adapterHandled": 7305,
-    "adapterSupported": 6761,
-    "adapterPass": 6751,
+    "adapterSupported": 6766,
+    "adapterPass": 6756,
     "adapterFail": 10,
-    "adapterUnsupported": 544,
+    "adapterUnsupported": 539,
     "executableByExistingOracleTests": 626,
     "fileLevelByExistingOracleTests": 626,
     "executedByExistingOracleTests": 549,
@@ -1046,16 +1051,16 @@
       "vectorsUpperBound": 495
     },
     "union": {
-      "lowerBound": 6815,
-      "upperBound": 6815,
+      "lowerBound": 6820,
+      "upperBound": 6820,
       "exact": true
     },
     "coverage": {
-      "adapterVerdictPct": 91.02,
+      "adapterVerdictPct": 91.09,
       "adapterHandledPct": 98.34,
       "existingOracleTestsPct": 7.39,
-      "combinedLowerBoundPct": 91.75,
-      "combinedUpperBoundPct": 91.75
+      "combinedLowerBoundPct": 91.81,
+      "combinedUpperBoundPct": 91.81
     },
     "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7428 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
   },
@@ -1152,17 +1157,17 @@
     "rulesWithAdapter": 297,
     "rulesExecuted": 297,
     "rulesSupported": 294,
-    "rulesFullyPassing": 195,
+    "rulesFullyPassing": 200,
     "rulesWithFailures": 4,
-    "rulesWithUnsupported": 99,
+    "rulesWithUnsupported": 94,
     "rulesAllUnsupported": 3,
     "vectors": 7428,
     "executed": 7305,
-    "supported": 6761,
+    "supported": 6766,
     "rulesWithAdapterExecution": 294,
-    "pass": 6751,
+    "pass": 6756,
     "fail": 10,
-    "unsupported": 544
+    "unsupported": 539
   },
   "failures": [
     {
@@ -1651,15 +1656,6 @@
         "note": "aggro.detection#1 (implementation_gap: LOS treated clear, no festival-run state) explains the current out.engages mismatches (festival member/nonmember, no-los)."
       },
       {
-        "ruleId": "clan_war.declaration_requirements",
-        "verdict": "explained",
-        "divergenceIds": [
-          "clan_war.declaration_requirements#1"
-        ],
-        "applied": true,
-        "note": "D-02/DEC-14 canonical declaration requires level>=3 and 15+ members on both sides, waiving the target member minimum only for a return declaration, with the admin member-count switch; clan_war.declaration_requirements#1 documents the frozen-runtime manual/target exemption lag. Clean-core follow-up TON14/L2Solo#364/#334."
-      },
-      {
         "ruleId": "exp.exp_mul_application",
         "verdict": "explained",
         "divergenceIds": [
@@ -1887,9 +1883,9 @@
     }
   },
   "unsupported": {
-    "vectors": 544,
-    "rules": 99,
-    "withMatchingDivergence": 71,
+    "vectors": 539,
+    "rules": 94,
+    "withMatchingDivergence": 69,
     "allUnsupported": {
       "count": 3,
       "vectors": 80,
@@ -3909,33 +3905,6 @@
         }
       },
       {
-        "ruleId": "clan_war.declaration_requirements",
-        "vectors": 1,
-        "messages": [
-          "pure war_declaration has no war-privilege parameter (privilege gate is l2-server runtime)"
-        ],
-        "matchingDivergenceIds": [
-          "clan_war.declaration_requirements#1"
-        ],
-        "divergences": [
-          {
-            "id": "clan_war.declaration_requirements#1",
-            "classification": "reference_divergence",
-            "severity": "medium",
-            "summary": "Public C4 patch notes, client string 1564, pinned emulators and internal reference review (four-build cross-check; not a public citation) require clan level >= 3 and >= 15 members for declarations; the target threshold is waived only for a return declaration (the target already declared war on the declarer); max 30 outgoing wars; admin switch can disable the member-count check. The model and vectors now encode this canon (DEC-14); the frozen runtime still exempts manual declarations and the target on manual declarations, recorded as a clean-core parity divergence (TON14/L2Solo#334/#364).",
-            "issue": "https://github.com/TON14/L2Solo/issues/334"
-          }
-        ],
-        "allUnsupported": false,
-        "existingTestExecutable": false,
-        "assessment": {
-          "verdict": "unsupported",
-          "label": "adapter limitation (not a mismatch)",
-          "crosswalkApplied": true,
-          "note": "adapter limitation (not a mismatch); related documented divergence(s): clan_war.declaration_requirements#1"
-        }
-      },
-      {
         "ruleId": "clan_war.period_and_cooldown",
         "vectors": 1,
         "messages": [
@@ -4566,23 +4535,6 @@
         }
       },
       {
-        "ruleId": "rift.diamond_exchange",
-        "vectors": 1,
-        "messages": [
-          "rift.diamond_exchange: catalog JSON census not loaded in pure core"
-        ],
-        "matchingDivergenceIds": [],
-        "divergences": [],
-        "allUnsupported": false,
-        "existingTestExecutable": false,
-        "assessment": {
-          "verdict": "unsupported",
-          "label": "adapter limitation (not a mismatch)",
-          "crosswalkApplied": false,
-          "note": "adapter limitation (not a mismatch); no matching reference divergence"
-        }
-      },
-      {
         "ruleId": "sets.armor_set_bonus",
         "vectors": 1,
         "messages": [
@@ -4617,23 +4569,6 @@
         }
       },
       {
-        "ruleId": "seven_signs.festival_round",
-        "vectors": 1,
-        "messages": [
-          "seven_signs.festival_round: content JSON census not loaded in pure core"
-        ],
-        "matchingDivergenceIds": [],
-        "divergences": [],
-        "allUnsupported": false,
-        "existingTestExecutable": false,
-        "assessment": {
-          "verdict": "unsupported",
-          "label": "adapter limitation (not a mismatch)",
-          "crosswalkApplied": false,
-          "note": "adapter limitation (not a mismatch); no matching reference divergence"
-        }
-      },
-      {
         "ruleId": "seven_signs.priest_blessing",
         "vectors": 1,
         "messages": [
@@ -4655,23 +4590,6 @@
         "vectors": 1,
         "messages": [
           "seven_signs.record_item: item catalog source audit not checked in pure core"
-        ],
-        "matchingDivergenceIds": [],
-        "divergences": [],
-        "allUnsupported": false,
-        "existingTestExecutable": false,
-        "assessment": {
-          "verdict": "unsupported",
-          "label": "adapter limitation (not a mismatch)",
-          "crosswalkApplied": false,
-          "note": "adapter limitation (not a mismatch); no matching reference divergence"
-        }
-      },
-      {
-        "ruleId": "skill.toggle_lifecycle",
-        "vectors": 1,
-        "messages": [
-          "skill.toggle_lifecycle: switch.json data audit not loaded in pure core"
         ],
         "matchingDivergenceIds": [],
         "divergences": [],
@@ -4869,33 +4787,6 @@
           "crosswalkApplied": false,
           "note": "adapter limitation (not a mismatch); related documented divergence(s): weight.penalty_grade_and_effects#1, weight.penalty_grade_and_effects#2, weight.penalty_grade_and_effects#3"
         }
-      },
-      {
-        "ruleId": "zone.town_peace_containment",
-        "vectors": 1,
-        "messages": [
-          "data-invariant zone-table audit vector (data/World/c4_town_zones.json)"
-        ],
-        "matchingDivergenceIds": [
-          "zone.town_peace_containment#1"
-        ],
-        "divergences": [
-          {
-            "id": "zone.town_peace_containment#1",
-            "classification": "documented_behavior",
-            "severity": "low",
-            "summary": "Revision mismatch resolved: Lisvus townZones.xml is byte-identical (same sha256) at 9b63d685 and fdc7e33a, so the data citation labels the same content; the 60 uncovered C4 peace zones, 3 sparse Catacombs, duplicate/skewed spawns and 24 respawn-timer discrepancies are documented local snapshot reconciliation items closed at reference level by the full C4 snapshot/audit; runtime data loading is a Goal v15 one-pass clean-core runtime-equivalence obligation (#215).",
-            "issue": "https://github.com/TON14/L2Solo/issues/215"
-          }
-        ],
-        "allUnsupported": false,
-        "existingTestExecutable": false,
-        "assessment": {
-          "verdict": "unsupported",
-          "label": "adapter limitation (not a mismatch)",
-          "crosswalkApplied": false,
-          "note": "adapter limitation (not a mismatch); related documented divergence(s): zone.town_peace_containment#1"
-        }
       }
     ],
     "entries": [
@@ -5048,12 +4939,6 @@
         "vectorId": "door-and-leave",
         "file": "clan-hall.json",
         "message": "clan_hall.functions: door-and-leave covers unmodeled runtime door/leave policy"
-      },
-      {
-        "ruleId": "clan_war.declaration_requirements",
-        "vectorId": "declare-no-war-privilege",
-        "file": "clan-war.json",
-        "message": "pure war_declaration has no war-privilege parameter (privilege gate is l2-server runtime)"
       },
       {
         "ruleId": "clan_war.period_and_cooldown",
@@ -7096,12 +6981,6 @@
         "message": "restart.arena_death: vector overloads reason with deathPenaltyContext ('arena')"
       },
       {
-        "ruleId": "rift.diamond_exchange",
-        "vectorId": "diamond-catalog-census",
-        "file": "manor-fishing-rift.json",
-        "message": "rift.diamond_exchange: catalog JSON census not loaded in pure core"
-      },
-      {
         "ruleId": "sa.weapon_procs",
         "vectorId": "proc-5606",
         "file": "sa-sets-enchant.json",
@@ -7160,12 +7039,6 @@
         "vectorId": "npc-can-use-matrix",
         "file": "seven-signs.json",
         "message": "seven_signs.dungeon_access: descriptive NPC matrix not a pure predicate"
-      },
-      {
-        "ruleId": "seven_signs.festival_round",
-        "vectorId": "content-census",
-        "file": "seven-signs.json",
-        "message": "seven_signs.festival_round: content JSON census not loaded in pure core"
       },
       {
         "ruleId": "seven_signs.priest_blessing",
@@ -7876,12 +7749,6 @@
         "message": "skill.hot_mana_hot: tick schedule has no pure-core helper (runtime effects ticker)"
       },
       {
-        "ruleId": "skill.toggle_lifecycle",
-        "vectorId": "toggle-data-audit",
-        "file": "skill-restore.json",
-        "message": "skill.toggle_lifecycle: switch.json data audit not loaded in pure core"
-      },
-      {
         "ruleId": "skillreq.conditions_and_reagents",
         "vectorId": "charge-charge-death-clear",
         "file": "skillreq.json",
@@ -8156,12 +8023,6 @@
         "vectorId": "participant-owner-defender-inside",
         "file": "zones-water.json",
         "message": "participant branch: no public pure participant helper in l2-siege-core (its pureCore surface for this rule is side()/contains_area())"
-      },
-      {
-        "ruleId": "zone.town_peace_containment",
-        "vectorId": "zone-table-audit",
-        "file": "zones-water.json",
-        "message": "data-invariant zone-table audit vector (data/World/c4_town_zones.json)"
       }
     ]
   },
@@ -8446,6 +8307,7 @@
       "clan.name_validation",
       "clan.privileges",
       "clan_hall.auction_and_rent",
+      "clan_war.declaration_requirements",
       "clan_war.direction_and_state",
       "clan_war.quartering_input",
       "clan_war.relation_bits",
@@ -8568,6 +8430,7 @@
       "resurrect.pet",
       "resurrect.restore_percent",
       "resurrect.skill_recovery",
+      "rift.diamond_exchange",
       "rng.roll_semantics",
       "sa.attack_angle",
       "sa.weapon_passives",
@@ -8576,6 +8439,7 @@
       "seven_signs.claim_and_cash",
       "seven_signs.contribution_exchange",
       "seven_signs.faction_join",
+      "seven_signs.festival_round",
       "seven_signs.mammon_market_forge",
       "seven_signs.standings_and_seals",
       "shop.buy_guards",
@@ -8595,6 +8459,7 @@
       "skill.mana_restore",
       "skill.npc_skill_execution",
       "skill.recall_escape",
+      "skill.toggle_lifecycle",
       "skillreq.weapon_mask_and_weapons_allowed",
       "sp.give_sp_skill",
       "spawn.day_night_period",
@@ -8623,6 +8488,7 @@
       "warehouse.item_eligibility",
       "zone.arena_giran",
       "zone.peace_attack_refusal",
+      "zone.town_peace_containment",
       "zone.water_underwater"
     ],
     "rules": [
@@ -8723,6 +8589,11 @@
       },
       {
         "ruleId": "clan_hall.auction_and_rent",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "clan_war.declaration_requirements",
         "status": "pass",
         "reasons": []
       },
@@ -9337,6 +9208,11 @@
         "reasons": []
       },
       {
+        "ruleId": "rift.diamond_exchange",
+        "status": "pass",
+        "reasons": []
+      },
+      {
         "ruleId": "rng.roll_semantics",
         "status": "pass",
         "reasons": []
@@ -9373,6 +9249,11 @@
       },
       {
         "ruleId": "seven_signs.faction_join",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "seven_signs.festival_round",
         "status": "pass",
         "reasons": []
       },
@@ -9468,6 +9349,11 @@
       },
       {
         "ruleId": "skill.recall_escape",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "skill.toggle_lifecycle",
         "status": "pass",
         "reasons": []
       },
@@ -9608,6 +9494,11 @@
       },
       {
         "ruleId": "zone.peace_attack_refusal",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "zone.town_peace_containment",
         "status": "pass",
         "reasons": []
       },
@@ -22380,7 +22271,7 @@
       "leanStatus": "proven-component",
       "issue": "https://github.com/TON14/L2Solo/issues/293",
       "knownDivergences": 0,
-      "reason": "vector-executable: l2-c4-conformance adapter supported 12/13 vectors (pass 12, fail 0, unsupported 1).",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 13/13 vectors (pass 13, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -22394,35 +22285,26 @@
           "crates/l2-server/src/game_server/skill_requirements.rs::toggle_requirements_met"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
-      "status": "unsupported",
+      "status": "pass",
       "reasons": [
-        "adapter: 1 vector(s) unsupported"
+        "adapter: 13/13 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 13,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 13,
-        "adapterSupported": 12,
-        "unionLowerBound": 12,
-        "unionUpperBound": 12
+        "adapterSupported": 13,
+        "unionLowerBound": 13,
+        "unionUpperBound": 13
       },
       "oracleFiles": [
         "oracle-vectors/skill-restore.json"
       ],
       "referenceDivergenceIds": [],
-      "divergenceAssessment": {
-        "kind": "unsupported",
-        "verdict": "unsupported",
-        "label": "adapter limitation (not a mismatch)",
-        "matchingDivergenceIds": [],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "adapter limitation (not a mismatch); no matching reference divergence",
-        "divergences": []
-      },
+      "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -22434,10 +22316,10 @@
         "hasAdapter": true,
         "vectors": 13,
         "executed": 13,
-        "supported": 12,
-        "pass": 12,
+        "supported": 13,
+        "pass": 13,
         "fail": 0,
-        "unsupported": 1,
+        "unsupported": 0,
         "allUnsupported": false
       },
       "existingTests": {
@@ -26977,7 +26859,7 @@
       "leanStatus": "proven-component",
       "issue": "https://github.com/TON14/L2Solo/issues/215",
       "knownDivergences": 1,
-      "reason": "vector-executable: l2-c4-conformance adapter supported 84/85 vectors (pass 84, fail 0, unsupported 1).",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 85/85 vectors (pass 85, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-world-data/src/zones.rs::ZoneIndex",
@@ -26989,20 +26871,20 @@
           "crates/l2-server/src/data_loader.rs::load_world_zones"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
-      "status": "unsupported",
+      "status": "pass",
       "reasons": [
-        "adapter: 1 vector(s) unsupported"
+        "adapter: 85/85 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 85,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 85,
-        "adapterSupported": 84,
-        "unionLowerBound": 84,
-        "unionUpperBound": 84
+        "adapterSupported": 85,
+        "unionLowerBound": 85,
+        "unionUpperBound": 85
       },
       "oracleFiles": [
         "oracle-vectors/zones-water.json"
@@ -27010,26 +26892,7 @@
       "referenceDivergenceIds": [
         "zone.town_peace_containment#1"
       ],
-      "divergenceAssessment": {
-        "kind": "unsupported",
-        "verdict": "unsupported",
-        "label": "adapter limitation (not a mismatch)",
-        "matchingDivergenceIds": [
-          "zone.town_peace_containment#1"
-        ],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "adapter limitation (not a mismatch); related documented divergence(s): zone.town_peace_containment#1",
-        "divergences": [
-          {
-            "id": "zone.town_peace_containment#1",
-            "classification": "documented_behavior",
-            "severity": "low",
-            "summary": "Revision mismatch resolved: Lisvus townZones.xml is byte-identical (same sha256) at 9b63d685 and fdc7e33a, so the data citation labels the same content; the 60 uncovered C4 peace zones, 3 sparse Catacombs, duplicate/skewed spawns and 24 respawn-timer discrepancies are documented local snapshot reconciliation items closed at reference level by the full C4 snapshot/audit; runtime data loading is a Goal v15 one-pass clean-core runtime-equivalence obligation (#215).",
-            "issue": "https://github.com/TON14/L2Solo/issues/215"
-          }
-        ]
-      },
+      "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -27041,10 +26904,10 @@
         "hasAdapter": true,
         "vectors": 85,
         "executed": 85,
-        "supported": 84,
-        "pass": 84,
+        "supported": 85,
+        "pass": 85,
         "fail": 0,
-        "unsupported": 1,
+        "unsupported": 0,
         "allUnsupported": false
       },
       "existingTests": {
@@ -29810,7 +29673,7 @@
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/334",
       "knownDivergences": 1,
-      "reason": "vector-executable: l2-c4-conformance adapter supported 20/21 vectors (pass 20, fail 0, unsupported 1).",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 21/21 vectors (pass 21, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-clan-core/src/clan_rules_ext.rs::war_declaration",
@@ -29821,20 +29684,20 @@
           "crates/l2-server/src/game_server/client_requests.rs::on_clan_war_request"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
-      "status": "unsupported",
+      "status": "pass",
       "reasons": [
-        "adapter: 1 vector(s) unsupported"
+        "adapter: 21/21 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 21,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 21,
-        "adapterSupported": 20,
-        "unionLowerBound": 20,
-        "unionUpperBound": 20
+        "adapterSupported": 21,
+        "unionLowerBound": 21,
+        "unionUpperBound": 21
       },
       "oracleFiles": [
         "oracle-vectors/clan-war.json"
@@ -29842,26 +29705,7 @@
       "referenceDivergenceIds": [
         "clan_war.declaration_requirements#1"
       ],
-      "divergenceAssessment": {
-        "kind": "unsupported",
-        "verdict": "unsupported",
-        "label": "adapter limitation (not a mismatch)",
-        "matchingDivergenceIds": [
-          "clan_war.declaration_requirements#1"
-        ],
-        "crosswalkApplied": true,
-        "issue": "https://github.com/TON14/L2Solo/issues/364",
-        "note": "adapter limitation (not a mismatch); related documented divergence(s): clan_war.declaration_requirements#1",
-        "divergences": [
-          {
-            "id": "clan_war.declaration_requirements#1",
-            "classification": "reference_divergence",
-            "severity": "medium",
-            "summary": "Public C4 patch notes, client string 1564, pinned emulators and internal reference review (four-build cross-check; not a public citation) require clan level >= 3 and >= 15 members for declarations; the target threshold is waived only for a return declaration (the target already declared war on the declarer); max 30 outgoing wars; admin switch can disable the member-count check. The model and vectors now encode this canon (DEC-14); the frozen runtime still exempts manual declarations and the target on manual declarations, recorded as a clean-core parity divergence (TON14/L2Solo#334/#364).",
-            "issue": "https://github.com/TON14/L2Solo/issues/334"
-          }
-        ]
-      },
+      "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -29875,10 +29719,10 @@
         "hasAdapter": true,
         "vectors": 21,
         "executed": 21,
-        "supported": 20,
-        "pass": 20,
+        "supported": 21,
+        "pass": 21,
         "fail": 0,
-        "unsupported": 1,
+        "unsupported": 0,
         "allUnsupported": false
       },
       "existingTests": {
@@ -30963,42 +30807,33 @@
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/348",
       "knownDivergences": 0,
-      "reason": "vector-executable: l2-c4-conformance adapter supported 7/8 vectors (pass 7, fail 0, unsupported 1).",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 8/8 vectors (pass 8, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
           "crates/l2-server/src/game_server/teleport.rs::gatekeeper_html"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
-      "status": "unsupported",
+      "status": "pass",
       "reasons": [
-        "adapter: 1 vector(s) unsupported"
+        "adapter: 8/8 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 8,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 8,
-        "adapterSupported": 7,
-        "unionLowerBound": 7,
-        "unionUpperBound": 7
+        "adapterSupported": 8,
+        "unionLowerBound": 8,
+        "unionUpperBound": 8
       },
       "oracleFiles": [
         "oracle-vectors/manor-fishing-rift.json"
       ],
       "referenceDivergenceIds": [],
-      "divergenceAssessment": {
-        "kind": "unsupported",
-        "verdict": "unsupported",
-        "label": "adapter limitation (not a mismatch)",
-        "matchingDivergenceIds": [],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "adapter limitation (not a mismatch); no matching reference divergence",
-        "divergences": []
-      },
+      "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -31010,10 +30845,10 @@
         "hasAdapter": true,
         "vectors": 8,
         "executed": 8,
-        "supported": 7,
-        "pass": 7,
+        "supported": 8,
+        "pass": 8,
         "fail": 0,
-        "unsupported": 1,
+        "unsupported": 0,
         "allUnsupported": false
       },
       "existingTests": {
@@ -31519,42 +31354,33 @@
       "leanStatus": "proven-component",
       "issue": "https://github.com/TON14/L2Solo/issues/333",
       "knownDivergences": 0,
-      "reason": "vector-executable: l2-c4-conformance adapter supported 22/23 vectors (pass 22, fail 0, unsupported 1).",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 23/23 vectors (pass 23, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
           "crates/l2-server/src/game_server/seven_signs.rs::status_packet"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
-      "status": "unsupported",
+      "status": "pass",
       "reasons": [
-        "adapter: 1 vector(s) unsupported"
+        "adapter: 23/23 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 23,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 23,
-        "adapterSupported": 22,
-        "unionLowerBound": 22,
-        "unionUpperBound": 22
+        "adapterSupported": 23,
+        "unionLowerBound": 23,
+        "unionUpperBound": 23
       },
       "oracleFiles": [
         "oracle-vectors/seven-signs.json"
       ],
       "referenceDivergenceIds": [],
-      "divergenceAssessment": {
-        "kind": "unsupported",
-        "verdict": "unsupported",
-        "label": "adapter limitation (not a mismatch)",
-        "matchingDivergenceIds": [],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "adapter limitation (not a mismatch); no matching reference divergence",
-        "divergences": []
-      },
+      "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -31566,10 +31392,10 @@
         "hasAdapter": true,
         "vectors": 23,
         "executed": 23,
-        "supported": 22,
-        "pass": 22,
+        "supported": 23,
+        "pass": 23,
         "fail": 0,
-        "unsupported": 1,
+        "unsupported": 0,
         "allUnsupported": false
       },
       "existingTests": {

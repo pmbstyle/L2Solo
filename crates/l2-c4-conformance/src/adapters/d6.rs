@@ -9,7 +9,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use l2_c4_rules_verified::death_exp_loss_bps;
-use l2_clan_core::clan_rules_ext::{c4_war_declaration, war_declaration, war_relation, WarClanRef, WarRelation};
+use l2_clan_core::clan_rules_ext::{
+    c4_war_declaration, c4_war_declaration_with_privilege, war_declaration,
+    war_declaration_with_privilege, war_relation, WarClanRef, WarRelation,
+};
 use l2_clan_core::rules::{member_limit, normalize_name, validate_clan_name};
 use l2_cold_world_core::death::{
     c4_death_exp_loss_half_bps, death_no_penalty_reason, DeathPenaltyContext,
@@ -206,11 +209,11 @@ fn clan_war_declaration_requirements(vector: &Value) -> Outcome {
     let Some((inputs, expected)) = parts(vector) else {
         return Outcome::Unsupported("missing inputs/expected object".into());
     };
-    if b(inputs, "hasWarPrivilege") == Some(false) {
-        return Outcome::Unsupported(
-            "pure war_declaration has no war-privilege parameter (privilege gate is l2-server runtime)".into(),
-        );
-    }
+    let has_war_privilege = match inputs.get("hasWarPrivilege") {
+        None => None,
+        Some(Value::Bool(v)) => Some(*v),
+        Some(_) => return Outcome::Unsupported("invalid hasWarPrivilege".into()),
+    };
     let clan_id = f(inputs, "clanId").unwrap_or(0.0);
     let target_id = f(inputs, "targetId").unwrap_or(0.0);
     let same_clan = b(inputs, "sameClan").unwrap_or(false);
@@ -235,7 +238,27 @@ fn clan_war_declaration_requirements(vector: &Value) -> Outcome {
         "targetDissolving",
         Some(resolved_target_id),
     );
-    let reason = if let Some(mc_enabled) = b(inputs, "memberCountEnabled") {
+    let reason = if let Some(priv_ok) = has_war_privilege {
+        if let Some(mc_enabled) = b(inputs, "memberCountEnabled") {
+            c4_war_declaration_with_privilege(
+                priv_ok,
+                clan.as_ref(),
+                target.as_ref(),
+                f(inputs, "outgoingCount").unwrap_or(0.0),
+                b(inputs, "replying").unwrap_or(false),
+                mc_enabled,
+            )
+        } else {
+            war_declaration_with_privilege(
+                priv_ok,
+                clan.as_ref(),
+                target.as_ref(),
+                f(inputs, "outgoingCount").unwrap_or(0.0),
+                b(inputs, "manual").unwrap_or(false),
+                b(inputs, "replying").unwrap_or(false),
+            )
+        }
+    } else if let Some(mc_enabled) = b(inputs, "memberCountEnabled") {
         c4_war_declaration(
             clan.as_ref(),
             target.as_ref(),
@@ -2161,9 +2184,26 @@ fn seven_signs_festival_round(vector: &Value) -> Outcome {
     let Some((inputs, expected)) = parts(vector) else {
         return Outcome::Unsupported("missing inputs/expected object".into());
     };
-    if inputs.get("source").is_some() {
-        return Outcome::Unsupported(
-            "seven_signs.festival_round: content JSON census not loaded in pure core".into(),
+    if s(inputs, "source") == Some("data/World/c4_seven_signs.json") {
+        let doc = match seven_signs_doc() {
+            Ok(d) => d,
+            Err(e) => return Outcome::Unsupported(format!("seven_signs.festival_round: {e}")),
+        };
+        let obj_len = |k: &str| doc.get(k).and_then(Value::as_object).map(|o| o.len());
+        let (Some(fest_keys), Some(monsters), Some(locations)) = (
+            obj_len("festival"),
+            obj_len("monsters"),
+            obj_len("locations"),
+        ) else {
+            return Outcome::Unsupported("seven_signs.festival_round: incomplete c4_seven_signs.json".into());
+        };
+        return strict_cmp(
+            expected,
+            &json!({
+                "festivalKeys": fest_keys,
+                "monsters": monsters,
+                "locations": locations,
+            }),
         );
     }
     if inputs.get("levels").is_some() && inputs.get("points").is_some() {
@@ -2384,9 +2424,110 @@ fn rift_diamond_exchange(vector: &Value) -> Outcome {
     let Some((inputs, expected)) = parts(vector) else {
         return Outcome::Unsupported("missing inputs/expected object".into());
     };
-    if inputs.get("source").is_some() {
-        return Outcome::Unsupported(
-            "rift.diamond_exchange: catalog JSON census not loaded in pure core".into(),
+    if s(inputs, "source") == Some("data/Items/dimensional_diamond_exchanges.json") {
+        let root = match fs::canonicalize(Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")) {
+            Ok(p) => p,
+            Err(e) => return Outcome::Unsupported(format!("rift.diamond_exchange: repo root: {e}")),
+        };
+        let dia_path = match fs::canonicalize(root.join("data/Items/dimensional_diamond_exchanges.json")) {
+            Ok(p) if p.starts_with(&root) => p,
+            _ => return Outcome::Unsupported("rift.diamond_exchange: catalog unavailable".into()),
+        };
+        let dia_raw = match fs::read_to_string(&dia_path) {
+            Ok(s) => s,
+            Err(e) => return Outcome::Unsupported(format!("rift.diamond_exchange: read: {e}")),
+        };
+        let dia_doc: Value = match serde_json::from_str(&dia_raw) {
+            Ok(v) => v,
+            Err(e) => return Outcome::Unsupported(format!("rift.diamond_exchange: parse: {e}")),
+        };
+        let Some(npcs_arr) = dia_doc.get("npcs").and_then(Value::as_array) else {
+            return Outcome::Unsupported("rift.diamond_exchange: missing npcs[]".into());
+        };
+        let Some(recipes_arr) = dia_doc.get("recipes").and_then(Value::as_array) else {
+            return Outcome::Unsupported("rift.diamond_exchange: missing recipes[]".into());
+        };
+        let mut npc_ids = Vec::with_capacity(npcs_arr.len());
+        for v in npcs_arr {
+            let Some(id) = as_i64(v) else {
+                return Outcome::Unsupported("rift.diamond_exchange: invalid npc id".into());
+            };
+            npc_ids.push(id);
+        }
+        let mut costs: std::collections::BTreeMap<String, i64> = std::collections::BTreeMap::new();
+        let mut recipe_item_ids = Vec::with_capacity(recipes_arr.len());
+        for r in recipes_arr {
+            let (Some(item_id), Some(cost)) = (i(r, "itemId"), i(r, "cost")) else {
+                return Outcome::Unsupported("rift.diamond_exchange: invalid recipe row".into());
+            };
+            recipe_item_ids.push(item_id);
+            *costs.entry(cost.to_string()).or_insert(0) += 1;
+        }
+        let others_dir = match fs::canonicalize(root.join("data/Items/Others")) {
+            Ok(p) if p.starts_with(&root) => p,
+            _ => return Outcome::Unsupported("rift.diamond_exchange: Others dir unavailable".into()),
+        };
+        let entries = match fs::read_dir(&others_dir) {
+            Ok(e) => e,
+            Err(e) => return Outcome::Unsupported(format!("rift.diamond_exchange: read_dir: {e}")),
+        };
+        let mut json_paths = Vec::new();
+        for entry_res in entries {
+            let Ok(entry) = entry_res else {
+                return Outcome::Unsupported("rift.diamond_exchange: read_dir entry error".into());
+            };
+            let p = entry.path();
+            if p.extension().and_then(|s| s.to_str()) == Some("json")
+                && p.file_name().and_then(|s| s.to_str()) != Some(".schema.json")
+            {
+                json_paths.push(p);
+            }
+        }
+        json_paths.sort();
+        let mut item_ids = HashSet::new();
+        for p in json_paths {
+            let p = match fs::canonicalize(&p) {
+                Ok(cp) if cp.starts_with(&others_dir) => cp,
+                _ => {
+                    return Outcome::Unsupported(format!(
+                        "rift.diamond_exchange: {} outside Others dir",
+                        p.display()
+                    ));
+                }
+            };
+            let raw = match fs::read_to_string(&p) {
+                Ok(s) => s,
+                Err(e) => return Outcome::Unsupported(format!("rift.diamond_exchange: read {}: {e}", p.display())),
+            };
+            let val: Value = match serde_json::from_str(&raw) {
+                Ok(v) => v,
+                Err(e) => return Outcome::Unsupported(format!("rift.diamond_exchange: parse {}: {e}", p.display())),
+            };
+            let Some(arr) = val.as_array() else {
+                return Outcome::Unsupported(format!("rift.diamond_exchange: {} not array", p.display()));
+            };
+            for row in arr {
+                let Some(id) = i(row, "selfId") else {
+                    return Outcome::Unsupported(format!(
+                        "rift.diamond_exchange: {} row missing integer selfId",
+                        p.display()
+                    ));
+                };
+                item_ids.insert(id);
+            }
+        }
+        let item_7562_present = item_ids.contains(&7562);
+        let scrolls_present = recipe_item_ids.iter().all(|id| item_ids.contains(id));
+        return strict_cmp(
+            expected,
+            &json!({
+                "npcs": npc_ids.len(),
+                "npcIds": npc_ids,
+                "recipes": recipes_arr.len(),
+                "costs": costs,
+                "item7562Present": item_7562_present,
+                "scrollsPresent": scrolls_present,
+            }),
         );
     }
     if let Some(cases_arr) = inputs.get("cases").and_then(Value::as_array) {
@@ -3939,16 +4080,16 @@ fn clan_hall_functions(vector: &Value) -> Outcome {
 // ---------------------------------------------------------------------------
 
 fn seven_signs_doc() -> Result<Value, String> {
-    for root in repo_roots() {
-        let path = root.join("data/World/c4_seven_signs.json");
-        if path.exists() {
-            let raw = std::fs::read_to_string(&path)
-                .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
-            return serde_json::from_str(&raw)
-                .map_err(|e| format!("invalid {}: {e}", path.display()));
-        }
+    let root = fs::canonicalize(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
+        .map_err(|e| format!("cannot canonicalize repo root: {e}"))?;
+    let path = fs::canonicalize(root.join("data/World/c4_seven_signs.json"))
+        .map_err(|e| format!("data/World/c4_seven_signs.json unavailable: {e}"))?;
+    if !path.starts_with(&root) {
+        return Err("data/World/c4_seven_signs.json escapes repo root".into());
     }
-    Err("data/World/c4_seven_signs.json not found".into())
+    let raw = fs::read_to_string(&path)
+        .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+    serde_json::from_str(&raw).map_err(|e| format!("invalid {}: {e}", path.display()))
 }
 
 fn seven_signs_mammon_market_forge(vector: &Value) -> Outcome {

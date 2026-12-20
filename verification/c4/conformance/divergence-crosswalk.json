@@ -42,14 +42,6 @@
       "note": "D-07/DEC-19 canonical shared EXP/EXPSP multiplier applies to both EXP and SP; exp.exp_mul_application#1 records the frozen-runtime EXP-only parity divergence. Vectors now pin canonical EXP+SP (kill/party/quest); runtime clean-core follow-up TON14/L2Solo#387.",
       "issue": "https://github.com/TON14/L2Solo/issues/387"
     },
-    "clan_war.declaration_requirements": {
-      "verdict": "explained",
-      "divergenceIds": [
-        "clan_war.declaration_requirements#1"
-      ],
-      "note": "D-02/DEC-14 canonical declaration requires level>=3 and 15+ members on both sides, waiving the target member minimum only for a return declaration, with the admin member-count switch; clan_war.declaration_requirements#1 documents the frozen-runtime manual/target exemption lag. Clean-core follow-up TON14/L2Solo#364/#334.",
-      "issue": "https://github.com/TON14/L2Solo/issues/364"
-    },
     "quest.clan_sp_reward": {
       "verdict": "explained",
       "divergenceIds": [

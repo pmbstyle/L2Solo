@@ -56,6 +56,9 @@ pub(crate) fn cmp_value(label: &str, expected: &Value, actual: &Value, diffs: &m
 }
 
 fn finish_actual(expected: &Value, actual: &Value) -> Outcome {
+    if expected.as_object().is_some_and(|m| m.is_empty()) {
+        return Outcome::Unsupported("empty expected".to_string());
+    }
     let mut diffs = Vec::new();
     cmp_value("out", expected, actual, &mut diffs);
     finish(diffs)
@@ -598,10 +601,65 @@ fn zone_town_peace_containment(vector: &Value) -> Outcome {
     let Some(expected) = expected_of(vector) else {
         return Outcome::Unsupported("missing expected".to_string());
     };
-    if inputs.get("source").is_some() {
-        return Outcome::Unsupported(
-            "data-invariant zone-table audit vector (data/World/c4_town_zones.json)".to_string(),
-        );
+    if s(inputs, "source") == Some("data/World/c4_town_zones.json") {
+        let root = match std::fs::canonicalize(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."),
+        ) {
+            Ok(p) => p,
+            Err(e) => return Outcome::Unsupported(format!("zone.town_peace_containment: repo root: {e}")),
+        };
+        let path = match std::fs::canonicalize(root.join("data/World/c4_town_zones.json")) {
+            Ok(p) if p.starts_with(&root) => p,
+            _ => return Outcome::Unsupported("zone.town_peace_containment: c4_town_zones.json unavailable".into()),
+        };
+        let raw = match std::fs::read_to_string(&path) {
+            Ok(s) => s,
+            Err(e) => return Outcome::Unsupported(format!("zone.town_peace_containment: read: {e}")),
+        };
+        let doc: Value = match serde_json::from_str(&raw) {
+            Ok(v) => v,
+            Err(e) => return Outcome::Unsupported(format!("zone.town_peace_containment: parse: {e}")),
+        };
+        let Some(towns) = doc.get("towns").and_then(Value::as_array) else {
+            return Outcome::Unsupported("zone.town_peace_containment: missing towns[]".into());
+        };
+        let Some(peace_zones) = doc.get("peaceZones").and_then(Value::as_array) else {
+            return Outcome::Unsupported("zone.town_peace_containment: missing peaceZones[]".into());
+        };
+        let mut peace_towns = 0i64;
+        let mut non_peace_towns = 0i64;
+        for t in towns {
+            match t.get("peace").and_then(Value::as_bool) {
+                Some(true) => peace_towns += 1,
+                Some(false) => non_peace_towns += 1,
+                None => return Outcome::Unsupported("zone.town_peace_containment: town missing peace bool".into()),
+            }
+        }
+        let mut underground_pz = 0i64;
+        for pz in peace_zones {
+            match pz.get("underground") {
+                None => {}
+                Some(Value::Bool(true)) => underground_pz += 1,
+                Some(Value::Bool(false)) => {}
+                Some(_) => return Outcome::Unsupported("zone.town_peace_containment: invalid underground flag".into()),
+            }
+        }
+        let Some(source) = doc.get("source").and_then(Value::as_str) else {
+            return Outcome::Unsupported("zone.town_peace_containment: missing source".into());
+        };
+        let Some(revision) = doc.get("revision").and_then(Value::as_str) else {
+            return Outcome::Unsupported("zone.town_peace_containment: missing revision".into());
+        };
+        let actual = json!({
+            "towns": towns.len(),
+            "peaceTowns": peace_towns,
+            "nonPeaceTowns": non_peace_towns,
+            "peaceZones": peace_zones.len(),
+            "undergroundPeaceZones": underground_pz,
+            "source": source,
+            "revision": revision,
+        });
+        return finish_actual(expected, &actual);
     }
     let (Some(x), Some(y), Some(z)) = (f(inputs, "x"), f(inputs, "y"), opt_i(inputs, "z")) else {
         return Outcome::Unsupported("missing x/y/z".to_string());

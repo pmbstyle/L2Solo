@@ -300,6 +300,21 @@ pub fn war_declaration(
     None
 }
 
+/// Extends `war_declaration` with the actor's war-declaration privilege gate.
+pub fn war_declaration_with_privilege(
+    has_war_privilege: bool,
+    clan: Option<&WarClanRef>,
+    target: Option<&WarClanRef>,
+    outgoing_count: f64,
+    manual: bool,
+    replying: bool,
+) -> Option<&'static str> {
+    if !has_war_privilege {
+        return Some("no_privilege");
+    }
+    war_declaration(clan, target, outgoing_count, manual, replying)
+}
+
 /// Canonical C4 v2.1 clan war declaration check: when `member_count_enabled`
 /// is true, the declarer must meet `WAR_MIN_MEMBERS` even for manual/reply
 /// declarations, while a `replying` target is exempted from the member floor.
@@ -329,6 +344,21 @@ pub fn c4_war_declaration(
         return Some("war_limit");
     }
     None
+}
+
+/// Extends `c4_war_declaration` with the actor's war-declaration privilege gate.
+pub fn c4_war_declaration_with_privilege(
+    has_war_privilege: bool,
+    clan: Option<&WarClanRef>,
+    target: Option<&WarClanRef>,
+    outgoing_count: f64,
+    replying: bool,
+    member_count_enabled: bool,
+) -> Option<&'static str> {
+    if !has_war_privilege {
+        return Some("no_privilege");
+    }
+    c4_war_declaration(clan, target, outgoing_count, replying, member_count_enabled)
 }
 
 #[inline]
@@ -1859,6 +1889,45 @@ mod tests {
         );
         assert_eq!(
             c4_war_declaration(Some(&c14), Some(&t14), 0.0, false, false),
+            None
+        );
+    }
+
+    #[test]
+    fn war_declaration_with_privilege_gates_before_other_checks() {
+        let mk = |id: f64, members: f64| WarClanRef {
+            id: Some(id),
+            level: 3.0,
+            members,
+            ally_id: 0.0,
+            dissolving_expiry_time: 0.0,
+        };
+        let c14 = mk(1.0, 14.0);
+        let c15 = mk(1.0, 15.0);
+        let t15 = mk(2.0, 15.0);
+
+        assert_eq!(
+            war_declaration_with_privilege(false, None, None, 0.0, false, false),
+            Some("no_privilege")
+        );
+        assert_eq!(
+            war_declaration_with_privilege(true, Some(&c15), Some(&t15), 0.0, false, false),
+            None
+        );
+        assert_eq!(
+            war_declaration_with_privilege(true, Some(&c14), Some(&t15), 0.0, false, false),
+            Some("clan_members")
+        );
+        assert_eq!(
+            c4_war_declaration_with_privilege(false, None, None, 0.0, false, true),
+            Some("no_privilege")
+        );
+        assert_eq!(
+            c4_war_declaration_with_privilege(true, Some(&c14), Some(&t15), 0.0, false, true),
+            Some("clan_members")
+        );
+        assert_eq!(
+            c4_war_declaration_with_privilege(true, Some(&c15), Some(&t15), 0.0, false, true),
             None
         );
     }
