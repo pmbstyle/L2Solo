@@ -7,24 +7,24 @@
     "timestamps": false,
     "inputs": {
       "mapping.json": {
-        "sha256": "5402efcc869dde7e36757b3305a9c6160e0e136b92f02722456695deacc49e54",
+        "sha256": "0be23b718451d13436a1b50a933c1c852bdc1fc936007c8e57f6cfd0d0bf08bf",
         "bytes": 628983
       },
       "adapter-results.json": {
-        "sha256": "8db3ff64795c7799d69a9a5edd0e41cf9e51c0b22118a713fbf3813ecb11601a",
-        "bytes": 221581
+        "sha256": "8377136e92cf12ce62b024c5556081f88378c76652f63048929ece01d352acdd",
+        "bytes": 217972
       },
       "existing-test-results.json": {
         "sha256": "b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6",
         "bytes": 6341
       },
       "blocking-rules.json": {
-        "sha256": "d3812bbc1d959128f6c69c33b8ec2eb1b808262728f6c8b1efd96c82759cdc80",
-        "bytes": 7107
+        "sha256": "4c5d1922ef3d52900179872235a61e658bad93e0cfc8fa457ed2ddc880192de7",
+        "bytes": 7189
       },
       "runtime-wiring.json": {
-        "sha256": "86acf65882d7b8a3aff71a9e8490d437a36ee8c9c69fc7662c6ac7fbc796d100",
-        "bytes": 54508
+        "sha256": "e69f94d8878cedc188e60189750a2f6cbeb90454729066db6923413b072ef8b3",
+        "bytes": 55441
       },
       "handoff-notes.md": {
         "sha256": "fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e",
@@ -50,9 +50,9 @@
       "executed": 300,
       "notExecuted": 16,
       "byStatus": {
-        "pass": 209,
+        "pass": 212,
         "fail": 4,
-        "unsupported": 87,
+        "unsupported": 84,
         "not-executed": 16
       },
       "byConformanceClass": {
@@ -78,10 +78,10 @@
       "files": 103,
       "total": 7428,
       "adapterHandled": 7305,
-      "adapterSupported": 6772,
-      "adapterPass": 6762,
+      "adapterSupported": 6788,
+      "adapterPass": 6778,
       "adapterFail": 10,
-      "adapterUnsupported": 533,
+      "adapterUnsupported": 517,
       "executableByExistingOracleTests": 626,
       "fileLevelByExistingOracleTests": 626,
       "executedByExistingOracleTests": 549,
@@ -104,16 +104,16 @@
         "vectorsUpperBound": 496
       },
       "union": {
-        "lowerBound": 6825,
-        "upperBound": 6825,
+        "lowerBound": 6841,
+        "upperBound": 6841,
         "exact": true
       },
       "coverage": {
-        "adapterVerdictPct": 91.17,
+        "adapterVerdictPct": 91.38,
         "adapterHandledPct": 98.34,
         "existingOracleTestsPct": 7.39,
-        "combinedLowerBoundPct": 91.88,
-        "combinedUpperBoundPct": 91.88
+        "combinedLowerBoundPct": 92.1,
+        "combinedUpperBoundPct": 92.1
       },
       "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7428 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
     },
@@ -130,17 +130,17 @@
       "rulesWithAdapter": 297,
       "rulesExecuted": 297,
       "rulesSupported": 294,
-      "rulesFullyPassing": 206,
+      "rulesFullyPassing": 209,
       "rulesWithFailures": 4,
-      "rulesWithUnsupported": 88,
+      "rulesWithUnsupported": 85,
       "rulesAllUnsupported": 3,
       "vectors": 7428,
       "executed": 7305,
-      "supported": 6772,
+      "supported": 6788,
       "rulesWithAdapterExecution": 294,
-      "pass": 6762,
+      "pass": 6778,
       "fail": 10,
-      "unsupported": 533
+      "unsupported": 517
     },
     "failures": {
       "adapter": 10,
@@ -163,8 +163,8 @@
       "openRules": 0
     },
     "unsupported": {
-      "vectors": 533,
-      "rules": 88,
+      "vectors": 517,
+      "rules": 85,
       "allUnsupportedRules": 3,
       "allUnsupportedVectors": 80
     },
@@ -182,13 +182,13 @@
     },
     "blocking": {
       "configured": true,
-      "rules": 209,
+      "rules": 212,
       "status": "pass",
       "existingTestsPass": true,
       "violations": 0,
       "runtimeWiring": {
-        "total": 209,
-        "runtimeWired": 155,
+        "total": 212,
+        "runtimeWired": 158,
         "coreOnly": 48,
         "dataOnly": 6
       }
@@ -197,11 +197,11 @@
   "groups": {
     "advisory": {
       "description": "All mapped rules that are not listed in blocking-rules.json, together with adapter vector mismatches, unsupported vectors, uncovered/handoff items and runtime-path rules, are advisory: reported in conformance-report.{json,md} and uploaded as a CI artifact, but never fail the workflow.",
-      "ruleCount": 107
+      "ruleCount": 104
     },
     "blocking": {
       "description": "Blocking gate: the six existing C4 Rust conformance test binaries (always blocking and also exercised by pr-checks.yml) plus every rule id listed in blocking-rules.json. A blocking run fails when any existing test fails or the run is incomplete, or when any listed rule has a failing/unsupported vector or no passing executor result.",
-      "ruleCount": 209,
+      "ruleCount": 212,
       "rules": [
         "adena.wire_cap",
         "aggro.festival_swarm",
@@ -233,10 +233,12 @@
         "craft.craft_level_and_learning",
         "craft.manufacture_station",
         "craft.recipe_data",
+        "crit.physical",
         "crit.physical_skill",
         "damage.blow_formula",
         "damage.life_steal",
         "damage.magic_formula",
+        "damage.overhit_capture",
         "damage.physical_formula",
         "damage.physical_skill_resolution",
         "damage.reflection",
@@ -253,6 +255,7 @@
         "drop.group_rate",
         "drop.item_selection",
         "effect.buff_slot_limits",
+        "effect.impairment_gates",
         "enchant.chance_and_safe",
         "enchant.crystal_yield",
         "enchant.outcome_and_break",
@@ -428,13 +431,13 @@
       "rules": 298,
       "executed": 298,
       "notExecuted": 0,
-      "passing": 209,
+      "passing": 212,
       "failing": 4,
-      "unsupported": 85,
+      "unsupported": 82,
       "byStatus": {
-        "pass": 209,
+        "pass": 212,
         "fail": 4,
-        "unsupported": 85,
+        "unsupported": 82,
         "not-executed": 0
       },
       "oracleVectors": {
@@ -442,18 +445,18 @@
         "executableByExistingOracleTests": 626,
         "executedByExistingOracleTests": 549,
         "adapterHandled": 7303,
-        "adapterSupported": 6772,
-        "unionLowerBound": 6825,
-        "unionUpperBound": 6825
+        "adapterSupported": 6788,
+        "unionLowerBound": 6841,
+        "unionUpperBound": 6841
       },
       "adapter": {
         "rulesWithAdapter": 295,
         "rulesExecuted": 295,
-        "supported": 6772,
+        "supported": 6788,
         "executed": 7303,
-        "pass": 6762,
+        "pass": 6778,
         "fail": 10,
-        "unsupported": 531,
+        "unsupported": 515,
         "allUnsupportedRules": 1
       },
       "existingTests": {
@@ -770,13 +773,13 @@
       "rules": 71,
       "executed": 71,
       "notExecuted": 0,
-      "passing": 47,
+      "passing": 50,
       "failing": 0,
-      "unsupported": 24,
+      "unsupported": 21,
       "byStatus": {
-        "pass": 47,
+        "pass": 50,
         "fail": 0,
-        "unsupported": 24,
+        "unsupported": 21,
         "not-executed": 0
       },
       "oracleVectors": {
@@ -784,18 +787,18 @@
         "executableByExistingOracleTests": 78,
         "executedByExistingOracleTests": 78,
         "adapterHandled": 2236,
-        "adapterSupported": 2081,
-        "unionLowerBound": 2086,
-        "unionUpperBound": 2086
+        "adapterSupported": 2097,
+        "unionLowerBound": 2102,
+        "unionUpperBound": 2102
       },
       "adapter": {
         "rulesWithAdapter": 70,
         "rulesExecuted": 70,
-        "supported": 2081,
+        "supported": 2097,
         "executed": 2236,
-        "pass": 2081,
+        "pass": 2097,
         "fail": 0,
-        "unsupported": 155,
+        "unsupported": 139,
         "allUnsupportedRules": 0
       },
       "existingTests": {
@@ -1041,10 +1044,10 @@
     "files": 103,
     "total": 7428,
     "adapterHandled": 7305,
-    "adapterSupported": 6772,
-    "adapterPass": 6762,
+    "adapterSupported": 6788,
+    "adapterPass": 6778,
     "adapterFail": 10,
-    "adapterUnsupported": 533,
+    "adapterUnsupported": 517,
     "executableByExistingOracleTests": 626,
     "fileLevelByExistingOracleTests": 626,
     "executedByExistingOracleTests": 549,
@@ -1067,16 +1070,16 @@
       "vectorsUpperBound": 496
     },
     "union": {
-      "lowerBound": 6825,
-      "upperBound": 6825,
+      "lowerBound": 6841,
+      "upperBound": 6841,
       "exact": true
     },
     "coverage": {
-      "adapterVerdictPct": 91.17,
+      "adapterVerdictPct": 91.38,
       "adapterHandledPct": 98.34,
       "existingOracleTestsPct": 7.39,
-      "combinedLowerBoundPct": 91.88,
-      "combinedUpperBoundPct": 91.88
+      "combinedLowerBoundPct": 92.1,
+      "combinedUpperBoundPct": 92.1
     },
     "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7428 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
   },
@@ -1173,17 +1176,17 @@
     "rulesWithAdapter": 297,
     "rulesExecuted": 297,
     "rulesSupported": 294,
-    "rulesFullyPassing": 206,
+    "rulesFullyPassing": 209,
     "rulesWithFailures": 4,
-    "rulesWithUnsupported": 88,
+    "rulesWithUnsupported": 85,
     "rulesAllUnsupported": 3,
     "vectors": 7428,
     "executed": 7305,
-    "supported": 6772,
+    "supported": 6788,
     "rulesWithAdapterExecution": 294,
-    "pass": 6762,
+    "pass": 6778,
     "fail": 10,
-    "unsupported": 533
+    "unsupported": 517
   },
   "failures": [
     {
@@ -1890,9 +1893,9 @@
     }
   },
   "unsupported": {
-    "vectors": 533,
-    "rules": 88,
-    "withMatchingDivergence": 64,
+    "vectors": 517,
+    "rules": 85,
+    "withMatchingDivergence": 61,
     "allUnsupported": {
       "count": 3,
       "vectors": 80,
@@ -2395,58 +2398,6 @@
         }
       },
       {
-        "ruleId": "crit.physical",
-        "vectors": 8,
-        "messages": [
-          "crit.physical: combined blow crit+damage shape not handled by single melee helper",
-          "crit.physical: pure calc_critical omits pCritRateMul/pCritRateAdd"
-        ],
-        "matchingDivergenceIds": [
-          "crit.physical#1",
-          "crit.physical#2",
-          "crit.physical#3",
-          "crit.physical#4"
-        ],
-        "divergences": [
-          {
-            "id": "crit.physical#1",
-            "classification": "implementation_gap",
-            "severity": "low",
-            "summary": "Situational behind-target crit rate (C4EquipmentItemSkills.pCritRateMul/Add and EffectStats.situationalMultiplier pCritRateMul/pCritDamageMul, G-D3a-9) is not applied; hot uses the collective crit rate and non-situational pCritDamageMul/Add. Tracked under issue 293.",
-            "issue": "https://github.com/TON14/L2Solo/issues/293"
-          },
-          {
-            "id": "crit.physical#2",
-            "classification": "implementation_gap",
-            "severity": "low",
-            "summary": "C4WeaponSA.criticalAnger also drains 12 HP on a 4681 critical and Attack.meleeHit runs WeaponSA.onCritical procs; hot applies only the +248 damage add. The HP drain and on-crit weapon procs remain D3b sa.weapon_procs scope (issue 293).",
-            "issue": "https://github.com/TON14/L2Solo/issues/293"
-          },
-          {
-            "id": "crit.physical#3",
-            "classification": "documented_exception",
-            "severity": "low",
-            "summary": "Non-blow physical skills pass pCritDamageMul/Add into calc_melee_damage with critical=false, matching HitRules.physicalSkill -> calcPhysicalDamage; only blow formulas apply those parameters directly. The skill critical (crit.physical_skill) doubles rounded damage and is tested by vectors and hot runtime tests.",
-            "issue": "https://github.com/TON14/L2Solo/issues/293"
-          },
-          {
-            "id": "crit.physical#4",
-            "classification": "testing_note",
-            "severity": "low",
-            "summary": "Runtime melee tests cover player normal melee and hot bot melee (bot_melee_uses_cached_view_crit_damage_modifiers, bot_melee_applies_critical_anger_from_equipped_weapon) and the shield-succeed/perfect-block Critical Anger branch is covered by the resolve_melee_hit helper test. Bot-view tests inject cached view combat/paperdoll fields directly rather than building persisted gear; NPC melee reads active npc_effects and shares resolve_melee_hit with no separate NPC crit runtime test.",
-            "issue": "https://github.com/TON14/L2Solo/issues/293"
-          }
-        ],
-        "allUnsupported": false,
-        "existingTestExecutable": true,
-        "assessment": {
-          "verdict": "unsupported",
-          "label": "adapter limitation (not a mismatch)",
-          "crosswalkApplied": false,
-          "note": "adapter limitation (not a mismatch); related documented divergence(s): crit.physical#1, crit.physical#2, crit.physical#3, crit.physical#4"
-        }
-      },
-      {
         "ruleId": "death.quarter_penalty",
         "vectors": 8,
         "messages": [
@@ -2812,33 +2763,6 @@
         }
       },
       {
-        "ruleId": "damage.overhit_capture",
-        "vectors": 6,
-        "messages": [
-          "damage.overhit_capture: overhit capture context lives in l2-server combat path"
-        ],
-        "matchingDivergenceIds": [
-          "damage.overhit_capture#1"
-        ],
-        "divergences": [
-          {
-            "id": "damage.overhit_capture#1",
-            "classification": "implementation_gap",
-            "severity": "low",
-            "summary": "JS excludes summon/pet attackers and matches an encounter/attacker context; hot records attacker id only and relies on the cast caller for overHit, with the no-eligible-participant stale-context edge tracked in issue 361.",
-            "issue": "https://github.com/TON14/L2Solo/issues/361"
-          }
-        ],
-        "allUnsupported": false,
-        "existingTestExecutable": false,
-        "assessment": {
-          "verdict": "unsupported",
-          "label": "adapter limitation (not a mismatch)",
-          "crosswalkApplied": false,
-          "note": "adapter limitation (not a mismatch); related documented divergence(s): damage.overhit_capture#1"
-        }
-      },
-      {
         "ruleId": "fishing.rod_and_shot",
         "vectors": 6,
         "messages": [
@@ -3083,7 +3007,7 @@
         "vectors": 5,
         "messages": [
           "effect.damage_reflection: data-audit vector",
-          "effect.damage_reflection: reflectsSkill roll has no pure-core helper (runtime effects.rs)"
+          "effect.damage_reflection: reflectsSkill roll deferred until runtime skills.rs reflection wiring"
         ],
         "matchingDivergenceIds": [
           "effect.damage_reflection#1",
@@ -3645,41 +3569,6 @@
           "label": "adapter limitation (not a mismatch)",
           "crosswalkApplied": false,
           "note": "adapter limitation (not a mismatch); related documented divergence(s): effect.expiry_persistence#1"
-        }
-      },
-      {
-        "ruleId": "effect.impairment_gates",
-        "vectors": 2,
-        "messages": [
-          "effect.impairment_gates: fakeDeath gate lives in l2-server toggle_skills, not EffectImpairments"
-        ],
-        "matchingDivergenceIds": [
-          "effect.impairment_gates#1",
-          "effect.impairment_gates#2"
-        ],
-        "divergences": [
-          {
-            "id": "effect.impairment_gates#1",
-            "classification": "simplification",
-            "severity": "low",
-            "summary": "Reference includes every active effect boolean immobile (buffs such as Snipe/UD) in canMove, ignores numeric immobile and does not list petrification in disabled; C4/Lisvus petrification semantics remain unverified.",
-            "issue": "https://github.com/TON14/L2Solo/issues/293"
-          },
-          {
-            "id": "effect.impairment_gates#2",
-            "classification": "policy_decision",
-            "severity": "medium",
-            "summary": "Approved TON14/L2Solo#193 action-gate policy: physicalMute blocks physical skill casts only and does not block normal auto-attacks or monster chase AI; magicMute blocks magic casts only; silence blocks all casts; slow is a movement-speed modifier with no impairment field. C4Spec/Effects and effect.impairment_gates vectors follow this approved split; the original C4/Lisvus EffectRestrictions coupled canAttack to physicalMute and exposed a slowed flag.",
-            "issue": "https://github.com/TON14/L2Solo/issues/293"
-          }
-        ],
-        "allUnsupported": false,
-        "existingTestExecutable": false,
-        "assessment": {
-          "verdict": "unsupported",
-          "label": "adapter limitation (not a mismatch)",
-          "crosswalkApplied": false,
-          "note": "adapter limitation (not a mismatch); related documented divergence(s): effect.impairment_gates#1, effect.impairment_gates#2"
         }
       },
       {
@@ -4887,90 +4776,6 @@
         "message": "crit.magic: combined crit+damage vector requires full magic crit pipeline"
       },
       {
-        "ruleId": "crit.physical",
-        "vectorId": "blow-base",
-        "file": "hit-crit.json",
-        "message": "crit.physical: combined blow crit+damage shape not handled by single melee helper"
-      },
-      {
-        "ruleId": "crit.physical",
-        "vectorId": "blow-crit-stacked",
-        "file": "hit-crit.json",
-        "message": "crit.physical: combined blow crit+damage shape not handled by single melee helper"
-      },
-      {
-        "ruleId": "crit.physical",
-        "vectorId": "blow-crit-stats",
-        "file": "hit-crit.json",
-        "message": "crit.physical: combined blow crit+damage shape not handled by single melee helper"
-      },
-      {
-        "ruleId": "crit.physical",
-        "vectorId": "blow-skill-crit",
-        "file": "hit-crit.json",
-        "message": "crit.physical: combined blow crit+damage shape not handled by single melee helper"
-      },
-      {
-        "ruleId": "crit.physical",
-        "vectorId": "blow-skill-no-crit",
-        "file": "hit-crit.json",
-        "message": "crit.physical: combined blow crit+damage shape not handled by single melee helper"
-      },
-      {
-        "ruleId": "crit.physical",
-        "vectorId": "crit-rate-dex20-add-floor",
-        "file": "hit-crit.json",
-        "message": "crit.physical: pure calc_critical omits pCritRateMul/pCritRateAdd"
-      },
-      {
-        "ruleId": "crit.physical",
-        "vectorId": "crit-rate-dex30-w80-focus",
-        "file": "hit-crit.json",
-        "message": "crit.physical: pure calc_critical omits pCritRateMul/pCritRateAdd"
-      },
-      {
-        "ruleId": "crit.physical",
-        "vectorId": "crit-rate-dex99-w500-cap",
-        "file": "hit-crit.json",
-        "message": "crit.physical: pure calc_critical omits pCritRateMul/pCritRateAdd"
-      },
-      {
-        "ruleId": "damage.overhit_capture",
-        "vectorId": "overhit-half-strong-type-denominator",
-        "file": "damage-formulas.json",
-        "message": "damage.overhit_capture: overhit capture context lives in l2-server combat path"
-      },
-      {
-        "ruleId": "damage.overhit_capture",
-        "vectorId": "overhit-non-overhit-kill",
-        "file": "damage-formulas.json",
-        "message": "damage.overhit_capture: overhit capture context lives in l2-server combat path"
-      },
-      {
-        "ruleId": "damage.overhit_capture",
-        "vectorId": "overhit-non-overhit-skill",
-        "file": "damage-formulas.json",
-        "message": "damage.overhit_capture: overhit capture context lives in l2-server combat path"
-      },
-      {
-        "ruleId": "damage.overhit_capture",
-        "vectorId": "overhit-overhit-kill",
-        "file": "damage-formulas.json",
-        "message": "damage.overhit_capture: overhit capture context lives in l2-server combat path"
-      },
-      {
-        "ruleId": "damage.overhit_capture",
-        "vectorId": "overhit-strong-type-denominator",
-        "file": "damage-formulas.json",
-        "message": "damage.overhit_capture: overhit capture context lives in l2-server combat path"
-      },
-      {
-        "ruleId": "damage.overhit_capture",
-        "vectorId": "overhit-tiny-overhit",
-        "file": "damage-formulas.json",
-        "message": "damage.overhit_capture: overhit capture context lives in l2-server combat path"
-      },
-      {
         "ruleId": "damage.rounding_and_minimum",
         "vectorId": "edge-magic-full-resist",
         "file": "damage-formulas.json",
@@ -5106,25 +4911,25 @@
         "ruleId": "effect.damage_reflection",
         "vectorId": "skill-reflect-reflect-above",
         "file": "effects.json",
-        "message": "effect.damage_reflection: reflectsSkill roll has no pure-core helper (runtime effects.rs)"
+        "message": "effect.damage_reflection: reflectsSkill roll deferred until runtime skills.rs reflection wiring"
       },
       {
         "ruleId": "effect.damage_reflection",
         "vectorId": "skill-reflect-reflect-at-boundary",
         "file": "effects.json",
-        "message": "effect.damage_reflection: reflectsSkill roll has no pure-core helper (runtime effects.rs)"
+        "message": "effect.damage_reflection: reflectsSkill roll deferred until runtime skills.rs reflection wiring"
       },
       {
         "ruleId": "effect.damage_reflection",
         "vectorId": "skill-reflect-reflect-below",
         "file": "effects.json",
-        "message": "effect.damage_reflection: reflectsSkill roll has no pure-core helper (runtime effects.rs)"
+        "message": "effect.damage_reflection: reflectsSkill roll deferred until runtime skills.rs reflection wiring"
       },
       {
         "ruleId": "effect.damage_reflection",
         "vectorId": "skill-reflect-reflect-zero",
         "file": "effects.json",
-        "message": "effect.damage_reflection: reflectsSkill roll has no pure-core helper (runtime effects.rs)"
+        "message": "effect.damage_reflection: reflectsSkill roll deferred until runtime skills.rs reflection wiring"
       },
       {
         "ruleId": "effect.expiry_persistence",
@@ -5137,18 +4942,6 @@
         "vectorId": "restore-persist-all-policy-audit",
         "file": "effects.json",
         "message": "effect.expiry_persistence: live l2-server serialize/restore is still buffs-only (audit pending)"
-      },
-      {
-        "ruleId": "effect.impairment_gates",
-        "vectorId": "impairment-fake-death-empty",
-        "file": "effects.json",
-        "message": "effect.impairment_gates: fakeDeath gate lives in l2-server toggle_skills, not EffectImpairments"
-      },
-      {
-        "ruleId": "effect.impairment_gates",
-        "vectorId": "impairment-fake-death-stun",
-        "file": "effects.json",
-        "message": "effect.impairment_gates: fakeDeath gate lives in l2-server toggle_skills, not EffectImpairments"
       },
       {
         "ruleId": "effect.periodic_ticks",
@@ -8065,10 +7858,12 @@
       "craft.craft_level_and_learning",
       "craft.manufacture_station",
       "craft.recipe_data",
+      "crit.physical",
       "crit.physical_skill",
       "damage.blow_formula",
       "damage.life_steal",
       "damage.magic_formula",
+      "damage.overhit_capture",
       "damage.physical_formula",
       "damage.physical_skill_resolution",
       "damage.reflection",
@@ -8085,6 +7880,7 @@
       "drop.group_rate",
       "drop.item_selection",
       "effect.buff_slot_limits",
+      "effect.impairment_gates",
       "enchant.chance_and_safe",
       "enchant.crystal_yield",
       "enchant.outcome_and_break",
@@ -8427,6 +8223,12 @@
         "reasons": []
       },
       {
+        "ruleId": "crit.physical",
+        "status": "pass",
+        "wiring": "runtime-wired",
+        "reasons": []
+      },
+      {
         "ruleId": "crit.physical_skill",
         "status": "pass",
         "wiring": "runtime-wired",
@@ -8446,6 +8248,12 @@
       },
       {
         "ruleId": "damage.magic_formula",
+        "status": "pass",
+        "wiring": "runtime-wired",
+        "reasons": []
+      },
+      {
+        "ruleId": "damage.overhit_capture",
         "status": "pass",
         "wiring": "runtime-wired",
         "reasons": []
@@ -8542,6 +8350,12 @@
       },
       {
         "ruleId": "effect.buff_slot_limits",
+        "status": "pass",
+        "wiring": "runtime-wired",
+        "reasons": []
+      },
+      {
+        "ruleId": "effect.impairment_gates",
         "status": "pass",
         "wiring": "runtime-wired",
         "reasons": []
@@ -9502,8 +9316,8 @@
       }
     ],
     "runtimeWiring": {
-      "total": 209,
-      "runtimeWired": 155,
+      "total": 212,
+      "runtimeWired": 158,
       "coreOnly": 48,
       "dataOnly": 6
     },
@@ -17397,7 +17211,7 @@
       "leanStatus": "math-model",
       "issue": "https://github.com/TON14/L2Solo/issues/293",
       "knownDivergences": 4,
-      "reason": "vector-executable: existing fixture-corpus test(s) combat_damage_and_support_vectors_match_rust, combat_hit_and_crit_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/27 oracle vectors executed); l2-c4-conformance adapter supported 19/27 vectors (pass 19, fail 0, unsupported 8).",
+      "reason": "vector-executable: existing fixture-corpus test(s) combat_damage_and_support_vectors_match_rust, combat_hit_and_crit_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/27 oracle vectors executed); l2-c4-conformance adapter supported 27/27 vectors (pass 27, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-hot-combat-core/src/lib.rs::roll_critical",
@@ -17414,11 +17228,11 @@
           "crates/l2-server/src/game_server/packets.rs::build_user_info_and_view_with_context"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
-      "status": "unsupported",
+      "status": "pass",
       "reasons": [
-        "adapter: 8 vector(s) unsupported",
+        "adapter: 27/27 vector(s) passed",
         "existing tests: 2 passed"
       ],
       "oracleVectors": {
@@ -17426,9 +17240,9 @@
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 27,
-        "adapterSupported": 19,
-        "unionLowerBound": 19,
-        "unionUpperBound": 19
+        "adapterSupported": 27,
+        "unionLowerBound": 27,
+        "unionUpperBound": 27
       },
       "oracleFiles": [
         "oracle-vectors/hit-crit.json"
@@ -17439,50 +17253,7 @@
         "crit.physical#3",
         "crit.physical#4"
       ],
-      "divergenceAssessment": {
-        "kind": "unsupported",
-        "verdict": "unsupported",
-        "label": "adapter limitation (not a mismatch)",
-        "matchingDivergenceIds": [
-          "crit.physical#1",
-          "crit.physical#2",
-          "crit.physical#3",
-          "crit.physical#4"
-        ],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "adapter limitation (not a mismatch); related documented divergence(s): crit.physical#1, crit.physical#2, crit.physical#3, crit.physical#4",
-        "divergences": [
-          {
-            "id": "crit.physical#1",
-            "classification": "implementation_gap",
-            "severity": "low",
-            "summary": "Situational behind-target crit rate (C4EquipmentItemSkills.pCritRateMul/Add and EffectStats.situationalMultiplier pCritRateMul/pCritDamageMul, G-D3a-9) is not applied; hot uses the collective crit rate and non-situational pCritDamageMul/Add. Tracked under issue 293.",
-            "issue": "https://github.com/TON14/L2Solo/issues/293"
-          },
-          {
-            "id": "crit.physical#2",
-            "classification": "implementation_gap",
-            "severity": "low",
-            "summary": "C4WeaponSA.criticalAnger also drains 12 HP on a 4681 critical and Attack.meleeHit runs WeaponSA.onCritical procs; hot applies only the +248 damage add. The HP drain and on-crit weapon procs remain D3b sa.weapon_procs scope (issue 293).",
-            "issue": "https://github.com/TON14/L2Solo/issues/293"
-          },
-          {
-            "id": "crit.physical#3",
-            "classification": "documented_exception",
-            "severity": "low",
-            "summary": "Non-blow physical skills pass pCritDamageMul/Add into calc_melee_damage with critical=false, matching HitRules.physicalSkill -> calcPhysicalDamage; only blow formulas apply those parameters directly. The skill critical (crit.physical_skill) doubles rounded damage and is tested by vectors and hot runtime tests.",
-            "issue": "https://github.com/TON14/L2Solo/issues/293"
-          },
-          {
-            "id": "crit.physical#4",
-            "classification": "testing_note",
-            "severity": "low",
-            "summary": "Runtime melee tests cover player normal melee and hot bot melee (bot_melee_uses_cached_view_crit_damage_modifiers, bot_melee_applies_critical_anger_from_equipped_weapon) and the shield-succeed/perfect-block Critical Anger branch is covered by the resolve_melee_hit helper test. Bot-view tests inject cached view combat/paperdoll fields directly rather than building persisted gear; NPC melee reads active npc_effects and shares resolve_melee_hit with no separate NPC crit runtime test.",
-            "issue": "https://github.com/TON14/L2Solo/issues/293"
-          }
-        ]
-      },
+      "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -17494,10 +17265,10 @@
         "hasAdapter": true,
         "vectors": 27,
         "executed": 27,
-        "supported": 19,
-        "pass": 19,
+        "supported": 27,
+        "pass": 27,
         "fail": 0,
-        "unsupported": 8,
+        "unsupported": 0,
         "allUnsupported": false
       },
       "existingTests": {
@@ -17856,7 +17627,7 @@
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/361",
       "knownDivergences": 1,
-      "reason": "vector-executable: l2-c4-conformance adapter supported 3/9 vectors (pass 3, fail 0, unsupported 6).",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 9/9 vectors (pass 9, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-cold-world-core/src/rewards.rs::OverhitInput"
@@ -17867,20 +17638,20 @@
           "crates/l2-server/src/game_server/progression.rs::take_overhit_input"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
-      "status": "unsupported",
+      "status": "pass",
       "reasons": [
-        "adapter: 6 vector(s) unsupported"
+        "adapter: 9/9 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 9,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 9,
-        "adapterSupported": 3,
-        "unionLowerBound": 3,
-        "unionUpperBound": 3
+        "adapterSupported": 9,
+        "unionLowerBound": 9,
+        "unionUpperBound": 9
       },
       "oracleFiles": [
         "oracle-vectors/damage-formulas.json"
@@ -17888,26 +17659,7 @@
       "referenceDivergenceIds": [
         "damage.overhit_capture#1"
       ],
-      "divergenceAssessment": {
-        "kind": "unsupported",
-        "verdict": "unsupported",
-        "label": "adapter limitation (not a mismatch)",
-        "matchingDivergenceIds": [
-          "damage.overhit_capture#1"
-        ],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "adapter limitation (not a mismatch); related documented divergence(s): damage.overhit_capture#1",
-        "divergences": [
-          {
-            "id": "damage.overhit_capture#1",
-            "classification": "implementation_gap",
-            "severity": "low",
-            "summary": "JS excludes summon/pet attackers and matches an encounter/attacker context; hot records attacker id only and relies on the cast caller for overHit, with the no-eligible-participant stale-context edge tracked in issue 361.",
-            "issue": "https://github.com/TON14/L2Solo/issues/361"
-          }
-        ]
-      },
+      "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -17919,10 +17671,10 @@
         "hasAdapter": true,
         "vectors": 9,
         "executed": 9,
-        "supported": 3,
-        "pass": 3,
+        "supported": 9,
+        "pass": 9,
         "fail": 0,
-        "unsupported": 6,
+        "unsupported": 0,
         "allUnsupported": false
       },
       "existingTests": {
@@ -18722,7 +18474,7 @@
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/293",
       "knownDivergences": 2,
-      "reason": "vector-executable: l2-c4-conformance adapter supported 14/16 vectors (pass 14, fail 0, unsupported 2).",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 16/16 vectors (pass 16, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-hot-combat-core/src/effects.rs::abnormal_mask_for_key",
@@ -18743,20 +18495,20 @@
           "crates/l2-server/src/game_server/combat.rs::tick_single_npc_combat"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
-      "status": "unsupported",
+      "status": "pass",
       "reasons": [
-        "adapter: 2 vector(s) unsupported"
+        "adapter: 16/16 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 16,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 16,
-        "adapterSupported": 14,
-        "unionLowerBound": 14,
-        "unionUpperBound": 14
+        "adapterSupported": 16,
+        "unionLowerBound": 16,
+        "unionUpperBound": 16
       },
       "oracleFiles": [
         "oracle-vectors/effects.json"
@@ -18765,34 +18517,7 @@
         "effect.impairment_gates#1",
         "effect.impairment_gates#2"
       ],
-      "divergenceAssessment": {
-        "kind": "unsupported",
-        "verdict": "unsupported",
-        "label": "adapter limitation (not a mismatch)",
-        "matchingDivergenceIds": [
-          "effect.impairment_gates#1",
-          "effect.impairment_gates#2"
-        ],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "adapter limitation (not a mismatch); related documented divergence(s): effect.impairment_gates#1, effect.impairment_gates#2",
-        "divergences": [
-          {
-            "id": "effect.impairment_gates#1",
-            "classification": "simplification",
-            "severity": "low",
-            "summary": "Reference includes every active effect boolean immobile (buffs such as Snipe/UD) in canMove, ignores numeric immobile and does not list petrification in disabled; C4/Lisvus petrification semantics remain unverified.",
-            "issue": "https://github.com/TON14/L2Solo/issues/293"
-          },
-          {
-            "id": "effect.impairment_gates#2",
-            "classification": "policy_decision",
-            "severity": "medium",
-            "summary": "Approved TON14/L2Solo#193 action-gate policy: physicalMute blocks physical skill casts only and does not block normal auto-attacks or monster chase AI; magicMute blocks magic casts only; silence blocks all casts; slow is a movement-speed modifier with no impairment field. C4Spec/Effects and effect.impairment_gates vectors follow this approved split; the original C4/Lisvus EffectRestrictions coupled canAttack to physicalMute and exposed a slowed flag.",
-            "issue": "https://github.com/TON14/L2Solo/issues/293"
-          }
-        ]
-      },
+      "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -18804,10 +18529,10 @@
         "hasAdapter": true,
         "vectors": 16,
         "executed": 16,
-        "supported": 14,
-        "pass": 14,
+        "supported": 16,
+        "pass": 16,
         "fail": 0,
-        "unsupported": 2,
+        "unsupported": 0,
         "allUnsupported": false
       },
       "existingTests": {

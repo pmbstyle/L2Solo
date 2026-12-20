@@ -418,15 +418,16 @@ pub(super) fn compute_impairments(effects: &[ActiveEffect], now_ms: u64) -> Effe
 }
 
 pub(super) fn player_impairments(session: &ConnSession, now_ms: u64) -> EffectImpairments {
-    compute_impairments(&session.effects, now_ms)
+    let mut imp = compute_impairments(&session.effects, now_ms);
+    imp.fake_death = super::toggle_skills::is_fake_dead(session);
+    imp
 }
 
-/// `EffectRestrictions.canUseBasicAction` (`disabled` / control) plus Fake Death:
+/// `EffectRestrictions.canUseBasicAction` (`disabled` / control / Fake Death):
 /// `BasicAction`, `Select` and `SocialAction` reject blocked actors with
 /// `ActionFailed` (TON14/L2Solo#277).
 pub(super) fn basic_action_blocked(session: &ConnSession, now_ms: u64) -> bool {
-    super::toggle_skills::is_fake_dead(session)
-        || !l2_hot_combat_core::can_use_basic_action(&player_impairments(session, now_ms))
+    !l2_hot_combat_core::can_use_basic_action(&player_impairments(session, now_ms))
 }
 
 pub(super) fn npc_impairments(state: &WorldState, npc_id: u32, now_ms: u64) -> EffectImpairments {

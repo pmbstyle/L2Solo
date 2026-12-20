@@ -350,6 +350,19 @@ pub fn calc_critical(dex_stat: i32, weapon_crit: f64) -> f64 {
     base_stat_mod(STAT_DEX, dex_stat) * weapon_crit
 }
 
+/// Physical critical rate with multiplicative and additive stat modifiers,
+/// clamped to `[0, MAX_CRIT_RATE]` (`CalculateStats` collective critical rate).
+/// Non-finite inputs return `0.0`.
+#[inline]
+pub fn calc_critical_with_mods(dex_stat: i32, weapon_crit: f64, mul: f64, add: f64) -> f64 {
+    let raw = calc_critical(dex_stat, weapon_crit) * mul + add;
+    if !raw.is_finite() {
+        0.0
+    } else {
+        raw.clamp(0.0, f64::from(MAX_CRIT_RATE))
+    }
+}
+
 #[inline]
 pub fn calc_atk_spd(dex_stat: i32, weapon_atk_spd: f64) -> f64 {
     base_stat_mod(STAT_DEX, dex_stat) * weapon_atk_spd
@@ -571,10 +584,10 @@ pub fn compute_player_combat_stats_with_effects(
         (calc_evasion(lv, eff_dex, input.armor_evasion) + mods.p_evasion_rate_add)
             * mods.p_evasion_mul,
     );
-    let crit_raw = calc_critical(eff_dex, wpn_crit) * mods.p_crit_rate_mul + mods.p_crit_rate_add;
     // CalculateStats keeps the collective critical rate unrounded; the wire
     // encoder truncates fractional values (JS writeD/writeInt32LE).
-    let crit_rate = crit_raw.clamp(0.0, f64::from(MAX_CRIT_RATE));
+    let crit_rate =
+        calc_critical_with_mods(eff_dex, wpn_crit, mods.p_crit_rate_mul, mods.p_crit_rate_add);
     // CalculateStats rounds the base attack speed, then rounds the multiplier.
     let atk_spd_raw = js_round_i32(
         js_round(calc_atk_spd(eff_dex, wpn_atk_spd)) * mods.p_atk_spd_mul,
@@ -2680,5 +2693,20 @@ mod blow_tests {
         assert_eq!(mana_recharge_amount(100.0, 0.0, 40, 60), 0.0);
         assert_eq!(mana_heal_percent(100.0, 2.5), 3.0);
         assert_eq!(mana_heal_amount(100.0, 450.0, 500.0), 500.0);
+    }
+
+    #[test]
+    fn calc_critical_with_mods_applies_mul_add_floor_and_cap() {
+        let base = calc_critical(30, 80.0);
+        close(calc_critical_with_mods(30, 80.0, 1.0, 0.0), base, "identity");
+        close(calc_critical_with_mods(30, 80.0, 1.5, 50.0), 182.0, "focus mul+add");
+        close(calc_critical_with_mods(20, 80.0, 1.0, -500.0), 0.0, "floor at 0");
+        close(
+            calc_critical_with_mods(99, 500.0, 2.0, 100.0),
+            f64::from(MAX_CRIT_RATE),
+            "cap at MAX_CRIT_RATE",
+        );
+        close(calc_critical_with_mods(30, f64::NAN, 1.0, 0.0), 0.0, "NaN returns 0");
+        close(calc_critical_with_mods(30, 80.0, f64::INFINITY, 0.0), 0.0, "Inf returns 0");
     }
 }

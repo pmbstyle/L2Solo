@@ -675,10 +675,10 @@
       "executed": 27,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 19,
+      "pass": 27,
       "ruleId": "crit.physical",
-      "supported": 19,
-      "unsupported": 8,
+      "supported": 27,
+      "unsupported": 0,
       "vectors": 27
     },
     {
@@ -725,10 +725,10 @@
       "executed": 9,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 3,
+      "pass": 9,
       "ruleId": "damage.overhit_capture",
-      "supported": 3,
-      "unsupported": 6,
+      "supported": 9,
+      "unsupported": 0,
       "vectors": 9
     },
     {
@@ -965,10 +965,10 @@
       "executed": 16,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 14,
+      "pass": 16,
       "ruleId": "effect.impairment_gates",
-      "supported": 14,
-      "unsupported": 2,
+      "supported": 16,
+      "unsupported": 0,
       "vectors": 16
     },
     {
@@ -3417,12 +3417,12 @@
   "totals": {
     "executed": 7305,
     "fail": 10,
-    "pass": 6762,
+    "pass": 6778,
     "rules": 316,
     "rulesWithAdapter": 297,
     "rulesWithAdapterExecution": 294,
-    "supported": 6772,
-    "unsupported": 533,
+    "supported": 6788,
+    "unsupported": 517,
     "vectors": 7428
   },
   "unsupported": [
@@ -3812,42 +3812,6 @@
     },
     {
       "file": "damage-formulas.json",
-      "message": "damage.overhit_capture: overhit capture context lives in l2-server combat path",
-      "ruleId": "damage.overhit_capture",
-      "vectorId": "overhit-overhit-kill"
-    },
-    {
-      "file": "damage-formulas.json",
-      "message": "damage.overhit_capture: overhit capture context lives in l2-server combat path",
-      "ruleId": "damage.overhit_capture",
-      "vectorId": "overhit-non-overhit-kill"
-    },
-    {
-      "file": "damage-formulas.json",
-      "message": "damage.overhit_capture: overhit capture context lives in l2-server combat path",
-      "ruleId": "damage.overhit_capture",
-      "vectorId": "overhit-non-overhit-skill"
-    },
-    {
-      "file": "damage-formulas.json",
-      "message": "damage.overhit_capture: overhit capture context lives in l2-server combat path",
-      "ruleId": "damage.overhit_capture",
-      "vectorId": "overhit-strong-type-denominator"
-    },
-    {
-      "file": "damage-formulas.json",
-      "message": "damage.overhit_capture: overhit capture context lives in l2-server combat path",
-      "ruleId": "damage.overhit_capture",
-      "vectorId": "overhit-half-strong-type-denominator"
-    },
-    {
-      "file": "damage-formulas.json",
-      "message": "damage.overhit_capture: overhit capture context lives in l2-server combat path",
-      "ruleId": "damage.overhit_capture",
-      "vectorId": "overhit-tiny-overhit"
-    },
-    {
-      "file": "damage-formulas.json",
       "message": "damage.rounding_and_minimum: edge-case kind vector has no standalone pure helper",
       "ruleId": "damage.rounding_and_minimum",
       "vectorId": "edge-perfect-block"
@@ -4034,37 +3998,25 @@
     },
     {
       "file": "effects.json",
-      "message": "effect.impairment_gates: fakeDeath gate lives in l2-server toggle_skills, not EffectImpairments",
-      "ruleId": "effect.impairment_gates",
-      "vectorId": "impairment-fake-death-stun"
-    },
-    {
-      "file": "effects.json",
-      "message": "effect.impairment_gates: fakeDeath gate lives in l2-server toggle_skills, not EffectImpairments",
-      "ruleId": "effect.impairment_gates",
-      "vectorId": "impairment-fake-death-empty"
-    },
-    {
-      "file": "effects.json",
-      "message": "effect.damage_reflection: reflectsSkill roll has no pure-core helper (runtime effects.rs)",
+      "message": "effect.damage_reflection: reflectsSkill roll deferred until runtime skills.rs reflection wiring",
       "ruleId": "effect.damage_reflection",
       "vectorId": "skill-reflect-reflect-below"
     },
     {
       "file": "effects.json",
-      "message": "effect.damage_reflection: reflectsSkill roll has no pure-core helper (runtime effects.rs)",
+      "message": "effect.damage_reflection: reflectsSkill roll deferred until runtime skills.rs reflection wiring",
       "ruleId": "effect.damage_reflection",
       "vectorId": "skill-reflect-reflect-above"
     },
     {
       "file": "effects.json",
-      "message": "effect.damage_reflection: reflectsSkill roll has no pure-core helper (runtime effects.rs)",
+      "message": "effect.damage_reflection: reflectsSkill roll deferred until runtime skills.rs reflection wiring",
       "ruleId": "effect.damage_reflection",
       "vectorId": "skill-reflect-reflect-zero"
     },
     {
       "file": "effects.json",
-      "message": "effect.damage_reflection: reflectsSkill roll has no pure-core helper (runtime effects.rs)",
+      "message": "effect.damage_reflection: reflectsSkill roll deferred until runtime skills.rs reflection wiring",
       "ruleId": "effect.damage_reflection",
       "vectorId": "skill-reflect-reflect-at-boundary"
     },
@@ -4679,54 +4631,6 @@
       "message": "abstract LOS branch \"missing_region\" encodes branch parameters without geodata cells/coordinates; only see_over_clear maps directly to a verified pure function",
       "ruleId": "geodata.los",
       "vectorId": "missing-region-treated-clear"
-    },
-    {
-      "file": "hit-crit.json",
-      "message": "crit.physical: pure calc_critical omits pCritRateMul/pCritRateAdd",
-      "ruleId": "crit.physical",
-      "vectorId": "crit-rate-dex30-w80-focus"
-    },
-    {
-      "file": "hit-crit.json",
-      "message": "crit.physical: pure calc_critical omits pCritRateMul/pCritRateAdd",
-      "ruleId": "crit.physical",
-      "vectorId": "crit-rate-dex99-w500-cap"
-    },
-    {
-      "file": "hit-crit.json",
-      "message": "crit.physical: pure calc_critical omits pCritRateMul/pCritRateAdd",
-      "ruleId": "crit.physical",
-      "vectorId": "crit-rate-dex20-add-floor"
-    },
-    {
-      "file": "hit-crit.json",
-      "message": "crit.physical: combined blow crit+damage shape not handled by single melee helper",
-      "ruleId": "crit.physical",
-      "vectorId": "blow-base"
-    },
-    {
-      "file": "hit-crit.json",
-      "message": "crit.physical: combined blow crit+damage shape not handled by single melee helper",
-      "ruleId": "crit.physical",
-      "vectorId": "blow-crit-stats"
-    },
-    {
-      "file": "hit-crit.json",
-      "message": "crit.physical: combined blow crit+damage shape not handled by single melee helper",
-      "ruleId": "crit.physical",
-      "vectorId": "blow-crit-stacked"
-    },
-    {
-      "file": "hit-crit.json",
-      "message": "crit.physical: combined blow crit+damage shape not handled by single melee helper",
-      "ruleId": "crit.physical",
-      "vectorId": "blow-skill-crit"
-    },
-    {
-      "file": "hit-crit.json",
-      "message": "crit.physical: combined blow crit+damage shape not handled by single melee helper",
-      "ruleId": "crit.physical",
-      "vectorId": "blow-skill-no-crit"
     },
     {
       "file": "hit-crit.json",

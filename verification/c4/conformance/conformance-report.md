@@ -6,11 +6,11 @@
 
 | Input | SHA-256 | Bytes |
 | --- | --- | --- |
-| mapping.json | `5402efcc869dde7e36757b3305a9c6160e0e136b92f02722456695deacc49e54` | 628,983 |
-| adapter-results.json | `8db3ff64795c7799d69a9a5edd0e41cf9e51c0b22118a713fbf3813ecb11601a` | 221,581 |
+| mapping.json | `0be23b718451d13436a1b50a933c1c852bdc1fc936007c8e57f6cfd0d0bf08bf` | 628,983 |
+| adapter-results.json | `8377136e92cf12ce62b024c5556081f88378c76652f63048929ece01d352acdd` | 217,972 |
 | existing-test-results.json | `b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6` | 6,341 |
-| blocking-rules.json | `d3812bbc1d959128f6c69c33b8ec2eb1b808262728f6c8b1efd96c82759cdc80` | 7,107 |
-| runtime-wiring.json | `86acf65882d7b8a3aff71a9e8490d437a36ee8c9c69fc7662c6ac7fbc796d100` | 54,508 |
+| blocking-rules.json | `4c5d1922ef3d52900179872235a61e658bad93e0cfc8fa457ed2ddc880192de7` | 7,189 |
+| runtime-wiring.json | `e69f94d8878cedc188e60189750a2f6cbeb90454729066db6923413b072ef8b3` | 55,441 |
 | handoff-notes.md | `fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e` | 65,969 |
 | verification/c4/reference-divergences.json | `35e489fa76b737c37f57cb5468a85e49372a3d8b3ccd15e2a988678094514627` | 738,814 |
 | divergence-crosswalk.json | `acdd59d6daa26b8b0aefec301a5bc47c1625c2dcf86a2eb048f9bc68dffedb2b` | 2,876 |
@@ -23,30 +23,30 @@
 | Rules mapped (`rule-registry.json`) | 316 |
 | Rules with any mapped result (existing test and/or adapter-handled, incl. unsupported-only) | 300 |
 | Rules with no mapped executor result (not executed) | 16 |
-| Rule execution status | pass 209 / fail 4 / unsupported 87 / not-executed 16 |
+| Rule execution status | pass 212 / fail 4 / unsupported 84 / not-executed 16 |
 | Oracle vectors: adapter-handled (incl. unsupported) | 7,305 / 7,428 (98.34%) |
-| Oracle vectors: adapter supported (pass+fail) | 6,772 / 7,428 (91.17%) |
+| Oracle vectors: adapter supported (pass+fail) | 6,788 / 7,428 (91.38%) |
 | Oracle vectors: existing oracle tests executed | 549 / 7,428 (7.39%); file-level vectors in linked oracle files: 626 |
-| Oracle vectors: combined union lower..upper bound | 6,825..6,825 / 7,428 (91.88%..91.88%) - exact at rule level; overlap 11 rule(s) / 496..496 vector(s) |
+| Oracle vectors: combined union lower..upper bound | 6,841..6,841 / 7,428 (92.1%..92.1%) - exact at rule level; overlap 11 rule(s) / 496..496 vector(s) |
 | Oracle files / vectors | 103 files / 7,428 vectors |
 | Existing C4 Rust tests | 6 binaries, 40 tests: 40 pass, 0 fail, 0 ignored |
-| Adapter execution (handled vs supported) | 297 rules with adapter; 294 rules with supported verdict; 3 all-unsupported; 7,428 vectors, 7,305 adapter-handled (incl. unsupported), 6,772 adapter supported (pass+fail); 6,762 pass; 10 fail; 533 unsupported |
+| Adapter execution (handled vs supported) | 297 rules with adapter; 294 rules with supported verdict; 3 all-unsupported; 7,428 vectors, 7,305 adapter-handled (incl. unsupported), 6,788 adapter supported (pass+fail); 6,778 pass; 10 fail; 517 unsupported |
 | Failures | 10 adapter vector failure(s); 0 existing test failure(s) |
 | Mismatch candidates vs documented divergences | 10 vector(s) across 4 rule(s): 4 documented-divergence rule(s), 0 new finding rule(s) |
 | New conformance findings | 0 vector(s) across 0 rule(s) -> new handoff/issue candidate |
-| Unsupported vectors | 533 vector(s) across 88 rule(s); 3 all-unsupported adapter rule(s) (not executable) |
+| Unsupported vectors | 517 vector(s) across 85 rule(s); 3 all-unsupported adapter rule(s) (not executable) |
 | Uncovered rules | 1 (class `uncovered`); 16 rule(s) with no mapped executor |
 | Handoff priorities | P0 1, P1 2, P2 0, none 313 |
 | Model correction status | 11 decision(s); pending model correction: 0 rule(s) (-); follow-up: 0; open: 0 |
 | Pending model correction rules | none |
-| Blocking gate | PASS - 209 blocking rule(s) configured; existing tests pass |
-| Runtime wiring breakdown | runtime-wired 155 / core-only 48 / data-only 6 (total 209) |
+| Blocking gate | PASS - 212 blocking rule(s) configured; existing tests pass |
+| Runtime wiring breakdown | runtime-wired 158 / core-only 48 / data-only 6 (total 212) |
 
 ## Advisory vs blocking groups
 
-**Advisory group (never fails CI).** All mapped rules that are not listed in blocking-rules.json, together with adapter vector mismatches, unsupported vectors, uncovered/handoff items and runtime-path rules, are advisory: reported in conformance-report.{json,md} and uploaded as a CI artifact, but never fail the workflow. Rules: 107 of 316.
+**Advisory group (never fails CI).** All mapped rules that are not listed in blocking-rules.json, together with adapter vector mismatches, unsupported vectors, uncovered/handoff items and runtime-path rules, are advisory: reported in conformance-report.{json,md} and uploaded as a CI artifact, but never fail the workflow. Rules: 104 of 316.
 
-**Blocking group (fails CI).** Blocking gate: the six existing C4 Rust conformance test binaries (always blocking and also exercised by pr-checks.yml) plus every rule id listed in blocking-rules.json. A blocking run fails when any existing test fails or the run is incomplete, or when any listed rule has a failing/unsupported vector or no passing executor result. Rules: 209; existing test binaries: 6.
+**Blocking group (fails CI).** Blocking gate: the six existing C4 Rust conformance test binaries (always blocking and also exercised by pr-checks.yml) plus every rule id listed in blocking-rules.json. A blocking run fails when any existing test fails or the run is incomplete, or when any listed rule has a failing/unsupported vector or no passing executor result. Rules: 212; existing test binaries: 6.
 
 Every rule starts advisory. A rule or cohesive group is promoted to `blocking-rules.json` only after its adapter and/or linked existing tests pass consistently; see `verification/c4/conformance/README.md` for the promotion policy.
 
@@ -84,10 +84,12 @@ Every rule starts advisory. A rule or cohesive group is promoted to `blocking-ru
 | `craft.craft_level_and_learning` | pass | runtime-wired | - |
 | `craft.manufacture_station` | pass | runtime-wired | - |
 | `craft.recipe_data` | pass | data-only | - |
+| `crit.physical` | pass | runtime-wired | - |
 | `crit.physical_skill` | pass | runtime-wired | - |
 | `damage.blow_formula` | pass | runtime-wired | - |
 | `damage.life_steal` | pass | runtime-wired | - |
 | `damage.magic_formula` | pass | runtime-wired | - |
+| `damage.overhit_capture` | pass | runtime-wired | - |
 | `damage.physical_formula` | pass | runtime-wired | - |
 | `damage.physical_skill_resolution` | pass | runtime-wired | - |
 | `damage.reflection` | pass | runtime-wired | - |
@@ -104,6 +106,7 @@ Every rule starts advisory. A rule or cohesive group is promoted to `blocking-ru
 | `drop.group_rate` | pass | runtime-wired | - |
 | `drop.item_selection` | pass | runtime-wired | - |
 | `effect.buff_slot_limits` | pass | runtime-wired | - |
+| `effect.impairment_gates` | pass | runtime-wired | - |
 | `enchant.chance_and_safe` | pass | runtime-wired | - |
 | `enchant.crystal_yield` | pass | runtime-wired | - |
 | `enchant.outcome_and_break` | pass | runtime-wired | - |
@@ -288,7 +291,7 @@ Baseline: Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization + Go
 
 | Class | Rules | % rules | Executed | Passing | Failing | Unsupported | Not executed | Oracle vectors | Adapter handled (incl. unsupported) | Adapter supported (pass+fail) | Existing oracle executed | Union lower bound |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| vector-executable | 298 | 94.3% | 298 | 209 | 4 | 85 | 0 | 7,376 | 7,303 | 6,772 | 549 | 6,825 |
+| vector-executable | 298 | 94.3% | 298 | 212 | 4 | 82 | 0 | 7,376 | 7,303 | 6,788 | 549 | 6,841 |
 | known-divergence | 2 | 0.63% | 1 | 0 | 0 | 1 | 1 | 18 | 1 | 0 | 0 | 0 |
 | uncovered | 1 | 0.32% | 1 | 0 | 0 | 1 | 0 | 1 | 1 | 0 | 0 | 0 |
 | runtime-path | 2 | 0.63% | 0 | 0 | 0 | 0 | 2 | 11 | 0 | 0 | 0 | 0 |
@@ -301,7 +304,7 @@ Baseline: Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization + Go
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | D1 | 51 | 51 | 42 | 2 | 7 | 0 | 2,021 | 2,021 | 1,918 | 54 | 1,918 |
 | D2 | 40 | 40 | 32 | 0 | 8 | 0 | 1,064 | 1,016 | 932 | 121 | 980 |
-| D3 | 71 | 71 | 47 | 0 | 24 | 0 | 2,244 | 2,236 | 2,081 | 78 | 2,086 |
+| D3 | 71 | 71 | 50 | 0 | 21 | 0 | 2,244 | 2,236 | 2,097 | 78 | 2,102 |
 | D4 | 43 | 43 | 28 | 1 | 14 | 0 | 864 | 864 | 810 | 296 | 810 |
 | D5 | 20 | 20 | 13 | 1 | 6 | 0 | 289 | 289 | 260 | 0 | 260 |
 | D6 | 54 | 52 | 34 | 0 | 18 | 2 | 611 | 592 | 519 | 0 | 519 |
@@ -312,12 +315,12 @@ Baseline: Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization + Go
 
 - Total: **7,428** oracle vectors in **103** files.
 - Adapter-handled (incl. unsupported; runner `executed`): **7,305** (98.34%).
-- Adapter supported (pass+fail, i.e. vectors with an adapter verdict): **6,772** (91.17%): 6,762 pass / 10 fail / 533 unsupported.
+- Adapter supported (pass+fail, i.e. vectors with an adapter verdict): **6,788** (91.38%): 6,778 pass / 10 fail / 517 unsupported.
 - Existing oracle-corpus tests execute **549** oracle vectors at vector level (7.39%); file-level vectors in linked oracle files: 626 (filtered/audit subsets execute fewer). Reported separately from adapters.
 - Overlap: **11** rule(s) have both adapter-supported and existing-oracle-covered vectors (496..496 vector(s) overlap). Adapter supported + existing executed is therefore not additive.
-- Combined per-rule union: **6,825..6,825** / 7,428 (91.88%..91.88%) - exact at rule level for this snapshot.
+- Combined per-rule union: **6,841..6,841** / 7,428 (92.1%..92.1%) - exact at rule level for this snapshot.
 
-**Coverage statement:** at least 91.17% of oracle vectors have an adapter verdict (pass+fail); existing oracle-corpus tests additionally execute 549 oracle vectors at vector level (7.39%). See the union bounds and overlap above before combining them.
+**Coverage statement:** at least 91.38% of oracle vectors have an adapter verdict (pass+fail); existing oracle-corpus tests additionally execute 549 oracle vectors at vector level (7.39%). See the union bounds and overlap above before combining them.
 
 Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7428 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist.
 
@@ -347,14 +350,14 @@ Failed existing tests: none.
 
 ## Adapter results
 
-- Rules with adapter: **297**; with supported verdict: **294**; fully passing: **206**; with failures: **4**; with unsupported: **88**; all-unsupported (not executable): **3**.
-- Vectors: **7,428**; adapter-handled (incl. unsupported): **7,305**; adapter supported (pass+fail): **6,772**; pass: **6,762**; fail: **10**; unsupported: **533**; rules with adapter execution: **294**.
+- Rules with adapter: **297**; with supported verdict: **294**; fully passing: **209**; with failures: **4**; with unsupported: **85**; all-unsupported (not executable): **3**.
+- Vectors: **7,428**; adapter-handled (incl. unsupported): **7,305**; adapter supported (pass+fail): **6,788**; pass: **6,778**; fail: **10**; unsupported: **517**; rules with adapter execution: **294**.
 
 | Domain | Rules with adapter | Rules executed | Vectors executed | Pass | Fail | Unsupported |
 | --- | --- | --- | --- | --- | --- | --- |
 | D1 | 51 | 51 | 2,021 | 1,912 | 6 | 103 |
 | D2 | 39 | 39 | 1,016 | 932 | 0 | 84 |
-| D3 | 70 | 70 | 2,236 | 2,081 | 0 | 155 |
+| D3 | 70 | 70 | 2,236 | 2,097 | 0 | 139 |
 | D4 | 43 | 43 | 864 | 807 | 3 | 54 |
 | D5 | 20 | 20 | 289 | 259 | 1 | 29 |
 | D6 | 51 | 51 | 592 | 519 | 0 | 73 |
@@ -366,7 +369,7 @@ Failed existing tests: none.
 Adapter mismatch candidates are cross-referenced read-only against Goal 5 `verification/c4/reference-divergences.json` and the hand-maintained `divergence-crosswalk.json`. Annotations: **documented divergence (confirm; not new)** when a recorded divergence explains the mismatches; **new handoff/issue candidate** when the mismatch is not in `reference-divergences.json` or an existing entry does not explain it. Unsupported vectors are adapter limitations, not mismatch candidates.
 
 - Mismatch candidates: **10** vector(s) across **4** rule(s) (documented: **4** rule(s) / 10 vector(s); new findings: **0** rule(s) / 0 vector(s)).
-- Unsupported vectors: **533** across **88** rule(s); with matching documented divergence ids: **64** rule(s).
+- Unsupported vectors: **517** across **85** rule(s); with matching documented divergence ids: **61** rule(s).
 - Divergence crosswalk entries: **5**.
 
 ### Documented divergences (confirm; not new) (4 rules)
@@ -406,7 +409,7 @@ None.
 
 ## Unsupported vectors
 
-Vectors: **533** across **88** rule(s); **64** rule(s) have matching documented divergence ids. Unsupported vectors are **adapter limitations, not mismatch candidates**: an adapter was selected for the rule but could not execute the vector shape; not-executed rules are not counted here.
+Vectors: **517** across **85** rule(s); **61** rule(s) have matching documented divergence ids. Unsupported vectors are **adapter limitations, not mismatch candidates**: an adapter was selected for the rule but could not execute the vector shape; not-executed rules are not counted here.
 
 - All-unsupported adapter rules (adapter-shape limitation, **not adapter-executable**; must remain visible for handoff): **3** rule(s) / **80** vector(s): `clan_war.period_and_cooldown`, `exp.experience_table`, `prototype.geodata_model`.
 - All-unsupported adapter rules still executable via existing test coverage: `exp.experience_table`; not executable by the current harness: `clan_war.period_and_cooldown`, `prototype.geodata_model`.
@@ -428,7 +431,6 @@ Vectors: **533** across **88** rule(s); **64** rule(s) have matching documented 
 | `shot.item_grade_compatibility` | 9 | partial (some vectors supported) | shot.item_grade_compatibility#1, shot.item_grade_compatibility#2, shot.item_grade_compatibility#3 | adapter limitation (not a mismatch); related documented divergence(s): shot.item_grade_compatibility#1, shot.item_grade_compatibility#2, shot.item_grade_compatibility#3 | - | shot.item_grade_compatibility: weapon template rank/cost requires data loader; shot.item_grade_compatibility: unknown vector shape |
 | `siege.headquarters_and_siege_skills` | 9 | partial (some vectors supported) | - | adapter limitation (not a mismatch); no matching reference divergence | - | siege.hq: consumesSkillItem/flagHpTemplateDriven runtime contract not yet implemented |
 | `skill.heal` | 9 | partial (some vectors supported) | skill.heal#1, skill.heal#2 | adapter limitation (not a mismatch); related documented divergence(s): skill.heal#1, skill.heal#2 | - | skill.heal: healPercent/healStatic/healCleanse/healClamp/gainHpMul require runtime heal pipeline |
-| `crit.physical` | 8 | partial (some vectors supported) | crit.physical#1, crit.physical#2, crit.physical#3, crit.physical#4 | adapter limitation (not a mismatch); related documented divergence(s): crit.physical#1, crit.physical#2, crit.physical#3, crit.physical#4 | - | crit.physical: combined blow crit+damage shape not handled by single melee helper; crit.physical: pure calc_critical omits pCritRateMul/pCritRateAdd |
 | `death.quarter_penalty` | 8 | partial (some vectors supported) | death.quarter_penalty#1, death.quarter_penalty#2 | adapter limitation (not a mismatch); related documented divergence(s): death.quarter_penalty#1, death.quarter_penalty#2 | - | expected bps missing |
 | `effect.periodic_ticks` | 8 | partial (some vectors supported) | effect.periodic_ticks#1, effect.periodic_ticks#2 | adapter limitation (not a mismatch); related documented divergence(s): effect.periodic_ticks#1, effect.periodic_ticks#2 | - | effect.periodic_ticks: tick scheduler / data audit have no pure-core helper |
 | `item.pet_locked_guards` | 8 | partial (some vectors supported) | item.pet_locked_guards#1 | adapter limitation (not a mismatch); related documented divergence(s): item.pet_locked_guards#1 | - | item.pet_locked_guards: boundary 'craft-material' has no pure-core pet_locked parameter; item.pet_locked_guards: boundary 'drop' has no pure-core pet_locked parameter; item.pet_locked_guards: boundar... |
@@ -440,7 +442,6 @@ Vectors: **533** across **88** rule(s); **64** rule(s) have matching documented 
 | `quest.third_profession_routes` | 7 | partial (some vectors supported) | - | adapter limitation (not a mismatch); no matching reference divergence | - | finish vectors use synthetic parent/target class ids and finalStage=10/count=10 not present in ROUTES/ASSIGNMENTS (real routes have 2 stages, count 6), so ready_to_finish cannot be exercised by these... |
 | `zone.siege_battlefield` | 7 | partial (some vectors supported) | zone.siege_battlefield#1 | adapter limitation (not a mismatch); related documented divergence(s): zone.siege_battlefield#1 | - | data-invariant castle catalogue audit vector; participant branch: no public pure participant helper in l2-siege-core (its pureCore surface for this rule is side()/contains_area()) |
 | `clan.level_up_cost` | 6 | partial (some vectors supported) | - | adapter limitation (not a mismatch); no matching reference divergence | - | clan.level_up_cost: sequential runtime atomicity/serialization not verified by pure check_clan_level_up; clan.level_up_cost: rollback/atomicity contract not computed by pure check_clan_level_up |
-| `damage.overhit_capture` | 6 | partial (some vectors supported) | damage.overhit_capture#1 | adapter limitation (not a mismatch); related documented divergence(s): damage.overhit_capture#1 | - | damage.overhit_capture: overhit capture context lives in l2-server combat path |
 | `fishing.rod_and_shot` | 6 | partial (some vectors supported) | - | adapter limitation (not a mismatch); no matching reference divergence | - | rod grade table and item-template presence require the item catalog; no pure fn; fishing shot charge state machine is l2-server runtime (backpack/active skills); no pure fn; fishing shot skill catalo... |
 | `geodata.cell_decode` | 6 | partial (some vectors supported) | geodata.cell_decode#1, geodata.cell_decode#2 | adapter limitation (not a mismatch); related documented divergence(s): geodata.cell_decode#1, geodata.cell_decode#2 | - | data-invariant manifest audit vector (scripts/geodata-release.json); multilayer vectors encode abstract decoded layer Z values ([-100,100]) that are not representable in the C4 cell encoding exposed ... |
 | `shop.castle_tax` | 6 | partial (some vectors supported) | shop.castle_tax#1, shop.castle_tax#10, shop.castle_tax#2, shop.castle_tax#3, shop.castle_tax#4, shop.castle_tax#5, shop.castle_tax#6, shop.castle_tax#7, shop.castle_tax#8, shop.castle_tax#9 | adapter limitation (not a mismatch); related documented divergence(s): shop.castle_tax#1, shop.castle_tax#10, shop.castle_tax#2, shop.castle_tax#3, shop.castle_tax#4, shop.castle_tax#5, shop.castle_t... | - | shop.castle_tax: unrecognized vector shape |
@@ -448,7 +449,7 @@ Vectors: **533** across **88** rule(s); **64** rule(s) have matching documented 
 | `siege.side_and_participant` | 6 | partial (some vectors supported) | - | adapter limitation (not a mismatch); no matching reference divergence | - | siege participant/admitted derivation has no pure fn (l2-server Siege.Runtime); side() covers only the side truth table |
 | `skill.area_and_party_targets` | 6 | partial (some vectors supported) | skill.area_and_party_targets#1, skill.area_and_party_targets#2 | adapter limitation (not a mismatch); related documented divergence(s): skill.area_and_party_targets#1, skill.area_and_party_targets#2 | - | skill.area_and_party_targets: target selection lives in l2-server skills.rs |
 | `skill.cast_timeline` | 6 | partial (some vectors supported) | - | adapter limitation (not a mismatch); no matching reference divergence | - | skill.cast_timeline: cool-time vector has no standalone pure-core helper |
-| `effect.damage_reflection` | 5 | partial (some vectors supported) | effect.damage_reflection#1, effect.damage_reflection#2 | adapter limitation (not a mismatch); related documented divergence(s): effect.damage_reflection#1, effect.damage_reflection#2 | - | effect.damage_reflection: data-audit vector; effect.damage_reflection: reflectsSkill roll has no pure-core helper (runtime effects.rs) |
+| `effect.damage_reflection` | 5 | partial (some vectors supported) | effect.damage_reflection#1, effect.damage_reflection#2 | adapter limitation (not a mismatch); related documented divergence(s): effect.damage_reflection#1, effect.damage_reflection#2 | - | effect.damage_reflection: data-audit vector; effect.damage_reflection: reflectsSkill roll deferred until runtime skills.rs reflection wiring |
 | `npc.ai.combat_skill_choice` | 5 | partial (some vectors supported) | npc.ai.combat_skill_choice#1 | adapter limitation (not a mismatch); related documented divergence(s): npc.ai.combat_skill_choice#1 | - | constant audit vector (DEBUFF_GAP_MS is exported; reuseFloorMs 1000 is not); reuseMs floor (1000 ms) is not exported as a pure function/constant; select_skill does not compute reuse times |
 | `olympiad.hero_selection_and_status` | 5 | partial (some vectors supported) | olympiad.hero_selection_and_status#1, olympiad.hero_selection_and_status#2 | adapter limitation (not a mismatch); related documented divergence(s): olympiad.hero_selection_and_status#1, olympiad.hero_selection_and_status#2 | - | olympiad.hero_selection_and_status: static audit/prose vector 'hero-default-params'; olympiad.hero_selection_and_status: static audit/prose vector 'hero-runtime-census'; olympiad.hero_selection_and_s... |
 | `pvp.flag_state` | 5 | partial (some vectors supported) | pvp.flag_state#1, pvp.flag_state#2 | adapter limitation (not a mismatch); related documented divergence(s): pvp.flag_state#1, pvp.flag_state#2 | - | clear-on-kill flag semantics live in l2-server creditKill/clear_pvp_flag_on_death; no pure flag-clear predicate exists; cold-bot flag restore and relogin reset are l2-server session/bot-life persiste... |
@@ -465,7 +466,6 @@ Vectors: **533** across **88** rule(s); **64** rule(s) have matching documented 
 | `clan.title_and_crest` | 2 | partial (some vectors supported) | - | adapter limitation (not a mismatch); no matching reference divergence | - | clan.title_and_crest: crestId allocation/reset not computed by pure check_set_clan_crest; clan.title_and_crest: highRange crest ID allocator contract not computed by pure check_set_clan_crest |
 | `damage.target_modifiers` | 2 | partial (some vectors supported) | damage.target_modifiers#1, damage.target_modifiers#2, damage.target_modifiers#3, damage.target_modifiers#4 | adapter limitation (not a mismatch); related documented divergence(s): damage.target_modifiers#1, damage.target_modifiers#2, damage.target_modifiers#3, damage.target_modifiers#4 | - | damage.target_modifiers: static NPC data-audit vector |
 | `effect.expiry_persistence` | 2 | partial (some vectors supported) | effect.expiry_persistence#1 | adapter limitation (not a mismatch); related documented divergence(s): effect.expiry_persistence#1 | - | effect.expiry_persistence: live l2-server serialize/restore is still buffs-only (audit pending) |
-| `effect.impairment_gates` | 2 | partial (some vectors supported) | effect.impairment_gates#1, effect.impairment_gates#2 | adapter limitation (not a mismatch); related documented divergence(s): effect.impairment_gates#1, effect.impairment_gates#2 | - | effect.impairment_gates: fakeDeath gate lives in l2-server toggle_skills, not EffectImpairments |
 | `npc.ai.control_suspend` | 2 | partial (some vectors supported) | npc.ai.control_suspend#1 | adapter limitation (not a mismatch); related documented divergence(s): npc.ai.control_suspend#1 | - | fight-end/chase-restart action vector: no pure function models the action string |
 | `npc.raid_entity_balance` | 2 | partial (some vectors supported) | - | adapter limitation (not a mismatch); no matching reference divergence | - | npc.raid_entity_balance: historical snapshot/mixed policy vector 'affected-templates'; npc.raid_entity_balance: historical snapshot/mixed policy vector 'negative-controls' |
 | `quest.quest_spawn_ownership` | 2 | partial (some vectors supported) | - | adapter limitation (not a mismatch); no matching reference divergence | - | quest.quest_spawn_ownership: session-local/template metadata audit vector |
@@ -530,7 +530,7 @@ Vectors: **533** across **88** rule(s); **64** rule(s) have matching documented 
 
 ## Blocking gate details
 
-- Status: **PASS**; configured rules: **209**; existing tests pass: **yes**.
+- Status: **PASS**; configured rules: **212**; existing tests pass: **yes**.
 - Existing test run complete: **yes**; failed tests: **0**.
 
 Violations: none.

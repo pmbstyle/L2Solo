@@ -761,6 +761,33 @@ pub fn quest_adena_rate(
     preset * base
 }
 
+/// Captures overhit damage context on a hit (`OverhitReward.capture`).
+/// Returns `OverhitInput::none()` unless the skill supports overhit and the hit
+/// exceeds the target's remaining HP before damage.
+#[inline]
+pub fn capture_overhit(
+    overhit_skill: bool,
+    damage: f64,
+    hp_before: f64,
+    target_max_hp: f64,
+) -> OverhitInput {
+    if !overhit_skill
+        || !damage.is_finite()
+        || !hp_before.is_finite()
+        || !target_max_hp.is_finite()
+        || hp_before < 0.0
+        || target_max_hp <= 0.0
+        || damage <= hp_before
+    {
+        return OverhitInput::none();
+    }
+    OverhitInput {
+        eligible: true,
+        overhit_damage: damage - hp_before,
+        target_max_hp,
+    }
+}
+
 /// Overhit EXP bonus (`OverhitReward.resolveContext`).
 #[inline]
 pub fn resolve_overhit(input: OverhitInput, base_exp: f64) -> OverhitOutcome {
@@ -1564,6 +1591,22 @@ mod tests {
         );
         assert!(!nan_ratio.eligible);
         assert!(nan_ratio.bonus_ratio.is_nan());
+    }
+
+    #[test]
+    fn capture_overhit_handles_overkill_exact_kill_and_invalid_inputs() {
+        let pos = capture_overhit(true, 1500.0, 1000.0, 1000.0);
+        assert!(pos.eligible);
+        assert_eq!(pos.overhit_damage, 500.0);
+        assert_eq!(pos.target_max_hp, 1000.0);
+
+        // Negative controls: non-overhit skill, exact kill, negative hp, zero max_hp, non-finite inputs.
+        assert!(!capture_overhit(false, 1500.0, 1000.0, 1000.0).eligible);
+        assert!(!capture_overhit(true, 1000.0, 1000.0, 1000.0).eligible);
+        assert!(!capture_overhit(true, 500.0, -10.0, 1000.0).eligible);
+        assert!(!capture_overhit(true, 1500.0, 1000.0, 0.0).eligible);
+        assert!(!capture_overhit(true, f64::NAN, 1000.0, 1000.0).eligible);
+        assert!(!capture_overhit(true, 1500.0, 1000.0, f64::INFINITY).eligible);
     }
 
     #[test]

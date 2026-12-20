@@ -1082,8 +1082,8 @@
       "conformanceStatus": {
         "fail": 4,
         "not-executed": 16,
-        "pass": 209,
-        "unsupported": 87
+        "pass": 212,
+        "unsupported": 84
       },
       "handoffPriority": {
         "P0": 1,
@@ -1133,17 +1133,17 @@
         "rulesAtTarget": 316
       },
       "conformance": {
-        "pass": 209,
+        "pass": 212,
         "fail": 4,
-        "unsupported": 87,
+        "unsupported": 84,
         "notExecuted": 16
       },
       "adapter": {
         "handled": 7305,
-        "supported": 6772,
-        "pass": 6762,
+        "supported": 6788,
+        "pass": 6778,
         "fail": 10,
-        "unsupported": 533,
+        "unsupported": 517,
         "rulesWithAdapter": 297,
         "rulesWithAdapterExecution": 294,
         "rulesAllUnsupported": 3
@@ -1151,11 +1151,11 @@
       "existingOracle": {
         "executed": 549,
         "fileLevel": 626,
-        "unionLower": 6825,
-        "unionUpper": 6825,
+        "unionLower": 6841,
+        "unionUpper": 6841,
         "unionTotal": 7428,
-        "unionPct": 91.88,
-        "adapterSupportedPct": 91.17,
+        "unionPct": 92.1,
+        "adapterSupportedPct": 91.38,
         "adapterHandledPct": 98.34
       },
       "existingTests": {
@@ -1182,7 +1182,7 @@
         "unapplied": 0
       },
       "blocking": {
-        "rules": 209,
+        "rules": 212,
         "status": "pass",
         "violations": 0,
         "existingTestsPass": true
@@ -1270,15 +1270,15 @@
         "conformanceStatus": {
           "fail": 4,
           "not-executed": 16,
-          "pass": 209,
-          "unsupported": 87
+          "pass": 212,
+          "unsupported": 84
         },
         "adapter": {
           "handled": 7305,
-          "supported": 6772,
-          "pass": 6762,
+          "supported": 6788,
+          "pass": 6778,
           "fail": 10,
-          "unsupported": 533,
+          "unsupported": 517,
           "rulesWithAdapter": 297,
           "rulesWithAdapterExecution": 294,
           "rulesAllUnsupported": 3
@@ -1289,7 +1289,7 @@
           "explainedRuntimeLag": 2,
           "unsupported": 0
         },
-        "blocking": 209,
+        "blocking": 212,
         "existingTests": {
           "tests": 40,
           "pass": 40,
@@ -1299,11 +1299,11 @@
         "existingOracle": {
           "executed": 549,
           "fileLevel": 626,
-          "unionLower": 6825,
-          "unionUpper": 6825,
+          "unionLower": 6841,
+          "unionUpper": 6841,
           "unionTotal": 7428,
-          "unionPct": 91.88,
-          "adapterSupportedPct": 91.17,
+          "unionPct": 92.1,
+          "adapterSupportedPct": 91.38,
           "adapterHandledPct": 98.34
         }
       },
@@ -5843,21 +5843,21 @@
       "conformanceStatus": {
         "fail": 4,
         "not-executed": 16,
-        "pass": 209,
-        "unsupported": 87
+        "pass": 212,
+        "unsupported": 84
       },
       "conformance": {
-        "pass": 209,
+        "pass": 212,
         "fail": 4,
-        "unsupported": 87,
+        "unsupported": 84,
         "notExecuted": 16
       },
       "adapter": {
         "handled": 7305,
-        "supported": 6772,
-        "pass": 6762,
+        "supported": 6788,
+        "pass": 6778,
         "fail": 10,
-        "unsupported": 533,
+        "unsupported": 517,
         "rulesWithAdapter": 297,
         "rulesWithAdapterExecution": 294,
         "rulesAllUnsupported": 3
@@ -5868,7 +5868,7 @@
         "explainedRuntimeLag": 2,
         "unsupported": 0
       },
-      "blocking": 209,
+      "blocking": 212,
       "existingTests": {
         "tests": 40,
         "pass": 40,
@@ -5878,11 +5878,11 @@
       "existingOracle": {
         "executed": 549,
         "fileLevel": 626,
-        "unionLower": 6825,
-        "unionUpper": 6825,
+        "unionLower": 6841,
+        "unionUpper": 6841,
         "unionTotal": 7428,
-        "unionPct": 91.88,
-        "adapterSupportedPct": 91.17,
+        "unionPct": 92.1,
+        "adapterSupportedPct": 91.38,
         "adapterHandledPct": 98.34
       },
       "classes": {
@@ -6070,8 +6070,8 @@
       "byStatus": {
         "fail": 4,
         "not-executed": 16,
-        "pass": 209,
-        "unsupported": 87
+        "pass": 212,
+        "unsupported": 84
       },
       "failRuleIds": [
         "aggro.detection",
@@ -6116,10 +6116,12 @@
         "craft.craft_level_and_learning",
         "craft.manufacture_station",
         "craft.recipe_data",
+        "crit.physical",
         "crit.physical_skill",
         "damage.blow_formula",
         "damage.life_steal",
         "damage.magic_formula",
+        "damage.overhit_capture",
         "damage.physical_formula",
         "damage.physical_skill_resolution",
         "damage.reflection",
@@ -6136,6 +6138,7 @@
         "drop.group_rate",
         "drop.item_selection",
         "effect.buff_slot_limits",
+        "effect.impairment_gates",
         "enchant.chance_and_safe",
         "enchant.crystal_yield",
         "enchant.outcome_and_break",
@@ -6298,8 +6301,8 @@
       ]
     },
     "unsupported": {
-      "vectors": 533,
-      "rules": 88,
+      "vectors": 517,
+      "rules": 85,
       "allUnsupportedRules": 3,
       "allUnsupportedVectors": 80
     },
@@ -6319,7 +6322,7 @@
     },
     "blocking": {
       "configured": true,
-      "rules": 209,
+      "rules": 212,
       "status": "pass",
       "violations": 0,
       "existingTestsPass": true,
@@ -6354,10 +6357,12 @@
         "craft.craft_level_and_learning",
         "craft.manufacture_station",
         "craft.recipe_data",
+        "crit.physical",
         "crit.physical_skill",
         "damage.blow_formula",
         "damage.life_steal",
         "damage.magic_formula",
+        "damage.overhit_capture",
         "damage.physical_formula",
         "damage.physical_skill_resolution",
         "damage.reflection",
@@ -6374,6 +6379,7 @@
         "drop.group_rate",
         "drop.item_selection",
         "effect.buff_slot_limits",
+        "effect.impairment_gates",
         "enchant.chance_and_safe",
         "enchant.crystal_yield",
         "enchant.outcome_and_break",
@@ -11828,7 +11834,7 @@
         ],
         "oracleVectorCount": 27,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "unsupported",
+        "conformanceStatus": "pass",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -12060,7 +12066,7 @@
         ],
         "oracleVectorCount": 9,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "unsupported",
+        "conformanceStatus": "pass",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -12485,7 +12491,7 @@
         ],
         "oracleVectorCount": 16,
         "conformanceClass": "vector-executable",
-        "conformanceStatus": "unsupported",
+        "conformanceStatus": "pass",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },

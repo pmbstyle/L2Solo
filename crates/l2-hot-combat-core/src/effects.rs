@@ -457,6 +457,7 @@ pub struct EffectImpairments {
     pub physical_muted: bool,
     pub magic_muted: bool,
     pub immobile: bool,
+    pub fake_death: bool,
 }
 
 impl EffectImpairments {
@@ -502,14 +503,14 @@ impl EffectImpairments {
 /// `physicalMute` must not block it (TON14/L2Solo#193).
 #[inline]
 pub fn can_attack(impairments: &EffectImpairments) -> bool {
-    !impairments.disabled
+    !(impairments.disabled || impairments.fake_death)
 }
 
 /// Movement permission (`EffectRestrictions.canMove`): control and root/immobile
 /// stop travel; `physicalMute`/`magicMute` do not.
 #[inline]
 pub fn can_move(impairments: &EffectImpairments) -> bool {
-    !(impairments.disabled || impairments.rooted || impairments.immobile)
+    !(impairments.disabled || impairments.fake_death || impairments.rooted || impairments.immobile)
 }
 
 /// Skill cast permission (`EffectRestrictions.canCast` + physical/magic mute split):
@@ -517,7 +518,7 @@ pub fn can_move(impairments: &EffectImpairments) -> bool {
 /// `physicalMute` blocks physical skills only.
 #[inline]
 pub fn can_cast(impairments: &EffectImpairments, magic_skill: bool) -> bool {
-    if impairments.disabled || impairments.silenced {
+    if impairments.disabled || impairments.fake_death || impairments.silenced {
         return false;
     }
     if magic_skill {
@@ -530,7 +531,7 @@ pub fn can_cast(impairments: &EffectImpairments, magic_skill: bool) -> bool {
 /// Basic social/pickup action permission (`EffectRestrictions.canUseBasicAction`).
 #[inline]
 pub fn can_use_basic_action(impairments: &EffectImpairments) -> bool {
-    !impairments.disabled
+    !(impairments.disabled || impairments.fake_death)
 }
 
 /// Resolves C4 stack order for an effect (`EffectStore.js::resolveStackOrder`).
@@ -926,6 +927,27 @@ mod tests {
         assert_eq!(cubic_slots(1), 2);
         assert_eq!(cubic_slots(5), 6);
         assert_eq!(cubic_slots(-1), 1);
+    }
+
+    #[test]
+    fn fake_death_gates_all_permissions_without_setting_disabled() {
+        let mut imp = EffectImpairments {
+            fake_death: true,
+            ..Default::default()
+        };
+        assert!(!imp.disabled);
+        assert!(!can_attack(&imp));
+        assert!(!can_move(&imp));
+        assert!(!can_cast(&imp, false));
+        assert!(!can_cast(&imp, true));
+        assert!(!can_use_basic_action(&imp));
+
+        imp.fake_death = false;
+        assert!(can_attack(&imp));
+        assert!(can_move(&imp));
+        assert!(can_cast(&imp, false));
+        assert!(can_cast(&imp, true));
+        assert!(can_use_basic_action(&imp));
     }
 }
 
