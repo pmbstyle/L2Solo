@@ -109,6 +109,8 @@ pub struct CharacterRecord {
     pub clan_ally_id: i64,
     pub clan_ally_crest_id: i32,
     pub clan_leader_id: i64,
+    pub clan_join_expiry_time: i64,
+    pub clan_create_expiry_time: i64,
     pub items: Vec<ItemRecord>,
     /// Learned passive skills (`(self_id, level)`, ordered by skill id) loaded
     /// with the record so stat builders can apply passive skill stats without
@@ -751,6 +753,8 @@ impl WorldStore {
             clan_ally_id: 0,
             clan_ally_crest_id: 0,
             clan_leader_id: 0,
+            clan_join_expiry_time: r.get(27)?,
+            clan_create_expiry_time: r.get(28)?,
             items: Vec::new(),
             passive_skills: Vec::new(),
         })
@@ -789,7 +793,7 @@ impl WorldStore {
 
     const CHARACTER_COLUMNS: &'static str = "id, username, name, title, classId, race, sex, face, \
         hair, hairColor, level, exp, sp, hp, maxHp, cp, mp, maxMp, locX, locY, locZ, head, pvp, \
-        pk, karma, clanId, clanPrivileges";
+        pk, karma, clanId, clanPrivileges, clanJoinExpiryTime, clanCreateExpiryTime";
 
     fn apply_pending(&self, ch: &mut CharacterRecord) {
         let Some(p) = self.pending.get(&ch.id) else {
@@ -1651,14 +1655,175 @@ impl WorldStore {
         Ok(())
     }
 
-    /// Removes one character from its clan (member voluntary leave).
-    pub fn remove_clan_member(&mut self, character_id: i64) -> io::Result<bool> {
+    /// Atomically verifies clan leadership/level/dissolve state, debits SP, Adena,
+    /// and an optional proof item from `leader_id`, and sets the clan's new level.
+    ///
+    /// Returns `Ok(Ok((sp_after, adena_after)))` on success or `Ok(Err(code))` when
+    /// state changed concurrently or the transaction preconditions failed.
+    #[allow(clippy::too_many_arguments)]
+    pub fn level_up_clan_atomic(
+        &mut self,
+        clan_id: i64,
+        leader_id: i64,
+        expected_level: i32,
+        next_level: i32,
+        sp_cost: i64,
+        adena_cost: i64,
+        proof_item_self_id: Option<u32>,
+        now_ms: i64,
+    ) -> io::Result<Result<(i64, i64), &'static str>> {
+        if sp_cost < 0 || adena_cost < 0 {
+            return Ok(Err("invalid_cost"));
+        }
+        if expected_level < 0
+            || expected_level >= l2_clan_core::lifecycle::CLAN_MAX_LEVEL
+            || next_level != expected_level.saturating_add(1)
+        {
+            return Ok(Err("invalid_level"));
+        }
+        let world_data = self.world_data.clone();
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_err)?;
+        flush_pending_chars_in_tx(&tx, &self.pending, &[leader_id])?;
+
+        let clan_row: Option<(i64, i32, i64)> = tx
+            .query_row(
+                "SELECT leaderId, level, dissolvingExpiryTime FROM clans WHERE id = ?1",
+                params![clan_id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .optional()
+            .map_err(sql_err)?;
+        let Some((db_leader, db_level, dissolving_expiry)) = clan_row else {
+            return Ok(Err("no_clan"));
+        };
+        if db_leader != leader_id {
+            return Ok(Err("not_leader"));
+        }
+        if dissolving_expiry > now_ms {
+            return Ok(Err("clan_dissolving"));
+        }
+        if db_level != expected_level {
+            return Ok(Err("level_changed"));
+        }
+
+        let current_sp: i64 = tx
+            .query_row(
+                "SELECT sp FROM characters WHERE id = ?1",
+                params![leader_id],
+                |r| r.get(0),
+            )
+            .map_err(sql_err)?;
+        if current_sp < sp_cost {
+            return Ok(Err("insufficient_sp"));
+        }
+
+        let mut adena_rows: Vec<(i64, i64)> = Vec::new();
+        {
+            let mut stmt = tx
+                .prepare(
+                    "SELECT id, amount FROM items \
+                     WHERE characterId = ?1 AND selfId = 57 AND petData IS NULL AND amount > 0 \
+                     ORDER BY id",
+                )
+                .map_err(sql_err)?;
+            let mapped = stmt
+                .query_map(params![leader_id], |r| Ok((r.get(0)?, r.get(1)?)))
+                .map_err(sql_err)?;
+            for row in mapped {
+                adena_rows.push(row.map_err(sql_err)?);
+            }
+        }
+        let total_adena: i64 = adena_rows
+            .iter()
+            .fold(0i64, |acc, &(_, amt)| acc.saturating_add(amt));
+        if total_adena < adena_cost {
+            return Ok(Err("insufficient_adena"));
+        }
+
+        let proof_row: Option<(i64, bool)> = if let Some(pid) = proof_item_self_id {
+            let row: Option<i64> = tx
+                .query_row(
+                    "SELECT id FROM items \
+                     WHERE characterId = ?1 AND selfId = ?2 AND petData IS NULL \
+                       AND equipped = 0 AND amount > 0 \
+                     ORDER BY id LIMIT 1",
+                    params![leader_id, i64::from(pid)],
+                    |r| r.get(0),
+                )
+                .optional()
+                .map_err(sql_err)?;
+            let Some(item_row_id) = row else {
+                return Ok(Err("missing_proof_item"));
+            };
+            let stackable = world_data
+                .as_deref()
+                .and_then(|wd| wd.item_wire.get(&pid))
+                .is_some_and(|w| w.stackable);
+            Some((item_row_id, stackable))
+        } else {
+            None
+        };
+
+        let mut remaining_adena = adena_cost;
+        for (item_row_id, amt) in adena_rows {
+            if remaining_adena <= 0 {
+                break;
+            }
+            let take = amt.min(remaining_adena).min(i64::from(i32::MAX));
+            if take <= 0 {
+                continue;
+            }
+            tx_consume_item(&tx, world_data.as_deref(), leader_id, item_row_id, take, true)?;
+            remaining_adena -= take;
+        }
+        if remaining_adena > 0 {
+            return Ok(Err("insufficient_adena"));
+        }
+
+        if let Some((item_row_id, stackable)) = proof_row {
+            tx_consume_item(
+                &tx,
+                world_data.as_deref(),
+                leader_id,
+                item_row_id,
+                1,
+                stackable,
+            )?;
+        }
+
+        let sp_after = current_sp - sp_cost;
+        tx.execute(
+            "UPDATE characters SET sp = ?1 WHERE id = ?2",
+            params![sp_after, leader_id],
+        )
+        .map_err(sql_err)?;
+        tx.execute(
+            "UPDATE clans SET level = ?1 WHERE id = ?2",
+            params![next_level, clan_id],
+        )
+        .map_err(sql_err)?;
+
+        tx.commit().map_err(sql_err)?;
+        self.pending.remove(&leader_id);
+        Ok(Ok((sp_after, total_adena - adena_cost)))
+    }
+
+    /// Removes one character from its clan (voluntary leave or oust) and records
+    /// the C4 `clanJoinExpiryTime` penalty timestamp.
+    pub fn remove_clan_member(
+        &mut self,
+        character_id: i64,
+        join_expiry_time: i64,
+    ) -> io::Result<bool> {
         let updated = self
             .conn
             .execute(
-                "UPDATE characters SET clanId = 0, clanPrivileges = 0, title = '' \
-                 WHERE id = ?1 AND clanId != 0",
-                params![character_id],
+                "UPDATE characters SET clanId = 0, clanPrivileges = 0, title = '', \
+                 clanJoinExpiryTime = ?2 WHERE id = ?1 AND clanId != 0",
+                params![character_id, join_expiry_time],
             )
             .map_err(sql_err)?;
         Ok(updated > 0)
@@ -1695,7 +1860,8 @@ impl WorldStore {
             .collect();
         drop(stmt);
         tx.execute(
-            "UPDATE characters SET clanId = 0, clanPrivileges = 0, title = '' WHERE clanId = ?1",
+            "UPDATE characters SET clanId = 0, clanPrivileges = 0, title = '', \
+             clanJoinExpiryTime = 0, clanCreateExpiryTime = 0 WHERE clanId = ?1",
             params![clan_id],
         )
         .map_err(sql_err)?;
@@ -2215,6 +2381,8 @@ impl WorldStore {
             clan_ally_id: 0,
             clan_ally_crest_id: 0,
             clan_leader_id: 0,
+            clan_join_expiry_time: 0,
+            clan_create_expiry_time: 0,
             items,
             passive_skills: spec
                 .starter_skills
@@ -6914,12 +7082,13 @@ mod tests {
         assert_eq!(s.clan_by_id(clan.id).unwrap().crest_id, 0);
         assert!(s.set_clan_crest(999_999, b"x").is_err());
 
-        assert!(s.remove_clan_member(bob.id).unwrap());
-        assert!(!s.remove_clan_member(bob.id).unwrap());
+        assert!(s.remove_clan_member(bob.id, 123_456).unwrap());
+        assert!(!s.remove_clan_member(bob.id, 123_456).unwrap());
         let after = s.character_by_id(bob.id).unwrap();
         assert_eq!(after.clan_id, 0);
         assert_eq!(after.clan_privileges, 0);
         assert_eq!(after.title, "");
+        assert_eq!(after.clan_join_expiry_time, 123_456);
     }
 
     #[test]

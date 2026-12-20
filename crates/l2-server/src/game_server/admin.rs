@@ -1231,7 +1231,7 @@ fn check_class_transfer_eligibility(current_class_id: i32, target_class_id: i32)
         .iter()
         .any(|&(parent, children)| parent == current_class_id && children.contains(&target_class_id))
     {
-        return Some(20);
+        return Some(l2_quest_core::runtime_rules::FIRST_PROFESSION_MIN_LEVEL);
     }
     if SECOND_PROF_MAP
         .iter()
@@ -1245,6 +1245,12 @@ fn check_class_transfer_eligibility(current_class_id: i32, target_class_id: i32)
         return Some(76);
     }
     None
+}
+
+fn is_first_profession_target(current_class_id: i32, target_class_id: i32) -> bool {
+    FIRST_PROF_MAP
+        .iter()
+        .any(|&(parent, children)| parent == current_class_id && children.contains(&target_class_id))
 }
 
 /// Handles `bypass -h change-class ...` (`ChangeClass.js` + `ClassTransfer.js`).
@@ -1347,24 +1353,50 @@ pub(super) fn handle_bypass_change_class(
         return;
     }
 
-    let Some(required_level) = check_class_transfer_eligibility(current_class_id, target_class_id)
-    else {
-        send_npc_html(
-            &mut state.sessions,
-            conn_id,
-            host_obj_id,
-            "<html><body>Class Transfer:<br>This class transfer is not available for your current profession.</body></html>",
-            outbound,
+    let is_first_prof = is_first_profession_target(current_class_id, target_class_id);
+    if is_first_prof {
+        let outcome = l2_quest_core::runtime_rules::evaluate_first_profession_transfer(
+            i64::from(current_class_id),
+            i64::from(target_class_id),
+            current_level,
+            true,
+            true,
         );
-        return;
-    };
+        if !outcome.transferred {
+            let html = format!(
+                r#"<html><body>Class Transfer:<br>You must be at least level <font color="LEVEL">{}</font> to perform this class transfer.</body></html>"#,
+                l2_quest_core::runtime_rules::FIRST_PROFESSION_MIN_LEVEL
+            );
+            send_npc_html(&mut state.sessions, conn_id, host_obj_id, &html, outbound);
+            return;
+        }
+    } else {
+        let Some(required_level) = check_class_transfer_eligibility(current_class_id, target_class_id)
+        else {
+            let _ = l2_quest_core::runtime_rules::evaluate_first_profession_transfer(
+                i64::from(current_class_id),
+                i64::from(target_class_id),
+                current_level,
+                false,
+                true,
+            );
+            send_npc_html(
+                &mut state.sessions,
+                conn_id,
+                host_obj_id,
+                "<html><body>Class Transfer:<br>This class transfer is not available for your current profession.</body></html>",
+                outbound,
+            );
+            return;
+        };
 
-    if current_level < required_level {
-        let html = format!(
-            r#"<html><body>Class Transfer:<br>You must be at least level <font color="LEVEL">{required_level}</font> to perform this class transfer.</body></html>"#
-        );
-        send_npc_html(&mut state.sessions, conn_id, host_obj_id, &html, outbound);
-        return;
+        if current_level < required_level {
+            let html = format!(
+                r#"<html><body>Class Transfer:<br>You must be at least level <font color="LEVEL">{required_level}</font> to perform this class transfer.</body></html>"#
+            );
+            send_npc_html(&mut state.sessions, conn_id, host_obj_id, &html, outbound);
+            return;
+        }
     }
 
     let (base_max_hp, base_max_mp, _) = runtime
@@ -1375,7 +1407,7 @@ pub(super) fn handle_bypass_change_class(
         let Ok(mut st) = runtime.store.lock() else {
             return;
         };
-        if st
+        let persisted = st
             .update_class_and_vitals(
                 char_id,
                 target_class_id,
@@ -1384,8 +1416,20 @@ pub(super) fn handle_bypass_change_class(
                 base_max_mp,
                 base_max_mp,
             )
-            .is_err()
-        {
+            .is_ok();
+        let transfer_ok = if is_first_prof {
+            let outcome = l2_quest_core::runtime_rules::evaluate_first_profession_transfer(
+                i64::from(current_class_id),
+                i64::from(target_class_id),
+                current_level,
+                true,
+                persisted,
+            );
+            outcome.transferred && outcome.refresh_after_transfer
+        } else {
+            persisted
+        };
+        if !transfer_ok {
             drop(st);
             send_npc_html(
                 &mut state.sessions,
@@ -2054,6 +2098,9 @@ mod tests {
                 state_attack: false,
                 combat: None,
                 spoil: None,
+                home_x: 0,
+                home_y: 0,
+                home_z: 0,
             },
         );
         let mut talk_out = Vec::new();
@@ -2181,6 +2228,9 @@ mod tests {
                 state_attack: false,
                 combat: None,
                 spoil: None,
+                home_x: 0,
+                home_y: 0,
+                home_z: 0,
             },
         );
         let mut ptalk_out = Vec::new();
@@ -3878,6 +3928,32 @@ mod tests {
             "respawn must persist live CP, got {}",
             stored.cp
         );
+    }
+
+    #[test]
+    fn first_profession_transfer_enforces_level_20_and_valid_target() {
+        let (_temp, runtime) = setup_runtime();
+        let mut state = runtime.state.lock().unwrap();
+        let p1 = spawn_player(&runtime, &mut state, 1, "headless_1", "ProfHero", 0, 19, 83400, 147943, -3404);
+        state.sessions.get_mut(&1).unwrap().active_admin_panel = true;
+
+        // 1. Negative control: level 19 refused for first profession (Fighter 0 -> Warrior 1).
+        let mut out = Vec::new();
+        handle_bypass_change_class(&runtime, &mut state, 1, &["change-class", "1", "Warrior"], &mut out);
+        assert_eq!(runtime.store.lock().unwrap().character_by_id(p1).unwrap().class_id, 0);
+
+        // 2. Negative control: invalid target class refused at level 20 (Fighter 0 -> Elven Mystic 25).
+        let mut lvl_out = Vec::new();
+        runtime.on_html_link(&mut state, 1, "admin-set-level 20", &mut lvl_out);
+        out.clear();
+        handle_bypass_change_class(&runtime, &mut state, 1, &["change-class", "25", "Elven Mystic"], &mut out);
+        assert_eq!(runtime.store.lock().unwrap().character_by_id(p1).unwrap().class_id, 0);
+
+        // 3. Positive control: valid Lv20 first profession (Fighter 0 -> Warrior 1) succeeds.
+        out.clear();
+        handle_bypass_change_class(&runtime, &mut state, 1, &["change-class", "1", "Warrior"], &mut out);
+        assert_eq!(runtime.store.lock().unwrap().character_by_id(p1).unwrap().class_id, 1);
+        assert!(packets_for(&out, 1).iter().any(|p| p[0] == 0x04), "UserInfo refreshed");
     }
 
 }

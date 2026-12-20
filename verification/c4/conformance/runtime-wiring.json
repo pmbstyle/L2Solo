@@ -174,12 +174,42 @@
       ]
     },
     "clan.join_cooldown": {
-      "status": "core-only",
-      "reason": "clan_join_cooldown has no call site in crates/l2-server/src/"
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/clan.rs",
+          "symbol": "clan_join_cooldown"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/clan.rs",
+          "symbol": "check_clan_creation"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/clan.rs",
+          "symbol": "check_clan_invite"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/clan.rs",
+          "symbol": "check_clan_invite_acceptance"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/clan.rs",
+          "symbol": "check_clan_exit"
+        }
+      ]
     },
     "clan.level_requirements": {
-      "status": "core-only",
-      "reason": "clan_level_requirement has no player level-up call site in crates/l2-server/src/ (set_clan_level is only called for bots in living_world.rs)"
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/clan.rs",
+          "symbol": "clan_level_requirement"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/clan.rs",
+          "symbol": "check_clan_level_up"
+        }
+      ]
     },
     "clan.member_limit": {
       "status": "runtime-wired",
@@ -1024,8 +1054,25 @@
       ]
     },
     "npc.ai.wander_return": {
-      "status": "core-only",
-      "reason": "compute_wander_destination / is_npc_wander_eligible have no call site in crates/l2-server/src/"
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/npc_world.rs",
+          "symbol": "is_npc_wander_eligible"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/npc_world.rs",
+          "symbol": "should_wander_this_tick"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/npc_world.rs",
+          "symbol": "npc_is_away_from_home"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/npc_world.rs",
+          "symbol": "compute_wander_destination"
+        }
+      ]
     },
     "npc.strong_type_max_hp": {
       "status": "runtime-wired",
@@ -1315,12 +1362,38 @@
       "reason": "static C4 data table / manifest / schema check"
     },
     "quest.first_profession_transfer": {
-      "status": "core-only",
-      "reason": "evaluate_first_profession_transfer has no call site in crates/l2-server/src/ (admin bypass only)"
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/admin.rs",
+          "symbol": "evaluate_first_profession_transfer"
+        }
+      ]
     },
     "quest.forest_watch_chain": {
-      "status": "core-only",
-      "reason": "forest watch chain helper is verified by quest adapter only; no dedicated call site in crates/l2-server/src/"
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/quests.rs",
+          "symbol": "meta"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/quests.rs",
+          "symbol": "can_talk"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/quests.rs",
+          "symbol": "on_talk"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/quests.rs",
+          "symbol": "on_event"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/quests.rs",
+          "symbol": "on_kill"
+        }
+      ]
     },
     "quest.hook_dispatch": {
       "status": "runtime-wired",

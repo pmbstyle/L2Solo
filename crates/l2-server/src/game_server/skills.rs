@@ -4313,6 +4313,9 @@ mod tests {
                 state_attack: false,
                 combat: None,
                 spoil: None,
+                home_x: 0,
+                home_y: 0,
+                home_z: 0,
             },
         );
         state
@@ -4752,6 +4755,9 @@ mod tests {
                 show_summon_animation: false,
                 combat: None,
                 spoil: None,
+                home_x: 0,
+                home_y: 0,
+                home_z: 0,
             },
         );
         state

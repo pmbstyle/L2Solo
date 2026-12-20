@@ -1539,6 +1539,8 @@ mod source_tests {
             clan_ally_id: 0,
             clan_ally_crest_id: 0,
             clan_leader_id: 0,
+            clan_join_expiry_time: 0,
+            clan_create_expiry_time: 0,
             items,
             passive_skills: passives,
         }

@@ -10,7 +10,7 @@
 | adapter-results.json | `a6df5a9fe711d0dfe623906acb2222f1e329d73564f151638d4f1d85195c5592` | 194,491 |
 | existing-test-results.json | `b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6` | 6,341 |
 | blocking-rules.json | `b94437dc202ee991a05c5fa432a5386c04a78dd7835719c82675903db036540f` | 7,424 |
-| runtime-wiring.json | `52382acba3f7db527109fc4dbfa680f83478aee24a46f43b0a64d372841b6fe2` | 62,663 |
+| runtime-wiring.json | `ad73cf06a257d2842b9595108ef6387953c6bfddbdfaf88bed5adc3783c32bc6` | 64,341 |
 | handoff-notes.md | `fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e` | 65,969 |
 | verification/c4/reference-divergences.json | `35e489fa76b737c37f57cb5468a85e49372a3d8b3ccd15e2a988678094514627` | 738,814 |
 | divergence-crosswalk.json | `9eeb366000d658a9c2fac52be7a6043a68058b3975b7d2074775f6dcc1dbbd4f` | 2,553 |
@@ -40,7 +40,7 @@
 | Model correction status | 11 decision(s); pending model correction: 0 rule(s) (-); follow-up: 0; open: 0 |
 | Pending model correction rules | none |
 | Blocking gate | PASS - 220 blocking rule(s) configured; existing tests pass |
-| Runtime wiring breakdown | runtime-wired 189 / core-only 25 / data-only 6 (total 220) |
+| Runtime wiring breakdown | runtime-wired 194 / core-only 20 / data-only 6 (total 220) |
 
 ## Advisory vs blocking groups
 
@@ -69,8 +69,8 @@ Every rule starts advisory. A rule or cohesive group is promoted to `blocking-ru
 | `clan.dissolve` | pass | runtime-wired | - |
 | `clan.invite_acceptance` | pass | runtime-wired | - |
 | `clan.invite_conditions` | pass | runtime-wired | - |
-| `clan.join_cooldown` | pass | core-only | - |
-| `clan.level_requirements` | pass | core-only | - |
+| `clan.join_cooldown` | pass | runtime-wired | - |
+| `clan.level_requirements` | pass | runtime-wired | - |
 | `clan.member_limit` | pass | runtime-wired | - |
 | `clan.membership_exit` | pass | runtime-wired | - |
 | `clan.name_validation` | pass | runtime-wired | - |
@@ -157,7 +157,7 @@ Every rule starts advisory. A rule or cohesive group is promoted to `blocking-ru
 | `movement.stop_move` | pass | runtime-wired | - |
 | `movement.underground_snap` | pass | runtime-wired | - |
 | `movement.validate_position` | pass | runtime-wired | - |
-| `npc.ai.wander_return` | pass | core-only | - |
+| `npc.ai.wander_return` | pass | runtime-wired | - |
 | `npc.strong_type_max_hp` | pass | runtime-wired | - |
 | `party.distribution_mode` | pass | runtime-wired | - |
 | `party.group_scope` | pass | runtime-wired | - |
@@ -188,8 +188,8 @@ Every rule starts advisory. A rule or cohesive group is promoted to `blocking-ru
 | `quest.declarative_requirements` | pass | runtime-wired | - |
 | `quest.declarative_reward_choice` | pass | runtime-wired | - |
 | `quest.definition_integrity` | pass | data-only | - |
-| `quest.first_profession_transfer` | pass | core-only | - |
-| `quest.forest_watch_chain` | pass | core-only | - |
+| `quest.first_profession_transfer` | pass | runtime-wired | - |
+| `quest.forest_watch_chain` | pass | runtime-wired | - |
 | `quest.hook_dispatch` | pass | runtime-wired | - |
 | `quest.item_rewards` | pass | runtime-wired | - |
 | `quest.kill_credit` | pass | runtime-wired | - |

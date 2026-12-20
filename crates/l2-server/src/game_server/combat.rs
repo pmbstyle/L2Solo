@@ -840,6 +840,7 @@ fn end_npc_fight(state: &mut WorldState, npc_id: u32, outbound: &mut Vec<Outboun
     let walk_pkt = encode_walk_and_run(npc_id as i32, 0);
     broadcast_to_npc_viewers(state, npc_id, None, &stop_stance_pkt, outbound);
     broadcast_to_npc_viewers(state, npc_id, None, &walk_pkt, outbound);
+    super::npc_world::npc_return_home_step(state, npc_id, outbound);
 }
 
 /// Ends every NPC fight targeting `target_id` (`Npc.abortCombatState` with
@@ -3841,6 +3842,9 @@ mod tests {
                 state_attack: false,
                 combat: None,
                 spoil: None,
+                home_x: 0,
+                home_y: 0,
+                home_z: 0,
             },
         );
         state.npc_world.summons.insert(
@@ -5884,6 +5888,9 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
                     show_summon_animation: false,
                     combat: None,
                     spoil: None,
+                    home_x: 0,
+                    home_y: 0,
+                    home_z: 0,
                 },
             );
             id

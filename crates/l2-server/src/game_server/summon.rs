@@ -253,6 +253,9 @@ pub(super) fn place_summon(
             state_attack: false,
             combat: None,
             spoil: None,
+            home_x: sx,
+            home_y: sy,
+            home_z: sz,
         },
     );
 
