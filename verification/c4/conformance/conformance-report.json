@@ -7,12 +7,12 @@
     "timestamps": false,
     "inputs": {
       "mapping.json": {
-        "sha256": "d7a879314e9cfc59fa55815a105ab68d9854ba4b288845a1a0c5f9f660b09ed9",
-        "bytes": 631310
+        "sha256": "6e59d1e6964347a9416062d075279d9b24a144904ebf345130503d20437e8d99",
+        "bytes": 630707
       },
       "adapter-results.json": {
-        "sha256": "6c853b35c54734b819931c801a424884a4ba55bd565ee7dec9dc919f0d457b68",
-        "bytes": 236975
+        "sha256": "0a977c3b588c2e29d80d2bb587f121ed23a5a2c7bbb7467a3fc6762fd17165c2",
+        "bytes": 241281
       },
       "existing-test-results.json": {
         "sha256": "b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6",
@@ -43,17 +43,17 @@
   "summary": {
     "rules": {
       "total": 316,
-      "executed": 291,
-      "notExecuted": 25,
+      "executed": 294,
+      "notExecuted": 22,
       "byStatus": {
         "pass": 193,
         "fail": 4,
-        "unsupported": 94,
-        "not-executed": 25
+        "unsupported": 97,
+        "not-executed": 22
       },
       "byConformanceClass": {
-        "vector-executable": 285,
-        "known-divergence": 8,
+        "vector-executable": 288,
+        "known-divergence": 5,
         "uncovered": 1,
         "runtime-path": 3,
         "data-only": 17,
@@ -73,11 +73,11 @@
     "oracleVectors": {
       "files": 103,
       "total": 7428,
-      "adapterHandled": 7211,
-      "adapterSupported": 6625,
-      "adapterPass": 6615,
+      "adapterHandled": 7261,
+      "adapterSupported": 6658,
+      "adapterPass": 6648,
       "adapterFail": 10,
-      "adapterUnsupported": 586,
+      "adapterUnsupported": 603,
       "executableByExistingOracleTests": 626,
       "fileLevelByExistingOracleTests": 626,
       "executedByExistingOracleTests": 549,
@@ -100,16 +100,16 @@
         "vectorsUpperBound": 495
       },
       "union": {
-        "lowerBound": 6679,
-        "upperBound": 6679,
+        "lowerBound": 6712,
+        "upperBound": 6712,
         "exact": true
       },
       "coverage": {
-        "adapterVerdictPct": 89.19,
-        "adapterHandledPct": 97.08,
+        "adapterVerdictPct": 89.63,
+        "adapterHandledPct": 97.75,
         "existingOracleTestsPct": 7.39,
-        "combinedLowerBoundPct": 89.92,
-        "combinedUpperBoundPct": 89.92
+        "combinedLowerBoundPct": 90.36,
+        "combinedUpperBoundPct": 90.36
       },
       "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7428 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
     },
@@ -123,20 +123,20 @@
     },
     "adapters": {
       "rules": 316,
-      "rulesWithAdapter": 288,
-      "rulesExecuted": 288,
-      "rulesSupported": 281,
+      "rulesWithAdapter": 291,
+      "rulesExecuted": 291,
+      "rulesSupported": 284,
       "rulesFullyPassing": 190,
       "rulesWithFailures": 4,
-      "rulesWithUnsupported": 95,
+      "rulesWithUnsupported": 98,
       "rulesAllUnsupported": 7,
       "vectors": 7428,
-      "executed": 7211,
-      "supported": 6625,
-      "rulesWithAdapterExecution": 281,
-      "pass": 6615,
+      "executed": 7261,
+      "supported": 6658,
+      "rulesWithAdapterExecution": 284,
+      "pass": 6648,
       "fail": 10,
-      "unsupported": 586
+      "unsupported": 603
     },
     "failures": {
       "adapter": 10,
@@ -159,14 +159,14 @@
       "openRules": 0
     },
     "unsupported": {
-      "vectors": 586,
-      "rules": 95,
+      "vectors": 603,
+      "rules": 98,
       "allUnsupportedRules": 7,
       "allUnsupportedVectors": 149
     },
     "uncovered": {
       "rules": 1,
-      "noExecutorRules": 25,
+      "noExecutorRules": 22,
       "mappingTotal": 1
     },
     "handoff": {
@@ -399,35 +399,35 @@
   },
   "byConformanceClass": {
     "vector-executable": {
-      "rules": 285,
-      "executed": 285,
+      "rules": 288,
+      "executed": 288,
       "notExecuted": 0,
       "passing": 193,
       "failing": 4,
-      "unsupported": 88,
+      "unsupported": 91,
       "byStatus": {
         "pass": 193,
         "fail": 4,
-        "unsupported": 88,
+        "unsupported": 91,
         "not-executed": 0
       },
       "oracleVectors": {
-        "total": 7213,
+        "total": 7263,
         "executableByExistingOracleTests": 626,
         "executedByExistingOracleTests": 549,
-        "adapterHandled": 7140,
-        "adapterSupported": 6625,
-        "unionLowerBound": 6679,
-        "unionUpperBound": 6679
+        "adapterHandled": 7190,
+        "adapterSupported": 6658,
+        "unionLowerBound": 6712,
+        "unionUpperBound": 6712
       },
       "adapter": {
-        "rulesWithAdapter": 282,
-        "rulesExecuted": 282,
-        "supported": 6625,
-        "executed": 7140,
-        "pass": 6615,
+        "rulesWithAdapter": 285,
+        "rulesExecuted": 285,
+        "supported": 6658,
+        "executed": 7190,
+        "pass": 6648,
         "fail": 10,
-        "unsupported": 515,
+        "unsupported": 532,
         "allUnsupportedRules": 1
       },
       "existingTests": {
@@ -438,12 +438,12 @@
         "failedTests": 0,
         "missingTestRefs": 0
       },
-      "percentOfRules": 90.19
+      "percentOfRules": 91.14
     },
     "known-divergence": {
-      "rules": 8,
+      "rules": 5,
       "executed": 4,
-      "notExecuted": 4,
+      "notExecuted": 1,
       "passing": 0,
       "failing": 0,
       "unsupported": 4,
@@ -451,10 +451,10 @@
         "pass": 0,
         "fail": 0,
         "unsupported": 4,
-        "not-executed": 4
+        "not-executed": 1
       },
       "oracleVectors": {
-        "total": 115,
+        "total": 65,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 48,
@@ -480,7 +480,7 @@
         "failedTests": 0,
         "missingTestRefs": 0
       },
-      "percentOfRules": 2.53
+      "percentOfRules": 1.58
     },
     "uncovered": {
       "rules": 1,
@@ -878,34 +878,34 @@
     },
     "D6": {
       "rules": 54,
-      "executed": 46,
-      "notExecuted": 8,
+      "executed": 49,
+      "notExecuted": 5,
       "passing": 28,
       "failing": 0,
-      "unsupported": 18,
+      "unsupported": 21,
       "byStatus": {
         "pass": 28,
         "fail": 0,
-        "unsupported": 18,
-        "not-executed": 8
+        "unsupported": 21,
+        "not-executed": 5
       },
       "oracleVectors": {
         "total": 611,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 509,
-        "adapterSupported": 450,
-        "unionLowerBound": 450,
-        "unionUpperBound": 450
+        "adapterHandled": 559,
+        "adapterSupported": 483,
+        "unionLowerBound": 483,
+        "unionUpperBound": 483
       },
       "adapter": {
-        "rulesWithAdapter": 45,
-        "rulesExecuted": 45,
-        "supported": 450,
-        "executed": 509,
-        "pass": 450,
+        "rulesWithAdapter": 48,
+        "rulesExecuted": 48,
+        "supported": 483,
+        "executed": 559,
+        "pass": 483,
         "fail": 0,
-        "unsupported": 59,
+        "unsupported": 76,
         "allUnsupportedRules": 1
       },
       "existingTests": {
@@ -917,8 +917,8 @@
         "missingTestRefs": 0
       },
       "byClass": {
-        "vector-executable": 45,
-        "known-divergence": 4,
+        "vector-executable": 48,
+        "known-divergence": 1,
         "data-only": 3,
         "model-only": 2
       }
@@ -1018,11 +1018,11 @@
   "oracleVectors": {
     "files": 103,
     "total": 7428,
-    "adapterHandled": 7211,
-    "adapterSupported": 6625,
-    "adapterPass": 6615,
+    "adapterHandled": 7261,
+    "adapterSupported": 6658,
+    "adapterPass": 6648,
     "adapterFail": 10,
-    "adapterUnsupported": 586,
+    "adapterUnsupported": 603,
     "executableByExistingOracleTests": 626,
     "fileLevelByExistingOracleTests": 626,
     "executedByExistingOracleTests": 549,
@@ -1045,16 +1045,16 @@
       "vectorsUpperBound": 495
     },
     "union": {
-      "lowerBound": 6679,
-      "upperBound": 6679,
+      "lowerBound": 6712,
+      "upperBound": 6712,
       "exact": true
     },
     "coverage": {
-      "adapterVerdictPct": 89.19,
-      "adapterHandledPct": 97.08,
+      "adapterVerdictPct": 89.63,
+      "adapterHandledPct": 97.75,
       "existingOracleTestsPct": 7.39,
-      "combinedLowerBoundPct": 89.92,
-      "combinedUpperBoundPct": 89.92
+      "combinedLowerBoundPct": 90.36,
+      "combinedUpperBoundPct": 90.36
     },
     "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7428 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
   },
@@ -1148,20 +1148,20 @@
   },
   "adapters": {
     "rules": 316,
-    "rulesWithAdapter": 288,
-    "rulesExecuted": 288,
-    "rulesSupported": 281,
+    "rulesWithAdapter": 291,
+    "rulesExecuted": 291,
+    "rulesSupported": 284,
     "rulesFullyPassing": 190,
     "rulesWithFailures": 4,
-    "rulesWithUnsupported": 95,
+    "rulesWithUnsupported": 98,
     "rulesAllUnsupported": 7,
     "vectors": 7428,
-    "executed": 7211,
-    "supported": 6625,
-    "rulesWithAdapterExecution": 281,
-    "pass": 6615,
+    "executed": 7261,
+    "supported": 6658,
+    "rulesWithAdapterExecution": 284,
+    "pass": 6648,
     "fail": 10,
-    "unsupported": 586
+    "unsupported": 603
   },
   "failures": [
     {
@@ -1886,9 +1886,9 @@
     }
   },
   "unsupported": {
-    "vectors": 586,
-    "rules": 95,
-    "withMatchingDivergence": 70,
+    "vectors": 603,
+    "rules": 98,
+    "withMatchingDivergence": 73,
     "allUnsupported": {
       "count": 7,
       "vectors": 149,
@@ -2684,6 +2684,48 @@
         }
       },
       {
+        "ruleId": "noblesse.grant_and_status",
+        "vectors": 8,
+        "messages": [
+          "noblesse.grant_and_status: static audit/prose vector 'noblesse-default-params'",
+          "noblesse.grant_and_status: qualitative entitlement metadata without executable domain predicate",
+          "noblesse.grant_and_status: static audit/prose vector 'noblesse-items-and-runtime-census'",
+          "noblesse.grant_and_status: static audit/prose vector 'noblesse-pvp-teleport-model'",
+          "noblesse.grant_and_status: static audit/prose vector 'noblesse-skill-data-blessing-fortune'",
+          "noblesse.grant_and_status: static audit/prose vector 'noblesse-skill-data-cp-potion'",
+          "noblesse.grant_and_status: static audit/prose vector 'noblesse-skill-data-harmony-symphony'",
+          "noblesse.grant_and_status: static audit/prose vector 'noblesse-skill-data-siege'"
+        ],
+        "matchingDivergenceIds": [
+          "noblesse.grant_and_status#1",
+          "noblesse.grant_and_status#2"
+        ],
+        "divergences": [
+          {
+            "id": "noblesse.grant_and_status#1",
+            "classification": "reference_divergence",
+            "severity": "medium",
+            "summary": "Public C4 patch notes and the public knowledge base describe Noblesse grant as subclass level 75 plus completing the Path to a Noblesse quest series (quests opening at subclass levels 50/60/65/75); the earlier 76 + third-class-transfer default is superseded and recorded as a divergence. Final internal canonical target = subclass 75 + Path to Noblesse, third-class transfer not required.",
+            "issue": "https://github.com/TON14/L2Solo/issues/350"
+          },
+          {
+            "id": "noblesse.grant_and_status#2",
+            "classification": "reference_divergence",
+            "severity": "medium",
+            "summary": "Four-build reference data and public C4 patch notes agree on Noblesse skills/items and effects; the public grant prerequisite (subclass level 75 + Path to a Noblesse) supersedes the earlier internal 76 + third-class default; Harmony/Symphony four-build power 250/400 vs public 2x/4x Elemental Assault (base 500) is a recorded public divergence; numeric PvP/teleport/price entitlements are finalized as the entitlement predicate plus hero-weapon passive numeric effects, and exact fee/price tables are a Goal v15 one-pass clean-core runtime-equivalence obligation.",
+            "issue": "https://github.com/TON14/L2Solo/issues/350"
+          }
+        ],
+        "allUnsupported": false,
+        "existingTestExecutable": false,
+        "assessment": {
+          "verdict": "unsupported",
+          "label": "adapter limitation (not a mismatch)",
+          "crosswalkApplied": false,
+          "note": "adapter limitation (not a mismatch); related documented divergence(s): noblesse.grant_and_status#1, noblesse.grant_and_status#2"
+        }
+      },
+      {
         "ruleId": "pet.reward_pipeline",
         "vectors": 8,
         "messages": [
@@ -3238,6 +3280,45 @@
         }
       },
       {
+        "ruleId": "olympiad.hero_selection_and_status",
+        "vectors": 5,
+        "messages": [
+          "olympiad.hero_selection_and_status: static audit/prose vector 'hero-default-params'",
+          "olympiad.hero_selection_and_status: static audit/prose vector 'hero-runtime-census'",
+          "olympiad.hero_selection_and_status: static audit/prose vector 'hero-skill-exclusion-audit'",
+          "olympiad.hero_selection_and_status: static audit/prose vector 'hero-tiara-circlet-audit'",
+          "olympiad.hero_selection_and_status: static audit/prose vector 'hero-weapon-passive-pvp-audit'"
+        ],
+        "matchingDivergenceIds": [
+          "olympiad.hero_selection_and_status#1",
+          "olympiad.hero_selection_and_status#2"
+        ],
+        "divergences": [
+          {
+            "id": "olympiad.hero_selection_and_status#1",
+            "classification": "reference_divergence",
+            "severity": "low",
+            "summary": "Internal four-build reference observed that an exact tie on both points and matches produces no hero for that class; the pinned public emulator (Lisvus) selects the first ordered candidate row. Final internal canonical target uses exact tie -> no hero; recorded divergence.",
+            "issue": "https://github.com/TON14/L2Solo/issues/350"
+          },
+          {
+            "id": "olympiad.hero_selection_and_status#2",
+            "classification": "documented_behavior",
+            "severity": "low",
+            "summary": "Final reference target: hero selection = per main class candidates with match_count >= 5 and olympiad_win_count >= 1, highest olympiad_point then match_count; exact tie on both excludes the class (no hero); winners get hero_type=1 and win_count+1; all rows reset olympiad_point/match_count/win/lose after previous_point snapshot. Hero weapons 6611-6621 (Infinity weapons) are the hero-exclusive set and exempt from PK drops; hero circlet 6842 and Noblesse Tiara 7694 item flags are final; C4 has no active hero skill rows (post-C4 SQL hero-skill fix is a non-C4 extension divergence); Infinity weapon passive skills provide the numeric PvP/stat effects. Packets/announcements and hero visuals are Goal v15 one-pass clean-core runtime-equivalence obligations (#350).",
+            "issue": "https://github.com/TON14/L2Solo/issues/350"
+          }
+        ],
+        "allUnsupported": false,
+        "existingTestExecutable": false,
+        "assessment": {
+          "verdict": "unsupported",
+          "label": "adapter limitation (not a mismatch)",
+          "crosswalkApplied": false,
+          "note": "adapter limitation (not a mismatch); related documented divergence(s): olympiad.hero_selection_and_status#1, olympiad.hero_selection_and_status#2"
+        }
+      },
+      {
         "ruleId": "pvp.flag_state",
         "vectors": 5,
         "messages": [
@@ -3388,6 +3469,44 @@
           "label": "adapter limitation (not a mismatch)",
           "crosswalkApplied": false,
           "note": "adapter limitation (not a mismatch); related documented divergence(s): exp.strong_type_reward#1, exp.strong_type_reward#2"
+        }
+      },
+      {
+        "ruleId": "olympiad.competition",
+        "vectors": 4,
+        "messages": [
+          "olympiad.competition: static audit/prose vector 'olympiad-arena-and-forbidden-audit'",
+          "olympiad.competition: static audit/prose vector 'olympiad-default-params'",
+          "olympiad.competition: static audit/prose vector 'olympiad-month-end-nomination'",
+          "olympiad.competition: static audit/prose vector 'olympiad-non-classed-bonus'"
+        ],
+        "matchingDivergenceIds": [
+          "olympiad.competition#1",
+          "olympiad.competition#2"
+        ],
+        "divergences": [
+          {
+            "id": "olympiad.competition#1",
+            "classification": "reference_divergence",
+            "severity": "medium",
+            "summary": "Public C4 patch notes simplify point transfer as loser points transferred to the winner; the internal four-build reference observed delta = min(floor(p1/3), floor(p2/3)) with no min-1 or cap-10 clamp. The pinned public emulator (Lisvus) uses classed divisor 3 / non-classed divisor 5 with min 1 and cap 10; the non-classed internal path was not separately isolated. Final internal canonical target uses min(floor(p1/3), floor(p2/3)); recorded divergence.",
+            "issue": "https://github.com/TON14/L2Solo/issues/350"
+          },
+          {
+            "id": "olympiad.competition#2",
+            "classification": "documented_behavior",
+            "severity": "low",
+            "summary": "Final reference model (C4 internal canonical, high): minLevel 76; Noblesse + third-class + main-class + positive-point gates; 18 initial points +3 at days 7/14/21/28; point transfer min(floor(p1/3), floor(p2/3)); 20:00-24:00 local window; 22 arenas (IDs 1..22); 45 s preparation; 180 s match; non-classed bonus 50; forbidden deny-list from reference setting. Public/exchange and emulator details are recorded divergences (public Lisvus classed /3, non-classed /5, min 1, cap 10; exchange threshold per final model default). Runtime is absent; alignment is a Goal v15 one-pass clean-core runtime-equivalence obligation (#350).",
+            "issue": "https://github.com/TON14/L2Solo/issues/350"
+          }
+        ],
+        "allUnsupported": false,
+        "existingTestExecutable": false,
+        "assessment": {
+          "verdict": "unsupported",
+          "label": "adapter limitation (not a mismatch)",
+          "crosswalkApplied": false,
+          "note": "adapter limitation (not a mismatch); related documented divergence(s): olympiad.competition#1, olympiad.competition#2"
         }
       },
       {
@@ -6541,6 +6660,54 @@
         "message": "manor.order_and_trade: prose authority summary vector"
       },
       {
+        "ruleId": "noblesse.grant_and_status",
+        "vectorId": "noblesse-default-params",
+        "file": "olympiad-noblesse.json",
+        "message": "noblesse.grant_and_status: static audit/prose vector 'noblesse-default-params'"
+      },
+      {
+        "ruleId": "noblesse.grant_and_status",
+        "vectorId": "noblesse-entitlements",
+        "file": "olympiad-noblesse.json",
+        "message": "noblesse.grant_and_status: qualitative entitlement metadata without executable domain predicate"
+      },
+      {
+        "ruleId": "noblesse.grant_and_status",
+        "vectorId": "noblesse-items-and-runtime-census",
+        "file": "olympiad-noblesse.json",
+        "message": "noblesse.grant_and_status: static audit/prose vector 'noblesse-items-and-runtime-census'"
+      },
+      {
+        "ruleId": "noblesse.grant_and_status",
+        "vectorId": "noblesse-pvp-teleport-model",
+        "file": "olympiad-noblesse.json",
+        "message": "noblesse.grant_and_status: static audit/prose vector 'noblesse-pvp-teleport-model'"
+      },
+      {
+        "ruleId": "noblesse.grant_and_status",
+        "vectorId": "noblesse-skill-data-blessing-fortune",
+        "file": "olympiad-noblesse.json",
+        "message": "noblesse.grant_and_status: static audit/prose vector 'noblesse-skill-data-blessing-fortune'"
+      },
+      {
+        "ruleId": "noblesse.grant_and_status",
+        "vectorId": "noblesse-skill-data-cp-potion",
+        "file": "olympiad-noblesse.json",
+        "message": "noblesse.grant_and_status: static audit/prose vector 'noblesse-skill-data-cp-potion'"
+      },
+      {
+        "ruleId": "noblesse.grant_and_status",
+        "vectorId": "noblesse-skill-data-harmony-symphony",
+        "file": "olympiad-noblesse.json",
+        "message": "noblesse.grant_and_status: static audit/prose vector 'noblesse-skill-data-harmony-symphony'"
+      },
+      {
+        "ruleId": "noblesse.grant_and_status",
+        "vectorId": "noblesse-skill-data-siege",
+        "file": "olympiad-noblesse.json",
+        "message": "noblesse.grant_and_status: static audit/prose vector 'noblesse-skill-data-siege'"
+      },
+      {
         "ruleId": "npc.ai.combat_loop",
         "vectorId": "loop-timing-constants",
         "file": "npc-ai.json",
@@ -6635,6 +6802,60 @@
         "vectorId": "data-audit-all-strong-type-npcs",
         "file": "npc-strong-type-hp.json",
         "message": "npc.strong_type_max_hp: data-audit vector (no baseMaxHp)"
+      },
+      {
+        "ruleId": "olympiad.competition",
+        "vectorId": "olympiad-arena-and-forbidden-audit",
+        "file": "olympiad-noblesse.json",
+        "message": "olympiad.competition: static audit/prose vector 'olympiad-arena-and-forbidden-audit'"
+      },
+      {
+        "ruleId": "olympiad.competition",
+        "vectorId": "olympiad-default-params",
+        "file": "olympiad-noblesse.json",
+        "message": "olympiad.competition: static audit/prose vector 'olympiad-default-params'"
+      },
+      {
+        "ruleId": "olympiad.competition",
+        "vectorId": "olympiad-month-end-nomination",
+        "file": "olympiad-noblesse.json",
+        "message": "olympiad.competition: static audit/prose vector 'olympiad-month-end-nomination'"
+      },
+      {
+        "ruleId": "olympiad.competition",
+        "vectorId": "olympiad-non-classed-bonus",
+        "file": "olympiad-noblesse.json",
+        "message": "olympiad.competition: static audit/prose vector 'olympiad-non-classed-bonus'"
+      },
+      {
+        "ruleId": "olympiad.hero_selection_and_status",
+        "vectorId": "hero-default-params",
+        "file": "olympiad-noblesse.json",
+        "message": "olympiad.hero_selection_and_status: static audit/prose vector 'hero-default-params'"
+      },
+      {
+        "ruleId": "olympiad.hero_selection_and_status",
+        "vectorId": "hero-runtime-census",
+        "file": "olympiad-noblesse.json",
+        "message": "olympiad.hero_selection_and_status: static audit/prose vector 'hero-runtime-census'"
+      },
+      {
+        "ruleId": "olympiad.hero_selection_and_status",
+        "vectorId": "hero-skill-exclusion-audit",
+        "file": "olympiad-noblesse.json",
+        "message": "olympiad.hero_selection_and_status: static audit/prose vector 'hero-skill-exclusion-audit'"
+      },
+      {
+        "ruleId": "olympiad.hero_selection_and_status",
+        "vectorId": "hero-tiara-circlet-audit",
+        "file": "olympiad-noblesse.json",
+        "message": "olympiad.hero_selection_and_status: static audit/prose vector 'hero-tiara-circlet-audit'"
+      },
+      {
+        "ruleId": "olympiad.hero_selection_and_status",
+        "vectorId": "hero-weapon-passive-pvp-audit",
+        "file": "olympiad-noblesse.json",
+        "message": "olympiad.hero_selection_and_status: static audit/prose vector 'hero-weapon-passive-pvp-audit'"
       },
       {
         "ruleId": "party.membership_invariants",
@@ -8373,14 +8594,13 @@
         }
       }
     ],
-    "noExecutorCount": 25,
+    "noExecutorCount": 22,
     "noExecutorRules": [
       "clan_hall.functions",
       "content.audit_coverage",
       "content.cross_reference_integrity",
       "content.hash_manifest",
       "fishing.activity",
-      "noblesse.grant_and_status",
       "npc.ai_type_assignment",
       "npc.dynamic_service_npcs",
       "npc.quest_content_bindings",
@@ -8391,8 +8611,6 @@
       "npc.spawn_catalogue_integrity",
       "npc.strong_type_max_hp_mul",
       "npc.template_precedence",
-      "olympiad.competition",
-      "olympiad.hero_selection_and_status",
       "quest.authored_reward_data",
       "quest.client_journal_condition",
       "quest.family_runtime_adapters",
@@ -30893,31 +31111,31 @@
       "ruleId": "noblesse.grant_and_status",
       "domain": "D6",
       "title": "Noblesse grant and status",
-      "conformanceClass": "known-divergence",
+      "conformanceClass": "vector-executable",
       "handoffPriority": "none",
       "classification": "modeled-invariant",
       "leanStatus": "proven-component",
       "issue": "https://github.com/TON14/L2Solo/issues/350",
       "knownDivergences": 2,
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) reference_divergence (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 8/16 vectors (pass 8, fail 0, unsupported 8).",
       "rustImpl": {
         "pureCore": [],
         "runtime": []
       },
       "blocking": false,
-      "executed": false,
-      "status": "not-executed",
+      "executed": true,
+      "status": "unsupported",
       "reasons": [
-        "no executor mapped (no existing test and no adapter)"
+        "adapter: 8 vector(s) unsupported"
       ],
       "oracleVectors": {
         "total": 16,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 0,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterHandled": 16,
+        "adapterSupported": 8,
+        "unionLowerBound": 8,
+        "unionUpperBound": 8
       },
       "oracleFiles": [
         "oracle-vectors/olympiad-noblesse.json"
@@ -30926,7 +31144,34 @@
         "noblesse.grant_and_status#1",
         "noblesse.grant_and_status#2"
       ],
-      "divergenceAssessment": null,
+      "divergenceAssessment": {
+        "kind": "unsupported",
+        "verdict": "unsupported",
+        "label": "adapter limitation (not a mismatch)",
+        "matchingDivergenceIds": [
+          "noblesse.grant_and_status#1",
+          "noblesse.grant_and_status#2"
+        ],
+        "crosswalkApplied": false,
+        "issue": null,
+        "note": "adapter limitation (not a mismatch); related documented divergence(s): noblesse.grant_and_status#1, noblesse.grant_and_status#2",
+        "divergences": [
+          {
+            "id": "noblesse.grant_and_status#1",
+            "classification": "reference_divergence",
+            "severity": "medium",
+            "summary": "Public C4 patch notes and the public knowledge base describe Noblesse grant as subclass level 75 plus completing the Path to a Noblesse quest series (quests opening at subclass levels 50/60/65/75); the earlier 76 + third-class-transfer default is superseded and recorded as a divergence. Final internal canonical target = subclass 75 + Path to Noblesse, third-class transfer not required.",
+            "issue": "https://github.com/TON14/L2Solo/issues/350"
+          },
+          {
+            "id": "noblesse.grant_and_status#2",
+            "classification": "reference_divergence",
+            "severity": "medium",
+            "summary": "Four-build reference data and public C4 patch notes agree on Noblesse skills/items and effects; the public grant prerequisite (subclass level 75 + Path to a Noblesse) supersedes the earlier internal 76 + third-class default; Harmony/Symphony four-build power 250/400 vs public 2x/4x Elemental Assault (base 500) is a recorded public divergence; numeric PvP/teleport/price entitlements are finalized as the entitlement predicate plus hero-weapon passive numeric effects, and exact fee/price tables are a Goal v15 one-pass clean-core runtime-equivalence obligation.",
+            "issue": "https://github.com/TON14/L2Solo/issues/350"
+          }
+        ]
+      },
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -30934,14 +31179,14 @@
         "doNotTreatAsFinal": false
       },
       "adapter": {
-        "expected": false,
-        "hasAdapter": false,
+        "expected": true,
+        "hasAdapter": true,
         "vectors": 16,
-        "executed": 0,
-        "supported": 0,
-        "pass": 0,
+        "executed": 16,
+        "supported": 8,
+        "pass": 8,
         "fail": 0,
-        "unsupported": 0,
+        "unsupported": 8,
         "allUnsupported": false
       },
       "existingTests": {
@@ -30959,31 +31204,31 @@
       "ruleId": "olympiad.competition",
       "domain": "D6",
       "title": "Grand Olympiad competition",
-      "conformanceClass": "known-divergence",
+      "conformanceClass": "vector-executable",
       "handoffPriority": "none",
       "classification": "modeled-invariant",
       "leanStatus": "proven-component",
       "issue": "https://github.com/TON14/L2Solo/issues/350",
       "knownDivergences": 2,
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) documented_behavior, reference_divergence (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 12/16 vectors (pass 12, fail 0, unsupported 4).",
       "rustImpl": {
         "pureCore": [],
         "runtime": []
       },
       "blocking": false,
-      "executed": false,
-      "status": "not-executed",
+      "executed": true,
+      "status": "unsupported",
       "reasons": [
-        "no executor mapped (no existing test and no adapter)"
+        "adapter: 4 vector(s) unsupported"
       ],
       "oracleVectors": {
         "total": 16,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 0,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterHandled": 16,
+        "adapterSupported": 12,
+        "unionLowerBound": 12,
+        "unionUpperBound": 12
       },
       "oracleFiles": [
         "oracle-vectors/olympiad-noblesse.json"
@@ -30992,7 +31237,34 @@
         "olympiad.competition#1",
         "olympiad.competition#2"
       ],
-      "divergenceAssessment": null,
+      "divergenceAssessment": {
+        "kind": "unsupported",
+        "verdict": "unsupported",
+        "label": "adapter limitation (not a mismatch)",
+        "matchingDivergenceIds": [
+          "olympiad.competition#1",
+          "olympiad.competition#2"
+        ],
+        "crosswalkApplied": false,
+        "issue": null,
+        "note": "adapter limitation (not a mismatch); related documented divergence(s): olympiad.competition#1, olympiad.competition#2",
+        "divergences": [
+          {
+            "id": "olympiad.competition#1",
+            "classification": "reference_divergence",
+            "severity": "medium",
+            "summary": "Public C4 patch notes simplify point transfer as loser points transferred to the winner; the internal four-build reference observed delta = min(floor(p1/3), floor(p2/3)) with no min-1 or cap-10 clamp. The pinned public emulator (Lisvus) uses classed divisor 3 / non-classed divisor 5 with min 1 and cap 10; the non-classed internal path was not separately isolated. Final internal canonical target uses min(floor(p1/3), floor(p2/3)); recorded divergence.",
+            "issue": "https://github.com/TON14/L2Solo/issues/350"
+          },
+          {
+            "id": "olympiad.competition#2",
+            "classification": "documented_behavior",
+            "severity": "low",
+            "summary": "Final reference model (C4 internal canonical, high): minLevel 76; Noblesse + third-class + main-class + positive-point gates; 18 initial points +3 at days 7/14/21/28; point transfer min(floor(p1/3), floor(p2/3)); 20:00-24:00 local window; 22 arenas (IDs 1..22); 45 s preparation; 180 s match; non-classed bonus 50; forbidden deny-list from reference setting. Public/exchange and emulator details are recorded divergences (public Lisvus classed /3, non-classed /5, min 1, cap 10; exchange threshold per final model default). Runtime is absent; alignment is a Goal v15 one-pass clean-core runtime-equivalence obligation (#350).",
+            "issue": "https://github.com/TON14/L2Solo/issues/350"
+          }
+        ]
+      },
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -31000,14 +31272,14 @@
         "doNotTreatAsFinal": false
       },
       "adapter": {
-        "expected": false,
-        "hasAdapter": false,
+        "expected": true,
+        "hasAdapter": true,
         "vectors": 16,
-        "executed": 0,
-        "supported": 0,
-        "pass": 0,
+        "executed": 16,
+        "supported": 12,
+        "pass": 12,
         "fail": 0,
-        "unsupported": 0,
+        "unsupported": 4,
         "allUnsupported": false
       },
       "existingTests": {
@@ -31025,31 +31297,31 @@
       "ruleId": "olympiad.hero_selection_and_status",
       "domain": "D6",
       "title": "Hero selection and status",
-      "conformanceClass": "known-divergence",
+      "conformanceClass": "vector-executable",
       "handoffPriority": "none",
       "classification": "modeled-invariant",
       "leanStatus": "proven-component",
       "issue": "https://github.com/TON14/L2Solo/issues/350",
       "knownDivergences": 2,
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) documented_behavior, reference_divergence (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 13/18 vectors (pass 13, fail 0, unsupported 5).",
       "rustImpl": {
         "pureCore": [],
         "runtime": []
       },
       "blocking": false,
-      "executed": false,
-      "status": "not-executed",
+      "executed": true,
+      "status": "unsupported",
       "reasons": [
-        "no executor mapped (no existing test and no adapter)"
+        "adapter: 5 vector(s) unsupported"
       ],
       "oracleVectors": {
         "total": 18,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 0,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterHandled": 18,
+        "adapterSupported": 13,
+        "unionLowerBound": 13,
+        "unionUpperBound": 13
       },
       "oracleFiles": [
         "oracle-vectors/olympiad-noblesse.json"
@@ -31058,7 +31330,34 @@
         "olympiad.hero_selection_and_status#1",
         "olympiad.hero_selection_and_status#2"
       ],
-      "divergenceAssessment": null,
+      "divergenceAssessment": {
+        "kind": "unsupported",
+        "verdict": "unsupported",
+        "label": "adapter limitation (not a mismatch)",
+        "matchingDivergenceIds": [
+          "olympiad.hero_selection_and_status#1",
+          "olympiad.hero_selection_and_status#2"
+        ],
+        "crosswalkApplied": false,
+        "issue": null,
+        "note": "adapter limitation (not a mismatch); related documented divergence(s): olympiad.hero_selection_and_status#1, olympiad.hero_selection_and_status#2",
+        "divergences": [
+          {
+            "id": "olympiad.hero_selection_and_status#1",
+            "classification": "reference_divergence",
+            "severity": "low",
+            "summary": "Internal four-build reference observed that an exact tie on both points and matches produces no hero for that class; the pinned public emulator (Lisvus) selects the first ordered candidate row. Final internal canonical target uses exact tie -> no hero; recorded divergence.",
+            "issue": "https://github.com/TON14/L2Solo/issues/350"
+          },
+          {
+            "id": "olympiad.hero_selection_and_status#2",
+            "classification": "documented_behavior",
+            "severity": "low",
+            "summary": "Final reference target: hero selection = per main class candidates with match_count >= 5 and olympiad_win_count >= 1, highest olympiad_point then match_count; exact tie on both excludes the class (no hero); winners get hero_type=1 and win_count+1; all rows reset olympiad_point/match_count/win/lose after previous_point snapshot. Hero weapons 6611-6621 (Infinity weapons) are the hero-exclusive set and exempt from PK drops; hero circlet 6842 and Noblesse Tiara 7694 item flags are final; C4 has no active hero skill rows (post-C4 SQL hero-skill fix is a non-C4 extension divergence); Infinity weapon passive skills provide the numeric PvP/stat effects. Packets/announcements and hero visuals are Goal v15 one-pass clean-core runtime-equivalence obligations (#350).",
+            "issue": "https://github.com/TON14/L2Solo/issues/350"
+          }
+        ]
+      },
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -31066,14 +31365,14 @@
         "doNotTreatAsFinal": false
       },
       "adapter": {
-        "expected": false,
-        "hasAdapter": false,
+        "expected": true,
+        "hasAdapter": true,
         "vectors": 18,
-        "executed": 0,
-        "supported": 0,
-        "pass": 0,
+        "executed": 18,
+        "supported": 13,
+        "pass": 13,
         "fail": 0,
-        "unsupported": 0,
+        "unsupported": 5,
         "allUnsupported": false
       },
       "existingTests": {
