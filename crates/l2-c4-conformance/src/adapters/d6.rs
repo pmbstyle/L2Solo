@@ -57,6 +57,7 @@ pub fn adapter(rule: &str) -> Option<AdapterFn> {
         "siege.headquarters_and_siege_skills" => Some(siege_headquarters_and_siege_skills),
         "siege.registration_eligibility" => Some(siege_registration_eligibility),
         "siege.relation_bits" => Some(siege_relation_bits),
+        "siege.artifacts_and_capture" => Some(siege_artifacts_and_capture),
         "manor.seed_catalog" => Some(manor_seed_catalog),
         "manor.sow_chance" => Some(manor_sow_chance),
         "manor.harvest_chance_and_yield" => Some(manor_harvest_chance_and_yield),
@@ -2465,6 +2466,47 @@ fn alliance_identity_and_relations(vector: &Value) -> Outcome {
             "allyCrestId": out.ally_crest_id,
         }),
     )
+}
+
+fn siege_artifacts_and_capture(vector: &Value) -> Outcome {
+    use l2_siege_core::rules::check_seal_of_ruler;
+    let Some((inputs, expected)) = parts(vector) else {
+        return Outcome::Unsupported("missing inputs/expected object".into());
+    };
+    if inputs.get("seals").is_some()
+        && expected.get("atMostOneOwner").is_some()
+    {
+        return Outcome::Unsupported(
+            "siege.artifacts_and_capture: atMostOneOwner castle-registry invariant not present in input"
+                .into(),
+        );
+    }
+    if let (
+        Some(attacker),
+        Some(leader),
+        Some(level_i),
+        Some(distance),
+        Some(los),
+        Some(outer),
+        Some(inner),
+        Some(already_own),
+    ) = (
+        b(inputs, "attacker"),
+        b(inputs, "leader"),
+        i(inputs, "level"),
+        i(inputs, "distance"),
+        b(inputs, "lineOfSight"),
+        b(inputs, "outerDoorOpen"),
+        b(inputs, "requiredInnerOpen"),
+        b(inputs, "alreadyOwnSeal"),
+    ) {
+        let Ok(level) = i32::try_from(level_i) else {
+            return Outcome::Unsupported("siege.artifacts_and_capture: level out of i32".into());
+        };
+        let ok = check_seal_of_ruler(attacker, leader, level, distance, los, outer, inner, already_own);
+        return strict_cmp(expected, &json!({ "ok": ok }));
+    }
+    Outcome::Unsupported("siege.artifacts_and_capture: unrecognized shape".into())
 }
 
 #[allow(dead_code)]

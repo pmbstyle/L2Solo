@@ -1642,25 +1642,102 @@ fn quest_adena_scaling(vector: &Value) -> Outcome {
     finish(diffs)
 }
 
+fn parse_quest_state_rec(v: Option<&Value>) -> Option<l2_quest_core::runtime_rules::QuestStateRecord> {
+    let obj = v?.as_object()?;
+    let status = obj.get("status")?.as_str()?.to_string();
+    let revision = as_i64(obj.get("revision")?)?;
+    let vars_obj = obj.get("variables")?.as_object()?;
+    let mut variables = std::collections::BTreeMap::new();
+    for (k, val) in vars_obj {
+        variables.insert(k.clone(), val.as_str()?.to_string());
+    }
+    Some(l2_quest_core::runtime_rules::QuestStateRecord {
+        status,
+        revision,
+        variables,
+    })
+}
+
+fn quest_state_rec_to_json(r: &l2_quest_core::runtime_rules::QuestStateRecord) -> Value {
+    let mut vars = Map::new();
+    for (k, v) in &r.variables {
+        vars.insert(k.clone(), json!(v));
+    }
+    json!({
+        "status": r.status,
+        "revision": r.revision,
+        "variables": Value::Object(vars),
+    })
+}
+
 fn quest_state_machine(vector: &Value) -> Outcome {
-    let inputs = vector.get("inputs").unwrap_or(&Value::Null);
+    use l2_quest_core::runtime_rules::{
+        quest_can_start, quest_save_matches_session, quest_state_cas, quest_state_exit,
+    };
+    let Some((inputs, expected)) = inputs_expected(vector) else {
+        return Outcome::Unsupported("quest.state_machine: missing inputs/expected".to_string());
+    };
     match js(inputs, "kind") {
-        Some("cas") => Outcome::Unsupported(
-            "quest CAS transition (compare state/revision/variables, bump revision, allow/deny write) lives only in private l2-server persistence::apply_quest_step (SQLite transaction); l2-quest-core exposes QuestStatus/QuestStepSpec types and per-quest handlers but no generic pure CAS transition function"
-                .to_string(),
-        ),
-        Some("exit") => Outcome::Unsupported(
-            "generic quest exit transition (repeatable -> created with cleared variables, non-repeatable -> completed with kept variables, revision rules) is not exposed by a pure Rust function; declarative/scripted handlers encode finishing status only for individual quest definitions and on_abort is declarative-specific"
-                .to_string(),
-        ),
-        Some("completed") => Outcome::Unsupported(
-            "canStart = status != completed is not exposed as a pure Rust predicate: QuestStatus has no can_start method, recipe_contract::can_start checks level/prerequisite instead of completed status, and declarative::can_talk intentionally allows completed quests"
-                .to_string(),
-        ),
-        Some("stale") => Outcome::Unsupported(
-            "stale-character quest save guard (loaded actor id vs session actor id) lives only in private l2-server quest loading/persistence; no pure-core save/actor matching function exists"
-                .to_string(),
-        ),
+        Some("cas") => {
+            let (Some(cur), Some(exp_cur), Some(next_status), Some(next_vars_obj)) = (
+                parse_quest_state_rec(inputs.get("current")),
+                parse_quest_state_rec(inputs.get("expected")),
+                js(inputs, "nextStatus"),
+                inputs.get("nextVariables").and_then(Value::as_object),
+            ) else {
+                return Outcome::Unsupported("quest.state_machine: incomplete cas inputs".to_string());
+            };
+            let mut next_vars = std::collections::BTreeMap::new();
+            for (k, val) in next_vars_obj {
+                let Some(s) = val.as_str() else {
+                    return Outcome::Unsupported("quest.state_machine: non-string nextVariable".to_string());
+                };
+                next_vars.insert(k.clone(), s.to_string());
+            }
+            let Some((applied, state)) = quest_state_cas(&cur, &exp_cur, next_status, &next_vars) else {
+                return Outcome::Unsupported("quest.state_machine: invalid status or revision".to_string());
+            };
+            let actual = json!({ "applied": applied, "state": quest_state_rec_to_json(&state) });
+            let mut diffs = Vec::new();
+            cmp_val("out", expected, &actual, &mut diffs);
+            finish(diffs)
+        }
+        Some("exit") => {
+            let (Some(cur), Some(repeatable)) = (
+                parse_quest_state_rec(inputs.get("current")),
+                jbool(inputs, "repeatable"),
+            ) else {
+                return Outcome::Unsupported("quest.state_machine: incomplete exit inputs".to_string());
+            };
+            let Some((applied, state)) = quest_state_exit(&cur, repeatable) else {
+                return Outcome::Unsupported("quest.state_machine: invalid status or revision".to_string());
+            };
+            let actual = json!({ "applied": applied, "state": quest_state_rec_to_json(&state) });
+            let mut diffs = Vec::new();
+            cmp_val("out", expected, &actual, &mut diffs);
+            finish(diffs)
+        }
+        Some("completed") => {
+            let Some(status) = js(inputs, "status") else {
+                return Outcome::Unsupported("quest.state_machine: missing status".to_string());
+            };
+            let Some(can_start) = quest_can_start(status) else {
+                return Outcome::Unsupported("quest.state_machine: invalid status".to_string());
+            };
+            let actual = json!({ "canStart": can_start });
+            let mut diffs = Vec::new();
+            cmp_val("out", expected, &actual, &mut diffs);
+            finish(diffs)
+        }
+        Some("stale") => {
+            let (Some(loaded), Some(session)) = (ji(inputs, "loadedActorId"), ji(inputs, "sessionActorId")) else {
+                return Outcome::Unsupported("quest.state_machine: incomplete stale inputs".to_string());
+            };
+            let actual = json!({ "saved": quest_save_matches_session(loaded, session) });
+            let mut diffs = Vec::new();
+            cmp_val("out", expected, &actual, &mut diffs);
+            finish(diffs)
+        }
         Some(other) => Outcome::Unsupported(format!("quest.state_machine: unsupported kind {other}")),
         None => Outcome::Unsupported("quest.state_machine: missing inputs.kind".to_string()),
     }

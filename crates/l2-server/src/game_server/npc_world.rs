@@ -314,10 +314,12 @@ impl NpcWorld {
 
 /// Computes randomized respawn delay in ms (`SpawnNpcs.respawnDelayMs`).
 pub(super) fn respawn_delay_ms(respawn_sec: u32, bias_sec: u32, rng: &mut CombatRng) -> u64 {
-    let base = f64::from(respawn_sec);
-    let bias = f64::from(bias_sec);
-    let secs = (base - bias + rng.next_f64() * bias * 2.0).max(0.0);
-    (secs * 1000.0).round() as u64
+    let (delay_ms, _) = l2_world_data::spawn::compute_respawn_delay_ms(
+        f64::from(respawn_sec),
+        f64::from(bias_sec),
+        rng.next_f64(),
+    );
+    delay_ms.max(0) as u64
 }
 
 fn point_in_polygon(x: f64, y: f64, bounds: &[NpcTerritoryBound]) -> bool {

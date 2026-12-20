@@ -425,9 +425,107 @@ pub fn classify_siege_skill(
     }
 }
 
+/// Outcome of evaluating castle artifact capture state (`C4Spec/Siege.lean:381-393`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ArtifactCaptureOutcome {
+    pub complete: bool,
+    pub ownership_transferred: bool,
+    pub new_owner: i64,
+    pub remaining_seals: Vec<i64>,
+    pub former_owners_include_previous: Vec<i64>,
+    pub seals_cleared_on_capture: bool,
+}
+
+/// Evaluates whether `clan_id` holds every castle seal artifact and applies the
+/// capture transition only when complete (`C4Spec/Siege.lean:391-393`).
+pub fn evaluate_artifact_capture(
+    seals: &[i64],
+    clan_id: i64,
+    previous_owner: i64,
+    former_owners: &[i64],
+) -> ArtifactCaptureOutcome {
+    let complete = !seals.is_empty() && clan_id > 0 && seals.iter().all(|&s| s == clan_id);
+    let mut owners = former_owners.to_vec();
+    let (new_owner, remaining_seals) = if complete {
+        if previous_owner > 0 && !owners.contains(&previous_owner) {
+            owners.push(previous_owner);
+        }
+        (clan_id, Vec::new())
+    } else {
+        (previous_owner, seals.to_vec())
+    };
+    let seals_cleared_on_capture = complete && remaining_seals.is_empty();
+    ArtifactCaptureOutcome {
+        complete,
+        ownership_transferred: complete,
+        new_owner,
+        remaining_seals,
+        former_owners_include_previous: owners,
+        seals_cleared_on_capture,
+    }
+}
+
+/// Maximum distance to cast Seal of Ruler (`siege.artifacts_and_capture`).
+pub const SEAL_OF_RULER_MAX_DISTANCE: i64 = 120;
+
+/// Checks Seal of Ruler cast preconditions.
+#[allow(clippy::too_many_arguments)]
+#[inline]
+pub fn check_seal_of_ruler(
+    attacker: bool,
+    leader: bool,
+    level: i32,
+    distance: i64,
+    line_of_sight: bool,
+    outer_door_open: bool,
+    required_inner_open: bool,
+    already_own_seal: bool,
+) -> bool {
+    attacker
+        && leader
+        && level >= MIN_CLAN_LEVEL
+        && distance >= 0
+        && distance <= SEAL_OF_RULER_MAX_DISTANCE
+        && line_of_sight
+        && outer_door_open
+        && required_inner_open
+        && !already_own_seal
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn artifact_capture_and_seal_of_ruler_match_c4() {
+        let empty = evaluate_artifact_capture(&[], 1, 3, &[]);
+        assert!(!empty.complete && !empty.ownership_transferred && empty.new_owner == 3);
+        assert!(empty.former_owners_include_previous.is_empty());
+
+        let partial = evaluate_artifact_capture(&[1, 2], 1, 3, &[]);
+        assert!(!partial.complete && partial.remaining_seals == vec![1, 2]);
+        assert!(partial.former_owners_include_previous.is_empty());
+
+        let neutral = evaluate_artifact_capture(&[0], 0, 3, &[]);
+        assert!(!neutral.complete && neutral.new_owner == 3);
+
+        let cap = evaluate_artifact_capture(&[1, 1], 1, 3, &[9]);
+        assert!(cap.complete && cap.ownership_transferred && cap.seals_cleared_on_capture);
+        assert!(cap.remaining_seals.is_empty() && cap.new_owner == 1);
+        assert_eq!(cap.former_owners_include_previous, vec![9, 3]);
+
+        assert!(check_seal_of_ruler(true, true, 4, 0, true, true, true, false));
+        assert!(check_seal_of_ruler(true, true, 4, 120, true, true, true, false));
+        assert!(!check_seal_of_ruler(true, true, 4, 121, true, true, true, false));
+        assert!(!check_seal_of_ruler(true, true, 4, -1, true, true, true, false));
+        assert!(!check_seal_of_ruler(false, true, 4, 100, true, true, true, false));
+        assert!(!check_seal_of_ruler(true, false, 4, 100, true, true, true, false));
+        assert!(!check_seal_of_ruler(true, true, 3, 100, true, true, true, false));
+        assert!(!check_seal_of_ruler(true, true, 4, 100, false, true, true, false));
+        assert!(!check_seal_of_ruler(true, true, 4, 100, true, false, true, false));
+        assert!(!check_seal_of_ruler(true, true, 4, 100, true, true, false, false));
+        assert!(!check_seal_of_ruler(true, true, 4, 100, true, true, true, true));
+    }
 
     #[test]
     fn tax_region_and_side_rules_match() {
