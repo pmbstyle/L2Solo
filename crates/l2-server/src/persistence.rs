@@ -541,6 +541,12 @@ impl WorldStore {
                 castleId INTEGER NOT NULL,
                 amount INTEGER NOT NULL,
                 PRIMARY KEY (minute, castleId)
+            ) WITHOUT ROWID;
+            CREATE TABLE IF NOT EXISTS clan_wars (
+                attackerClanId INTEGER NOT NULL,
+                defenderClanId INTEGER NOT NULL,
+                startedAt INTEGER NOT NULL,
+                PRIMARY KEY (attackerClanId, defenderClanId)
             ) WITHOUT ROWID;",
         )
         .map_err(sql_err)?;
@@ -1699,10 +1705,89 @@ impl WorldStore {
             params![clan_id],
         )
         .map_err(sql_err)?;
+        tx.execute(
+            "DELETE FROM clan_wars WHERE attackerClanId = ?1 OR defenderClanId = ?1",
+            params![clan_id],
+        )
+        .map_err(sql_err)?;
         tx.execute("DELETE FROM clans WHERE id = ?1", params![clan_id])
             .map_err(sql_err)?;
         tx.commit().map_err(sql_err)?;
         Ok(Some(member_ids))
+    }
+
+    /// Persists an outgoing clan war declaration. Returns `false` if already active.
+    pub fn declare_clan_war(
+        &mut self,
+        attacker_clan_id: i64,
+        defender_clan_id: i64,
+        started_at: i64,
+    ) -> io::Result<bool> {
+        let inserted = self
+            .conn
+            .execute(
+                "INSERT OR IGNORE INTO clan_wars (attackerClanId, defenderClanId, startedAt) \
+                 VALUES (?1, ?2, ?3)",
+                params![attacker_clan_id, defender_clan_id, started_at],
+            )
+            .map_err(sql_err)?;
+        Ok(inserted > 0)
+    }
+
+    /// Removes an outgoing clan war declaration. Returns `false` if not active.
+    pub fn stop_clan_war(
+        &mut self,
+        attacker_clan_id: i64,
+        defender_clan_id: i64,
+    ) -> io::Result<bool> {
+        let deleted = self
+            .conn
+            .execute(
+                "DELETE FROM clan_wars WHERE attackerClanId = ?1 AND defenderClanId = ?2",
+                params![attacker_clan_id, defender_clan_id],
+            )
+            .map_err(sql_err)?;
+        Ok(deleted > 0)
+    }
+
+    /// Number of active outgoing war declarations for `clan_id`.
+    pub fn clan_war_outgoing_count(&self, clan_id: i64) -> io::Result<i64> {
+        self.conn
+            .query_row(
+                "SELECT COUNT(*) FROM clan_wars WHERE attackerClanId = ?1",
+                params![clan_id],
+                |r| r.get(0),
+            )
+            .map_err(sql_err)
+    }
+
+    /// Whether `attacker_clan_id` currently has an outgoing war declared on `defender_clan_id`.
+    pub fn has_clan_war(&self, attacker_clan_id: i64, defender_clan_id: i64) -> io::Result<bool> {
+        self.conn
+            .query_row(
+                "SELECT 1 FROM clan_wars WHERE attackerClanId = ?1 AND defenderClanId = ?2",
+                params![attacker_clan_id, defender_clan_id],
+                |_| Ok(true),
+            )
+            .optional()
+            .map_err(sql_err)
+            .map(|row| row.unwrap_or(false))
+    }
+
+    /// All persisted `(attackerClanId, defenderClanId)` clan war pairs.
+    pub fn fetch_all_clan_wars(&self) -> io::Result<Vec<(i64, i64)>> {
+        let mut stmt = self
+            .conn
+            .prepare_cached("SELECT attackerClanId, defenderClanId FROM clan_wars")
+            .map_err(sql_err)?;
+        let rows = stmt
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .map_err(sql_err)?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row.map_err(sql_err)?);
+        }
+        Ok(out)
     }
 
     /// Creates (or reuses) a bot account and character for the native living world.
@@ -10313,6 +10398,27 @@ mod native_persistence_tests {
         assert_eq!(cleared.clan_privileges, 0);
         assert_eq!(cleared.title, "");
         assert_eq!(store.character_by_id(bystander).unwrap().title, "KeepMe");
+
+        // Clan war persistence lifecycle + dissolve cleanup (reuses `bystander` above).
+        let c1 = store.create_clan("WarAlpha", leader).unwrap();
+        let c2 = store.create_clan("WarBeta", member).unwrap();
+        let c3 = store.create_clan("WarGamma", bystander).unwrap();
+        assert_eq!(store.clan_war_outgoing_count(c1.id).unwrap(), 0);
+        assert!(!store.has_clan_war(c1.id, c2.id).unwrap());
+        assert!(store.declare_clan_war(c1.id, c2.id, 1234).unwrap());
+        assert!(!store.declare_clan_war(c1.id, c2.id, 5678).unwrap());
+        assert_eq!(store.clan_war_outgoing_count(c1.id).unwrap(), 1);
+        assert!(store.has_clan_war(c1.id, c2.id).unwrap());
+        assert!(!store.has_clan_war(c2.id, c1.id).unwrap());
+        assert_eq!(store.fetch_all_clan_wars().unwrap(), vec![(c1.id, c2.id)]);
+        assert!(store.stop_clan_war(c1.id, c2.id).unwrap());
+        assert!(!store.stop_clan_war(c1.id, c2.id).unwrap());
+        assert_eq!(store.clan_war_outgoing_count(c1.id).unwrap(), 0);
+        assert!(store.declare_clan_war(c1.id, c2.id, 2000).unwrap());
+        assert!(store.declare_clan_war(c2.id, c1.id, 2001).unwrap());
+        assert!(store.declare_clan_war(c2.id, c3.id, 2002).unwrap());
+        let _ = store.dissolve_clan(c1.id, leader).unwrap().unwrap();
+        assert_eq!(store.fetch_all_clan_wars().unwrap(), vec![(c2.id, c3.id)]);
 
         let row = BotLifeRow {
             character_id: member,

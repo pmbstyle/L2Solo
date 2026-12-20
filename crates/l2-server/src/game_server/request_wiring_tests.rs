@@ -1787,7 +1787,10 @@ fn live_unimplemented_request_families_return_correct_guards_over_tcp() {
     }
 
     // Clan war declare/withdraw: Speak(kind 10) then ActionFailed.
-    for opcode in [0x4du8, 0x4f] {
+    for (opcode, expected_msg) in [
+        (0x4du8, "Clan war: you do not have permission to declare war."),
+        (0x4f, "Clan war: clan not found."),
+    ] {
         let mut war = vec![opcode];
         push_s(&mut war, "XClan");
         c.send_packet(war);
@@ -1797,7 +1800,7 @@ fn live_unimplemented_request_families_return_correct_guards_over_tcp() {
         assert_eq!(sr.read_d().unwrap(), guard_id as i32);
         assert_eq!(sr.read_d().unwrap(), 10);
         assert_eq!(sr.read_s().unwrap(), "GuardHero");
-        assert_eq!(sr.read_s().unwrap(), "Clan war: war failed.");
+        assert_eq!(sr.read_s().unwrap(), expected_msg);
         assert_eq!(c.recv_packet()[0], 0x25, "clan war rejection ActionFailed");
     }
     // Trailing garbage after the clan name decodes to None -> invalid-name Speak.
