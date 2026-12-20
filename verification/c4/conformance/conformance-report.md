@@ -10,7 +10,7 @@
 | adapter-results.json | `f9a72b51054be54d095956e0d39f8c1220592c01f9f8d8344078fae625692c47` | 211,649 |
 | existing-test-results.json | `b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6` | 6,341 |
 | blocking-rules.json | `e3b35f312d163824d254b42b29c7149250dbc180f769d0f9ed749059d16b33cd` | 7,361 |
-| runtime-wiring.json | `bf9a573300499cc5a233e4578c0bf375cab63dd6f4061f4087192b8a98f53f31` | 57,291 |
+| runtime-wiring.json | `650b5966ecf0a5fcd33a47a6c815c55d888a482c85d8f76e6fd5a6a7d163d662` | 57,422 |
 | handoff-notes.md | `fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e` | 65,969 |
 | verification/c4/reference-divergences.json | `35e489fa76b737c37f57cb5468a85e49372a3d8b3ccd15e2a988678094514627` | 738,814 |
 | divergence-crosswalk.json | `acdd59d6daa26b8b0aefec301a5bc47c1625c2dcf86a2eb048f9bc68dffedb2b` | 2,876 |

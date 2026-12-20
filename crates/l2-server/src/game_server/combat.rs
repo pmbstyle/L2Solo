@@ -597,13 +597,17 @@ fn apply_damage_to_player(
         }
         // Die.js `ChargeLifecycle.clear`: drop sonic/force charges on death.
         super::skill_requirements::clear_charges(state, target_conn, outbound);
+        let playable_kill =
+            super::death::is_playable_death_source(state, player_id, attacker_id);
         let die_pkt = encode_die(player_id as i32, false, false, false, false);
         broadcast_to_player_and_viewers(state, target_conn, &die_pkt, outbound);
         super::summon::unsummon_for_owner(state, i64::from(player_id), outbound);
-        if let Some((world_data, store)) = refresh {
-            super::pvp::clear_pvp_flag_on_death(
-                world_data, store, state, target_conn, outbound,
-            );
+        if playable_kill {
+            if let Some((world_data, store)) = refresh {
+                super::pvp::clear_pvp_flag_on_death(
+                    world_data, store, state, target_conn, outbound,
+                );
+            }
         }
         return hp_lost;
     }
@@ -5384,5 +5388,88 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
         let _ = apply_damage(&mut state, gremlin_id, player_id, 50, t0 + 200, &mut out);
         assert!(!outgoing_bodies(&out).iter().any(|b| b.first() == Some(&0x49)));
         assert_eq!(state.npc_world.rng.next_f64(), expected_rng.next_f64());
+    }
+
+    #[test]
+    fn death_clears_pvp_flag_only_on_playable_kill() {
+        let (world_data, store, mut state, player_id, gremlin_id, _helper_id) =
+            test_world_state(100.0);
+        let t0 = state.wall_clock.now_ms() + 10;
+        let mut out = Vec::new();
+
+        // Negative controls: NPC, zero, self, and unregistered attacker ids keep the PvP flag.
+        let unregistered_id = player_id + 1000;
+        for (label, killer_id) in [
+            ("NPC", gremlin_id),
+            ("none", 0),
+            ("self", player_id),
+            ("unregistered", unregistered_id),
+        ] {
+            let snap = state.hot_world.get_entity(player_id).unwrap();
+            let _ = state.hot_world.set_flags(player_id, snap.flags | FLAG_ALIVE);
+            let _ = state.hot_world.set_vitals(
+                player_id,
+                100.0,
+                snap.max_hp,
+                snap.mp,
+                snap.max_mp,
+                0.0,
+                snap.max_cp,
+            );
+            state.sessions.get_mut(&1).unwrap().pvp_flag_until_ms = t0 + 15_000;
+            out.clear();
+            let _ = apply_damage_to_player(
+                Some((&world_data, &store)),
+                &mut state,
+                killer_id,
+                player_id,
+                5_000,
+                t0,
+                &mut out,
+            );
+            assert_eq!(
+                state.sessions[&1].pvp_flag_until_ms,
+                t0 + 15_000,
+                "{label} death must not clear victim PvP flag"
+            );
+        }
+
+        // Positive control: registered online playable attacker clears the victim PvP flag.
+        let killer_id = player_id + 2000;
+        let mut killer_actor = state.sessions[&1].actor.clone().expect("victim actor");
+        killer_actor.char_id = i64::from(killer_id);
+        killer_actor.name = "headless_char2".to_string();
+        let mut killer_session = ConnSession::new([0u8; 8]);
+        killer_session.phase = ConnPhase::InWorld;
+        killer_session.actor = Some(killer_actor);
+        state.sessions.insert(2, killer_session);
+        state.char_to_conn.insert(i64::from(killer_id), 2);
+        let snap = state.hot_world.get_entity(player_id).unwrap();
+        let _ = state.hot_world.set_flags(player_id, snap.flags | FLAG_ALIVE);
+        let _ = state.hot_world.set_vitals(
+            player_id,
+            100.0,
+            snap.max_hp,
+            snap.mp,
+            snap.max_mp,
+            0.0,
+            snap.max_cp,
+        );
+        state.sessions.get_mut(&1).unwrap().pvp_flag_until_ms = t0 + 15_000;
+        out.clear();
+        let _ = apply_damage_to_player(
+            Some((&world_data, &store)),
+            &mut state,
+            killer_id,
+            player_id,
+            5_000,
+            t0 + 100,
+            &mut out,
+        );
+        assert_eq!(
+            state.sessions[&1].pvp_flag_until_ms,
+            0,
+            "playable kill must clear victim PvP flag"
+        );
     }
 }

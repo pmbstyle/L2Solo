@@ -216,7 +216,7 @@ pub fn action_stop_coords(
 }
 
 /// Returns `true` when `attacker` lies within `degrees` cone in front of `target`
-/// (`Attack.isFacing`).
+/// (`Attack.isFacing`), delegating angular cone membership to [`attack_angle_facing`].
 pub fn is_facing(
     target_x: f64,
     target_y: f64,
@@ -234,14 +234,9 @@ pub fn is_facing(
         return true;
     }
     let heading = f64::from(target_head);
-    let facing_rad = (heading / 65535.0) * std::f64::consts::PI * 2.0;
-    let target_rad = dy.atan2(dx);
-    let two_pi = std::f64::consts::PI * 2.0;
-    let mut diff = (facing_rad - target_rad).abs() % two_pi;
-    if diff > std::f64::consts::PI {
-        diff = two_pi - diff;
-    }
-    diff <= (degrees / 2.0) * (std::f64::consts::PI / 180.0)
+    let facing_deg = (heading / 65535.0) * 360.0;
+    let target_deg = dy.atan2(dx).to_degrees();
+    attack_angle_facing(degrees, facing_deg - target_deg)
 }
 
 /// Returns `true` when `attacker` is behind `target` (`Attack.isBehindTarget`).

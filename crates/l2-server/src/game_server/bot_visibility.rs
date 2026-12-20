@@ -576,7 +576,7 @@ pub(super) fn clear_bot_target_refs(session: &mut ConnSession, bot_id: i64) {
 
 /// Returns `(out_war, in_war)` between `viewer_clan_id` and `bot_clan_id`
 /// across both bot `SimClan::at_war_with` and `WorldSim::player_clan_wars`.
-fn bot_clan_war_directions(
+pub(super) fn bot_clan_war_directions(
     clans: &[SimClan],
     player_clan_wars: &HashSet<(i64, i64)>,
     viewer_clan_id: i64,
