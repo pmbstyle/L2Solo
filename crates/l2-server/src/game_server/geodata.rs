@@ -72,6 +72,9 @@ impl NativeGeodata {
     }
 
     fn ensure_region(&mut self, rx: i32, ry: i32) -> bool {
+        if !(0..=40).contains(&rx) || !(0..=40).contains(&ry) {
+            return false;
+        }
         if self.loaded.contains(&(rx, ry)) {
             return true;
         }
@@ -98,6 +101,81 @@ impl NativeGeodata {
         }
         self.loaded.insert((rx, ry));
         true
+    }
+
+    /// Returns `true` when the geodata region covering world `(x, y)` is loaded
+    /// on disk (or injected in tests).
+    pub(super) fn has_region_for(&mut self, x: i32, y: i32) -> bool {
+        let rx = l2_geodata_core::region_x_of(x);
+        let ry = l2_geodata_core::region_y_of(y);
+        self.ensure_region(rx, ry) && self.world.has_loaded_region(x, y)
+    }
+
+    /// Returns the nearest geodata floor Z at world `(x, y, z)`, lazy-loading
+    /// the `.l2j` region if present.
+    pub(super) fn floor_z(&mut self, x: i32, y: i32, z: i32) -> Option<i32> {
+        let rx = l2_geodata_core::region_x_of(x);
+        let ry = l2_geodata_core::region_y_of(y);
+        if !self.ensure_region(rx, ry) {
+            return None;
+        }
+        self.world.floor_z(x, y, z)
+    }
+
+    /// Checks line of sight between two world points, lazy-loading crossed
+    /// `.l2j` regions on demand. Missing regions return `true` so servers
+    /// without geodata files remain playable.
+    #[allow(dead_code)]
+    pub(super) fn has_line_of_sight(
+        &mut self,
+        from: (i32, i32, i32),
+        to: (i32, i32, i32),
+    ) -> bool {
+        let barriers = DynamicBarriers {
+            garden_closed: false,
+            siege_masks: &[],
+        };
+        let start_rx = l2_geodata_core::region_x_of(from.0);
+        let start_ry = l2_geodata_core::region_y_of(from.1);
+        let end_rx = l2_geodata_core::region_x_of(to.0);
+        let end_ry = l2_geodata_core::region_y_of(to.1);
+        if !self.ensure_region(start_rx, start_ry) || !self.ensure_region(end_rx, end_ry) {
+            return true;
+        }
+        for _ in 0..16 {
+            match self.world.has_line_of_sight(
+                f64::from(from.0),
+                f64::from(from.1),
+                f64::from(from.2),
+                f64::from(to.0),
+                f64::from(to.1),
+                f64::from(to.2),
+                barriers,
+            ) {
+                l2_geodata_core::LosOutcome::Result(clear) => return clear,
+                l2_geodata_core::LosOutcome::NeedRegion(rx, ry) => {
+                    if !self.ensure_region(rx, ry) {
+                        return true;
+                    }
+                }
+            }
+        }
+        true
+    }
+
+    #[cfg(test)]
+    pub(super) fn register_test_region(
+        &mut self,
+        rx: i32,
+        ry: i32,
+        index: Vec<i32>,
+        bytes: Vec<u8>,
+    ) -> Result<(), &'static str> {
+        let region = Arc::new(RegionData::new(index, bytes)?);
+        self.world.register_shared_region(rx, ry, region)?;
+        self.missing.remove(&(rx, ry));
+        self.loaded.insert((rx, ry));
+        Ok(())
     }
 
     /// Finds a walkable path, loading needed regions on demand.
@@ -171,5 +249,64 @@ impl NativeGeodata {
             }
         }
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn flat_region(z: i16) -> (Vec<i32>, Vec<u8>) {
+        let index = vec![0i32; BLOCKS];
+        let zb = z.to_le_bytes();
+        let bytes = vec![0u8, zb[0], zb[1]];
+        (index, bytes)
+    }
+
+    fn flat_region_with_wall_block(
+        floor_z: i16,
+        wall_z: i16,
+        wall_x: i32,
+        wall_y: i32,
+    ) -> (Vec<i32>, Vec<u8>) {
+        let mut index = vec![0i32; BLOCKS];
+        let fz = floor_z.to_le_bytes();
+        let wz = wall_z.to_le_bytes();
+        let bytes = vec![0u8, fz[0], fz[1], 0u8, wz[0], wz[1]];
+        let block_x = (wall_x >> 7) as usize;
+        let block_y = (wall_y >> 7) as usize;
+        index[(block_x << 8) + block_y] = 3;
+        (index, bytes)
+    }
+
+    #[test]
+    fn floor_z_has_region_and_line_of_sight() {
+        let mut geo = NativeGeodata::new(PathBuf::from("/nonexistent-geodata-dir"));
+        // Missing region returns false for has_region_for, None for floor_z, and true for LOS.
+        assert!(!geo.has_region_for(100, 100));
+        assert_eq!(geo.floor_z(100, 100, 0), None);
+        assert!(geo.has_line_of_sight((100, 100, 0), (500, 100, 0)));
+        // Out-of-bounds region indices are rejected without polluting `missing`.
+        assert!(!geo.ensure_region(-1, 18));
+        assert!(!geo.ensure_region(41, 18));
+        assert!(!geo.ensure_region(20, -1));
+        assert!(!geo.ensure_region(20, 41));
+        assert!(!geo.missing.contains(&(-1, 18)));
+        assert!(!geo.missing.contains(&(41, 18)));
+
+        // Flat region at z = -200 covers (0..32768, 0..32768) => (20, 18).
+        let (idx, bytes) = flat_region(-200);
+        geo.register_test_region(20, 18, idx, bytes).unwrap();
+        assert!(geo.has_region_for(100, 100));
+        assert_eq!(geo.floor_z(100, 100, -150), Some(-200));
+        assert!(geo.has_line_of_sight((100, 100, -200), (600, 100, -200)));
+
+        // Raise a wall block at world x in [256, 384), y in [0, 128) to z = 200 -> blocks LOS.
+        let (widx, wbytes) = flat_region_with_wall_block(-200, 200, 300, 100);
+        geo.register_test_region(20, 18, widx, wbytes).unwrap();
+        assert_eq!(geo.floor_z(300, 100, 180), Some(200));
+        assert!(!geo.has_line_of_sight((100, 100, -200), (600, 100, -200)));
+        // Unobstructed parallel line stays clear.
+        assert!(geo.has_line_of_sight((100, 400, -200), (600, 400, -200)));
     }
 }

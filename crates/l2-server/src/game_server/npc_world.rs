@@ -791,6 +791,20 @@ mod tests {
         assert!(!world_data
             .zones
             .is_in_town_zone(-71338.0, 258271.0, Some(-3104)));
+        // C4 water zones load from data/World/c4_water_zones.json (189 volumes).
+        assert_eq!(world_data.water_zones.len(), 189);
+        assert!(l2_world_data::zones::point_in_water_zones(
+            &world_data.water_zones,
+            -54153,
+            79360,
+            -5150,
+        ));
+        assert!(!l2_world_data::zones::point_in_water_zones(
+            &world_data.water_zones,
+            0,
+            0,
+            0,
+        ));
         let mut hot_world = HotWorldEngine::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap();
         let mut aoi_grid = SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap();
         let mut npc_world = NpcWorld::new(12345);

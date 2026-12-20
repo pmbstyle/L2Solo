@@ -23,8 +23,8 @@
         "bytes": 7401
       },
       "runtime-wiring.json": {
-        "sha256": "3df0edc7b40056e106cd5b6757f5c9b9663ccdeb6600a9ebcc863559a8426541",
-        "bytes": 59619
+        "sha256": "95f51932520920cd2cc7a7f6289d869f65581371be9966876baf9e4aeb394820",
+        "bytes": 59956
       },
       "handoff-notes.md": {
         "sha256": "fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e",
@@ -188,8 +188,8 @@
       "violations": 0,
       "runtimeWiring": {
         "total": 219,
-        "runtimeWired": 176,
-        "coreOnly": 37,
+        "runtimeWired": 179,
+        "coreOnly": 34,
         "dataOnly": 6
       }
     }
@@ -8083,7 +8083,7 @@
       {
         "ruleId": "movement.fall_damage",
         "status": "pass",
-        "wiring": "core-only",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
@@ -8107,7 +8107,7 @@
       {
         "ruleId": "movement.underground_snap",
         "status": "pass",
-        "wiring": "core-only",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
@@ -8815,14 +8815,14 @@
       {
         "ruleId": "zone.water_underwater",
         "status": "pass",
-        "wiring": "core-only",
+        "wiring": "runtime-wired",
         "reasons": []
       }
     ],
     "runtimeWiring": {
       "total": 219,
-      "runtimeWired": 176,
-      "coreOnly": 37,
+      "runtimeWired": 179,
+      "coreOnly": 34,
       "dataOnly": 6
     },
     "existingTestsPass": true,

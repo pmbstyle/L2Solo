@@ -410,6 +410,8 @@ pub struct LoadedWorldData {
     pub npc_clans: HashMap<u32, NpcClanMeta>,
     /// C4 town and peace-zone polygons (`data/World/c4_town_zones.json`).
     pub zones: l2_world_data::zones::ZoneIndex,
+    /// C4 water zone volumes (`data/World/c4_water_zones.json`).
+    pub water_zones: Vec<l2_world_data::zones::WaterZone>,
 }
 
 impl fmt::Debug for LoadedWorldData {
@@ -426,6 +428,7 @@ impl fmt::Debug for LoadedWorldData {
             .field("npc_templates_len", &self.npc_templates.len())
             .field("npc_spawns_len", &self.npc_spawns.len())
             .field("weapon_sa_len", &self.weapon_sa.len())
+            .field("water_zones_len", &self.water_zones.len())
             .finish_non_exhaustive()
     }
 }
@@ -478,6 +481,7 @@ impl LoadedWorldData {
         let (mut npc_templates, mut npc_clans) = load_npc_templates(data_dir)?;
         let npc_aggro_ranges = load_npc_aggro_ranges(data_dir)?;
         let zones = load_world_zones(data_dir)?;
+        let water_zones = load_water_zones(data_dir)?;
         let npc_spawns = load_npc_spawns(data_dir)?;
         let seven_signs_npcs =
             load_seven_signs_npcs(data_dir, &mut npc_templates, &npc_spawns)?;
@@ -533,6 +537,7 @@ impl LoadedWorldData {
             npc_aggro_ranges,
             npc_clans,
             zones,
+            water_zones,
         })
     }
 
@@ -1039,6 +1044,7 @@ impl LoadedWorldData {
             npc_aggro_ranges: HashMap::new(),
             npc_clans: HashMap::new(),
             zones: l2_world_data::zones::ZoneIndex::default(),
+            water_zones: Vec::new(),
         }
     }
 
@@ -2554,6 +2560,57 @@ fn load_world_zones(data_dir: &Path) -> Result<l2_world_data::zones::ZoneIndex, 
         towns,
         peace_zones,
     })
+}
+
+/// Loads C4 water-zone volumes from `data/World/c4_water_zones.json`
+/// (missing file leaves an empty list; drowning checks then stay inactive).
+fn load_water_zones(
+    data_dir: &Path,
+) -> Result<Vec<l2_world_data::zones::WaterZone>, DataLoadError> {
+    use l2_world_data::zones::{WaterZone, WaterZoneShape};
+    let path = data_dir.join("World").join("c4_water_zones.json");
+    if !path.exists() {
+        return Ok(Vec::new());
+    }
+    let root = read_json_file(&path)?;
+    let Some(rows) = root.get("zones").and_then(JsonValue::as_array) else {
+        return Ok(Vec::new());
+    };
+    let mut zones = Vec::with_capacity(rows.len());
+    for raw in rows {
+        let shape = match raw.get("shape").and_then(JsonValue::as_str) {
+            Some("NPoly") => WaterZoneShape::NPoly,
+            Some("Cuboid") => WaterZoneShape::Cuboid,
+            _ => continue,
+        };
+        let as_i32 = |key: &str| {
+            raw.get(key)
+                .and_then(JsonValue::as_i64)
+                .map(|v| v.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32)
+        };
+        let (Some(id), Some(min_x), Some(max_x), Some(min_y), Some(max_y), Some(min_z), Some(max_z)) = (
+            as_i32("id"),
+            as_i32("minX"),
+            as_i32("maxX"),
+            as_i32("minY"),
+            as_i32("maxY"),
+            as_i32("minZ"),
+            as_i32("maxZ"),
+        ) else {
+            continue;
+        };
+        zones.push(WaterZone {
+            id,
+            shape,
+            min_x,
+            max_x,
+            min_y,
+            max_y,
+            min_z,
+            max_z,
+        });
+    }
+    Ok(zones)
 }
 
 /// Reward zone files in the exact pre-cutover load order (`DataCache.npcRewards`):

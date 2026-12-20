@@ -161,6 +161,12 @@ pub struct EffectStatModifiers {
     /// Experience-gain multiplier from active effects and the Expertise grade
     /// penalty (`EffectStats.multiplier(actor, 'expMul')`).
     pub exp_mul: f64,
+    /// Underwater breath duration modifiers (`breathAdd` / `breathMul`).
+    pub breath_add: f64,
+    pub breath_mul: f64,
+    /// Fall-damage modifiers (`fallAdd` / `fallMul`).
+    pub fall_add: f64,
+    pub fall_mul: f64,
 }
 
 impl Default for EffectStatModifiers {
@@ -262,6 +268,10 @@ impl Default for EffectStatModifiers {
             magic_mp_consume_mul: 1.0,
             physical_mp_consume_mul: 1.0,
             exp_mul: 1.0,
+            breath_add: 0.0,
+            breath_mul: 1.0,
+            fall_add: 0.0,
+            fall_mul: 1.0,
         }
     }
 }
@@ -369,6 +379,10 @@ impl EffectStatModifiers {
             "physicalMpConsumeMul" => self.physical_mp_consume_mul *= value,
             "expMul" => self.exp_mul *= value,
             "atkCountMaxAdd" => self.atk_count_max_add += value,
+            "breathAdd" => self.breath_add += value,
+            "breathMul" => self.breath_mul *= value,
+            "fallAdd" => self.fall_add += value,
+            "fallMul" => self.fall_mul *= value,
             _ => {}
         }
     }
@@ -1196,5 +1210,30 @@ mod periodic_tick_tests {
         mods.apply_stat("gainMp", 5.0);
         mods.apply_stat("gainMp", f64::NAN);
         assert_eq!(mods.gain_mp, 27.0);
+    }
+
+    #[test]
+    fn breath_and_fall_modifiers_accumulate_and_ignore_non_finite() {
+        let mut mods = EffectStatModifiers::default();
+        assert_eq!(mods.breath_add, 0.0);
+        assert_eq!(mods.breath_mul, 1.0);
+        assert_eq!(mods.fall_add, 0.0);
+        assert_eq!(mods.fall_mul, 1.0);
+
+        mods.apply_stat("breathAdd", 180_000.0);
+        mods.apply_stat("breathAdd", 200_000.0);
+        mods.apply_stat("breathMul", 1.2);
+        mods.apply_stat("fallAdd", -60.0);
+        mods.apply_stat("fallMul", 0.6);
+        mods.apply_stat("fallMul", 0.7);
+        mods.apply_stat("breathAdd", f64::NAN);
+        mods.apply_stat("breathMul", f64::INFINITY);
+        mods.apply_stat("fallAdd", f64::NEG_INFINITY);
+        mods.apply_stat("fallMul", f64::NAN);
+
+        assert_eq!(mods.breath_add, 380_000.0);
+        assert!((mods.breath_mul - 1.2).abs() < 1e-12);
+        assert_eq!(mods.fall_add, -60.0);
+        assert!((mods.fall_mul - 0.42).abs() < 1e-12);
     }
 }

@@ -419,6 +419,17 @@ impl GameRuntime {
         if is_dead {
             let die_pkt = encode_die(entity_id as i32, false, false, false, false);
             broadcast_to_player_and_viewers(state, conn_id, &die_pkt, outbound);
+        } else {
+            super::movement::sync_water_state(
+                &self.world_data,
+                state,
+                conn_id,
+                ch.loc_x,
+                ch.loc_y,
+                ch.loc_z,
+                now_ms,
+                outbound,
+            );
         }
         queue_send(&mut state.sessions, conn_id, &welcome_pkt, outbound);
         if let Some(sky_pkt) = super::seven_signs::welcome_packet(state) {

@@ -509,6 +509,7 @@ mod tests {
             aoi_grid: SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
             npc_world: NpcWorld::new(seed),
             ground_items: GroundItemWorld::new(),
+            geodata: geodata::NativeGeodata::new(std::path::PathBuf::new()),
             clock: MultiRateClock::new(start_ms),
             wall_clock,
             tick_count: 0,

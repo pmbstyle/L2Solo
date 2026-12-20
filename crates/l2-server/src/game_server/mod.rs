@@ -360,12 +360,15 @@ struct ConnSession {
     /// Last reported C4 Weight Penalty grade (`C4WeightPenalty.penalty`); used to
     /// emit `EtcStatusUpdate` only when the grade changes.
     weight_penalty: i32,
-    /// `ValidatePosition` fall cooldown deadline (`actor.fallingUntil`). Fall
-    /// damage/underground snap runtime wiring waits on a hot-path geodata and
-    /// water-zone model, so the pure rule currently sets this only in tests; the
-    /// gate still honours the deadline. Like JS `actor.fallingUntil` it is not
-    /// reset by restart.
+    /// `ValidatePosition` fall cooldown deadline (`actor.fallingUntil`). Like JS
+    /// `actor.fallingUntil` it is not reset by restart.
     falling_until_ms: u64,
+    /// Whether the player is currently submerged inside a C4 water zone.
+    in_water: bool,
+    /// Wall-clock deadline when the current underwater breath gauge expires.
+    drown_at_ms: Option<u64>,
+    /// Wall-clock deadline for the next 1 Hz drowning damage tick.
+    next_drown_tick_ms: Option<u64>,
     effects: Vec<ActiveEffect>,
     next_effect_expiry_ms: Option<u64>,
     pending_death_effect_recompute: bool,
@@ -429,6 +432,9 @@ impl ConnSession {
             pvp_flag_until_ms: 0,
             weight_penalty: 0,
             falling_until_ms: 0,
+            in_water: false,
+            drown_at_ms: None,
+            next_drown_tick_ms: None,
             effects: Vec::new(),
             next_effect_expiry_ms: None,
             pending_death_effect_recompute: false,
@@ -464,6 +470,7 @@ struct WorldState {
     aoi_grid: SpatialGrid2D,
     npc_world: NpcWorld,
     ground_items: GroundItemWorld,
+    geodata: geodata::NativeGeodata,
     clock: MultiRateClock,
     wall_clock: WallClock,
     tick_count: u64,
@@ -799,9 +806,11 @@ impl GameRuntime {
                 loc_y,
                 loc_z,
                 head,
-                ..
+                vehicle_id,
             } => {
-                self.on_validate_position(state, conn_id, loc_x, loc_y, loc_z, head, outbound);
+                self.on_validate_position(
+                    state, conn_id, loc_x, loc_y, loc_z, head, vehicle_id, outbound,
+                );
             }
             GameRequest::Speak(speak_req) => {
                 self.on_speak(state, conn_id, speak_req.kind, speak_req.text, speak_req.target, outbound);
@@ -1227,6 +1236,7 @@ impl GameRuntime {
 
         let mut any_moved = false;
         let mut to_commit: Vec<(i64, i32, i32, i32, i32)> = Vec::new();
+        let mut arrived_water_sync: Vec<(u64, i32, i32, i32)> = Vec::new();
         for (char_id, head) in online_chars {
             let entity_id = char_id as u32;
             let Some(snap) = state.hot_world.get_entity(entity_id) else {
@@ -1240,6 +1250,11 @@ impl GameRuntime {
                 .upsert(entity_id, f64::from(snap.x), f64::from(snap.y));
 
             let just_arrived = arrived_set.contains(&entity_id);
+            if just_arrived {
+                if let Some(&conn_id) = state.char_to_conn.get(&char_id) {
+                    arrived_water_sync.push((conn_id, ix, iy, iz));
+                }
+            }
             let prev = state.last_committed_pos.get(&char_id).copied();
             let dist_sq = match prev {
                 Some((px, py, pz)) => {
@@ -1275,6 +1290,19 @@ impl GameRuntime {
         }
 
         let now_ms = state.wall_clock.now_ms();
+        for (conn_id, ix, iy, iz) in arrived_water_sync {
+            movement::sync_water_state(
+                &self.world_data,
+                &mut state,
+                conn_id,
+                ix,
+                iy,
+                iz,
+                now_ms,
+                &mut outbound,
+            );
+        }
+        movement::tick_drowning(&self.world_data, &self.store, &mut state, now_ms, &mut outbound);
         tick_ground_pickups(&self.world_data, &self.store, &mut state, &arrived_set, &mut outbound);
         tick_combat(&self.world_data, &self.store, &mut state, now_ms, &mut outbound);
         bot_visibility::tick_bot_combat_with_stats(
@@ -1465,6 +1493,7 @@ impl GameServer {
             );
         }
 
+        let geodata_dir = sim_config.geodata_dir.clone();
         let mut sim = WorldSim::new(sim_config, wall_clock.now_ms());
         if let Ok(st) = store.lock() {
             match st.fetch_all_clan_wars() {
@@ -1488,6 +1517,7 @@ impl GameServer {
                 aoi_grid,
                 npc_world,
                 ground_items: GroundItemWorld::new(),
+                geodata: geodata::NativeGeodata::new(geodata_dir),
                 clock: MultiRateClock::new(start_ms),
                 wall_clock,
                 tick_count: 0,
@@ -4756,6 +4786,7 @@ mod tests {
                 aoi_grid,
                 npc_world,
                 ground_items: GroundItemWorld::new(),
+                geodata: geodata::NativeGeodata::new(std::path::PathBuf::new()),
                 clock: MultiRateClock::new(start_ms),
                 wall_clock: WallClock::new(),
                 tick_count: 0,
