@@ -75,18 +75,18 @@
       "partial": 184
     },
     "conformanceClass": {
-      "vector-executable": 258,
-      "known-divergence": 27,
+      "vector-executable": 264,
+      "known-divergence": 21,
       "runtime-path": 3,
       "uncovered": 1,
       "model-only": 10,
       "data-only": 17
     },
     "conformanceStatus": {
-      "pass": 177,
-      "unsupported": 82,
+      "pass": 181,
+      "unsupported": 84,
       "fail": 4,
-      "not-executed": 53
+      "not-executed": 47
     },
     "handoffPriority": {
       "P0": 1,
@@ -137,30 +137,30 @@
       "rulesAtTarget": 316
     },
     "conformance": {
-      "pass": 177,
+      "pass": 181,
       "fail": 4,
-      "unsupported": 82,
-      "notExecuted": 53
+      "unsupported": 84,
+      "notExecuted": 47
     },
     "adapter": {
-      "handled": 6795,
-      "supported": 6229,
-      "pass": 6219,
+      "handled": 6881,
+      "supported": 6312,
+      "pass": 6302,
       "fail": 10,
-      "unsupported": 566,
-      "rulesWithAdapter": 260,
-      "rulesWithAdapterExecution": 254,
+      "unsupported": 569,
+      "rulesWithAdapter": 266,
+      "rulesWithAdapterExecution": 260,
       "rulesAllUnsupported": 6
     },
     "existingOracle": {
       "executed": 549,
       "fileLevel": 626,
       "unionTotal": 7428,
-      "unionPct": 84.59,
-      "adapterSupportedPct": 83.86,
-      "adapterHandledPct": 91.48,
-      "unionLower": 6283,
-      "unionUpper": 6283
+      "unionPct": 85.7,
+      "adapterSupportedPct": 84.98,
+      "adapterHandledPct": 92.64,
+      "unionLower": 6366,
+      "unionUpper": 6366
     },
     "existingTests": {
       "binaries": 6,
@@ -184,7 +184,7 @@
       "unapplied": 0
     },
     "blocking": {
-      "rules": 177,
+      "rules": 181,
       "status": "pass",
       "violations": 0,
       "existingTestsPass": true

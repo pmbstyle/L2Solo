@@ -15,8 +15,89 @@ use l2_world_data::{StaticWorldData, ADENA_ITEM_ID, NO_REWARD_ORDINAL};
 use std::collections::HashSet;
 
 pub const OVERHIT_MAX_BONUS_RATIO: f64 = 0.25;
+/// Radius of the C4 ground-drop scatter circle around a corpse.
+pub const DROP_SCATTER_RADIUS: f64 = 50.0;
+/// Maximum rounded Manhattan-to-Euclidean radius allowed for a scattered drop.
+pub const DROP_SCATTER_MAX_ROUNDED_RADIUS: f64 = 50.75;
 const SEAL_STONE_IDS: [u32; 3] = [6360, 6361, 6362];
 const SEAL_STONE_VALUES: [f64; 3] = [3.0, 5.0, 10.0];
+
+/// RNG draw order for `scatter_drop_point` (`drop.ground_scatter_and_instances`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DropScatterOrder {
+    /// Native server order: angle first (`roll1`), then radius (`roll2`).
+    NativeAngleRadius,
+    /// Pre-cutover JS order: radius first (`roll1`), then angle (`roll2`).
+    JsRadiusAngle,
+}
+
+/// Output of `scatter_drop_point`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DropScatterOutcome {
+    pub dx: i32,
+    pub dy: i32,
+    pub x: i32,
+    pub y: i32,
+    pub dist_sq: i64,
+    pub within_radius: bool,
+}
+
+/// Scatters a ground drop inside the 50-unit circle (`drop.ground_scatter_and_instances`).
+#[inline]
+pub fn scatter_drop_point(
+    x: i32,
+    y: i32,
+    roll1: f64,
+    roll2: f64,
+    order: DropScatterOrder,
+) -> DropScatterOutcome {
+    let r1 = if roll1.is_finite() {
+        roll1.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let r2 = if roll2.is_finite() {
+        roll2.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let (radius_roll, angle_roll) = match order {
+        DropScatterOrder::NativeAngleRadius => (r2, r1),
+        DropScatterOrder::JsRadiusAngle => (r1, r2),
+    };
+    let r = DROP_SCATTER_RADIUS * radius_roll.sqrt();
+    let theta = angle_roll * std::f64::consts::TAU;
+    let dx = js_round(r * theta.cos()) as i32;
+    let dy = js_round(r * theta.sin()) as i32;
+    let dist_sq = i64::from(dx) * i64::from(dx) + i64::from(dy) * i64::from(dy);
+    let within_radius = f64::from(dx).hypot(f64::from(dy)) <= DROP_SCATTER_MAX_ROUNDED_RADIUS;
+    DropScatterOutcome {
+        dx,
+        dy,
+        x: x.saturating_add(dx),
+        y: y.saturating_add(dy),
+        dist_sq,
+        within_radius,
+    }
+}
+
+/// Returns `(instances, instance_amount)` for spawning a rolled drop.
+#[inline]
+pub fn drop_instance_plan(stackable: bool, amount: u64) -> (u64, u64) {
+    if amount == 0 {
+        (0, 0)
+    } else if stackable {
+        (1, amount)
+    } else {
+        (amount, 1)
+    }
+}
+
+/// Whether a corpse rolls rewards (`drop.ground_scatter_and_instances`).
+#[inline]
+pub fn should_roll_corpse_rewards(attackable: bool, already_rolled: bool) -> bool {
+    attackable && !already_rolled
+}
 
 #[derive(Debug, Clone)]
 pub struct SpotRewardInput<'a> {
@@ -1496,5 +1577,50 @@ mod tests {
         assert_eq!(c4_partial_damage_pool(100.0, 20.0, 3.0, 0.0), (100.0, 20.0));
         assert_eq!(c4_partial_damage_pool(-5.0, f64::NAN, 3.0, 0.0), (0.0, 0.0));
         assert_eq!(c4_partial_damage_pool(f64::INFINITY, 20.0, -1.0, 4.0), (0.0, 20.0));
+    }
+
+    #[test]
+    fn ground_drop_scatter_instances_and_reward_roll_match_c4() {
+        assert_eq!(drop_instance_plan(true, 0), (0, 0));
+        assert_eq!(drop_instance_plan(true, 50), (1, 50));
+        assert_eq!(drop_instance_plan(false, 1), (1, 1));
+        assert_eq!(drop_instance_plan(false, 3), (3, 1));
+
+        assert_eq!(
+            scatter_drop_point(1000, -2000, 0.25, 0.999, DropScatterOrder::NativeAngleRadius),
+            DropScatterOutcome {
+                dx: 0,
+                dy: 50,
+                x: 1000,
+                y: -1950,
+                dist_sq: 2500,
+                within_radius: true,
+            }
+        );
+        assert_eq!(
+            scatter_drop_point(1000, -2000, 0.999, 0.0, DropScatterOrder::JsRadiusAngle),
+            DropScatterOutcome {
+                dx: 50,
+                dy: 0,
+                x: 1050,
+                y: -2000,
+                dist_sq: 2500,
+                within_radius: true,
+            }
+        );
+        assert_eq!(
+            scatter_drop_point(10, 20, f64::NAN, 0.5, DropScatterOrder::JsRadiusAngle),
+            DropScatterOutcome {
+                dx: 0,
+                dy: 0,
+                x: 10,
+                y: 20,
+                dist_sq: 0,
+                within_radius: true,
+            }
+        );
+        assert!(should_roll_corpse_rewards(true, false));
+        assert!(!should_roll_corpse_rewards(true, true));
+        assert!(!should_roll_corpse_rewards(false, false));
     }
 }

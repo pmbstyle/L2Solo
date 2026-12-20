@@ -9,6 +9,110 @@ pub const DECAY_RETRY_DELAY_MS: i64 = 1_000;
 /// Maximum consecutive decay failures before discarding the decay entry.
 pub const MAX_DECAY_FAILURES: i64 = 3;
 
+/// Grand Boss NPC template ids with discrete integer-hour respawn schedules.
+pub const QUEEN_ANT_SELF_ID: u32 = 12001;
+pub const CORE_SELF_ID: u32 = 12052;
+pub const ORFEN_SELF_ID: u32 = 12169;
+
+/// Seven Signs seal-managed spawn ids skipped from static live spawn.
+pub const SEAL_MANAGED_SPAWN_IDS: [u32; 4] = [10283, 10286, 8092, 8126];
+
+/// Maps an Orfen (12169) roll in `[0, 1)` to its three-coordinate spawn bucket
+/// (`40% / 30% / 30%`).
+#[inline]
+pub fn orfen_spawn_coord_index(roll: f64) -> usize {
+    let r = if roll.is_finite() {
+        roll.clamp(0.0, 0.999_999_999)
+    } else {
+        0.0
+    };
+    if r < 0.4 {
+        0
+    } else if r < 0.7 {
+        1
+    } else {
+        2
+    }
+}
+
+/// Selects a spawn coordinate index from explicit `coords` (`spawn.territory_point`).
+#[inline]
+pub fn select_explicit_spawn_coord_index(
+    self_id: u32,
+    coord_len: usize,
+    random_a: f64,
+) -> Option<usize> {
+    if coord_len == 0 {
+        return None;
+    }
+    if self_id == ORFEN_SELF_ID && coord_len >= 3 {
+        return Some(orfen_spawn_coord_index(random_a));
+    }
+    let r = if random_a.is_finite() {
+        random_a.clamp(0.0, 0.999_999_999)
+    } else {
+        0.0
+    };
+    Some(((r * coord_len as f64).floor() as usize).min(coord_len - 1))
+}
+
+/// Resolves an explicit-coordinate spawn heading (`spawn.territory_point`):
+/// monsters with `head == 0` get a uniform random 16-bit heading.
+#[inline]
+pub fn resolve_explicit_spawn_head(kind: &str, configured_head: i32, random_b: f64) -> i32 {
+    if kind == "Monster" && configured_head == 0 {
+        let r = if random_b.is_finite() {
+            random_b.clamp(0.0, 0.999_999_999)
+        } else {
+            0.0
+        };
+        ((r * 65_536.0).floor() as i32).clamp(0, 65_535)
+    } else {
+        configured_head
+    }
+}
+
+/// Resolves territory spawn Z: geodata height when available, else `bounds[0].maxZ`.
+#[inline]
+pub fn resolve_territory_spawn_z(bounds_max_z: i32, geodata_z: Option<i32>) -> i32 {
+    geodata_z.unwrap_or(bounds_max_z)
+}
+
+/// Returns `(base_hours, bias_hours)` for Grand Bosses with integer-hour respawn schedules.
+#[inline]
+pub fn grand_boss_respawn_hours(npc_id: u32) -> Option<(u32, u32)> {
+    match npc_id {
+        QUEEN_ANT_SELF_ID => Some((36, 17)),
+        CORE_SELF_ID => Some((60, 23)),
+        ORFEN_SELF_ID => Some((48, 20)),
+        _ => None,
+    }
+}
+
+/// Computes the discrete integer-hour Grand Boss respawn delay in ms
+/// (`spawn.grand_boss_respawn`). Returns `None` for non-Grand-Boss NPC ids.
+#[inline]
+pub fn compute_grand_boss_respawn_delay_ms(npc_id: u32, roll: f64) -> Option<u64> {
+    let (base, bias) = grand_boss_respawn_hours(npc_id)?;
+    let r = if roll.is_finite() {
+        roll.clamp(0.0, 0.999_999_999)
+    } else {
+        0.0
+    };
+    let span = u64::from(bias) * 2 + 1;
+    let bucket = (r * span as f64).floor() as u64;
+    let hours = u64::from(base)
+        .saturating_sub(u64::from(bias))
+        .saturating_add(bucket);
+    Some(hours.saturating_mul(3_600_000))
+}
+
+/// Returns `true` for Seven Signs seal-managed NPC spawn ids (`spawn.managed_spawns`).
+#[inline]
+pub fn is_seal_managed_spawn(self_id: u32) -> bool {
+    SEAL_MANAGED_SPAWN_IDS.contains(&self_id)
+}
+
 /// Returns `true` when `game_minute` falls in C4 night (`0..360`).
 #[inline]
 pub fn is_night_game_minute(game_minute: i64) -> bool {
@@ -123,5 +227,46 @@ mod tests {
         assert_eq!(compute_respawn_delay_ms(60.0, 10.0, -1.0), (50_000, true));
         assert_eq!(compute_respawn_delay_ms(f64::MAX, 0.0, 0.5), (i64::MAX, true));
         assert_eq!(compute_respawn_delay_ms(1e18, 0.0, 0.5), (i64::MAX, true));
+    }
+
+    #[test]
+    fn territory_grand_boss_and_seal_managed_helpers_match_c4() {
+        assert_eq!(orfen_spawn_coord_index(0.0), 0);
+        assert_eq!(orfen_spawn_coord_index(0.39), 0);
+        assert_eq!(orfen_spawn_coord_index(0.4), 1);
+        assert_eq!(orfen_spawn_coord_index(0.69), 1);
+        assert_eq!(orfen_spawn_coord_index(0.7), 2);
+        assert_eq!(orfen_spawn_coord_index(0.99), 2);
+        assert_eq!(orfen_spawn_coord_index(f64::NAN), 0);
+
+        assert_eq!(select_explicit_spawn_coord_index(20001, 0, 0.5), None);
+        assert_eq!(select_explicit_spawn_coord_index(20001, 2, 0.5), Some(1));
+        assert_eq!(select_explicit_spawn_coord_index(ORFEN_SELF_ID, 3, 0.4), Some(1));
+        assert_eq!(resolve_explicit_spawn_head("Monster", 0, 0.5), 32768);
+        assert_eq!(resolve_explicit_spawn_head("Citizen", 0, 0.5), 0);
+        assert_eq!(resolve_explicit_spawn_head("Monster", 1234, 0.5), 1234);
+        assert_eq!(resolve_territory_spawn_z(-3200, None), -3200);
+        assert_eq!(resolve_territory_spawn_z(-3200, Some(-3250)), -3250);
+
+        assert_eq!(grand_boss_respawn_hours(QUEEN_ANT_SELF_ID), Some((36, 17)));
+        assert_eq!(grand_boss_respawn_hours(CORE_SELF_ID), Some((60, 23)));
+        assert_eq!(grand_boss_respawn_hours(ORFEN_SELF_ID), Some((48, 20)));
+        assert_eq!(grand_boss_respawn_hours(12002), None);
+        assert_eq!(grand_boss_respawn_hours(20001), None);
+        assert_eq!(compute_grand_boss_respawn_delay_ms(QUEEN_ANT_SELF_ID, 0.0), Some(68_400_000));
+        assert_eq!(compute_grand_boss_respawn_delay_ms(QUEEN_ANT_SELF_ID, 0.5), Some(129_600_000));
+        assert_eq!(compute_grand_boss_respawn_delay_ms(QUEEN_ANT_SELF_ID, 0.999999), Some(190_800_000));
+        assert_eq!(compute_grand_boss_respawn_delay_ms(CORE_SELF_ID, 0.0), Some(133_200_000));
+        assert_eq!(compute_grand_boss_respawn_delay_ms(CORE_SELF_ID, 0.5), Some(216_000_000));
+        assert_eq!(compute_grand_boss_respawn_delay_ms(CORE_SELF_ID, 0.999999), Some(298_800_000));
+        assert_eq!(compute_grand_boss_respawn_delay_ms(ORFEN_SELF_ID, 0.0), Some(100_800_000));
+        assert_eq!(compute_grand_boss_respawn_delay_ms(ORFEN_SELF_ID, 0.5), Some(172_800_000));
+        assert_eq!(compute_grand_boss_respawn_delay_ms(ORFEN_SELF_ID, 0.999999), Some(244_800_000));
+        assert_eq!(compute_grand_boss_respawn_delay_ms(12002, 0.5), None);
+
+        for id in SEAL_MANAGED_SPAWN_IDS {
+            assert!(is_seal_managed_spawn(id));
+        }
+        assert!(!is_seal_managed_spawn(QUEEN_ANT_SELF_ID));
     }
 }

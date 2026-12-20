@@ -9,15 +9,15 @@
 use l2_cold_world_core::rates::{
     deep_blue_highest_level, reward_group_roll, roll_drop_amount, select_drop_item, RateProfile,
 };
-use l2_cold_world_core::rewards::progression_preset_multiplier;
+use l2_cold_world_core::rewards::{
+    drop_instance_plan, progression_preset_multiplier, scatter_drop_point, DropScatterOrder,
+    DROP_SCATTER_RADIUS,
+};
 use l2_cold_world_core::rng::{ColdRng, FnRng};
 use l2_hot_world_core::FLAG_ALIVE;
 use l2_world_data::DropGroup;
 
 use super::*;
-
-/// C4 `NpcRewards.spawnGroundDrop` scatter circle radius around the corpse.
-const DROP_SCATTER_RADIUS: f64 = 50.0;
 
 /// One rolled reward carried from the pure roll stage to ground-item spawn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -88,12 +88,14 @@ fn roll_reward_groups(
 /// geodata straight-move landing check; the native hot path scatters at the
 /// corpse Z without geodata, so a drop can land inside an obstacle/water tile.
 fn scatter_point(x: i32, y: i32, rng: &mut impl ColdRng) -> (i32, i32) {
-    let angle = rng.next_f64() * std::f64::consts::TAU;
-    let radius = rng.next_f64().sqrt() * DROP_SCATTER_RADIUS;
-    (
-        x.saturating_add((angle.cos() * radius).round() as i32),
-        y.saturating_add((angle.sin() * radius).round() as i32),
-    )
+    let out = scatter_drop_point(
+        x,
+        y,
+        rng.next_f64(),
+        rng.next_f64(),
+        DropScatterOrder::NativeAngleRadius,
+    );
+    (out.x, out.y)
 }
 
 /// Resolves ground-item metadata from the item wire table (falling back to
@@ -115,12 +117,8 @@ pub(super) fn dropped_item_meta(world_data: &LoadedWorldData, item_id: u32) -> (
 /// as one stack of `amount`, non-stackable rewards as `amount` single items
 /// (`NpcRewards.awardDrop`).
 fn drop_instances(amount: u64, stackable: bool) -> Vec<i64> {
-    let amount = amount.min(i64::MAX as u64) as i64;
-    if stackable {
-        vec![amount]
-    } else {
-        vec![1; amount.max(0) as usize]
-    }
+    let (count, per_instance) = drop_instance_plan(stackable, amount.min(i64::MAX as u64));
+    vec![per_instance as i64; count as usize]
 }
 
 /// Resolves the killing player's session/character for a lethal NPC hit.

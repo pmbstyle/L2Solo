@@ -60,6 +60,7 @@ pub fn adapter(rule: &str) -> Option<AdapterFn> {
         "drop.chance_roll" => Some(drop_chance_roll),
         "drop.item_selection" => Some(drop_item_selection),
         "drop.amount_roll" => Some(drop_amount_roll),
+        "drop.ground_scatter_and_instances" => Some(drop_ground_scatter_and_instances),
         "spoil.chance_and_amount" => Some(spoil_chance_and_amount),
         "adena.wire_cap" => Some(adena_wire_cap),
         "stack.split_merge_cap" => Some(stack_split_merge_cap),
@@ -4280,4 +4281,73 @@ fn inventory_slot_accounting(vector: &Value) -> Outcome {
             "distinctSelfIds": summary.distinct_self_ids,
         }),
     )
+}
+
+fn drop_ground_scatter_and_instances(vector: &Value) -> Outcome {
+    use l2_cold_world_core::rewards::{
+        drop_instance_plan, scatter_drop_point, should_roll_corpse_rewards, DropScatterOrder,
+    };
+    let Some(inputs) = vector.get("inputs").filter(|v| v.is_object()) else {
+        return Outcome::Unsupported("drop.ground_scatter_and_instances: missing inputs".into());
+    };
+    let Some(expected) = vector.get("expected").filter(|v| v.is_object()) else {
+        return Outcome::Unsupported("drop.ground_scatter_and_instances: missing expected".into());
+    };
+    if inputs.as_object().is_some_and(|m| m.is_empty()) {
+        return Outcome::Unsupported(
+            "drop.ground_scatter_and_instances: RNG draw-order/geodata audit vector".into(),
+        );
+    }
+    if let (Some(stackable), Some(amount)) = (b(inputs, "stackable"), u(inputs, "amount")) {
+        let (instances, instance_amount) = drop_instance_plan(stackable, amount);
+        return strict_finish_actual(
+            expected,
+            &json!({ "instances": instances, "instanceAmount": instance_amount }),
+        );
+    }
+    if let (Some(order_s), Some(roll1), Some(roll2)) = (
+        s(inputs, "order"),
+        f(inputs, "roll1"),
+        f(inputs, "roll2"),
+    ) {
+        let order = match order_s {
+            "native-angle-radius" => DropScatterOrder::NativeAngleRadius,
+            "js-radius-angle" => DropScatterOrder::JsRadiusAngle,
+            other => {
+                return Outcome::Unsupported(format!(
+                    "drop.ground_scatter_and_instances: unknown order '{other}'"
+                ));
+            }
+        };
+        let (Some(x_i64), Some(y_i64)) = (i(inputs, "x"), i(inputs, "y")) else {
+            return Outcome::Unsupported("drop.ground_scatter_and_instances: missing x/y".into());
+        };
+        let (Ok(x), Ok(y)) = (i32::try_from(x_i64), i32::try_from(y_i64)) else {
+            return Outcome::Unsupported("drop.ground_scatter_and_instances: x/y out of i32".into());
+        };
+        if !roll1.is_finite() || !roll2.is_finite() {
+            return Outcome::Unsupported("drop.ground_scatter_and_instances: non-finite roll".into());
+        }
+        let out = scatter_drop_point(x, y, roll1, roll2, order);
+        return strict_finish_actual(
+            expected,
+            &json!({
+                "dx": out.dx,
+                "dy": out.dy,
+                "x": out.x,
+                "y": out.y,
+                "distSq": out.dist_sq,
+                "withinRadius": out.within_radius,
+            }),
+        );
+    }
+    if let (Some(attackable), Some(already_rolled)) =
+        (b(inputs, "attackable"), b(inputs, "alreadyRolled"))
+    {
+        return strict_finish_actual(
+            expected,
+            &json!({ "rollsRewards": should_roll_corpse_rewards(attackable, already_rolled) }),
+        );
+    }
+    Outcome::Unsupported("drop.ground_scatter_and_instances: unrecognized shape".into())
 }
