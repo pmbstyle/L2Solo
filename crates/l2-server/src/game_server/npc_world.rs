@@ -486,19 +486,7 @@ pub(super) fn spawn_instance_from_blueprint(
 /// Mirrors `TownGuard.isTownGuard`: town guards are excluded from the generic
 /// auto-aggro sweep and are engaged only through the red-name guard path.
 fn is_town_guard(tmpl: &NpcTemplate) -> bool {
-    if tmpl.kind == "Guard" || tmpl.name == "Guard" {
-        return true;
-    }
-    let lower = tmpl.name.to_ascii_lowercase();
-    let town_named = [
-        "gludio", "dion", "giran", "oren", "aden", "goddard", "rune", "innadril", "heine",
-    ]
-    .iter()
-    .any(|town| lower.starts_with(town));
-    town_named
-        && lower
-            .split(|c: char| !c.is_ascii_alphanumeric())
-            .any(|word| matches!(word, "guard" | "knight" | "wizard" | "cleric"))
+    l2_hot_world_core::is_town_guard(&tmpl.kind, &tmpl.name, None)
 }
 
 fn spawn_period_active(period: SpawnPeriod) -> bool {
@@ -890,5 +878,26 @@ mod tests {
         let guard_snap = hot_world.get_entity(guard.id).expect("guard entity");
         assert_ne!(guard_snap.flags & FLAG_TOWN_GUARD, 0);
         assert_eq!(guard_snap.flags & FLAG_HOSTILE, 0);
+    }
+
+    #[test]
+    fn is_town_guard_enforces_ascii_word_boundaries() {
+        let data_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world_data = LoadedWorldData::load_from_dir(&data_dir).expect("load real data");
+        let base = world_data
+            .npc_templates
+            .values()
+            .next()
+            .expect("at least one real NPC template");
+        let mk = |kind: &str, name: &str| NpcTemplate {
+            kind: kind.to_string(),
+            name: name.to_string(),
+            ..(**base).clone()
+        };
+        assert!(is_town_guard(&mk("Citizen", "Giran Guard")));
+        assert!(is_town_guard(&mk("Guard", "Castle Sentinel")));
+        assert!(!is_town_guard(&mk("Citizen", "Giranian Guard")));
+        assert!(!is_town_guard(&mk("Citizen", "Giran_Guard")));
+        assert!(!is_town_guard(&mk("Citizen", "Guardian")));
     }
 }

@@ -12,8 +12,10 @@
 //!   indexes, vectorizable vitals regen and movement interpolation, coarse-grained C4
 //!   aggro sweep, batch LOD evaluation, and cache-isolated `FlowField25D` siege steering.
 
+pub mod aggro_rules;
 pub mod aosoa;
 pub mod multi_rate;
 
+pub use aggro_rules::*;
 pub use aosoa::*;
 pub use multi_rate::*;

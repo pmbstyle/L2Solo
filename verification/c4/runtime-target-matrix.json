@@ -1073,16 +1073,16 @@
       },
       "conformanceClass": {
         "data-only": 17,
-        "known-divergence": 32,
+        "known-divergence": 27,
         "model-only": 10,
         "runtime-path": 3,
         "uncovered": 1,
-        "vector-executable": 253
+        "vector-executable": 258
       },
       "conformanceStatus": {
         "fail": 4,
-        "not-executed": 58,
-        "pass": 172,
+        "not-executed": 53,
+        "pass": 177,
         "unsupported": 82
       },
       "handoffPriority": {
@@ -1134,30 +1134,30 @@
         "rulesAtTarget": 316
       },
       "conformance": {
-        "pass": 172,
+        "pass": 177,
         "fail": 4,
         "unsupported": 82,
-        "notExecuted": 58
+        "notExecuted": 53
       },
       "adapter": {
-        "handled": 6724,
-        "supported": 6158,
-        "pass": 6148,
+        "handled": 6795,
+        "supported": 6229,
+        "pass": 6219,
         "fail": 10,
         "unsupported": 566,
-        "rulesWithAdapter": 255,
-        "rulesWithAdapterExecution": 249,
+        "rulesWithAdapter": 260,
+        "rulesWithAdapterExecution": 254,
         "rulesAllUnsupported": 6
       },
       "existingOracle": {
         "executed": 549,
         "fileLevel": 626,
-        "unionLower": 6212,
-        "unionUpper": 6212,
+        "unionLower": 6283,
+        "unionUpper": 6283,
         "unionTotal": 7428,
-        "unionPct": 83.63,
-        "adapterSupportedPct": 82.9,
-        "adapterHandledPct": 90.52
+        "unionPct": 84.59,
+        "adapterSupportedPct": 83.86,
+        "adapterHandledPct": 91.48
       },
       "existingTests": {
         "binaries": 6,
@@ -1183,7 +1183,7 @@
         "unapplied": 0
       },
       "blocking": {
-        "rules": 172,
+        "rules": 177,
         "status": "pass",
         "violations": 0,
         "existingTestsPass": true
@@ -1270,18 +1270,18 @@
         },
         "conformanceStatus": {
           "fail": 4,
-          "not-executed": 58,
-          "pass": 172,
+          "not-executed": 53,
+          "pass": 177,
           "unsupported": 82
         },
         "adapter": {
-          "handled": 6724,
-          "supported": 6158,
-          "pass": 6148,
+          "handled": 6795,
+          "supported": 6229,
+          "pass": 6219,
           "fail": 10,
           "unsupported": 566,
-          "rulesWithAdapter": 255,
-          "rulesWithAdapterExecution": 249,
+          "rulesWithAdapter": 260,
+          "rulesWithAdapterExecution": 254,
           "rulesAllUnsupported": 6
         },
         "crosswalk": {
@@ -1290,7 +1290,7 @@
           "explainedRuntimeLag": 4,
           "unsupported": 0
         },
-        "blocking": 172,
+        "blocking": 177,
         "existingTests": {
           "tests": 40,
           "pass": 40,
@@ -1300,12 +1300,12 @@
         "existingOracle": {
           "executed": 549,
           "fileLevel": 626,
-          "unionLower": 6212,
-          "unionUpper": 6212,
+          "unionLower": 6283,
+          "unionUpper": 6283,
           "unionTotal": 7428,
-          "unionPct": 83.63,
-          "adapterSupportedPct": 82.9,
-          "adapterHandledPct": 90.52
+          "unionPct": 84.59,
+          "adapterSupportedPct": 83.86,
+          "adapterHandledPct": 91.48
         }
       },
       "signOff": {
@@ -5843,24 +5843,24 @@
       },
       "conformanceStatus": {
         "fail": 4,
-        "not-executed": 58,
-        "pass": 172,
+        "not-executed": 53,
+        "pass": 177,
         "unsupported": 82
       },
       "conformance": {
-        "pass": 172,
+        "pass": 177,
         "fail": 4,
         "unsupported": 82,
-        "notExecuted": 58
+        "notExecuted": 53
       },
       "adapter": {
-        "handled": 6724,
-        "supported": 6158,
-        "pass": 6148,
+        "handled": 6795,
+        "supported": 6229,
+        "pass": 6219,
         "fail": 10,
         "unsupported": 566,
-        "rulesWithAdapter": 255,
-        "rulesWithAdapterExecution": 249,
+        "rulesWithAdapter": 260,
+        "rulesWithAdapterExecution": 254,
         "rulesAllUnsupported": 6
       },
       "crosswalk": {
@@ -5869,7 +5869,7 @@
         "explainedRuntimeLag": 4,
         "unsupported": 0
       },
-      "blocking": 172,
+      "blocking": 177,
       "existingTests": {
         "tests": 40,
         "pass": 40,
@@ -5879,20 +5879,20 @@
       "existingOracle": {
         "executed": 549,
         "fileLevel": 626,
-        "unionLower": 6212,
-        "unionUpper": 6212,
+        "unionLower": 6283,
+        "unionUpper": 6283,
         "unionTotal": 7428,
-        "unionPct": 83.63,
-        "adapterSupportedPct": 82.9,
-        "adapterHandledPct": 90.52
+        "unionPct": 84.59,
+        "adapterSupportedPct": 83.86,
+        "adapterHandledPct": 91.48
       },
       "classes": {
         "data-only": 17,
-        "known-divergence": 32,
+        "known-divergence": 27,
         "model-only": 10,
         "runtime-path": 3,
         "uncovered": 1,
-        "vector-executable": 253
+        "vector-executable": 258
       },
       "handoffPriority": {
         "P0": 1,
@@ -6073,8 +6073,8 @@
     "statusBuckets": {
       "byStatus": {
         "fail": 4,
-        "not-executed": 58,
-        "pass": 172,
+        "not-executed": 53,
+        "pass": 177,
         "unsupported": 82
       },
       "failRuleIds": [
@@ -6091,7 +6091,10 @@
       ],
       "passRuleIds": [
         "adena.wire_cap",
+        "aggro.social_assist",
         "aggro.spawn_grace",
+        "aggro.target_validity",
+        "aggro.town_guard",
         "alliance.identity_and_relations",
         "clan.creation_requirements",
         "clan.invite_acceptance",
@@ -6158,6 +6161,7 @@
         "inventory.weight_limit_and_penalty",
         "item.data_reference_integrity",
         "karma.exp_wash",
+        "karma.guard_engagement",
         "karma.town_travel_bot",
         "magic.resist_outcome",
         "magic.success_rate",
@@ -6253,6 +6257,7 @@
         "stats.vitals_and_load",
         "store.limits_and_restrictions",
         "store.settlement_conservation",
+        "targeting.player_select_attack",
         "trade.capacity_guards",
         "trade.escrow_lifecycle",
         "trade.item_eligibility",
@@ -6271,28 +6276,31 @@
       "allUnsupportedVectors": 148
     },
     "notExecuted": {
-      "count": 58,
+      "count": 53,
       "byClass": {
         "data-only": 17,
-        "known-divergence": 29,
+        "known-divergence": 24,
         "model-only": 10,
         "runtime-path": 2
       },
       "byHandoffPriority": {
         "P0": 1,
         "P1": 1,
-        "none": 56
+        "none": 51
       }
     },
     "blocking": {
       "configured": true,
-      "rules": 172,
+      "rules": 177,
       "status": "pass",
       "violations": 0,
       "existingTestsPass": true,
       "ruleIds": [
         "adena.wire_cap",
+        "aggro.social_assist",
         "aggro.spawn_grace",
+        "aggro.target_validity",
+        "aggro.town_guard",
         "alliance.identity_and_relations",
         "clan.creation_requirements",
         "clan.invite_acceptance",
@@ -6359,6 +6367,7 @@
         "inventory.weight_limit_and_penalty",
         "item.data_reference_integrity",
         "karma.exp_wash",
+        "karma.guard_engagement",
         "karma.town_travel_bot",
         "magic.resist_outcome",
         "magic.success_rate",
@@ -6454,6 +6463,7 @@
         "stats.vitals_and_load",
         "store.limits_and_restrictions",
         "store.settlement_conservation",
+        "targeting.player_select_attack",
         "trade.capacity_guards",
         "trade.escrow_lifecycle",
         "trade.item_eligibility",
@@ -15110,8 +15120,8 @@
           "oracle-vectors/aggro-hate.json"
         ],
         "oracleVectorCount": 14,
-        "conformanceClass": "known-divergence",
-        "conformanceStatus": "not-executed",
+        "conformanceClass": "vector-executable",
+        "conformanceStatus": "pass",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -15192,8 +15202,8 @@
           "oracle-vectors/aggro-hate.json"
         ],
         "oracleVectorCount": 15,
-        "conformanceClass": "known-divergence",
-        "conformanceStatus": "not-executed",
+        "conformanceClass": "vector-executable",
+        "conformanceStatus": "pass",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -15236,8 +15246,8 @@
           "oracle-vectors/aggro-detection.json"
         ],
         "oracleVectorCount": 21,
-        "conformanceClass": "known-divergence",
-        "conformanceStatus": "not-executed",
+        "conformanceClass": "vector-executable",
+        "conformanceStatus": "pass",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -16627,8 +16637,8 @@
           "oracle-vectors/aggro-hate.json"
         ],
         "oracleVectorCount": 12,
-        "conformanceClass": "known-divergence",
-        "conformanceStatus": "not-executed",
+        "conformanceClass": "vector-executable",
+        "conformanceStatus": "pass",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },
@@ -17173,8 +17183,8 @@
           "oracle-vectors/karma-pk.json"
         ],
         "oracleVectorCount": 9,
-        "conformanceClass": "known-divergence",
-        "conformanceStatus": "not-executed",
+        "conformanceClass": "vector-executable",
+        "conformanceStatus": "pass",
         "gapStatus": "partial",
         "handoffPriority": "none"
       },

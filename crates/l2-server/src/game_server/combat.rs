@@ -10,7 +10,13 @@ use l2_hot_combat_core::{
     movement_stop_radius, npc_collective_accur, npc_collective_evasion, position_context,
     resolve_melee_hit, DamageTrait, MeleeAttacker, MeleeDefender, PvpDamageKind,
 };
-use l2_hot_world_core::{FLAG_ALIVE, FLAG_COMBAT, FLAG_SILENT_MOVING, FLAG_TOWN_GUARD};
+use l2_hot_world_core::{
+    can_social_assist, evaluate_aggro_target_validity, evaluate_attack_request,
+    town_guard_can_engage_flags, AggroTargetClass, AggroTargetState, AggroTargetValidityInput,
+    AttackRequestDecision, AttackRequestGate, SocialAssistInput, FLAG_ALIVE, FLAG_COMBAT,
+    FLAG_SIEGE_GUARD, FLAG_SILENT_MOVING, FLAG_TOWN_GUARD, PASSIVE_GRAND_BOSS_SELF_ID,
+    SOCIAL_ASSIST_SCRIPT_SELF_ID, TOWN_GUARD_AGGRO_RADIUS,
+};
 use l2_cold_world_core::rewards::OverhitInput;
 
 use super::npc_world::{
@@ -32,10 +38,6 @@ const AGGRO_SCAN_RADIUS: f32 = 1200.0;
 const MAX_AGGRO_Z_DIFFERENCE: f32 = 400.0;
 /// A Silent Move actor is ignored by ordinary mobs outside this radius.
 const AGGRO_SILENT_GUARD_RADIUS: f32 = 250.0;
-/// `TownGuard.AGGRO_RADIUS`: town guards engage red-name (karma > 0) players.
-const TOWN_GUARD_AGGRO_RADIUS: f64 = 1000.0;
-/// `SocialAggro.MAX_ASSIST_Z_DIFFERENCE`: vertical tolerance for clan assists.
-pub(super) const SOCIAL_ASSIST_MAX_Z_DIFFERENCE: f64 = 600.0;
 
 #[derive(Debug, Clone, Copy)]
 pub(super) struct PlayerApproachState {
@@ -647,22 +649,54 @@ fn enter_npc_combat_impl(
     outbound: &mut Vec<OutboundCmd>,
     require_attackable: bool,
 ) {
-    // Fake Death (`EffectRestrictions.canAttack` / Npc canAggro): no new NPC
-    // fight may start against a fake-dead player, regardless of the caller
-    // (aggro sweep, social assist, guard engagement, DoT re-aggro).
-    if state
-        .char_to_conn
-        .get(&i64::from(attacker_id))
-        .and_then(|conn_id| state.sessions.get(conn_id))
-        .is_some_and(super::toggle_skills::is_fake_dead)
-    {
-        return;
-    }
+    let attacker_state = match state.char_to_conn.get(&i64::from(attacker_id)) {
+        Some(conn_id) => match state.sessions.get(conn_id) {
+            None => AggroTargetState::Stale,
+            Some(s) if super::toggle_skills::is_fake_dead(s) => AggroTargetState::FakeDead,
+            Some(_) => {
+                if state
+                    .hot_world
+                    .get_entity(attacker_id)
+                    .is_some_and(|snap| (snap.flags & FLAG_ALIVE) == 0)
+                {
+                    AggroTargetState::Dead
+                } else {
+                    AggroTargetState::Alive
+                }
+            }
+        },
+        None => match state.hot_world.get_entity(attacker_id) {
+            None => AggroTargetState::Offline,
+            Some(snap) if (snap.flags & FLAG_ALIVE) == 0 => AggroTargetState::Dead,
+            Some(_) => AggroTargetState::Alive,
+        },
+    };
+    let attacker_class = if state.npc_world.summons.contains_key(&attacker_id) {
+        AggroTargetClass::Summon
+    } else {
+        AggroTargetClass::Player
+    };
+    let npc_siege_guard = state
+        .hot_world
+        .get_entity(npc_id)
+        .is_some_and(|snap| (snap.flags & FLAG_SIEGE_GUARD) != 0);
     let already_in_combat = {
         let Some(npc) = state.npc_world.npcs.get_mut(&npc_id) else {
             return;
         };
-        if npc.dead || (require_attackable && !npc.template.is_attackable()) {
+        let validity = evaluate_aggro_target_validity(&AggroTargetValidityInput {
+            target_class: attacker_class,
+            state: attacker_state,
+            is_self: attacker_id == npc_id,
+            siege_guard: npc_siege_guard,
+            // Temporary: FLAG_SIEGE_GUARD is never set yet; wire siege-guard hostility
+            // predicate here when siege guards enter the hot world.
+            can_guard_attack: npc_siege_guard,
+            passive_grand_boss: npc.template.self_id == PASSIVE_GRAND_BOSS_SELF_ID,
+            non_guard_siege_type: false,
+        });
+        if npc.dead || (require_attackable && !npc.template.is_attackable()) || !validity.can_engage
+        {
             return;
         }
         if let Some(combat) = npc.combat.as_mut() {
@@ -890,12 +924,6 @@ impl GameRuntime {
             return;
         };
 
-        if already_approaching_same {
-            let fail = encode_action_failed();
-            queue_send(&mut state.sessions, conn_id, &fail, outbound);
-            return;
-        }
-
         // A visible hot bot target: neutral bots are only attackable with an
         // explicit Ctrl/force attack or when at karma/clan war (matching the
         // RelationChanged auto-attackable bit).
@@ -938,33 +966,6 @@ impl GameRuntime {
             return;
         };
 
-        if target_dead {
-            let fail = encode_action_failed();
-            queue_send(&mut state.sessions, conn_id, &fail, outbound);
-            return;
-        }
-        if target_is_bot && !target_attackable {
-            let fail = encode_action_failed();
-            queue_send(&mut state.sessions, conn_id, &fail, outbound);
-            return;
-        }
-        // C4 peace-zone refusal (`AttackExec.handleUser`): a permitted attack on
-        // a playable bot is refused when either side stands in a peace zone.
-        if target_is_bot && target_attackable {
-            if let Some(psnap) = state.hot_world.get_entity(player_id) {
-                if super::pvp::refuse_peace_zone_attack(
-                    &self.world_data,
-                    state,
-                    conn_id,
-                    player_id,
-                    (f64::from(psnap.x), f64::from(psnap.y), f64::from(psnap.z)),
-                    (tx, ty, tz),
-                    outbound,
-                ) {
-                    return;
-                }
-            }
-        }
         let talk_only = !target_attackable && !ctrl;
         if talk_only && !l2_hot_combat_core::can_use_basic_action(&impairments) {
             let fail = encode_action_failed();
@@ -982,31 +983,85 @@ impl GameRuntime {
         };
         let px = f64::from(psnap.x);
         let py = f64::from(psnap.y);
-        let _pz = f64::from(psnap.z);
-
-        // If mid-cast or mid-swing, reject or queue repeat target without interrupting.
-        if let Some(session) = state.sessions.get_mut(&conn_id) {
-            if session.combat.active_cast.is_some() {
+        let pz = f64::from(psnap.z);
+        let in_range = is_within_range(px, py, player_radius, tx, ty, target_radius, required_range);
+        let rooted = !l2_hot_combat_core::can_move(&impairments);
+        let (has_active_cast, mid_swing) = state
+            .sessions
+            .get(&conn_id)
+            .map(|s| (s.combat.active_cast.is_some(), s.combat.swing_end_ms > now_ms))
+            .unwrap_or((false, false));
+        // An active cast rejects repeat attack requests without interrupting or queueing.
+        if has_active_cast && !target_dead && (!target_is_bot || target_attackable) {
+            let fail = encode_action_failed();
+            queue_send(&mut state.sessions, conn_id, &fail, outbound);
+            return;
+        }
+        let decision = evaluate_attack_request(&AttackRequestGate {
+            target_dead,
+            can_attack: !target_is_bot || target_attackable,
+            blocked: !talk_only && mid_swing,
+            rooted,
+            in_range,
+            same_melee_target: already_approaching_same,
+        });
+        match decision {
+            AttackRequestDecision::Ignore
+            | AttackRequestDecision::Reject
+            | AttackRequestDecision::ActionFailed => {
                 let fail = encode_action_failed();
                 queue_send(&mut state.sessions, conn_id, &fail, outbound);
                 return;
             }
-            if !talk_only && session.combat.swing_end_ms > now_ms {
-                session.combat.repeat_target_id = Some(target_u32);
-                session.combat.queued_move = None;
+            AttackRequestDecision::QueueAttack => {
+                // C4 peace-zone refusal (`AttackExec.handleUser`): check before queueing.
+                if target_is_bot
+                    && target_attackable
+                    && super::pvp::refuse_peace_zone_attack(
+                        &self.world_data,
+                        state,
+                        conn_id,
+                        player_id,
+                        (px, py, pz),
+                        (tx, ty, tz),
+                        outbound,
+                    )
+                {
+                    return;
+                }
+                if let Some(session) = state.sessions.get_mut(&conn_id) {
+                    session.combat.repeat_target_id = Some(target_u32);
+                    session.combat.queued_move = None;
+                }
                 return;
             }
-            session.player_approach = None;
-            session.skill_approach = None;
-            session.combat.queued_move = None;
+            AttackRequestDecision::AttackFromAuthoritativePosition
+            | AttackRequestDecision::StopAutomationAndAttack => {
+                // C4 peace-zone refusal (`AttackExec.handleUser`): a permitted attack on
+                // a playable bot is refused when either side stands in a peace zone.
+                if target_is_bot
+                    && target_attackable
+                    && super::pvp::refuse_peace_zone_attack(
+                        &self.world_data,
+                        state,
+                        conn_id,
+                        player_id,
+                        (px, py, pz),
+                        (tx, ty, tz),
+                        outbound,
+                    )
+                {
+                    return;
+                }
+                if let Some(session) = state.sessions.get_mut(&conn_id) {
+                    session.player_approach = None;
+                    session.skill_approach = None;
+                    session.combat.queued_move = None;
+                }
+            }
         }
 
-        if !is_within_range(px, py, player_radius, tx, ty, target_radius, required_range) {
-            if !l2_hot_combat_core::can_move(&impairments) {
-                let fail = encode_action_failed();
-                queue_send(&mut state.sessions, conn_id, &fail, outbound);
-                return;
-            }
+        if !in_range {
             begin_player_approach(
                 state,
                 conn_id,
@@ -1409,7 +1464,7 @@ fn tick_npc_aggro(state: &mut WorldState, now_ms: u64, outbound: &mut Vec<Outbou
     // Town guards engage red-name players (`NpcAggro.engageGuards` ->
     // `TownGuard.engageNearby`): positive-karma actors within 1000u (2D, no Z
     // gate in the reference); guards already in combat or dead are skipped.
-    let red_actors: Vec<u32> = state
+    let red_actors: Vec<(u32, i32)> = state
         .sessions
         .values()
         .filter_map(|session| {
@@ -1418,10 +1473,10 @@ fn tick_npc_aggro(state: &mut WorldState, now_ms: u64, outbound: &mut Vec<Outbou
             }
             let actor = session.actor.as_ref()?;
             ((actor.karma > 0) && !super::toggle_skills::is_fake_dead(session))
-                .then_some(actor.char_id as u32)
+                .then_some((actor.char_id as u32, actor.karma))
         })
         .collect();
-    for actor_id in red_actors {
+    for (actor_id, actor_karma) in red_actors {
         let Some(psnap) = state.hot_world.get_entity(actor_id) else {
             continue;
         };
@@ -1437,18 +1492,20 @@ fn tick_npc_aggro(state: &mut WorldState, now_ms: u64, outbound: &mut Vec<Outbou
             let Some(npc) = state.npc_world.npcs.get(&guard_id) else {
                 continue;
             };
-            if npc.dead || npc.combat.is_some() {
-                continue;
-            }
             let Some(gsnap) = state.hot_world.get_entity(guard_id) else {
                 continue;
             };
-            if (gsnap.flags & (FLAG_TOWN_GUARD | FLAG_ALIVE)) != (FLAG_TOWN_GUARD | FLAG_ALIVE) {
-                continue;
-            }
             let dx = f64::from(gsnap.x) - px;
             let dy = f64::from(gsnap.y) - py;
-            if dx * dx + dy * dy > TOWN_GUARD_AGGRO_RADIUS * TOWN_GUARD_AGGRO_RADIUS {
+            if !town_guard_can_engage_flags(
+                (gsnap.flags & FLAG_TOWN_GUARD) != 0,
+                (gsnap.flags & FLAG_SIEGE_GUARD) != 0,
+                actor_karma,
+                dx * dx + dy * dy,
+                npc.dead || (gsnap.flags & FLAG_ALIVE) == 0,
+                npc.combat.is_some(),
+                true,
+            ) {
                 continue;
             }
             enter_guard_combat(state, guard_id, actor_id, now_ms, outbound);
@@ -1470,7 +1527,7 @@ pub(super) fn notify_social_aggro(
         let npc = state.npc_world.npcs.get(&attacked_npc_id);
         npc.and_then(|npc| {
             let bp = npc.blueprint.as_ref()?;
-            if bp.clan_name.is_empty() || bp.help_radius <= 0.0 {
+            if bp.clan_name.is_empty() || !bp.help_radius.is_finite() || bp.help_radius <= 0.0 {
                 return None;
             }
             let snap = state.hot_world.get_entity(attacked_npc_id)?;
@@ -1508,39 +1565,41 @@ pub(super) fn notify_social_aggro(
     }
 
     let helper_ids = state.aoi_grid.query_radius(ax, ay, help_radius);
-    let radius_sq = help_radius * help_radius;
     for helper_id in helper_ids {
-        if helper_id == attacked_npc_id {
-            continue;
-        }
         let Some(helper) = state.npc_world.npcs.get(&helper_id) else {
             continue;
         };
         let Some(helper_blueprint) = helper.blueprint.as_ref() else {
             continue;
         };
-        if helper_blueprint.clan_name != attacked_clan || !helper.template.is_attackable() {
-            continue;
-        }
-        let script_call = helper.template.self_id == 12173;
-        if helper.dead || (helper.combat.is_some() && !script_call) {
-            continue;
-        }
         let Some(hsnap) = state.hot_world.get_entity(helper_id) else {
             continue;
         };
-        if (hsnap.flags & FLAG_ALIVE) == 0 {
+        let assist = can_social_assist(&SocialAssistInput {
+            helper_id: i64::from(helper_id),
+            attacked_id: i64::from(attacked_npc_id),
+            helper_is_attacked: helper_id == attacked_npc_id,
+            helper_attackable: helper.template.is_attackable(),
+            helper_dead: helper.dead || (hsnap.flags & FLAG_ALIVE) == 0,
+            helper_in_combat: helper.combat.is_some(),
+            script_call: helper.template.self_id == SOCIAL_ASSIST_SCRIPT_SELF_ID,
+            helper_clan: &helper_blueprint.clan_name,
+            attacked_clan: &attacked_clan,
+            helper_dest_id: helper
+                .combat
+                .map(|c| i64::from(c.target_id))
+                .unwrap_or(0),
+            attacker_id: i64::from(effective_attacker),
+            dx: f64::from(hsnap.x) - ax,
+            dy: f64::from(hsnap.y) - ay,
+            dz: f64::from(hsnap.z) - az,
+            radius: help_radius,
+            // Native has no hot-path geodata LOS; JS treats unloaded geodata as clear.
+            los: true,
+        });
+        if !assist {
             continue;
         }
-        let dx = f64::from(hsnap.x) - ax;
-        let dy = f64::from(hsnap.y) - ay;
-        if dx * dx + dy * dy > radius_sq {
-            continue;
-        }
-        if (f64::from(hsnap.z) - az).abs() > SOCIAL_ASSIST_MAX_Z_DIFFERENCE {
-            continue;
-        }
-        // Native has no hot-path geodata LOS; JS treats unloaded geodata as clear.
         enter_npc_combat(state, helper_id, effective_attacker, now_ms, outbound);
     }
 }
@@ -2061,19 +2120,44 @@ fn tick_single_npc_combat(
     }
 
     let target_id = combat.target_id;
-    let Some(&target_conn) = state.char_to_conn.get(&i64::from(target_id)) else {
-        end_npc_fight(state, npc_id, outbound);
-        return false;
+    let npc_siege_guard = (nsnap.flags & FLAG_SIEGE_GUARD) != 0;
+    let target_conn_opt = state.char_to_conn.get(&i64::from(target_id)).copied();
+    let target_state = match target_conn_opt {
+        None => AggroTargetState::Offline,
+        Some(tc) => match state.sessions.get(&tc) {
+            None => AggroTargetState::Stale,
+            Some(s) if super::toggle_skills::is_fake_dead(s) => AggroTargetState::FakeDead,
+            Some(s) => match (s.actor.as_ref(), state.hot_world.get_entity(target_id)) {
+                (Some(_), Some(ts)) => {
+                    if (ts.flags & FLAG_ALIVE) == 0 {
+                        AggroTargetState::Dead
+                    } else {
+                        AggroTargetState::Alive
+                    }
+                }
+                _ => AggroTargetState::Stale,
+            },
+        },
     };
-    // Npc.js ends the fight when the target is fake-dead (preserve aggro).
-    if state
-        .sessions
-        .get(&target_conn)
-        .is_some_and(super::toggle_skills::is_fake_dead)
-    {
+    let target_validity = evaluate_aggro_target_validity(&AggroTargetValidityInput {
+        target_class: AggroTargetClass::Player,
+        state: target_state,
+        is_self: target_id == npc_id,
+        siege_guard: npc_siege_guard,
+        // Temporary: FLAG_SIEGE_GUARD is never set yet; wire siege-guard hostility
+        // predicate here when siege guards enter the hot world.
+        can_guard_attack: npc_siege_guard,
+        passive_grand_boss: tmpl.self_id == PASSIVE_GRAND_BOSS_SELF_ID,
+        non_guard_siege_type: false,
+    });
+    if !target_validity.can_engage {
         end_npc_fight(state, npc_id, outbound);
         return false;
     }
+    let Some(target_conn) = target_conn_opt else {
+        end_npc_fight(state, npc_id, outbound);
+        return false;
+    };
     let Some((tsnap, player_p_def, player_evasion, player_shield_p_def, player_shield_rate, player_dex, player_radius, player_head)) =
         state.sessions.get(&target_conn).and_then(|s| {
             let a = s.actor.as_ref()?;
@@ -2093,11 +2177,6 @@ fn tick_single_npc_combat(
         end_npc_fight(state, npc_id, outbound);
         return false;
     };
-
-    if (tsnap.flags & FLAG_ALIVE) == 0 {
-        end_npc_fight(state, npc_id, outbound);
-        return false;
-    }
 
     // C4 control (Stun/Sleep/Paralyze/Fear) suspends the combat loop while
     // keeping its target/hate: the NPC stops moving and takes no actions until
@@ -3109,6 +3188,107 @@ mod tests {
         let mut out = Vec::new();
         tick_combat(&world_data, &store, &mut state, t0 + 1_000, &mut out);
         assert!(state.npc_world.npcs.get(&helper_id).unwrap().combat.is_none());
+    }
+
+    #[test]
+    fn passive_grand_boss_12002_refuses_combat_while_normal_npc_engages() {
+        let (_world_data, _store, mut state, player_id, gremlin_id, _helper_id) =
+            test_world_state_seeded(100.0, 1, 0, 0, 78);
+        let mut out = Vec::new();
+        // Positive control: normal attackable NPC enters combat.
+        enter_npc_combat(&mut state, gremlin_id, player_id, 1_000, &mut out);
+        assert!(
+            state.npc_world.npcs.get(&gremlin_id).unwrap().combat.is_some(),
+            "normal attackable NPC must engage"
+        );
+
+        // Negative: passive Grand Boss template 12002 refuses engagement.
+        let (_world_data, _store, mut state, player_id, gremlin_id, _helper_id) =
+            test_world_state_seeded(100.0, 1, 0, 0, 78);
+        {
+            let npc = state.npc_world.npcs.get_mut(&gremlin_id).unwrap();
+            let mut tmpl = (*npc.template).clone();
+            tmpl.self_id = PASSIVE_GRAND_BOSS_SELF_ID;
+            npc.template = Arc::new(tmpl);
+        }
+        let mut out = Vec::new();
+        enter_npc_combat(&mut state, gremlin_id, player_id, 1_000, &mut out);
+        assert!(
+            state.npc_world.npcs.get(&gremlin_id).unwrap().combat.is_none(),
+            "passive Grand Boss 12002 must never enter combat"
+        );
+        // Negative: offline attacker absent from sessions and hot_world refuses combat.
+        let (_world_data, _store, mut state, _player_id, gremlin_id, _helper_id) =
+            test_world_state_seeded(100.0, 1, 0, 0, 78);
+        let mut out = Vec::new();
+        enter_npc_combat(&mut state, gremlin_id, 999_999, 1_000, &mut out);
+        assert!(
+            state.npc_world.npcs.get(&gremlin_id).unwrap().combat.is_none(),
+            "offline attacker absent from sessions and hot_world must never pull an NPC"
+        );
+    }
+
+    #[test]
+    fn social_assist_respects_in_combat_and_script_12173_override() {
+        let (_world_data, _store, mut state, player_id, gremlin_id, _helper_id) =
+            test_world_state_seeded(100.0, 1, 0, 0, 78);
+        let stakato_id = state
+            .npc_world
+            .npcs
+            .values()
+            .find(|n| n.template.self_id == 794)
+            .unwrap()
+            .id;
+        set_npc_clan(&mut state, gremlin_id, "Goblin", 300.0);
+        set_npc_clan(&mut state, stakato_id, "Goblin", 300.0);
+        // Helper already in combat against the attacker: non-script helper is skipped.
+        let mut out = Vec::new();
+        enter_npc_combat(&mut state, stakato_id, player_id, 500, &mut out);
+        assert_eq!(
+            state
+                .npc_world
+                .npcs
+                .get(&stakato_id)
+                .unwrap()
+                .combat
+                .unwrap()
+                .combat_active_at_ms,
+            500
+        );
+        notify_social_aggro(&mut state, gremlin_id, player_id, 2_000, &mut out);
+        assert_eq!(
+            state
+                .npc_world
+                .npcs
+                .get(&stakato_id)
+                .unwrap()
+                .combat
+                .unwrap()
+                .combat_active_at_ms,
+            500,
+            "non-script helper already targeting attacker must not be re-entered"
+        );
+
+        // Positive control: scripted helper 12173 overrides both in-combat and dest check.
+        {
+            let npc = state.npc_world.npcs.get_mut(&stakato_id).unwrap();
+            let mut tmpl = (*npc.template).clone();
+            tmpl.self_id = SOCIAL_ASSIST_SCRIPT_SELF_ID;
+            npc.template = Arc::new(tmpl);
+        }
+        notify_social_aggro(&mut state, gremlin_id, player_id, 2_500, &mut out);
+        assert_eq!(
+            state
+                .npc_world
+                .npcs
+                .get(&stakato_id)
+                .unwrap()
+                .combat
+                .unwrap()
+                .combat_active_at_ms,
+            2_500,
+            "scripted helper 12173 must assist even when already in combat targeting attacker"
+        );
     }
 
     // Quest hooks: the damage path must dispatch `QuestService.onAttack` (with the

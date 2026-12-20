@@ -292,12 +292,12 @@
       "vectors": 22
     },
     {
-      "executed": 0,
+      "executed": 14,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 14,
       "ruleId": "aggro.social_assist",
-      "supported": 0,
+      "supported": 14,
       "unsupported": 0,
       "vectors": 14
     },
@@ -312,22 +312,22 @@
       "vectors": 4
     },
     {
-      "executed": 0,
+      "executed": 15,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 15,
       "ruleId": "aggro.target_validity",
-      "supported": 0,
+      "supported": 15,
       "unsupported": 0,
       "vectors": 15
     },
     {
-      "executed": 0,
+      "executed": 21,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 21,
       "ruleId": "aggro.town_guard",
-      "supported": 0,
+      "supported": 21,
       "unsupported": 0,
       "vectors": 21
     },
@@ -1452,12 +1452,12 @@
       "vectors": 16
     },
     {
-      "executed": 0,
+      "executed": 9,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 9,
       "ruleId": "karma.guard_engagement",
-      "supported": 0,
+      "supported": 9,
       "unsupported": 0,
       "vectors": 9
     },
@@ -3262,12 +3262,12 @@
       "vectors": 8
     },
     {
-      "executed": 0,
+      "executed": 12,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 12,
       "ruleId": "targeting.player_select_attack",
-      "supported": 0,
+      "supported": 12,
       "unsupported": 0,
       "vectors": 12
     },
@@ -3415,13 +3415,13 @@
   "schemaVersion": 1,
   "tool": "l2-c4-conformance",
   "totals": {
-    "executed": 6724,
+    "executed": 6795,
     "fail": 10,
-    "pass": 6148,
+    "pass": 6219,
     "rules": 316,
-    "rulesWithAdapter": 255,
-    "rulesWithAdapterExecution": 249,
-    "supported": 6158,
+    "rulesWithAdapter": 260,
+    "rulesWithAdapterExecution": 254,
+    "supported": 6229,
     "unsupported": 566,
     "vectors": 7428
   },

@@ -33,6 +33,7 @@ pub fn adapter(rule: &str) -> Option<AdapterFn> {
         "pvp.flag_state" => Some(pvp_flag_state),
         "pvp.relation_state" => Some(pvp_relation_state),
         "karma.pk_state" => Some(karma_pk_state),
+        "karma.guard_engagement" => Some(super::d4::aggro_town_guard),
         "karma.access_restrictions" => Some(karma_access_restrictions),
         "karma.town_travel_bot" => Some(karma_town_travel_bot),
         "party.membership_invariants" => Some(party_membership_invariants),

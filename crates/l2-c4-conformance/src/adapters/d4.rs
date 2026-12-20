@@ -96,6 +96,10 @@ pub fn adapter(rule: &str) -> Option<AdapterFn> {
         "aggro.detection" => Some(aggro_detection),
         "aggro.hate_table" => Some(aggro_hate_table),
         "aggro.spawn_grace" => Some(aggro_spawn_grace),
+        "aggro.town_guard" => Some(aggro_town_guard),
+        "aggro.target_validity" => Some(aggro_target_validity),
+        "aggro.social_assist" => Some(aggro_social_assist),
+        "targeting.player_select_attack" => Some(targeting_player_select_attack),
         "geodata.barrier_siege" => Some(geodata_barrier_siege),
         "prototype.geodata_model" => Some(prototype_geodata_model),
         "restart.location_flags" => Some(restart_location_flags),
@@ -2294,4 +2298,389 @@ fn movement_stop_move(vector: &Value) -> Outcome {
             "distSq": dist_sq,
         }),
     )
+}
+
+// ---------------------------------------------------------------------------
+// aggro.town_guard (shared with d5::karma.guard_engagement)
+// ---------------------------------------------------------------------------
+
+fn opt_str_strict<'a>(obj: &'a Value, key: &str) -> Result<Option<&'a str>, String> {
+    match obj.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(v)) => Ok(Some(v.as_str())),
+        Some(other) => Err(format!("expected string or null for '{key}', got {other}")),
+    }
+}
+
+fn opt_bool_strict(obj: &Value, key: &str, default: bool) -> Result<bool, String> {
+    match obj.get(key) {
+        None => Ok(default),
+        Some(Value::Bool(v)) => Ok(*v),
+        Some(other) => Err(format!("expected bool for '{key}', got {other}")),
+    }
+}
+
+fn opt_f64_strict(obj: &Value, key: &str) -> Result<Option<f64>, String> {
+    match obj.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::Number(n)) => n
+            .as_f64()
+            .filter(|v| v.is_finite())
+            .map(Some)
+            .ok_or_else(|| format!("non-finite number for '{key}'")),
+        Some(other) => Err(format!("expected number or null for '{key}', got {other}")),
+    }
+}
+
+pub(crate) fn aggro_town_guard(vector: &Value) -> Outcome {
+    use l2_hot_world_core::{evaluate_town_guard_engage, is_town_guard, TownGuardEngageInput};
+    let Some(inputs) = inputs_of(vector) else {
+        return Outcome::Unsupported("missing inputs".to_string());
+    };
+    let Some(expected) = expected_of(vector) else {
+        return Outcome::Unsupported("missing expected".to_string());
+    };
+    if expected.as_object().is_some_and(|m| m.is_empty()) {
+        return Outcome::Unsupported("aggro.town_guard: empty expected object".to_string());
+    }
+    let (Some(kind), Some(name)) = (s(inputs, "kind"), s(inputs, "name")) else {
+        return Outcome::Unsupported("aggro.town_guard: missing kind/name".to_string());
+    };
+    let siege_type = match opt_str_strict(inputs, "siegeType") {
+        Ok(v) => v,
+        Err(msg) => return Outcome::Unsupported(format!("aggro.town_guard: {msg}")),
+    };
+    if expected.get("canEngage").is_some() || inputs.get("karma").is_some() {
+        let (Some(karma_i64), Some(dist), Some(dead), Some(in_combat), Some(los)) = (
+            i(inputs, "karma"),
+            f(inputs, "dist"),
+            b(inputs, "dead"),
+            b(inputs, "inCombat"),
+            b(inputs, "los"),
+        ) else {
+            return Outcome::Unsupported(
+                "aggro.town_guard: missing engagement inputs".to_string(),
+            );
+        };
+        let Ok(karma) = i32::try_from(karma_i64) else {
+            return Outcome::Unsupported("aggro.town_guard: karma out of i32 range".to_string());
+        };
+        if !dist.is_finite() || dist < 0.0 {
+            return Outcome::Unsupported("aggro.town_guard: invalid dist".to_string());
+        }
+        if let Err(msg) = opt_f64_strict(inputs, "dz") {
+            return Outcome::Unsupported(format!("aggro.town_guard: {msg}"));
+        }
+        let outcome = evaluate_town_guard_engage(&TownGuardEngageInput {
+            kind,
+            name,
+            siege_type,
+            karma,
+            dist_sq: dist * dist,
+            dead,
+            in_combat,
+            los,
+        });
+        return finish_actual(
+            expected,
+            &json!({
+                "isTownGuard": outcome.is_town_guard,
+                "canEngage": outcome.can_engage,
+            }),
+        );
+    }
+    finish_actual(
+        expected,
+        &json!({ "isTownGuard": is_town_guard(kind, name, siege_type) }),
+    )
+}
+
+// ---------------------------------------------------------------------------
+// aggro.target_validity
+// ---------------------------------------------------------------------------
+
+fn aggro_target_validity(vector: &Value) -> Outcome {
+    use l2_hot_world_core::{
+        evaluate_aggro_target_validity, AggroTargetClass, AggroTargetState,
+        AggroTargetValidityInput,
+    };
+    let Some(inputs) = inputs_of(vector) else {
+        return Outcome::Unsupported("missing inputs".to_string());
+    };
+    let Some(expected) = expected_of(vector) else {
+        return Outcome::Unsupported("missing expected".to_string());
+    };
+    if expected.as_object().is_some_and(|m| m.is_empty()) {
+        return Outcome::Unsupported("aggro.target_validity: empty expected object".to_string());
+    }
+    let Some(class_str) = s(inputs, "targetClass") else {
+        return Outcome::Unsupported("aggro.target_validity: missing targetClass".to_string());
+    };
+    let target_class = match class_str {
+        "player" => AggroTargetClass::Player,
+        "hot_bot" => AggroTargetClass::HotBot,
+        "summon" => AggroTargetClass::Summon,
+        "npc" => AggroTargetClass::Npc,
+        "confusion_npc" => AggroTargetClass::ConfusionNpc,
+        "flag" => AggroTargetClass::Flag,
+        other => {
+            return Outcome::Unsupported(format!(
+                "aggro.target_validity: unknown targetClass '{other}'"
+            ));
+        }
+    };
+    let Some(state_str) = s(inputs, "state") else {
+        return Outcome::Unsupported("aggro.target_validity: missing state".to_string());
+    };
+    let state = match state_str {
+        "alive" => AggroTargetState::Alive,
+        "dead" => AggroTargetState::Dead,
+        "fake_dead" => AggroTargetState::FakeDead,
+        "offline" => AggroTargetState::Offline,
+        "stale" => AggroTargetState::Stale,
+        other => {
+            return Outcome::Unsupported(format!(
+                "aggro.target_validity: unknown state '{other}'"
+            ));
+        }
+    };
+    let (
+        Some(is_self),
+        Some(siege_guard),
+        Some(can_guard_attack),
+        Some(passive_grand_boss),
+        Some(non_guard_siege_type),
+    ) = (
+        b(inputs, "self"),
+        b(inputs, "siegeGuard"),
+        b(inputs, "canGuardAttack"),
+        b(inputs, "passiveGrandBoss"),
+        b(inputs, "nonGuardSiegeType"),
+    ) else {
+        return Outcome::Unsupported("aggro.target_validity: missing boolean inputs".to_string());
+    };
+    let out = evaluate_aggro_target_validity(&AggroTargetValidityInput {
+        target_class,
+        state,
+        is_self,
+        siege_guard,
+        can_guard_attack,
+        passive_grand_boss,
+        non_guard_siege_type,
+    });
+    finish_actual(
+        expected,
+        &json!({
+            "valid": out.valid,
+            "canEngage": out.can_engage,
+            "reason": out.reason,
+        }),
+    )
+}
+
+// ---------------------------------------------------------------------------
+// aggro.social_assist
+// ---------------------------------------------------------------------------
+
+fn aggro_social_assist(vector: &Value) -> Outcome {
+    use l2_hot_world_core::{can_social_assist, SocialAssistInput};
+    let Some(inputs) = inputs_of(vector) else {
+        return Outcome::Unsupported("missing inputs".to_string());
+    };
+    let Some(expected) = expected_of(vector) else {
+        return Outcome::Unsupported("missing expected".to_string());
+    };
+    if expected.as_object().is_some_and(|m| m.is_empty()) {
+        return Outcome::Unsupported("aggro.social_assist: empty expected object".to_string());
+    }
+    let (
+        Some(helper_id),
+        Some(attacked_id),
+        Some(helper_is_attacked),
+        Some(helper_attackable),
+        Some(helper_dead),
+        Some(helper_in_combat),
+        Some(script_call),
+        Some(helper_clan),
+        Some(attacked_clan),
+        Some(helper_dest_id),
+        Some(attacker_id),
+        Some(hx),
+        Some(hy),
+        Some(hz),
+        Some(ax),
+        Some(ay),
+        Some(az),
+        Some(radius),
+        Some(los),
+    ) = (
+        i(inputs, "helperId"),
+        i(inputs, "attackedId"),
+        b(inputs, "helperIsAttacked"),
+        b(inputs, "helperAttackable"),
+        b(inputs, "helperDead"),
+        b(inputs, "helperInCombat"),
+        b(inputs, "scriptCall"),
+        s(inputs, "helperClan"),
+        s(inputs, "attackedClan"),
+        i(inputs, "helperDestId"),
+        i(inputs, "attackerId"),
+        f(inputs, "helperX"),
+        f(inputs, "helperY"),
+        f(inputs, "helperZ"),
+        f(inputs, "attackedX"),
+        f(inputs, "attackedY"),
+        f(inputs, "attackedZ"),
+        f(inputs, "radius"),
+        b(inputs, "los"),
+    ) else {
+        return Outcome::Unsupported("aggro.social_assist: missing or mistyped inputs".to_string());
+    };
+    let assist = can_social_assist(&SocialAssistInput {
+        helper_id,
+        attacked_id,
+        helper_is_attacked,
+        helper_attackable,
+        helper_dead,
+        helper_in_combat,
+        script_call,
+        helper_clan,
+        attacked_clan,
+        helper_dest_id,
+        attacker_id,
+        dx: hx - ax,
+        dy: hy - ay,
+        dz: hz - az,
+        radius,
+        los,
+    });
+    finish_actual(expected, &json!({ "assist": assist }))
+}
+
+// ---------------------------------------------------------------------------
+// targeting.player_select_attack
+// ---------------------------------------------------------------------------
+
+fn targeting_player_select_attack(vector: &Value) -> Outcome {
+    use l2_hot_world_core::{
+        evaluate_attack_request, evaluate_player_click, AttackRequestGate, PlayerClickTarget,
+    };
+    let Some(inputs) = inputs_of(vector) else {
+        return Outcome::Unsupported("missing inputs".to_string());
+    };
+    let Some(expected) = expected_of(vector) else {
+        return Outcome::Unsupported("missing expected".to_string());
+    };
+    if expected.as_object().is_some_and(|m| m.is_empty()) {
+        return Outcome::Unsupported(
+            "targeting.player_select_attack: empty expected object".to_string(),
+        );
+    }
+    if let Some(req_val) = inputs.get("request") {
+        let Some(req) = req_val.as_str() else {
+            return Outcome::Unsupported(
+                "targeting.player_select_attack: request must be string".to_string(),
+            );
+        };
+        if req != "attack" {
+            return Outcome::Unsupported(format!(
+                "targeting.player_select_attack: unknown request '{req}'"
+            ));
+        }
+        let target_dead = match opt_bool_strict(inputs, "targetDead", false) {
+            Ok(v) => v,
+            Err(msg) => {
+                return Outcome::Unsupported(format!("targeting.player_select_attack: {msg}"))
+            }
+        };
+        let can_attack = match opt_bool_strict(inputs, "canAttack", true) {
+            Ok(v) => v,
+            Err(msg) => {
+                return Outcome::Unsupported(format!("targeting.player_select_attack: {msg}"))
+            }
+        };
+        let blocked = match opt_bool_strict(inputs, "blocked", false) {
+            Ok(v) => v,
+            Err(msg) => {
+                return Outcome::Unsupported(format!("targeting.player_select_attack: {msg}"))
+            }
+        };
+        let rooted = match opt_bool_strict(inputs, "rooted", false) {
+            Ok(v) => v,
+            Err(msg) => {
+                return Outcome::Unsupported(format!("targeting.player_select_attack: {msg}"))
+            }
+        };
+        let in_range = match opt_bool_strict(inputs, "inRange", true) {
+            Ok(v) => v,
+            Err(msg) => {
+                return Outcome::Unsupported(format!("targeting.player_select_attack: {msg}"))
+            }
+        };
+        let same_melee_target = match opt_bool_strict(inputs, "sameMeleeTarget", false) {
+            Ok(v) => v,
+            Err(msg) => {
+                return Outcome::Unsupported(format!("targeting.player_select_attack: {msg}"))
+            }
+        };
+        let decision = evaluate_attack_request(&AttackRequestGate {
+            target_dead,
+            can_attack,
+            blocked,
+            rooted,
+            in_range,
+            same_melee_target,
+        });
+        return finish_actual(expected, &json!({ "action": decision.as_str() }));
+    }
+
+    let Some(clicks_u64) = u(inputs, "clickCount") else {
+        return Outcome::Unsupported(
+            "targeting.player_select_attack: missing clickCount".to_string(),
+        );
+    };
+    let Ok(click_count) = u32::try_from(clicks_u64) else {
+        return Outcome::Unsupported(
+            "targeting.player_select_attack: clickCount out of u32 range".to_string(),
+        );
+    };
+    let Some(class_str) = s(inputs, "targetClass") else {
+        return Outcome::Unsupported(
+            "targeting.player_select_attack: missing targetClass".to_string(),
+        );
+    };
+    let target = match class_str {
+        "npc" => PlayerClickTarget::Npc,
+        "player" => PlayerClickTarget::Player,
+        "bot" => PlayerClickTarget::Bot,
+        "peddler" => PlayerClickTarget::Peddler,
+        "item" => PlayerClickTarget::Item,
+        "merchant" => PlayerClickTarget::Merchant,
+        "unknown" => PlayerClickTarget::Unknown,
+        other => {
+            return Outcome::Unsupported(format!(
+                "targeting.player_select_attack: unknown targetClass '{other}'"
+            ));
+        }
+    };
+    let same_target = match opt_bool_strict(inputs, "sameTarget", false) {
+        Ok(v) => v,
+        Err(msg) => return Outcome::Unsupported(format!("targeting.player_select_attack: {msg}")),
+    };
+    let distance = match opt_f64_strict(inputs, "distance") {
+        Ok(v) => v,
+        Err(msg) => return Outcome::Unsupported(format!("targeting.player_select_attack: {msg}")),
+    };
+    let action = evaluate_player_click(click_count, target, same_target, distance);
+    let mut actual = json!({ "action": action.as_str() });
+    if expected.get("packets").is_some() {
+        let Some(packets) = action.packets() else {
+            return Outcome::Unsupported(format!(
+                "targeting.player_select_attack: action '{}' has no packet list",
+                action.as_str()
+            ));
+        };
+        actual["packets"] = json!(packets);
+    }
+    finish_actual(expected, &actual)
 }
