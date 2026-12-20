@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "note": "Stable passing rule groups promoted to blocking (advisory first). A rule or cohesive group may be promoted here only after it passes consistently in the C4 conformance workflow (adapter supported verdict with zero fail/unsupported, linked existing tests green). --blocking exits 1 when any listed rule has fail/unsupported/missing executor result, or when any existing C4 Rust conformance test fails. Keep rule ids sorted and matching rule-registry.json; the report and report provenance hash record the exact list. Current promoted set (195 rules): previous 193-rule set plus 2 D6 data-backed rules (seven_signs.mammon_market_forge, siege.structures_and_guards). All mismatch, unsupported, all-unsupported and unadapted rules stay advisory.",
+  "note": "Stable passing rule groups promoted to blocking (advisory first). A rule or cohesive group may be promoted here only after it passes consistently in the C4 conformance workflow (adapter supported verdict with zero fail/unsupported, linked existing tests green). --blocking exits 1 when any listed rule has fail/unsupported/missing executor result, or when any existing C4 Rust conformance test fails. Keep rule ids sorted and matching rule-registry.json; the report and report provenance hash record the exact list. Current promoted set (196 rules): previous 195-rule set plus 1 D7 data-backed rule (content.hash_manifest). All mismatch, unsupported, all-unsupported and unadapted rules stay advisory.",
   "rules": [
     "adena.wire_cap",
     "aggro.festival_swarm",
@@ -26,6 +26,7 @@
     "clan_war.quartering_input",
     "clan_war.relation_bits",
     "command_channel.membership_invariants",
+    "content.hash_manifest",
     "craft.craft_level_and_learning",
     "craft.manufacture_station",
     "craft.recipe_data",

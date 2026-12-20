@@ -612,12 +612,12 @@
       "vectors": 1
     },
     {
-      "executed": 0,
+      "executed": 1,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 1,
       "ruleId": "content.hash_manifest",
-      "supported": 0,
+      "supported": 1,
       "unsupported": 0,
       "vectors": 1
     },
@@ -1712,13 +1712,13 @@
       "vectors": 2
     },
     {
-      "executed": 0,
+      "executed": 8,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 6,
       "ruleId": "npc.raid_entity_balance",
-      "supported": 0,
-      "unsupported": 0,
+      "supported": 6,
+      "unsupported": 2,
       "vectors": 8
     },
     {
@@ -1762,13 +1762,13 @@
       "vectors": 21
     },
     {
-      "executed": 0,
+      "executed": 2,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 1,
       "ruleId": "npc.strong_type_max_hp_mul",
-      "supported": 0,
-      "unsupported": 0,
+      "supported": 1,
+      "unsupported": 1,
       "vectors": 2
     },
     {
@@ -3415,14 +3415,14 @@
   "schemaVersion": 1,
   "tool": "l2-c4-conformance",
   "totals": {
-    "executed": 7294,
+    "executed": 7305,
     "fail": 10,
-    "pass": 6680,
+    "pass": 6688,
     "rules": 316,
-    "rulesWithAdapter": 294,
-    "rulesWithAdapterExecution": 287,
-    "supported": 6690,
-    "unsupported": 604,
+    "rulesWithAdapter": 297,
+    "rulesWithAdapterExecution": 290,
+    "supported": 6698,
+    "unsupported": 607,
     "vectors": 7428
   },
   "unsupported": [
@@ -5213,6 +5213,24 @@
       "message": "cross-reference NPC coefficient data audit; Lisvus/Mobius stored values are not in the permitted pure core",
       "ruleId": "exp.strong_type_reward",
       "vectorId": "npc-1"
+    },
+    {
+      "file": "npc-content-audit.json",
+      "message": "npc.raid_entity_balance: historical snapshot/mixed policy vector 'affected-templates'",
+      "ruleId": "npc.raid_entity_balance",
+      "vectorId": "affected-templates"
+    },
+    {
+      "file": "npc-content-audit.json",
+      "message": "npc.raid_entity_balance: historical snapshot/mixed policy vector 'negative-controls'",
+      "ruleId": "npc.raid_entity_balance",
+      "vectorId": "negative-controls"
+    },
+    {
+      "file": "npc-content-audit.json",
+      "message": "npc.strong_type_max_hp_mul: static cross-link audit 'reward-runtime-cross-link'",
+      "ruleId": "npc.strong_type_max_hp_mul",
+      "vectorId": "reward-runtime-cross-link"
     },
     {
       "file": "npc-death-drop.json",

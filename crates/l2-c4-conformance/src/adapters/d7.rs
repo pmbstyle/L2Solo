@@ -42,6 +42,9 @@ pub fn adapter(rule: &str) -> Option<AdapterFn> {
         "quest.quest_spawn_ownership" => Some(quest_spawn_ownership),
         "quest.bypass_event_gating" => Some(quest_bypass_event_gating),
         "npc.grand_boss_overlay" => Some(npc_grand_boss_overlay),
+        "content.hash_manifest" => Some(content_hash_manifest),
+        "npc.raid_entity_balance" => Some(npc_raid_entity_balance),
+        "npc.strong_type_max_hp_mul" => Some(npc_strong_type_max_hp_mul),
         _ => None,
     }
 }
@@ -2179,6 +2182,293 @@ fn npc_grand_boss_overlay(vector: &Value) -> Outcome {
     }
     Outcome::Unsupported(
         "npc.grand_boss_overlay: multi-file cross-audit vector pending".into(),
+    )
+}
+
+fn d7_repo_root() -> Option<std::path::PathBuf> {
+    let manifest_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    if manifest_root.join("data").is_dir() {
+        return std::fs::canonicalize(manifest_root).ok();
+    }
+    if let Ok(cwd) = std::env::current_dir() {
+        if cwd.join("data").is_dir() {
+            return std::fs::canonicalize(cwd).ok();
+        }
+        if let Some(p) = cwd.parent().filter(|p| p.join("data").is_dir()) {
+            return std::fs::canonicalize(p).ok();
+        }
+    }
+    None
+}
+
+fn d7_resolve_repo_file(root: &std::path::Path, rel: &str) -> Option<std::path::PathBuf> {
+    if rel.is_empty() || rel.contains('\0') || rel.contains('\\') {
+        return None;
+    }
+    let rel_path = std::path::Path::new(rel);
+    if !rel_path
+        .components()
+        .all(|c| matches!(c, std::path::Component::Normal(_)))
+    {
+        return None;
+    }
+    let joined = root.join(rel_path);
+    let canon = std::fs::canonicalize(joined).ok()?;
+    canon.starts_with(root).then_some(canon)
+}
+
+// ---------------------------------------------------------------------------
+// content.hash_manifest
+// ---------------------------------------------------------------------------
+
+fn content_hash_manifest(vector: &Value) -> Outcome {
+    let Some((inputs, expected)) = parts(vector) else {
+        return Outcome::Unsupported("content.hash_manifest: missing inputs/expected".into());
+    };
+    let Some(files) = inputs.get("files").and_then(Value::as_array) else {
+        return Outcome::Unsupported("content.hash_manifest: missing files".into());
+    };
+    let Some(exp_hashes) = expected.get("hashes").and_then(Value::as_object) else {
+        return Outcome::Unsupported("content.hash_manifest: missing expected.hashes".into());
+    };
+    let Some(root) = d7_repo_root() else {
+        return Outcome::Unsupported("content.hash_manifest: repo root not found".into());
+    };
+    let mut hashes = serde_json::Map::new();
+    for fv in files {
+        let Some(rel) = fv.as_str() else {
+            return Outcome::Unsupported("content.hash_manifest: non-string file path".into());
+        };
+        if hashes.contains_key(rel) {
+            return Outcome::Unsupported(format!("content.hash_manifest: duplicate path '{rel}'"));
+        }
+        let Some(path) = d7_resolve_repo_file(&root, rel) else {
+            return Outcome::Unsupported(format!("content.hash_manifest: missing/invalid file {rel}"));
+        };
+        let bytes = match std::fs::read(&path) {
+            Ok(b) => b,
+            Err(e) => return Outcome::Unsupported(format!("content.hash_manifest: read {rel}: {e}")),
+        };
+        let hex = l2_bot_economy_core::decision_sections::sha256_hex(&bytes);
+        hashes.insert(rel.to_string(), Value::String(hex));
+    }
+    let mut diffs = Vec::new();
+    for k in hashes.keys() {
+        if !exp_hashes.contains_key(k) {
+            diffs.push(format!("hashes.{k}: unexpected extra file not in expected.hashes"));
+        }
+    }
+    if !diffs.is_empty() {
+        return finish(diffs);
+    }
+    // Note: expected.snapshotCommit and expected.provenanceRule are out-of-band
+    // historical git provenance strings not verifiable from repository data bytes.
+    finish_d7_json(&Value::Object(exp_hashes.clone()), &Value::Object(hashes))
+}
+
+// ---------------------------------------------------------------------------
+// npc.raid_entity_balance
+// ---------------------------------------------------------------------------
+
+fn npc_raid_entity_balance(vector: &Value) -> Outcome {
+    use l2_hot_world_core::npc_ai::{is_raid_weakened_field, weaken_raid_stat};
+    let Some((inputs, expected)) = parts(vector) else {
+        return Outcome::Unsupported("npc.raid_entity_balance: missing inputs/expected".into());
+    };
+    let vid = vector.get("id").and_then(Value::as_str).unwrap_or("");
+    if matches!(vid, "affected-templates" | "negative-controls") {
+        return Outcome::Unsupported(format!(
+            "npc.raid_entity_balance: historical snapshot/mixed policy vector '{vid}'"
+        ));
+    }
+    if let (Some(field), Some(raw), Some(scale)) = (
+        s(inputs, "field"),
+        f(inputs, "rawValue"),
+        f(inputs, "scale"),
+    ) {
+        if !is_raid_weakened_field(field) {
+            return Outcome::Unsupported(format!("npc.raid_entity_balance: non-scaled field '{field}'"));
+        }
+        let Some(weakened) = weaken_raid_stat(raw, scale) else {
+            return Outcome::Unsupported("npc.raid_entity_balance: invalid rawValue/scale".into());
+        };
+        return finish_d7_json(expected, &serde_json::json!({ "weakened": weakened }));
+    }
+    Outcome::Unsupported("npc.raid_entity_balance: unrecognized shape".into())
+}
+
+// ---------------------------------------------------------------------------
+// npc.strong_type_max_hp_mul
+// ---------------------------------------------------------------------------
+
+fn strong_type_skill_max_hp_mul(skill_id: i32, level: i32) -> Option<f64> {
+    let semantic = l2_skills_core::skill_rules::resolve_rule(
+        skill_id, level, "", 0.0, 0.0, false, 0.0,
+    );
+    if semantic.skill_type != "passive" {
+        return None;
+    }
+    let mut mul = 1.0;
+    let mut found = false;
+    for (k, v) in &semantic.stats {
+        if k == "maxHpMul" {
+            if let l2_skills_core::skill_rules::StatValue::Num(n) = v {
+                mul *= *n;
+                found = true;
+            }
+        }
+    }
+    found.then_some(mul)
+}
+
+fn npc_strong_type_max_hp_mul(vector: &Value) -> Outcome {
+    let Some((_inputs, expected)) = parts(vector) else {
+        return Outcome::Unsupported("npc.strong_type_max_hp_mul: missing inputs/expected".into());
+    };
+    let vid = vector.get("id").and_then(Value::as_str).unwrap_or("");
+    if vid != "strong-type-census" {
+        return Outcome::Unsupported(format!(
+            "npc.strong_type_max_hp_mul: static cross-link audit '{vid}'"
+        ));
+    }
+    let Some(root) = d7_repo_root() else {
+        return Outcome::Unsupported("npc.strong_type_max_hp_mul: repo root not found".into());
+    };
+    let Some(skills_dir) = d7_resolve_repo_file(&root, "data/Npcs/Skills") else {
+        return Outcome::Unsupported("npc.strong_type_max_hp_mul: missing data/Npcs/Skills".into());
+    };
+    let Some(quest_npcs_path) = d7_resolve_repo_file(&root, "data/Pets/c4-quest-npcs.json") else {
+        return Outcome::Unsupported("npc.strong_type_max_hp_mul: missing c4-quest-npcs.json".into());
+    };
+    let mut by_npc: BTreeMap<i64, Vec<(i32, i32)>> = BTreeMap::new();
+    let mut skill_set: std::collections::BTreeSet<i32> = std::collections::BTreeSet::new();
+    let mut bindings: i64 = 0;
+    let mut scan_rows = |rows: &[Value]| -> Result<(), String> {
+        for r in rows {
+            let (Some(npc_id), Some(skill_id)) = (i(r, "npcId"), i(r, "skillId")) else {
+                return Err("row missing integer npcId/skillId".into());
+            };
+            let lvl = match r.get("level") {
+                None => 1,
+                Some(v) => v
+                    .as_i64()
+                    .and_then(|n| i32::try_from(n).ok())
+                    .ok_or_else(|| "row has invalid level".to_string())?,
+            };
+            if (4303..=4311).contains(&skill_id) {
+                let sid = i32::try_from(skill_id).map_err(|_| "skillId overflow".to_string())?;
+                bindings += 1;
+                skill_set.insert(sid);
+                by_npc.entry(npc_id).or_default().push((sid, lvl));
+            }
+        }
+        Ok(())
+    };
+    let Ok(entries) = std::fs::read_dir(&skills_dir) else {
+        return Outcome::Unsupported("npc.strong_type_max_hp_mul: cannot read Skills dir".into());
+    };
+    let mut json_paths = Vec::new();
+    for entry_res in entries {
+        let Ok(entry) = entry_res else {
+            return Outcome::Unsupported("npc.strong_type_max_hp_mul: read_dir entry error".into());
+        };
+        let path = entry.path();
+        let fname = path.file_name().and_then(|s| s.to_str()).unwrap_or("");
+        if path.extension().and_then(|s| s.to_str()) == Some("json")
+            && fname != "active.json"
+            && !fname.ends_with("_templates.json")
+        {
+            json_paths.push(path);
+        }
+    }
+    json_paths.sort();
+    for path in json_paths {
+        let Ok(raw) = std::fs::read_to_string(&path) else {
+            return Outcome::Unsupported(format!("npc.strong_type_max_hp_mul: read {}", path.display()));
+        };
+        let Ok(val) = serde_json::from_str::<Value>(&raw) else {
+            return Outcome::Unsupported(format!("npc.strong_type_max_hp_mul: parse {}", path.display()));
+        };
+        let rows = if let Some(arr) = val.as_array() {
+            arr
+        } else if let Some(arr) = val.get("rows").and_then(Value::as_array) {
+            arr
+        } else {
+            return Outcome::Unsupported(format!("npc.strong_type_max_hp_mul: unexpected shape in {}", path.display()));
+        };
+        if let Err(e) = scan_rows(rows) {
+            return Outcome::Unsupported(format!("npc.strong_type_max_hp_mul: {}: {e}", path.display()));
+        }
+    }
+    let Ok(qn_raw) = std::fs::read_to_string(&quest_npcs_path) else {
+        return Outcome::Unsupported("npc.strong_type_max_hp_mul: read c4-quest-npcs.json".into());
+    };
+    let Ok(qn_val) = serde_json::from_str::<Value>(&qn_raw) else {
+        return Outcome::Unsupported("npc.strong_type_max_hp_mul: parse c4-quest-npcs.json".into());
+    };
+    let Some(qn_skills) = qn_val.get("skills").and_then(Value::as_array) else {
+        return Outcome::Unsupported("npc.strong_type_max_hp_mul: c4-quest-npcs.json missing skills array".into());
+    };
+    if let Err(e) = scan_rows(qn_skills) {
+        return Outcome::Unsupported(format!("npc.strong_type_max_hp_mul: c4-quest-npcs.json: {e}"));
+    }
+    let multi_strong = by_npc.values().filter(|v| v.len() > 1).count() as i64;
+    let skills: Vec<i32> = skill_set.iter().copied().collect();
+    let mul_to_json = |mul: f64| -> Option<Value> {
+        if !mul.is_finite() {
+            return None;
+        }
+        if mul.fract() == 0.0 && mul >= (i64::MIN as f64) && mul < 9_223_372_036_854_775_808.0 {
+            Some(serde_json::json!(mul as i64))
+        } else {
+            Some(serde_json::json!(mul))
+        }
+    };
+    let mut canonical = serde_json::Map::new();
+    for &sid in &skills {
+        let Some(mul) = strong_type_skill_max_hp_mul(sid, 1) else {
+            return Outcome::Unsupported(format!("npc.strong_type_max_hp_mul: missing maxHpMul for {sid}"));
+        };
+        let Some(v) = mul_to_json(mul) else {
+            return Outcome::Unsupported(format!("npc.strong_type_max_hp_mul: non-finite mul for {sid}"));
+        };
+        canonical.insert(sid.to_string(), v);
+    }
+    let Some(exp_samples) = expected.get("samples").and_then(Value::as_object) else {
+        return Outcome::Unsupported("npc.strong_type_max_hp_mul: missing expected.samples".into());
+    };
+    let mut samples = serde_json::Map::new();
+    for k in exp_samples.keys() {
+        let Ok(npc_id) = k.parse::<i64>() else {
+            return Outcome::Unsupported("npc.strong_type_max_hp_mul: invalid sample npc id".into());
+        };
+        let mul = match by_npc.get(&npc_id) {
+            Some(sids) => {
+                let mut m = 1.0;
+                for &(sid, lvl) in sids {
+                    if let Some(sm) = strong_type_skill_max_hp_mul(sid, lvl) {
+                        m *= sm;
+                    }
+                }
+                m
+            }
+            None => 1.0,
+        };
+        let Some(v) = mul_to_json(mul) else {
+            return Outcome::Unsupported("npc.strong_type_max_hp_mul: non-finite sample mul".into());
+        };
+        samples.insert(k.clone(), v);
+    }
+    finish_d7_json(
+        expected,
+        &serde_json::json!({
+            "uniqueNpcs": by_npc.len(),
+            "bindings": bindings,
+            "skills": skills,
+            "multiStrong": multi_strong,
+            "canonicalMultipliers": Value::Object(canonical),
+            "samples": Value::Object(samples),
+        }),
     )
 }
 
