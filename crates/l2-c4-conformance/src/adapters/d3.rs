@@ -4168,9 +4168,26 @@ fn skill_cast_timeline(vector: &Value) -> Outcome {
         );
         return finish(diffs);
     }
-    Outcome::Unsupported(
-        "skill.cast_timeline: cool-time vector has no standalone pure-core helper".into(),
-    )
+    if let (Some(base_cool), Some(speed), Some(magic), Some(ss), Some(static_ht), Some(exp_ct)) = (
+        opt_f(inputs, "baseCoolMs"),
+        opt_f(inputs, "speed"),
+        b(inputs, "magic"),
+        b(inputs, "spiritshot"),
+        b(inputs, "staticHitTime"),
+        opt_f(exp, "coolTime"),
+    ) {
+        let mut diffs = Vec::new();
+        cmp_f(
+            "coolTime",
+            exp_ct,
+            l2_hot_combat_core::shots::compute_skill_cool_time_ms(
+                base_cool, speed, magic, ss, static_ht,
+            ),
+            &mut diffs,
+        );
+        return finish(diffs);
+    }
+    Outcome::Unsupported("skill.cast_timeline: unrecognized vector shape".into())
 }
 
 fn skill_heal(vector: &Value) -> Outcome {

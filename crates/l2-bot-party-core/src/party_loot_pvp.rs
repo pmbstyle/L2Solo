@@ -405,22 +405,7 @@ pub const SOLO_BAG_SLOTS: u32 = 40;
 
 #[inline]
 pub fn weight_penalty_grade_u64(load: u64, max_load: u64) -> u32 {
-    if max_load == 0 || load == 0 {
-        return 0;
-    }
-    let l = load as u128;
-    let m = max_load as u128;
-    if l >= m {
-        4
-    } else if l * 5 >= m * 4 {
-        3
-    } else if l * 3 >= m * 2 {
-        2
-    } else if l * 2 >= m {
-        1
-    } else {
-        0
-    }
+    u32::from(l2_c4_rules_verified::weight_penalty_grade(load, max_load))
 }
 
 /// Exact parity with `C4RulesNative.weightPenaltyGrade`.

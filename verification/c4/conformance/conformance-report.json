@@ -7,24 +7,24 @@
     "timestamps": false,
     "inputs": {
       "mapping.json": {
-        "sha256": "c71d6fda098d2454a0dee47667044a530f8c1e8e8849b29a50d21d7ec4fc7ff7",
-        "bytes": 628983
+        "sha256": "2cbcda9d2e299e5548fc421a8c5bccae25a8895036e0ad8d3fd3527642d597f8",
+        "bytes": 628987
       },
       "adapter-results.json": {
-        "sha256": "2359d8d10144384a9c8c772c4512b0a7c462ddaeb23a095016805ac2811fd3fe",
-        "bytes": 217252
+        "sha256": "84779a44e0e358bef815c5915f51c1f54e4df62bb514c4bca4ad68ad9eac1810",
+        "bytes": 214613
       },
       "existing-test-results.json": {
         "sha256": "b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6",
         "bytes": 6341
       },
       "blocking-rules.json": {
-        "sha256": "69e9059877515fd3c61da76629021a57f3b988910da68e2b6aa3d32e7c830095",
-        "bytes": 7250
+        "sha256": "4c5938a0d7d51ad112bdc7cd82833bf4362292699eca9462c64d81a6387f60b4",
+        "bytes": 7306
       },
       "runtime-wiring.json": {
-        "sha256": "6cd1ad8f8f9f9166329c9f57f436d9b7198bc3963d51625bd0793133c91ac865",
-        "bytes": 56015
+        "sha256": "55275100c58f2a0727e14ef8522b458879546972a4582a09494a585ed792085a",
+        "bytes": 56587
       },
       "handoff-notes.md": {
         "sha256": "fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e",
@@ -50,9 +50,9 @@
       "executed": 300,
       "notExecuted": 16,
       "byStatus": {
-        "pass": 214,
+        "pass": 216,
         "fail": 4,
-        "unsupported": 82,
+        "unsupported": 80,
         "not-executed": 16
       },
       "byConformanceClass": {
@@ -78,10 +78,10 @@
       "files": 103,
       "total": 7428,
       "adapterHandled": 7305,
-      "adapterSupported": 6791,
-      "adapterPass": 6781,
+      "adapterSupported": 6805,
+      "adapterPass": 6795,
       "adapterFail": 10,
-      "adapterUnsupported": 514,
+      "adapterUnsupported": 500,
       "executableByExistingOracleTests": 626,
       "fileLevelByExistingOracleTests": 626,
       "executedByExistingOracleTests": 549,
@@ -104,16 +104,16 @@
         "vectorsUpperBound": 496
       },
       "union": {
-        "lowerBound": 6844,
-        "upperBound": 6844,
+        "lowerBound": 6858,
+        "upperBound": 6858,
         "exact": true
       },
       "coverage": {
-        "adapterVerdictPct": 91.42,
+        "adapterVerdictPct": 91.61,
         "adapterHandledPct": 98.34,
         "existingOracleTestsPct": 7.39,
-        "combinedLowerBoundPct": 92.14,
-        "combinedUpperBoundPct": 92.14
+        "combinedLowerBoundPct": 92.33,
+        "combinedUpperBoundPct": 92.33
       },
       "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7428 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
     },
@@ -130,17 +130,17 @@
       "rulesWithAdapter": 297,
       "rulesExecuted": 297,
       "rulesSupported": 294,
-      "rulesFullyPassing": 211,
+      "rulesFullyPassing": 213,
       "rulesWithFailures": 4,
-      "rulesWithUnsupported": 83,
+      "rulesWithUnsupported": 81,
       "rulesAllUnsupported": 3,
       "vectors": 7428,
       "executed": 7305,
-      "supported": 6791,
+      "supported": 6805,
       "rulesWithAdapterExecution": 294,
-      "pass": 6781,
+      "pass": 6795,
       "fail": 10,
-      "unsupported": 514
+      "unsupported": 500
     },
     "failures": {
       "adapter": 10,
@@ -163,8 +163,8 @@
       "openRules": 0
     },
     "unsupported": {
-      "vectors": 514,
-      "rules": 83,
+      "vectors": 500,
+      "rules": 81,
       "allUnsupportedRules": 3,
       "allUnsupportedVectors": 80
     },
@@ -182,13 +182,13 @@
     },
     "blocking": {
       "configured": true,
-      "rules": 214,
+      "rules": 216,
       "status": "pass",
       "existingTestsPass": true,
       "violations": 0,
       "runtimeWiring": {
-        "total": 214,
-        "runtimeWired": 160,
+        "total": 216,
+        "runtimeWired": 162,
         "coreOnly": 48,
         "dataOnly": 6
       }
@@ -197,11 +197,11 @@
   "groups": {
     "advisory": {
       "description": "All mapped rules that are not listed in blocking-rules.json, together with adapter vector mismatches, unsupported vectors, uncovered/handoff items and runtime-path rules, are advisory: reported in conformance-report.{json,md} and uploaded as a CI artifact, but never fail the workflow.",
-      "ruleCount": 102
+      "ruleCount": 100
     },
     "blocking": {
       "description": "Blocking gate: the six existing C4 Rust conformance test binaries (always blocking and also exercised by pr-checks.yml) plus every rule id listed in blocking-rules.json. A blocking run fails when any existing test fails or the run is incomplete, or when any listed rule has a failing/unsupported vector or no passing executor result.",
-      "ruleCount": 214,
+      "ruleCount": 216,
       "rules": [
         "adena.wire_cap",
         "aggro.festival_swarm",
@@ -250,6 +250,7 @@
         "death.lucky_protection",
         "death.no_penalty_contexts",
         "death.penalty_context_derivation",
+        "death.quarter_penalty",
         "drop.amount_roll",
         "drop.chance_roll",
         "drop.deep_blue",
@@ -379,6 +380,7 @@
         "siege.relation_bits",
         "siege.structures_and_guards",
         "siege.zone_and_territory",
+        "skill.cast_timeline",
         "skill.cp_and_balance",
         "skill.item_skill_use",
         "skill.lethal_strike",
@@ -433,13 +435,13 @@
       "rules": 298,
       "executed": 298,
       "notExecuted": 0,
-      "passing": 214,
+      "passing": 216,
       "failing": 4,
-      "unsupported": 80,
+      "unsupported": 78,
       "byStatus": {
-        "pass": 214,
+        "pass": 216,
         "fail": 4,
-        "unsupported": 80,
+        "unsupported": 78,
         "not-executed": 0
       },
       "oracleVectors": {
@@ -447,18 +449,18 @@
         "executableByExistingOracleTests": 626,
         "executedByExistingOracleTests": 549,
         "adapterHandled": 7303,
-        "adapterSupported": 6791,
-        "unionLowerBound": 6844,
-        "unionUpperBound": 6844
+        "adapterSupported": 6805,
+        "unionLowerBound": 6858,
+        "unionUpperBound": 6858
       },
       "adapter": {
         "rulesWithAdapter": 295,
         "rulesExecuted": 295,
-        "supported": 6791,
+        "supported": 6805,
         "executed": 7303,
-        "pass": 6781,
+        "pass": 6795,
         "fail": 10,
-        "unsupported": 512,
+        "unsupported": 498,
         "allUnsupportedRules": 1
       },
       "existingTests": {
@@ -687,13 +689,13 @@
       "rules": 51,
       "executed": 51,
       "notExecuted": 0,
-      "passing": 42,
+      "passing": 43,
       "failing": 2,
-      "unsupported": 7,
+      "unsupported": 6,
       "byStatus": {
-        "pass": 42,
+        "pass": 43,
         "fail": 2,
-        "unsupported": 7,
+        "unsupported": 6,
         "not-executed": 0
       },
       "oracleVectors": {
@@ -701,18 +703,18 @@
         "executableByExistingOracleTests": 68,
         "executedByExistingOracleTests": 54,
         "adapterHandled": 2021,
-        "adapterSupported": 1918,
-        "unionLowerBound": 1918,
-        "unionUpperBound": 1918
+        "adapterSupported": 1926,
+        "unionLowerBound": 1926,
+        "unionUpperBound": 1926
       },
       "adapter": {
         "rulesWithAdapter": 51,
         "rulesExecuted": 51,
-        "supported": 1918,
+        "supported": 1926,
         "executed": 2021,
-        "pass": 1912,
+        "pass": 1920,
         "fail": 6,
-        "unsupported": 103,
+        "unsupported": 95,
         "allUnsupportedRules": 1
       },
       "existingTests": {
@@ -775,13 +777,13 @@
       "rules": 71,
       "executed": 71,
       "notExecuted": 0,
-      "passing": 50,
+      "passing": 51,
       "failing": 0,
-      "unsupported": 21,
+      "unsupported": 20,
       "byStatus": {
-        "pass": 50,
+        "pass": 51,
         "fail": 0,
-        "unsupported": 21,
+        "unsupported": 20,
         "not-executed": 0
       },
       "oracleVectors": {
@@ -789,18 +791,18 @@
         "executableByExistingOracleTests": 78,
         "executedByExistingOracleTests": 78,
         "adapterHandled": 2236,
-        "adapterSupported": 2097,
-        "unionLowerBound": 2102,
-        "unionUpperBound": 2102
+        "adapterSupported": 2103,
+        "unionLowerBound": 2108,
+        "unionUpperBound": 2108
       },
       "adapter": {
         "rulesWithAdapter": 70,
         "rulesExecuted": 70,
-        "supported": 2097,
+        "supported": 2103,
         "executed": 2236,
-        "pass": 2097,
+        "pass": 2103,
         "fail": 0,
-        "unsupported": 139,
+        "unsupported": 133,
         "allUnsupportedRules": 0
       },
       "existingTests": {
@@ -1046,10 +1048,10 @@
     "files": 103,
     "total": 7428,
     "adapterHandled": 7305,
-    "adapterSupported": 6791,
-    "adapterPass": 6781,
+    "adapterSupported": 6805,
+    "adapterPass": 6795,
     "adapterFail": 10,
-    "adapterUnsupported": 514,
+    "adapterUnsupported": 500,
     "executableByExistingOracleTests": 626,
     "fileLevelByExistingOracleTests": 626,
     "executedByExistingOracleTests": 549,
@@ -1072,16 +1074,16 @@
       "vectorsUpperBound": 496
     },
     "union": {
-      "lowerBound": 6844,
-      "upperBound": 6844,
+      "lowerBound": 6858,
+      "upperBound": 6858,
       "exact": true
     },
     "coverage": {
-      "adapterVerdictPct": 91.42,
+      "adapterVerdictPct": 91.61,
       "adapterHandledPct": 98.34,
       "existingOracleTestsPct": 7.39,
-      "combinedLowerBoundPct": 92.14,
-      "combinedUpperBoundPct": 92.14
+      "combinedLowerBoundPct": 92.33,
+      "combinedUpperBoundPct": 92.33
     },
     "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7428 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
   },
@@ -1178,17 +1180,17 @@
     "rulesWithAdapter": 297,
     "rulesExecuted": 297,
     "rulesSupported": 294,
-    "rulesFullyPassing": 211,
+    "rulesFullyPassing": 213,
     "rulesWithFailures": 4,
-    "rulesWithUnsupported": 83,
+    "rulesWithUnsupported": 81,
     "rulesAllUnsupported": 3,
     "vectors": 7428,
     "executed": 7305,
-    "supported": 6791,
+    "supported": 6805,
     "rulesWithAdapterExecution": 294,
-    "pass": 6781,
+    "pass": 6795,
     "fail": 10,
-    "unsupported": 514
+    "unsupported": 500
   },
   "failures": [
     {
@@ -1895,9 +1897,9 @@
     }
   },
   "unsupported": {
-    "vectors": 514,
-    "rules": 83,
-    "withMatchingDivergence": 61,
+    "vectors": 500,
+    "rules": 81,
+    "withMatchingDivergence": 60,
     "allUnsupported": {
       "count": 3,
       "vectors": 80,
@@ -2397,41 +2399,6 @@
           "label": "adapter limitation (not a mismatch)",
           "crosswalkApplied": false,
           "note": "adapter limitation (not a mismatch); related documented divergence(s): skill.heal#1, skill.heal#2"
-        }
-      },
-      {
-        "ruleId": "death.quarter_penalty",
-        "vectors": 8,
-        "messages": [
-          "expected bps missing"
-        ],
-        "matchingDivergenceIds": [
-          "death.quarter_penalty#1",
-          "death.quarter_penalty#2"
-        ],
-        "divergences": [
-          {
-            "id": "death.quarter_penalty#1",
-            "classification": "runtime_gap",
-            "severity": "medium",
-            "summary": "Final reference target: enemy/war relation in either direction (outgoing || incoming || real-enemy/victim flags) or Seven Signs festival death quarters the linear taper to 25% (quartered percent = percent/4, halfBps = bps/4, loss = floor(span*halfBps/80000)); same pledge/alliance is friendly and does not quarter; gated peaceCell zero applies only when enemy relation holds; victim-flag exact flags are finalized as the four-build reference defaults. Public emulators and frozen native runtime still derive only the outgoing clan-war relation and use the retired 10/7/4 bracket quartering; runtime alignment is a Goal v15 one-pass clean-core runtime-equivalence obligation (#295).",
-            "issue": "https://github.com/TON14/L2Solo/issues/295"
-          },
-          {
-            "id": "death.quarter_penalty#2",
-            "classification": "reference_divergence",
-            "severity": "low",
-            "summary": "Lisvus divides the linear percent by 4 before rounding; Mobius rounds then floors /4; pre-cutover JS and frozen runtime use the retired bracket-based quartering. The v2.1 canonical model applies exact 25% to the taper and truncates; recorded clean-core divergence (DEC-18/DEC-26).",
-            "issue": "https://github.com/TON14/L2Solo/issues/295"
-          }
-        ],
-        "allUnsupported": false,
-        "existingTestExecutable": true,
-        "assessment": {
-          "verdict": "unsupported",
-          "label": "adapter limitation (not a mismatch)",
-          "crosswalkApplied": false,
-          "note": "adapter limitation (not a mismatch); related documented divergence(s): death.quarter_penalty#1, death.quarter_penalty#2"
         }
       },
       {
@@ -2985,23 +2952,6 @@
           "label": "adapter limitation (not a mismatch)",
           "crosswalkApplied": false,
           "note": "adapter limitation (not a mismatch); related documented divergence(s): skill.area_and_party_targets#1, skill.area_and_party_targets#2"
-        }
-      },
-      {
-        "ruleId": "skill.cast_timeline",
-        "vectors": 6,
-        "messages": [
-          "skill.cast_timeline: cool-time vector has no standalone pure-core helper"
-        ],
-        "matchingDivergenceIds": [],
-        "divergences": [],
-        "allUnsupported": false,
-        "existingTestExecutable": true,
-        "assessment": {
-          "verdict": "unsupported",
-          "label": "adapter limitation (not a mismatch)",
-          "crosswalkApplied": false,
-          "note": "adapter limitation (not a mismatch); no matching reference divergence"
         }
       },
       {
@@ -4801,54 +4751,6 @@
         "vectorId": "lisvus-config-defaults",
         "file": "npc-death-drop.json",
         "message": "death.npc_kill_item_drop: static config-defaults audit vector"
-      },
-      {
-        "ruleId": "death.quarter_penalty",
-        "vectorId": "quarter-l19",
-        "file": "death-exp-loss.json",
-        "message": "expected bps missing"
-      },
-      {
-        "ruleId": "death.quarter_penalty",
-        "vectorId": "quarter-l2",
-        "file": "death-exp-loss.json",
-        "message": "expected bps missing"
-      },
-      {
-        "ruleId": "death.quarter_penalty",
-        "vectorId": "quarter-l20",
-        "file": "death-exp-loss.json",
-        "message": "expected bps missing"
-      },
-      {
-        "ruleId": "death.quarter_penalty",
-        "vectorId": "quarter-l39",
-        "file": "death-exp-loss.json",
-        "message": "expected bps missing"
-      },
-      {
-        "ruleId": "death.quarter_penalty",
-        "vectorId": "quarter-l4",
-        "file": "death-exp-loss.json",
-        "message": "expected bps missing"
-      },
-      {
-        "ruleId": "death.quarter_penalty",
-        "vectorId": "quarter-l40",
-        "file": "death-exp-loss.json",
-        "message": "expected bps missing"
-      },
-      {
-        "ruleId": "death.quarter_penalty",
-        "vectorId": "quarter-l48",
-        "file": "death-exp-loss.json",
-        "message": "expected bps missing"
-      },
-      {
-        "ruleId": "death.quarter_penalty",
-        "vectorId": "quarter-l5",
-        "file": "death-exp-loss.json",
-        "message": "expected bps missing"
       },
       {
         "ruleId": "drop.ground_scatter_and_instances",
@@ -6999,42 +6901,6 @@
         "message": "skill.area_and_party_targets: target selection lives in l2-server skills.rs"
       },
       {
-        "ruleId": "skill.cast_timeline",
-        "vectorId": "cool-cool-1000-speed500",
-        "file": "skill-restore.json",
-        "message": "skill.cast_timeline: cool-time vector has no standalone pure-core helper"
-      },
-      {
-        "ruleId": "skill.cast_timeline",
-        "vectorId": "cool-cool-3000",
-        "file": "skill-restore.json",
-        "message": "skill.cast_timeline: cool-time vector has no standalone pure-core helper"
-      },
-      {
-        "ruleId": "skill.cast_timeline",
-        "vectorId": "cool-cool-3000-physical",
-        "file": "skill-restore.json",
-        "message": "skill.cast_timeline: cool-time vector has no standalone pure-core helper"
-      },
-      {
-        "ruleId": "skill.cast_timeline",
-        "vectorId": "cool-cool-3000-spiritshot",
-        "file": "skill-restore.json",
-        "message": "skill.cast_timeline: cool-time vector has no standalone pure-core helper"
-      },
-      {
-        "ruleId": "skill.cast_timeline",
-        "vectorId": "cool-cool-3000-static",
-        "file": "skill-restore.json",
-        "message": "skill.cast_timeline: cool-time vector has no standalone pure-core helper"
-      },
-      {
-        "ruleId": "skill.cast_timeline",
-        "vectorId": "cool-cool-zero",
-        "file": "skill-restore.json",
-        "message": "skill.cast_timeline: cool-time vector has no standalone pure-core helper"
-      },
-      {
         "ruleId": "skill.cleanse_cancel_bane",
         "vectorId": "bane-level-0",
         "file": "skill-restore.json",
@@ -7824,6 +7690,7 @@
       "death.lucky_protection",
       "death.no_penalty_contexts",
       "death.penalty_context_derivation",
+      "death.quarter_penalty",
       "drop.amount_roll",
       "drop.chance_roll",
       "drop.deep_blue",
@@ -7953,6 +7820,7 @@
       "siege.relation_bits",
       "siege.structures_and_guards",
       "siege.zone_and_territory",
+      "skill.cast_timeline",
       "skill.cp_and_balance",
       "skill.item_skill_use",
       "skill.lethal_strike",
@@ -8271,6 +8139,12 @@
       },
       {
         "ruleId": "death.penalty_context_derivation",
+        "status": "pass",
+        "wiring": "runtime-wired",
+        "reasons": []
+      },
+      {
+        "ruleId": "death.quarter_penalty",
         "status": "pass",
         "wiring": "runtime-wired",
         "reasons": []
@@ -9050,6 +8924,12 @@
         "reasons": []
       },
       {
+        "ruleId": "skill.cast_timeline",
+        "status": "pass",
+        "wiring": "runtime-wired",
+        "reasons": []
+      },
+      {
         "ruleId": "skill.cp_and_balance",
         "status": "pass",
         "wiring": "core-only",
@@ -9279,8 +9159,8 @@
       }
     ],
     "runtimeWiring": {
-      "total": 214,
-      "runtimeWired": 160,
+      "total": 216,
+      "runtimeWired": 162,
       "coreOnly": 48,
       "dataOnly": 6
     },
@@ -9957,7 +9837,7 @@
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/295",
       "knownDivergences": 2,
-      "reason": "vector-executable: existing fixture-corpus test(s) caps_and_c4_rule_vectors_match_rust, death_exp_loss_vectors_match_c4_reference, exp_death_loss_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/12 oracle vectors executed); l2-c4-conformance adapter supported 4/12 vectors (pass 4, fail 0, unsupported 8).",
+      "reason": "vector-executable: existing fixture-corpus test(s) caps_and_c4_rule_vectors_match_rust, death_exp_loss_vectors_match_c4_reference, exp_death_loss_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/12 oracle vectors executed); l2-c4-conformance adapter supported 12/12 vectors (pass 12, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-c4-rules-verified/src/lib.rs::death_exp_loss_bps"
@@ -9967,11 +9847,11 @@
           "crates/l2-server/src/game_server/death.rs::on_player_died"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
-      "status": "unsupported",
+      "status": "pass",
       "reasons": [
-        "adapter: 8 vector(s) unsupported",
+        "adapter: 12/12 vector(s) passed",
         "existing tests: 3 passed"
       ],
       "oracleVectors": {
@@ -9979,9 +9859,9 @@
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 12,
-        "adapterSupported": 4,
-        "unionLowerBound": 4,
-        "unionUpperBound": 4
+        "adapterSupported": 12,
+        "unionLowerBound": 12,
+        "unionUpperBound": 12
       },
       "oracleFiles": [
         "oracle-vectors/death-exp-loss.json"
@@ -9990,34 +9870,7 @@
         "death.quarter_penalty#1",
         "death.quarter_penalty#2"
       ],
-      "divergenceAssessment": {
-        "kind": "unsupported",
-        "verdict": "unsupported",
-        "label": "adapter limitation (not a mismatch)",
-        "matchingDivergenceIds": [
-          "death.quarter_penalty#1",
-          "death.quarter_penalty#2"
-        ],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "adapter limitation (not a mismatch); related documented divergence(s): death.quarter_penalty#1, death.quarter_penalty#2",
-        "divergences": [
-          {
-            "id": "death.quarter_penalty#1",
-            "classification": "runtime_gap",
-            "severity": "medium",
-            "summary": "Final reference target: enemy/war relation in either direction (outgoing || incoming || real-enemy/victim flags) or Seven Signs festival death quarters the linear taper to 25% (quartered percent = percent/4, halfBps = bps/4, loss = floor(span*halfBps/80000)); same pledge/alliance is friendly and does not quarter; gated peaceCell zero applies only when enemy relation holds; victim-flag exact flags are finalized as the four-build reference defaults. Public emulators and frozen native runtime still derive only the outgoing clan-war relation and use the retired 10/7/4 bracket quartering; runtime alignment is a Goal v15 one-pass clean-core runtime-equivalence obligation (#295).",
-            "issue": "https://github.com/TON14/L2Solo/issues/295"
-          },
-          {
-            "id": "death.quarter_penalty#2",
-            "classification": "reference_divergence",
-            "severity": "low",
-            "summary": "Lisvus divides the linear percent by 4 before rounding; Mobius rounds then floors /4; pre-cutover JS and frozen runtime use the retired bracket-based quartering. The v2.1 canonical model applies exact 25% to the taper and truncates; recorded clean-core divergence (DEC-18/DEC-26).",
-            "issue": "https://github.com/TON14/L2Solo/issues/295"
-          }
-        ]
-      },
+      "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -10031,10 +9884,10 @@
         "hasAdapter": true,
         "vectors": 12,
         "executed": 12,
-        "supported": 4,
-        "pass": 4,
+        "supported": 12,
+        "pass": 12,
         "fail": 0,
-        "unsupported": 8,
+        "unsupported": 0,
         "allUnsupported": false
       },
       "existingTests": {
@@ -21018,7 +20871,7 @@
       "leanStatus": "math-model",
       "issue": "https://github.com/TON14/L2Solo/issues/293",
       "knownDivergences": 0,
-      "reason": "vector-executable: existing fixture-corpus test(s) combat_attack_time_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/17 oracle vectors executed); l2-c4-conformance adapter supported 11/17 vectors (pass 11, fail 0, unsupported 6).",
+      "reason": "vector-executable: existing fixture-corpus test(s) combat_attack_time_vectors_match_rust exercise this rule; fixture coverage does not execute oracle vectors at vector level (0/17 oracle vectors executed); l2-c4-conformance adapter supported 17/17 vectors (pass 17, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-hot-combat-core/src/lib.rs::calc_remote_atk_time",
@@ -21033,11 +20886,11 @@
           "crates/l2-server/src/game_server/skills_list.rs::restore_skill_cooldowns"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
-      "status": "unsupported",
+      "status": "pass",
       "reasons": [
-        "adapter: 6 vector(s) unsupported",
+        "adapter: 17/17 vector(s) passed",
         "existing tests: 1 passed"
       ],
       "oracleVectors": {
@@ -21045,24 +20898,15 @@
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 17,
-        "adapterSupported": 11,
-        "unionLowerBound": 11,
-        "unionUpperBound": 11
+        "adapterSupported": 17,
+        "unionLowerBound": 17,
+        "unionUpperBound": 17
       },
       "oracleFiles": [
         "oracle-vectors/skill-restore.json"
       ],
       "referenceDivergenceIds": [],
-      "divergenceAssessment": {
-        "kind": "unsupported",
-        "verdict": "unsupported",
-        "label": "adapter limitation (not a mismatch)",
-        "matchingDivergenceIds": [],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "adapter limitation (not a mismatch); no matching reference divergence",
-        "divergences": []
-      },
+      "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -21074,10 +20918,10 @@
         "hasAdapter": true,
         "vectors": 17,
         "executed": 17,
-        "supported": 11,
-        "pass": 11,
+        "supported": 17,
+        "pass": 17,
         "fail": 0,
-        "unsupported": 6,
+        "unsupported": 0,
         "allUnsupported": false
       },
       "existingTests": {
