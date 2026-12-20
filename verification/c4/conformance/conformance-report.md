@@ -10,6 +10,7 @@
 | adapter-results.json | `8db3ff64795c7799d69a9a5edd0e41cf9e51c0b22118a713fbf3813ecb11601a` | 221,581 |
 | existing-test-results.json | `b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6` | 6,341 |
 | blocking-rules.json | `d3812bbc1d959128f6c69c33b8ec2eb1b808262728f6c8b1efd96c82759cdc80` | 7,107 |
+| runtime-wiring.json | `f78a05467da7b22b27a21879399e78409ee1abbd35de0a040344149fcaec5006` | 53,911 |
 | handoff-notes.md | `fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e` | 65,969 |
 | verification/c4/reference-divergences.json | `35e489fa76b737c37f57cb5468a85e49372a3d8b3ccd15e2a988678094514627` | 738,814 |
 | divergence-crosswalk.json | `acdd59d6daa26b8b0aefec301a5bc47c1625c2dcf86a2eb048f9bc68dffedb2b` | 2,876 |
@@ -39,6 +40,7 @@
 | Model correction status | 11 decision(s); pending model correction: 0 rule(s) (-); follow-up: 0; open: 0 |
 | Pending model correction rules | none |
 | Blocking gate | PASS - 209 blocking rule(s) configured; existing tests pass |
+| Runtime wiring breakdown | runtime-wired 151 / core-only 52 / data-only 6 (total 209) |
 
 ## Advisory vs blocking groups
 
@@ -50,217 +52,217 @@ Every rule starts advisory. A rule or cohesive group is promoted to `blocking-ru
 
 ### Blocking rule gate
 
-| Rule | Status | Reasons |
-| --- | --- | --- |
-| `adena.wire_cap` | pass | - |
-| `aggro.festival_swarm` | pass | - |
-| `aggro.social_assist` | pass | - |
-| `aggro.spawn_grace` | pass | - |
-| `aggro.target_validity` | pass | - |
-| `aggro.town_guard` | pass | - |
-| `alliance.identity_and_relations` | pass | - |
-| `arena.buff_eligibility` | pass | - |
-| `arena.combat_isolation` | pass | - |
-| `arena.duel_state_machine` | pass | - |
-| `clan.creation_requirements` | pass | - |
-| `clan.dissolve` | pass | - |
-| `clan.invite_acceptance` | pass | - |
-| `clan.invite_conditions` | pass | - |
-| `clan.join_cooldown` | pass | - |
-| `clan.level_requirements` | pass | - |
-| `clan.member_limit` | pass | - |
-| `clan.membership_exit` | pass | - |
-| `clan.name_validation` | pass | - |
-| `clan.privileges` | pass | - |
-| `clan_hall.auction_and_rent` | pass | - |
-| `clan_war.declaration_requirements` | pass | - |
-| `clan_war.direction_and_state` | pass | - |
-| `clan_war.quartering_input` | pass | - |
-| `clan_war.relation_bits` | pass | - |
-| `command_channel.membership_invariants` | pass | - |
-| `content.hash_manifest` | pass | - |
-| `craft.craft_level_and_learning` | pass | - |
-| `craft.manufacture_station` | pass | - |
-| `craft.recipe_data` | pass | - |
-| `crit.physical_skill` | pass | - |
-| `damage.blow_formula` | pass | - |
-| `damage.life_steal` | pass | - |
-| `damage.magic_formula` | pass | - |
-| `damage.physical_formula` | pass | - |
-| `damage.physical_skill_resolution` | pass | - |
-| `damage.reflection` | pass | - |
-| `data.c4_table_schema` | pass | - |
-| `death.exp_loss_brackets` | pass | - |
-| `death.karma_item_drop` | pass | - |
-| `death.level_interval_rounding` | pass | - |
-| `death.lucky_protection` | pass | - |
-| `death.no_penalty_contexts` | pass | - |
-| `death.penalty_context_derivation` | pass | - |
-| `drop.amount_roll` | pass | - |
-| `drop.chance_roll` | pass | - |
-| `drop.deep_blue` | pass | - |
-| `drop.group_rate` | pass | - |
-| `drop.item_selection` | pass | - |
-| `effect.buff_slot_limits` | pass | - |
-| `enchant.chance_and_safe` | pass | - |
-| `enchant.crystal_yield` | pass | - |
-| `enchant.outcome_and_break` | pass | - |
-| `enchant.stat_scaling` | pass | - |
-| `enchant.valid_target` | pass | - |
-| `event.seven_signs_festival_kill` | pass | - |
-| `exp.acquired_exp` | pass | - |
-| `exp.kill_pipeline_rounding` | pass | - |
-| `exp.kill_reward_eligibility` | pass | - |
-| `exp.level_gap_factor` | pass | - |
-| `exp.overhit_bonus` | pass | - |
-| `exp.party_bonus_table` | pass | - |
-| `exp.party_shares` | pass | - |
-| `exp.party_valid_cutoff` | pass | - |
-| `fishing.extractable_catch` | pass | - |
-| `geodata.astar_heuristic` | pass | - |
-| `geodata.cell_step_rule` | pass | - |
-| `geodata.region_cell_index` | pass | - |
-| `hit.attack_timing` | pass | - |
-| `hit.blow_land` | pass | - |
-| `hit.cast_break` | pass | - |
-| `hit.effect_land` | pass | - |
-| `hit.lethal_strike` | pass | - |
-| `hit.night` | pass | - |
-| `hit.physical` | pass | - |
-| `hit.shield_block` | pass | - |
-| `inventory.capacity` | pass | - |
-| `inventory.pickup_capacity` | pass | - |
-| `inventory.slot_accounting` | pass | - |
-| `inventory.weight_limit_and_penalty` | pass | - |
-| `item.data_reference_integrity` | pass | - |
-| `karma.exp_wash` | pass | - |
-| `karma.guard_engagement` | pass | - |
-| `karma.town_travel_bot` | pass | - |
-| `magic.resist_outcome` | pass | - |
-| `magic.success_rate` | pass | - |
-| `manor.harvest_chance_and_yield` | pass | - |
-| `manor.seed_catalog` | pass | - |
-| `manor.sow_chance` | pass | - |
-| `math.f64_rounding` | pass | - |
-| `movement.fall_damage` | pass | - |
-| `movement.heading` | pass | - |
-| `movement.player_destination` | pass | - |
-| `movement.stop_move` | pass | - |
-| `movement.underground_snap` | pass | - |
-| `movement.validate_position` | pass | - |
-| `npc.ai.wander_return` | pass | - |
-| `npc.strong_type_max_hp` | pass | - |
-| `party.distribution_mode` | pass | - |
-| `party.group_scope` | pass | - |
-| `party.loot_allocation` | pass | - |
-| `party.non_hostility` | pass | - |
-| `pet.damage_share` | pass | - |
-| `pet.death_loss` | pass | - |
-| `pet.level_penalty` | pass | - |
-| `pet.owner_share` | pass | - |
-| `pet.xp_rates_and_caps` | pass | - |
-| `progression.exp_cap_award` | pass | - |
-| `progression.level_resolution` | pass | - |
-| `progression.level_up_skills` | pass | - |
-| `progression.max_level` | pass | - |
-| `progression.overcap_policy` | pass | - |
-| `pvp.damage_multiplier` | pass | - |
-| `pvp.flag_trigger` | pass | - |
-| `pvp.kill_credit` | pass | - |
-| `pvp.relation_state` | pass | - |
-| `pvp.zone_suppression` | pass | - |
-| `quest.adena_scaling` | pass | - |
-| `quest.beginner_reward_policy` | pass | - |
-| `quest.clan_sp_reward` | pass | - |
-| `quest.declarative_cashout_bonus` | pass | - |
-| `quest.declarative_deliver_gather` | pass | - |
-| `quest.declarative_exchange_convert` | pass | - |
-| `quest.declarative_requirements` | pass | - |
-| `quest.declarative_reward_choice` | pass | - |
-| `quest.definition_integrity` | pass | - |
-| `quest.first_profession_transfer` | pass | - |
-| `quest.forest_watch_chain` | pass | - |
-| `quest.hook_dispatch` | pass | - |
-| `quest.item_rewards` | pass | - |
-| `quest.kill_credit` | pass | - |
-| `quest.reward_scaling` | pass | - |
-| `quest.state_machine` | pass | - |
-| `regen.tick_formula` | pass | - |
-| `req.bitmask_evaluator` | pass | - |
-| `req.condition_flags` | pass | - |
-| `req.gear_requirements` | pass | - |
-| `restart.chaotic_point` | pass | - |
-| `restart.escape_recall` | pass | - |
-| `restart.location_flags` | pass | - |
-| `restart.revive_state` | pass | - |
-| `restart.town_destination` | pass | - |
-| `resurrect.death_restoration` | pass | - |
-| `resurrect.entitlement_lifecycle` | pass | - |
-| `resurrect.mass` | pass | - |
-| `resurrect.pet` | pass | - |
-| `resurrect.restore_percent` | pass | - |
-| `resurrect.skill_recovery` | pass | - |
-| `rift.diamond_exchange` | pass | - |
-| `rng.roll_semantics` | pass | - |
-| `sa.attack_angle` | pass | - |
-| `sa.weapon_passives` | pass | - |
-| `servitor.exp_penalty` | pass | - |
-| `seven_signs.certificates` | pass | - |
-| `seven_signs.claim_and_cash` | pass | - |
-| `seven_signs.contribution_exchange` | pass | - |
-| `seven_signs.faction_join` | pass | - |
-| `seven_signs.festival_round` | pass | - |
-| `seven_signs.mammon_market_forge` | pass | - |
-| `seven_signs.standings_and_seals` | pass | - |
-| `shop.buy_guards` | pass | - |
-| `shop.sell_price_and_guards` | pass | - |
-| `shot.cost_modifiers` | pass | - |
-| `shot.damage_heal_multipliers` | pass | - |
-| `shot.loading_consumption` | pass | - |
-| `siege.castle_services_and_recovery` | pass | - |
-| `siege.death_and_restart` | pass | - |
-| `siege.registration_eligibility` | pass | - |
-| `siege.relation_bits` | pass | - |
-| `siege.structures_and_guards` | pass | - |
-| `siege.zone_and_territory` | pass | - |
-| `skill.cp_and_balance` | pass | - |
-| `skill.item_skill_use` | pass | - |
-| `skill.lethal_strike` | pass | - |
-| `skill.mana_restore` | pass | - |
-| `skill.npc_skill_execution` | pass | - |
-| `skill.recall_escape` | pass | - |
-| `skill.toggle_lifecycle` | pass | - |
-| `skillreq.weapon_mask_and_weapons_allowed` | pass | - |
-| `sp.give_sp_skill` | pass | - |
-| `spawn.day_night_period` | pass | - |
-| `spawn.respawn_delay` | pass | - |
-| `spawn.territory_point` | pass | - |
-| `spoil.chance_and_amount` | pass | - |
-| `stack.split_merge_cap` | pass | - |
-| `stats.accuracy_evasion_crit_speed` | pass | - |
-| `stats.attack_defense_formulas` | pass | - |
-| `stats.base_stat_composition` | pass | - |
-| `stats.base_stat_tables` | pass | - |
-| `stats.conditional_stat_gating` | pass | - |
-| `stats.effect_stat_keys` | pass | - |
-| `stats.hard_caps` | pass | - |
-| `stats.situational_stat_multipliers` | pass | - |
-| `stats.vitals_and_load` | pass | - |
-| `store.limits_and_restrictions` | pass | - |
-| `store.settlement_conservation` | pass | - |
-| `targeting.player_select_attack` | pass | - |
-| `trade.capacity_guards` | pass | - |
-| `trade.escrow_lifecycle` | pass | - |
-| `trade.item_eligibility` | pass | - |
-| `trade.settlement_conservation` | pass | - |
-| `warehouse.capacity` | pass | - |
-| `warehouse.deposit_fee` | pass | - |
-| `warehouse.deposit_withdraw_conservation` | pass | - |
-| `warehouse.item_eligibility` | pass | - |
-| `zone.arena_giran` | pass | - |
-| `zone.peace_attack_refusal` | pass | - |
-| `zone.town_peace_containment` | pass | - |
-| `zone.water_underwater` | pass | - |
+| Rule | Status | Wiring | Reasons |
+| --- | --- | --- | --- |
+| `adena.wire_cap` | pass | runtime-wired | - |
+| `aggro.festival_swarm` | pass | core-only | - |
+| `aggro.social_assist` | pass | runtime-wired | - |
+| `aggro.spawn_grace` | pass | runtime-wired | - |
+| `aggro.target_validity` | pass | runtime-wired | - |
+| `aggro.town_guard` | pass | runtime-wired | - |
+| `alliance.identity_and_relations` | pass | core-only | - |
+| `arena.buff_eligibility` | pass | core-only | - |
+| `arena.combat_isolation` | pass | core-only | - |
+| `arena.duel_state_machine` | pass | core-only | - |
+| `clan.creation_requirements` | pass | runtime-wired | - |
+| `clan.dissolve` | pass | runtime-wired | - |
+| `clan.invite_acceptance` | pass | runtime-wired | - |
+| `clan.invite_conditions` | pass | runtime-wired | - |
+| `clan.join_cooldown` | pass | core-only | - |
+| `clan.level_requirements` | pass | core-only | - |
+| `clan.member_limit` | pass | runtime-wired | - |
+| `clan.membership_exit` | pass | runtime-wired | - |
+| `clan.name_validation` | pass | runtime-wired | - |
+| `clan.privileges` | pass | runtime-wired | - |
+| `clan_hall.auction_and_rent` | pass | core-only | - |
+| `clan_war.declaration_requirements` | pass | runtime-wired | - |
+| `clan_war.direction_and_state` | pass | runtime-wired | - |
+| `clan_war.quartering_input` | pass | runtime-wired | - |
+| `clan_war.relation_bits` | pass | core-only | - |
+| `command_channel.membership_invariants` | pass | core-only | - |
+| `content.hash_manifest` | pass | data-only | - |
+| `craft.craft_level_and_learning` | pass | runtime-wired | - |
+| `craft.manufacture_station` | pass | runtime-wired | - |
+| `craft.recipe_data` | pass | data-only | - |
+| `crit.physical_skill` | pass | runtime-wired | - |
+| `damage.blow_formula` | pass | runtime-wired | - |
+| `damage.life_steal` | pass | runtime-wired | - |
+| `damage.magic_formula` | pass | runtime-wired | - |
+| `damage.physical_formula` | pass | runtime-wired | - |
+| `damage.physical_skill_resolution` | pass | runtime-wired | - |
+| `damage.reflection` | pass | core-only | - |
+| `data.c4_table_schema` | pass | data-only | - |
+| `death.exp_loss_brackets` | pass | runtime-wired | - |
+| `death.karma_item_drop` | pass | runtime-wired | - |
+| `death.level_interval_rounding` | pass | runtime-wired | - |
+| `death.lucky_protection` | pass | runtime-wired | - |
+| `death.no_penalty_contexts` | pass | runtime-wired | - |
+| `death.penalty_context_derivation` | pass | runtime-wired | - |
+| `drop.amount_roll` | pass | runtime-wired | - |
+| `drop.chance_roll` | pass | runtime-wired | - |
+| `drop.deep_blue` | pass | runtime-wired | - |
+| `drop.group_rate` | pass | runtime-wired | - |
+| `drop.item_selection` | pass | runtime-wired | - |
+| `effect.buff_slot_limits` | pass | runtime-wired | - |
+| `enchant.chance_and_safe` | pass | runtime-wired | - |
+| `enchant.crystal_yield` | pass | runtime-wired | - |
+| `enchant.outcome_and_break` | pass | runtime-wired | - |
+| `enchant.stat_scaling` | pass | runtime-wired | - |
+| `enchant.valid_target` | pass | runtime-wired | - |
+| `event.seven_signs_festival_kill` | pass | core-only | - |
+| `exp.acquired_exp` | pass | runtime-wired | - |
+| `exp.kill_pipeline_rounding` | pass | runtime-wired | - |
+| `exp.kill_reward_eligibility` | pass | runtime-wired | - |
+| `exp.level_gap_factor` | pass | runtime-wired | - |
+| `exp.overhit_bonus` | pass | runtime-wired | - |
+| `exp.party_bonus_table` | pass | runtime-wired | - |
+| `exp.party_shares` | pass | runtime-wired | - |
+| `exp.party_valid_cutoff` | pass | runtime-wired | - |
+| `fishing.extractable_catch` | pass | core-only | - |
+| `geodata.astar_heuristic` | pass | runtime-wired | - |
+| `geodata.cell_step_rule` | pass | runtime-wired | - |
+| `geodata.region_cell_index` | pass | runtime-wired | - |
+| `hit.attack_timing` | pass | runtime-wired | - |
+| `hit.blow_land` | pass | runtime-wired | - |
+| `hit.cast_break` | pass | core-only | - |
+| `hit.effect_land` | pass | runtime-wired | - |
+| `hit.lethal_strike` | pass | core-only | - |
+| `hit.night` | pass | runtime-wired | - |
+| `hit.physical` | pass | runtime-wired | - |
+| `hit.shield_block` | pass | runtime-wired | - |
+| `inventory.capacity` | pass | runtime-wired | - |
+| `inventory.pickup_capacity` | pass | runtime-wired | - |
+| `inventory.slot_accounting` | pass | runtime-wired | - |
+| `inventory.weight_limit_and_penalty` | pass | runtime-wired | - |
+| `item.data_reference_integrity` | pass | data-only | - |
+| `karma.exp_wash` | pass | runtime-wired | - |
+| `karma.guard_engagement` | pass | runtime-wired | - |
+| `karma.town_travel_bot` | pass | core-only | - |
+| `magic.resist_outcome` | pass | runtime-wired | - |
+| `magic.success_rate` | pass | runtime-wired | - |
+| `manor.harvest_chance_and_yield` | pass | core-only | - |
+| `manor.seed_catalog` | pass | data-only | - |
+| `manor.sow_chance` | pass | core-only | - |
+| `math.f64_rounding` | pass | runtime-wired | - |
+| `movement.fall_damage` | pass | core-only | - |
+| `movement.heading` | pass | runtime-wired | - |
+| `movement.player_destination` | pass | runtime-wired | - |
+| `movement.stop_move` | pass | runtime-wired | - |
+| `movement.underground_snap` | pass | core-only | - |
+| `movement.validate_position` | pass | runtime-wired | - |
+| `npc.ai.wander_return` | pass | core-only | - |
+| `npc.strong_type_max_hp` | pass | runtime-wired | - |
+| `party.distribution_mode` | pass | runtime-wired | - |
+| `party.group_scope` | pass | runtime-wired | - |
+| `party.loot_allocation` | pass | core-only | - |
+| `party.non_hostility` | pass | runtime-wired | - |
+| `pet.damage_share` | pass | core-only | - |
+| `pet.death_loss` | pass | core-only | - |
+| `pet.level_penalty` | pass | core-only | - |
+| `pet.owner_share` | pass | core-only | - |
+| `pet.xp_rates_and_caps` | pass | core-only | - |
+| `progression.exp_cap_award` | pass | runtime-wired | - |
+| `progression.level_resolution` | pass | runtime-wired | - |
+| `progression.level_up_skills` | pass | runtime-wired | - |
+| `progression.max_level` | pass | runtime-wired | - |
+| `progression.overcap_policy` | pass | runtime-wired | - |
+| `pvp.damage_multiplier` | pass | runtime-wired | - |
+| `pvp.flag_trigger` | pass | runtime-wired | - |
+| `pvp.kill_credit` | pass | runtime-wired | - |
+| `pvp.relation_state` | pass | runtime-wired | - |
+| `pvp.zone_suppression` | pass | runtime-wired | - |
+| `quest.adena_scaling` | pass | runtime-wired | - |
+| `quest.beginner_reward_policy` | pass | runtime-wired | - |
+| `quest.clan_sp_reward` | pass | core-only | - |
+| `quest.declarative_cashout_bonus` | pass | runtime-wired | - |
+| `quest.declarative_deliver_gather` | pass | runtime-wired | - |
+| `quest.declarative_exchange_convert` | pass | runtime-wired | - |
+| `quest.declarative_requirements` | pass | runtime-wired | - |
+| `quest.declarative_reward_choice` | pass | runtime-wired | - |
+| `quest.definition_integrity` | pass | data-only | - |
+| `quest.first_profession_transfer` | pass | core-only | - |
+| `quest.forest_watch_chain` | pass | core-only | - |
+| `quest.hook_dispatch` | pass | runtime-wired | - |
+| `quest.item_rewards` | pass | runtime-wired | - |
+| `quest.kill_credit` | pass | runtime-wired | - |
+| `quest.reward_scaling` | pass | runtime-wired | - |
+| `quest.state_machine` | pass | runtime-wired | - |
+| `regen.tick_formula` | pass | runtime-wired | - |
+| `req.bitmask_evaluator` | pass | core-only | - |
+| `req.condition_flags` | pass | runtime-wired | - |
+| `req.gear_requirements` | pass | runtime-wired | - |
+| `restart.chaotic_point` | pass | runtime-wired | - |
+| `restart.escape_recall` | pass | runtime-wired | - |
+| `restart.location_flags` | pass | runtime-wired | - |
+| `restart.revive_state` | pass | runtime-wired | - |
+| `restart.town_destination` | pass | runtime-wired | - |
+| `resurrect.death_restoration` | pass | runtime-wired | - |
+| `resurrect.entitlement_lifecycle` | pass | runtime-wired | - |
+| `resurrect.mass` | pass | core-only | - |
+| `resurrect.pet` | pass | core-only | - |
+| `resurrect.restore_percent` | pass | runtime-wired | - |
+| `resurrect.skill_recovery` | pass | runtime-wired | - |
+| `rift.diamond_exchange` | pass | core-only | - |
+| `rng.roll_semantics` | pass | runtime-wired | - |
+| `sa.attack_angle` | pass | core-only | - |
+| `sa.weapon_passives` | pass | runtime-wired | - |
+| `servitor.exp_penalty` | pass | core-only | - |
+| `seven_signs.certificates` | pass | core-only | - |
+| `seven_signs.claim_and_cash` | pass | core-only | - |
+| `seven_signs.contribution_exchange` | pass | core-only | - |
+| `seven_signs.faction_join` | pass | runtime-wired | - |
+| `seven_signs.festival_round` | pass | core-only | - |
+| `seven_signs.mammon_market_forge` | pass | core-only | - |
+| `seven_signs.standings_and_seals` | pass | runtime-wired | - |
+| `shop.buy_guards` | pass | runtime-wired | - |
+| `shop.sell_price_and_guards` | pass | runtime-wired | - |
+| `shot.cost_modifiers` | pass | runtime-wired | - |
+| `shot.damage_heal_multipliers` | pass | core-only | - |
+| `shot.loading_consumption` | pass | runtime-wired | - |
+| `siege.castle_services_and_recovery` | pass | core-only | - |
+| `siege.death_and_restart` | pass | core-only | - |
+| `siege.registration_eligibility` | pass | runtime-wired | - |
+| `siege.relation_bits` | pass | runtime-wired | - |
+| `siege.structures_and_guards` | pass | core-only | - |
+| `siege.zone_and_territory` | pass | runtime-wired | - |
+| `skill.cp_and_balance` | pass | core-only | - |
+| `skill.item_skill_use` | pass | runtime-wired | - |
+| `skill.lethal_strike` | pass | core-only | - |
+| `skill.mana_restore` | pass | core-only | - |
+| `skill.npc_skill_execution` | pass | runtime-wired | - |
+| `skill.recall_escape` | pass | core-only | - |
+| `skill.toggle_lifecycle` | pass | runtime-wired | - |
+| `skillreq.weapon_mask_and_weapons_allowed` | pass | runtime-wired | - |
+| `sp.give_sp_skill` | pass | core-only | - |
+| `spawn.day_night_period` | pass | runtime-wired | - |
+| `spawn.respawn_delay` | pass | runtime-wired | - |
+| `spawn.territory_point` | pass | runtime-wired | - |
+| `spoil.chance_and_amount` | pass | runtime-wired | - |
+| `stack.split_merge_cap` | pass | runtime-wired | - |
+| `stats.accuracy_evasion_crit_speed` | pass | runtime-wired | - |
+| `stats.attack_defense_formulas` | pass | runtime-wired | - |
+| `stats.base_stat_composition` | pass | runtime-wired | - |
+| `stats.base_stat_tables` | pass | runtime-wired | - |
+| `stats.conditional_stat_gating` | pass | runtime-wired | - |
+| `stats.effect_stat_keys` | pass | runtime-wired | - |
+| `stats.hard_caps` | pass | runtime-wired | - |
+| `stats.situational_stat_multipliers` | pass | runtime-wired | - |
+| `stats.vitals_and_load` | pass | runtime-wired | - |
+| `store.limits_and_restrictions` | pass | runtime-wired | - |
+| `store.settlement_conservation` | pass | runtime-wired | - |
+| `targeting.player_select_attack` | pass | runtime-wired | - |
+| `trade.capacity_guards` | pass | runtime-wired | - |
+| `trade.escrow_lifecycle` | pass | runtime-wired | - |
+| `trade.item_eligibility` | pass | runtime-wired | - |
+| `trade.settlement_conservation` | pass | runtime-wired | - |
+| `warehouse.capacity` | pass | runtime-wired | - |
+| `warehouse.deposit_fee` | pass | runtime-wired | - |
+| `warehouse.deposit_withdraw_conservation` | pass | runtime-wired | - |
+| `warehouse.item_eligibility` | pass | runtime-wired | - |
+| `zone.arena_giran` | pass | core-only | - |
+| `zone.peace_attack_refusal` | pass | runtime-wired | - |
+| `zone.town_peace_containment` | pass | runtime-wired | - |
+| `zone.water_underwater` | pass | core-only | - |
 
 ## Model correction status (lead decisions)
 

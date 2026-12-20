@@ -30,6 +30,7 @@ const DEFAULTS = {
   adapterResults: path.join(HERE, 'adapter-results.json'),
   existingTestResults: path.join(HERE, 'existing-test-results.json'),
   blockingRules: path.join(HERE, 'blocking-rules.json'),
+  runtimeWiring: path.join(HERE, 'runtime-wiring.json'),
   outJson: path.join(HERE, 'conformance-report.json'),
   outMd: path.join(HERE, 'conformance-report.md'),
   handoff: path.join(HERE, 'handoff.md'),
@@ -58,6 +59,7 @@ function parseArgs(argv) {
     adapterResults: DEFAULTS.adapterResults,
     existingTestResults: DEFAULTS.existingTestResults,
     blockingRules: DEFAULTS.blockingRules,
+    runtimeWiring: DEFAULTS.runtimeWiring,
     outJson: DEFAULTS.outJson,
     outMd: DEFAULTS.outMd,
     handoff: DEFAULTS.handoff,
@@ -71,6 +73,7 @@ function parseArgs(argv) {
     '--adapter-results': 'adapterResults',
     '--existing-test-results': 'existingTestResults',
     '--blocking-rules': 'blockingRules',
+    '--runtime-wiring': 'runtimeWiring',
     '--out-json': 'outJson',
     '--out-md': 'outMd',
     '--handoff': 'handoff',
@@ -102,7 +105,7 @@ function parseArgs(argv) {
 
 const opts = parseArgs(process.argv.slice(2));
 if (opts.help) {
-  console.log('Usage: node verification/c4/conformance/gen-conformance-report.mjs --write|--check [--mapping <file>] [--adapter-results <file>] [--existing-test-results <file>] [--blocking-rules <file>] [--out-json <file>] [--out-md <file>] [--handoff <file>] [--handoff-notes <file>] [--reference-divergences <file>] [--divergence-crosswalk <file>] [--model-corrections <file>]');
+  console.log('Usage: node verification/c4/conformance/gen-conformance-report.mjs --write|--check [--mapping <file>] [--adapter-results <file>] [--existing-test-results <file>] [--blocking-rules <file>] [--runtime-wiring <file>] [--out-json <file>] [--out-md <file>] [--handoff <file>] [--handoff-notes <file>] [--reference-divergences <file>] [--divergence-crosswalk <file>] [--model-corrections <file>]');
   process.exit(0);
 }
 
@@ -364,6 +367,43 @@ function loadBlockingRules() {
   return { raw: input.raw, ruleIds: uniqueSorted(ids), duplicates: ids.length - new Set(ids).size };
 }
 
+function loadRuntimeWiring(blockingIds) {
+  const input = readInput(opts.runtimeWiring, 'runtime-wiring.json', true);
+  if (!input) {
+    return {
+      raw: null,
+      present: false,
+      counts: { total: 0, runtimeWired: 0, coreOnly: 0, dataOnly: 0 },
+      byRule: new Map(),
+    };
+  }
+  const doc = input.doc;
+  if (!doc || typeof doc !== 'object' || Array.isArray(doc)) die('runtime-wiring.json is not a JSON object');
+  if (doc.schemaVersion !== 1) die('runtime-wiring.json schemaVersion must be 1');
+  if (!doc.rules || typeof doc.rules !== 'object' || Array.isArray(doc.rules)) die('runtime-wiring.json missing rules object');
+  const byRule = new Map();
+  const counts = { total: 0, runtimeWired: 0, coreOnly: 0, dataOnly: 0 };
+  const blockingSet = new Set(blockingIds || []);
+  for (const [id, entry] of Object.entries(doc.rules)) {
+    const status = entry && typeof entry === 'object' ? entry.status : null;
+    if (status === 'runtime-wired') counts.runtimeWired += 1;
+    else if (status === 'core-only') counts.coreOnly += 1;
+    else if (status === 'data-only') counts.dataOnly += 1;
+    else die('runtime-wiring.json invalid status for ' + id + ': ' + String(status));
+    if (blockingSet.size > 0 && !blockingSet.has(id)) {
+      die('runtime-wiring.json contains rule not in blocking-rules.json: ' + id);
+    }
+    counts.total += 1;
+    byRule.set(id, status);
+  }
+  if (blockingSet.size > 0) {
+    for (const id of blockingSet) {
+      if (!byRule.has(id)) die('blocking rule missing from runtime-wiring.json: ' + id);
+    }
+  }
+  return { raw: input.raw, present: true, counts, byRule };
+}
+
 function readOptionalText(file) {
   if (!fs.existsSync(file)) return { raw: null, text: '' };
   try {
@@ -612,6 +652,7 @@ function buildReport() {
   validateAdapter(adapter.doc);
   validateExisting(existing.doc);
   const blockingInput = loadBlockingRules();
+  const runtimeWiring = loadRuntimeWiring(blockingInput.ruleIds);
   const notesInput = readOptionalText(opts.handoffNotes);
   const reference = loadReferenceDivergences();
   const crosswalk = loadDivergenceCrosswalk();
@@ -1209,7 +1250,12 @@ function buildReport() {
       }
     }
     if (reasons.length === 0 && !adapterResultPresent && !existingResultPresent) reasons.push('missing executor result: no adapter execution and no existing test result');
-    const result = { ruleId, status: reasons.length === 0 ? 'pass' : 'fail', reasons };
+    const result = {
+      ruleId,
+      status: reasons.length === 0 ? 'pass' : 'fail',
+      wiring: runtimeWiring.byRule.get(ruleId) || 'unclassified',
+      reasons,
+    };
     blockingRuleResults.push(result);
     if (result.status !== 'pass') violations.push({ scope: 'rule', ruleId, reasons });
   }
@@ -1217,6 +1263,7 @@ function buildReport() {
     configured: blockingInput.ruleIds.length > 0,
     ruleIds: blockingInput.ruleIds,
     rules: blockingRuleResults,
+    runtimeWiring: runtimeWiring.counts,
     existingTestsPass: existingReasons.length === 0,
     existingTests: {
       complete,
@@ -1281,7 +1328,7 @@ function buildReport() {
     unsupported: { vectors: unsupportedSection.vectors, rules: unsupportedSection.rules, allUnsupportedRules: allUnsupportedSection.count, allUnsupportedVectors: allUnsupportedSection.vectors },
     uncovered: { rules: uncoveredSection.count, noExecutorRules: uncoveredSection.noExecutorCount, mappingTotal: uncoveredSection.mappingTotal },
     handoff: handoffCounts,
-    blocking: { configured: blockingSection.configured, rules: blockingSection.ruleIds.length, status: blockingSection.status, existingTestsPass: blockingSection.existingTestsPass, violations: violations.length },
+    blocking: { configured: blockingSection.configured, rules: blockingSection.ruleIds.length, status: blockingSection.status, existingTestsPass: blockingSection.existingTestsPass, violations: violations.length, runtimeWiring: blockingSection.runtimeWiring },
   };
   const provenance = {
     deterministic: true,
@@ -1291,6 +1338,7 @@ function buildReport() {
       'adapter-results.json': { sha256: sha256(adapter.raw), bytes: adapter.raw.length },
       'existing-test-results.json': { sha256: sha256(existing.raw), bytes: existing.raw.length },
       'blocking-rules.json': blockingInput.raw ? { sha256: sha256(blockingInput.raw), bytes: blockingInput.raw.length } : null,
+      'runtime-wiring.json': runtimeWiring.raw ? { sha256: sha256(runtimeWiring.raw), bytes: runtimeWiring.raw.length } : null,
       'handoff-notes.md': notesInput.raw ? { sha256: sha256(notesInput.raw), bytes: notesInput.raw.length } : null,
       'verification/c4/reference-divergences.json': reference.raw ? { sha256: sha256(reference.raw), bytes: reference.raw.length } : null,
       'divergence-crosswalk.json': crosswalk.raw ? { sha256: sha256(crosswalk.raw), bytes: crosswalk.raw.length } : null,
@@ -1390,6 +1438,7 @@ function renderMd(report) {
     ['Model correction status', (report.modelCorrections.present ? fmtNum(report.modelCorrections.decisions.length) + ' decision(s); ' : 'model-corrections.json absent; ') + 'pending model correction: ' + fmtNum(report.modelCorrections.pendingModelCorrection.count) + ' rule(s) (' + (report.modelCorrections.pendingModelCorrection.decisionIds.join(', ') || '-') + '); follow-up: ' + fmtNum(report.modelCorrections.followUp.count) + '; open: ' + fmtNum(report.modelCorrections.open.count)],
     ['Pending model correction rules', report.modelCorrections.pendingModelCorrection.ruleIds.map((id) => '`' + id + '`').join(', ') || 'none'],
     ['Blocking gate', (bl.status === 'pass' ? 'PASS' : 'FAIL') + ' - ' + fmtNum(bl.rules.length) + ' blocking rule(s) configured; existing tests ' + (bl.existingTestsPass ? 'pass' : 'FAIL')],
+    ['Runtime wiring breakdown', bl.runtimeWiring ? ('runtime-wired ' + fmtNum(bl.runtimeWiring.runtimeWired) + ' / core-only ' + fmtNum(bl.runtimeWiring.coreOnly) + ' / data-only ' + fmtNum(bl.runtimeWiring.dataOnly) + ' (total ' + fmtNum(bl.runtimeWiring.total) + ')') : 'unavailable'],
   ];
   L.push(...mdTable(['Metric', 'Value'], summaryRows));
   L.push('');
@@ -1406,7 +1455,7 @@ function renderMd(report) {
   } else {
     L.push('### Blocking rule gate');
     L.push('');
-    L.push(...mdTable(['Rule', 'Status', 'Reasons'], bl.rules.map((r) => ['`' + r.ruleId + '`', r.status, r.reasons.join('; ') || '-'])));
+    L.push(...mdTable(['Rule', 'Status', 'Wiring', 'Reasons'], bl.rules.map((r) => ['`' + r.ruleId + '`', r.status, r.wiring || 'unclassified', r.reasons.join('; ') || '-'])));
   }
   L.push('');
   L.push('## Model correction status (lead decisions)');

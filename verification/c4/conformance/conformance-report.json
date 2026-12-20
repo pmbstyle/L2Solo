@@ -22,6 +22,10 @@
         "sha256": "d3812bbc1d959128f6c69c33b8ec2eb1b808262728f6c8b1efd96c82759cdc80",
         "bytes": 7107
       },
+      "runtime-wiring.json": {
+        "sha256": "f78a05467da7b22b27a21879399e78409ee1abbd35de0a040344149fcaec5006",
+        "bytes": 53911
+      },
       "handoff-notes.md": {
         "sha256": "fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e",
         "bytes": 65969
@@ -181,7 +185,13 @@
       "rules": 209,
       "status": "pass",
       "existingTestsPass": true,
-      "violations": 0
+      "violations": 0,
+      "runtimeWiring": {
+        "total": 209,
+        "runtimeWired": 151,
+        "coreOnly": 52,
+        "dataOnly": 6
+      }
     }
   },
   "groups": {
@@ -8239,1049 +8249,1264 @@
       {
         "ruleId": "adena.wire_cap",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "aggro.festival_swarm",
         "status": "pass",
+        "wiring": "core-only",
         "reasons": []
       },
       {
         "ruleId": "aggro.social_assist",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "aggro.spawn_grace",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "aggro.target_validity",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "aggro.town_guard",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "alliance.identity_and_relations",
         "status": "pass",
+        "wiring": "core-only",
         "reasons": []
       },
       {
         "ruleId": "arena.buff_eligibility",
         "status": "pass",
+        "wiring": "core-only",
         "reasons": []
       },
       {
         "ruleId": "arena.combat_isolation",
         "status": "pass",
+        "wiring": "core-only",
         "reasons": []
       },
       {
         "ruleId": "arena.duel_state_machine",
         "status": "pass",
+        "wiring": "core-only",
         "reasons": []
       },
       {
         "ruleId": "clan.creation_requirements",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "clan.dissolve",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "clan.invite_acceptance",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "clan.invite_conditions",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "clan.join_cooldown",
         "status": "pass",
+        "wiring": "core-only",
         "reasons": []
       },
       {
         "ruleId": "clan.level_requirements",
         "status": "pass",
+        "wiring": "core-only",
         "reasons": []
       },
       {
         "ruleId": "clan.member_limit",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "clan.membership_exit",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "clan.name_validation",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "clan.privileges",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "clan_hall.auction_and_rent",
         "status": "pass",
+        "wiring": "core-only",
         "reasons": []
       },
       {
         "ruleId": "clan_war.declaration_requirements",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "clan_war.direction_and_state",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "clan_war.quartering_input",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "clan_war.relation_bits",
         "status": "pass",
+        "wiring": "core-only",
         "reasons": []
       },
       {
         "ruleId": "command_channel.membership_invariants",
         "status": "pass",
+        "wiring": "core-only",
         "reasons": []
       },
       {
         "ruleId": "content.hash_manifest",
         "status": "pass",
+        "wiring": "data-only",
         "reasons": []
       },
       {
         "ruleId": "craft.craft_level_and_learning",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "craft.manufacture_station",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "craft.recipe_data",
         "status": "pass",
+        "wiring": "data-only",
         "reasons": []
       },
       {
         "ruleId": "crit.physical_skill",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "damage.blow_formula",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "damage.life_steal",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "damage.magic_formula",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "damage.physical_formula",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "damage.physical_skill_resolution",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "damage.reflection",
         "status": "pass",
+        "wiring": "core-only",
         "reasons": []
       },
       {
         "ruleId": "data.c4_table_schema",
         "status": "pass",
+        "wiring": "data-only",
         "reasons": []
       },
       {
         "ruleId": "death.exp_loss_brackets",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "death.karma_item_drop",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "death.level_interval_rounding",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "death.lucky_protection",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "death.no_penalty_contexts",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "death.penalty_context_derivation",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "drop.amount_roll",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "drop.chance_roll",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "drop.deep_blue",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "drop.group_rate",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "drop.item_selection",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "effect.buff_slot_limits",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "enchant.chance_and_safe",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "enchant.crystal_yield",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "enchant.outcome_and_break",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "enchant.stat_scaling",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "enchant.valid_target",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "event.seven_signs_festival_kill",
         "status": "pass",
+        "wiring": "core-only",
         "reasons": []
       },
       {
         "ruleId": "exp.acquired_exp",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "exp.kill_pipeline_rounding",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "exp.kill_reward_eligibility",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "exp.level_gap_factor",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "exp.overhit_bonus",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "exp.party_bonus_table",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "exp.party_shares",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "exp.party_valid_cutoff",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "fishing.extractable_catch",
         "status": "pass",
+        "wiring": "core-only",
         "reasons": []
       },
       {
         "ruleId": "geodata.astar_heuristic",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "geodata.cell_step_rule",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "geodata.region_cell_index",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "hit.attack_timing",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "hit.blow_land",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "hit.cast_break",
         "status": "pass",
+        "wiring": "core-only",
         "reasons": []
       },
       {
         "ruleId": "hit.effect_land",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "hit.lethal_strike",
         "status": "pass",
+        "wiring": "core-only",
         "reasons": []
       },
       {
         "ruleId": "hit.night",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "hit.physical",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "hit.shield_block",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "inventory.capacity",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "inventory.pickup_capacity",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "inventory.slot_accounting",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "inventory.weight_limit_and_penalty",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "item.data_reference_integrity",
         "status": "pass",
+        "wiring": "data-only",
         "reasons": []
       },
       {
         "ruleId": "karma.exp_wash",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "karma.guard_engagement",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "karma.town_travel_bot",
         "status": "pass",
+        "wiring": "core-only",
         "reasons": []
       },
       {
         "ruleId": "magic.resist_outcome",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "magic.success_rate",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "manor.harvest_chance_and_yield",
         "status": "pass",
+        "wiring": "core-only",
         "reasons": []
       },
       {
         "ruleId": "manor.seed_catalog",
         "status": "pass",
+        "wiring": "data-only",
         "reasons": []
       },
       {
         "ruleId": "manor.sow_chance",
         "status": "pass",
+        "wiring": "core-only",
         "reasons": []
       },
       {
         "ruleId": "math.f64_rounding",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "movement.fall_damage",
         "status": "pass",
+        "wiring": "core-only",
         "reasons": []
       },
       {
         "ruleId": "movement.heading",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "movement.player_destination",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "movement.stop_move",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "movement.underground_snap",
         "status": "pass",
+        "wiring": "core-only",
         "reasons": []
       },
       {
         "ruleId": "movement.validate_position",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "npc.ai.wander_return",
         "status": "pass",
+        "wiring": "core-only",
         "reasons": []
       },
       {
         "ruleId": "npc.strong_type_max_hp",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "party.distribution_mode",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "party.group_scope",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "party.loot_allocation",
         "status": "pass",
+        "wiring": "core-only",
         "reasons": []
       },
       {
         "ruleId": "party.non_hostility",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "pet.damage_share",
         "status": "pass",
+        "wiring": "core-only",
         "reasons": []
       },
       {
         "ruleId": "pet.death_loss",
         "status": "pass",
+        "wiring": "core-only",
         "reasons": []
       },
       {
         "ruleId": "pet.level_penalty",
         "status": "pass",
+        "wiring": "core-only",
         "reasons": []
       },
       {
         "ruleId": "pet.owner_share",
         "status": "pass",
+        "wiring": "core-only",
         "reasons": []
       },
       {
         "ruleId": "pet.xp_rates_and_caps",
         "status": "pass",
+        "wiring": "core-only",
         "reasons": []
       },
       {
         "ruleId": "progression.exp_cap_award",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "progression.level_resolution",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "progression.level_up_skills",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "progression.max_level",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "progression.overcap_policy",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "pvp.damage_multiplier",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "pvp.flag_trigger",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "pvp.kill_credit",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "pvp.relation_state",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "pvp.zone_suppression",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "quest.adena_scaling",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "quest.beginner_reward_policy",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "quest.clan_sp_reward",
         "status": "pass",
+        "wiring": "core-only",
         "reasons": []
       },
       {
         "ruleId": "quest.declarative_cashout_bonus",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "quest.declarative_deliver_gather",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "quest.declarative_exchange_convert",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "quest.declarative_requirements",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "quest.declarative_reward_choice",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "quest.definition_integrity",
         "status": "pass",
+        "wiring": "data-only",
         "reasons": []
       },
       {
         "ruleId": "quest.first_profession_transfer",
         "status": "pass",
+        "wiring": "core-only",
         "reasons": []
       },
       {
         "ruleId": "quest.forest_watch_chain",
         "status": "pass",
+        "wiring": "core-only",
         "reasons": []
       },
       {
         "ruleId": "quest.hook_dispatch",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "quest.item_rewards",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "quest.kill_credit",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "quest.reward_scaling",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "quest.state_machine",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "regen.tick_formula",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "req.bitmask_evaluator",
         "status": "pass",
+        "wiring": "core-only",
         "reasons": []
       },
       {
         "ruleId": "req.condition_flags",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "req.gear_requirements",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "restart.chaotic_point",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "restart.escape_recall",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "restart.location_flags",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "restart.revive_state",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "restart.town_destination",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "resurrect.death_restoration",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "resurrect.entitlement_lifecycle",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "resurrect.mass",
         "status": "pass",
+        "wiring": "core-only",
         "reasons": []
       },
       {
         "ruleId": "resurrect.pet",
         "status": "pass",
+        "wiring": "core-only",
         "reasons": []
       },
       {
         "ruleId": "resurrect.restore_percent",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "resurrect.skill_recovery",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "rift.diamond_exchange",
         "status": "pass",
+        "wiring": "core-only",
         "reasons": []
       },
       {
         "ruleId": "rng.roll_semantics",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "sa.attack_angle",
         "status": "pass",
+        "wiring": "core-only",
         "reasons": []
       },
       {
         "ruleId": "sa.weapon_passives",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "servitor.exp_penalty",
         "status": "pass",
+        "wiring": "core-only",
         "reasons": []
       },
       {
         "ruleId": "seven_signs.certificates",
         "status": "pass",
+        "wiring": "core-only",
         "reasons": []
       },
       {
         "ruleId": "seven_signs.claim_and_cash",
         "status": "pass",
+        "wiring": "core-only",
         "reasons": []
       },
       {
         "ruleId": "seven_signs.contribution_exchange",
         "status": "pass",
+        "wiring": "core-only",
         "reasons": []
       },
       {
         "ruleId": "seven_signs.faction_join",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "seven_signs.festival_round",
         "status": "pass",
+        "wiring": "core-only",
         "reasons": []
       },
       {
         "ruleId": "seven_signs.mammon_market_forge",
         "status": "pass",
+        "wiring": "core-only",
         "reasons": []
       },
       {
         "ruleId": "seven_signs.standings_and_seals",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "shop.buy_guards",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "shop.sell_price_and_guards",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "shot.cost_modifiers",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "shot.damage_heal_multipliers",
         "status": "pass",
+        "wiring": "core-only",
         "reasons": []
       },
       {
         "ruleId": "shot.loading_consumption",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "siege.castle_services_and_recovery",
         "status": "pass",
+        "wiring": "core-only",
         "reasons": []
       },
       {
         "ruleId": "siege.death_and_restart",
         "status": "pass",
+        "wiring": "core-only",
         "reasons": []
       },
       {
         "ruleId": "siege.registration_eligibility",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "siege.relation_bits",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "siege.structures_and_guards",
         "status": "pass",
+        "wiring": "core-only",
         "reasons": []
       },
       {
         "ruleId": "siege.zone_and_territory",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "skill.cp_and_balance",
         "status": "pass",
+        "wiring": "core-only",
         "reasons": []
       },
       {
         "ruleId": "skill.item_skill_use",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "skill.lethal_strike",
         "status": "pass",
+        "wiring": "core-only",
         "reasons": []
       },
       {
         "ruleId": "skill.mana_restore",
         "status": "pass",
+        "wiring": "core-only",
         "reasons": []
       },
       {
         "ruleId": "skill.npc_skill_execution",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "skill.recall_escape",
         "status": "pass",
+        "wiring": "core-only",
         "reasons": []
       },
       {
         "ruleId": "skill.toggle_lifecycle",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "skillreq.weapon_mask_and_weapons_allowed",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "sp.give_sp_skill",
         "status": "pass",
+        "wiring": "core-only",
         "reasons": []
       },
       {
         "ruleId": "spawn.day_night_period",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "spawn.respawn_delay",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "spawn.territory_point",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "spoil.chance_and_amount",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "stack.split_merge_cap",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "stats.accuracy_evasion_crit_speed",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "stats.attack_defense_formulas",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "stats.base_stat_composition",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "stats.base_stat_tables",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "stats.conditional_stat_gating",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "stats.effect_stat_keys",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "stats.hard_caps",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "stats.situational_stat_multipliers",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "stats.vitals_and_load",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "store.limits_and_restrictions",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "store.settlement_conservation",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "targeting.player_select_attack",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "trade.capacity_guards",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "trade.escrow_lifecycle",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "trade.item_eligibility",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "trade.settlement_conservation",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "warehouse.capacity",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "warehouse.deposit_fee",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "warehouse.deposit_withdraw_conservation",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "warehouse.item_eligibility",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "zone.arena_giran",
         "status": "pass",
+        "wiring": "core-only",
         "reasons": []
       },
       {
         "ruleId": "zone.peace_attack_refusal",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "zone.town_peace_containment",
         "status": "pass",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
         "ruleId": "zone.water_underwater",
         "status": "pass",
+        "wiring": "core-only",
         "reasons": []
       }
     ],
+    "runtimeWiring": {
+      "total": 209,
+      "runtimeWired": 151,
+      "coreOnly": 52,
+      "dataOnly": 6
+    },
     "existingTestsPass": true,
     "existingTests": {
       "complete": true,

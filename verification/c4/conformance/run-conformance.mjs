@@ -44,6 +44,8 @@ const PATHS = {
   existingTestResults: path.join(HERE, 'existing-test-results.json'),
   adapterResults: path.join(HERE, 'adapter-results.json'),
   blockingRules: path.join(HERE, 'blocking-rules.json'),
+  runtimeWiring: path.join(HERE, 'runtime-wiring.json'),
+  runtimeWiringCheck: path.join(HERE, 'check-runtime-wiring.mjs'),
   mapping: path.join(HERE, 'mapping.json'),
   mappingMd: path.join(HERE, 'mapping.md'),
   reportJson: path.join(HERE, 'conformance-report.json'),
@@ -340,6 +342,10 @@ function main() {
     if (!fs.existsSync(PATHS.reportGen)) die('missing ' + rel(PATHS.reportGen));
     const reportStatus = runNodeScript(PATHS.reportGen, ['--check']);
     if (reportStatus !== 0) { console.error('FAIL: report drift check failed'); process.exit(reportStatus === 2 ? 2 : 1); }
+    if (!opts.blocking && fs.existsSync(PATHS.runtimeWiringCheck)) {
+      const wiringStatus = runNodeScript(PATHS.runtimeWiringCheck, ['--check']);
+      if (wiringStatus !== 0) { console.error('FAIL: runtime wiring check failed'); process.exit(wiringStatus === 2 ? 2 : 1); }
+    }
   } else {
     const cargoInfo = cargoInvocation(opts);
     if (cargoInfo.targetDir) console.log('cargo target dir: ' + cargoInfo.targetDir);
@@ -388,6 +394,17 @@ function main() {
         else console.error('  - ' + (v.ruleId || v.scope || 'blocking') + ': ' + (Array.isArray(v.reasons) ? v.reasons.join('; ') : JSON.stringify(v)));
       }
       process.exit(1);
+    }
+    if (!fs.existsSync(PATHS.runtimeWiringCheck)) die('--blocking requires ' + rel(PATHS.runtimeWiringCheck));
+    const selftestStatus = runNodeScript(PATHS.runtimeWiringCheck, ['--selftest']);
+    if (selftestStatus !== 0) {
+      console.error('BLOCKING: FAIL (runtime wiring selftest failed)');
+      process.exit(selftestStatus === 2 ? 2 : 1);
+    }
+    const wiringStatus = runNodeScript(PATHS.runtimeWiringCheck, ['--check']);
+    if (wiringStatus !== 0) {
+      console.error('BLOCKING: FAIL (runtime wiring check failed)');
+      process.exit(wiringStatus === 2 ? 2 : 1);
     }
     console.log('BLOCKING: PASS');
   }
