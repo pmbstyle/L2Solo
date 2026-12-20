@@ -37,9 +37,10 @@ pub(super) fn despawn_session_actor(
     if !state.sessions.contains_key(&conn_id) {
         return;
     }
-    // Leave the party / cancel an open trade before the actor is torn down.
+    // Leave the party / cancel an open trade / release an arena duel before the actor is torn down.
     super::party::on_session_removed(state, conn_id, outbound);
     super::trade::on_session_removed(state, conn_id, outbound);
+    super::arena::on_session_removed(state, conn_id, outbound);
     let Some(session) = state.sessions.get_mut(&conn_id) else {
         return;
     };

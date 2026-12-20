@@ -74,16 +74,55 @@
       "reason": "evaluate_alliance_identity in l2-clan-core has no call site in crates/l2-server/src/"
     },
     "arena.buff_eligibility": {
-      "status": "core-only",
-      "reason": "arena buff eligibility helper has no call site in crates/l2-server/src/"
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/arena.rs",
+          "symbol": "is_arena_buff_eligible"
+        }
+      ]
     },
     "arena.combat_isolation": {
-      "status": "core-only",
-      "reason": "arena combat isolation helper has no call site in crates/l2-server/src/"
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/arena.rs",
+          "symbol": "evaluate_arena_combat_isolation"
+        }
+      ]
     },
     "arena.duel_state_machine": {
-      "status": "core-only",
-      "reason": "arena duel state machine helper has no call site in crates/l2-server/src/"
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/arena.rs",
+          "symbol": "arena_duel_transition"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/arena.rs",
+          "symbol": "try_select_arena_duel"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/arena.rs",
+          "symbol": "can_use_arena_manager"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/arena.rs",
+          "symbol": "can_choose_arena_buff_mode"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/arena.rs",
+          "symbol": "arena_manager_heal_allowed"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/arena.rs",
+          "symbol": "arena_prepare_timeout_fires"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/arena.rs",
+          "symbol": "evaluate_arena_duel_death"
+        }
+      ]
     },
     "clan.creation_requirements": {
       "status": "runtime-wired",

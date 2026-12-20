@@ -208,6 +208,22 @@ impl GameRuntime {
             }
         }
 
+        // Ephemeral Giran Arena duel opponent: first click selects, second attacks.
+        if let Ok(target_u32) = u32::try_from(target_id) {
+            if super::arena::is_arena_opponent(state, target_u32) {
+                if !super::arena::handle_opponent_click(
+                    state,
+                    conn_id,
+                    target_u32,
+                    prev_target,
+                    outbound,
+                ) {
+                    self.on_attack_request(state, conn_id, target_id, false, outbound);
+                }
+                return;
+            }
+        }
+
         // Visible hot living-world bot: first click selects, second click opens
         // a merchant store or attacks (reference Select.js flow).
         if knows_bot {
@@ -523,14 +539,16 @@ impl GameRuntime {
             f64::from(snap.y),
             f64::from(snap.z),
         );
+        let arena_death = super::arena::is_arena_death(state, entity_id);
+        let duel_active = super::arena::is_duel_active_for_player(state, entity_id);
         let restart_decision = l2_world_data::restart::resolve_restart_location(
             location,
             active_siege,
             false,
             can_restart_castle,
             false,
-            false,
-            false,
+            arena_death,
+            duel_active,
             false,
         );
         if !restart_decision.accepted {
@@ -548,15 +566,14 @@ impl GameRuntime {
             restart_decision.reason.unwrap_or("restart_to_town"),
         );
 
-        let destination = if location == 2 {
+        let (dest_x, dest_y, dest_z) = if restart_decision.release_arena {
+            super::arena::release_on_restart(state, entity_id, outbound);
+            l2_world_data::restart::GIRAN_ARENA_RESTART
+        } else if location == 2 {
             if let Some((loc_x, loc_y, loc_z)) =
                 castle_id_opt.and_then(super::siege::castle_defender_restart_coords)
             {
-                l2_world_data::restart::RestartDestination {
-                    loc_x,
-                    loc_y,
-                    loc_z,
-                }
+                (loc_x, loc_y, loc_z)
             } else {
                 let fail = encode_action_failed();
                 queue_send(&mut state.sessions, conn_id, &fail, outbound);
@@ -587,13 +604,14 @@ impl GameRuntime {
             } else {
                 0.0
             };
-            l2_world_data::restart::restart_coords(
+            let destination = l2_world_data::restart::restart_coords(
                 death_x,
                 death_y,
                 Some(death_z),
                 karma,
                 rng_roll,
-            )
+            );
+            (destination.loc_x, destination.loc_y, destination.loc_z)
         };
 
         // Runtime reuses the stacked M2-3 resurrection helper; the D4 pure helper
@@ -615,13 +633,13 @@ impl GameRuntime {
         );
         let _ = state.hot_world.set_position(
             entity_id,
-            destination.loc_x as f32,
-            destination.loc_y as f32,
-            destination.loc_z as f32,
+            dest_x as f32,
+            dest_y as f32,
+            dest_z as f32,
         );
         state
             .aoi_grid
-            .upsert(entity_id, f64::from(destination.loc_x), f64::from(destination.loc_y));
+            .upsert(entity_id, f64::from(dest_x), f64::from(dest_y));
 
         if let Some(session) = state.sessions.get_mut(&conn_id) {
             session.target_id = None;
@@ -637,9 +655,9 @@ impl GameRuntime {
         if let Ok(mut st) = self.store.lock() {
             let _ = st.record_location(
                 char_id,
-                destination.loc_x,
-                destination.loc_y,
-                destination.loc_z,
+                dest_x,
+                dest_y,
+                dest_z,
                 head,
                 false,
             );
@@ -655,7 +673,7 @@ impl GameRuntime {
         }
         state.last_committed_pos.insert(
             char_id,
-            (destination.loc_x, destination.loc_y, destination.loc_z),
+            (dest_x, dest_y, dest_z),
         );
 
         let status_pkt = build_vitals_status_update(
@@ -708,9 +726,9 @@ impl GameRuntime {
             ch.max_mp = f64::from(snap.max_mp);
             ch.cp = f64::from(snap.cp);
             ch.max_cp = f64::from(snap.max_cp);
-            ch.loc_x = destination.loc_x;
-            ch.loc_y = destination.loc_y;
-            ch.loc_z = destination.loc_z;
+            ch.loc_x = dest_x;
+            ch.loc_y = dest_y;
+            ch.loc_z = dest_z;
             ch.head = head;
             let now_ms = state.wall_clock.now_ms();
             if let Some((user_info_pkt, view, _, _, _)) =
@@ -731,9 +749,9 @@ impl GameRuntime {
 
         let tp_pkt = encode_teleport_to_location(
             char_id as i32,
-            destination.loc_x,
-            destination.loc_y,
-            destination.loc_z,
+            dest_x,
+            dest_y,
+            dest_z,
             head,
         );
         broadcast_to_player_and_viewers(state, conn_id, &tp_pkt, outbound);

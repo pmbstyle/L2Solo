@@ -1586,6 +1586,7 @@ mod tests {
             npc_world: NpcWorld::new(start_ms),
             ground_items: GroundItemWorld::new(),
             geodata: geodata::NativeGeodata::new(std::path::PathBuf::new()),
+            arena_duel: None,
             clock: MultiRateClock::new(start_ms),
             wall_clock,
             tick_count: 0,
