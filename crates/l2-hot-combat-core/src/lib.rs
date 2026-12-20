@@ -498,6 +498,8 @@ pub struct PlayerCombatStats {
     /// Additive cast-break chance modifier (`cancelAdd`) over the full stat
     /// snapshot (`hit.cast_break`).
     pub cancel_add: f64,
+    /// Additive polearm/cone multi-target cap bonus (`atkCountMaxAdd`).
+    pub atk_count_max_add: f64,
     pub dex: i32,
     pub wit: i32,
 }
@@ -669,6 +671,7 @@ pub fn compute_player_combat_stats_with_effects(
         reflect_dam: mods.reflect_dam.max(0.0),
         men: eff_men,
         cancel_add: mods.cancel_add,
+        atk_count_max_add: mods.atk_count_max_add,
         dex: eff_dex,
         wit: eff_wit,
     }

@@ -187,6 +187,8 @@ pub struct WeaponSaDef {
     pub passive_level: Option<i32>,
     pub stats: Vec<(String, f64)>,
     pub conditional_stats: Vec<WeaponSaConditionalStat>,
+    /// Optional cone attack angle in degrees (`attackAngle`, e.g., Wide Blow 180°).
+    pub attack_angle: Option<f64>,
 }
 
 /// One condition-guarded stat block of a weapon SA passive.
@@ -2233,6 +2235,10 @@ fn load_weapon_sa(data_dir: &Path) -> Result<HashMap<u32, WeaponSaDef>, DataLoad
                 });
             }
         }
+        let attack_angle = raw
+            .get("attackAngle")
+            .and_then(JsonValue::as_f64)
+            .filter(|v| v.is_finite() && *v > 0.0);
         out.insert(
             self_id,
             WeaponSaDef {
@@ -2241,6 +2247,7 @@ fn load_weapon_sa(data_dir: &Path) -> Result<HashMap<u32, WeaponSaDef>, DataLoad
                 passive_level,
                 stats,
                 conditional_stats,
+                attack_angle,
             },
         );
     }
@@ -4523,5 +4530,31 @@ mod tests {
             .map(|(_, v)| *v)
             .collect();
         assert_eq!(custom_absorb, vec![5.0]);
+    }
+
+    #[test]
+    fn load_weapon_sa_parses_attack_angle() {
+        let root = std::env::temp_dir().join(format!(
+            "l2_weapon_sa_angle_test_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let items = root.join("Items");
+        std::fs::create_dir_all(&items).unwrap();
+        std::fs::write(
+            items.join("weapon_sa.json"),
+            r#"{"weapons":{
+                "4842":{"name":"Body Slasher - Wide Blow","stats":{},"conditionalStats":[],"passive":null,"attackAngle":180},
+                "4841":{"name":"Body Slasher - Haste","stats":{},"conditionalStats":[],"passive":null}
+            }}"#,
+        )
+        .unwrap();
+        let sa = load_weapon_sa(&root).unwrap();
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(sa.get(&4842).unwrap().attack_angle, Some(180.0));
+        assert_eq!(sa.get(&4841).unwrap().attack_angle, None);
     }
 }

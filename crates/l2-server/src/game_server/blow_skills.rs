@@ -369,6 +369,9 @@ fn apply_blow_damage(
         world_data, store, state, conn_id, player_id, cast, damage, target.npc_attackable,
         now_ms, outbound,
     );
+    if damage > 0 {
+        super::skills::try_apply_lethal_strike(world_data, store, state, player_id, cast, outbound);
+    }
 }
 
 /// Charge-spender physical skill: consume the required charges and scale damage

@@ -18,7 +18,7 @@
   ],
   "sourceFiles": {
     "crates/l2-items-core/src/npc_shop_buy_lists_data.rs": "7a2afb04719dea467d05c54cc9faacc75e5a2b991de2bb9823285e3a2d9e74f9",
-    "crates/l2-server/src/data_loader.rs": "d15de2067a6d23379b4569f571d1f819157e40e028c36750bfabe6aa02cc59f8",
+    "crates/l2-server/src/data_loader.rs": "4824c0686b173293fc4a69e9739a66de90f7ed3839f6a2810965f516dad485bf",
     "data/Items/Armors/armors.json": "10d838e57d60ecf7834962fcfb3c5545b644ee2af99867e18a6aec884e89360e",
     "data/Items/Armors/c4_a_grade.json": "493252da2ac7c3adc850023284ea27389fc8efe30a6861064b93cee13e66eb08",
     "data/Items/Armors/c4_b_grade.json": "28bf47ce0cdc0d6dfb6b77276631dbfed1fad23b63fb51b08c889753cf598bd7",

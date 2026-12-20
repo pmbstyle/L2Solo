@@ -177,6 +177,8 @@ pub(super) struct PlayerActiveCast {
     pub is_resurrect_skill: bool,
     /// Resurrection restore percentage (`skill.power`, e.g. 20/30/.../70).
     pub resurrect_percent: f64,
+    /// `semantic.lethal`: C4 lethal / half-kill rule applied after a landing hit.
+    pub lethal: Option<l2_skills_core::skill_rules::LethalDef>,
     pub is_summon_skill: bool,
     pub absorb_part: f64,
     pub absorb_abs: f64,
@@ -209,12 +211,11 @@ fn is_corpse_target_kind(target_kind: &str) -> bool {
     )
 }
 
-/// Single-target player resurrection skills wired by the hot runtime. Mass
-/// `corpse_ally` (1254) and pet `corpse_pet` (2179) are explicitly rejected
-/// instead of being silently treated as single-target casts; scroll-style
-/// `corpse_player` skills (2014/2049/2062) use their base recovery.
+/// Player resurrection skills wired by the hot runtime: single-target `1016`,
+/// mass `corpse_ally` (`1254`), and scroll-style `corpse_player` skills
+/// (`2014`/`2049`/`2062`). Pet `corpse_pet` (`2179`) remains explicitly rejected.
 fn is_supported_resurrect_skill(skill_id: u32) -> bool {
-    matches!(skill_id, 1016 | 2014 | 2049 | 2062)
+    matches!(skill_id, 1016 | 1254 | 2014 | 2049 | 2062)
 }
 
 fn is_damage_skill_type(skill_type: &str) -> bool {
@@ -268,7 +269,7 @@ fn skill_item_requirement(
 /// Resurrection scrolls 2014/2049/2062 are item-skill casts in JS
 /// (`Backpack.useResurrectionItem` spends the scroll at cast start), so the
 /// native skill-path scroll casts consume the same item (737/3936/3959) at
-/// landing; 1016 has no reagent and 1254/2179 are rejected before casting.
+/// landing; 1016/1254 have no reagent and pet 2179 is rejected before casting.
 fn should_consume_skill_items(skill_type: &str) -> bool {
     l2_skills_core::lifecycle::should_consume_skill_items(skill_type)
 }
@@ -358,7 +359,7 @@ fn target_is_valid(
 ) -> Result<(f64, f64, f64, f64), Option<i32>> {
     if target_id == player_id {
         if (semantic.target == "enemy" && semantic.source_target.as_deref() != Some("aura"))
-            || is_corpse_target_kind(&semantic.target)
+            || (is_corpse_target_kind(&semantic.target) && semantic.target != "corpse_ally")
         {
             return Err(Some(CONSOLE_INCORRECT_TARGET));
         }
@@ -777,17 +778,17 @@ fn begin_skill_cast(
     let is_create_item_skill = semantic.skill_type == "createItem";
     let is_resurrect_skill =
         semantic.skill_type == "resurrect" && is_supported_resurrect_skill(skill_id);
-    // C4SkillEffects: skill 1016 (Resurrection) scales its base recovery by the
-    // caster's effective WIT (baseStat WIT including gear/passive/buff modifiers);
-    // 2014/2049/2062 use base power unchanged. `caster_wit` comes from the
-    // refreshed actor combat view, which already folds equipment and effects.
+    // C4SkillEffects: skills 1016 (Resurrection) and 1254 (Mass Resurrection)
+    // scale their base recovery by the caster's effective WIT (baseStat WIT
+    // including gear/passive/buff modifiers); 2014/2049/2062 use base power
+    // unchanged. `caster_wit` comes from the refreshed actor combat view.
     let resurrect_percent = if is_resurrect_skill {
         let resolved = l2_cold_world_core::resurrect::resurrect_recovery_percent(
             skill_id,
             u32::try_from(skill_level).unwrap_or(0),
             caster_wit,
         );
-        resolved.unwrap_or(if skill_id == 1016 {
+        resolved.unwrap_or(if matches!(skill_id, 1016 | 1254) {
             calc_resurrect_restore_pct(power, caster_wit)
         } else {
             power
@@ -795,7 +796,8 @@ fn begin_skill_cast(
     } else {
         0.0
     };
-    let is_corpse_target = is_corpse_target_kind(&semantic.target);
+    let is_corpse_target =
+        is_corpse_target_kind(&semantic.target) && semantic.target != "corpse_ally";
     let magic_level = semantic.magic_level.unwrap_or(0.0);
     let base_crit_rate = semantic.base_crit_rate.unwrap_or(0.0);
     let level_depend = semantic.level_depend.unwrap_or(0.0);
@@ -839,6 +841,7 @@ fn begin_skill_cast(
             over_hit: semantic.over_hit,
             is_resurrect_skill,
             resurrect_percent,
+            lethal: semantic.lethal,
             is_summon_skill,
             absorb_part: semantic.absorb_part,
             absorb_abs: semantic.absorb_abs,
@@ -906,10 +909,10 @@ pub(super) fn handle_skill_use_request(
     ) {
         return;
     }
-    // Unsupported resurrection modes (mass corpse_ally 1254 / pet corpse_pet
-    // 2179) are rejected explicitly before any active-skill requirement or cast
-    // logic, so they cannot be mistaken for single-target resurrections or emit
-    // unrelated reagent/requirement failures.
+    // Unsupported resurrection modes (pet corpse_pet 2179) are rejected
+    // explicitly before any active-skill requirement or cast logic, so they
+    // cannot be mistaken for player resurrections or emit unrelated reagent /
+    // requirement failures.
     if let Some((_, _, _, semantic)) = state
         .sessions
         .get(&conn_id)
@@ -1555,7 +1558,7 @@ pub(super) fn tick_player_skill_cast(
                     world_data, store, state, conn_id, player_id, &cast, now_ms, outbound,
                 );
             } else if cast.is_resurrect_skill {
-                apply_resurrection_skill(world_data, store, state, &cast, outbound);
+                apply_resurrection_skill(world_data, store, state, player_id, &cast, outbound);
             } else if cast.is_create_item_skill {
                 // C4SkillEffects CREATE_ITEM: consume material, create product.
                 super::skill_requirements::apply_create_item(
@@ -1836,6 +1839,7 @@ fn apply_skill_damage(
             cast.over_hit,
             outbound,
         );
+        try_apply_lethal_strike(world_data, store, state, player_id, cast, outbound);
     } else if cast.is_enemy_target && npc_attackable {
         enter_npc_combat(state, cast.target_id, player_id, now_ms, outbound);
         super::combat::notify_social_aggro(state, cast.target_id, player_id, now_ms, outbound);
@@ -2104,23 +2108,206 @@ fn apply_skill_cleanse(
     removed
 }
 
-/// Hot resurrection skill (`resurrect` on `corpse_player`): revives a dead
-/// player at C4 respawn HP (70% max HP, MP/CP preserved), consumes the pending
-/// `character_death_experience` entitlement with `restorePercent = skill power`,
-/// and emits `UserInfo` (from the restore helper), `StatusUpdate`, `Revive` and
-/// `SocialAction 9`. Mass (`corpse_ally`, skill 1254) and pet resurrection
-/// remain follow-ups.
-fn apply_resurrection_skill(
+struct CombatColdRng<'a>(&'a mut l2_hot_combat_core::CombatRng);
+
+impl l2_cold_world_core::rng::ColdRng for CombatColdRng<'_> {
+    #[inline]
+    fn next_f64(&mut self) -> f64 {
+        self.0.next_f64()
+    }
+}
+
+/// Applies C4 lethal / half-kill (`skill.lethal_strike` / `hit.lethal_strike`)
+/// after a normal damaging skill/blow hit leaves the target alive.
+pub(super) fn try_apply_lethal_strike(
     world_data: &LoadedWorldData,
     store: &Arc<Mutex<WorldStore>>,
     state: &mut WorldState,
+    player_id: u32,
     cast: &PlayerActiveCast,
     outbound: &mut Vec<OutboundCmd>,
-) {
-    if !is_supported_resurrect_skill(cast.skill_id) {
-        return;
+) -> Option<l2_cold_world_core::hit_rules::LethalStrikeOutcome> {
+    use l2_skills_core::skill_rules::LethalDef;
+    let (source_formula, half_kill_chance) = match cast.lethal? {
+        LethalDef::Disabled => return None,
+        LethalDef::SourceFormula => (true, 0.0),
+        LethalDef::HalfKillChance(chance) => (false, chance),
+    };
+    let attacker_conn = *state.char_to_conn.get(&i64::from(player_id))?;
+    let attacker_level = state
+        .sessions
+        .get(&attacker_conn)
+        .and_then(|s| s.actor.as_ref().map(|a| f64::from(a.level.max(1))))?;
+    let tsnap = state.hot_world.get_entity(cast.target_id)?;
+    if (tsnap.flags & FLAG_ALIVE) == 0 || tsnap.hp <= 1.0 {
+        return None;
     }
-    let target_id = cast.target_id;
+
+    enum TargetKind {
+        Npc,
+        Player { conn_id: u64, char_id: i64 },
+        Bot { idx: usize, bot_i64: i64 },
+    }
+    let (kind, target_level, target_cp, guarded) =
+        if let Some(npc) = state.npc_world.npcs.get(&cast.target_id) {
+            if npc.dead {
+                return None;
+            }
+            let guarded = (tsnap.flags & l2_hot_world_core::FLAG_RAID_BOSS) != 0
+                || !npc.template.is_killable();
+            (
+                TargetKind::Npc,
+                f64::from(npc.template.level.max(1)),
+                0.0,
+                guarded,
+            )
+        } else if let Some(&target_conn) = state.char_to_conn.get(&i64::from(cast.target_id)) {
+            let actor = state
+                .sessions
+                .get(&target_conn)
+                .and_then(|s| s.actor.as_ref())?;
+            (
+                TargetKind::Player {
+                    conn_id: target_conn,
+                    char_id: actor.char_id,
+                },
+                f64::from(actor.level.max(1)),
+                f64::from(tsnap.cp),
+                false,
+            )
+        } else {
+            let bot_i64 = i64::from(cast.target_id);
+            let &idx = state.sim.living.by_id.get(&bot_i64)?;
+            let bot = &state.sim.living.bots[idx];
+            if bot.dead {
+                return None;
+            }
+            let cp = super::bot_visibility::bot_tracked_cp(state, bot_i64)
+                .unwrap_or_else(|| f64::from(tsnap.cp));
+            (
+                TargetKind::Bot { idx, bot_i64 },
+                f64::from(bot.level.max(1)),
+                cp,
+                false,
+            )
+        };
+    if guarded {
+        return None;
+    }
+
+    let mut rng = CombatColdRng(&mut state.npc_world.rng);
+    let outcome = l2_cold_world_core::hit_rules::lethal_strike_with_cp(
+        source_formula,
+        cast.magic_level,
+        0.0,
+        half_kill_chance,
+        attacker_level,
+        target_level,
+        f64::from(tsnap.hp),
+        f64::from(tsnap.max_hp),
+        target_cp,
+        guarded,
+        &mut rng,
+    )?;
+
+    let new_hp = (outcome.hp_after as f32).min(tsnap.hp).max(1.0);
+    // Clamp against authoritative target_cp (not stale hot_world snapshot CP for bots).
+    let new_cp = (outcome.cp_after as f32).min(target_cp as f32).max(0.0);
+    let _ = state.hot_world.set_vitals(
+        cast.target_id,
+        new_hp,
+        tsnap.max_hp,
+        tsnap.mp,
+        tsnap.max_mp,
+        new_cp,
+        tsnap.max_cp,
+    );
+    match kind {
+        TargetKind::Npc => {
+            let status_pkt = build_vitals_status_update(
+                cast.target_id as i32,
+                f64::from(new_hp),
+                f64::from(tsnap.max_hp),
+                f64::from(tsnap.mp),
+                f64::from(tsnap.max_mp),
+                0.0,
+                0.0,
+            );
+            broadcast_to_npc_viewers(state, cast.target_id, Some(player_id), &status_pkt, outbound);
+        }
+        TargetKind::Player { conn_id, char_id } => {
+            if let Ok(mut st) = store.lock() {
+                let _ = st.record_vitals(
+                    char_id,
+                    f64::from(new_hp),
+                    f64::from(tsnap.max_hp),
+                    f64::from(tsnap.mp),
+                    f64::from(tsnap.max_mp),
+                    f64::from(new_cp),
+                    true,
+                );
+            }
+            let status_pkt = build_vitals_status_update(
+                cast.target_id as i32,
+                f64::from(new_hp),
+                f64::from(tsnap.max_hp),
+                f64::from(tsnap.mp),
+                f64::from(tsnap.max_mp),
+                f64::from(new_cp),
+                f64::from(tsnap.max_cp),
+            );
+            queue_send(&mut state.sessions, conn_id, &status_pkt, outbound);
+            let _ = super::items::refresh_player_conditional_stats_after_hp_change(
+                world_data,
+                store,
+                state,
+                conn_id,
+                super::items::HpRefreshChange {
+                    old_hp: f64::from(tsnap.hp),
+                    new_hp: f64::from(new_hp),
+                    send_status_update: false,
+                },
+                outbound,
+            );
+        }
+        TargetKind::Bot { idx, bot_i64 } => {
+            let bot_hp = f64::from(new_hp);
+            let bot_cp = f64::from(new_cp);
+            let status_pkt = build_vitals_status_update(
+                cast.target_id as i32,
+                bot_hp,
+                f64::from(tsnap.max_hp),
+                f64::from(tsnap.mp),
+                f64::from(tsnap.max_mp),
+                bot_cp,
+                f64::from(tsnap.max_cp),
+            );
+            super::bot_visibility::set_bot_vitals_and_broadcast(
+                state,
+                idx,
+                bot_i64,
+                bot_hp,
+                bot_cp,
+                &status_pkt,
+                outbound,
+            );
+        }
+    }
+    Some(outcome)
+}
+
+/// Revives one connected dead player at C4 respawn HP (70% max HP, MP/CP
+/// preserved), consumes the pending `character_death_experience` entitlement
+/// with `restore_percent`, and emits `UserInfo`, `StatusUpdate`, `Revive` and
+/// `SocialAction 9`.
+fn revive_connected_player(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    target_id: u32,
+    restore_percent: f64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
     let Some(&target_conn) = state.char_to_conn.get(&i64::from(target_id)) else {
         return;
     };
@@ -2170,9 +2357,6 @@ fn apply_resurrection_skill(
             true,
         );
     }
-    let restore_percent = l2_cold_world_core::resurrect::clamp_resurrection_percent(
-        cast.resurrect_percent,
-    );
     let _ = super::death::restore_on_resurrection(
         world_data,
         store,
@@ -2911,6 +3095,89 @@ fn apply_skill_recall(
             outbound,
         );
     }
+}
+
+/// Hot resurrection skill (`1016`/`2014`/`2049`/`2062` on `corpse_player` or
+/// `1254` Mass Resurrection on `corpse_ally`). Pet resurrection (`2179`)
+/// remains explicitly rejected.
+fn apply_resurrection_skill(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    player_id: u32,
+    cast: &PlayerActiveCast,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    if !is_supported_resurrect_skill(cast.skill_id) {
+        return;
+    }
+    let restore_percent = l2_cold_world_core::resurrect::clamp_resurrection_percent(
+        cast.resurrect_percent,
+    );
+    if cast.skill_id == 1254 {
+        let Some(&caster_conn) = state.char_to_conn.get(&i64::from(player_id)) else {
+            return;
+        };
+        let Some(caster_snap) = state.hot_world.get_entity(player_id) else {
+            return;
+        };
+        let Some(caster) = state.sessions.get(&caster_conn).and_then(|s| {
+            let actor = s.actor.as_ref()?;
+            Some(l2_cold_world_core::resurrect::MassResurrectCaster {
+                id: player_id,
+                clan_id: actor.clan_id,
+                ally_id: actor.clan_ally_id,
+                party_id: s
+                    .party_id
+                    .map(|id| id.min(i64::MAX as u64) as i64)
+                    .unwrap_or(0),
+                x: f64::from(caster_snap.x),
+                y: f64::from(caster_snap.y),
+            })
+        }) else {
+            return;
+        };
+        let mut candidates: Vec<l2_cold_world_core::resurrect::MassResurrectCandidate> = state
+            .sessions
+            .values()
+            .filter(|s| s.phase == ConnPhase::InWorld)
+            .filter_map(|s| {
+                let actor = s.actor.as_ref()?;
+                let id = u32::try_from(actor.char_id).ok()?;
+                let snap = state.hot_world.get_entity(id)?;
+                Some(l2_cold_world_core::resurrect::MassResurrectCandidate {
+                    id,
+                    clan_id: actor.clan_id,
+                    ally_id: actor.clan_ally_id,
+                    party_id: s
+                        .party_id
+                        .map(|pid| pid.min(i64::MAX as u64) as i64)
+                        .unwrap_or(0),
+                    dead: (snap.flags & FLAG_ALIVE) == 0,
+                    x: f64::from(snap.x),
+                    y: f64::from(snap.y),
+                })
+            })
+            .collect();
+        candidates.sort_by_key(|c| c.id);
+        let targets = l2_cold_world_core::resurrect::mass_resurrect_targets(
+            caster,
+            &candidates,
+            l2_cold_world_core::resurrect::MASS_RESURRECTION_RADIUS,
+        );
+        for target_id in targets {
+            revive_connected_player(world_data, store, state, target_id, restore_percent, outbound);
+        }
+        return;
+    }
+    revive_connected_player(
+        world_data,
+        store,
+        state,
+        cast.target_id,
+        restore_percent,
+        outbound,
+    );
 }
 
 fn finish_skill_cast(
@@ -3734,6 +4001,7 @@ mod tests {
             is_sweep: false,
             spoil_on_hit: false,
             over_hit: false,
+            lethal: None,
             is_resurrect_skill: false,
             resurrect_percent: 0.0,
             is_summon_skill: false,
@@ -4304,6 +4572,7 @@ mod tests {
             mana_heal_percent: 0.0,
             recall_where: RecallWhere::Town,
             over_hit: false,
+            lethal: None,
             is_resurrect_skill: false,
             resurrect_percent: 0.0,
             is_summon_skill: false,
@@ -4849,6 +5118,222 @@ mod tests {
         assert!(
             out.iter().any(|cmd| matches!(cmd, OutboundCmd::Send(4, frame) if l2_c4_protocol::unframe_body(frame).ok().and_then(|b| b.first().copied()) == Some(0x64))),
             "private-store party member must receive refusal message"
+        );
+    }
+
+    #[test]
+    fn mass_resurrect_1254_revives_dead_allies_within_200u_only() {
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let real_world = LoadedWorldData::load_from_dir(&data_dir).expect("load real data");
+        let (_, store, mut state, caster_id, _mob_id) = mystic_test_world(500.0, -90400);
+        let caster_snap = state.hot_world.get_entity(caster_id).unwrap();
+        let (cx, cy, cz) = (caster_snap.x, caster_snap.y, caster_snap.z);
+        let _ = state
+            .hot_world
+            .set_vitals(caster_id, caster_snap.hp, caster_snap.max_hp, 1000.0, 1000.0, 0.0, 500.0);
+        {
+            let s = state.sessions.get_mut(&1).unwrap();
+            s.known_skills.insert(1254, (2, false));
+            s.party_id = Some(30);
+            let actor = s.actor.as_mut().unwrap();
+            actor.clan_id = 10;
+            actor.clan_ally_id = 20;
+        }
+        let add_dead = |state: &mut WorldState,
+                        conn_id: u64,
+                        name: &str,
+                        clan_id: i64,
+                        ally_id: i64,
+                        party_id: Option<u64>,
+                        dx: f32,
+                        dy: f32|
+         -> u32 {
+            let pid = add_second_player(state, &store, &real_world, conn_id, name, 1000.0, 0.0);
+            let snap = state.hot_world.get_entity(pid).unwrap();
+            let _ = state.hot_world.set_flags(pid, snap.flags & !FLAG_ALIVE);
+            let _ = state.hot_world.set_vitals(pid, 0.0, 1000.0, 200.0, 500.0, 0.0, 500.0);
+            let _ = state.hot_world.set_position(pid, cx + dx, cy + dy, cz);
+            let s = state.sessions.get_mut(&conn_id).unwrap();
+            s.party_id = party_id;
+            let a = s.actor.as_mut().unwrap();
+            a.clan_id = clan_id;
+            a.clan_ally_id = ally_id;
+            pid
+        };
+        let same_party = add_dead(&mut state, 2, "HeadlessParty", 0, 0, Some(30), 100.0, 0.0);
+        let same_clan = add_dead(&mut state, 3, "HeadlessClan", 10, 0, None, 0.0, 150.0);
+        let same_ally = add_dead(&mut state, 4, "HeadlessAlly", 0, 20, None, -100.0, 0.0);
+        let stranger = add_dead(&mut state, 5, "HeadlessOther", 99, 99, Some(99), 50.0, 50.0);
+        let far_party = add_dead(&mut state, 6, "HeadlessFar", 0, 0, Some(30), 250.0, 0.0);
+        // Living same-party player within 200u must stay untouched (no Revive packet).
+        let living_party = add_second_player(&mut state, &store, &real_world, 7, "HeadlessAlive", 1000.0, 0.0);
+        let _ = state.hot_world.set_vitals(living_party, 450.0, 1000.0, 200.0, 500.0, 0.0, 500.0);
+        let _ = state.hot_world.set_position(living_party, cx + 60.0, cy, cz);
+        state.sessions.get_mut(&7).unwrap().party_id = Some(30);
+
+        let mut out = Vec::new();
+        handle_skill_use_request(&real_world, &store, &mut state, 1, 1254, false, &mut out);
+        let cast = state
+            .sessions
+            .get(&1)
+            .unwrap()
+            .combat
+            .active_cast
+            .clone()
+            .expect("mass resurrect 1254 must start casting");
+        assert!(cast.is_resurrect_skill);
+        assert_eq!(cast.target_id, caster_id);
+        let land_ms = cast.land_at_ms;
+        out.clear();
+        tick_player_skill_cast(&real_world, &store, &mut state, 1, caster_id, true, land_ms, &mut out);
+
+        for (label, pid) in [
+            ("same_party", same_party),
+            ("same_clan", same_clan),
+            ("same_ally", same_ally),
+        ] {
+            let snap = state.hot_world.get_entity(pid).unwrap();
+            assert_ne!(snap.flags & FLAG_ALIVE, 0, "{label} within 200u must revive");
+            assert!((snap.hp - 700.0).abs() < 1.0, "{label} must revive at 70% HP");
+        }
+        for (label, pid) in [("stranger", stranger), ("far_party", far_party)] {
+            let snap = state.hot_world.get_entity(pid).unwrap();
+            assert_eq!(snap.flags & FLAG_ALIVE, 0, "{label} must remain dead");
+        }
+        let living_snap = state.hot_world.get_entity(living_party).unwrap();
+        assert_ne!(living_snap.flags & FLAG_ALIVE, 0, "living party member stays alive");
+        assert!((living_snap.hp - 450.0).abs() < 1.0, "living party member HP must not change");
+        let revived_ids: Vec<u32> = out
+            .iter()
+            .filter_map(|cmd| {
+                let OutboundCmd::Send(_, frame) = cmd else {
+                    return None;
+                };
+                let body = &frame[2..];
+                if body.first() == Some(&0x07) && body.len() >= 5 {
+                    Some(u32::from_le_bytes([body[1], body[2], body[3], body[4]]))
+                } else {
+                    None
+                }
+            })
+            .collect();
+        assert!(revived_ids.contains(&same_party));
+        assert!(revived_ids.contains(&same_clan));
+        assert!(revived_ids.contains(&same_ally));
+        assert!(!revived_ids.contains(&stranger));
+        assert!(!revived_ids.contains(&far_party));
+        assert!(!revived_ids.contains(&living_party));
+    }
+
+    #[test]
+    fn lethal_strike_procs_on_normal_npc_and_player_and_is_guarded_on_raid_boss() {
+        let (world_data, store, mut state, player_id, mob_id) = mystic_test_world(10_000.0, -90400);
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().level = 76;
+        // Find a deterministic seed where the first next_f64() roll is < 0.005 so SourceFormula procs.
+        let winning_seed = (1u64..10_000)
+            .find(|&seed| {
+                let mut r = l2_hot_combat_core::CombatRng::new(seed);
+                r.next_f64() < 0.005
+            })
+            .expect("winning seed");
+        let mut lethal_cast = drain_cast(mob_id, 10.0);
+        lethal_cast.skill_id = 344;
+        lethal_cast.magic_skill = false;
+        lethal_cast.is_drain_skill = false;
+        lethal_cast.is_damage_skill = true;
+        lethal_cast.magic_level = 76.0;
+        lethal_cast.lethal = Some(l2_skills_core::skill_rules::LethalDef::SourceFormula);
+
+        // Positive control 1: normal killable NPC drops to 1 HP.
+        state.npc_world.rng = l2_hot_combat_core::CombatRng::new(winning_seed);
+        let mut out = Vec::new();
+        let outcome = try_apply_lethal_strike(
+            &world_data,
+            &store,
+            &mut state,
+            player_id,
+            &lethal_cast,
+            &mut out,
+        )
+        .expect("normal NPC must proc lethal strike");
+        assert_eq!(outcome.hp_after, 1.0);
+        assert_eq!(state.hot_world.get_entity(mob_id).unwrap().hp, 1.0);
+        assert!(
+            out.iter().any(|cmd| matches!(cmd, OutboundCmd::Send(_, f) if f.get(2) == Some(&0x0e))),
+            "lethal strike must emit StatusUpdate"
+        );
+
+        // Negative control: guarded Raid Boss never suffers lethal even with winning RNG.
+        let snap = state.hot_world.get_entity(mob_id).unwrap();
+        let _ = state.hot_world.set_flags(mob_id, snap.flags | l2_hot_world_core::FLAG_RAID_BOSS);
+        let _ = state.hot_world.set_vitals(mob_id, 10_000.0, 10_000.0, 0.0, 0.0, 0.0, 0.0);
+        state.npc_world.rng = l2_hot_combat_core::CombatRng::new(winning_seed);
+        out.clear();
+        assert!(
+            try_apply_lethal_strike(&world_data, &store, &mut state, player_id, &lethal_cast, &mut out)
+                .is_none(),
+            "raid boss must be immune to lethal strike"
+        );
+        assert_eq!(state.hot_world.get_entity(mob_id).unwrap().hp, 10_000.0);
+
+        // Positive control 2: player target drops both HP and CP to 1.0.
+        let victim = add_second_player(&mut state, &store, &world_data, 2, "HeadlessVictim", 5000.0, 2000.0);
+        lethal_cast.target_id = victim;
+        state.npc_world.rng = l2_hot_combat_core::CombatRng::new(winning_seed);
+        out.clear();
+        let p_outcome = try_apply_lethal_strike(
+            &world_data,
+            &store,
+            &mut state,
+            player_id,
+            &lethal_cast,
+            &mut out,
+        )
+        .expect("player must proc lethal strike");
+        assert_eq!(p_outcome.hp_after, 1.0);
+        assert_eq!(p_outcome.cp_after, 1.0);
+        let vsnap = state.hot_world.get_entity(victim).unwrap();
+        assert_eq!(vsnap.hp, 1.0);
+        assert_eq!(vsnap.cp, 1.0);
+
+        // Positive control 3: HalfKillChance on bot clamps CP against authoritative tracked.cp
+        // rather than a stale lower hot_world snapshot CP.
+        let bot_id = 300_001u32;
+        super::bot_visibility::seed_bot_with_tracked_cp_for_test(
+            &world_data,
+            &mut state,
+            bot_id,
+            70,
+            4000.0,
+            4000.0,
+            50.0,
+            500.0,
+        );
+        let mut half_cast = lethal_cast;
+        half_cast.target_id = bot_id;
+        half_cast.lethal = Some(l2_skills_core::skill_rules::LethalDef::HalfKillChance(5.0));
+        state.npc_world.rng = l2_hot_combat_core::CombatRng::new(winning_seed);
+        out.clear();
+        let h_outcome = try_apply_lethal_strike(
+            &world_data,
+            &store,
+            &mut state,
+            player_id,
+            &half_cast,
+            &mut out,
+        )
+        .expect("bot must proc HalfKillChance lethal");
+        assert_eq!(h_outcome.hp_after, 2000.0);
+        assert_eq!(h_outcome.cp_after, 500.0);
+        let bsnap = state.hot_world.get_entity(bot_id).unwrap();
+        assert_eq!(bsnap.hp, 2000.0);
+        assert_eq!(
+            bsnap.cp, 500.0,
+            "bot lethal CP must preserve authoritative tracked CP (not stale snapshot CP)"
+        );
+        assert_eq!(
+            super::bot_visibility::bot_tracked_cp(&state, i64::from(bot_id)),
+            Some(500.0)
         );
     }
 }

@@ -302,7 +302,12 @@ fn remove_swept_corpse(state: &mut WorldState, npc_id: u32, outbound: &mut Vec<O
             .pending_hit
             .is_some_and(|hit| hit.target_id == npc_id)
         {
-            session.combat.pending_hit = None;
+            session.combat.clear_pending_hits();
+        } else {
+            session
+                .combat
+                .extra_hits
+                .retain(|hit| hit.target_id != npc_id);
         }
         if session.known_npcs.remove(&npc_id) {
             if let Some(framed) = session.frame_outbound(&del_pkt) {

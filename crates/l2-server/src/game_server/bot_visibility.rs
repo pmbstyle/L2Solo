@@ -530,6 +530,89 @@ pub(super) fn broadcast_bot_packet(
     }
 }
 
+#[cfg(test)]
+pub(super) fn seed_bot_with_tracked_cp_for_test(
+    world_data: &LoadedWorldData,
+    state: &mut WorldState,
+    bot_id: u32,
+    level: i32,
+    hp: f64,
+    max_hp: f64,
+    stale_snapshot_cp: f32,
+    tracked_cp: f64,
+) {
+    let bot_i64 = i64::from(bot_id);
+    let _ = state.hot_world.upsert_entity(EntitySpec {
+        entity_id: bot_id,
+        flags: FLAG_ALIVE | FLAG_BOT,
+        hp: hp as f32,
+        max_hp: max_hp as f32,
+        mp: 500.0,
+        max_mp: 500.0,
+        cp: stale_snapshot_cp,
+        max_cp: tracked_cp as f32,
+        hp_regen: 0.0,
+        mp_regen: 0.0,
+        cp_regen: 0.0,
+        x: -90450.0,
+        y: 248250.0,
+        z: -3568.0,
+        move_speed: 0.0,
+        aggro_radius: 0.0,
+        aggro_eligible_at_ms: 0,
+        lod_tier: 0,
+    });
+    let mut bot = tests::make_test_bot(world_data, 0, -90450, 248250, -3568);
+    bot.id = bot_i64;
+    bot.level = level;
+    bot.hp = hp;
+    bot.max_hp = max_hp;
+    bot.dead = false;
+    let idx = state.sim.living.bots.len();
+    state.sim.living.bots.push(bot);
+    state.sim.living.by_id.insert(bot_i64, idx);
+    state.sim.living.bot_visibility.tracked.insert(
+        bot_i64,
+        BotTrack {
+            last_target: None,
+            last_pos: Some((-90450, 248250, -3568)),
+            last_store: None,
+            was_dead: false,
+            head: 0,
+            cp: tracked_cp,
+            max_cp: tracked_cp,
+        },
+    );
+}
+
+pub(super) fn bot_tracked_cp(state: &WorldState, bot_id: i64) -> Option<f64> {
+    state
+        .sim
+        .living
+        .bot_visibility
+        .tracked
+        .get(&bot_id)
+        .map(|t| t.cp)
+}
+
+pub(super) fn set_bot_vitals_and_broadcast(
+    state: &mut WorldState,
+    idx: usize,
+    bot_id: i64,
+    new_hp: f64,
+    new_cp: f64,
+    status_pkt: &[u8],
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    if let Some(bot) = state.sim.living.bots.get_mut(idx) {
+        bot.hp = new_hp.min(bot.max_hp);
+    }
+    if let Some(track) = state.sim.living.bot_visibility.tracked.get_mut(&bot_id) {
+        track.cp = new_cp;
+    }
+    broadcast_bot_packet_in_state(state, bot_id, status_pkt, outbound);
+}
+
 fn broadcast_bot_packet_in_state(
     state: &mut WorldState,
     bot_id: i64,
@@ -570,7 +653,7 @@ pub(super) fn clear_bot_target_refs(session: &mut ConnSession, bot_id: i64) {
         .pending_hit
         .is_some_and(|h| h.target_id == entity)
     {
-        session.combat.pending_hit = None;
+        session.combat.clear_pending_hits();
     }
 }
 
@@ -4137,6 +4220,7 @@ mod tests {
                 over_hit: false,
                 is_resurrect_skill: false,
                 resurrect_percent: 0.0,
+                lethal: None,
                 is_summon_skill: false,
                 absorb_part: 0.0,
                 absorb_abs: 0.0,
@@ -5013,7 +5097,7 @@ mod tests {
             s.combat.auto_target_id = None;
             s.combat.repeat_target_id = None;
             s.combat.swing_end_ms = 0;
-            s.combat.pending_hit = None;
+            s.combat.clear_pending_hits();
         }
         out.clear();
         crate::game_server::combat::tick_combat(
@@ -5092,7 +5176,7 @@ mod tests {
             session.combat.auto_target_id = None;
             session.combat.repeat_target_id = None;
             session.combat.swing_end_ms = 0;
-            session.combat.pending_hit = None;
+            session.combat.clear_pending_hits();
         }
         state.sim.living.bots[0].clan_id = 0;
         state.sim.living.clans.clear();
