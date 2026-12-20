@@ -1073,17 +1073,17 @@
       },
       "conformanceClass": {
         "data-only": 17,
-        "known-divergence": 8,
+        "known-divergence": 5,
         "model-only": 2,
         "runtime-path": 3,
         "uncovered": 1,
-        "vector-executable": 285
+        "vector-executable": 288
       },
       "conformanceStatus": {
         "fail": 4,
-        "not-executed": 25,
+        "not-executed": 22,
         "pass": 193,
-        "unsupported": 94
+        "unsupported": 97
       },
       "handoffPriority": {
         "P0": 1,
@@ -1136,28 +1136,28 @@
       "conformance": {
         "pass": 193,
         "fail": 4,
-        "unsupported": 94,
-        "notExecuted": 25
+        "unsupported": 97,
+        "notExecuted": 22
       },
       "adapter": {
-        "handled": 7211,
-        "supported": 6625,
-        "pass": 6615,
+        "handled": 7261,
+        "supported": 6658,
+        "pass": 6648,
         "fail": 10,
-        "unsupported": 586,
-        "rulesWithAdapter": 288,
-        "rulesWithAdapterExecution": 281,
+        "unsupported": 603,
+        "rulesWithAdapter": 291,
+        "rulesWithAdapterExecution": 284,
         "rulesAllUnsupported": 7
       },
       "existingOracle": {
         "executed": 549,
         "fileLevel": 626,
-        "unionLower": 6679,
-        "unionUpper": 6679,
+        "unionLower": 6712,
+        "unionUpper": 6712,
         "unionTotal": 7428,
-        "unionPct": 89.92,
-        "adapterSupportedPct": 89.19,
-        "adapterHandledPct": 97.08
+        "unionPct": 90.36,
+        "adapterSupportedPct": 89.63,
+        "adapterHandledPct": 97.75
       },
       "existingTests": {
         "binaries": 6,
@@ -1270,18 +1270,18 @@
         },
         "conformanceStatus": {
           "fail": 4,
-          "not-executed": 25,
+          "not-executed": 22,
           "pass": 193,
-          "unsupported": 94
+          "unsupported": 97
         },
         "adapter": {
-          "handled": 7211,
-          "supported": 6625,
-          "pass": 6615,
+          "handled": 7261,
+          "supported": 6658,
+          "pass": 6648,
           "fail": 10,
-          "unsupported": 586,
-          "rulesWithAdapter": 288,
-          "rulesWithAdapterExecution": 281,
+          "unsupported": 603,
+          "rulesWithAdapter": 291,
+          "rulesWithAdapterExecution": 284,
           "rulesAllUnsupported": 7
         },
         "crosswalk": {
@@ -1300,12 +1300,12 @@
         "existingOracle": {
           "executed": 549,
           "fileLevel": 626,
-          "unionLower": 6679,
-          "unionUpper": 6679,
+          "unionLower": 6712,
+          "unionUpper": 6712,
           "unionTotal": 7428,
-          "unionPct": 89.92,
-          "adapterSupportedPct": 89.19,
-          "adapterHandledPct": 97.08
+          "unionPct": 90.36,
+          "adapterSupportedPct": 89.63,
+          "adapterHandledPct": 97.75
         }
       },
       "signOff": {
@@ -5843,24 +5843,24 @@
       },
       "conformanceStatus": {
         "fail": 4,
-        "not-executed": 25,
+        "not-executed": 22,
         "pass": 193,
-        "unsupported": 94
+        "unsupported": 97
       },
       "conformance": {
         "pass": 193,
         "fail": 4,
-        "unsupported": 94,
-        "notExecuted": 25
+        "unsupported": 97,
+        "notExecuted": 22
       },
       "adapter": {
-        "handled": 7211,
-        "supported": 6625,
-        "pass": 6615,
+        "handled": 7261,
+        "supported": 6658,
+        "pass": 6648,
         "fail": 10,
-        "unsupported": 586,
-        "rulesWithAdapter": 288,
-        "rulesWithAdapterExecution": 281,
+        "unsupported": 603,
+        "rulesWithAdapter": 291,
+        "rulesWithAdapterExecution": 284,
         "rulesAllUnsupported": 7
       },
       "crosswalk": {
@@ -5879,20 +5879,20 @@
       "existingOracle": {
         "executed": 549,
         "fileLevel": 626,
-        "unionLower": 6679,
-        "unionUpper": 6679,
+        "unionLower": 6712,
+        "unionUpper": 6712,
         "unionTotal": 7428,
-        "unionPct": 89.92,
-        "adapterSupportedPct": 89.19,
-        "adapterHandledPct": 97.08
+        "unionPct": 90.36,
+        "adapterSupportedPct": 89.63,
+        "adapterHandledPct": 97.75
       },
       "classes": {
         "data-only": 17,
-        "known-divergence": 8,
+        "known-divergence": 5,
         "model-only": 2,
         "runtime-path": 3,
         "uncovered": 1,
-        "vector-executable": 285
+        "vector-executable": 288
       },
       "handoffPriority": {
         "P0": 1,
@@ -6073,9 +6073,9 @@
     "statusBuckets": {
       "byStatus": {
         "fail": 4,
-        "not-executed": 25,
+        "not-executed": 22,
         "pass": 193,
-        "unsupported": 94
+        "unsupported": 97
       },
       "failRuleIds": [
         "aggro.detection",
@@ -6286,23 +6286,23 @@
       ]
     },
     "unsupported": {
-      "vectors": 586,
-      "rules": 95,
+      "vectors": 603,
+      "rules": 98,
       "allUnsupportedRules": 7,
       "allUnsupportedVectors": 149
     },
     "notExecuted": {
-      "count": 25,
+      "count": 22,
       "byClass": {
         "data-only": 17,
-        "known-divergence": 4,
+        "known-divergence": 1,
         "model-only": 2,
         "runtime-path": 2
       },
       "byHandoffPriority": {
         "P0": 1,
         "P1": 1,
-        "none": 23
+        "none": 20
       }
     },
     "blocking": {
@@ -19069,8 +19069,8 @@
           "oracle-vectors/olympiad-noblesse.json"
         ],
         "oracleVectorCount": 16,
-        "conformanceClass": "known-divergence",
-        "conformanceStatus": "not-executed",
+        "conformanceClass": "vector-executable",
+        "conformanceStatus": "unsupported",
         "gapStatus": "open",
         "handoffPriority": "none"
       },
@@ -19117,8 +19117,8 @@
           "oracle-vectors/olympiad-noblesse.json"
         ],
         "oracleVectorCount": 16,
-        "conformanceClass": "known-divergence",
-        "conformanceStatus": "not-executed",
+        "conformanceClass": "vector-executable",
+        "conformanceStatus": "unsupported",
         "gapStatus": "open",
         "handoffPriority": "none"
       },
@@ -19165,8 +19165,8 @@
           "oracle-vectors/olympiad-noblesse.json"
         ],
         "oracleVectorCount": 18,
-        "conformanceClass": "known-divergence",
-        "conformanceStatus": "not-executed",
+        "conformanceClass": "vector-executable",
+        "conformanceStatus": "unsupported",
         "gapStatus": "open",
         "handoffPriority": "none"
       },

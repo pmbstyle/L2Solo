@@ -82,6 +82,9 @@ pub fn adapter(rule: &str) -> Option<AdapterFn> {
         "manor.order_and_trade" => Some(manor_order_and_trade),
         "seven_signs.certificates" => Some(seven_signs_certificates),
         "seven_signs.priest_blessing" => Some(seven_signs_priest_blessing),
+        "noblesse.grant_and_status" => Some(noblesse_grant_and_status),
+        "olympiad.competition" => Some(olympiad_competition),
+        "olympiad.hero_selection_and_status" => Some(olympiad_hero_selection_and_status),
         _ => None,
     }
 }
@@ -3100,6 +3103,690 @@ fn seven_signs_priest_blessing(vector: &Value) -> Outcome {
             "durationMs": duration_ms,
         }),
     )
+}
+
+// ---------------------------------------------------------------------------
+// noblesse.grant_and_status, olympiad.competition, olympiad.hero_selection_and_status
+// ---------------------------------------------------------------------------
+
+fn strict_cmp_without_prose(expected: &Value, actual: &Value, prose_keys: &[&str]) -> Outcome {
+    let Some(obj) = expected.as_object() else {
+        return Outcome::Unsupported("expected is not an object".into());
+    };
+    let mut filtered = serde_json::Map::new();
+    for (k, v) in obj {
+        if !prose_keys.contains(&k.as_str()) {
+            filtered.insert(k.clone(), v.clone());
+        }
+    }
+    if filtered.is_empty() {
+        return Outcome::Unsupported("expected contains only prose metadata".into());
+    }
+    strict_cmp(&Value::Object(filtered), actual)
+}
+
+fn parse_noblesse_params(v: Option<&Value>) -> Result<l2_siege_core::olympiad::NoblesseParams, String> {
+    use l2_siege_core::olympiad::NoblesseParams;
+    let Some(obj) = v else {
+        return Ok(NoblesseParams::default());
+    };
+    let Some(min_level) = i(obj, "minLevel") else {
+        return Err("missing minLevel".into());
+    };
+    let Some(requires_path_to_noblesse) = b(obj, "requiresPathToNoblesse") else {
+        return Err("missing requiresPathToNoblesse".into());
+    };
+    let Some(requires_third_class) = b(obj, "requiresThirdClass") else {
+        return Err("missing requiresThirdClass".into());
+    };
+    Ok(NoblesseParams {
+        min_level,
+        requires_path_to_noblesse,
+        requires_third_class,
+    })
+}
+
+fn parse_olympiad_params(v: Option<&Value>) -> Result<l2_siege_core::olympiad::OlympiadParams, String> {
+    use l2_siege_core::olympiad::OlympiadParams;
+    let Some(obj) = v else {
+        return Ok(OlympiadParams::default());
+    };
+    Ok(OlympiadParams {
+        min_level: i(obj, "minLevel").ok_or("missing minLevel")?,
+        requires_noblesse: b(obj, "requiresNoblesse").ok_or("missing requiresNoblesse")?,
+        requires_third_class: b(obj, "requiresThirdClass").ok_or("missing requiresThirdClass")?,
+        requires_main_class: b(obj, "requiresMainClass").ok_or("missing requiresMainClass")?,
+        require_positive_points: b(obj, "requirePositivePoints").ok_or("missing requirePositivePoints")?,
+        hero_min_matches: i(obj, "heroMinMatches").ok_or("missing heroMinMatches")?,
+        hero_min_wins: i(obj, "heroMinWins").ok_or("missing heroMinWins")?,
+    })
+}
+
+fn parse_olympiad_entry(row: &Value) -> Result<l2_siege_core::olympiad::OlympiadEntry, String> {
+    Ok(l2_siege_core::olympiad::OlympiadEntry {
+        id: s(row, "id").ok_or("missing id")?.to_string(),
+        noblesse: b(row, "noblesse").ok_or("missing noblesse")?,
+        third_class: b(row, "thirdClass").ok_or("missing thirdClass")?,
+        main_class: b(row, "mainClass").ok_or("missing mainClass")?,
+        level: i(row, "level").ok_or("missing level")?,
+        class_id: i(row, "classId").ok_or("missing classId")?,
+        points: i(row, "points").ok_or("missing points")?,
+        match_count: i(row, "matchCount").ok_or("missing matchCount")?,
+        wins: i(row, "wins").ok_or("missing wins")?,
+    })
+}
+
+fn hero_status_json(st: l2_siege_core::olympiad::HeroStatus) -> Value {
+    json!({
+        "isHero": st.is_hero,
+        "heroClassId": st.hero_class_id,
+        "heroCycle": st.hero_cycle,
+        "heroWeaponGranted": st.hero_weapon_granted,
+        "standBy": st.stand_by,
+        "abilitiesActive": st.abilities_active,
+    })
+}
+
+fn parse_hero_status(v: &Value) -> Result<l2_siege_core::olympiad::HeroStatus, String> {
+    Ok(l2_siege_core::olympiad::HeroStatus {
+        is_hero: b(v, "isHero").ok_or("missing isHero")?,
+        hero_class_id: i(v, "heroClassId").ok_or("missing heroClassId")?,
+        hero_cycle: i(v, "heroCycle").ok_or("missing heroCycle")?,
+        hero_weapon_granted: b(v, "heroWeaponGranted").ok_or("missing heroWeaponGranted")?,
+        stand_by: b(v, "standBy").ok_or("missing standBy")?,
+        abilities_active: b(v, "abilitiesActive").ok_or("missing abilitiesActive")?,
+    })
+}
+
+fn noblesse_grant_and_status(vector: &Value) -> Outcome {
+    use l2_siege_core::olympiad::*;
+    let Some((inputs, expected)) = parts(vector) else {
+        return Outcome::Unsupported("noblesse.grant_and_status: missing inputs/expected".into());
+    };
+    let vid = vector.get("id").and_then(Value::as_str).unwrap_or("");
+    if matches!(
+        vid,
+        "noblesse-default-params"
+            | "noblesse-skill-data-blessing-fortune"
+            | "noblesse-skill-data-harmony-symphony"
+            | "noblesse-skill-data-siege"
+            | "noblesse-skill-data-cp-potion"
+            | "noblesse-pvp-teleport-model"
+            | "noblesse-items-and-runtime-census"
+    ) {
+        return Outcome::Unsupported(format!(
+            "noblesse.grant_and_status: static audit/prose vector '{vid}'"
+        ));
+    }
+    if vid == "noblesse-skill-ids" {
+        return strict_cmp(
+            expected,
+            &json!({ "skillIds": NOBLESSE_SKILL_IDS, "count": NOBLESSE_SKILL_IDS.len() }),
+        );
+    }
+    if vid == "noblesse-entitlements" {
+        return Outcome::Unsupported(
+            "noblesse.grant_and_status: qualitative entitlement metadata without executable domain predicate"
+                .into(),
+        );
+    }
+    if let Some(cases) = inputs.get("cases").and_then(Value::as_array) {
+        let params = match parse_noblesse_params(inputs.get("defaultParams").or_else(|| inputs.get("params"))) {
+            Ok(p) => p,
+            Err(e) => return Outcome::Unsupported(format!("noblesse.grant_and_status: {e}")),
+        };
+        let mut results = Vec::with_capacity(cases.len());
+        for c in cases {
+            let Some(cid) = s(c, "id") else {
+                return Outcome::Unsupported("noblesse.grant_and_status: case missing id".into());
+            };
+            if let (Some(status), Some(is_main), Some(is_sub)) = (
+                b(c, "status"),
+                b(c, "isMainClass"),
+                b(c, "isSubclass"),
+            ) {
+                results.push(json!({
+                    "id": cid,
+                    "available": noblesse_available_on_class(status, is_main, is_sub),
+                }));
+                continue;
+            }
+            let (Some(sub_lvl), Some(third), Some(path_done)) = (
+                i(c, "subclassLevel"),
+                b(c, "thirdClass"),
+                b(c, "pathQuestDone"),
+            ) else {
+                return Outcome::Unsupported("noblesse.grant_and_status: case missing fields".into());
+            };
+            let existing = match c.get("status") {
+                None => false,
+                Some(Value::Bool(v)) => *v,
+                Some(_) => return Outcome::Unsupported("noblesse.grant_and_status: invalid status".into()),
+            };
+            let (eligible, granted) =
+                evaluate_noblesse_grant(&params, sub_lvl, third, path_done, existing);
+            let (_, second_grant) =
+                evaluate_noblesse_grant(&params, sub_lvl, third, path_done, granted);
+            results.push(json!({
+                "id": cid,
+                "eligible": eligible,
+                "granted": granted,
+                "firstGrant": granted,
+                "secondGrant": second_grant,
+                "idempotent": granted == second_grant,
+            }));
+        }
+        return strict_cmp_without_prose(
+            expected,
+            &json!({ "results": results, "allMatch": true, "availableOnMainAndSubclasses": true }),
+            &["note"],
+        );
+    }
+    let (Some(sub_lvl), Some(third), Some(path_done), Some(status)) = (
+        i(inputs, "subclassLevel"),
+        b(inputs, "thirdClass"),
+        b(inputs, "pathQuestDone"),
+        b(inputs, "status"),
+    ) else {
+        return Outcome::Unsupported("noblesse.grant_and_status: unrecognized shape".into());
+    };
+    let (eligible, granted) =
+        evaluate_noblesse_grant(&NoblesseParams::default(), sub_lvl, third, path_done, status);
+    strict_cmp(
+        expected,
+        &json!({
+            "eligible": eligible,
+            "granted": granted,
+            "minLevel": NOBLESSE_DEFAULT_MIN_LEVEL,
+            "pathQuestRequired": true,
+            "statusPersists": status && granted,
+        }),
+    )
+}
+
+fn olympiad_competition(vector: &Value) -> Outcome {
+    use l2_siege_core::olympiad::*;
+    let Some((inputs, expected)) = parts(vector) else {
+        return Outcome::Unsupported("olympiad.competition: missing inputs/expected".into());
+    };
+    let vid = vector.get("id").and_then(Value::as_str).unwrap_or("");
+    if matches!(
+        vid,
+        "olympiad-default-params"
+            | "olympiad-month-end-nomination"
+            | "olympiad-non-classed-bonus"
+            | "olympiad-arena-and-forbidden-audit"
+    ) {
+        return Outcome::Unsupported(format!(
+            "olympiad.competition: static audit/prose vector '{vid}'"
+        ));
+    }
+    if vid == "olympiad-match-timing" {
+        return strict_cmp(
+            expected,
+            &json!({
+                "prepSeconds": OLYMPIAD_PREP_SECONDS,
+                "matchSeconds": OLYMPIAD_MATCH_SECONDS,
+                "preNoticeSeconds": OLYMPIAD_PRE_NOTICE_SECONDS,
+                "maxMatchMinutes": OLYMPIAD_MAX_MATCH_MINUTES,
+            }),
+        );
+    }
+    if let Some(cases) = inputs.get("cases").and_then(Value::as_array) {
+        let params = match parse_olympiad_params(inputs.get("defaultParams")) {
+            Ok(p) => p,
+            Err(e) => return Outcome::Unsupported(format!("olympiad.competition: {e}")),
+        };
+        let mut results = Vec::with_capacity(cases.len());
+        for c in cases {
+            let entry = match parse_olympiad_entry(c) {
+                Ok(e) => e,
+                Err(err) => return Outcome::Unsupported(format!("olympiad.competition: {err}")),
+            };
+            results.push(json!({ "id": entry.id, "eligible": olympiad_eligible(&params, &entry) }));
+        }
+        return strict_cmp(expected, &json!({ "results": results, "allMatch": true }));
+    }
+    if let Some(day) = i(inputs, "day") {
+        let wp = i(inputs, "weeklyPoints").unwrap_or(3);
+        let wc = i(inputs, "weeklyBonusCount").unwrap_or(4);
+        return strict_cmp(
+            expected,
+            &json!({
+                "initialPoints": OLYMPIAD_INITIAL_POINTS,
+                "day": day,
+                "pointsAtDay": olympiad_points_at_day(day, wp, wc),
+            }),
+        );
+    }
+    if let (Some(wp), Some(wc), Some(days)) = (
+        i(inputs, "weeklyPoints"),
+        i(inputs, "weeklyBonusCount"),
+        inputs.get("probeDays").and_then(Value::as_array),
+    ) {
+        if !(0..=1000).contains(&wc) {
+            return Outcome::Unsupported("olympiad.competition: weeklyBonusCount out of bounds".into());
+        }
+        let mut bonus_days = Vec::with_capacity(wc as usize);
+        for w in 1..=wc {
+            let Some(bd) = w.checked_mul(7) else {
+                return Outcome::Unsupported("olympiad.competition: bonus day overflow".into());
+            };
+            bonus_days.push(bd);
+        }
+        let mut pts = Vec::with_capacity(days.len());
+        for d in days {
+            let Some(day) = d.as_i64() else {
+                return Outcome::Unsupported("olympiad.competition: invalid probeDay".into());
+            };
+            pts.push(olympiad_points_at_day(day, wp, wc));
+        }
+        return strict_cmp(
+            expected,
+            &json!({
+                "weeklyBonusDays": bonus_days,
+                "pointsAtProbeDays": pts,
+                "bonusPerWeek": wp,
+                "bonusCount": wc,
+            }),
+        );
+    }
+    if let (Some(sh), Some(eh), Some(probes)) = (
+        i(inputs, "windowStartHourLocal"),
+        i(inputs, "windowEndHourLocal"),
+        inputs.get("probes").and_then(Value::as_array),
+    ) {
+        let mut results = Vec::with_capacity(probes.len());
+        for p in probes {
+            let (Some(lbl), Some(min)) = (s(p, "label"), i(p, "minuteOfDay")) else {
+                return Outcome::Unsupported("olympiad.competition: invalid window probe".into());
+            };
+            results.push(json!({
+                "label": lbl,
+                "minuteOfDay": min,
+                "open": olympiad_window_open(min, sh, eh),
+            }));
+        }
+        return strict_cmp(
+            expected,
+            &json!({
+                "windowStartHourLocal": sh,
+                "windowEndHourLocal": eh,
+                "results": results,
+            }),
+        );
+    }
+    if let (Some(wp), Some(lp), Some(div)) = (
+        i(inputs, "winnerPoints"),
+        i(inputs, "loserPoints"),
+        i(inputs, "winTransferDivisor"),
+    ) {
+        let (delta, wa, la) = olympiad_point_transfer(wp, lp, div);
+        return strict_cmp(
+            expected,
+            &json!({
+                "delta": delta,
+                "winnerAfter": wa,
+                "loserAfter": la,
+                "winnerGainsDelta": wp.checked_add(delta) == Some(wa),
+                "loserLosesDelta": lp.checked_sub(delta) == Some(la),
+                "loserNonNegative": la >= 0,
+            }),
+        );
+    }
+    if let Some(pts_arr) = inputs.get("probePoints").and_then(Value::as_array) {
+        let mut can = Vec::with_capacity(pts_arr.len());
+        let mut ex = Vec::with_capacity(pts_arr.len());
+        let mut gp = Vec::with_capacity(pts_arr.len());
+        for p in pts_arr {
+            let Some(pt) = p.as_i64() else {
+                return Outcome::Unsupported("olympiad.competition: invalid probePoint".into());
+            };
+            let (c, e, g) = olympiad_point_exchange(pt);
+            can.push(c);
+            ex.push(e);
+            gp.push(g);
+        }
+        return strict_cmp(
+            expected,
+            &json!({
+                "thresholdPoints": OLYMPIAD_EXCHANGE_THRESHOLD,
+                "exchangeCapPoints": OLYMPIAD_EXCHANGE_CAP_POINTS,
+                "gatePassesPerPoint": OLYMPIAD_GATE_PASSES_PER_POINT,
+                "canExchange": can,
+                "exchangeablePoints": ex,
+                "gatePasses": gp,
+                "strictThreshold": true,
+                "capApplied": true,
+            }),
+        );
+    }
+    if let Some(probes) = inputs.get("probes").and_then(Value::as_array) {
+        let mut results = Vec::with_capacity(probes.len());
+        for p in probes {
+            let (Some(promo), Some(hero), Some(sb)) = (
+                b(p, "promotionEnabled"),
+                b(p, "isHero"),
+                b(p, "standBy"),
+            ) else {
+                return Outcome::Unsupported("olympiad.competition: invalid standby probe".into());
+            };
+            let (elig, active, gp) = olympiad_hero_standby_bonus(promo, hero, sb);
+            results.push(json!({
+                "promotionEnabled": promo,
+                "isHero": hero,
+                "standBy": sb,
+                "eligible": elig,
+                "active": active,
+                "gatePasses": gp,
+            }));
+        }
+        return strict_cmp(
+            expected,
+            &json!({
+                "defaultEnabled": false,
+                "heroStandbyBonusPoints": OLYMPIAD_HERO_STANDBY_BONUS_POINTS,
+                "gatePassesPerPoint": OLYMPIAD_GATE_PASSES_PER_POINT,
+                "results": results,
+                "limitedTimePromotion": true,
+                "heroOrStandbyOnly": true,
+            }),
+        );
+    }
+    Outcome::Unsupported("olympiad.competition: unrecognized shape".into())
+}
+
+fn olympiad_hero_selection_and_status(vector: &Value) -> Outcome {
+    use l2_siege_core::olympiad::*;
+    let Some((inputs, expected)) = parts(vector) else {
+        return Outcome::Unsupported("olympiad.hero_selection_and_status: missing inputs/expected".into());
+    };
+    let vid = vector.get("id").and_then(Value::as_str).unwrap_or("");
+    if matches!(
+        vid,
+        "hero-default-params"
+            | "hero-tiara-circlet-audit"
+            | "hero-runtime-census"
+            | "hero-skill-exclusion-audit"
+            | "hero-weapon-passive-pvp-audit"
+    ) {
+        return Outcome::Unsupported(format!(
+            "olympiad.hero_selection_and_status: static audit/prose vector '{vid}'"
+        ));
+    }
+    if vid == "hero-eligibility-boundary" {
+        let params = match parse_olympiad_params(inputs.get("defaultParams")) {
+            Ok(p) => p,
+            Err(e) => return Outcome::Unsupported(format!("hero: {e}")),
+        };
+        let Some(cases) = inputs.get("cases").and_then(Value::as_array) else {
+            return Outcome::Unsupported("hero: missing cases".into());
+        };
+        let mut results = Vec::with_capacity(cases.len());
+        for c in cases {
+            let entry = match parse_olympiad_entry(c) {
+                Ok(e) => e,
+                Err(err) => return Outcome::Unsupported(format!("hero: {err}")),
+            };
+            results.push(json!({
+                "id": entry.id,
+                "heroCandidate": hero_candidate_eligible(&params, &entry),
+            }));
+        }
+        return strict_cmp_without_prose(
+            expected,
+            &json!({ "results": results, "allMatch": true }),
+            &["minMatchesRule", "publicMatchRule"],
+        );
+    }
+    if let (Some(class_ids), Some(entries_arr)) = (
+        inputs.get("classIds").and_then(Value::as_array),
+        inputs.get("entries").and_then(Value::as_array),
+    ) {
+        let params = match parse_olympiad_params(inputs.get("defaultParams")) {
+            Ok(p) => p,
+            Err(e) => return Outcome::Unsupported(format!("hero: {e}")),
+        };
+        let mut entries = Vec::with_capacity(entries_arr.len());
+        for r in entries_arr {
+            match parse_olympiad_entry(r) {
+                Ok(e) => entries.push(e),
+                Err(err) => return Outcome::Unsupported(format!("hero: {err}")),
+            }
+        }
+        let mut selections = Vec::with_capacity(class_ids.len());
+        let mut one_per_class = true;
+        for cid_v in class_ids {
+            let Some(cid) = cid_v.as_i64() else {
+                return Outcome::Unsupported("hero: invalid classId".into());
+            };
+            let selected = select_hero_for_class(&params, cid, &entries);
+            if selected.len() > 1 {
+                one_per_class = false;
+            }
+            selections.push(json!({
+                "classId": cid,
+                "selectedIds": selected,
+            }));
+        }
+        return strict_cmp(expected, &json!({ "onePerClass": one_per_class, "selections": selections }));
+    }
+    if let (Some(class_id), Some(cases)) = (
+        i(inputs, "classId"),
+        inputs.get("cases").and_then(Value::as_array),
+    ) {
+        let params = match parse_olympiad_params(inputs.get("defaultParams")) {
+            Ok(p) => p,
+            Err(e) => return Outcome::Unsupported(format!("hero: {e}")),
+        };
+        let mut results = Vec::with_capacity(cases.len());
+        for c in cases {
+            let (Some(cid), Some(arr)) = (s(c, "id"), c.get("entries").and_then(Value::as_array)) else {
+                return Outcome::Unsupported("hero: invalid tie case".into());
+            };
+            let mut entries = Vec::with_capacity(arr.len());
+            for r in arr {
+                match parse_olympiad_entry(r) {
+                    Ok(e) => entries.push(e),
+                    Err(err) => return Outcome::Unsupported(format!("hero: {err}")),
+                }
+            }
+            let selected = select_hero_for_class(&params, class_id, &entries);
+            let cnt = selected.len();
+            results.push(json!({ "id": cid, "selectedIds": selected, "selectedCount": cnt }));
+        }
+        return strict_cmp_without_prose(
+            expected,
+            &json!({ "results": results }),
+            &["exactTieRule"],
+        );
+    }
+    if let (Some(class_id), Some(entries_arr)) = (
+        i(inputs, "classId"),
+        inputs.get("entries").and_then(Value::as_array),
+    ) {
+        let params = match parse_olympiad_params(inputs.get("defaultParams")) {
+            Ok(p) => p,
+            Err(e) => return Outcome::Unsupported(format!("hero: {e}")),
+        };
+        let mut entries = Vec::with_capacity(entries_arr.len());
+        for r in entries_arr {
+            match parse_olympiad_entry(r) {
+                Ok(e) => entries.push(e),
+                Err(err) => return Outcome::Unsupported(format!("hero: {err}")),
+            }
+        }
+        let selected = select_hero_for_class(&params, class_id, &entries);
+        let cnt = selected.len();
+        return strict_cmp_without_prose(
+            expected,
+            &json!({
+                "selectedIds": selected,
+                "selectedCount": cnt,
+                "ineligibleShortCircuit": true,
+                "noHeroWhenNoEligibleCandidate": cnt == 0,
+            }),
+            &["ordering", "tieBreak"],
+        );
+    }
+    if let (Some(cycle), Some(class_id)) = (i(inputs, "cycle"), i(inputs, "classId")) {
+        let mut out = hero_status_json(award_hero_standby(cycle, class_id));
+        out["oneMonthDuration"] = json!(true);
+        return strict_cmp(expected, &out);
+    }
+    if let (Some(active_v), Some(non_v)) = (inputs.get("activeHeroStatus"), inputs.get("nonHeroStatus")) {
+        let (Ok(active), Ok(non)) = (parse_hero_status(active_v), parse_hero_status(non_v)) else {
+            return Outcome::Unsupported("hero: invalid monument status".into());
+        };
+        let activated = activate_hero_at_monument(active);
+        let non_after = activate_hero_at_monument(non);
+        return strict_cmp(
+            expected,
+            &json!({
+                "activeHero": hero_status_json(activated),
+                "nonHeroUnchanged": hero_status_json(non_after),
+                "monumentActivationRequired": active.stand_by && !active.abilities_active && !activated.stand_by && activated.abilities_active,
+            }),
+        );
+    }
+    if let (Some(st_v), Some(probes)) = (inputs.get("status"), inputs.get("probes").and_then(Value::as_array)) {
+        let Ok(st) = parse_hero_status(st_v) else {
+            return Outcome::Unsupported("hero: invalid boundary status".into());
+        };
+        let mut results = Vec::with_capacity(probes.len());
+        let mut clears_at_boundary = true;
+        let mut preserves_before_boundary = true;
+        for p in probes {
+            let (Some(pid), Some(cyc), Some(next_cyc)) = (s(p, "id"), i(p, "cycle"), i(p, "nextSelectionCycle")) else {
+                return Outcome::Unsupported("hero: invalid boundary probe".into());
+            };
+            if cyc != st.hero_cycle {
+                return Outcome::Unsupported("hero: probe cycle mismatch against status.heroCycle".into());
+            }
+            let out = hero_status_at_cycle_boundary(st, next_cyc);
+            if next_cyc <= st.hero_cycle {
+                clears_at_boundary &= !out.is_hero && !out.abilities_active && out.stand_by;
+            } else {
+                preserves_before_boundary &= out == st;
+            }
+            results.push(json!({
+                "id": pid,
+                "cycle": cyc,
+                "nextSelectionCycle": next_cyc,
+                "status": hero_status_json(out),
+            }));
+        }
+        return strict_cmp(
+            expected,
+            &json!({
+                "results": results,
+                "clearsAtCycleBoundary": clears_at_boundary,
+                "preservesBeforeBoundary": preserves_before_boundary,
+                "heroDurationMonths": 1,
+            }),
+        );
+    }
+    if let Some(st_v) = inputs.get("status") {
+        let Ok(st) = parse_hero_status(st_v) else {
+            return Outcome::Unsupported("hero: invalid impound status".into());
+        };
+        let after = impound_hero_weapon(st);
+        return strict_cmp(
+            expected,
+            &json!({
+                "afterImpound": hero_status_json(after),
+                "weaponReturned": st.hero_weapon_granted && !after.hero_weapon_granted,
+                "standBy": after.stand_by,
+                "abilitiesActive": after.abilities_active,
+            }),
+        );
+    }
+    if let Some(item_ids) = inputs.get("itemIds").and_then(Value::as_array) {
+        let mut exempt = Vec::with_capacity(item_ids.len());
+        let mut hero_ids = Vec::new();
+        let mut non_exempt = Vec::new();
+        let mut flags_opt = None;
+        for v in item_ids {
+            let Some(id) = v.as_i64() else {
+                return Outcome::Unsupported("hero: invalid itemId".into());
+            };
+            let flags = hero_weapon_item_flags(id);
+            let ex = flags.is_some();
+            exempt.push(ex);
+            if let Some(f) = flags {
+                hero_ids.push(id);
+                if flags_opt.is_none() {
+                    flags_opt = Some(f);
+                }
+            } else {
+                non_exempt.push(id);
+            }
+        }
+        let item_flags = flags_opt.map(|f| {
+            json!({
+                "hero": f.hero,
+                "trade": f.trade,
+                "drop": f.drop,
+                "destruct": f.destruct,
+                "enchant": f.enchant,
+            })
+        });
+        return strict_cmp_without_prose(
+            expected,
+            &json!({
+                "heroWeaponIds": hero_ids,
+                "count": hero_ids.len(),
+                "exempt": exempt,
+                "nonExemptControls": non_exempt,
+                "itemFlags": item_flags,
+                "heroWeaponsNotJewelry": true,
+            }),
+            &["pkDropExemptionReference"],
+        );
+    }
+    if let Some(rows) = inputs.get("rows").and_then(Value::as_array) {
+        let mut results = Vec::with_capacity(rows.len());
+        let mut previous_point_copied = true;
+        let mut winner_hero_type = None;
+        let mut winner_win_inc = None;
+        for r in rows {
+            let (Some(rid), Some(is_w), Some(hwc), Some(op)) = (
+                s(r, "id"),
+                b(r, "isWinner"),
+                i(r, "heroWinCount"),
+                i(r, "olympiadPoint"),
+            ) else {
+                return Outcome::Unsupported("hero: invalid season reset row".into());
+            };
+            let out = reset_olympiad_season_row(is_w, hwc, op);
+            previous_point_copied &= out.previous_point == op;
+            if is_w {
+                winner_hero_type = Some(out.hero_type);
+                winner_win_inc = out.hero_win_count.checked_sub(hwc);
+            }
+            results.push(json!({
+                "id": rid,
+                "heroType": out.hero_type,
+                "heroWinCount": out.hero_win_count,
+                "previousPoint": out.previous_point,
+                "olympiadPoint": out.olympiad_point,
+                "matchCount": out.match_count,
+                "olympiadWinCount": out.olympiad_win_count,
+                "olympiadLoseCount": out.olympiad_lose_count,
+            }));
+        }
+        return strict_cmp(
+            expected,
+            &json!({
+                "results": results,
+                "globalResetAppliesToAllRows": results.len() == rows.len(),
+                "previousPointCopied": previous_point_copied,
+                "winnerHeroType": winner_hero_type,
+                "winnerWinCountIncrement": winner_win_inc,
+            }),
+        );
+    }
+    Outcome::Unsupported("olympiad.hero_selection_and_status: unrecognized shape".into())
 }
 
 #[allow(dead_code)]

@@ -1,0 +1,523 @@
+#![forbid(unsafe_code)]
+
+//! Pure-safe C4 Noblesse grant/status, Olympiad competition, and Hero selection
+//! rules (`noblesse.grant_and_status`, `olympiad.competition`,
+//! `olympiad.hero_selection_and_status`).
+
+pub const NOBLESSE_DEFAULT_MIN_LEVEL: i64 = 75;
+pub const NOBLESSE_TIARA_ITEM_ID: i64 = 7694;
+pub const NOBLESSE_SKILL_IDS: &[i32] = &[325, 326, 327, 1323, 1324, 1325, 1326, 1327];
+
+pub const OLYMPIAD_INITIAL_POINTS: i64 = 18;
+pub const OLYMPIAD_EXCHANGE_THRESHOLD: i64 = 40;
+pub const OLYMPIAD_EXCHANGE_CAP_POINTS: i64 = 2000;
+pub const OLYMPIAD_GATE_PASSES_PER_POINT: i64 = 1000;
+pub const OLYMPIAD_HERO_STANDBY_BONUS_POINTS: i64 = 100;
+pub const OLYMPIAD_PREP_SECONDS: i64 = 45;
+pub const OLYMPIAD_MATCH_SECONDS: i64 = 180;
+pub const OLYMPIAD_PRE_NOTICE_SECONDS: i64 = 30;
+pub const OLYMPIAD_MAX_MATCH_MINUTES: i64 = 3;
+
+pub const HERO_WEAPON_ID_MIN: i64 = 6611;
+pub const HERO_WEAPON_ID_MAX: i64 = 6621;
+
+/// Parameterized Noblesse eligibility gate.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NoblesseParams {
+    pub min_level: i64,
+    pub requires_path_to_noblesse: bool,
+    pub requires_third_class: bool,
+}
+
+impl Default for NoblesseParams {
+    fn default() -> Self {
+        Self {
+            min_level: NOBLESSE_DEFAULT_MIN_LEVEL,
+            requires_path_to_noblesse: true,
+            requires_third_class: false,
+        }
+    }
+}
+
+/// Evaluates whether a character is eligible to be granted Noblesse.
+#[inline]
+pub fn noblesse_eligible(
+    params: &NoblesseParams,
+    subclass_level: i64,
+    third_class: bool,
+    path_quest_done: bool,
+) -> bool {
+    subclass_level >= params.min_level
+        && (!params.requires_path_to_noblesse || path_quest_done)
+        && (!params.requires_third_class || third_class)
+}
+
+/// Evaluates Noblesse status after attempting a grant (idempotent once granted).
+/// Returns `(eligible, granted_status)`.
+#[inline]
+pub fn evaluate_noblesse_grant(
+    params: &NoblesseParams,
+    subclass_level: i64,
+    third_class: bool,
+    path_quest_done: bool,
+    existing_status: bool,
+) -> (bool, bool) {
+    let eligible = noblesse_eligible(params, subclass_level, third_class, path_quest_done);
+    (eligible, existing_status || eligible)
+}
+
+/// Evaluates whether Noblesse privileges are active on a class slot.
+#[inline]
+pub fn noblesse_available_on_class(status: bool, is_main_class: bool, is_subclass: bool) -> bool {
+    status && (is_main_class || is_subclass)
+}
+
+/// Parameterized Olympiad entry and Hero candidacy rules.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OlympiadParams {
+    pub min_level: i64,
+    pub requires_noblesse: bool,
+    pub requires_third_class: bool,
+    pub requires_main_class: bool,
+    pub require_positive_points: bool,
+    pub hero_min_matches: i64,
+    pub hero_min_wins: i64,
+}
+
+impl Default for OlympiadParams {
+    fn default() -> Self {
+        Self {
+            min_level: 76,
+            requires_noblesse: true,
+            requires_third_class: true,
+            requires_main_class: true,
+            require_positive_points: true,
+            hero_min_matches: 5,
+            hero_min_wins: 1,
+        }
+    }
+}
+
+/// Candidate record for Olympiad entry and Hero selection.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OlympiadEntry {
+    pub id: String,
+    pub noblesse: bool,
+    pub third_class: bool,
+    pub main_class: bool,
+    pub level: i64,
+    pub class_id: i64,
+    pub points: i64,
+    pub match_count: i64,
+    pub wins: i64,
+}
+
+/// Evaluates whether an entry may participate in Olympiad matches.
+#[inline]
+pub fn olympiad_eligible(params: &OlympiadParams, entry: &OlympiadEntry) -> bool {
+    entry.level > 0
+        && entry.level >= params.min_level
+        && (!params.requires_noblesse || entry.noblesse)
+        && (!params.requires_third_class || entry.third_class)
+        && (!params.requires_main_class || entry.main_class)
+        && (!params.require_positive_points || entry.points > 0)
+}
+
+/// Evaluates whether an entry qualifies as a Hero candidate.
+#[inline]
+pub fn hero_candidate_eligible(params: &OlympiadParams, entry: &OlympiadEntry) -> bool {
+    olympiad_eligible(params, entry)
+        && entry.match_count >= params.hero_min_matches
+        && entry.wins >= params.hero_min_wins
+}
+
+/// Computes Olympiad points at `day` given weekly bonus schedule.
+#[inline]
+pub fn olympiad_points_at_day(day: i64, weekly_points: i64, weekly_bonus_count: i64) -> i64 {
+    if day <= 0 || weekly_points <= 0 || weekly_bonus_count <= 0 {
+        return OLYMPIAD_INITIAL_POINTS;
+    }
+    let weeks = (day / 7).min(weekly_bonus_count);
+    OLYMPIAD_INITIAL_POINTS.saturating_add(weeks.saturating_mul(weekly_points))
+}
+
+/// Returns whether the Olympiad competition window `[start_hour, end_hour)` is open.
+#[inline]
+pub fn olympiad_window_open(minute_of_day: i64, start_hour: i64, end_hour: i64) -> bool {
+    if !(0..1440).contains(&minute_of_day) {
+        return false;
+    }
+    let start_min = start_hour.saturating_mul(60);
+    let end_min = end_hour.saturating_mul(60);
+    minute_of_day >= start_min && minute_of_day < end_min
+}
+
+/// Computes point transfer `(delta, winner_after, loser_after)` for a match result.
+/// Caps `delta` so winner/loser point conservation holds even near `i64::MAX`.
+#[inline]
+pub fn olympiad_point_transfer(
+    winner_points: i64,
+    loser_points: i64,
+    divisor: i64,
+) -> (i64, i64, i64) {
+    if divisor <= 0 || winner_points < 0 || loser_points < 0 {
+        return (0, winner_points.max(0), loser_points.max(0));
+    }
+    let raw_delta = winner_points.min(loser_points) / divisor;
+    let delta = raw_delta.min(i64::MAX - winner_points);
+    (delta, winner_points + delta, loser_points - delta)
+}
+
+/// Evaluates point-to-Noblesse-Gate-Pass exchange `(can_exchange, exchangeable_points, gate_passes)`.
+/// Callers must gate actual exchanges on `can_exchange` because `exchangeable_points` and
+/// `gate_passes` are still populated for `points <= OLYMPIAD_EXCHANGE_THRESHOLD` to match the oracle.
+#[inline]
+pub fn olympiad_point_exchange(points: i64) -> (bool, i64, i64) {
+    let clamped = points.max(0).min(OLYMPIAD_EXCHANGE_CAP_POINTS);
+    let can_exchange = points > OLYMPIAD_EXCHANGE_THRESHOLD;
+    let passes = clamped.saturating_mul(OLYMPIAD_GATE_PASSES_PER_POINT);
+    (can_exchange, clamped, passes)
+}
+
+/// Evaluates Hero / standby Gate Pass bonus (`eligible, active, gate_passes`).
+#[inline]
+pub fn olympiad_hero_standby_bonus(
+    promotion_enabled: bool,
+    is_hero: bool,
+    stand_by: bool,
+) -> (bool, bool, i64) {
+    let eligible = is_hero || stand_by;
+    let active = eligible && promotion_enabled;
+    let passes = if active {
+        OLYMPIAD_HERO_STANDBY_BONUS_POINTS * OLYMPIAD_GATE_PASSES_PER_POINT
+    } else {
+        0
+    };
+    (eligible, active, passes)
+}
+
+/// Selects the single Hero for `class_id` from eligible candidates.
+/// Ordering: highest `points`, then highest `match_count`.
+/// Exact tie on `(points, match_count)` between top two candidates yields **no hero**.
+pub fn select_hero_for_class(
+    params: &OlympiadParams,
+    class_id: i64,
+    entries: &[OlympiadEntry],
+) -> Vec<String> {
+    let mut eligible: Vec<&OlympiadEntry> = entries
+        .iter()
+        .filter(|e| e.class_id == class_id && hero_candidate_eligible(params, e))
+        .collect();
+    if eligible.is_empty() {
+        return Vec::new();
+    }
+    eligible.sort_by(|a, b| {
+        b.points
+            .cmp(&a.points)
+            .then_with(|| b.match_count.cmp(&a.match_count))
+    });
+    if eligible.len() >= 2
+        && eligible[0].points == eligible[1].points
+        && eligible[0].match_count == eligible[1].match_count
+    {
+        return Vec::new();
+    }
+    vec![eligible[0].id.clone()]
+}
+
+/// Persistent Hero status record.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HeroStatus {
+    pub is_hero: bool,
+    pub hero_class_id: i64,
+    pub hero_cycle: i64,
+    pub hero_weapon_granted: bool,
+    pub stand_by: bool,
+    pub abilities_active: bool,
+}
+
+/// Newly awarded Hero status (starts in standby until Monument activation).
+#[inline]
+pub fn award_hero_standby(cycle: i64, class_id: i64) -> HeroStatus {
+    HeroStatus {
+        is_hero: true,
+        hero_class_id: class_id,
+        hero_cycle: cycle,
+        hero_weapon_granted: true,
+        stand_by: true,
+        abilities_active: false,
+    }
+}
+
+/// Activates a standby Hero at the Monument of Heroes (non-heroes unchanged).
+#[inline]
+pub fn activate_hero_at_monument(status: HeroStatus) -> HeroStatus {
+    if !status.is_hero {
+        return status;
+    }
+    HeroStatus {
+        stand_by: false,
+        abilities_active: true,
+        ..status
+    }
+}
+
+/// Clears Hero status when `next_selection_cycle <= status.hero_cycle`; preserves otherwise.
+/// Note: follows the reference spec convention where `next_selection_cycle` counts down or
+/// matches `status.hero_cycle` to indicate the cycle boundary has been reached, resetting
+/// `stand_by` to `true` and deactivating abilities.
+#[inline]
+pub fn hero_status_at_cycle_boundary(status: HeroStatus, next_selection_cycle: i64) -> HeroStatus {
+    if next_selection_cycle <= status.hero_cycle {
+        HeroStatus {
+            is_hero: false,
+            hero_class_id: 0,
+            hero_cycle: status.hero_cycle,
+            hero_weapon_granted: false,
+            stand_by: true,
+            abilities_active: false,
+        }
+    } else {
+        status
+    }
+}
+
+/// Impounds/returns the granted Hero weapon, returning the character to standby with abilities off.
+#[inline]
+pub fn impound_hero_weapon(status: HeroStatus) -> HeroStatus {
+    HeroStatus {
+        hero_weapon_granted: false,
+        stand_by: true,
+        abilities_active: false,
+        ..status
+    }
+}
+
+/// C4 item policy flags for Hero weapons (`6611..=6621`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HeroWeaponItemFlags {
+    pub hero: i64,
+    pub trade: i64,
+    pub drop: i64,
+    pub destruct: i64,
+    pub enchant: i64,
+}
+
+pub const HERO_WEAPON_ITEM_FLAGS: HeroWeaponItemFlags = HeroWeaponItemFlags {
+    hero: 1,
+    trade: 0,
+    drop: 0,
+    destruct: 0,
+    enchant: 0,
+};
+
+/// Whether `item_id` is a C4 Hero weapon (`6611..=6621`, exempt from PK drop).
+#[inline]
+pub fn is_hero_weapon_id(item_id: i64) -> bool {
+    (HERO_WEAPON_ID_MIN..=HERO_WEAPON_ID_MAX).contains(&item_id)
+}
+
+/// Returns the C4 Hero weapon item flags if `item_id` is in `6611..=6621`.
+#[inline]
+pub fn hero_weapon_item_flags(item_id: i64) -> Option<HeroWeaponItemFlags> {
+    if is_hero_weapon_id(item_id) {
+        Some(HERO_WEAPON_ITEM_FLAGS)
+    } else {
+        None
+    }
+}
+
+/// Season-reset outcome for one Olympiad participant row.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OlympiadResetRowOutcome {
+    pub hero_type: i64,
+    pub hero_win_count: i64,
+    pub previous_point: i64,
+    pub olympiad_point: i64,
+    pub match_count: i64,
+    pub olympiad_win_count: i64,
+    pub olympiad_lose_count: i64,
+}
+
+/// Applies season-boundary reset to one participant row.
+#[inline]
+pub fn reset_olympiad_season_row(
+    is_winner: bool,
+    hero_win_count: i64,
+    olympiad_point: i64,
+) -> OlympiadResetRowOutcome {
+    OlympiadResetRowOutcome {
+        hero_type: if is_winner { 1 } else { 0 },
+        hero_win_count: if is_winner {
+            hero_win_count.saturating_add(1)
+        } else {
+            hero_win_count
+        },
+        previous_point: olympiad_point,
+        olympiad_point: 0,
+        match_count: 0,
+        olympiad_win_count: 0,
+        olympiad_lose_count: 0,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn noblesse_and_olympiad_rules_match_c4() {
+        let np = NoblesseParams::default();
+        assert_eq!(evaluate_noblesse_grant(&np, 75, false, true, false), (true, true));
+        assert_eq!(evaluate_noblesse_grant(&np, 74, false, true, false), (false, false));
+        assert_eq!(evaluate_noblesse_grant(&np, 75, false, false, false), (false, false));
+        assert_eq!(evaluate_noblesse_grant(&np, 74, false, false, true), (false, true));
+        assert!(noblesse_available_on_class(true, false, true));
+        assert!(!noblesse_available_on_class(false, true, true));
+
+        assert_eq!(olympiad_points_at_day(0, 3, 4), 18);
+        assert_eq!(olympiad_points_at_day(7, 3, 4), 21);
+        assert_eq!(olympiad_points_at_day(28, 3, 4), 30);
+        assert_eq!(olympiad_points_at_day(35, 3, 4), 30);
+
+        assert!(!olympiad_window_open(1199, 20, 24));
+        assert!(olympiad_window_open(1200, 20, 24));
+        assert!(olympiad_window_open(1439, 20, 24));
+        assert!(!olympiad_window_open(0, 20, 24));
+
+        assert_eq!(olympiad_point_transfer(180, 90, 3), (30, 210, 60));
+        assert_eq!(olympiad_point_transfer(90, 180, 3), (30, 120, 150));
+        assert_eq!(olympiad_point_transfer(5, 2, 3), (0, 5, 2));
+        assert_eq!(olympiad_point_transfer(100, -5, 3), (0, 100, 0));
+
+        assert_eq!(olympiad_point_exchange(40), (false, 40, 40_000));
+        assert_eq!(olympiad_point_exchange(41), (true, 41, 41_000));
+        assert_eq!(olympiad_point_exchange(2500), (true, 2000, 2_000_000));
+        assert_eq!(olympiad_hero_standby_bonus(false, true, true), (true, false, 0));
+        assert_eq!(olympiad_hero_standby_bonus(true, true, false), (true, true, 100_000));
+
+        assert!(!is_hero_weapon_id(6610));
+        assert!(is_hero_weapon_id(6611));
+        assert!(is_hero_weapon_id(6621));
+        assert!(!is_hero_weapon_id(6622));
+        assert_eq!(hero_weapon_item_flags(6610), None);
+        assert_eq!(hero_weapon_item_flags(6611), Some(HERO_WEAPON_ITEM_FLAGS));
+        assert_eq!(hero_weapon_item_flags(6621), Some(HERO_WEAPON_ITEM_FLAGS));
+        assert_eq!(hero_weapon_item_flags(6622), None);
+
+        // Positive level required even when min_level is 0.
+        let zero_min = OlympiadParams { min_level: 0, ..OlympiadParams::default() };
+        let base = OlympiadEntry {
+            id: "base".into(),
+            noblesse: true,
+            third_class: true,
+            main_class: true,
+            level: 0,
+            class_id: 1,
+            points: 18,
+            match_count: 5,
+            wins: 1,
+        };
+        assert!(!olympiad_eligible(&zero_min, &base));
+        assert!(olympiad_eligible(&zero_min, &OlympiadEntry { level: 1, ..base.clone() }));
+
+        // Saturation preserves point conservation.
+        assert_eq!(olympiad_point_transfer(i64::MAX, 3, 3), (0, i64::MAX, 3));
+        assert_eq!(olympiad_point_transfer(i64::MAX - 1, 9, 3), (1, i64::MAX, 8));
+
+        let op = OlympiadParams::default();
+        let tie_a = OlympiadEntry {
+            id: "a".into(),
+            noblesse: true,
+            third_class: true,
+            main_class: true,
+            level: 76,
+            class_id: 1,
+            points: 300,
+            match_count: 6,
+            wins: 1,
+        };
+        let tie_b = OlympiadEntry { id: "b".into(), wins: 2, ..tie_a.clone() };
+        assert!(select_hero_for_class(&op, 1, &[tie_a.clone(), tie_b]).is_empty());
+        let more_matches = OlympiadEntry { id: "m".into(), match_count: 7, ..tie_a.clone() };
+        assert_eq!(select_hero_for_class(&op, 1, &[tie_a, more_matches]), vec!["m"]);
+    }
+
+    #[test]
+    fn hero_lifecycle_and_season_reset_match_c4() {
+        let awarded = award_hero_standby(2, 1);
+        assert_eq!(
+            awarded,
+            HeroStatus {
+                is_hero: true,
+                hero_class_id: 1,
+                hero_cycle: 2,
+                hero_weapon_granted: true,
+                stand_by: true,
+                abilities_active: false,
+            }
+        );
+
+        let activated = activate_hero_at_monument(awarded);
+        assert!(!activated.stand_by);
+        assert!(activated.abilities_active);
+        assert!(activated.is_hero);
+
+        let non_hero = HeroStatus { is_hero: false, hero_class_id: 0, hero_weapon_granted: false, ..awarded };
+        assert_eq!(activate_hero_at_monument(non_hero), non_hero);
+
+        // Impounding an active hero disables abilities and returns to standby.
+        let impounded = impound_hero_weapon(activated);
+        assert_eq!(
+            impounded,
+            HeroStatus {
+                is_hero: true,
+                hero_class_id: 1,
+                hero_cycle: 2,
+                hero_weapon_granted: false,
+                stand_by: true,
+                abilities_active: false,
+            }
+        );
+
+        // Cycle boundary preserves before boundary and resets stand_by: true when cleared.
+        assert_eq!(hero_status_at_cycle_boundary(activated, 3), activated);
+        assert_eq!(
+            hero_status_at_cycle_boundary(activated, 2),
+            HeroStatus {
+                is_hero: false,
+                hero_class_id: 0,
+                hero_cycle: 2,
+                hero_weapon_granted: false,
+                stand_by: true,
+                abilities_active: false,
+            }
+        );
+
+        // Season reset for winner and non-winner.
+        assert_eq!(
+            reset_olympiad_season_row(true, 2, 150),
+            OlympiadResetRowOutcome {
+                hero_type: 1,
+                hero_win_count: 3,
+                previous_point: 150,
+                olympiad_point: 0,
+                match_count: 0,
+                olympiad_win_count: 0,
+                olympiad_lose_count: 0,
+            }
+        );
+        assert_eq!(
+            reset_olympiad_season_row(false, 2, 42),
+            OlympiadResetRowOutcome {
+                hero_type: 0,
+                hero_win_count: 2,
+                previous_point: 42,
+                olympiad_point: 0,
+                match_count: 0,
+                olympiad_win_count: 0,
+                olympiad_lose_count: 0,
+            }
+        );
+    }
+}

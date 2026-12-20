@@ -1612,13 +1612,13 @@
       "vectors": 16
     },
     {
-      "executed": 0,
+      "executed": 16,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 8,
       "ruleId": "noblesse.grant_and_status",
-      "supported": 0,
-      "unsupported": 0,
+      "supported": 8,
+      "unsupported": 8,
       "vectors": 16
     },
     {
@@ -1782,23 +1782,23 @@
       "vectors": 2
     },
     {
-      "executed": 0,
+      "executed": 16,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 12,
       "ruleId": "olympiad.competition",
-      "supported": 0,
-      "unsupported": 0,
+      "supported": 12,
+      "unsupported": 4,
       "vectors": 16
     },
     {
-      "executed": 0,
+      "executed": 18,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 13,
       "ruleId": "olympiad.hero_selection_and_status",
-      "supported": 0,
-      "unsupported": 0,
+      "supported": 13,
+      "unsupported": 5,
       "vectors": 18
     },
     {
@@ -3415,14 +3415,14 @@
   "schemaVersion": 1,
   "tool": "l2-c4-conformance",
   "totals": {
-    "executed": 7211,
+    "executed": 7261,
     "fail": 10,
-    "pass": 6615,
+    "pass": 6648,
     "rules": 316,
-    "rulesWithAdapter": 288,
-    "rulesWithAdapterExecution": 281,
-    "supported": 6625,
-    "unsupported": 586,
+    "rulesWithAdapter": 291,
+    "rulesWithAdapterExecution": 284,
+    "supported": 6658,
+    "unsupported": 603,
     "vectors": 7428
   },
   "unsupported": [
@@ -5369,6 +5369,108 @@
       "message": "npc.grand_boss_overlay: multi-file cross-audit vector pending",
       "ruleId": "npc.grand_boss_overlay",
       "vectorId": "overlay-unmodeled-sections"
+    },
+    {
+      "file": "olympiad-noblesse.json",
+      "message": "olympiad.competition: static audit/prose vector 'olympiad-default-params'",
+      "ruleId": "olympiad.competition",
+      "vectorId": "olympiad-default-params"
+    },
+    {
+      "file": "olympiad-noblesse.json",
+      "message": "olympiad.competition: static audit/prose vector 'olympiad-month-end-nomination'",
+      "ruleId": "olympiad.competition",
+      "vectorId": "olympiad-month-end-nomination"
+    },
+    {
+      "file": "olympiad-noblesse.json",
+      "message": "olympiad.competition: static audit/prose vector 'olympiad-non-classed-bonus'",
+      "ruleId": "olympiad.competition",
+      "vectorId": "olympiad-non-classed-bonus"
+    },
+    {
+      "file": "olympiad-noblesse.json",
+      "message": "olympiad.competition: static audit/prose vector 'olympiad-arena-and-forbidden-audit'",
+      "ruleId": "olympiad.competition",
+      "vectorId": "olympiad-arena-and-forbidden-audit"
+    },
+    {
+      "file": "olympiad-noblesse.json",
+      "message": "olympiad.hero_selection_and_status: static audit/prose vector 'hero-default-params'",
+      "ruleId": "olympiad.hero_selection_and_status",
+      "vectorId": "hero-default-params"
+    },
+    {
+      "file": "olympiad-noblesse.json",
+      "message": "olympiad.hero_selection_and_status: static audit/prose vector 'hero-tiara-circlet-audit'",
+      "ruleId": "olympiad.hero_selection_and_status",
+      "vectorId": "hero-tiara-circlet-audit"
+    },
+    {
+      "file": "olympiad-noblesse.json",
+      "message": "olympiad.hero_selection_and_status: static audit/prose vector 'hero-runtime-census'",
+      "ruleId": "olympiad.hero_selection_and_status",
+      "vectorId": "hero-runtime-census"
+    },
+    {
+      "file": "olympiad-noblesse.json",
+      "message": "olympiad.hero_selection_and_status: static audit/prose vector 'hero-skill-exclusion-audit'",
+      "ruleId": "olympiad.hero_selection_and_status",
+      "vectorId": "hero-skill-exclusion-audit"
+    },
+    {
+      "file": "olympiad-noblesse.json",
+      "message": "olympiad.hero_selection_and_status: static audit/prose vector 'hero-weapon-passive-pvp-audit'",
+      "ruleId": "olympiad.hero_selection_and_status",
+      "vectorId": "hero-weapon-passive-pvp-audit"
+    },
+    {
+      "file": "olympiad-noblesse.json",
+      "message": "noblesse.grant_and_status: static audit/prose vector 'noblesse-default-params'",
+      "ruleId": "noblesse.grant_and_status",
+      "vectorId": "noblesse-default-params"
+    },
+    {
+      "file": "olympiad-noblesse.json",
+      "message": "noblesse.grant_and_status: static audit/prose vector 'noblesse-skill-data-blessing-fortune'",
+      "ruleId": "noblesse.grant_and_status",
+      "vectorId": "noblesse-skill-data-blessing-fortune"
+    },
+    {
+      "file": "olympiad-noblesse.json",
+      "message": "noblesse.grant_and_status: static audit/prose vector 'noblesse-skill-data-harmony-symphony'",
+      "ruleId": "noblesse.grant_and_status",
+      "vectorId": "noblesse-skill-data-harmony-symphony"
+    },
+    {
+      "file": "olympiad-noblesse.json",
+      "message": "noblesse.grant_and_status: static audit/prose vector 'noblesse-skill-data-siege'",
+      "ruleId": "noblesse.grant_and_status",
+      "vectorId": "noblesse-skill-data-siege"
+    },
+    {
+      "file": "olympiad-noblesse.json",
+      "message": "noblesse.grant_and_status: static audit/prose vector 'noblesse-skill-data-cp-potion'",
+      "ruleId": "noblesse.grant_and_status",
+      "vectorId": "noblesse-skill-data-cp-potion"
+    },
+    {
+      "file": "olympiad-noblesse.json",
+      "message": "noblesse.grant_and_status: qualitative entitlement metadata without executable domain predicate",
+      "ruleId": "noblesse.grant_and_status",
+      "vectorId": "noblesse-entitlements"
+    },
+    {
+      "file": "olympiad-noblesse.json",
+      "message": "noblesse.grant_and_status: static audit/prose vector 'noblesse-pvp-teleport-model'",
+      "ruleId": "noblesse.grant_and_status",
+      "vectorId": "noblesse-pvp-teleport-model"
+    },
+    {
+      "file": "olympiad-noblesse.json",
+      "message": "noblesse.grant_and_status: static audit/prose vector 'noblesse-items-and-runtime-census'",
+      "ruleId": "noblesse.grant_and_status",
+      "vectorId": "noblesse-items-and-runtime-census"
     },
     {
       "file": "party-state.json",
