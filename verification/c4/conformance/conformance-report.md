@@ -9,7 +9,7 @@
 | mapping.json | `0ed0902f2535e0271c86d7300b9911c43ce0358a408ddcfaa779c67aaaea4a69` | 643,798 |
 | adapter-results.json | `a9eb78ec7ad6636ce602bd1b367396f0e4eab34c414147c01e3d9d210a77f4dd` | 304,745 |
 | existing-test-results.json | `b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6` | 6,341 |
-| blocking-rules.json | `7dee3d19237ce58eb3f564f1373521a5d51194a9ce0fbd06e031f7e133b9357d` | 5,058 |
+| blocking-rules.json | `7257395ddce1f3d2699cc310aaf5f5cbe9422e3541bbec7dac3b7b7ed19b4134` | 4,598 |
 | handoff-notes.md | `fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e` | 65,969 |
 | verification/c4/reference-divergences.json | `35e489fa76b737c37f57cb5468a85e49372a3d8b3ccd15e2a988678094514627` | 738,814 |
 | divergence-crosswalk.json | `6fec7912bd48ba7798d863b01caa6bf08395d44cd9293c18a4210e942bc55f90` | 5,297 |
@@ -38,13 +38,13 @@
 | Handoff priorities | P0 13, P1 37, P2 2, none 264 |
 | Model correction status | 11 decision(s); pending model correction: 0 rule(s) (-); follow-up: 0; open: 0 |
 | Pending model correction rules | none |
-| Blocking gate | PASS - 75 blocking rule(s) configured; existing tests pass |
+| Blocking gate | PASS - 126 blocking rule(s) configured; existing tests pass |
 
 ## Advisory vs blocking groups
 
-**Advisory group (never fails CI).** All mapped rules that are not listed in blocking-rules.json, together with adapter vector mismatches, unsupported vectors, uncovered/handoff items and runtime-path rules, are advisory: reported in conformance-report.{json,md} and uploaded as a CI artifact, but never fail the workflow. Rules: 241 of 316.
+**Advisory group (never fails CI).** All mapped rules that are not listed in blocking-rules.json, together with adapter vector mismatches, unsupported vectors, uncovered/handoff items and runtime-path rules, are advisory: reported in conformance-report.{json,md} and uploaded as a CI artifact, but never fail the workflow. Rules: 190 of 316.
 
-**Blocking group (fails CI).** Blocking gate: the six existing C4 Rust conformance test binaries (always blocking and also exercised by pr-checks.yml) plus every rule id listed in blocking-rules.json. A blocking run fails when any existing test fails or the run is incomplete, or when any listed rule has a failing/unsupported vector or no passing executor result. Rules: 75; existing test binaries: 6.
+**Blocking group (fails CI).** Blocking gate: the six existing C4 Rust conformance test binaries (always blocking and also exercised by pr-checks.yml) plus every rule id listed in blocking-rules.json. A blocking run fails when any existing test fails or the run is incomplete, or when any listed rule has a failing/unsupported vector or no passing executor result. Rules: 126; existing test binaries: 6.
 
 Every rule starts advisory. A rule or cohesive group is promoted to `blocking-rules.json` only after its adapter and/or linked existing tests pass consistently; see `verification/c4/conformance/README.md` for the promotion policy.
 
@@ -58,9 +58,19 @@ Every rule starts advisory. A rule or cohesive group is promoted to `blocking-ru
 | `clan.name_validation` | pass | - |
 | `clan_war.direction_and_state` | pass | - |
 | `craft.recipe_data` | pass | - |
+| `damage.life_steal` | pass | - |
+| `damage.magic_formula` | pass | - |
+| `damage.physical_formula` | pass | - |
+| `damage.physical_skill_resolution` | pass | - |
 | `damage.reflection` | pass | - |
 | `data.c4_table_schema` | pass | - |
+| `death.exp_loss_brackets` | pass | - |
 | `death.karma_item_drop` | pass | - |
+| `death.level_interval_rounding` | pass | - |
+| `death.lucky_protection` | pass | - |
+| `death.no_penalty_contexts` | pass | - |
+| `death.penalty_context_derivation` | pass | - |
+| `drop.amount_roll` | pass | - |
 | `drop.chance_roll` | pass | - |
 | `drop.deep_blue` | pass | - |
 | `drop.group_rate` | pass | - |
@@ -69,23 +79,47 @@ Every rule starts advisory. A rule or cohesive group is promoted to `blocking-ru
 | `enchant.chance_and_safe` | pass | - |
 | `enchant.crystal_yield` | pass | - |
 | `enchant.outcome_and_break` | pass | - |
+| `enchant.stat_scaling` | pass | - |
 | `enchant.valid_target` | pass | - |
 | `exp.acquired_exp` | pass | - |
+| `exp.kill_pipeline_rounding` | pass | - |
 | `exp.level_gap_factor` | pass | - |
+| `exp.overhit_bonus` | pass | - |
+| `exp.party_bonus_table` | pass | - |
+| `exp.party_shares` | pass | - |
+| `exp.party_valid_cutoff` | pass | - |
 | `fishing.extractable_catch` | pass | - |
 | `geodata.astar_heuristic` | pass | - |
 | `geodata.cell_step_rule` | pass | - |
 | `geodata.region_cell_index` | pass | - |
+| `hit.attack_timing` | pass | - |
+| `hit.blow_land` | pass | - |
 | `hit.effect_land` | pass | - |
+| `hit.lethal_strike` | pass | - |
+| `hit.night` | pass | - |
+| `hit.physical` | pass | - |
+| `hit.shield_block` | pass | - |
 | `inventory.capacity` | pass | - |
 | `inventory.pickup_capacity` | pass | - |
 | `inventory.weight_limit_and_penalty` | pass | - |
 | `item.data_reference_integrity` | pass | - |
+| `karma.exp_wash` | pass | - |
 | `karma.town_travel_bot` | pass | - |
+| `magic.resist_outcome` | pass | - |
+| `magic.success_rate` | pass | - |
 | `manor.harvest_chance_and_yield` | pass | - |
 | `manor.seed_catalog` | pass | - |
 | `manor.sow_chance` | pass | - |
 | `math.f64_rounding` | pass | - |
+| `movement.fall_damage` | pass | - |
+| `movement.underground_snap` | pass | - |
+| `movement.validate_position` | pass | - |
+| `party.group_scope` | pass | - |
+| `pet.damage_share` | pass | - |
+| `pet.death_loss` | pass | - |
+| `pet.level_penalty` | pass | - |
+| `pet.owner_share` | pass | - |
+| `pet.xp_rates_and_caps` | pass | - |
 | `progression.exp_cap_award` | pass | - |
 | `progression.level_resolution` | pass | - |
 | `progression.max_level` | pass | - |
@@ -95,7 +129,9 @@ Every rule starts advisory. A rule or cohesive group is promoted to `blocking-ru
 | `pvp.zone_suppression` | pass | - |
 | `quest.adena_scaling` | pass | - |
 | `quest.beginner_reward_policy` | pass | - |
+| `quest.declarative_cashout_bonus` | pass | - |
 | `quest.declarative_deliver_gather` | pass | - |
+| `quest.declarative_exchange_convert` | pass | - |
 | `quest.declarative_requirements` | pass | - |
 | `quest.declarative_reward_choice` | pass | - |
 | `quest.definition_integrity` | pass | - |
@@ -105,15 +141,22 @@ Every rule starts advisory. A rule or cohesive group is promoted to `blocking-ru
 | `regen.tick_formula` | pass | - |
 | `req.bitmask_evaluator` | pass | - |
 | `req.gear_requirements` | pass | - |
+| `restart.chaotic_point` | pass | - |
 | `restart.escape_recall` | pass | - |
+| `restart.revive_state` | pass | - |
+| `restart.town_destination` | pass | - |
 | `resurrect.death_restoration` | pass | - |
 | `resurrect.entitlement_lifecycle` | pass | - |
+| `resurrect.mass` | pass | - |
+| `resurrect.pet` | pass | - |
 | `resurrect.restore_percent` | pass | - |
 | `resurrect.skill_recovery` | pass | - |
 | `rng.roll_semantics` | pass | - |
 | `servitor.exp_penalty` | pass | - |
 | `shop.sell_price_and_guards` | pass | - |
 | `shot.loading_consumption` | pass | - |
+| `siege.castle_services_and_recovery` | pass | - |
+| `siege.zone_and_territory` | pass | - |
 | `skill.item_skill_use` | pass | - |
 | `skillreq.weapon_mask_and_weapons_allowed` | pass | - |
 | `sp.give_sp_skill` | pass | - |
@@ -122,10 +165,18 @@ Every rule starts advisory. A rule or cohesive group is promoted to `blocking-ru
 | `stats.accuracy_evasion_crit_speed` | pass | - |
 | `stats.attack_defense_formulas` | pass | - |
 | `stats.base_stat_composition` | pass | - |
+| `stats.base_stat_tables` | pass | - |
 | `stats.conditional_stat_gating` | pass | - |
+| `stats.effect_stat_keys` | pass | - |
+| `stats.hard_caps` | pass | - |
 | `stats.vitals_and_load` | pass | - |
+| `store.limits_and_restrictions` | pass | - |
 | `trade.capacity_guards` | pass | - |
+| `trade.item_eligibility` | pass | - |
+| `warehouse.capacity` | pass | - |
+| `warehouse.deposit_fee` | pass | - |
 | `warehouse.deposit_withdraw_conservation` | pass | - |
+| `warehouse.item_eligibility` | pass | - |
 | `zone.peace_attack_refusal` | pass | - |
 
 ## Model correction status (lead decisions)
@@ -452,7 +503,7 @@ _Showing first 20 of 37; full list in `handoff.md` / `conformance-report.json`._
 
 ## Blocking gate details
 
-- Status: **PASS**; configured rules: **75**; existing tests pass: **yes**.
+- Status: **PASS**; configured rules: **126**; existing tests pass: **yes**.
 - Existing test run complete: **yes**; failed tests: **0**.
 
 Violations: none.

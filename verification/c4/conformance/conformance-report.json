@@ -19,8 +19,8 @@
         "bytes": 6341
       },
       "blocking-rules.json": {
-        "sha256": "7dee3d19237ce58eb3f564f1373521a5d51194a9ce0fbd06e031f7e133b9357d",
-        "bytes": 5058
+        "sha256": "7257395ddce1f3d2699cc310aaf5f5cbe9422e3541bbec7dac3b7b7ed19b4134",
+        "bytes": 4598
       },
       "handoff-notes.md": {
         "sha256": "fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e",
@@ -178,7 +178,7 @@
     },
     "blocking": {
       "configured": true,
-      "rules": 75,
+      "rules": 126,
       "status": "pass",
       "existingTestsPass": true,
       "violations": 0
@@ -187,11 +187,11 @@
   "groups": {
     "advisory": {
       "description": "All mapped rules that are not listed in blocking-rules.json, together with adapter vector mismatches, unsupported vectors, uncovered/handoff items and runtime-path rules, are advisory: reported in conformance-report.{json,md} and uploaded as a CI artifact, but never fail the workflow.",
-      "ruleCount": 241
+      "ruleCount": 190
     },
     "blocking": {
       "description": "Blocking gate: the six existing C4 Rust conformance test binaries (always blocking and also exercised by pr-checks.yml) plus every rule id listed in blocking-rules.json. A blocking run fails when any existing test fails or the run is incomplete, or when any listed rule has a failing/unsupported vector or no passing executor result.",
-      "ruleCount": 75,
+      "ruleCount": 126,
       "rules": [
         "adena.wire_cap",
         "aggro.spawn_grace",
@@ -199,9 +199,19 @@
         "clan.name_validation",
         "clan_war.direction_and_state",
         "craft.recipe_data",
+        "damage.life_steal",
+        "damage.magic_formula",
+        "damage.physical_formula",
+        "damage.physical_skill_resolution",
         "damage.reflection",
         "data.c4_table_schema",
+        "death.exp_loss_brackets",
         "death.karma_item_drop",
+        "death.level_interval_rounding",
+        "death.lucky_protection",
+        "death.no_penalty_contexts",
+        "death.penalty_context_derivation",
+        "drop.amount_roll",
         "drop.chance_roll",
         "drop.deep_blue",
         "drop.group_rate",
@@ -210,23 +220,47 @@
         "enchant.chance_and_safe",
         "enchant.crystal_yield",
         "enchant.outcome_and_break",
+        "enchant.stat_scaling",
         "enchant.valid_target",
         "exp.acquired_exp",
+        "exp.kill_pipeline_rounding",
         "exp.level_gap_factor",
+        "exp.overhit_bonus",
+        "exp.party_bonus_table",
+        "exp.party_shares",
+        "exp.party_valid_cutoff",
         "fishing.extractable_catch",
         "geodata.astar_heuristic",
         "geodata.cell_step_rule",
         "geodata.region_cell_index",
+        "hit.attack_timing",
+        "hit.blow_land",
         "hit.effect_land",
+        "hit.lethal_strike",
+        "hit.night",
+        "hit.physical",
+        "hit.shield_block",
         "inventory.capacity",
         "inventory.pickup_capacity",
         "inventory.weight_limit_and_penalty",
         "item.data_reference_integrity",
+        "karma.exp_wash",
         "karma.town_travel_bot",
+        "magic.resist_outcome",
+        "magic.success_rate",
         "manor.harvest_chance_and_yield",
         "manor.seed_catalog",
         "manor.sow_chance",
         "math.f64_rounding",
+        "movement.fall_damage",
+        "movement.underground_snap",
+        "movement.validate_position",
+        "party.group_scope",
+        "pet.damage_share",
+        "pet.death_loss",
+        "pet.level_penalty",
+        "pet.owner_share",
+        "pet.xp_rates_and_caps",
         "progression.exp_cap_award",
         "progression.level_resolution",
         "progression.max_level",
@@ -236,7 +270,9 @@
         "pvp.zone_suppression",
         "quest.adena_scaling",
         "quest.beginner_reward_policy",
+        "quest.declarative_cashout_bonus",
         "quest.declarative_deliver_gather",
+        "quest.declarative_exchange_convert",
         "quest.declarative_requirements",
         "quest.declarative_reward_choice",
         "quest.definition_integrity",
@@ -246,15 +282,22 @@
         "regen.tick_formula",
         "req.bitmask_evaluator",
         "req.gear_requirements",
+        "restart.chaotic_point",
         "restart.escape_recall",
+        "restart.revive_state",
+        "restart.town_destination",
         "resurrect.death_restoration",
         "resurrect.entitlement_lifecycle",
+        "resurrect.mass",
+        "resurrect.pet",
         "resurrect.restore_percent",
         "resurrect.skill_recovery",
         "rng.roll_semantics",
         "servitor.exp_penalty",
         "shop.sell_price_and_guards",
         "shot.loading_consumption",
+        "siege.castle_services_and_recovery",
+        "siege.zone_and_territory",
         "skill.item_skill_use",
         "skillreq.weapon_mask_and_weapons_allowed",
         "sp.give_sp_skill",
@@ -263,10 +306,18 @@
         "stats.accuracy_evasion_crit_speed",
         "stats.attack_defense_formulas",
         "stats.base_stat_composition",
+        "stats.base_stat_tables",
         "stats.conditional_stat_gating",
+        "stats.effect_stat_keys",
+        "stats.hard_caps",
         "stats.vitals_and_load",
+        "store.limits_and_restrictions",
         "trade.capacity_guards",
+        "trade.item_eligibility",
+        "warehouse.capacity",
+        "warehouse.deposit_fee",
         "warehouse.deposit_withdraw_conservation",
+        "warehouse.item_eligibility",
         "zone.peace_attack_refusal"
       ],
       "existingTestBinaries": [
@@ -12647,9 +12698,19 @@
       "clan.name_validation",
       "clan_war.direction_and_state",
       "craft.recipe_data",
+      "damage.life_steal",
+      "damage.magic_formula",
+      "damage.physical_formula",
+      "damage.physical_skill_resolution",
       "damage.reflection",
       "data.c4_table_schema",
+      "death.exp_loss_brackets",
       "death.karma_item_drop",
+      "death.level_interval_rounding",
+      "death.lucky_protection",
+      "death.no_penalty_contexts",
+      "death.penalty_context_derivation",
+      "drop.amount_roll",
       "drop.chance_roll",
       "drop.deep_blue",
       "drop.group_rate",
@@ -12658,23 +12719,47 @@
       "enchant.chance_and_safe",
       "enchant.crystal_yield",
       "enchant.outcome_and_break",
+      "enchant.stat_scaling",
       "enchant.valid_target",
       "exp.acquired_exp",
+      "exp.kill_pipeline_rounding",
       "exp.level_gap_factor",
+      "exp.overhit_bonus",
+      "exp.party_bonus_table",
+      "exp.party_shares",
+      "exp.party_valid_cutoff",
       "fishing.extractable_catch",
       "geodata.astar_heuristic",
       "geodata.cell_step_rule",
       "geodata.region_cell_index",
+      "hit.attack_timing",
+      "hit.blow_land",
       "hit.effect_land",
+      "hit.lethal_strike",
+      "hit.night",
+      "hit.physical",
+      "hit.shield_block",
       "inventory.capacity",
       "inventory.pickup_capacity",
       "inventory.weight_limit_and_penalty",
       "item.data_reference_integrity",
+      "karma.exp_wash",
       "karma.town_travel_bot",
+      "magic.resist_outcome",
+      "magic.success_rate",
       "manor.harvest_chance_and_yield",
       "manor.seed_catalog",
       "manor.sow_chance",
       "math.f64_rounding",
+      "movement.fall_damage",
+      "movement.underground_snap",
+      "movement.validate_position",
+      "party.group_scope",
+      "pet.damage_share",
+      "pet.death_loss",
+      "pet.level_penalty",
+      "pet.owner_share",
+      "pet.xp_rates_and_caps",
       "progression.exp_cap_award",
       "progression.level_resolution",
       "progression.max_level",
@@ -12684,7 +12769,9 @@
       "pvp.zone_suppression",
       "quest.adena_scaling",
       "quest.beginner_reward_policy",
+      "quest.declarative_cashout_bonus",
       "quest.declarative_deliver_gather",
+      "quest.declarative_exchange_convert",
       "quest.declarative_requirements",
       "quest.declarative_reward_choice",
       "quest.definition_integrity",
@@ -12694,15 +12781,22 @@
       "regen.tick_formula",
       "req.bitmask_evaluator",
       "req.gear_requirements",
+      "restart.chaotic_point",
       "restart.escape_recall",
+      "restart.revive_state",
+      "restart.town_destination",
       "resurrect.death_restoration",
       "resurrect.entitlement_lifecycle",
+      "resurrect.mass",
+      "resurrect.pet",
       "resurrect.restore_percent",
       "resurrect.skill_recovery",
       "rng.roll_semantics",
       "servitor.exp_penalty",
       "shop.sell_price_and_guards",
       "shot.loading_consumption",
+      "siege.castle_services_and_recovery",
+      "siege.zone_and_territory",
       "skill.item_skill_use",
       "skillreq.weapon_mask_and_weapons_allowed",
       "sp.give_sp_skill",
@@ -12711,10 +12805,18 @@
       "stats.accuracy_evasion_crit_speed",
       "stats.attack_defense_formulas",
       "stats.base_stat_composition",
+      "stats.base_stat_tables",
       "stats.conditional_stat_gating",
+      "stats.effect_stat_keys",
+      "stats.hard_caps",
       "stats.vitals_and_load",
+      "store.limits_and_restrictions",
       "trade.capacity_guards",
+      "trade.item_eligibility",
+      "warehouse.capacity",
+      "warehouse.deposit_fee",
       "warehouse.deposit_withdraw_conservation",
+      "warehouse.item_eligibility",
       "zone.peace_attack_refusal"
     ],
     "rules": [
@@ -12749,6 +12851,26 @@
         "reasons": []
       },
       {
+        "ruleId": "damage.life_steal",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "damage.magic_formula",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "damage.physical_formula",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "damage.physical_skill_resolution",
+        "status": "pass",
+        "reasons": []
+      },
+      {
         "ruleId": "damage.reflection",
         "status": "pass",
         "reasons": []
@@ -12759,7 +12881,37 @@
         "reasons": []
       },
       {
+        "ruleId": "death.exp_loss_brackets",
+        "status": "pass",
+        "reasons": []
+      },
+      {
         "ruleId": "death.karma_item_drop",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "death.level_interval_rounding",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "death.lucky_protection",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "death.no_penalty_contexts",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "death.penalty_context_derivation",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "drop.amount_roll",
         "status": "pass",
         "reasons": []
       },
@@ -12804,6 +12956,11 @@
         "reasons": []
       },
       {
+        "ruleId": "enchant.stat_scaling",
+        "status": "pass",
+        "reasons": []
+      },
+      {
         "ruleId": "enchant.valid_target",
         "status": "pass",
         "reasons": []
@@ -12814,7 +12971,32 @@
         "reasons": []
       },
       {
+        "ruleId": "exp.kill_pipeline_rounding",
+        "status": "pass",
+        "reasons": []
+      },
+      {
         "ruleId": "exp.level_gap_factor",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "exp.overhit_bonus",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "exp.party_bonus_table",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "exp.party_shares",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "exp.party_valid_cutoff",
         "status": "pass",
         "reasons": []
       },
@@ -12839,7 +13021,37 @@
         "reasons": []
       },
       {
+        "ruleId": "hit.attack_timing",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "hit.blow_land",
+        "status": "pass",
+        "reasons": []
+      },
+      {
         "ruleId": "hit.effect_land",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "hit.lethal_strike",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "hit.night",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "hit.physical",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "hit.shield_block",
         "status": "pass",
         "reasons": []
       },
@@ -12864,7 +13076,22 @@
         "reasons": []
       },
       {
+        "ruleId": "karma.exp_wash",
+        "status": "pass",
+        "reasons": []
+      },
+      {
         "ruleId": "karma.town_travel_bot",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "magic.resist_outcome",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "magic.success_rate",
         "status": "pass",
         "reasons": []
       },
@@ -12885,6 +13112,51 @@
       },
       {
         "ruleId": "math.f64_rounding",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "movement.fall_damage",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "movement.underground_snap",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "movement.validate_position",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "party.group_scope",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "pet.damage_share",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "pet.death_loss",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "pet.level_penalty",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "pet.owner_share",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "pet.xp_rates_and_caps",
         "status": "pass",
         "reasons": []
       },
@@ -12934,7 +13206,17 @@
         "reasons": []
       },
       {
+        "ruleId": "quest.declarative_cashout_bonus",
+        "status": "pass",
+        "reasons": []
+      },
+      {
         "ruleId": "quest.declarative_deliver_gather",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "quest.declarative_exchange_convert",
         "status": "pass",
         "reasons": []
       },
@@ -12984,7 +13266,22 @@
         "reasons": []
       },
       {
+        "ruleId": "restart.chaotic_point",
+        "status": "pass",
+        "reasons": []
+      },
+      {
         "ruleId": "restart.escape_recall",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "restart.revive_state",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "restart.town_destination",
         "status": "pass",
         "reasons": []
       },
@@ -12995,6 +13292,16 @@
       },
       {
         "ruleId": "resurrect.entitlement_lifecycle",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "resurrect.mass",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "resurrect.pet",
         "status": "pass",
         "reasons": []
       },
@@ -13025,6 +13332,16 @@
       },
       {
         "ruleId": "shot.loading_consumption",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "siege.castle_services_and_recovery",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "siege.zone_and_territory",
         "status": "pass",
         "reasons": []
       },
@@ -13069,7 +13386,22 @@
         "reasons": []
       },
       {
+        "ruleId": "stats.base_stat_tables",
+        "status": "pass",
+        "reasons": []
+      },
+      {
         "ruleId": "stats.conditional_stat_gating",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "stats.effect_stat_keys",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "stats.hard_caps",
         "status": "pass",
         "reasons": []
       },
@@ -13079,12 +13411,37 @@
         "reasons": []
       },
       {
+        "ruleId": "store.limits_and_restrictions",
+        "status": "pass",
+        "reasons": []
+      },
+      {
         "ruleId": "trade.capacity_guards",
         "status": "pass",
         "reasons": []
       },
       {
+        "ruleId": "trade.item_eligibility",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "warehouse.capacity",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "warehouse.deposit_fee",
+        "status": "pass",
+        "reasons": []
+      },
+      {
         "ruleId": "warehouse.deposit_withdraw_conservation",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "warehouse.item_eligibility",
         "status": "pass",
         "reasons": []
       },
@@ -13140,7 +13497,7 @@
           "crates/l2-server/src/game_server/death.rs::on_player_died"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
       "status": "pass",
       "reasons": [
@@ -13341,7 +13698,7 @@
           "crates/l2-cold-world-core/src/death.rs::death_penalty"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
       "status": "pass",
       "reasons": [
@@ -13429,7 +13786,7 @@
           "crates/l2-server/src/game_server/death.rs::LUCKY_SKILL_ID"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
       "status": "pass",
       "reasons": [
@@ -13510,7 +13867,7 @@
           "crates/l2-server/src/game_server/death.rs::on_player_died"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
       "status": "pass",
       "reasons": [
@@ -13694,7 +14051,7 @@
           "crates/l2-server/src/game_server/death.rs::on_player_died"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
       "status": "pass",
       "reasons": [
@@ -14282,7 +14639,7 @@
           "crates/l2-server/src/game_server/death.rs::SYSTEM_MESSAGE_OVERHIT"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
       "status": "pass",
       "reasons": [
@@ -14554,7 +14911,7 @@
           "crates/l2-server/src/game_server/party_rewards.rs::grant_party_kill_experience"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
       "status": "pass",
       "reasons": [
@@ -14636,7 +14993,7 @@
           "crates/l2-server/src/game_server/party_rewards.rs::grant_party_kill_experience"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
       "status": "pass",
       "reasons": [
@@ -14717,7 +15074,7 @@
           "crates/l2-server/src/game_server/party_rewards.rs::grant_party_kill_experience"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
       "status": "pass",
       "reasons": [
@@ -14799,7 +15156,7 @@
           "crates/l2-server/src/game_server/party_rewards.rs::reward_participants"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
       "status": "pass",
       "reasons": [
@@ -14993,7 +15350,7 @@
           "crates/l2-server/src/game_server/death.rs::on_player_died"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
       "status": "pass",
       "reasons": [
@@ -15089,7 +15446,7 @@
           "crates/l2-server/src/game_server/party_rewards.rs::grant_party_kill_experience"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
       "status": "pass",
       "reasons": [
@@ -15158,7 +15515,7 @@
           "crates/l2-server/src/game_server/summon.rs::SummonState"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
       "status": "pass",
       "reasons": [
@@ -15228,7 +15585,7 @@
           "crates/l2-server/src/game_server/summon.rs::SummonState"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
       "status": "pass",
       "reasons": [
@@ -15298,7 +15655,7 @@
           "crates/l2-server/src/game_server/summon.rs::SummonState"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
       "status": "pass",
       "reasons": [
@@ -15368,7 +15725,7 @@
           "crates/l2-server/src/game_server/summon.rs::SummonState"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
       "status": "pass",
       "reasons": [
@@ -15547,7 +15904,7 @@
           "crates/l2-server/src/game_server/summon.rs::SummonState"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
       "status": "pass",
       "reasons": [
@@ -17107,7 +17464,7 @@
           "crates/l2-server/src/game_server/skills.rs::apply_resurrection_skill"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
       "status": "pass",
       "reasons": [
@@ -17180,7 +17537,7 @@
           "crates/l2-server/src/game_server/skills.rs::apply_resurrection_skill"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
       "status": "pass",
       "reasons": [
@@ -18006,7 +18363,7 @@
           "crates/l2-cold-world-core/src/rewards.rs::roll_rewards_for_fight"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
       "status": "pass",
       "reasons": [
@@ -20162,7 +20519,7 @@
           "crates/l2-server/src/game_server/private_store.rs::on_private_store_title"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
       "status": "pass",
       "reasons": [
@@ -20505,7 +20862,7 @@
           "crates/l2-server/src/persistence.rs::settle_player_trade"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
       "status": "pass",
       "reasons": [
@@ -20691,7 +21048,7 @@
           "crates/l2-server/src/config.rs::build_server_config"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
       "status": "pass",
       "reasons": [
@@ -20782,7 +21139,7 @@
           "crates/l2-server/src/game_server/warehouse.rs::on_warehouse_deposit"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
       "status": "pass",
       "reasons": [
@@ -20950,7 +21307,7 @@
           "crates/l2-server/src/persistence.rs::warehouse_withdraw_batch"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
       "status": "pass",
       "reasons": [
@@ -21500,7 +21857,7 @@
           "crates/l2-cold-world-core/src/fight_loop.rs::run_solo_fight"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
       "status": "pass",
       "reasons": [
@@ -21583,7 +21940,7 @@
           "crates/l2-server/src/game_server/bot_visibility.rs::tick_single_bot_retaliation"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
       "status": "pass",
       "reasons": [
@@ -21760,7 +22117,7 @@
           "crates/l2-server/src/game_server/blow_skills.rs::apply_charge_spender_damage"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
       "status": "pass",
       "reasons": [
@@ -21846,7 +22203,7 @@
           "crates/l2-server/src/game_server/blow_skills.rs::apply_charge_spender_damage"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
       "status": "pass",
       "reasons": [
@@ -22805,7 +23162,7 @@
           "crates/l2-server/src/game_server/stat_sources.rs::compute_stat_additions"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
       "status": "pass",
       "reasons": [
@@ -22895,7 +23252,7 @@
           "crates/l2-server/src/game_server/skills.rs::tick_player_skill_cast"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
       "status": "pass",
       "reasons": [
@@ -22975,7 +23332,7 @@
           "crates/l2-server/src/game_server/blow_skills.rs::resolve_blow_target"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
       "status": "pass",
       "reasons": [
@@ -23191,7 +23548,7 @@
           "crates/l2-cold-world-core/src/fight_loop.rs::run_solo_fight"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
       "status": "pass",
       "reasons": [
@@ -23274,7 +23631,7 @@
           "crates/l2-server/src/game_server/bot_visibility.rs::tick_single_bot_retaliation"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
       "status": "pass",
       "reasons": [
@@ -23362,7 +23719,7 @@
           "crates/l2-server/src/game_server/stat_sources.rs::is_game_night_now"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
       "status": "pass",
       "reasons": [
@@ -23450,7 +23807,7 @@
           "crates/l2-server/src/game_server/skills.rs::compute_skill_damage"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
       "status": "pass",
       "reasons": [
@@ -23532,7 +23889,7 @@
           "crates/l2-server/src/game_server/bot_visibility.rs::tick_single_bot_retaliation"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
       "status": "pass",
       "reasons": [
@@ -23607,7 +23964,7 @@
           "crates/l2-server/src/game_server/spoil_sweep.rs::try_spoil_crush"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
       "status": "pass",
       "reasons": [
@@ -26540,7 +26897,7 @@
           "crates/l2-server/src/game_server/packets.rs::build_user_info_and_view_with_context"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
       "status": "pass",
       "reasons": [
@@ -26703,7 +27060,7 @@
           "crates/l2-server/src/game_server/stat_sources.rs::compute_stat_additions"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
       "status": "pass",
       "reasons": [
@@ -26808,7 +27165,7 @@
           "crates/l2-server/src/game_server/packets.rs::build_user_info_and_view_with_context"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
       "status": "pass",
       "reasons": [
@@ -28448,7 +28805,7 @@
         ],
         "runtime": []
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
       "status": "pass",
       "reasons": [
@@ -28749,7 +29106,7 @@
         ],
         "runtime": []
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
       "status": "pass",
       "reasons": [
@@ -28848,7 +29205,7 @@
           "crates/l2-server/src/game_server/movement.rs::on_validate_position"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
       "status": "pass",
       "reasons": [
@@ -29422,7 +29779,7 @@
           "crates/l2-server/src/game_server/interaction.rs::on_restart_point"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
       "status": "pass",
       "reasons": [
@@ -29667,7 +30024,7 @@
           "crates/l2-server/src/game_server/death.rs::clear_pending_restoration_on_restart"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
       "status": "pass",
       "reasons": [
@@ -29759,7 +30116,7 @@
           "crates/l2-server/src/game_server/interaction.rs::on_restart_point"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
       "status": "pass",
       "reasons": [
@@ -35383,7 +35740,7 @@
           "crates/l2-server/src/game_server/siege.rs::active_siege_participant"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
       "status": "pass",
       "reasons": [
@@ -35913,7 +36270,7 @@
           "crates/l2-server/src/game_server/siege.rs::battlefield_for_castle"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
       "status": "pass",
       "reasons": [
@@ -37184,7 +37541,7 @@
           "crates/l2-server/src/game_server/quests.rs::on_quest_abort"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
       "status": "pass",
       "reasons": [
@@ -37397,7 +37754,7 @@
           "crates/l2-server/src/game_server/quests.rs::on_talk"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
       "status": "pass",
       "reasons": [
