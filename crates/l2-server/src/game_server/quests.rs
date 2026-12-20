@@ -1066,24 +1066,24 @@ pub(super) fn on_talk(
         return false;
     }
 
-    let selected = {
+    let (selected, show_alternatives, choices): (&dyn QuestHandler, bool, Vec<&dyn QuestHandler>) = {
         let sess = state.sessions.get(&conn_id).unwrap();
-        talk_quests
+        let candidates: Vec<l2_quest_core::runtime_rules::TalkCandidate> = talk_quests
             .iter()
-            .copied()
-            .find(|h| quest_record(&sess.quest_states, h.id()).is_some_and(|r| r.state == "started"))
-            .or_else(|| {
-                talk_quests.iter().copied().find(|h| {
-                    !quest_record(&sess.quest_states, h.id()).is_some_and(|r| r.state == "completed")
-                })
+            .map(|h| {
+                let row = quest_record(&sess.quest_states, h.id());
+                l2_quest_core::runtime_rules::TalkCandidate {
+                    id: i64::from(h.id()),
+                    started: row.is_some_and(|r| r.state == "started"),
+                    completed: row.is_some_and(|r| r.state == "completed"),
+                }
             })
-            .unwrap_or(talk_quests[0])
-    };
-
-    let (selected_started, choices): (bool, Vec<&dyn QuestHandler>) = {
-        let sess = state.sessions.get(&conn_id).unwrap();
-        let started = quest_record(&sess.quest_states, selected.id())
-            .is_some_and(|r| r.state == "started");
+            .collect();
+        let outcome = l2_quest_core::runtime_rules::select_quest_talk(&candidates, None);
+        let sel = outcome
+            .selected
+            .and_then(|id| talk_quests.iter().copied().find(|h| i64::from(h.id()) == id))
+            .unwrap_or(talk_quests[0]);
         let ch = talk_quests
             .iter()
             .copied()
@@ -1091,10 +1091,10 @@ pub(super) fn on_talk(
                 !quest_record(&sess.quest_states, h.id()).is_some_and(|r| r.state == "completed")
             })
             .collect();
-        (started, ch)
+        (sel, outcome.alternatives_shown, ch)
     };
 
-    if !selected_started && choices.len() > 1 {
+    if show_alternatives {
         let links: String = {
             let sess = state.sessions.get(&conn_id).unwrap();
             choices

@@ -506,7 +506,13 @@ impl GameRuntime {
             return;
         }
 
-        if location != 0 {
+        // Delegate restart-location availability to l2-world-data::restart.
+        // Clan-hall, castle, and siege-HQ destinations are not modelled by the
+        // native runtime yet, so those capability flags remain false.
+        let restart_decision = l2_world_data::restart::resolve_restart_location(
+            location, false, false, false, false, false, false, false,
+        );
+        if !restart_decision.accepted {
             let fail = encode_action_failed();
             queue_send(&mut state.sessions, conn_id, &fail, outbound);
             return;
@@ -520,7 +526,7 @@ impl GameRuntime {
             &self.store,
             state,
             char_id,
-            "restart_to_town",
+            restart_decision.reason.unwrap_or("restart_to_town"),
         );
 
         // `TownRespawn.restartCoords(actor)` (`RestartPoint` location 0): a
