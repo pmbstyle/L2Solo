@@ -31,7 +31,6 @@ const GRADE_PENALTY_RATE: f64 = 0.22;
 const GAME_MINUTE_MS: i64 = 10_000;
 const GAME_CYCLE_MS: i64 = 4 * 60 * 60 * 1000;
 const GAME_DAY_MS: i64 = 24 * 60 * 60 * 1000;
-const SUNRISE_GAME_MINUTE: i64 = 6 * 60;
 
 /// What a passive/armor-set/item-skill rule may inspect about the actor
 /// (`SkillRequirements.js` gear + situation).
@@ -1119,7 +1118,7 @@ fn game_is_night(unix_ms: i64, offset_secs: i32) -> bool {
     let since_midnight = local_ms.rem_euclid(GAME_DAY_MS);
     let in_cycle = since_midnight.rem_euclid(GAME_CYCLE_MS);
     let game_minute = (in_cycle / GAME_MINUTE_MS) % 1440;
-    game_minute < SUNRISE_GAME_MINUTE
+    l2_world_data::spawn::is_night_game_minute(game_minute)
 }
 
 #[derive(Clone, Debug, Default)]

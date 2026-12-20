@@ -88,6 +88,8 @@ pub fn adapter(rule: &str) -> Option<AdapterFn> {
         "trade.item_eligibility" => Some(trade_item_eligibility),
         "craft.craft_level_and_learning" => Some(craft_craft_level_and_learning),
         "craft.material_and_limits" => Some(craft_material_and_limits),
+        "craft.manufacture_station" => Some(craft_manufacture_station),
+        "trade.escrow_lifecycle" => Some(trade_escrow_lifecycle),
         "trade.settlement_conservation" => Some(trade_settlement_conservation),
         "shop.price_resolution" => Some(shop_price_resolution),
         "shop.buy_guards" => Some(shop_buy_guards),
@@ -3571,19 +3573,210 @@ fn trade_item_eligibility(vector: &Value) -> Outcome {
     Outcome::Unsupported("trade.item_eligibility: unrecognized vector shape".into())
 }
 
-fn store_settlement_conservation(vector: &Value) -> Outcome {
-    let expected = vector.get("expected").unwrap_or(&Value::Null);
-    if expected.get("conserved").is_some() || expected.get("adenaConserved").is_some() {
-        Outcome::Unsupported(
-            "store.settlement_conservation: accepted buy-from-sell-store vectors need the full settlement orchestration (objectId uniqueness, seller stock lookup, slot/weight/stack capacity, buyer/seller after-maps and conservation flags) implemented only in private l2-server persistence::buy_items_from_live_private_store/private_store.rs; pure primitives transfer_adena/split_stack/merge_stacks cannot produce settlement outcomes without reimplementing that private orchestration"
-                .to_string(),
-        )
-    } else {
-        Outcome::Unsupported(
-            "store.settlement_conservation: settlement rejection outcome/reason ordering (insufficient-adena, seller-cap, stock, duplicate-object-id, stack-overflow) is private l2-server settlement validation; pure transfer_adena/split_stack/merge_stacks primitives can only test individual bounds and no public pure API produces the admission decision"
-                .to_string(),
-        )
+fn parse_settlement_items(v: Option<&Value>) -> Option<Vec<l2_items_core::store_craft::SettlementItem>> {
+    let arr = v?.as_array()?;
+    let mut out = Vec::with_capacity(arr.len());
+    for item in arr {
+        let self_id = u32::try_from(i(item, "selfId")?).ok()?;
+        let enchant = match item.get("enchant") {
+            None | Some(Value::Null) => 0i32,
+            Some(ev) => i32::try_from(as_i64(ev)?).ok()?,
+        };
+        let amount = i(item, "amount")?;
+        if amount < 0 || enchant < 0 {
+            return None;
+        }
+        out.push(l2_items_core::store_craft::SettlementItem {
+            self_id,
+            enchant,
+            amount,
+        });
     }
+    Some(out)
+}
+
+fn item_map_to_json(map: &std::collections::BTreeMap<(u32, i32), i64>) -> Value {
+    let mut obj = serde_json::Map::new();
+    for (&(self_id, enchant), &amount) in map {
+        obj.insert(format!("{self_id}:{enchant}"), json!(amount));
+    }
+    Value::Object(obj)
+}
+
+fn store_settlement_conservation(vector: &Value) -> Outcome {
+    use l2_items_core::store_craft::{settle_private_store_pure, StoreSaleLine};
+    let (Some(inputs), Some(expected)) = (
+        vector.get("inputs").filter(|v| v.is_object()),
+        vector.get("expected").filter(|v| v.is_object()),
+    ) else {
+        return Outcome::Unsupported("store.settlement_conservation: missing inputs/expected".into());
+    };
+    let (Some(buyer_adena), Some(seller_adena), Some(buyer_items), Some(seller_items), Some(lines_arr)) = (
+        i(inputs, "buyerAdena"),
+        i(inputs, "sellerAdena"),
+        parse_settlement_items(inputs.get("buyerItems")),
+        parse_settlement_items(inputs.get("sellerItems")),
+        inputs.get("lines").and_then(Value::as_array),
+    ) else {
+        return Outcome::Unsupported("store.settlement_conservation: incomplete inputs".into());
+    };
+    let mut lines = Vec::with_capacity(lines_arr.len());
+    for l in lines_arr {
+        let (Some(object_id), Some(self_id_i), Some(amount), Some(price)) = (
+            i(l, "objectId"),
+            i(l, "selfId"),
+            i(l, "amount"),
+            i(l, "price"),
+        ) else {
+            return Outcome::Unsupported("store.settlement_conservation: incomplete line".into());
+        };
+        let Ok(self_id) = u32::try_from(self_id_i) else {
+            return Outcome::Unsupported("store.settlement_conservation: selfId out of u32".into());
+        };
+        let enchant = match l.get("enchant") {
+            None | Some(Value::Null) => 0i32,
+            Some(ev) => match as_i64(ev).and_then(|x| i32::try_from(x).ok()) {
+                Some(e) => e,
+                None => return Outcome::Unsupported("store.settlement_conservation: invalid enchant".into()),
+            },
+        };
+        lines.push(StoreSaleLine {
+            object_id,
+            self_id,
+            enchant,
+            amount,
+            price,
+        });
+    }
+    let out = settle_private_store_pure(buyer_adena, seller_adena, &buyer_items, &seller_items, &lines);
+    let actual = if out.allowed {
+        json!({
+            "allowed": true,
+            "reason": Value::Null,
+            "buyerAdenaAfter": out.buyer_adena_after,
+            "sellerAdenaAfter": out.seller_adena_after,
+            "buyerItemsAfter": item_map_to_json(&out.buyer_items_after),
+            "sellerItemsAfter": item_map_to_json(&out.seller_items_after),
+            "itemTotalsBefore": item_map_to_json(&out.item_totals_before),
+            "itemTotalsAfter": item_map_to_json(&out.item_totals_after),
+            "conserved": out.conserved,
+            "adenaConserved": out.adena_conserved,
+        })
+    } else {
+        json!({
+            "allowed": false,
+            "reason": out.reason,
+        })
+    };
+    strict_finish_actual(expected, &actual)
+}
+
+fn craft_manufacture_station(vector: &Value) -> Outcome {
+    use l2_items_core::store_craft::{
+        check_manufacture_batch, check_station_order, strip_recipe_scroll_material,
+    };
+    let (Some(inputs), Some(expected)) = (
+        vector.get("inputs").filter(|v| v.is_object()),
+        vector.get("expected").filter(|v| v.is_object()),
+    ) else {
+        return Outcome::Unsupported("craft.manufacture_station: missing inputs/expected".into());
+    };
+    if let (Some(unit_price), Some(batches)) = (i(inputs, "unitPrice"), i(inputs, "batches")) {
+        let (allowed, price) = check_manufacture_batch(unit_price, batches);
+        return strict_finish_actual(expected, &json!({ "allowed": allowed, "price": price }));
+    }
+    if let (Some(recipe_i), Some(mats_arr)) = (
+        i(inputs, "recipeItemId"),
+        inputs.get("materials").and_then(Value::as_array),
+    ) {
+        let Ok(recipe_id) = u32::try_from(recipe_i) else {
+            return Outcome::Unsupported("craft.manufacture_station: recipeItemId out of u32".into());
+        };
+        let mut mats = Vec::with_capacity(mats_arr.len());
+        for m in mats_arr {
+            let (Some(sid_i), Some(amt)) = (i(m, "selfId"), i(m, "amount")) else {
+                return Outcome::Unsupported("craft.manufacture_station: incomplete material".into());
+            };
+            let Ok(sid) = u32::try_from(sid_i) else {
+                return Outcome::Unsupported("craft.manufacture_station: selfId out of u32".into());
+            };
+            mats.push((sid, amt));
+        }
+        let filtered = strip_recipe_scroll_material(recipe_id, &mats);
+        let out: Vec<Value> = filtered
+            .into_iter()
+            .map(|(self_id, amount)| json!({ "selfId": self_id, "amount": amount }))
+            .collect();
+        return strict_finish_actual(expected, &json!({ "materials": out }));
+    }
+    if let (Some(sr), Some(batches), Some(is_bot), Some(station), Some(allowed_in)) = (
+        i(inputs, "successRate"),
+        i(inputs, "batches"),
+        b(inputs, "isBot"),
+        b(inputs, "station"),
+        b(inputs, "allowed"),
+    ) {
+        let out = check_station_order(sr, batches, is_bot, station, allowed_in);
+        let mut obj = serde_json::Map::new();
+        obj.insert("allowed".into(), json!(out.allowed));
+        obj.insert("alwaysSucceeds".into(), json!(out.always_succeeds));
+        if let Some(mp) = out.crafter_mp_cost {
+            obj.insert("crafterMpCost".into(), json!(mp));
+        }
+        return strict_finish_actual(expected, &Value::Object(obj));
+    }
+    Outcome::Unsupported("craft.manufacture_station: unrecognized shape".into())
+}
+
+fn trade_escrow_lifecycle(vector: &Value) -> Outcome {
+    use l2_items_core::trade_capacity::{step_trade_escrow, TradeEscrowPhase, TradeEscrowState};
+    let (Some(inputs), Some(expected)) = (
+        vector.get("inputs").filter(|v| v.is_object()),
+        vector.get("expected").filter(|v| v.is_object()),
+    ) else {
+        return Outcome::Unsupported("trade.escrow_lifecycle: missing inputs/expected".into());
+    };
+    let (Some(state_obj), Some(action_obj)) = (
+        inputs.get("state").filter(|v| v.is_object()),
+        inputs.get("action").filter(|v| v.is_object()),
+    ) else {
+        return Outcome::Unsupported("trade.escrow_lifecycle: missing state/action".into());
+    };
+    let (Some(phase_s), Some(action)) = (s(state_obj, "phase"), s(action_obj, "type")) else {
+        return Outcome::Unsupported("trade.escrow_lifecycle: missing phase/type".into());
+    };
+    let Some(phase) = TradeEscrowPhase::parse(phase_s) else {
+        return Outcome::Unsupported("trade.escrow_lifecycle: unknown phase".into());
+    };
+    let a_confirmed = match state_obj.get("aConfirmed") {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(v)) => *v,
+        Some(_) => return Outcome::Unsupported("trade.escrow_lifecycle: invalid aConfirmed".into()),
+    };
+    let b_confirmed = match state_obj.get("bConfirmed") {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(v)) => *v,
+        Some(_) => return Outcome::Unsupported("trade.escrow_lifecycle: invalid bConfirmed".into()),
+    };
+    let Some((next, changed)) = step_trade_escrow(
+        TradeEscrowState {
+            phase,
+            a_confirmed,
+            b_confirmed,
+        },
+        action,
+    ) else {
+        return Outcome::Unsupported("trade.escrow_lifecycle: unknown action".into());
+    };
+    strict_finish_actual(
+        expected,
+        &json!({
+            "phase": next.phase.as_str(),
+            "aConfirmed": next.a_confirmed,
+            "bConfirmed": next.b_confirmed,
+            "changed": changed,
+        }),
+    )
 }
 
 fn expect_i(expected: &Value, key: &str, actual: i64, diffs: &mut Vec<String>) {
@@ -3823,19 +4016,59 @@ fn craft_material_and_limits(vector: &Value) -> Outcome {
     Outcome::Unsupported("craft.material_and_limits: shape not covered by pure-core build_material_plan".into())
 }
 
-fn trade_settlement_conservation(vector: &Value) -> Outcome {
-    let expected = vector.get("expected").unwrap_or(&Value::Null);
-    if expected.get("conserved").is_some() || expected.get("adenaConserved").is_some() {
-        Outcome::Unsupported(
-            "trade.settlement_conservation: accepted trade settlement vectors need full escrow/swap orchestration (offer ownership, receiver capacity, simultaneous removal/delivery, after-maps, conservation flags) implemented only in private l2-server persistence::settle_player_trade/trade.rs; pure split_stack/merge_stacks/trade_capacity primitives cannot produce settlement outcomes without reimplementing that private orchestration"
-                .to_string(),
-        )
-    } else {
-        Outcome::Unsupported(
-            "trade.settlement_conservation: rejection outcome/reason (offer-not-owned, stack-overflow) needs private l2-server trade settlement validation/rollback order; l2-items-core::trade_capacity::project_trade_receiver_capacity can project receiver stack capacity and split_stack can check offer counts, but no public pure API decides the settlement outcome/reason or delivers after-maps"
-                .to_string(),
-        )
+fn parse_trade_tuples(v: Option<&Value>) -> Option<Vec<(u32, i32, i64)>> {
+    let arr = v?.as_array()?;
+    let mut out = Vec::with_capacity(arr.len());
+    for item in arr {
+        let self_id = u32::try_from(i(item, "selfId")?).ok()?;
+        let enchant = match item.get("enchant") {
+            None | Some(Value::Null) => 0i32,
+            Some(ev) => i32::try_from(as_i64(ev)?).ok()?,
+        };
+        let amount = i(item, "amount")?;
+        if amount < 0 || enchant < 0 {
+            return None;
+        }
+        out.push((self_id, enchant, amount));
     }
+    Some(out)
+}
+
+fn trade_settlement_conservation(vector: &Value) -> Outcome {
+    use l2_items_core::trade_capacity::settle_player_trade_pure;
+    let (Some(inputs), Some(expected)) = (
+        vector.get("inputs").filter(|v| v.is_object()),
+        vector.get("expected").filter(|v| v.is_object()),
+    ) else {
+        return Outcome::Unsupported("trade.settlement_conservation: missing inputs/expected".into());
+    };
+    let (Some(a_items), Some(b_items), Some(a_offer), Some(b_offer)) = (
+        parse_trade_tuples(inputs.get("aItems")),
+        parse_trade_tuples(inputs.get("bItems")),
+        parse_trade_tuples(inputs.get("aOffer")),
+        parse_trade_tuples(inputs.get("bOffer")),
+    ) else {
+        return Outcome::Unsupported("trade.settlement_conservation: incomplete inputs".into());
+    };
+    let out = settle_player_trade_pure(&a_items, &b_items, &a_offer, &b_offer);
+    let actual = if out.allowed {
+        json!({
+            "allowed": true,
+            "reason": Value::Null,
+            "aAfter": item_map_to_json(&out.a_after),
+            "bAfter": item_map_to_json(&out.b_after),
+            "totalBefore": item_map_to_json(&out.total_before),
+            "totalAfter": item_map_to_json(&out.total_after),
+            "conserved": out.conserved,
+            "adenaConserved": out.adena_conserved,
+        })
+    } else {
+        json!({
+            "allowed": false,
+            "reason": out.reason,
+        })
+    };
+    strict_finish_actual(expected, &actual)
 }
 
 fn strict_finish_actual(expected: &Value, actual: &Value) -> Outcome {

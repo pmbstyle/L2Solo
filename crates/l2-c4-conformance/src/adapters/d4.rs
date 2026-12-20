@@ -99,6 +99,8 @@ pub fn adapter(rule: &str) -> Option<AdapterFn> {
         "geodata.barrier_siege" => Some(geodata_barrier_siege),
         "prototype.geodata_model" => Some(prototype_geodata_model),
         "restart.location_flags" => Some(restart_location_flags),
+        "spawn.day_night_period" => Some(spawn_day_night_period),
+        "spawn.corpse_decay" => Some(spawn_corpse_decay),
         "npc.ai.combat_skill_choice" => Some(npc_ai_combat_skill_choice),
         "npc.ai.control_suspend" => Some(npc_ai_control_suspend),
         _ => None,
@@ -1611,22 +1613,131 @@ fn prototype_geodata_model(vector: &Value) -> Outcome {
 // ---------------------------------------------------------------------------
 
 fn restart_location_flags(vector: &Value) -> Outcome {
+    use l2_world_data::restart::resolve_restart_location;
     let Some(inputs) = inputs_of(vector) else {
         return Outcome::Unsupported("missing inputs".to_string());
     };
-    if expected_of(vector).is_none() {
+    let Some(expected) = expected_of(vector) else {
         return Outcome::Unsupported("missing expected".to_string());
-    }
-    let detail = match i(inputs, "location") {
-        Some(1) => "clan-hall restart selection (location 1) and Die clanHall flag",
-        Some(2) => "castle restart selection (location 2), followCompanions and Die castle flag",
-        Some(3) => "siege-HQ restart selection (location 3) and Die headquarters flag",
-        Some(0) => "town restart destination/reason/Die flags/arena duel/siege-town override",
-        _ => "restart location-flags selection",
     };
-    Outcome::Unsupported(format!(
-        "restart.location_flags: {detail} live only in private l2-server interaction::on_restart_point (native currently accepts location 0 only; documented divergence restart.location_flags#1); l2-world-data::restart::restart_coords only selects coordinates from position+karma while these vectors carry location flags without coordinates/karma"
-    ))
+    if expected.as_object().is_some_and(|m| m.is_empty()) {
+        return Outcome::Unsupported("restart.location_flags: empty expected object".into());
+    }
+    let (
+        Some(loc_i),
+        Some(siege),
+        Some(hall),
+        Some(castle),
+        Some(hq),
+        Some(arena_death),
+        Some(duel),
+        Some(siege_town),
+    ) = (
+        i(inputs, "location"),
+        b(inputs, "siege"),
+        b(inputs, "hall"),
+        b(inputs, "castle"),
+        b(inputs, "hq"),
+        b(inputs, "arenaDeath"),
+        b(inputs, "duel"),
+        b(inputs, "siegeTown"),
+    ) else {
+        return Outcome::Unsupported("restart.location_flags: incomplete inputs".into());
+    };
+    let Ok(location) = i32::try_from(loc_i) else {
+        return Outcome::Unsupported("restart.location_flags: location out of i32".into());
+    };
+    let out = resolve_restart_location(location, siege, hall, castle, hq, arena_death, duel, siege_town);
+    let actual = if out.accepted {
+        json!({
+            "accepted": true,
+            "destination": out.destination,
+            "reason": out.reason,
+            "followCompanions": out.follow_companions,
+            "dieFlags": {
+                "clanHall": out.die_clan_hall,
+                "castle": out.die_castle,
+                "headquarters": out.die_headquarters,
+            },
+            "releaseArena": out.release_arena,
+        })
+    } else {
+        json!({
+            "accepted": false,
+            "action": out.action,
+        })
+    };
+    let mut diffs = Vec::new();
+    cmp_value("out", expected, &actual, &mut diffs);
+    finish(diffs)
+}
+
+fn spawn_day_night_period(vector: &Value) -> Outcome {
+    use l2_world_data::spawn::{
+        advance_period_revision, is_night_game_minute, is_spawn_period_active,
+    };
+    let Some(inputs) = inputs_of(vector) else {
+        return Outcome::Unsupported("missing inputs".to_string());
+    };
+    let Some(expected) = expected_of(vector) else {
+        return Outcome::Unsupported("missing expected".to_string());
+    };
+    if inputs.get("source").is_some() {
+        return Outcome::Unsupported(
+            "spawn.day_night_period: spawn JSON data census not loaded in pure core".into(),
+        );
+    }
+    let actual = if let (Some(period), Some(mode)) = (s(inputs, "period"), s(inputs, "mode")) {
+        let Some(active) = is_spawn_period_active(period, mode) else {
+            return Outcome::Unsupported("spawn.day_night_period: unknown period/mode".into());
+        };
+        json!({ "active": active })
+    } else if let Some(gm) = i(inputs, "gameMinute") {
+        if gm < 0 || gm >= 1440 {
+            return Outcome::Unsupported("spawn.day_night_period: gameMinute out of range".into());
+        }
+        json!({ "isNight": is_night_game_minute(gm) })
+    } else if let (Some(old_rev), Some(changed)) = (i(inputs, "oldRevision"), b(inputs, "changed")) {
+        let (new_rev, stale_skipped) = advance_period_revision(old_rev, changed);
+        json!({ "newRevision": new_rev, "staleRespawnSkipped": stale_skipped })
+    } else {
+        return Outcome::Unsupported("spawn.day_night_period: unrecognized shape".into());
+    };
+    let mut diffs = Vec::new();
+    cmp_value("out", expected, &actual, &mut diffs);
+    finish(diffs)
+}
+
+fn spawn_corpse_decay(vector: &Value) -> Outcome {
+    use l2_world_data::spawn::{decay_failure_policy, effective_corpse_time_ms};
+    let Some(inputs) = inputs_of(vector) else {
+        return Outcome::Unsupported("missing inputs".to_string());
+    };
+    let Some(expected) = expected_of(vector) else {
+        return Outcome::Unsupported("missing expected".to_string());
+    };
+    if inputs.get("source").is_some() {
+        return Outcome::Unsupported(
+            "spawn.corpse_decay: JS-source schedule audit not a pure predicate".into(),
+        );
+    }
+    let actual = if let (Some(tpl_i), Some(sweepable)) = (i(inputs, "templateMs"), b(inputs, "sweepable")) {
+        let Ok(template_ms) = u64::try_from(tpl_i) else {
+            return Outcome::Unsupported("spawn.corpse_decay: templateMs out of u64".into());
+        };
+        json!({ "corpseTimeMs": effective_corpse_time_ms(template_ms, sweepable) })
+    } else if let Some(failures) = i(inputs, "failures") {
+        if failures < 0 {
+            return Outcome::Unsupported("spawn.corpse_decay: negative failures".into());
+        }
+        let (action, retry_delay_ms) = decay_failure_policy(failures);
+        json!({ "action": action, "retryDelayMs": retry_delay_ms })
+    } else {
+        return Outcome::Unsupported("spawn.corpse_decay: unrecognized shape".into());
+    };
+    let mut diffs = Vec::new();
+    cmp_value("out", expected, &actual, &mut diffs);
+    finish(diffs)
 }
 
 // ---------------------------------------------------------------------------

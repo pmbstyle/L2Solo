@@ -30,7 +30,7 @@
 //! weight, then stack overflow; [`combine_trade_capacity_failures`] applies
 //! that order across both receivers of one settlement.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 /// One positive-amount inventory row of the receiving character.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -248,6 +248,314 @@ pub fn project_trade_receiver_capacity(
         max_load,
         weight_ok,
         stack_ok,
+    }
+}
+
+/// Phase of the C4 player-to-player trade escrow state machine.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TradeEscrowPhase {
+    Idle,
+    Requested,
+    Open,
+    Settled,
+    Cancelled,
+}
+
+impl TradeEscrowPhase {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Idle => "idle",
+            Self::Requested => "requested",
+            Self::Open => "open",
+            Self::Settled => "settled",
+            Self::Cancelled => "cancelled",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "idle" => Some(Self::Idle),
+            "requested" => Some(Self::Requested),
+            "open" => Some(Self::Open),
+            "settled" => Some(Self::Settled),
+            "cancelled" => Some(Self::Cancelled),
+            _ => None,
+        }
+    }
+}
+
+/// Snapshot of the C4 trade escrow state (`trade.escrow_lifecycle`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TradeEscrowState {
+    pub phase: TradeEscrowPhase,
+    pub a_confirmed: bool,
+    pub b_confirmed: bool,
+}
+
+/// Applies one transition event to the trade escrow state machine.
+/// Returns `(next_state, changed)`.
+pub fn step_trade_escrow(state: TradeEscrowState, action: &str) -> Option<(TradeEscrowState, bool)> {
+    let unchanged = Some((state, false));
+    let cancelled = TradeEscrowState {
+        phase: TradeEscrowPhase::Cancelled,
+        a_confirmed: false,
+        b_confirmed: false,
+    };
+    match state.phase {
+        TradeEscrowPhase::Idle => match action {
+            "request" => Some((
+                TradeEscrowState {
+                    phase: TradeEscrowPhase::Requested,
+                    a_confirmed: false,
+                    b_confirmed: false,
+                },
+                true,
+            )),
+            "accept" | "decline" | "expire" | "confirmA" | "confirmB" | "cancel"
+            | "partnerGone" | "partnerDead" | "partnerStore" | "outOfRange" | "add" => unchanged,
+            _ => None,
+        },
+        TradeEscrowPhase::Requested => match action {
+            "accept" => Some((
+                TradeEscrowState {
+                    phase: TradeEscrowPhase::Open,
+                    a_confirmed: false,
+                    b_confirmed: false,
+                },
+                true,
+            )),
+            "decline" | "expire" | "cancel" | "partnerGone" | "partnerDead"
+            | "partnerStore" | "outOfRange" => Some((cancelled, true)),
+            "request" | "confirmA" | "confirmB" | "add" => unchanged,
+            _ => None,
+        },
+        TradeEscrowPhase::Open => match action {
+            "confirmA" => {
+                if state.a_confirmed {
+                    if state.b_confirmed {
+                        Some((
+                            TradeEscrowState {
+                                phase: TradeEscrowPhase::Settled,
+                                a_confirmed: true,
+                                b_confirmed: true,
+                            },
+                            true,
+                        ))
+                    } else {
+                        unchanged
+                    }
+                } else {
+                    let next_phase = if state.b_confirmed {
+                        TradeEscrowPhase::Settled
+                    } else {
+                        TradeEscrowPhase::Open
+                    };
+                    Some((
+                        TradeEscrowState {
+                            phase: next_phase,
+                            a_confirmed: true,
+                            b_confirmed: state.b_confirmed,
+                        },
+                        true,
+                    ))
+                }
+            }
+            "confirmB" => {
+                if state.b_confirmed {
+                    if state.a_confirmed {
+                        Some((
+                            TradeEscrowState {
+                                phase: TradeEscrowPhase::Settled,
+                                a_confirmed: true,
+                                b_confirmed: true,
+                            },
+                            true,
+                        ))
+                    } else {
+                        unchanged
+                    }
+                } else {
+                    let next_phase = if state.a_confirmed {
+                        TradeEscrowPhase::Settled
+                    } else {
+                        TradeEscrowPhase::Open
+                    };
+                    Some((
+                        TradeEscrowState {
+                            phase: next_phase,
+                            a_confirmed: state.a_confirmed,
+                            b_confirmed: true,
+                        },
+                        true,
+                    ))
+                }
+            }
+            "cancel" | "partnerGone" | "partnerDead" | "partnerStore" | "outOfRange" => {
+                Some((cancelled, true))
+            }
+            "add" => {
+                if state.a_confirmed || state.b_confirmed {
+                    unchanged
+                } else {
+                    Some((state, true))
+                }
+            }
+            "request" | "accept" | "decline" | "expire" => unchanged,
+            _ => None,
+        },
+        TradeEscrowPhase::Settled | TradeEscrowPhase::Cancelled => match action {
+            "request" | "accept" | "decline" | "expire" | "confirmA" | "confirmB" | "cancel"
+            | "partnerGone" | "partnerDead" | "partnerStore" | "outOfRange" | "add" => unchanged,
+            _ => None,
+        },
+    }
+}
+
+/// Outcome of `settle_player_trade_pure` (`trade.settlement_conservation`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TradeSettlementOutcome {
+    pub allowed: bool,
+    pub reason: Option<&'static str>,
+    pub a_after: BTreeMap<(u32, i32), i64>,
+    pub b_after: BTreeMap<(u32, i32), i64>,
+    pub total_before: BTreeMap<(u32, i32), i64>,
+    pub total_after: BTreeMap<(u32, i32), i64>,
+    pub conserved: bool,
+    pub adena_conserved: bool,
+}
+
+fn agg_trade_map_checked(items: &[(u32, i32, i64)]) -> Result<BTreeMap<(u32, i32), i64>, &'static str> {
+    let mut map = BTreeMap::new();
+    for &(self_id, enchant, amount) in items {
+        if amount < 0 {
+            return Err("invalid-amount");
+        }
+        if amount == 0 {
+            continue;
+        }
+        let e = map.entry((self_id, enchant)).or_insert(0i64);
+        *e = e.checked_add(amount).ok_or("stack-overflow")?;
+    }
+    Ok(map)
+}
+
+fn combine_maps_checked(
+    a: &BTreeMap<(u32, i32), i64>,
+    b: &BTreeMap<(u32, i32), i64>,
+) -> Result<BTreeMap<(u32, i32), i64>, &'static str> {
+    let mut out = a.clone();
+    for (&k, &v) in b {
+        let e = out.entry(k).or_insert(0i64);
+        *e = e.checked_add(v).ok_or("stack-overflow")?;
+    }
+    Ok(out)
+}
+
+/// Pure conservation-checked player-to-player trade swap (`trade.settlement_conservation`).
+pub fn settle_player_trade_pure(
+    a_items: &[(u32, i32, i64)],
+    b_items: &[(u32, i32, i64)],
+    a_offer: &[(u32, i32, i64)],
+    b_offer: &[(u32, i32, i64)],
+) -> TradeSettlementOutcome {
+    let reject = |reason: &'static str| TradeSettlementOutcome {
+        allowed: false,
+        reason: Some(reason),
+        a_after: BTreeMap::new(),
+        b_after: BTreeMap::new(),
+        total_before: BTreeMap::new(),
+        total_after: BTreeMap::new(),
+        conserved: false,
+        adena_conserved: false,
+    };
+    let mut a_map = match agg_trade_map_checked(a_items) {
+        Ok(m) => m,
+        Err(r) => return reject(r),
+    };
+    let mut b_map = match agg_trade_map_checked(b_items) {
+        Ok(m) => m,
+        Err(r) => return reject(r),
+    };
+    let total_before = match combine_maps_checked(&a_map, &b_map) {
+        Ok(m) => m,
+        Err(r) => return reject(r),
+    };
+
+    let a_out = match agg_trade_map_checked(a_offer) {
+        Ok(m) => m,
+        Err(r) => return reject(r),
+    };
+    let b_out = match agg_trade_map_checked(b_offer) {
+        Ok(m) => m,
+        Err(r) => return reject(r),
+    };
+
+    for (&k, &amt) in &a_out {
+        if a_map.get(&k).copied().unwrap_or(0) < amt {
+            return reject("offer-not-owned");
+        }
+    }
+    for (&k, &amt) in &b_out {
+        if b_map.get(&k).copied().unwrap_or(0) < amt {
+            return reject("offer-not-owned");
+        }
+    }
+
+    for (&k, &amt) in &a_out {
+        let rem = a_map[&k] - amt;
+        if rem == 0 {
+            a_map.remove(&k);
+        } else {
+            a_map.insert(k, rem);
+        }
+    }
+    for (&k, &amt) in &b_out {
+        let rem = b_map[&k] - amt;
+        if rem == 0 {
+            b_map.remove(&k);
+        } else {
+            b_map.insert(k, rem);
+        }
+    }
+
+    for (&k, &amt) in &b_out {
+        let cur = a_map.get(&k).copied().unwrap_or(0);
+        let Some(next) = cur.checked_add(amt) else {
+            return reject("stack-overflow");
+        };
+        if next > i64::from(i32::MAX) {
+            return reject("stack-overflow");
+        }
+        a_map.insert(k, next);
+    }
+    for (&k, &amt) in &a_out {
+        let cur = b_map.get(&k).copied().unwrap_or(0);
+        let Some(next) = cur.checked_add(amt) else {
+            return reject("stack-overflow");
+        };
+        if next > i64::from(i32::MAX) {
+            return reject("stack-overflow");
+        }
+        b_map.insert(k, next);
+    }
+
+    let total_after = match combine_maps_checked(&a_map, &b_map) {
+        Ok(m) => m,
+        Err(r) => return reject(r),
+    };
+    let conserved = total_before == total_after;
+    let adena_conserved =
+        total_before.get(&(57, 0)).copied().unwrap_or(0) == total_after.get(&(57, 0)).copied().unwrap_or(0);
+
+    TradeSettlementOutcome {
+        allowed: true,
+        reason: None,
+        a_after: a_map,
+        b_after: b_map,
+        total_before,
+        total_after,
+        conserved,
+        adena_conserved,
     }
 }
 
@@ -560,6 +868,36 @@ mod tests {
             Some(TradeCapacityFailure::Stack)
         );
         assert_eq!(combined_failure(&ok, &ok), None);
+    }
+
+    #[test]
+    fn escrow_and_settlement_reject_negative_and_overflow() {
+        assert_eq!(
+            step_trade_escrow(
+                TradeEscrowState {
+                    phase: TradeEscrowPhase::Open,
+                    a_confirmed: true,
+                    b_confirmed: true,
+                },
+                "confirmA"
+            ),
+            Some((
+                TradeEscrowState {
+                    phase: TradeEscrowPhase::Settled,
+                    a_confirmed: true,
+                    b_confirmed: true,
+                },
+                true
+            ))
+        );
+        assert_eq!(
+            settle_player_trade_pure(&[(51, 0, 1)], &[], &[(51, 0, -5)], &[]).reason,
+            Some("invalid-amount")
+        );
+        assert_eq!(
+            settle_player_trade_pure(&[(51, 0, i64::MAX - 10)], &[(51, 0, 100)], &[], &[]).reason,
+            Some("stack-overflow")
+        );
     }
 
     fn combined_failure(

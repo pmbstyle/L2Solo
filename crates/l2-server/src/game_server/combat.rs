@@ -446,11 +446,7 @@ fn apply_damage_to_npc(
             );
         }
 
-        let decay_ms = if sweepable {
-            corpse_time_ms.max(super::spoil_sweep::SPOILED_CORPSE_TIME_MS)
-        } else {
-            corpse_time_ms
-        };
+        let decay_ms = l2_world_data::spawn::effective_corpse_time_ms(corpse_time_ms, sweepable);
         state
             .npc_world
             .schedule_decay(npc_id, now_ms.saturating_add(decay_ms));

@@ -653,12 +653,12 @@
       "vectors": 31
     },
     {
-      "executed": 0,
+      "executed": 13,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 13,
       "ruleId": "craft.manufacture_station",
-      "supported": 0,
+      "supported": 13,
       "unsupported": 0,
       "vectors": 13
     },
@@ -2456,10 +2456,10 @@
       "executed": 15,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 0,
+      "pass": 15,
       "ruleId": "restart.location_flags",
-      "supported": 0,
-      "unsupported": 15,
+      "supported": 15,
+      "unsupported": 0,
       "vectors": 15
     },
     {
@@ -3073,23 +3073,23 @@
       "vectors": 9
     },
     {
-      "executed": 0,
+      "executed": 11,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 10,
       "ruleId": "spawn.corpse_decay",
-      "supported": 0,
-      "unsupported": 0,
+      "supported": 10,
+      "unsupported": 1,
       "vectors": 11
     },
     {
-      "executed": 0,
+      "executed": 12,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 11,
       "ruleId": "spawn.day_night_period",
-      "supported": 0,
-      "unsupported": 0,
+      "supported": 11,
+      "unsupported": 1,
       "vectors": 12
     },
     {
@@ -3256,10 +3256,10 @@
       "executed": 9,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 0,
+      "pass": 9,
       "ruleId": "store.settlement_conservation",
-      "supported": 0,
-      "unsupported": 9,
+      "supported": 9,
+      "unsupported": 0,
       "vectors": 9
     },
     {
@@ -3303,12 +3303,12 @@
       "vectors": 30
     },
     {
-      "executed": 0,
+      "executed": 17,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 17,
       "ruleId": "trade.escrow_lifecycle",
-      "supported": 0,
+      "supported": 17,
       "unsupported": 0,
       "vectors": 17
     },
@@ -3326,10 +3326,10 @@
       "executed": 8,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 0,
+      "pass": 8,
       "ruleId": "trade.settlement_conservation",
-      "supported": 0,
-      "unsupported": 8,
+      "supported": 8,
+      "unsupported": 0,
       "vectors": 8
     },
     {
@@ -3436,14 +3436,14 @@
   "schemaVersion": 1,
   "tool": "l2-c4-conformance",
   "totals": {
-    "executed": 6507,
+    "executed": 6560,
     "fail": 11,
-    "pass": 5863,
+    "pass": 5946,
     "rules": 316,
-    "rulesWithAdapter": 234,
-    "rulesWithAdapterExecution": 223,
-    "supported": 5874,
-    "unsupported": 633,
+    "rulesWithAdapter": 238,
+    "rulesWithAdapterExecution": 230,
+    "supported": 5957,
+    "unsupported": 603,
     "vectors": 7428
   },
   "unsupported": [
@@ -6046,96 +6046,6 @@
       "vectorId": "npc-unscaled-audit"
     },
     {
-      "file": "restart-locations.json",
-      "message": "restart.location_flags: town restart destination/reason/Die flags/arena duel/siege-town override live only in private l2-server interaction::on_restart_point (native currently accepts location 0 only; documented divergence restart.location_flags#1); l2-world-data::restart::restart_coords only selects coordinates from position+karma while these vectors carry location flags without coordinates/karma",
-      "ruleId": "restart.location_flags",
-      "vectorId": "location-0-town"
-    },
-    {
-      "file": "restart-locations.json",
-      "message": "restart.location_flags: town restart destination/reason/Die flags/arena duel/siege-town override live only in private l2-server interaction::on_restart_point (native currently accepts location 0 only; documented divergence restart.location_flags#1); l2-world-data::restart::restart_coords only selects coordinates from position+karma while these vectors carry location flags without coordinates/karma",
-      "ruleId": "restart.location_flags",
-      "vectorId": "location-0-ignores-hall-castle"
-    },
-    {
-      "file": "restart-locations.json",
-      "message": "restart.location_flags: clan-hall restart selection (location 1) and Die clanHall flag live only in private l2-server interaction::on_restart_point (native currently accepts location 0 only; documented divergence restart.location_flags#1); l2-world-data::restart::restart_coords only selects coordinates from position+karma while these vectors carry location flags without coordinates/karma",
-      "ruleId": "restart.location_flags",
-      "vectorId": "location-1-clan-hall"
-    },
-    {
-      "file": "restart-locations.json",
-      "message": "restart.location_flags: clan-hall restart selection (location 1) and Die clanHall flag live only in private l2-server interaction::on_restart_point (native currently accepts location 0 only; documented divergence restart.location_flags#1); l2-world-data::restart::restart_coords only selects coordinates from position+karma while these vectors carry location flags without coordinates/karma",
-      "ruleId": "restart.location_flags",
-      "vectorId": "location-1-during-siege-rejected"
-    },
-    {
-      "file": "restart-locations.json",
-      "message": "restart.location_flags: clan-hall restart selection (location 1) and Die clanHall flag live only in private l2-server interaction::on_restart_point (native currently accepts location 0 only; documented divergence restart.location_flags#1); l2-world-data::restart::restart_coords only selects coordinates from position+karma while these vectors carry location flags without coordinates/karma",
-      "ruleId": "restart.location_flags",
-      "vectorId": "location-1-no-hall-rejected"
-    },
-    {
-      "file": "restart-locations.json",
-      "message": "restart.location_flags: castle restart selection (location 2), followCompanions and Die castle flag live only in private l2-server interaction::on_restart_point (native currently accepts location 0 only; documented divergence restart.location_flags#1); l2-world-data::restart::restart_coords only selects coordinates from position+karma while these vectors carry location flags without coordinates/karma",
-      "ruleId": "restart.location_flags",
-      "vectorId": "location-2-castle"
-    },
-    {
-      "file": "restart-locations.json",
-      "message": "restart.location_flags: castle restart selection (location 2), followCompanions and Die castle flag live only in private l2-server interaction::on_restart_point (native currently accepts location 0 only; documented divergence restart.location_flags#1); l2-world-data::restart::restart_coords only selects coordinates from position+karma while these vectors carry location flags without coordinates/karma",
-      "ruleId": "restart.location_flags",
-      "vectorId": "location-2-no-castle-rejected"
-    },
-    {
-      "file": "restart-locations.json",
-      "message": "restart.location_flags: siege-HQ restart selection (location 3) and Die headquarters flag live only in private l2-server interaction::on_restart_point (native currently accepts location 0 only; documented divergence restart.location_flags#1); l2-world-data::restart::restart_coords only selects coordinates from position+karma while these vectors carry location flags without coordinates/karma",
-      "ruleId": "restart.location_flags",
-      "vectorId": "location-3-hq"
-    },
-    {
-      "file": "restart-locations.json",
-      "message": "restart.location_flags: siege-HQ restart selection (location 3) and Die headquarters flag live only in private l2-server interaction::on_restart_point (native currently accepts location 0 only; documented divergence restart.location_flags#1); l2-world-data::restart::restart_coords only selects coordinates from position+karma while these vectors carry location flags without coordinates/karma",
-      "ruleId": "restart.location_flags",
-      "vectorId": "location-3-no-hq-rejected"
-    },
-    {
-      "file": "restart-locations.json",
-      "message": "restart.location_flags: clan-hall restart selection (location 1) and Die clanHall flag live only in private l2-server interaction::on_restart_point (native currently accepts location 0 only; documented divergence restart.location_flags#1); l2-world-data::restart::restart_coords only selects coordinates from position+karma while these vectors carry location flags without coordinates/karma",
-      "ruleId": "restart.location_flags",
-      "vectorId": "priority-clan-hall-over-castle"
-    },
-    {
-      "file": "restart-locations.json",
-      "message": "restart.location_flags: town restart destination/reason/Die flags/arena duel/siege-town override live only in private l2-server interaction::on_restart_point (native currently accepts location 0 only; documented divergence restart.location_flags#1); l2-world-data::restart::restart_coords only selects coordinates from position+karma while these vectors carry location flags without coordinates/karma",
-      "ruleId": "restart.location_flags",
-      "vectorId": "arena-death-overrides-town"
-    },
-    {
-      "file": "restart-locations.json",
-      "message": "restart.location_flags: clan-hall restart selection (location 1) and Die clanHall flag live only in private l2-server interaction::on_restart_point (native currently accepts location 0 only; documented divergence restart.location_flags#1); l2-world-data::restart::restart_coords only selects coordinates from position+karma while these vectors carry location flags without coordinates/karma",
-      "ruleId": "restart.location_flags",
-      "vectorId": "arena-death-overrides-hall"
-    },
-    {
-      "file": "restart-locations.json",
-      "message": "restart.location_flags: town restart destination/reason/Die flags/arena duel/siege-town override live only in private l2-server interaction::on_restart_point (native currently accepts location 0 only; documented divergence restart.location_flags#1); l2-world-data::restart::restart_coords only selects coordinates from position+karma while these vectors carry location flags without coordinates/karma",
-      "ruleId": "restart.location_flags",
-      "vectorId": "arena-flag-without-duel-ignored"
-    },
-    {
-      "file": "restart-locations.json",
-      "message": "restart.location_flags: town restart destination/reason/Die flags/arena duel/siege-town override live only in private l2-server interaction::on_restart_point (native currently accepts location 0 only; documented divergence restart.location_flags#1); l2-world-data::restart::restart_coords only selects coordinates from position+karma while these vectors carry location flags without coordinates/karma",
-      "ruleId": "restart.location_flags",
-      "vectorId": "siege-town-fallback"
-    },
-    {
-      "file": "restart-locations.json",
-      "message": "restart.location_flags: castle restart selection (location 2), followCompanions and Die castle flag live only in private l2-server interaction::on_restart_point (native currently accepts location 0 only; documented divergence restart.location_flags#1); l2-world-data::restart::restart_coords only selects coordinates from position+karma while these vectors carry location flags without coordinates/karma",
-      "ruleId": "restart.location_flags",
-      "vectorId": "castle-restart-no-companions"
-    },
-    {
       "file": "sa-sets-enchant.json",
       "message": "sa.weapon_procs: audit/drain/proc-chance vector lives in l2-server or static catalog",
       "ruleId": "sa.weapon_procs",
@@ -7084,112 +6994,22 @@
       "vectorId": "item-create-item-material-fail"
     },
     {
+      "file": "spawn-respawn.json",
+      "message": "spawn.day_night_period: spawn JSON data census not loaded in pure core",
+      "ruleId": "spawn.day_night_period",
+      "vectorId": "period-data-audit"
+    },
+    {
+      "file": "spawn-respawn.json",
+      "message": "spawn.corpse_decay: JS-source schedule audit not a pure predicate",
+      "ruleId": "spawn.corpse_decay",
+      "vectorId": "decay-schedule-audit"
+    },
+    {
       "file": "stats-base.json",
       "message": "stats.situational_stat_multipliers: data-audit vector",
       "ruleId": "stats.situational_stat_multipliers",
       "vectorId": "situational-data-audit"
-    },
-    {
-      "file": "store.json",
-      "message": "store.settlement_conservation: accepted buy-from-sell-store vectors need the full settlement orchestration (objectId uniqueness, seller stock lookup, slot/weight/stack capacity, buyer/seller after-maps and conservation flags) implemented only in private l2-server persistence::buy_items_from_live_private_store/private_store.rs; pure primitives transfer_adena/split_stack/merge_stacks cannot produce settlement outcomes without reimplementing that private orchestration",
-      "ruleId": "store.settlement_conservation",
-      "vectorId": "settlement-single-line"
-    },
-    {
-      "file": "store.json",
-      "message": "store.settlement_conservation: accepted buy-from-sell-store vectors need the full settlement orchestration (objectId uniqueness, seller stock lookup, slot/weight/stack capacity, buyer/seller after-maps and conservation flags) implemented only in private l2-server persistence::buy_items_from_live_private_store/private_store.rs; pure primitives transfer_adena/split_stack/merge_stacks cannot produce settlement outcomes without reimplementing that private orchestration",
-      "ruleId": "store.settlement_conservation",
-      "vectorId": "settlement-multi-line"
-    },
-    {
-      "file": "store.json",
-      "message": "store.settlement_conservation: accepted buy-from-sell-store vectors need the full settlement orchestration (objectId uniqueness, seller stock lookup, slot/weight/stack capacity, buyer/seller after-maps and conservation flags) implemented only in private l2-server persistence::buy_items_from_live_private_store/private_store.rs; pure primitives transfer_adena/split_stack/merge_stacks cannot produce settlement outcomes without reimplementing that private orchestration",
-      "ruleId": "store.settlement_conservation",
-      "vectorId": "settlement-zero-price-allowed"
-    },
-    {
-      "file": "store.json",
-      "message": "store.settlement_conservation: settlement rejection outcome/reason ordering (insufficient-adena, seller-cap, stock, duplicate-object-id, stack-overflow) is private l2-server settlement validation; pure transfer_adena/split_stack/merge_stacks primitives can only test individual bounds and no public pure API produces the admission decision",
-      "ruleId": "store.settlement_conservation",
-      "vectorId": "settlement-buyer-underfunded"
-    },
-    {
-      "file": "store.json",
-      "message": "store.settlement_conservation: settlement rejection outcome/reason ordering (insufficient-adena, seller-cap, stock, duplicate-object-id, stack-overflow) is private l2-server settlement validation; pure transfer_adena/split_stack/merge_stacks primitives can only test individual bounds and no public pure API produces the admission decision",
-      "ruleId": "store.settlement_conservation",
-      "vectorId": "settlement-seller-cap"
-    },
-    {
-      "file": "store.json",
-      "message": "store.settlement_conservation: settlement rejection outcome/reason ordering (insufficient-adena, seller-cap, stock, duplicate-object-id, stack-overflow) is private l2-server settlement validation; pure transfer_adena/split_stack/merge_stacks primitives can only test individual bounds and no public pure API produces the admission decision",
-      "ruleId": "store.settlement_conservation",
-      "vectorId": "settlement-stock-short"
-    },
-    {
-      "file": "store.json",
-      "message": "store.settlement_conservation: settlement rejection outcome/reason ordering (insufficient-adena, seller-cap, stock, duplicate-object-id, stack-overflow) is private l2-server settlement validation; pure transfer_adena/split_stack/merge_stacks primitives can only test individual bounds and no public pure API produces the admission decision",
-      "ruleId": "store.settlement_conservation",
-      "vectorId": "settlement-duplicate-object-id"
-    },
-    {
-      "file": "store.json",
-      "message": "store.settlement_conservation: accepted buy-from-sell-store vectors need the full settlement orchestration (objectId uniqueness, seller stock lookup, slot/weight/stack capacity, buyer/seller after-maps and conservation flags) implemented only in private l2-server persistence::buy_items_from_live_private_store/private_store.rs; pure primitives transfer_adena/split_stack/merge_stacks cannot produce settlement outcomes without reimplementing that private orchestration",
-      "ruleId": "store.settlement_conservation",
-      "vectorId": "settlement-enchant-keyed-stock"
-    },
-    {
-      "file": "store.json",
-      "message": "store.settlement_conservation: settlement rejection outcome/reason ordering (insufficient-adena, seller-cap, stock, duplicate-object-id, stack-overflow) is private l2-server settlement validation; pure transfer_adena/split_stack/merge_stacks primitives can only test individual bounds and no public pure API produces the admission decision",
-      "ruleId": "store.settlement_conservation",
-      "vectorId": "settlement-stack-overflow-buyer"
-    },
-    {
-      "file": "trade-settlement.json",
-      "message": "trade.settlement_conservation: accepted trade settlement vectors need full escrow/swap orchestration (offer ownership, receiver capacity, simultaneous removal/delivery, after-maps, conservation flags) implemented only in private l2-server persistence::settle_player_trade/trade.rs; pure split_stack/merge_stacks/trade_capacity primitives cannot produce settlement outcomes without reimplementing that private orchestration",
-      "ruleId": "trade.settlement_conservation",
-      "vectorId": "settlement-single-item-swap"
-    },
-    {
-      "file": "trade-settlement.json",
-      "message": "trade.settlement_conservation: accepted trade settlement vectors need full escrow/swap orchestration (offer ownership, receiver capacity, simultaneous removal/delivery, after-maps, conservation flags) implemented only in private l2-server persistence::settle_player_trade/trade.rs; pure split_stack/merge_stacks/trade_capacity primitives cannot produce settlement outcomes without reimplementing that private orchestration",
-      "ruleId": "trade.settlement_conservation",
-      "vectorId": "settlement-same-item-stacks"
-    },
-    {
-      "file": "trade-settlement.json",
-      "message": "trade.settlement_conservation: accepted trade settlement vectors need full escrow/swap orchestration (offer ownership, receiver capacity, simultaneous removal/delivery, after-maps, conservation flags) implemented only in private l2-server persistence::settle_player_trade/trade.rs; pure split_stack/merge_stacks/trade_capacity primitives cannot produce settlement outcomes without reimplementing that private orchestration",
-      "ruleId": "trade.settlement_conservation",
-      "vectorId": "settlement-empty-swap"
-    },
-    {
-      "file": "trade-settlement.json",
-      "message": "trade.settlement_conservation: accepted trade settlement vectors need full escrow/swap orchestration (offer ownership, receiver capacity, simultaneous removal/delivery, after-maps, conservation flags) implemented only in private l2-server persistence::settle_player_trade/trade.rs; pure split_stack/merge_stacks/trade_capacity primitives cannot produce settlement outcomes without reimplementing that private orchestration",
-      "ruleId": "trade.settlement_conservation",
-      "vectorId": "settlement-adena-swap"
-    },
-    {
-      "file": "trade-settlement.json",
-      "message": "trade.settlement_conservation: accepted trade settlement vectors need full escrow/swap orchestration (offer ownership, receiver capacity, simultaneous removal/delivery, after-maps, conservation flags) implemented only in private l2-server persistence::settle_player_trade/trade.rs; pure split_stack/merge_stacks/trade_capacity primitives cannot produce settlement outcomes without reimplementing that private orchestration",
-      "ruleId": "trade.settlement_conservation",
-      "vectorId": "settlement-enchant-keyed-stacks"
-    },
-    {
-      "file": "trade-settlement.json",
-      "message": "trade.settlement_conservation: rejection outcome/reason (offer-not-owned, stack-overflow) needs private l2-server trade settlement validation/rollback order; l2-items-core::trade_capacity::project_trade_receiver_capacity can project receiver stack capacity and split_stack can check offer counts, but no public pure API decides the settlement outcome/reason or delivers after-maps",
-      "ruleId": "trade.settlement_conservation",
-      "vectorId": "settlement-offer-missing-item"
-    },
-    {
-      "file": "trade-settlement.json",
-      "message": "trade.settlement_conservation: rejection outcome/reason (offer-not-owned, stack-overflow) needs private l2-server trade settlement validation/rollback order; l2-items-core::trade_capacity::project_trade_receiver_capacity can project receiver stack capacity and split_stack can check offer counts, but no public pure API decides the settlement outcome/reason or delivers after-maps",
-      "ruleId": "trade.settlement_conservation",
-      "vectorId": "settlement-stack-overflow-receiver"
-    },
-    {
-      "file": "trade-settlement.json",
-      "message": "trade.settlement_conservation: accepted trade settlement vectors need full escrow/swap orchestration (offer ownership, receiver capacity, simultaneous removal/delivery, after-maps, conservation flags) implemented only in private l2-server persistence::settle_player_trade/trade.rs; pure split_stack/merge_stacks/trade_capacity primitives cannot produce settlement outcomes without reimplementing that private orchestration",
-      "ruleId": "trade.settlement_conservation",
-      "vectorId": "settlement-double-swap-same-kind"
     },
     {
       "file": "weight-penalty.json",

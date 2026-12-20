@@ -5,7 +5,7 @@
 //! GameServer and the C4 conformance harness execute the exact same pure-core
 //! implementation with zero duplication.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use crate::paperdoll::is_drop_restricted;
 use crate::recipe_items::RecipeItemAmount;
@@ -281,6 +281,238 @@ pub fn check_craft_limits(
     true
 }
 
+/// Maximum manufacture batches allowed in one C4 station order.
+pub const MAX_MANUFACTURE_BATCHES: i64 = 64;
+
+/// Evaluates manufacture batch count and total price (`craft.manufacture_station`).
+#[inline]
+pub fn check_manufacture_batch(unit_price: i64, batches: i64) -> (bool, i64) {
+    if batches <= 0 || unit_price < 0 {
+        return (false, 0);
+    }
+    let Some(price) = unit_price.checked_mul(batches) else {
+        return (false, 0);
+    };
+    let allowed = batches <= MAX_MANUFACTURE_BATCHES;
+    (allowed, price)
+}
+
+/// Removes the recipe scroll item itself from a material list (`craft.manufacture_station`).
+pub fn strip_recipe_scroll_material(
+    recipe_item_id: u32,
+    materials: &[(u32, i64)],
+) -> Vec<(u32, i64)> {
+    materials
+        .iter()
+        .copied()
+        .filter(|&(self_id, _)| self_id != recipe_item_id)
+        .collect()
+}
+
+/// Outcome of checking a manufacture station order (`craft.manufacture_station`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StationOrderOutcome {
+    pub allowed: bool,
+    pub always_succeeds: bool,
+    pub crafter_mp_cost: Option<i64>,
+}
+
+/// Evaluates manufacture station policy for human vs bot crafters.
+#[inline]
+pub fn check_station_order(
+    success_rate: i64,
+    batches: i64,
+    is_bot: bool,
+    station: bool,
+    allowed_in: bool,
+) -> StationOrderOutcome {
+    if is_bot && station {
+        let allowed = allowed_in && (batches == 1 || success_rate >= 100);
+        StationOrderOutcome {
+            allowed,
+            always_succeeds: true,
+            crafter_mp_cost: Some(0),
+        }
+    } else {
+        StationOrderOutcome {
+            allowed: allowed_in,
+            always_succeeds: false,
+            crafter_mp_cost: None,
+        }
+    }
+}
+
+/// Item row used by pure settlement conservation helpers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SettlementItem {
+    pub self_id: u32,
+    pub enchant: i32,
+    pub amount: i64,
+}
+
+/// Private store sale line for `settle_private_store_pure`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StoreSaleLine {
+    pub object_id: i64,
+    pub self_id: u32,
+    pub enchant: i32,
+    pub amount: i64,
+    pub price: i64,
+}
+
+/// Outcome of `settle_private_store_pure` (`store.settlement_conservation`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StoreSettlementOutcome {
+    pub allowed: bool,
+    pub reason: Option<&'static str>,
+    pub buyer_adena_after: i64,
+    pub seller_adena_after: i64,
+    pub buyer_items_after: BTreeMap<(u32, i32), i64>,
+    pub seller_items_after: BTreeMap<(u32, i32), i64>,
+    pub item_totals_before: BTreeMap<(u32, i32), i64>,
+    pub item_totals_after: BTreeMap<(u32, i32), i64>,
+    pub conserved: bool,
+    pub adena_conserved: bool,
+}
+
+fn sum_item_map_checked(items: &[SettlementItem]) -> Result<BTreeMap<(u32, i32), i64>, &'static str> {
+    let mut map = BTreeMap::new();
+    for it in items {
+        if it.amount < 0 {
+            return Err("invalid-amount");
+        }
+        if it.amount == 0 {
+            continue;
+        }
+        let entry = map.entry((it.self_id, it.enchant)).or_insert(0i64);
+        *entry = entry.checked_add(it.amount).ok_or("stack-overflow")?;
+    }
+    Ok(map)
+}
+
+fn sum_non_adena_totals(
+    a: &BTreeMap<(u32, i32), i64>,
+    b: &BTreeMap<(u32, i32), i64>,
+) -> Result<BTreeMap<(u32, i32), i64>, &'static str> {
+    let mut t = BTreeMap::new();
+    for (&k, &v) in a.iter().chain(b.iter()) {
+        if k.0 != ADENA_ITEM_ID {
+            let e = t.entry(k).or_insert(0i64);
+            *e = e.checked_add(v).ok_or("stack-overflow")?;
+        }
+    }
+    Ok(t)
+}
+
+/// Pure conservation-checked private store buy settlement (`store.settlement_conservation`).
+pub fn settle_private_store_pure(
+    buyer_adena: i64,
+    seller_adena: i64,
+    buyer_items: &[SettlementItem],
+    seller_items: &[SettlementItem],
+    lines: &[StoreSaleLine],
+) -> StoreSettlementOutcome {
+    let reject = |reason: &'static str| StoreSettlementOutcome {
+        allowed: false,
+        reason: Some(reason),
+        buyer_adena_after: buyer_adena,
+        seller_adena_after: seller_adena,
+        buyer_items_after: BTreeMap::new(),
+        seller_items_after: BTreeMap::new(),
+        item_totals_before: BTreeMap::new(),
+        item_totals_after: BTreeMap::new(),
+        conserved: false,
+        adena_conserved: false,
+    };
+    if buyer_adena < 0 || seller_adena < 0 {
+        return reject("invalid-adena");
+    }
+    let mut seen_ids = HashSet::with_capacity(lines.len());
+    for line in lines {
+        if !seen_ids.insert(line.object_id) {
+            return reject("duplicate-object-id");
+        }
+    }
+    let mut buyer_map = match sum_item_map_checked(buyer_items) {
+        Ok(m) => m,
+        Err(r) => return reject(r),
+    };
+    let mut seller_map = match sum_item_map_checked(seller_items) {
+        Ok(m) => m,
+        Err(r) => return reject(r),
+    };
+    let totals_before = match sum_non_adena_totals(&buyer_map, &seller_map) {
+        Ok(m) => m,
+        Err(r) => return reject(r),
+    };
+
+    let mut total_cost = 0i64;
+    for line in lines {
+        if line.self_id == ADENA_ITEM_ID || line.amount <= 0 || line.price < 0 {
+            return reject("invalid-line");
+        }
+        let Some(cost) = line.amount.checked_mul(line.price) else {
+            return reject("price-overflow");
+        };
+        let Some(next_cost) = total_cost.checked_add(cost) else {
+            return reject("price-overflow");
+        };
+        total_cost = next_cost;
+
+        let key = (line.self_id, line.enchant);
+        let have = seller_map.get(&key).copied().unwrap_or(0);
+        if have < line.amount {
+            return reject("stock");
+        }
+        let rem = have - line.amount;
+        if rem == 0 {
+            seller_map.remove(&key);
+        } else {
+            seller_map.insert(key, rem);
+        }
+        let buyer_have = buyer_map.get(&key).copied().unwrap_or(0);
+        let Some(buyer_next) = buyer_have.checked_add(line.amount) else {
+            return reject("stack-overflow");
+        };
+        if buyer_next > i64::from(i32::MAX) {
+            return reject("stack-overflow");
+        }
+        buyer_map.insert(key, buyer_next);
+    }
+
+    if buyer_adena < total_cost {
+        return reject("insufficient-adena");
+    }
+    let Some(seller_after) = seller_adena.checked_add(total_cost) else {
+        return reject("seller-cap");
+    };
+    if seller_after > i64::from(i32::MAX) {
+        return reject("seller-cap");
+    }
+    let buyer_after = buyer_adena - total_cost;
+
+    let totals_after = match sum_non_adena_totals(&buyer_map, &seller_map) {
+        Ok(m) => m,
+        Err(r) => return reject(r),
+    };
+    let conserved = totals_before == totals_after;
+    let adena_conserved = i128::from(buyer_adena) + i128::from(seller_adena)
+        == i128::from(buyer_after) + i128::from(seller_after);
+
+    StoreSettlementOutcome {
+        allowed: true,
+        reason: None,
+        buyer_adena_after: buyer_after,
+        seller_adena_after: seller_after,
+        buyer_items_after: buyer_map,
+        seller_items_after: seller_map,
+        item_totals_before: totals_before,
+        item_totals_after: totals_after,
+        conserved,
+        adena_conserved,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -364,5 +596,84 @@ mod tests {
     fn check_craft_limits_rejects_non_stackable_over_148() {
         assert!(!check_craft_limits(&[], &[], 0.0, 1, 149, false, 0.0, 200, 0.0, 0.0));
         assert!(check_craft_limits(&[], &[], 0.0, 1, 1, false, 0.0, 80, 0.0, 0.0));
+    }
+
+    #[test]
+    fn manufacture_station_and_store_settlement_match_c4() {
+        assert_eq!(check_manufacture_batch(1000, 0), (false, 0));
+        assert_eq!(check_manufacture_batch(1000, 64), (true, 64_000));
+        assert_eq!(check_manufacture_batch(1000, 65), (false, 65_000));
+        assert_eq!(
+            strip_recipe_scroll_material(5008, &[(5008, 1), (1060, 2)]),
+            vec![(1060, 2)]
+        );
+        let bot_multi = check_station_order(60, 2, true, true, true);
+        assert!(!bot_multi.allowed && bot_multi.always_succeeds && bot_multi.crafter_mp_cost == Some(0));
+
+        let ok = settle_private_store_pure(
+            1000,
+            100,
+            &[SettlementItem { self_id: 57, enchant: 0, amount: 1000 }],
+            &[SettlementItem { self_id: 1060, enchant: 0, amount: 10 }],
+            &[StoreSaleLine { object_id: 10, self_id: 1060, enchant: 0, amount: 2, price: 100 }],
+        );
+        assert!(ok.allowed && ok.conserved && ok.adena_conserved);
+        assert_eq!((ok.buyer_adena_after, ok.seller_adena_after), (800, 300));
+        assert_eq!(
+            settle_private_store_pure(
+                1000,
+                i64::from(i32::MAX),
+                &[],
+                &[SettlementItem { self_id: 1060, enchant: 0, amount: 1 }],
+                &[StoreSaleLine { object_id: 1, self_id: 1060, enchant: 0, amount: 1, price: 1 }],
+            )
+            .reason,
+            Some("seller-cap")
+        );
+        assert_eq!(
+            settle_private_store_pure(
+                i64::MAX,
+                100,
+                &[],
+                &[SettlementItem { self_id: 1060, enchant: 0, amount: 1 }],
+                &[StoreSaleLine { object_id: 1, self_id: 1060, enchant: 0, amount: 1, price: 50 }],
+            )
+            .adena_conserved,
+            true
+        );
+        assert_eq!(
+            settle_private_store_pure(
+                100,
+                -10,
+                &[],
+                &[SettlementItem { self_id: 1060, enchant: 0, amount: 1 }],
+                &[StoreSaleLine { object_id: 1, self_id: 1060, enchant: 0, amount: 1, price: 10 }],
+            )
+            .reason,
+            Some("invalid-adena")
+        );
+        assert_eq!(
+            settle_private_store_pure(
+                100,
+                0,
+                &[SettlementItem { self_id: 1060, enchant: 0, amount: i64::MAX - 5 }],
+                &[SettlementItem { self_id: 1060, enchant: 0, amount: 10 }],
+                &[],
+            )
+            .reason,
+            Some("stack-overflow")
+        );
+        assert_eq!(
+            settle_private_store_pure(
+                100,
+                0,
+                &[],
+                &[SettlementItem { self_id: 57, enchant: 0, amount: 10 }],
+                &[StoreSaleLine { object_id: 1, self_id: 57, enchant: 0, amount: 1, price: 1 }],
+            )
+            .reason,
+            Some("invalid-line")
+        );
+        assert_eq!(check_manufacture_batch(-10, 2), (false, 0));
     }
 }
