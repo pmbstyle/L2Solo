@@ -219,6 +219,32 @@ pub fn should_wander_this_tick(random: f64, walk_rate: f64) -> bool {
         && (random * walk_rate).floor() == 0.0
 }
 
+/// Raid-boss / minion template fields scaled by `npc.raid_entity_balance`.
+#[inline]
+pub fn is_raid_weakened_field(field: &str) -> bool {
+    matches!(field, "pAtk" | "pDef" | "mAtk" | "mDef" | "maxHp" | "revHp")
+}
+
+/// Applies the raid-boss balance scale to a non-negative raw stat (`max(1, Math.round(raw * scale))`).
+/// Matches ECMA-262 `Math.round` for non-negative finite `f64` without `(x + 0.5).floor()` precision drift.
+/// Returns `None` for negative/non-finite inputs, non-positive scale, or values beyond `i64::MAX`.
+#[inline]
+pub fn weaken_raid_stat(raw_value: f64, scale: f64) -> Option<i64> {
+    if !raw_value.is_finite() || raw_value < 0.0 || !scale.is_finite() || scale <= 0.0 {
+        return None;
+    }
+    let prod = raw_value * scale;
+    if !prod.is_finite() {
+        return None;
+    }
+    let f = prod.floor();
+    let rounded = if prod - f >= 0.5 { f + 1.0 } else { f };
+    if !rounded.is_finite() || rounded >= 9_223_372_036_854_775_808.0 {
+        return None;
+    }
+    Some((rounded as i64).max(1))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -322,5 +348,22 @@ mod tests {
         assert!(should_wander_this_tick(0.03, 30.0));
         assert!(!should_wander_this_tick(0.04, 30.0));
         assert!(!should_wander_this_tick(1.0, 0.5));
+
+        assert!(is_raid_weakened_field("maxHp"));
+        assert!(!is_raid_weakened_field("maxMp"));
+        assert!(!is_raid_weakened_field("exp"));
+        assert_eq!(weaken_raid_stat(61.0, 0.75), Some(46));
+        assert_eq!(weaken_raid_stat(857.0, 0.75), Some(643));
+        assert_eq!(weaken_raid_stat(6.0, 0.75), Some(5));
+        assert_eq!(weaken_raid_stat(348.0, 0.75), Some(261));
+        assert_eq!(weaken_raid_stat(23712.0, 0.75), Some(17784));
+        assert_eq!(weaken_raid_stat(117.62, 0.75), Some(88));
+        assert_eq!(weaken_raid_stat(0.0, 0.75), Some(1));
+        assert_eq!(weaken_raid_stat(0.49999999999999994, 1.0), Some(1));
+        assert_eq!(weaken_raid_stat(4_503_599_627_370_497.0, 1.0), Some(4_503_599_627_370_497));
+        assert_eq!(weaken_raid_stat(-1.0, 0.75), None);
+        assert_eq!(weaken_raid_stat(f64::MAX, 1.0), None);
+        assert_eq!(weaken_raid_stat(f64::NAN, 0.75), None);
+        assert_eq!(weaken_raid_stat(100.0, 0.0), None);
     }
 }
