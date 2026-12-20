@@ -465,6 +465,30 @@ pub fn evaluate_artifact_capture(
     }
 }
 
+/// Canonical siege restart destination priority (`siege.death_and_restart`).
+pub const SIEGE_RESTART_ORDER: [&str; 4] =
+    ["headquarters", "massPlatform", "defenderCastle", "town"];
+
+/// Selects the siege restart destination from active battle state.
+#[inline]
+pub fn select_siege_restart_destination(
+    attacker_hq_alive: bool,
+    defender: bool,
+    active_siege: bool,
+) -> &'static str {
+    if attacker_hq_alive {
+        "headquarters"
+    } else if defender {
+        if active_siege {
+            "massPlatform"
+        } else {
+            "defenderCastle"
+        }
+    } else {
+        "town"
+    }
+}
+
 /// Maximum distance to cast Seal of Ruler (`siege.artifacts_and_capture`).
 pub const SEAL_OF_RULER_MAX_DISTANCE: i64 = 120;
 
@@ -555,5 +579,9 @@ mod tests {
         assert_eq!(classify_siege_skill(247, true, true, true, 4), (true, false, true));
         assert_eq!(classify_siege_skill(4079, true, true, false, 4), (true, true, false));
         assert_eq!(classify_siege_skill(1, true, true, true, 4), (false, false, false));
+        assert_eq!(select_siege_restart_destination(true, false, true), "headquarters");
+        assert_eq!(select_siege_restart_destination(false, true, true), "massPlatform");
+        assert_eq!(select_siege_restart_destination(false, true, false), "defenderCastle");
+        assert_eq!(select_siege_restart_destination(false, false, true), "town");
     }
 }

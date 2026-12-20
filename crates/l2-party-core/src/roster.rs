@@ -67,7 +67,7 @@ pub enum DismissOutcome {
 
 impl PartyRoster {
     /// Creates a single-member party led by `leader` with the client-supplied
-    /// loot `distribution` value echoed in `PartySmallWindowAll`.
+    /// loot `distribution` value clamped non-negative (`max(0, raw)`).
     pub fn new(leader: i64, distribution: i32) -> Result<Self, PartyError> {
         if leader <= 0 {
             return Err(PartyError::InvalidMember);
@@ -75,7 +75,7 @@ impl PartyRoster {
         Ok(Self {
             leader,
             members: vec![leader],
-            distribution,
+            distribution: distribution.max(0),
         })
     }
 
@@ -96,7 +96,7 @@ impl PartyRoster {
 
     #[inline]
     pub fn set_distribution(&mut self, distribution: i32) {
-        self.distribution = distribution;
+        self.distribution = distribution.max(0);
     }
 
     #[inline]
@@ -259,6 +259,10 @@ mod tests {
         assert_eq!(roster.distribution(), 1);
         roster.set_distribution(4);
         assert_eq!(roster.distribution(), 4);
+        roster.set_distribution(-3);
+        assert_eq!(roster.distribution(), 0);
+        let neg = PartyRoster::new(1, -1).unwrap();
+        assert_eq!(neg.distribution(), 0);
     }
 
     #[test]

@@ -29,7 +29,7 @@ use l2_c4_rules_verified::{
 use l2_cold_world_core::hit_rules::{
     absorbed_hp, blow_land_chance, blow_lands, calc_blow_damage as cold_calc_blow_damage,
     calc_heal_amount, calc_lethal_strike_chance, dot_tick_damage, effect_land_chance,
-    lethal_strike, magic_level_lands, melee_reflection,
+    lethal_strike, lethal_strike_with_cp, magic_level_lands, melee_reflection,
     physical_skill_crit_rate as cold_physical_skill_crit_rate, roll_shield_use,
     shield_block_rate, shield_chances, CombatView, SHIELD_DEFENSE_PERFECT_BLOCK,
     SHIELD_DEFENSE_SUCCEED,
@@ -48,13 +48,13 @@ use l2_hot_combat_core::shots::{
     LoadedShots, ShotKind, finish_melee_swing,
 };
 use l2_hot_combat_core::{
-    attack_times, c4_blow_land_chance, c4_blow_lands, c4_blow_raw_damage, c4_calc_melee_damage,
+    attack_times, c4_blow_crit_chance_pct, c4_blow_crit_rolls, c4_blow_land_chance, c4_blow_lands, c4_blow_raw_damage, c4_calc_melee_damage,
     c4_magic_crit_rate_pct, c4_magic_outcome, c4_magic_outcome_damage, c4_roll_shield,
     c4_shield_chances, calc_accur, calc_atk_spd, calc_blow_damage, calc_bow_attack_times,
     calc_cast_spd, calc_critical, calc_evasion, calc_level_mod, calc_magic_damage,
     calc_melee_damage, calc_m_def, calc_p_atk, calc_p_def, calc_skill_hit_time,
     calc_skill_mp_cost, calc_speed, critical_anger_add, hit_chance, is_playable_entity_id,
-    js_round, magic_critical_rate, physical_skill_crit_rate, pvp_multiplier, roll_critical,
+    js_round, physical_skill_crit_rate, pvp_multiplier, roll_critical,
     roll_physical_skill_crit, target_modifier, DamageModifierStats, EffectStatModifiers,
     PositionContext, PvpDamageKind, TargetModifierHit, WeaponKind,
 };
@@ -1008,10 +1008,23 @@ fn skill_area_and_party_targets(vector: &Value) -> Outcome {
 // skill.lethal_strike
 // ---------------------------------------------------------------------------
 
+fn opt_b_strict(v: &Value, key: &str) -> Result<Option<bool>, ()> {
+    match v.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(val) => val.as_bool().map(Some).ok_or(()),
+    }
+}
+
 fn skill_lethal_strike(vector: &Value) -> Outcome {
     let Some(inputs) = inputs_of(vector) else { return Outcome::Unsupported("missing inputs".into()) };
     let Some(exp) = expected_of(vector) else { return Outcome::Unsupported("missing expected".into()) };
-    let source_formula = b_or(inputs, "sourceFormula", false);
+    let (Ok(source_formula_opt), Ok(guarded_opt)) = (
+        opt_b_strict(inputs, "sourceFormula"),
+        opt_b_strict(inputs, "guarded"),
+    ) else {
+        return Outcome::Unsupported("skill.lethal_strike: non-bool sourceFormula/guarded".into());
+    };
+    let source_formula = source_formula_opt.unwrap_or(false);
     let magic_level = f_or(inputs, "magicLevel", 0.0);
     let kill_chance = f_or(inputs, "killChance", 0.0);
     let half_kill_chance = f_or(inputs, "halfKillChance", 0.0);
@@ -1021,10 +1034,10 @@ fn skill_lethal_strike(vector: &Value) -> Outcome {
     let max_hp = f_or(inputs, "maxHp", 0.0);
     let cp = f_or(inputs, "cp", 0.0);
     let roll = f_or(inputs, "roll", 0.0);
-    let guarded = b_or(inputs, "guarded", false);
+    let guarded = guarded_opt.unwrap_or(false);
     let rolls = [roll];
     let mut rng = SliceRng::new(&rolls, roll);
-    let outcome = lethal_strike(
+    let outcome = lethal_strike_with_cp(
         source_formula,
         magic_level,
         kill_chance,
@@ -1033,26 +1046,21 @@ fn skill_lethal_strike(vector: &Value) -> Outcome {
         target_level,
         hp,
         max_hp,
+        cp,
         guarded,
         &mut rng,
     );
-    let hp_after = outcome.unwrap_or(hp);
-    let kind: Option<&str> = match outcome {
-        None => None,
-        Some(_) if source_formula => Some("lethal"),
-        Some(rem) if rem <= 1.0 => Some("kill"),
-        Some(_) => Some("half"),
-    };
-    // Pure lethal_strike only models HP; CP application stays in runtime/oracle.
-    if let Some(exp_cp) = exp.get("cpAfter").and_then(as_f64) {
-        if (exp_cp - cp).abs() > 1e-9 * exp_cp.abs().max(1.0) {
-            return Outcome::Unsupported(
-                "vector expects cpAfter=1 on sourceFormula lethal; pure hit_rules::lethal_strike models HP only; CP application lives in runtime/oracle; lethal#1 hot implementation gap".into(),
-            );
-        }
-    }
+    let hp_after = outcome.map_or(hp, |o| o.hp_after);
+    let cp_after = outcome.map_or(cp, |o| o.cp_after);
+    let kind: Option<&str> = outcome.map(|o| o.kind);
     let mut diffs = Vec::new();
     compare_f(exp, "hpAfter", hp_after, &mut diffs);
+    if let Some(cp_val) = exp.get("cpAfter") {
+        let Some(exp_cp) = as_f64(cp_val) else {
+            return Outcome::Unsupported("skill.lethal_strike: non-numeric expected.cpAfter".into());
+        };
+        cmp_f("cpAfter", exp_cp, cp_after, &mut diffs);
+    }
     compare_opt_s(exp, "kind", kind, &mut diffs);
     finish(diffs)
 }
@@ -2389,15 +2397,6 @@ fn damage_blow_formula(vector: &Value) -> Outcome {
     let (Some(inputs), Some(exp)) = (inputs_of(vector), expected_of(vector)) else {
         return Outcome::Unsupported("damage.blow_formula: missing inputs/expected".into());
     };
-    if inputs.get("roll").is_some()
-        || exp.get("critChancePct").is_some()
-        || b(inputs, "critical").unwrap_or(false)
-    {
-        return Outcome::Unsupported(
-            "damage.blow_formula: critical/roll blow inputs are not exposed by pure calc_blow_damage"
-                .into(),
-        );
-    }
     let (Some(p_atk), Some(power), Some(p_def)) = (
         opt_f(inputs, "pAtk"),
         opt_f(inputs, "power"),
@@ -2405,7 +2404,29 @@ fn damage_blow_formula(vector: &Value) -> Outcome {
     ) else {
         return Outcome::Unsupported("damage.blow_formula: missing pAtk/power/pDef".into());
     };
-    let raw = if inputs.get("burst").is_some()
+    let (Ok(critical_opt), Ok(target_is_player_opt)) = (
+        opt_b_strict(inputs, "critical"),
+        opt_b_strict(inputs, "targetIsPlayer"),
+    ) else {
+        return Outcome::Unsupported("damage.blow_formula: non-bool critical/targetIsPlayer".into());
+    };
+    let mut critical = critical_opt.unwrap_or(false);
+    let target_is_player = target_is_player_opt.unwrap_or(false);
+    let mut crit_chance_pct = None;
+    if let (Some(dex_factor), Some(crit_param), Some(roll)) = (
+        opt_f(inputs, "dexFactor"),
+        opt_f(inputs, "critParam"),
+        opt_f(inputs, "roll"),
+    ) {
+        let pct = c4_blow_crit_chance_pct(dex_factor, crit_param);
+        crit_chance_pct = Some(pct);
+        if !critical {
+            critical = c4_blow_crit_rolls(dex_factor, crit_param, roll);
+        }
+    } else if inputs.get("roll").is_some() || exp.get("critChancePct").is_some() {
+        return Outcome::Unsupported("damage.blow_formula: missing dexFactor/critParam/roll".into());
+    }
+    let raw_no_crit = if inputs.get("burst").is_some()
         || inputs.get("positionalCritMul").is_some()
         || inputs.get("shieldPDef").is_some()
     {
@@ -2423,8 +2444,8 @@ fn damage_blow_formula(vector: &Value) -> Outcome {
             opt_f(inputs, "pvpMod").unwrap_or(1.0),
             opt_f(inputs, "shieldPDef").unwrap_or(0.0),
             p_def,
-            b(inputs, "targetIsPlayer").unwrap_or(false),
-            b(inputs, "critical").unwrap_or(false),
+            target_is_player,
+            false,
         )
     } else {
         cold_calc_blow_damage(
@@ -2438,12 +2459,54 @@ fn damage_blow_formula(vector: &Value) -> Outcome {
             0.0,
         )
     };
-    let mut diffs = Vec::new();
-    if let Some(er) = opt_f(exp, "raw") {
-        cmp_f("raw", er, raw, &mut diffs);
+    let raw_expected_field = if inputs.get("roll").is_some() {
+        raw_no_crit
+    } else if critical {
+        2.0 * raw_no_crit
+    } else {
+        raw_no_crit
+    };
+    let final_raw = if critical { 2.0 * raw_no_crit } else { raw_no_crit };
+    if exp.as_object().is_none_or(|m| m.is_empty()) {
+        return Outcome::Unsupported("damage.blow_formula: empty expected object".into());
     }
-    if let Some(ed) = opt_f(exp, "damage") {
-        cmp_f("damage", ed, js_round(raw), &mut diffs);
+    let mut diffs = Vec::new();
+    let mut checked = 0usize;
+    if let Some(v) = exp.get("raw") {
+        let Some(er) = as_f64(v) else {
+            return Outcome::Unsupported("damage.blow_formula: non-numeric expected.raw".into());
+        };
+        cmp_f("raw", er, raw_expected_field, &mut diffs);
+        checked += 1;
+    }
+    if let Some(v) = exp.get("damage") {
+        let Some(ed) = as_f64(v) else {
+            return Outcome::Unsupported("damage.blow_formula: non-numeric expected.damage".into());
+        };
+        cmp_f("damage", ed, js_round(final_raw), &mut diffs);
+        checked += 1;
+    }
+    if let Some(v) = exp.get("critical") {
+        let Some(ec) = v.as_bool() else {
+            return Outcome::Unsupported("damage.blow_formula: non-bool expected.critical".into());
+        };
+        if ec != critical {
+            diffs.push(format!("critical: expected {ec}, actual {critical}"));
+        }
+        checked += 1;
+    }
+    if let Some(v) = exp.get("critChancePct") {
+        let Some(ep) = as_f64(v) else {
+            return Outcome::Unsupported("damage.blow_formula: non-numeric expected.critChancePct".into());
+        };
+        match crit_chance_pct {
+            Some(ap) => cmp_f("critChancePct", ep, ap, &mut diffs),
+            None => diffs.push(format!("critChancePct: expected {ep}, actual none")),
+        }
+        checked += 1;
+    }
+    if checked == 0 {
+        return Outcome::Unsupported("damage.blow_formula: no recognized expected fields".into());
     }
     finish(diffs)
 }
@@ -2961,9 +3024,25 @@ fn shot_damage_heal_multipliers(vector: &Value) -> Outcome {
         cmp_f("damage", exp_dmg, actual, &mut diffs);
         return finish(diffs);
     }
-    Outcome::Unsupported(
-        "shot.damage_heal_multipliers: cool-time vector has no standalone pure-core helper".into(),
-    )
+    // Cool-time shape
+    if let (Some(base_cool), Some(speed), Some(magic), Some(ss), Some(exp_cool)) = (
+        opt_f(inputs, "baseCoolMs"),
+        opt_f(inputs, "speed"),
+        b(inputs, "magic"),
+        b(inputs, "spiritshot"),
+        opt_f(exp, "coolTime"),
+    ) {
+        let Ok(static_ht_opt) = opt_b_strict(inputs, "staticHitTime") else {
+            return Outcome::Unsupported("shot.damage_heal_multipliers: non-bool staticHitTime".into());
+        };
+        let static_ht = static_ht_opt.unwrap_or(false);
+        let actual = l2_hot_combat_core::shots::compute_skill_cool_time_ms(
+            base_cool, speed, magic, ss, static_ht,
+        );
+        cmp_f("coolTime", exp_cool, actual, &mut diffs);
+        return finish(diffs);
+    }
+    Outcome::Unsupported("shot.damage_heal_multipliers: unrecognized vector shape".into())
 }
 
 fn sa_weapon_procs(vector: &Value) -> Outcome {

@@ -24,9 +24,8 @@ use super::combat::enter_npc_combat;
 use super::npc_world::NpcSpoilState;
 use super::*;
 
-/// `SpoilSweep.SPOILED_CORPSE_TIME`: a spoiled corpse with spoil loot stays
-/// sweepable for at least 30 seconds.
-pub(super) use l2_world_data::spawn::SPOILED_CORPSE_TIME_MS;
+#[cfg(test)]
+use l2_world_data::spawn::SPOILED_CORPSE_TIME_MS;
 /// `ConsoleText.caption.spoilActivated`.
 const CONSOLE_SPOIL_ACTIVATED: i32 = 612;
 const SPOIL_FESTIVAL_SKILL_ID: u32 = 302;

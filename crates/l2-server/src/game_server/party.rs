@@ -912,7 +912,7 @@ impl GameRuntime {
                 };
                 state.sim.parties.next_id = state.sim.parties.next_id.wrapping_add(1).max(1);
                 let pid = state.sim.parties.next_id;
-                let Ok(roster) = PartyRoster::new(requester_char, pending.distribution.max(0)) else {
+                let Ok(roster) = PartyRoster::new(requester_char, pending.distribution) else {
                     send_action_failed(state, conn_id, outbound);
                     return;
                 };

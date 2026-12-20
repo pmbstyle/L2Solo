@@ -831,6 +831,74 @@ pub fn blow_lands<R: ColdRng>(
     (cond & COND_CRIT) == 0 || chance >= rng.next_f64() * 100.0
 }
 
+/// Full C4 lethal strike outcome including CP (`skill.lethal_strike`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LethalStrikeOutcome {
+    pub hp_after: f64,
+    pub cp_after: f64,
+    pub kind: &'static str,
+}
+
+/// C4 Lethal strike outcome with CP (`HitRules.lethalStrike` + `sourceFormula` CP=1).
+#[inline]
+#[allow(clippy::too_many_arguments)]
+pub fn lethal_strike_with_cp<R: ColdRng>(
+    source_formula: bool,
+    magic_level: f64,
+    kill_chance: f64,
+    half_kill_chance: f64,
+    attacker_level: f64,
+    target_level: f64,
+    target_hp: f64,
+    target_max_hp: f64,
+    target_cp: f64,
+    guarded: bool,
+    rng: &mut R,
+) -> Option<LethalStrikeOutcome> {
+    let max_hp = if target_max_hp.is_finite() { target_max_hp } else { 0.0 };
+    let hp = if target_hp.is_finite() { target_hp } else { 0.0 };
+    let cp = if target_cp.is_finite() {
+        target_cp.max(0.0)
+    } else {
+        0.0
+    };
+    if max_hp <= 1.0 || hp <= 1.0 {
+        return None;
+    }
+    if source_formula {
+        if guarded {
+            return None;
+        }
+        let chance = calc_lethal_strike_chance(attacker_level, target_level, magic_level);
+        return if chance > rng.next_f64() * 100.0 {
+            Some(LethalStrikeOutcome {
+                hp_after: 1.0,
+                cp_after: 1.0,
+                kind: "lethal",
+            })
+        } else {
+            None
+        };
+    }
+    let kc = if kill_chance.is_finite() { kill_chance } else { 0.0 };
+    if kc > 0.0 && kc >= rng.next_f64() * 100.0 {
+        return Some(LethalStrikeOutcome {
+            hp_after: 1.0,
+            cp_after: cp,
+            kind: "kill",
+        });
+    }
+    let hc = if half_kill_chance.is_finite() { half_kill_chance } else { 0.0 };
+    if hc > 0.0 && hc >= rng.next_f64() * 100.0 {
+        return Some(LethalStrikeOutcome {
+            hp_after: (max_hp / 2.0).floor().max(1.0),
+            cp_after: cp,
+            kind: "half",
+        });
+    }
+    None
+}
+
 /// C4 Lethal strike outcome (`HitRules.lethalStrike`): returns `Some(target_remaining_hp)` on proc.
 #[inline]
 #[allow(clippy::too_many_arguments)]
@@ -846,29 +914,59 @@ pub fn lethal_strike<R: ColdRng>(
     guarded: bool,
     rng: &mut R,
 ) -> Option<f64> {
-    let max_hp = if target_max_hp.is_finite() { target_max_hp } else { 0.0 };
-    let hp = if target_hp.is_finite() { target_hp } else { 0.0 };
-    if max_hp <= 1.0 || hp <= 1.0 {
-        return None;
-    }
-    if source_formula {
-        if guarded {
-            return None;
+    lethal_strike_with_cp(
+        source_formula,
+        magic_level,
+        kill_chance,
+        half_kill_chance,
+        attacker_level,
+        target_level,
+        target_hp,
+        target_max_hp,
+        0.0,
+        guarded,
+        rng,
+    )
+    .map(|o| o.hp_after)
+}
+
+#[cfg(test)]
+mod lethal_tests {
+    use super::*;
+
+    struct FixedRng(f64);
+    impl ColdRng for FixedRng {
+        fn next_f64(&mut self) -> f64 {
+            self.0
         }
-        let chance = calc_lethal_strike_chance(attacker_level, target_level, magic_level);
-        return if chance > rng.next_f64() * 100.0 {
-            Some(1.0)
-        } else {
-            None
-        };
     }
-    let kc = if kill_chance.is_finite() { kill_chance } else { 0.0 };
-    if kc > 0.0 && kc >= rng.next_f64() * 100.0 {
-        return Some(1.0);
+
+    #[test]
+    fn lethal_strike_with_cp_matches_c4_spec_and_guards() {
+        let mut r_hit = FixedRng(0.01);
+        let out = lethal_strike_with_cp(true, 60.0, 0.0, 0.0, 40.0, 48.0, 500.0, 1000.0, 200.0, false, &mut r_hit).unwrap();
+        assert_eq!((out.hp_after, out.cp_after, out.kind), (1.0, 1.0, "lethal"));
+
+        let mut r_zero = FixedRng(0.01);
+        let out_zero = lethal_strike_with_cp(true, 60.0, 0.0, 0.0, 40.0, 48.0, 500.0, 1000.0, 0.0, false, &mut r_zero).unwrap();
+        assert_eq!((out_zero.hp_after, out_zero.cp_after, out_zero.kind), (1.0, 1.0, "lethal"));
+
+        let mut r_neg = FixedRng(0.01);
+        let out_neg = lethal_strike_with_cp(true, 60.0, 0.0, 0.0, 40.0, 48.0, 500.0, 1000.0, -5.0, false, &mut r_neg).unwrap();
+        assert_eq!(out_neg.cp_after, 1.0);
+
+        let mut r_guard = FixedRng(0.0);
+        assert!(lethal_strike_with_cp(true, 60.0, 0.0, 0.0, 40.0, 48.0, 500.0, 1000.0, 200.0, true, &mut r_guard).is_none());
+
+        let mut r_low_hp = FixedRng(0.0);
+        assert!(lethal_strike_with_cp(true, 60.0, 0.0, 0.0, 40.0, 48.0, 1.0, 1000.0, 200.0, false, &mut r_low_hp).is_none());
+
+        let mut r_kill = FixedRng(0.01);
+        let kill = lethal_strike_with_cp(false, 0.0, 10.0, 50.0, 40.0, 40.0, 500.0, 1000.0, -3.0, false, &mut r_kill).unwrap();
+        assert_eq!((kill.hp_after, kill.cp_after, kill.kind), (1.0, 0.0, "kill"));
+
+        let mut r_half = FixedRng(0.01);
+        let half = lethal_strike_with_cp(false, 0.0, 0.0, 50.0, 40.0, 40.0, 800.0, 1000.0, f64::NAN, false, &mut r_half).unwrap();
+        assert_eq!((half.hp_after, half.cp_after, half.kind), (500.0, 0.0, "half"));
     }
-    let hc = if half_kill_chance.is_finite() { half_kill_chance } else { 0.0 };
-    if hc > 0.0 && hc >= rng.next_f64() * 100.0 {
-        return Some((max_hp / 2.0).floor().max(1.0));
-    }
-    None
 }

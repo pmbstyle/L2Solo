@@ -587,10 +587,25 @@ fn party_distribution_mode(vector: &Value) -> Outcome {
                 }),
             )
         }
-        "negative" => Outcome::Unsupported(
-            "clamp max(0,raw) is applied in l2-server caller party.rs:804/915; PartyRoster::new stores raw; pure-core coverage gap (handoff)"
-                .to_string(),
-        ),
+        "negative" => {
+            let Ok(raw_i32) = i32::try_from(raw) else {
+                return Outcome::Unsupported("raw distribution out of i32".to_string());
+            };
+            if expected.as_object().is_none_or(|m| m.is_empty()) {
+                return Outcome::Unsupported("empty expected object".to_string());
+            }
+            let Ok(roster) = l2_party_core::PartyRoster::new(1, raw_i32) else {
+                return Outcome::Unsupported("PartyRoster::new failed".to_string());
+            };
+            let stored = roster.distribution();
+            finish_actual(
+                expected,
+                &json!({
+                    "stored": stored,
+                    "echoed": stored,
+                }),
+            )
+        }
         "new_party" | "over" => {
             let Ok(roster) = l2_party_core::PartyRoster::new(1, raw as i32) else {
                 return Outcome::Unsupported("PartyRoster::new failed".to_string());

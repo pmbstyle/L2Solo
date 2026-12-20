@@ -735,26 +735,20 @@ fn apply_step_and_notify(
         let Some(wire) = world_data.item_wire.get(&uid) else {
             return false;
         };
-        if wire.stackable {
+        let Some((rows, per_row_amount, _)) =
+            l2_quest_core::runtime_rules::expand_item_give_rows(wire.stackable, amt)
+        else {
+            return false;
+        };
+        for _ in 0..rows {
             gives.push(AddItemSpec {
                 self_id: uid,
                 name: wire.name.clone(),
-                amount: amt,
+                amount: per_row_amount,
                 enchant: 0,
                 slot: wire.slot as i32,
-                stackable: true,
+                stackable: wire.stackable,
             });
-        } else {
-            for _ in 0..amt {
-                gives.push(AddItemSpec {
-                    self_id: uid,
-                    name: wire.name.clone(),
-                    amount: 1,
-                    enchant: 0,
-                    slot: wire.slot as i32,
-                    stackable: false,
-                });
-            }
         }
     }
 

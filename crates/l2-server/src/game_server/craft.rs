@@ -140,8 +140,14 @@ impl GameRuntime {
         let Some((char_id, should_register)) = state.sessions.get(&conn_id).and_then(|s| {
             let actor = s.actor.as_ref()?;
             let already = has_recipe(s, recipe.recipe_id);
-            let level_ok = craft_level_for(&self.world_data, s, actor, dwarven) >= recipe.level;
-            Some((actor.char_id, !already && level_ok))
+            let craft_lv = craft_level_for(&self.world_data, s, actor, dwarven);
+            let outcome = l2_items_core::store_craft::evaluate_recipe_scroll_learn(
+                already,
+                craft_lv,
+                recipe.level,
+                1,
+            )?;
+            Some((actor.char_id, outcome.learnable))
         }) else {
             return;
         };
