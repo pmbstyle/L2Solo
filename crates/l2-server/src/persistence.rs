@@ -1695,7 +1695,7 @@ impl WorldStore {
             .collect();
         drop(stmt);
         tx.execute(
-            "UPDATE characters SET clanId = 0, clanPrivileges = 0 WHERE clanId = ?1",
+            "UPDATE characters SET clanId = 0, clanPrivileges = 0, title = '' WHERE clanId = ?1",
             params![clan_id],
         )
         .map_err(sql_err)?;
@@ -10265,10 +10265,54 @@ mod native_persistence_tests {
         store.set_clan_level(clan.id, 2).unwrap();
         assert_eq!(store.clan_by_id(clan.id).unwrap().level, 2);
 
+        let bystander = store
+            .create_bot_character(
+                "bot_pop_3",
+                "BystanderBot",
+                4,
+                0,
+                53,
+                5,
+                (0, 0, 0),
+                80.0,
+                80.0,
+                30.0,
+                30.0,
+            )
+            .unwrap();
+        store
+            .conn
+            .execute(
+                "UPDATE characters SET title = 'KeepMe' WHERE id = ?1",
+                params![bystander],
+            )
+            .unwrap();
+        store
+            .conn
+            .execute(
+                "UPDATE characters SET title = 'ClearLeader' WHERE id = ?1",
+                params![leader],
+            )
+            .unwrap();
+        store
+            .conn
+            .execute(
+                "UPDATE characters SET title = 'ClearMe' WHERE id = ?1",
+                params![member],
+            )
+            .unwrap();
+
         let released = store.dissolve_clan(clan.id, leader).unwrap().unwrap();
         assert!(released.contains(&member));
         assert!(store.clan_by_id(clan.id).is_none());
-        assert_eq!(store.character_by_id(member).unwrap().clan_id, 0);
+        let cleared_leader = store.character_by_id(leader).unwrap();
+        assert_eq!(cleared_leader.clan_id, 0);
+        assert_eq!(cleared_leader.title, "");
+        let cleared = store.character_by_id(member).unwrap();
+        assert_eq!(cleared.clan_id, 0);
+        assert_eq!(cleared.clan_privileges, 0);
+        assert_eq!(cleared.title, "");
+        assert_eq!(store.character_by_id(bystander).unwrap().title, "KeepMe");
 
         let row = BotLifeRow {
             character_id: member,

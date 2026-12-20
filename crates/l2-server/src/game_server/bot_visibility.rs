@@ -1533,6 +1533,10 @@ fn tick_single_bot_retaliation(
         &cached.view.combat.damage_modifiers,
         &target_terms,
     );
+    let (critical_anger, anger_hp_cost, _) = l2_hot_combat_core::critical_anger_proc(
+        cached.view.equipped_weapon_self_id(),
+        f64::from(bot_snap.hp),
+    );
     let attacker = MeleeAttacker {
         p_atk: cached.view.combat.p_atk,
         p_atk_rnd: cached.view.combat.p_atk_rnd,
@@ -1542,12 +1546,8 @@ fn tick_single_bot_retaliation(
         crit_damage_add: cached.view.combat.crit_damage_add,
         // Pre-cutover bots attack through Attack.prepareMeleeHit, which passes
         // WeaponSA.criticalAnger(actor): Stormbringer 4681 adds 248 while the
-        // bot's HP is above 12. Read the cached view's equipped weapon id and
-        // the bot's live hot-world HP.
-        critical_anger: l2_hot_combat_core::critical_anger_add(
-            cached.view.equipped_weapon_self_id(),
-            f64::from(bot_snap.hp),
-        ),
+        // bot's HP is above 12 and deducts 12 HP on a landed crit.
+        critical_anger,
         bow: cached.view.combat.weapon_kind.is_bow(),
         soulshot: false,
         soulshot_grade_flag: 0,
@@ -1582,6 +1582,33 @@ fn tick_single_bot_retaliation(
     );
     broadcast_bot_packet_in_state(state, bot_id, &atk_pkt, outbound);
     if outcome.landed && outcome.damage > 0 {
+        if outcome.critical && anger_hp_cost > 0.0 && f64::from(bot_snap.hp) > anger_hp_cost {
+            let new_hp = (f64::from(bot_snap.hp) - anger_hp_cost).max(1.0) as f32;
+            if new_hp < bot_snap.hp {
+                if let Some(bot) = state.sim.living.bots.get_mut(idx) {
+                    bot.hp = f64::from(new_hp).min(bot.max_hp);
+                }
+                let _ = state.hot_world.set_vitals(
+                    entity,
+                    new_hp,
+                    bot_snap.max_hp,
+                    bot_snap.mp,
+                    bot_snap.max_mp,
+                    bot_snap.cp,
+                    bot_snap.max_cp,
+                );
+                let status_pkt = build_vitals_status_update(
+                    entity as i32,
+                    f64::from(new_hp),
+                    f64::from(bot_snap.max_hp),
+                    f64::from(bot_snap.mp),
+                    f64::from(bot_snap.max_mp),
+                    f64::from(bot_snap.cp),
+                    f64::from(bot_snap.max_cp),
+                );
+                broadcast_bot_packet_in_state(state, bot_id, &status_pkt, outbound);
+            }
+        }
         apply_bot_damage(
             refresh,
             state,
@@ -5105,6 +5132,9 @@ mod tests {
             }
             if let Some(hp) = hp_override {
                 let snap = state.hot_world.get_entity(BOT_ID as u32).unwrap();
+                if let Some(bot) = state.sim.living.bots.iter_mut().find(|b| b.id == BOT_ID) {
+                    bot.hp = f64::from(hp).min(bot.max_hp);
+                }
                 let _ = state.hot_world.set_vitals(
                     BOT_ID as u32,
                     hp,
@@ -5189,6 +5219,38 @@ mod tests {
             assert_eq!(
                 damage, expected,
                 "bot melee Critical Anger at HP {bot_hp}: expected add {anger}"
+            );
+            let after_hp = f64::from(state.hot_world.get_entity(BOT_ID as u32).unwrap().hp);
+            let sim_hp = state
+                .sim
+                .living
+                .bots
+                .iter()
+                .find(|b| b.id == BOT_ID)
+                .unwrap()
+                .hp;
+            let expected_after = if anger > 0.0 && bot_hp > 12.0 {
+                (bot_hp - 12.0).max(1.0)
+            } else {
+                bot_hp
+            };
+            assert!(
+                (after_hp - expected_after).abs() < 1e-3,
+                "bot Stormbringer HP cost mismatch (before={bot_hp}, after={after_hp}, expected={expected_after})"
+            );
+            assert!(
+                (sim_hp - expected_after).abs() < 1e-3,
+                "bot cold-sim HP desync after Stormbringer cost (sim_hp={sim_hp}, expected={expected_after})"
+            );
+            let has_bot_status_update = pkts.iter().any(|p| {
+                p.first().copied() == Some(0x0e)
+                    && p.len() >= 5
+                    && i32::from_le_bytes([p[1], p[2], p[3], p[4]]) == BOT_ID as i32
+            });
+            assert_eq!(
+                has_bot_status_update,
+                anger > 0.0 && bot_hp > 12.0,
+                "bot StatusUpdate must be broadcast iff Stormbringer HP cost applied"
             );
             (bot_hp, damage)
         };

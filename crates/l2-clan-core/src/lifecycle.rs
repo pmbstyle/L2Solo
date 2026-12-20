@@ -311,8 +311,9 @@ pub fn check_clan_dissolve(
 ///
 /// Note: represents the canonical C4 post-dissolve reset contract (`clanId = 0`,
 /// `privileges = 0`, `title = ""`, join/create expiry `0`, name reusable). The
-/// `l2-server` SQLite `persistence::dissolve_clan` path currently resets only
-/// `clanId` and `clanPrivileges` (does not clear `title` and has no expiry columns).
+/// `l2-server` SQLite `persistence::dissolve_clan` path resets `clanId`,
+/// `clanPrivileges`, and `title = ''`; `joinExpiry`/`createExpiry` columns are
+/// not yet persisted in SQLite.
 pub fn evaluate_clan_dissolve(
     in_clan: bool,
     is_leader: bool,

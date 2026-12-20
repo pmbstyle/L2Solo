@@ -147,8 +147,8 @@ impl QuestHandler for DeclarativeQuestHandler {
         &self.meta.kill_npcs
     }
 
-    fn can_talk(&self, ctx: &ActorContext, _npc_id: i32) -> bool {
-        declarative::can_talk(self.def, ctx)
+    fn can_talk(&self, ctx: &ActorContext, npc_id: i32) -> bool {
+        declarative::can_talk_at(self.def, ctx, npc_id)
     }
 
     fn event_permits_npc(&self, event: &str, npc_id: i32) -> bool {
@@ -1198,7 +1198,8 @@ pub(super) fn handle_bypass_quest(
     let Some(handler) = QuestRegistry::global().get(quest_id) else {
         return;
     };
-    if !handler.npcs().contains(&npc_id) {
+    let npc_in_quest = handler.npcs().contains(&npc_id);
+    if !npc_in_quest {
         return;
     }
 
@@ -1214,7 +1215,13 @@ pub(super) fn handle_bypass_quest(
             )
                 .is_some_and(|ctx| handler.can_talk(&ctx, npc_id))
         };
-        if !can_show {
+        if !l2_quest_core::runtime_rules::check_quest_bypass_gate(
+            npc_in_quest,
+            true,
+            can_show,
+            true,
+            true,
+        ) {
             None
         } else {
             run_talk_for_quest(
@@ -1229,7 +1236,13 @@ pub(super) fn handle_bypass_quest(
                 outbound,
             )
         }
-    } else if handler.event_permits_npc(event_name, npc_id) {
+    } else if l2_quest_core::runtime_rules::check_quest_bypass_gate(
+        npc_in_quest,
+        handler.event_permits_npc(event_name, npc_id),
+        true,
+        true,
+        true,
+    ) {
         let row = state
             .sessions
             .get(&conn_id)
@@ -2531,6 +2544,49 @@ mod tests {
             adena_amount(&runtime, char_id),
             21_000,
             "x1/rate 1 adds the authored 1000 Adena as a negative control"
+        );
+    }
+
+    #[test]
+    fn q325_show_quest_bypass_rejects_unstarted_non_start_npc() {
+        let (_temp, runtime, conn_id, char_id, _) = setup_quest_runtime(15);
+        let mut state = runtime.state.lock().unwrap();
+        {
+            let sess = state.sessions.get_mut(&conn_id).unwrap();
+            sess.actor.as_mut().unwrap().level = 20;
+            sess.active_npc_talk.as_mut().unwrap().self_id = 7434;
+        }
+        // Negative control: forged show_quest at non-start NPC 7434 while unstarted.
+        let mut bad_out = Vec::new();
+        runtime.on_html_link(&mut state, conn_id, "quest 325 show_quest", &mut bad_out);
+        assert!(
+            bad_out.is_empty(),
+            "unstarted Q325 show_quest at non-start NPC 7434 must produce no HTML"
+        );
+        // Positive control: show_quest at start NPC 7336 opens Q325 accept dialog.
+        state
+            .sessions
+            .get_mut(&conn_id)
+            .unwrap()
+            .active_npc_talk
+            .as_mut()
+            .unwrap()
+            .self_id = 7336;
+        let mut ok_out = Vec::new();
+        runtime.on_html_link(&mut state, conn_id, "quest 325 show_quest", &mut ok_out);
+        assert!(
+            !ok_out.is_empty(),
+            "unstarted Q325 show_quest at start NPC 7336 must return accept dialog"
+        );
+        drop(state);
+        assert!(
+            runtime
+                .store
+                .lock()
+                .unwrap()
+                .quests_for_character(char_id)
+                .unwrap()
+                .is_empty()
         );
     }
 

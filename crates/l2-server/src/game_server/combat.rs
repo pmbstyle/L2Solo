@@ -6,7 +6,7 @@ use l2_c4_protocol::game_responses::{
     encode_die, encode_move_to_pawn, encode_stop_move, encode_walk_and_run,
 };
 use l2_hot_combat_core::{
-    action_stop_coords, attack_times, critical_anger_add, distance_2d, is_facing, is_within_range,
+    action_stop_coords, attack_times, critical_anger_proc, distance_2d, is_facing, is_within_range,
     movement_stop_radius, npc_collective_accur, npc_collective_evasion, position_context,
     resolve_melee_hit, DamageTrait, MeleeAttacker, MeleeDefender, PvpDamageKind,
 };
@@ -51,6 +51,7 @@ pub(super) struct PlayerPendingHit {
     pub hit_at_ms: u64,
     pub damage: i32,
     pub landed: bool,
+    pub critical_anger_hp_cost: f64,
 }
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -1309,6 +1310,8 @@ pub(super) fn start_player_melee_swing(
         .and_then(|session| session.actor.as_ref())
         .map(|actor| super::shots::actor_weapon_grade_flag(world_data, actor))
         .unwrap_or(0);
+    let (critical_anger, anger_hp_cost, _) =
+        critical_anger_proc(weapon_self_id, f64::from(psnap.hp));
     let attacker = MeleeAttacker {
         p_atk: combat_stats.p_atk,
         p_atk_rnd: combat_stats.p_atk_rnd,
@@ -1316,7 +1319,7 @@ pub(super) fn start_player_melee_swing(
         crit_rate: combat_stats.crit_rate,
         crit_damage_mul: combat_stats.crit_damage_mul,
         crit_damage_add: combat_stats.crit_damage_add,
-        critical_anger: critical_anger_add(weapon_self_id, f64::from(psnap.hp)),
+        critical_anger,
         bow: combat_stats.weapon_kind.is_bow(),
         soulshot: swung_with_soulshot,
         soulshot_grade_flag,
@@ -1354,6 +1357,11 @@ pub(super) fn start_player_melee_swing(
             hit_at_ms: now_ms.saturating_add(draw_ms),
             damage: outcome.damage,
             landed: outcome.landed,
+            critical_anger_hp_cost: if outcome.landed && outcome.critical && anger_hp_cost > 0.0 {
+                anger_hp_cost
+            } else {
+                0.0
+            },
         });
         session.combat.swing_with_soulshot = swung_with_soulshot;
     }
@@ -1872,6 +1880,49 @@ fn tick_player_combat(
                     );
                     if dealt > 0 {
                         enter_player_combat_stance(state, conn_id, now_ms, outbound);
+                        if hit.critical_anger_hp_cost > 0.0 {
+                            if let Some(cur_snap) = state.hot_world.get_entity(player_id) {
+                                if (cur_snap.flags & FLAG_ALIVE) != 0
+                                    && f64::from(cur_snap.hp) > hit.critical_anger_hp_cost
+                                {
+                                    let new_hp = (f64::from(cur_snap.hp) - hit.critical_anger_hp_cost)
+                                        .max(1.0) as f32;
+                                    if new_hp < cur_snap.hp {
+                                        let _ = state.hot_world.set_vitals(
+                                            player_id,
+                                            new_hp,
+                                            cur_snap.max_hp,
+                                            cur_snap.mp,
+                                            cur_snap.max_mp,
+                                            cur_snap.cp,
+                                            cur_snap.max_cp,
+                                        );
+                                        let status = build_vitals_status_update(
+                                            player_id as i32,
+                                            f64::from(new_hp),
+                                            f64::from(cur_snap.max_hp),
+                                            f64::from(cur_snap.mp),
+                                            f64::from(cur_snap.max_mp),
+                                            f64::from(cur_snap.cp),
+                                            f64::from(cur_snap.max_cp),
+                                        );
+                                        queue_send(&mut state.sessions, conn_id, &status, outbound);
+                                        super::items::refresh_player_conditional_stats_after_hp_change(
+                                            world_data,
+                                            store,
+                                            state,
+                                            conn_id,
+                                            super::items::HpRefreshChange {
+                                                old_hp: f64::from(cur_snap.hp),
+                                                new_hp: f64::from(new_hp),
+                                                send_status_update: false,
+                                            },
+                                            outbound,
+                                        );
+                                    }
+                                }
+                            }
+                        }
                         let absorb_cfg = state.sessions.get(&conn_id).and_then(|s| {
                             let actor = s.actor.as_ref()?;
                             if actor.combat.weapon_kind.is_bow() || !(actor.combat.absorb_dam > 0.0) {
