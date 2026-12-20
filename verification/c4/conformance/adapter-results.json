@@ -902,13 +902,13 @@
       "vectors": 36
     },
     {
-      "executed": 0,
+      "executed": 15,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 14,
       "ruleId": "drop.ground_scatter_and_instances",
-      "supported": 0,
-      "unsupported": 0,
+      "supported": 14,
+      "unsupported": 1,
       "vectors": 15
     },
     {
@@ -1572,12 +1572,12 @@
       "vectors": 9
     },
     {
-      "executed": 0,
+      "executed": 18,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 18,
       "ruleId": "movement.player_destination",
-      "supported": 0,
+      "supported": 18,
       "unsupported": 0,
       "vectors": 18
     },
@@ -3065,30 +3065,30 @@
       "executed": 12,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 11,
+      "pass": 12,
       "ruleId": "spawn.day_night_period",
-      "supported": 11,
-      "unsupported": 1,
+      "supported": 12,
+      "unsupported": 0,
       "vectors": 12
     },
     {
-      "executed": 0,
+      "executed": 13,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 11,
       "ruleId": "spawn.grand_boss_respawn",
-      "supported": 0,
-      "unsupported": 0,
+      "supported": 11,
+      "unsupported": 2,
       "vectors": 13
     },
     {
-      "executed": 0,
+      "executed": 11,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 10,
       "ruleId": "spawn.managed_spawns",
-      "supported": 0,
-      "unsupported": 0,
+      "supported": 10,
+      "unsupported": 1,
       "vectors": 11
     },
     {
@@ -3102,12 +3102,12 @@
       "vectors": 10
     },
     {
-      "executed": 0,
+      "executed": 13,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 13,
       "ruleId": "spawn.territory_point",
-      "supported": 0,
+      "supported": 13,
       "unsupported": 0,
       "vectors": 13
     },
@@ -3402,12 +3402,12 @@
       "vectors": 85
     },
     {
-      "executed": 0,
+      "executed": 16,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 16,
       "ruleId": "zone.water_underwater",
-      "supported": 0,
+      "supported": 16,
       "unsupported": 0,
       "vectors": 16
     }
@@ -3415,14 +3415,14 @@
   "schemaVersion": 1,
   "tool": "l2-c4-conformance",
   "totals": {
-    "executed": 6795,
+    "executed": 6881,
     "fail": 10,
-    "pass": 6219,
+    "pass": 6302,
     "rules": 316,
-    "rulesWithAdapter": 260,
-    "rulesWithAdapterExecution": 254,
-    "supported": 6229,
-    "unsupported": 566,
+    "rulesWithAdapter": 266,
+    "rulesWithAdapterExecution": 260,
+    "supported": 6312,
+    "unsupported": 569,
     "vectors": 7428
   },
   "unsupported": [
@@ -3953,6 +3953,12 @@
       "message": "expected bps missing",
       "ruleId": "death.quarter_penalty",
       "vectorId": "quarter-l48"
+    },
+    {
+      "file": "drop-instances.json",
+      "message": "drop.ground_scatter_and_instances: RNG draw-order/geodata audit vector",
+      "ruleId": "drop.ground_scatter_and_instances",
+      "vectorId": "rng-draw-order-audit"
     },
     {
       "file": "effects.json",
@@ -6752,15 +6758,27 @@
     },
     {
       "file": "spawn-respawn.json",
-      "message": "spawn.day_night_period: spawn JSON data census not loaded in pure core",
-      "ruleId": "spawn.day_night_period",
-      "vectorId": "period-data-audit"
+      "message": "spawn.grand_boss_respawn: prose nativeBehavior / RaidBossState schema audit",
+      "ruleId": "spawn.grand_boss_respawn",
+      "vectorId": "grand-boss-respawn-audit"
+    },
+    {
+      "file": "spawn-respawn.json",
+      "message": "spawn.grand_boss_respawn: prose nativeBehavior / RaidBossState schema audit",
+      "ruleId": "spawn.grand_boss_respawn",
+      "vectorId": "raid-boss-state-schema"
     },
     {
       "file": "spawn-respawn.json",
       "message": "spawn.corpse_decay: JS-source schedule audit not a pure predicate",
       "ruleId": "spawn.corpse_decay",
       "vectorId": "decay-schedule-audit"
+    },
+    {
+      "file": "spawn-respawn.json",
+      "message": "spawn.managed_spawns: prose questExclusiveHandling audit",
+      "ruleId": "spawn.managed_spawns",
+      "vectorId": "special-groups-audit"
     },
     {
       "file": "stats-base.json",

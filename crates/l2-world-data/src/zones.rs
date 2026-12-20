@@ -215,4 +215,146 @@ mod tests {
         assert!(field.is_in_peace_zone(50.0, 50.0, Some(0)));
         assert!(!field.is_in_town_zone(50.0, 50.0, Some(0)));
     }
+
+    #[test]
+    fn water_zones_and_drowning_params_match_c4() {
+        let npoly = WaterZone {
+            id: 15003,
+            shape: WaterZoneShape::NPoly,
+            min_x: -131072,
+            max_x: -98304,
+            min_y: 196608,
+            max_y: 229376,
+            min_z: -7810,
+            max_z: -3810,
+        };
+        assert!(water_zone_contains(&npoly, -131071, 196609, -5810));
+        assert!(!water_zone_contains(&npoly, -98304, 196609, -5810));
+        assert!(!water_zone_contains(&npoly, -131071, 229376, -5810));
+
+        let cuboid = WaterZone {
+            id: 15023,
+            shape: WaterZoneShape::Cuboid,
+            min_x: -55870,
+            max_x: -54153,
+            min_y: 78850,
+            max_y: 79360,
+            min_z: -5438,
+            max_z: -4862,
+        };
+        assert!(water_zone_contains(&cuboid, -54153, 79360, -5150));
+        assert!(!water_zone_contains(&cuboid, -55869, 78851, -100000));
+        assert!(!water_zone_contains(&cuboid, -55869, 78851, 100000));
+        assert!(point_in_water_zones(&[npoly, cuboid], -54153, 79360, -5150));
+        assert!(!point_in_water_zones(&[npoly, cuboid], 0, 0, 0));
+
+        assert_eq!(
+            compute_drowning_params(100.0, 1.0, 0.0),
+            DrowningParams {
+                duration_ms: 60_000,
+                tick_damage_raw: 1.0,
+                console_damage: 1,
+                tick_ms: 1_000,
+            }
+        );
+        assert_eq!(compute_drowning_params(1.0, 1.0, 0.0).tick_damage_raw, 1.0);
+        assert_eq!(compute_drowning_params(101.0, 1.0, 0.0).tick_damage_raw, 1.01);
+        assert_eq!(compute_drowning_params(101.0, 1.0, 0.0).console_damage, 1);
+        assert_eq!(compute_drowning_params(1000.0, 1.0, 0.0).console_damage, 10);
+        assert_eq!(compute_drowning_params(100.0, 1.2, 0.0).duration_ms, 72_000);
+        assert_eq!(compute_drowning_params(100.0, 1.0, 5000.0).duration_ms, 65_000);
+        assert_eq!(compute_drowning_params(100.0, 1.0, -70000.0).duration_ms, 0);
+        assert_eq!(compute_drowning_params(100.0, 0.0, 0.0).duration_ms, 0);
+        assert_eq!(compute_drowning_params(f64::NAN, f64::NAN, 0.0), DrowningParams {
+            duration_ms: 0,
+            tick_damage_raw: 1.0,
+            console_damage: 1,
+            tick_ms: 1_000,
+        });
+    }
+}
+
+/// Base underwater breath duration in milliseconds before `breathMul` / `breathAdd`.
+pub const BASE_UNDERWATER_BREATH_MS: f64 = 60_000.0;
+
+/// Interval between drowning damage ticks in milliseconds.
+pub const DROWNING_TICK_MS: i64 = 1_000;
+
+/// Bounding shape of a C4 water zone (`data/World/c4_water_zones.json`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WaterZoneShape {
+    NPoly,
+    Cuboid,
+}
+
+/// Axis-aligned C4 water zone volume (`zone.water_underwater`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WaterZone {
+    pub id: i32,
+    pub shape: WaterZoneShape,
+    pub min_x: i32,
+    pub max_x: i32,
+    pub min_y: i32,
+    pub max_y: i32,
+    pub min_z: i32,
+    pub max_z: i32,
+}
+
+/// Returns whether `(x, y, z)` lies inside `zone`.
+///
+/// `Cuboid` includes its upper X/Y edges (`<=`); `NPoly` excludes them (`<`).
+/// Both shapes include `[min_z, max_z]`.
+#[inline]
+pub fn water_zone_contains(zone: &WaterZone, x: i32, y: i32, z: i32) -> bool {
+    if z < zone.min_z || z > zone.max_z || x < zone.min_x || y < zone.min_y {
+        return false;
+    }
+    match zone.shape {
+        WaterZoneShape::Cuboid => x <= zone.max_x && y <= zone.max_y,
+        WaterZoneShape::NPoly => x < zone.max_x && y < zone.max_y,
+    }
+}
+
+/// Returns whether `(x, y, z)` falls inside any zone in `zones`.
+#[inline]
+pub fn point_in_water_zones(zones: &[WaterZone], x: i32, y: i32, z: i32) -> bool {
+    zones.iter().any(|zone| water_zone_contains(zone, x, y, z))
+}
+
+/// Computed underwater breath and drowning tick parameters (`zone.water_underwater`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DrowningParams {
+    pub duration_ms: i64,
+    pub tick_damage_raw: f64,
+    pub console_damage: i64,
+    pub tick_ms: i64,
+}
+
+/// Computes C4 underwater breath duration and drowning damage per 1 s tick.
+#[inline]
+pub fn compute_drowning_params(max_hp: f64, breath_mul: f64, breath_add: f64) -> DrowningParams {
+    let duration_ms = if breath_mul.is_finite() && breath_add.is_finite() {
+        let raw_ms = (BASE_UNDERWATER_BREATH_MS * breath_mul + breath_add).floor();
+        if raw_ms.is_nan() || raw_ms <= 0.0 {
+            0
+        } else if raw_ms >= i64::MAX as f64 {
+            i64::MAX
+        } else {
+            raw_ms as i64
+        }
+    } else {
+        0
+    };
+    let tick_damage_raw = if max_hp.is_finite() && max_hp > 0.0 {
+        (max_hp / 100.0).max(1.0)
+    } else {
+        1.0
+    };
+    let console_damage = tick_damage_raw.floor().clamp(1.0, i64::MAX as f64) as i64;
+    DrowningParams {
+        duration_ms,
+        tick_damage_raw,
+        console_damage,
+        tick_ms: DROWNING_TICK_MS,
+    }
 }

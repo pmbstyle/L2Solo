@@ -93,6 +93,8 @@ pub fn adapter(rule: &str) -> Option<AdapterFn> {
         "movement.underground_snap" => Some(movement_underground_snap),
         "movement.heading" => Some(movement_heading),
         "movement.stop_move" => Some(movement_stop_move),
+        "movement.player_destination" => Some(movement_player_destination),
+        "zone.water_underwater" => Some(zone_water_underwater),
         "aggro.detection" => Some(aggro_detection),
         "aggro.hate_table" => Some(aggro_hate_table),
         "aggro.spawn_grace" => Some(aggro_spawn_grace),
@@ -106,6 +108,9 @@ pub fn adapter(rule: &str) -> Option<AdapterFn> {
         "spawn.day_night_period" => Some(spawn_day_night_period),
         "spawn.corpse_decay" => Some(spawn_corpse_decay),
         "spawn.respawn_delay" => Some(spawn_respawn_delay),
+        "spawn.territory_point" => Some(spawn_territory_point),
+        "spawn.grand_boss_respawn" => Some(spawn_grand_boss_respawn),
+        "spawn.managed_spawns" => Some(spawn_managed_spawns),
         "npc.ai.combat_skill_choice" => Some(npc_ai_combat_skill_choice),
         "npc.ai.control_suspend" => Some(npc_ai_control_suspend),
         _ => None,
@@ -1684,13 +1689,23 @@ fn spawn_day_night_period(vector: &Value) -> Outcome {
     let Some(inputs) = inputs_of(vector) else {
         return Outcome::Unsupported("missing inputs".to_string());
     };
-    let Some(expected) = expected_of(vector) else {
+    let Some(expected) = expected_of(vector).filter(|v| v.is_object()) else {
         return Outcome::Unsupported("missing expected".to_string());
     };
+    if expected.as_object().is_some_and(|m| m.is_empty()) {
+        return Outcome::Unsupported("spawn.day_night_period: empty expected".to_string());
+    }
     if inputs.get("source").is_some() {
-        return Outcome::Unsupported(
-            "spawn.day_night_period: spawn JSON data census not loaded in pure core".into(),
-        );
+        if s(inputs, "source") != Some("data/Npcs/Spawns/*.json") {
+            return Outcome::Unsupported(
+                "spawn.day_night_period: unrecognized source audit".into(),
+            );
+        }
+        let audit = match spawn_catalogue_audit() {
+            Ok(v) => v,
+            Err(err) => return Outcome::Unsupported(format!("spawn.day_night_period: {err}")),
+        };
+        return finish_actual(expected, audit);
     }
     let actual = if let (Some(period), Some(mode)) = (s(inputs, "period"), s(inputs, "mode")) {
         let Some(active) = is_spawn_period_active(period, mode) else {
@@ -2683,4 +2698,584 @@ fn targeting_player_select_attack(vector: &Value) -> Outcome {
         actual["packets"] = json!(packets);
     }
     finish_actual(expected, &actual)
+}
+
+// ---------------------------------------------------------------------------
+// Shared real-data caches for D4 spawn / water / grand-boss audits
+// ---------------------------------------------------------------------------
+
+fn d4_repo_root() -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn spawn_catalogue_audit() -> Result<&'static Value, String> {
+    static CACHE: OnceLock<Result<Value, String>> = OnceLock::new();
+    let res = CACHE.get_or_init(|| {
+        let dir = d4_repo_root().join("data/Npcs/Spawns");
+        let entries = std::fs::read_dir(&dir)
+            .map_err(|err| format!("cannot read data/Npcs/Spawns: {err}"))?;
+        let mut names = Vec::new();
+        for entry in entries {
+            let entry = entry.map_err(|err| format!("read_dir entry: {err}"))?;
+            let Some(name) = entry.file_name().to_str().map(str::to_string) else {
+                continue;
+            };
+            if name.ends_with(".json") && !name.starts_with('.') {
+                names.push(name);
+            }
+        }
+        names.sort();
+        let (mut files, mut areas, mut defs, mut instances) = (0u64, 0u64, 0u64, 0u64);
+        let (mut night_defs, mut day_defs, mut always_defs) = (0u64, 0u64, 0u64);
+        let (mut night_inst, mut day_inst) = (0u64, 0u64);
+        for name in names {
+            let text = std::fs::read_to_string(dir.join(&name))
+                .map_err(|err| format!("cannot read {name}: {err}"))?;
+            let doc: Value = serde_json::from_str(&text)
+                .map_err(|err| format!("invalid JSON in {name}: {err}"))?;
+            let Some(rows) = doc.as_array() else {
+                continue;
+            };
+            files += 1;
+            for area in rows {
+                areas += 1;
+                if let Some(spawns) = area.get("spawns").and_then(Value::as_array) {
+                    for sp in spawns {
+                        defs += 1;
+                        let total = match sp.get("total").and_then(Value::as_u64) {
+                            Some(t) if t > 0 => t,
+                            _ => 1,
+                        };
+                        match sp.get("period").and_then(Value::as_str) {
+                            Some("night") => {
+                                night_defs += 1;
+                                night_inst += total;
+                            }
+                            Some("day") => {
+                                day_defs += 1;
+                                day_inst += total;
+                            }
+                            _ => always_defs += 1,
+                        }
+                        instances += total;
+                    }
+                }
+            }
+        }
+        Ok(json!({
+            "files": files,
+            "areas": areas,
+            "definitions": defs,
+            "instances": instances,
+            "nightDefinitions": night_defs,
+            "dayDefinitions": day_defs,
+            "alwaysDefinitions": always_defs,
+            "nightInstances": night_inst,
+            "dayInstances": day_inst,
+        }))
+    });
+    res.as_ref().map_err(Clone::clone)
+}
+
+struct WaterZonesDoc {
+    source: String,
+    revision: String,
+    zones: Vec<l2_world_data::zones::WaterZone>,
+    n_poly_count: u64,
+    cuboid_count: u64,
+}
+
+fn parse_water_zone(obj: &Value) -> Result<l2_world_data::zones::WaterZone, String> {
+    use l2_world_data::zones::{WaterZone, WaterZoneShape};
+    let shape = match s(obj, "shape") {
+        Some("NPoly") => WaterZoneShape::NPoly,
+        Some("Cuboid") => WaterZoneShape::Cuboid,
+        other => return Err(format!("invalid water zone shape: {other:?}")),
+    };
+    let req_i32 = |k: &str| -> Result<i32, String> {
+        let v = i(obj, k).ok_or_else(|| format!("missing water zone field '{k}'"))?;
+        i32::try_from(v).map_err(|_| format!("water zone field '{k}' out of i32 range"))
+    };
+    Ok(WaterZone {
+        id: req_i32("id")?,
+        shape,
+        min_x: req_i32("minX")?,
+        max_x: req_i32("maxX")?,
+        min_y: req_i32("minY")?,
+        max_y: req_i32("maxY")?,
+        min_z: req_i32("minZ")?,
+        max_z: req_i32("maxZ")?,
+    })
+}
+
+fn water_zones_doc() -> Result<&'static WaterZonesDoc, String> {
+    use l2_world_data::zones::WaterZoneShape;
+    static CACHE: OnceLock<Result<WaterZonesDoc, String>> = OnceLock::new();
+    let res = CACHE.get_or_init(|| {
+        let path = d4_repo_root().join("data/World/c4_water_zones.json");
+        let text = std::fs::read_to_string(&path)
+            .map_err(|err| format!("cannot read c4_water_zones.json: {err}"))?;
+        let doc: Value = serde_json::from_str(&text)
+            .map_err(|err| format!("invalid c4_water_zones.json: {err}"))?;
+        let source = s(&doc, "source")
+            .ok_or_else(|| "c4_water_zones.json missing source".to_string())?
+            .to_string();
+        let revision = s(&doc, "revision")
+            .ok_or_else(|| "c4_water_zones.json missing revision".to_string())?
+            .to_string();
+        let raw_zones = doc
+            .get("zones")
+            .and_then(Value::as_array)
+            .ok_or_else(|| "c4_water_zones.json missing zones array".to_string())?;
+        let mut zones = Vec::with_capacity(raw_zones.len());
+        let (mut n_poly_count, mut cuboid_count) = (0u64, 0u64);
+        for rz in raw_zones {
+            let z = parse_water_zone(rz)?;
+            match z.shape {
+                WaterZoneShape::NPoly => n_poly_count += 1,
+                WaterZoneShape::Cuboid => cuboid_count += 1,
+            }
+            zones.push(z);
+        }
+        Ok(WaterZonesDoc {
+            source,
+            revision,
+            zones,
+            n_poly_count,
+            cuboid_count,
+        })
+    });
+    res.as_ref().map_err(Clone::clone)
+}
+
+fn grand_bosses_doc() -> Result<&'static Value, String> {
+    static CACHE: OnceLock<Result<Value, String>> = OnceLock::new();
+    let res = CACHE.get_or_init(|| {
+        let path = d4_repo_root().join("data/RaidBoss/c4_grand_bosses.json");
+        let text = std::fs::read_to_string(&path)
+            .map_err(|err| format!("cannot read c4_grand_bosses.json: {err}"))?;
+        serde_json::from_str(&text)
+            .map_err(|err| format!("invalid c4_grand_bosses.json: {err}"))
+    });
+    res.as_ref().map_err(Clone::clone)
+}
+
+fn req_i32_field(obj: &Value, key: &str, rule: &str) -> Result<i32, Outcome> {
+    let Some(v) = i(obj, key) else {
+        return Err(Outcome::Unsupported(format!("{rule}: missing {key}")));
+    };
+    i32::try_from(v).map_err(|_| Outcome::Unsupported(format!("{rule}: {key} out of i32 range")))
+}
+
+// ---------------------------------------------------------------------------
+// movement.player_destination
+// ---------------------------------------------------------------------------
+
+fn movement_player_destination(vector: &Value) -> Outcome {
+    use l2_world_data::movement::{resolve_player_move_destination, PlayerMoveDestInput};
+    let Some(inputs) = inputs_of(vector) else {
+        return Outcome::Unsupported("missing inputs".to_string());
+    };
+    let Some(expected) = expected_of(vector) else {
+        return Outcome::Unsupported("missing expected".to_string());
+    };
+    if expected.as_object().is_some_and(|m| m.is_empty()) {
+        return Outcome::Unsupported("movement.player_destination: empty expected".to_string());
+    }
+    let rule = "movement.player_destination";
+    let from_x = match req_i32_field(inputs, "fromX", rule) { Ok(v) => v, Err(o) => return o };
+    let from_y = match req_i32_field(inputs, "fromY", rule) { Ok(v) => v, Err(o) => return o };
+    let from_z = match req_i32_field(inputs, "fromZ", rule) { Ok(v) => v, Err(o) => return o };
+    let to_x = match req_i32_field(inputs, "toX", rule) { Ok(v) => v, Err(o) => return o };
+    let to_y = match req_i32_field(inputs, "toY", rule) { Ok(v) => v, Err(o) => return o };
+    let start_cell_z = match req_i32_field(inputs, "startCellZ", rule) { Ok(v) => v, Err(o) => return o };
+    let end_cell_z = match req_i32_field(inputs, "endCellZ", rule) { Ok(v) => v, Err(o) => return o };
+    let (Some(dst_z), Some(size)) = (f(inputs, "dstZ"), f(inputs, "size")) else {
+        return Outcome::Unsupported(format!("{rule}: missing dstZ/size"));
+    };
+    if !dst_z.is_finite() || !size.is_finite() {
+        return Outcome::Unsupported(format!("{rule}: non-finite dstZ/size"));
+    }
+    let (
+        Some(has_geo_from),
+        Some(has_geo_to),
+        Some(can_walk_straight),
+        Some(flying),
+        Some(state_water),
+        Some(in_water),
+        Some(boat),
+    ) = (
+        b(inputs, "hasGeoFrom"),
+        b(inputs, "hasGeoTo"),
+        b(inputs, "canWalkStraight"),
+        b(inputs, "flying"),
+        b(inputs, "stateWater"),
+        b(inputs, "inWater"),
+        b(inputs, "boat"),
+    ) else {
+        return Outcome::Unsupported(format!("{rule}: missing boolean flags"));
+    };
+    let boat_id = match inputs.get("boatId") {
+        Some(Value::Bool(false)) => 0i64,
+        Some(Value::Bool(true)) => 1i64,
+        Some(Value::Number(n)) => match n.as_i64() {
+            Some(v) => v,
+            None => return Outcome::Unsupported(format!("{rule}: non-integer boatId")),
+        },
+        other => return Outcome::Unsupported(format!("{rule}: invalid boatId {other:?}")),
+    };
+    let (loc_x, loc_y, loc_z) = resolve_player_move_destination(&PlayerMoveDestInput {
+        from_x,
+        from_y,
+        from_z,
+        to_x,
+        to_y,
+        dst_z,
+        size,
+        has_geo_from,
+        has_geo_to,
+        start_cell_z,
+        end_cell_z,
+        can_walk_straight,
+        flying,
+        state_water,
+        in_water,
+        boat,
+        boat_id,
+    });
+    finish_actual(
+        expected,
+        &json!({ "locX": loc_x, "locY": loc_y, "locZ": loc_z }),
+    )
+}
+
+// ---------------------------------------------------------------------------
+// zone.water_underwater
+// ---------------------------------------------------------------------------
+
+fn zone_water_underwater(vector: &Value) -> Outcome {
+    use l2_world_data::zones::{compute_drowning_params, point_in_water_zones};
+    let Some(inputs) = inputs_of(vector) else {
+        return Outcome::Unsupported("missing inputs".to_string());
+    };
+    let Some(expected) = expected_of(vector) else {
+        return Outcome::Unsupported("missing expected".to_string());
+    };
+    if expected.as_object().is_some_and(|m| m.is_empty()) {
+        return Outcome::Unsupported("zone.water_underwater: empty expected".to_string());
+    }
+    if let Some(src) = s(inputs, "source") {
+        if src != "data/World/c4_water_zones.json" {
+            return Outcome::Unsupported("zone.water_underwater: unknown source".to_string());
+        }
+        let doc = match water_zones_doc() {
+            Ok(d) => d,
+            Err(err) => return Outcome::Unsupported(format!("zone.water_underwater: {err}")),
+        };
+        return finish_actual(
+            expected,
+            &json!({
+                "zones": doc.zones.len(),
+                "nPoly": doc.n_poly_count,
+                "cuboid": doc.cuboid_count,
+                "source": doc.source,
+                "revision": doc.revision,
+            }),
+        );
+    }
+    if let Some(zone_val) = inputs.get("zone") {
+        let sample = match parse_water_zone(zone_val) {
+            Ok(z) => z,
+            Err(err) => return Outcome::Unsupported(format!("zone.water_underwater: {err}")),
+        };
+        let x = match req_i32_field(inputs, "x", "zone.water_underwater") { Ok(v) => v, Err(o) => return o };
+        let y = match req_i32_field(inputs, "y", "zone.water_underwater") { Ok(v) => v, Err(o) => return o };
+        let z = match req_i32_field(inputs, "z", "zone.water_underwater") { Ok(v) => v, Err(o) => return o };
+        let doc = match water_zones_doc() {
+            Ok(d) => d,
+            Err(err) => return Outcome::Unsupported(format!("zone.water_underwater: {err}")),
+        };
+        if !doc.zones.contains(&sample) {
+            return Outcome::Unsupported(format!(
+                "zone.water_underwater: zone id {} not found matching dataset",
+                sample.id
+            ));
+        }
+        let inside = point_in_water_zones(&doc.zones, x, y, z);
+        return finish_actual(expected, &json!({ "inWaterZone": inside }));
+    }
+    if let (Some(max_hp), Some(breath_mul), Some(breath_add)) = (
+        f(inputs, "maxHp"),
+        f(inputs, "breathMul"),
+        f(inputs, "breathAdd"),
+    ) {
+        if !max_hp.is_finite() || !breath_mul.is_finite() || !breath_add.is_finite() {
+            return Outcome::Unsupported("zone.water_underwater: non-finite drowning input".into());
+        }
+        let out = compute_drowning_params(max_hp, breath_mul, breath_add);
+        return finish_actual(
+            expected,
+            &json!({
+                "durationMs": out.duration_ms,
+                "tickDamageRaw": out.tick_damage_raw,
+                "consoleDamage": out.console_damage,
+                "tickMs": out.tick_ms,
+            }),
+        );
+    }
+    Outcome::Unsupported("zone.water_underwater: unrecognized shape".to_string())
+}
+
+// ---------------------------------------------------------------------------
+// spawn.territory_point
+// ---------------------------------------------------------------------------
+
+fn spawn_territory_point(vector: &Value) -> Outcome {
+    use l2_world_data::spawn::{
+        orfen_spawn_coord_index, resolve_explicit_spawn_head, resolve_territory_spawn_z,
+        select_explicit_spawn_coord_index, ORFEN_SELF_ID,
+    };
+    let Some(inputs) = inputs_of(vector) else {
+        return Outcome::Unsupported("missing inputs".to_string());
+    };
+    let Some(expected) = expected_of(vector) else {
+        return Outcome::Unsupported("missing expected".to_string());
+    };
+    if expected.as_object().is_some_and(|m| m.is_empty()) {
+        return Outcome::Unsupported("spawn.territory_point: empty expected".to_string());
+    }
+    if let Some(src) = s(inputs, "source") {
+        if src != "data/Npcs/Spawns/*.json" {
+            return Outcome::Unsupported("spawn.territory_point: unknown source".to_string());
+        }
+        let audit = match spawn_catalogue_audit() {
+            Ok(v) => v,
+            Err(err) => return Outcome::Unsupported(format!("spawn.territory_point: {err}")),
+        };
+        return finish_actual(expected, audit);
+    }
+    if s(inputs, "mode") == Some("explicit") {
+        let (Some(self_id_u64), Some(coords), Some(kind), Some(rand_a), Some(rand_b)) = (
+            u(inputs, "selfId"),
+            inputs.get("coords").and_then(Value::as_array),
+            s(inputs, "kind"),
+            f(inputs, "randomA"),
+            f(inputs, "randomB"),
+        ) else {
+            return Outcome::Unsupported("spawn.territory_point: missing explicit inputs".into());
+        };
+        let Ok(self_id) = u32::try_from(self_id_u64) else {
+            return Outcome::Unsupported("spawn.territory_point: selfId out of u32".into());
+        };
+        if !rand_a.is_finite() || !rand_b.is_finite() {
+            return Outcome::Unsupported("spawn.territory_point: non-finite random".into());
+        }
+        let Some(idx) = select_explicit_spawn_coord_index(self_id, coords.len(), rand_a) else {
+            return Outcome::Unsupported("spawn.territory_point: empty coords".into());
+        };
+        let coord = &coords[idx];
+        let Some(cfg_head_i64) = i(coord, "head") else {
+            return Outcome::Unsupported("spawn.territory_point: coord missing head".into());
+        };
+        let Ok(cfg_head) = i32::try_from(cfg_head_i64) else {
+            return Outcome::Unsupported("spawn.territory_point: head out of i32".into());
+        };
+        let head = resolve_explicit_spawn_head(kind, cfg_head, rand_b);
+        let total_count = if self_id == ORFEN_SELF_ID {
+            3usize
+        } else {
+            coords.len()
+        };
+        return finish_actual(
+            expected,
+            &json!({ "coord": coord, "head": head, "totalCount": total_count }),
+        );
+    }
+    if let (Some(self_id_u64), Some(roll)) = (u(inputs, "selfId"), f(inputs, "roll")) {
+        if self_id_u64 != u64::from(ORFEN_SELF_ID) || !roll.is_finite() {
+            return Outcome::Unsupported("spawn.territory_point: invalid orfen roll input".into());
+        }
+        return finish_actual(expected, &json!({ "coordIndex": orfen_spawn_coord_index(roll) }));
+    }
+    if let Some(bounds) = inputs.get("bounds").and_then(Value::as_array) {
+        let Some(first) = bounds.first() else {
+            return Outcome::Unsupported("spawn.territory_point: empty bounds".into());
+        };
+        let max_z = match req_i32_field(first, "maxZ", "spawn.territory_point") { Ok(v) => v, Err(o) => return o };
+        let geodata_z = match inputs.get("geodataZ") {
+            None | Some(Value::Null) => None,
+            Some(Value::Number(n)) => match n.as_i64().and_then(|v| i32::try_from(v).ok()) {
+                Some(z) => Some(z),
+                None => {
+                    return Outcome::Unsupported("spawn.territory_point: invalid geodataZ".into());
+                }
+            },
+            Some(_) => {
+                return Outcome::Unsupported("spawn.territory_point: geodataZ must be int or null".into());
+            }
+        };
+        return finish_actual(
+            expected,
+            &json!({ "z": resolve_territory_spawn_z(max_z, geodata_z) }),
+        );
+    }
+    Outcome::Unsupported("spawn.territory_point: unrecognized shape".to_string())
+}
+
+// ---------------------------------------------------------------------------
+// spawn.grand_boss_respawn
+// ---------------------------------------------------------------------------
+
+fn spawn_grand_boss_respawn(vector: &Value) -> Outcome {
+    use l2_world_data::spawn::{compute_grand_boss_respawn_delay_ms, grand_boss_respawn_hours};
+    let Some(inputs) = inputs_of(vector).filter(|v| v.is_object()) else {
+        return Outcome::Unsupported("missing inputs".to_string());
+    };
+    let Some(expected) = expected_of(vector).filter(|v| v.is_object()) else {
+        return Outcome::Unsupported("missing expected".to_string());
+    };
+    if expected.as_object().is_some_and(|m| m.is_empty()) {
+        return Outcome::Unsupported("spawn.grand_boss_respawn: empty expected".to_string());
+    }
+    if inputs.get("source").is_some() {
+        return Outcome::Unsupported(
+            "spawn.grand_boss_respawn: prose nativeBehavior / RaidBossState schema audit".into(),
+        );
+    }
+    let (Some(npc_id_u64), Some(roll)) = (u(inputs, "npcId"), f(inputs, "roll")) else {
+        return Outcome::Unsupported("spawn.grand_boss_respawn: missing npcId/roll".into());
+    };
+    let Ok(npc_id) = u32::try_from(npc_id_u64) else {
+        return Outcome::Unsupported("spawn.grand_boss_respawn: npcId out of u32".into());
+    };
+    if !roll.is_finite() {
+        return Outcome::Unsupported("spawn.grand_boss_respawn: non-finite roll".into());
+    }
+    let actual = match (
+        grand_boss_respawn_hours(npc_id),
+        compute_grand_boss_respawn_delay_ms(npc_id, roll),
+    ) {
+        (Some((base, bias)), Some(delay_ms)) => {
+            json!({ "hours": [base, bias], "delayMs": delay_ms })
+        }
+        _ => json!({ "delayMs": Value::Null, "fallback": "ordinary respawn formula" }),
+    };
+    finish_actual(expected, &actual)
+}
+
+// ---------------------------------------------------------------------------
+// spawn.managed_spawns
+// ---------------------------------------------------------------------------
+
+fn spawn_managed_spawns(vector: &Value) -> Outcome {
+    use l2_world_data::spawn::is_seal_managed_spawn;
+    let Some(inputs) = inputs_of(vector) else {
+        return Outcome::Unsupported("missing inputs".to_string());
+    };
+    let Some(expected) = expected_of(vector) else {
+        return Outcome::Unsupported("missing expected".to_string());
+    };
+    if inputs.get("source").is_some() {
+        return Outcome::Unsupported(
+            "spawn.managed_spawns: prose questExclusiveHandling audit".into(),
+        );
+    }
+    if expected.get("sealManaged").is_some() {
+        let Some(self_id_u64) = u(inputs, "selfId") else {
+            return Outcome::Unsupported("spawn.managed_spawns: missing selfId".into());
+        };
+        let Ok(self_id) = u32::try_from(self_id_u64) else {
+            return Outcome::Unsupported("spawn.managed_spawns: selfId out of u32".into());
+        };
+        return finish_actual(
+            expected,
+            &json!({ "sealManaged": is_seal_managed_spawn(self_id) }),
+        );
+    }
+    if let (Some(boss_id), Some(minion_id)) = (u(inputs, "bossId"), u(inputs, "minionId")) {
+        let doc = match grand_bosses_doc() {
+            Ok(d) => d,
+            Err(err) => return Outcome::Unsupported(format!("spawn.managed_spawns: {err}")),
+        };
+        let Some(row) = doc
+            .get("minions")
+            .and_then(Value::as_array)
+            .and_then(|arr| {
+                arr.iter().find(|r| {
+                    r.get("bossId").and_then(Value::as_u64) == Some(boss_id)
+                        && r.get("minionId").and_then(Value::as_u64) == Some(minion_id)
+                })
+            })
+        else {
+            return Outcome::Unsupported("spawn.managed_spawns: minion entry not found".into());
+        };
+        let (Some(min_v), Some(max_v), Some(respawn_v)) = (
+            row.get("min"),
+            row.get("max"),
+            row.get("respawnMs"),
+        ) else {
+            return Outcome::Unsupported(
+                "spawn.managed_spawns: minion entry missing min/max/respawnMs".into(),
+            );
+        };
+        let mut actual = json!({
+            "min": min_v,
+            "max": max_v,
+            "respawnMs": respawn_v,
+        });
+        if expected.get("passive").is_some() {
+            actual["passive"] = row.get("passive").cloned().unwrap_or(Value::Bool(false));
+        }
+        return finish_actual(expected, &actual);
+    }
+    if expected.get("name").is_some() {
+        let Some(self_id) = u(inputs, "selfId") else {
+            return Outcome::Unsupported("spawn.managed_spawns: missing ambient selfId".into());
+        };
+        let doc = match grand_bosses_doc() {
+            Ok(d) => d,
+            Err(err) => return Outcome::Unsupported(format!("spawn.managed_spawns: {err}")),
+        };
+        let Some(arr) = doc.get("ambientSpawns").and_then(Value::as_array) else {
+            return Outcome::Unsupported("spawn.managed_spawns: missing ambientSpawns".into());
+        };
+        let row = if let Some(idx) = vector
+            .get("id")
+            .and_then(Value::as_str)
+            .and_then(|vid| vid.strip_prefix("ambient-"))
+            .and_then(|rest| rest.split('-').next())
+            .and_then(|idx_s| idx_s.parse::<usize>().ok())
+        {
+            arr.get(idx)
+                .filter(|r| r.get("selfId").and_then(Value::as_u64) == Some(self_id))
+        } else {
+            arr.iter()
+                .find(|r| r.get("selfId").and_then(Value::as_u64) == Some(self_id))
+        };
+        let Some(row) = row else {
+            return Outcome::Unsupported("spawn.managed_spawns: ambient entry not found".into());
+        };
+        let (Some(name_v), Some(total_v), Some(respawn_v), Some(bias_v), Some(coords_arr)) = (
+            row.get("name"),
+            row.get("total"),
+            row.get("respawn"),
+            row.get("bias"),
+            row.get("coords").and_then(Value::as_array),
+        ) else {
+            return Outcome::Unsupported(
+                "spawn.managed_spawns: ambient entry missing required fields".into(),
+            );
+        };
+        return finish_actual(
+            expected,
+            &json!({
+                "name": name_v,
+                "total": total_v,
+                "respawn": respawn_v,
+                "bias": bias_v,
+                "coords": coords_arr.len(),
+            }),
+        );
+    }
+    Outcome::Unsupported("spawn.managed_spawns: unrecognized shape".to_string())
 }

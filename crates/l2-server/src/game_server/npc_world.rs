@@ -299,10 +299,20 @@ impl NpcWorld {
     }
 
     pub(super) fn schedule_respawn(&mut self, blueprint: Arc<SpawnBlueprint>, now_ms: u64) {
-        if blueprint.respawn_sec == 0 {
-            return;
-        }
-        let delay_ms = respawn_delay_ms(blueprint.respawn_sec, blueprint.bias_sec, &mut self.rng);
+        let delay_ms = if l2_world_data::spawn::grand_boss_respawn_hours(blueprint.template.self_id)
+            .is_some()
+        {
+            l2_world_data::spawn::compute_grand_boss_respawn_delay_ms(
+                blueprint.template.self_id,
+                self.rng.next_f64(),
+            )
+            .unwrap_or(0)
+        } else {
+            if blueprint.respawn_sec == 0 {
+                return;
+            }
+            respawn_delay_ms(blueprint.respawn_sec, blueprint.bias_sec, &mut self.rng)
+        };
         self.respawn_seq = self.respawn_seq.wrapping_add(1);
         self.pending_respawns.push(Reverse(ScheduledRespawn {
             at_ms: now_ms.saturating_add(delay_ms),
@@ -352,7 +362,7 @@ pub(super) fn sample_territory_point(
     if bounds.is_empty() {
         return (0, 0, 0);
     }
-    let z = bounds[0].max_z;
+    let z = l2_world_data::spawn::resolve_territory_spawn_z(bounds[0].max_z, None);
     if bounds.len() < 3 {
         return (bounds[0].loc_x, bounds[0].loc_y, z);
     }
@@ -397,11 +407,12 @@ pub(super) fn spawn_instance_from_blueprint(
 ) -> Option<(u32, i32, i32, i32)> {
     let tmpl = &blueprint.template;
     let (loc_x, loc_y, loc_z, head) = if let Some(c) = blueprint.fixed_coord {
-        let h = if tmpl.kind == "Monster" && c.head == 0 {
-            (npc_world.rng.next_u64() % 65536) as i32
+        let roll = if tmpl.kind == "Monster" && c.head == 0 {
+            npc_world.rng.next_f64()
         } else {
-            c.head
+            0.0
         };
+        let h = l2_world_data::spawn::resolve_explicit_spawn_head(&tmpl.kind, c.head, roll);
         (c.loc_x, c.loc_y, c.loc_z, h)
     } else {
         let (x, y, z) = sample_territory_point(&blueprint.bounds, &mut npc_world.rng);
@@ -609,16 +620,9 @@ fn spawn_definition_instances(
 ) -> usize {
     let mut count = 0usize;
     if !spawn_def.coords.is_empty() {
-        if spawn_def.self_id == 12169 && spawn_def.coords.len() >= 3 {
+        if spawn_def.self_id == l2_world_data::spawn::ORFEN_SELF_ID && spawn_def.coords.len() >= 3 {
             for _ in 0..spawn_def.total {
-                let roll = npc_world.rng.next_f64();
-                let idx = if roll < 0.4 {
-                    0
-                } else if roll < 0.7 {
-                    1
-                } else {
-                    2
-                };
+                let idx = l2_world_data::spawn::orfen_spawn_coord_index(npc_world.rng.next_f64());
                 let bp = Arc::new(SpawnBlueprint {
                     template: Arc::clone(tmpl),
                     fixed_coord: Some(spawn_def.coords[idx]),
@@ -899,5 +903,49 @@ mod tests {
         assert!(!is_town_guard(&mk("Citizen", "Giranian Guard")));
         assert!(!is_town_guard(&mk("Citizen", "Giran_Guard")));
         assert!(!is_town_guard(&mk("Citizen", "Guardian")));
+    }
+
+    #[test]
+    fn schedule_respawn_uses_integer_hour_schedule_for_grand_bosses() {
+        let data_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let world_data = LoadedWorldData::load_from_dir(&data_dir).expect("load real data");
+        let qa_tmpl = Arc::clone(world_data.npc_templates.get(&12001).expect("Queen Ant 12001"));
+        let ord_tmpl = Arc::clone(world_data.npc_templates.get(&5198).expect("Gremlin 5198"));
+        let mk_bp = |template: Arc<NpcTemplate>, respawn_sec: u32, bias_sec: u32| {
+            Arc::new(SpawnBlueprint {
+                template,
+                fixed_coord: None,
+                bounds: Arc::from([]),
+                respawn_sec,
+                bias_sec,
+                period: SpawnPeriod::Always,
+                aggro_radius: 0.0,
+                clan_name: Arc::from(""),
+                help_radius: 0.0,
+                has_spoils: false,
+            })
+        };
+        let mut npc_world = NpcWorld::new(42);
+        let now_ms = 1_000_000;
+        // Queen Ant (12001): 36 +- 17 hours -> [19h, 53h] exact integer hours even if respawn_sec == 0.
+        npc_world.schedule_respawn(mk_bp(qa_tmpl, 0, 0), now_ms);
+        let qa_delay = npc_world.pending_respawns.pop().expect("qa respawn").0.at_ms - now_ms;
+        assert_eq!(qa_delay % 3_600_000, 0, "grand boss delay must be integer hours");
+        assert!(
+            (19 * 3_600_000..=53 * 3_600_000).contains(&qa_delay),
+            "Queen Ant delay {qa_delay} out of [19h, 53h]"
+        );
+        // Ordinary NPC: uses respawn_sec/bias_sec continuous schedule (60 +- 10s).
+        npc_world.schedule_respawn(mk_bp(Arc::clone(&ord_tmpl), 60, 10), now_ms);
+        let ord_delay = npc_world.pending_respawns.pop().expect("ord respawn").0.at_ms - now_ms;
+        assert!(
+            (50_000..=70_000).contains(&ord_delay),
+            "ordinary NPC delay {ord_delay} out of [50s, 70s]"
+        );
+        // Ordinary NPC with respawn_sec == 0 neither schedules nor advances RNG.
+        let mut rng_ref = npc_world.rng.clone();
+        npc_world.schedule_respawn(mk_bp(ord_tmpl, 0, 0), now_ms);
+        assert!(npc_world.pending_respawns.is_empty());
+        assert_eq!(npc_world.rng.next_u64(), rng_ref.next_u64());
     }
 }

@@ -40,6 +40,29 @@ pub(super) fn start_player_move_to(
     let cur_x = f64_to_i32(f64::from(snap.x));
     let cur_y = f64_to_i32(f64::from(snap.y));
     let cur_z = f64_to_i32(f64::from(snap.z));
+    // Native hot path has no geodata/water loader yet; delegate through the
+    // single pure helper so the contract stays unified once loaded.
+    let (dst_x, dst_y, dst_z) = l2_world_data::movement::resolve_player_move_destination(
+        &l2_world_data::movement::PlayerMoveDestInput {
+            from_x: cur_x,
+            from_y: cur_y,
+            from_z: cur_z,
+            to_x: dst_x,
+            to_y: dst_y,
+            dst_z: f64::from(dst_z),
+            size: 0.0,
+            has_geo_from: false,
+            has_geo_to: false,
+            start_cell_z: cur_z,
+            end_cell_z: dst_z,
+            can_walk_straight: true,
+            flying: false,
+            state_water: false,
+            in_water: false,
+            boat: false,
+            boat_id: 0,
+        },
+    );
 
     let new_head = compute_l2_heading(
         f64::from(dst_x) - f64::from(cur_x),

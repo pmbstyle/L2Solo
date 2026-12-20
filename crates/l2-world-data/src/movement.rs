@@ -805,4 +805,157 @@ mod tests {
         assert_eq!(stop_move_tolerance_check((0, 0, 0), (362, 362, 0)), (true, 262_088.0));
         assert_eq!(stop_move_tolerance_check((0, 0, 0), (363, 363, 0)), (false, 263_538.0));
     }
+
+    #[test]
+    fn player_move_destination_matches_c4_geodata_and_bypass_rules() {
+        let base = PlayerMoveDestInput {
+            from_x: 0,
+            from_y: 0,
+            from_z: -3200,
+            to_x: 100,
+            to_y: 0,
+            dst_z: -3200.0,
+            size: 0.0,
+            has_geo_from: true,
+            has_geo_to: true,
+            start_cell_z: -3200,
+            end_cell_z: -3180,
+            can_walk_straight: true,
+            flying: false,
+            state_water: false,
+            in_water: false,
+            boat: false,
+            boat_id: 0,
+        };
+        assert_eq!(resolve_player_move_destination(&base), (100, 0, -3180));
+        assert_eq!(
+            resolve_player_move_destination(&PlayerMoveDestInput {
+                size: 23.7,
+                end_cell_z: -3177,
+                ..base
+            }),
+            (100, 0, -3177)
+        );
+        // Bypass flags keep destination Z.
+        assert_eq!(
+            resolve_player_move_destination(&PlayerMoveDestInput { flying: true, ..base }),
+            (100, 0, -3200)
+        );
+        assert_eq!(
+            resolve_player_move_destination(&PlayerMoveDestInput { state_water: true, ..base }),
+            (100, 0, -3200)
+        );
+        assert_eq!(
+            resolve_player_move_destination(&PlayerMoveDestInput { in_water: true, ..base }),
+            (100, 0, -3200)
+        );
+        assert_eq!(
+            resolve_player_move_destination(&PlayerMoveDestInput { boat: true, ..base }),
+            (100, 0, -3200)
+        );
+        assert_eq!(
+            resolve_player_move_destination(&PlayerMoveDestInput { boat_id: 42, ..base }),
+            (100, 0, -3200)
+        );
+        // Distance 9900 vs 9901.
+        assert_eq!(
+            resolve_player_move_destination(&PlayerMoveDestInput { to_x: 9900, ..base }),
+            (9900, 0, -3180)
+        );
+        assert_eq!(
+            resolve_player_move_destination(&PlayerMoveDestInput { to_x: 9901, ..base }),
+            (9901, 0, -3200)
+        );
+        // Missing geodata / not straight walkable.
+        assert_eq!(
+            resolve_player_move_destination(&PlayerMoveDestInput { has_geo_from: false, ..base }),
+            (100, 0, -3200)
+        );
+        assert_eq!(
+            resolve_player_move_destination(&PlayerMoveDestInput { has_geo_to: false, ..base }),
+            (100, 0, -3200)
+        );
+        assert_eq!(
+            resolve_player_move_destination(&PlayerMoveDestInput { can_walk_straight: false, ..base }),
+            (100, 0, -3200)
+        );
+        // Height tolerance ±64 vs ±65.
+        assert_eq!(
+            resolve_player_move_destination(&PlayerMoveDestInput { start_cell_z: -3136, ..base }),
+            (100, 0, -3180)
+        );
+        assert_eq!(
+            resolve_player_move_destination(&PlayerMoveDestInput { start_cell_z: -3135, ..base }),
+            (100, 0, -3200)
+        );
+        assert_eq!(
+            resolve_player_move_destination(&PlayerMoveDestInput { end_cell_z: -3136, ..base }),
+            (100, 0, -3136)
+        );
+        assert_eq!(
+            resolve_player_move_destination(&PlayerMoveDestInput { end_cell_z: -3135, ..base }),
+            (100, 0, -3200)
+        );
+    }
+}
+
+/// Maximum 2-D travel distance (world units) allowed for geodata destination snapping.
+pub const PLAYER_MOVE_GEO_MAX_DISTANCE: f64 = 9900.0;
+
+/// Maximum vertical delta between player Z and cell Z allowed for destination snapping.
+pub const PLAYER_MOVE_GEO_MAX_Z_DIFF: i32 = 64;
+
+/// Inputs for `resolve_player_move_destination` (`movement.player_destination`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PlayerMoveDestInput {
+    pub from_x: i32,
+    pub from_y: i32,
+    pub from_z: i32,
+    pub to_x: i32,
+    pub to_y: i32,
+    pub dst_z: f64,
+    pub size: f64,
+    pub has_geo_from: bool,
+    pub has_geo_to: bool,
+    pub start_cell_z: i32,
+    pub end_cell_z: i32,
+    pub can_walk_straight: bool,
+    pub flying: bool,
+    pub state_water: bool,
+    pub in_water: bool,
+    pub boat: bool,
+    pub boat_id: i64,
+}
+
+/// Resolves a player's requested move destination `(loc_x, loc_y, loc_z)` using
+/// the C4 geodata snap and bypass rules (`movement.player_destination`).
+pub fn resolve_player_move_destination(input: &PlayerMoveDestInput) -> (i32, i32, i32) {
+    let raw_z = input.dst_z + input.size;
+    let to_z0 = if raw_z.is_finite() {
+        raw_z.trunc().clamp(f64::from(i32::MIN), f64::from(i32::MAX)) as i32
+    } else {
+        input.from_z
+    };
+    let unchanged = (input.to_x, input.to_y, to_z0);
+    if input.flying || input.state_water || input.in_water || input.boat || input.boat_id != 0 {
+        return unchanged;
+    }
+    let dist = (f64::from(input.to_x) - f64::from(input.from_x))
+        .hypot(f64::from(input.to_y) - f64::from(input.from_y));
+    if !dist.is_finite() || dist > PLAYER_MOVE_GEO_MAX_DISTANCE {
+        return unchanged;
+    }
+    if !input.has_geo_from || !input.has_geo_to {
+        return unchanged;
+    }
+    let max_dz = i64::from(PLAYER_MOVE_GEO_MAX_Z_DIFF);
+    if (i64::from(input.start_cell_z) - i64::from(input.from_z)).abs() > max_dz
+        || (i64::from(input.end_cell_z) - i64::from(to_z0)).abs() > max_dz
+    {
+        return unchanged;
+    }
+    if input.end_cell_z == to_z0 || !input.can_walk_straight {
+        return unchanged;
+    }
+    (input.to_x, input.to_y, input.end_cell_z)
 }
