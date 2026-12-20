@@ -82,17 +82,28 @@ fn entity_in_giran_arena(state: &WorldState, entity_id: u32) -> bool {
     })
 }
 
+fn bot_clan_at_war_from(
+    clans: &[super::living_world::SimClan],
+    player_clan_wars: &std::collections::HashSet<(i64, i64)>,
+    viewer_clan: i64,
+    bot_clan_id: i64,
+) -> bool {
+    let (out_war, in_war) = super::bot_visibility::bot_clan_war_directions(
+        clans,
+        player_clan_wars,
+        viewer_clan,
+        bot_clan_id,
+    );
+    out_war && in_war
+}
+
 fn bot_clan_at_war(state: &WorldState, viewer_clan: i64, bot_clan_id: i64) -> bool {
-    viewer_clan != 0
-        && bot_clan_id != 0
-        && viewer_clan != bot_clan_id
-        && state
-            .sim
-            .living
-            .clans
-            .iter()
-            .find(|clan| clan.id == bot_clan_id)
-            .is_some_and(|clan| clan.at_war_with.contains(&viewer_clan))
+    bot_clan_at_war_from(
+        &state.sim.living.clans,
+        &state.sim.player_clan_wars,
+        viewer_clan,
+        bot_clan_id,
+    )
 }
 
 /// `PvpFlag.attack` gate for a bot target: the attacker is flagged when the
@@ -334,5 +345,36 @@ mod tests {
             PEACE_ZONE_ATTACK_TEXT,
             "You cannot attack players in a peace zone."
         );
+    }
+
+    #[test]
+    fn bot_clan_at_war_requires_mutual_war_including_player_clan_wars() {
+        let mut clans = vec![super::living_world::SimClan {
+            id: 20,
+            name: "headless-clan-bot".to_string(),
+            level: 3,
+            leader_id: 2,
+            members: vec![2],
+            founded_at: 0,
+            at_war_with: vec![10],
+        }];
+        let mut player_clan_wars = std::collections::HashSet::new();
+
+        // Negative control: one-way incoming bot war declaration is NOT mutual war.
+        assert!(!bot_clan_at_war_from(&clans, &player_clan_wars, 10, 20));
+        // Positive control: adding player outgoing declaration makes it mutual.
+        player_clan_wars.insert((10, 20));
+        assert!(bot_clan_at_war_from(&clans, &player_clan_wars, 10, 20));
+
+        // Symmetric check for purely player_clan_wars-tracked mutual war.
+        clans.clear();
+        player_clan_wars.clear();
+        player_clan_wars.insert((10, 30));
+        assert!(!bot_clan_at_war_from(&clans, &player_clan_wars, 10, 30));
+        player_clan_wars.insert((30, 10));
+        assert!(bot_clan_at_war_from(&clans, &player_clan_wars, 10, 30));
+        // Same clan or zero clan is never at war.
+        assert!(!bot_clan_at_war_from(&clans, &player_clan_wars, 0, 30));
+        assert!(!bot_clan_at_war_from(&clans, &player_clan_wars, 30, 30));
     }
 }

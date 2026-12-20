@@ -105,6 +105,19 @@ fn acting_clan_id(state: &WorldState, char_id: i64) -> i64 {
         .unwrap_or(0)
 }
 
+/// Returns `true` when a lethal hit from `attacker_id` against `player_id`
+/// originates from a credited playable source (another player, bot, or their summon).
+pub(super) fn is_playable_death_source(
+    state: &WorldState,
+    player_id: u32,
+    attacker_id: u32,
+) -> bool {
+    matches!(
+        resolve_death_source(state, player_id, attacker_id).0,
+        DeathSourceKind::Playable | DeathSourceKind::OwnedSummon
+    )
+}
+
 /// `(outgoing, incoming)` clan-war declarations between two clans: checks both
 /// the autonomous bot model (`SimClan.at_war_with`) and persisted player clan
 /// wars (`WorldSim.player_clan_wars`).
@@ -113,34 +126,12 @@ pub(super) fn clan_war_between(
     killer_clan_id: i64,
     victim_clan_id: i64,
 ) -> (bool, bool) {
-    if killer_clan_id == 0 || victim_clan_id == 0 || killer_clan_id == victim_clan_id {
-        return (false, false);
-    }
-    let bot_outgoing = state
-        .sim
-        .living
-        .clans
-        .iter()
-        .find(|clan| clan.id == killer_clan_id)
-        .is_some_and(|clan| clan.at_war_with.contains(&victim_clan_id));
-    let bot_incoming = state
-        .sim
-        .living
-        .clans
-        .iter()
-        .find(|clan| clan.id == victim_clan_id)
-        .is_some_and(|clan| clan.at_war_with.contains(&killer_clan_id));
-    let outgoing = bot_outgoing
-        || state
-            .sim
-            .player_clan_wars
-            .contains(&(killer_clan_id, victim_clan_id));
-    let incoming = bot_incoming
-        || state
-            .sim
-            .player_clan_wars
-            .contains(&(victim_clan_id, killer_clan_id));
-    (outgoing, incoming)
+    super::bot_visibility::bot_clan_war_directions(
+        &state.sim.living.clans,
+        &state.sim.player_clan_wars,
+        killer_clan_id,
+        victim_clan_id,
+    )
 }
 
 /// Builds the `Die.js` death-context derivation inputs from live runtime state.

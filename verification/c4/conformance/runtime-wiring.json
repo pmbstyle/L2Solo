@@ -1473,7 +1473,7 @@
     },
     "sa.attack_angle": {
       "status": "core-only",
-      "reason": "attack_angle_facing has no call site in crates/l2-server/src/"
+      "reason": "attack_angle_facing is only transitively used by is_facing for hardcoded front/shield cones; per-weapon attackAngle data and polearm multi-target fanout remain unwired in crates/l2-server/src/"
     },
     "sa.weapon_passives": {
       "status": "runtime-wired",
