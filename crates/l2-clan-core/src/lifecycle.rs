@@ -492,6 +492,44 @@ pub fn clan_war_relation_bits(outgoing: bool, incoming: bool) -> (u32, bool, boo
     (bits, auto_attackable, non_decl_set)
 }
 
+/// Pure alliance identity and castle-clan membership evaluation (`alliance.identity_and_relations`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AllianceIdentityOutcome {
+    pub same_alliance_refuses_war: bool,
+    pub member_clan_is_castle_clan: bool,
+    pub ally_id: i64,
+    pub ally_name: String,
+    pub ally_crest_id: i64,
+}
+
+/// Canonical display fields for alliance identity (`alliance.identity_and_relations`).
+pub const ALLIANCE_IDENTITY_FIELDS: [&str; 3] = ["allyId", "allyName", "allyCrestId"];
+
+pub fn evaluate_alliance_identity(
+    ally_id: i64,
+    ally_name: &str,
+    ally_crest_id: i64,
+    target_ally_id: i64,
+    member_clan_id: i64,
+    castle_owner_clan_id: i64,
+    alliance_clans: &[i64],
+) -> AllianceIdentityOutcome {
+    let same_alliance_refuses_war = ally_id > 0 && ally_id == target_ally_id;
+    let member_clan_is_castle_clan = member_clan_id > 0
+        && castle_owner_clan_id > 0
+        && (member_clan_id == castle_owner_clan_id
+            || (ally_id > 0
+                && alliance_clans.contains(&member_clan_id)
+                && alliance_clans.contains(&castle_owner_clan_id)));
+    AllianceIdentityOutcome {
+        same_alliance_refuses_war,
+        member_clan_is_castle_clan,
+        ally_id,
+        ally_name: ally_name.to_string(),
+        ally_crest_id,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -1,9 +1,10 @@
 {
   "schemaVersion": 1,
-  "note": "Stable passing rule groups promoted to blocking (advisory first). A rule or cohesive group may be promoted here only after it passes consistently in the C4 conformance workflow (adapter supported verdict with zero fail/unsupported, linked existing tests green). --blocking exits 1 when any listed rule has fail/unsupported/missing executor result, or when any existing C4 Rust conformance test fails. Keep rule ids sorted and matching rule-registry.json; the report and report provenance hash record the exact list. Current promoted set (150 rules): previous 145-rule set plus 5 strictly pure Wave S1 D2/D4 rules. All mismatch, unsupported, all-unsupported and unadapted rules stay advisory.",
+  "note": "Stable passing rule groups promoted to blocking (advisory first). A rule or cohesive group may be promoted here only after it passes consistently in the C4 conformance workflow (adapter supported verdict with zero fail/unsupported, linked existing tests green). --blocking exits 1 when any listed rule has fail/unsupported/missing executor result, or when any existing C4 Rust conformance test fails. Keep rule ids sorted and matching rule-registry.json; the report and report provenance hash record the exact list. Current promoted set (153 rules): previous 150-rule set plus 3 strictly pure Wave S2 D1/D3/D6 rules. All mismatch, unsupported, all-unsupported and unadapted rules stay advisory.",
   "rules": [
     "adena.wire_cap",
     "aggro.spawn_grace",
+    "alliance.identity_and_relations",
     "clan.creation_requirements",
     "clan.invite_acceptance",
     "clan.invite_conditions",
@@ -42,6 +43,7 @@
     "enchant.valid_target",
     "exp.acquired_exp",
     "exp.kill_pipeline_rounding",
+    "exp.kill_reward_eligibility",
     "exp.level_gap_factor",
     "exp.overhit_bonus",
     "exp.party_bonus_table",
@@ -103,6 +105,7 @@
     "quest.reward_scaling",
     "regen.tick_formula",
     "req.bitmask_evaluator",
+    "req.condition_flags",
     "req.gear_requirements",
     "restart.chaotic_point",
     "restart.escape_recall",

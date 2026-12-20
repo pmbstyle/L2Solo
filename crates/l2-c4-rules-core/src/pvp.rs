@@ -328,6 +328,49 @@ pub fn tally_after_kill(
     }
 }
 
+/// C4 gatekeeper refusal line for chaotic (karma > 0) players.
+pub const GATEKEEPER_KARMA_REFUSAL_TEXT: &str = "Go away, you're not welcome here.";
+
+/// Result of checking gatekeeper access against actor karma (`karma.access_restrictions`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GatekeeperKarmaOutcome {
+    pub refused: bool,
+    pub text: Option<&'static str>,
+    pub action_failed: bool,
+    pub adena_unchanged: bool,
+    pub order: &'static str,
+}
+
+#[inline]
+pub fn check_gatekeeper_karma_access(karma: i32) -> GatekeeperKarmaOutcome {
+    let refused = karma > 0;
+    GatekeeperKarmaOutcome {
+        refused,
+        text: if refused {
+            Some(GATEKEEPER_KARMA_REFUSAL_TEXT)
+        } else {
+            None
+        },
+        action_failed: refused,
+        adena_unchanged: refused,
+        order: "speak then ActionFailed before Adena",
+    }
+}
+
+/// C4 peace-zone red-player targetability check (`karma.access_restrictions`).
+/// In C4 (`AltKarmaPlayerCanBeKilledInPeaceZone = false`), peace zones block
+/// player attacks even against red (`karma > 0`) targets.
+/// Returns `(attack_refused, c4_default_kill_in_peace_zone)`.
+#[inline]
+pub fn check_peace_zone_red_targetability(
+    attacker_karma: i32,
+    target_karma: i32,
+    both_in_town_peace_zone: bool,
+) -> (bool, bool) {
+    let _ = (attacker_karma, target_karma);
+    (both_in_town_peace_zone, false)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

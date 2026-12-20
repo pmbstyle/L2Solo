@@ -39,7 +39,7 @@ use l2_party_core::{
     bonus_index, comp_shares_experience, low_level_count, normalized_level, party_bonus,
     party_bonus_for_levels, party_bonus_with_rate, shares_for_levels,
     shares_for_levels_with_rate_and_rolls, valid_member_indexes, PARTY_QUEST_MAX_HEIGHT_DIFFERENCE,
-    PARTY_QUEST_RADIUS, PARTY_REWARD_RADIUS,
+    PARTY_QUEST_RADIUS,
 };
 use l2_progression_verified::{
     apply_exp_award, clamp_level, clamp_total_experience, effective_level_cap,
@@ -929,58 +929,52 @@ fn exp_experience_table(_vector: &Value) -> Outcome {
     )
 }
 
+fn parse_kill_candidate(v: &Value) -> Option<l2_c4_rules_core::KillRewardCandidate> {
+    let level = as_i64(v.get("level")?)?;
+    let alive = v.get("alive")?.as_bool()?;
+    let in_world = v.get("inWorld")?.as_bool()?;
+    let dx = v.get("dx").and_then(|x| x.as_f64().or_else(|| x.as_i64().map(|n| n as f64)))?;
+    let dy = v.get("dy").and_then(|x| x.as_f64().or_else(|| x.as_i64().map(|n| n as f64)))?;
+    let dz = v.get("dz").and_then(|x| x.as_f64().or_else(|| x.as_i64().map(|n| n as f64)))?;
+    Some(l2_c4_rules_core::KillRewardCandidate {
+        level,
+        alive,
+        in_world,
+        dx,
+        dy,
+        dz,
+    })
+}
+
 fn exp_kill_reward_eligibility(vector: &Value) -> Outcome {
+    use l2_c4_rules_core::evaluate_kill_reward_eligibility;
     let Some((inputs, expected)) = inputs_expected(vector) else {
         return Outcome::Unsupported("missing inputs/expected".to_string());
     };
     let Some(attackable) = jbool(inputs, "attackable") else {
         return Outcome::Unsupported("kill_eligibility needs attackable".to_string());
     };
-    let Some(killer) = inputs.get("killer").filter(|k| k.is_object()) else {
+    let Some(killer_val) = inputs.get("killer").filter(|k| k.is_object()) else {
         return Outcome::Unsupported("kill_eligibility needs killer object".to_string());
     };
-    let killer_alive = jbool(killer, "alive").unwrap_or(false);
-    let killer_in_world = jbool(killer, "inWorld").unwrap_or(false);
-    let killer_distance = jf(killer, "distance").unwrap_or(f64::INFINITY);
-    let killer_level = jf(killer, "level").unwrap_or(1.0);
-    let killer_eligible =
-        attackable && killer_alive && killer_in_world && killer_distance <= PARTY_REWARD_RADIUS;
-    let eligible = killer_eligible;
-
-    let mut eligible_party_indexes: Vec<usize> = Vec::new();
-    let mut reward_level = killer_level;
-    if eligible {
-        if let Some(party) = inputs.get("party").and_then(Value::as_array) {
-            for (idx, member) in party.iter().enumerate() {
-                let alive = jbool(member, "alive").unwrap_or(false);
-                let in_world = jbool(member, "inWorld").unwrap_or(false);
-                let distance = jf(member, "distance").unwrap_or(f64::INFINITY);
-                if alive && in_world && distance <= PARTY_REWARD_RADIUS {
-                    eligible_party_indexes.push(idx);
-                    let lv = jf(member, "level").unwrap_or(1.0);
-                    if lv > reward_level {
-                        reward_level = lv;
-                    }
-                }
+    let Some(killer) = parse_kill_candidate(killer_val) else {
+        return Outcome::Unsupported("kill_eligibility: incomplete killer dx/dy/dz".to_string());
+    };
+    let mut party = Vec::new();
+    match inputs.get("party") {
+        None | Some(Value::Null) => {}
+        Some(Value::Array(arr)) => {
+            for member in arr {
+                let Some(m) = parse_kill_candidate(member) else {
+                    return Outcome::Unsupported("kill_eligibility: incomplete party member".to_string());
+                };
+                party.push(m);
             }
         }
+        Some(_) => return Outcome::Unsupported("kill_eligibility: non-array party".to_string()),
     }
-    let (gap_exp, gap_sp) = if eligible {
-        let (Some(base_exp), Some(base_sp), Some(npc_level)) = (
-            jf(inputs, "baseExp"),
-            jf(inputs, "baseSp"),
-            jf(inputs, "npcLevel"),
-        ) else {
-            return Outcome::Unsupported(
-                "kill_eligibility needs baseExp/baseSp/npcLevel".to_string(),
-            );
-        };
-        mob_experience_rewards(base_exp, base_sp, reward_level, npc_level)
-    } else {
-        reward_level = 0.0;
-        (0.0, 0.0)
-    };
-
+    let (eligible, killer_eligible, eligible_party_indexes, reward_level) =
+        evaluate_kill_reward_eligibility(attackable, killer, &party);
     let mut diffs = Vec::new();
     match jbool(expected, "eligible") {
         Some(exp) => cmp_b("eligible", exp, eligible, &mut diffs),
@@ -1001,26 +995,46 @@ fn exp_kill_reward_eligibility(vector: &Value) -> Outcome {
     }
     match expected.get("rewardLevel") {
         Some(Value::Null) => {
-            if eligible {
-                diffs.push(format!("rewardLevel: expected null, actual {reward_level}"));
+            if reward_level.is_some() {
+                diffs.push(format!("rewardLevel: expected null, actual {reward_level:?}"));
             }
         }
         Some(exp) => {
-            if !eligible {
-                diffs.push(format!("rewardLevel: expected {exp}, actual null"));
-            } else if let Some(exp_f) = exp.as_f64() {
-                cmp_f("rewardLevel", exp_f, reward_level, &mut diffs);
+            let Some(exp_i) = as_i64(exp) else {
+                return Outcome::Unsupported("expected rewardLevel non-integer".to_string());
+            };
+            match reward_level {
+                Some(act) => cmp_i("rewardLevel", exp_i, act, &mut diffs),
+                None => diffs.push(format!("rewardLevel: expected {exp_i}, actual null")),
             }
         }
         None => return Outcome::Unsupported("expected rewardLevel missing".to_string()),
     }
-    match jf(expected, "gapExp") {
-        Some(exp) => cmp_f("gapExp", exp, gap_exp, &mut diffs),
-        None => return Outcome::Unsupported("expected gapExp missing".to_string()),
-    }
-    match jf(expected, "gapSp") {
-        Some(exp) => cmp_f("gapSp", exp, gap_sp, &mut diffs),
-        None => return Outcome::Unsupported("expected gapSp missing".to_string()),
+    if expected.get("gapExp").is_some() || expected.get("gapSp").is_some() {
+        let (gap_exp, gap_sp) = if eligible {
+            let (Some(base_exp), Some(base_sp), Some(npc_level)) = (
+                jf(inputs, "baseExp"),
+                jf(inputs, "baseSp"),
+                jf(inputs, "npcLevel"),
+            ) else {
+                return Outcome::Unsupported("kill_eligibility needs baseExp/baseSp/npcLevel".to_string());
+            };
+            mob_experience_rewards(base_exp, base_sp, reward_level.unwrap_or(1) as f64, npc_level)
+        } else {
+            (0.0, 0.0)
+        };
+        if let Some(raw_exp) = expected.get("gapExp") {
+            let Some(exp) = as_f64(raw_exp) else {
+                return Outcome::Unsupported("expected gapExp non-numeric".to_string());
+            };
+            cmp_f("gapExp", exp, gap_exp, &mut diffs);
+        }
+        if let Some(raw_exp) = expected.get("gapSp") {
+            let Some(exp) = as_f64(raw_exp) else {
+                return Outcome::Unsupported("expected gapSp non-numeric".to_string());
+            };
+            cmp_f("gapSp", exp, gap_sp, &mut diffs);
+        }
     }
     finish(diffs)
 }

@@ -447,6 +447,164 @@ pub fn magic_resist_outcome(
     MAGIC_OUTCOME_RESISTED
 }
 
+/// Condition bitmask flags (`req.condition_flags`).
+pub const COND_ALWAYS_FALSE: u32 = 1;
+pub const COND_SEATED: u32 = 2;
+pub const COND_NOT_SEATED: u32 = 4;
+pub const COND_NIGHT: u32 = 8;
+pub const COND_NOT_NIGHT: u32 = 16;
+pub const COND_MOVING: u32 = 32;
+pub const COND_NOT_MOVING: u32 = 64;
+pub const COND_WALKING: u32 = 128;
+pub const COND_NOT_WALKING: u32 = 256;
+pub const COND_HP_PCT_AT_MOST: u32 = 512;
+
+/// Pure HP-percent threshold check (non-finite inputs coerce to `0.0`, requires `max_hp > 0.0`).
+#[inline]
+pub fn hp_percent_condition_holds(hp: f64, max_hp: f64, threshold: f64) -> bool {
+    let max_hp = if max_hp.is_finite() { max_hp } else { 0.0 };
+    let hp = if hp.is_finite() { hp } else { 0.0 };
+    max_hp > 0.0 && hp * 100.0 / max_hp <= threshold
+}
+
+/// Evaluates `req.condition_flags` bitmask predicates.
+#[allow(clippy::too_many_arguments)]
+#[inline]
+pub fn condition_flags_hold(
+    flags: u32,
+    seated: bool,
+    is_night: bool,
+    moving: bool,
+    walking: bool,
+    hp: f64,
+    max_hp: f64,
+    hp_pct_at_most: Option<f64>,
+) -> bool {
+    if flags == 0 {
+        return true;
+    }
+    if (flags & COND_ALWAYS_FALSE) != 0 {
+        return false;
+    }
+    if (flags & COND_SEATED) != 0 && !seated {
+        return false;
+    }
+    if (flags & COND_NOT_SEATED) != 0 && seated {
+        return false;
+    }
+    if (flags & COND_NIGHT) != 0 && !is_night {
+        return false;
+    }
+    if (flags & COND_NOT_NIGHT) != 0 && is_night {
+        return false;
+    }
+    if (flags & COND_MOVING) != 0 && !moving {
+        return false;
+    }
+    if (flags & COND_NOT_MOVING) != 0 && moving {
+        return false;
+    }
+    if (flags & COND_WALKING) != 0 && !walking {
+        return false;
+    }
+    if (flags & COND_NOT_WALKING) != 0 && walking {
+        return false;
+    }
+    if (flags & COND_HP_PCT_AT_MOST) != 0 {
+        let Some(threshold) = hp_pct_at_most.filter(|v| v.is_finite()) else {
+            return false;
+        };
+        if !hp_percent_condition_holds(hp, max_hp, threshold) {
+            return false;
+        }
+    }
+    true
+}
+
+/// Per-tick toggle MP drain matching `EffectTicker` (`skill.toggle_lifecycle`).
+#[inline]
+pub fn toggle_mp_drain(level: i32, consume: f64, per_level: bool, interval_ms: f64) -> f64 {
+    if !consume.is_finite() || consume <= 0.0 {
+        return 0.0;
+    }
+    if per_level {
+        if !interval_ms.is_finite() || interval_ms <= 0.0 {
+            return 0.0;
+        }
+        (f64::from(level.saturating_sub(1).max(0)) / 7.5) * consume * (interval_ms / 1000.0)
+    } else {
+        consume
+    }
+}
+
+/// Returns `true` when an active toggle should stop on the current upkeep tick.
+#[allow(clippy::too_many_arguments)]
+#[inline]
+pub fn should_stop_toggle(
+    requires_seated: bool,
+    seated: bool,
+    hp: f64,
+    max_hp: f64,
+    mp: f64,
+    mp_drain: f64,
+    hp_drain: f64,
+    stop_at_full_hp: bool,
+) -> bool {
+    (requires_seated && !seated)
+        || (stop_at_full_hp && hp >= max_hp)
+        || (mp_drain > 0.0 && mp_drain > mp)
+        || (hp_drain > 0.0 && hp_drain >= hp - 1.0)
+}
+
+/// Strict 3D kill-reward eligibility radius squared (`1500^2`).
+pub const KILL_REWARD_3D_RANGE_SQ: f64 = 1500.0 * 1500.0;
+
+/// Actor entry for `exp.kill_reward_eligibility`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct KillRewardCandidate {
+    pub level: i64,
+    pub alive: bool,
+    pub in_world: bool,
+    pub dx: f64,
+    pub dy: f64,
+    pub dz: f64,
+}
+
+impl KillRewardCandidate {
+    #[inline]
+    pub fn is_eligible(self) -> bool {
+        if !self.alive || !self.in_world {
+            return false;
+        }
+        let d2 = self.dx * self.dx + self.dy * self.dy + self.dz * self.dz;
+        d2.is_finite() && d2 < KILL_REWARD_3D_RANGE_SQ
+    }
+}
+
+/// Evaluates solo/party kill-reward eligibility (`exp.kill_reward_eligibility`).
+/// Returns `(eligible, killer_eligible, eligible_party_indexes, reward_level)`.
+pub fn evaluate_kill_reward_eligibility(
+    attackable: bool,
+    killer: KillRewardCandidate,
+    party: &[KillRewardCandidate],
+) -> (bool, bool, Vec<usize>, Option<i64>) {
+    let killer_eligible = attackable && killer.is_eligible();
+    if !killer_eligible {
+        return (false, false, Vec::new(), None);
+    }
+    let mut idxs = Vec::new();
+    let mut reward_level = killer.level;
+    for (idx, &member) in party.iter().enumerate() {
+        if member.is_eligible() {
+            idxs.push(idx);
+            if member.level > reward_level {
+                reward_level = member.level;
+            }
+        }
+    }
+    (true, true, idxs, Some(reward_level))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -473,6 +631,32 @@ mod tests {
             weapon_enchant_class(6366, WEAPON_KIND_BLUNT, SLOT_TWO_HAND, 274.0, 175.0),
             ENCHANT_CLASS_ONE_HAND_OR_STAFF
         );
+    }
+
+    #[test]
+    fn condition_flags_toggle_and_kill_eligibility_match_c4() {
+        assert!(condition_flags_hold(0, false, false, false, false, 0.0, 0.0, None));
+        assert!(!condition_flags_hold(1, true, true, true, true, 1.0, 100.0, Some(50.0)));
+        assert!(condition_flags_hold(42, true, true, true, false, 50.0, 100.0, None));
+        assert!(!condition_flags_hold(512, false, false, false, false, 50.1, 100.0, Some(50.0)));
+        assert!(!condition_flags_hold(512, false, false, false, false, 50.0, 0.0, Some(50.0)));
+        assert!(condition_flags_hold(COND_NOT_MOVING, false, false, false, false, 0.0, 0.0, None));
+        assert!(!condition_flags_hold(COND_NOT_MOVING, false, false, true, false, 0.0, 0.0, None));
+        assert!(condition_flags_hold(COND_NOT_WALKING, false, false, false, false, 0.0, 0.0, None));
+        assert!(!condition_flags_hold(COND_NOT_WALKING, false, false, false, true, 0.0, 0.0, None));
+
+        assert_eq!(toggle_mp_drain(1, 2.0, true, 3000.0), 0.0);
+        assert_eq!(toggle_mp_drain(i32::MIN, 2.0, true, 3000.0), 0.0);
+        assert!((toggle_mp_drain(8, 2.0, true, 3000.0) - 5.6).abs() < 1e-12);
+        assert_eq!(toggle_mp_drain(20, 5.0, false, 3000.0), 5.0);
+        assert_eq!(toggle_mp_drain(20, 5.0, false, 0.0), 5.0);
+        assert!(should_stop_toggle(false, false, 2.0, 100.0, 100.0, 2.0, 1.0, false));
+        assert!(!should_stop_toggle(false, false, 50.0, 100.0, 100.0, 2.0, 1.0, false));
+
+        let k_in = KillRewardCandidate { level: 40, alive: true, in_world: true, dx: 1499.0, dy: 0.0, dz: 0.0 };
+        let k_edge = KillRewardCandidate { dx: 1500.0, ..k_in };
+        assert_eq!(evaluate_kill_reward_eligibility(true, k_in, &[]), (true, true, vec![], Some(40)));
+        assert_eq!(evaluate_kill_reward_eligibility(true, k_edge, &[]), (false, false, vec![], None));
     }
 
     #[test]
