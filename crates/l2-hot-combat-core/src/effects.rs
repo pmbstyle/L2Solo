@@ -993,3 +993,106 @@ pub fn cubic_slots(mastery_143_level: i32) -> i32 {
 pub fn should_persist_effect_all(expires_at_ms: Option<u64>, now_ms: u64) -> bool {
     is_effect_active(expires_at_ms, now_ms)
 }
+
+/// Wall-clock state for a periodic effect tick (`HOT`, `MANA_HOT`, `DoT`,
+/// `MANA_DOT`) scheduled at fixed intervals without catch-up bursts.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PeriodicTick {
+    pub interval_ms: u64,
+    pub remaining: u32,
+    pub amount: f64,
+    pub next_at_ms: u64,
+}
+
+impl PeriodicTick {
+    /// Advances one due tick, returning its amount and whether ticks remain.
+    /// Like a delayed JS `setInterval`, a stalled tick fires once and the next
+    /// one is scheduled a full interval out (no catch-up burst).
+    #[inline]
+    pub fn fire(&mut self, now_ms: u64) -> (f64, bool) {
+        let amount = self.amount;
+        self.remaining = self.remaining.saturating_sub(1);
+        self.next_at_ms = now_ms.saturating_add(self.interval_ms.max(1));
+        (amount, self.remaining > 0)
+    }
+}
+
+/// Simulates a HOT / MANA_HOT periodic tick schedule over `elapsed_ms`, firing
+/// at most once per `interval_ms` step and clamping the running vital to `max`.
+/// Returns `(ticks_fired, final_value)`.
+pub fn simulate_periodic_heal_schedule(
+    count: u32,
+    interval_ms: u64,
+    elapsed_ms: u64,
+    amount: f64,
+    current: f64,
+    max: f64,
+) -> (u32, f64) {
+    if count == 0 || !amount.is_finite() || amount <= 0.0 || !current.is_finite() || !max.is_finite() {
+        return (0, current);
+    }
+    let step = interval_ms.max(1);
+    let mut tick = PeriodicTick {
+        interval_ms: step,
+        remaining: count,
+        amount,
+        next_at_ms: step,
+    };
+    let mut fired = 0u32;
+    let mut val = current.min(max);
+    // Walk exact due timestamps while remaining > 0 and elapsed_ms >= next_at_ms.
+    // Bounded by `count`, and each step matches `PeriodicTick::fire` (no burst).
+    while tick.remaining > 0 && tick.next_at_ms <= elapsed_ms {
+        let (delta, more) = tick.fire(tick.next_at_ms);
+        fired = fired.saturating_add(1);
+        val = (val + delta).min(max);
+        if !more {
+            break;
+        }
+    }
+    (fired, val)
+}
+
+#[cfg(test)]
+mod periodic_tick_tests {
+    use super::*;
+
+    #[test]
+    fn periodic_tick_schedule_fires_once_per_interval_and_clamps() {
+        assert_eq!(
+            simulate_periodic_heal_schedule(7, 2000, 14000, 16.0, 50.0, 100.0),
+            (7, 100.0)
+        );
+        assert_eq!(
+            simulate_periodic_heal_schedule(7, 2000, 2500, 16.0, 50.0, 100.0),
+            (1, 66.0)
+        );
+        assert_eq!(
+            simulate_periodic_heal_schedule(4, 5000, 20000, 15.0, 10.0, 100.0),
+            (4, 70.0)
+        );
+        assert_eq!(
+            simulate_periodic_heal_schedule(3, 1000, 100000, 10.0, 10.0, 100.0),
+            (3, 40.0)
+        );
+        // Negative controls: stalled single poll advances next_at_ms to now + interval (no burst),
+        // and zero count / negative amount fires 0 ticks.
+        let mut t = PeriodicTick {
+            interval_ms: 1000,
+            remaining: 3,
+            amount: 10.0,
+            next_at_ms: 1000,
+        };
+        assert_eq!(t.fire(100_000), (10.0, true));
+        assert_eq!(t.remaining, 2);
+        assert_eq!(t.next_at_ms, 101_000);
+        assert_eq!(
+            simulate_periodic_heal_schedule(0, 1000, 10000, 10.0, 10.0, 100.0),
+            (0, 10.0)
+        );
+        assert_eq!(
+            simulate_periodic_heal_schedule(3, 1000, 10000, -5.0, 10.0, 100.0),
+            (0, 10.0)
+        );
+    }
+}

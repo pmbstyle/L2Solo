@@ -34,28 +34,7 @@ const CONSOLE_ATTACK_FAILED: i32 = 158;
 const DOT_DEFAULT_INTERVAL_MS: u64 = 3000;
 const HOT_DEFAULT_INTERVAL_MS: u64 = 1000;
 
-/// One periodic effect tick (DoT damage, HoT heal, MP drain/heal) scheduled on
-/// the server wall clock. Expiry is still owned by `expires_at_ms`; a periodic
-/// tick never takes the target's last HP point (`HitRules.dotTickDamage`).
-#[derive(Clone, Debug, PartialEq)]
-pub(super) struct PeriodicTick {
-    pub interval_ms: u64,
-    pub remaining: u32,
-    pub amount: f64,
-    pub next_at_ms: u64,
-}
-
-impl PeriodicTick {
-    /// Advances one due tick, returning its amount and whether ticks remain.
-    fn fire(&mut self, now_ms: u64) -> (f64, bool) {
-        let amount = self.amount;
-        self.remaining = self.remaining.saturating_sub(1);
-        // Like a delayed JS setInterval, a stalled tick fires once and the
-        // next one is scheduled a full interval out (no catch-up burst).
-        self.next_at_ms = now_ms.saturating_add(self.interval_ms.max(1));
-        (amount, self.remaining > 0)
-    }
-}
+pub(super) use l2_hot_combat_core::effects::PeriodicTick;
 
 /// Gear requirements of one active-effect conditional stat block, kept owned so
 /// blocks restored from the saved effects JSON can round-trip unchanged.
@@ -1563,7 +1542,7 @@ fn advance_periodic_slot(
     if tick.remaining == 0 || tick.next_at_ms > now_ms {
         return;
     }
-    let (amount, more) = tick.fire(now_ms);
+    let (amount, more) = PeriodicTick::fire(tick, now_ms);
     events.push(PendingPeriodicTick {
         kind,
         amount,

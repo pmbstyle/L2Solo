@@ -2407,9 +2407,50 @@ fn skill_hot_mana_hot(vector: &Value) -> Outcome {
     let Some(inputs) = inputs_of(vector) else { return Outcome::Unsupported("missing inputs".into()) };
     let Some(exp) = expected_of(vector) else { return Outcome::Unsupported("missing expected".into()) };
     if exp.get("ticksFired").is_some() {
-        return Outcome::Unsupported(
-            "skill.hot_mana_hot: tick schedule has no pure-core helper (runtime effects ticker)".into(),
-        );
+        let kind = s(inputs, "kind").unwrap_or("hot");
+        let (Some(count), Some(interval_ms), Some(elapsed_ms), Some(amount)) = (
+            i(inputs, "count"),
+            i(inputs, "intervalMs"),
+            i(inputs, "elapsedMs"),
+            opt_f(inputs, "amount"),
+        ) else {
+            return Outcome::Unsupported("skill.hot_mana_hot: incomplete tick schedule inputs".into());
+        };
+        let (Ok(count_u), Ok(interval_u), Ok(elapsed_u)) = (
+            u32::try_from(count),
+            u64::try_from(interval_ms),
+            u64::try_from(elapsed_ms),
+        ) else {
+            return Outcome::Unsupported("skill.hot_mana_hot: negative tick schedule input".into());
+        };
+        let hp = opt_f(inputs, "hp").unwrap_or(0.0);
+        let max_hp = opt_f(inputs, "maxHp").unwrap_or(0.0);
+        let mp = opt_f(inputs, "mp").unwrap_or(0.0);
+        let max_mp = opt_f(inputs, "maxMp").unwrap_or(0.0);
+        let (fired, final_hp, final_mp) = match kind {
+            "hot" | "HOT" => {
+                let (f, v) = l2_hot_combat_core::effects::simulate_periodic_heal_schedule(
+                    count_u, interval_u, elapsed_u, amount, hp, max_hp,
+                );
+                (f, v, mp)
+            }
+            "manaHot" | "MANA_HOT" => {
+                let (f, v) = l2_hot_combat_core::effects::simulate_periodic_heal_schedule(
+                    count_u, interval_u, elapsed_u, amount, mp, max_mp,
+                );
+                (f, hp, v)
+            }
+            _ => return Outcome::Unsupported("skill.hot_mana_hot: unknown tick kind".into()),
+        };
+        let mut diffs = Vec::new();
+        compare_i(exp, "ticksFired", i64::from(fired), &mut diffs);
+        if exp.get("hp").is_some() {
+            compare_f(exp, "hp", final_hp, &mut diffs);
+        }
+        if exp.get("mp").is_some() {
+            compare_f(exp, "mp", final_mp, &mut diffs);
+        }
+        return finish(diffs);
     }
     let Some(skill_id) = i(inputs, "skillId") else {
         return Outcome::Unsupported("skill.hot_mana_hot: missing skillId".into());

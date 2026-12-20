@@ -1633,6 +1633,15 @@
       "status": "core-only",
       "reason": "balance_life / combat_point_damage / combat_point_heal have no call site in crates/l2-server/src/"
     },
+    "skill.hot_mana_hot": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/effects.rs",
+          "symbol": "fire"
+        }
+      ]
+    },
     "skill.item_skill_use": {
       "status": "runtime-wired",
       "calls": [

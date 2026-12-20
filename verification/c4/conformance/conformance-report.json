@@ -7,24 +7,24 @@
     "timestamps": false,
     "inputs": {
       "mapping.json": {
-        "sha256": "2cbcda9d2e299e5548fc421a8c5bccae25a8895036e0ad8d3fd3527642d597f8",
+        "sha256": "3643cdf33b9d7b4ec311ca494ffba67079ae4ebe98fa2fcb420dfc8578a5bce7",
         "bytes": 628987
       },
       "adapter-results.json": {
-        "sha256": "84779a44e0e358bef815c5915f51c1f54e4df62bb514c4bca4ad68ad9eac1810",
-        "bytes": 214613
+        "sha256": "63b9e2c596f1b2b957aad04c38227ef047e686586658a21b9d8361cfcf0c9917",
+        "bytes": 213417
       },
       "existing-test-results.json": {
         "sha256": "b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6",
         "bytes": 6341
       },
       "blocking-rules.json": {
-        "sha256": "4c5938a0d7d51ad112bdc7cd82833bf4362292699eca9462c64d81a6387f60b4",
-        "bytes": 7306
+        "sha256": "de3addccb9ad8dda97682dcc1dbe1222cfc2a19ec59c62fd713fded1fc9c73a9",
+        "bytes": 7332
       },
       "runtime-wiring.json": {
-        "sha256": "55275100c58f2a0727e14ef8522b458879546972a4582a09494a585ed792085a",
-        "bytes": 56587
+        "sha256": "8be3dbfd232d5d43181716269141d7faadab8cd8afd274f6e5375274b6ab9bda",
+        "bytes": 56792
       },
       "handoff-notes.md": {
         "sha256": "fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e",
@@ -50,9 +50,9 @@
       "executed": 300,
       "notExecuted": 16,
       "byStatus": {
-        "pass": 216,
+        "pass": 217,
         "fail": 4,
-        "unsupported": 80,
+        "unsupported": 79,
         "not-executed": 16
       },
       "byConformanceClass": {
@@ -78,10 +78,10 @@
       "files": 103,
       "total": 7428,
       "adapterHandled": 7305,
-      "adapterSupported": 6805,
-      "adapterPass": 6795,
+      "adapterSupported": 6810,
+      "adapterPass": 6800,
       "adapterFail": 10,
-      "adapterUnsupported": 500,
+      "adapterUnsupported": 495,
       "executableByExistingOracleTests": 626,
       "fileLevelByExistingOracleTests": 626,
       "executedByExistingOracleTests": 549,
@@ -104,16 +104,16 @@
         "vectorsUpperBound": 496
       },
       "union": {
-        "lowerBound": 6858,
-        "upperBound": 6858,
+        "lowerBound": 6863,
+        "upperBound": 6863,
         "exact": true
       },
       "coverage": {
-        "adapterVerdictPct": 91.61,
+        "adapterVerdictPct": 91.68,
         "adapterHandledPct": 98.34,
         "existingOracleTestsPct": 7.39,
-        "combinedLowerBoundPct": 92.33,
-        "combinedUpperBoundPct": 92.33
+        "combinedLowerBoundPct": 92.39,
+        "combinedUpperBoundPct": 92.39
       },
       "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7428 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
     },
@@ -130,17 +130,17 @@
       "rulesWithAdapter": 297,
       "rulesExecuted": 297,
       "rulesSupported": 294,
-      "rulesFullyPassing": 213,
+      "rulesFullyPassing": 214,
       "rulesWithFailures": 4,
-      "rulesWithUnsupported": 81,
+      "rulesWithUnsupported": 80,
       "rulesAllUnsupported": 3,
       "vectors": 7428,
       "executed": 7305,
-      "supported": 6805,
+      "supported": 6810,
       "rulesWithAdapterExecution": 294,
-      "pass": 6795,
+      "pass": 6800,
       "fail": 10,
-      "unsupported": 500
+      "unsupported": 495
     },
     "failures": {
       "adapter": 10,
@@ -163,8 +163,8 @@
       "openRules": 0
     },
     "unsupported": {
-      "vectors": 500,
-      "rules": 81,
+      "vectors": 495,
+      "rules": 80,
       "allUnsupportedRules": 3,
       "allUnsupportedVectors": 80
     },
@@ -182,13 +182,13 @@
     },
     "blocking": {
       "configured": true,
-      "rules": 216,
+      "rules": 217,
       "status": "pass",
       "existingTestsPass": true,
       "violations": 0,
       "runtimeWiring": {
-        "total": 216,
-        "runtimeWired": 162,
+        "total": 217,
+        "runtimeWired": 163,
         "coreOnly": 48,
         "dataOnly": 6
       }
@@ -197,11 +197,11 @@
   "groups": {
     "advisory": {
       "description": "All mapped rules that are not listed in blocking-rules.json, together with adapter vector mismatches, unsupported vectors, uncovered/handoff items and runtime-path rules, are advisory: reported in conformance-report.{json,md} and uploaded as a CI artifact, but never fail the workflow.",
-      "ruleCount": 100
+      "ruleCount": 99
     },
     "blocking": {
       "description": "Blocking gate: the six existing C4 Rust conformance test binaries (always blocking and also exercised by pr-checks.yml) plus every rule id listed in blocking-rules.json. A blocking run fails when any existing test fails or the run is incomplete, or when any listed rule has a failing/unsupported vector or no passing executor result.",
-      "ruleCount": 216,
+      "ruleCount": 217,
       "rules": [
         "adena.wire_cap",
         "aggro.festival_swarm",
@@ -382,6 +382,7 @@
         "siege.zone_and_territory",
         "skill.cast_timeline",
         "skill.cp_and_balance",
+        "skill.hot_mana_hot",
         "skill.item_skill_use",
         "skill.lethal_strike",
         "skill.mana_restore",
@@ -435,13 +436,13 @@
       "rules": 298,
       "executed": 298,
       "notExecuted": 0,
-      "passing": 216,
+      "passing": 217,
       "failing": 4,
-      "unsupported": 78,
+      "unsupported": 77,
       "byStatus": {
-        "pass": 216,
+        "pass": 217,
         "fail": 4,
-        "unsupported": 78,
+        "unsupported": 77,
         "not-executed": 0
       },
       "oracleVectors": {
@@ -449,18 +450,18 @@
         "executableByExistingOracleTests": 626,
         "executedByExistingOracleTests": 549,
         "adapterHandled": 7303,
-        "adapterSupported": 6805,
-        "unionLowerBound": 6858,
-        "unionUpperBound": 6858
+        "adapterSupported": 6810,
+        "unionLowerBound": 6863,
+        "unionUpperBound": 6863
       },
       "adapter": {
         "rulesWithAdapter": 295,
         "rulesExecuted": 295,
-        "supported": 6805,
+        "supported": 6810,
         "executed": 7303,
-        "pass": 6795,
+        "pass": 6800,
         "fail": 10,
-        "unsupported": 498,
+        "unsupported": 493,
         "allUnsupportedRules": 1
       },
       "existingTests": {
@@ -777,13 +778,13 @@
       "rules": 71,
       "executed": 71,
       "notExecuted": 0,
-      "passing": 51,
+      "passing": 52,
       "failing": 0,
-      "unsupported": 20,
+      "unsupported": 19,
       "byStatus": {
-        "pass": 51,
+        "pass": 52,
         "fail": 0,
-        "unsupported": 20,
+        "unsupported": 19,
         "not-executed": 0
       },
       "oracleVectors": {
@@ -791,18 +792,18 @@
         "executableByExistingOracleTests": 78,
         "executedByExistingOracleTests": 78,
         "adapterHandled": 2236,
-        "adapterSupported": 2103,
-        "unionLowerBound": 2108,
-        "unionUpperBound": 2108
+        "adapterSupported": 2108,
+        "unionLowerBound": 2113,
+        "unionUpperBound": 2113
       },
       "adapter": {
         "rulesWithAdapter": 70,
         "rulesExecuted": 70,
-        "supported": 2103,
+        "supported": 2108,
         "executed": 2236,
-        "pass": 2103,
+        "pass": 2108,
         "fail": 0,
-        "unsupported": 133,
+        "unsupported": 128,
         "allUnsupportedRules": 0
       },
       "existingTests": {
@@ -1048,10 +1049,10 @@
     "files": 103,
     "total": 7428,
     "adapterHandled": 7305,
-    "adapterSupported": 6805,
-    "adapterPass": 6795,
+    "adapterSupported": 6810,
+    "adapterPass": 6800,
     "adapterFail": 10,
-    "adapterUnsupported": 500,
+    "adapterUnsupported": 495,
     "executableByExistingOracleTests": 626,
     "fileLevelByExistingOracleTests": 626,
     "executedByExistingOracleTests": 549,
@@ -1074,16 +1075,16 @@
       "vectorsUpperBound": 496
     },
     "union": {
-      "lowerBound": 6858,
-      "upperBound": 6858,
+      "lowerBound": 6863,
+      "upperBound": 6863,
       "exact": true
     },
     "coverage": {
-      "adapterVerdictPct": 91.61,
+      "adapterVerdictPct": 91.68,
       "adapterHandledPct": 98.34,
       "existingOracleTestsPct": 7.39,
-      "combinedLowerBoundPct": 92.33,
-      "combinedUpperBoundPct": 92.33
+      "combinedLowerBoundPct": 92.39,
+      "combinedUpperBoundPct": 92.39
     },
     "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7428 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
   },
@@ -1180,17 +1181,17 @@
     "rulesWithAdapter": 297,
     "rulesExecuted": 297,
     "rulesSupported": 294,
-    "rulesFullyPassing": 213,
+    "rulesFullyPassing": 214,
     "rulesWithFailures": 4,
-    "rulesWithUnsupported": 81,
+    "rulesWithUnsupported": 80,
     "rulesAllUnsupported": 3,
     "vectors": 7428,
     "executed": 7305,
-    "supported": 6805,
+    "supported": 6810,
     "rulesWithAdapterExecution": 294,
-    "pass": 6795,
+    "pass": 6800,
     "fail": 10,
-    "unsupported": 500
+    "unsupported": 495
   },
   "failures": [
     {
@@ -1897,9 +1898,9 @@
     }
   },
   "unsupported": {
-    "vectors": 500,
-    "rules": 81,
-    "withMatchingDivergence": 60,
+    "vectors": 495,
+    "rules": 80,
+    "withMatchingDivergence": 59,
     "allUnsupported": {
       "count": 3,
       "vectors": 80,
@@ -3177,41 +3178,6 @@
           "label": "adapter limitation (not a mismatch)",
           "crosswalkApplied": false,
           "note": "adapter limitation (not a mismatch); related documented divergence(s): sa.weapon_procs#1, sa.weapon_procs#2"
-        }
-      },
-      {
-        "ruleId": "skill.hot_mana_hot",
-        "vectors": 5,
-        "messages": [
-          "skill.hot_mana_hot: tick schedule has no pure-core helper (runtime effects ticker)"
-        ],
-        "matchingDivergenceIds": [
-          "skill.hot_mana_hot#1",
-          "skill.hot_mana_hot#2"
-        ],
-        "divergences": [
-          {
-            "id": "skill.hot_mana_hot#1",
-            "classification": "implementation_gap",
-            "severity": "medium",
-            "summary": "Party/ally-target HoTs (Chant of Life/Heart of Paagrio) heal only the caster/primary target because target fanout is missing; potion item skills are unreachable.",
-            "issue": "https://github.com/TON14/L2Solo/issues/331"
-          },
-          {
-            "id": "skill.hot_mana_hot#2",
-            "classification": "simplification",
-            "severity": "low",
-            "summary": "R-D3b-6: healHot is accepted by is_effect_skill_type but has no current rule entry; JS HEAL_HOT would also apply an immediate heal, which the native branch does not.",
-            "issue": "https://github.com/TON14/L2Solo/issues/331"
-          }
-        ],
-        "allUnsupported": false,
-        "existingTestExecutable": false,
-        "assessment": {
-          "verdict": "unsupported",
-          "label": "adapter limitation (not a mismatch)",
-          "crosswalkApplied": false,
-          "note": "adapter limitation (not a mismatch); related documented divergence(s): skill.hot_mana_hot#1, skill.hot_mana_hot#2"
         }
       },
       {
@@ -7081,36 +7047,6 @@
         "message": "skill.heal: healPercent/healStatic/healCleanse/healClamp/gainHpMul require runtime heal pipeline"
       },
       {
-        "ruleId": "skill.hot_mana_hot",
-        "vectorId": "tick-schedule-hot-cap",
-        "file": "skill-restore.json",
-        "message": "skill.hot_mana_hot: tick schedule has no pure-core helper (runtime effects ticker)"
-      },
-      {
-        "ruleId": "skill.hot_mana_hot",
-        "vectorId": "tick-schedule-hot-partial",
-        "file": "skill-restore.json",
-        "message": "skill.hot_mana_hot: tick schedule has no pure-core helper (runtime effects ticker)"
-      },
-      {
-        "ruleId": "skill.hot_mana_hot",
-        "vectorId": "tick-schedule-hot-schedule",
-        "file": "skill-restore.json",
-        "message": "skill.hot_mana_hot: tick schedule has no pure-core helper (runtime effects ticker)"
-      },
-      {
-        "ruleId": "skill.hot_mana_hot",
-        "vectorId": "tick-schedule-hot-stalled-once-per-tick",
-        "file": "skill-restore.json",
-        "message": "skill.hot_mana_hot: tick schedule has no pure-core helper (runtime effects ticker)"
-      },
-      {
-        "ruleId": "skill.hot_mana_hot",
-        "vectorId": "tick-schedule-manahot-schedule",
-        "file": "skill-restore.json",
-        "message": "skill.hot_mana_hot: tick schedule has no pure-core helper (runtime effects ticker)"
-      },
-      {
         "ruleId": "skillreq.conditions_and_reagents",
         "vectorId": "charge-charge-death-clear",
         "file": "skillreq.json",
@@ -7822,6 +7758,7 @@
       "siege.zone_and_territory",
       "skill.cast_timeline",
       "skill.cp_and_balance",
+      "skill.hot_mana_hot",
       "skill.item_skill_use",
       "skill.lethal_strike",
       "skill.mana_restore",
@@ -8936,6 +8873,12 @@
         "reasons": []
       },
       {
+        "ruleId": "skill.hot_mana_hot",
+        "status": "pass",
+        "wiring": "runtime-wired",
+        "reasons": []
+      },
+      {
         "ruleId": "skill.item_skill_use",
         "status": "pass",
         "wiring": "runtime-wired",
@@ -9159,8 +9102,8 @@
       }
     ],
     "runtimeWiring": {
-      "total": 216,
-      "runtimeWired": 162,
+      "total": 217,
+      "runtimeWired": 163,
       "coreOnly": 48,
       "dataOnly": 6
     },
@@ -21223,7 +21166,7 @@
       "leanStatus": "proven-component",
       "issue": "https://github.com/TON14/L2Solo/issues/331",
       "knownDivergences": 2,
-      "reason": "vector-executable: l2-c4-conformance adapter supported 14/19 vectors (pass 14, fail 0, unsupported 5).",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 19/19 vectors (pass 19, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-skills-core/src/skill_rules.rs::resolve_rule"
@@ -21236,20 +21179,20 @@
           "crates/l2-server/src/game_server/skills.rs::handle_skill_use_request"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
-      "status": "unsupported",
+      "status": "pass",
       "reasons": [
-        "adapter: 5 vector(s) unsupported"
+        "adapter: 19/19 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 19,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 19,
-        "adapterSupported": 14,
-        "unionLowerBound": 14,
-        "unionUpperBound": 14
+        "adapterSupported": 19,
+        "unionLowerBound": 19,
+        "unionUpperBound": 19
       },
       "oracleFiles": [
         "oracle-vectors/skill-restore.json"
@@ -21258,34 +21201,7 @@
         "skill.hot_mana_hot#1",
         "skill.hot_mana_hot#2"
       ],
-      "divergenceAssessment": {
-        "kind": "unsupported",
-        "verdict": "unsupported",
-        "label": "adapter limitation (not a mismatch)",
-        "matchingDivergenceIds": [
-          "skill.hot_mana_hot#1",
-          "skill.hot_mana_hot#2"
-        ],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "adapter limitation (not a mismatch); related documented divergence(s): skill.hot_mana_hot#1, skill.hot_mana_hot#2",
-        "divergences": [
-          {
-            "id": "skill.hot_mana_hot#1",
-            "classification": "implementation_gap",
-            "severity": "medium",
-            "summary": "Party/ally-target HoTs (Chant of Life/Heart of Paagrio) heal only the caster/primary target because target fanout is missing; potion item skills are unreachable.",
-            "issue": "https://github.com/TON14/L2Solo/issues/331"
-          },
-          {
-            "id": "skill.hot_mana_hot#2",
-            "classification": "simplification",
-            "severity": "low",
-            "summary": "R-D3b-6: healHot is accepted by is_effect_skill_type but has no current rule entry; JS HEAL_HOT would also apply an immediate heal, which the native branch does not.",
-            "issue": "https://github.com/TON14/L2Solo/issues/331"
-          }
-        ]
-      },
+      "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -21297,10 +21213,10 @@
         "hasAdapter": true,
         "vectors": 19,
         "executed": 19,
-        "supported": 14,
-        "pass": 14,
+        "supported": 19,
+        "pass": 19,
         "fail": 0,
-        "unsupported": 5,
+        "unsupported": 0,
         "allUnsupported": false
       },
       "existingTests": {
