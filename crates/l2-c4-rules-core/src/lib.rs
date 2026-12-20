@@ -605,6 +605,123 @@ pub fn evaluate_kill_reward_eligibility(
     (true, true, idxs, Some(reward_level))
 }
 
+/// Candidate item for non-karma NPC-killer death drop (`death.npc_kill_item_drop`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NpcDeathDropCandidate {
+    pub item_id: i64,
+    pub eligible: bool,
+    pub equipped: bool,
+    pub is_weapon: bool,
+}
+
+/// Input parameters for `plan_npc_death_drop`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct NpcDeathDropInput<'a> {
+    pub killer_kind: &'a str,
+    pub level: i64,
+    pub gm: bool,
+    pub mutual_clan_war: bool,
+    pub pvp_zone_playable_killer: bool,
+    pub festival: bool,
+    pub lucky_vs_raid: bool,
+    pub player_rate_drop_pct: f64,
+    pub player_drop_limit: usize,
+    pub candidates: &'a [NpcDeathDropCandidate],
+    pub rolls: &'a [f64],
+}
+
+/// Result of `plan_npc_death_drop`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NpcDeathDropOutcome {
+    pub branch: &'static str,
+    pub drop_roll_hit: bool,
+    pub dropped: Vec<i64>,
+    pub rng_draws: usize,
+    pub player_drop_limit: usize,
+}
+
+/// Pure planner for non-karma NPC-killer death drops (`death.npc_kill_item_drop`).
+/// Defaults: 5% overall drop chance, 70% unequipped, 25% equipped armor, 5% equipped weapon,
+/// max 3 items, level `<= 4` exempt.
+pub fn plan_npc_death_drop(input: &NpcDeathDropInput<'_>) -> NpcDeathDropOutcome {
+    let base = NpcDeathDropOutcome {
+        branch: "none",
+        drop_roll_hit: false,
+        dropped: Vec::new(),
+        rng_draws: 0,
+        player_drop_limit: input.player_drop_limit,
+    };
+    if input.gm || input.mutual_clan_war || input.pvp_zone_playable_killer {
+        return base;
+    }
+    if input.killer_kind == "none" {
+        return base;
+    }
+    if input.killer_kind == "player" {
+        return NpcDeathDropOutcome {
+            branch: "karma",
+            ..base
+        };
+    }
+    if input.killer_kind != "npc" {
+        return base;
+    }
+    if input.level <= 4 || input.festival || input.lucky_vs_raid {
+        return base;
+    }
+    if !input.player_rate_drop_pct.is_finite()
+        || input.rolls.iter().any(|r| !r.is_finite())
+    {
+        return base;
+    }
+    let mut cursor = 0usize;
+    let mut draw = || -> f64 {
+        let v = input.rolls.get(cursor).copied().unwrap_or(0.0);
+        cursor += 1;
+        v
+    };
+    let hit = draw() < input.player_rate_drop_pct / 100.0;
+    let mut rng_draws = 1usize;
+    if !hit {
+        return NpcDeathDropOutcome {
+            branch: "npc_non_karma",
+            drop_roll_hit: false,
+            rng_draws,
+            ..base
+        };
+    }
+    let mut dropped = Vec::new();
+    for cand in input.candidates {
+        if dropped.len() >= input.player_drop_limit {
+            break;
+        }
+        if !cand.eligible {
+            continue;
+        }
+        let chance_pct = if cand.equipped {
+            if cand.is_weapon {
+                5.0
+            } else {
+                25.0
+            }
+        } else {
+            70.0
+        };
+        let roll = draw();
+        rng_draws += 1;
+        if roll < chance_pct / 100.0 {
+            dropped.push(cand.item_id);
+        }
+    }
+    NpcDeathDropOutcome {
+        branch: "npc_non_karma",
+        drop_roll_hit: true,
+        dropped,
+        rng_draws,
+        player_drop_limit: input.player_drop_limit,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -781,5 +898,46 @@ mod tests {
         assert_eq!(resolve_effect_level_depend(Some(0.0), "stun", "shock", ""), 0.0);
         assert_eq!(resolve_effect_level_depend(Some(3.0), "stun", "shock", ""), 3.0);
         assert_eq!(resolve_effect_level_depend(Some(f64::NAN), "paralyze", "", ""), 1.0);
+    }
+
+    #[test]
+    fn npc_death_drop_planner_matches_c4() {
+        let base = NpcDeathDropInput {
+            killer_kind: "npc",
+            level: 20,
+            gm: false,
+            mutual_clan_war: false,
+            pvp_zone_playable_killer: false,
+            festival: false,
+            lucky_vs_raid: false,
+            player_rate_drop_pct: 5.0,
+            player_drop_limit: 3,
+            candidates: &[],
+            rolls: &[0.01],
+        };
+        let hit = plan_npc_death_drop(&base);
+        assert_eq!(hit.branch, "npc_non_karma");
+        assert!(hit.drop_roll_hit && hit.rng_draws == 1 && hit.dropped.is_empty());
+
+        let lv4 = plan_npc_death_drop(&NpcDeathDropInput { level: 4, ..base });
+        assert_eq!(lv4.branch, "none");
+        assert!(!lv4.drop_roll_hit && lv4.rng_draws == 0);
+
+        let player = plan_npc_death_drop(&NpcDeathDropInput { killer_kind: "player", ..base });
+        assert_eq!(player.branch, "karma");
+
+        let cands = [
+            NpcDeathDropCandidate { item_id: 57, eligible: false, equipped: false, is_weapon: false },
+            NpcDeathDropCandidate { item_id: 100, eligible: true, equipped: false, is_weapon: false },
+            NpcDeathDropCandidate { item_id: 101, eligible: true, equipped: true, is_weapon: false },
+            NpcDeathDropCandidate { item_id: 102, eligible: true, equipped: true, is_weapon: true },
+        ];
+        let drops = plan_npc_death_drop(&NpcDeathDropInput {
+            candidates: &cands,
+            rolls: &[0.01, 0.1, 0.2, 0.04],
+            ..base
+        });
+        assert_eq!(drops.dropped, vec![100, 101, 102]);
+        assert_eq!(drops.rng_draws, 4);
     }
 }

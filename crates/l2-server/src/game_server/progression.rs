@@ -512,7 +512,11 @@ pub(super) fn award_skills_for_class_and_level(
 
     let mut to_upsert = Vec::new();
     for entry in tree {
-        let Some(requested) = entry.levels.iter().rfind(|lv| lv.p_level <= level) else {
+        let Some(requested) = l2_skills_core::lifecycle::select_tree_skill_by(
+            &entry.levels,
+            level,
+            |lv| lv.p_level,
+        ) else {
             continue;
         };
         let Some(def) = world_data.skill_def(entry.self_id) else {
@@ -522,7 +526,7 @@ pub(super) fn award_skills_for_class_and_level(
             continue;
         };
         let stored_level = owned_map.get(&(entry.self_id as i32)).copied().unwrap_or(0);
-        if stored_level >= resolved_level {
+        if !l2_skills_core::lifecycle::should_upsert_skill_level(stored_level, resolved_level) {
             continue;
         }
         to_upsert.push(NewSkillSpec {

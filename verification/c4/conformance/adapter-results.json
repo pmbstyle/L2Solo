@@ -845,10 +845,10 @@
       "executed": 19,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 0,
+      "pass": 18,
       "ruleId": "death.npc_kill_item_drop",
-      "supported": 0,
-      "unsupported": 19,
+      "supported": 18,
+      "unsupported": 1,
       "vectors": 19
     },
     {
@@ -1045,10 +1045,10 @@
       "executed": 13,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 0,
+      "pass": 13,
       "ruleId": "event.seven_signs_festival_kill",
-      "supported": 0,
-      "unsupported": 13,
+      "supported": 13,
+      "unsupported": 0,
       "vectors": 13
     },
     {
@@ -1945,10 +1945,10 @@
       "executed": 22,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 0,
+      "pass": 22,
       "ruleId": "progression.level_up_skills",
-      "supported": 0,
-      "unsupported": 22,
+      "supported": 22,
+      "unsupported": 0,
       "vectors": 22
     },
     {
@@ -2575,10 +2575,10 @@
       "executed": 15,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 0,
+      "pass": 10,
       "ruleId": "sa.weapon_procs",
-      "supported": 0,
-      "unsupported": 15,
+      "supported": 10,
+      "unsupported": 5,
       "vectors": 15
     },
     {
@@ -3417,12 +3417,12 @@
   "totals": {
     "executed": 7305,
     "fail": 10,
-    "pass": 6688,
+    "pass": 6751,
     "rules": 316,
     "rulesWithAdapter": 297,
-    "rulesWithAdapterExecution": 290,
-    "supported": 6698,
-    "unsupported": 607,
+    "rulesWithAdapterExecution": 294,
+    "supported": 6761,
+    "unsupported": 544,
     "vectors": 7428
   },
   "unsupported": [
@@ -4091,84 +4091,6 @@
       "message": "effect.damage_reflection: data-audit vector",
       "ruleId": "effect.damage_reflection",
       "vectorId": "reflect-source-audit"
-    },
-    {
-      "file": "event-festival.json",
-      "message": "Seven Signs festival kill override lives in l2-server SevenSignsState/kill_rewards; no pure-core function in permitted crates",
-      "ruleId": "event.seven_signs_festival_kill",
-      "vectorId": "untagged-npc-normal-rewards"
-    },
-    {
-      "file": "event-festival.json",
-      "message": "Seven Signs festival kill override lives in l2-server SevenSignsState/kill_rewards; no pure-core function in permitted crates",
-      "ruleId": "event.seven_signs_festival_kill",
-      "vectorId": "primary-offering-1"
-    },
-    {
-      "file": "event-festival.json",
-      "message": "Seven Signs festival kill override lives in l2-server SevenSignsState/kill_rewards; no pure-core function in permitted crates",
-      "ruleId": "event.seven_signs_festival_kill",
-      "vectorId": "secondary-offering-2"
-    },
-    {
-      "file": "event-festival.json",
-      "message": "Seven Signs festival kill override lives in l2-server SevenSignsState/kill_rewards; no pure-core function in permitted crates",
-      "ruleId": "event.seven_signs_festival_kill",
-      "vectorId": "chest-offering-5"
-    },
-    {
-      "file": "event-festival.json",
-      "message": "Seven Signs festival kill override lives in l2-server SevenSignsState/kill_rewards; no pure-core function in permitted crates",
-      "ruleId": "event.seven_signs_festival_kill",
-      "vectorId": "already-counted"
-    },
-    {
-      "file": "event-festival.json",
-      "message": "Seven Signs festival kill override lives in l2-server SevenSignsState/kill_rewards; no pure-core function in permitted crates",
-      "ruleId": "event.seven_signs_festival_kill",
-      "vectorId": "no-active-run"
-    },
-    {
-      "file": "event-festival.json",
-      "message": "Seven Signs festival kill override lives in l2-server SevenSignsState/kill_rewards; no pure-core function in permitted crates",
-      "ruleId": "event.seven_signs_festival_kill",
-      "vectorId": "no-session-actor"
-    },
-    {
-      "file": "event-festival.json",
-      "message": "Seven Signs festival kill override lives in l2-server SevenSignsState/kill_rewards; no pure-core function in permitted crates",
-      "ruleId": "event.seven_signs_festival_kill",
-      "vectorId": "round-not-admitted"
-    },
-    {
-      "file": "event-festival.json",
-      "message": "Seven Signs festival kill override lives in l2-server SevenSignsState/kill_rewards; no pure-core function in permitted crates",
-      "ruleId": "event.seven_signs_festival_kill",
-      "vectorId": "start-mismatch"
-    },
-    {
-      "file": "event-festival.json",
-      "message": "Seven Signs festival kill override lives in l2-server SevenSignsState/kill_rewards; no pure-core function in permitted crates",
-      "ruleId": "event.seven_signs_festival_kill",
-      "vectorId": "after-end"
-    },
-    {
-      "file": "event-festival.json",
-      "message": "Seven Signs festival kill override lives in l2-server SevenSignsState/kill_rewards; no pure-core function in permitted crates",
-      "ruleId": "event.seven_signs_festival_kill",
-      "vectorId": "actor-not-member"
-    },
-    {
-      "file": "event-festival.json",
-      "message": "Seven Signs festival kill override lives in l2-server SevenSignsState/kill_rewards; no pure-core function in permitted crates",
-      "ruleId": "event.seven_signs_festival_kill",
-      "vectorId": "distance-1300-allowed"
-    },
-    {
-      "file": "event-festival.json",
-      "message": "Seven Signs festival kill override lives in l2-server SevenSignsState/kill_rewards; no pure-core function in permitted crates",
-      "ruleId": "event.seven_signs_festival_kill",
-      "vectorId": "distance-1301-rejected"
     },
     {
       "file": "exp-mul-application.json",
@@ -5234,117 +5156,9 @@
     },
     {
       "file": "npc-death-drop.json",
-      "message": "runtime-only non-karma NPC-killer death drop branch (PlayerRateDrop config); no pure-core function in permitted crates",
+      "message": "death.npc_kill_item_drop: static config-defaults audit vector",
       "ruleId": "death.npc_kill_item_drop",
       "vectorId": "lisvus-config-defaults"
-    },
-    {
-      "file": "npc-death-drop.json",
-      "message": "runtime-only non-karma NPC-killer death drop branch (PlayerRateDrop config); no pure-core function in permitted crates",
-      "ruleId": "death.npc_kill_item_drop",
-      "vectorId": "npc-killer-normal"
-    },
-    {
-      "file": "npc-death-drop.json",
-      "message": "runtime-only non-karma NPC-killer death drop branch (PlayerRateDrop config); no pure-core function in permitted crates",
-      "ruleId": "death.npc_kill_item_drop",
-      "vectorId": "npc-killer-level-4-exempt"
-    },
-    {
-      "file": "npc-death-drop.json",
-      "message": "runtime-only non-karma NPC-killer death drop branch (PlayerRateDrop config); no pure-core function in permitted crates",
-      "ruleId": "death.npc_kill_item_drop",
-      "vectorId": "npc-killer-level-5-eligible"
-    },
-    {
-      "file": "npc-death-drop.json",
-      "message": "runtime-only non-karma NPC-killer death drop branch (PlayerRateDrop config); no pure-core function in permitted crates",
-      "ruleId": "death.npc_kill_item_drop",
-      "vectorId": "npc-killer-mutual-war-exempt"
-    },
-    {
-      "file": "npc-death-drop.json",
-      "message": "runtime-only non-karma NPC-killer death drop branch (PlayerRateDrop config); no pure-core function in permitted crates",
-      "ruleId": "death.npc_kill_item_drop",
-      "vectorId": "npc-killer-festival-exempt"
-    },
-    {
-      "file": "npc-death-drop.json",
-      "message": "runtime-only non-karma NPC-killer death drop branch (PlayerRateDrop config); no pure-core function in permitted crates",
-      "ruleId": "death.npc_kill_item_drop",
-      "vectorId": "npc-killer-lucky-raid-exempt"
-    },
-    {
-      "file": "npc-death-drop.json",
-      "message": "runtime-only non-karma NPC-killer death drop branch (PlayerRateDrop config); no pure-core function in permitted crates",
-      "ruleId": "death.npc_kill_item_drop",
-      "vectorId": "npc-killer-gm-exempt"
-    },
-    {
-      "file": "npc-death-drop.json",
-      "message": "runtime-only non-karma NPC-killer death drop branch (PlayerRateDrop config); no pure-core function in permitted crates",
-      "ruleId": "death.npc_kill_item_drop",
-      "vectorId": "npc-killer-pvp-zone-playable-exempt"
-    },
-    {
-      "file": "npc-death-drop.json",
-      "message": "runtime-only non-karma NPC-killer death drop branch (PlayerRateDrop config); no pure-core function in permitted crates",
-      "ruleId": "death.npc_kill_item_drop",
-      "vectorId": "player-killer-karma-branch"
-    },
-    {
-      "file": "npc-death-drop.json",
-      "message": "runtime-only non-karma NPC-killer death drop branch (PlayerRateDrop config); no pure-core function in permitted crates",
-      "ruleId": "death.npc_kill_item_drop",
-      "vectorId": "no-killer-none"
-    },
-    {
-      "file": "npc-death-drop.json",
-      "message": "runtime-only non-karma NPC-killer death drop branch (PlayerRateDrop config); no pure-core function in permitted crates",
-      "ruleId": "death.npc_kill_item_drop",
-      "vectorId": "drop-roll-miss"
-    },
-    {
-      "file": "npc-death-drop.json",
-      "message": "runtime-only non-karma NPC-killer death drop branch (PlayerRateDrop config); no pure-core function in permitted crates",
-      "ruleId": "death.npc_kill_item_drop",
-      "vectorId": "drop-roll-hit-one-unequipped"
-    },
-    {
-      "file": "npc-death-drop.json",
-      "message": "runtime-only non-karma NPC-killer death drop branch (PlayerRateDrop config); no pure-core function in permitted crates",
-      "ruleId": "death.npc_kill_item_drop",
-      "vectorId": "unequipped-item-roll-miss-at-70"
-    },
-    {
-      "file": "npc-death-drop.json",
-      "message": "runtime-only non-karma NPC-killer death drop branch (PlayerRateDrop config); no pure-core function in permitted crates",
-      "ruleId": "death.npc_kill_item_drop",
-      "vectorId": "equipped-armor-25"
-    },
-    {
-      "file": "npc-death-drop.json",
-      "message": "runtime-only non-karma NPC-killer death drop branch (PlayerRateDrop config); no pure-core function in permitted crates",
-      "ruleId": "death.npc_kill_item_drop",
-      "vectorId": "equipped-weapon-5"
-    },
-    {
-      "file": "npc-death-drop.json",
-      "message": "runtime-only non-karma NPC-killer death drop branch (PlayerRateDrop config); no pure-core function in permitted crates",
-      "ruleId": "death.npc_kill_item_drop",
-      "vectorId": "equipped-weapon-5-miss"
-    },
-    {
-      "file": "npc-death-drop.json",
-      "message": "runtime-only non-karma NPC-killer death drop branch (PlayerRateDrop config); no pure-core function in permitted crates",
-      "ruleId": "death.npc_kill_item_drop",
-      "vectorId": "limit-3-stops-rolling"
-    },
-    {
-      "file": "npc-death-drop.json",
-      "message": "runtime-only non-karma NPC-killer death drop branch (PlayerRateDrop config); no pure-core function in permitted crates",
-      "ruleId": "death.npc_kill_item_drop",
-      "vectorId": "ineligible-items-skip-roll"
     },
     {
       "file": "npc-strong-type-hp.json",
@@ -5671,138 +5485,6 @@
       "vectorId": "pipeline-party2-owner-share-expmul"
     },
     {
-      "file": "progression-level-up.json",
-      "message": "level-up skill selection is implemented only in l2-server progression.rs; no pure-core function in permitted crates (tree data audit covered separately)",
-      "ruleId": "progression.level_up_skills",
-      "vectorId": "class-0-level-1"
-    },
-    {
-      "file": "progression-level-up.json",
-      "message": "level-up skill selection is implemented only in l2-server progression.rs; no pure-core function in permitted crates (tree data audit covered separately)",
-      "ruleId": "progression.level_up_skills",
-      "vectorId": "class-0-level-5"
-    },
-    {
-      "file": "progression-level-up.json",
-      "message": "level-up skill selection is implemented only in l2-server progression.rs; no pure-core function in permitted crates (tree data audit covered separately)",
-      "ruleId": "progression.level_up_skills",
-      "vectorId": "class-0-level-10"
-    },
-    {
-      "file": "progression-level-up.json",
-      "message": "level-up skill selection is implemented only in l2-server progression.rs; no pure-core function in permitted crates (tree data audit covered separately)",
-      "ruleId": "progression.level_up_skills",
-      "vectorId": "class-0-level-20"
-    },
-    {
-      "file": "progression-level-up.json",
-      "message": "level-up skill selection is implemented only in l2-server progression.rs; no pure-core function in permitted crates (tree data audit covered separately)",
-      "ruleId": "progression.level_up_skills",
-      "vectorId": "class-0-level-40"
-    },
-    {
-      "file": "progression-level-up.json",
-      "message": "level-up skill selection is implemented only in l2-server progression.rs; no pure-core function in permitted crates (tree data audit covered separately)",
-      "ruleId": "progression.level_up_skills",
-      "vectorId": "class-0-level-78"
-    },
-    {
-      "file": "progression-level-up.json",
-      "message": "level-up skill selection is implemented only in l2-server progression.rs; no pure-core function in permitted crates (tree data audit covered separately)",
-      "ruleId": "progression.level_up_skills",
-      "vectorId": "class-10-level-1"
-    },
-    {
-      "file": "progression-level-up.json",
-      "message": "level-up skill selection is implemented only in l2-server progression.rs; no pure-core function in permitted crates (tree data audit covered separately)",
-      "ruleId": "progression.level_up_skills",
-      "vectorId": "class-10-level-10"
-    },
-    {
-      "file": "progression-level-up.json",
-      "message": "level-up skill selection is implemented only in l2-server progression.rs; no pure-core function in permitted crates (tree data audit covered separately)",
-      "ruleId": "progression.level_up_skills",
-      "vectorId": "class-10-level-20"
-    },
-    {
-      "file": "progression-level-up.json",
-      "message": "level-up skill selection is implemented only in l2-server progression.rs; no pure-core function in permitted crates (tree data audit covered separately)",
-      "ruleId": "progression.level_up_skills",
-      "vectorId": "class-10-level-40"
-    },
-    {
-      "file": "progression-level-up.json",
-      "message": "level-up skill selection is implemented only in l2-server progression.rs; no pure-core function in permitted crates (tree data audit covered separately)",
-      "ruleId": "progression.level_up_skills",
-      "vectorId": "class-10-level-78"
-    },
-    {
-      "file": "progression-level-up.json",
-      "message": "level-up skill selection is implemented only in l2-server progression.rs; no pure-core function in permitted crates (tree data audit covered separately)",
-      "ruleId": "progression.level_up_skills",
-      "vectorId": "class-44-level-20"
-    },
-    {
-      "file": "progression-level-up.json",
-      "message": "level-up skill selection is implemented only in l2-server progression.rs; no pure-core function in permitted crates (tree data audit covered separately)",
-      "ruleId": "progression.level_up_skills",
-      "vectorId": "class-44-level-40"
-    },
-    {
-      "file": "progression-level-up.json",
-      "message": "level-up skill selection is implemented only in l2-server progression.rs; no pure-core function in permitted crates (tree data audit covered separately)",
-      "ruleId": "progression.level_up_skills",
-      "vectorId": "class-44-level-78"
-    },
-    {
-      "file": "progression-level-up.json",
-      "message": "level-up skill selection is implemented only in l2-server progression.rs; no pure-core function in permitted crates (tree data audit covered separately)",
-      "ruleId": "progression.level_up_skills",
-      "vectorId": "class-118-level-40"
-    },
-    {
-      "file": "progression-level-up.json",
-      "message": "level-up skill selection is implemented only in l2-server progression.rs; no pure-core function in permitted crates (tree data audit covered separately)",
-      "ruleId": "progression.level_up_skills",
-      "vectorId": "class-118-level-78"
-    },
-    {
-      "file": "progression-level-up.json",
-      "message": "level-up skill selection is implemented only in l2-server progression.rs; no pure-core function in permitted crates (tree data audit covered separately)",
-      "ruleId": "progression.level_up_skills",
-      "vectorId": "no-downgrade-owned-higher"
-    },
-    {
-      "file": "progression-level-up.json",
-      "message": "level-up skill selection is implemented only in l2-server progression.rs; no pure-core function in permitted crates (tree data audit covered separately)",
-      "ruleId": "progression.level_up_skills",
-      "vectorId": "multi-level-jump-final-level-once"
-    },
-    {
-      "file": "progression-level-up.json",
-      "message": "level-up skill selection is implemented only in l2-server progression.rs; no pure-core function in permitted crates (tree data audit covered separately)",
-      "ruleId": "progression.level_up_skills",
-      "vectorId": "non-tree-skill-not-awarded"
-    },
-    {
-      "file": "progression-level-up.json",
-      "message": "level-up skill selection is implemented only in l2-server progression.rs; no pure-core function in permitted crates (tree data audit covered separately)",
-      "ruleId": "progression.level_up_skills",
-      "vectorId": "level-1-initial-awards"
-    },
-    {
-      "file": "progression-level-up.json",
-      "message": "level-up skill selection is implemented only in l2-server progression.rs; no pure-core function in permitted crates (tree data audit covered separately)",
-      "ruleId": "progression.level_up_skills",
-      "vectorId": "unknown-class-no-awards"
-    },
-    {
-      "file": "progression-level-up.json",
-      "message": "level-up skill selection is implemented only in l2-server progression.rs; no pure-core function in permitted crates (tree data audit covered separately)",
-      "ruleId": "progression.level_up_skills",
-      "vectorId": "tree-data-coverage"
-    },
-    {
       "file": "pvp-flags.json",
       "message": "clear-on-kill flag semantics live in l2-server creditKill/clear_pvp_flag_on_death; no pure flag-clear predicate exists",
       "ruleId": "pvp.flag_state",
@@ -6032,91 +5714,31 @@
     },
     {
       "file": "sa-sets-enchant.json",
-      "message": "sa.weapon_procs: audit/drain/proc-chance vector lives in l2-server or static catalog",
+      "message": "sa.weapon_procs: static catalog/unmodeled-chance vector 'sa-proc-audit'",
       "ruleId": "sa.weapon_procs",
       "vectorId": "sa-proc-audit"
     },
     {
       "file": "sa-sets-enchant.json",
-      "message": "sa.weapon_procs: audit/drain/proc-chance vector lives in l2-server or static catalog",
+      "message": "sa.weapon_procs: static catalog/unmodeled-chance vector 'sa-proc-samples'",
       "ruleId": "sa.weapon_procs",
       "vectorId": "sa-proc-samples"
     },
     {
       "file": "sa-sets-enchant.json",
-      "message": "sa.weapon_procs: audit/drain/proc-chance vector lives in l2-server or static catalog",
-      "ruleId": "sa.weapon_procs",
-      "vectorId": "proc-chance-proc-chance-pass"
-    },
-    {
-      "file": "sa-sets-enchant.json",
-      "message": "sa.weapon_procs: audit/drain/proc-chance vector lives in l2-server or static catalog",
-      "ruleId": "sa.weapon_procs",
-      "vectorId": "proc-chance-proc-chance-fail"
-    },
-    {
-      "file": "sa-sets-enchant.json",
-      "message": "sa.weapon_procs: audit/drain/proc-chance vector lives in l2-server or static catalog",
-      "ruleId": "sa.weapon_procs",
-      "vectorId": "proc-chance-proc-chance-boundary"
-    },
-    {
-      "file": "sa-sets-enchant.json",
-      "message": "sa.weapon_procs: audit/drain/proc-chance vector lives in l2-server or static catalog",
-      "ruleId": "sa.weapon_procs",
-      "vectorId": "proc-critical-drain-cap"
-    },
-    {
-      "file": "sa-sets-enchant.json",
-      "message": "sa.weapon_procs: audit/drain/proc-chance vector lives in l2-server or static catalog",
-      "ruleId": "sa.weapon_procs",
-      "vectorId": "proc-critical-drain-low-damage"
-    },
-    {
-      "file": "sa-sets-enchant.json",
-      "message": "sa.weapon_procs: audit/drain/proc-chance vector lives in l2-server or static catalog",
-      "ruleId": "sa.weapon_procs",
-      "vectorId": "proc-critical-drain-missing-hp"
-    },
-    {
-      "file": "sa-sets-enchant.json",
-      "message": "sa.weapon_procs: audit/drain/proc-chance vector lives in l2-server or static catalog",
-      "ruleId": "sa.weapon_procs",
-      "vectorId": "proc-hp-drain-3pct"
-    },
-    {
-      "file": "sa-sets-enchant.json",
-      "message": "sa.weapon_procs: audit/drain/proc-chance vector lives in l2-server or static catalog",
-      "ruleId": "sa.weapon_procs",
-      "vectorId": "proc-hp-drain-cp-excluded"
-    },
-    {
-      "file": "sa-sets-enchant.json",
-      "message": "sa.weapon_procs: pure critical_anger_add omits hpCost/hpAfter drain state",
-      "ruleId": "sa.weapon_procs",
-      "vectorId": "proc-critical-anger"
-    },
-    {
-      "file": "sa-sets-enchant.json",
-      "message": "sa.weapon_procs: pure critical_anger_add omits hpCost/hpAfter drain state",
-      "ruleId": "sa.weapon_procs",
-      "vectorId": "proc-critical-anger-hp12"
-    },
-    {
-      "file": "sa-sets-enchant.json",
-      "message": "sa.weapon_procs: audit/drain/proc-chance vector lives in l2-server or static catalog",
+      "message": "sa.weapon_procs: static catalog/unmodeled-chance vector 'proc-5606'",
       "ruleId": "sa.weapon_procs",
       "vectorId": "proc-5606"
     },
     {
       "file": "sa-sets-enchant.json",
-      "message": "sa.weapon_procs: audit/drain/proc-chance vector lives in l2-server or static catalog",
+      "message": "sa.weapon_procs: static catalog/unmodeled-chance vector 'proc-magic-paralyze-data'",
       "ruleId": "sa.weapon_procs",
       "vectorId": "proc-magic-paralyze-data"
     },
     {
       "file": "sa-sets-enchant.json",
-      "message": "sa.weapon_procs: audit/drain/proc-chance vector lives in l2-server or static catalog",
+      "message": "sa.weapon_procs: static catalog/unmodeled-chance vector 'proc-magic-paralyze-bindings'",
       "ruleId": "sa.weapon_procs",
       "vectorId": "proc-magic-paralyze-bindings"
     },
