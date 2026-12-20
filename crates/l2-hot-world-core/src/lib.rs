@@ -14,8 +14,16 @@
 
 pub mod aggro_rules;
 pub mod aosoa;
+pub mod arena;
 pub mod multi_rate;
 
 pub use aggro_rules::*;
 pub use aosoa::*;
+pub use arena::{
+    arena_duel_transition, arena_manager_heal_allowed, arena_prepare_timeout_fires,
+    can_choose_arena_buff_mode, can_use_arena_manager, evaluate_arena_combat_isolation,
+    evaluate_arena_duel_death, is_arena_buff_eligible, try_select_arena_duel, ArenaBuffInput,
+    ArenaDeathOutcome, ArenaDuelAction, ArenaDuelState, ArenaInteractionInput,
+    ARENA_MANAGER_MAX_DISTANCE, ARENA_OCCUPIED_REFUSAL, ARENA_PREPARE_TIMEOUT_MS,
+};
 pub use multi_rate::*;

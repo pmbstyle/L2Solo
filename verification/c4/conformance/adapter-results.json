@@ -352,43 +352,43 @@
       "vectors": 7
     },
     {
-      "executed": 0,
+      "executed": 14,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 14,
       "ruleId": "arena.buff_eligibility",
-      "supported": 0,
+      "supported": 14,
       "unsupported": 0,
       "vectors": 14
     },
     {
-      "executed": 0,
+      "executed": 15,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 15,
       "ruleId": "arena.combat_isolation",
-      "supported": 0,
+      "supported": 15,
       "unsupported": 0,
       "vectors": 15
     },
     {
-      "executed": 0,
+      "executed": 32,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 32,
       "ruleId": "arena.duel_state_machine",
-      "supported": 0,
+      "supported": 32,
       "unsupported": 0,
       "vectors": 32
     },
     {
-      "executed": 0,
+      "executed": 12,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 11,
       "ruleId": "arena.giran_zone",
-      "supported": 0,
-      "unsupported": 0,
+      "supported": 11,
+      "unsupported": 1,
       "vectors": 12
     },
     {
@@ -552,13 +552,13 @@
       "vectors": 6
     },
     {
-      "executed": 0,
+      "executed": 1,
       "fail": 0,
-      "hasAdapter": false,
+      "hasAdapter": true,
       "pass": 0,
       "ruleId": "clan_war.period_and_cooldown",
       "supported": 0,
-      "unsupported": 0,
+      "unsupported": 1,
       "vectors": 1
     },
     {
@@ -952,13 +952,13 @@
       "vectors": 9
     },
     {
-      "executed": 0,
+      "executed": 16,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 14,
       "ruleId": "effect.expiry_persistence",
-      "supported": 0,
-      "unsupported": 0,
+      "supported": 14,
+      "unsupported": 2,
       "vectors": 16
     },
     {
@@ -2992,12 +2992,12 @@
       "vectors": 13
     },
     {
-      "executed": 0,
+      "executed": 2,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 2,
       "ruleId": "skill.npc_skill_execution",
-      "supported": 0,
+      "supported": 2,
       "unsupported": 0,
       "vectors": 2
     },
@@ -3362,12 +3362,12 @@
       "vectors": 16
     },
     {
-      "executed": 0,
+      "executed": 10,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 10,
       "ruleId": "zone.arena_giran",
-      "supported": 0,
+      "supported": 10,
       "unsupported": 0,
       "vectors": 10
     },
@@ -3415,14 +3415,14 @@
   "schemaVersion": 1,
   "tool": "l2-c4-conformance",
   "totals": {
-    "executed": 6934,
+    "executed": 7036,
     "fail": 10,
-    "pass": 6353,
+    "pass": 6451,
     "rules": 316,
-    "rulesWithAdapter": 272,
-    "rulesWithAdapterExecution": 266,
-    "supported": 6363,
-    "unsupported": 571,
+    "rulesWithAdapter": 280,
+    "rulesWithAdapterExecution": 273,
+    "supported": 6461,
+    "unsupported": 575,
     "vectors": 7428
   },
   "unsupported": [
@@ -3505,6 +3505,12 @@
       "vectorId": "remove-last-ends"
     },
     {
+      "file": "arena-duel.json",
+      "message": "arena.giran_zone: external lisvusArenaZones XML list not in data/",
+      "ruleId": "arena.giran_zone",
+      "vectorId": "arena-data-audit"
+    },
+    {
       "file": "clan-level.json",
       "message": "clan.level_up_cost: rollback/atomicity contract not computed by pure check_clan_level_up",
       "ruleId": "clan.level_up_cost",
@@ -3563,6 +3569,12 @@
       "message": "pure war_declaration has no war-privilege parameter (privilege gate is l2-server runtime)",
       "ruleId": "clan_war.declaration_requirements",
       "vectorId": "declare-no-war-privilege"
+    },
+    {
+      "file": "clan-war.json",
+      "message": "clan_war.period_and_cooldown: policy-timer constants have no live war-timer runtime",
+      "ruleId": "clan_war.period_and_cooldown",
+      "vectorId": "policy-timers"
     },
     {
       "file": "clan-war.json",
@@ -3971,6 +3983,18 @@
       "message": "effect.stack_displacement: data-audit vector",
       "ruleId": "effect.stack_displacement",
       "vectorId": "stack-family-order-audit"
+    },
+    {
+      "file": "effects.json",
+      "message": "effect.expiry_persistence: live l2-server serialize/restore is still buffs-only (audit pending)",
+      "ruleId": "effect.expiry_persistence",
+      "vectorId": "restore-persist-all-policy-audit"
+    },
+    {
+      "file": "effects.json",
+      "message": "effect.expiry_persistence: live l2-server serialize/restore is still buffs-only (audit pending)",
+      "ruleId": "effect.expiry_persistence",
+      "vectorId": "restore-before-userinfo-order"
     },
     {
       "file": "effects.json",

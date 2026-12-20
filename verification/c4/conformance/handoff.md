@@ -4,15 +4,15 @@
 
 ## Snapshot
 
-- Rules mapped: **316** (D1-D8); executed: **275**; not executed: **41**.
-- Oracle vectors: **7,428** in **103** files; adapter-handled (incl. unsupported) **6,934** (93.35%), adapter supported (pass+fail, vectors with a verdict) **6,363** (85.66%); existing oracle-corpus tests execute **549** (7.39%; file-level linked vectors: **626**); combined per-rule union **6,417..6,417** (86.39%..86.39%) - exact at rule level; overlap 11 rule(s) / 495..495 vector(s).
-- Coverage statement: at least 85.66% of oracle vectors have an adapter verdict (pass+fail); existing oracle tests additionally execute 549 oracle vectors at vector level (7.39%; file-level linked vectors: 626). Adapter-handled (6,934) includes unsupported outcomes and is not a verdict count.
-- Adapters: **272** rules with adapter (266 with supported verdict, 6 all-unsupported/not executable); vectors: 6,934 adapter-handled (incl. unsupported), 6,363 supported (pass+fail): 6,353 pass, 10 fail, 571 unsupported.
+- Rules mapped: **316** (D1-D8); executed: **283**; not executed: **33**.
+- Oracle vectors: **7,428** in **103** files; adapter-handled (incl. unsupported) **7,036** (94.72%), adapter supported (pass+fail, vectors with a verdict) **6,461** (86.98%); existing oracle-corpus tests execute **549** (7.39%; file-level linked vectors: **626**); combined per-rule union **6,515..6,515** (87.71%..87.71%) - exact at rule level; overlap 11 rule(s) / 495..495 vector(s).
+- Coverage statement: at least 86.98% of oracle vectors have an adapter verdict (pass+fail); existing oracle tests additionally execute 549 oracle vectors at vector level (7.39%; file-level linked vectors: 626). Adapter-handled (7,036) includes unsupported outcomes and is not a verdict count.
+- Adapters: **280** rules with adapter (273 with supported verdict, 7 all-unsupported/not executable); vectors: 7,036 adapter-handled (incl. unsupported), 6,461 supported (pass+fail): 6,451 pass, 10 fail, 575 unsupported.
 - Existing C4 Rust tests: **40/40** passed across **6** binaries; failed: **0**.
-- Blocking gate: **PASS**; blocking rules configured: **185**.
-- Mismatch candidates: **10** vector(s) across **4** rule(s): documented divergences **4** rule(s) / 10 vector(s), new findings **0** rule(s) / **0** vector(s); unsupported (adapter limitations): **571** across **87** rule(s).
+- Blocking gate: **PASS**; blocking rules configured: **190**.
+- Mismatch candidates: **10** vector(s) across **4** rule(s): documented divergences **4** rule(s) / 10 vector(s), new findings **0** rule(s) / **0** vector(s); unsupported (adapter limitations): **575** across **90** rule(s).
 - Model correction status: **0** pending model correction rule(s); follow-up **0**; open **0**.
-- Provenance: mapping.json `2645dde8524abdb64f82dd2f5f06608207bbabfdd73d77be284faa54fc5bfff2`; adapter-results.json `80162dfd6389824cef4eb8babd27cfac1f5e11e3bd32c3e8adbd996f87224935`; existing-test-results.json `b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6`; blocking-rules.json `147d6e289302bfff4dad163f938413c3dfb681957a5e4741ee8bcc8d9e0c580b`; reference-divergences.json `35e489fa76b737c37f57cb5468a85e49372a3d8b3ccd15e2a988678094514627`; divergence-crosswalk.json `8c39603a50cfd438fc08b9d23d4ee9316f932b19db36664063feddb730bdf571`; model-corrections.json `4f4ab24a5b3211ee73312ff2201943743030e2814b432e58a1ac057689387b3a`; handoff-notes.md `fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e`.
+- Provenance: mapping.json `8a41b34670a7595b35a04feb35e5951d910988efccf20c43ab3b0951fd790a7d`; adapter-results.json `f15c7f778c20fa6f69c5a61a80ea91b0f485ca5cbc803dc4d7c4416f75cac41b`; existing-test-results.json `b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6`; blocking-rules.json `152ed892f81cff8031355426e67af88a04f90d9dd71c8b589c5a8f7923d80a5f`; reference-divergences.json `35e489fa76b737c37f57cb5468a85e49372a3d8b3ccd15e2a988678094514627`; divergence-crosswalk.json `8c39603a50cfd438fc08b9d23d4ee9316f932b19db36664063feddb730bdf571`; model-corrections.json `4f4ab24a5b3211ee73312ff2201943743030e2814b432e58a1ac057689387b3a`; handoff-notes.md `fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e`.
 
 ## Model correction status (lead decisions)
 
@@ -40,7 +40,7 @@ This draft reflects the state at the provenance hashes above (final regeneration
 
 - Mismatch candidates: **10** vector(s) across **4** rule(s): **4** documented-divergence rule(s) (10 vector(s)) and **0** new finding rule(s) (0 vector(s)).
 - Existing C4 Rust test failures: **0** (separate from divergence cross-reference; runtime/test regressions).
-- Unsupported vectors (adapter limitations, not mismatches): **571** across **87** rule(s); matching documented divergence ids on **63** rule(s).
+- Unsupported vectors (adapter limitations, not mismatches): **575** across **90** rule(s); matching documented divergence ids on **66** rule(s).
 - Divergence crosswalk entries: **7**.
 
 ### 1.1 Mismatch candidates by assessment
@@ -76,12 +76,12 @@ None.
 
 None.
 
-### 1.3 Unsupported vectors - adapter limitations, not mismatches (571 across 87 rules)
+### 1.3 Unsupported vectors - adapter limitations, not mismatches (575 across 90 rules)
 
 An unsupported vector means an adapter was selected for the rule but could not execute that vector shape against the pure kernel; it is not a mismatch candidate. Matching documented divergence ids, when present, are informational only.
 
-- **All-unsupported adapter rules (unsupported-shape limitations; adapter produces no verdict, so NOT adapter-executable)**: **6** rule(s) / **148** vector(s): `death.npc_kill_item_drop`, `event.seven_signs_festival_kill`, `exp.experience_table`, `progression.level_up_skills`, `prototype.geodata_model`, `sa.weapon_procs`.
-- Of these, existing test coverage keeps **1** rule(s) executable via existing tests (`exp.experience_table`); the remaining **5** are not executable by the current harness and fall through to known-divergence/uncovered/runtime-path mapping classes. None are adapter/blocking candidates until the pure shape is exposed or the vector spec changes.
+- **All-unsupported adapter rules (unsupported-shape limitations; adapter produces no verdict, so NOT adapter-executable)**: **7** rule(s) / **149** vector(s): `clan_war.period_and_cooldown`, `death.npc_kill_item_drop`, `event.seven_signs_festival_kill`, `exp.experience_table`, `progression.level_up_skills`, `prototype.geodata_model`, `sa.weapon_procs`.
+- Of these, existing test coverage keeps **1** rule(s) executable via existing tests (`exp.experience_table`); the remaining **6** are not executable by the current harness and fall through to known-divergence/uncovered/runtime-path mapping classes. None are adapter/blocking candidates until the pure shape is exposed or the vector spec changes.
 
 | Rule | Vectors | Adapter state | Matching divergence IDs | Assessment | Model correction | Messages |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -135,6 +135,7 @@ An unsupported vector means an adapter was selected for the rule but could not e
 | `seven_signs.cycle_periods` | 3 | partial (some vectors supported) | seven_signs.cycle_periods#1 | adapter limitation (not a mismatch); related documented divergence(s): seven_signs.cycle_periods#1 | - | seven_signs.cycle_periods: historical JS local-timezone divergence note |
 | `clan.title_and_crest` | 2 | partial (some vectors supported) | - | adapter limitation (not a mismatch); no matching reference divergence | - | clan.title_and_crest: crestId allocation/reset not computed by pure check_set_clan_crest; clan.title_and_crest: highRange crest ID allocator contract not computed by pure check_set_clan_crest |
 | `damage.target_modifiers` | 2 | partial (some vectors supported) | damage.target_modifiers#1, damage.target_modifiers#2, damage.target_modifiers#3, damage.target_modifiers#4 | adapter limitation (not a mismatch); related documented divergence(s): damage.target_modifiers#1, damage.target_modifiers#2, damage.target_modifiers#3, damage.target_modifiers#4 | - | damage.target_modifiers: static NPC data-audit vector |
+| `effect.expiry_persistence` | 2 | partial (some vectors supported) | effect.expiry_persistence#1 | adapter limitation (not a mismatch); related documented divergence(s): effect.expiry_persistence#1 | - | effect.expiry_persistence: live l2-server serialize/restore is still buffs-only (audit pending) |
 | `effect.impairment_gates` | 2 | partial (some vectors supported) | effect.impairment_gates#1, effect.impairment_gates#2 | adapter limitation (not a mismatch); related documented divergence(s): effect.impairment_gates#1, effect.impairment_gates#2 | - | effect.impairment_gates: fakeDeath gate lives in l2-server toggle_skills, not EffectImpairments |
 | `npc.ai.control_suspend` | 2 | partial (some vectors supported) | npc.ai.control_suspend#1 | adapter limitation (not a mismatch); related documented divergence(s): npc.ai.control_suspend#1 | - | fight-end/chase-restart action vector: no pure function models the action string |
 | `quest.quest_spawn_ownership` | 2 | partial (some vectors supported) | - | adapter limitation (not a mismatch); no matching reference divergence | - | quest.quest_spawn_ownership: session-local/template metadata audit vector |
@@ -142,8 +143,10 @@ An unsupported vector means an adapter was selected for the rule but could not e
 | `spawn.grand_boss_respawn` | 2 | partial (some vectors supported) | spawn.grand_boss_respawn#1 | adapter limitation (not a mismatch); related documented divergence(s): spawn.grand_boss_respawn#1 | - | spawn.grand_boss_respawn: prose nativeBehavior / RaidBossState schema audit |
 | `aggro.detection` | 1 | partial (some vectors supported) | aggro.detection#1 | adapter limitation (not a mismatch); related documented divergence(s): aggro.detection#1 | - | data-invariant aggro range table audit vector (data/Npcs/aggro-ranges.json) |
 | `alliance.management` | 1 | partial (some vectors supported) | alliance.management#1, alliance.management#2 | adapter limitation (not a mismatch); related documented divergence(s): alliance.management#1, alliance.management#2 | - | alliance.management: implementation gap/authority audit |
+| `arena.giran_zone` | 1 | partial (some vectors supported) | arena.giran_zone#1 | adapter limitation (not a mismatch); related documented divergence(s): arena.giran_zone#1 | - | arena.giran_zone: external lisvusArenaZones XML list not in data/ |
 | `clan.dissolve` | 1 | partial (some vectors supported) | - | adapter limitation (not a mismatch); no matching reference divergence | - | clan.dissolve: post-dissolve member/name-reuse contract not computed by pure check_clan_dissolve |
 | `clan_war.declaration_requirements` | 1 | partial (some vectors supported) | clan_war.declaration_requirements#1 | adapter limitation (not a mismatch); related documented divergence(s): clan_war.declaration_requirements#1 | - | pure war_declaration has no war-privilege parameter (privilege gate is l2-server runtime) |
+| `clan_war.period_and_cooldown` | 1 | all vectors unsupported (not executable) | clan_war.period_and_cooldown#1 | all 1 vector(s) unsupported: adapter-shape limitation, not adapter-executable; rule has no existing-test coverage, so it is not executable by the current harness; related documented divergence(s): cl... | - | clan_war.period_and_cooldown: policy-timer constants have no live war-timer runtime |
 | `crit.physical_skill` | 1 | partial (some vectors supported) | crit.physical_skill#1, crit.physical_skill#2 | adapter limitation (not a mismatch); related documented divergence(s): crit.physical_skill#1, crit.physical_skill#2 | - | crit.physical_skill: data-audit vector (no baseCritRate) |
 | `drop.ground_scatter_and_instances` | 1 | partial (some vectors supported) | drop.ground_scatter_and_instances#1, drop.ground_scatter_and_instances#2, drop.ground_scatter_and_instances#3 | adapter limitation (not a mismatch); related documented divergence(s): drop.ground_scatter_and_instances#1, drop.ground_scatter_and_instances#2, drop.ground_scatter_and_instances#3 | - | drop.ground_scatter_and_instances: RNG draw-order/geodata audit vector |
 | `effect.stack_displacement` | 1 | partial (some vectors supported) | - | adapter limitation (not a mismatch); no matching reference divergence | - | effect.stack_displacement: data-audit vector |
@@ -175,8 +178,8 @@ An unsupported vector means an adapter was selected for the rule but could not e
 
 ## 2. Rules without executor or test (clean-core handoff priority)
 
-Rules with no passing executor result (not executed by an existing test or adapter): **41**. Rules with no mapped executor (no existing test, no adapter): **41**. Grouped by `handoffPriority` from `mapping.json`: P0 **1**, P1 **2**, P2 **1**, none **312** (counts cover all rules; this section lists rules without a passing executor result).
-- Rules without a passing executor result by conformance class: data-only 17, known-divergence 12, model-only 10, runtime-path 2. `uncovered` rules have pure-core/vector material but no executor; `runtime-path` rules need a runtime harness or kernel extraction; `data-only` / `model-only` / `known-divergence` rules are not vector-executable by design.
+Rules with no passing executor result (not executed by an existing test or adapter): **33**. Rules with no mapped executor (no existing test, no adapter): **33**. Grouped by `handoffPriority` from `mapping.json`: P0 **1**, P1 **2**, P2 **1**, none **312** (counts cover all rules; this section lists rules without a passing executor result).
+- Rules without a passing executor result by conformance class: data-only 17, known-divergence 9, model-only 5, runtime-path 2. `uncovered` rules have pure-core/vector material but no executor; `runtime-path` rules need a runtime harness or kernel extraction; `data-only` / `model-only` / `known-divergence` rules are not vector-executable by design.
 
 ### P0 (1 rules)
 
@@ -190,23 +193,15 @@ Rules with no passing executor result (not executed by an existing test or adapt
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `quest.client_journal_condition` | D7 | runtime-path | not-executed | runtime-path: no pure-core executor (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); runtime implementation exists (2 symbol(s)) ... | 5 | - | none | https://github.com/TON14/L2Solo/issues/327 | - | runtime: crates/l2-server/src/game_server/quests.rs::active_quest_entries, crates/l2-server/src/game_server/quests.rs::on_quest_list |
 
-### none (39 rules)
+### none (31 rules)
 
 | Rule | Domain | Class | Status | Reason | Oracle vectors | Existing tests | Adapter | Issue | Model correction | Rust location |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `effect.expiry_persistence` | D3 | known-divergence | not-executed | known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) im... | 16 | - | none | https://github.com/TON14/L2Solo/issues/293 | - | runtime: crates/l2-server/src/game_server/effects.rs::prune_expired, crates/l2-server/src/game_server/effects.rs::serialize_effects_json, crates/l2-server/src/game_server/effects.rs::restore_effects_from_json, crates/l2-server/src/game_server/effects.rs::refresh_player_after_effect_change, crates/l2-server/src/game_server/effects.rs::tick_effects |
-| `skill.npc_skill_execution` | D3 | known-divergence | not-executed | known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) im... | 2 | - | none | https://github.com/TON14/L2Solo/issues/343 | - | runtime: crates/l2-server/src/game_server/combat.rs::tick_single_npc_combat, crates/l2-server/src/game_server/effects.rs::caster_land_stats, crates/l2-server/src/game_server/effects.rs::effect_target_land_info |
 | `summon.pet_cubic` | D3 | known-divergence | not-executed | known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) im... | 15 | - | none | https://github.com/TON14/L2Solo/issues/344 | - | runtime: crates/l2-server/src/game_server/summon.rs::validate_summon_use |
 | `npc.ai.combat_loop` | D4 | known-divergence | not-executed | known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) im... | 18 | - | none | https://github.com/TON14/L2Solo/issues/352 | - | runtime: crates/l2-server/src/game_server/combat.rs::tick_single_npc_combat, crates/l2-server/src/game_server/combat.rs::enter_npc_combat_impl |
 | `npc.ai.wander_return` | D4 | known-divergence | not-executed | known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) im... | 33 | - | none | https://github.com/TON14/L2Solo/issues/352 | - | not mapped in mapping.json |
-| `zone.arena_giran` | D4 | model-only | not-executed | model-only: no Rust implementation (rustImpl.pureCore and runtime are empty) and not a data-audit rule; 10 model/oracle vector(s) only (leanStatus=proven-compo... | 10 | - | none | https://github.com/TON14/L2Solo/issues/332 | - | not mapped in mapping.json |
-| `arena.buff_eligibility` | D5 | model-only | not-executed | model-only: no Rust implementation (rustImpl.pureCore and runtime are empty) and not a data-audit rule; 14 model/oracle vector(s) only (leanStatus=proven-compo... | 14 | - | none | https://github.com/TON14/L2Solo/issues/332 | - | not mapped in mapping.json |
-| `arena.combat_isolation` | D5 | model-only | not-executed | model-only: no Rust implementation (rustImpl.pureCore and runtime are empty) and not a data-audit rule; 15 model/oracle vector(s) only (leanStatus=proven-compo... | 15 | - | none | https://github.com/TON14/L2Solo/issues/332 | - | not mapped in mapping.json |
-| `arena.duel_state_machine` | D5 | model-only | not-executed | model-only: no Rust implementation (rustImpl.pureCore and runtime are empty) and not a data-audit rule; 32 model/oracle vector(s) only (leanStatus=proven-compo... | 32 | - | none | https://github.com/TON14/L2Solo/issues/332 | - | not mapped in mapping.json |
-| `arena.giran_zone` | D5 | model-only | not-executed | model-only: no Rust implementation (rustImpl.pureCore and runtime are empty) and not a data-audit rule; 12 model/oracle vector(s) only (leanStatus=proven-compo... | 12 | - | none | https://github.com/TON14/L2Solo/issues/332 | - | not mapped in mapping.json |
 | `clan_hall.auction_and_rent` | D6 | known-divergence | not-executed | known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) do... | 40 | - | none | https://github.com/TON14/L2Solo/issues/349 | - | not mapped in mapping.json |
 | `clan_hall.functions` | D6 | data-only | not-executed | data-only: data-audit snapshot rule (classification=data-verified, leanStatus=data-invariant) with 16 oracle vector(s) and no executable pure-core formula; ver... | 16 | - | none | https://github.com/TON14/L2Solo/issues/349 | - | not mapped in mapping.json |
-| `clan_war.period_and_cooldown` | D6 | known-divergence | not-executed | known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) re... | 1 | - | none | https://github.com/TON14/L2Solo/issues/334 | - | not mapped in mapping.json |
 | `fishing.activity` | D6 | model-only | not-executed | model-only: no Rust implementation (rustImpl.pureCore and runtime are empty) and not a data-audit rule; 1 model/oracle vector(s) only (leanStatus=proven-compon... | 1 | - | none | https://github.com/TON14/L2Solo/issues/348 | - | not mapped in mapping.json |
 | `manor.order_and_trade` | D6 | model-only | not-executed | model-only: no Rust implementation (rustImpl.pureCore and runtime are empty) and not a data-audit rule; 38 model/oracle vector(s) only (leanStatus=proven). | 38 | - | none | https://github.com/TON14/L2Solo/issues/348 | - | not mapped in mapping.json |
 | `noblesse.grant_and_status` | D6 | known-divergence | not-executed | known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) re... | 16 | - | none | https://github.com/TON14/L2Solo/issues/350 | - | not mapped in mapping.json |
@@ -236,7 +231,7 @@ Rules with no passing executor result (not executed by an existing test or adapt
 
 ## 3. Known divergences (reference only)
 
-Rules classified `known-divergence`: **15**; other rules that carry recorded divergence counts: **209** (per-rule counts are in `mapping.json` / `conformance-report.json`; entries themselves are not duplicated here).
+Rules classified `known-divergence`: **13**; other rules that carry recorded divergence counts: **211** (per-rule counts are in `mapping.json` / `conformance-report.json`; entries themselves are not duplicated here).
 
 The authoritative divergence records (with expected/actual, decision register and classification) live in `verification/c4/reference-divergences.json`, owned by Goal 5. This section intentionally does not duplicate those entries: consult that file for the actual divergences and decisions. Divergence ids matched to current adapter mismatches/unsupported vectors are cross-referenced in section 1.
 
@@ -244,9 +239,7 @@ The authoritative divergence records (with expected/actual, decision register an
 | --- | --- | --- | --- | --- | --- | --- |
 | `death.npc_kill_item_drop` | D1 | C4 non-karma NPC-killer death item-drop branch (PlayerRateDrop) | 2 | https://github.com/TON14/L2Solo/issues/342 | - | runtime: crates/l2-server/src/game_server/death.rs::apply_pk_death_drop |
 | `event.seven_signs_festival_kill` | D1 | Seven Signs Festival run NPC kill override and offerings | 2 | https://github.com/TON14/L2Solo/issues/333 | - | runtime: crates/l2-server/src/game_server/seven_signs.rs::SevenSignsState, crates/l2-server/src/game_server/kill_rewards.rs::on_npc_killed, crates/l2-server/src/game_server/death.rs::on_player_died |
-| `effect.expiry_persistence` | D3 | Effect expiry, logout persistence schema and restore behavior | 1 | https://github.com/TON14/L2Solo/issues/293 | - | runtime: crates/l2-server/src/game_server/effects.rs::prune_expired, crates/l2-server/src/game_server/effects.rs::serialize_effects_json, crates/l2-server/src/game_server/effects.rs::restore_effects_from_json, crates/l2-server/src/game_server/effects.rs::refresh_player_after_effect_change, crates/l2-server/src/game_server/effects.rs::tick_effects |
 | `sa.weapon_procs` | D3 | Weapon SA active critical/magic procs, HP/critical drains and Critical Anger | 2 | https://github.com/TON14/L2Solo/issues/329 | - | runtime: crates/l2-server/src/data_loader.rs::load_weapon_sa, crates/l2-server/src/game_server/combat.rs::start_player_melee_swing, crates/l2-server/src/game_server/skills.rs::tick_player_skill_cast |
-| `skill.npc_skill_execution` | D3 | NPC active skill execution and NPC-caster effect dispatch | 2 | https://github.com/TON14/L2Solo/issues/343 | - | runtime: crates/l2-server/src/game_server/combat.rs::tick_single_npc_combat, crates/l2-server/src/game_server/effects.rs::caster_land_stats, crates/l2-server/src/game_server/effects.rs::effect_target_land_info |
 | `summon.pet_cubic` | D3 | Pet and cubic summoning, control, feed/revive and cubic skill timers | 1 | https://github.com/TON14/L2Solo/issues/344 | - | runtime: crates/l2-server/src/game_server/summon.rs::validate_summon_use |
 | `npc.ai.combat_loop` | D4 | NPC combat loop thresholds, target switching and chase/path boundaries | 1 | https://github.com/TON14/L2Solo/issues/352 | - | runtime: crates/l2-server/src/game_server/combat.rs::tick_single_npc_combat, crates/l2-server/src/game_server/combat.rs::enter_npc_combat_impl |
 | `npc.ai.wander_return` | D4 | Random walk and return-home (C4 thresholds vs L2Solo caps) | 1 | https://github.com/TON14/L2Solo/issues/352 | - | not mapped in mapping.json |

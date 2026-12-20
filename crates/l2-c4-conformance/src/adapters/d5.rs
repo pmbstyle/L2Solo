@@ -42,6 +42,10 @@ pub fn adapter(rule: &str) -> Option<AdapterFn> {
         "party.loot_allocation" => Some(party_loot_allocation),
         "party.non_hostility" => Some(party_non_hostility),
         "command_channel.membership_invariants" => Some(command_channel_membership_invariants),
+        "arena.giran_zone" => Some(arena_giran_zone),
+        "arena.buff_eligibility" => Some(arena_buff_eligibility),
+        "arena.combat_isolation" => Some(arena_combat_isolation),
+        "arena.duel_state_machine" => Some(arena_duel_state_machine),
         _ => None,
     }
 }
@@ -1281,4 +1285,269 @@ fn command_channel_membership_invariants(vector: &Value) -> Outcome {
             "command_channel.membership_invariants: unknown scenario '{other}'"
         )),
     }
+}
+
+// ---------------------------------------------------------------------------
+// arena.giran_zone
+// ---------------------------------------------------------------------------
+
+fn arena_giran_zone(vector: &Value) -> Outcome {
+    let Some(inputs) = inputs_of(vector).filter(|v| v.is_object()) else {
+        return Outcome::Unsupported("missing inputs".into());
+    };
+    let Some(expected) = expected_of(vector).filter(|v| v.is_object()) else {
+        return Outcome::Unsupported("missing expected".into());
+    };
+    if expected.as_object().is_some_and(|m| m.is_empty()) {
+        return Outcome::Unsupported("arena.giran_zone: empty expected".into());
+    }
+    if inputs.get("source").is_some() {
+        return Outcome::Unsupported(
+            "arena.giran_zone: external lisvusArenaZones XML list not in data/".into(),
+        );
+    }
+    let coord = |key: &str| match inputs.get(key) {
+        Some(Value::Null) => Ok(f64::NAN),
+        Some(v) => v
+            .as_f64()
+            .ok_or_else(|| format!("arena.giran_zone: non-numeric {key}")),
+        None => Err(format!("arena.giran_zone: missing {key}")),
+    };
+    let (x, y, z) = match (coord("x"), coord("y"), coord("z")) {
+        (Ok(x), Ok(y), Ok(z)) => (x, y, z),
+        (Err(e), _, _) | (_, Err(e), _) | (_, _, Err(e)) => return Outcome::Unsupported(e),
+    };
+    finish_actual(
+        expected,
+        &json!({ "inside": l2_world_data::zones::is_in_giran_arena(x, y, z) }),
+    )
+}
+
+// ---------------------------------------------------------------------------
+// arena.buff_eligibility
+// ---------------------------------------------------------------------------
+
+fn arena_buff_eligibility(vector: &Value) -> Outcome {
+    use l2_hot_world_core::arena::{is_arena_buff_eligible, ArenaBuffInput};
+    let Some(inputs) = inputs_of(vector).filter(|v| v.is_object()) else {
+        return Outcome::Unsupported("missing inputs".into());
+    };
+    let Some(expected) = expected_of(vector).filter(|v| v.is_object()) else {
+        return Outcome::Unsupported("missing expected".into());
+    };
+    if expected.as_object().is_some_and(|m| m.is_empty()) {
+        return Outcome::Unsupported("arena.buff_eligibility: empty expected".into());
+    }
+    let Some(req) = (|| {
+        Some(ArenaBuffInput {
+            passive: b(inputs, "passive")?,
+            not_used_in_c4: b(inputs, "notUsedInC4")?,
+            self_target: b(inputs, "selfTarget")?,
+            buff_effect: b(inputs, "buffEffect")?,
+            effect_or_heal_pct: b(inputs, "effectOrHealPct")?,
+            toggle: b(inputs, "toggle")?,
+            self_effect: b(inputs, "selfEffect")?,
+            condition: b(inputs, "condition")?,
+            possession: b(inputs, "possession")?,
+            dagger_focus: b(inputs, "daggerFocus")?,
+            bad_stat: b(inputs, "badStat")?,
+            duration_positive: b(inputs, "durationPositive")?,
+            has_bonus: b(inputs, "hasBonus")?,
+        })
+    })() else {
+        return Outcome::Unsupported("arena.buff_eligibility: missing boolean flag".into());
+    };
+    finish_actual(expected, &json!({ "eligible": is_arena_buff_eligible(&req) }))
+}
+
+// ---------------------------------------------------------------------------
+// arena.combat_isolation
+// ---------------------------------------------------------------------------
+
+fn arena_combat_isolation(vector: &Value) -> Outcome {
+    use l2_hot_world_core::arena::{
+        evaluate_arena_combat_isolation, ArenaDuelState, ArenaInteractionInput,
+    };
+    let Some(inputs) = inputs_of(vector).filter(|v| v.is_object()) else {
+        return Outcome::Unsupported("missing inputs".into());
+    };
+    let Some(expected) = expected_of(vector).filter(|v| v.is_object()) else {
+        return Outcome::Unsupported("missing expected".into());
+    };
+    if expected.as_object().is_some_and(|m| m.is_empty()) {
+        return Outcome::Unsupported("arena.combat_isolation: empty expected".into());
+    }
+    if let (Some(att_kind), Some(vic_kind), Some(state_s), Some(entered)) = (
+        s(inputs, "attackerKind"),
+        s(inputs, "victimKind"),
+        s(inputs, "state"),
+        b(inputs, "entered"),
+    ) {
+        let Some(state) = ArenaDuelState::parse(state_s) else {
+            return Outcome::Unsupported(format!("arena.combat_isolation: unknown state '{state_s}'"));
+        };
+        let parse_kind = |k: &str| -> Option<(bool, bool)> {
+            match k {
+                "player" => Some((true, false)),
+                "summon_of_player" => Some((true, false)),
+                "bot" | "summon_of_bot" => Some((true, true)),
+                "outsider" => Some((false, false)),
+                _ => None,
+            }
+        };
+        let (Some((att_part, att_eph)), Some((vic_part, vic_eph))) =
+            (parse_kind(att_kind), parse_kind(vic_kind))
+        else {
+            return Outcome::Unsupported(format!(
+                "arena.combat_isolation: unknown actor kind '{att_kind}'/'{vic_kind}'"
+            ));
+        };
+        let (can_interact, suppress) = evaluate_arena_combat_isolation(&ArenaInteractionInput {
+            duel_active: state != ArenaDuelState::None,
+            state,
+            entered,
+            a_arena_participant: att_part,
+            b_arena_participant: vic_part,
+            a_resolves: att_part,
+            b_resolves: vic_part,
+            a_ephemeral: att_eph,
+            b_ephemeral: vic_eph,
+            a_eq_b: false,
+        });
+        return finish_actual(
+            expected,
+            &json!({
+                "canInteract": can_interact,
+                "suppressConsequences": suppress,
+                "flagSuppressed": suppress,
+                "tallySuppressed": suppress,
+                "pkDropSkipped": suppress,
+                "deathPenaltySuppressed": suppress,
+            }),
+        );
+    }
+    let Some(state_s) = s(inputs, "state") else {
+        return Outcome::Unsupported("arena.combat_isolation: missing state".into());
+    };
+    let Some(state) = ArenaDuelState::parse(state_s) else {
+        return Outcome::Unsupported(format!("arena.combat_isolation: unknown state '{state_s}'"));
+    };
+    let Some(inp) = (|| {
+        Some(ArenaInteractionInput {
+            duel_active: b(inputs, "duelActive")?,
+            state,
+            entered: b(inputs, "entered")?,
+            a_arena_participant: b(inputs, "aArenaParticipant")?,
+            b_arena_participant: b(inputs, "bArenaParticipant")?,
+            a_resolves: b(inputs, "aResolves")?,
+            b_resolves: b(inputs, "bResolves")?,
+            a_ephemeral: b(inputs, "aEphemeral")?,
+            b_ephemeral: b(inputs, "bEphemeral")?,
+            a_eq_b: b(inputs, "aEqB")?,
+        })
+    })() else {
+        return Outcome::Unsupported("arena.combat_isolation: missing interaction flags".into());
+    };
+    let (can_interact, suppress) = evaluate_arena_combat_isolation(&inp);
+    finish_actual(
+        expected,
+        &json!({
+            "canInteract": can_interact,
+            "suppressConsequences": suppress,
+        }),
+    )
+}
+
+// ---------------------------------------------------------------------------
+// arena.duel_state_machine
+// ---------------------------------------------------------------------------
+
+fn arena_duel_state_machine(vector: &Value) -> Outcome {
+    use l2_hot_world_core::arena::{
+        arena_duel_transition, arena_manager_heal_allowed, arena_prepare_timeout_fires,
+        can_choose_arena_buff_mode, can_use_arena_manager, try_select_arena_duel,
+        ArenaDuelAction, ArenaDuelState,
+    };
+    let Some(inputs) = inputs_of(vector).filter(|v| v.is_object()) else {
+        return Outcome::Unsupported("missing inputs".into());
+    };
+    let Some(expected) = expected_of(vector).filter(|v| v.is_object()) else {
+        return Outcome::Unsupported("missing expected".into());
+    };
+    if expected.as_object().is_some_and(|m| m.is_empty()) {
+        return Outcome::Unsupported("arena.duel_state_machine: empty expected".into());
+    }
+    if let (Some(state_s), Some(action_s)) = (s(inputs, "state"), s(inputs, "action")) {
+        let (Some(state), Some(action)) =
+            (ArenaDuelState::parse(state_s), ArenaDuelAction::parse(action_s))
+        else {
+            return Outcome::Unsupported("arena.duel_state_machine: unknown state/action".into());
+        };
+        let next = arena_duel_transition(state, action).map(|st| st.as_str());
+        return finish_actual(expected, &json!({ "next": next }));
+    }
+    if let Some(candidate) = i(inputs, "candidate") {
+        let active = match inputs.get("activeDuel") {
+            Some(Value::Null) | None => None,
+            Some(v) => match v.as_i64() {
+                Some(id) => Some(id),
+                None => return Outcome::Unsupported("arena.duel_state_machine: invalid activeDuel".into()),
+            },
+        };
+        let (after, refused) = try_select_arena_duel(active, candidate);
+        let mut actual = json!({ "activeDuel": after });
+        if let Some(msg) = refused {
+            actual["refused"] = json!(msg);
+        }
+        return finish_actual(expected, &actual);
+    }
+    if let (Some(in_arena), Some(dist)) = (b(inputs, "inArena"), inputs.get("distance").and_then(Value::as_f64)) {
+        return finish_actual(
+            expected,
+            &json!({ "canUseManager": can_use_arena_manager(in_arena, dist) }),
+        );
+    }
+    if let (Some(state_s), Some(entered)) = (s(inputs, "state"), b(inputs, "enteredArena")) {
+        let Some(state) = ArenaDuelState::parse(state_s) else {
+            return Outcome::Unsupported("arena.duel_state_machine: unknown state".into());
+        };
+        return finish_actual(
+            expected,
+            &json!({
+                "canChooseBuffMode": can_choose_arena_buff_mode(state, entered),
+                "managerHealAllowed": arena_manager_heal_allowed(state, entered),
+            }),
+        );
+    }
+    if let (Some(state_s), Some(elapsed)) = (s(inputs, "state"), i(inputs, "elapsedMs")) {
+        let Some(state) = ArenaDuelState::parse(state_s) else {
+            return Outcome::Unsupported("arena.duel_state_machine: unknown state".into());
+        };
+        return finish_actual(
+            expected,
+            &json!({ "timeoutFires": arena_prepare_timeout_fires(state, elapsed) }),
+        );
+    }
+    if b(inputs, "playerDies") == Some(true) {
+        let out = l2_hot_world_core::arena::evaluate_arena_duel_death(true);
+        return finish_actual(
+            expected,
+            &json!({
+                "state": out.next_state.map(|st| st.as_str()),
+                "arenaDeath": out.arena_death,
+                "botSurvives": out.bot_survives,
+            }),
+        );
+    }
+    if b(inputs, "botDies") == Some(true) {
+        let out = l2_hot_world_core::arena::evaluate_arena_duel_death(false);
+        return finish_actual(
+            expected,
+            &json!({
+                "state": out.next_state.map(|st| st.as_str()),
+                "botRevived": out.bot_revived,
+            }),
+        );
+    }
+    Outcome::Unsupported("arena.duel_state_machine: unrecognized shape".into())
 }

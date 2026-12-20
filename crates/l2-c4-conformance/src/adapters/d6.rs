@@ -77,6 +77,7 @@ pub fn adapter(rule: &str) -> Option<AdapterFn> {
         "rift.diamond_exchange" => Some(rift_diamond_exchange),
         "alliance.identity_and_relations" => Some(alliance_identity_and_relations),
         "alliance.management" => Some(alliance_management),
+        "clan_war.period_and_cooldown" => Some(clan_war_period_and_cooldown),
         _ => None,
     }
 }
@@ -2630,6 +2631,41 @@ fn alliance_management(vector: &Value) -> Outcome {
         return strict_cmp(expected, &actual);
     }
     Outcome::Unsupported("alliance.management: unrecognized shape".into())
+}
+
+// ---------------------------------------------------------------------------
+// clan_war.period_and_cooldown
+// ---------------------------------------------------------------------------
+
+fn clan_war_period_and_cooldown(vector: &Value) -> Outcome {
+    use l2_clan_core::clan_rules_ext::{
+        C4_SERVER_REDECLARE_COOLDOWN_CHECK, C4_WAR_REDECLARE_COOLDOWN_DAYS,
+        C4_WAR_REDECLARE_COOLDOWN_SEC, C4_WAR_TIMEOUT_MS, C4_WAR_TIMEOUT_SEC,
+        PRE_CUTOVER_JS_AUTO_EXPIRY,
+    };
+    let Some(inputs) = vector.get("inputs").filter(|v| v.is_object()) else {
+        return Outcome::Unsupported("missing inputs".into());
+    };
+    let Some(expected) = vector.get("expected").filter(|v| v.is_object()) else {
+        return Outcome::Unsupported("missing expected".into());
+    };
+    let Some(cfg) = inputs.get("config").and_then(Value::as_object) else {
+        return Outcome::Unsupported("clan_war.period_and_cooldown: missing config".into());
+    };
+    let (Some(redeclare_ms), Some(quiet_ms), Some(op_ms)) = (
+        cfg.get("redeclareCooldownMs").and_then(Value::as_i64),
+        cfg.get("quietWithdrawMs").and_then(Value::as_i64),
+        cfg.get("operationMs").and_then(Value::as_i64),
+    ) else {
+        return Outcome::Unsupported("clan_war.period_and_cooldown: invalid config timers".into());
+    };
+    if redeclare_ms < 0 || quiet_ms < 0 || op_ms < 0 {
+        return Outcome::Unsupported("clan_war.period_and_cooldown: negative config timer".into());
+    }
+    let _ = (expected, C4_WAR_TIMEOUT_SEC, C4_WAR_TIMEOUT_MS, C4_SERVER_REDECLARE_COOLDOWN_CHECK, C4_WAR_REDECLARE_COOLDOWN_SEC, C4_WAR_REDECLARE_COOLDOWN_DAYS, PRE_CUTOVER_JS_AUTO_EXPIRY);
+    Outcome::Unsupported(
+        "clan_war.period_and_cooldown: policy-timer constants have no live war-timer runtime".into(),
+    )
 }
 
 #[allow(dead_code)]

@@ -197,6 +197,12 @@ pub const WAR_MIN_LEVEL: u32 = 3;
 pub const WAR_MIN_MEMBERS: u32 = 15;
 pub const WAR_MAX_DECLARATIONS: u32 = 30;
 pub const WAR_CLAN_WAR_PRIVILEGE: u32 = 1024;
+pub const C4_WAR_TIMEOUT_SEC: u64 = 86_400;
+pub const C4_WAR_TIMEOUT_MS: u64 = C4_WAR_TIMEOUT_SEC * 1_000;
+pub const C4_WAR_REDECLARE_COOLDOWN_DAYS: u32 = 5;
+pub const C4_WAR_REDECLARE_COOLDOWN_SEC: u64 = (C4_WAR_REDECLARE_COOLDOWN_DAYS as u64) * 86_400;
+pub const C4_SERVER_REDECLARE_COOLDOWN_CHECK: bool = false;
+pub const PRE_CUTOVER_JS_AUTO_EXPIRY: bool = false;
 
 #[inline]
 pub fn war_is_valid_id(value: f64) -> bool {

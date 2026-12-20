@@ -19,12 +19,13 @@ pub mod shots;
 pub mod damage_modifiers;
 pub use effects::{
     abnormal_mask_for_key, apply_base_stat_mod, can_attack, can_cast, can_move,
-    can_use_basic_action, check_effect_displacement, included_in_buff_count, limit_packet_effects,
-    npc_effect_adjusted, ordered_effect_indices, resolve_effect_stack_order, select_slot_evictions,
-    EffectImpairments, EffectKind, EffectStackMeta, EffectStatModifiers,
-    ABNORMAL_MASK_BLEED, ABNORMAL_MASK_PARALYZE, ABNORMAL_MASK_PETRIFICATION, ABNORMAL_MASK_POISON,
-    ABNORMAL_MASK_ROOT, ABNORMAL_MASK_SILENCE, ABNORMAL_MASK_SLEEP, ABNORMAL_MASK_STUN,
-    BUFF_LIMIT, DEBUFF_RESERVED_SLOTS, PARTY_PACKET_LIMIT, SELF_PACKET_LIMIT,
+    can_use_basic_action, check_effect_displacement, included_in_buff_count, is_effect_active,
+    limit_packet_effects, npc_effect_adjusted, ordered_effect_indices, resolve_effect_stack_order,
+    select_slot_evictions, should_persist_effect_all, EffectImpairments, EffectKind,
+    EffectStackMeta, EffectStatModifiers, ABNORMAL_MASK_BLEED, ABNORMAL_MASK_PARALYZE,
+    ABNORMAL_MASK_PETRIFICATION, ABNORMAL_MASK_POISON, ABNORMAL_MASK_ROOT, ABNORMAL_MASK_SILENCE,
+    ABNORMAL_MASK_SLEEP, ABNORMAL_MASK_STUN, BUFF_LIMIT, DEBUFF_RESERVED_SLOTS, PARTY_PACKET_LIMIT,
+    PERSISTED_EFFECT_FIELDS, SELF_PACKET_LIMIT,
 };
 pub use damage_modifiers::{
     element_vuln_stat, is_playable_entity_id, is_undead_trait, pvp_multiplier, race_stat,

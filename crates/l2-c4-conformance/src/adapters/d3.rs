@@ -140,6 +140,8 @@ pub fn adapter(rule: &str) -> Option<AdapterFn> {
         "skillreq.conditions_and_reagents" => Some(skillreq_conditions_and_reagents),
         "req.condition_flags" => Some(req_condition_flags),
         "skill.toggle_lifecycle" => Some(skill_toggle_lifecycle),
+        "effect.expiry_persistence" => Some(effect_expiry_persistence),
+        "skill.npc_skill_execution" => Some(skill_npc_skill_execution),
         "summon.servitor_lifecycle" => Some(summon_servitor_lifecycle),
         _ => None,
     }
@@ -3792,4 +3794,483 @@ fn skill_recall_escape(vector: &Value) -> Outcome {
     let mut diffs = Vec::new();
     cmp_value("out", exp, &actual, &mut diffs);
     finish(diffs)
+}
+
+fn npc_skill_dir_audit() -> Result<&'static Value, String> {
+    static CACHE: OnceLock<Result<Value, String>> = OnceLock::new();
+    let res = CACHE.get_or_init(|| {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/Npcs/Skills");
+        let entries = std::fs::read_dir(&dir)
+            .map_err(|err| format!("cannot read data/Npcs/Skills: {err}"))?;
+        let mut names = Vec::new();
+        for entry in entries {
+            let entry = entry.map_err(|err| format!("read_dir entry: {err}"))?;
+            let Some(name) = entry.file_name().to_str().map(str::to_string) else {
+                continue;
+            };
+            if name.ends_with(".json") {
+                names.push(name);
+            }
+        }
+        names.sort();
+        let mut binding_count: usize = 0;
+        let mut unique_npc_ids = std::collections::BTreeSet::new();
+        let mut skill_def_ids: Vec<i64> = Vec::new();
+        for name in &names {
+            let raw = std::fs::read_to_string(dir.join(name))
+                .map_err(|err| format!("cannot read {name}: {err}"))?;
+            let parsed: Value = serde_json::from_str(&raw)
+                .map_err(|err| format!("cannot parse {name}: {err}"))?;
+            let Some(rows) = parsed.as_array() else {
+                continue;
+            };
+            if name == "active.json" {
+                for row in rows {
+                    if let Some(id) = row
+                        .get("selfId")
+                        .or_else(|| row.get("id"))
+                        .and_then(Value::as_i64)
+                    {
+                        skill_def_ids.push(id);
+                    }
+                }
+                continue;
+            }
+            for row in rows {
+                if let (Some(npc_id), Some(_)) = (
+                    row.get("npcId").and_then(Value::as_i64),
+                    row.get("skillId"),
+                ) {
+                    binding_count = binding_count.saturating_add(1);
+                    unique_npc_ids.insert(npc_id);
+                }
+            }
+        }
+        skill_def_ids.sort();
+        Ok(json!({
+            "fileCount": names.len(),
+            "bindingCount": binding_count,
+            "uniqueNpcIds": unique_npc_ids.len(),
+            "skillDefCount": skill_def_ids.len(),
+            "skillDefIds": skill_def_ids,
+        }))
+    });
+    res.as_ref().map_err(Clone::clone)
+}
+
+fn skill_npc_skill_execution(vector: &Value) -> Outcome {
+    let Some(inputs) = inputs_of(vector).filter(|v| v.is_object()) else {
+        return Outcome::Unsupported("missing inputs".into());
+    };
+    let Some(exp) = expected_of(vector).filter(|v| v.is_object()) else {
+        return Outcome::Unsupported("missing expected".into());
+    };
+    if exp.as_object().is_some_and(|m| m.is_empty()) {
+        return Outcome::Unsupported("skill.npc_skill_execution: empty expected".into());
+    }
+    if s(inputs, "audit") == Some("data/Npcs/Skills") {
+        let audit = match npc_skill_dir_audit() {
+            Ok(v) => v,
+            Err(err) => return Outcome::Unsupported(err),
+        };
+        let mut diffs = Vec::new();
+        cmp_value("out", exp, audit, &mut diffs);
+        return finish(diffs);
+    }
+    if opt_f(inputs, "baseChance").is_some() {
+        if !exp.get("chance").and_then(Value::as_f64).is_some_and(f64::is_finite) {
+            return Outcome::Unsupported(
+                "skill.npc_skill_execution: missing or non-numeric expected.chance".into(),
+            );
+        }
+        return hit_effect_land(vector);
+    }
+    Outcome::Unsupported("skill.npc_skill_execution: unrecognized shape".into())
+}
+
+fn normalize_persisted_effect(raw: &Value) -> Option<Value> {
+    let obj = raw.as_object()?;
+    let key = obj.get("key")?.as_str()?;
+    let id = obj.get("id")?.as_i64()?;
+    let level = obj.get("level")?.as_i64()?;
+    let eff_type = obj.get("type")?.as_str()?;
+    let name = obj.get("name")?.as_str()?;
+    let category = obj.get("category")?.as_str()?;
+    let stack_family = match obj.get("stackFamily") {
+        None | Some(Value::Null) => Value::Null,
+        Some(v @ Value::String(_)) => v.clone(),
+        Some(_) => return None,
+    };
+    let stack_order = obj.get("stackOrder").filter(|v| v.as_f64().is_some_and(f64::is_finite))?.clone();
+    let dispellable = obj.get("dispellable")?.as_bool()?;
+    let toggle = obj.get("toggle")?.as_bool()?;
+    let toggle_active = match obj.get("toggleActive") {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(b)) => *b,
+        Some(_) => return None,
+    };
+    let toggle_mp_drain = match obj.get("toggleMpDrain") {
+        None | Some(Value::Null) => Value::Null,
+        Some(v @ Value::Object(_)) => v.clone(),
+        Some(_) => return None,
+    };
+    let stats = match obj.get("stats") {
+        None => json!({}),
+        Some(v @ Value::Object(_)) => v.clone(),
+        Some(_) => return None,
+    };
+    let conditional_stats = match obj.get("conditionalStats") {
+        None => json!([]),
+        Some(v @ Value::Array(_)) => v.clone(),
+        Some(_) => return None,
+    };
+    let expires_at = match obj.get("expiresAt") {
+        None | Some(Value::Null) => Value::Null,
+        Some(v) if v.as_u64().is_some() => v.clone(),
+        Some(_) => return None,
+    };
+    let periodic = match obj.get("periodic") {
+        None | Some(Value::Null) => Value::Null,
+        Some(v @ Value::Object(_)) => v.clone(),
+        Some(_) => return None,
+    };
+    let sequence = obj.get("sequence")?.as_i64()?;
+    Some(json!({
+        "key": key,
+        "id": id,
+        "level": level,
+        "type": eff_type,
+        "name": name,
+        "category": category,
+        "stackFamily": stack_family,
+        "stackOrder": stack_order,
+        "dispellable": dispellable,
+        "toggle": toggle,
+        "toggleActive": toggle_active,
+        "toggleMpDrain": toggle_mp_drain,
+        "stats": stats,
+        "conditionalStats": conditional_stats,
+        "expiresAt": expires_at,
+        "periodic": periodic,
+        "sequence": sequence,
+    }))
+}
+
+fn build_effect_stack_meta<'a>(
+    row: &'a Value,
+    fallback_seq: u64,
+) -> Result<l2_hot_combat_core::EffectStackMeta<'a>, String> {
+    use l2_hot_combat_core::{EffectKind, EffectStackMeta};
+    let key = row
+        .get("key")
+        .and_then(Value::as_str)
+        .ok_or_else(|| "row missing string key".to_string())?;
+    let id = match row.get("id") {
+        None | Some(Value::Null) => 0u32,
+        Some(v) => v
+            .as_u64()
+            .and_then(|n| u32::try_from(n).ok())
+            .ok_or_else(|| "row has invalid id".to_string())?,
+    };
+    let level = match row.get("level") {
+        None | Some(Value::Null) => 1i32,
+        Some(v) => v
+            .as_i64()
+            .and_then(|n| i32::try_from(n).ok())
+            .ok_or_else(|| "row has invalid level".to_string())?,
+    };
+    let debuff_flag = match row.get("debuff") {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(b)) => *b,
+        Some(_) => return Err("row has invalid debuff flag".to_string()),
+    };
+    let type_str = match row.get("type") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(s)) => Some(s.as_str()),
+        Some(_) => return Err("row has invalid type".to_string()),
+    };
+    let kind = if debuff_flag || type_str == Some("debuff") {
+        EffectKind::Debuff
+    } else {
+        EffectKind::Buff
+    };
+    let stack_family = match row.get("stackFamily") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(s)) => Some(s.as_str()),
+        Some(_) => return Err("row has invalid stackFamily".to_string()),
+    };
+    let stack_order = match row.get("stackOrder") {
+        None | Some(Value::Null) => 0.0,
+        Some(v) => v
+            .as_f64()
+            .filter(|n| n.is_finite())
+            .ok_or_else(|| "row has invalid stackOrder".to_string())?,
+    };
+    let toggle = match row.get("toggle") {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(b)) => *b,
+        Some(_) => return Err("row has invalid toggle".to_string()),
+    };
+    let sequence = match row.get("sequence") {
+        None | Some(Value::Null) => fallback_seq,
+        Some(v) => v
+            .as_u64()
+            .ok_or_else(|| "row has invalid sequence".to_string())?,
+    };
+    Ok(EffectStackMeta {
+        key,
+        id,
+        level,
+        kind,
+        stack_family,
+        stack_order,
+        toggle,
+        sequence,
+    })
+}
+
+fn effect_expiry_persistence(vector: &Value) -> Outcome {
+    use l2_hot_combat_core::{
+        check_effect_displacement, is_effect_active, should_persist_effect_all,
+    };
+    let Some(inputs) = inputs_of(vector).filter(|v| v.is_object()) else {
+        return Outcome::Unsupported("missing inputs".into());
+    };
+    let Some(exp) = expected_of(vector).filter(|v| v.is_object()) else {
+        return Outcome::Unsupported("missing expected".into());
+    };
+    if exp.as_object().is_some_and(|m| m.is_empty()) {
+        return Outcome::Unsupported("effect.expiry_persistence: empty expected".into());
+    }
+    if inputs.get("audit").is_some() {
+        return Outcome::Unsupported(
+            "effect.expiry_persistence: live l2-server serialize/restore is still buffs-only (audit pending)".into(),
+        );
+    }
+    if let (Some(exp_at), Some(now_ms)) = (
+        inputs.get("expiresAt").and_then(Value::as_u64),
+        inputs.get("nowMs").and_then(Value::as_u64),
+    ) {
+        let mut diffs = Vec::new();
+        cmp_value(
+            "out",
+            exp,
+            &json!({ "active": is_effect_active(Some(exp_at), now_ms) }),
+            &mut diffs,
+        );
+        return finish(diffs);
+    }
+    let Some(now_ms) = inputs.get("nowMs").and_then(Value::as_u64) else {
+        return Outcome::Unsupported("effect.expiry_persistence: missing nowMs".into());
+    };
+    if let Some(effects) = inputs.get("effects").and_then(Value::as_array) {
+        let mut persisted = Vec::new();
+        let mut includes_buffs = false;
+        let mut includes_debuffs = false;
+        let mut includes_toggles = false;
+        let mut includes_periodic = false;
+        let mut expired_excluded = false;
+        for row in effects {
+            let exp_opt = match row.get("expiresAt") {
+                Some(Value::Null) | None => None,
+                Some(v) => match v.as_u64() {
+                    Some(n) => Some(n),
+                    None => {
+                        return Outcome::Unsupported(
+                            "effect.expiry_persistence: invalid expiresAt".into(),
+                        );
+                    }
+                },
+            };
+            if !should_persist_effect_all(exp_opt, now_ms) {
+                expired_excluded = true;
+                continue;
+            }
+            let Some(norm) = normalize_persisted_effect(row) else {
+                return Outcome::Unsupported(
+                    "effect.expiry_persistence: incomplete effect row".into(),
+                );
+            };
+            match norm.get("type").and_then(Value::as_str) {
+                Some("buff") => includes_buffs = true,
+                Some("debuff") => includes_debuffs = true,
+                Some("toggle") => includes_toggles = true,
+                _ => {}
+            }
+            if norm.get("toggle").and_then(Value::as_bool) == Some(true) {
+                includes_toggles = true;
+            }
+            if norm.get("periodic").is_some_and(|v| !v.is_null()) {
+                includes_periodic = true;
+            }
+            persisted.push(norm);
+        }
+        let fields = if persisted.is_empty() {
+            Vec::new()
+        } else {
+            l2_hot_combat_core::PERSISTED_EFFECT_FIELDS.to_vec()
+        };
+        let first_disp = persisted
+            .first()
+            .and_then(|v| v.get("dispellable"))
+            .cloned()
+            .unwrap_or(Value::Null);
+        let first_family = persisted
+            .first()
+            .and_then(|v| v.get("stackFamily"))
+            .cloned()
+            .unwrap_or(Value::Null);
+        let first_order = persisted
+            .first()
+            .and_then(|v| v.get("stackOrder"))
+            .cloned()
+            .unwrap_or(Value::Null);
+        let first_exp = persisted
+            .first()
+            .and_then(|v| v.get("expiresAt"))
+            .cloned()
+            .unwrap_or(Value::Null);
+        let actual = json!({
+            "persisted": persisted,
+            "count": persisted.len(),
+            "includesBuffs": includes_buffs,
+            "includesDebuffs": includes_debuffs,
+            "includesToggles": includes_toggles,
+            "includesPeriodic": includes_periodic,
+            "expiredExcluded": expired_excluded,
+            "fields": fields,
+            "dispellable": first_disp,
+            "stackFamily": first_family,
+            "stackOrder": first_order,
+            "expiresAt": first_exp,
+        });
+        let mut diffs = Vec::new();
+        cmp_value("out", exp, &actual, &mut diffs);
+        return finish(diffs);
+    }
+    if let Some(serialized) = inputs.get("serialized").and_then(Value::as_array) {
+        let mut expired_excluded_keys: Vec<String> = Vec::new();
+        let mut boundary_excluded = false;
+        let mut candidates: Vec<(u64, usize, &Value)> = Vec::new();
+        for (idx, row) in serialized.iter().enumerate() {
+            let Some(key) = row.get("key").and_then(Value::as_str) else {
+                return Outcome::Unsupported("effect.expiry_persistence: row missing key".into());
+            };
+            let exp_opt = match row.get("expiresAt") {
+                Some(Value::Null) | None => None,
+                Some(v) => match v.as_u64() {
+                    Some(n) => Some(n),
+                    None => {
+                        return Outcome::Unsupported(
+                            "effect.expiry_persistence: invalid serialized expiresAt".into(),
+                        );
+                    }
+                },
+            };
+            if !is_effect_active(exp_opt, now_ms) {
+                if exp_opt == Some(now_ms) {
+                    boundary_excluded = true;
+                }
+                expired_excluded_keys.push(key.to_string());
+                continue;
+            }
+            let seq = match row.get("sequence") {
+                None | Some(Value::Null) => idx as u64,
+                Some(v) => match v.as_u64() {
+                    Some(n) => n,
+                    None => {
+                        return Outcome::Unsupported(
+                            "effect.expiry_persistence: invalid serialized sequence".into(),
+                        );
+                    }
+                },
+            };
+            candidates.push((seq, idx, row));
+        }
+        candidates.sort_by_key(|(seq, idx, _)| (*seq, *idx));
+
+        let mut active: Vec<(u64, &Value)> = Vec::new();
+        let mut removed_keys: Vec<String> = Vec::new();
+        let mut blocked_keys: Vec<String> = Vec::new();
+        for (seq, _, row) in candidates {
+            let incoming = match build_effect_stack_meta(row, seq) {
+                Ok(m) => m,
+                Err(msg) => return Outcome::Unsupported(format!("effect.expiry_persistence: {msg}")),
+            };
+            let mut existing_meta = Vec::with_capacity(active.len());
+            for (es, er) in &active {
+                match build_effect_stack_meta(er, *es) {
+                    Ok(m) => existing_meta.push(m),
+                    Err(msg) => return Outcome::Unsupported(format!("effect.expiry_persistence: {msg}")),
+                }
+            }
+            let Some(mut to_remove) = check_effect_displacement(&existing_meta, &incoming) else {
+                blocked_keys.push(incoming.key.to_string());
+                continue;
+            };
+            to_remove.sort_unstable();
+            for ei in to_remove.into_iter().rev() {
+                if let Some(rk) = active.remove(ei).1.get("key").and_then(Value::as_str) {
+                    removed_keys.push(rk.to_string());
+                }
+            }
+            active.push((seq, row));
+        }
+
+        let restored_keys: Vec<String> = active
+            .iter()
+            .filter_map(|(_, e)| e.get("key").and_then(Value::as_str).map(str::to_string))
+            .collect();
+        let first = active.first().map(|(_, r)| *r);
+        let periodic = first.and_then(|e| e.get("periodic")).filter(|v| !v.is_null());
+        let mp_drain = first
+            .and_then(|e| e.get("toggleMpDrain"))
+            .cloned()
+            .unwrap_or(Value::Null);
+        let toggle_active = first
+            .and_then(|e| e.get("toggleActive"))
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        let toggle = first
+            .and_then(|e| e.get("toggle"))
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        let expires_at = first
+            .and_then(|e| e.get("expiresAt"))
+            .cloned()
+            .unwrap_or(Value::Null);
+        let mut actual = json!({
+            "restoredKeys": restored_keys,
+            "expiredExcludedKeys": expired_excluded_keys,
+            "boundaryExcluded": boundary_excluded,
+            "removedKeys": removed_keys,
+            "blockedKeys": blocked_keys,
+            "stackDisplacementReapplied": !removed_keys.is_empty(),
+            "periodicNeverNone": periodic.is_some(),
+            "toggle": toggle,
+            "toggleActive": toggle_active,
+            "expiresAt": expires_at,
+            "mpDrain": mp_drain,
+            "mpDrainContinues": !mp_drain.is_null() && toggle_active,
+            "persistsWithoutExpiry": toggle && toggle_active && expires_at.is_null(),
+        });
+        if let Some(p) = periodic {
+            for field in [
+                "periodicKind",
+                "intervalMs",
+                "remainingMs",
+                "phaseMs",
+                "nextTickAt",
+                "remainingTicks",
+            ] {
+                if let Some(val) = p.get(field) {
+                    actual[field] = val.clone();
+                }
+            }
+        }
+        let mut diffs = Vec::new();
+        cmp_value("out", exp, &actual, &mut diffs);
+        return finish(diffs);
+    }
+    Outcome::Unsupported("effect.expiry_persistence: unrecognized shape".into())
 }
