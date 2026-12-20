@@ -7,20 +7,20 @@
     "timestamps": false,
     "inputs": {
       "mapping.json": {
-        "sha256": "8a41b34670a7595b35a04feb35e5951d910988efccf20c43ab3b0951fd790a7d",
-        "bytes": 632398
+        "sha256": "e97e56b9ec9b8367dcf5bac31a522f317f21d77dcae3930bde7e5ad13602068d",
+        "bytes": 631563
       },
       "adapter-results.json": {
-        "sha256": "f15c7f778c20fa6f69c5a61a80ea91b0f485ca5cbc803dc4d7c4416f75cac41b",
-        "bytes": 234500
+        "sha256": "e0a657457ac8c40aab3a74112fceae8be57c79b6ad288df1796ee59d19069c86",
+        "bytes": 236529
       },
       "existing-test-results.json": {
         "sha256": "b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6",
         "bytes": 6341
       },
       "blocking-rules.json": {
-        "sha256": "152ed892f81cff8031355426e67af88a04f90d9dd71c8b589c5a8f7923d80a5f",
-        "bytes": 6560
+        "sha256": "92c5d42d38d6ad2037fc8c82918ff6f2b802d9e2c6f277da3f5a627c00bcef39",
+        "bytes": 6495
       },
       "handoff-notes.md": {
         "sha256": "fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e",
@@ -43,17 +43,17 @@
   "summary": {
     "rules": {
       "total": 316,
-      "executed": 283,
-      "notExecuted": 33,
+      "executed": 287,
+      "notExecuted": 29,
       "byStatus": {
-        "pass": 190,
+        "pass": 191,
         "fail": 4,
-        "unsupported": 89,
-        "not-executed": 33
+        "unsupported": 92,
+        "not-executed": 29
       },
       "byConformanceClass": {
-        "vector-executable": 277,
-        "known-divergence": 13,
+        "vector-executable": 281,
+        "known-divergence": 9,
         "uncovered": 1,
         "runtime-path": 3,
         "data-only": 17,
@@ -73,11 +73,11 @@
     "oracleVectors": {
       "files": 103,
       "total": 7428,
-      "adapterHandled": 7036,
-      "adapterSupported": 6461,
-      "adapterPass": 6451,
+      "adapterHandled": 7121,
+      "adapterSupported": 6537,
+      "adapterPass": 6527,
       "adapterFail": 10,
-      "adapterUnsupported": 575,
+      "adapterUnsupported": 584,
       "executableByExistingOracleTests": 626,
       "fileLevelByExistingOracleTests": 626,
       "executedByExistingOracleTests": 549,
@@ -100,16 +100,16 @@
         "vectorsUpperBound": 495
       },
       "union": {
-        "lowerBound": 6515,
-        "upperBound": 6515,
+        "lowerBound": 6591,
+        "upperBound": 6591,
         "exact": true
       },
       "coverage": {
-        "adapterVerdictPct": 86.98,
-        "adapterHandledPct": 94.72,
+        "adapterVerdictPct": 88,
+        "adapterHandledPct": 95.87,
         "existingOracleTestsPct": 7.39,
-        "combinedLowerBoundPct": 87.71,
-        "combinedUpperBoundPct": 87.71
+        "combinedLowerBoundPct": 88.73,
+        "combinedUpperBoundPct": 88.73
       },
       "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7428 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
     },
@@ -123,20 +123,20 @@
     },
     "adapters": {
       "rules": 316,
-      "rulesWithAdapter": 280,
-      "rulesExecuted": 280,
-      "rulesSupported": 273,
-      "rulesFullyPassing": 187,
+      "rulesWithAdapter": 284,
+      "rulesExecuted": 284,
+      "rulesSupported": 277,
+      "rulesFullyPassing": 188,
       "rulesWithFailures": 4,
-      "rulesWithUnsupported": 90,
+      "rulesWithUnsupported": 93,
       "rulesAllUnsupported": 7,
       "vectors": 7428,
-      "executed": 7036,
-      "supported": 6461,
-      "rulesWithAdapterExecution": 273,
-      "pass": 6451,
+      "executed": 7121,
+      "supported": 6537,
+      "rulesWithAdapterExecution": 277,
+      "pass": 6527,
       "fail": 10,
-      "unsupported": 575
+      "unsupported": 584
     },
     "failures": {
       "adapter": 10,
@@ -159,14 +159,14 @@
       "openRules": 0
     },
     "unsupported": {
-      "vectors": 575,
-      "rules": 90,
+      "vectors": 584,
+      "rules": 93,
       "allUnsupportedRules": 7,
       "allUnsupportedVectors": 149
     },
     "uncovered": {
       "rules": 1,
-      "noExecutorRules": 33,
+      "noExecutorRules": 29,
       "mappingTotal": 1
     },
     "handoff": {
@@ -178,7 +178,7 @@
     },
     "blocking": {
       "configured": true,
-      "rules": 190,
+      "rules": 191,
       "status": "pass",
       "existingTestsPass": true,
       "violations": 0
@@ -187,11 +187,11 @@
   "groups": {
     "advisory": {
       "description": "All mapped rules that are not listed in blocking-rules.json, together with adapter vector mismatches, unsupported vectors, uncovered/handoff items and runtime-path rules, are advisory: reported in conformance-report.{json,md} and uploaded as a CI artifact, but never fail the workflow.",
-      "ruleCount": 126
+      "ruleCount": 125
     },
     "blocking": {
       "description": "Blocking gate: the six existing C4 Rust conformance test binaries (always blocking and also exercised by pr-checks.yml) plus every rule id listed in blocking-rules.json. A blocking run fails when any existing test fails or the run is incomplete, or when any listed rule has a failing/unsupported vector or no passing executor result.",
-      "ruleCount": 190,
+      "ruleCount": 191,
       "rules": [
         "adena.wire_cap",
         "aggro.festival_swarm",
@@ -283,6 +283,7 @@
         "movement.stop_move",
         "movement.underground_snap",
         "movement.validate_position",
+        "npc.ai.wander_return",
         "party.distribution_mode",
         "party.group_scope",
         "party.loot_allocation",
@@ -396,35 +397,35 @@
   },
   "byConformanceClass": {
     "vector-executable": {
-      "rules": 277,
-      "executed": 277,
+      "rules": 281,
+      "executed": 281,
       "notExecuted": 0,
-      "passing": 190,
+      "passing": 191,
       "failing": 4,
-      "unsupported": 83,
+      "unsupported": 86,
       "byStatus": {
-        "pass": 190,
+        "pass": 191,
         "fail": 4,
-        "unsupported": 83,
+        "unsupported": 86,
         "not-executed": 0
       },
       "oracleVectors": {
-        "total": 7038,
+        "total": 7123,
         "executableByExistingOracleTests": 626,
         "executedByExistingOracleTests": 549,
-        "adapterHandled": 6965,
-        "adapterSupported": 6461,
-        "unionLowerBound": 6515,
-        "unionUpperBound": 6515
+        "adapterHandled": 7050,
+        "adapterSupported": 6537,
+        "unionLowerBound": 6591,
+        "unionUpperBound": 6591
       },
       "adapter": {
-        "rulesWithAdapter": 274,
-        "rulesExecuted": 274,
-        "supported": 6461,
-        "executed": 6965,
-        "pass": 6451,
+        "rulesWithAdapter": 278,
+        "rulesExecuted": 278,
+        "supported": 6537,
+        "executed": 7050,
+        "pass": 6527,
         "fail": 10,
-        "unsupported": 504,
+        "unsupported": 513,
         "allUnsupportedRules": 1
       },
       "existingTests": {
@@ -435,12 +436,12 @@
         "failedTests": 0,
         "missingTestRefs": 0
       },
-      "percentOfRules": 87.66
+      "percentOfRules": 88.92
     },
     "known-divergence": {
-      "rules": 13,
+      "rules": 9,
       "executed": 4,
-      "notExecuted": 9,
+      "notExecuted": 5,
       "passing": 0,
       "failing": 0,
       "unsupported": 4,
@@ -448,10 +449,10 @@
         "pass": 0,
         "fail": 0,
         "unsupported": 4,
-        "not-executed": 9
+        "not-executed": 5
       },
       "oracleVectors": {
-        "total": 240,
+        "total": 155,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 48,
@@ -477,7 +478,7 @@
         "failedTests": 0,
         "missingTestRefs": 0
       },
-      "percentOfRules": 4.11
+      "percentOfRules": 2.85
     },
     "uncovered": {
       "rules": 1,
@@ -741,34 +742,34 @@
     },
     "D3": {
       "rules": 71,
-      "executed": 70,
-      "notExecuted": 1,
+      "executed": 71,
+      "notExecuted": 0,
       "passing": 42,
       "failing": 0,
-      "unsupported": 28,
+      "unsupported": 29,
       "byStatus": {
         "pass": 42,
         "fail": 0,
-        "unsupported": 28,
-        "not-executed": 1
+        "unsupported": 29,
+        "not-executed": 0
       },
       "oracleVectors": {
         "total": 2244,
         "executableByExistingOracleTests": 78,
         "executedByExistingOracleTests": 78,
-        "adapterHandled": 2221,
-        "adapterSupported": 2052,
-        "unionLowerBound": 2058,
-        "unionUpperBound": 2058
+        "adapterHandled": 2236,
+        "adapterSupported": 2066,
+        "unionLowerBound": 2072,
+        "unionUpperBound": 2072
       },
       "adapter": {
-        "rulesWithAdapter": 69,
-        "rulesExecuted": 69,
-        "supported": 2052,
-        "executed": 2221,
-        "pass": 2052,
+        "rulesWithAdapter": 70,
+        "rulesExecuted": 70,
+        "supported": 2066,
+        "executed": 2236,
+        "pass": 2066,
         "fail": 0,
-        "unsupported": 169,
+        "unsupported": 170,
         "allUnsupportedRules": 1
       },
       "existingTests": {
@@ -780,40 +781,40 @@
         "missingTestRefs": 0
       },
       "byClass": {
-        "vector-executable": 69,
-        "known-divergence": 2
+        "vector-executable": 70,
+        "known-divergence": 1
       }
     },
     "D4": {
       "rules": 43,
-      "executed": 41,
-      "notExecuted": 2,
-      "passing": 26,
+      "executed": 43,
+      "notExecuted": 0,
+      "passing": 27,
       "failing": 1,
-      "unsupported": 14,
+      "unsupported": 15,
       "byStatus": {
-        "pass": 26,
+        "pass": 27,
         "fail": 1,
-        "unsupported": 14,
-        "not-executed": 2
+        "unsupported": 15,
+        "not-executed": 0
       },
       "oracleVectors": {
         "total": 864,
         "executableByExistingOracleTests": 296,
         "executedByExistingOracleTests": 296,
-        "adapterHandled": 813,
-        "adapterSupported": 759,
-        "unionLowerBound": 759,
-        "unionUpperBound": 759
+        "adapterHandled": 864,
+        "adapterSupported": 809,
+        "unionLowerBound": 809,
+        "unionUpperBound": 809
       },
       "adapter": {
-        "rulesWithAdapter": 41,
-        "rulesExecuted": 41,
-        "supported": 759,
-        "executed": 813,
-        "pass": 756,
+        "rulesWithAdapter": 43,
+        "rulesExecuted": 43,
+        "supported": 809,
+        "executed": 864,
+        "pass": 806,
         "fail": 3,
-        "unsupported": 54,
+        "unsupported": 55,
         "allUnsupportedRules": 1
       },
       "existingTests": {
@@ -825,8 +826,7 @@
         "missingTestRefs": 0
       },
       "byClass": {
-        "vector-executable": 40,
-        "known-divergence": 2,
+        "vector-executable": 42,
         "uncovered": 1
       }
     },
@@ -923,34 +923,34 @@
     },
     "D7": {
       "rules": 34,
-      "executed": 16,
-      "notExecuted": 18,
+      "executed": 17,
+      "notExecuted": 17,
       "passing": 9,
       "failing": 0,
-      "unsupported": 7,
+      "unsupported": 8,
       "byStatus": {
         "pass": 9,
         "fail": 0,
-        "unsupported": 7,
-        "not-executed": 18
+        "unsupported": 8,
+        "not-executed": 17
       },
       "oracleVectors": {
         "total": 218,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 140,
-        "adapterSupported": 115,
-        "unionLowerBound": 115,
-        "unionUpperBound": 115
+        "adapterHandled": 159,
+        "adapterSupported": 127,
+        "unionLowerBound": 127,
+        "unionUpperBound": 127
       },
       "adapter": {
-        "rulesWithAdapter": 16,
-        "rulesExecuted": 16,
-        "supported": 115,
-        "executed": 140,
-        "pass": 115,
+        "rulesWithAdapter": 17,
+        "rulesExecuted": 17,
+        "supported": 127,
+        "executed": 159,
+        "pass": 127,
         "fail": 0,
-        "unsupported": 25,
+        "unsupported": 32,
         "allUnsupportedRules": 0
       },
       "existingTests": {
@@ -962,8 +962,8 @@
         "missingTestRefs": 0
       },
       "byClass": {
-        "vector-executable": 16,
-        "known-divergence": 2,
+        "vector-executable": 17,
+        "known-divergence": 1,
         "runtime-path": 2,
         "data-only": 14
       }
@@ -1016,11 +1016,11 @@
   "oracleVectors": {
     "files": 103,
     "total": 7428,
-    "adapterHandled": 7036,
-    "adapterSupported": 6461,
-    "adapterPass": 6451,
+    "adapterHandled": 7121,
+    "adapterSupported": 6537,
+    "adapterPass": 6527,
     "adapterFail": 10,
-    "adapterUnsupported": 575,
+    "adapterUnsupported": 584,
     "executableByExistingOracleTests": 626,
     "fileLevelByExistingOracleTests": 626,
     "executedByExistingOracleTests": 549,
@@ -1043,16 +1043,16 @@
       "vectorsUpperBound": 495
     },
     "union": {
-      "lowerBound": 6515,
-      "upperBound": 6515,
+      "lowerBound": 6591,
+      "upperBound": 6591,
       "exact": true
     },
     "coverage": {
-      "adapterVerdictPct": 86.98,
-      "adapterHandledPct": 94.72,
+      "adapterVerdictPct": 88,
+      "adapterHandledPct": 95.87,
       "existingOracleTestsPct": 7.39,
-      "combinedLowerBoundPct": 87.71,
-      "combinedUpperBoundPct": 87.71
+      "combinedLowerBoundPct": 88.73,
+      "combinedUpperBoundPct": 88.73
     },
     "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7428 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
   },
@@ -1146,20 +1146,20 @@
   },
   "adapters": {
     "rules": 316,
-    "rulesWithAdapter": 280,
-    "rulesExecuted": 280,
-    "rulesSupported": 273,
-    "rulesFullyPassing": 187,
+    "rulesWithAdapter": 284,
+    "rulesExecuted": 284,
+    "rulesSupported": 277,
+    "rulesFullyPassing": 188,
     "rulesWithFailures": 4,
-    "rulesWithUnsupported": 90,
+    "rulesWithUnsupported": 93,
     "rulesAllUnsupported": 7,
     "vectors": 7428,
-    "executed": 7036,
-    "supported": 6461,
-    "rulesWithAdapterExecution": 273,
-    "pass": 6451,
+    "executed": 7121,
+    "supported": 6537,
+    "rulesWithAdapterExecution": 277,
+    "pass": 6527,
     "fail": 10,
-    "unsupported": 575
+    "unsupported": 584
   },
   "failures": [
     {
@@ -1884,9 +1884,9 @@
     }
   },
   "unsupported": {
-    "vectors": 575,
-    "rules": 90,
-    "withMatchingDivergence": 66,
+    "vectors": 584,
+    "rules": 93,
+    "withMatchingDivergence": 69,
     "allUnsupported": {
       "count": 7,
       "vectors": 149,
@@ -2752,6 +2752,73 @@
           "label": "adapter limitation (not a mismatch)",
           "crosswalkApplied": false,
           "note": "adapter limitation (not a mismatch); related documented divergence(s): skill.aggro_effects#1"
+        }
+      },
+      {
+        "ruleId": "npc.grand_boss_overlay",
+        "vectors": 7,
+        "messages": [
+          "npc.grand_boss_overlay: multi-file cross-audit vector pending"
+        ],
+        "matchingDivergenceIds": [
+          "npc.grand_boss_overlay#1",
+          "npc.grand_boss_overlay#2",
+          "npc.grand_boss_overlay#3",
+          "npc.grand_boss_overlay#4",
+          "npc.grand_boss_overlay#5",
+          "npc.grand_boss_overlay#6"
+        ],
+        "divergences": [
+          {
+            "id": "npc.grand_boss_overlay#1",
+            "classification": "implementation_bug",
+            "severity": "high",
+            "summary": "Fixed in this branch: native NPC template loading read only the ordinary files, so the 12 overlay rows used npcs.json placeholder stats (e.g., 12001 Queen Ant 60,000 HP / 210.0483158 pAtk / exp coefficient 10 / 1,500 SP; 12052 Core 90,000 / 158.478296408802 / 10 / 1,800; 12169 Orfen 120,000 / 610 / 10 / 1,800) and lacked raidBoss/hostile/kind/clan/equipment updates. Loading now applies the overlay after base/dynamic NPC sources and before Strong Type scaling; tests pin all 12 rows, the three boss hot snapshots, and the 2,179,535 / 140,740 and 2,041,407 / 153,786 kill rewards.",
+            "issue": "https://github.com/TON14/L2Solo/issues/328"
+          },
+          {
+            "id": "npc.grand_boss_overlay#2",
+            "classification": "reference_divergence",
+            "severity": "medium",
+            "summary": "Raw C4/Lisvus Grand Boss overlay values are canonical (l2hub confirms Queen Ant 12001 and Orfen 12169 exactly; Core 12052 has a minor P.Atk/M.Atk page delta). RaidBossBalance 0.75 is an L2Solo simulation-balance policy, not C4; runtime overlay gaps remain #328/#335.",
+            "issue": "https://github.com/TON14/L2Solo/issues/328"
+          },
+          {
+            "id": "npc.grand_boss_overlay#3",
+            "classification": "implementation_gap",
+            "severity": "medium",
+            "summary": "Active overlay skill execution/catalogue composition is not modeled: the 39 skillRows (36 Lisvus npcskills.sql rows plus 3 scripted heal rows 4020/4024/4516 from GrandBossRuntime) and 11 skillTemplates are loaded only for passive target/Strong Type resolution (zero Strong Type maxHpMul bindings among the 12 ids, so no double-scaling; passive target modifiers for 12001/12169/12054/12055 are consumed by the D3a loaders), while native has no NPC active-skill catalogue or rotation; NPC active skill execution remains D7-G12 and issues 191/192/293.",
+            "issue": "https://github.com/TON14/L2Solo/issues/328"
+          },
+          {
+            "id": "npc.grand_boss_overlay#4",
+            "classification": "implementation_gap",
+            "severity": "medium",
+            "summary": "Overlay fields outside the modeled NpcTemplate/loader surfaces remain data-only: template.grandBoss/raidCurse/ai flags and AI assignment (D7-G13), grandBossOwnerId (9 minions), minions (9), ambientSpawns (27), respawnHours and locations (12001/12052/12169) encounter runtime (D4). `traits.race` and `NpcTraits.isUndead` are now wired (12054 Death Knight and 12055 Death Wraith are undead; 365 loaded undead templates) and overlay skillRows feed passive target/Strong Type modifiers; active skill execution, AI/flags and encounter runtime remain handoff #328/#351.",
+            "issue": "https://github.com/TON14/L2Solo/issues/328"
+          },
+          {
+            "id": "npc.grand_boss_overlay#5",
+            "classification": "documented_exception",
+            "severity": "low",
+            "summary": "Pre-existing loader speed clamp: 12052 Core has Lisvus walk/run speed 0, but parse_npc_template maps non-positive walk/run values to 1 (the same clamp applies to other stationary NPCs). The overlay row vectors record the raw 0 values from the data file; the loader test pins the clamped 1/1 result.",
+            "issue": "https://github.com/TON14/L2Solo/issues/328"
+          },
+          {
+            "id": "npc.grand_boss_overlay#6",
+            "classification": "reference_divergence",
+            "severity": "low",
+            "summary": "The three MEN=80 grand bosses carry C4 MEN-scaled vitals.revMp values (12001/12169 4.66, 12052 3.33) from the earlier data correction, while public Lisvus npc.sql stores raw mpreg (2.14/2.14/1.53); the public cross-check vector records both and treats the MEN scaling as expected data behavior, not an overlay mismatch.",
+            "issue": "https://github.com/TON14/L2Solo/issues/328"
+          }
+        ],
+        "allUnsupported": false,
+        "existingTestExecutable": false,
+        "assessment": {
+          "verdict": "unsupported",
+          "label": "adapter limitation (not a mismatch)",
+          "crosswalkApplied": false,
+          "note": "adapter limitation (not a mismatch); related documented divergence(s): npc.grand_boss_overlay#1, npc.grand_boss_overlay#2, npc.grand_boss_overlay#3, npc.grand_boss_overlay#4, npc.grand_boss_overlay#5, npc.grand_boss_overlay#6"
         }
       },
       {
@@ -4044,6 +4111,33 @@
         }
       },
       {
+        "ruleId": "npc.ai.combat_loop",
+        "vectors": 1,
+        "messages": [
+          "npc.ai.combat_loop: prose timing/pathing audit vector"
+        ],
+        "matchingDivergenceIds": [
+          "npc.ai.combat_loop#1"
+        ],
+        "divergences": [
+          {
+            "id": "npc.ai.combat_loop#1",
+            "classification": "implementation_gap",
+            "severity": "high",
+            "summary": "Hot loop lacks LOS/A* chase, hate-based retargeting, combat skills and siege-guard special cases; timeout/out-of-reach end the fight rather than forgetting one hated target.",
+            "issue": "https://github.com/TON14/L2Solo/issues/352"
+          }
+        ],
+        "allUnsupported": false,
+        "existingTestExecutable": false,
+        "assessment": {
+          "verdict": "unsupported",
+          "label": "adapter limitation (not a mismatch)",
+          "crosswalkApplied": false,
+          "note": "adapter limitation (not a mismatch); related documented divergence(s): npc.ai.combat_loop#1"
+        }
+      },
+      {
         "ruleId": "npc.strong_type_max_hp",
         "vectors": 1,
         "messages": [
@@ -4526,6 +4620,33 @@
           "label": "adapter limitation (not a mismatch)",
           "crosswalkApplied": false,
           "note": "adapter limitation (not a mismatch); related documented divergence(s): stats.situational_stat_multipliers#1, stats.situational_stat_multipliers#2"
+        }
+      },
+      {
+        "ruleId": "summon.pet_cubic",
+        "vectors": 1,
+        "messages": [
+          "summon.pet_cubic: CubicSkills table is not implemented in Rust"
+        ],
+        "matchingDivergenceIds": [
+          "summon.pet_cubic#1"
+        ],
+        "divergences": [
+          {
+            "id": "summon.pet_cubic#1",
+            "classification": "implementation_gap",
+            "severity": "medium",
+            "summary": "Native runtime has no pet or cubic domain; cubic summons are rejected and pet control/feed/revive are absent. Feature gap, not a numeric formula bug.",
+            "issue": "https://github.com/TON14/L2Solo/issues/344"
+          }
+        ],
+        "allUnsupported": false,
+        "existingTestExecutable": false,
+        "assessment": {
+          "verdict": "unsupported",
+          "label": "adapter limitation (not a mismatch)",
+          "crosswalkApplied": false,
+          "note": "adapter limitation (not a mismatch); related documented divergence(s): summon.pet_cubic#1"
         }
       },
       {
@@ -6368,6 +6489,12 @@
         "message": "persistence/behaviour audit vector (characters pvp/pk/karma columns; no pure function)"
       },
       {
+        "ruleId": "npc.ai.combat_loop",
+        "vectorId": "loop-timing-constants",
+        "file": "npc-ai.json",
+        "message": "npc.ai.combat_loop: prose timing/pathing audit vector"
+      },
+      {
         "ruleId": "npc.ai.combat_skill_choice",
         "vectorId": "debuff-gap-ms",
         "file": "npc-ai.json",
@@ -6408,6 +6535,48 @@
         "vectorId": "fake-death-target-ends",
         "file": "npc-ai.json",
         "message": "fight-end/chase-restart action vector: no pure function models the action string"
+      },
+      {
+        "ruleId": "npc.grand_boss_overlay",
+        "vectorId": "overlay-data-anchor",
+        "file": "npc-template-content.json",
+        "message": "npc.grand_boss_overlay: multi-file cross-audit vector pending"
+      },
+      {
+        "ruleId": "npc.grand_boss_overlay",
+        "vectorId": "overlay-load-order-replacement",
+        "file": "npc-template-content.json",
+        "message": "npc.grand_boss_overlay: multi-file cross-audit vector pending"
+      },
+      {
+        "ruleId": "npc.grand_boss_overlay",
+        "vectorId": "overlay-public-lisvus-crosscheck",
+        "file": "npc-template-content.json",
+        "message": "npc.grand_boss_overlay: multi-file cross-audit vector pending"
+      },
+      {
+        "ruleId": "npc.grand_boss_overlay",
+        "vectorId": "overlay-raid-balance-pre-cutover-residual",
+        "file": "npc-template-content.json",
+        "message": "npc.grand_boss_overlay: multi-file cross-audit vector pending"
+      },
+      {
+        "ruleId": "npc.grand_boss_overlay",
+        "vectorId": "overlay-reward-basis",
+        "file": "npc-template-content.json",
+        "message": "npc.grand_boss_overlay: multi-file cross-audit vector pending"
+      },
+      {
+        "ruleId": "npc.grand_boss_overlay",
+        "vectorId": "overlay-strong-type-not-applied",
+        "file": "npc-template-content.json",
+        "message": "npc.grand_boss_overlay: multi-file cross-audit vector pending"
+      },
+      {
+        "ruleId": "npc.grand_boss_overlay",
+        "vectorId": "overlay-unmodeled-sections",
+        "file": "npc-template-content.json",
+        "message": "npc.grand_boss_overlay: multi-file cross-audit vector pending"
       },
       {
         "ruleId": "npc.strong_type_max_hp",
@@ -8018,6 +8187,12 @@
         "message": "stats.situational_stat_multipliers: data-audit vector"
       },
       {
+        "ruleId": "summon.pet_cubic",
+        "vectorId": "cubic-skill-table-audit",
+        "file": "skill-targets-summon.json",
+        "message": "summon.pet_cubic: CubicSkills table is not implemented in Rust"
+      },
+      {
         "ruleId": "summon.servitor_lifecycle",
         "vectorId": "summon-action-map",
         "file": "skill-targets-summon.json",
@@ -8140,7 +8315,7 @@
         }
       }
     ],
-    "noExecutorCount": 33,
+    "noExecutorCount": 29,
     "noExecutorRules": [
       "clan_hall.auction_and_rent",
       "clan_hall.functions",
@@ -8150,11 +8325,8 @@
       "fishing.activity",
       "manor.order_and_trade",
       "noblesse.grant_and_status",
-      "npc.ai.combat_loop",
-      "npc.ai.wander_return",
       "npc.ai_type_assignment",
       "npc.dynamic_service_npcs",
-      "npc.grand_boss_overlay",
       "npc.quest_content_bindings",
       "npc.quest_npc_availability",
       "npc.raid_entity_balance",
@@ -8173,8 +8345,7 @@
       "seven_signs.certificates",
       "seven_signs.mammon_market_forge",
       "seven_signs.priest_blessing",
-      "siege.structures_and_guards",
-      "summon.pet_cubic"
+      "siege.structures_and_guards"
     ]
   },
   "handoff": {
@@ -8499,6 +8670,7 @@
       "movement.stop_move",
       "movement.underground_snap",
       "movement.validate_position",
+      "npc.ai.wander_return",
       "party.distribution_mode",
       "party.group_scope",
       "party.loot_allocation",
@@ -9048,6 +9220,11 @@
       },
       {
         "ruleId": "movement.validate_position",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "npc.ai.wander_return",
         "status": "pass",
         "reasons": []
       },
@@ -23346,13 +23523,13 @@
       "ruleId": "summon.pet_cubic",
       "domain": "D3",
       "title": "Pet and cubic summoning, control, feed/revive and cubic skill timers",
-      "conformanceClass": "known-divergence",
+      "conformanceClass": "vector-executable",
       "handoffPriority": "none",
       "classification": "open-gap",
       "leanStatus": "proven-component",
       "issue": "https://github.com/TON14/L2Solo/issues/344",
       "knownDivergences": 1,
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 14/15 vectors (pass 14, fail 0, unsupported 1).",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -23360,19 +23537,19 @@
         ]
       },
       "blocking": false,
-      "executed": false,
-      "status": "not-executed",
+      "executed": true,
+      "status": "unsupported",
       "reasons": [
-        "no executor mapped (no existing test and no adapter)"
+        "adapter: 1 vector(s) unsupported"
       ],
       "oracleVectors": {
         "total": 15,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 0,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterHandled": 15,
+        "adapterSupported": 14,
+        "unionLowerBound": 14,
+        "unionUpperBound": 14
       },
       "oracleFiles": [
         "oracle-vectors/skill-targets-summon.json"
@@ -23380,7 +23557,26 @@
       "referenceDivergenceIds": [
         "summon.pet_cubic#1"
       ],
-      "divergenceAssessment": null,
+      "divergenceAssessment": {
+        "kind": "unsupported",
+        "verdict": "unsupported",
+        "label": "adapter limitation (not a mismatch)",
+        "matchingDivergenceIds": [
+          "summon.pet_cubic#1"
+        ],
+        "crosswalkApplied": false,
+        "issue": null,
+        "note": "adapter limitation (not a mismatch); related documented divergence(s): summon.pet_cubic#1",
+        "divergences": [
+          {
+            "id": "summon.pet_cubic#1",
+            "classification": "implementation_gap",
+            "severity": "medium",
+            "summary": "Native runtime has no pet or cubic domain; cubic summons are rejected and pet control/feed/revive are absent. Feature gap, not a numeric formula bug.",
+            "issue": "https://github.com/TON14/L2Solo/issues/344"
+          }
+        ]
+      },
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -23388,14 +23584,14 @@
         "doNotTreatAsFinal": false
       },
       "adapter": {
-        "expected": false,
-        "hasAdapter": false,
+        "expected": true,
+        "hasAdapter": true,
         "vectors": 15,
-        "executed": 0,
-        "supported": 0,
-        "pass": 0,
+        "executed": 15,
+        "supported": 14,
+        "pass": 14,
         "fail": 0,
-        "unsupported": 0,
+        "unsupported": 1,
         "allUnsupported": false
       },
       "existingTests": {
@@ -25234,13 +25430,13 @@
       "ruleId": "npc.ai.combat_loop",
       "domain": "D4",
       "title": "NPC combat loop thresholds, target switching and chase/path boundaries",
-      "conformanceClass": "known-divergence",
+      "conformanceClass": "vector-executable",
       "handoffPriority": "none",
       "classification": "tested-only",
       "leanStatus": "proven-component",
       "issue": "https://github.com/TON14/L2Solo/issues/352",
       "knownDivergences": 1,
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=partial; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 17/18 vectors (pass 17, fail 0, unsupported 1).",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -25249,19 +25445,19 @@
         ]
       },
       "blocking": false,
-      "executed": false,
-      "status": "not-executed",
+      "executed": true,
+      "status": "unsupported",
       "reasons": [
-        "no executor mapped (no existing test and no adapter)"
+        "adapter: 1 vector(s) unsupported"
       ],
       "oracleVectors": {
         "total": 18,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 0,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterHandled": 18,
+        "adapterSupported": 17,
+        "unionLowerBound": 17,
+        "unionUpperBound": 17
       },
       "oracleFiles": [
         "oracle-vectors/npc-ai.json"
@@ -25269,7 +25465,26 @@
       "referenceDivergenceIds": [
         "npc.ai.combat_loop#1"
       ],
-      "divergenceAssessment": null,
+      "divergenceAssessment": {
+        "kind": "unsupported",
+        "verdict": "unsupported",
+        "label": "adapter limitation (not a mismatch)",
+        "matchingDivergenceIds": [
+          "npc.ai.combat_loop#1"
+        ],
+        "crosswalkApplied": false,
+        "issue": null,
+        "note": "adapter limitation (not a mismatch); related documented divergence(s): npc.ai.combat_loop#1",
+        "divergences": [
+          {
+            "id": "npc.ai.combat_loop#1",
+            "classification": "implementation_gap",
+            "severity": "high",
+            "summary": "Hot loop lacks LOS/A* chase, hate-based retargeting, combat skills and siege-guard special cases; timeout/out-of-reach end the fight rather than forgetting one hated target.",
+            "issue": "https://github.com/TON14/L2Solo/issues/352"
+          }
+        ]
+      },
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -25277,14 +25492,14 @@
         "doNotTreatAsFinal": false
       },
       "adapter": {
-        "expected": false,
-        "hasAdapter": false,
+        "expected": true,
+        "hasAdapter": true,
         "vectors": 18,
-        "executed": 0,
-        "supported": 0,
-        "pass": 0,
+        "executed": 18,
+        "supported": 17,
+        "pass": 17,
         "fail": 0,
-        "unsupported": 0,
+        "unsupported": 1,
         "allUnsupported": false
       },
       "existingTests": {
@@ -25483,31 +25698,31 @@
       "ruleId": "npc.ai.wander_return",
       "domain": "D4",
       "title": "Random walk and return-home (C4 thresholds vs L2Solo caps)",
-      "conformanceClass": "known-divergence",
+      "conformanceClass": "vector-executable",
       "handoffPriority": "none",
       "classification": "open-gap",
       "leanStatus": "proven-component",
       "issue": "https://github.com/TON14/L2Solo/issues/352",
       "knownDivergences": 1,
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) implementation_gap (reference_divergence/implementation_gap/runtime_gap present); gapStatus=open; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 33/33 vectors (pass 33, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [],
         "runtime": []
       },
-      "blocking": false,
-      "executed": false,
-      "status": "not-executed",
+      "blocking": true,
+      "executed": true,
+      "status": "pass",
       "reasons": [
-        "no executor mapped (no existing test and no adapter)"
+        "adapter: 33/33 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 33,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 0,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterHandled": 33,
+        "adapterSupported": 33,
+        "unionLowerBound": 33,
+        "unionUpperBound": 33
       },
       "oracleFiles": [
         "oracle-vectors/npc-ai.json"
@@ -25523,12 +25738,12 @@
         "doNotTreatAsFinal": false
       },
       "adapter": {
-        "expected": false,
-        "hasAdapter": false,
+        "expected": true,
+        "hasAdapter": true,
         "vectors": 33,
-        "executed": 0,
-        "supported": 0,
-        "pass": 0,
+        "executed": 33,
+        "supported": 33,
+        "pass": 33,
         "fail": 0,
         "unsupported": 0,
         "allUnsupported": false
@@ -32731,13 +32946,13 @@
       "ruleId": "npc.grand_boss_overlay",
       "domain": "D7",
       "title": "Grand Boss overlay NPC templates replace placeholder rows",
-      "conformanceClass": "known-divergence",
+      "conformanceClass": "vector-executable",
       "handoffPriority": "none",
       "classification": "data-verified",
       "leanStatus": "data-invariant",
       "issue": "https://github.com/TON14/L2Solo/issues/328",
       "knownDivergences": 6,
-      "reason": "known-divergence: no executable pure-core path (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); documented known divergence(s) documented_exception, implementation_bug, implementation_gap, reference_divergence (reference_divergence/implementation_gap/runtime_gap present); gapStatus=partial; conformance is intentionally divergence-recorded rather than executable.",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 12/19 vectors (pass 12, fail 0, unsupported 7).",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -32750,19 +32965,19 @@
         ]
       },
       "blocking": false,
-      "executed": false,
-      "status": "not-executed",
+      "executed": true,
+      "status": "unsupported",
       "reasons": [
-        "no executor mapped (no existing test and no adapter)"
+        "adapter: 7 vector(s) unsupported"
       ],
       "oracleVectors": {
         "total": 19,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 0,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterHandled": 19,
+        "adapterSupported": 12,
+        "unionLowerBound": 12,
+        "unionUpperBound": 12
       },
       "oracleFiles": [
         "oracle-vectors/npc-template-content.json"
@@ -32775,7 +32990,66 @@
         "npc.grand_boss_overlay#5",
         "npc.grand_boss_overlay#6"
       ],
-      "divergenceAssessment": null,
+      "divergenceAssessment": {
+        "kind": "unsupported",
+        "verdict": "unsupported",
+        "label": "adapter limitation (not a mismatch)",
+        "matchingDivergenceIds": [
+          "npc.grand_boss_overlay#1",
+          "npc.grand_boss_overlay#2",
+          "npc.grand_boss_overlay#3",
+          "npc.grand_boss_overlay#4",
+          "npc.grand_boss_overlay#5",
+          "npc.grand_boss_overlay#6"
+        ],
+        "crosswalkApplied": false,
+        "issue": null,
+        "note": "adapter limitation (not a mismatch); related documented divergence(s): npc.grand_boss_overlay#1, npc.grand_boss_overlay#2, npc.grand_boss_overlay#3, npc.grand_boss_overlay#4, npc.grand_boss_overlay#5, npc.grand_boss_overlay#6",
+        "divergences": [
+          {
+            "id": "npc.grand_boss_overlay#1",
+            "classification": "implementation_bug",
+            "severity": "high",
+            "summary": "Fixed in this branch: native NPC template loading read only the ordinary files, so the 12 overlay rows used npcs.json placeholder stats (e.g., 12001 Queen Ant 60,000 HP / 210.0483158 pAtk / exp coefficient 10 / 1,500 SP; 12052 Core 90,000 / 158.478296408802 / 10 / 1,800; 12169 Orfen 120,000 / 610 / 10 / 1,800) and lacked raidBoss/hostile/kind/clan/equipment updates. Loading now applies the overlay after base/dynamic NPC sources and before Strong Type scaling; tests pin all 12 rows, the three boss hot snapshots, and the 2,179,535 / 140,740 and 2,041,407 / 153,786 kill rewards.",
+            "issue": "https://github.com/TON14/L2Solo/issues/328"
+          },
+          {
+            "id": "npc.grand_boss_overlay#2",
+            "classification": "reference_divergence",
+            "severity": "medium",
+            "summary": "Raw C4/Lisvus Grand Boss overlay values are canonical (l2hub confirms Queen Ant 12001 and Orfen 12169 exactly; Core 12052 has a minor P.Atk/M.Atk page delta). RaidBossBalance 0.75 is an L2Solo simulation-balance policy, not C4; runtime overlay gaps remain #328/#335.",
+            "issue": "https://github.com/TON14/L2Solo/issues/328"
+          },
+          {
+            "id": "npc.grand_boss_overlay#3",
+            "classification": "implementation_gap",
+            "severity": "medium",
+            "summary": "Active overlay skill execution/catalogue composition is not modeled: the 39 skillRows (36 Lisvus npcskills.sql rows plus 3 scripted heal rows 4020/4024/4516 from GrandBossRuntime) and 11 skillTemplates are loaded only for passive target/Strong Type resolution (zero Strong Type maxHpMul bindings among the 12 ids, so no double-scaling; passive target modifiers for 12001/12169/12054/12055 are consumed by the D3a loaders), while native has no NPC active-skill catalogue or rotation; NPC active skill execution remains D7-G12 and issues 191/192/293.",
+            "issue": "https://github.com/TON14/L2Solo/issues/328"
+          },
+          {
+            "id": "npc.grand_boss_overlay#4",
+            "classification": "implementation_gap",
+            "severity": "medium",
+            "summary": "Overlay fields outside the modeled NpcTemplate/loader surfaces remain data-only: template.grandBoss/raidCurse/ai flags and AI assignment (D7-G13), grandBossOwnerId (9 minions), minions (9), ambientSpawns (27), respawnHours and locations (12001/12052/12169) encounter runtime (D4). `traits.race` and `NpcTraits.isUndead` are now wired (12054 Death Knight and 12055 Death Wraith are undead; 365 loaded undead templates) and overlay skillRows feed passive target/Strong Type modifiers; active skill execution, AI/flags and encounter runtime remain handoff #328/#351.",
+            "issue": "https://github.com/TON14/L2Solo/issues/328"
+          },
+          {
+            "id": "npc.grand_boss_overlay#5",
+            "classification": "documented_exception",
+            "severity": "low",
+            "summary": "Pre-existing loader speed clamp: 12052 Core has Lisvus walk/run speed 0, but parse_npc_template maps non-positive walk/run values to 1 (the same clamp applies to other stationary NPCs). The overlay row vectors record the raw 0 values from the data file; the loader test pins the clamped 1/1 result.",
+            "issue": "https://github.com/TON14/L2Solo/issues/328"
+          },
+          {
+            "id": "npc.grand_boss_overlay#6",
+            "classification": "reference_divergence",
+            "severity": "low",
+            "summary": "The three MEN=80 grand bosses carry C4 MEN-scaled vitals.revMp values (12001/12169 4.66, 12052 3.33) from the earlier data correction, while public Lisvus npc.sql stores raw mpreg (2.14/2.14/1.53); the public cross-check vector records both and treats the MEN scaling as expected data behavior, not an overlay mismatch.",
+            "issue": "https://github.com/TON14/L2Solo/issues/328"
+          }
+        ]
+      },
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -32783,14 +33057,14 @@
         "doNotTreatAsFinal": false
       },
       "adapter": {
-        "expected": false,
-        "hasAdapter": false,
+        "expected": true,
+        "hasAdapter": true,
         "vectors": 19,
-        "executed": 0,
-        "supported": 0,
-        "pass": 0,
+        "executed": 19,
+        "supported": 12,
+        "pass": 12,
         "fail": 0,
-        "unsupported": 0,
+        "unsupported": 7,
         "allUnsupported": false
       },
       "existingTests": {

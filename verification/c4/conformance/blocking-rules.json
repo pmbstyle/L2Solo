@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "note": "Stable passing rule groups promoted to blocking (advisory first). A rule or cohesive group may be promoted here only after it passes consistently in the C4 conformance workflow (adapter supported verdict with zero fail/unsupported, linked existing tests green). --blocking exits 1 when any listed rule has fail/unsupported/missing executor result, or when any existing C4 Rust conformance test fails. Keep rule ids sorted and matching rule-registry.json; the report and report provenance hash record the exact list. Current promoted set (190 rules): previous 185-rule set plus 5 arena/npc-skill rules (arena.buff_eligibility, arena.combat_isolation, arena.duel_state_machine, skill.npc_skill_execution, zone.arena_giran). All mismatch, unsupported, all-unsupported and unadapted rules stay advisory.",
+  "note": "Stable passing rule groups promoted to blocking (advisory first). A rule or cohesive group may be promoted here only after it passes consistently in the C4 conformance workflow (adapter supported verdict with zero fail/unsupported, linked existing tests green). --blocking exits 1 when any listed rule has fail/unsupported/missing executor result, or when any existing C4 Rust conformance test fails. Keep rule ids sorted and matching rule-registry.json; the report and report provenance hash record the exact list. Current promoted set (191 rules): previous 190-rule set plus 1 NPC AI wander/return rule (npc.ai.wander_return). All mismatch, unsupported, all-unsupported and unadapted rules stay advisory.",
   "rules": [
     "adena.wire_cap",
     "aggro.festival_swarm",
@@ -92,6 +92,7 @@
     "movement.stop_move",
     "movement.underground_snap",
     "movement.validate_position",
+    "npc.ai.wander_return",
     "party.distribution_mode",
     "party.group_scope",
     "party.loot_allocation",

@@ -23,9 +23,7 @@ pub(super) const DEFAULT_HOSTILE_AGGRO_RANGE: f32 = 500.0;
 /// C4 spawn aggro grace: a newly spawned attackable cannot auto-aggro for its
 /// first ten seconds in the world (`NpcAggro.armSpawnGrace`).
 pub(super) const SPAWN_AGGRO_DELAY_MS: u64 = 10_000;
-pub(super) const NPC_COMBAT_START_DELAY_MS: u64 = 1000;
-pub(super) const NPC_CHASE_GIVEUP_RANGE: f64 = 1500.0;
-pub(super) const NPC_ATTACK_TIMEOUT_MS: u64 = 120_000;
+pub(super) use l2_hot_world_core::npc_ai::NPC_COMBAT_START_DELAY_MS;
 
 /// Immutable spawn blueprint shared via `Arc` across respawns (zero per-entity cloning).
 #[derive(Debug)]

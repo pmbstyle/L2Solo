@@ -142,6 +142,7 @@ pub fn adapter(rule: &str) -> Option<AdapterFn> {
         "skill.toggle_lifecycle" => Some(skill_toggle_lifecycle),
         "effect.expiry_persistence" => Some(effect_expiry_persistence),
         "skill.npc_skill_execution" => Some(skill_npc_skill_execution),
+        "summon.pet_cubic" => Some(summon_pet_cubic),
         "summon.servitor_lifecycle" => Some(summon_servitor_lifecycle),
         _ => None,
     }
@@ -4273,4 +4274,83 @@ fn effect_expiry_persistence(vector: &Value) -> Outcome {
         return finish(diffs);
     }
     Outcome::Unsupported("effect.expiry_persistence: unrecognized shape".into())
+}
+
+fn pet_stats_doc() -> Result<&'static Value, String> {
+    static CACHE: OnceLock<Result<Value, String>> = OnceLock::new();
+    let res = CACHE.get_or_init(|| {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/Pets/c4-stats.json");
+        let raw = std::fs::read_to_string(&path)
+            .map_err(|err| format!("cannot read data/Pets/c4-stats.json: {err}"))?;
+        let parsed: Value = serde_json::from_str(&raw)
+            .map_err(|err| format!("invalid data/Pets/c4-stats.json: {err}"))?;
+        let rows = parsed
+            .get("rows")
+            .and_then(Value::as_array)
+            .ok_or_else(|| "data/Pets/c4-stats.json missing rows".to_string())?;
+        let first = rows
+            .first()
+            .cloned()
+            .ok_or_else(|| "data/Pets/c4-stats.json rows is empty".to_string())?;
+        Ok(json!({
+            "rowCount": rows.len(),
+            "firstRow": first,
+        }))
+    });
+    res.as_ref().map_err(Clone::clone)
+}
+
+fn summon_pet_cubic(vector: &Value) -> Outcome {
+    let Some(inputs) = inputs_of(vector).filter(|v| v.is_object()) else {
+        return Outcome::Unsupported("missing inputs".into());
+    };
+    let Some(exp) = expected_of(vector).filter(|v| v.is_object()) else {
+        return Outcome::Unsupported("missing expected".into());
+    };
+    if exp.as_object().is_some_and(|m| m.is_empty()) {
+        return Outcome::Unsupported("summon.pet_cubic: empty expected".into());
+    }
+    if let Some(lvl_i) = inputs.get("mastery143Level").and_then(Value::as_i64) {
+        let Ok(lvl) = i32::try_from(lvl_i) else {
+            return Outcome::Unsupported("summon.pet_cubic: mastery143Level out of i32".into());
+        };
+        let mut diffs = Vec::new();
+        cmp_value(
+            "out",
+            exp,
+            &json!({ "slots": l2_hot_combat_core::cubic_slots(lvl) }),
+            &mut diffs,
+        );
+        return finish(diffs);
+    }
+    if s(inputs, "audit") == Some("data/Pets/c4-stats.json") {
+        let audit = match pet_stats_doc() {
+            Ok(v) => v,
+            Err(err) => return Outcome::Unsupported(err),
+        };
+        let mut diffs = Vec::new();
+        cmp_value("out", exp, audit, &mut diffs);
+        return finish(diffs);
+    }
+    if s(inputs, "audit") == Some("CubicControl.CubicSkills") {
+        return Outcome::Unsupported(
+            "summon.pet_cubic: CubicSkills table is not implemented in Rust".into(),
+        );
+    }
+    if let Some(item_id) = inputs.get("selfId").and_then(Value::as_i64) {
+        let Ok(id_i32) = i32::try_from(item_id) else {
+            return Outcome::Unsupported("summon.pet_cubic: selfId out of i32".into());
+        };
+        let mapping = resolve_item_skill(id_i32).map(|def| {
+            json!({
+                "selfId": def.self_id,
+                "skillId": def.skill_id,
+                "level": def.level,
+            })
+        });
+        let mut diffs = Vec::new();
+        cmp_value("out", exp, &json!({ "mapping": mapping }), &mut diffs);
+        return finish(diffs);
+    }
+    Outcome::Unsupported("summon.pet_cubic: unrecognized shape".into())
 }

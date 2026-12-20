@@ -41,6 +41,7 @@ pub fn adapter(rule: &str) -> Option<AdapterFn> {
         "quest.talk_selection" => Some(quest_talk_selection),
         "quest.quest_spawn_ownership" => Some(quest_spawn_ownership),
         "quest.bypass_event_gating" => Some(quest_bypass_event_gating),
+        "npc.grand_boss_overlay" => Some(npc_grand_boss_overlay),
         _ => None,
     }
 }
@@ -2002,6 +2003,182 @@ fn quest_bypass_event_gating(vector: &Value) -> Outcome {
             "allowed": allowed,
             "currentNativeBehavior": Value::Null,
         }),
+    )
+}
+
+fn overlay_row_from_npc(row: &Value, placeholder: &Value) -> Result<Value, String> {
+    let tmpl = row
+        .get("template")
+        .and_then(Value::as_object)
+        .ok_or_else(|| "grand boss npc missing template".to_string())?;
+    let base = row
+        .get("base")
+        .and_then(Value::as_object)
+        .ok_or_else(|| "grand boss npc missing base".to_string())?;
+    let stats = row
+        .get("stats")
+        .and_then(Value::as_object)
+        .ok_or_else(|| "grand boss npc missing stats".to_string())?;
+    let speed = row
+        .get("speed")
+        .and_then(Value::as_object)
+        .ok_or_else(|| "grand boss npc missing speed".to_string())?;
+    let vitals = row
+        .get("vitals")
+        .and_then(Value::as_object)
+        .ok_or_else(|| "grand boss npc missing vitals".to_string())?;
+    let collision = row
+        .get("collision")
+        .and_then(Value::as_object)
+        .ok_or_else(|| "grand boss npc missing collision".to_string())?;
+    let equipment = row
+        .get("equipment")
+        .and_then(Value::as_object)
+        .ok_or_else(|| "grand boss npc missing equipment".to_string())?;
+    let clan = row
+        .get("clan")
+        .and_then(Value::as_object)
+        .ok_or_else(|| "grand boss npc missing clan".to_string())?;
+    let rewards = row
+        .get("rewards")
+        .and_then(Value::as_object)
+        .ok_or_else(|| "grand boss npc missing rewards".to_string())?;
+    let req = |obj: &serde_json::Map<String, Value>, sec: &str, key: &str| -> Result<Value, String> {
+        obj.get(key)
+            .cloned()
+            .ok_or_else(|| format!("grand boss npc missing {sec}.{key}"))
+    };
+    let ph = placeholder
+        .as_object()
+        .ok_or_else(|| "npc.grand_boss_overlay: placeholder must be an object".to_string())?;
+    let max_hp = req(vitals, "vitals", "maxHp")?;
+    let mut mapped = serde_json::Map::new();
+    mapped.insert("kind".into(), req(tmpl, "template", "kind")?);
+    mapped.insert("name".into(), req(tmpl, "template", "name")?);
+    mapped.insert(
+        "title".into(),
+        tmpl.get("title")
+            .cloned()
+            .unwrap_or_else(|| serde_json::json!("")),
+    );
+    mapped.insert("level".into(), req(tmpl, "template", "level")?);
+    mapped.insert(
+        "hostile".into(),
+        tmpl.get("hostile")
+            .cloned()
+            .unwrap_or_else(|| serde_json::json!(false)),
+    );
+    mapped.insert(
+        "raidBoss".into(),
+        tmpl.get("raidBoss")
+            .cloned()
+            .unwrap_or_else(|| serde_json::json!(false)),
+    );
+    mapped.insert("baseStr".into(), req(base, "base", "str")?);
+    mapped.insert("baseCon".into(), req(base, "base", "con")?);
+    mapped.insert("baseDex".into(), req(base, "base", "dex")?);
+    mapped.insert("baseInt".into(), req(base, "base", "int")?);
+    mapped.insert("baseWit".into(), req(base, "base", "wit")?);
+    mapped.insert("baseMen".into(), req(base, "base", "men")?);
+    mapped.insert("pAtk".into(), req(stats, "stats", "pAtk")?);
+    mapped.insert("pAtkRnd".into(), req(stats, "stats", "pAtkRnd")?);
+    mapped.insert("pDef".into(), req(stats, "stats", "pDef")?);
+    mapped.insert("mAtk".into(), req(stats, "stats", "mAtk")?);
+    mapped.insert("mDef".into(), req(stats, "stats", "mDef")?);
+    mapped.insert("accur".into(), req(stats, "stats", "accur")?);
+    mapped.insert("atkSpd".into(), req(stats, "stats", "atkSpd")?);
+    mapped.insert("castSpd".into(), req(stats, "stats", "castSpd")?);
+    mapped.insert("atkRadius".into(), req(stats, "stats", "atkRadius")?);
+    mapped.insert("walkSpd".into(), req(speed, "speed", "walk")?);
+    mapped.insert("runSpd".into(), req(speed, "speed", "run")?);
+    mapped.insert("maxHp".into(), max_hp.clone());
+    mapped.insert("maxMp".into(), req(vitals, "vitals", "maxMp")?);
+    mapped.insert("revHp".into(), req(vitals, "vitals", "revHp")?);
+    mapped.insert("revMp".into(), req(vitals, "vitals", "revMp")?);
+    mapped.insert("corpseTimeMs".into(), req(vitals, "vitals", "corpseTime")?);
+    mapped.insert("radius".into(), req(collision, "collision", "radius")?);
+    mapped.insert("size".into(), req(collision, "collision", "size")?);
+    mapped.insert(
+        "weapon".into(),
+        equipment
+            .get("weapon")
+            .cloned()
+            .unwrap_or_else(|| serde_json::json!(0)),
+    );
+    mapped.insert(
+        "shield".into(),
+        equipment
+            .get("shield")
+            .cloned()
+            .unwrap_or_else(|| serde_json::json!(0)),
+    );
+    mapped.insert(
+        "armor".into(),
+        equipment
+            .get("armor")
+            .cloned()
+            .unwrap_or_else(|| serde_json::json!(0)),
+    );
+    mapped.insert(
+        "reuseTime".into(),
+        equipment
+            .get("reuseTime")
+            .cloned()
+            .unwrap_or_else(|| serde_json::json!(0)),
+    );
+    mapped.insert("exp".into(), req(rewards, "rewards", "exp")?);
+    mapped.insert("sp".into(), req(rewards, "rewards", "sp")?);
+    mapped.insert("clanName".into(), req(clan, "clan", "clanName")?);
+    mapped.insert("helpRadius".into(), req(clan, "clan", "helpRadius")?);
+
+    let values_equal = |a: &Value, b: &Value| -> bool {
+        match (a.as_f64(), b.as_f64()) {
+            (Some(x), Some(y)) => x == y,
+            _ => a == b,
+        }
+    };
+    let mut replaced = Vec::new();
+    for (k, v) in &mapped {
+        if let Some(pv) = ph.get(k) {
+            if !values_equal(pv, v) {
+                replaced.push(k.clone());
+            }
+        }
+    }
+    replaced.sort();
+    mapped.insert("strongTypeMaxHpMul".into(), serde_json::json!(1));
+    mapped.insert("effectiveMaxHp".into(), max_hp);
+    mapped.insert("replacedFields".into(), serde_json::json!(replaced));
+    Ok(Value::Object(mapped))
+}
+
+fn npc_grand_boss_overlay(vector: &Value) -> Outcome {
+    let Some((inputs, expected)) = parts(vector) else {
+        return Outcome::Unsupported("npc.grand_boss_overlay: missing inputs/expected".into());
+    };
+    if expected.as_object().is_some_and(|m| m.is_empty()) {
+        return Outcome::Unsupported("npc.grand_boss_overlay: empty expected".into());
+    }
+    let doc = match super::d4::grand_bosses_doc() {
+        Ok(d) => d,
+        Err(err) => return Outcome::Unsupported(err),
+    };
+    if let (Some(self_id), Some(placeholder)) = (i(inputs, "selfId"), inputs.get("placeholder")) {
+        let Some(npc) = doc
+            .get("npcs")
+            .and_then(Value::as_array)
+            .and_then(|arr| arr.iter().find(|r| r.get("selfId").and_then(Value::as_i64) == Some(self_id)))
+        else {
+            return Outcome::Unsupported(format!("npc.grand_boss_overlay: npc {self_id} missing"));
+        };
+        let actual = match overlay_row_from_npc(npc, placeholder) {
+            Ok(v) => v,
+            Err(err) => return Outcome::Unsupported(err),
+        };
+        return finish_d7_json(expected, &actual);
+    }
+    Outcome::Unsupported(
+        "npc.grand_boss_overlay: multi-file cross-audit vector pending".into(),
     )
 }
 

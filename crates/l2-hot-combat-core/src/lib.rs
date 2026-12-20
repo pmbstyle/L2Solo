@@ -19,7 +19,8 @@ pub mod shots;
 pub mod damage_modifiers;
 pub use effects::{
     abnormal_mask_for_key, apply_base_stat_mod, can_attack, can_cast, can_move,
-    can_use_basic_action, check_effect_displacement, included_in_buff_count, is_effect_active,
+    can_use_basic_action, check_effect_displacement, cubic_slots, included_in_buff_count,
+    is_effect_active,
     limit_packet_effects, npc_effect_adjusted, ordered_effect_indices, resolve_effect_stack_order,
     select_slot_evictions, should_persist_effect_all, EffectImpairments, EffectKind,
     EffectStackMeta, EffectStatModifiers, ABNORMAL_MASK_BLEED, ABNORMAL_MASK_PARALYZE,

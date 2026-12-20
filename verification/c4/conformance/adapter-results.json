@@ -1622,13 +1622,13 @@
       "vectors": 16
     },
     {
-      "executed": 0,
+      "executed": 18,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 17,
       "ruleId": "npc.ai.combat_loop",
-      "supported": 0,
-      "unsupported": 0,
+      "supported": 17,
+      "unsupported": 1,
       "vectors": 18
     },
     {
@@ -1652,12 +1652,12 @@
       "vectors": 12
     },
     {
-      "executed": 0,
+      "executed": 33,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 33,
       "ruleId": "npc.ai.wander_return",
-      "supported": 0,
+      "supported": 33,
       "unsupported": 0,
       "vectors": 33
     },
@@ -1682,13 +1682,13 @@
       "vectors": 1
     },
     {
-      "executed": 0,
+      "executed": 19,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 12,
       "ruleId": "npc.grand_boss_overlay",
-      "supported": 0,
-      "unsupported": 0,
+      "supported": 12,
+      "unsupported": 7,
       "vectors": 19
     },
     {
@@ -3242,13 +3242,13 @@
       "vectors": 9
     },
     {
-      "executed": 0,
+      "executed": 15,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 14,
       "ruleId": "summon.pet_cubic",
-      "supported": 0,
-      "unsupported": 0,
+      "supported": 14,
+      "unsupported": 1,
       "vectors": 15
     },
     {
@@ -3415,14 +3415,14 @@
   "schemaVersion": 1,
   "tool": "l2-c4-conformance",
   "totals": {
-    "executed": 7036,
+    "executed": 7121,
     "fail": 10,
-    "pass": 6451,
+    "pass": 6527,
     "rules": 316,
-    "rulesWithAdapter": 280,
-    "rulesWithAdapterExecution": 273,
-    "supported": 6461,
-    "unsupported": 575,
+    "rulesWithAdapter": 284,
+    "rulesWithAdapterExecution": 277,
+    "supported": 6537,
+    "unsupported": 584,
     "vectors": 7428
   },
   "unsupported": [
@@ -5162,6 +5162,12 @@
     },
     {
       "file": "npc-ai.json",
+      "message": "npc.ai.combat_loop: prose timing/pathing audit vector",
+      "ruleId": "npc.ai.combat_loop",
+      "vectorId": "loop-timing-constants"
+    },
+    {
+      "file": "npc-ai.json",
       "message": "fight-end/chase-restart action vector: no pure function models the action string",
       "ruleId": "npc.ai.control_suspend",
       "vectorId": "fake-death-target-ends"
@@ -5315,6 +5321,48 @@
       "message": "npc.strong_type_max_hp: data-audit vector (no baseMaxHp)",
       "ruleId": "npc.strong_type_max_hp",
       "vectorId": "data-audit-all-strong-type-npcs"
+    },
+    {
+      "file": "npc-template-content.json",
+      "message": "npc.grand_boss_overlay: multi-file cross-audit vector pending",
+      "ruleId": "npc.grand_boss_overlay",
+      "vectorId": "overlay-data-anchor"
+    },
+    {
+      "file": "npc-template-content.json",
+      "message": "npc.grand_boss_overlay: multi-file cross-audit vector pending",
+      "ruleId": "npc.grand_boss_overlay",
+      "vectorId": "overlay-public-lisvus-crosscheck"
+    },
+    {
+      "file": "npc-template-content.json",
+      "message": "npc.grand_boss_overlay: multi-file cross-audit vector pending",
+      "ruleId": "npc.grand_boss_overlay",
+      "vectorId": "overlay-load-order-replacement"
+    },
+    {
+      "file": "npc-template-content.json",
+      "message": "npc.grand_boss_overlay: multi-file cross-audit vector pending",
+      "ruleId": "npc.grand_boss_overlay",
+      "vectorId": "overlay-strong-type-not-applied"
+    },
+    {
+      "file": "npc-template-content.json",
+      "message": "npc.grand_boss_overlay: multi-file cross-audit vector pending",
+      "ruleId": "npc.grand_boss_overlay",
+      "vectorId": "overlay-raid-balance-pre-cutover-residual"
+    },
+    {
+      "file": "npc-template-content.json",
+      "message": "npc.grand_boss_overlay: multi-file cross-audit vector pending",
+      "ruleId": "npc.grand_boss_overlay",
+      "vectorId": "overlay-reward-basis"
+    },
+    {
+      "file": "npc-template-content.json",
+      "message": "npc.grand_boss_overlay: multi-file cross-audit vector pending",
+      "ruleId": "npc.grand_boss_overlay",
+      "vectorId": "overlay-unmodeled-sections"
     },
     {
       "file": "party-state.json",
@@ -6605,6 +6653,12 @@
       "message": "summon.servitor_lifecycle: summon action/protocol map (action ids, attackMode=not-portable, summon skill action range) lives in l2-server packet/runtime code; no public pure function exposes the action map",
       "ruleId": "summon.servitor_lifecycle",
       "vectorId": "summon-action-map"
+    },
+    {
+      "file": "skill-targets-summon.json",
+      "message": "summon.pet_cubic: CubicSkills table is not implemented in Rust",
+      "ruleId": "summon.pet_cubic",
+      "vectorId": "cubic-skill-table-audit"
     },
     {
       "file": "skillreq.json",
