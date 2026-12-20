@@ -2955,10 +2955,10 @@
       "executed": 19,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 14,
+      "pass": 19,
       "ruleId": "skill.hot_mana_hot",
-      "supported": 14,
-      "unsupported": 5,
+      "supported": 19,
+      "unsupported": 0,
       "vectors": 19
     },
     {
@@ -3417,12 +3417,12 @@
   "totals": {
     "executed": 7305,
     "fail": 10,
-    "pass": 6795,
+    "pass": 6800,
     "rules": 316,
     "rulesWithAdapter": 297,
     "rulesWithAdapterExecution": 294,
-    "supported": 6805,
-    "unsupported": 500,
+    "supported": 6810,
+    "unsupported": 495,
     "vectors": 7428
   },
   "unsupported": [
@@ -5915,36 +5915,6 @@
       "message": "skill.heal: healPercent/healStatic/healCleanse/healClamp/gainHpMul require runtime heal pipeline",
       "ruleId": "skill.heal",
       "vectorId": "heal-heal-overshoot-clamp"
-    },
-    {
-      "file": "skill-restore.json",
-      "message": "skill.hot_mana_hot: tick schedule has no pure-core helper (runtime effects ticker)",
-      "ruleId": "skill.hot_mana_hot",
-      "vectorId": "tick-schedule-hot-schedule"
-    },
-    {
-      "file": "skill-restore.json",
-      "message": "skill.hot_mana_hot: tick schedule has no pure-core helper (runtime effects ticker)",
-      "ruleId": "skill.hot_mana_hot",
-      "vectorId": "tick-schedule-hot-partial"
-    },
-    {
-      "file": "skill-restore.json",
-      "message": "skill.hot_mana_hot: tick schedule has no pure-core helper (runtime effects ticker)",
-      "ruleId": "skill.hot_mana_hot",
-      "vectorId": "tick-schedule-manahot-schedule"
-    },
-    {
-      "file": "skill-restore.json",
-      "message": "skill.hot_mana_hot: tick schedule has no pure-core helper (runtime effects ticker)",
-      "ruleId": "skill.hot_mana_hot",
-      "vectorId": "tick-schedule-hot-cap"
-    },
-    {
-      "file": "skill-restore.json",
-      "message": "skill.hot_mana_hot: tick schedule has no pure-core helper (runtime effects ticker)",
-      "ruleId": "skill.hot_mana_hot",
-      "vectorId": "tick-schedule-hot-stalled-once-per-tick"
     },
     {
       "file": "skill-restore.json",
