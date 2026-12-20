@@ -905,8 +905,13 @@
       ]
     },
     "movement.fall_damage": {
-      "status": "core-only",
-      "reason": "evaluate_fall has no call site in crates/l2-server/src/"
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/movement.rs",
+          "symbol": "evaluate_fall"
+        }
+      ]
     },
     "movement.heading": {
       "status": "runtime-wired",
@@ -940,8 +945,13 @@
       ]
     },
     "movement.underground_snap": {
-      "status": "core-only",
-      "reason": "underground_snap has no call site in crates/l2-server/src/"
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/movement.rs",
+          "symbol": "underground_snap"
+        }
+      ]
     },
     "movement.validate_position": {
       "status": "runtime-wired",
@@ -2144,8 +2154,17 @@
       ]
     },
     "zone.water_underwater": {
-      "status": "core-only",
-      "reason": "compute_drowning_params / point_in_water_zones have no call site in crates/l2-server/src/"
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/movement.rs",
+          "symbol": "point_in_water_zones"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/movement.rs",
+          "symbol": "compute_drowning_params"
+        }
+      ]
     }
   }
 }

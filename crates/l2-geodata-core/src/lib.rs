@@ -697,6 +697,35 @@ impl GeodataWorld {
         self.region_map.contains_key(&pack_region_key(rx, ry))
     }
 
+    /// Returns `true` iff the geodata region covering world `(x, y)` is
+    /// registered and is not a missing-region sentinel.
+    pub fn has_loaded_region(&self, x: i32, y: i32) -> bool {
+        let rx = region_x_of(x);
+        let ry = region_y_of(y);
+        let key = pack_region_key(rx, ry);
+        self.region_map
+            .get(&key)
+            .is_some_and(|&slot| !self.region_slots[slot].missing)
+    }
+
+    /// Returns the nearest geodata floor Z at world `(x, y, z)`, or `None` when
+    /// the region is unloaded, marked missing, or the cell has no layers.
+    pub fn floor_z(&self, x: i32, y: i32, z: i32) -> Option<i32> {
+        let rx = region_x_of(x);
+        let ry = region_y_of(y);
+        let mut memo = (u64::MAX, usize::MAX);
+        let r_idx = self.resolve_region(rx, ry, &mut memo).ok()?;
+        let region = &self.region_slots[r_idx];
+        if region.missing {
+            return None;
+        }
+        let local_x = x - ((rx - REGION_OFFSET_X) << 15);
+        let local_y = y - ((ry - REGION_OFFSET_Y) << 15);
+        let mut slot = CellSlot::new();
+        Self::decode_cell_from_region(region, local_x, local_y, &mut slot);
+        slot.nearest_layer(f64::from(z)).map(|l| slot.z[l])
+    }
+
     pub fn clear_obstacles(&mut self) {
         self.active_search = None;
         self.obstacles_by_region.clear();
@@ -2595,5 +2624,29 @@ mod tests {
             }
             other => panic!("expected Found, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn has_loaded_region_and_floor_z_handle_loaded_missing_and_negative_coords() {
+        let mut world = GeodataWorld::new();
+        assert!(!world.has_loaded_region(100, 100));
+        assert_eq!(world.floor_z(100, 100, 0), None);
+
+        // Missing-region sentinel is registered in region_map but must return false/None.
+        world.register_missing_region(20, 18).unwrap();
+        assert!(!world.has_loaded_region(100, 100));
+        assert_eq!(world.floor_z(100, 100, 0), None);
+
+        // Replace with a real flat region at z = -300.
+        let (idx, bytes) = flat_region(-300);
+        world.register_region(20, 18, idx, bytes).unwrap();
+        assert!(world.has_loaded_region(100, 100));
+        assert_eq!(world.floor_z(100, 100, 0), Some(-300));
+
+        // Negative coords map to region (19, 17).
+        let (nidx, nbytes) = flat_region(150);
+        world.register_region(19, 17, nidx, nbytes).unwrap();
+        assert!(world.has_loaded_region(-1, -1));
+        assert_eq!(world.floor_z(-1, -1, 100), Some(150));
     }
 }

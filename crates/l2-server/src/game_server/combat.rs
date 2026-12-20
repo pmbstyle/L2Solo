@@ -587,15 +587,26 @@ fn apply_damage_to_player(
             );
         }
         let mut had_effects = false;
+        let mut was_in_water = false;
         if let Some(session) = state.sessions.get_mut(&target_conn) {
             session.player_approach = None;
             session.combat.reset();
+            if session.in_water {
+                was_in_water = true;
+                session.in_water = false;
+                session.drown_at_ms = None;
+                session.next_drown_tick_ms = None;
+            }
             if !session.effects.is_empty() {
                 session.effects.clear();
                 session.next_effect_expiry_ms = None;
                 session.pending_death_effect_recompute = true;
                 had_effects = true;
             }
+        }
+        if was_in_water {
+            let gauge_pkt = l2_c4_protocol::game_responses::encode_skill_duration_bar(0, 2, 0);
+            queue_send(&mut state.sessions, target_conn, &gauge_pkt, outbound);
         }
         if had_effects {
             let empty_abn = super::effects::build_abnormal_status_update_packet(&[], now_ms);
@@ -3047,6 +3058,7 @@ mod tests {
             aoi_grid,
             npc_world,
             ground_items: GroundItemWorld::new(),
+            geodata: geodata::NativeGeodata::new(std::path::PathBuf::new()),
             clock: MultiRateClock::new(start_ms),
             wall_clock,
             tick_count: 0,

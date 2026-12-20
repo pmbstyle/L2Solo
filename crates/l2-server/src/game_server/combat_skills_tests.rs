@@ -385,6 +385,7 @@ fn build_world(tag: &str, spec: WorldSpec<'_>) -> CombatWorld {
         aoi_grid,
         npc_world,
         ground_items: GroundItemWorld::new(),
+        geodata: geodata::NativeGeodata::new(std::path::PathBuf::new()),
         clock: MultiRateClock::new(start_ms),
         wall_clock,
         tick_count: 0,
@@ -952,6 +953,7 @@ fn empty_state(seed: u64) -> WorldState {
         aoi_grid: SpatialGrid2D::new(DEFAULT_SPATIAL_CELL_SIZE).unwrap(),
         npc_world: NpcWorld::new(seed),
         ground_items: GroundItemWorld::new(),
+        geodata: geodata::NativeGeodata::new(std::path::PathBuf::new()),
         clock: MultiRateClock::new(start_ms),
         wall_clock,
         tick_count: 0,
@@ -2458,7 +2460,7 @@ fn player_position(w: &CombatWorld) -> (i32, i32, i32) {
 
 fn validate_at(w: &mut CombatWorld, rt: &GameRuntime, x: i32, y: i32, z: i32) -> Vec<Vec<u8>> {
     let mut out = Vec::new();
-    rt.on_validate_position(&mut w.state, 1, x, y, z, 77, &mut out);
+    rt.on_validate_position(&mut w.state, 1, x, y, z, 77, 0, &mut out);
     packets_of(&out)
 }
 
@@ -4325,4 +4327,278 @@ fn melee_absorb_dam_heals_hp_and_skips_bow() {
     tick_combat(&bow.world_data, &bow.store, &mut bow.state, bow_hit_at, &mut out_bow);
     let after_bow = bow.state.hot_world.get_entity(bow.player_id).unwrap().hp;
     assert_eq!(after_bow, bow_start, "bow hit must not trigger absorbDam heal");
+}
+
+fn flat_test_geodata_region(z: i16) -> (Vec<i32>, Vec<u8>) {
+    let index = vec![0i32; 256 * 256];
+    let zb = z.to_le_bytes();
+    (index, vec![0u8, zb[0], zb[1]])
+}
+
+fn setup_gauges(pkts: &[Vec<u8>]) -> Vec<(i32, i32, i32)> {
+    pkts.iter()
+        .filter(|p| p.first() == Some(&0x6d))
+        .map(|p| {
+            let mut r = PacketReader::new(p);
+            assert_eq!(r.opcode(), Some(0x6d));
+            let color = r.read_d().unwrap();
+            let cur = r.read_d().unwrap();
+            let max = r.read_d().unwrap();
+            (color, cur, max)
+        })
+        .collect()
+}
+
+fn console_int_messages(pkts: &[Vec<u8>]) -> Vec<(i32, Vec<i32>)> {
+    pkts.iter()
+        .filter(|p| p.first() == Some(&0x64))
+        .map(|p| {
+            let mut r = PacketReader::new(p);
+            assert_eq!(r.opcode(), Some(0x64));
+            let caption = r.read_d().unwrap();
+            let count = r.read_d().unwrap();
+            let mut vals = Vec::new();
+            for _ in 0..count {
+                let kind = r.read_d().unwrap();
+                assert_eq!(kind, 1, "expected integer param");
+                vals.push(r.read_d().unwrap());
+            }
+            (caption, vals)
+        })
+        .collect()
+}
+
+fn validate_locations(pkts: &[Vec<u8>]) -> Vec<(i32, i32, i32, i32)> {
+    pkts.iter()
+        .filter(|p| p.first() == Some(&0x61))
+        .map(|p| {
+            let mut r = PacketReader::new(p);
+            assert_eq!(r.opcode(), Some(0x61));
+            let _id = r.read_d().unwrap();
+            (
+                r.read_d().unwrap(),
+                r.read_d().unwrap(),
+                r.read_d().unwrap(),
+                r.read_d().unwrap(),
+            )
+        })
+        .collect()
+}
+
+fn world_with_water_zone() -> (CombatWorld, GameRuntime) {
+    let mut w = build_world("water_drowning", base_spec());
+    Arc::get_mut(&mut w.world_data)
+        .expect("unique world_data Arc in test")
+        .water_zones = vec![l2_world_data::zones::WaterZone {
+        id: 1,
+        shape: l2_world_data::zones::WaterZoneShape::Cuboid,
+        min_x: 0,
+        max_x: 2_000,
+        min_y: 0,
+        max_y: 2_000,
+        min_z: -1_000,
+        max_z: 0,
+    }];
+    let rt = test_runtime(&w);
+    (w, rt)
+}
+
+#[test]
+fn water_zone_submerge_breath_drown_kill_surface_and_despawn() {
+    let (mut w, rt) = world_with_water_zone();
+    let max_hp = 1000.0_f32;
+    let _ = w.state.hot_world.set_vitals(w.player_id, max_hp, max_hp, 100.0, 100.0, 500.0, 500.0);
+    let _ = w.state.hot_world.set_position(w.player_id, 500.0, 500.0, 100.0);
+
+    // Dry control: no gauge emitted.
+    let mut out = Vec::new();
+    movement::sync_water_state(&w.world_data, &mut w.state, 1, 500, 500, 100, 1_000, &mut out);
+    assert!(setup_gauges(&packets_of(&out)).is_empty());
+    assert!(!w.state.sessions[&1].in_water);
+
+    // Submerge with breathAdd = 5000 ms => gauge duration = 65_000 ms.
+    w.state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().combat.breath_add = 5_000.0;
+    let mut out = Vec::new();
+    movement::sync_water_state(&w.world_data, &mut w.state, 1, 500, 500, -500, 1_000, &mut out);
+    assert_eq!(setup_gauges(&packets_of(&out)), vec![(2, 65_000, 65_000)]);
+    assert!(w.state.sessions[&1].in_water);
+    assert_eq!(w.state.sessions[&1].drown_at_ms, Some(66_000));
+    assert_eq!(w.state.sessions[&1].next_drown_tick_ms, Some(66_000));
+
+    // Repeated sync while already submerged emits no duplicate gauge and preserves deadline.
+    let mut out = Vec::new();
+    movement::sync_water_state(&w.world_data, &mut w.state, 1, 500, 500, -500, 10_000, &mut out);
+    assert!(setup_gauges(&packets_of(&out)).is_empty());
+    assert_eq!(w.state.sessions[&1].drown_at_ms, Some(66_000));
+    assert_eq!(w.state.sessions[&1].next_drown_tick_ms, Some(66_000));
+
+    // Before breath deadline: no drowning damage.
+    let mut out = Vec::new();
+    movement::tick_drowning(&w.world_data, &w.store, &mut w.state, 65_999, &mut out);
+    assert!(out.is_empty());
+    assert_eq!(w.state.hot_world.get_entity(w.player_id).unwrap().hp, max_hp);
+
+    // At breath deadline: 10 HP damage (1% of 1000), CP untouched, ConsoleText 297 [10].
+    let mut out = Vec::new();
+    movement::tick_drowning(&w.world_data, &w.store, &mut w.state, 66_000, &mut out);
+    let pkts = packets_of(&out);
+    assert_eq!(console_int_messages(&pkts), vec![(297, vec![10])]);
+    let snap = w.state.hot_world.get_entity(w.player_id).unwrap();
+    assert_eq!(snap.hp, 990.0);
+    assert_eq!(snap.cp, 500.0, "drowning bypasses CP");
+    assert_eq!(w.state.sessions[&1].next_drown_tick_ms, Some(67_000));
+
+    // Surfacing clears state and cancels gauge with 0.
+    let mut out = Vec::new();
+    movement::sync_water_state(&w.world_data, &mut w.state, 1, 500, 500, 100, 67_000, &mut out);
+    assert_eq!(setup_gauges(&packets_of(&out)), vec![(2, 0, 0)]);
+    assert!(!w.state.sessions[&1].in_water);
+    assert_eq!(w.state.sessions[&1].drown_at_ms, None);
+    assert_eq!(w.state.sessions[&1].next_drown_tick_ms, None);
+
+    // Lethal drowning tick kills player, broadcasts Die (0x06), and clears gauge.
+    w.state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().combat.breath_add = 0.0;
+    let _ = w.state.hot_world.set_vitals(w.player_id, 5.0, max_hp, 100.0, 100.0, 0.0, 0.0);
+    let mut out = Vec::new();
+    movement::sync_water_state(&w.world_data, &mut w.state, 1, 500, 500, -500, 70_000, &mut out);
+    assert_eq!(setup_gauges(&packets_of(&out)), vec![(2, 60_000, 60_000)]);
+    let mut out = Vec::new();
+    movement::tick_drowning(&w.world_data, &w.store, &mut w.state, 130_000, &mut out);
+    let pkts = packets_of(&out);
+    assert!(pkts.iter().any(|p| p.first() == Some(&0x06)), "expected Die packet");
+    assert_eq!(setup_gauges(&pkts), vec![(2, 0, 0)]);
+    assert_eq!(console_int_messages(&pkts), vec![(297, vec![10])]);
+    assert!(!w.state.sessions[&1].in_water);
+    assert_eq!(w.state.hot_world.get_entity(w.player_id).unwrap().flags & FLAG_ALIVE, 0);
+
+    // Re-enter alive and verify despawn clears water state (restart/logout/disconnect).
+    let _ = w.state.hot_world.set_flags(w.player_id, FLAG_ALIVE);
+    let _ = w.state.hot_world.set_vitals(w.player_id, max_hp, max_hp, 100.0, 100.0, 0.0, 0.0);
+    let _ = rt;
+    let mut out = Vec::new();
+    movement::sync_water_state(&w.world_data, &mut w.state, 1, 500, 500, -500, 140_000, &mut out);
+    assert!(w.state.sessions[&1].in_water);
+    despawn_session_actor(&mut w.state, &w.store, 1, &mut out);
+    assert!(!w.state.sessions[&1].in_water);
+    assert_eq!(w.state.sessions[&1].drown_at_ms, None);
+    assert_eq!(w.state.sessions[&1].next_drown_tick_ms, None);
+}
+
+#[test]
+fn validate_position_underground_snap_and_guards() {
+    let (mut w, rt) = world_with_water_zone();
+    // Place actor in region (20, 18) with flat floor at z = -200.
+    let (idx, bytes) = flat_test_geodata_region(-200);
+    w.state.geodata.register_test_region(20, 18, idx, bytes).unwrap();
+    let _ = w.state.hot_world.set_position(w.player_id, 5000.0, 5000.0, -150.0);
+
+    // Positive control: floor(-200) - target(-301) = 101 > 100 => snaps to -200.
+    let pkts = validate_at(&mut w, &rt, 5000, 5000, -301);
+    assert_eq!(validate_locations(&pkts), vec![(5000, 5000, -200, 77)]);
+    assert_eq!(player_position(&w).2, -200);
+
+    // Boundary negative control: floor(-200) - target(-300) = 100 <= 100 => no snap.
+    let _ = w.state.hot_world.set_position(w.player_id, 5000.0, 5000.0, -150.0);
+    let pkts = validate_at(&mut w, &rt, 5000, 5000, -300);
+    assert_eq!(validate_locations(&pkts), vec![(5000, 5000, -300, 77)]);
+    assert_eq!(player_position(&w).2, -300);
+
+    // Vehicle guard: vehicle_id > 0 skips underground snap.
+    let _ = w.state.hot_world.set_position(w.player_id, 5000.0, 5000.0, -150.0);
+    let mut out = Vec::new();
+    rt.on_validate_position(&mut w.state, 1, 5000, 5000, -350, 77, 42, &mut out);
+    assert_eq!(validate_locations(&packets_of(&out)), vec![(5000, 5000, -350, 77)]);
+    assert_eq!(player_position(&w).2, -350);
+
+    // Water-zone guard: submerged coordinate inside water zone skips underground snap.
+    let _ = w.state.hot_world.set_position(w.player_id, 500.0, 500.0, -150.0);
+    let pkts = validate_at(&mut w, &rt, 500, 500, -350);
+    assert_eq!(validate_locations(&pkts), vec![(500, 500, -350, 77)]);
+    assert_eq!(player_position(&w).2, -350);
+
+    // Missing geodata region guard: region (21, 18) is absent so snap is skipped.
+    let _ = w.state.hot_world.set_position(w.player_id, 35_000.0, 5000.0, -150.0);
+    let pkts = validate_at(&mut w, &rt, 35_000, 5000, -350);
+    assert_eq!(validate_locations(&pkts), vec![(35_000, 5000, -350, 77)]);
+    assert_eq!(player_position(&w).2, -350);
+}
+
+#[test]
+fn validate_position_fall_damage_and_modifiers() {
+    let mut w = build_world("fall_damage", base_spec());
+    // Flat floor at z = -400 in region (20, 18) so falling from z = 0 to -334 is not snapped up.
+    let (idx, bytes) = flat_test_geodata_region(-400);
+    w.state.geodata.register_test_region(20, 18, idx, bytes).unwrap();
+    let rt = test_runtime(&w);
+    let max_hp = 1000.0_f32;
+
+    // Negative control: 333-unit drop deals 0 damage and sets no cooldown.
+    let _ = w.state.hot_world.set_vitals(w.player_id, max_hp, max_hp, 100.0, 100.0, 0.0, 0.0);
+    let _ = w.state.hot_world.set_position(w.player_id, 5000.0, 5000.0, 0.0);
+    let pkts = validate_at(&mut w, &rt, 5000, 5000, -333);
+    assert!(console_int_messages(&pkts).is_empty());
+    assert_eq!(w.state.hot_world.get_entity(w.player_id).unwrap().hp, max_hp);
+    assert_eq!(w.state.sessions[&1].falling_until_ms, 0);
+
+    // Positive control: 334-unit drop deals 334 damage, emits StatusUpdate (0x0e) + ConsoleText 296, sets 10s cooldown.
+    let _ = w.state.hot_world.set_position(w.player_id, 5000.0, 5000.0, 0.0);
+    let before_ms = w.state.wall_clock.now_ms();
+    let pkts = validate_at(&mut w, &rt, 5000, 5000, -334);
+    assert!(pkts.iter().any(|p| p.first() == Some(&0x0e)), "expected StatusUpdate (0x0e) on fall damage");
+    assert_eq!(console_int_messages(&pkts), vec![(296, vec![334])]);
+    assert_eq!(w.state.hot_world.get_entity(w.player_id).unwrap().hp, 666.0);
+    assert!(w.state.sessions[&1].falling_until_ms >= before_ms + 10_000);
+
+    // Low-HP clamp: C4 fall damage never kills; HP floors at 1.0 and ConsoleText 296 still fires.
+    w.state.sessions.get_mut(&1).unwrap().falling_until_ms = 0;
+    let _ = w.state.hot_world.set_vitals(w.player_id, 100.0, max_hp, 100.0, 100.0, 0.0, 0.0);
+    let _ = w.state.hot_world.set_position(w.player_id, 5000.0, 5000.0, 0.0);
+    let pkts = validate_at(&mut w, &rt, 5000, 5000, -400);
+    assert_eq!(console_int_messages(&pkts), vec![(296, vec![400])]);
+    assert_eq!(w.state.hot_world.get_entity(w.player_id).unwrap().hp, 1.0);
+
+    // fallAdd negation: -500 negates 334 base damage => 0 dmg, no msg 296, cooldown still set.
+    w.state.sessions.get_mut(&1).unwrap().falling_until_ms = 0;
+    let _ = w.state.hot_world.set_vitals(w.player_id, max_hp, max_hp, 100.0, 100.0, 0.0, 0.0);
+    let _ = w.state.hot_world.set_position(w.player_id, 5000.0, 5000.0, 0.0);
+    w.state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().combat.fall_add = -500.0;
+    let pkts = validate_at(&mut w, &rt, 5000, 5000, -334);
+    assert!(console_int_messages(&pkts).is_empty());
+    assert_eq!(w.state.hot_world.get_entity(w.player_id).unwrap().hp, max_hp);
+    assert!(w.state.sessions[&1].falling_until_ms > 0);
+
+    // Missing geodata negative control: region (21, 18) has no geodata => no fall damage.
+    w.state.sessions.get_mut(&1).unwrap().falling_until_ms = 0;
+    w.state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().combat.fall_add = 0.0;
+    let _ = w.state.hot_world.set_position(w.player_id, 35_000.0, 5000.0, 0.0);
+    let pkts = validate_at(&mut w, &rt, 35_000, 5000, -400);
+    assert!(console_int_messages(&pkts).is_empty());
+    assert_eq!(w.state.hot_world.get_entity(w.player_id).unwrap().hp, max_hp);
+    assert_eq!(w.state.sessions[&1].falling_until_ms, 0);
+}
+
+#[test]
+fn boost_breath_and_doom_sets_grant_millisecond_breath_add() {
+    let lv1 = resolve_rule(195, 1, "Boost Breath", 0.0, 0.0, false, 0.0);
+    let lv2 = resolve_rule(195, 2, "Boost Breath", 0.0, 0.0, false, 0.0);
+    let breath_of = |sem: &l2_skills_core::skill_rules::SkillSemantic| {
+        sem.stats.iter().find_map(|(k, v)| match (k.as_str(), v) {
+            ("breathAdd", l2_skills_core::skill_rules::StatValue::Num(n)) => Some(*n),
+            _ => None,
+        })
+    };
+    assert_eq!(breath_of(&lv1), Some(180_000.0));
+    assert_eq!(breath_of(&lv2), Some(300_000.0));
+    for set_skill_id in [3525i32, 3527, 3529] {
+        let def = l2_items_core::armor_sets::resolve_skill(set_skill_id)
+            .expect("Doom armor set skill def");
+        let val = def
+            .stats
+            .iter()
+            .find(|kv| kv.key == "breathAdd")
+            .map(|kv| kv.val);
+        assert_eq!(val, Some(200_000.0), "Doom set skill {set_skill_id}");
+    }
+    let params = l2_world_data::zones::compute_drowning_params(1000.0, 1.0, 180_000.0);
+    assert_eq!(params.duration_ms, 240_000);
 }

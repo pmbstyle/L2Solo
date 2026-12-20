@@ -88,6 +88,9 @@ pub(super) fn despawn_session_actor(
         session.charges = 0;
         session.charges_expire_at_ms = 0;
         session.toggle_states.clear();
+        session.in_water = false;
+        session.drown_at_ms = None;
+        session.next_drown_tick_ms = None;
         session.combat.reset();
         return;
     }
@@ -112,6 +115,9 @@ pub(super) fn despawn_session_actor(
     session.charges = 0;
     session.charges_expire_at_ms = 0;
     session.toggle_states.clear();
+    session.in_water = false;
+    session.drown_at_ms = None;
+    session.next_drown_tick_ms = None;
     session.known_npcs.clear();
     session.known_ground_items.clear();
     session.known_skills.clear();

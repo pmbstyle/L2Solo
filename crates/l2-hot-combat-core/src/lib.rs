@@ -502,6 +502,12 @@ pub struct PlayerCombatStats {
     pub atk_count_max_add: f64,
     pub dex: i32,
     pub wit: i32,
+    /// Underwater breath duration modifiers (`breathAdd` / `breathMul`).
+    pub breath_add: f64,
+    pub breath_mul: f64,
+    /// Fall-damage modifiers (`fallAdd` / `fallMul`).
+    pub fall_add: f64,
+    pub fall_mul: f64,
 }
 
 /// Computes collective player combat stats mirroring `CalculateStats.js` + `Backpack.js`
@@ -674,6 +680,10 @@ pub fn compute_player_combat_stats_with_effects(
         atk_count_max_add: mods.atk_count_max_add,
         dex: eff_dex,
         wit: eff_wit,
+        breath_add: mods.breath_add,
+        breath_mul: mods.breath_mul,
+        fall_add: mods.fall_add,
+        fall_mul: mods.fall_mul,
     }
 }
 

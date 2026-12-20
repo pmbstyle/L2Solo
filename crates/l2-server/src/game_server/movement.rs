@@ -1,6 +1,231 @@
 //! Movement handlers (move, stop, validate position).
 
 use super::*;
+use l2_c4_protocol::game_responses::{
+    encode_console_text, encode_skill_duration_bar, ConsoleParam,
+};
+
+const CONSOLE_FALL_DAMAGE: i32 = 296;
+const CONSOLE_DROWN_DAMAGE: i32 = 297;
+const BREATH_GAUGE_COLOR: i32 = 2;
+
+/// Synchronizes a player's C4 water-zone submersion state and `SetupGauge`
+/// breath bar (`0x6d`, color `2`). Entering water computes breath duration once
+/// from `compute_drowning_params(max_hp, breath_mul, breath_add)`; leaving or
+/// dying clears the timers and sends gauge `0`.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn sync_water_state(
+    world_data: &LoadedWorldData,
+    state: &mut WorldState,
+    conn_id: u64,
+    x: i32,
+    y: i32,
+    z: i32,
+    now_ms: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let Some((char_id, was_in_water, breath_mul, breath_add)) = state
+        .sessions
+        .get(&conn_id)
+        .filter(|s| s.phase == ConnPhase::InWorld)
+        .and_then(|s| {
+            let actor = s.actor.as_ref()?;
+            Some((
+                actor.char_id,
+                s.in_water,
+                actor.combat.breath_mul,
+                actor.combat.breath_add,
+            ))
+        })
+    else {
+        return;
+    };
+    let Some(snap) = state.hot_world.get_entity(char_id as u32) else {
+        return;
+    };
+    if (snap.flags & FLAG_ALIVE) == 0 {
+        if was_in_water {
+            if let Some(session) = state.sessions.get_mut(&conn_id) {
+                session.in_water = false;
+                session.drown_at_ms = None;
+                session.next_drown_tick_ms = None;
+            }
+            let pkt = encode_skill_duration_bar(0, BREATH_GAUGE_COLOR, 0);
+            queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+        }
+        return;
+    }
+
+    let submerged = l2_world_data::zones::point_in_water_zones(&world_data.water_zones, x, y, z);
+    if submerged && !was_in_water {
+        let params = l2_world_data::zones::compute_drowning_params(
+            f64::from(snap.max_hp),
+            breath_mul,
+            breath_add,
+        );
+        let duration_u64 = params.duration_ms.max(0) as u64;
+        let duration_i32 = duration_u64.min(i32::MAX as u64) as i32;
+        let deadline = now_ms.saturating_add(duration_u64);
+        if let Some(session) = state.sessions.get_mut(&conn_id) {
+            session.in_water = true;
+            session.drown_at_ms = Some(deadline);
+            session.next_drown_tick_ms = Some(deadline);
+        }
+        let pkt = encode_skill_duration_bar(duration_i32, BREATH_GAUGE_COLOR, duration_i32);
+        queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+    } else if !submerged && was_in_water {
+        if let Some(session) = state.sessions.get_mut(&conn_id) {
+            session.in_water = false;
+            session.drown_at_ms = None;
+            session.next_drown_tick_ms = None;
+        }
+        let pkt = encode_skill_duration_bar(0, BREATH_GAUGE_COLOR, 0);
+        queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+    }
+}
+
+/// Applies due 1 Hz drowning damage ticks to submerged `InWorld` players whose
+/// breath gauge has expired. Drowning bypasses CP, emits `StatusUpdate` and
+/// `ConsoleText` 297, and triggers player death if HP reaches 0.
+pub(super) fn tick_drowning(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    now_ms: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let due: Vec<(u64, i64, f64, f64)> = state
+        .sessions
+        .iter()
+        .filter_map(|(&conn_id, s)| {
+            if s.phase != ConnPhase::InWorld || !s.in_water {
+                return None;
+            }
+            if !s.next_drown_tick_ms.is_some_and(|t| t <= now_ms) {
+                return None;
+            }
+            let actor = s.actor.as_ref()?;
+            Some((
+                conn_id,
+                actor.char_id,
+                actor.combat.breath_mul,
+                actor.combat.breath_add,
+            ))
+        })
+        .collect();
+
+    for (conn_id, char_id, breath_mul, breath_add) in due {
+        let entity_id = char_id as u32;
+        let Some(snap) = state.hot_world.get_entity(entity_id) else {
+            if let Some(session) = state.sessions.get_mut(&conn_id) {
+                session.in_water = false;
+                session.drown_at_ms = None;
+                session.next_drown_tick_ms = None;
+            }
+            continue;
+        };
+        if (snap.flags & FLAG_ALIVE) == 0 {
+            if let Some(session) = state.sessions.get_mut(&conn_id) {
+                session.in_water = false;
+                session.drown_at_ms = None;
+                session.next_drown_tick_ms = None;
+            }
+            let pkt = encode_skill_duration_bar(0, BREATH_GAUGE_COLOR, 0);
+            queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+            continue;
+        }
+
+        let params = l2_world_data::zones::compute_drowning_params(
+            f64::from(snap.max_hp),
+            breath_mul,
+            breath_add,
+        );
+        let new_hp = (f64::from(snap.hp) - params.tick_damage_raw).max(0.0) as f32;
+        let _ = state.hot_world.set_vitals(
+            entity_id,
+            new_hp,
+            snap.max_hp,
+            snap.mp,
+            snap.max_mp,
+            snap.cp,
+            snap.max_cp,
+        );
+        let status_pkt = build_vitals_status_update(
+            char_id as i32,
+            f64::from(new_hp),
+            f64::from(snap.max_hp),
+            f64::from(snap.mp),
+            f64::from(snap.max_mp),
+            f64::from(snap.cp),
+            f64::from(snap.max_cp),
+        );
+        queue_send(&mut state.sessions, conn_id, &status_pkt, outbound);
+
+        let console_dmg = params.console_damage.clamp(1, i64::from(i32::MAX)) as i32;
+        let msg_pkt = encode_console_text(
+            CONSOLE_DROWN_DAMAGE,
+            &[ConsoleParam::Int {
+                kind: 1,
+                value: console_dmg,
+            }],
+        );
+        queue_send(&mut state.sessions, conn_id, &msg_pkt, outbound);
+
+        if new_hp <= 0.0 {
+            let _ = state
+                .hot_world
+                .set_flags(entity_id, snap.flags & !(FLAG_ALIVE | FLAG_COMBAT));
+            let _ = state.hot_world.stop_movement(entity_id);
+            let _ = super::death::on_player_died(
+                world_data, store, state, conn_id, entity_id, entity_id, now_ms, outbound,
+            );
+            let mut had_effects = false;
+            if let Some(session) = state.sessions.get_mut(&conn_id) {
+                session.in_water = false;
+                session.drown_at_ms = None;
+                session.next_drown_tick_ms = None;
+                session.player_approach = None;
+                session.combat.reset();
+                if !session.effects.is_empty() {
+                    session.effects.clear();
+                    session.next_effect_expiry_ms = None;
+                    session.pending_death_effect_recompute = true;
+                    had_effects = true;
+                }
+            }
+            let gauge_pkt = encode_skill_duration_bar(0, BREATH_GAUGE_COLOR, 0);
+            queue_send(&mut state.sessions, conn_id, &gauge_pkt, outbound);
+            if had_effects {
+                let empty_abn = super::effects::build_abnormal_status_update_packet(&[], now_ms);
+                let empty_sb = super::effects::build_short_buff_status_update_packet(&[], now_ms);
+                queue_send(&mut state.sessions, conn_id, &empty_abn, outbound);
+                queue_send(&mut state.sessions, conn_id, &empty_sb, outbound);
+            }
+            super::skill_requirements::clear_charges(state, conn_id, outbound);
+            let die_pkt = encode_die(entity_id as i32, false, false, false, false);
+            broadcast_to_player_and_viewers(state, conn_id, &die_pkt, outbound);
+            super::summon::unsummon_for_owner(state, char_id, outbound);
+        } else {
+            if let Some(session) = state.sessions.get_mut(&conn_id) {
+                session.next_drown_tick_ms = Some(now_ms.saturating_add(params.tick_ms.max(1) as u64));
+            }
+            if (snap.hp - new_hp).abs() > f32::EPSILON {
+                super::items::refresh_player_conditional_stats_after_hp_change(
+                    world_data,
+                    store,
+                    state,
+                    conn_id,
+                    super::items::HpRefreshChange {
+                        old_hp: f64::from(snap.hp),
+                        new_hp: f64::from(new_hp),
+                        send_status_update: false,
+                    },
+                    outbound,
+                );
+            }
+        }
+    }
+}
 
 pub(super) fn start_player_move_to(
     state: &mut WorldState,
@@ -178,7 +403,20 @@ impl GameRuntime {
             return;
         }
 
+        let cur_x = f64_to_i32(f64::from(snap.x));
+        let cur_y = f64_to_i32(f64::from(snap.y));
+        let cur_z = f64_to_i32(f64::from(snap.z));
         start_player_move_to(state, conn_id, dst_x, dst_y, dst_z, outbound);
+        sync_water_state(
+            &self.world_data,
+            state,
+            conn_id,
+            cur_x,
+            cur_y,
+            cur_z,
+            now_ms,
+            outbound,
+        );
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -276,6 +514,17 @@ impl GameRuntime {
             self.opts.show_monster_level,
             outbound,
         );
+        let now_ms = state.wall_clock.now_ms();
+        sync_water_state(
+            &self.world_data,
+            state,
+            conn_id,
+            stop_x,
+            stop_y,
+            stop_z,
+            now_ms,
+            outbound,
+        );
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -287,6 +536,7 @@ impl GameRuntime {
         loc_y: i32,
         loc_z: i32,
         head: i32,
+        vehicle_id: i32,
         outbound: &mut Vec<OutboundCmd>,
     ) {
         let Some((char_id, current_head)) = state
@@ -378,10 +628,65 @@ impl GameRuntime {
             (loc_x, loc_y, loc_z),
         );
 
+        let (has_geodata, target_z) = if within_tol {
+            let has_geodata = state.geodata.has_region_for(loc_x, loc_y);
+            let in_water_zone = l2_world_data::zones::point_in_water_zones(
+                &self.world_data.water_zones,
+                loc_x,
+                loc_y,
+                loc_z,
+            );
+            let state_water = state.sessions.get(&conn_id).is_some_and(|s| s.in_water);
+            let can_check = l2_world_data::movement::can_check_underground(
+                false,
+                state_water,
+                false,
+                vehicle_id,
+                has_geodata,
+                in_water_zone,
+            );
+            let snapped_z = if can_check {
+                if let Some(floor_z) = state.geodata.floor_z(loc_x, loc_y, loc_z) {
+                    match l2_world_data::movement::underground_snap(
+                        true,
+                        cur_z,
+                        loc_z,
+                        floor_z,
+                        effects_can_move,
+                    ) {
+                        l2_world_data::movement::UndergroundSnapOutcome::Blocked { .. } => {
+                            let _ = state.hot_world.stop_movement(entity_id);
+                            let stop_pkt = encode_stop_move(
+                                char_id as i32,
+                                cur_x,
+                                cur_y,
+                                cur_z,
+                                current_head,
+                            );
+                            broadcast_to_player_and_viewers(state, conn_id, &stop_pkt, outbound);
+                            return;
+                        }
+                        l2_world_data::movement::UndergroundSnapOutcome::Snapped {
+                            corrected_z,
+                        } => corrected_z,
+                        l2_world_data::movement::UndergroundSnapOutcome::NotApplicable
+                        | l2_world_data::movement::UndergroundSnapOutcome::NoSnap => loc_z,
+                    }
+                } else {
+                    loc_z
+                }
+            } else {
+                loc_z
+            };
+            (has_geodata, snapped_z)
+        } else {
+            (false, loc_z)
+        };
+
         let (reply_x, reply_y, reply_z) = if within_tol {
             let _ = state
                 .hot_world
-                .set_position(entity_id, loc_x as f32, loc_y as f32, loc_z as f32);
+                .set_position(entity_id, loc_x as f32, loc_y as f32, target_z as f32);
             state
                 .aoi_grid
                 .upsert(entity_id, f64::from(loc_x), f64::from(loc_y));
@@ -390,22 +695,115 @@ impl GameRuntime {
             }
             let moved_far = match state.last_committed_pos.get(&char_id).copied() {
                 Some((px, py, pz)) => {
-                    l2_world_data::movement::dist_sq_3d((px, py, pz), (loc_x, loc_y, loc_z))
+                    l2_world_data::movement::dist_sq_3d((px, py, pz), (loc_x, loc_y, target_z))
                         >= DURABLE_MOVE_STEP_SQ
                 }
                 None => true,
             };
             if moved_far {
                 if let Ok(mut st) = self.store.lock() {
-                    let _ = st.record_location(char_id, loc_x, loc_y, loc_z, head, false);
+                    let _ = st.record_location(char_id, loc_x, loc_y, target_z, head, false);
                 }
             }
-            (loc_x, loc_y, loc_z)
+            (loc_x, loc_y, target_z)
         } else {
             (cur_x, cur_y, cur_z)
         };
 
+        if within_tol {
+            let fall_params = state.sessions.get(&conn_id).and_then(|s| {
+                let a = s.actor.as_ref()?;
+                Some((a.combat.fall_add, a.combat.fall_mul, s.falling_until_ms))
+            });
+            if let (Some((fall_add, fall_mul, falling_until_ms)), Some(cur_snap)) =
+                (fall_params, state.hot_world.get_entity(entity_id))
+            {
+                match l2_world_data::movement::evaluate_fall(
+                    &l2_world_data::movement::FallInput {
+                        previous_z: cur_z,
+                        next_z: reply_z,
+                        max_hp: f64::from(cur_snap.max_hp),
+                        current_hp: f64::from(cur_snap.hp),
+                        fall_add,
+                        fall_mul,
+                        has_geodata,
+                        dead: (cur_snap.flags & FLAG_ALIVE) == 0,
+                        flying: false,
+                        falling_until_ms,
+                        now_ms,
+                    },
+                ) {
+                    l2_world_data::movement::FallOutcome::Fall {
+                        damage,
+                        hp_after,
+                        system_message_296,
+                        cooldown_until_ms,
+                    } => {
+                        if let Some(session) = state.sessions.get_mut(&conn_id) {
+                            session.falling_until_ms = cooldown_until_ms;
+                        }
+                        let new_hp = hp_after.max(0.0) as f32;
+                        if (new_hp - cur_snap.hp).abs() > f32::EPSILON {
+                            let _ = state.hot_world.set_vitals(
+                                entity_id,
+                                new_hp,
+                                cur_snap.max_hp,
+                                cur_snap.mp,
+                                cur_snap.max_mp,
+                                cur_snap.cp,
+                                cur_snap.max_cp,
+                            );
+                            let status_pkt = build_vitals_status_update(
+                                char_id as i32,
+                                f64::from(new_hp),
+                                f64::from(cur_snap.max_hp),
+                                f64::from(cur_snap.mp),
+                                f64::from(cur_snap.max_mp),
+                                f64::from(cur_snap.cp),
+                                f64::from(cur_snap.max_cp),
+                            );
+                            queue_send(&mut state.sessions, conn_id, &status_pkt, outbound);
+                            super::items::refresh_player_conditional_stats_after_hp_change(
+                                &self.world_data,
+                                &self.store,
+                                state,
+                                conn_id,
+                                super::items::HpRefreshChange {
+                                    old_hp: f64::from(cur_snap.hp),
+                                    new_hp: f64::from(new_hp),
+                                    send_status_update: false,
+                                },
+                                outbound,
+                            );
+                        }
+                        if system_message_296 {
+                            let msg_pkt = encode_console_text(
+                                CONSOLE_FALL_DAMAGE,
+                                &[ConsoleParam::Int {
+                                    kind: 1,
+                                    value: damage.clamp(0, i64::from(i32::MAX)) as i32,
+                                }],
+                            );
+                            queue_send(&mut state.sessions, conn_id, &msg_pkt, outbound);
+                        }
+                    }
+                    l2_world_data::movement::FallOutcome::Inactive
+                    | l2_world_data::movement::FallOutcome::Cooldown => {}
+                }
+            }
+        }
+
         let pkt = encode_validate_location(char_id as i32, reply_x, reply_y, reply_z, head);
         queue_send(&mut state.sessions, conn_id, &pkt, outbound);
+        sync_water_state(
+            &self.world_data,
+            state,
+            conn_id,
+            reply_x,
+            reply_y,
+            reply_z,
+            now_ms,
+            outbound,
+        );
     }
 }
