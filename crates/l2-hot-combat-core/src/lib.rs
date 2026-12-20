@@ -481,6 +481,9 @@ pub struct PlayerCombatStats {
     /// 'mCritRateAdd')`; read by `Attack.prepareSkillDamage` magic critical rate.
     pub m_crit_rate_mul: f64,
     pub m_crit_rate_add: f64,
+    /// Flat bonus added to incoming `manaRecharge` amounts (`gainMp`, e.g.
+    /// passive 285 Higher Mana Gain).
+    pub gain_mp: f64,
     /// Full-snapshot target/PvP modifier terms consumed by the hit paths:
     /// attacker undead/race bonuses, target weapon/element vulnerabilities and
     /// the attacker's PvP multipliers (`EffectStats.multiplier` equivalents).
@@ -660,6 +663,7 @@ pub fn compute_player_combat_stats_with_effects(
         crit_damage_add: mods.p_crit_damage_add,
         m_crit_rate_mul: mods.m_crit_rate_mul,
         m_crit_rate_add: mods.m_crit_rate_add,
+        gain_mp: mods.gain_mp,
         damage_modifiers: DamageModifierStats::from_modifiers(mods),
         absorb_dam: mods.effective_absorb_dam(),
         reflect_dam: mods.reflect_dam.max(0.0),

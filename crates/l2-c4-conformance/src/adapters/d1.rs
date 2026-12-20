@@ -3679,12 +3679,7 @@ fn sp_give_sp_skill(vector: &Value) -> Outcome {
         return Outcome::Unsupported("give_sp needs sp/power".to_string());
     };
     let power = parse_f64_loose(power_v).unwrap_or(0.0);
-    let amount = if power.is_finite() {
-        js_round(power) as i64
-    } else {
-        0
-    };
-    let sp_after = sp.saturating_add(amount);
+    let (amount, sp_after) = l2_skills_core::lifecycle::apply_give_sp(sp, power);
     match ji(expected, "amount") {
         Some(exp) => cmp_i("amount", exp, amount, &mut diffs),
         None => return Outcome::Unsupported("expected amount missing".to_string()),

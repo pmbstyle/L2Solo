@@ -8,15 +8,22 @@ use l2_c4_protocol::game_responses::{
 };
 use l2_c4_protocol::wire::js_num_to_wire_i32;
 use l2_hot_combat_core::{
-    action_stop_coords, c4_calc_melee_damage, calc_death_link_power, calc_fatal_power,
-    calc_skill_hit_time, calc_skill_mp_cost, calc_skill_reuse_ms, distance_2d,
-    magic_critical_rate, movement_stop_radius, physical_skill_crit_rate, resolve_magic_skill_hit,
+    action_stop_coords, balance_life, c4_calc_melee_damage, calc_death_link_power, calc_fatal_power,
+    calc_skill_hit_time, calc_skill_mp_cost, calc_skill_reuse_ms, combat_point_damage,
+    combat_point_heal, distance_2d, magic_critical_rate, mana_heal_amount, mana_heal_percent,
+    mana_recharge_amount, movement_stop_radius, physical_skill_crit_rate, resolve_magic_skill_hit,
     DamageTrait, MagicSkillAttacker, MagicSkillDefender, PlayerCombatStats,
 };
-use l2_cold_world_core::hit_rules::calc_drain_heal;
+use l2_cold_world_core::hit_rules::{calc_drain_heal, calc_heal_amount};
 use l2_hot_world_core::{FLAG_ALIVE, FLAG_MOVING};
 use l2_c4_rules_core::calc_resurrect_restore_pct;
-use l2_skills_core::skill_rules::{resolve_rule, SkillSemantic};
+use l2_siege_core::catalog_data::{CASTLE_DEFS, GLUDIO_DEF};
+use l2_skills_core::lifecycle::apply_give_sp;
+use l2_skills_core::skill_rules::{resolve_rule, shot_boosts_heal, SkillSemantic};
+use l2_world_data::restart::{
+    chaotic_respawn_coords, evaluate_recall_escape, respawn_coords, RecallEscapeState,
+    RestartDestination,
+};
 
 use super::combat::{
     cancel_player_attack_and_approach, enter_npc_combat, enter_player_combat_stance,
@@ -28,8 +35,97 @@ const CONSOLE_DEPLETED_MP: i32 = 24;
 const CONSOLE_ACTOR_HIT: i32 = 35;
 const CONSOLE_USED_SKILL: i32 = 46;
 const CONSOLE_INCORRECT_TARGET: i32 = 109;
+const SYSMSG_S1_S2: i32 = 614;
 const MAGIC_LAUNCH_LEAD_THRESHOLD_MS: u64 = 420;
 const MAGIC_LAUNCH_LEAD_MS: u64 = 400;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(super) enum CastLandingKind {
+    #[default]
+    None,
+    CombatPointHeal,
+    CombatPointDamage,
+    BalanceLife,
+    ManaHeal,
+    ManaHealPercent,
+    ManaRecharge,
+    Heal,
+    HealPercent,
+    HealStatic,
+    HealHot,
+    HealCleanse,
+    GiveSp,
+    Recall,
+}
+
+impl CastLandingKind {
+    fn from_skill_type(skill_type: &str) -> Self {
+        match skill_type {
+            "combatPointHeal" => Self::CombatPointHeal,
+            "combatPointDamage" => Self::CombatPointDamage,
+            "balanceLife" => Self::BalanceLife,
+            "manaHeal" => Self::ManaHeal,
+            "manaHealPercent" => Self::ManaHealPercent,
+            "manaRecharge" => Self::ManaRecharge,
+            "heal" => Self::Heal,
+            "healPercent" => Self::HealPercent,
+            "healStatic" => Self::HealStatic,
+            "healHot" => Self::HealHot,
+            "healCleanse" => Self::HealCleanse,
+            "giveSp" => Self::GiveSp,
+            "recall" => Self::Recall,
+            _ => Self::None,
+        }
+    }
+
+    fn as_skill_type(self) -> &'static str {
+        match self {
+            Self::CombatPointHeal => "combatPointHeal",
+            Self::CombatPointDamage => "combatPointDamage",
+            Self::BalanceLife => "balanceLife",
+            Self::ManaHeal => "manaHeal",
+            Self::ManaHealPercent => "manaHealPercent",
+            Self::ManaRecharge => "manaRecharge",
+            Self::Heal => "heal",
+            Self::HealPercent => "healPercent",
+            Self::HealStatic => "healStatic",
+            Self::HealHot => "healHot",
+            Self::HealCleanse => "healCleanse",
+            Self::GiveSp => "giveSp",
+            Self::Recall => "recall",
+            Self::None => "",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(super) enum RecallWhere {
+    #[default]
+    Town,
+    ClanHall,
+    Castle,
+    Unknown,
+}
+
+impl RecallWhere {
+    fn from_semantic(raw: Option<&str>) -> Self {
+        match raw {
+            None | Some("Town") => Self::Town,
+            Some("ClanHall") => Self::ClanHall,
+            Some("Castle") => Self::Castle,
+            Some(_) => Self::Unknown,
+        }
+    }
+
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Town => "Town",
+            Self::ClanHall => "ClanHall",
+            Self::Castle => "Castle",
+            Self::Unknown => "",
+        }
+    }
+}
 
 #[derive(Debug, Clone, Copy)]
 pub(super) struct PlayerSkillApproach {
@@ -68,6 +164,13 @@ pub(super) struct PlayerActiveCast {
     pub is_drain_skill: bool,
     pub is_cleanse_skill: bool,
     pub is_create_item_skill: bool,
+    pub landing_kind: CastLandingKind,
+    pub area_radius: f64,
+    pub target_is_party: bool,
+    pub target_is_ally: bool,
+    pub cp_damage_percent: f64,
+    pub mana_heal_percent: f64,
+    pub recall_where: RecallWhere,
     /// `semantic.over_hit`: this skill is eligible for the C4 overhit EXP bonus.
     pub over_hit: bool,
     /// `semantic.skill_type == "resurrect"`: revives a dead `corpse_player` target.
@@ -636,12 +739,31 @@ fn begin_skill_cast(
     };
 
     let base_power = semantic.power.unwrap_or(level_def.power);
-    let power = effective_skill_power(
-        semantic,
-        base_power,
-        f64::from(psnap.hp),
-        f64::from(psnap.max_hp),
-    );
+    let landing_kind = CastLandingKind::from_skill_type(&semantic.skill_type);
+    let power = match landing_kind {
+        CastLandingKind::Heal
+        | CastLandingKind::HealPercent
+        | CastLandingKind::HealStatic
+        | CastLandingKind::HealHot
+        | CastLandingKind::HealCleanse
+        | CastLandingKind::CombatPointHeal => semantic.heal_power.unwrap_or(base_power),
+        CastLandingKind::ManaHeal | CastLandingKind::ManaRecharge => {
+            semantic.mana_power.unwrap_or(base_power)
+        }
+        CastLandingKind::ManaHealPercent => semantic.mana_heal_percent.unwrap_or(base_power),
+        _ => effective_skill_power(
+            semantic,
+            base_power,
+            f64::from(psnap.hp),
+            f64::from(psnap.max_hp),
+        ),
+    };
+    let area_radius = semantic.radius;
+    let target_is_party = semantic.target == "party";
+    let target_is_ally = semantic.target == "ally";
+    let cp_damage_percent = semantic.cp_damage_percent.unwrap_or(base_power);
+    let mana_heal_percent = semantic.mana_heal_percent.unwrap_or(0.0);
+    let recall_where = RecallWhere::from_semantic(semantic.teleport_where_type.as_deref());
     let hp_cost = semantic.hp_consume.unwrap_or(level_def.hp).max(0.0);
     let is_enemy_target = semantic.target == "enemy";
     let is_damage_skill = is_damage_skill_type(&semantic.skill_type);
@@ -707,6 +829,13 @@ fn begin_skill_cast(
             is_drain_skill,
             is_cleanse_skill,
             is_create_item_skill,
+            landing_kind,
+            area_radius,
+            target_is_party,
+            target_is_ally,
+            cp_damage_percent,
+            mana_heal_percent,
+            recall_where,
             over_hit: semantic.over_hit,
             is_resurrect_skill,
             resurrect_percent,
@@ -1427,13 +1556,60 @@ pub(super) fn tick_player_skill_cast(
                 );
             } else if cast.is_resurrect_skill {
                 apply_resurrection_skill(world_data, store, state, &cast, outbound);
-            } else if cast.is_cleanse_skill {
-                apply_skill_cleanse(world_data, store, state, &cast, now_ms, outbound);
             } else if cast.is_create_item_skill {
                 // C4SkillEffects CREATE_ITEM: consume material, create product.
                 super::skill_requirements::apply_create_item(
                     world_data, store, state, conn_id, player_id, &cast, outbound,
                 );
+            } else {
+                match cast.landing_kind {
+                    CastLandingKind::CombatPointHeal => {
+                        apply_combat_point_heal(state, conn_id, player_id, &cast, outbound);
+                    }
+                    CastLandingKind::CombatPointDamage => {
+                        apply_combat_point_damage(
+                            world_data, store, state, conn_id, player_id, &cast, now_ms, outbound,
+                        );
+                    }
+                    CastLandingKind::BalanceLife => {
+                        apply_balance_life(
+                            world_data, store, state, conn_id, player_id, &cast, outbound,
+                        );
+                    }
+                    CastLandingKind::ManaHeal
+                    | CastLandingKind::ManaHealPercent
+                    | CastLandingKind::ManaRecharge => {
+                        apply_mana_restore(state, conn_id, player_id, &cast, outbound);
+                    }
+                    CastLandingKind::Heal
+                    | CastLandingKind::HealPercent
+                    | CastLandingKind::HealStatic
+                    | CastLandingKind::HealHot => {
+                        apply_skill_heal(
+                            world_data, store, state, conn_id, player_id, &cast, outbound,
+                        );
+                    }
+                    CastLandingKind::HealCleanse => {
+                        apply_skill_heal(
+                            world_data, store, state, conn_id, player_id, &cast, outbound,
+                        );
+                        apply_skill_cleanse(world_data, store, state, &cast, now_ms, outbound);
+                    }
+                    CastLandingKind::GiveSp => {
+                        apply_give_sp_skill(
+                            world_data, store, state, conn_id, player_id, &cast, now_ms, outbound,
+                        );
+                    }
+                    CastLandingKind::Recall => {
+                        apply_skill_recall(
+                            world_data, store, state, conn_id, player_id, &cast, outbound,
+                        );
+                    }
+                    CastLandingKind::None if cast.is_cleanse_skill => {
+                        apply_skill_cleanse(world_data, store, state, &cast, now_ms, outbound);
+                    }
+                    CastLandingKind::None => {}
+                }
             }
             if cast.is_effect_skill && !landing_rejected {
                 // `C4SkillEffects` DAMAGE_EFFECT: the damage branch calls
@@ -1472,6 +1648,14 @@ pub(super) fn tick_player_skill_cast(
             super::shots::clear_loaded_shot_for_cast(state, conn_id, cast.magic_skill);
 
             if cast.cool_end_ms > now_ms {
+                if cast.landing_kind == CastLandingKind::Recall
+                    && state
+                        .sessions
+                        .get(&conn_id)
+                        .is_some_and(|s| s.combat.active_cast.is_none())
+                {
+                    return;
+                }
                 cast.landed = true;
                 if let Some(s) = state.sessions.get_mut(&conn_id) {
                     s.combat.active_cast = Some(cast);
@@ -2024,6 +2208,709 @@ fn apply_resurrection_skill(
         },
         outbound,
     );
+}
+
+fn party_member_targets(
+    state: &WorldState,
+    conn_id: u64,
+    player_id: u32,
+    radius: f64,
+) -> Vec<(u32, u64)> {
+    let mut targets = vec![(player_id, conn_id)];
+    let Some(psnap) = state.hot_world.get_entity(player_id) else {
+        return targets;
+    };
+    let Some(party_id) = state.sessions.get(&conn_id).and_then(|s| s.party_id) else {
+        return targets;
+    };
+    let Some(members) = state.sim.parties.members_of(party_id) else {
+        return targets;
+    };
+    for &member_char_id in members {
+        let member_id = member_char_id as u32;
+        if member_id == player_id {
+            continue;
+        }
+        let Some(&member_conn) = state.char_to_conn.get(&member_char_id) else {
+            continue;
+        };
+        if state
+            .sessions
+            .get(&member_conn)
+            .is_none_or(|s| s.phase != ConnPhase::InWorld)
+        {
+            continue;
+        }
+        let Some(msnap) = state.hot_world.get_entity(member_id) else {
+            continue;
+        };
+        if radius > 0.0
+            && distance_2d(
+                f64::from(psnap.x),
+                f64::from(psnap.y),
+                f64::from(msnap.x),
+                f64::from(msnap.y),
+            ) > radius
+        {
+            continue;
+        }
+        targets.push((member_id, member_conn));
+    }
+    targets
+}
+
+fn castle_defender_restart(castle_id: u32) -> Option<RestartDestination> {
+    let pos = if GLUDIO_DEF.id == castle_id {
+        GLUDIO_DEF.defender_restart
+    } else {
+        CASTLE_DEFS
+            .iter()
+            .find(|c| c.id == castle_id)?
+            .defender_restart
+    };
+    Some(RestartDestination {
+        loc_x: f64_to_i32(pos.loc_x),
+        loc_y: f64_to_i32(pos.loc_y),
+        loc_z: f64_to_i32(pos.loc_z),
+    })
+}
+
+fn emit_vitals_status(
+    state: &mut WorldState,
+    target_conn: u64,
+    target_id: u32,
+    hp: f32,
+    max_hp: f32,
+    mp: f32,
+    max_mp: f32,
+    cp: f32,
+    max_cp: f32,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let pkt = build_vitals_status_update(
+        target_id as i32,
+        f64::from(hp),
+        f64::from(max_hp),
+        f64::from(mp),
+        f64::from(max_mp),
+        f64::from(cp),
+        f64::from(max_cp),
+    );
+    queue_send(&mut state.sessions, target_conn, &pkt, outbound);
+}
+
+fn apply_combat_point_heal(
+    state: &mut WorldState,
+    conn_id: u64,
+    player_id: u32,
+    cast: &PlayerActiveCast,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let targets: Vec<(u32, u64)> = if cast.target_is_party || cast.target_is_ally {
+        let radius = if cast.area_radius > 0.0 {
+            cast.area_radius
+        } else {
+            400.0
+        };
+        party_member_targets(state, conn_id, player_id, radius)
+    } else if let Some(&tconn) = state.char_to_conn.get(&i64::from(cast.target_id)) {
+        vec![(cast.target_id, tconn)]
+    } else {
+        return;
+    };
+
+    for (tid, tconn) in targets {
+        let Some(snap) = state.hot_world.get_entity(tid) else {
+            continue;
+        };
+        if (snap.flags & FLAG_ALIVE) == 0 {
+            continue;
+        }
+        let new_cp =
+            combat_point_heal(cast.power, f64::from(snap.cp), f64::from(snap.max_cp)) as f32;
+        if (new_cp - snap.cp).abs() > f32::EPSILON {
+            let _ = state.hot_world.set_vitals(
+                tid,
+                snap.hp,
+                snap.max_hp,
+                snap.mp,
+                snap.max_mp,
+                new_cp,
+                snap.max_cp,
+            );
+            emit_vitals_status(
+                state,
+                tconn,
+                tid,
+                snap.hp,
+                snap.max_hp,
+                snap.mp,
+                snap.max_mp,
+                new_cp,
+                snap.max_cp,
+                outbound,
+            );
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn apply_combat_point_damage(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    player_id: u32,
+    cast: &PlayerActiveCast,
+    now_ms: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let radius = if cast.area_radius > 0.0 {
+        cast.area_radius
+    } else {
+        80.0
+    };
+    let Some(attacker_snap) = state.hot_world.get_entity(player_id) else {
+        return;
+    };
+    let attacker_pos = (
+        f64::from(attacker_snap.x),
+        f64::from(attacker_snap.y),
+        f64::from(attacker_snap.z),
+    );
+    let Some(center_snap) = state
+        .hot_world
+        .get_entity(cast.target_id)
+        .or(Some(attacker_snap))
+    else {
+        return;
+    };
+    let (cx, cy) = (f64::from(center_snap.x), f64::from(center_snap.y));
+
+    let (viewer_clan, known_bots, known_npcs, party_id) = match state.sessions.get(&conn_id) {
+        Some(s) => (
+            s.actor.as_ref().map(|a| a.clan_id).unwrap_or(0),
+            s.known_bots.clone(),
+            s.known_npcs.clone(),
+            s.party_id,
+        ),
+        None => return,
+    };
+    let in_caster_party = |cid: i64| -> bool {
+        cid == i64::from(player_id)
+            || party_id
+                .and_then(|pid| state.sim.parties.members_of(pid))
+                .is_some_and(|members| members.contains(&cid))
+    };
+
+    let mut targets = Vec::new();
+    if cast.target_id != player_id && !in_caster_party(i64::from(cast.target_id)) {
+        let primary_ok = if let Some(npc) = state.npc_world.npcs.get(&cast.target_id) {
+            !npc.dead && npc.template.is_attackable()
+        } else if super::bot_visibility::is_bot_id(state, cast.target_id) {
+            state.hot_world.get_entity(cast.target_id).is_some_and(|snap| {
+                !super::pvp::is_peace_zone_blocked(
+                    world_data,
+                    attacker_pos,
+                    (f64::from(snap.x), f64::from(snap.y), f64::from(snap.z)),
+                )
+            })
+        } else {
+            true
+        };
+        if primary_ok {
+            targets.push(cast.target_id);
+        }
+    }
+    for bot_id in known_bots {
+        let tid = bot_id as u32;
+        if tid == cast.target_id || in_caster_party(bot_id) {
+            continue;
+        }
+        if !super::bot_visibility::bot_relation_attackable(state, viewer_clan, bot_id) {
+            continue;
+        }
+        if let Some(snap) = state.hot_world.get_entity(tid) {
+            let bot_pos = (f64::from(snap.x), f64::from(snap.y), f64::from(snap.z));
+            if (snap.flags & FLAG_ALIVE) != 0
+                && !super::pvp::is_peace_zone_blocked(world_data, attacker_pos, bot_pos)
+                && distance_2d(cx, cy, bot_pos.0, bot_pos.1) <= radius
+            {
+                targets.push(tid);
+            }
+        }
+    }
+    for npc_id in known_npcs {
+        if npc_id == cast.target_id {
+            continue;
+        }
+        let Some(npc) = state.npc_world.npcs.get(&npc_id) else {
+            continue;
+        };
+        if npc.dead || !npc.template.is_attackable() {
+            continue;
+        }
+        if let Some(snap) = state.hot_world.get_entity(npc_id) {
+            if distance_2d(cx, cy, f64::from(snap.x), f64::from(snap.y)) <= radius {
+                targets.push(npc_id);
+            }
+        }
+    }
+
+    for tid in targets {
+        let Some(snap) = state.hot_world.get_entity(tid) else {
+            continue;
+        };
+        if (snap.flags & FLAG_ALIVE) == 0 {
+            continue;
+        }
+        let new_cp = combat_point_damage(
+            f64::from(snap.cp),
+            f64::from(snap.max_cp),
+            cast.cp_damage_percent,
+        ) as f32;
+        if (new_cp - snap.cp).abs() > f32::EPSILON {
+            let _ = state.hot_world.set_vitals(
+                tid,
+                snap.hp,
+                snap.max_hp,
+                snap.mp,
+                snap.max_mp,
+                new_cp,
+                snap.max_cp,
+            );
+        }
+        if let Some(&tconn) = state.char_to_conn.get(&i64::from(tid)) {
+            emit_vitals_status(
+                state,
+                tconn,
+                tid,
+                snap.hp,
+                snap.max_hp,
+                snap.mp,
+                snap.max_mp,
+                new_cp,
+                snap.max_cp,
+                outbound,
+            );
+        } else if super::bot_visibility::is_bot_id(state, tid) {
+            super::pvp::mark_attack_on_bot(
+                world_data, store, state, conn_id, player_id, tid, now_ms, outbound,
+            );
+            super::bot_visibility::notify_bot_attacked(state, tid, player_id);
+        } else if state
+            .npc_world
+            .npcs
+            .get(&tid)
+            .is_some_and(|n| !n.dead && n.template.is_attackable())
+        {
+            enter_npc_combat(state, tid, player_id, now_ms, outbound);
+            super::combat::notify_social_aggro(state, tid, player_id, now_ms, outbound);
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn apply_balance_life(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    player_id: u32,
+    cast: &PlayerActiveCast,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let radius = if cast.area_radius > 0.0 {
+        cast.area_radius
+    } else {
+        1000.0
+    };
+    let targets = party_member_targets(state, conn_id, player_id, radius);
+    let mut inputs = Vec::with_capacity(targets.len());
+    let mut conn_by_id = Vec::with_capacity(targets.len());
+    for (tid, tconn) in targets {
+        let Some(snap) = state.hot_world.get_entity(tid) else {
+            continue;
+        };
+        let alive = (snap.flags & FLAG_ALIVE) != 0;
+        inputs.push((i64::from(tid), f64::from(snap.hp), f64::from(snap.max_hp), alive));
+        conn_by_id.push((tid, tconn, snap));
+    }
+    let (_avg, balanced) = balance_life(&inputs);
+    for ((tid, tconn, snap), (_, new_hp_f64)) in conn_by_id.into_iter().zip(balanced.into_iter()) {
+        if (snap.flags & FLAG_ALIVE) == 0 || snap.max_hp <= 0.0 {
+            continue;
+        }
+        let new_hp = (new_hp_f64 as f32).clamp(0.0, snap.max_hp);
+        if (new_hp - snap.hp).abs() > f32::EPSILON {
+            let _ = state.hot_world.set_vitals(
+                tid,
+                new_hp,
+                snap.max_hp,
+                snap.mp,
+                snap.max_mp,
+                snap.cp,
+                snap.max_cp,
+            );
+            emit_vitals_status(
+                state,
+                tconn,
+                tid,
+                new_hp,
+                snap.max_hp,
+                snap.mp,
+                snap.max_mp,
+                snap.cp,
+                snap.max_cp,
+                outbound,
+            );
+            super::items::refresh_player_conditional_stats_after_hp_change(
+                world_data,
+                store,
+                state,
+                tconn,
+                super::items::HpRefreshChange {
+                    old_hp: f64::from(snap.hp),
+                    new_hp: f64::from(new_hp),
+                    send_status_update: false,
+                },
+                outbound,
+            );
+        }
+    }
+}
+
+fn apply_mana_restore(
+    state: &mut WorldState,
+    conn_id: u64,
+    player_id: u32,
+    cast: &PlayerActiveCast,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let caster_level = state
+        .sessions
+        .get(&conn_id)
+        .and_then(|s| s.actor.as_ref().map(|a| a.level))
+        .unwrap_or(1);
+    let targets: Vec<(u32, u64)> = if cast.target_is_party || cast.target_is_ally {
+        let radius = if cast.area_radius > 0.0 {
+            cast.area_radius
+        } else {
+            1000.0
+        };
+        party_member_targets(state, conn_id, player_id, radius)
+    } else if let Some(&tconn) = state.char_to_conn.get(&i64::from(cast.target_id)) {
+        vec![(cast.target_id, tconn)]
+    } else {
+        return;
+    };
+
+    for (tid, tconn) in targets {
+        let Some(snap) = state.hot_world.get_entity(tid) else {
+            continue;
+        };
+        if (snap.flags & FLAG_ALIVE) == 0 {
+            continue;
+        }
+        let (target_level, target_gain_mp) = state
+            .sessions
+            .get(&tconn)
+            .and_then(|s| s.actor.as_ref().map(|a| (a.level, a.combat.gain_mp)))
+            .unwrap_or((1, 0.0));
+        let cur_mp = f64::from(snap.mp);
+        let max_mp = f64::from(snap.max_mp);
+        let new_mp_f64 = match cast.landing_kind {
+            CastLandingKind::ManaHeal => mana_heal_amount(cast.power, cur_mp, max_mp),
+            CastLandingKind::ManaHealPercent => {
+                (cur_mp + mana_heal_percent(max_mp, cast.power)).clamp(0.0, max_mp)
+            }
+            CastLandingKind::ManaRecharge => {
+                let add = mana_recharge_amount(cast.power, target_gain_mp, caster_level, target_level);
+                (cur_mp + add).clamp(0.0, max_mp)
+            }
+            _ => continue,
+        };
+        let new_mp = new_mp_f64 as f32;
+        if (new_mp - snap.mp).abs() > f32::EPSILON {
+            let _ = state.hot_world.set_vitals(
+                tid,
+                snap.hp,
+                snap.max_hp,
+                new_mp,
+                snap.max_mp,
+                snap.cp,
+                snap.max_cp,
+            );
+            emit_vitals_status(
+                state,
+                tconn,
+                tid,
+                snap.hp,
+                snap.max_hp,
+                new_mp,
+                snap.max_mp,
+                snap.cp,
+                snap.max_cp,
+                outbound,
+            );
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn apply_skill_heal(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    player_id: u32,
+    cast: &PlayerActiveCast,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let shots = super::shots::loaded_shots(state, conn_id);
+    let boost_allowed = shot_boosts_heal(cast.landing_kind.as_skill_type());
+    let targets: Vec<(u32, Option<u64>)> = if cast.target_is_party || cast.target_is_ally {
+        let radius = if cast.area_radius > 0.0 {
+            cast.area_radius
+        } else {
+            1000.0
+        };
+        party_member_targets(state, conn_id, player_id, radius)
+            .into_iter()
+            .map(|(tid, tconn)| (tid, Some(tconn)))
+            .collect()
+    } else if let Some(&tconn) = state.char_to_conn.get(&i64::from(cast.target_id)) {
+        vec![(cast.target_id, Some(tconn))]
+    } else if state.npc_world.npcs.contains_key(&cast.target_id) {
+        vec![(cast.target_id, None)]
+    } else {
+        return;
+    };
+
+    for (tid, tconn_opt) in targets {
+        let Some(snap) = state.hot_world.get_entity(tid) else {
+            continue;
+        };
+        if (snap.flags & FLAG_ALIVE) == 0 {
+            continue;
+        }
+        let max_hp = f64::from(snap.max_hp);
+        let cur_hp = f64::from(snap.hp);
+        let heal_amount = match cast.landing_kind {
+            CastLandingKind::HealPercent => {
+                calc_heal_amount((max_hp * cast.power.max(0.0)) / 100.0, false, false)
+            }
+            _ => calc_heal_amount(
+                cast.power,
+                boost_allowed && shots.spiritshot,
+                boost_allowed && shots.blessed_active(),
+            ),
+        };
+        let new_hp = (cur_hp + heal_amount).clamp(0.0, max_hp) as f32;
+        let new_mp = if cast.landing_kind == CastLandingKind::HealPercent
+            && cast.mana_heal_percent > 0.0
+        {
+            let mp_add = mana_heal_percent(f64::from(snap.max_mp), cast.mana_heal_percent);
+            (f64::from(snap.mp) + mp_add).clamp(0.0, f64::from(snap.max_mp)) as f32
+        } else {
+            snap.mp
+        };
+        let hp_changed = (new_hp - snap.hp).abs() > f32::EPSILON;
+        let mp_changed = (new_mp - snap.mp).abs() > f32::EPSILON;
+        if hp_changed || mp_changed {
+            let _ = state.hot_world.set_vitals(
+                tid,
+                new_hp,
+                snap.max_hp,
+                new_mp,
+                snap.max_mp,
+                snap.cp,
+                snap.max_cp,
+            );
+            if let Some(tconn) = tconn_opt {
+                emit_vitals_status(
+                    state,
+                    tconn,
+                    tid,
+                    new_hp,
+                    snap.max_hp,
+                    new_mp,
+                    snap.max_mp,
+                    snap.cp,
+                    snap.max_cp,
+                    outbound,
+                );
+                if hp_changed {
+                    super::items::refresh_player_conditional_stats_after_hp_change(
+                        world_data,
+                        store,
+                        state,
+                        tconn,
+                        super::items::HpRefreshChange {
+                            old_hp: cur_hp,
+                            new_hp: f64::from(new_hp),
+                            send_status_update: false,
+                        },
+                        outbound,
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn apply_give_sp_skill(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    player_id: u32,
+    cast: &PlayerActiveCast,
+    now_ms: u64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let char_id = i64::from(player_id);
+    let (gained_sp, sp_after) = {
+        let Ok(mut st) = store.lock() else {
+            return;
+        };
+        let Some(ch) = st.character_by_id(char_id) else {
+            return;
+        };
+        let (gained, after) = apply_give_sp(ch.sp, cast.power);
+        if st
+            .record_experience(char_id, ch.level, ch.exp, after, true)
+            .is_err()
+        {
+            return;
+        }
+        (gained, after)
+    };
+    let text = format!("Your SP has increased by {gained_sp}. (SP: {sp_after})");
+    let msg = encode_console_text(SYSMSG_S1_S2, &[ConsoleParam::Text(&text)]);
+    queue_send(&mut state.sessions, conn_id, &msg, outbound);
+    let Some(mut ch_after) =
+        super::progression::load_actor_record_for_refresh(store, state, conn_id, char_id)
+    else {
+        return;
+    };
+    if let Some(snap) = state.hot_world.get_entity(player_id) {
+        ch_after.hp = f64::from(snap.hp);
+        ch_after.max_hp = f64::from(snap.max_hp);
+        ch_after.mp = f64::from(snap.mp);
+        ch_after.max_mp = f64::from(snap.max_mp);
+        ch_after.cp = f64::from(snap.cp);
+        ch_after.max_cp = f64::from(snap.max_cp);
+    }
+    if let Some((user_info_pkt, _, _, _, _)) =
+        super::progression::build_actor_user_info_with_effects(
+            state, conn_id, world_data, &ch_after, now_ms,
+        )
+    {
+        queue_send(&mut state.sessions, conn_id, &user_info_pkt, outbound);
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn apply_skill_recall(
+    world_data: &LoadedWorldData,
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    conn_id: u64,
+    player_id: u32,
+    cast: &PlayerActiveCast,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let targets = if cast.target_is_party {
+        let radius = if cast.area_radius > 0.0 {
+            cast.area_radius
+        } else {
+            1000.0
+        };
+        party_member_targets(state, conn_id, player_id, radius)
+    } else {
+        vec![(player_id, conn_id)]
+    };
+
+    for (tid, tconn) in targets {
+        let Some(snap) = state.hot_world.get_entity(tid) else {
+            continue;
+        };
+        let Some((private_store_type, karma, clan_id, head)) = state
+            .sessions
+            .get(&tconn)
+            .and_then(|s| {
+                s.actor
+                    .as_ref()
+                    .map(|a| (a.private_store_type, a.karma, a.clan_id, a.head))
+            })
+        else {
+            continue;
+        };
+        let alive = (snap.flags & FLAG_ALIVE) != 0;
+        let castle_id = if clan_id > 0 {
+            super::siege::castle_owner_id_for_clan(state, clan_id)
+        } else {
+            0
+        };
+        let outcome = evaluate_recall_escape(
+            cast.recall_where.as_str(),
+            RecallEscapeState {
+                has_session: true,
+                alive,
+                private_store: private_store_type != 0,
+                olympiad: false,
+                has_clan_hall: false,
+                has_castle: castle_id > 0,
+                karma: i64::from(karma),
+            },
+        );
+        if !outcome.allowed {
+            let msg = encode_console_text(
+                SYSMSG_S1_S2,
+                &[ConsoleParam::Text("You cannot teleport right now.")],
+            );
+            queue_send(&mut state.sessions, tconn, &msg, outbound);
+            continue;
+        }
+        let x = f64_to_i32(f64::from(snap.x));
+        let y = f64_to_i32(f64::from(snap.y));
+        let z = f64_to_i32(f64::from(snap.z));
+        let dest = match outcome.destination {
+            Some("town") | Some("clan_hall") => respawn_coords(x, y, Some(z)),
+            Some("pk_point") => {
+                let roll = state.npc_world.rng.next_f64();
+                chaotic_respawn_coords(x, y, Some(z), roll)
+            }
+            Some("castle") => castle_defender_restart(castle_id as u32)
+                .unwrap_or_else(|| respawn_coords(x, y, Some(z))),
+            _ => {
+                let msg = encode_console_text(
+                    SYSMSG_S1_S2,
+                    &[ConsoleParam::Text("You cannot teleport right now.")],
+                );
+                queue_send(&mut state.sessions, tconn, &msg, outbound);
+                continue;
+            }
+        };
+        let aoi_radius = state.npc_world.aoi_radius;
+        let show_monster_level = state.npc_world.show_monster_level;
+        let _ = super::teleport::teleport_to_with_deps(
+            world_data,
+            store,
+            state,
+            tconn,
+            dest.loc_x,
+            dest.loc_y,
+            dest.loc_z,
+            head,
+            false,
+            aoi_radius,
+            show_monster_level,
+            outbound,
+        );
+    }
 }
 
 fn finish_skill_cast(
@@ -2836,6 +3723,13 @@ mod tests {
             is_drain_skill: true,
             is_cleanse_skill: false,
             is_create_item_skill: false,
+            landing_kind: CastLandingKind::None,
+            area_radius: 0.0,
+            target_is_party: false,
+            target_is_ally: false,
+            cp_damage_percent: 0.0,
+            mana_heal_percent: 0.0,
+            recall_where: RecallWhere::Town,
             is_spoil: false,
             is_sweep: false,
             spoil_on_hit: false,
@@ -3376,6 +4270,585 @@ mod tests {
         assert!(
             state.sessions.get(&1).unwrap().spiritshot_loaded,
             "the loaded shot stays set until landing"
+        );
+    }
+
+    fn base_test_cast(target_id: u32, landing_kind: CastLandingKind, power: f64) -> PlayerActiveCast {
+        PlayerActiveCast {
+            skill_id: 1011,
+            skill_level: 1,
+            target_id,
+            magic_skill: true,
+            trait_kind: DamageTrait::None,
+            mp_cost: 0.0,
+            hp_cost: 0.0,
+            power,
+            base_crit_rate: 0.0,
+            magic_level: 0.0,
+            level_depend: 0.0,
+            rolls_magic_level: false,
+            is_enemy_target: false,
+            is_damage_skill: false,
+            is_effect_skill: false,
+            is_spoil: false,
+            is_sweep: false,
+            spoil_on_hit: false,
+            is_drain_skill: false,
+            is_cleanse_skill: false,
+            is_create_item_skill: false,
+            landing_kind,
+            area_radius: 0.0,
+            target_is_party: false,
+            target_is_ally: false,
+            cp_damage_percent: 0.0,
+            mana_heal_percent: 0.0,
+            recall_where: RecallWhere::Town,
+            over_hit: false,
+            is_resurrect_skill: false,
+            resurrect_percent: 0.0,
+            is_summon_skill: false,
+            absorb_part: 0.0,
+            absorb_abs: 0.0,
+            consume_item_id: 0,
+            consume_item_count: 0,
+            summon_npc_template_id: 0,
+            summon_item_id: 0,
+            summon_item_count: 0,
+            is_corpse_target: false,
+            launch_at_ms: None,
+            launched: true,
+            land_at_ms: 0,
+            cool_end_ms: 0,
+            landed: false,
+        }
+    }
+
+    #[test]
+    fn cp_heal_cp_damage_and_balance_life_party_contract() {
+        use l2_world_data::zones::{TownZone, ZoneIndex, ZonePoint};
+        let (mut world_data, store, mut state, p1, mob_id) = mystic_test_world(500.0, -90400);
+        // Peace zone covering x in [-90380, -90300], y in [248000, 248100] (outside Giran Arena).
+        let base_y = state.hot_world.get_entity(p1).unwrap().y as i32;
+        let base_z = state.hot_world.get_entity(p1).unwrap().z as i32;
+        world_data.zones = ZoneIndex {
+            towns: vec![TownZone::new(
+                "Test Peace Town".to_string(),
+                1,
+                true,
+                None,
+                None,
+                false,
+                vec![
+                    ZonePoint { x: -90380, y: base_y - 50 },
+                    ZonePoint { x: -90300, y: base_y - 50 },
+                    ZonePoint { x: -90300, y: base_y + 50 },
+                    ZonePoint { x: -90380, y: base_y + 50 },
+                ],
+            )],
+            peace_zones: Vec::new(),
+        };
+
+        let p2 = add_second_player(&mut state, &store, &world_data, 2, "PartyTwo", 1000.0, 500.0);
+        let p3 = add_second_player(&mut state, &store, &world_data, 3, "Outsider", 1000.0, 500.0);
+        let p4 = add_second_player(&mut state, &store, &world_data, 4, "DeadMate", 1000.0, 500.0);
+        let party_id = state.sim.parties.insert_test_party(
+            i64::from(p1),
+            0,
+            &[
+                (i64::from(p1), "Caster"),
+                (i64::from(p2), "PartyTwo"),
+                (i64::from(p4), "DeadMate"),
+            ],
+        );
+        state.sessions.get_mut(&1).unwrap().party_id = Some(party_id);
+        state.sessions.get_mut(&2).unwrap().party_id = Some(party_id);
+        state.sessions.get_mut(&4).unwrap().party_id = Some(party_id);
+
+        let now = state.wall_clock.now_ms() + 100;
+        let _ = state.hot_world.set_vitals(p1, 200.0, 1000.0, 500.0, 500.0, 100.0, 500.0);
+        let _ = state.hot_world.set_vitals(p2, 800.0, 1000.0, 500.0, 500.0, 100.0, 500.0);
+        let _ = state.hot_world.set_vitals(p3, 100.0, 1000.0, 500.0, 500.0, 400.0, 500.0);
+        let _ = state.hot_world.set_vitals(p4, 0.0, 1000.0, 500.0, 500.0, 0.0, 500.0);
+        let p4_flags = state.hot_world.get_entity(p4).unwrap().flags;
+        let _ = state.hot_world.set_flags(p4, p4_flags & !FLAG_ALIVE);
+        // Position party member p2 right next to primary mob (-90400, base_y)
+        let _ = state.hot_world.set_position(p2, -90400.0, base_y as f32, base_z as f32);
+        let _ = state.hot_world.set_position(p4, -90400.0, base_y as f32, base_z as f32);
+
+        // 1. combatPointHeal on self clamped to max_cp
+        let mut out = Vec::new();
+        state.sessions.get_mut(&1).unwrap().combat.active_cast =
+            Some(base_test_cast(p1, CastLandingKind::CombatPointHeal, 250.0));
+        tick_player_skill_cast(&world_data, &store, &mut state, 1, p1, true, now, &mut out);
+        assert_eq!(state.hot_world.get_entity(p1).unwrap().cp, 350.0);
+
+        // 2a. combatPointDamage AoE around attackable NPC (mob_id at -90400, base_y):
+        //     - in-range (dist 50) peace-zone bot (karma 0, clan-war) MUST be skipped (no CP drain, no PvP flag)
+        //     - in-range (dist 30) hostile PK bot (outside peace zone) MUST be splashed
+        //     - out-of-range (dist 120) hostile PK bot MUST stay untouched
+        //     - party member p2 (dist 0) MUST stay untouched
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().clan_id = 100;
+        state.sim.player_clan_wars.insert((100, 200));
+        let bot_peace: i64 = 900_001;
+        let bot_near: i64 = 900_002;
+        let bot_far: i64 = 900_003;
+        super::bot_visibility::insert_test_bot_with_cp(
+            &mut state, &world_data, bot_peace, -90350, base_y, base_z, 400.0, 500.0, 0, 200,
+        );
+        super::bot_visibility::insert_test_bot_with_cp(
+            &mut state, &world_data, bot_near, -90430, base_y, base_z, 400.0, 500.0, 100, 0,
+        );
+        super::bot_visibility::insert_test_bot_with_cp(
+            &mut state, &world_data, bot_far, -90520, base_y, base_z, 400.0, 500.0, 100, 0,
+        );
+        {
+            let s = state.sessions.get_mut(&1).unwrap();
+            s.known_bots.insert(bot_peace);
+            s.known_bots.insert(bot_near);
+            s.known_bots.insert(bot_far);
+        }
+        // Set mob_id CP so primary attackable target also verifies CP damage.
+        let _ = state.hot_world.set_vitals(mob_id, 500.0, 500.0, 0.0, 0.0, 500.0, 500.0);
+
+        let mut dmg_cast = base_test_cast(mob_id, CastLandingKind::CombatPointDamage, 0.0);
+        dmg_cast.skill_id = 320;
+        dmg_cast.magic_skill = false;
+        dmg_cast.is_enemy_target = true;
+        dmg_cast.cp_damage_percent = 20.0;
+        dmg_cast.area_radius = 80.0;
+        state.sessions.get_mut(&1).unwrap().combat.active_cast = Some(dmg_cast);
+        out.clear();
+        tick_player_skill_cast(&world_data, &store, &mut state, 1, p1, true, now, &mut out);
+        assert_eq!(state.hot_world.get_entity(mob_id).unwrap().cp, 400.0, "primary attackable target CP drained");
+        assert_eq!(state.hot_world.get_entity(bot_near as u32).unwrap().cp, 300.0, "in-radius hostile bot splashed");
+        assert_eq!(state.hot_world.get_entity(bot_far as u32).unwrap().cp, 400.0, "out-of-radius bot untouched");
+        assert_eq!(state.hot_world.get_entity(p1).unwrap().cp, 350.0, "caster untouched");
+        assert_eq!(state.hot_world.get_entity(p2).unwrap().cp, 100.0, "party member within 80 untouched");
+        assert_eq!(
+            state.hot_world.get_entity(bot_peace as u32).unwrap().cp,
+            400.0,
+            "peace-zone bot must be skipped by AoE CP damage"
+        );
+        assert_eq!(
+            state.sessions.get(&1).unwrap().pvp_flag_until_ms,
+            0,
+            "peace-zone bot skip and PK bot splash must not set PvP flag"
+        );
+
+        // 2b. Non-attackable NPC as primary target must be ignored (no CP drain).
+        let npc_id: u32 = 910_001;
+        let mut friendly_tmpl = (*state.npc_world.npcs.get(&mob_id).unwrap().template).clone();
+        friendly_tmpl.kind = "Npc".to_string();
+        friendly_tmpl.name = "GuardlessNpc".to_string();
+        state.npc_world.npcs.insert(
+            npc_id,
+            crate::game_server::npc_world::NpcInstance {
+                id: npc_id,
+                template: Arc::new(friendly_tmpl),
+                blueprint: None,
+                head: 0,
+                dead: false,
+                state_run: false,
+                state_attack: false,
+                show_summon_animation: false,
+                combat: None,
+                spoil: None,
+            },
+        );
+        state
+            .hot_world
+            .upsert_entity(EntitySpec {
+                entity_id: npc_id,
+                flags: FLAG_ALIVE,
+                hp: 500.0,
+                max_hp: 500.0,
+                mp: 0.0,
+                max_mp: 0.0,
+                cp: 500.0,
+                max_cp: 500.0,
+                hp_regen: 0.0,
+                mp_regen: 0.0,
+                cp_regen: 0.0,
+                x: -90400.0,
+                y: base_y as f32,
+                z: base_z as f32,
+                move_speed: 0.0,
+                aggro_radius: 0.0,
+                aggro_eligible_at_ms: 0,
+                lod_tier: 0,
+            })
+            .unwrap();
+        let mut non_atk_cast = dmg_cast;
+        non_atk_cast.target_id = npc_id;
+        state.sessions.get_mut(&1).unwrap().combat.active_cast = Some(non_atk_cast);
+        out.clear();
+        tick_player_skill_cast(&world_data, &store, &mut state, 1, p1, true, now, &mut out);
+        assert_eq!(
+            state.hot_world.get_entity(npc_id).unwrap().cp,
+            500.0,
+            "non-attackable NPC primary target must not lose CP"
+        );
+
+        // 3. balanceLife balances living p1 (200/1000) & p2 (800/1000) -> 500 each;
+        //    dead party member p4 stays at 0 and does NOT skew the living average;
+        //    non-party player p3 stays at 100.
+        let mut bal_cast = base_test_cast(p1, CastLandingKind::BalanceLife, 0.0);
+        bal_cast.skill_id = 1335;
+        bal_cast.target_is_party = true;
+        bal_cast.area_radius = 1000.0;
+        state.sessions.get_mut(&1).unwrap().combat.active_cast = Some(bal_cast);
+        out.clear();
+        tick_player_skill_cast(&world_data, &store, &mut state, 1, p1, true, now, &mut out);
+        assert_eq!(state.hot_world.get_entity(p1).unwrap().hp, 500.0);
+        assert_eq!(state.hot_world.get_entity(p2).unwrap().hp, 500.0);
+        assert_eq!(
+            state.hot_world.get_entity(p4).unwrap().hp,
+            0.0,
+            "dead party member must remain at 0 HP"
+        );
+        assert_eq!(
+            state.hot_world.get_entity(p3).unwrap().hp,
+            100.0,
+            "non-party player must be excluded from balanceLife"
+        );
+        assert!(
+            out.iter().any(|cmd| matches!(cmd, OutboundCmd::Send(2, frame) if l2_c4_protocol::unframe_body(frame).ok().and_then(|b| b.first().copied()) == Some(0x0e))),
+            "balanceLife must emit StatusUpdate to balanced party members"
+        );
+    }
+
+    #[test]
+    fn mana_restore_variants_and_gain_mp_contract() {
+        let (world_data, store, mut state, p1, _mob_id) = mystic_test_world(500.0, -90400);
+        let p2 = add_second_player(&mut state, &store, &world_data, 2, "ManaTarget", 1000.0, 500.0);
+        let now = state.wall_clock.now_ms() + 100;
+        let _ = state.hot_world.set_vitals(p1, 1000.0, 1000.0, 100.0, 500.0, 0.0, 0.0);
+        let _ = state.hot_world.set_vitals(p2, 1000.0, 1000.0, 100.0, 500.0, 0.0, 0.0);
+
+        // manaHeal
+        let mut out = Vec::new();
+        state.sessions.get_mut(&1).unwrap().combat.active_cast =
+            Some(base_test_cast(p1, CastLandingKind::ManaHeal, 40.4));
+        tick_player_skill_cast(&world_data, &store, &mut state, 1, p1, true, now, &mut out);
+        assert_eq!(state.hot_world.get_entity(p1).unwrap().mp, 140.0);
+
+        // manaHealPercent (20% of 500 = 100)
+        state.sessions.get_mut(&1).unwrap().combat.active_cast =
+            Some(base_test_cast(p1, CastLandingKind::ManaHealPercent, 20.0));
+        out.clear();
+        tick_player_skill_cast(&world_data, &store, &mut state, 1, p1, true, now, &mut out);
+        assert_eq!(state.hot_world.get_entity(p1).unwrap().mp, 240.0);
+
+        // manaRecharge without gain_mp (negative control)
+        {
+            let a1 = state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap();
+            a1.level = 20;
+            let a2 = state.sessions.get_mut(&2).unwrap().actor.as_mut().unwrap();
+            a2.level = 20;
+            a2.combat.gain_mp = 0.0;
+        }
+        state.sessions.get_mut(&1).unwrap().combat.active_cast =
+            Some(base_test_cast(p2, CastLandingKind::ManaRecharge, 50.0));
+        out.clear();
+        tick_player_skill_cast(&world_data, &store, &mut state, 1, p1, true, now, &mut out);
+        assert_eq!(state.hot_world.get_entity(p2).unwrap().mp, 150.0);
+
+        // manaRecharge with gain_mp = 22.0 (positive control)
+        state.sessions.get_mut(&2).unwrap().actor.as_mut().unwrap().combat.gain_mp = 22.0;
+        state.sessions.get_mut(&1).unwrap().combat.active_cast =
+            Some(base_test_cast(p2, CastLandingKind::ManaRecharge, 50.0));
+        out.clear();
+        tick_player_skill_cast(&world_data, &store, &mut state, 1, p1, true, now, &mut out);
+        assert_eq!(state.hot_world.get_entity(p2).unwrap().mp, 222.0);
+
+        // manaRecharge level-diff penalty when target_level - caster_level > 5 (diff=10 -> 50% of 50 = 25)
+        {
+            state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().level = 10;
+            let a2 = state.sessions.get_mut(&2).unwrap().actor.as_mut().unwrap();
+            a2.level = 20;
+            a2.combat.gain_mp = 0.0;
+        }
+        state.sessions.get_mut(&1).unwrap().combat.active_cast =
+            Some(base_test_cast(p2, CastLandingKind::ManaRecharge, 50.0));
+        out.clear();
+        tick_player_skill_cast(&world_data, &store, &mut state, 1, p1, true, now, &mut out);
+        assert_eq!(state.hot_world.get_entity(p2).unwrap().mp, 247.0);
+
+        // manaHeal clamps to max_mp
+        let _ = state.hot_world.set_vitals(p1, 1000.0, 1000.0, 490.0, 500.0, 0.0, 0.0);
+        state.sessions.get_mut(&1).unwrap().combat.active_cast =
+            Some(base_test_cast(p1, CastLandingKind::ManaHeal, 50.0));
+        out.clear();
+        tick_player_skill_cast(&world_data, &store, &mut state, 1, p1, true, now, &mut out);
+        assert_eq!(state.hot_world.get_entity(p1).unwrap().mp, 500.0);
+
+        // Passive skill 285 (gainMp) flows through stat_sources::compute_stat_additions
+        let mut ch = store.lock().unwrap().character_by_id(i64::from(p2)).unwrap();
+        ch.passive_skills.push((285, 1));
+        let additions = super::super::stat_sources::compute_stat_additions(
+            &world_data,
+            &ch,
+            &l2_hot_combat_core::EffectStatModifiers::default(),
+            &[],
+            now,
+            &super::super::stat_sources::StatSituation::default(),
+        );
+        assert_eq!(additions.mods.gain_mp, 22.0);
+    }
+
+    #[test]
+    fn heal_shot_multipliers_and_static_negative_control() {
+        let (mut world_data, store, mut state, p1, _mob_id) = mystic_test_world(500.0, -90400);
+        let now = state.wall_clock.now_ms() + 100;
+        let mut out = Vec::new();
+
+        // Plain heal (no shot)
+        let _ = state.hot_world.set_vitals(p1, 100.0, 2000.0, 500.0, 500.0, 0.0, 0.0);
+        state.sessions.get_mut(&1).unwrap().combat.active_cast =
+            Some(base_test_cast(p1, CastLandingKind::Heal, 100.0));
+        tick_player_skill_cast(&world_data, &store, &mut state, 1, p1, true, now, &mut out);
+        assert_eq!(state.hot_world.get_entity(p1).unwrap().hp, 200.0);
+
+        // Spiritshot heal (1.3x) and consumes loaded shot
+        {
+            let s = state.sessions.get_mut(&1).unwrap();
+            s.spiritshot_loaded = true;
+            s.blessed_spiritshot_loaded = false;
+            s.combat.active_cast = Some(base_test_cast(p1, CastLandingKind::Heal, 100.0));
+        }
+        out.clear();
+        tick_player_skill_cast(&world_data, &store, &mut state, 1, p1, true, now, &mut out);
+        assert_eq!(state.hot_world.get_entity(p1).unwrap().hp, 330.0);
+        assert!(!state.sessions.get(&1).unwrap().spiritshot_loaded);
+
+        // Blessed spiritshot heal (1.5x)
+        {
+            let s = state.sessions.get_mut(&1).unwrap();
+            s.spiritshot_loaded = true;
+            s.blessed_spiritshot_loaded = true;
+            s.combat.active_cast = Some(base_test_cast(p1, CastLandingKind::Heal, 100.0));
+        }
+        out.clear();
+        tick_player_skill_cast(&world_data, &store, &mut state, 1, p1, true, now, &mut out);
+        assert_eq!(state.hot_world.get_entity(p1).unwrap().hp, 480.0);
+        assert!(!state.sessions.get(&1).unwrap().blessed_spiritshot_loaded);
+
+        // healStatic with blessed spiritshot MUST NOT be shot-boosted (negative control),
+        // and the loaded shot is still cleared at landing.
+        {
+            let s = state.sessions.get_mut(&1).unwrap();
+            s.spiritshot_loaded = true;
+            s.blessed_spiritshot_loaded = true;
+            s.combat.active_cast = Some(base_test_cast(p1, CastLandingKind::HealStatic, 100.0));
+        }
+        out.clear();
+        tick_player_skill_cast(&world_data, &store, &mut state, 1, p1, true, now, &mut out);
+        assert_eq!(state.hot_world.get_entity(p1).unwrap().hp, 580.0);
+        assert!(!state.sessions.get(&1).unwrap().blessed_spiritshot_loaded);
+
+        // healPercent heals 10% of 2000 = 200 (not boosted) and clamps to max_hp
+        {
+            let s = state.sessions.get_mut(&1).unwrap();
+            s.spiritshot_loaded = true;
+            s.blessed_spiritshot_loaded = true;
+            s.combat.active_cast = Some(base_test_cast(p1, CastLandingKind::HealPercent, 10.0));
+        }
+        out.clear();
+        tick_player_skill_cast(&world_data, &store, &mut state, 1, p1, true, now, &mut out);
+        assert_eq!(state.hot_world.get_entity(p1).unwrap().hp, 780.0);
+
+        let _ = state.hot_world.set_vitals(p1, 1950.0, 2000.0, 500.0, 500.0, 0.0, 0.0);
+        state.sessions.get_mut(&1).unwrap().combat.active_cast =
+            Some(base_test_cast(p1, CastLandingKind::HealPercent, 10.0));
+        out.clear();
+        tick_player_skill_cast(&world_data, &store, &mut state, 1, p1, true, now, &mut out);
+        assert_eq!(state.hot_world.get_entity(p1).unwrap().hp, 2000.0);
+
+        // healCleanse (skill 1020) boosts instant heal with spiritshot AND removes matching poison debuff
+        // Note: apply_skill_cleanse calls refresh_player_after_effect_change, which re-derives
+        // max_hp from the persisted actor record, so start below the real max_hp to assert exact HP.
+        add_test_skill(&mut world_data, 1020, "Vitalize", true, 600, 4000, 15000, 0, 1.0, (0, 0));
+        let real_max_hp = state.hot_world.get_entity(p1).unwrap().max_hp;
+        let _ = state
+            .hot_world
+            .set_vitals(p1, 10.0, real_max_hp, 500.0, 500.0, 0.0, 0.0);
+        {
+            let s = state.sessions.get_mut(&1).unwrap();
+            s.effects.push(ActiveEffect {
+                key: "poison".to_string(),
+                category: "poison".to_string(),
+                id: 1168,
+                level: 1,
+                kind: l2_hot_combat_core::EffectKind::Debuff,
+                toggle: false,
+                dispellable: true,
+                stack_family: None,
+                stack_order: 1.0,
+                sequence: 1,
+                expires_at_ms: Some(now + 60_000),
+                stats: Vec::new(),
+                conditional_stats: Vec::new(),
+                bool_stats: Vec::new(),
+                dot: None,
+                mana_dot: None,
+                hot: None,
+                mana_hot: None,
+                name: "Poison".to_string(),
+                source_id: p1,
+            });
+            s.spiritshot_loaded = true;
+            s.blessed_spiritshot_loaded = false;
+            let mut hc_cast = base_test_cast(p1, CastLandingKind::HealCleanse, 10.0);
+            hc_cast.skill_id = 1020;
+            hc_cast.skill_level = 1;
+            hc_cast.is_cleanse_skill = true;
+            s.combat.active_cast = Some(hc_cast);
+        }
+        out.clear();
+        tick_player_skill_cast(&world_data, &store, &mut state, 1, p1, true, now, &mut out);
+        assert_eq!(state.hot_world.get_entity(p1).unwrap().hp, 23.0);
+        assert!(
+            state.sessions.get(&1).unwrap().effects.is_empty(),
+            "healCleanse must still remove matching poison debuff"
+        );
+    }
+
+    #[test]
+    fn give_sp_skill_grants_and_saturates_sp_contract() {
+        let (world_data, store, mut state, p1, _mob_id) = mystic_test_world(500.0, -90400);
+        let now = state.wall_clock.now_ms() + 100;
+        let before = store.lock().unwrap().character_by_id(i64::from(p1)).unwrap().sp;
+
+        let mut sp_cast = base_test_cast(p1, CastLandingKind::GiveSp, 500.0);
+        sp_cast.skill_id = 2167;
+        state.sessions.get_mut(&1).unwrap().combat.active_cast = Some(sp_cast);
+        let mut out = Vec::new();
+        tick_player_skill_cast(&world_data, &store, &mut state, 1, p1, true, now, &mut out);
+
+        let after = store.lock().unwrap().character_by_id(i64::from(p1)).unwrap().sp;
+        assert_eq!(after, before + 500);
+        let pkts: Vec<Vec<u8>> = out
+            .iter()
+            .filter_map(|cmd| match cmd {
+                OutboundCmd::Send(1, frame) => l2_c4_protocol::unframe_body(frame).ok().map(|b| b.to_vec()),
+                _ => None,
+            })
+            .collect();
+        assert!(
+            pkts.iter().any(|p| p.first() == Some(&0x04)),
+            "giveSp must emit UserInfo"
+        );
+        assert!(
+            pkts.iter().any(|p| p.first() == Some(&0x64)),
+            "giveSp must emit system message"
+        );
+
+        // Saturation negative control
+        {
+            let mut st = store.lock().unwrap();
+            let ch = st.character_by_id(i64::from(p1)).unwrap();
+            st.record_experience(ch.id, ch.level, ch.exp, i64::MAX - 10, true).unwrap();
+        }
+        state.sessions.get_mut(&1).unwrap().combat.active_cast = Some(sp_cast);
+        out.clear();
+        tick_player_skill_cast(&world_data, &store, &mut state, 1, p1, true, now, &mut out);
+        assert_eq!(
+            store.lock().unwrap().character_by_id(i64::from(p1)).unwrap().sp,
+            i64::MAX
+        );
+    }
+
+    #[test]
+    fn recall_escape_town_pk_and_private_store_refusal() {
+        let (world_data, store, mut state, p1, _mob_id) = mystic_test_world(500.0, -90400);
+        let now = state.wall_clock.now_ms() + 100;
+        let orig = state.hot_world.get_entity(p1).unwrap();
+        let town_dest = respawn_coords(
+            f64_to_i32(f64::from(orig.x)),
+            f64_to_i32(f64::from(orig.y)),
+            Some(f64_to_i32(f64::from(orig.z))),
+        );
+
+        // Negative control: private store blocks recall
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().private_store_type = 1;
+        let mut recall_cast = base_test_cast(p1, CastLandingKind::Recall, 0.0);
+        recall_cast.skill_id = 1050;
+        recall_cast.recall_where = RecallWhere::Town;
+        state.sessions.get_mut(&1).unwrap().combat.active_cast = Some(recall_cast);
+        let mut out = Vec::new();
+        tick_player_skill_cast(&world_data, &store, &mut state, 1, p1, true, now, &mut out);
+        let after_refuse = state.hot_world.get_entity(p1).unwrap();
+        assert_eq!(after_refuse.x, orig.x);
+        assert_eq!(after_refuse.y, orig.y);
+        assert!(
+            out.iter().any(|cmd| matches!(cmd, OutboundCmd::Send(1, frame) if l2_c4_protocol::unframe_body(frame).ok().and_then(|b| b.first().copied()) == Some(0x64))),
+            "refused recall must send system message"
+        );
+
+        // Positive control: normal Town recall teleports to town_dest
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().private_store_type = 0;
+        state.sessions.get_mut(&1).unwrap().combat.active_cast = Some(recall_cast);
+        out.clear();
+        tick_player_skill_cast(&world_data, &store, &mut state, 1, p1, true, now, &mut out);
+        let after_town = state.hot_world.get_entity(p1).unwrap();
+        assert_eq!(after_town.x, town_dest.loc_x as f32);
+        assert_eq!(after_town.y, town_dest.loc_y as f32);
+        assert_eq!(after_town.z, town_dest.loc_z as f32);
+
+        // Positive control: karma > 0 routes to a chaotic PK point (not town_dest)
+        let _ = state.hot_world.set_position(p1, orig.x, orig.y, orig.z);
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().karma = 500;
+        state.sessions.get_mut(&1).unwrap().combat.active_cast = Some(recall_cast);
+        out.clear();
+        tick_player_skill_cast(&world_data, &store, &mut state, 1, p1, true, now, &mut out);
+        let after_pk = state.hot_world.get_entity(p1).unwrap();
+        assert!(
+            after_pk.x != town_dest.loc_x as f32 || after_pk.y != town_dest.loc_y as f32,
+            "karma > 0 recall must route to a chaotic PK point"
+        );
+
+        // Positive + negative controls: Party Return (1255, radius 1000)
+        state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().karma = 0;
+        let _ = state.hot_world.set_position(p1, orig.x, orig.y, orig.z);
+        let p2 = add_second_player(&mut state, &store, &world_data, 2, "ReturnMate", 1000.0, 500.0);
+        let p3 = add_second_player(&mut state, &store, &world_data, 3, "FarMate", 1000.0, 500.0);
+        let p4 = add_second_player(&mut state, &store, &world_data, 4, "StoreMate", 1000.0, 500.0);
+        let _ = state.hot_world.set_position(p2, orig.x + 100.0, orig.y, orig.z);
+        let _ = state.hot_world.set_position(p3, orig.x + 1500.0, orig.y, orig.z);
+        let _ = state.hot_world.set_position(p4, orig.x + 50.0, orig.y, orig.z);
+        state.sessions.get_mut(&4).unwrap().actor.as_mut().unwrap().private_store_type = 1;
+        let party_id = state.sim.parties.insert_test_party(
+            i64::from(p1),
+            0,
+            &[
+                (i64::from(p1), "Caster"),
+                (i64::from(p2), "ReturnMate"),
+                (i64::from(p3), "FarMate"),
+                (i64::from(p4), "StoreMate"),
+            ],
+        );
+        for cid in [1u64, 2, 3, 4] {
+            state.sessions.get_mut(&cid).unwrap().party_id = Some(party_id);
+        }
+        let mut party_recall = recall_cast;
+        party_recall.skill_id = 1255;
+        party_recall.target_is_party = true;
+        party_recall.area_radius = 1000.0;
+        party_recall.cool_end_ms = now + 500;
+        state.sessions.get_mut(&1).unwrap().combat.active_cast = Some(party_recall);
+        out.clear();
+        tick_player_skill_cast(&world_data, &store, &mut state, 1, p1, true, now, &mut out);
+        assert_eq!(state.hot_world.get_entity(p1).unwrap().x, town_dest.loc_x as f32);
+        assert_eq!(state.hot_world.get_entity(p2).unwrap().x, town_dest.loc_x as f32);
+        assert_eq!(state.hot_world.get_entity(p3).unwrap().x, orig.x + 1500.0);
+        assert_eq!(state.hot_world.get_entity(p4).unwrap().x, orig.x + 50.0);
+        assert!(
+            state.sessions.get(&1).unwrap().combat.active_cast.is_none(),
+            "recall reset must not be overwritten by cool_end_ms cast restore"
+        );
+        assert!(
+            out.iter().any(|cmd| matches!(cmd, OutboundCmd::Send(4, frame) if l2_c4_protocol::unframe_body(frame).ok().and_then(|b| b.first().copied()) == Some(0x64))),
+            "private-store party member must receive refusal message"
         );
     }
 }

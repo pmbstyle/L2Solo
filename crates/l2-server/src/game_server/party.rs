@@ -70,6 +70,13 @@ impl PartyRegistry {
             .find_map(|(&id, group)| group.roster.contains(char_id).then_some((id, group)))
     }
 
+    /// Returns the member character IDs for `party_id`, if present.
+    pub(super) fn members_of(&self, party_id: u64) -> Option<&[i64]> {
+        self.groups
+            .get(&party_id)
+            .map(|group| group.roster.members())
+    }
+
     /// Previews `(recipient_char_id, next_cursor)` for a party loot pickup
     /// without mutating `loot_cursor`, so capacity checks can abort cleanly.
     pub(super) fn preview_party_loot(

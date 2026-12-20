@@ -23,8 +23,8 @@
         "bytes": 7401
       },
       "runtime-wiring.json": {
-        "sha256": "1b8702055530e16b1903b42080b3e2b35dacc9fbd17eaafa1bc0e4d4ca94dfec",
-        "bytes": 58102
+        "sha256": "3cef03567de333420bf16df0e8558836cb38f3920bdfb6181b77e0f3328b0e50",
+        "bytes": 58943
       },
       "handoff-notes.md": {
         "sha256": "fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e",
@@ -188,8 +188,8 @@
       "violations": 0,
       "runtimeWiring": {
         "total": 219,
-        "runtimeWired": 166,
-        "coreOnly": 47,
+        "runtimeWired": 171,
+        "coreOnly": 42,
         "dataOnly": 6
       }
     }
@@ -8527,7 +8527,7 @@
       {
         "ruleId": "shot.damage_heal_multipliers",
         "status": "pass",
-        "wiring": "core-only",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
@@ -8581,7 +8581,7 @@
       {
         "ruleId": "skill.cp_and_balance",
         "status": "pass",
-        "wiring": "core-only",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
@@ -8605,7 +8605,7 @@
       {
         "ruleId": "skill.mana_restore",
         "status": "pass",
-        "wiring": "core-only",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
@@ -8617,7 +8617,7 @@
       {
         "ruleId": "skill.recall_escape",
         "status": "pass",
-        "wiring": "core-only",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
@@ -8641,7 +8641,7 @@
       {
         "ruleId": "sp.give_sp_skill",
         "status": "pass",
-        "wiring": "core-only",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
@@ -8821,8 +8821,8 @@
     ],
     "runtimeWiring": {
       "total": 219,
-      "runtimeWired": 166,
-      "coreOnly": 47,
+      "runtimeWired": 171,
+      "coreOnly": 42,
       "dataOnly": 6
     },
     "existingTestsPass": true,
