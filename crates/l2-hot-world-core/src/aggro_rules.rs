@@ -794,4 +794,131 @@ mod tests {
             AttackRequestDecision::ActionFailed
         );
     }
+
+    #[test]
+    fn festival_swarm_aggro_matches_c4() {
+        let base = AggroDetectionInput {
+            hostile: true,
+            town_guard: false,
+            dead: false,
+            in_combat: false,
+            eligible: true,
+            silent: false,
+            raid_boss: false,
+            siege_guard: false,
+            festival_active: true,
+            festival_member: true,
+            festival_swarm: false,
+            base_range: 500.0,
+            attack_range: None,
+            horizontal: 500.0,
+            dz: 0.0,
+            los: true,
+        };
+        assert!(evaluate_festival_swarm_aggro(&base));
+        assert!(!evaluate_festival_swarm_aggro(&AggroDetectionInput {
+            festival_member: false,
+            festival_swarm: true,
+            horizontal: 100.0,
+            ..base
+        }));
+        assert!(evaluate_festival_swarm_aggro(&AggroDetectionInput {
+            festival_swarm: true,
+            horizontal: 1200.0,
+            ..base
+        }));
+        assert!(!evaluate_festival_swarm_aggro(&AggroDetectionInput {
+            festival_swarm: true,
+            horizontal: 1201.0,
+            ..base
+        }));
+        assert!(!evaluate_festival_swarm_aggro(&AggroDetectionInput {
+            horizontal: f64::NAN,
+            ..base
+        }));
+    }
+}
+
+/// Seven Signs Festival swarm aggro detection range.
+pub const FESTIVAL_SWARM_AGGRO_RANGE: f64 = 1200.0;
+/// Normal NPC vertical aggro tolerance.
+pub const NORMAL_AGGRO_MAX_Z: f64 = 400.0;
+/// Radius within which a siege guard detects a Silent Move target.
+pub const SILENT_SIEGE_GUARD_RADIUS: f64 = 250.0;
+
+/// Full input struct for `evaluate_festival_swarm_aggro` (`aggro.festival_swarm`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct AggroDetectionInput {
+    pub hostile: bool,
+    pub town_guard: bool,
+    pub dead: bool,
+    pub in_combat: bool,
+    pub eligible: bool,
+    pub silent: bool,
+    pub raid_boss: bool,
+    pub siege_guard: bool,
+    pub festival_active: bool,
+    pub festival_member: bool,
+    pub festival_swarm: bool,
+    pub base_range: f64,
+    pub attack_range: Option<f64>,
+    pub horizontal: f64,
+    pub dz: f64,
+    pub los: bool,
+}
+
+/// Evaluates `C4Spec.WorldRules.aggroEngages` for festival/swarm aggro detection.
+#[inline]
+pub fn evaluate_festival_swarm_aggro(input: &AggroDetectionInput) -> bool {
+    if !input.hostile || input.town_guard || input.dead || input.in_combat || !input.eligible {
+        return false;
+    }
+    if !input.base_range.is_finite()
+        || input.base_range < 0.0
+        || !input.horizontal.is_finite()
+        || input.horizontal < 0.0
+        || !input.dz.is_finite()
+    {
+        return false;
+    }
+    let horizontal_sq = input.horizontal * input.horizontal;
+    let mut range = input.base_range;
+    if input.festival_active {
+        if !input.festival_member {
+            return false;
+        }
+        if input.festival_swarm {
+            range = FESTIVAL_SWARM_AGGRO_RANGE;
+        }
+    }
+    if input.siege_guard {
+        if let Some(ar) = input.attack_range {
+            if !ar.is_finite() || ar < 0.0 {
+                return false;
+            }
+            range = ar;
+        }
+        let dist3_sq = horizontal_sq + input.dz * input.dz;
+        let range_sq = range * range;
+        if !dist3_sq.is_finite() || !range_sq.is_finite() || dist3_sq > range_sq {
+            return false;
+        }
+    } else {
+        let range_sq = range * range;
+        if !horizontal_sq.is_finite()
+            || !range_sq.is_finite()
+            || horizontal_sq > range_sq
+            || input.dz.abs() > NORMAL_AGGRO_MAX_Z
+        {
+            return false;
+        }
+    }
+    if input.silent
+        && !input.raid_boss
+        && (!input.siege_guard
+            || horizontal_sq > SILENT_SIEGE_GUARD_RADIUS * SILENT_SIEGE_GUARD_RADIUS)
+    {
+        return false;
+    }
+    input.los
 }

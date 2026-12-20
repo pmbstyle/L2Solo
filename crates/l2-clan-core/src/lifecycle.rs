@@ -589,4 +589,86 @@ mod tests {
         assert_eq!(clan_war_relation_bits(true, false), (0x10000, true, false));
         assert_eq!(clan_war_relation_bits(true, true), (0x18000, true, false));
     }
+
+    #[test]
+    fn alliance_management_caps_levels_and_cooldowns() {
+        assert!(evaluate_alliance_formation(12, MAX_ALLIANCE_CLANS, Some(5), None).form_ok);
+        let cap13 = evaluate_alliance_formation(13, MAX_ALLIANCE_CLANS, Some(5), None);
+        assert!(!cap13.form_ok);
+        assert_eq!(cap13.reason, Some("cap_exceeded"));
+        let lv4 = evaluate_alliance_formation(2, MAX_ALLIANCE_CLANS, Some(4), None);
+        assert!(!lv4.form_ok && !lv4.creation_level_ok);
+        assert_eq!(lv4.reason, Some("clan_level"));
+        let c1 = evaluate_alliance_formation(12, MAX_ALLIANCE_CLANS, None, Some(ALLIANCE_LIMIT_C1));
+        assert!(!c1.form_ok);
+        assert_eq!(c1.reason, Some("cap_exceeded"));
+        assert_eq!(evaluate_alliance_cooldowns(10, 24), (true, true));
+        assert_eq!(evaluate_alliance_cooldowns(9, 23), (false, false));
+    }
+}
+
+/// C4 alliance capacity and timer constants (`alliance.management`).
+pub const MAX_ALLIANCE_CLANS: usize = 12;
+pub const ALLIANCE_CREATION_MIN_CLAN_LEVEL: i32 = 5;
+pub const ALLIANCE_CREATE_AFTER_DISSOLVE_DAYS: i64 = 10;
+pub const ALLIANCE_OUST_DISMISS_PENALTY_HOURS: i64 = 24;
+pub const ALLIANCE_LIMIT_C1: usize = 5;
+pub const ALLIANCE_LIMIT_C5PLUS: usize = 3;
+
+/// Outcome of evaluating an alliance formation request (`alliance.management`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AllianceFormationOutcome {
+    pub form_ok: bool,
+    pub member_count: usize,
+    pub creation_level_ok: bool,
+    pub reason: Option<&'static str>,
+    pub max_alliance_clans: usize,
+}
+
+/// Evaluates alliance formation clan-level and member-cap rules (`alliance.management`).
+#[inline]
+pub fn evaluate_alliance_formation(
+    member_count: usize,
+    max_clans: usize,
+    creation_clan_level: Option<i32>,
+    chronicle_limit: Option<usize>,
+) -> AllianceFormationOutcome {
+    let cap = chronicle_limit.map_or(max_clans, |cl| max_clans.min(cl));
+    let creation_level_ok =
+        creation_clan_level.map_or(true, |lv| lv >= ALLIANCE_CREATION_MIN_CLAN_LEVEL);
+    if !creation_level_ok {
+        return AllianceFormationOutcome {
+            form_ok: false,
+            member_count,
+            creation_level_ok: false,
+            reason: Some("clan_level"),
+            max_alliance_clans: max_clans,
+        };
+    }
+    if member_count > cap {
+        return AllianceFormationOutcome {
+            form_ok: false,
+            member_count,
+            creation_level_ok: true,
+            reason: Some("cap_exceeded"),
+            max_alliance_clans: max_clans,
+        };
+    }
+    AllianceFormationOutcome {
+        form_ok: true,
+        member_count,
+        creation_level_ok: true,
+        reason: None,
+        max_alliance_clans: max_clans,
+    }
+}
+
+/// Evaluates dissolve/oust alliance cooldown gates (`alliance.management`).
+/// Returns `(create_after_dissolve_ok, oust_dismiss_penalty_ok)`.
+#[inline]
+pub fn evaluate_alliance_cooldowns(days_since_dissolve: i64, hours_since_oust: i64) -> (bool, bool) {
+    (
+        days_since_dissolve >= ALLIANCE_CREATE_AFTER_DISSOLVE_DAYS,
+        hours_since_oust >= ALLIANCE_OUST_DISMISS_PENALTY_HOURS,
+    )
 }

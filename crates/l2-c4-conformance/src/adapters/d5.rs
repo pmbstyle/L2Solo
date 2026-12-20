@@ -39,6 +39,9 @@ pub fn adapter(rule: &str) -> Option<AdapterFn> {
         "party.membership_invariants" => Some(party_membership_invariants),
         "party.reward_scope" => Some(party_reward_scope),
         "party.distribution_mode" => Some(party_distribution_mode),
+        "party.loot_allocation" => Some(party_loot_allocation),
+        "party.non_hostility" => Some(party_non_hostility),
+        "command_channel.membership_invariants" => Some(command_channel_membership_invariants),
         _ => None,
     }
 }
@@ -980,4 +983,302 @@ fn karma_access_restrictions(vector: &Value) -> Outcome {
         );
     }
     Outcome::Unsupported("karma.access_restrictions: unrecognized shape".into())
+}
+
+// ---------------------------------------------------------------------------
+// party.loot_allocation
+// ---------------------------------------------------------------------------
+
+fn party_loot_allocation(vector: &Value) -> Outcome {
+    use l2_party_core::allocate_party_loot;
+    let Some(inputs) = inputs_of(vector).filter(|v| v.is_object()) else {
+        return Outcome::Unsupported("missing inputs".into());
+    };
+    let Some(expected) = expected_of(vector).filter(|v| v.is_object()) else {
+        return Outcome::Unsupported("missing expected".into());
+    };
+    if expected.as_object().is_some_and(|m| m.is_empty()) {
+        return Outcome::Unsupported("party.loot_allocation: empty expected".into());
+    }
+    let (
+        Some(mode_i),
+        Some(is_spoil),
+        Some(elig_arr),
+        Some(cursor_u),
+        Some(roll_u),
+        Some(fallback),
+    ) = (
+        i(inputs, "mode"),
+        b(inputs, "isSpoil"),
+        inputs.get("eligible").and_then(Value::as_array),
+        as_u64(inputs.get("cursor").unwrap_or(&Value::Null)),
+        as_u64(inputs.get("roll").unwrap_or(&Value::Null)),
+        i(inputs, "fallback"),
+    ) else {
+        return Outcome::Unsupported("party.loot_allocation: missing or mistyped inputs".into());
+    };
+    let Ok(mode) = i32::try_from(mode_i) else {
+        return Outcome::Unsupported("party.loot_allocation: mode out of i32".into());
+    };
+    let (Ok(cursor), Ok(roll)) = (usize::try_from(cursor_u), usize::try_from(roll_u)) else {
+        return Outcome::Unsupported("party.loot_allocation: cursor/roll out of usize".into());
+    };
+    let mut eligible = Vec::with_capacity(elig_arr.len());
+    for v in elig_arr {
+        let Some(id) = v.as_i64() else {
+            return Outcome::Unsupported("party.loot_allocation: non-integer eligible id".into());
+        };
+        eligible.push(id);
+    }
+    let (recipient, cursor_after) = allocate_party_loot(
+        mode,
+        is_spoil,
+        &eligible,
+        cursor,
+        roll,
+        fallback,
+    );
+    finish_actual(
+        expected,
+        &json!({
+            "recipient": recipient,
+            "cursorAfter": cursor_after,
+            "eligible": eligible,
+        }),
+    )
+}
+
+// ---------------------------------------------------------------------------
+// party.non_hostility
+// ---------------------------------------------------------------------------
+
+fn party_non_hostility(vector: &Value) -> Outcome {
+    use l2_party_core::{evaluate_non_hostility, NonHostilityContext};
+    let Some(inputs) = inputs_of(vector).filter(|v| v.is_object()) else {
+        return Outcome::Unsupported("missing inputs".into());
+    };
+    let Some(expected) = expected_of(vector).filter(|v| v.is_object()) else {
+        return Outcome::Unsupported("missing expected".into());
+    };
+    if expected.as_object().is_some_and(|m| m.is_empty()) {
+        return Outcome::Unsupported("party.non_hostility: empty expected".into());
+    }
+    let (
+        Some(same_party),
+        Some(same_command_channel),
+        Some(same_event_team),
+        Some(same_clan),
+        Some(same_ally),
+        Some(same_siege_side),
+    ) = (
+        b(inputs, "sameParty"),
+        b(inputs, "sameCommandChannel"),
+        b(inputs, "sameEventTeam"),
+        b(inputs, "sameClan"),
+        b(inputs, "sameAlly"),
+        b(inputs, "sameSiegeSide"),
+    ) else {
+        return Outcome::Unsupported("party.non_hostility: missing boolean inputs".into());
+    };
+    let (non_hostile, auto_attackable) = evaluate_non_hostility(&NonHostilityContext {
+        same_party,
+        same_command_channel,
+        same_event_team,
+        same_clan,
+        same_ally,
+        same_siege_side,
+    });
+    finish_actual(
+        expected,
+        &json!({
+            "nonHostile": non_hostile,
+            "autoAttackable": auto_attackable,
+        }),
+    )
+}
+
+// ---------------------------------------------------------------------------
+// command_channel.membership_invariants
+// ---------------------------------------------------------------------------
+
+fn command_channel_membership_invariants(vector: &Value) -> Outcome {
+    use l2_party_core::{
+        can_create_command_channel, cc_leader_propagates, cc_reward_scope,
+        cc_same_channel_non_hostile, evaluate_cc_activation, remove_party_from_cc,
+        try_add_party_to_cc, try_oust_party_from_cc,
+    };
+    let Some(inputs) = inputs_of(vector).filter(|v| v.is_object()) else {
+        return Outcome::Unsupported("missing inputs".into());
+    };
+    let Some(expected) = expected_of(vector).filter(|v| v.is_object()) else {
+        return Outcome::Unsupported("missing expected".into());
+    };
+    if expected.as_object().is_some_and(|m| m.is_empty()) {
+        return Outcome::Unsupported(
+            "command_channel.membership_invariants: empty expected".into(),
+        );
+    }
+    let Some(scenario) = s(inputs, "scenario") else {
+        return Outcome::Unsupported(
+            "command_channel.membership_invariants: missing scenario".into(),
+        );
+    };
+    match scenario {
+        "create" => {
+            let (Some(is_leader), Some(clan_level_i), Some(in_channel)) = (
+                b(inputs, "isClanLeader"),
+                i(inputs, "clanLevel"),
+                b(inputs, "inChannel"),
+            ) else {
+                return Outcome::Unsupported("cc create: missing inputs".into());
+            };
+            let Ok(clan_level) = i32::try_from(clan_level_i) else {
+                return Outcome::Unsupported("cc create: clanLevel out of i32".into());
+            };
+            finish_actual(
+                expected,
+                &json!({ "allowed": can_create_command_channel(is_leader, clan_level, in_channel) }),
+            )
+        }
+        "add" => {
+            let (
+                Some(parties),
+                Some(req_leader),
+                Some(tgt_leader),
+                Some(tgt_in_party),
+                Some(tgt_in_cc),
+                Some(same_party),
+            ) = (
+                as_u64(inputs.get("parties").unwrap_or(&Value::Null)),
+                b(inputs, "requesterLeader"),
+                b(inputs, "targetIsLeader"),
+                b(inputs, "targetInParty"),
+                b(inputs, "targetInChannel"),
+                b(inputs, "sameParty"),
+            ) else {
+                return Outcome::Unsupported("cc add: missing inputs".into());
+            };
+            let Ok(parties_sz) = usize::try_from(parties) else {
+                return Outcome::Unsupported("cc add: parties out of usize".into());
+            };
+            let (allowed, parties_after) = try_add_party_to_cc(
+                parties_sz,
+                req_leader,
+                tgt_leader,
+                tgt_in_party,
+                tgt_in_cc,
+                same_party,
+            );
+            finish_actual(
+                expected,
+                &json!({ "allowed": allowed, "partiesAfter": parties_after }),
+            )
+        }
+        "activation" => {
+            let (Some(configured), Some(parties)) = (
+                as_u64(inputs.get("configured").unwrap_or(&Value::Null)),
+                as_u64(inputs.get("parties").unwrap_or(&Value::Null)),
+            ) else {
+                return Outcome::Unsupported("cc activation: missing inputs".into());
+            };
+            let (Ok(configured_sz), Ok(parties_sz)) =
+                (usize::try_from(configured), usize::try_from(parties))
+            else {
+                return Outcome::Unsupported("cc activation: input out of usize".into());
+            };
+            let (eff, active) = evaluate_cc_activation(configured_sz, parties_sz);
+            finish_actual(
+                expected,
+                &json!({ "effectiveActivation": eff, "active": active }),
+            )
+        }
+        "remove" => {
+            let (Some(parties), Some(held_leader)) = (
+                as_u64(inputs.get("parties").unwrap_or(&Value::Null)),
+                b(inputs, "removedPartyHeldLeader"),
+            ) else {
+                return Outcome::Unsupported("cc remove: missing inputs".into());
+            };
+            let Ok(parties_sz) = usize::try_from(parties) else {
+                return Outcome::Unsupported("cc remove: parties out of usize".into());
+            };
+            let (outcome, parties_after) = remove_party_from_cc(parties_sz, held_leader);
+            finish_actual(
+                expected,
+                &json!({ "outcome": outcome, "partiesAfter": parties_after }),
+            )
+        }
+        "leader_change" => {
+            let (Some(held), Some(changed)) = (
+                b(inputs, "partyHeldChannelLeader"),
+                b(inputs, "partyLeaderChanged"),
+            ) else {
+                return Outcome::Unsupported("cc leader_change: missing inputs".into());
+            };
+            finish_actual(
+                expected,
+                &json!({ "channelLeaderChanged": cc_leader_propagates(held, changed) }),
+            )
+        }
+        "non_hostility" => {
+            let Some(same_cc) = b(inputs, "sameCommandChannel") else {
+                return Outcome::Unsupported("cc non_hostility: missing sameCommandChannel".into());
+            };
+            finish_actual(
+                expected,
+                &json!({ "nonHostile": cc_same_channel_non_hostile(same_cc) }),
+            )
+        }
+        "rewards" => {
+            let Some(pm_arr) = inputs.get("partyMembers").and_then(Value::as_array) else {
+                return Outcome::Unsupported("cc rewards: missing partyMembers".into());
+            };
+            let Some(cc_arr) = inputs.get("ccMembers").and_then(Value::as_array) else {
+                return Outcome::Unsupported("cc rewards: missing ccMembers".into());
+            };
+            if cc_arr.iter().any(|v| v.as_i64().is_none()) {
+                return Outcome::Unsupported("cc rewards: non-integer ccMember".into());
+            }
+            let mut party_members = Vec::with_capacity(pm_arr.len());
+            for v in pm_arr {
+                let Some(id) = v.as_i64() else {
+                    return Outcome::Unsupported("cc rewards: non-integer partyMember".into());
+                };
+                party_members.push(id);
+            }
+            let (reward_members, cc_incl, bonus_unchanged) = cc_reward_scope(&party_members);
+            finish_actual(
+                expected,
+                &json!({
+                    "rewardMembers": reward_members,
+                    "ccMembersIncluded": cc_incl,
+                    "bonusPctUnchanged": bonus_unchanged,
+                }),
+            )
+        }
+        "oust" => {
+            let (Some(is_leader), Some(parties)) = (
+                b(inputs, "requesterIsChannelLeader"),
+                as_u64(inputs.get("parties").unwrap_or(&Value::Null)),
+            ) else {
+                return Outcome::Unsupported("cc oust: missing inputs".into());
+            };
+            let Ok(parties_sz) = usize::try_from(parties) else {
+                return Outcome::Unsupported("cc oust: parties out of usize".into());
+            };
+            let (allowed, parties_after, disbanded) =
+                try_oust_party_from_cc(is_leader, parties_sz);
+            finish_actual(
+                expected,
+                &json!({
+                    "allowed": allowed,
+                    "partiesAfter": parties_after,
+                    "disbanded": disbanded,
+                }),
+            )
+        }
+        other => Outcome::Unsupported(format!(
+            "command_channel.membership_invariants: unknown scenario '{other}'"
+        )),
+    }
 }

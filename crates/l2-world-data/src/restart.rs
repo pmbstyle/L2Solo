@@ -1317,6 +1317,20 @@ mod tests {
             evaluate_recall_escape("Town", RecallEscapeState { has_session: false, ..Default::default() }).reason,
             Some("no_session")
         );
+        let arena_death = evaluate_arena_death_restart(true, false);
+        assert_eq!(arena_death.destination, Some(GIRAN_ARENA_RESTART));
+        assert!(arena_death.death_context_arena && arena_death.pk_drop_skipped);
+        assert_eq!(arena_death.exp_loss, Some(0));
+        assert_eq!(arena_death.exp_restore_percent, None);
+        assert_eq!(arena_death.death_penalty_context, "arena");
+        assert_eq!(arena_death.reason, "restart_to_town");
+        assert_eq!(arena_death.release, "player_death");
+        assert!(arena_death.pvp_flag_and_tally_suppressed);
+        let non_arena = evaluate_arena_death_restart(false, true);
+        assert!(!non_arena.death_context_arena && non_arena.pk_drop_skipped);
+        assert_eq!(non_arena.destination, None);
+        assert_eq!(non_arena.exp_loss, None);
+        assert_eq!(non_arena.death_penalty_context, "siege");
         assert_eq!(
             evaluate_recall_escape("Town", RecallEscapeState { has_session: true, alive: false, ..Default::default() }).reason,
             Some("dead")
@@ -1341,5 +1355,53 @@ mod tests {
             evaluate_recall_escape("Castle", RecallEscapeState { has_session: true, alive: true, has_castle: false, ..Default::default() }).reason,
             Some("no_castle_fallback")
         );
+    }
+}
+
+/// Giran Arena restart coordinates (`GiranArena.RESTART`).
+pub const GIRAN_ARENA_RESTART: (i32, i32, i32) = (73890, 142656, -3778);
+
+/// Outcome of evaluating arena-duel death and restart suppression (`restart.arena_death`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ArenaDeathRestartOutcome {
+    /// Arena restart coordinates (`Some(GIRAN_ARENA_RESTART)`) only when `arena_duel` is true.
+    pub destination: Option<(i32, i32, i32)>,
+    pub death_context_arena: bool,
+    pub pk_drop_skipped: bool,
+    pub exp_restore_percent: Option<f64>,
+    /// Suppressed EXP loss (`Some(0)`) only when `arena_duel` is true; normal/siege deaths delegate to the caller.
+    pub exp_loss: Option<i64>,
+    pub death_penalty_context: &'static str,
+    pub reason: &'static str,
+    pub release: &'static str,
+    pub pvp_flag_and_tally_suppressed: bool,
+}
+
+/// Evaluates arena-duel death restart destination and penalty suppression.
+#[inline]
+pub fn evaluate_arena_death_restart(arena_duel: bool, active_siege: bool) -> ArenaDeathRestartOutcome {
+    if arena_duel {
+        return ArenaDeathRestartOutcome {
+            destination: Some(GIRAN_ARENA_RESTART),
+            death_context_arena: true,
+            pk_drop_skipped: true,
+            exp_restore_percent: None,
+            exp_loss: Some(0),
+            death_penalty_context: "arena",
+            reason: "restart_to_town",
+            release: "player_death",
+            pvp_flag_and_tally_suppressed: true,
+        };
+    }
+    ArenaDeathRestartOutcome {
+        destination: None,
+        death_context_arena: false,
+        pk_drop_skipped: active_siege,
+        exp_restore_percent: None,
+        exp_loss: None,
+        death_penalty_context: if active_siege { "siege" } else { "normal" },
+        reason: "restart_to_town",
+        release: "player_death",
+        pvp_flag_and_tally_suppressed: false,
     }
 }

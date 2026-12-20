@@ -76,6 +76,7 @@ pub fn adapter(rule: &str) -> Option<AdapterFn> {
         "seven_signs.record_item" => Some(seven_signs_record_item),
         "rift.diamond_exchange" => Some(rift_diamond_exchange),
         "alliance.identity_and_relations" => Some(alliance_identity_and_relations),
+        "alliance.management" => Some(alliance_management),
         _ => None,
     }
 }
@@ -2549,6 +2550,86 @@ fn siege_artifacts_and_capture(vector: &Value) -> Outcome {
         return strict_cmp(expected, &json!({ "ok": ok }));
     }
     Outcome::Unsupported("siege.artifacts_and_capture: unrecognized shape".into())
+}
+
+fn alliance_management(vector: &Value) -> Outcome {
+    use l2_clan_core::lifecycle::{
+        evaluate_alliance_cooldowns, evaluate_alliance_formation, ALLIANCE_CREATE_AFTER_DISSOLVE_DAYS,
+        ALLIANCE_CREATION_MIN_CLAN_LEVEL, ALLIANCE_LIMIT_C1, ALLIANCE_LIMIT_C5PLUS,
+        ALLIANCE_OUST_DISMISS_PENALTY_HOURS,
+    };
+    let Some((inputs, expected)) = parts(vector) else {
+        return Outcome::Unsupported("alliance.management: missing inputs/expected".into());
+    };
+    if expected.as_object().is_some_and(|m| m.is_empty()) {
+        return Outcome::Unsupported("alliance.management: empty expected".into());
+    }
+    if inputs.get("handlers").is_some() {
+        return Outcome::Unsupported(
+            "alliance.management: implementation gap/authority audit".into(),
+        );
+    }
+    if let (Some(days), Some(hours)) = (i(inputs, "daysSinceDissolve"), i(inputs, "hoursSinceOust")) {
+        let (create_ok, oust_ok) = evaluate_alliance_cooldowns(days, hours);
+        return strict_cmp(
+            expected,
+            &json!({
+                "createAfterDissolveOk": create_ok,
+                "oustDismissPenaltyOk": oust_ok,
+                "createAfterDissolveDays": ALLIANCE_CREATE_AFTER_DISSOLVE_DAYS,
+                "oustDismissPenaltyHours": ALLIANCE_OUST_DISMISS_PENALTY_HOURS,
+            }),
+        );
+    }
+    if let (Some(members), Some(max_clans_i)) = (
+        inputs.get("members").and_then(Value::as_array),
+        i(inputs, "maxClans"),
+    ) {
+        let Ok(max_clans) = usize::try_from(max_clans_i) else {
+            return Outcome::Unsupported("alliance.management: invalid maxClans".into());
+        };
+        let creation_level = match inputs.get("creationClanLevel") {
+            None | Some(Value::Null) => None,
+            Some(v) => match as_i64(v).and_then(|x| i32::try_from(x).ok()) {
+                Some(lv) => Some(lv),
+                None => {
+                    return Outcome::Unsupported(
+                        "alliance.management: invalid creationClanLevel".into(),
+                    );
+                }
+            },
+        };
+        let chronicle_limit = match inputs.get("chronicleLimit") {
+            None | Some(Value::Null) => None,
+            Some(v) => match as_i64(v).and_then(|x| usize::try_from(x).ok()) {
+                Some(cl) => Some(cl),
+                None => {
+                    return Outcome::Unsupported(
+                        "alliance.management: invalid chronicleLimit".into(),
+                    );
+                }
+            },
+        };
+        let out = evaluate_alliance_formation(members.len(), max_clans, creation_level, chronicle_limit);
+        let mut actual = json!({
+            "formOk": out.form_ok,
+            "memberCount": out.member_count,
+            "creationLevelOk": out.creation_level_ok,
+            "maxAllianceClans": out.max_alliance_clans,
+            "creationMinClanLevel": ALLIANCE_CREATION_MIN_CLAN_LEVEL,
+            "createAfterDissolveDays": ALLIANCE_CREATE_AFTER_DISSOLVE_DAYS,
+            "oustDismissPenaltyHours": ALLIANCE_OUST_DISMISS_PENALTY_HOURS,
+            "chronicleDifferingLimits": {
+                "c1": ALLIANCE_LIMIT_C1,
+                "c5plus": ALLIANCE_LIMIT_C5PLUS,
+            },
+        });
+        if let Some(reason) = out.reason {
+            actual["reason"] = json!(reason);
+        }
+        return strict_cmp(expected, &actual);
+    }
+    Outcome::Unsupported("alliance.management: unrecognized shape".into())
 }
 
 #[allow(dead_code)]
