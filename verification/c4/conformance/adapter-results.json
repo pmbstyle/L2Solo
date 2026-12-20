@@ -3025,10 +3025,10 @@
       "executed": 36,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 5,
+      "pass": 36,
       "ruleId": "skillreq.conditions_and_reagents",
-      "supported": 5,
-      "unsupported": 31,
+      "supported": 36,
+      "unsupported": 0,
       "vectors": 36
     },
     {
@@ -3417,12 +3417,12 @@
   "totals": {
     "executed": 7305,
     "fail": 10,
-    "pass": 6808,
+    "pass": 6839,
     "rules": 316,
     "rulesWithAdapter": 297,
     "rulesWithAdapterExecution": 294,
-    "supported": 6818,
-    "unsupported": 487,
+    "supported": 6849,
+    "unsupported": 456,
     "vectors": 7428
   },
   "unsupported": [
@@ -6089,192 +6089,6 @@
       "message": "summon.pet_cubic: CubicSkills table is not implemented in Rust",
       "ruleId": "summon.pet_cubic",
       "vectorId": "cubic-skill-table-audit"
-    },
-    {
-      "file": "skillreq.json",
-      "message": "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly",
-      "ruleId": "skillreq.conditions_and_reagents",
-      "vectorId": "req-pass"
-    },
-    {
-      "file": "skillreq.json",
-      "message": "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly",
-      "ruleId": "skillreq.conditions_and_reagents",
-      "vectorId": "req-hp-cost-fail"
-    },
-    {
-      "file": "skillreq.json",
-      "message": "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly",
-      "ruleId": "skillreq.conditions_and_reagents",
-      "vectorId": "req-hp-cost-nonsummon-pass"
-    },
-    {
-      "file": "skillreq.json",
-      "message": "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly",
-      "ruleId": "skillreq.conditions_and_reagents",
-      "vectorId": "req-hp-cost-summon-pass"
-    },
-    {
-      "file": "skillreq.json",
-      "message": "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly",
-      "ruleId": "skillreq.conditions_and_reagents",
-      "vectorId": "req-mounted-physical-fail"
-    },
-    {
-      "file": "skillreq.json",
-      "message": "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly",
-      "ruleId": "skillreq.conditions_and_reagents",
-      "vectorId": "req-mounted-spell-pass"
-    },
-    {
-      "file": "skillreq.json",
-      "message": "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly",
-      "ruleId": "skillreq.conditions_and_reagents",
-      "vectorId": "req-mounted-nonspell-fail"
-    },
-    {
-      "file": "skillreq.json",
-      "message": "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly",
-      "ruleId": "skillreq.conditions_and_reagents",
-      "vectorId": "req-mounted-skill325-pass"
-    },
-    {
-      "file": "skillreq.json",
-      "message": "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly",
-      "ruleId": "skillreq.conditions_and_reagents",
-      "vectorId": "req-summon-fail"
-    },
-    {
-      "file": "skillreq.json",
-      "message": "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly",
-      "ruleId": "skillreq.conditions_and_reagents",
-      "vectorId": "req-generic-reagent-fail"
-    },
-    {
-      "file": "skillreq.json",
-      "message": "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly",
-      "ruleId": "skillreq.conditions_and_reagents",
-      "vectorId": "req-create-item-material-fail"
-    },
-    {
-      "file": "skillreq.json",
-      "message": "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly",
-      "ruleId": "skillreq.conditions_and_reagents",
-      "vectorId": "req-charges-fail"
-    },
-    {
-      "file": "skillreq.json",
-      "message": "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly",
-      "ruleId": "skillreq.conditions_and_reagents",
-      "vectorId": "req-weapons-allowed-fail"
-    },
-    {
-      "file": "skillreq.json",
-      "message": "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly",
-      "ruleId": "skillreq.conditions_and_reagents",
-      "vectorId": "req-shield-fail"
-    },
-    {
-      "file": "skillreq.json",
-      "message": "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly",
-      "ruleId": "skillreq.conditions_and_reagents",
-      "vectorId": "req-standing-fail"
-    },
-    {
-      "file": "skillreq.json",
-      "message": "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly",
-      "ruleId": "skillreq.conditions_and_reagents",
-      "vectorId": "req-hp-percent-fail"
-    },
-    {
-      "file": "skillreq.json",
-      "message": "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly",
-      "ruleId": "skillreq.conditions_and_reagents",
-      "vectorId": "req-hp-percent-pass"
-    },
-    {
-      "file": "skillreq.json",
-      "message": "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly",
-      "ruleId": "skillreq.conditions_and_reagents",
-      "vectorId": "req-hp-percent-zero-max-pass"
-    },
-    {
-      "file": "skillreq.json",
-      "message": "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly",
-      "ruleId": "skillreq.conditions_and_reagents",
-      "vectorId": "req-clan-leader-fail"
-    },
-    {
-      "file": "skillreq.json",
-      "message": "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly",
-      "ruleId": "skillreq.conditions_and_reagents",
-      "vectorId": "req-elemental-seeds-fail"
-    },
-    {
-      "file": "skillreq.json",
-      "message": "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly",
-      "ruleId": "skillreq.conditions_and_reagents",
-      "vectorId": "req-night-fail"
-    },
-    {
-      "file": "skillreq.json",
-      "message": "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly",
-      "ruleId": "skillreq.conditions_and_reagents",
-      "vectorId": "req-siege-attacker-fail"
-    },
-    {
-      "file": "skillreq.json",
-      "message": "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly",
-      "ruleId": "skillreq.conditions_and_reagents",
-      "vectorId": "req-order-items-before-weapon"
-    },
-    {
-      "file": "skillreq.json",
-      "message": "skillreq.conditions_and_reagents: expire/death reset happens in session state handler",
-      "ruleId": "skillreq.conditions_and_reagents",
-      "vectorId": "charge-charge-expire"
-    },
-    {
-      "file": "skillreq.json",
-      "message": "skillreq.conditions_and_reagents: expire/death reset happens in session state handler",
-      "ruleId": "skillreq.conditions_and_reagents",
-      "vectorId": "charge-charge-death-clear"
-    },
-    {
-      "file": "skillreq.json",
-      "message": "skillreq.conditions_and_reagents: reagent consumption / createItem material lifecycle lives in private l2-server skills/skill_requirements runtime; resolve_rule only resolves item_consume/create_item config from a skill id and the vector supplies skillType/counts directly",
-      "ruleId": "skillreq.conditions_and_reagents",
-      "vectorId": "item-reagent-consumed-on-success"
-    },
-    {
-      "file": "skillreq.json",
-      "message": "skillreq.conditions_and_reagents: reagent consumption / createItem material lifecycle lives in private l2-server skills/skill_requirements runtime; resolve_rule only resolves item_consume/create_item config from a skill id and the vector supplies skillType/counts directly",
-      "ruleId": "skillreq.conditions_and_reagents",
-      "vectorId": "item-reagent-not-consumed-on-fail"
-    },
-    {
-      "file": "skillreq.json",
-      "message": "skillreq.conditions_and_reagents: reagent consumption / createItem material lifecycle lives in private l2-server skills/skill_requirements runtime; resolve_rule only resolves item_consume/create_item config from a skill id and the vector supplies skillType/counts directly",
-      "ruleId": "skillreq.conditions_and_reagents",
-      "vectorId": "item-heal-no-generic-reagent"
-    },
-    {
-      "file": "skillreq.json",
-      "message": "skillreq.conditions_and_reagents: reagent consumption / createItem material lifecycle lives in private l2-server skills/skill_requirements runtime; resolve_rule only resolves item_consume/create_item config from a skill id and the vector supplies skillType/counts directly",
-      "ruleId": "skillreq.conditions_and_reagents",
-      "vectorId": "item-healpercent-consumes-reagent"
-    },
-    {
-      "file": "skillreq.json",
-      "message": "skillreq.conditions_and_reagents: reagent consumption / createItem material lifecycle lives in private l2-server skills/skill_requirements runtime; resolve_rule only resolves item_consume/create_item config from a skill id and the vector supplies skillType/counts directly",
-      "ruleId": "skillreq.conditions_and_reagents",
-      "vectorId": "item-create-item-material-success"
-    },
-    {
-      "file": "skillreq.json",
-      "message": "skillreq.conditions_and_reagents: reagent consumption / createItem material lifecycle lives in private l2-server skills/skill_requirements runtime; resolve_rule only resolves item_consume/create_item config from a skill id and the vector supplies skillType/counts directly",
-      "ruleId": "skillreq.conditions_and_reagents",
-      "vectorId": "item-create-item-material-fail"
     },
     {
       "file": "spawn-respawn.json",

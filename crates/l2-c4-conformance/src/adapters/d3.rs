@@ -2946,10 +2946,18 @@ fn skillreq_conditions_and_reagents(vector: &Value) -> Outcome {
                 return finish(diffs);
             }
             "expire" | "death" => {
-                return Outcome::Unsupported(
-                    "skillreq.conditions_and_reagents: expire/death reset happens in session state handler"
-                        .into(),
-                );
+                let (next_charges, _) = l2_skills_core::lifecycle::clear_charges_state();
+                if let Some(v) = expected.get("charges") {
+                    match as_i64(v) {
+                        Some(x) => cmp_i("charges", x, i64::from(next_charges), &mut diffs),
+                        None => diffs.push(format!("charges: expected int {v}")),
+                    }
+                } else {
+                    return Outcome::Unsupported(
+                        "skillreq.conditions_and_reagents: missing expected.charges".into(),
+                    );
+                }
+                return finish(diffs);
             }
             _ => {
                 return Outcome::Unsupported(format!(
@@ -2958,17 +2966,284 @@ fn skillreq_conditions_and_reagents(vector: &Value) -> Outcome {
             }
         }
     }
-    if inputs.get("requirements").is_some() {
-        return Outcome::Unsupported(
-            "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly"
-                .into(),
-        );
+    if let (Some(state_obj), Some(req_obj)) = (
+        inputs.get("state").and_then(Value::as_object),
+        inputs.get("requirements").and_then(Value::as_object),
+    ) {
+        let Some(expected) = expected_of(vector) else {
+            return Outcome::Unsupported("missing expected".into());
+        };
+        if expected.get("allowed").is_none()
+            && expected.get("reason").is_none()
+            && expected.get("message").is_none()
+            && expected.get("weaponMask").is_none()
+        {
+            return Outcome::Unsupported(
+                "skillreq.conditions_and_reagents: missing expected allowed/reason/message/weaponMask"
+                    .into(),
+            );
+        }
+        let weapon_kind = state_obj
+            .get("weaponKind")
+            .and_then(Value::as_str)
+            .unwrap_or("");
+        let has_shield = state_obj
+            .get("hasShield")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        let weapon_slot = if weapon_kind.is_empty() { None } else { Some(7) };
+        let weapon_mask =
+            l2_skills_core::weapon_mask::compute_weapon_mask(weapon_kind, weapon_slot, has_shield);
+        let st = l2_skills_core::lifecycle::SkillRequirementState {
+            skill_id: state_obj
+                .get("skillId")
+                .and_then(as_i64)
+                .and_then(|n| i32::try_from(n).ok()),
+            hp: state_obj.get("hp").and_then(as_f64).unwrap_or(0.0),
+            max_hp: state_obj.get("maxHp").and_then(as_f64).unwrap_or(0.0),
+            is_summon: state_obj
+                .get("isSummon")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+            mounted: state_obj
+                .get("mounted")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+            summon_valid: state_obj
+                .get("summonValid")
+                .and_then(Value::as_bool)
+                .unwrap_or(true),
+            item_count: state_obj.get("itemCount").and_then(as_i64).unwrap_or(0),
+            material_count: state_obj
+                .get("materialCount")
+                .and_then(as_i64)
+                .unwrap_or(0),
+            charges: state_obj
+                .get("charges")
+                .and_then(as_i64)
+                .and_then(|n| i32::try_from(n).ok())
+                .unwrap_or(0),
+            weapon_mask,
+            has_shield,
+            seated: state_obj
+                .get("seated")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+            clan_leader: state_obj
+                .get("clanLeader")
+                .and_then(Value::as_bool)
+                .unwrap_or(true),
+            elemental_seeds: state_obj
+                .get("elementalSeeds")
+                .and_then(Value::as_bool)
+                .unwrap_or(true),
+            is_night: state_obj
+                .get("isNight")
+                .and_then(Value::as_bool)
+                .unwrap_or(true),
+            siege_attacker: state_obj
+                .get("siegeAttacker")
+                .and_then(Value::as_bool)
+                .unwrap_or(true),
+        };
+        let req = l2_skills_core::lifecycle::SkillRequirementInput {
+            hp_cost: req_obj.get("hpCost").and_then(as_f64),
+            spell: req_obj
+                .get("spell")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+            summon: req_obj
+                .get("summon")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+            generic_reagent: req_obj
+                .get("genericReagent")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+            item_count: req_obj.get("itemCount").and_then(as_i64).unwrap_or(0),
+            create_item_material: req_obj
+                .get("createItemMaterial")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+            material_count: req_obj.get("materialCount").and_then(as_i64).unwrap_or(0),
+            charges: req_obj
+                .get("charges")
+                .and_then(as_i64)
+                .and_then(|n| i32::try_from(n).ok())
+                .unwrap_or(0),
+            weapons_allowed: req_obj
+                .get("weaponsAllowed")
+                .and_then(as_i64)
+                .and_then(|n| i32::try_from(n).ok()),
+            shield: req_obj
+                .get("shield")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+            standing: req_obj
+                .get("standing")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+            hp_percent_at_most: req_obj.get("hpPercentAtMost").and_then(as_f64),
+            clan_leader: req_obj
+                .get("clanLeader")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+            elemental_seeds: req_obj
+                .get("elementalSeeds")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+            night: req_obj
+                .get("night")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+            siege_attacker: req_obj
+                .get("siegeAttacker")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+        };
+        let failure = l2_skills_core::lifecycle::evaluate_active_skill_requirements(&st, &req);
+        let allowed = failure.is_none();
+        let reason = failure.as_ref().map(|f| f.reason);
+        let message = failure.as_ref().map(|f| f.message.as_str());
+        let mut diffs = Vec::new();
+        if let Some(v) = expected.get("allowed") {
+            match v.as_bool() {
+                Some(x) => cmp_b("allowed", x, allowed, &mut diffs),
+                None => diffs.push(format!("allowed: expected bool {v}")),
+            }
+        }
+        if let Some(v) = expected.get("reason") {
+            match v {
+                Value::Null => {
+                    if reason.is_some() {
+                        diffs.push(format!("reason: expected null, actual {reason:?}"));
+                    }
+                }
+                Value::String(s) => {
+                    if reason != Some(s.as_str()) {
+                        diffs.push(format!("reason: expected Some({s:?}), actual {reason:?}"));
+                    }
+                }
+                _ => diffs.push(format!("reason: expected string or null, got {v}")),
+            }
+        }
+        if let Some(v) = expected.get("message") {
+            match v {
+                Value::Null => {
+                    if message.is_some() {
+                        diffs.push(format!("message: expected null, actual {message:?}"));
+                    }
+                }
+                Value::String(s) => {
+                    if message != Some(s.as_str()) {
+                        diffs.push(format!("message: expected Some({s:?}), actual {message:?}"));
+                    }
+                }
+                _ => diffs.push(format!("message: expected string or null, got {v}")),
+            }
+        }
+        if let Some(v) = expected.get("weaponMask") {
+            match as_i64(v) {
+                Some(x) => cmp_i("weaponMask", x, i64::from(weapon_mask), &mut diffs),
+                None => diffs.push(format!("weaponMask: expected int {v}")),
+            }
+        }
+        return finish(diffs);
     }
-    if inputs.get("skillType").is_some() || inputs.get("createItem").is_some() {
-        return Outcome::Unsupported(
-            "skillreq.conditions_and_reagents: reagent consumption / createItem material lifecycle lives in private l2-server skills/skill_requirements runtime; resolve_rule only resolves item_consume/create_item config from a skill id and the vector supplies skillType/counts directly"
-                .into(),
+    if inputs.get("createItem").and_then(Value::as_bool) == Some(true) {
+        let Some(expected) = expected_of(vector) else {
+            return Outcome::Unsupported("missing expected".into());
+        };
+        if expected.get("allowed").is_none()
+            && expected.get("materialConsumed").is_none()
+            && expected.get("productsCreated").is_none()
+            && expected.get("itemConsumed").is_none()
+        {
+            return Outcome::Unsupported(
+                "skillreq.conditions_and_reagents: missing expected createItem fields".into(),
+            );
+        }
+        let success = inputs
+            .get("success")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        let mat_count = inputs.get("materialCount").and_then(as_i64).unwrap_or(0);
+        let mat_req = inputs
+            .get("materialRequired")
+            .and_then(as_i64)
+            .unwrap_or(0);
+        let prod_count = inputs.get("productCount").and_then(as_i64).unwrap_or(0);
+        let (allowed, mat_consumed, products_created, item_consumed) =
+            l2_skills_core::lifecycle::resolve_create_item_outcome(
+                success, mat_count, mat_req, prod_count,
+            );
+        let mut diffs = Vec::new();
+        if let Some(v) = expected.get("allowed") {
+            match v.as_bool() {
+                Some(x) => cmp_b("allowed", x, allowed, &mut diffs),
+                None => diffs.push(format!("allowed: expected bool {v}")),
+            }
+        }
+        if let Some(v) = expected.get("materialConsumed") {
+            match as_i64(v) {
+                Some(x) => cmp_i("materialConsumed", x, mat_consumed, &mut diffs),
+                None => diffs.push(format!("materialConsumed: expected int {v}")),
+            }
+        }
+        if let Some(v) = expected.get("productsCreated") {
+            match as_i64(v) {
+                Some(x) => cmp_i("productsCreated", x, products_created, &mut diffs),
+                None => diffs.push(format!("productsCreated: expected int {v}")),
+            }
+        }
+        if let Some(v) = expected.get("itemConsumed") {
+            match as_i64(v) {
+                Some(x) => cmp_i("itemConsumed", x, item_consumed, &mut diffs),
+                None => diffs.push(format!("itemConsumed: expected int {v}")),
+            }
+        }
+        return finish(diffs);
+    }
+    if let Some(skill_type) = inputs.get("skillType").and_then(Value::as_str) {
+        let Some(expected) = expected_of(vector) else {
+            return Outcome::Unsupported("missing expected".into());
+        };
+        if expected.get("itemConsumed").is_none() && expected.get("remaining").is_none() {
+            return Outcome::Unsupported(
+                "skillreq.conditions_and_reagents: missing expected itemConsumed/remaining".into(),
+            );
+        }
+        let success = inputs
+            .get("success")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        let item_count = inputs.get("itemCount").and_then(as_i64).unwrap_or(0);
+        let required = inputs.get("required").and_then(as_i64).unwrap_or(0);
+        let should_consume = inputs
+            .get("shouldConsume")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        let (consumed, remaining) = l2_skills_core::lifecycle::resolve_skill_reagent_outcome(
+            skill_type,
+            success,
+            item_count,
+            required,
+            should_consume,
         );
+        let mut diffs = Vec::new();
+        if let Some(v) = expected.get("itemConsumed") {
+            match as_i64(v) {
+                Some(x) => cmp_i("itemConsumed", x, consumed, &mut diffs),
+                None => diffs.push(format!("itemConsumed: expected int {v}")),
+            }
+        }
+        if let Some(v) = expected.get("remaining") {
+            match as_i64(v) {
+                Some(x) => cmp_i("remaining", x, remaining, &mut diffs),
+                None => diffs.push(format!("remaining: expected int {v}")),
+            }
+        }
+        return finish(diffs);
     }
     Outcome::Unsupported("skillreq.conditions_and_reagents: unknown vector shape".into())
 }

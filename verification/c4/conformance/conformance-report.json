@@ -7,24 +7,24 @@
     "timestamps": false,
     "inputs": {
       "mapping.json": {
-        "sha256": "c94eeb46429a18594758dab7b05a794c8102f1cf85c3ee064c86922e319cfca0",
-        "bytes": 628991
+        "sha256": "811ce404077da776aead6d9ae24417d4ac47fced263f8e14c003052f7e749db8",
+        "bytes": 628993
       },
       "adapter-results.json": {
-        "sha256": "f9a72b51054be54d095956e0d39f8c1220592c01f9f8d8344078fae625692c47",
-        "bytes": 211649
+        "sha256": "6b85f5412f6f60940c90c1fcdca8cc1ba1dc78a94e791cecb29c9e76165a9183",
+        "bytes": 197145
       },
       "existing-test-results.json": {
         "sha256": "b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6",
         "bytes": 6341
       },
       "blocking-rules.json": {
-        "sha256": "e3b35f312d163824d254b42b29c7149250dbc180f769d0f9ed749059d16b33cd",
-        "bytes": 7361
+        "sha256": "831e532be0c852762d8cdaa048100c190ca3cbbe1d0c91ea9370ba4182e4c683",
+        "bytes": 7401
       },
       "runtime-wiring.json": {
-        "sha256": "650b5966ecf0a5fcd33a47a6c815c55d888a482c85d8f76e6fd5a6a7d163d662",
-        "bytes": 57422
+        "sha256": "1b8702055530e16b1903b42080b3e2b35dacc9fbd17eaafa1bc0e4d4ca94dfec",
+        "bytes": 58102
       },
       "handoff-notes.md": {
         "sha256": "fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e",
@@ -50,9 +50,9 @@
       "executed": 300,
       "notExecuted": 16,
       "byStatus": {
-        "pass": 218,
+        "pass": 219,
         "fail": 4,
-        "unsupported": 78,
+        "unsupported": 77,
         "not-executed": 16
       },
       "byConformanceClass": {
@@ -78,10 +78,10 @@
       "files": 103,
       "total": 7428,
       "adapterHandled": 7305,
-      "adapterSupported": 6818,
-      "adapterPass": 6808,
+      "adapterSupported": 6849,
+      "adapterPass": 6839,
       "adapterFail": 10,
-      "adapterUnsupported": 487,
+      "adapterUnsupported": 456,
       "executableByExistingOracleTests": 626,
       "fileLevelByExistingOracleTests": 626,
       "executedByExistingOracleTests": 549,
@@ -104,16 +104,16 @@
         "vectorsUpperBound": 496
       },
       "union": {
-        "lowerBound": 6871,
-        "upperBound": 6871,
+        "lowerBound": 6902,
+        "upperBound": 6902,
         "exact": true
       },
       "coverage": {
-        "adapterVerdictPct": 91.79,
+        "adapterVerdictPct": 92.21,
         "adapterHandledPct": 98.34,
         "existingOracleTestsPct": 7.39,
-        "combinedLowerBoundPct": 92.5,
-        "combinedUpperBoundPct": 92.5
+        "combinedLowerBoundPct": 92.92,
+        "combinedUpperBoundPct": 92.92
       },
       "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7428 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
     },
@@ -130,17 +130,17 @@
       "rulesWithAdapter": 297,
       "rulesExecuted": 297,
       "rulesSupported": 294,
-      "rulesFullyPassing": 215,
+      "rulesFullyPassing": 216,
       "rulesWithFailures": 4,
-      "rulesWithUnsupported": 79,
+      "rulesWithUnsupported": 78,
       "rulesAllUnsupported": 3,
       "vectors": 7428,
       "executed": 7305,
-      "supported": 6818,
+      "supported": 6849,
       "rulesWithAdapterExecution": 294,
-      "pass": 6808,
+      "pass": 6839,
       "fail": 10,
-      "unsupported": 487
+      "unsupported": 456
     },
     "failures": {
       "adapter": 10,
@@ -163,8 +163,8 @@
       "openRules": 0
     },
     "unsupported": {
-      "vectors": 487,
-      "rules": 79,
+      "vectors": 456,
+      "rules": 78,
       "allUnsupportedRules": 3,
       "allUnsupportedVectors": 80
     },
@@ -182,13 +182,13 @@
     },
     "blocking": {
       "configured": true,
-      "rules": 218,
+      "rules": 219,
       "status": "pass",
       "existingTestsPass": true,
       "violations": 0,
       "runtimeWiring": {
-        "total": 218,
-        "runtimeWired": 165,
+        "total": 219,
+        "runtimeWired": 166,
         "coreOnly": 47,
         "dataOnly": 6
       }
@@ -197,11 +197,11 @@
   "groups": {
     "advisory": {
       "description": "All mapped rules that are not listed in blocking-rules.json, together with adapter vector mismatches, unsupported vectors, uncovered/handoff items and runtime-path rules, are advisory: reported in conformance-report.{json,md} and uploaded as a CI artifact, but never fail the workflow.",
-      "ruleCount": 98
+      "ruleCount": 97
     },
     "blocking": {
       "description": "Blocking gate: the six existing C4 Rust conformance test binaries (always blocking and also exercised by pr-checks.yml) plus every rule id listed in blocking-rules.json. A blocking run fails when any existing test fails or the run is incomplete, or when any listed rule has a failing/unsupported vector or no passing executor result.",
-      "ruleCount": 218,
+      "ruleCount": 219,
       "rules": [
         "adena.wire_cap",
         "aggro.festival_swarm",
@@ -390,6 +390,7 @@
         "skill.npc_skill_execution",
         "skill.recall_escape",
         "skill.toggle_lifecycle",
+        "skillreq.conditions_and_reagents",
         "skillreq.weapon_mask_and_weapons_allowed",
         "sp.give_sp_skill",
         "spawn.day_night_period",
@@ -437,13 +438,13 @@
       "rules": 298,
       "executed": 298,
       "notExecuted": 0,
-      "passing": 218,
+      "passing": 219,
       "failing": 4,
-      "unsupported": 76,
+      "unsupported": 75,
       "byStatus": {
-        "pass": 218,
+        "pass": 219,
         "fail": 4,
-        "unsupported": 76,
+        "unsupported": 75,
         "not-executed": 0
       },
       "oracleVectors": {
@@ -451,18 +452,18 @@
         "executableByExistingOracleTests": 626,
         "executedByExistingOracleTests": 549,
         "adapterHandled": 7303,
-        "adapterSupported": 6818,
-        "unionLowerBound": 6871,
-        "unionUpperBound": 6871
+        "adapterSupported": 6849,
+        "unionLowerBound": 6902,
+        "unionUpperBound": 6902
       },
       "adapter": {
         "rulesWithAdapter": 295,
         "rulesExecuted": 295,
-        "supported": 6818,
+        "supported": 6849,
         "executed": 7303,
-        "pass": 6808,
+        "pass": 6839,
         "fail": 10,
-        "unsupported": 485,
+        "unsupported": 454,
         "allUnsupportedRules": 1
       },
       "existingTests": {
@@ -779,13 +780,13 @@
       "rules": 71,
       "executed": 71,
       "notExecuted": 0,
-      "passing": 53,
+      "passing": 54,
       "failing": 0,
-      "unsupported": 18,
+      "unsupported": 17,
       "byStatus": {
-        "pass": 53,
+        "pass": 54,
         "fail": 0,
-        "unsupported": 18,
+        "unsupported": 17,
         "not-executed": 0
       },
       "oracleVectors": {
@@ -793,18 +794,18 @@
         "executableByExistingOracleTests": 78,
         "executedByExistingOracleTests": 78,
         "adapterHandled": 2236,
-        "adapterSupported": 2116,
-        "unionLowerBound": 2121,
-        "unionUpperBound": 2121
+        "adapterSupported": 2147,
+        "unionLowerBound": 2152,
+        "unionUpperBound": 2152
       },
       "adapter": {
         "rulesWithAdapter": 70,
         "rulesExecuted": 70,
-        "supported": 2116,
+        "supported": 2147,
         "executed": 2236,
-        "pass": 2116,
+        "pass": 2147,
         "fail": 0,
-        "unsupported": 120,
+        "unsupported": 89,
         "allUnsupportedRules": 0
       },
       "existingTests": {
@@ -1050,10 +1051,10 @@
     "files": 103,
     "total": 7428,
     "adapterHandled": 7305,
-    "adapterSupported": 6818,
-    "adapterPass": 6808,
+    "adapterSupported": 6849,
+    "adapterPass": 6839,
     "adapterFail": 10,
-    "adapterUnsupported": 487,
+    "adapterUnsupported": 456,
     "executableByExistingOracleTests": 626,
     "fileLevelByExistingOracleTests": 626,
     "executedByExistingOracleTests": 549,
@@ -1076,16 +1077,16 @@
       "vectorsUpperBound": 496
     },
     "union": {
-      "lowerBound": 6871,
-      "upperBound": 6871,
+      "lowerBound": 6902,
+      "upperBound": 6902,
       "exact": true
     },
     "coverage": {
-      "adapterVerdictPct": 91.79,
+      "adapterVerdictPct": 92.21,
       "adapterHandledPct": 98.34,
       "existingOracleTestsPct": 7.39,
-      "combinedLowerBoundPct": 92.5,
-      "combinedUpperBoundPct": 92.5
+      "combinedLowerBoundPct": 92.92,
+      "combinedUpperBoundPct": 92.92
     },
     "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7428 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
   },
@@ -1182,17 +1183,17 @@
     "rulesWithAdapter": 297,
     "rulesExecuted": 297,
     "rulesSupported": 294,
-    "rulesFullyPassing": 215,
+    "rulesFullyPassing": 216,
     "rulesWithFailures": 4,
-    "rulesWithUnsupported": 79,
+    "rulesWithUnsupported": 78,
     "rulesAllUnsupported": 3,
     "vectors": 7428,
     "executed": 7305,
-    "supported": 6818,
+    "supported": 6849,
     "rulesWithAdapterExecution": 294,
-    "pass": 6808,
+    "pass": 6839,
     "fail": 10,
-    "unsupported": 487
+    "unsupported": 456
   },
   "failures": [
     {
@@ -1899,9 +1900,9 @@
     }
   },
   "unsupported": {
-    "vectors": 487,
-    "rules": 79,
-    "withMatchingDivergence": 58,
+    "vectors": 456,
+    "rules": 78,
+    "withMatchingDivergence": 57,
     "allUnsupported": {
       "count": 3,
       "vectors": 80,
@@ -1935,35 +1936,6 @@
           "label": "all vectors unsupported - adapter cannot execute this rule (unsupported-shape limitation; not adapter-executable)",
           "crosswalkApplied": false,
           "note": "all 78 vector(s) unsupported: adapter-shape limitation, not adapter-executable; rule remains executable via existing test coverage only; no matching reference divergence"
-        }
-      },
-      {
-        "ruleId": "skillreq.conditions_and_reagents",
-        "vectors": 31,
-        "messages": [
-          "skillreq.conditions_and_reagents: expire/death reset happens in session state handler",
-          "skillreq.conditions_and_reagents: reagent consumption / createItem material lifecycle lives in private l2-server skills/skill_requirements runtime; resolve_rule only resolves item_consume/create_item config from a skill id and the vector supplies skillType/counts directly",
-          "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly"
-        ],
-        "matchingDivergenceIds": [
-          "skillreq.conditions_and_reagents#1"
-        ],
-        "divergences": [
-          {
-            "id": "skillreq.conditions_and_reagents#1",
-            "classification": "implementation_gap",
-            "severity": "low",
-            "summary": "condition.elementalSeeds is modelled as presence only (full five-field seed-power allocation and seed effects 1285-1287 missing); clanLeader/siegeAttacker remain siege-runtime gates; RequiresDef.condition/condition_value is unconsumed except blow land.",
-            "issue": "https://github.com/TON14/L2Solo/issues/293"
-          }
-        ],
-        "allUnsupported": false,
-        "existingTestExecutable": false,
-        "assessment": {
-          "verdict": "unsupported",
-          "label": "adapter limitation (not a mismatch)",
-          "crosswalkApplied": false,
-          "note": "adapter limitation (not a mismatch); related documented divergence(s): skillreq.conditions_and_reagents#1"
         }
       },
       {
@@ -6965,192 +6937,6 @@
         "message": "skill.heal: healPercent/healStatic/healCleanse/healClamp/gainHpMul require runtime heal pipeline"
       },
       {
-        "ruleId": "skillreq.conditions_and_reagents",
-        "vectorId": "charge-charge-death-clear",
-        "file": "skillreq.json",
-        "message": "skillreq.conditions_and_reagents: expire/death reset happens in session state handler"
-      },
-      {
-        "ruleId": "skillreq.conditions_and_reagents",
-        "vectorId": "charge-charge-expire",
-        "file": "skillreq.json",
-        "message": "skillreq.conditions_and_reagents: expire/death reset happens in session state handler"
-      },
-      {
-        "ruleId": "skillreq.conditions_and_reagents",
-        "vectorId": "item-create-item-material-fail",
-        "file": "skillreq.json",
-        "message": "skillreq.conditions_and_reagents: reagent consumption / createItem material lifecycle lives in private l2-server skills/skill_requirements runtime; resolve_rule only resolves item_consume/create_item config from a skill id and the vector supplies skillType/counts directly"
-      },
-      {
-        "ruleId": "skillreq.conditions_and_reagents",
-        "vectorId": "item-create-item-material-success",
-        "file": "skillreq.json",
-        "message": "skillreq.conditions_and_reagents: reagent consumption / createItem material lifecycle lives in private l2-server skills/skill_requirements runtime; resolve_rule only resolves item_consume/create_item config from a skill id and the vector supplies skillType/counts directly"
-      },
-      {
-        "ruleId": "skillreq.conditions_and_reagents",
-        "vectorId": "item-heal-no-generic-reagent",
-        "file": "skillreq.json",
-        "message": "skillreq.conditions_and_reagents: reagent consumption / createItem material lifecycle lives in private l2-server skills/skill_requirements runtime; resolve_rule only resolves item_consume/create_item config from a skill id and the vector supplies skillType/counts directly"
-      },
-      {
-        "ruleId": "skillreq.conditions_and_reagents",
-        "vectorId": "item-healpercent-consumes-reagent",
-        "file": "skillreq.json",
-        "message": "skillreq.conditions_and_reagents: reagent consumption / createItem material lifecycle lives in private l2-server skills/skill_requirements runtime; resolve_rule only resolves item_consume/create_item config from a skill id and the vector supplies skillType/counts directly"
-      },
-      {
-        "ruleId": "skillreq.conditions_and_reagents",
-        "vectorId": "item-reagent-consumed-on-success",
-        "file": "skillreq.json",
-        "message": "skillreq.conditions_and_reagents: reagent consumption / createItem material lifecycle lives in private l2-server skills/skill_requirements runtime; resolve_rule only resolves item_consume/create_item config from a skill id and the vector supplies skillType/counts directly"
-      },
-      {
-        "ruleId": "skillreq.conditions_and_reagents",
-        "vectorId": "item-reagent-not-consumed-on-fail",
-        "file": "skillreq.json",
-        "message": "skillreq.conditions_and_reagents: reagent consumption / createItem material lifecycle lives in private l2-server skills/skill_requirements runtime; resolve_rule only resolves item_consume/create_item config from a skill id and the vector supplies skillType/counts directly"
-      },
-      {
-        "ruleId": "skillreq.conditions_and_reagents",
-        "vectorId": "req-charges-fail",
-        "file": "skillreq.json",
-        "message": "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly"
-      },
-      {
-        "ruleId": "skillreq.conditions_and_reagents",
-        "vectorId": "req-clan-leader-fail",
-        "file": "skillreq.json",
-        "message": "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly"
-      },
-      {
-        "ruleId": "skillreq.conditions_and_reagents",
-        "vectorId": "req-create-item-material-fail",
-        "file": "skillreq.json",
-        "message": "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly"
-      },
-      {
-        "ruleId": "skillreq.conditions_and_reagents",
-        "vectorId": "req-elemental-seeds-fail",
-        "file": "skillreq.json",
-        "message": "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly"
-      },
-      {
-        "ruleId": "skillreq.conditions_and_reagents",
-        "vectorId": "req-generic-reagent-fail",
-        "file": "skillreq.json",
-        "message": "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly"
-      },
-      {
-        "ruleId": "skillreq.conditions_and_reagents",
-        "vectorId": "req-hp-cost-fail",
-        "file": "skillreq.json",
-        "message": "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly"
-      },
-      {
-        "ruleId": "skillreq.conditions_and_reagents",
-        "vectorId": "req-hp-cost-nonsummon-pass",
-        "file": "skillreq.json",
-        "message": "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly"
-      },
-      {
-        "ruleId": "skillreq.conditions_and_reagents",
-        "vectorId": "req-hp-cost-summon-pass",
-        "file": "skillreq.json",
-        "message": "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly"
-      },
-      {
-        "ruleId": "skillreq.conditions_and_reagents",
-        "vectorId": "req-hp-percent-fail",
-        "file": "skillreq.json",
-        "message": "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly"
-      },
-      {
-        "ruleId": "skillreq.conditions_and_reagents",
-        "vectorId": "req-hp-percent-pass",
-        "file": "skillreq.json",
-        "message": "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly"
-      },
-      {
-        "ruleId": "skillreq.conditions_and_reagents",
-        "vectorId": "req-hp-percent-zero-max-pass",
-        "file": "skillreq.json",
-        "message": "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly"
-      },
-      {
-        "ruleId": "skillreq.conditions_and_reagents",
-        "vectorId": "req-mounted-nonspell-fail",
-        "file": "skillreq.json",
-        "message": "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly"
-      },
-      {
-        "ruleId": "skillreq.conditions_and_reagents",
-        "vectorId": "req-mounted-physical-fail",
-        "file": "skillreq.json",
-        "message": "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly"
-      },
-      {
-        "ruleId": "skillreq.conditions_and_reagents",
-        "vectorId": "req-mounted-skill325-pass",
-        "file": "skillreq.json",
-        "message": "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly"
-      },
-      {
-        "ruleId": "skillreq.conditions_and_reagents",
-        "vectorId": "req-mounted-spell-pass",
-        "file": "skillreq.json",
-        "message": "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly"
-      },
-      {
-        "ruleId": "skillreq.conditions_and_reagents",
-        "vectorId": "req-night-fail",
-        "file": "skillreq.json",
-        "message": "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly"
-      },
-      {
-        "ruleId": "skillreq.conditions_and_reagents",
-        "vectorId": "req-order-items-before-weapon",
-        "file": "skillreq.json",
-        "message": "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly"
-      },
-      {
-        "ruleId": "skillreq.conditions_and_reagents",
-        "vectorId": "req-pass",
-        "file": "skillreq.json",
-        "message": "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly"
-      },
-      {
-        "ruleId": "skillreq.conditions_and_reagents",
-        "vectorId": "req-shield-fail",
-        "file": "skillreq.json",
-        "message": "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly"
-      },
-      {
-        "ruleId": "skillreq.conditions_and_reagents",
-        "vectorId": "req-siege-attacker-fail",
-        "file": "skillreq.json",
-        "message": "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly"
-      },
-      {
-        "ruleId": "skillreq.conditions_and_reagents",
-        "vectorId": "req-standing-fail",
-        "file": "skillreq.json",
-        "message": "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly"
-      },
-      {
-        "ruleId": "skillreq.conditions_and_reagents",
-        "vectorId": "req-summon-fail",
-        "file": "skillreq.json",
-        "message": "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly"
-      },
-      {
-        "ruleId": "skillreq.conditions_and_reagents",
-        "vectorId": "req-weapons-allowed-fail",
-        "file": "skillreq.json",
-        "message": "skillreq.conditions_and_reagents: active requirement evaluation (HP cost, mounted, summon, reagents, charges, weapons, shield, standing, HP%, clan leader, elemental seeds, night, siege attacker) lives in private l2-server skill_requirements/skills runtime; resolve_rule is config-only and the vector carries state/requirements directly"
-      },
-      {
         "ruleId": "spawn.corpse_decay",
         "vectorId": "decay-schedule-audit",
         "file": "spawn-respawn.json",
@@ -7684,6 +7470,7 @@
       "skill.npc_skill_execution",
       "skill.recall_escape",
       "skill.toggle_lifecycle",
+      "skillreq.conditions_and_reagents",
       "skillreq.weapon_mask_and_weapons_allowed",
       "sp.give_sp_skill",
       "spawn.day_night_period",
@@ -8840,6 +8627,12 @@
         "reasons": []
       },
       {
+        "ruleId": "skillreq.conditions_and_reagents",
+        "status": "pass",
+        "wiring": "runtime-wired",
+        "reasons": []
+      },
+      {
         "ruleId": "skillreq.weapon_mask_and_weapons_allowed",
         "status": "pass",
         "wiring": "runtime-wired",
@@ -9027,8 +8820,8 @@
       }
     ],
     "runtimeWiring": {
-      "total": 218,
-      "runtimeWired": 165,
+      "total": 219,
+      "runtimeWired": 166,
       "coreOnly": 47,
       "dataOnly": 6
     },
@@ -21549,7 +21342,7 @@
       "leanStatus": "proven-component",
       "issue": "https://github.com/TON14/L2Solo/issues/293",
       "knownDivergences": 1,
-      "reason": "vector-executable: l2-c4-conformance adapter supported 5/36 vectors (pass 5, fail 0, unsupported 31).",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 36/36 vectors (pass 36, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-skills-core/src/skill_rules.rs::resolve_rule"
@@ -21564,20 +21357,20 @@
           "crates/l2-server/src/game_server/toggle_skills.rs::handle_toggle_request"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
-      "status": "unsupported",
+      "status": "pass",
       "reasons": [
-        "adapter: 31 vector(s) unsupported"
+        "adapter: 36/36 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 36,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 36,
-        "adapterSupported": 5,
-        "unionLowerBound": 5,
-        "unionUpperBound": 5
+        "adapterSupported": 36,
+        "unionLowerBound": 36,
+        "unionUpperBound": 36
       },
       "oracleFiles": [
         "oracle-vectors/skillreq.json"
@@ -21585,26 +21378,7 @@
       "referenceDivergenceIds": [
         "skillreq.conditions_and_reagents#1"
       ],
-      "divergenceAssessment": {
-        "kind": "unsupported",
-        "verdict": "unsupported",
-        "label": "adapter limitation (not a mismatch)",
-        "matchingDivergenceIds": [
-          "skillreq.conditions_and_reagents#1"
-        ],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "adapter limitation (not a mismatch); related documented divergence(s): skillreq.conditions_and_reagents#1",
-        "divergences": [
-          {
-            "id": "skillreq.conditions_and_reagents#1",
-            "classification": "implementation_gap",
-            "severity": "low",
-            "summary": "condition.elementalSeeds is modelled as presence only (full five-field seed-power allocation and seed effects 1285-1287 missing); clanLeader/siegeAttacker remain siege-runtime gates; RequiresDef.condition/condition_value is unconsumed except blow land.",
-            "issue": "https://github.com/TON14/L2Solo/issues/293"
-          }
-        ]
-      },
+      "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -21616,10 +21390,10 @@
         "hasAdapter": true,
         "vectors": 36,
         "executed": 36,
-        "supported": 5,
-        "pass": 5,
+        "supported": 36,
+        "pass": 36,
         "fail": 0,
-        "unsupported": 31,
+        "unsupported": 0,
         "allUnsupported": false
       },
       "existingTests": {

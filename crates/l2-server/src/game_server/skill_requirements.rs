@@ -7,7 +7,9 @@ use l2_c4_protocol::game_responses::{encode_action_failed, encode_speak};
 use l2_c4_protocol::social_responses::encode_etc_status_update;
 use l2_hot_world_core::FLAG_ALIVE;
 use l2_skills_core::lifecycle::{
-    next_charge_add, next_charge_consume, CHARGE_EXPIRY_MS as CORE_CHARGE_EXPIRY_MS,
+    clear_charges_state, evaluate_active_skill_requirements, next_charge_add, next_charge_consume,
+    resolve_create_item_outcome, SkillRequirementInput, SkillRequirementState,
+    CHARGE_EXPIRY_MS as CORE_CHARGE_EXPIRY_MS,
 };
 use l2_skills_core::skill_rules::{resolve_rule, SkillSemantic};
 use l2_skills_core::weapon_mask::compute_weapon_mask;
@@ -73,8 +75,9 @@ fn inventory_item_count(store: &Arc<Mutex<WorldStore>>, char_id: i64, item_id: u
         .sum()
 }
 
-/// Requirement failure text for using `semantic` as the current actor, mirroring
-/// `Attack.skillUseConditionFailure` order and messages.
+/// Requirement failure text for using `semantic` as the current actor, delegating
+/// check order and messages to `l2_skills_core::lifecycle::evaluate_active_skill_requirements`
+/// (`Attack.skillUseConditionFailure` order: items/materials before weapon/shield/standing/HP%).
 ///
 /// Residual (outside this issue's scope): `condition.elementalSeeds` needs the
 /// seed effects (1285-1287) that the native server does not apply yet, and
@@ -82,7 +85,7 @@ fn inventory_item_count(store: &Arc<Mutex<WorldStore>>, char_id: i64, item_id: u
 #[allow(clippy::too_many_arguments)]
 fn requirement_failure_text(
     store: &Arc<Mutex<WorldStore>>,
-    actor: &PlayerActorView,
+    actor_seated: bool,
     actor_hp: f64,
     actor_max_hp: f64,
     charges: i32,
@@ -92,34 +95,9 @@ fn requirement_failure_text(
     char_id: i64,
 ) -> Option<String> {
     let requires = semantic.requires.as_ref();
-    let required_charges = requires.and_then(|r| r.charges).unwrap_or(0).max(0);
-    if required_charges > charges.max(0) {
-        return Some("Not enough charges.".to_string());
-    }
-    if let Some(mask) = requires.and_then(|r| r.weapons_allowed) {
-        if mask != 0 && (mask & gear.weapon_mask) == 0 {
-            return Some("Incorrect weapon.".to_string());
-        }
-    }
-    if requires.is_some_and(|r| r.item_kind == Some("shield") || r.shield == Some(true))
-        && !gear.has_shield
-    {
-        return Some("A shield must be equipped.".to_string());
-    }
-    if let Some(condition) = semantic.condition {
-        if condition.actor_standing == Some(true) && actor.seated {
-            return Some("Cannot use while sitting.".to_string());
-        }
-        if let Some(at_most) = condition.actor_hp_percent_at_most {
-            if actor_max_hp > 0.0 && actor_hp / actor_max_hp * 100.0 > at_most {
-                return Some(format!(
-                    "Can only be used when one's own remaining HP is {at_most}% or less."
-                ));
-            }
-        }
-    }
-    if semantic.skill_type != "summon" {
-        let item_id = semantic
+    let is_create_item = semantic.skill_type == "createItem";
+    let (item_id, required_count) = if semantic.skill_type != "summon" {
+        let id = semantic
             .item_consume_id
             .filter(|id| *id > 0.0)
             .map(|id| id as u32)
@@ -128,11 +106,39 @@ fn requirement_failure_text(
             .item_consume_count
             .map(|count| count.max(0.0) as i64)
             .unwrap_or_else(|| i64::from(level_def.item_count.max(0)));
-        if item_id > 0 && count > 0 && inventory_item_count(store, char_id, item_id) < count {
-            return Some("Not enough required items.".to_string());
-        }
-    }
-    None
+        (id, count)
+    } else {
+        (0, 0)
+    };
+    let available = if item_id > 0 && required_count > 0 {
+        inventory_item_count(store, char_id, item_id)
+    } else {
+        0
+    };
+    let state = SkillRequirementState {
+        hp: actor_hp,
+        max_hp: actor_max_hp,
+        item_count: if is_create_item { 0 } else { available },
+        material_count: if is_create_item { available } else { 0 },
+        charges,
+        weapon_mask: gear.weapon_mask,
+        has_shield: gear.has_shield,
+        seated: actor_seated,
+        ..SkillRequirementState::default()
+    };
+    let req = SkillRequirementInput {
+        generic_reagent: !is_create_item && item_id > 0 && required_count > 0,
+        item_count: if is_create_item { 0 } else { required_count },
+        create_item_material: is_create_item && item_id > 0 && required_count > 0,
+        material_count: if is_create_item { required_count } else { 0 },
+        charges: requires.and_then(|r| r.charges).unwrap_or(0).max(0),
+        weapons_allowed: requires.and_then(|r| r.weapons_allowed),
+        shield: requires.is_some_and(|r| r.item_kind == Some("shield") || r.shield == Some(true)),
+        standing: semantic.condition.and_then(|c| c.actor_standing) == Some(true),
+        hp_percent_at_most: semantic.condition.and_then(|c| c.actor_hp_percent_at_most),
+        ..SkillRequirementInput::default()
+    };
+    evaluate_active_skill_requirements(&state, &req).map(|f| f.message)
 }
 
 /// Resolves and checks the active skill's requirements for an in-world, live actor.
@@ -163,7 +169,7 @@ pub(super) fn active_skill_requirement_failure(
     let _ = level;
     requirement_failure_text(
         store,
-        actor,
+        actor.seated,
         f64::from(snap.hp),
         f64::from(snap.max_hp),
         session.charges,
@@ -277,8 +283,9 @@ pub(super) fn clear_charges(state: &mut WorldState, conn_id: u64, outbound: &mut
     let previous = match state.sessions.get_mut(&conn_id) {
         Some(session) => {
             let previous = session.charges.max(0);
-            session.charges = 0;
-            session.charges_expire_at_ms = 0;
+            let (next_charges, next_expiry) = clear_charges_state();
+            session.charges = next_charges;
+            session.charges_expire_at_ms = next_expiry;
             previous
         }
         None => return,
@@ -321,8 +328,9 @@ pub(super) fn tick_charges(state: &mut WorldState, now_ms: u64, outbound: &mut V
     }
     for conn_id in expired {
         if let Some(session) = state.sessions.get_mut(&conn_id) {
-            session.charges = 0;
-            session.charges_expire_at_ms = 0;
+            let (next_charges, next_expiry) = clear_charges_state();
+            session.charges = next_charges;
+            session.charges_expire_at_ms = next_expiry;
         }
         notify_charges(state, conn_id, outbound);
     }
@@ -441,29 +449,34 @@ pub(super) fn apply_create_item(
         .map(|wire| wire.stackable)
         .unwrap_or(true);
     // Backpack.deleteItem: consume the source stack, then send ItemsList.
-    let after_consume = {
+    let (after_consume, products_created) = {
         let Ok(mut st) = store.lock() else {
             return false;
         };
         let Some(ch) = st.character_by_id(i64::from(player_id)) else {
             return false;
         };
-        let Some(row_id) = ch
+        let Some((row_id, mat_amount)) = ch
             .items
             .iter()
             .find(|item| item.self_id == item_id && item.amount >= item_count)
-            .map(|item| item.id)
+            .map(|item| (item.id, item.amount))
         else {
             return false;
         };
+        let (allowed, mat_consumed, products_created, _) =
+            resolve_create_item_outcome(true, mat_amount, item_count, created_count);
+        if !allowed || mat_consumed <= 0 {
+            return false;
+        }
         if st
-            .consume_item(i64::from(player_id), row_id, item_count, material_stackable)
+            .consume_item(i64::from(player_id), row_id, mat_consumed, material_stackable)
             .is_err()
         {
             return false;
         }
         match st.character_by_id(i64::from(player_id)) {
-            Some(ch) => ch.items,
+            Some(ch) => (ch.items, products_created),
             None => return false,
         }
     };
@@ -500,7 +513,7 @@ pub(super) fn apply_create_item(
             crate::persistence::AddItemSpec {
                 self_id: created_id,
                 name: created_name,
-                amount: created_count,
+                amount: products_created,
                 enchant: 0,
                 slot: created_slot,
                 stackable: created_stackable,
@@ -514,4 +527,128 @@ pub(super) fn apply_create_item(
         world_data, store, state, conn_id, true, false, true, outbound,
     );
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::data_loader::SkillLevelDef;
+    use l2_skills_core::skill_rules::{ConditionDef, RequiresDef};
+
+    struct TempDb {
+        dir: std::path::PathBuf,
+    }
+
+    impl TempDb {
+        fn open() -> (Self, Arc<Mutex<WorldStore>>) {
+            let dir = std::env::temp_dir().join(format!(
+                "l2solo-skillreq-test-{}-{}",
+                std::process::id(),
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_nanos()
+            ));
+            let _ = std::fs::create_dir_all(&dir);
+            let (store, _) = WorldStore::open(&dir.join("world.sqlite")).expect("temp store");
+            (Self { dir }, Arc::new(Mutex::new(store)))
+        }
+    }
+
+    impl Drop for TempDb {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.dir);
+        }
+    }
+
+    fn base_level_def(item_id: i32, item_count: i32) -> SkillLevelDef {
+        SkillLevelDef {
+            level: 1,
+            power: 0.0,
+            mp: 0.0,
+            hp: 0.0,
+            item_id,
+            item_count,
+            item_count_ot: 0,
+            npc_id: 0,
+            reuse: None,
+        }
+    }
+
+    #[test]
+    fn requirement_failure_text_checks_items_before_weapon_and_enforces_controls() {
+        let (_tmp, store) = TempDb::open();
+        let level_def = base_level_def(3031, 2);
+        let mut semantic = resolve_rule(0, 1, "test_req", 0.0, 0.0, false, 0.0);
+        semantic.skill_type = "damage".to_string();
+        semantic.requires = Some(RequiresDef {
+            weapons_allowed: Some(4),
+            weapon_kinds: &[],
+            item_kind: None,
+            armor_kind: None,
+            armor_set_kind: None,
+            excluded_armor_set_kinds: &[],
+            shield: Some(true),
+            charges: Some(1),
+            condition: None,
+            condition_value: None,
+        });
+        semantic.condition = Some(ConditionDef {
+            actor_hp_percent_at_most: Some(50.0),
+            actor_standing: Some(true),
+            clan_leader: None,
+            elemental_seeds: &[],
+            night: None,
+            siege_attacker: None,
+        });
+        let bow_gear = GearRequirementContext {
+            weapon_mask: 32,
+            has_shield: false,
+        };
+        // Regression: missing reagent must be rejected BEFORE charges/weapon/shield.
+        assert_eq!(
+            requirement_failure_text(&store, false, 100.0, 100.0, 0, &semantic, &level_def, &bow_gear, 1)
+                .as_deref(),
+            Some("Not enough required items.")
+        );
+        // Positive controls: clearing reagent progresses charges -> weapon -> shield -> standing -> hp%.
+        let no_item_level = base_level_def(0, 0);
+        assert_eq!(
+            requirement_failure_text(&store, false, 100.0, 100.0, 0, &semantic, &no_item_level, &bow_gear, 1)
+                .as_deref(),
+            Some("Not enough charges.")
+        );
+        assert_eq!(
+            requirement_failure_text(&store, false, 100.0, 100.0, 1, &semantic, &no_item_level, &bow_gear, 1)
+                .as_deref(),
+            Some("Incorrect weapon.")
+        );
+        let sword_no_shield = GearRequirementContext {
+            weapon_mask: 4,
+            has_shield: false,
+        };
+        assert_eq!(
+            requirement_failure_text(&store, false, 100.0, 100.0, 1, &semantic, &no_item_level, &sword_no_shield, 1)
+                .as_deref(),
+            Some("A shield must be equipped.")
+        );
+        let sword_shield = GearRequirementContext {
+            weapon_mask: 4,
+            has_shield: true,
+        };
+        assert_eq!(
+            requirement_failure_text(&store, true, 100.0, 100.0, 1, &semantic, &no_item_level, &sword_shield, 1)
+                .as_deref(),
+            Some("Cannot use while sitting.")
+        );
+        assert_eq!(
+            requirement_failure_text(&store, false, 60.0, 100.0, 1, &semantic, &no_item_level, &sword_shield, 1)
+                .as_deref(),
+            Some("Can only be used when one's own remaining HP is 50% or less.")
+        );
+        assert_eq!(
+            requirement_failure_text(&store, false, 50.0, 100.0, 1, &semantic, &no_item_level, &sword_shield, 1),
+            None
+        );
+    }
 }

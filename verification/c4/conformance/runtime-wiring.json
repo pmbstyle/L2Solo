@@ -1702,6 +1702,27 @@
         }
       ]
     },
+    "skillreq.conditions_and_reagents": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/skill_requirements.rs",
+          "symbol": "evaluate_active_skill_requirements"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/skill_requirements.rs",
+          "symbol": "clear_charges_state"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/skill_requirements.rs",
+          "symbol": "resolve_create_item_outcome"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/skills.rs",
+          "symbol": "should_consume_skill_items"
+        }
+      ]
+    },
     "skillreq.weapon_mask_and_weapons_allowed": {
       "status": "runtime-wired",
       "calls": [

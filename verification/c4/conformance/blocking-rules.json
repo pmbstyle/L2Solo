@@ -189,6 +189,7 @@
     "skill.npc_skill_execution",
     "skill.recall_escape",
     "skill.toggle_lifecycle",
+    "skillreq.conditions_and_reagents",
     "skillreq.weapon_mask_and_weapons_allowed",
     "sp.give_sp_skill",
     "spawn.day_night_period",
