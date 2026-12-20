@@ -10,6 +10,7 @@ pub mod profiles;
 pub mod profiles_data;
 pub mod readiness;
 pub mod rules;
+pub mod seven_signs;
 pub mod tax;
 pub mod travel;
 pub mod travel_data;

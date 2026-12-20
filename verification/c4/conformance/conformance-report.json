@@ -7,20 +7,20 @@
     "timestamps": false,
     "inputs": {
       "mapping.json": {
-        "sha256": "b4afb3f2eba25d86d28e7a0d5e21a58897a90b1246567c30fa3047bd5fa82c77",
-        "bytes": 640959
+        "sha256": "027eabfb0b01057048bbac56ca06b40280baa7d148bc29565b506606b6273d64",
+        "bytes": 640066
       },
       "adapter-results.json": {
-        "sha256": "010912b2aa561a8611b87674f5d79a4c0dfd85c3a03580dc9cdee89018b6c420",
-        "bytes": 260861
+        "sha256": "e35db39cd2a0a14cd6aeb19c33346007096c1eb5bfa08b6e5cfd88f22022fff1",
+        "bytes": 262463
       },
       "existing-test-results.json": {
         "sha256": "b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6",
         "bytes": 6341
       },
       "blocking-rules.json": {
-        "sha256": "001f9dc86c4fc191d7f28ece87d2c8ab35b8d22c852f30c95092e1d2e041421b",
-        "bytes": 4964
+        "sha256": "9c88ba5591dedca08b21674cb61dcb7ffa2e25173c12f851947b0b8e6487d6e3",
+        "bytes": 5095
       },
       "handoff-notes.md": {
         "sha256": "fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e",
@@ -43,19 +43,19 @@
   "summary": {
     "rules": {
       "total": 316,
-      "executed": 228,
-      "notExecuted": 88,
+      "executed": 237,
+      "notExecuted": 79,
       "byStatus": {
-        "pass": 141,
+        "pass": 145,
         "fail": 5,
-        "unsupported": 82,
-        "not-executed": 88
+        "unsupported": 87,
+        "not-executed": 79
       },
       "byConformanceClass": {
-        "vector-executable": 218,
+        "vector-executable": 227,
         "known-divergence": 38,
-        "uncovered": 12,
-        "runtime-path": 21,
+        "uncovered": 8,
+        "runtime-path": 16,
         "data-only": 17,
         "model-only": 10
       },
@@ -73,11 +73,11 @@
     "oracleVectors": {
       "files": 103,
       "total": 7428,
-      "adapterHandled": 6399,
-      "adapterSupported": 5773,
-      "adapterPass": 5762,
+      "adapterHandled": 6507,
+      "adapterSupported": 5874,
+      "adapterPass": 5863,
       "adapterFail": 11,
-      "adapterUnsupported": 626,
+      "adapterUnsupported": 633,
       "executableByExistingOracleTests": 626,
       "fileLevelByExistingOracleTests": 626,
       "executedByExistingOracleTests": 549,
@@ -100,16 +100,16 @@
         "vectorsUpperBound": 495
       },
       "union": {
-        "lowerBound": 5827,
-        "upperBound": 5827,
+        "lowerBound": 5928,
+        "upperBound": 5928,
         "exact": true
       },
       "coverage": {
-        "adapterVerdictPct": 77.72,
-        "adapterHandledPct": 86.15,
+        "adapterVerdictPct": 79.08,
+        "adapterHandledPct": 87.6,
         "existingOracleTestsPct": 7.39,
-        "combinedLowerBoundPct": 78.45,
-        "combinedUpperBoundPct": 78.45
+        "combinedLowerBoundPct": 79.81,
+        "combinedUpperBoundPct": 79.81
       },
       "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7428 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
     },
@@ -123,20 +123,20 @@
     },
     "adapters": {
       "rules": 316,
-      "rulesWithAdapter": 225,
-      "rulesExecuted": 225,
-      "rulesSupported": 214,
-      "rulesFullyPassing": 138,
+      "rulesWithAdapter": 234,
+      "rulesExecuted": 234,
+      "rulesSupported": 223,
+      "rulesFullyPassing": 142,
       "rulesWithFailures": 5,
-      "rulesWithUnsupported": 83,
+      "rulesWithUnsupported": 88,
       "rulesAllUnsupported": 11,
       "vectors": 7428,
-      "executed": 6399,
-      "supported": 5773,
-      "rulesWithAdapterExecution": 214,
-      "pass": 5762,
+      "executed": 6507,
+      "supported": 5874,
+      "rulesWithAdapterExecution": 223,
+      "pass": 5863,
       "fail": 11,
-      "unsupported": 626
+      "unsupported": 633
     },
     "failures": {
       "adapter": 11,
@@ -159,26 +159,26 @@
       "openRules": 0
     },
     "unsupported": {
-      "vectors": 626,
-      "rules": 83,
+      "vectors": 633,
+      "rules": 88,
       "allUnsupportedRules": 11,
       "allUnsupportedVectors": 206
     },
     "uncovered": {
-      "rules": 12,
-      "noExecutorRules": 88,
-      "mappingTotal": 12
+      "rules": 8,
+      "noExecutorRules": 79,
+      "mappingTotal": 8
     },
     "handoff": {
-      "P0": 12,
-      "P1": 19,
+      "P0": 7,
+      "P1": 15,
       "P2": 2,
-      "none": 283,
+      "none": 292,
       "total": 316
     },
     "blocking": {
       "configured": true,
-      "rules": 141,
+      "rules": 145,
       "status": "pass",
       "existingTestsPass": true,
       "violations": 0
@@ -187,11 +187,11 @@
   "groups": {
     "advisory": {
       "description": "All mapped rules that are not listed in blocking-rules.json, together with adapter vector mismatches, unsupported vectors, uncovered/handoff items and runtime-path rules, are advisory: reported in conformance-report.{json,md} and uploaded as a CI artifact, but never fail the workflow.",
-      "ruleCount": 175
+      "ruleCount": 171
     },
     "blocking": {
       "description": "Blocking gate: the six existing C4 Rust conformance test binaries (always blocking and also exercised by pr-checks.yml) plus every rule id listed in blocking-rules.json. A blocking run fails when any existing test fails or the run is incomplete, or when any listed rule has a failing/unsupported vector or no passing executor result.",
-      "ruleCount": 141,
+      "ruleCount": 145,
       "rules": [
         "adena.wire_cap",
         "aggro.spawn_grace",
@@ -306,6 +306,10 @@
         "resurrect.skill_recovery",
         "rng.roll_semantics",
         "servitor.exp_penalty",
+        "seven_signs.claim_and_cash",
+        "seven_signs.contribution_exchange",
+        "seven_signs.faction_join",
+        "seven_signs.standings_and_seals",
         "shop.buy_guards",
         "shop.sell_price_and_guards",
         "shot.loading_consumption",
@@ -347,35 +351,35 @@
   },
   "byConformanceClass": {
     "vector-executable": {
-      "rules": 218,
-      "executed": 218,
+      "rules": 227,
+      "executed": 227,
       "notExecuted": 0,
-      "passing": 141,
+      "passing": 145,
       "failing": 5,
-      "unsupported": 72,
+      "unsupported": 77,
       "byStatus": {
-        "pass": 141,
+        "pass": 145,
         "fail": 5,
-        "unsupported": 72,
+        "unsupported": 77,
         "not-executed": 0
       },
       "oracleVectors": {
-        "total": 6344,
+        "total": 6452,
         "executableByExistingOracleTests": 626,
         "executedByExistingOracleTests": 549,
-        "adapterHandled": 6271,
-        "adapterSupported": 5773,
-        "unionLowerBound": 5827,
-        "unionUpperBound": 5827
+        "adapterHandled": 6379,
+        "adapterSupported": 5874,
+        "unionLowerBound": 5928,
+        "unionUpperBound": 5928
       },
       "adapter": {
-        "rulesWithAdapter": 215,
-        "rulesExecuted": 215,
-        "supported": 5773,
-        "executed": 6271,
-        "pass": 5762,
+        "rulesWithAdapter": 224,
+        "rulesExecuted": 224,
+        "supported": 5874,
+        "executed": 6379,
+        "pass": 5863,
         "fail": 11,
-        "unsupported": 498,
+        "unsupported": 505,
         "allUnsupportedRules": 1
       },
       "existingTests": {
@@ -386,7 +390,7 @@
         "failedTests": 0,
         "missingTestRefs": 0
       },
-      "percentOfRules": 68.99
+      "percentOfRules": 71.84
     },
     "known-divergence": {
       "rules": 38,
@@ -431,9 +435,9 @@
       "percentOfRules": 12.03
     },
     "uncovered": {
-      "rules": 12,
+      "rules": 8,
       "executed": 6,
-      "notExecuted": 6,
+      "notExecuted": 2,
       "passing": 0,
       "failing": 0,
       "unsupported": 6,
@@ -441,10 +445,10 @@
         "pass": 0,
         "fail": 0,
         "unsupported": 6,
-        "not-executed": 6
+        "not-executed": 2
       },
       "oracleVectors": {
-        "total": 142,
+        "total": 84,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 59,
@@ -470,12 +474,12 @@
         "failedTests": 0,
         "missingTestRefs": 0
       },
-      "percentOfRules": 3.8
+      "percentOfRules": 2.53
     },
     "runtime-path": {
-      "rules": 21,
+      "rules": 16,
       "executed": 1,
-      "notExecuted": 20,
+      "notExecuted": 15,
       "passing": 0,
       "failing": 0,
       "unsupported": 1,
@@ -483,10 +487,10 @@
         "pass": 0,
         "fail": 0,
         "unsupported": 1,
-        "not-executed": 20
+        "not-executed": 15
       },
       "oracleVectors": {
-        "total": 206,
+        "total": 156,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 22,
@@ -512,7 +516,7 @@
         "failedTests": 0,
         "missingTestRefs": 0
       },
-      "percentOfRules": 6.65
+      "percentOfRules": 5.06
     },
     "data-only": {
       "rules": 17,
@@ -837,34 +841,34 @@
     },
     "D6": {
       "rules": 54,
-      "executed": 29,
-      "notExecuted": 25,
-      "passing": 19,
+      "executed": 38,
+      "notExecuted": 16,
+      "passing": 23,
       "failing": 0,
-      "unsupported": 10,
+      "unsupported": 15,
       "byStatus": {
-        "pass": 19,
+        "pass": 23,
         "fail": 0,
-        "unsupported": 10,
-        "not-executed": 25
+        "unsupported": 15,
+        "not-executed": 16
       },
       "oracleVectors": {
         "total": 611,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 283,
-        "adapterSupported": 233,
-        "unionLowerBound": 233,
-        "unionUpperBound": 233
+        "adapterHandled": 391,
+        "adapterSupported": 334,
+        "unionLowerBound": 334,
+        "unionUpperBound": 334
       },
       "adapter": {
-        "rulesWithAdapter": 28,
-        "rulesExecuted": 28,
-        "supported": 233,
-        "executed": 283,
-        "pass": 233,
+        "rulesWithAdapter": 37,
+        "rulesExecuted": 37,
+        "supported": 334,
+        "executed": 391,
+        "pass": 334,
         "fail": 0,
-        "unsupported": 50,
+        "unsupported": 57,
         "allUnsupportedRules": 0
       },
       "existingTests": {
@@ -876,10 +880,9 @@
         "missingTestRefs": 0
       },
       "byClass": {
-        "vector-executable": 29,
+        "vector-executable": 38,
         "known-divergence": 6,
-        "uncovered": 4,
-        "runtime-path": 7,
+        "runtime-path": 2,
         "data-only": 3,
         "model-only": 5
       }
@@ -979,11 +982,11 @@
   "oracleVectors": {
     "files": 103,
     "total": 7428,
-    "adapterHandled": 6399,
-    "adapterSupported": 5773,
-    "adapterPass": 5762,
+    "adapterHandled": 6507,
+    "adapterSupported": 5874,
+    "adapterPass": 5863,
     "adapterFail": 11,
-    "adapterUnsupported": 626,
+    "adapterUnsupported": 633,
     "executableByExistingOracleTests": 626,
     "fileLevelByExistingOracleTests": 626,
     "executedByExistingOracleTests": 549,
@@ -1006,16 +1009,16 @@
       "vectorsUpperBound": 495
     },
     "union": {
-      "lowerBound": 5827,
-      "upperBound": 5827,
+      "lowerBound": 5928,
+      "upperBound": 5928,
       "exact": true
     },
     "coverage": {
-      "adapterVerdictPct": 77.72,
-      "adapterHandledPct": 86.15,
+      "adapterVerdictPct": 79.08,
+      "adapterHandledPct": 87.6,
       "existingOracleTestsPct": 7.39,
-      "combinedLowerBoundPct": 78.45,
-      "combinedUpperBoundPct": 78.45
+      "combinedLowerBoundPct": 79.81,
+      "combinedUpperBoundPct": 79.81
     },
     "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7428 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
   },
@@ -1109,20 +1112,20 @@
   },
   "adapters": {
     "rules": 316,
-    "rulesWithAdapter": 225,
-    "rulesExecuted": 225,
-    "rulesSupported": 214,
-    "rulesFullyPassing": 138,
+    "rulesWithAdapter": 234,
+    "rulesExecuted": 234,
+    "rulesSupported": 223,
+    "rulesFullyPassing": 142,
     "rulesWithFailures": 5,
-    "rulesWithUnsupported": 83,
+    "rulesWithUnsupported": 88,
     "rulesAllUnsupported": 11,
     "vectors": 7428,
-    "executed": 6399,
-    "supported": 5773,
-    "rulesWithAdapterExecution": 214,
-    "pass": 5762,
+    "executed": 6507,
+    "supported": 5874,
+    "rulesWithAdapterExecution": 223,
+    "pass": 5863,
     "fail": 11,
-    "unsupported": 626
+    "unsupported": 633
   },
   "failures": [
     {
@@ -1949,9 +1952,9 @@
     }
   },
   "unsupported": {
-    "vectors": 626,
-    "rules": 83,
-    "withMatchingDivergence": 66,
+    "vectors": 633,
+    "rules": 88,
+    "withMatchingDivergence": 67,
     "allUnsupported": {
       "count": 11,
       "vectors": 206,
@@ -3790,6 +3793,33 @@
         }
       },
       {
+        "ruleId": "seven_signs.cycle_periods",
+        "vectors": 3,
+        "messages": [
+          "seven_signs.cycle_periods: historical JS local-timezone divergence note"
+        ],
+        "matchingDivergenceIds": [
+          "seven_signs.cycle_periods#1"
+        ],
+        "divergences": [
+          {
+            "id": "seven_signs.cycle_periods#1",
+            "classification": "reference_divergence",
+            "severity": "medium",
+            "summary": "C4 client data and both pinned emulators use server local time for the Monday 18:00 weekly boundary with 15-minute prepare/results pauses and a two-week cycle; pre-cutover JS matches local time while native Rust uses UTC. Record local time as canonical and decide/fix native parity; runtime gap #333.",
+            "issue": "https://github.com/TON14/L2Solo/issues/333"
+          }
+        ],
+        "allUnsupported": false,
+        "existingTestExecutable": false,
+        "assessment": {
+          "verdict": "unsupported",
+          "label": "adapter limitation (not a mismatch)",
+          "crosswalkApplied": false,
+          "note": "adapter limitation (not a mismatch); related documented divergence(s): seven_signs.cycle_periods#1"
+        }
+      },
+      {
         "ruleId": "shot.damage_heal_multipliers",
         "vectors": 3,
         "messages": [
@@ -4445,10 +4475,78 @@
         }
       },
       {
+        "ruleId": "rift.diamond_exchange",
+        "vectors": 1,
+        "messages": [
+          "rift.diamond_exchange: catalog JSON census not loaded in pure core"
+        ],
+        "matchingDivergenceIds": [],
+        "divergences": [],
+        "allUnsupported": false,
+        "existingTestExecutable": false,
+        "assessment": {
+          "verdict": "unsupported",
+          "label": "adapter limitation (not a mismatch)",
+          "crosswalkApplied": false,
+          "note": "adapter limitation (not a mismatch); no matching reference divergence"
+        }
+      },
+      {
         "ruleId": "sets.armor_set_bonus",
         "vectors": 1,
         "messages": [
           "sets.armor_set_bonus: conditional/audit shape"
+        ],
+        "matchingDivergenceIds": [],
+        "divergences": [],
+        "allUnsupported": false,
+        "existingTestExecutable": false,
+        "assessment": {
+          "verdict": "unsupported",
+          "label": "adapter limitation (not a mismatch)",
+          "crosswalkApplied": false,
+          "note": "adapter limitation (not a mismatch); no matching reference divergence"
+        }
+      },
+      {
+        "ruleId": "seven_signs.dungeon_access",
+        "vectors": 1,
+        "messages": [
+          "seven_signs.dungeon_access: descriptive NPC matrix not a pure predicate"
+        ],
+        "matchingDivergenceIds": [],
+        "divergences": [],
+        "allUnsupported": false,
+        "existingTestExecutable": false,
+        "assessment": {
+          "verdict": "unsupported",
+          "label": "adapter limitation (not a mismatch)",
+          "crosswalkApplied": false,
+          "note": "adapter limitation (not a mismatch); no matching reference divergence"
+        }
+      },
+      {
+        "ruleId": "seven_signs.festival_round",
+        "vectors": 1,
+        "messages": [
+          "seven_signs.festival_round: content JSON census not loaded in pure core"
+        ],
+        "matchingDivergenceIds": [],
+        "divergences": [],
+        "allUnsupported": false,
+        "existingTestExecutable": false,
+        "assessment": {
+          "verdict": "unsupported",
+          "label": "adapter limitation (not a mismatch)",
+          "crosswalkApplied": false,
+          "note": "adapter limitation (not a mismatch); no matching reference divergence"
+        }
+      },
+      {
+        "ruleId": "seven_signs.record_item",
+        "vectors": 1,
+        "messages": [
+          "seven_signs.record_item: item catalog source audit not checked in pure core"
         ],
         "matchingDivergenceIds": [],
         "divergences": [],
@@ -7221,6 +7319,12 @@
         "message": "restart.location_flags: town restart destination/reason/Die flags/arena duel/siege-town override live only in private l2-server interaction::on_restart_point (native currently accepts location 0 only; documented divergence restart.location_flags#1); l2-world-data::restart::restart_coords only selects coordinates from position+karma while these vectors carry location flags without coordinates/karma"
       },
       {
+        "ruleId": "rift.diamond_exchange",
+        "vectorId": "diamond-catalog-census",
+        "file": "manor-fishing-rift.json",
+        "message": "rift.diamond_exchange: catalog JSON census not loaded in pure core"
+      },
+      {
         "ruleId": "sa.weapon_procs",
         "vectorId": "proc-5606",
         "file": "sa-sets-enchant.json",
@@ -7315,6 +7419,42 @@
         "vectorId": "armor-set-conditional-audit",
         "file": "sa-sets-enchant.json",
         "message": "sets.armor_set_bonus: conditional/audit shape"
+      },
+      {
+        "ruleId": "seven_signs.cycle_periods",
+        "vectorId": "monday-utc-monday-after-cutover",
+        "file": "seven-signs.json",
+        "message": "seven_signs.cycle_periods: historical JS local-timezone divergence note"
+      },
+      {
+        "ruleId": "seven_signs.cycle_periods",
+        "vectorId": "monday-utc-monday-start-utc",
+        "file": "seven-signs.json",
+        "message": "seven_signs.cycle_periods: historical JS local-timezone divergence note"
+      },
+      {
+        "ruleId": "seven_signs.cycle_periods",
+        "vectorId": "monday-utc-sunday-before-cutover",
+        "file": "seven-signs.json",
+        "message": "seven_signs.cycle_periods: historical JS local-timezone divergence note"
+      },
+      {
+        "ruleId": "seven_signs.dungeon_access",
+        "vectorId": "npc-can-use-matrix",
+        "file": "seven-signs.json",
+        "message": "seven_signs.dungeon_access: descriptive NPC matrix not a pure predicate"
+      },
+      {
+        "ruleId": "seven_signs.festival_round",
+        "vectorId": "content-census",
+        "file": "seven-signs.json",
+        "message": "seven_signs.festival_round: content JSON census not loaded in pure core"
+      },
+      {
+        "ruleId": "seven_signs.record_item",
+        "vectorId": "item-source-audit",
+        "file": "seven-signs.json",
+        "message": "seven_signs.record_item: item catalog source audit not checked in pure core"
       },
       {
         "ruleId": "seven_signs.strife_effects",
@@ -8381,8 +8521,8 @@
     ]
   },
   "uncovered": {
-    "count": 12,
-    "mappingTotal": 12,
+    "count": 8,
+    "mappingTotal": 8,
     "rules": [
       {
         "ruleId": "exp.kill_reward_eligibility",
@@ -8822,210 +8962,9 @@
           "decisionIds": [],
           "doNotTreatAsFinal": false
         }
-      },
-      {
-        "ruleId": "seven_signs.contribution_exchange",
-        "domain": "D6",
-        "title": "Seal-stone contribution, conversion and limits",
-        "conformanceClass": "uncovered",
-        "handoffPriority": "P0",
-        "reason": "uncovered: pure-core implementation exists (1 symbol(s)) and 19 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=open.",
-        "issue": "https://github.com/TON14/L2Solo/issues/333",
-        "status": "not-executed",
-        "executed": false,
-        "oracleVectors": {
-          "total": 19,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 0,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/seven-signs.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": false,
-          "hasAdapter": false,
-          "executed": 0,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 0
-        },
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-server/src/game_server/seven_signs.rs::seven_signs_bypass"
-          ],
-          "runtime": []
-        },
-        "knownDivergences": 0,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "seven_signs.cycle_periods",
-        "domain": "D6",
-        "title": "Seven Signs cycle periods, transitions and carry-over",
-        "conformanceClass": "uncovered",
-        "handoffPriority": "P1",
-        "reason": "uncovered: pure-core implementation exists (2 symbol(s)) and 12 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial.",
-        "issue": "https://github.com/TON14/L2Solo/issues/333",
-        "status": "not-executed",
-        "executed": false,
-        "oracleVectors": {
-          "total": 12,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 0,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/seven-signs.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": false,
-          "hasAdapter": false,
-          "executed": 0,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 0
-        },
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-server/src/game_server/seven_signs.rs::advance",
-            "crates/l2-server/src/game_server/seven_signs.rs::initialize"
-          ],
-          "runtime": []
-        },
-        "knownDivergences": 1,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "seven_signs.faction_join",
-        "domain": "D6",
-        "title": "Seven Signs faction join gates and Dawn fee/certificate",
-        "conformanceClass": "uncovered",
-        "handoffPriority": "P1",
-        "reason": "uncovered: pure-core implementation exists (1 symbol(s)) and 14 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial.",
-        "issue": "https://github.com/TON14/L2Solo/issues/333",
-        "status": "not-executed",
-        "executed": false,
-        "oracleVectors": {
-          "total": 14,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 0,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/seven-signs.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": false,
-          "hasAdapter": false,
-          "executed": 0,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 0
-        },
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-server/src/game_server/seven_signs.rs::seven_signs_bypass"
-          ],
-          "runtime": []
-        },
-        "knownDivergences": 0,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "seven_signs.standings_and_seals",
-        "domain": "D6",
-        "title": "Seven Signs standings, seal stone split, festival points and seal owners",
-        "conformanceClass": "uncovered",
-        "handoffPriority": "P1",
-        "reason": "uncovered: pure-core implementation exists (1 symbol(s)) and 13 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial.",
-        "issue": "https://github.com/TON14/L2Solo/issues/333",
-        "status": "not-executed",
-        "executed": false,
-        "oracleVectors": {
-          "total": 13,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 0,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/seven-signs.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": false,
-          "hasAdapter": false,
-          "executed": 0,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 0
-        },
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-server/src/game_server/seven_signs.rs::team_standings"
-          ],
-          "runtime": []
-        },
-        "knownDivergences": 0,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
       }
     ],
-    "noExecutorCount": 88,
+    "noExecutorCount": 79,
     "noExecutorRules": [
       "aggro.festival_swarm",
       "aggro.social_assist",
@@ -9082,20 +9021,11 @@
       "quest.talk_selection",
       "req.condition_flags",
       "restart.arena_death",
-      "rift.diamond_exchange",
       "rift.passage_access",
       "sa.attack_angle",
       "seven_signs.certificates",
-      "seven_signs.claim_and_cash",
-      "seven_signs.contribution_exchange",
-      "seven_signs.cycle_periods",
-      "seven_signs.dungeon_access",
-      "seven_signs.faction_join",
-      "seven_signs.festival_round",
       "seven_signs.mammon_market_forge",
       "seven_signs.priest_blessing",
-      "seven_signs.record_item",
-      "seven_signs.standings_and_seals",
       "shot.cost_modifiers",
       "siege.artifacts_and_capture",
       "siege.structures_and_guards",
@@ -9119,17 +9049,17 @@
   },
   "handoff": {
     "counts": {
-      "P0": 12,
-      "P1": 19,
+      "P0": 7,
+      "P1": 15,
       "P2": 2,
-      "none": 283,
+      "none": 292,
       "total": 316
     },
     "mappingTotals": {
-      "handoffP0": 12,
-      "handoffP1": 19,
+      "handoffP0": 7,
+      "handoffP1": 15,
       "handoffP2": 2,
-      "uncovered": 12
+      "uncovered": 8
     },
     "P0": [
       {
@@ -9287,256 +9217,6 @@
           ]
         },
         "knownDivergences": 1,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "rift.diamond_exchange",
-        "domain": "D6",
-        "title": "Dimensional Diamond exchange conservation and inventory rules",
-        "conformanceClass": "runtime-path",
-        "handoffPriority": "P0",
-        "reason": "runtime-path: no pure-core executor (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); runtime implementation exists (1 symbol(s)) and needs a headless l2-server + TCP player client + temp SQLite DB (clan/siege/event state) harness. gapStatus=open.",
-        "issue": "https://github.com/TON14/L2Solo/issues/348",
-        "status": "not-executed",
-        "executed": false,
-        "oracleVectors": {
-          "total": 8,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 0,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/manor-fishing-rift.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": false,
-          "hasAdapter": false,
-          "executed": 0,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 0
-        },
-        "rustImpl": {
-          "pureCore": [],
-          "runtime": [
-            "crates/l2-server/src/game_server/teleport.rs::gatekeeper_html"
-          ]
-        },
-        "knownDivergences": 0,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "seven_signs.claim_and_cash",
-        "domain": "D6",
-        "title": "Seven Signs claim and Mammon cash exchange",
-        "conformanceClass": "runtime-path",
-        "handoffPriority": "P0",
-        "reason": "runtime-path: no pure-core executor (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); runtime implementation exists (1 symbol(s)) and needs a headless l2-server + TCP player client + temp SQLite DB (clan/siege/event state) harness. gapStatus=open.",
-        "issue": "https://github.com/TON14/L2Solo/issues/333",
-        "status": "not-executed",
-        "executed": false,
-        "oracleVectors": {
-          "total": 6,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 0,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/seven-signs.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": false,
-          "hasAdapter": false,
-          "executed": 0,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 0
-        },
-        "rustImpl": {
-          "pureCore": [],
-          "runtime": [
-            "crates/l2-server/src/game_server/seven_signs.rs::send_record_status"
-          ]
-        },
-        "knownDivergences": 0,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "seven_signs.contribution_exchange",
-        "domain": "D6",
-        "title": "Seal-stone contribution, conversion and limits",
-        "conformanceClass": "uncovered",
-        "handoffPriority": "P0",
-        "reason": "uncovered: pure-core implementation exists (1 symbol(s)) and 19 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=open.",
-        "issue": "https://github.com/TON14/L2Solo/issues/333",
-        "status": "not-executed",
-        "executed": false,
-        "oracleVectors": {
-          "total": 19,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 0,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/seven-signs.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": false,
-          "hasAdapter": false,
-          "executed": 0,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 0
-        },
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-server/src/game_server/seven_signs.rs::seven_signs_bypass"
-          ],
-          "runtime": []
-        },
-        "knownDivergences": 0,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "seven_signs.dungeon_access",
-        "domain": "D6",
-        "title": "Seven Signs dungeon, chamber and NPC access gating",
-        "conformanceClass": "runtime-path",
-        "handoffPriority": "P0",
-        "reason": "runtime-path: no pure-core executor (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); runtime implementation exists (1 symbol(s)) and needs a headless l2-server + TCP player client + temp SQLite DB (clan/siege/event state) harness. gapStatus=open.",
-        "issue": "https://github.com/TON14/L2Solo/issues/333",
-        "status": "not-executed",
-        "executed": false,
-        "oracleVectors": {
-          "total": 8,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 0,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/seven-signs.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": false,
-          "hasAdapter": false,
-          "executed": 0,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 0
-        },
-        "rustImpl": {
-          "pureCore": [],
-          "runtime": [
-            "crates/l2-server/src/game_server/teleport.rs::seven_signs_dungeon_html"
-          ]
-        },
-        "knownDivergences": 0,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "seven_signs.festival_round",
-        "domain": "D6",
-        "title": "Seven Signs festival brackets, window, admission, scoring and prizes",
-        "conformanceClass": "runtime-path",
-        "handoffPriority": "P0",
-        "reason": "runtime-path: no pure-core executor (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); runtime implementation exists (1 symbol(s)) and needs a headless l2-server + TCP player client + temp SQLite DB (clan/siege/event state) harness. gapStatus=open.",
-        "issue": "https://github.com/TON14/L2Solo/issues/333",
-        "status": "not-executed",
-        "executed": false,
-        "oracleVectors": {
-          "total": 23,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 0,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/seven-signs.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": false,
-          "hasAdapter": false,
-          "executed": 0,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 0
-        },
-        "rustImpl": {
-          "pureCore": [],
-          "runtime": [
-            "crates/l2-server/src/game_server/seven_signs.rs::status_packet"
-          ]
-        },
-        "knownDivergences": 0,
         "modelCorrection": {
           "level": null,
           "label": null,
@@ -10343,208 +10023,6 @@
         }
       },
       {
-        "ruleId": "seven_signs.cycle_periods",
-        "domain": "D6",
-        "title": "Seven Signs cycle periods, transitions and carry-over",
-        "conformanceClass": "uncovered",
-        "handoffPriority": "P1",
-        "reason": "uncovered: pure-core implementation exists (2 symbol(s)) and 12 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial.",
-        "issue": "https://github.com/TON14/L2Solo/issues/333",
-        "status": "not-executed",
-        "executed": false,
-        "oracleVectors": {
-          "total": 12,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 0,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/seven-signs.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": false,
-          "hasAdapter": false,
-          "executed": 0,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 0
-        },
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-server/src/game_server/seven_signs.rs::advance",
-            "crates/l2-server/src/game_server/seven_signs.rs::initialize"
-          ],
-          "runtime": []
-        },
-        "knownDivergences": 1,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "seven_signs.faction_join",
-        "domain": "D6",
-        "title": "Seven Signs faction join gates and Dawn fee/certificate",
-        "conformanceClass": "uncovered",
-        "handoffPriority": "P1",
-        "reason": "uncovered: pure-core implementation exists (1 symbol(s)) and 14 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial.",
-        "issue": "https://github.com/TON14/L2Solo/issues/333",
-        "status": "not-executed",
-        "executed": false,
-        "oracleVectors": {
-          "total": 14,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 0,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/seven-signs.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": false,
-          "hasAdapter": false,
-          "executed": 0,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 0
-        },
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-server/src/game_server/seven_signs.rs::seven_signs_bypass"
-          ],
-          "runtime": []
-        },
-        "knownDivergences": 0,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "seven_signs.record_item",
-        "domain": "D6",
-        "title": "Record of Seven Signs purchase and use",
-        "conformanceClass": "runtime-path",
-        "handoffPriority": "P1",
-        "reason": "runtime-path: no pure-core executor (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); runtime implementation exists (2 symbol(s)) and needs a headless l2-server + TCP player client + temp SQLite DB (clan/siege/event state) harness. gapStatus=partial.",
-        "issue": "https://github.com/TON14/L2Solo/issues/333",
-        "status": "not-executed",
-        "executed": false,
-        "oracleVectors": {
-          "total": 5,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 0,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/seven-signs.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": false,
-          "hasAdapter": false,
-          "executed": 0,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 0
-        },
-        "rustImpl": {
-          "pureCore": [],
-          "runtime": [
-            "crates/l2-server/src/game_server/seven_signs.rs::seven_signs_bypass",
-            "crates/l2-server/src/game_server/items.rs::on_use_item"
-          ]
-        },
-        "knownDivergences": 0,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
-        "ruleId": "seven_signs.standings_and_seals",
-        "domain": "D6",
-        "title": "Seven Signs standings, seal stone split, festival points and seal owners",
-        "conformanceClass": "uncovered",
-        "handoffPriority": "P1",
-        "reason": "uncovered: pure-core implementation exists (1 symbol(s)) and 13 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial.",
-        "issue": "https://github.com/TON14/L2Solo/issues/333",
-        "status": "not-executed",
-        "executed": false,
-        "oracleVectors": {
-          "total": 13,
-          "executableByExistingOracleTests": 0,
-          "executedByExistingOracleTests": 0,
-          "adapterHandled": 0,
-          "adapterSupported": 0,
-          "unionLowerBound": 0,
-          "unionUpperBound": 0
-        },
-        "oracleFiles": [
-          "oracle-vectors/seven-signs.json"
-        ],
-        "existingTests": {
-          "referenced": [],
-          "passed": 0,
-          "failed": 0,
-          "missing": []
-        },
-        "adapter": {
-          "expected": false,
-          "hasAdapter": false,
-          "executed": 0,
-          "pass": 0,
-          "fail": 0,
-          "unsupported": 0
-        },
-        "rustImpl": {
-          "pureCore": [
-            "crates/l2-server/src/game_server/seven_signs.rs::team_standings"
-          ],
-          "runtime": []
-        },
-        "knownDivergences": 0,
-        "modelCorrection": {
-          "level": null,
-          "label": null,
-          "decisionIds": [],
-          "doNotTreatAsFinal": false
-        }
-      },
-      {
         "ruleId": "quest.bypass_event_gating",
         "domain": "D7",
         "title": "Quest bypass/event gating and talk candidate checks",
@@ -10973,6 +10451,10 @@
       "resurrect.skill_recovery",
       "rng.roll_semantics",
       "servitor.exp_penalty",
+      "seven_signs.claim_and_cash",
+      "seven_signs.contribution_exchange",
+      "seven_signs.faction_join",
+      "seven_signs.standings_and_seals",
       "shop.buy_guards",
       "shop.sell_price_and_guards",
       "shot.loading_consumption",
@@ -11565,6 +11047,26 @@
       },
       {
         "ruleId": "servitor.exp_penalty",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "seven_signs.claim_and_cash",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "seven_signs.contribution_exchange",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "seven_signs.faction_join",
+        "status": "pass",
+        "reasons": []
+      },
+      {
+        "ruleId": "seven_signs.standings_and_seals",
         "status": "pass",
         "reasons": []
       },
@@ -33018,13 +32520,13 @@
       "ruleId": "rift.diamond_exchange",
       "domain": "D6",
       "title": "Dimensional Diamond exchange conservation and inventory rules",
-      "conformanceClass": "runtime-path",
-      "handoffPriority": "P0",
+      "conformanceClass": "vector-executable",
+      "handoffPriority": "none",
       "classification": "modeled-invariant",
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/348",
       "knownDivergences": 0,
-      "reason": "runtime-path: no pure-core executor (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); runtime implementation exists (1 symbol(s)) and needs a headless l2-server + TCP player client + temp SQLite DB (clan/siege/event state) harness. gapStatus=open.",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 7/8 vectors (pass 7, fail 0, unsupported 1).",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -33032,25 +32534,34 @@
         ]
       },
       "blocking": false,
-      "executed": false,
-      "status": "not-executed",
+      "executed": true,
+      "status": "unsupported",
       "reasons": [
-        "no executor mapped (no existing test and no adapter)"
+        "adapter: 1 vector(s) unsupported"
       ],
       "oracleVectors": {
         "total": 8,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 0,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterHandled": 8,
+        "adapterSupported": 7,
+        "unionLowerBound": 7,
+        "unionUpperBound": 7
       },
       "oracleFiles": [
         "oracle-vectors/manor-fishing-rift.json"
       ],
       "referenceDivergenceIds": [],
-      "divergenceAssessment": null,
+      "divergenceAssessment": {
+        "kind": "unsupported",
+        "verdict": "unsupported",
+        "label": "adapter limitation (not a mismatch)",
+        "matchingDivergenceIds": [],
+        "crosswalkApplied": false,
+        "issue": null,
+        "note": "adapter limitation (not a mismatch); no matching reference divergence",
+        "divergences": []
+      },
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -33058,14 +32569,14 @@
         "doNotTreatAsFinal": false
       },
       "adapter": {
-        "expected": false,
-        "hasAdapter": false,
+        "expected": true,
+        "hasAdapter": true,
         "vectors": 8,
-        "executed": 0,
-        "supported": 0,
-        "pass": 0,
+        "executed": 8,
+        "supported": 7,
+        "pass": 7,
         "fail": 0,
-        "unsupported": 0,
+        "unsupported": 1,
         "allUnsupported": false
       },
       "existingTests": {
@@ -33209,33 +32720,33 @@
       "ruleId": "seven_signs.claim_and_cash",
       "domain": "D6",
       "title": "Seven Signs claim and Mammon cash exchange",
-      "conformanceClass": "runtime-path",
-      "handoffPriority": "P0",
+      "conformanceClass": "vector-executable",
+      "handoffPriority": "none",
       "classification": "modeled-invariant",
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/333",
       "knownDivergences": 0,
-      "reason": "runtime-path: no pure-core executor (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); runtime implementation exists (1 symbol(s)) and needs a headless l2-server + TCP player client + temp SQLite DB (clan/siege/event state) harness. gapStatus=open.",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 6/6 vectors (pass 6, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
           "crates/l2-server/src/game_server/seven_signs.rs::send_record_status"
         ]
       },
-      "blocking": false,
-      "executed": false,
-      "status": "not-executed",
+      "blocking": true,
+      "executed": true,
+      "status": "pass",
       "reasons": [
-        "no executor mapped (no existing test and no adapter)"
+        "adapter: 6/6 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 6,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 0,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterHandled": 6,
+        "adapterSupported": 6,
+        "unionLowerBound": 6,
+        "unionUpperBound": 6
       },
       "oracleFiles": [
         "oracle-vectors/seven-signs.json"
@@ -33249,12 +32760,12 @@
         "doNotTreatAsFinal": false
       },
       "adapter": {
-        "expected": false,
-        "hasAdapter": false,
+        "expected": true,
+        "hasAdapter": true,
         "vectors": 6,
-        "executed": 0,
-        "supported": 0,
-        "pass": 0,
+        "executed": 6,
+        "supported": 6,
+        "pass": 6,
         "fail": 0,
         "unsupported": 0,
         "allUnsupported": false
@@ -33274,33 +32785,33 @@
       "ruleId": "seven_signs.contribution_exchange",
       "domain": "D6",
       "title": "Seal-stone contribution, conversion and limits",
-      "conformanceClass": "uncovered",
-      "handoffPriority": "P0",
+      "conformanceClass": "vector-executable",
+      "handoffPriority": "none",
       "classification": "modeled-invariant",
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/333",
       "knownDivergences": 0,
-      "reason": "uncovered: pure-core implementation exists (1 symbol(s)) and 19 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=open.",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 19/19 vectors (pass 19, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-server/src/game_server/seven_signs.rs::seven_signs_bypass"
         ],
         "runtime": []
       },
-      "blocking": false,
-      "executed": false,
-      "status": "not-executed",
+      "blocking": true,
+      "executed": true,
+      "status": "pass",
       "reasons": [
-        "no executor mapped (no existing test and no adapter)"
+        "adapter: 19/19 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 19,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 0,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterHandled": 19,
+        "adapterSupported": 19,
+        "unionLowerBound": 19,
+        "unionUpperBound": 19
       },
       "oracleFiles": [
         "oracle-vectors/seven-signs.json"
@@ -33314,12 +32825,12 @@
         "doNotTreatAsFinal": false
       },
       "adapter": {
-        "expected": false,
-        "hasAdapter": false,
+        "expected": true,
+        "hasAdapter": true,
         "vectors": 19,
-        "executed": 0,
-        "supported": 0,
-        "pass": 0,
+        "executed": 19,
+        "supported": 19,
+        "pass": 19,
         "fail": 0,
         "unsupported": 0,
         "allUnsupported": false
@@ -33339,13 +32850,13 @@
       "ruleId": "seven_signs.cycle_periods",
       "domain": "D6",
       "title": "Seven Signs cycle periods, transitions and carry-over",
-      "conformanceClass": "uncovered",
-      "handoffPriority": "P1",
+      "conformanceClass": "vector-executable",
+      "handoffPriority": "none",
       "classification": "modeled-invariant",
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/333",
       "knownDivergences": 1,
-      "reason": "uncovered: pure-core implementation exists (2 symbol(s)) and 12 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial.",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 9/12 vectors (pass 9, fail 0, unsupported 3).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-server/src/game_server/seven_signs.rs::advance",
@@ -33354,19 +32865,19 @@
         "runtime": []
       },
       "blocking": false,
-      "executed": false,
-      "status": "not-executed",
+      "executed": true,
+      "status": "unsupported",
       "reasons": [
-        "no executor mapped (no existing test and no adapter)"
+        "adapter: 3 vector(s) unsupported"
       ],
       "oracleVectors": {
         "total": 12,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 0,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterHandled": 12,
+        "adapterSupported": 9,
+        "unionLowerBound": 9,
+        "unionUpperBound": 9
       },
       "oracleFiles": [
         "oracle-vectors/seven-signs.json"
@@ -33374,7 +32885,26 @@
       "referenceDivergenceIds": [
         "seven_signs.cycle_periods#1"
       ],
-      "divergenceAssessment": null,
+      "divergenceAssessment": {
+        "kind": "unsupported",
+        "verdict": "unsupported",
+        "label": "adapter limitation (not a mismatch)",
+        "matchingDivergenceIds": [
+          "seven_signs.cycle_periods#1"
+        ],
+        "crosswalkApplied": false,
+        "issue": null,
+        "note": "adapter limitation (not a mismatch); related documented divergence(s): seven_signs.cycle_periods#1",
+        "divergences": [
+          {
+            "id": "seven_signs.cycle_periods#1",
+            "classification": "reference_divergence",
+            "severity": "medium",
+            "summary": "C4 client data and both pinned emulators use server local time for the Monday 18:00 weekly boundary with 15-minute prepare/results pauses and a two-week cycle; pre-cutover JS matches local time while native Rust uses UTC. Record local time as canonical and decide/fix native parity; runtime gap #333.",
+            "issue": "https://github.com/TON14/L2Solo/issues/333"
+          }
+        ]
+      },
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -33382,14 +32912,14 @@
         "doNotTreatAsFinal": false
       },
       "adapter": {
-        "expected": false,
-        "hasAdapter": false,
+        "expected": true,
+        "hasAdapter": true,
         "vectors": 12,
-        "executed": 0,
-        "supported": 0,
-        "pass": 0,
+        "executed": 12,
+        "supported": 9,
+        "pass": 9,
         "fail": 0,
-        "unsupported": 0,
+        "unsupported": 3,
         "allUnsupported": false
       },
       "existingTests": {
@@ -33407,13 +32937,13 @@
       "ruleId": "seven_signs.dungeon_access",
       "domain": "D6",
       "title": "Seven Signs dungeon, chamber and NPC access gating",
-      "conformanceClass": "runtime-path",
-      "handoffPriority": "P0",
+      "conformanceClass": "vector-executable",
+      "handoffPriority": "none",
       "classification": "modeled-invariant",
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/333",
       "knownDivergences": 0,
-      "reason": "runtime-path: no pure-core executor (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); runtime implementation exists (1 symbol(s)) and needs a headless l2-server + TCP player client + temp SQLite DB (clan/siege/event state) harness. gapStatus=open.",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 7/8 vectors (pass 7, fail 0, unsupported 1).",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -33421,25 +32951,34 @@
         ]
       },
       "blocking": false,
-      "executed": false,
-      "status": "not-executed",
+      "executed": true,
+      "status": "unsupported",
       "reasons": [
-        "no executor mapped (no existing test and no adapter)"
+        "adapter: 1 vector(s) unsupported"
       ],
       "oracleVectors": {
         "total": 8,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 0,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterHandled": 8,
+        "adapterSupported": 7,
+        "unionLowerBound": 7,
+        "unionUpperBound": 7
       },
       "oracleFiles": [
         "oracle-vectors/seven-signs.json"
       ],
       "referenceDivergenceIds": [],
-      "divergenceAssessment": null,
+      "divergenceAssessment": {
+        "kind": "unsupported",
+        "verdict": "unsupported",
+        "label": "adapter limitation (not a mismatch)",
+        "matchingDivergenceIds": [],
+        "crosswalkApplied": false,
+        "issue": null,
+        "note": "adapter limitation (not a mismatch); no matching reference divergence",
+        "divergences": []
+      },
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -33447,14 +32986,14 @@
         "doNotTreatAsFinal": false
       },
       "adapter": {
-        "expected": false,
-        "hasAdapter": false,
+        "expected": true,
+        "hasAdapter": true,
         "vectors": 8,
-        "executed": 0,
-        "supported": 0,
-        "pass": 0,
+        "executed": 8,
+        "supported": 7,
+        "pass": 7,
         "fail": 0,
-        "unsupported": 0,
+        "unsupported": 1,
         "allUnsupported": false
       },
       "existingTests": {
@@ -33472,33 +33011,33 @@
       "ruleId": "seven_signs.faction_join",
       "domain": "D6",
       "title": "Seven Signs faction join gates and Dawn fee/certificate",
-      "conformanceClass": "uncovered",
-      "handoffPriority": "P1",
+      "conformanceClass": "vector-executable",
+      "handoffPriority": "none",
       "classification": "modeled-invariant",
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/333",
       "knownDivergences": 0,
-      "reason": "uncovered: pure-core implementation exists (1 symbol(s)) and 14 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial.",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 14/14 vectors (pass 14, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-server/src/game_server/seven_signs.rs::seven_signs_bypass"
         ],
         "runtime": []
       },
-      "blocking": false,
-      "executed": false,
-      "status": "not-executed",
+      "blocking": true,
+      "executed": true,
+      "status": "pass",
       "reasons": [
-        "no executor mapped (no existing test and no adapter)"
+        "adapter: 14/14 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 14,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 0,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterHandled": 14,
+        "adapterSupported": 14,
+        "unionLowerBound": 14,
+        "unionUpperBound": 14
       },
       "oracleFiles": [
         "oracle-vectors/seven-signs.json"
@@ -33512,12 +33051,12 @@
         "doNotTreatAsFinal": false
       },
       "adapter": {
-        "expected": false,
-        "hasAdapter": false,
+        "expected": true,
+        "hasAdapter": true,
         "vectors": 14,
-        "executed": 0,
-        "supported": 0,
-        "pass": 0,
+        "executed": 14,
+        "supported": 14,
+        "pass": 14,
         "fail": 0,
         "unsupported": 0,
         "allUnsupported": false
@@ -33537,13 +33076,13 @@
       "ruleId": "seven_signs.festival_round",
       "domain": "D6",
       "title": "Seven Signs festival brackets, window, admission, scoring and prizes",
-      "conformanceClass": "runtime-path",
-      "handoffPriority": "P0",
+      "conformanceClass": "vector-executable",
+      "handoffPriority": "none",
       "classification": "tested-only",
       "leanStatus": "proven-component",
       "issue": "https://github.com/TON14/L2Solo/issues/333",
       "knownDivergences": 0,
-      "reason": "runtime-path: no pure-core executor (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); runtime implementation exists (1 symbol(s)) and needs a headless l2-server + TCP player client + temp SQLite DB (clan/siege/event state) harness. gapStatus=open.",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 22/23 vectors (pass 22, fail 0, unsupported 1).",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -33551,25 +33090,34 @@
         ]
       },
       "blocking": false,
-      "executed": false,
-      "status": "not-executed",
+      "executed": true,
+      "status": "unsupported",
       "reasons": [
-        "no executor mapped (no existing test and no adapter)"
+        "adapter: 1 vector(s) unsupported"
       ],
       "oracleVectors": {
         "total": 23,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 0,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterHandled": 23,
+        "adapterSupported": 22,
+        "unionLowerBound": 22,
+        "unionUpperBound": 22
       },
       "oracleFiles": [
         "oracle-vectors/seven-signs.json"
       ],
       "referenceDivergenceIds": [],
-      "divergenceAssessment": null,
+      "divergenceAssessment": {
+        "kind": "unsupported",
+        "verdict": "unsupported",
+        "label": "adapter limitation (not a mismatch)",
+        "matchingDivergenceIds": [],
+        "crosswalkApplied": false,
+        "issue": null,
+        "note": "adapter limitation (not a mismatch); no matching reference divergence",
+        "divergences": []
+      },
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -33577,14 +33125,14 @@
         "doNotTreatAsFinal": false
       },
       "adapter": {
-        "expected": false,
-        "hasAdapter": false,
+        "expected": true,
+        "hasAdapter": true,
         "vectors": 23,
-        "executed": 0,
-        "supported": 0,
-        "pass": 0,
+        "executed": 23,
+        "supported": 22,
+        "pass": 22,
         "fail": 0,
-        "unsupported": 0,
+        "unsupported": 1,
         "allUnsupported": false
       },
       "existingTests": {
@@ -33730,13 +33278,13 @@
       "ruleId": "seven_signs.record_item",
       "domain": "D6",
       "title": "Record of Seven Signs purchase and use",
-      "conformanceClass": "runtime-path",
-      "handoffPriority": "P1",
+      "conformanceClass": "vector-executable",
+      "handoffPriority": "none",
       "classification": "modeled-invariant",
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/333",
       "knownDivergences": 0,
-      "reason": "runtime-path: no pure-core executor (rustImpl.pureCore is empty; no executable existing-test or adapter coverage); runtime implementation exists (2 symbol(s)) and needs a headless l2-server + TCP player client + temp SQLite DB (clan/siege/event state) harness. gapStatus=partial.",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 4/5 vectors (pass 4, fail 0, unsupported 1).",
       "rustImpl": {
         "pureCore": [],
         "runtime": [
@@ -33745,25 +33293,34 @@
         ]
       },
       "blocking": false,
-      "executed": false,
-      "status": "not-executed",
+      "executed": true,
+      "status": "unsupported",
       "reasons": [
-        "no executor mapped (no existing test and no adapter)"
+        "adapter: 1 vector(s) unsupported"
       ],
       "oracleVectors": {
         "total": 5,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 0,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterHandled": 5,
+        "adapterSupported": 4,
+        "unionLowerBound": 4,
+        "unionUpperBound": 4
       },
       "oracleFiles": [
         "oracle-vectors/seven-signs.json"
       ],
       "referenceDivergenceIds": [],
-      "divergenceAssessment": null,
+      "divergenceAssessment": {
+        "kind": "unsupported",
+        "verdict": "unsupported",
+        "label": "adapter limitation (not a mismatch)",
+        "matchingDivergenceIds": [],
+        "crosswalkApplied": false,
+        "issue": null,
+        "note": "adapter limitation (not a mismatch); no matching reference divergence",
+        "divergences": []
+      },
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -33771,14 +33328,14 @@
         "doNotTreatAsFinal": false
       },
       "adapter": {
-        "expected": false,
-        "hasAdapter": false,
+        "expected": true,
+        "hasAdapter": true,
         "vectors": 5,
-        "executed": 0,
-        "supported": 0,
-        "pass": 0,
+        "executed": 5,
+        "supported": 4,
+        "pass": 4,
         "fail": 0,
-        "unsupported": 0,
+        "unsupported": 1,
         "allUnsupported": false
       },
       "existingTests": {
@@ -33796,33 +33353,33 @@
       "ruleId": "seven_signs.standings_and_seals",
       "domain": "D6",
       "title": "Seven Signs standings, seal stone split, festival points and seal owners",
-      "conformanceClass": "uncovered",
-      "handoffPriority": "P1",
+      "conformanceClass": "vector-executable",
+      "handoffPriority": "none",
       "classification": "modeled-invariant",
       "leanStatus": "proven",
       "issue": "https://github.com/TON14/L2Solo/issues/333",
       "knownDivergences": 0,
-      "reason": "uncovered: pure-core implementation exists (1 symbol(s)) and 13 oracle vectors exist, but existing Rust tests do not cover it and no supported adapter execution exists yet; adapter pending. gapStatus=partial.",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 13/13 vectors (pass 13, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-server/src/game_server/seven_signs.rs::team_standings"
         ],
         "runtime": []
       },
-      "blocking": false,
-      "executed": false,
-      "status": "not-executed",
+      "blocking": true,
+      "executed": true,
+      "status": "pass",
       "reasons": [
-        "no executor mapped (no existing test and no adapter)"
+        "adapter: 13/13 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 13,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
-        "adapterHandled": 0,
-        "adapterSupported": 0,
-        "unionLowerBound": 0,
-        "unionUpperBound": 0
+        "adapterHandled": 13,
+        "adapterSupported": 13,
+        "unionLowerBound": 13,
+        "unionUpperBound": 13
       },
       "oracleFiles": [
         "oracle-vectors/seven-signs.json"
@@ -33836,12 +33393,12 @@
         "doNotTreatAsFinal": false
       },
       "adapter": {
-        "expected": false,
-        "hasAdapter": false,
+        "expected": true,
+        "hasAdapter": true,
         "vectors": 13,
-        "executed": 0,
-        "supported": 0,
-        "pass": 0,
+        "executed": 13,
+        "supported": 13,
+        "pass": 13,
         "fail": 0,
         "unsupported": 0,
         "allUnsupported": false

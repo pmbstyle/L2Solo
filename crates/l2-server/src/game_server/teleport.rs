@@ -383,11 +383,7 @@ const GATEKEEPER_LISTS: &[(u32, &[(u32, &str)])] = &[
     ),
 ];
 
-/// NPCs offering Dimensional Diamond exchange (`data/Items/dimensional_diamond_exchanges.json`).
-const DIAMOND_EXCHANGE_NPCS: &[u32] = &[
-    7006, 7059, 7080, 7134, 7146, 7177, 7233, 7237, 7256, 7320, 7540, 7576, 7836, 7848, 7878,
-    7899, 8275, 8320,
-];
+use l2_siege_core::seven_signs::DIAMOND_EXCHANGE_NPCS;
 
 const CRUMA_DESTINATIONS: &[(u32, i32, i32, i32)] = &[
     (21, 17724, 114004, -11672),

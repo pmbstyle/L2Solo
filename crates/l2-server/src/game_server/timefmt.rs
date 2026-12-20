@@ -22,11 +22,6 @@ pub(super) fn utc_day(ms: i64) -> i64 {
     floor_div(ms, DAY_MS)
 }
 
-/// JS `Date.prototype.getDay()` convention: 0 = Sunday .. 6 = Saturday.
-pub(super) fn day_of_week(ms: i64) -> i64 {
-    (utc_day(ms) + 4).rem_euclid(7)
-}
-
 /// (year, month 1..12, day 1..31) from days since epoch.
 pub(super) fn civil_from_days(z: i64) -> (i64, u32, u32) {
     let z = z + 719_468;

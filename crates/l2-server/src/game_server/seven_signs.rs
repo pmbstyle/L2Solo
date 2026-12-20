@@ -8,18 +8,17 @@ use l2_c4_protocol::ssq_status::{
     encode_ssq_status_page2, encode_ssq_status_page3, encode_ssq_status_page4,
 };
 
+use l2_siege_core::seven_signs::{
+    self as ssq_core, compute_standings, strife_owner, SsqPlayerRecord, FESTIVAL_POINTS,
+    SIDE_DAWN, SIDE_DUSK,
+};
+pub(super) use l2_siege_core::seven_signs::{SSQ_COMPETE, SSQ_PREPARE, SSQ_RESULTS, SSQ_VALIDATE};
+
 use crate::config::SevenSignsConfig;
 
 use super::*;
 
-pub(super) const SSQ_PREPARE: u8 = 0;
-pub(super) const SSQ_COMPETE: u8 = 1;
-pub(super) const SSQ_RESULTS: u8 = 2;
-pub(super) const SSQ_VALIDATE: u8 = 3;
-const SIDE_DUSK: u8 = 1;
-const SIDE_DAWN: u8 = 2;
 const PERIOD_MESSAGES: [i32; 4] = [1183, 1176, 1184, 1177];
-const FESTIVAL_POINTS: [i32; 5] = [60, 70, 100, 120, 150];
 const SEAL_NAMES: [&str; 4] = ["Closed", "Avarice", "Gnosis", "Strife"];
 const SIDE_NAMES: [&str; 3] = ["None", "Dusk", "Dawn"];
 
@@ -30,16 +29,6 @@ pub(super) struct SsqPlayer {
     pub count: i32,
     pub credit: i32,
     pub bonus: i32,
-}
-
-#[derive(Clone, Debug, Default)]
-struct TeamStats {
-    members: i32,
-    votes: [i32; 4],
-    raw: i64,
-    stones: i32,
-    total: i32,
-    percent: [i32; 4],
 }
 
 #[derive(Clone, Debug, Default)]
@@ -66,37 +55,16 @@ fn period_name(period: u8) -> &'static str {
 }
 
 fn pause_ms(cfg: &SevenSignsConfig) -> i64 {
-    if cfg.phase_minutes > 0 {
-        (i64::from(cfg.phase_minutes) * 60_000 / 20).min(15 * 60_000)
-    } else {
-        15 * 60_000
-    }
+    ssq_core::pause_ms(cfg.phase_minutes)
 }
 
 /// JS `Rules.monday(now, hour)` computed in UTC.
 fn monday_start(now_ms: i64, hour: u8) -> i64 {
-    let day = timefmt::utc_day(now_ms);
-    let dow = timefmt::day_of_week(now_ms); // 0 = Sunday
-    let monday_day = day - ((dow + 6) % 7);
-    let start = monday_day * timefmt::DAY_MS + i64::from(hour) * timefmt::HOUR_MS;
-    if start > now_ms {
-        start - 7 * timefmt::DAY_MS
-    } else {
-        start
-    }
+    ssq_core::monday_start_utc(now_ms, hour)
 }
 
 fn next_week(start_ms: i64, cfg: &SevenSignsConfig) -> i64 {
-    if cfg.phase_minutes > 0 {
-        return start_ms + i64::from(cfg.phase_minutes) * 60_000;
-    }
-    // Next Monday at changeHour (UTC).
-    let day = timefmt::utc_day(start_ms);
-    let dow = timefmt::day_of_week(start_ms);
-    let rem = (8 - dow).rem_euclid(7);
-    let add = if rem == 0 { 7 } else { rem };
-    let next_day = day + add;
-    next_day * timefmt::DAY_MS + i64::from(cfg.change_hour) * timefmt::HOUR_MS
+    ssq_core::next_week_ms(start_ms, cfg.phase_minutes, cfg.change_hour)
 }
 
 impl SevenSignsState {
@@ -104,11 +72,7 @@ impl SevenSignsState {
     /// controls the Strife seal during seal validation, otherwise 0. The castle
     /// tax ceiling maps this to `[15, 5, 25][strife]`.
     pub(super) fn strife(&self) -> u8 {
-        if self.period == SSQ_VALIDATE && self.winner != 0 && self.owners[3] == self.winner {
-            self.owners[3]
-        } else {
-            0
-        }
+        strife_owner(self.period, self.winner, self.owners)
     }
 
     pub(super) fn initialize(&mut self, cfg: &SevenSignsConfig, now_ms: i64) {
@@ -143,35 +107,11 @@ impl SevenSignsState {
             self.next_ms += pause_ms(cfg);
             if self.period == SSQ_COMPETE {
                 self.period = SSQ_RESULTS;
-                let (dusk, dawn) = self.team_standings();
-                self.winner = if dusk.total == dawn.total {
-                    0
-                } else if dusk.total > dawn.total {
-                    SIDE_DUSK
-                } else {
-                    SIDE_DAWN
-                };
-                let old_owners = self.owners;
-                let mut owners = [0u8; 4];
-                if self.winner != 0 {
-                    for seal in 1..=3usize {
-                        let percent = if self.winner == SIDE_DUSK {
-                            dusk.percent[seal]
-                        } else {
-                            dawn.percent[seal]
-                        };
-                        let threshold = if old_owners[seal] == self.winner {
-                            10
-                        } else {
-                            35
-                        };
-                        if percent >= threshold {
-                            owners[seal] = self.winner;
-                        }
-                    }
-                }
-                self.previous_owners = Some(old_owners);
-                self.owners = owners;
+                let records = self.core_records();
+                let outcome = compute_standings(&records, &std::collections::BTreeMap::new(), self.owners);
+                self.winner = outcome.winner;
+                self.previous_owners = Some(self.owners);
+                self.owners = outcome.owners;
             } else {
                 self.period = SSQ_PREPARE;
                 self.cycle = self.cycle.saturating_add(1);
@@ -179,75 +119,59 @@ impl SevenSignsState {
                 self.previous_owners = None;
                 // Carry only players who still have credit/bonus into the new
                 // cycle; their side/seal choices reset like the JS Rules.advance.
-                self.players = self
-                    .players
-                    .drain()
-                    .filter_map(|(id, p)| {
-                        if p.credit != 0 || p.bonus != 0 {
-                            Some((
-                                id,
-                                SsqPlayer {
-                                    side: 0,
-                                    seal: 0,
-                                    count: p.count,
-                                    credit: p.credit,
-                                    bonus: p.bonus,
-                                },
-                            ))
-                        } else {
-                            None
-                        }
+                let carried = ssq_core::carry_over_unclaimed_players(&self.core_records());
+                self.players = carried
+                    .into_iter()
+                    .map(|(id, p)| {
+                        (
+                            id,
+                            SsqPlayer {
+                                side: p.side,
+                                seal: p.seal,
+                                count: p.count as i32,
+                                credit: p.credit as i32,
+                                bonus: p.bonus as i32,
+                            },
+                        )
                     })
                     .collect();
             }
         }
     }
 
-    fn team_standings(&self) -> (TeamStats, TeamStats) {
-        let mut dusk = TeamStats::default();
-        let mut dawn = TeamStats::default();
-        let mut dusk_raw: i64 = 0;
-        let mut dawn_raw: i64 = 0;
-        for p in self.players.values() {
-            let team = if p.side == SIDE_DUSK {
-                &mut dusk
-            } else if p.side == SIDE_DAWN {
-                &mut dawn
-            } else {
-                continue;
-            };
-            team.members += 1;
-            let seal = usize::from(p.seal.min(3));
-            if seal > 0 {
-                team.votes[seal] += 1;
-            }
-            team.raw += i64::from(p.count);
-            if p.side == SIDE_DUSK {
-                dusk_raw += i64::from(p.count);
-            } else {
-                dawn_raw += i64::from(p.count);
-            }
-        }
-        let total_raw = (dusk_raw + dawn_raw).max(1);
-        let dusk_stones = (500.0 * dusk_raw as f64 / total_raw as f64).round() as i32;
-        let dawn_stones = (500.0 * dawn_raw as f64 / total_raw as f64).round() as i32;
-        for (team, stones) in [(&mut dusk, dusk_stones), (&mut dawn, dawn_stones)] {
-            team.stones = stones;
-            team.total = stones;
-            for seal in 1..=3usize {
-                team.percent[seal] = (100.0 * team.votes[seal] as f64
-                    / (team.members.max(1) as f64))
-                    .round() as i32;
-            }
-        }
-        (dusk, dawn)
+    fn core_records(&self) -> std::collections::BTreeMap<i64, SsqPlayerRecord> {
+        self.players
+            .iter()
+            .map(|(&id, p)| {
+                (
+                    id,
+                    SsqPlayerRecord {
+                        side: p.side,
+                        seal: p.seal,
+                        contribution: i64::from(p.count),
+                        credit: i64::from(p.credit),
+                        bonus: i64::from(p.bonus),
+                        count: i64::from(p.count),
+                    },
+                )
+            })
+            .collect()
+    }
+
+    fn team_standings(&self) -> (ssq_core::TeamStandings, ssq_core::TeamStandings) {
+        let outcome = compute_standings(
+            &self.core_records(),
+            &std::collections::BTreeMap::new(),
+            self.owners,
+        );
+        (outcome.dusk, outcome.dawn)
     }
 
     fn status_page1(&self, actor_id: i64, now_ms: i64) -> Vec<u8> {
         let p = self.players.get(&actor_id).cloned().unwrap_or_default();
         let (dusk_team, dawn_team) = self.team_standings();
-        let dusk_stones = dusk_team.stones;
-        let dawn_stones = dawn_team.stones;
+        let dusk_stones = dusk_team.stones as i32;
+        let dawn_stones = dawn_team.stones as i32;
         let total = dusk_stones + dawn_stones;
         let dusk_percent = if total > 0 {
             (100.0 * dusk_stones as f64 / total as f64).round() as u8
@@ -507,18 +431,33 @@ pub(super) fn seven_signs_bypass(
                     .get(2)
                     .and_then(|v| v.parse::<u8>().ok())
                     .filter(|v| (1..=3).contains(v));
-                if state.sim.seven_signs.period == SSQ_COMPETE {
-                    let entry = state
+                if let Some(seal) = seal {
+                    let period = state.sim.seven_signs.period;
+                    let existing_side = state
                         .sim
                         .seven_signs
                         .players
-                        .entry(actor_id)
-                        .or_default();
-                    if entry.side == 0 {
-                        if let Some(seal) = seal {
-                            entry.side = side;
-                            entry.seal = seal;
-                        }
+                        .get(&actor_id)
+                        .map_or(0, |p| p.side);
+                    if let Ok(out) = ssq_core::check_faction_join(
+                        period,
+                        side,
+                        seal,
+                        1,
+                        false,
+                        false,
+                        false,
+                        0,
+                        existing_side,
+                    ) {
+                        let entry = state
+                            .sim
+                            .seven_signs
+                            .players
+                            .entry(actor_id)
+                            .or_default();
+                        entry.side = out.side;
+                        entry.seal = out.seal;
                     }
                 }
                 let html = dialog_html(&state.sim.seven_signs, &cfg, &npc_name, side, actor_id);
