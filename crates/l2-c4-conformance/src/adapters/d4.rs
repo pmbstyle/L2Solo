@@ -101,6 +101,7 @@ pub fn adapter(rule: &str) -> Option<AdapterFn> {
         "restart.location_flags" => Some(restart_location_flags),
         "spawn.day_night_period" => Some(spawn_day_night_period),
         "spawn.corpse_decay" => Some(spawn_corpse_decay),
+        "spawn.respawn_delay" => Some(spawn_respawn_delay),
         "npc.ai.combat_skill_choice" => Some(npc_ai_combat_skill_choice),
         "npc.ai.control_suspend" => Some(npc_ai_control_suspend),
         _ => None,
@@ -1735,6 +1736,41 @@ fn spawn_corpse_decay(vector: &Value) -> Outcome {
     } else {
         return Outcome::Unsupported("spawn.corpse_decay: unrecognized shape".into());
     };
+    let mut diffs = Vec::new();
+    cmp_value("out", expected, &actual, &mut diffs);
+    finish(diffs)
+}
+
+fn spawn_respawn_delay(vector: &Value) -> Outcome {
+    use l2_world_data::spawn::compute_respawn_delay_ms;
+    let Some(inputs) = inputs_of(vector) else {
+        return Outcome::Unsupported("missing inputs".to_string());
+    };
+    let Some(expected) = expected_of(vector) else {
+        return Outcome::Unsupported("missing expected".to_string());
+    };
+    let (Some(respawn_sec), Some(bias_sec), Some(random_01)) = (
+        f(inputs, "respawnSec"),
+        f(inputs, "biasSec"),
+        f(inputs, "random"),
+    ) else {
+        return Outcome::Unsupported("spawn.respawn_delay: missing respawnSec/biasSec/random".into());
+    };
+    if !respawn_sec.is_finite()
+        || !bias_sec.is_finite()
+        || bias_sec < 0.0
+        || !random_01.is_finite()
+        || !(0.0..=1.0).contains(&random_01)
+    {
+        return Outcome::Unsupported(
+            "spawn.respawn_delay: out-of-range or non-finite input".into(),
+        );
+    }
+    let (delay_ms, should_respawn) = compute_respawn_delay_ms(respawn_sec, bias_sec, random_01);
+    let actual = json!({
+        "delayMs": delay_ms,
+        "shouldRespawn": should_respawn,
+    });
     let mut diffs = Vec::new();
     cmp_value("out", expected, &actual, &mut diffs);
     finish(diffs)

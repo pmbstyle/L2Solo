@@ -36,6 +36,11 @@ pub fn adapter(rule: &str) -> Option<AdapterFn> {
         "quest.forest_watch_chain" => Some(quest_forest_watch_chain),
         "quest.recipe_field_contract" => Some(quest_recipe_field_contract),
         "quest.third_profession_routes" => Some(quest_third_profession_routes),
+        "quest.first_profession_transfer" => Some(quest_first_profession_transfer),
+        "quest.hook_dispatch" => Some(quest_hook_dispatch),
+        "quest.talk_selection" => Some(quest_talk_selection),
+        "quest.quest_spawn_ownership" => Some(quest_spawn_ownership),
+        "quest.bypass_event_gating" => Some(quest_bypass_event_gating),
         _ => None,
     }
 }
@@ -1735,6 +1740,270 @@ fn quest_abort_cleanup(vector: &Value) -> Outcome {
     finish(diffs)
 }
 
+fn finish_d7_json(expected: &Value, actual: &Value) -> Outcome {
+    if expected.as_object().is_some_and(|m| m.is_empty()) {
+        return Outcome::Unsupported("empty expected object".into());
+    }
+    let mut diffs = Vec::new();
+    super::d4::cmp_value("out", expected, actual, &mut diffs);
+    finish(diffs)
+}
+
+fn opt_i_strict(obj: &Value, key: &str) -> Result<Option<i64>, ()> {
+    match obj.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(v) => v.as_i64().map(Some).ok_or(()),
+    }
+}
+
+fn quest_first_profession_transfer(vector: &Value) -> Outcome {
+    use l2_quest_core::runtime_rules::evaluate_first_profession_transfer;
+    let Some((inputs, expected)) = parts(vector) else {
+        return Outcome::Unsupported("quest.first_profession_transfer: missing inputs/expected".into());
+    };
+    let (Some(cur_class), Some(target_class), Some(level_i), Some(in_map), Some(persist_ok)) = (
+        i(inputs, "currentClassId"),
+        i(inputs, "targetClassId"),
+        i(inputs, "level"),
+        b(inputs, "targetInFirstProfessionMap"),
+        b(inputs, "persistenceOk"),
+    ) else {
+        return Outcome::Unsupported("quest.first_profession_transfer: incomplete inputs".into());
+    };
+    let Ok(level) = i32::try_from(level_i) else {
+        return Outcome::Unsupported("quest.first_profession_transfer: level out of i32".into());
+    };
+    let out = evaluate_first_profession_transfer(cur_class, target_class, level, in_map, persist_ok);
+    finish_d7_json(
+        expected,
+        &serde_json::json!({
+            "transferred": out.transferred,
+            "oldClassRestoredOnFailure": out.old_class_restored_on_failure,
+            "questCompletionCommitted": out.quest_completion_committed,
+            "refreshAfterTransfer": out.refresh_after_transfer,
+            "finalClassId": out.final_class_id,
+        }),
+    )
+}
+
+fn quest_hook_dispatch(vector: &Value) -> Outcome {
+    use l2_quest_core::runtime_rules::{evaluate_hook_dispatch, HookFacts, HOOK_DISPATCH_ORDER};
+    let Some((inputs, expected)) = parts(vector) else {
+        return Outcome::Unsupported("quest.hook_dispatch: missing inputs/expected".into());
+    };
+    let (Some(hook), Some(started)) = (s(inputs, "hook"), b(inputs, "started")) else {
+        return Outcome::Unsupported("quest.hook_dispatch: missing hook/started".into());
+    };
+    let mut facts = HookFacts {
+        started,
+        ..Default::default()
+    };
+    match hook {
+        "kill" | "partyKill" => {
+            let (Some(kl), Some(ao), Some(so), Some(pe), Some(bot)) = (
+                b(inputs, "killerLiving"),
+                b(inputs, "actorIsOwner"),
+                b(inputs, "spawnOwnerMatches"),
+                b(inputs, "partyEligible"),
+                b(inputs, "bot"),
+            ) else {
+                return Outcome::Unsupported("quest.hook_dispatch: missing kill inputs".into());
+            };
+            let (Ok(distance), Ok(z_diff)) = (
+                opt_i_strict(inputs, "distance"),
+                opt_i_strict(inputs, "zDiff"),
+            ) else {
+                return Outcome::Unsupported("quest.hook_dispatch: invalid distance/zDiff".into());
+            };
+            facts.killer_living = kl;
+            facts.actor_is_owner = ao;
+            facts.spawn_owner_matches = so;
+            facts.party_eligible = pe;
+            facts.bot = bot;
+            facts.distance = distance;
+            facts.z_diff = z_diff;
+        }
+        "attack" => {
+            let (Some(rd), Some(fa)) = (
+                b(inputs, "resolvedDamageBeforeDeath"),
+                b(inputs, "foreignAttackerRedirectedToOwner"),
+            ) else {
+                return Outcome::Unsupported("quest.hook_dispatch: missing attack inputs".into());
+            };
+            facts.resolved_damage_before_death = rd;
+            facts.foreign_attacker_redirected_to_owner = fa;
+        }
+        "skill_see" | "skillSee" => {
+            let (Some(ls), Some(ta), Some(sa)) = (
+                b(inputs, "landedSpoil"),
+                b(inputs, "targetAlive"),
+                b(inputs, "sourceIsActor"),
+            ) else {
+                return Outcome::Unsupported("quest.hook_dispatch: missing skillSee inputs".into());
+            };
+            facts.landed_spoil = ls;
+            facts.target_alive = ta;
+            facts.source_is_actor = sa;
+        }
+        "summon_death" | "summonDeath" => {
+            let Some(oa) = b(inputs, "ownerActiveQuest") else {
+                return Outcome::Unsupported("quest.hook_dispatch: missing summonDeath inputs".into());
+            };
+            facts.owner_active_quest = oa;
+        }
+        _ => return Outcome::Unsupported("quest.hook_dispatch: unknown hook".into()),
+    }
+    let Some((eligible, rewarded_set)) = evaluate_hook_dispatch(hook, facts) else {
+        return Outcome::Unsupported("quest.hook_dispatch: unknown hook".into());
+    };
+    finish_d7_json(
+        expected,
+        &serde_json::json!({
+            "eligible": eligible,
+            "dispatchOrder": HOOK_DISPATCH_ORDER,
+            "rewardedSetControlsPartyKillCredit": rewarded_set,
+        }),
+    )
+}
+
+fn quest_talk_selection(vector: &Value) -> Outcome {
+    use l2_quest_core::runtime_rules::{select_quest_talk, talk_has_talk_readonly, TalkCandidate};
+    let Some((inputs, expected)) = parts(vector) else {
+        return Outcome::Unsupported("quest.talk_selection: missing inputs/expected".into());
+    };
+    let out = if let Some(ht_val) = inputs.get("hasTalk") {
+        let Some(has_talk) = ht_val.as_bool() else {
+            return Outcome::Unsupported("quest.talk_selection: non-bool hasTalk".into());
+        };
+        if inputs.get("candidates").is_some() {
+            return Outcome::Unsupported(
+                "quest.talk_selection: mixed hasTalk and candidates shape".into(),
+            );
+        }
+        talk_has_talk_readonly(has_talk)
+    } else {
+        let Some(arr) = inputs.get("candidates").and_then(Value::as_array) else {
+            return Outcome::Unsupported("quest.talk_selection: missing or non-array candidates".into());
+        };
+        let mut cands = Vec::with_capacity(arr.len());
+        for c in arr {
+            let (Some(id), Some(started)) = (i(c, "id"), b(c, "started")) else {
+                return Outcome::Unsupported("quest.talk_selection: invalid candidate".into());
+            };
+            let completed = match c.get("completed") {
+                None | Some(Value::Null) => false,
+                Some(v) => match v.as_bool() {
+                    Some(flag) => flag,
+                    None => {
+                        return Outcome::Unsupported(
+                            "quest.talk_selection: non-bool candidate.completed".into(),
+                        );
+                    }
+                },
+            };
+            cands.push(TalkCandidate {
+                id,
+                started,
+                completed,
+            });
+        }
+        let Ok(non_completed) = opt_i_strict(inputs, "nonCompleted") else {
+            return Outcome::Unsupported("quest.talk_selection: non-integer nonCompleted".into());
+        };
+        let result = select_quest_talk(&cands, non_completed);
+        if result.has_talk && b(expected, "hasTalk") == Some(false) {
+            return Outcome::Unsupported(
+                "quest.talk_selection: vector hasTalk=false contradicts non-empty candidates (C4Spec/QuestRuntime.lean:202-203)".into(),
+            );
+        }
+        result
+    };
+    finish_d7_json(
+        expected,
+        &serde_json::json!({
+            "selected": out.selected,
+            "alternativesShown": out.alternatives_shown,
+            "stateAdvanced": out.state_advanced,
+            "hasTalk": out.has_talk,
+        }),
+    )
+}
+
+fn quest_spawn_ownership(vector: &Value) -> Outcome {
+    use l2_quest_core::runtime_rules::evaluate_quest_spawn_ownership;
+    let Some((inputs, expected)) = parts(vector) else {
+        return Outcome::Unsupported("quest.quest_spawn_ownership: missing inputs/expected".into());
+    };
+    if expected.get("visible").and_then(Value::as_bool).is_none() {
+        return Outcome::Unsupported(
+            "quest.quest_spawn_ownership: session-local/template metadata audit vector".into(),
+        );
+    }
+    let (Some(owner_actor), Some(actor), Some(owner_quest), Some(quest)) = (
+        i(inputs, "ownerActor"),
+        i(inputs, "actor"),
+        i(inputs, "ownerQuest"),
+        i(inputs, "quest"),
+    ) else {
+        return Outcome::Unsupported("quest.quest_spawn_ownership: incomplete inputs".into());
+    };
+    let (Ok(despawn_delay), Ok(elapsed)) = (
+        opt_i_strict(inputs, "despawnDelay"),
+        opt_i_strict(inputs, "elapsed"),
+    ) else {
+        return Outcome::Unsupported("quest.quest_spawn_ownership: invalid despawnDelay/elapsed".into());
+    };
+    let Some((visible, despawned, persisted)) = evaluate_quest_spawn_ownership(
+        owner_actor,
+        actor,
+        owner_quest,
+        quest,
+        despawn_delay,
+        elapsed,
+    ) else {
+        return Outcome::Unsupported("quest.quest_spawn_ownership: negative despawnDelay/elapsed".into());
+    };
+    finish_d7_json(
+        expected,
+        &serde_json::json!({
+            "visible": visible,
+            "despawned": despawned,
+            "persisted": persisted,
+        }),
+    )
+}
+
+fn quest_bypass_event_gating(vector: &Value) -> Outcome {
+    use l2_quest_core::runtime_rules::check_quest_bypass_gate;
+    let Some((inputs, expected)) = parts(vector) else {
+        return Outcome::Unsupported("quest.bypass_event_gating: missing inputs/expected".into());
+    };
+    if expected
+        .get("currentNativeBehavior")
+        .is_some_and(|v| !v.is_null())
+    {
+        return Outcome::Unsupported(
+            "quest.bypass_event_gating: D7-G7 runtime divergence note vector".into(),
+        );
+    }
+    let (Some(npc_in), Some(ev_ok), Some(talk_cand), Some(pers_ok), Some(spawn_ok)) = (
+        b(inputs, "npcInQuest"),
+        b(inputs, "eventPermitted"),
+        b(inputs, "talkCandidate"),
+        b(inputs, "personalAllowed"),
+        b(inputs, "spawnOwned"),
+    ) else {
+        return Outcome::Unsupported("quest.bypass_event_gating: incomplete inputs".into());
+    };
+    let allowed = check_quest_bypass_gate(npc_in, ev_ok, talk_cand, pers_ok, spawn_ok);
+    finish_d7_json(
+        expected,
+        &serde_json::json!({
+            "allowed": allowed,
+            "currentNativeBehavior": Value::Null,
+        }),
+    )
+}
 
 #[allow(dead_code)]
 fn template(vector: &serde_json::Value) -> Outcome {

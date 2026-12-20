@@ -62,6 +62,34 @@ pub fn decay_failure_policy(failures: i64) -> (&'static str, i64) {
     }
 }
 
+/// Computes randomized NPC respawn delay in ms (`spawn.respawn_delay`).
+/// Returns `(delay_ms, should_respawn)`.
+#[inline]
+pub fn compute_respawn_delay_ms(respawn_sec: f64, bias_sec: f64, random_01: f64) -> (i64, bool) {
+    if !respawn_sec.is_finite() || respawn_sec <= 0.0 {
+        return (0, false);
+    }
+    let bias = if bias_sec.is_finite() && bias_sec > 0.0 {
+        bias_sec
+    } else {
+        0.0
+    };
+    let r = if random_01.is_finite() {
+        random_01.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let secs = (respawn_sec - bias + r * bias * 2.0).max(0.0);
+    let delay_ms = (secs * 1000.0).round();
+    if !delay_ms.is_finite() || delay_ms >= i64::MAX as f64 {
+        return (i64::MAX, true);
+    }
+    if delay_ms < 0.0 {
+        return (0, true);
+    }
+    (delay_ms as i64, true)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -81,5 +109,19 @@ mod tests {
         assert_eq!(effective_corpse_time_ms(500, false), 500);
         assert_eq!(decay_failure_policy(1), ("retry", 1_000));
         assert_eq!(decay_failure_policy(3), ("discard", 0));
+        assert_eq!(compute_respawn_delay_ms(60.0, 10.0, 0.0), (50_000, true));
+        assert_eq!(compute_respawn_delay_ms(60.0, 10.0, 0.5), (60_000, true));
+        assert_eq!(compute_respawn_delay_ms(60.0, 10.0, 0.999999), (70_000, true));
+        assert_eq!(compute_respawn_delay_ms(0.0, 0.0, 0.5), (0, false));
+        assert_eq!(compute_respawn_delay_ms(-10.0, 5.0, 0.5), (0, false));
+        assert_eq!(compute_respawn_delay_ms(f64::NAN, 5.0, 0.5), (0, false));
+        assert_eq!(compute_respawn_delay_ms(f64::INFINITY, 5.0, 0.5), (0, false));
+        assert_eq!(compute_respawn_delay_ms(60.0, -5.0, 0.5), (60_000, true));
+        assert_eq!(compute_respawn_delay_ms(60.0, f64::NAN, 0.5), (60_000, true));
+        assert_eq!(compute_respawn_delay_ms(60.0, 10.0, f64::NAN), (50_000, true));
+        assert_eq!(compute_respawn_delay_ms(60.0, 10.0, 2.0), (70_000, true));
+        assert_eq!(compute_respawn_delay_ms(60.0, 10.0, -1.0), (50_000, true));
+        assert_eq!(compute_respawn_delay_ms(f64::MAX, 0.0, 0.5), (i64::MAX, true));
+        assert_eq!(compute_respawn_delay_ms(1e18, 0.0, 0.5), (i64::MAX, true));
     }
 }

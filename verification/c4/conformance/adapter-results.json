@@ -2123,13 +2123,13 @@
       "vectors": 27
     },
     {
-      "executed": 0,
+      "executed": 6,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 5,
       "ruleId": "quest.bypass_event_gating",
-      "supported": 0,
-      "unsupported": 0,
+      "supported": 5,
+      "unsupported": 1,
       "vectors": 6
     },
     {
@@ -2233,12 +2233,12 @@
       "vectors": 6
     },
     {
-      "executed": 0,
+      "executed": 4,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 4,
       "ruleId": "quest.first_profession_transfer",
-      "supported": 0,
+      "supported": 4,
       "unsupported": 0,
       "vectors": 4
     },
@@ -2253,12 +2253,12 @@
       "vectors": 10
     },
     {
-      "executed": 0,
+      "executed": 8,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 8,
       "ruleId": "quest.hook_dispatch",
-      "supported": 0,
+      "supported": 8,
       "unsupported": 0,
       "vectors": 8
     },
@@ -2283,13 +2283,13 @@
       "vectors": 15
     },
     {
-      "executed": 0,
+      "executed": 6,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 4,
       "ruleId": "quest.quest_spawn_ownership",
-      "supported": 0,
-      "unsupported": 0,
+      "supported": 4,
+      "unsupported": 2,
       "vectors": 6
     },
     {
@@ -2326,20 +2326,20 @@
       "executed": 14,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 0,
+      "pass": 14,
       "ruleId": "quest.state_machine",
-      "supported": 0,
-      "unsupported": 14,
+      "supported": 14,
+      "unsupported": 0,
       "vectors": 14
     },
     {
-      "executed": 0,
+      "executed": 4,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 2,
       "ruleId": "quest.talk_selection",
-      "supported": 0,
-      "unsupported": 0,
+      "supported": 2,
+      "unsupported": 2,
       "vectors": 4
     },
     {
@@ -2823,13 +2823,13 @@
       "vectors": 25
     },
     {
-      "executed": 0,
+      "executed": 15,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 9,
       "ruleId": "siege.artifacts_and_capture",
-      "supported": 0,
-      "unsupported": 0,
+      "supported": 9,
+      "unsupported": 6,
       "vectors": 15
     },
     {
@@ -3113,12 +3113,12 @@
       "vectors": 11
     },
     {
-      "executed": 0,
+      "executed": 10,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 10,
       "ruleId": "spawn.respawn_delay",
-      "supported": 0,
+      "supported": 10,
       "unsupported": 0,
       "vectors": 10
     },
@@ -3436,14 +3436,14 @@
   "schemaVersion": 1,
   "tool": "l2-c4-conformance",
   "totals": {
-    "executed": 6602,
+    "executed": 6655,
     "fail": 11,
-    "pass": 5998,
+    "pass": 6054,
     "rules": 316,
-    "rulesWithAdapter": 242,
-    "rulesWithAdapterExecution": 235,
-    "supported": 6009,
-    "unsupported": 593,
+    "rulesWithAdapter": 249,
+    "rulesWithAdapterExecution": 243,
+    "supported": 6065,
+    "unsupported": 590,
     "vectors": 7428
   },
   "unsupported": [
@@ -5813,6 +5813,24 @@
     },
     {
       "file": "quest-runtime-state.json",
+      "message": "quest.talk_selection: vector hasTalk=false contradicts non-empty candidates (C4Spec/QuestRuntime.lean:202-203)",
+      "ruleId": "quest.talk_selection",
+      "vectorId": "talk-started-first"
+    },
+    {
+      "file": "quest-runtime-state.json",
+      "message": "quest.talk_selection: vector hasTalk=false contradicts non-empty candidates (C4Spec/QuestRuntime.lean:202-203)",
+      "ruleId": "quest.talk_selection",
+      "vectorId": "talk-not-started-candidates"
+    },
+    {
+      "file": "quest-runtime-state.json",
+      "message": "quest.bypass_event_gating: D7-G7 runtime divergence note vector",
+      "ruleId": "quest.bypass_event_gating",
+      "vectorId": "bypass-forged-show-quest-nonstart"
+    },
+    {
+      "file": "quest-runtime-state.json",
       "message": "non-started abort (status/missing-quest guard, stateUnchanged) is host QuestService behavior; declarative::on_abort has no status gate",
       "ruleId": "quest.abort_cleanup",
       "vectorId": "abort-abort-nonstarted"
@@ -5842,88 +5860,16 @@
       "vectorId": "abort-family-fallback-nonzero-counters"
     },
     {
-      "file": "quest-state.json",
-      "message": "quest CAS transition (compare state/revision/variables, bump revision, allow/deny write) lives only in private l2-server persistence::apply_quest_step (SQLite transaction); l2-quest-core exposes QuestStatus/QuestStepSpec types and per-quest handlers but no generic pure CAS transition function",
-      "ruleId": "quest.state_machine",
-      "vectorId": "cas-start-match"
+      "file": "quest-runtime-state.json",
+      "message": "quest.quest_spawn_ownership: session-local/template metadata audit vector",
+      "ruleId": "quest.quest_spawn_ownership",
+      "vectorId": "spawn-radar-session-local"
     },
     {
-      "file": "quest-state.json",
-      "message": "quest CAS transition (compare state/revision/variables, bump revision, allow/deny write) lives only in private l2-server persistence::apply_quest_step (SQLite transaction); l2-quest-core exposes QuestStatus/QuestStepSpec types and per-quest handlers but no generic pure CAS transition function",
-      "ruleId": "quest.state_machine",
-      "vectorId": "cas-revision-bumps-3-to-4"
-    },
-    {
-      "file": "quest-state.json",
-      "message": "quest CAS transition (compare state/revision/variables, bump revision, allow/deny write) lives only in private l2-server persistence::apply_quest_step (SQLite transaction); l2-quest-core exposes QuestStatus/QuestStepSpec types and per-quest handlers but no generic pure CAS transition function",
-      "ruleId": "quest.state_machine",
-      "vectorId": "cas-state-mismatch-no-write"
-    },
-    {
-      "file": "quest-state.json",
-      "message": "quest CAS transition (compare state/revision/variables, bump revision, allow/deny write) lives only in private l2-server persistence::apply_quest_step (SQLite transaction); l2-quest-core exposes QuestStatus/QuestStepSpec types and per-quest handlers but no generic pure CAS transition function",
-      "ruleId": "quest.state_machine",
-      "vectorId": "cas-variables-mismatch-no-write"
-    },
-    {
-      "file": "quest-state.json",
-      "message": "quest CAS transition (compare state/revision/variables, bump revision, allow/deny write) lives only in private l2-server persistence::apply_quest_step (SQLite transaction); l2-quest-core exposes QuestStatus/QuestStepSpec types and per-quest handlers but no generic pure CAS transition function",
-      "ruleId": "quest.state_machine",
-      "vectorId": "cas-revision-mismatch-no-write"
-    },
-    {
-      "file": "quest-state.json",
-      "message": "quest CAS transition (compare state/revision/variables, bump revision, allow/deny write) lives only in private l2-server persistence::apply_quest_step (SQLite transaction); l2-quest-core exposes QuestStatus/QuestStepSpec types and per-quest handlers but no generic pure CAS transition function",
-      "ruleId": "quest.state_machine",
-      "vectorId": "cas-complete-match"
-    },
-    {
-      "file": "quest-state.json",
-      "message": "generic quest exit transition (repeatable -> created with cleared variables, non-repeatable -> completed with kept variables, revision rules) is not exposed by a pure Rust function; declarative/scripted handlers encode finishing status only for individual quest definitions and on_abort is declarative-specific",
-      "ruleId": "quest.state_machine",
-      "vectorId": "exit-repeatable-resets"
-    },
-    {
-      "file": "quest-state.json",
-      "message": "generic quest exit transition (repeatable -> created with cleared variables, non-repeatable -> completed with kept variables, revision rules) is not exposed by a pure Rust function; declarative/scripted handlers encode finishing status only for individual quest definitions and on_abort is declarative-specific",
-      "ruleId": "quest.state_machine",
-      "vectorId": "exit-nonrepeatable-completes"
-    },
-    {
-      "file": "quest-state.json",
-      "message": "generic quest exit transition (repeatable -> created with cleared variables, non-repeatable -> completed with kept variables, revision rules) is not exposed by a pure Rust function; declarative/scripted handlers encode finishing status only for individual quest definitions and on_abort is declarative-specific",
-      "ruleId": "quest.state_machine",
-      "vectorId": "exit-nonrepeatable-keeps-receipt"
-    },
-    {
-      "file": "quest-state.json",
-      "message": "quest CAS transition (compare state/revision/variables, bump revision, allow/deny write) lives only in private l2-server persistence::apply_quest_step (SQLite transaction); l2-quest-core exposes QuestStatus/QuestStepSpec types and per-quest handlers but no generic pure CAS transition function",
-      "ruleId": "quest.state_machine",
-      "vectorId": "abort-resets-state-keeps-receipt"
-    },
-    {
-      "file": "quest-state.json",
-      "message": "canStart = status != completed is not exposed as a pure Rust predicate: QuestStatus has no can_start method, recipe_contract::can_start checks level/prerequisite instead of completed status, and declarative::can_talk intentionally allows completed quests",
-      "ruleId": "quest.state_machine",
-      "vectorId": "completed-cannot-restart"
-    },
-    {
-      "file": "quest-state.json",
-      "message": "canStart = status != completed is not exposed as a pure Rust predicate: QuestStatus has no can_start method, recipe_contract::can_start checks level/prerequisite instead of completed status, and declarative::can_talk intentionally allows completed quests",
-      "ruleId": "quest.state_machine",
-      "vectorId": "started-can-continue"
-    },
-    {
-      "file": "quest-state.json",
-      "message": "stale-character quest save guard (loaded actor id vs session actor id) lives only in private l2-server quest loading/persistence; no pure-core save/actor matching function exists",
-      "ruleId": "quest.state_machine",
-      "vectorId": "stale-character-save-dropped"
-    },
-    {
-      "file": "quest-state.json",
-      "message": "stale-character quest save guard (loaded actor id vs session actor id) lives only in private l2-server quest loading/persistence; no pure-core save/actor matching function exists",
-      "ruleId": "quest.state_machine",
-      "vectorId": "same-character-save-written"
+      "file": "quest-runtime-state.json",
+      "message": "quest.quest_spawn_ownership: session-local/template metadata audit vector",
+      "ruleId": "quest.quest_spawn_ownership",
+      "vectorId": "spawn-q501-chest-template"
     },
     {
       "file": "quest-state.json",
@@ -6320,6 +6266,42 @@
       "message": "siege participant/admitted derivation has no pure fn (l2-server Siege.Runtime); side() covers only the side truth table",
       "ruleId": "siege.side_and_participant",
       "vectorId": "participant-no-side"
+    },
+    {
+      "file": "siege-rules.json",
+      "message": "siege.artifacts_and_capture: atMostOneOwner castle-registry invariant not present in input",
+      "ruleId": "siege.artifacts_and_capture",
+      "vectorId": "capture-empty"
+    },
+    {
+      "file": "siege-rules.json",
+      "message": "siege.artifacts_and_capture: atMostOneOwner castle-registry invariant not present in input",
+      "ruleId": "siege.artifacts_and_capture",
+      "vectorId": "capture-single-own"
+    },
+    {
+      "file": "siege-rules.json",
+      "message": "siege.artifacts_and_capture: atMostOneOwner castle-registry invariant not present in input",
+      "ruleId": "siege.artifacts_and_capture",
+      "vectorId": "capture-single-other"
+    },
+    {
+      "file": "siege-rules.json",
+      "message": "siege.artifacts_and_capture: atMostOneOwner castle-registry invariant not present in input",
+      "ruleId": "siege.artifacts_and_capture",
+      "vectorId": "capture-multi-all-own"
+    },
+    {
+      "file": "siege-rules.json",
+      "message": "siege.artifacts_and_capture: atMostOneOwner castle-registry invariant not present in input",
+      "ruleId": "siege.artifacts_and_capture",
+      "vectorId": "capture-multi-mixed"
+    },
+    {
+      "file": "siege-rules.json",
+      "message": "siege.artifacts_and_capture: atMostOneOwner castle-registry invariant not present in input",
+      "ruleId": "siege.artifacts_and_capture",
+      "vectorId": "capture-multi-all-other"
     },
     {
       "file": "siege-rules.json",

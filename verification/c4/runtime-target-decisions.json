@@ -75,24 +75,24 @@
       "partial": 184
     },
     "conformanceClass": {
-      "vector-executable": 239,
+      "vector-executable": 247,
       "known-divergence": 38,
-      "runtime-path": 10,
-      "uncovered": 2,
+      "runtime-path": 3,
+      "uncovered": 1,
       "model-only": 10,
       "data-only": 17
     },
     "conformanceStatus": {
-      "pass": 153,
-      "unsupported": 87,
+      "pass": 157,
+      "unsupported": 90,
       "fail": 5,
-      "not-executed": 71
+      "not-executed": 64
     },
     "handoffPriority": {
-      "P0": 4,
-      "P1": 6,
-      "P2": 2,
-      "none": 304
+      "P0": 1,
+      "P1": 2,
+      "P2": 1,
+      "none": 312
     },
     "bridgedRules": 27,
     "bridgedProven": 25,
@@ -137,30 +137,30 @@
       "rulesAtTarget": 316
     },
     "conformance": {
-      "pass": 153,
+      "pass": 157,
       "fail": 5,
-      "unsupported": 87,
-      "notExecuted": 71
+      "unsupported": 90,
+      "notExecuted": 64
     },
     "adapter": {
-      "handled": 6602,
-      "supported": 6009,
-      "pass": 5998,
+      "handled": 6655,
+      "supported": 6065,
+      "pass": 6054,
       "fail": 11,
-      "unsupported": 593,
-      "rulesWithAdapter": 242,
-      "rulesWithAdapterExecution": 235,
-      "rulesAllUnsupported": 7
+      "unsupported": 590,
+      "rulesWithAdapter": 249,
+      "rulesWithAdapterExecution": 243,
+      "rulesAllUnsupported": 6
     },
     "existingOracle": {
       "executed": 549,
       "fileLevel": 626,
       "unionTotal": 7428,
-      "unionPct": 81.62,
-      "adapterSupportedPct": 80.9,
-      "adapterHandledPct": 88.88,
-      "unionLower": 6063,
-      "unionUpper": 6063
+      "unionPct": 82.38,
+      "adapterSupportedPct": 81.65,
+      "adapterHandledPct": 89.59,
+      "unionLower": 6119,
+      "unionUpper": 6119
     },
     "existingTests": {
       "binaries": 6,
@@ -184,7 +184,7 @@
       "unapplied": 0
     },
     "blocking": {
-      "rules": 153,
+      "rules": 157,
       "status": "pass",
       "violations": 0,
       "existingTestsPass": true

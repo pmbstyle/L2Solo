@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "note": "Stable passing rule groups promoted to blocking (advisory first). A rule or cohesive group may be promoted here only after it passes consistently in the C4 conformance workflow (adapter supported verdict with zero fail/unsupported, linked existing tests green). --blocking exits 1 when any listed rule has fail/unsupported/missing executor result, or when any existing C4 Rust conformance test fails. Keep rule ids sorted and matching rule-registry.json; the report and report provenance hash record the exact list. Current promoted set (153 rules): previous 150-rule set plus 3 strictly pure Wave S2 D1/D3/D6 rules. All mismatch, unsupported, all-unsupported and unadapted rules stay advisory.",
+  "note": "Stable passing rule groups promoted to blocking (advisory first). A rule or cohesive group may be promoted here only after it passes consistently in the C4 conformance workflow (adapter supported verdict with zero fail/unsupported, linked existing tests green). --blocking exits 1 when any listed rule has fail/unsupported/missing executor result, or when any existing C4 Rust conformance test fails. Keep rule ids sorted and matching rule-registry.json; the report and report provenance hash record the exact list. Current promoted set (157 rules): previous 153-rule set plus 4 strictly pure Wave T D1/D4/D7 rules. All mismatch, unsupported, all-unsupported and unadapted rules stay advisory.",
   "rules": [
     "adena.wire_cap",
     "aggro.spawn_grace",
@@ -100,9 +100,12 @@
     "quest.declarative_requirements",
     "quest.declarative_reward_choice",
     "quest.definition_integrity",
+    "quest.first_profession_transfer",
     "quest.forest_watch_chain",
+    "quest.hook_dispatch",
     "quest.kill_credit",
     "quest.reward_scaling",
+    "quest.state_machine",
     "regen.tick_formula",
     "req.bitmask_evaluator",
     "req.condition_flags",
@@ -134,6 +137,7 @@
     "skill.item_skill_use",
     "skillreq.weapon_mask_and_weapons_allowed",
     "sp.give_sp_skill",
+    "spawn.respawn_delay",
     "spoil.chance_and_amount",
     "stack.split_merge_cap",
     "stats.accuracy_evasion_crit_speed",
