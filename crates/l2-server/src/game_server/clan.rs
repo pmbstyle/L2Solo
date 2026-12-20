@@ -15,9 +15,8 @@ use super::*;
 use super::items::refresh_actor_equipment_and_stats;
 
 use l2_clan_core::lifecycle::{
-    check_clan_creation, check_clan_dissolve, check_clan_exit, check_clan_invite,
-    check_clan_invite_acceptance, check_set_clan_crest, check_set_clan_privileges,
-    check_set_clan_title,
+    check_clan_creation, check_clan_exit, check_clan_invite, check_clan_invite_acceptance,
+    check_set_clan_crest, check_set_clan_privileges, check_set_clan_title, evaluate_clan_dissolve,
 };
 
 fn actor_info(state: &WorldState, conn_id: u64) -> Option<(i64, String, i32, i64, i32)> {
@@ -315,20 +314,21 @@ fn dissolve_clan(
         clan_html(state, conn_id, "No clan.", outbound);
         return;
     }
-    let (clan, member_ids) = {
+    let (clan, member_ids, dissolve) = {
         let Ok(mut store) = runtime.store.lock() else {
             return;
         };
         let Some(clan) = store.clan_by_id(clan_id) else {
             return;
         };
-        if check_clan_dissolve(true, clan.leader_id == char_id, false).is_err() {
+        let dissolve = evaluate_clan_dissolve(true, clan.leader_id == char_id, false);
+        if !dissolve.ok {
             drop(store);
             clan_html(state, conn_id, "Only the clan leader may dissolve the clan.", outbound);
             return;
         }
         match store.dissolve_clan(clan_id, char_id) {
-            Ok(Some(ids)) => (clan, ids),
+            Ok(Some(ids)) => (clan, ids, dissolve),
             _ => {
                 drop(store);
                 clan_html(state, conn_id, "Failed to dissolve clan.", outbound);
@@ -353,8 +353,8 @@ fn dissolve_clan(
     for cid in &conns {
         if let Some(session) = state.sessions.get_mut(cid) {
             if let Some(actor) = session.actor.as_mut() {
-                actor.clan_id = 0;
-                actor.clan_privileges = 0;
+                actor.clan_id = dissolve.member_clan_id;
+                actor.clan_privileges = dissolve.member_privileges;
             }
         }
         queue_send(&mut state.sessions, *cid, &del_all, outbound);

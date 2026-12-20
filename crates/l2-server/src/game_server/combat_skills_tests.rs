@@ -2727,6 +2727,31 @@ fn melee_crit_damage_modifiers_and_critical_anger_follow_stats() {
     assert_eq!(damage, expected, "Critical Anger +248 on crit");
     let no_anger = expected_melee_damage(&stats, true, stats.crit_damage_add, spread, 39.0);
     assert!(damage > no_anger, "Critical Anger must raise a crit");
+    // Advance past hit_at_ms so the landed crit deducts the 12 HP Critical Anger self-cost.
+    let pending = w.session().combat.pending_hit.expect("pending Critical Anger hit");
+    assert_eq!(pending.critical_anger_hp_cost, 12.0);
+    let mut land_out = Vec::new();
+    super::combat::tick_combat(
+        &w.world_data,
+        &w.store,
+        &mut w.state,
+        pending.hit_at_ms,
+        &mut land_out,
+    );
+    let after_hp = f64::from(w.state.hot_world.get_entity(w.player_id).unwrap().hp);
+    assert!(
+        (after_hp - (hp - 12.0).max(1.0)).abs() < 1e-3,
+        "landed Stormbringer crit must deduct 12 HP (before={hp}, after={after_hp})"
+    );
+    let land_pkts = packets_of(&land_out);
+    assert!(
+        land_pkts.iter().any(|p| {
+            p.first().copied() == Some(0x0e)
+                && p.len() >= 5
+                && i32::from_le_bytes([p[1], p[2], p[3], p[4]]) == w.player_id as i32
+        }),
+        "landed Stormbringer crit must emit StatusUpdate for player"
+    );
 
     // (e) Same weapon at 12 HP or below gets no Critical Anger bonus.
     let mut w = build_world(
@@ -2757,6 +2782,30 @@ fn melee_crit_damage_modifiers_and_critical_anger_follow_stats() {
     let spread = rng.next_f64();
     let expected = expected_melee_damage(&stats, true, stats.crit_damage_add, spread, 39.0);
     assert_eq!(damage, expected, "no Critical Anger at <= 12 HP");
+    let low_pending = w.session().combat.pending_hit.expect("low-HP pending hit");
+    assert_eq!(low_pending.critical_anger_hp_cost, 0.0);
+    let mut low_land_out = Vec::new();
+    super::combat::tick_combat(
+        &w.world_data,
+        &w.store,
+        &mut w.state,
+        low_pending.hit_at_ms,
+        &mut low_land_out,
+    );
+    let low_after_hp = f64::from(w.state.hot_world.get_entity(w.player_id).unwrap().hp);
+    assert!(
+        (low_after_hp - hp).abs() < 1e-3,
+        "low-HP Stormbringer crit must not deduct HP (before={hp}, after={low_after_hp})"
+    );
+    let low_pkts = packets_of(&low_land_out);
+    assert!(
+        !low_pkts.iter().any(|p| {
+            p.first().copied() == Some(0x0e)
+                && p.len() >= 5
+                && i32::from_le_bytes([p[1], p[2], p[3], p[4]]) == w.player_id as i32
+        }),
+        "low-HP Stormbringer crit must not emit player StatusUpdate"
+    );
 }
 
 /// Shock Blast 361 and Spoil Crush 348 carry BaseCritRate 15: the hot generic

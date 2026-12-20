@@ -790,6 +790,15 @@ pub fn can_talk(def: &DeclarativeQuestDef, ctx: &ActorContext) -> bool {
     ctx.is_started() || ctx.is_completed() || identity(def, ctx)
 }
 
+/// NPC-scoped `can_talk` check enforcing that unstarted quests may only be
+/// opened/shown at `def.start_npc` (closes forged `show_quest` at non-start NPCs).
+pub fn can_talk_at(def: &DeclarativeQuestDef, ctx: &ActorContext, npc_id: i32) -> bool {
+    if !compiled_meta(def).npcs.contains(&npc_id) {
+        return false;
+    }
+    ctx.is_started() || ctx.is_completed() || (npc_id == def.start_npc && identity(def, ctx))
+}
+
 fn page(name: &str, text: &str) -> String {
     format!("<html><body>{name}:<br>{text}</body></html>")
 }
@@ -1591,7 +1600,10 @@ pub fn on_talk(
         };
     }
     if !ctx.is_started() {
-        if allowed(def, ctx) && npc_id == def.start_npc {
+        if npc_id != def.start_npc {
+            return QuestOutcome::None;
+        }
+        if allowed(def, ctx) {
             return QuestOutcome::HtmlOnly {
                 html: page(
                     &def.name,
@@ -3562,6 +3574,33 @@ mod tests {
             }
             other => panic!("expected retalk step, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn q325_unstarted_non_start_npc_cannot_talk_or_show_quest() {
+        let q325 = low_level_defs::find(325).unwrap();
+        let names = stub_names();
+        let mut zero_rng = || 0.0;
+        let mut ctx = base_ctx();
+        ctx.level = 20;
+        // Positive control: start NPC 7336 opens Q325 when eligible.
+        assert!(can_talk_at(q325, &ctx, 7336));
+        assert!(matches!(
+            on_talk(q325, &ctx, 7336, &names, &mut zero_rng),
+            QuestOutcome::HtmlOnly { .. }
+        ));
+        // Negative control: non-start NPC 7434 is rejected while unstarted (D7-G7).
+        assert!(!can_talk_at(q325, &ctx, 7434));
+        assert!(matches!(
+            on_talk(q325, &ctx, 7434, &names, &mut zero_rng),
+            QuestOutcome::None
+        ));
+        // Unrelated NPC is rejected even if started.
+        assert!(!can_talk_at(q325, &ctx, 99999));
+        // Started quest allows talking at stage NPC 7434.
+        ctx.status = QuestStatus::Started;
+        ctx.variables.insert("cond".to_owned(), "1".to_owned());
+        assert!(can_talk_at(q325, &ctx, 7434));
     }
 
     #[test]
