@@ -23,8 +23,8 @@
         "bytes": 7107
       },
       "runtime-wiring.json": {
-        "sha256": "f78a05467da7b22b27a21879399e78409ee1abbd35de0a040344149fcaec5006",
-        "bytes": 53911
+        "sha256": "4d5682f689b3a139228b962fb9f7304f6aaceb83fcb9894738c91d170a53cec6",
+        "bytes": 54252
       },
       "handoff-notes.md": {
         "sha256": "fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e",
@@ -188,8 +188,8 @@
       "violations": 0,
       "runtimeWiring": {
         "total": 209,
-        "runtimeWired": 151,
-        "coreOnly": 52,
+        "runtimeWired": 153,
+        "coreOnly": 50,
         "dataOnly": 6
       }
     }
@@ -8393,7 +8393,7 @@
       {
         "ruleId": "clan_war.relation_bits",
         "status": "pass",
-        "wiring": "core-only",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
@@ -8465,7 +8465,7 @@
       {
         "ruleId": "damage.reflection",
         "status": "pass",
-        "wiring": "core-only",
+        "wiring": "runtime-wired",
         "reasons": []
       },
       {
@@ -9503,8 +9503,8 @@
     ],
     "runtimeWiring": {
       "total": 209,
-      "runtimeWired": 151,
-      "coreOnly": 52,
+      "runtimeWired": 153,
+      "coreOnly": 50,
       "dataOnly": 6
     },
     "existingTestsPass": true,

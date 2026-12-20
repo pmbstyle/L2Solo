@@ -892,6 +892,20 @@ pub(super) fn approach_target_info(
 }
 
 /// Melee defender metadata for a bot target (player melee swing path).
+pub(super) fn bot_reflect_dam(state: &WorldState, bot_id: u32) -> Option<f64> {
+    let bot_i64 = i64::from(bot_id);
+    if state.char_to_conn.contains_key(&bot_i64) {
+        return None;
+    }
+    state
+        .sim
+        .living
+        .bot_visibility
+        .views
+        .get(&bot_i64)
+        .map(|cached| cached.view.combat.reflect_dam.max(0.0))
+}
+
 pub(super) fn bot_melee_target(state: &WorldState, bot_id: u32) -> Option<BotMeleeTarget> {
     let bot_i64 = i64::from(bot_id);
     if state.char_to_conn.contains_key(&bot_i64) {
@@ -1559,7 +1573,7 @@ fn tick_single_bot_retaliation(
         shield_rate: attacker_shield_rate,
         dex: attacker_dex,
         max_hp: attacker_max_hp,
-        reflect_pct: 0.0,
+        reflect_pct: super::combat::reflect_dam_for_entity(state, attacker_id, wall_now),
     };
     let outcome = resolve_melee_hit(
         &attacker,
@@ -1581,7 +1595,7 @@ fn tick_single_bot_retaliation(
         &[],
     );
     broadcast_bot_packet_in_state(state, bot_id, &atk_pkt, outbound);
-    if outcome.landed && outcome.damage > 0 {
+    if outcome.landed && (outcome.damage > 0 || outcome.reflected > 0) {
         if outcome.critical && anger_hp_cost > 0.0 && f64::from(bot_snap.hp) > anger_hp_cost {
             let new_hp = (f64::from(bot_snap.hp) - anger_hp_cost).max(1.0) as f32;
             if new_hp < bot_snap.hp {
@@ -1609,15 +1623,37 @@ fn tick_single_bot_retaliation(
                 broadcast_bot_packet_in_state(state, bot_id, &status_pkt, outbound);
             }
         }
-        apply_bot_damage(
-            refresh,
-            state,
-            entity,
-            attacker_id,
-            outcome.damage,
-            wall_now,
-            outbound,
-        );
+        if outcome.damage > 0 {
+            apply_bot_damage(
+                refresh,
+                state,
+                entity,
+                attacker_id,
+                outcome.damage,
+                wall_now,
+                outbound,
+            );
+        }
+        if outcome.reflected > 0 {
+            if let Some((world_data, store)) = refresh {
+                if state
+                    .hot_world
+                    .get_entity(entity)
+                    .is_some_and(|s| (s.flags & FLAG_ALIVE) != 0)
+                {
+                    super::combat::apply_damage_with_stats(
+                        world_data,
+                        store,
+                        state,
+                        attacker_id,
+                        entity,
+                        outcome.reflected,
+                        wall_now,
+                        outbound,
+                    );
+                }
+            }
+        }
     }
     let cycle_ms = timing.cycle_ms.round().max(1.0) as u64;
     if let Some(entry) = state.sim.living.bot_visibility.retaliation.get_mut(&bot_id) {

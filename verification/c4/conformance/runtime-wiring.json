@@ -201,8 +201,17 @@
       ]
     },
     "clan_war.relation_bits": {
-      "status": "core-only",
-      "reason": "clan.rs::relation_mask_for_target does not populate clan-war relation bits (..Default::default())"
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/clan.rs",
+          "symbol": "clan_war_relation_bits"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/clan.rs",
+          "symbol": "clan_war_between"
+        }
+      ]
     },
     "command_channel.membership_invariants": {
       "status": "core-only",
@@ -293,8 +302,17 @@
       ]
     },
     "damage.reflection": {
-      "status": "core-only",
-      "reason": "all 4 resolve_melee_hit call sites in crates/l2-server/src/ hardcode reflect_pct: 0.0"
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/combat.rs",
+          "symbol": "reflect_dam_for_entity"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/combat.rs",
+          "symbol": "resolve_melee_hit"
+        }
+      ]
     },
     "data.c4_table_schema": {
       "status": "data-only",

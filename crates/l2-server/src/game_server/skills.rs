@@ -2722,6 +2722,7 @@ mod tests {
             damage: 25,
             landed: true,
             critical_anger_hp_cost: 0.0,
+            reflected: 0,
         });
         let mut out = Vec::new();
         tick_combat(&world_data, &store, &mut state, now + 20, &mut out);
@@ -2736,6 +2737,7 @@ mod tests {
             damage: 25,
             landed: true,
             critical_anger_hp_cost: 0.0,
+            reflected: 0,
         });
         let mut out2 = Vec::new();
         tick_combat(&world_data, &store, &mut state, now + 40, &mut out2);

@@ -52,6 +52,30 @@ pub(super) struct PlayerPendingHit {
     pub damage: i32,
     pub landed: bool,
     pub critical_anger_hp_cost: f64,
+    pub reflected: i32,
+}
+
+pub(super) fn reflect_dam_for_entity(state: &WorldState, entity_id: u32, now_ms: u64) -> f64 {
+    if let Some(&conn_id) = state.char_to_conn.get(&i64::from(entity_id)) {
+        if let Some(session) = state.sessions.get(&conn_id) {
+            let base = session
+                .actor
+                .as_ref()
+                .map(|a| a.combat.reflect_dam)
+                .unwrap_or(0.0);
+            let active = super::effects::compute_modifiers(&session.effects, now_ms).reflect_dam;
+            return base.max(active).max(0.0);
+        }
+    }
+    if let Some(pct) = super::bot_visibility::bot_reflect_dam(state, entity_id) {
+        return pct;
+    }
+    state
+        .npc_world
+        .npc_effects
+        .get(&entity_id)
+        .map(|effects| super::effects::compute_modifiers(effects, now_ms).reflect_dam.max(0.0))
+        .unwrap_or(0.0)
 }
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -1218,7 +1242,7 @@ pub(super) fn start_player_melee_swing(
                 shield_rate: bot.shield_rate,
                 dex: bot.dex,
                 max_hp: f64::from(tsnap.max_hp),
-                reflect_pct: 0.0,
+                reflect_pct: reflect_dam_for_entity(state, target_id, now_ms),
             },
         )
     } else if let Some(npc) = state.npc_world.npcs.get(&target_id) {
@@ -1236,7 +1260,7 @@ pub(super) fn start_player_melee_swing(
                 shield_rate: 0.0,
                 dex: npc.template.base_dex,
                 max_hp: f64::from(tsnap.max_hp),
-                reflect_pct: 0.0,
+                reflect_pct: reflect_dam_for_entity(state, target_id, now_ms),
             },
         )
     } else {
@@ -1362,6 +1386,7 @@ pub(super) fn start_player_melee_swing(
             } else {
                 0.0
             },
+            reflected: if outcome.landed { outcome.reflected.max(0) } else { 0 },
         });
         session.combat.swing_with_soulshot = swung_with_soulshot;
     }
@@ -1867,17 +1892,38 @@ fn tick_player_combat(
                     }
             });
             if player_alive && target_ok && l2_hot_combat_core::can_attack(&impairments) {
-                if hit.landed && hit.damage > 0 {
-                    let dealt = apply_damage_with_stats(
-                        world_data,
-                        store,
-                        state,
-                        player_id,
-                        hit.target_id,
-                        hit.damage,
-                        now_ms,
-                        outbound,
-                    );
+                if hit.landed && (hit.damage > 0 || hit.reflected > 0) {
+                    let dealt = if hit.damage > 0 {
+                        apply_damage_with_stats(
+                            world_data,
+                            store,
+                            state,
+                            player_id,
+                            hit.target_id,
+                            hit.damage,
+                            now_ms,
+                            outbound,
+                        )
+                    } else {
+                        0
+                    };
+                    if hit.reflected > 0
+                        && state
+                            .hot_world
+                            .get_entity(player_id)
+                            .is_some_and(|s| (s.flags & FLAG_ALIVE) != 0)
+                    {
+                        apply_damage_with_stats(
+                            world_data,
+                            store,
+                            state,
+                            hit.target_id,
+                            player_id,
+                            hit.reflected,
+                            now_ms,
+                            outbound,
+                        );
+                    }
                     if dealt > 0 {
                         enter_player_combat_stance(state, conn_id, now_ms, outbound);
                         if hit.critical_anger_hp_cost > 0.0 {
@@ -2278,22 +2324,45 @@ fn tick_single_npc_combat(
                     c.pending_hit = None;
                 }
             }
-            if hit.landed && hit.damage > 0 && dist < WORLD_CLIENT_VIEW_RADIUS {
-                apply_damage_with_stats(
-                    world_data,
-                    store,
-                    state,
-                    npc_id,
-                    hit.target_id,
-                    hit.damage,
-                    now_ms,
-                    outbound,
-                );
-                // Re-check if target died
+            if hit.landed && (hit.damage > 0 || hit.reflected > 0) && dist < WORLD_CLIENT_VIEW_RADIUS {
+                if hit.damage > 0 {
+                    apply_damage_with_stats(
+                        world_data,
+                        store,
+                        state,
+                        npc_id,
+                        hit.target_id,
+                        hit.damage,
+                        now_ms,
+                        outbound,
+                    );
+                }
+                if hit.reflected > 0
+                    && state
+                        .hot_world
+                        .get_entity(npc_id)
+                        .is_some_and(|s| (s.flags & FLAG_ALIVE) != 0)
+                {
+                    apply_damage_with_stats(
+                        world_data,
+                        store,
+                        state,
+                        hit.target_id,
+                        npc_id,
+                        hit.reflected,
+                        now_ms,
+                        outbound,
+                    );
+                }
+                // Stop immediately if either the target or the NPC (from reflection) died.
                 if state
                     .hot_world
                     .get_entity(target_id)
                     .is_some_and(|s| (s.flags & FLAG_ALIVE) == 0)
+                    || state
+                        .hot_world
+                        .get_entity(npc_id)
+                        .is_some_and(|s| (s.flags & FLAG_ALIVE) == 0)
                 {
                     end_npc_fight(state, npc_id, outbound);
                     return false;
@@ -2377,7 +2446,7 @@ fn tick_single_npc_combat(
             shield_rate: player_shield_rate,
             dex: player_dex,
             max_hp: f64::from(tsnap.max_hp),
-            reflect_pct: 0.0,
+            reflect_pct: reflect_dam_for_entity(state, target_id, now_ms),
         };
         let outcome = resolve_melee_hit(
             &attacker,
@@ -2412,6 +2481,7 @@ fn tick_single_npc_combat(
                     hit_at_ms: now_ms.saturating_add(draw_ms),
                     damage: outcome.damage,
                     landed: outcome.landed,
+                    reflected: if outcome.landed { outcome.reflected.max(0) } else { 0 },
                 });
             }
         }
@@ -5055,5 +5125,115 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
         let st = store.lock().unwrap();
         let ch = st.character_by_id(i64::from(player_id)).unwrap();
         assert!(ch.items.iter().any(|item| item.self_id == 1060));
+    }
+
+    #[test]
+    fn reflect_dam_effect_is_read_and_pending_hit_applies_reflected_damage() {
+        let make_effect = |now: u64, pct: f64| super::super::effects::ActiveEffect {
+            key: "reflect_damage".to_string(),
+            id: 86,
+            level: 3,
+            name: "Reflect Damage".to_string(),
+            kind: l2_hot_combat_core::EffectKind::Buff,
+            category: "buff".to_string(),
+            stack_family: Some("reflect_damage".to_string()),
+            stack_order: 3.0,
+            dispellable: true,
+            toggle: false,
+            stats: vec![("reflectDam".to_string(), pct)],
+            conditional_stats: Vec::new(),
+            bool_stats: Vec::new(),
+            dot: None,
+            hot: None,
+            mana_dot: None,
+            mana_hot: None,
+            source_id: 0,
+            expires_at_ms: Some(now + 60_000),
+            sequence: 1,
+        };
+
+        // Positive control: live NPC swing against player with 50% reflectDam splits
+        // damage via resolve_melee_hit and applies reflected damage back to the NPC.
+        let (world_data, store, mut state, player_id, gremlin_id, _helper_id) =
+            test_world_state(200.0);
+        let now = state.wall_clock.now_ms();
+        assert_eq!(reflect_dam_for_entity(&state, player_id, now), 0.0);
+        state.sessions.get_mut(&1).unwrap().effects.push(make_effect(now, 50.0));
+        assert!((reflect_dam_for_entity(&state, player_id, now) - 50.0).abs() < 1e-9);
+        let _ = state.hot_world.set_vitals(gremlin_id, 2000.0, 2000.0, 0.0, 0.0, 0.0, 0.0);
+        let _ = state.hot_world.set_vitals(player_id, 2000.0, 2000.0, 0.0, 0.0, 0.0, 0.0);
+        if let Some(a) = state.sessions.get_mut(&1).and_then(|s| s.actor.as_mut()) {
+            a.combat.p_def = 10.0;
+            a.combat.evasion = 0.0;
+            a.combat.shield_rate = 0.0;
+        }
+        if let Some(npc) = state.npc_world.npcs.get_mut(&gremlin_id) {
+            let tmpl = Arc::make_mut(&mut npc.template);
+            tmpl.p_atk = 100.0;
+            tmpl.p_atk_rnd = 0.0;
+            tmpl.accur = 200.0;
+            tmpl.atk_radius = 200;
+        }
+        let mut out = Vec::new();
+        enter_npc_combat(&mut state, gremlin_id, player_id, now, &mut out);
+        state.npc_world.rng = l2_hot_combat_core::CombatRng::new(7);
+        tick_combat(&world_data, &store, &mut state, now + 1_500, &mut out);
+        let pending = state
+            .npc_world
+            .npcs
+            .get(&gremlin_id)
+            .and_then(|n| n.combat.as_ref())
+            .and_then(|c| c.pending_hit)
+            .expect("NPC swing queued pending_hit");
+        assert!(pending.landed && pending.damage > 0 && pending.reflected > 0, "got {pending:?}");
+        tick_combat(&world_data, &store, &mut state, pending.hit_at_ms + 50, &mut out);
+        let p_hp = state.hot_world.get_entity(player_id).unwrap().hp;
+        let n_hp = state.hot_world.get_entity(gremlin_id).unwrap().hp;
+        assert!((p_hp - (2000.0 - pending.damage as f32)).abs() < 0.01, "player hp {p_hp}");
+        assert!((n_hp - (2000.0 - pending.reflected as f32)).abs() < 0.01, "npc hp {n_hp}");
+
+        // Negative control: same setup with reflectDam = 0% leaves NPC HP untouched.
+        let (wd2, st2, mut state2, pid2, gid2, _) = test_world_state(2000.0);
+        let now2 = state2.wall_clock.now_ms();
+        let _ = state2.hot_world.set_vitals(gid2, 2000.0, 2000.0, 0.0, 0.0, 0.0, 0.0);
+        let _ = state2.hot_world.set_vitals(pid2, 2000.0, 2000.0, 0.0, 0.0, 0.0, 0.0);
+        if let Some(a) = state2.sessions.get_mut(&1).and_then(|s| s.actor.as_mut()) {
+            a.combat.p_def = 10.0;
+            a.combat.evasion = 0.0;
+            a.combat.shield_rate = 0.0;
+        }
+        if let Some(npc) = state2.npc_world.npcs.get_mut(&gid2) {
+            let tmpl = Arc::make_mut(&mut npc.template);
+            tmpl.p_atk = 100.0;
+            tmpl.p_atk_rnd = 0.0;
+            tmpl.accur = 200.0;
+            tmpl.atk_radius = 200;
+        }
+        let mut out2 = Vec::new();
+        enter_npc_combat(&mut state2, gid2, pid2, now2, &mut out2);
+        state2.npc_world.rng = l2_hot_combat_core::CombatRng::new(7);
+        tick_combat(&wd2, &st2, &mut state2, now2 + 1_500, &mut out2);
+        let pending2 = state2
+            .npc_world
+            .npcs
+            .get(&gid2)
+            .and_then(|n| n.combat.as_ref())
+            .and_then(|c| c.pending_hit)
+            .expect("neg NPC swing queued pending_hit");
+        assert!(pending2.landed && pending2.damage > 0 && pending2.reflected == 0, "got {pending2:?}");
+        tick_combat(&wd2, &st2, &mut state2, pending2.hit_at_ms + 50, &mut out2);
+        let n_hp2 = state2.hot_world.get_entity(gid2).unwrap().hp;
+        assert!((n_hp2 - 2000.0).abs() < 0.01, "npc hp must stay 2000 (got {n_hp2})");
+        // Exact conservation check: 50% reflected split sums to the unreflected hit.
+        assert_eq!(
+            pending.damage + pending.reflected,
+            pending2.damage,
+            "reflect split must conserve raw hit damage"
+        );
+        assert_eq!(
+            pending.reflected,
+            (pending2.damage as f64 * 0.5).floor() as i32,
+            "50% reflectDam must match floor(raw * 0.5)"
+        );
     }
 }

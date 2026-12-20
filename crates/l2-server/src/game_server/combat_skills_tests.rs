@@ -1057,6 +1057,7 @@ fn fake_death_ends_npc_fight_and_blocks_npc_damage() {
                 hit_at_ms: hit_at,
                 damage: 50,
                 landed: true,
+                reflected: 0,
             });
         }
     }
@@ -1120,6 +1121,7 @@ fn fake_death_ends_npc_fight_and_blocks_npc_damage() {
                 hit_at_ms: now_forced + 1_500,
                 damage: 50,
                 landed: true,
+                reflected: 0,
             }),
         });
     }
@@ -1154,6 +1156,7 @@ fn fake_death_ends_npc_fight_and_blocks_npc_damage() {
                 hit_at_ms: now_off + 1_500,
                 damage: 50,
                 landed: true,
+                reflected: 0,
             });
         }
     }

@@ -108,7 +108,7 @@ fn acting_clan_id(state: &WorldState, char_id: i64) -> i64 {
 /// `(outgoing, incoming)` clan-war declarations between two clans: checks both
 /// the autonomous bot model (`SimClan.at_war_with`) and persisted player clan
 /// wars (`WorldSim.player_clan_wars`).
-fn clan_war_between(
+pub(super) fn clan_war_between(
     state: &WorldState,
     killer_clan_id: i64,
     victim_clan_id: i64,
@@ -631,10 +631,19 @@ pub(super) fn broadcast_relation_changed_to_neighbors(
     } else {
         0
     };
-    let auto_attackable = i32::from(karma > 0);
-    let pkt = encode_relation_changed(char_id as i32, relation, auto_attackable, karma, 0);
     for other_id in neighbors {
         if let Some(&other_conn) = state.char_to_conn.get(&other_id) {
+            let viewer_clan_id = state
+                .sessions
+                .get(&other_conn)
+                .and_then(|s| s.actor.as_ref())
+                .map(|a| a.clan_id)
+                .unwrap_or(0);
+            let (war_bits, war_attackable) =
+                super::clan::clan_war_relation_for_viewer(state, viewer_clan_id, clan_id);
+            let rel = relation | war_bits;
+            let aa = i32::from(karma > 0 || war_attackable);
+            let pkt = encode_relation_changed(char_id as i32, rel, aa, karma, 0);
             queue_send(&mut state.sessions, other_conn, &pkt, outbound);
         }
     }
@@ -2210,6 +2219,57 @@ mod tests {
             .unwrap()
             .unwrap();
         assert!(row2.death_context.contains("\"clanWar\":false"));
+    }
+
+    #[test]
+    fn broadcast_relation_changed_emits_clan_war_bits_and_auto_attackable() {
+        let (_temp, runtime, conn_target, target_id) = setup_runtime(40, 0, 0, 0, false);
+        let mut state = runtime.state.lock().unwrap();
+        set_actor_clan(&mut state, conn_target, 100);
+        let viewer_id = add_other_player(&runtime, &mut state, 2, "headless_2", "ViewerHero", 40, 200);
+        state
+            .sessions
+            .get_mut(&conn_target)
+            .unwrap()
+            .known_actors
+            .insert(viewer_id);
+        let decode_relation = |out: &[OutboundCmd]| -> (i32, i32) {
+            out.iter()
+                .find_map(|cmd| match cmd {
+                    OutboundCmd::Send(2, bytes) if bytes.get(2) == Some(&0xce) && bytes.len() >= 15 => {
+                        let rel = i32::from_le_bytes([bytes[7], bytes[8], bytes[9], bytes[10]]);
+                        let aa = i32::from_le_bytes([bytes[11], bytes[12], bytes[13], bytes[14]]);
+                        Some((rel, aa))
+                    }
+                    _ => None,
+                })
+                .expect("RelationChanged packet to viewer")
+        };
+
+        // Incoming-only (target 100 -> viewer 200): no war bits, not auto-attackable.
+        state.sim.player_clan_wars.insert((100, 200));
+        let mut out = Vec::new();
+        super::super::clan::broadcast_relation_changed_for(&mut state, conn_target, 100, Some(target_id), &mut out);
+        let (rel_in, aa_in) = decode_relation(&out);
+        assert_eq!(rel_in & 0x18000, 0);
+        assert_eq!(aa_in, 0);
+
+        // One-way outgoing (viewer 200 -> target 100): 0x10000 and auto_attackable=1.
+        state.sim.player_clan_wars.clear();
+        state.sim.player_clan_wars.insert((200, 100));
+        out.clear();
+        super::super::clan::broadcast_relation_changed_for(&mut state, conn_target, 100, Some(target_id), &mut out);
+        let (rel_out, aa_out) = decode_relation(&out);
+        assert_eq!(rel_out & 0x18000, 0x10000);
+        assert_eq!(aa_out, 1);
+
+        // Mutual war (both directions): 0x18000 and auto_attackable=1.
+        state.sim.player_clan_wars.insert((100, 200));
+        out.clear();
+        super::super::clan::broadcast_relation_changed_for(&mut state, conn_target, 100, Some(target_id), &mut out);
+        let (rel_mut, aa_mut) = decode_relation(&out);
+        assert_eq!(rel_mut & 0x18000, 0x18000);
+        assert_eq!(aa_mut, 1);
     }
 
     #[test]

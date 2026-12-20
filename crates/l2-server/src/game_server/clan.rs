@@ -149,9 +149,52 @@ pub(super) fn build_clan_login_packets(
     ))
 }
 
+pub(super) fn clan_war_relation_for_viewer(
+    state: &WorldState,
+    viewer_clan_id: i64,
+    target_clan_id: i64,
+) -> (i32, bool) {
+    let (out_war, in_war) = super::death::clan_war_between(state, viewer_clan_id, target_clan_id);
+    let (bits, attackable, _) = l2_clan_core::lifecycle::clan_war_relation_bits(out_war, in_war);
+    (bits as i32, attackable)
+}
+
+fn refresh_clan_war_relations(
+    store: &Arc<Mutex<WorldStore>>,
+    state: &mut WorldState,
+    clan_a: i64,
+    clan_b: i64,
+    outbound: &mut Vec<OutboundCmd>,
+) {
+    let leaders: HashMap<i64, i64> = store
+        .lock()
+        .ok()
+        .map(|st| {
+            [clan_a, clan_b]
+                .into_iter()
+                .filter_map(|cid| st.clan_by_id(cid).map(|c| (cid, c.leader_id)))
+                .collect()
+        })
+        .unwrap_or_default();
+    let targets: Vec<(u64, i64, Option<i64>)> = state
+        .sessions
+        .iter()
+        .filter_map(|(&cid, s)| {
+            let a = s.actor.as_ref()?;
+            if a.clan_id == clan_a || a.clan_id == clan_b {
+                Some((cid, a.clan_id, leaders.get(&a.clan_id).copied()))
+            } else {
+                None
+            }
+        })
+        .collect();
+    for (target_conn, target_clan, leader_id) in targets {
+        broadcast_relation_changed_for(state, target_conn, target_clan, leader_id, outbound);
+    }
+}
+
 /// C4 `RelationChanged` relation bitmask for a target actor: `0` when clanless,
 /// otherwise `0x40` (clan member) plus `0x80` when the target leads the clan.
-/// Clan-war relation bits are not modelled while no native clan-war state exists.
 pub(super) fn relation_mask_for_target(
     target_clan_id: i64,
     target_char_id: i64,
@@ -502,6 +545,7 @@ impl GameRuntime {
         match result {
             Ok((attacker_id, defender_id, target_name)) => {
                 state.sim.player_clan_wars.insert((attacker_id, defender_id));
+                refresh_clan_war_relations(&self.store, state, attacker_id, defender_id, outbound);
                 system_to(
                     state,
                     conn_id,
@@ -566,6 +610,7 @@ impl GameRuntime {
         match result {
             Ok((attacker_id, defender_id, target_name)) => {
                 state.sim.player_clan_wars.remove(&(attacker_id, defender_id));
+                refresh_clan_war_relations(&self.store, state, attacker_id, defender_id, outbound);
                 system_to(
                     state,
                     conn_id,
@@ -1359,7 +1404,7 @@ pub(super) fn broadcast_relation_changed_for(
         // C4 RelationChanged is viewer-dependent for active-siege participants:
         // 0x800 ally / 0x1000 enemy bits (JS Siege/Runtime.relation) and the
         // siege-enemy auto-attackable flag.
-        let (siege_bits, siege_enemy) = match state
+        let (siege_bits, siege_enemy, war_bits, war_attackable) = match state
             .sessions
             .get(&other_conn)
             .and_then(|session| session.actor.as_ref())
@@ -1370,6 +1415,8 @@ pub(super) fn broadcast_relation_changed_for(
                     .get_entity(viewer.char_id as u32)
                     .map(|snap| (f64::from(snap.x), f64::from(snap.y), f64::from(snap.z)))
                     .unwrap_or((0.0, 0.0, 0.0));
+                let (war_bits, war_attackable) =
+                    clan_war_relation_for_viewer(state, viewer.clan_id, target_clan_id);
                 (
                     super::siege::relation_bits(
                         state,
@@ -1390,12 +1437,14 @@ pub(super) fn broadcast_relation_changed_for(
                         viewer_y,
                         viewer_z,
                     ),
+                    war_bits,
+                    war_attackable,
                 )
             }
-            None => (0, false),
+            None => (0, false, 0, false),
         };
-        let relation = base_relation | siege_bits;
-        let auto_attackable = i32::from(karma > 0 || pvp_flag > 0 || siege_enemy);
+        let relation = base_relation | siege_bits | war_bits;
+        let auto_attackable = i32::from(karma > 0 || pvp_flag > 0 || siege_enemy || war_attackable);
         let pkt =
             encode_relation_changed(char_id as i32, relation, auto_attackable, karma, pvp_flag);
         queue_send(&mut state.sessions, other_conn, &pkt, outbound);
