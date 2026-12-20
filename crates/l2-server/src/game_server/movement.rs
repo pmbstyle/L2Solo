@@ -206,12 +206,12 @@ impl GameRuntime {
             session.pickup_approach = None;
         }
 
-        let dx = f64::from(loc_x) - f64::from(cur_x);
-        let dy = f64::from(loc_y) - f64::from(cur_y);
-        let dz = f64::from(loc_z) - f64::from(cur_z);
-        let dist_sq = dx * dx + dy * dy + dz * dz;
+        let (within_tol, _) = l2_world_data::movement::stop_move_tolerance_check(
+            (cur_x, cur_y, cur_z),
+            (loc_x, loc_y, loc_z),
+        );
 
-        let (stop_x, stop_y, stop_z, stop_head) = if dist_sq <= VALIDATE_TOLERANCE_SQ {
+        let (stop_x, stop_y, stop_z, stop_head) = if within_tol {
             let _ = state
                 .hot_world
                 .set_position(entity_id, loc_x as f32, loc_y as f32, loc_z as f32);
@@ -350,12 +350,12 @@ impl GameRuntime {
             }
         }
 
-        let dx = f64::from(loc_x) - f64::from(cur_x);
-        let dy = f64::from(loc_y) - f64::from(cur_y);
-        let dz = f64::from(loc_z) - f64::from(cur_z);
-        let dist_sq = dx * dx + dy * dy + dz * dz;
+        let (within_tol, _) = l2_world_data::movement::stop_move_tolerance_check(
+            (cur_x, cur_y, cur_z),
+            (loc_x, loc_y, loc_z),
+        );
 
-        let (reply_x, reply_y, reply_z) = if dist_sq <= VALIDATE_TOLERANCE_SQ {
+        let (reply_x, reply_y, reply_z) = if within_tol {
             let _ = state
                 .hot_world
                 .set_position(entity_id, loc_x as f32, loc_y as f32, loc_z as f32);
@@ -367,10 +367,8 @@ impl GameRuntime {
             }
             let moved_far = match state.last_committed_pos.get(&char_id).copied() {
                 Some((px, py, pz)) => {
-                    let cdx = f64::from(loc_x) - f64::from(px);
-                    let cdy = f64::from(loc_y) - f64::from(py);
-                    let cdz = f64::from(loc_z) - f64::from(pz);
-                    cdx * cdx + cdy * cdy + cdz * cdz >= DURABLE_MOVE_STEP_SQ
+                    l2_world_data::movement::dist_sq_3d((px, py, pz), (loc_x, loc_y, loc_z))
+                        >= DURABLE_MOVE_STEP_SQ
                 }
                 None => true,
             };

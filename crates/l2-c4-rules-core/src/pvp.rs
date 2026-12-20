@@ -12,6 +12,162 @@ pub const PK_KILL_MIN_KARMA: i32 = 240;
 /// `Karma.MAX_KARMA`: cap for one PK kill karma award.
 pub const PK_KILL_MAX_KARMA: i32 = 10_000;
 
+/// C4 `RelationChanged` bitmask constants.
+pub const RELATION_PVP_FLAG: u32 = 0x00002;
+pub const RELATION_HAS_KARMA: u32 = 0x00004;
+pub const RELATION_PARTY_LEADER: u32 = 0x00010;
+pub const RELATION_HAS_PARTY: u32 = 0x00020;
+pub const RELATION_CLAN_MEMBER: u32 = 0x00040;
+pub const RELATION_CLAN_LEADER: u32 = 0x00080;
+pub const RELATION_INSIEGE: u32 = 0x00200;
+pub const RELATION_ATTACKER: u32 = 0x00400;
+pub const RELATION_ALLY: u32 = 0x00800;
+pub const RELATION_ENEMY: u32 = 0x01000;
+pub const RELATION_MUTUAL_WAR: u32 = 0x08000;
+pub const RELATION_1SIDED_WAR: u32 = 0x10000;
+
+/// Inputs to the C4 `RelationChanged` bitmask computation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct RelationMaskInput {
+    pub pvp_flag: bool,
+    pub karma: i32,
+    pub clan: bool,
+    pub clan_leader: bool,
+    pub same_party: bool,
+    pub party_index: i32,
+    pub siege_state: i32,
+    pub target_siege_state: i32,
+    pub target_at_war_with_my_clan: bool,
+    pub my_clan_at_war_with_target: bool,
+}
+
+/// Decoded boolean flags for a C4 `RelationChanged` bitmask.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct RelationBits {
+    pub pvp_flag: bool,
+    pub has_karma: bool,
+    pub has_party: bool,
+    pub party_leader: bool,
+    pub clan_member: bool,
+    pub clan_leader: bool,
+    pub in_siege: bool,
+    pub attacker: bool,
+    pub ally: bool,
+    pub enemy: bool,
+    pub mutual_war: bool,
+    pub one_sided_war: bool,
+}
+
+/// Result of `compute_relation_mask`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct RelationMaskResult {
+    pub mask: u32,
+    pub bits: RelationBits,
+}
+
+/// Computes the C4 `RelationChanged` bitmask and decoded flags.
+pub fn compute_relation_mask(input: RelationMaskInput) -> RelationMaskResult {
+    let mut mask = 0u32;
+    if input.pvp_flag {
+        mask |= RELATION_PVP_FLAG;
+    }
+    if input.karma > 0 {
+        mask |= RELATION_HAS_KARMA;
+    }
+    if input.same_party {
+        mask |= RELATION_HAS_PARTY;
+        if input.party_index == 0 {
+            mask |= RELATION_PARTY_LEADER;
+        } else if (1..=8).contains(&input.party_index) {
+            mask |= (9 - input.party_index) as u32;
+        }
+    }
+    if input.clan {
+        mask |= RELATION_CLAN_MEMBER;
+        if input.clan_leader {
+            mask |= RELATION_CLAN_LEADER;
+        }
+    }
+    if input.siege_state > 0 {
+        mask |= RELATION_INSIEGE;
+        if input.siege_state == 1 {
+            mask |= RELATION_ATTACKER;
+        }
+        if input.target_siege_state == input.siege_state {
+            mask |= RELATION_ALLY;
+        } else {
+            mask |= RELATION_ENEMY;
+        }
+    }
+    if input.target_at_war_with_my_clan && input.my_clan_at_war_with_target {
+        mask |= RELATION_MUTUAL_WAR | RELATION_1SIDED_WAR;
+    } else if input.target_at_war_with_my_clan {
+        mask |= RELATION_1SIDED_WAR;
+    }
+    let bits = RelationBits {
+        pvp_flag: input.pvp_flag,
+        has_karma: input.karma > 0,
+        has_party: (mask & RELATION_HAS_PARTY) != 0,
+        party_leader: (mask & RELATION_PARTY_LEADER) != 0,
+        clan_member: (mask & RELATION_CLAN_MEMBER) != 0,
+        clan_leader: (mask & RELATION_CLAN_LEADER) != 0,
+        in_siege: (mask & RELATION_INSIEGE) != 0,
+        attacker: (mask & RELATION_ATTACKER) != 0,
+        ally: (mask & RELATION_ALLY) != 0,
+        enemy: (mask & RELATION_ENEMY) != 0,
+        mutual_war: (mask & RELATION_MUTUAL_WAR) != 0,
+        one_sided_war: (mask & RELATION_1SIDED_WAR) != 0,
+    };
+    RelationMaskResult { mask, bits }
+}
+
+/// Inputs to the C4 `isAutoAttackable` check between two actors.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct AutoAttackableInput {
+    pub attacker_null: bool,
+    pub attacker_self: bool,
+    pub attacker_own_pet: bool,
+    pub attacker_monster: bool,
+    pub same_party: bool,
+    pub same_command_channel: bool,
+    pub same_event: bool,
+    pub same_event_team: bool,
+    pub peace_zone: bool,
+    pub same_siege_side: bool,
+    pub both_pvp_zone: bool,
+    pub same_clan: bool,
+    pub same_ally: bool,
+    pub mutual_war: bool,
+    pub karma: i32,
+    pub pvp_flag: i32,
+}
+
+/// C4 `isAutoAttackable` decision order.
+pub fn is_auto_attackable(input: AutoAttackableInput) -> bool {
+    if input.attacker_null || input.attacker_self || input.attacker_own_pet {
+        return false;
+    }
+    if input.attacker_monster {
+        return true;
+    }
+    if input.same_party || input.same_command_channel {
+        return false;
+    }
+    if input.same_event {
+        return !input.same_event_team;
+    }
+    if input.peace_zone || input.same_siege_side {
+        return false;
+    }
+    if input.both_pvp_zone {
+        return true;
+    }
+    if input.same_clan || input.same_ally {
+        return false;
+    }
+    input.mutual_war || input.karma > 0 || input.pvp_flag > 0
+}
+
 /// Kill-tally outcome for `PvpRules.killOutcome`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KillOutcome {
@@ -251,5 +407,71 @@ mod tests {
         ] {
             assert_eq!(KillOutcome::parse(outcome.as_str()), Some(outcome));
         }
+    }
+
+    #[test]
+    fn relation_mask_and_auto_attackable_match_c4_rules() {
+        let leader = compute_relation_mask(RelationMaskInput {
+            clan: true,
+            clan_leader: true,
+            ..Default::default()
+        });
+        assert_eq!(leader.mask, 192);
+        assert!(leader.bits.clan_member && leader.bits.clan_leader);
+
+        let party_member = compute_relation_mask(RelationMaskInput {
+            clan: true,
+            same_party: true,
+            party_index: 2,
+            ..Default::default()
+        });
+        assert_eq!(party_member.mask, 103);
+        assert!(party_member.bits.has_party && !party_member.bits.party_leader);
+        // Party slot 2 encodes 7 (0b111) in the low nibble, which must not spoof pvp_flag/has_karma bits.
+        assert!(!party_member.bits.pvp_flag && !party_member.bits.has_karma);
+
+        let siege_enemy = compute_relation_mask(RelationMaskInput {
+            clan: true,
+            siege_state: 1,
+            target_siege_state: 0,
+            ..Default::default()
+        });
+        assert_eq!(siege_enemy.mask, 5696);
+        assert!(siege_enemy.bits.in_siege && siege_enemy.bits.attacker && siege_enemy.bits.enemy);
+
+        let war_mutual = compute_relation_mask(RelationMaskInput {
+            clan: true,
+            target_at_war_with_my_clan: true,
+            my_clan_at_war_with_target: true,
+            ..Default::default()
+        });
+        assert_eq!(war_mutual.mask, 98368);
+        assert!(war_mutual.bits.mutual_war && war_mutual.bits.one_sided_war);
+
+        // Positive and negative controls for is_auto_attackable.
+        assert!(is_auto_attackable(AutoAttackableInput {
+            pvp_flag: 1,
+            ..Default::default()
+        }));
+        assert!(!is_auto_attackable(AutoAttackableInput {
+            peace_zone: true,
+            pvp_flag: 1,
+            ..Default::default()
+        }));
+        assert!(is_auto_attackable(AutoAttackableInput {
+            same_event: true,
+            same_event_team: false,
+            ..Default::default()
+        }));
+        assert!(!is_auto_attackable(AutoAttackableInput {
+            same_event: true,
+            same_event_team: true,
+            ..Default::default()
+        }));
+        assert!(!is_auto_attackable(AutoAttackableInput {
+            same_clan: true,
+            karma: 240,
+            ..Default::default()
+        }));
     }
 }

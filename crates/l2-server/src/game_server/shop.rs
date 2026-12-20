@@ -61,10 +61,7 @@ pub(super) struct ActiveNpcSellShop {
 /// Mirrors `NpcShopPriceScale.price(basePrice, rate)` (x1 at every preset).
 #[inline]
 fn scale_npc_price(base_price: f64) -> i64 {
-    if !base_price.is_finite() || base_price <= 0.0 {
-        return 0;
-    }
-    base_price.round().max(1.0).min(f64::from(i32::MAX)) as i64
+    l2_items_core::shop_rules::scale_npc_price(base_price)
 }
 
 #[inline]
@@ -315,7 +312,10 @@ pub(super) fn handle_bypass_buy_shop(
         let Some(wire) = runtime.world_data.item_wire.get(&self_id) else {
             continue;
         };
-        let base_price = scale_npc_price(entry.base_price.unwrap_or(wire.price));
+        let base_price = scale_npc_price(l2_items_core::shop_rules::resolve_shop_base_price(
+            entry.base_price,
+            wire.price,
+        ));
         let price = match castle_quote {
             Some(quote) => display_price_at_rate(base_price, quote.rate),
             None => base_price,
@@ -604,7 +604,8 @@ impl GameRuntime {
             let slot_limit = inventory_limit(ch.race, expand_inv_level).max(0) as usize;
 
             let mut stack_totals: HashMap<u32, i64> = HashMap::new();
-            let mut slots: usize = 0;
+            let mut slot_rows: Vec<l2_items_core::shop_rules::InventorySlotItem> =
+                Vec::with_capacity(ch.items.len());
             let mut current_load = 0.0f64;
             for item in &ch.items {
                 if item.amount <= 0 {
@@ -619,17 +620,51 @@ impl GameRuntime {
                 }
                 if stackable {
                     let prev = stack_totals.get(&item.self_id).copied().unwrap_or(0);
-                    if prev == 0 {
-                        slots += 1;
-                    }
                     stack_totals.insert(item.self_id, prev.saturating_add(item.amount));
-                } else {
-                    slots = slots.saturating_add(item.amount as usize);
                 }
+                slot_rows.push(l2_items_core::shop_rules::InventorySlotItem {
+                    self_id: item.self_id,
+                    stackable,
+                    amount: item.amount,
+                    equipped: item.equipped,
+                });
             }
+            let slot_summary = l2_items_core::shop_rules::account_inventory_slots(&slot_rows);
+            let mut slots: usize = slot_summary
+                .stack_kinds
+                .saturating_add(slot_summary.non_stack_slots);
 
             let mut added_mass = 0.0f64;
             let mut subtotal: i64 = 0;
+            if taxed.is_none() {
+                let buy_lines: Vec<l2_items_core::shop_rules::ShopBuyLine> = basket
+                    .iter()
+                    .map(|&(self_id, amount)| {
+                        let known = self.world_data.item_wire.contains_key(&self_id);
+                        let unit_price = shop.prices.get(&self_id).copied().unwrap_or(-1);
+                        l2_items_core::shop_rules::ShopBuyLine {
+                            amount,
+                            unit_price,
+                            known,
+                            active_unit_price: None,
+                        }
+                    })
+                    .collect();
+                let admission = l2_items_core::shop_rules::check_shop_buy_admission(
+                    shop.is_admin,
+                    Some(i64::from(req.list_id)),
+                    Some(i64::from(shop.list_id)),
+                    &buy_lines,
+                    total_adena,
+                );
+                if admission.allowed || admission.reason == Some("insufficient-adena") {
+                    subtotal = admission.total.unwrap_or(0);
+                } else {
+                    let fail = encode_action_failed();
+                    queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                    return;
+                }
+            }
             let mut add_specs = Vec::with_capacity(basket.len());
 
             for &(self_id, amount) in &basket {
@@ -638,25 +673,18 @@ impl GameRuntime {
                     queue_send(&mut state.sessions, conn_id, &fail, outbound);
                     return;
                 };
-                // Taxed purchases charge the base subtotal plus one aggregate tax
-                // at the snapshot rate; untaxed purchases keep the display price.
-                let unit_price = if taxed.is_some() {
-                    shop.base_prices.get(&self_id).copied()
-                } else {
-                    shop.prices.get(&self_id).copied()
-                };
-                let Some(unit_price) = unit_price else {
-                    let fail = encode_action_failed();
-                    queue_send(&mut state.sessions, conn_id, &fail, outbound);
-                    return;
-                };
-                let min_price = if shop.is_admin { 0 } else { 1 };
-                if unit_price < min_price || unit_price > i64::from(i32::MAX) {
-                    let fail = encode_action_failed();
-                    queue_send(&mut state.sessions, conn_id, &fail, outbound);
-                    return;
-                }
                 if taxed.is_some() {
+                    let Some(unit_price) = shop.base_prices.get(&self_id).copied() else {
+                        let fail = encode_action_failed();
+                        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                        return;
+                    };
+                    let min_price = if shop.is_admin { 0 } else { 1 };
+                    if unit_price < min_price || unit_price > i64::from(i32::MAX) {
+                        let fail = encode_action_failed();
+                        queue_send(&mut state.sessions, conn_id, &fail, outbound);
+                        return;
+                    }
                     let Some(next_subtotal) = unit_price
                         .checked_mul(amount)
                         .and_then(|line| subtotal.checked_add(line))
@@ -673,36 +701,16 @@ impl GameRuntime {
                         return;
                     };
                     subtotal = next_subtotal;
-                } else {
-                    let Some(line_cost) = unit_price
-                        .checked_mul(amount)
-                        .filter(|&v| v <= i64::from(i32::MAX))
-                    else {
-                        let fail = encode_action_failed();
-                        queue_send(&mut state.sessions, conn_id, &fail, outbound);
-                        return;
-                    };
-                    let Some(next_cost) = subtotal
-                        .checked_add(line_cost)
-                        .filter(|&v| v <= i64::from(i32::MAX))
-                    else {
-                        let fail = encode_action_failed();
-                        queue_send(&mut state.sessions, conn_id, &fail, outbound);
-                        return;
-                    };
-                    subtotal = next_cost;
                 }
 
                 if wire.stackable {
                     let prev = stack_totals.get(&self_id).copied().unwrap_or(0);
-                    let Some(next_amt) = prev
-                        .checked_add(amount)
-                        .filter(|&v| v <= i64::from(i32::MAX))
-                    else {
+                    if !l2_items_core::shop_rules::stack_add_within_cap(prev, amount) {
                         let fail = encode_action_failed();
                         queue_send(&mut state.sessions, conn_id, &fail, outbound);
                         return;
-                    };
+                    }
+                    let next_amt = prev + amount;
                     if prev == 0 {
                         slots = slots.saturating_add(1);
                     }

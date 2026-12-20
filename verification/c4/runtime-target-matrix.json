@@ -1075,21 +1075,21 @@
         "data-only": 17,
         "known-divergence": 38,
         "model-only": 10,
-        "runtime-path": 31,
-        "uncovered": 21,
-        "vector-executable": 199
+        "runtime-path": 28,
+        "uncovered": 18,
+        "vector-executable": 205
       },
       "conformanceStatus": {
         "fail": 5,
-        "not-executed": 101,
-        "pass": 126,
-        "unsupported": 84
+        "not-executed": 95,
+        "pass": 131,
+        "unsupported": 85
       },
       "handoffPriority": {
         "P0": 13,
-        "P1": 37,
+        "P1": 31,
         "P2": 2,
-        "none": 264
+        "none": 270
       },
       "bridgedRules": 27,
       "bridgedProven": 25,
@@ -1134,30 +1134,30 @@
         "rulesAtTarget": 316
       },
       "conformance": {
-        "pass": 126,
+        "pass": 131,
         "fail": 5,
-        "unsupported": 84,
-        "notExecuted": 101
+        "unsupported": 85,
+        "notExecuted": 95
       },
       "adapter": {
-        "handled": 6249,
-        "supported": 5575,
-        "pass": 5564,
+        "handled": 6351,
+        "supported": 5663,
+        "pass": 5652,
         "fail": 11,
-        "unsupported": 674,
-        "rulesWithAdapter": 212,
-        "rulesWithAdapterExecution": 195,
+        "unsupported": 688,
+        "rulesWithAdapter": 218,
+        "rulesWithAdapterExecution": 201,
         "rulesAllUnsupported": 17
       },
       "existingOracle": {
         "executed": 549,
         "fileLevel": 626,
-        "unionLower": 5629,
-        "unionUpper": 5629,
+        "unionLower": 5717,
+        "unionUpper": 5717,
         "unionTotal": 7428,
-        "unionPct": 75.78,
-        "adapterSupportedPct": 75.05,
-        "adapterHandledPct": 84.13
+        "unionPct": 76.97,
+        "adapterSupportedPct": 76.24,
+        "adapterHandledPct": 85.5
       },
       "existingTests": {
         "binaries": 6,
@@ -1183,7 +1183,7 @@
         "unapplied": 0
       },
       "blocking": {
-        "rules": 126,
+        "rules": 131,
         "status": "pass",
         "violations": 0,
         "existingTestsPass": true
@@ -1271,18 +1271,18 @@
         },
         "conformanceStatus": {
           "fail": 5,
-          "not-executed": 101,
-          "pass": 126,
-          "unsupported": 84
+          "not-executed": 95,
+          "pass": 131,
+          "unsupported": 85
         },
         "adapter": {
-          "handled": 6249,
-          "supported": 5575,
-          "pass": 5564,
+          "handled": 6351,
+          "supported": 5663,
+          "pass": 5652,
           "fail": 11,
-          "unsupported": 674,
-          "rulesWithAdapter": 212,
-          "rulesWithAdapterExecution": 195,
+          "unsupported": 688,
+          "rulesWithAdapter": 218,
+          "rulesWithAdapterExecution": 201,
           "rulesAllUnsupported": 17
         },
         "crosswalk": {
@@ -1291,7 +1291,7 @@
           "explainedRuntimeLag": 4,
           "unsupported": 2
         },
-        "blocking": 126,
+        "blocking": 131,
         "existingTests": {
           "tests": 40,
           "pass": 40,
@@ -1301,12 +1301,12 @@
         "existingOracle": {
           "executed": 549,
           "fileLevel": 626,
-          "unionLower": 5629,
-          "unionUpper": 5629,
+          "unionLower": 5717,
+          "unionUpper": 5717,
           "unionTotal": 7428,
-          "unionPct": 75.78,
-          "adapterSupportedPct": 75.05,
-          "adapterHandledPct": 84.13
+          "unionPct": 76.97,
+          "adapterSupportedPct": 76.24,
+          "adapterHandledPct": 85.5
         }
       },
       "signOff": {
@@ -5844,24 +5844,24 @@
       },
       "conformanceStatus": {
         "fail": 5,
-        "not-executed": 101,
-        "pass": 126,
-        "unsupported": 84
+        "not-executed": 95,
+        "pass": 131,
+        "unsupported": 85
       },
       "conformance": {
-        "pass": 126,
+        "pass": 131,
         "fail": 5,
-        "unsupported": 84,
-        "notExecuted": 101
+        "unsupported": 85,
+        "notExecuted": 95
       },
       "adapter": {
-        "handled": 6249,
-        "supported": 5575,
-        "pass": 5564,
+        "handled": 6351,
+        "supported": 5663,
+        "pass": 5652,
         "fail": 11,
-        "unsupported": 674,
-        "rulesWithAdapter": 212,
-        "rulesWithAdapterExecution": 195,
+        "unsupported": 688,
+        "rulesWithAdapter": 218,
+        "rulesWithAdapterExecution": 201,
         "rulesAllUnsupported": 17
       },
       "crosswalk": {
@@ -5870,7 +5870,7 @@
         "explainedRuntimeLag": 4,
         "unsupported": 2
       },
-      "blocking": 126,
+      "blocking": 131,
       "existingTests": {
         "tests": 40,
         "pass": 40,
@@ -5880,26 +5880,26 @@
       "existingOracle": {
         "executed": 549,
         "fileLevel": 626,
-        "unionLower": 5629,
-        "unionUpper": 5629,
+        "unionLower": 5717,
+        "unionUpper": 5717,
         "unionTotal": 7428,
-        "unionPct": 75.78,
-        "adapterSupportedPct": 75.05,
-        "adapterHandledPct": 84.13
+        "unionPct": 76.97,
+        "adapterSupportedPct": 76.24,
+        "adapterHandledPct": 85.5
       },
       "classes": {
         "data-only": 17,
         "known-divergence": 38,
         "model-only": 10,
-        "runtime-path": 31,
-        "uncovered": 21,
-        "vector-executable": 199
+        "runtime-path": 28,
+        "uncovered": 18,
+        "vector-executable": 205
       },
       "handoffPriority": {
         "P0": 13,
-        "P1": 37,
+        "P1": 31,
         "P2": 2,
-        "none": 264
+        "none": 270
       },
       "mismatchRuleCount": 5,
       "mismatchVectorCount": 11,
@@ -6112,9 +6112,9 @@
     "statusBuckets": {
       "byStatus": {
         "fail": 5,
-        "not-executed": 101,
-        "pass": 126,
-        "unsupported": 84
+        "not-executed": 95,
+        "pass": 131,
+        "unsupported": 85
       },
       "failRuleIds": [
         "aggro.detection",
@@ -6180,6 +6180,7 @@
         "hit.shield_block",
         "inventory.capacity",
         "inventory.pickup_capacity",
+        "inventory.slot_accounting",
         "inventory.weight_limit_and_penalty",
         "item.data_reference_integrity",
         "karma.exp_wash",
@@ -6191,6 +6192,8 @@
         "manor.sow_chance",
         "math.f64_rounding",
         "movement.fall_damage",
+        "movement.heading",
+        "movement.stop_move",
         "movement.underground_snap",
         "movement.validate_position",
         "party.group_scope",
@@ -6205,6 +6208,7 @@
         "progression.overcap_policy",
         "pvp.flag_trigger",
         "pvp.kill_credit",
+        "pvp.relation_state",
         "pvp.zone_suppression",
         "quest.adena_scaling",
         "quest.beginner_reward_policy",
@@ -6232,6 +6236,7 @@
         "resurrect.skill_recovery",
         "rng.roll_semantics",
         "servitor.exp_penalty",
+        "shop.buy_guards",
         "shop.sell_price_and_guards",
         "shot.loading_consumption",
         "siege.castle_services_and_recovery",
@@ -6260,30 +6265,30 @@
       ]
     },
     "unsupported": {
-      "vectors": 674,
-      "rules": 85,
+      "vectors": 688,
+      "rules": 86,
       "allUnsupportedRules": 17,
       "allUnsupportedVectors": 277
     },
     "notExecuted": {
-      "count": 101,
+      "count": 95,
       "byClass": {
         "data-only": 17,
         "known-divergence": 35,
         "model-only": 10,
-        "runtime-path": 30,
-        "uncovered": 9
+        "runtime-path": 27,
+        "uncovered": 6
       },
       "byHandoffPriority": {
         "P0": 11,
-        "P1": 27,
+        "P1": 21,
         "P2": 1,
         "none": 62
       }
     },
     "blocking": {
       "configured": true,
-      "rules": 126,
+      "rules": 131,
       "status": "pass",
       "violations": 0,
       "existingTestsPass": true,
@@ -6337,6 +6342,7 @@
         "hit.shield_block",
         "inventory.capacity",
         "inventory.pickup_capacity",
+        "inventory.slot_accounting",
         "inventory.weight_limit_and_penalty",
         "item.data_reference_integrity",
         "karma.exp_wash",
@@ -6348,6 +6354,8 @@
         "manor.sow_chance",
         "math.f64_rounding",
         "movement.fall_damage",
+        "movement.heading",
+        "movement.stop_move",
         "movement.underground_snap",
         "movement.validate_position",
         "party.group_scope",
@@ -6362,6 +6370,7 @@
         "progression.overcap_policy",
         "pvp.flag_trigger",
         "pvp.kill_credit",
+        "pvp.relation_state",
         "pvp.zone_suppression",
         "quest.adena_scaling",
         "quest.beginner_reward_policy",
@@ -6389,6 +6398,7 @@
         "resurrect.skill_recovery",
         "rng.roll_semantics",
         "servitor.exp_penalty",
+        "shop.buy_guards",
         "shop.sell_price_and_guards",
         "shot.loading_consumption",
         "siege.castle_services_and_recovery",
@@ -10501,10 +10511,10 @@
           "oracle-vectors/inventory-rules.json"
         ],
         "oracleVectorCount": 6,
-        "conformanceClass": "uncovered",
-        "conformanceStatus": "not-executed",
+        "conformanceClass": "vector-executable",
+        "conformanceStatus": "pass",
         "gapStatus": "partial",
-        "handoffPriority": "P1"
+        "handoffPriority": "none"
       },
       "runtimeExpectation": "Goal v15 one-pass clean-core runtime: verify/merge D2-5 capacity projection and close handoff #320; decide D2-12 trade policy deltas under #360; keep bot limits bot-only. Handoff #320/#360/#291.",
       "handoffIssue": "https://github.com/TON14/L2Solo/issues/320",
@@ -10857,10 +10867,10 @@
           "oracle-vectors/shop-rules.json"
         ],
         "oracleVectorCount": 17,
-        "conformanceClass": "runtime-path",
-        "conformanceStatus": "not-executed",
+        "conformanceClass": "vector-executable",
+        "conformanceStatus": "pass",
         "gapStatus": "partial",
-        "handoffPriority": "P1"
+        "handoffPriority": "none"
       },
       "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (NPC purchase admission guards (list, amounts, price, overflow, stack, slots/weight, Adena, atomicity)), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/317.",
       "handoffIssue": "https://github.com/TON14/L2Solo/issues/317",
@@ -10964,10 +10974,10 @@
           "oracle-vectors/shop-rules.json"
         ],
         "oracleVectorCount": 32,
-        "conformanceClass": "uncovered",
-        "conformanceStatus": "not-executed",
+        "conformanceClass": "vector-executable",
+        "conformanceStatus": "unsupported",
         "gapStatus": "partial",
-        "handoffPriority": "P1"
+        "handoffPriority": "none"
       },
       "runtimeExpectation": "Goal v15 one-pass clean-core runtime/data closure: keep reference rules; close item/recipe/shop data audit under #318/#359/#327; recipe content-closure census remains an adapter recorded default and documented divergence. Handoff #318/#359/#327.",
       "handoffIssue": "https://github.com/TON14/L2Solo/issues/318",
@@ -15580,10 +15590,10 @@
           "oracle-vectors/movement-destination.json"
         ],
         "oracleVectorCount": 9,
-        "conformanceClass": "runtime-path",
-        "conformanceStatus": "not-executed",
+        "conformanceClass": "vector-executable",
+        "conformanceStatus": "pass",
         "gapStatus": "partial",
-        "handoffPriority": "P1"
+        "handoffPriority": "none"
       },
       "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (C4 16-bit movement heading convention and fallback), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/357.",
       "handoffIssue": "https://github.com/TON14/L2Solo/issues/357",
@@ -15670,10 +15680,10 @@
           "oracle-vectors/movement-destination.json"
         ],
         "oracleVectorCount": 7,
-        "conformanceClass": "runtime-path",
-        "conformanceStatus": "not-executed",
+        "conformanceClass": "vector-executable",
+        "conformanceStatus": "pass",
         "gapStatus": "partial",
-        "handoffPriority": "P1"
+        "handoffPriority": "none"
       },
       "runtimeExpectation": "Goal v15 one-pass clean-core runtime: implement StopMove/ValidatePosition targets; preserve 512 tolerance as explicit L2Solo anti-cheat policy; close #357/#324 movement gaps. Handoff #357.",
       "handoffIssue": "https://github.com/TON14/L2Solo/issues/357",
@@ -17683,10 +17693,10 @@
           "oracle-vectors/pvp-flags.json"
         ],
         "oracleVectorCount": 31,
-        "conformanceClass": "uncovered",
-        "conformanceStatus": "not-executed",
+        "conformanceClass": "vector-executable",
+        "conformanceStatus": "pass",
         "gapStatus": "partial",
-        "handoffPriority": "P1"
+        "handoffPriority": "none"
       },
       "runtimeExpectation": "Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (Viewer-dependent PvP relation bits and auto-attackable table), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/297.",
       "handoffIssue": "https://github.com/TON14/L2Solo/issues/297",

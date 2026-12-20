@@ -1383,12 +1383,12 @@
       "vectors": 13
     },
     {
-      "executed": 0,
+      "executed": 6,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 6,
       "ruleId": "inventory.slot_accounting",
-      "supported": 0,
+      "supported": 6,
       "unsupported": 0,
       "vectors": 6
     },
@@ -1583,12 +1583,12 @@
       "vectors": 20
     },
     {
-      "executed": 0,
+      "executed": 9,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 9,
       "ruleId": "movement.heading",
-      "supported": 0,
+      "supported": 9,
       "unsupported": 0,
       "vectors": 9
     },
@@ -1603,12 +1603,12 @@
       "vectors": 18
     },
     {
-      "executed": 0,
+      "executed": 7,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 7,
       "ruleId": "movement.stop_move",
-      "supported": 0,
+      "supported": 7,
       "unsupported": 0,
       "vectors": 7
     },
@@ -2063,12 +2063,12 @@
       "vectors": 35
     },
     {
-      "executed": 0,
+      "executed": 31,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 31,
       "ruleId": "pvp.relation_state",
-      "supported": 0,
+      "supported": 31,
       "unsupported": 0,
       "vectors": 31
     },
@@ -2743,12 +2743,12 @@
       "vectors": 12
     },
     {
-      "executed": 0,
+      "executed": 17,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 17,
       "ruleId": "shop.buy_guards",
-      "supported": 0,
+      "supported": 17,
       "unsupported": 0,
       "vectors": 17
     },
@@ -2763,13 +2763,13 @@
       "vectors": 56
     },
     {
-      "executed": 0,
+      "executed": 32,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 18,
       "ruleId": "shop.price_resolution",
-      "supported": 0,
-      "unsupported": 0,
+      "supported": 18,
+      "unsupported": 14,
       "vectors": 32
     },
     {
@@ -3436,14 +3436,14 @@
   "schemaVersion": 1,
   "tool": "l2-c4-conformance",
   "totals": {
-    "executed": 6249,
+    "executed": 6351,
     "fail": 11,
-    "pass": 5564,
+    "pass": 5652,
     "rules": 316,
-    "rulesWithAdapter": 212,
-    "rulesWithAdapterExecution": 195,
-    "supported": 5575,
-    "unsupported": 674,
+    "rulesWithAdapter": 218,
+    "rulesWithAdapterExecution": 201,
+    "supported": 5663,
+    "unsupported": 688,
     "vectors": 7428
   },
   "unsupported": [
@@ -3956,6 +3956,90 @@
       "message": "craft.material_and_limits: shape not covered by pure-core build_material_plan",
       "ruleId": "craft.material_and_limits",
       "vectorId": "mp-insufficient-mp-large-cost"
+    },
+    {
+      "file": "d2-reconciliation.json",
+      "message": "shop.price_resolution: full-datapack reconciliation audit vector requires external snapshot tables, not pure pricing logic",
+      "ruleId": "shop.price_resolution",
+      "vectorId": "full-c4-item-catalog-census"
+    },
+    {
+      "file": "d2-reconciliation.json",
+      "message": "shop.price_resolution: full-datapack reconciliation audit vector requires external snapshot tables, not pure pricing logic",
+      "ruleId": "shop.price_resolution",
+      "vectorId": "local-snapshot-gap-census"
+    },
+    {
+      "file": "d2-reconciliation.json",
+      "message": "shop.price_resolution: full-datapack reconciliation audit vector requires external snapshot tables, not pure pricing logic",
+      "ruleId": "shop.price_resolution",
+      "vectorId": "stackable-canonical-census"
+    },
+    {
+      "file": "d2-reconciliation.json",
+      "message": "shop.price_resolution: full-datapack reconciliation audit vector requires external snapshot tables, not pure pricing logic",
+      "ruleId": "shop.price_resolution",
+      "vectorId": "item-numeric-canonical-audit"
+    },
+    {
+      "file": "d2-reconciliation.json",
+      "message": "shop.price_resolution: full-datapack reconciliation audit vector requires external snapshot tables, not pure pricing logic",
+      "ruleId": "shop.price_resolution",
+      "vectorId": "duplicate-self-ids-reference"
+    },
+    {
+      "file": "d2-reconciliation.json",
+      "message": "shop.price_resolution: full-datapack reconciliation audit vector requires external snapshot tables, not pure pricing logic",
+      "ruleId": "shop.price_resolution",
+      "vectorId": "shop-list-71-npc-7420"
+    },
+    {
+      "file": "d2-reconciliation.json",
+      "message": "shop.price_resolution: full-datapack reconciliation audit vector requires external snapshot tables, not pure pricing logic",
+      "ruleId": "shop.price_resolution",
+      "vectorId": "seven-signs-item-closure"
+    },
+    {
+      "file": "d2-reconciliation.json",
+      "message": "shop.price_resolution: full-datapack reconciliation audit vector requires external snapshot tables, not pure pricing logic",
+      "ruleId": "shop.price_resolution",
+      "vectorId": "issue-data-parts-closure"
+    },
+    {
+      "file": "d2-reconciliation.json",
+      "message": "shop.price_resolution: full-datapack reconciliation audit vector requires external snapshot tables, not pure pricing logic",
+      "ruleId": "shop.price_resolution",
+      "vectorId": "recipe-closure-full-c4"
+    },
+    {
+      "file": "d2-reconciliation.json",
+      "message": "shop.price_resolution: full-datapack reconciliation audit vector requires external snapshot tables, not pure pricing logic",
+      "ruleId": "shop.price_resolution",
+      "vectorId": "recipe-closure-local-snapshot"
+    },
+    {
+      "file": "d2-reconciliation.json",
+      "message": "shop.price_resolution: full-datapack reconciliation audit vector requires external snapshot tables, not pure pricing logic",
+      "ruleId": "shop.price_resolution",
+      "vectorId": "recipe-source-catalog-closure"
+    },
+    {
+      "file": "d2-reconciliation.json",
+      "message": "shop.price_resolution: full-datapack reconciliation audit vector requires external snapshot tables, not pure pricing logic",
+      "ruleId": "shop.price_resolution",
+      "vectorId": "recipe-npc-fee-canonical-vs-public"
+    },
+    {
+      "file": "d2-reconciliation.json",
+      "message": "shop.price_resolution: full-datapack reconciliation audit vector requires external snapshot tables, not pure pricing logic",
+      "ruleId": "shop.price_resolution",
+      "vectorId": "recipe-5008-canonical-duplicate"
+    },
+    {
+      "file": "d2-reconciliation.json",
+      "message": "shop.price_resolution: full-datapack reconciliation audit vector requires external snapshot tables, not pure pricing logic",
+      "ruleId": "shop.price_resolution",
+      "vectorId": "recipe-public-data-identity"
     },
     {
       "file": "d4-prototype-boundary.json",

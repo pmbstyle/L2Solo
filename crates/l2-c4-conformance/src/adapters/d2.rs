@@ -89,6 +89,9 @@ pub fn adapter(rule: &str) -> Option<AdapterFn> {
         "craft.craft_level_and_learning" => Some(craft_craft_level_and_learning),
         "craft.material_and_limits" => Some(craft_material_and_limits),
         "trade.settlement_conservation" => Some(trade_settlement_conservation),
+        "shop.price_resolution" => Some(shop_price_resolution),
+        "shop.buy_guards" => Some(shop_buy_guards),
+        "inventory.slot_accounting" => Some(inventory_slot_accounting),
         _ => None,
     }
 }
@@ -3833,4 +3836,182 @@ fn trade_settlement_conservation(vector: &Value) -> Outcome {
                 .to_string(),
         )
     }
+}
+
+fn strict_finish_actual(expected: &Value, actual: &Value) -> Outcome {
+    if expected.as_object().is_some_and(|m| m.is_empty()) {
+        return Outcome::Unsupported("empty expected object".to_string());
+    }
+    let mut diffs = Vec::new();
+    super::d4::cmp_value("out", expected, actual, &mut diffs);
+    finish(diffs)
+}
+
+fn shop_price_resolution(vector: &Value) -> Outcome {
+    use l2_items_core::shop_rules::{
+        resolve_npc_price, resolve_shop_base_price, NPC_SHOP_PRICE_MULTIPLIER,
+    };
+    let Some(inputs) = vector.get("inputs") else {
+        return Outcome::Unsupported("missing inputs".to_string());
+    };
+    let Some(expected) = vector.get("expected") else {
+        return Outcome::Unsupported("missing expected".to_string());
+    };
+    if inputs.get("audit").is_some() {
+        return Outcome::Unsupported(
+            "shop.price_resolution: full-datapack reconciliation audit vector requires external snapshot tables, not pure pricing logic"
+                .to_string(),
+        );
+    }
+    if inputs.get("entryBasePrice").is_some() && inputs.get("itemPrice").is_some() {
+        let entry_raw = &inputs["entryBasePrice"];
+        let entry_bp = if entry_raw.is_null() {
+            None
+        } else if let Some(v) = num_value(entry_raw) {
+            Some(v)
+        } else {
+            return Outcome::Unsupported(format!(
+                "shop.price_resolution: invalid entryBasePrice {entry_raw}"
+            ));
+        };
+        let Some(item_price) = inputs.get("itemPrice").and_then(num_value) else {
+            return Outcome::Unsupported("shop.price_resolution: missing itemPrice".to_string());
+        };
+        let resolved_base = resolve_shop_base_price(entry_bp, item_price);
+        let (price, native_clamped) = resolve_npc_price(resolved_base);
+        return strict_finish_actual(
+            expected,
+            &json!({
+                "resolvedBase": resolved_base,
+                "price": price,
+                "nativeClamped": native_clamped,
+            }),
+        );
+    }
+    if inputs.get("basePrice").is_some() {
+        let bp = inputs.get("basePrice").and_then(num_value).unwrap_or(f64::NAN);
+        let (price, native_clamped) = resolve_npc_price(bp);
+        return strict_finish_actual(
+            expected,
+            &json!({
+                "price": price,
+                "nativeClamped": native_clamped,
+                "multiplier": NPC_SHOP_PRICE_MULTIPLIER,
+            }),
+        );
+    }
+    Outcome::Unsupported("unrecognized shop.price_resolution vector shape".to_string())
+}
+
+fn opt_strict_i64(obj: &Value, key: &str) -> Result<Option<i64>, String> {
+    match obj.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(v) => as_i64(v)
+            .map(Some)
+            .ok_or_else(|| format!("{key}: expected integer, got {v}")),
+    }
+}
+
+fn shop_buy_guards(vector: &Value) -> Outcome {
+    use l2_items_core::shop_rules::{check_shop_buy_admission, stack_add_within_cap, ShopBuyLine};
+    let Some(inputs) = vector.get("inputs") else {
+        return Outcome::Unsupported("missing inputs".to_string());
+    };
+    let Some(expected) = vector.get("expected") else {
+        return Outcome::Unsupported("missing expected".to_string());
+    };
+    if let (Some(cur), Some(added)) = (i(inputs, "stackCurrent"), i(inputs, "stackAdded")) {
+        let allowed = stack_add_within_cap(cur, added);
+        return strict_finish_actual(expected, &json!({ "allowed": allowed }));
+    }
+    let (Some(is_admin), Some(adena), Some(raw_lines)) = (
+        b(inputs, "isAdmin"),
+        i(inputs, "adena"),
+        arr(inputs, "lines"),
+    ) else {
+        return Outcome::Unsupported("shop.buy_guards: missing admission inputs".to_string());
+    };
+    let list_id = match opt_strict_i64(inputs, "listId") {
+        Ok(v) => v,
+        Err(msg) => return Outcome::Unsupported(format!("shop.buy_guards: {msg}")),
+    };
+    let active_list_id = match opt_strict_i64(inputs, "activeListId") {
+        Ok(v) => v,
+        Err(msg) => return Outcome::Unsupported(format!("shop.buy_guards: {msg}")),
+    };
+    let mut lines = Vec::with_capacity(raw_lines.len());
+    for rl in raw_lines {
+        let (Some(amount), Some(unit_price), Some(known)) = (
+            i(rl, "amount"),
+            i(rl, "unitPrice"),
+            b(rl, "known"),
+        ) else {
+            return Outcome::Unsupported("shop.buy_guards: invalid line".to_string());
+        };
+        let active_unit_price = match opt_strict_i64(rl, "activeUnitPrice") {
+            Ok(v) => v,
+            Err(msg) => return Outcome::Unsupported(format!("shop.buy_guards: {msg}")),
+        };
+        lines.push(ShopBuyLine {
+            amount,
+            unit_price,
+            known,
+            active_unit_price,
+        });
+    }
+    let res = check_shop_buy_admission(is_admin, list_id, active_list_id, &lines, adena);
+    strict_finish_actual(
+        expected,
+        &json!({
+            "allowed": res.allowed,
+            "reason": res.reason,
+            "total": res.total,
+        }),
+    )
+}
+
+fn inventory_slot_accounting(vector: &Value) -> Outcome {
+    use l2_items_core::shop_rules::{account_inventory_slots, InventorySlotItem};
+    let Some(inputs) = vector.get("inputs") else {
+        return Outcome::Unsupported("missing inputs".to_string());
+    };
+    let Some(expected) = vector.get("expected") else {
+        return Outcome::Unsupported("missing expected".to_string());
+    };
+    let Some(raw_items) = arr(inputs, "items") else {
+        return Outcome::Unsupported("inventory.slot_accounting: missing items".to_string());
+    };
+    let mut items = Vec::with_capacity(raw_items.len());
+    for ri in raw_items {
+        let (Some(self_id_u64), Some(stackable), Some(amount)) = (
+            u(ri, "selfId"),
+            b(ri, "stackable"),
+            i(ri, "amount"),
+        ) else {
+            return Outcome::Unsupported("inventory.slot_accounting: invalid item".to_string());
+        };
+        let Ok(self_id) = u32::try_from(self_id_u64) else {
+            return Outcome::Unsupported(format!(
+                "inventory.slot_accounting: selfId out of u32 range: {self_id_u64}"
+            ));
+        };
+        items.push(InventorySlotItem {
+            self_id,
+            stackable,
+            amount,
+            equipped: b(ri, "equipped").unwrap_or(false),
+        });
+    }
+    let summary = account_inventory_slots(&items);
+    strict_finish_actual(
+        expected,
+        &json!({
+            "rows": summary.rows,
+            "slots": summary.slots,
+            "equippedRows": summary.equipped_rows,
+            "stackKinds": summary.stack_kinds,
+            "rawRows": summary.raw_rows,
+            "distinctSelfIds": summary.distinct_self_ids,
+        }),
+    )
 }

@@ -588,28 +588,36 @@ fn relation_changed_from(
     let bot = &bots[idx];
     let bot_karma = views.get(&bot_id).map(|v| v.view.karma).unwrap_or(0);
     let bot_pvp = views.get(&bot_id).map(|v| v.view.pvp_flag).unwrap_or(0);
-    let mut relation = 0i32;
-    if bot.clan_id != 0 {
-        relation |= 0x40; // clan member
-        if clans
+    let clan_leader = bot.clan_id != 0
+        && clans
             .iter()
             .find(|c| c.id == bot.clan_id)
-            .is_some_and(|c| c.leader_id == bot_id)
-        {
-            relation |= 0x80; // clan leader
-        }
-        if viewer_clan_id != 0
-            && viewer_clan_id != bot.clan_id
-            && clans
-                .iter()
-                .find(|c| c.id == bot.clan_id)
-                .is_some_and(|c| c.at_war_with.contains(&viewer_clan_id))
-        {
-            // Declared clan war: keep the viewer declaration bit for mutual war.
-            relation |= 0x8000 | 0x10000;
-        }
-    }
-    let auto_attackable = i32::from(bot_karma > 0 || bot_pvp > 0 || (relation & 0x18000) != 0);
+            .is_some_and(|c| c.leader_id == bot_id);
+    let mutual_war = bot.clan_id != 0
+        && viewer_clan_id != 0
+        && viewer_clan_id != bot.clan_id
+        && clans
+            .iter()
+            .find(|c| c.id == bot.clan_id)
+            .is_some_and(|c| c.at_war_with.contains(&viewer_clan_id));
+    let relation = l2_c4_rules_core::pvp::compute_relation_mask(
+        l2_c4_rules_core::pvp::RelationMaskInput {
+            clan: bot.clan_id != 0,
+            clan_leader,
+            target_at_war_with_my_clan: mutual_war,
+            my_clan_at_war_with_target: mutual_war,
+            ..Default::default()
+        },
+    )
+    .mask as i32;
+    let auto_attackable = i32::from(l2_c4_rules_core::pvp::is_auto_attackable(
+        l2_c4_rules_core::pvp::AutoAttackableInput {
+            mutual_war,
+            karma: bot_karma,
+            pvp_flag: bot_pvp,
+            ..Default::default()
+        },
+    ));
     encode_relation_changed(bot_id as i32, relation, auto_attackable, bot_karma, bot_pvp)
 }
 
