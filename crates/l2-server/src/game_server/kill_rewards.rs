@@ -11,7 +11,6 @@ use l2_cold_world_core::rates::{
 };
 use l2_cold_world_core::rewards::{
     drop_instance_plan, progression_preset_multiplier, scatter_drop_point, DropScatterOrder,
-    DROP_SCATTER_RADIUS,
 };
 use l2_cold_world_core::rng::{ColdRng, FnRng};
 use l2_hot_world_core::FLAG_ALIVE;
@@ -1132,7 +1131,10 @@ mod tests {
             let dist = ((f64::from(x) - 1000.0).powi(2) + (f64::from(y) + 2000.0).powi(2)).sqrt();
             // Protocol coordinates are integer, so rounding can add up to
             // sqrt(0.5^2 + 0.5^2) ~= 0.71 beyond the continuous radius.
-            assert!(dist <= DROP_SCATTER_RADIUS + 0.75, "scatter dist {dist} exceeded radius");
+            assert!(
+                dist <= l2_cold_world_core::rewards::DROP_SCATTER_RADIUS + 0.75,
+                "scatter dist {dist} exceeded radius"
+            );
         }
     }
 
