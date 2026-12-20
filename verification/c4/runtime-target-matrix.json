@@ -1073,16 +1073,16 @@
       },
       "conformanceClass": {
         "data-only": 17,
-        "known-divergence": 38,
+        "known-divergence": 32,
         "model-only": 10,
         "runtime-path": 3,
         "uncovered": 1,
-        "vector-executable": 247
+        "vector-executable": 253
       },
       "conformanceStatus": {
         "fail": 4,
-        "not-executed": 64,
-        "pass": 166,
+        "not-executed": 58,
+        "pass": 172,
         "unsupported": 82
       },
       "handoffPriority": {
@@ -1134,30 +1134,30 @@
         "rulesAtTarget": 316
       },
       "conformance": {
-        "pass": 166,
+        "pass": 172,
         "fail": 4,
         "unsupported": 82,
-        "notExecuted": 64
+        "notExecuted": 58
       },
       "adapter": {
-        "handled": 6655,
-        "supported": 6089,
-        "pass": 6079,
+        "handled": 6724,
+        "supported": 6158,
+        "pass": 6148,
         "fail": 10,
         "unsupported": 566,
-        "rulesWithAdapter": 249,
-        "rulesWithAdapterExecution": 243,
+        "rulesWithAdapter": 255,
+        "rulesWithAdapterExecution": 249,
         "rulesAllUnsupported": 6
       },
       "existingOracle": {
         "executed": 549,
         "fileLevel": 626,
-        "unionLower": 6143,
-        "unionUpper": 6143,
+        "unionLower": 6212,
+        "unionUpper": 6212,
         "unionTotal": 7428,
-        "unionPct": 82.7,
-        "adapterSupportedPct": 81.97,
-        "adapterHandledPct": 89.59
+        "unionPct": 83.63,
+        "adapterSupportedPct": 82.9,
+        "adapterHandledPct": 90.52
       },
       "existingTests": {
         "binaries": 6,
@@ -1183,7 +1183,7 @@
         "unapplied": 0
       },
       "blocking": {
-        "rules": 166,
+        "rules": 172,
         "status": "pass",
         "violations": 0,
         "existingTestsPass": true
@@ -1270,18 +1270,18 @@
         },
         "conformanceStatus": {
           "fail": 4,
-          "not-executed": 64,
-          "pass": 166,
+          "not-executed": 58,
+          "pass": 172,
           "unsupported": 82
         },
         "adapter": {
-          "handled": 6655,
-          "supported": 6089,
-          "pass": 6079,
+          "handled": 6724,
+          "supported": 6158,
+          "pass": 6148,
           "fail": 10,
           "unsupported": 566,
-          "rulesWithAdapter": 249,
-          "rulesWithAdapterExecution": 243,
+          "rulesWithAdapter": 255,
+          "rulesWithAdapterExecution": 249,
           "rulesAllUnsupported": 6
         },
         "crosswalk": {
@@ -1290,7 +1290,7 @@
           "explainedRuntimeLag": 4,
           "unsupported": 0
         },
-        "blocking": 166,
+        "blocking": 172,
         "existingTests": {
           "tests": 40,
           "pass": 40,
@@ -1300,12 +1300,12 @@
         "existingOracle": {
           "executed": 549,
           "fileLevel": 626,
-          "unionLower": 6143,
-          "unionUpper": 6143,
+          "unionLower": 6212,
+          "unionUpper": 6212,
           "unionTotal": 7428,
-          "unionPct": 82.7,
-          "adapterSupportedPct": 81.97,
-          "adapterHandledPct": 89.59
+          "unionPct": 83.63,
+          "adapterSupportedPct": 82.9,
+          "adapterHandledPct": 90.52
         }
       },
       "signOff": {
@@ -5843,24 +5843,24 @@
       },
       "conformanceStatus": {
         "fail": 4,
-        "not-executed": 64,
-        "pass": 166,
+        "not-executed": 58,
+        "pass": 172,
         "unsupported": 82
       },
       "conformance": {
-        "pass": 166,
+        "pass": 172,
         "fail": 4,
         "unsupported": 82,
-        "notExecuted": 64
+        "notExecuted": 58
       },
       "adapter": {
-        "handled": 6655,
-        "supported": 6089,
-        "pass": 6079,
+        "handled": 6724,
+        "supported": 6158,
+        "pass": 6148,
         "fail": 10,
         "unsupported": 566,
-        "rulesWithAdapter": 249,
-        "rulesWithAdapterExecution": 243,
+        "rulesWithAdapter": 255,
+        "rulesWithAdapterExecution": 249,
         "rulesAllUnsupported": 6
       },
       "crosswalk": {
@@ -5869,7 +5869,7 @@
         "explainedRuntimeLag": 4,
         "unsupported": 0
       },
-      "blocking": 166,
+      "blocking": 172,
       "existingTests": {
         "tests": 40,
         "pass": 40,
@@ -5879,20 +5879,20 @@
       "existingOracle": {
         "executed": 549,
         "fileLevel": 626,
-        "unionLower": 6143,
-        "unionUpper": 6143,
+        "unionLower": 6212,
+        "unionUpper": 6212,
         "unionTotal": 7428,
-        "unionPct": 82.7,
-        "adapterSupportedPct": 81.97,
-        "adapterHandledPct": 89.59
+        "unionPct": 83.63,
+        "adapterSupportedPct": 82.9,
+        "adapterHandledPct": 90.52
       },
       "classes": {
         "data-only": 17,
-        "known-divergence": 38,
+        "known-divergence": 32,
         "model-only": 10,
         "runtime-path": 3,
         "uncovered": 1,
-        "vector-executable": 247
+        "vector-executable": 253
       },
       "handoffPriority": {
         "P0": 1,
@@ -6073,8 +6073,8 @@
     "statusBuckets": {
       "byStatus": {
         "fail": 4,
-        "not-executed": 64,
-        "pass": 166,
+        "not-executed": 58,
+        "pass": 172,
         "unsupported": 82
       },
       "failRuleIds": [
@@ -6146,6 +6146,7 @@
         "geodata.region_cell_index",
         "hit.attack_timing",
         "hit.blow_land",
+        "hit.cast_break",
         "hit.effect_land",
         "hit.lethal_strike",
         "hit.night",
@@ -6215,6 +6216,7 @@
         "resurrect.restore_percent",
         "resurrect.skill_recovery",
         "rng.roll_semantics",
+        "sa.attack_angle",
         "sa.weapon_passives",
         "servitor.exp_penalty",
         "seven_signs.claim_and_cash",
@@ -6223,6 +6225,7 @@
         "seven_signs.standings_and_seals",
         "shop.buy_guards",
         "shop.sell_price_and_guards",
+        "shot.cost_modifiers",
         "shot.damage_heal_multipliers",
         "shot.loading_consumption",
         "siege.castle_services_and_recovery",
@@ -6230,8 +6233,11 @@
         "siege.registration_eligibility",
         "siege.relation_bits",
         "siege.zone_and_territory",
+        "skill.cp_and_balance",
         "skill.item_skill_use",
         "skill.lethal_strike",
+        "skill.mana_restore",
+        "skill.recall_escape",
         "skillreq.weapon_mask_and_weapons_allowed",
         "sp.give_sp_skill",
         "spawn.respawn_delay",
@@ -6265,22 +6271,22 @@
       "allUnsupportedVectors": 148
     },
     "notExecuted": {
-      "count": 64,
+      "count": 58,
       "byClass": {
         "data-only": 17,
-        "known-divergence": 35,
+        "known-divergence": 29,
         "model-only": 10,
         "runtime-path": 2
       },
       "byHandoffPriority": {
         "P0": 1,
         "P1": 1,
-        "none": 62
+        "none": 56
       }
     },
     "blocking": {
       "configured": true,
-      "rules": 166,
+      "rules": 172,
       "status": "pass",
       "violations": 0,
       "existingTestsPass": true,
@@ -6341,6 +6347,7 @@
         "geodata.region_cell_index",
         "hit.attack_timing",
         "hit.blow_land",
+        "hit.cast_break",
         "hit.effect_land",
         "hit.lethal_strike",
         "hit.night",
@@ -6410,6 +6417,7 @@
         "resurrect.restore_percent",
         "resurrect.skill_recovery",
         "rng.roll_semantics",
+        "sa.attack_angle",
         "sa.weapon_passives",
         "servitor.exp_penalty",
         "seven_signs.claim_and_cash",
@@ -6418,6 +6426,7 @@
         "seven_signs.standings_and_seals",
         "shop.buy_guards",
         "shop.sell_price_and_guards",
+        "shot.cost_modifiers",
         "shot.damage_heal_multipliers",
         "shot.loading_consumption",
         "siege.castle_services_and_recovery",
@@ -6425,8 +6434,11 @@
         "siege.registration_eligibility",
         "siege.relation_bits",
         "siege.zone_and_territory",
+        "skill.cp_and_balance",
         "skill.item_skill_use",
         "skill.lethal_strike",
+        "skill.mana_restore",
+        "skill.recall_escape",
         "skillreq.weapon_mask_and_weapons_allowed",
         "sp.give_sp_skill",
         "spawn.respawn_delay",
@@ -12672,8 +12684,8 @@
           "oracle-vectors/hit-land.json"
         ],
         "oracleVectorCount": 12,
-        "conformanceClass": "known-divergence",
-        "conformanceStatus": "not-executed",
+        "conformanceClass": "vector-executable",
+        "conformanceStatus": "pass",
         "gapStatus": "open",
         "handoffPriority": "none"
       },
@@ -13373,8 +13385,8 @@
           "oracle-vectors/sa-sets-enchant.json"
         ],
         "oracleVectorCount": 5,
-        "conformanceClass": "known-divergence",
-        "conformanceStatus": "not-executed",
+        "conformanceClass": "vector-executable",
+        "conformanceStatus": "pass",
         "gapStatus": "open",
         "handoffPriority": "none"
       },
@@ -13556,8 +13568,8 @@
           "oracle-vectors/shots.json"
         ],
         "oracleVectorCount": 19,
-        "conformanceClass": "known-divergence",
-        "conformanceStatus": "not-executed",
+        "conformanceClass": "vector-executable",
+        "conformanceStatus": "pass",
         "gapStatus": "open",
         "handoffPriority": "none"
       },
@@ -13930,8 +13942,8 @@
           "oracle-vectors/skill-restore.json"
         ],
         "oracleVectorCount": 9,
-        "conformanceClass": "known-divergence",
-        "conformanceStatus": "not-executed",
+        "conformanceClass": "vector-executable",
+        "conformanceStatus": "pass",
         "gapStatus": "open",
         "handoffPriority": "none"
       },
@@ -14165,8 +14177,8 @@
           "oracle-vectors/skill-restore.json"
         ],
         "oracleVectorCount": 13,
-        "conformanceClass": "known-divergence",
-        "conformanceStatus": "not-executed",
+        "conformanceClass": "vector-executable",
+        "conformanceStatus": "pass",
         "gapStatus": "open",
         "handoffPriority": "none"
       },
@@ -14258,8 +14270,8 @@
           "oracle-vectors/skill-targets-summon.json"
         ],
         "oracleVectorCount": 11,
-        "conformanceClass": "known-divergence",
-        "conformanceStatus": "not-executed",
+        "conformanceClass": "vector-executable",
+        "conformanceStatus": "pass",
         "gapStatus": "open",
         "handoffPriority": "none"
       },

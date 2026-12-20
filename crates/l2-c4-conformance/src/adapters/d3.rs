@@ -95,6 +95,7 @@ pub fn adapter(rule: &str) -> Option<AdapterFn> {
         "enchant.stat_scaling" => Some(enchant_stat_scaling),
         "hit.attack_timing" => Some(hit_attack_timing),
         "hit.blow_land" => Some(hit_blow_land),
+        "hit.cast_break" => Some(hit_cast_break),
         "hit.effect_land" => Some(hit_effect_land),
         "hit.lethal_strike" => Some(hit_lethal_strike),
         "hit.night" => Some(hit_physical),
@@ -127,10 +128,15 @@ pub fn adapter(rule: &str) -> Option<AdapterFn> {
         "stats.base_stat_composition" => Some(stats_base_stat_composition),
         "stats.base_stat_tables" => Some(stats_base_stat_tables),
         "stats.situational_stat_multipliers" => Some(stats_situational_stat_multipliers),
+        "sa.attack_angle" => Some(sa_attack_angle),
         "sa.weapon_passives" => Some(sa_weapon_passives),
         "sa.weapon_procs" => Some(sa_weapon_procs),
+        "shot.cost_modifiers" => Some(shot_cost_modifiers),
         "shot.damage_heal_multipliers" => Some(shot_damage_heal_multipliers),
         "skill.cleanse_cancel_bane" => Some(skill_cleanse_cancel_bane),
+        "skill.cp_and_balance" => Some(skill_cp_and_balance),
+        "skill.mana_restore" => Some(skill_mana_restore),
+        "skill.recall_escape" => Some(skill_recall_escape),
         "skillreq.conditions_and_reagents" => Some(skillreq_conditions_and_reagents),
         "req.condition_flags" => Some(req_condition_flags),
         "skill.toggle_lifecycle" => Some(skill_toggle_lifecycle),
@@ -3458,4 +3464,332 @@ fn skill_toggle_lifecycle(vector: &Value) -> Outcome {
         return finish(diffs);
     }
     Outcome::Unsupported("skill.toggle_lifecycle: unrecognized shape".into())
+}
+
+fn hit_cast_break(vector: &Value) -> Outcome {
+    use l2_hot_combat_core::{cast_break_chance_pct, cast_break_rolls};
+    let (Some(inputs), Some(exp)) = (inputs_of(vector), expected_of(vector)) else {
+        return Outcome::Unsupported("hit.cast_break: missing inputs/expected".into());
+    };
+    let (Some(damage), Some(men_i), Some(cancel_add)) = (
+        opt_f(inputs, "damage"),
+        i(inputs, "men"),
+        opt_f(inputs, "cancelAdd"),
+    ) else {
+        return Outcome::Unsupported("hit.cast_break: missing damage/men/cancelAdd".into());
+    };
+    let Ok(men) = i32::try_from(men_i) else {
+        return Outcome::Unsupported("hit.cast_break: men out of i32".into());
+    };
+    let chance = cast_break_chance_pct(damage, men, cancel_add);
+    let mut diffs = Vec::new();
+    let Some(exp_chance) = opt_f(exp, "chancePct") else {
+        return Outcome::Unsupported("hit.cast_break: missing expected.chancePct".into());
+    };
+    cmp_f("chancePct", exp_chance, chance, &mut diffs);
+    if inputs.get("roll").is_some() || exp.get("breaks").is_some() {
+        let (Some(roll), Some(exp_breaks)) = (opt_f(inputs, "roll"), b(exp, "breaks")) else {
+            return Outcome::Unsupported("hit.cast_break: incomplete roll/breaks".into());
+        };
+        cmp_b("breaks", exp_breaks, cast_break_rolls(damage, men, cancel_add, roll), &mut diffs);
+    }
+    finish(diffs)
+}
+
+fn sa_attack_angle(vector: &Value) -> Outcome {
+    let (Some(inputs), Some(exp)) = (inputs_of(vector), expected_of(vector)) else {
+        return Outcome::Unsupported("sa.attack_angle: missing inputs/expected".into());
+    };
+    if inputs.get("audit").is_some() {
+        let Some(doc) = weapon_sa_doc() else {
+            return Outcome::Unsupported("sa.attack_angle: weapon_sa.json unavailable".into());
+        };
+        let Some(weapons) = doc.get("weapons").and_then(Value::as_object) else {
+            return Outcome::Unsupported("sa.attack_angle: missing weapons object".into());
+        };
+        let mut entries: Vec<(i64, Value)> = Vec::new();
+        for (k, w) in weapons {
+            let Some(angle) = w.get("attackAngle").and_then(as_f64) else {
+                continue;
+            };
+            let Ok(self_id) = k.parse::<i64>() else {
+                continue;
+            };
+            let name = w.get("name").and_then(Value::as_str).unwrap_or("");
+            entries.push((self_id, json!({
+                "selfId": self_id,
+                "name": name,
+                "attackAngle": angle,
+            })));
+        }
+        entries.sort_by_key(|(id, _)| *id);
+        let sorted_entries: Vec<Value> = entries.into_iter().map(|(_, v)| v).collect();
+        let actual = json!({
+            "entries": sorted_entries,
+            "defaultAngle": l2_hot_combat_core::DEFAULT_ATTACK_ANGLE_DEG,
+            "maxTargetsBase": l2_hot_combat_core::BASE_POLEARM_MAX_TARGETS,
+        });
+        let mut diffs = Vec::new();
+        cmp_value("out", exp, &actual, &mut diffs);
+        return finish(diffs);
+    }
+    let (Some(angle), Some(offset)) = (opt_f(inputs, "attackAngle"), opt_f(inputs, "targetOffsetDeg")) else {
+        return Outcome::Unsupported("sa.attack_angle: missing attackAngle/targetOffsetDeg".into());
+    };
+    let facing = l2_hot_combat_core::attack_angle_facing(angle, offset);
+    let mut diffs = Vec::new();
+    let Some(exp_facing) = b(exp, "facing") else {
+        return Outcome::Unsupported("sa.attack_angle: missing expected.facing".into());
+    };
+    cmp_b("facing", exp_facing, facing, &mut diffs);
+    if let Some(exp_ef) = b(exp, "expectedFacing") {
+        cmp_b("expectedFacing", exp_ef, facing, &mut diffs);
+    }
+    finish(diffs)
+}
+
+fn shot_cost_modifiers(vector: &Value) -> Outcome {
+    use l2_hot_combat_core::shots::{expected_cheap_shot_mp, roll_cheap_shot_mp, roll_miser_shots};
+    let (Some(inputs), Some(exp)) = (inputs_of(vector), expected_of(vector)) else {
+        return Outcome::Unsupported("shot.cost_modifiers: missing inputs/expected".into());
+    };
+    if inputs.get("audit").is_some() {
+        let Some(doc) = weapon_sa_doc() else {
+            return Outcome::Unsupported("shot.cost_modifiers: weapon_sa.json unavailable".into());
+        };
+        let Some(weapons) = doc.get("weapons").and_then(Value::as_object) else {
+            return Outcome::Unsupported("shot.cost_modifiers: missing weapons object".into());
+        };
+        let mut cheap_entries: Vec<(i64, Value)> = Vec::new();
+        let mut miser_entries: Vec<(i64, Value)> = Vec::new();
+        for (k, w) in weapons {
+            let Ok(self_id) = k.parse::<i64>() else {
+                continue;
+            };
+            let name = w.get("name").and_then(Value::as_str).unwrap_or("");
+            if let Some(cs) = w.get("cheapShot").filter(|v| !v.is_null()) {
+                cheap_entries.push((self_id, json!({
+                    "selfId": self_id,
+                    "name": name,
+                    "cheapShot": cs,
+                })));
+            }
+            if let Some(ms) = w.get("miser").filter(|v| !v.is_null()) {
+                miser_entries.push((self_id, json!({
+                    "selfId": self_id,
+                    "name": name,
+                    "miser": ms,
+                })));
+            }
+        }
+        cheap_entries.sort_by_key(|(id, _)| *id);
+        miser_entries.sort_by_key(|(id, _)| *id);
+        let cheap_vals: Vec<Value> = cheap_entries.into_iter().map(|(_, v)| v).collect();
+        let miser_vals: Vec<Value> = miser_entries.into_iter().map(|(_, v)| v).collect();
+        let actual = json!({
+            "cheapShotEntries": cheap_vals,
+            "miserEntries": miser_vals,
+            "cheapShotCount": cheap_vals.len() as i64,
+            "miserCount": miser_vals.len() as i64,
+        });
+        let mut diffs = Vec::new();
+        cmp_value("out", exp, &actual, &mut diffs);
+        return finish(diffs);
+    }
+    if let (Some(cheap), Some(normal_mp)) = (inputs.get("cheapShot").and_then(Value::as_object), i(inputs, "normalMp")) {
+        let (Some(cheap_mp), Some(chance)) = (
+            cheap.get("mp").and_then(as_i64),
+            cheap.get("chance").and_then(as_f64),
+        ) else {
+            return Outcome::Unsupported("shot.cost_modifiers: invalid cheapShot object".into());
+        };
+        let mut diffs = Vec::new();
+        if let Some(roll) = opt_f(inputs, "roll") {
+            let Some(exp_cost) = i(exp, "bowMpCost") else {
+                return Outcome::Unsupported("shot.cost_modifiers: missing expected.bowMpCost".into());
+            };
+            cmp_i("bowMpCost", exp_cost, roll_cheap_shot_mp(normal_mp, cheap_mp, chance, roll), &mut diffs);
+        } else if let Some(exp_avg) = opt_f(exp, "expectedBowMp") {
+            cmp_f("expectedBowMp", exp_avg, expected_cheap_shot_mp(normal_mp, cheap_mp, chance), &mut diffs);
+        } else {
+            return Outcome::Unsupported("shot.cost_modifiers: missing roll/expectedBowMp".into());
+        }
+        return finish(diffs);
+    }
+    if let (Some(miser), Some(normal_shots), Some(roll)) = (
+        inputs.get("miser").and_then(Value::as_object),
+        i(inputs, "normalShots"),
+        opt_f(inputs, "roll"),
+    ) {
+        let (Some(count), Some(chance)) = (
+            miser.get("count").and_then(as_i64),
+            miser.get("chance").and_then(as_f64),
+        ) else {
+            return Outcome::Unsupported("shot.cost_modifiers: invalid miser object".into());
+        };
+        let Some(exp_cost) = i(exp, "soulshotCost") else {
+            return Outcome::Unsupported("shot.cost_modifiers: missing expected.soulshotCost".into());
+        };
+        let mut diffs = Vec::new();
+        cmp_i("soulshotCost", exp_cost, roll_miser_shots(normal_shots, count, chance, roll), &mut diffs);
+        return finish(diffs);
+    }
+    Outcome::Unsupported("shot.cost_modifiers: unrecognized shape".into())
+}
+
+fn skill_cp_and_balance(vector: &Value) -> Outcome {
+    use l2_hot_combat_core::{balance_life, combat_point_damage, combat_point_heal};
+    let (Some(inputs), Some(exp)) = (inputs_of(vector), expected_of(vector)) else {
+        return Outcome::Unsupported("skill.cp_and_balance: missing inputs/expected".into());
+    };
+    let Some(kind) = s(inputs, "kind") else {
+        return Outcome::Unsupported("skill.cp_and_balance: missing inputs.kind".into());
+    };
+    let mut diffs = Vec::new();
+    match kind {
+        "combatPointHeal" => {
+            let (Some(power), Some(cur), Some(max), Some(exp_cp)) = (
+                opt_f(inputs, "power"),
+                opt_f(inputs, "currentCp"),
+                opt_f(inputs, "maxCp"),
+                opt_f(exp, "cp"),
+            ) else {
+                return Outcome::Unsupported("skill.cp_and_balance: incomplete combatPointHeal".into());
+            };
+            cmp_f("cp", exp_cp, combat_point_heal(power, cur, max), &mut diffs);
+        }
+        "combatPointDamage" => {
+            let (Some(cur), Some(max), Some(pct), Some(exp_cp)) = (
+                opt_f(inputs, "currentCp"),
+                opt_f(inputs, "maxCp"),
+                opt_f(inputs, "pct"),
+                opt_f(exp, "cp"),
+            ) else {
+                return Outcome::Unsupported("skill.cp_and_balance: incomplete combatPointDamage".into());
+            };
+            cmp_f("cp", exp_cp, combat_point_damage(cur, max, pct), &mut diffs);
+        }
+        "balanceLife" => {
+            let Some(arr) = inputs.get("members").and_then(Value::as_array) else {
+                return Outcome::Unsupported("skill.cp_and_balance: missing members".into());
+            };
+            let mut members = Vec::with_capacity(arr.len());
+            for m in arr {
+                let (Some(id), Some(hp), Some(max_hp)) = (i(m, "id"), opt_f(m, "hp"), opt_f(m, "maxHp")) else {
+                    return Outcome::Unsupported("skill.cp_and_balance: invalid member".into());
+                };
+                let Ok(alive_opt) = opt_b_strict(m, "alive") else {
+                    return Outcome::Unsupported("skill.cp_and_balance: non-bool member.alive".into());
+                };
+                members.push((id, hp, max_hp, alive_opt.unwrap_or(true)));
+            }
+            let (avg, out) = balance_life(&members);
+            let out_json: Vec<Value> = out.into_iter().map(|(id, hp)| json!({ "id": id, "hp": hp })).collect();
+            let actual = json!({ "average": avg, "members": out_json });
+            cmp_value("out", exp, &actual, &mut diffs);
+        }
+        other => return Outcome::Unsupported(format!("skill.cp_and_balance: unsupported kind {other}")),
+    }
+    finish(diffs)
+}
+
+fn skill_mana_restore(vector: &Value) -> Outcome {
+    use l2_hot_combat_core::{mana_heal_amount, mana_heal_percent, mana_recharge_amount};
+    let (Some(inputs), Some(exp)) = (inputs_of(vector), expected_of(vector)) else {
+        return Outcome::Unsupported("skill.mana_restore: missing inputs/expected".into());
+    };
+    let Some(exp_amt) = opt_f(exp, "amount") else {
+        return Outcome::Unsupported("skill.mana_restore: missing expected.amount".into());
+    };
+    let actual = match s(inputs, "kind") {
+        Some("manaHealPercent") => {
+            let (Some(max_mp), Some(pct)) = (opt_f(inputs, "maxMp"), opt_f(inputs, "pct")) else {
+                return Outcome::Unsupported("skill.mana_restore: incomplete manaHealPercent".into());
+            };
+            mana_heal_percent(max_mp, pct)
+        }
+        Some("manaHeal") => {
+            let (Some(power), Some(cur), Some(max_mp)) = (
+                opt_f(inputs, "power"),
+                opt_f(inputs, "currentMp"),
+                opt_f(inputs, "maxMp"),
+            ) else {
+                return Outcome::Unsupported("skill.mana_restore: incomplete manaHeal".into());
+            };
+            mana_heal_amount(power, cur, max_mp)
+        }
+        None => {
+            let (Some(power), Some(gain_mp), Some(cl_i), Some(tl_i)) = (
+                opt_f(inputs, "power"),
+                opt_f(inputs, "gainMp"),
+                i(inputs, "casterLevel"),
+                i(inputs, "targetLevel"),
+            ) else {
+                return Outcome::Unsupported("skill.mana_restore: incomplete recharge".into());
+            };
+            let (Ok(cl), Ok(tl)) = (i32::try_from(cl_i), i32::try_from(tl_i)) else {
+                return Outcome::Unsupported("skill.mana_restore: level out of i32".into());
+            };
+            mana_recharge_amount(power, gain_mp, cl, tl)
+        }
+        Some(other) => return Outcome::Unsupported(format!("skill.mana_restore: unsupported kind {other}")),
+    };
+    let mut diffs = Vec::new();
+    cmp_f("amount", exp_amt, actual, &mut diffs);
+    finish(diffs)
+}
+
+fn skill_recall_escape(vector: &Value) -> Outcome {
+    use l2_world_data::restart::{evaluate_recall_escape, RecallEscapeState};
+    let (Some(inputs), Some(exp)) = (inputs_of(vector), expected_of(vector)) else {
+        return Outcome::Unsupported("skill.recall_escape: missing inputs/expected".into());
+    };
+    let (Some(where_type), Some(st_val)) = (s(inputs, "teleportWhereType"), inputs.get("state")) else {
+        return Outcome::Unsupported("skill.recall_escape: missing teleportWhereType/state".into());
+    };
+    if !st_val.is_object() {
+        return Outcome::Unsupported("skill.recall_escape: state not object".into());
+    }
+    let Ok(has_session_opt) = opt_b_strict(st_val, "hasSession") else {
+        return Outcome::Unsupported("skill.recall_escape: non-bool hasSession".into());
+    };
+    let Some(has_session) = has_session_opt else {
+        return Outcome::Unsupported("skill.recall_escape: missing hasSession".into());
+    };
+    let (Ok(alive), Ok(private_store), Ok(olympiad), Ok(has_ch), Ok(has_castle)) = (
+        opt_b_strict(st_val, "alive"),
+        opt_b_strict(st_val, "privateStore"),
+        opt_b_strict(st_val, "olympiad"),
+        opt_b_strict(st_val, "hasClanHall"),
+        opt_b_strict(st_val, "hasCastle"),
+    ) else {
+        return Outcome::Unsupported("skill.recall_escape: non-bool state flag".into());
+    };
+    let karma = match st_val.get("karma") {
+        None | Some(Value::Null) => 0,
+        Some(v) => match as_i64(v) {
+            Some(k) => k,
+            None => return Outcome::Unsupported("skill.recall_escape: non-integer karma".into()),
+        },
+    };
+    let out = evaluate_recall_escape(
+        where_type,
+        RecallEscapeState {
+            has_session,
+            alive: alive.unwrap_or(false),
+            private_store: private_store.unwrap_or(false),
+            olympiad: olympiad.unwrap_or(false),
+            has_clan_hall: has_ch.unwrap_or(false),
+            has_castle: has_castle.unwrap_or(false),
+            karma,
+        },
+    );
+    let actual = json!({
+        "allowed": out.allowed,
+        "destination": out.destination,
+        "reason": out.reason,
+    });
+    let mut diffs = Vec::new();
+    cmp_value("out", exp, &actual, &mut diffs);
+    finish(diffs)
 }

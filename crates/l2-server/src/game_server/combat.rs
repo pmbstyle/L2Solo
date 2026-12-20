@@ -1815,6 +1815,63 @@ fn tick_player_combat(
                     );
                     if dealt > 0 {
                         enter_player_combat_stance(state, conn_id, now_ms, outbound);
+                        let absorb_cfg = state.sessions.get(&conn_id).and_then(|s| {
+                            let actor = s.actor.as_ref()?;
+                            if actor.combat.weapon_kind.is_bow() || !(actor.combat.absorb_dam > 0.0) {
+                                return None;
+                            }
+                            Some(actor.combat.absorb_dam)
+                        });
+                        if let Some(absorb_pct) = absorb_cfg {
+                            if let Some(after_snap) = state.hot_world.get_entity(player_id) {
+                                if (after_snap.flags & FLAG_ALIVE) != 0 {
+                                    let heal = l2_cold_world_core::hit_rules::absorbed_hp(
+                                        absorb_pct,
+                                        f64::from(dealt),
+                                        f64::from(after_snap.hp),
+                                        f64::from(after_snap.max_hp),
+                                    );
+                                    if heal > 0.0 {
+                                        let new_hp = (f64::from(after_snap.hp) + heal)
+                                            .min(f64::from(after_snap.max_hp))
+                                            as f32;
+                                        if new_hp > after_snap.hp {
+                                            let _ = state.hot_world.set_vitals(
+                                                player_id,
+                                                new_hp,
+                                                after_snap.max_hp,
+                                                after_snap.mp,
+                                                after_snap.max_mp,
+                                                after_snap.cp,
+                                                after_snap.max_cp,
+                                            );
+                                            let status = build_vitals_status_update(
+                                                player_id as i32,
+                                                f64::from(new_hp),
+                                                f64::from(after_snap.max_hp),
+                                                f64::from(after_snap.mp),
+                                                f64::from(after_snap.max_mp),
+                                                f64::from(after_snap.cp),
+                                                f64::from(after_snap.max_cp),
+                                            );
+                                            queue_send(&mut state.sessions, conn_id, &status, outbound);
+                                            super::items::refresh_player_conditional_stats_after_hp_change(
+                                                world_data,
+                                                store,
+                                                state,
+                                                conn_id,
+                                                super::items::HpRefreshChange {
+                                                    old_hp: f64::from(after_snap.hp),
+                                                    new_hp: f64::from(new_hp),
+                                                    send_status_update: false,
+                                                },
+                                                outbound,
+                                            );
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 } else if target_is_bot_hit {
                     // A missed/0-dmg swing still pulls the bot into retaliation.

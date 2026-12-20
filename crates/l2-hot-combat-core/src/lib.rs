@@ -475,6 +475,8 @@ pub struct PlayerCombatStats {
     /// attacker undead/race bonuses, target weapon/element vulnerabilities and
     /// the attacker's PvP multipliers (`EffectStats.multiplier` equivalents).
     pub damage_modifiers: DamageModifierStats,
+    /// Effective melee life-steal percent (`absorbDam * absorbDamMul`).
+    pub absorb_dam: f64,
     pub dex: i32,
     pub wit: i32,
 }
@@ -641,6 +643,7 @@ pub fn compute_player_combat_stats_with_effects(
         m_crit_rate_mul: mods.m_crit_rate_mul,
         m_crit_rate_add: mods.m_crit_rate_add,
         damage_modifiers: DamageModifierStats::from_modifiers(mods),
+        absorb_dam: mods.effective_absorb_dam(),
         dex: eff_dex,
         wit: eff_wit,
     }
@@ -1374,6 +1377,126 @@ pub fn c4_blow_crit_rolls(dex_factor: f64, crit_param: f64, roll: f64) -> bool {
         return false;
     }
     roll * 100.0 < c4_blow_crit_chance_pct(dex_factor, crit_param)
+}
+
+/// Canonical C4 cast-break chance in percent (`hit.cast_break`, `C4Spec/Timing.lean`):
+/// `clamp(15 + sqrt(13 * max(0, damage)) - (menMod * 100 - 100) + cancelAdd, 1, 99)`.
+#[inline]
+pub fn cast_break_chance_pct(damage: f64, men: i32, cancel_add: f64) -> f64 {
+    let dmg = finite_or_zero(damage).max(0.0);
+    let cancel = finite_or_zero(cancel_add);
+    let eff_men = men.max(0);
+    let men_mod = base_stat_mod(STAT_MEN, eff_men);
+    let raw = 15.0 + (13.0 * dmg).sqrt() - (men_mod * 100.0 - 100.0) + cancel;
+    if raw.is_finite() {
+        raw.clamp(1.0, 99.0)
+    } else {
+        1.0
+    }
+}
+
+/// Returns `true` when a cast-break roll (`roll * 100 < chancePct`) interrupts casting.
+#[inline]
+pub fn cast_break_rolls(damage: f64, men: i32, cancel_add: f64, roll: f64) -> bool {
+    if !roll.is_finite() {
+        return false;
+    }
+    roll * 100.0 < cast_break_chance_pct(damage, men, cancel_add)
+}
+
+/// Default polearm/melee attack cone angle in degrees (`sa.attack_angle`).
+pub const DEFAULT_ATTACK_ANGLE_DEG: f64 = 120.0;
+/// Base maximum targets for polearm/cone attacks (`sa.attack_angle`).
+pub const BASE_POLEARM_MAX_TARGETS: i64 = 4;
+
+/// Returns `true` when `target_offset_deg` falls inside `attack_angle_deg` cone (`sa.attack_angle`).
+/// Computed in degrees via `rem_euclid(360.0)` to avoid trig rounding errors at exact boundaries.
+#[inline]
+pub fn attack_angle_facing(attack_angle_deg: f64, target_offset_deg: f64) -> bool {
+    if !attack_angle_deg.is_finite() || !target_offset_deg.is_finite() || attack_angle_deg < 0.0 {
+        return false;
+    }
+    let m = target_offset_deg.rem_euclid(360.0);
+    m.min(360.0 - m) <= attack_angle_deg / 2.0
+}
+
+/// C4 CP heal (`skill.cp_and_balance`): `min(max_cp, current_cp + round(power))`.
+#[inline]
+pub fn combat_point_heal(power: f64, current_cp: f64, max_cp: f64) -> f64 {
+    let cur = finite_or_zero(current_cp).max(0.0);
+    let max = finite_or_zero(max_cp).max(0.0);
+    let add = js_round(finite_or_zero(power));
+    (cur + add).clamp(0.0, max)
+}
+
+/// C4 CP percentage damage (`skill.cp_and_balance`): `max(0, current_cp - min(current_cp, round(max_cp * pct / 100)))`.
+#[inline]
+pub fn combat_point_damage(current_cp: f64, max_cp: f64, pct: f64) -> f64 {
+    let cur = finite_or_zero(current_cp).max(0.0);
+    let max = finite_or_zero(max_cp).max(0.0);
+    let eff_pct = finite_or_zero(pct).max(0.0);
+    let loss = js_round((max * eff_pct) / 100.0).max(0.0);
+    (cur - cur.min(loss)).max(0.0)
+}
+
+/// C4 Balance Life (`skill.cp_and_balance`): sets living members (`max_hp > 0`) to `floor(max_hp * avg)`.
+/// Input slice: `(id, hp, max_hp, alive)`. Returns `(average, vec![(id, new_hp)])`.
+pub fn balance_life(members: &[(i64, f64, f64, bool)]) -> (f64, Vec<(i64, f64)>) {
+    let mut sum = 0.0;
+    let mut count = 0usize;
+    for &(_, hp, max_hp, alive) in members {
+        if alive && max_hp.is_finite() && max_hp > 0.0 {
+            let eff_hp = finite_or_zero(hp).max(0.0);
+            sum += eff_hp / max_hp;
+            count += 1;
+        }
+    }
+    if count == 0 {
+        return (
+            0.0,
+            members
+                .iter()
+                .map(|&(id, hp, _, _)| (id, finite_or_zero(hp)))
+                .collect(),
+        );
+    }
+    let avg = sum / count as f64;
+    let out = members
+        .iter()
+        .map(|&(id, hp, max_hp, alive)| {
+            if alive && max_hp.is_finite() && max_hp > 0.0 {
+                (id, (max_hp * avg).floor())
+            } else {
+                (id, finite_or_zero(hp))
+            }
+        })
+        .collect();
+    (avg, out)
+}
+
+/// C4 Mana Recharge (`skill.mana_restore`): applies level-diff penalty when `target_level - caster_level > 5`.
+#[inline]
+pub fn mana_recharge_amount(power: f64, gain_mp: f64, caster_level: i32, target_level: i32) -> f64 {
+    let mut amount = finite_or_zero(power) + finite_or_zero(gain_mp);
+    let diff = i64::from(target_level.max(1)) - i64::from(caster_level.max(1));
+    if diff > 5 && amount > 0.0 {
+        amount -= (diff as f64) * (amount / 20.0);
+    }
+    amount.max(0.0)
+}
+
+/// C4 Mana Heal Percent (`skill.mana_restore`): `round(max_mp * pct / 100)`.
+#[inline]
+pub fn mana_heal_percent(max_mp: f64, pct: f64) -> f64 {
+    js_round((finite_or_zero(max_mp) * finite_or_zero(pct)) / 100.0)
+}
+
+/// C4 Mana Heal (`skill.mana_restore`): `min(max_mp, current_mp + round(power))`.
+#[inline]
+pub fn mana_heal_amount(power: f64, current_mp: f64, max_mp: f64) -> f64 {
+    let cur = finite_or_zero(current_mp).max(0.0);
+    let max = finite_or_zero(max_mp).max(0.0);
+    (cur + js_round(finite_or_zero(power))).clamp(0.0, max)
 }
 
 /// Canonical C4 magic critical chance in percent (`C4Spec.Combat.magicCritRate`):
@@ -2443,5 +2566,50 @@ mod blow_tests {
         assert!(c4_blow_crit_rolls(1.01, 45.0, 0.004));
         assert!(!c4_blow_crit_rolls(1.01, 45.0, 0.005));
         assert!(!c4_blow_crit_rolls(1.01, 45.0, f64::NAN));
+
+        close(cast_break_chance_pct(0.0, 20, 0.0), 1.0, "cast break d0");
+        close(cast_break_chance_pct(100.0, 20, 0.0), 29.055512754639892, "cast break d100");
+        close(cast_break_chance_pct(100.0, 20, -20.0), 9.055512754639892, "cast break cancel -20");
+        close(cast_break_chance_pct(1000.0, 20, 0.0), 99.0, "cast break d1000");
+        close(cast_break_chance_pct(0.0, 99, -100.0), 1.0, "cast break men99 clamp");
+        close(cast_break_chance_pct(10000.0, 1, 100.0), 99.0, "cast break men1 clamp");
+        assert!(cast_break_rolls(100.0, 20, 0.0, 0.1));
+        assert!(!cast_break_rolls(100.0, 20, 0.0, 0.99));
+        assert!(!cast_break_rolls(100.0, 20, 0.0, f64::NAN));
+
+        assert!(attack_angle_facing(180.0, 0.0));
+        assert!(!attack_angle_facing(180.0, 100.0));
+        assert!(attack_angle_facing(120.0, 0.0));
+        assert!(!attack_angle_facing(120.0, 180.0));
+        assert!(attack_angle_facing(45.0, 22.5));
+        assert!(attack_angle_facing(120.0, 420.0));
+        assert!(attack_angle_facing(180.0, -270.0));
+        assert!(attack_angle_facing(0.0, 360.0));
+        assert!(!attack_angle_facing(-10.0, 0.0));
+
+        assert_eq!(combat_point_heal(50.0, 20.0, 100.0), 70.0);
+        assert_eq!(combat_point_heal(150.0, 90.0, 100.0), 100.0);
+        assert_eq!(combat_point_damage(100.0, 1000.0, 10.0), 0.0);
+        assert_eq!(combat_point_damage(100.0, 1000.0, 0.0), 100.0);
+        let (avg, bal) = balance_life(&[(1, 100.0, 200.0, true), (2, 10.0, 100.0, true)]);
+        close(avg, 0.3, "balance avg");
+        assert_eq!(bal, vec![(1, 60.0), (2, 30.0)]);
+        let (avg_dead, bal_dead) = balance_life(&[
+            (1, 200.0, 200.0, true),
+            (2, 0.0, 100.0, false),
+            (3, 50.0, 0.0, true),
+        ]);
+        close(avg_dead, 1.0, "balance dead excluded");
+        assert_eq!(bal_dead, vec![(1, 200.0), (2, 0.0), (3, 50.0)]);
+        assert_eq!(balance_life(&[(1, 1.0, 3.0, true), (2, 0.0, 3.0, true)]).1, vec![(1, 0.0), (2, 0.0)]);
+        assert_eq!(balance_life(&[]).0, 0.0);
+
+        assert_eq!(mana_recharge_amount(100.0, 0.0, 40, 45), 100.0);
+        assert_eq!(mana_recharge_amount(100.0, 0.0, 40, 46), 70.0);
+        assert_eq!(mana_recharge_amount(100.0, 20.0, 40, 50), 60.0);
+        assert_eq!(mana_recharge_amount(-50.0, 0.0, 40, 50), 0.0);
+        assert_eq!(mana_recharge_amount(100.0, 0.0, 40, 60), 0.0);
+        assert_eq!(mana_heal_percent(100.0, 2.5), 3.0);
+        assert_eq!(mana_heal_amount(100.0, 450.0, 500.0), 500.0);
     }
 }

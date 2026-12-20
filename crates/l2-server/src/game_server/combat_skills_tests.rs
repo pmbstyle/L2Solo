@@ -4184,3 +4184,85 @@ fn physical_skill_and_charge_spender_apply_target_modifiers() {
     );
     assert_eq!(w.session().charges, 0, "Sonic Blaster consumes the charge");
 }
+
+#[test]
+fn melee_absorb_dam_heals_hp_and_skips_bow() {
+    let hit_seed = seed_with_first_roll(|roll| roll < 0.5);
+
+    // Melee positive control: 50% absorbDam heals floor(0.5 * dealt), capped at max_hp.
+    let mut melee = build_world(
+        "absorb_dam_melee",
+        WorldSpec {
+            equipped: &[(2, 7)],
+            seed: hit_seed,
+            ..base_spec()
+        },
+    );
+    let max_hp = melee.state.hot_world.get_entity(melee.player_id).unwrap().max_hp;
+    let start_hp = (max_hp - 100.0).max(1.0);
+    set_hp(&mut melee, start_hp);
+    melee.state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().combat.absorb_dam = 50.0;
+    let (pkts, hit_at, _swing_end) = start_melee_swing(&mut melee);
+    let (dmg, _) = attack_damage_and_flags(&pkts);
+    assert!(dmg > 1, "melee swing must deal positive damage");
+    let mut out = Vec::new();
+    tick_combat(&melee.world_data, &melee.store, &mut melee.state, hit_at, &mut out);
+    let after_melee = melee.state.hot_world.get_entity(melee.player_id).unwrap().hp;
+    let expected_heal = l2_cold_world_core::hit_rules::absorbed_hp(
+        50.0,
+        f64::from(dmg),
+        f64::from(start_hp),
+        f64::from(max_hp),
+    );
+    assert!(expected_heal > 0.0, "expected positive heal for dmg={dmg}");
+    assert!(
+        (f64::from(after_melee) - (f64::from(start_hp) + expected_heal)).abs() < 1e-3,
+        "melee absorbDam: start={start_hp}, dmg={dmg}, expected_heal={expected_heal}, got={after_melee}"
+    );
+    assert!(
+        packets_of(&out).iter().any(|p| p.first() == Some(&0x0e)),
+        "melee absorbDam heal must emit StatusUpdate (0x0e)"
+    );
+
+    // Cap check: near full HP stays capped at max_hp.
+    let mut capped = build_world(
+        "absorb_dam_cap",
+        WorldSpec {
+            equipped: &[(2, 7)],
+            seed: hit_seed,
+            ..base_spec()
+        },
+    );
+    let cap_max = capped.state.hot_world.get_entity(capped.player_id).unwrap().max_hp;
+    set_hp(&mut capped, (cap_max - 1.0).max(1.0));
+    capped.state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().combat.absorb_dam = 100.0;
+    let (_cap_pkts, cap_hit_at, _cap_swing_end) = start_melee_swing(&mut capped);
+    let mut out_cap = Vec::new();
+    tick_combat(&capped.world_data, &capped.store, &mut capped.state, cap_hit_at, &mut out_cap);
+    assert_eq!(capped.state.hot_world.get_entity(capped.player_id).unwrap().hp, cap_max);
+
+    // Bow negative control: absorbDam never heals on bow swings that deal positive damage.
+    let mut bow = build_world(
+        "absorb_dam_bow",
+        WorldSpec {
+            equipped: &[(2, 7)],
+            seed: hit_seed,
+            ..base_spec()
+        },
+    );
+    let bow_max = bow.state.hot_world.get_entity(bow.player_id).unwrap().max_hp;
+    let bow_start = (bow_max - 100.0).max(1.0);
+    set_hp(&mut bow, bow_start);
+    {
+        let combat = &mut bow.state.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().combat;
+        combat.absorb_dam = 50.0;
+        combat.weapon_kind = l2_hot_combat_core::WeaponKind::Bow;
+    }
+    let (bow_pkts, bow_hit_at, _bow_swing_end) = start_melee_swing(&mut bow);
+    let (bow_dmg, _) = attack_damage_and_flags(&bow_pkts);
+    assert!(bow_dmg > 1, "bow control swing must deal positive damage");
+    let mut out_bow = Vec::new();
+    tick_combat(&bow.world_data, &bow.store, &mut bow.state, bow_hit_at, &mut out_bow);
+    let after_bow = bow.state.hot_world.get_entity(bow.player_id).unwrap().hp;
+    assert_eq!(after_bow, bow_start, "bow hit must not trigger absorbDam heal");
+}

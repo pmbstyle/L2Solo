@@ -1282,12 +1282,12 @@
       "vectors": 20
     },
     {
-      "executed": 0,
+      "executed": 12,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 12,
       "ruleId": "hit.cast_break",
-      "supported": 0,
+      "supported": 12,
       "unsupported": 0,
       "vectors": 12
     },
@@ -2552,12 +2552,12 @@
       "vectors": 37
     },
     {
-      "executed": 0,
+      "executed": 5,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 5,
       "ruleId": "sa.attack_angle",
-      "supported": 0,
+      "supported": 5,
       "unsupported": 0,
       "vectors": 5
     },
@@ -2762,12 +2762,12 @@
       "vectors": 30
     },
     {
-      "executed": 0,
+      "executed": 19,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 19,
       "ruleId": "shot.cost_modifiers",
-      "supported": 0,
+      "supported": 19,
       "unsupported": 0,
       "vectors": 19
     },
@@ -2932,12 +2932,12 @@
       "vectors": 27
     },
     {
-      "executed": 0,
+      "executed": 9,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 9,
       "ruleId": "skill.cp_and_balance",
-      "supported": 0,
+      "supported": 9,
       "unsupported": 0,
       "vectors": 9
     },
@@ -2982,12 +2982,12 @@
       "vectors": 7
     },
     {
-      "executed": 0,
+      "executed": 13,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 13,
       "ruleId": "skill.mana_restore",
-      "supported": 0,
+      "supported": 13,
       "unsupported": 0,
       "vectors": 13
     },
@@ -3002,12 +3002,12 @@
       "vectors": 2
     },
     {
-      "executed": 0,
+      "executed": 11,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 11,
       "ruleId": "skill.recall_escape",
-      "supported": 0,
+      "supported": 11,
       "unsupported": 0,
       "vectors": 11
     },
@@ -3415,13 +3415,13 @@
   "schemaVersion": 1,
   "tool": "l2-c4-conformance",
   "totals": {
-    "executed": 6655,
+    "executed": 6724,
     "fail": 10,
-    "pass": 6079,
+    "pass": 6148,
     "rules": 316,
-    "rulesWithAdapter": 249,
-    "rulesWithAdapterExecution": 243,
-    "supported": 6089,
+    "rulesWithAdapter": 255,
+    "rulesWithAdapterExecution": 249,
+    "supported": 6158,
     "unsupported": 566,
     "vectors": 7428
   },
