@@ -22,7 +22,7 @@
 | Conformance status | pass 126 / fail 5 / unsupported 84 / not-executed 101 |
 | Adapter | handled 6249 / supported 5575 / pass 5564 / fail 11 / unsupported 674 |
 | Crosswalk | 10 entries / 4 explained runtime-lag / 2 unsupported |
-| Blocking / existing tests | 75 PASS / 40/40 tests |
+| Blocking / existing tests | 126 PASS / 40/40 tests |
 | Sign-off | lead-decided (userSignOffRequired=false); required 3; pending 0; signed-off 3; rejected 0 |
 
 ## 1a. Lean completeness (Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization)
@@ -392,7 +392,7 @@ Lead-decided sign-off: userSignOffRequired=false; every sign-off item is signed-
 - Mismatch: 5 rules / 11 vectors / 0 new-finding; conformance: pass 126 / fail 5 / unsupported 84 / not-executed 101.
 - Adapter: handled 6249 / supported 5575; existing-oracle executed 549 / file-level 626; union 5629..5629 / 7428 (75.78%).
 - Crosswalk: 10 entries / 4 explained runtime-lag / 2 unsupported; explained runtime-lag rules: clan_war.declaration_requirements, exp.exp_mul_application, party.reward_scope, quest.clan_sp_reward.
-- Blocking: 75 pass; existing tests: 40/40 pass (fail 0).
+- Blocking: 126 pass; existing tests: 40/40 pass (fail 0).
 - Handoff status rows: runtime-handoff 265; data-handoff 0 (eliminated; dataGaps=0).
 - Sources: verification/c4/conformance/conformance-report.json mismatchAnalysis + rules[].divergenceAssessment; verification/c4/conformance/adapter-results.json. verification/c4/conformance/vector-mismatches.json is absent in this tree; mismatch data is derived from conformance-report.json. No Rust runtime/data/live change is claimed in Goal v14 Lean completeness or the Goal v15 runtime handoff.
 
