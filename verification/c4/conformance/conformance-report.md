@@ -10,7 +10,7 @@
 | adapter-results.json | `8db3ff64795c7799d69a9a5edd0e41cf9e51c0b22118a713fbf3813ecb11601a` | 221,581 |
 | existing-test-results.json | `b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6` | 6,341 |
 | blocking-rules.json | `d3812bbc1d959128f6c69c33b8ec2eb1b808262728f6c8b1efd96c82759cdc80` | 7,107 |
-| runtime-wiring.json | `4d5682f689b3a139228b962fb9f7304f6aaceb83fcb9894738c91d170a53cec6` | 54,252 |
+| runtime-wiring.json | `86acf65882d7b8a3aff71a9e8490d437a36ee8c9c69fc7662c6ac7fbc796d100` | 54,508 |
 | handoff-notes.md | `fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e` | 65,969 |
 | verification/c4/reference-divergences.json | `35e489fa76b737c37f57cb5468a85e49372a3d8b3ccd15e2a988678094514627` | 738,814 |
 | divergence-crosswalk.json | `acdd59d6daa26b8b0aefec301a5bc47c1625c2dcf86a2eb048f9bc68dffedb2b` | 2,876 |
@@ -40,7 +40,7 @@
 | Model correction status | 11 decision(s); pending model correction: 0 rule(s) (-); follow-up: 0; open: 0 |
 | Pending model correction rules | none |
 | Blocking gate | PASS - 209 blocking rule(s) configured; existing tests pass |
-| Runtime wiring breakdown | runtime-wired 153 / core-only 50 / data-only 6 (total 209) |
+| Runtime wiring breakdown | runtime-wired 155 / core-only 48 / data-only 6 (total 209) |
 
 ## Advisory vs blocking groups
 
@@ -124,7 +124,7 @@ Every rule starts advisory. A rule or cohesive group is promoted to `blocking-ru
 | `geodata.region_cell_index` | pass | runtime-wired | - |
 | `hit.attack_timing` | pass | runtime-wired | - |
 | `hit.blow_land` | pass | runtime-wired | - |
-| `hit.cast_break` | pass | core-only | - |
+| `hit.cast_break` | pass | runtime-wired | - |
 | `hit.effect_land` | pass | runtime-wired | - |
 | `hit.lethal_strike` | pass | core-only | - |
 | `hit.night` | pass | runtime-wired | - |
@@ -154,7 +154,7 @@ Every rule starts advisory. A rule or cohesive group is promoted to `blocking-ru
 | `npc.strong_type_max_hp` | pass | runtime-wired | - |
 | `party.distribution_mode` | pass | runtime-wired | - |
 | `party.group_scope` | pass | runtime-wired | - |
-| `party.loot_allocation` | pass | core-only | - |
+| `party.loot_allocation` | pass | runtime-wired | - |
 | `party.non_hostility` | pass | runtime-wired | - |
 | `pet.damage_share` | pass | core-only | - |
 | `pet.death_loss` | pass | core-only | - |

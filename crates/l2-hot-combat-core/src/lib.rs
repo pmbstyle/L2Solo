@@ -481,6 +481,12 @@ pub struct PlayerCombatStats {
     pub absorb_dam: f64,
     /// Effective melee damage-reflection percent (`reflectDam`).
     pub reflect_dam: f64,
+    /// Effective MEN (`EffectStats.baseStat(actor, 'MEN', 1)`), read by
+    /// cast-break resistance (`hit.cast_break`).
+    pub men: i32,
+    /// Additive cast-break chance modifier (`cancelAdd`) over the full stat
+    /// snapshot (`hit.cast_break`).
+    pub cancel_add: f64,
     pub dex: i32,
     pub wit: i32,
 }
@@ -649,6 +655,8 @@ pub fn compute_player_combat_stats_with_effects(
         damage_modifiers: DamageModifierStats::from_modifiers(mods),
         absorb_dam: mods.effective_absorb_dam(),
         reflect_dam: mods.reflect_dam.max(0.0),
+        men: eff_men,
+        cancel_add: mods.cancel_add,
         dex: eff_dex,
         wit: eff_wit,
     }
