@@ -18,11 +18,11 @@
 | Semantic items | 11 (A1-A11) |
 | Reference-perfect zero fields | semanticUnresolved 0 · referenceLimitations 0 · dataGaps 0 · openUnresolvedDivergences 0 · referenceProofDebt 0 · explicitCeiling 0 · C4OutOfScope 0 · mediumConfidenceOpen 0 · modelSyncDebt 0 |
 | Formal audit / runtime-equivalence obligations | formal gates pass: bridged 27 (25 proven / 2 runtime-equivalence / 0 partial), refined 9; refinement none 289 / proven 25 / partial 0 / runtime-equivalence 2; semantic blockers 0; Goal v15 one-pass clean-core runtime-equivalence obligations 10 |
-| Runtime-only mismatch | 4 rules / 10 vectors / 0 new-finding |
-| Conformance status | pass 219 / fail 4 / unsupported 77 / not-executed 16 |
-| Adapter | handled 7305 / supported 6849 / pass 6839 / fail 10 / unsupported 456 |
-| Crosswalk | 5 entries / 2 explained runtime-lag / 0 unsupported |
-| Blocking / existing tests | 219 PASS / 40/40 tests |
+| Runtime-only mismatch | 3 rules / 7 vectors / 0 new-finding |
+| Conformance status | pass 220 / fail 3 / unsupported 77 / not-executed 16 |
+| Adapter | handled 7305 / supported 6850 / pass 6843 / fail 7 / unsupported 455 |
+| Crosswalk | 4 entries / 2 explained runtime-lag / 0 unsupported |
+| Blocking / existing tests | 220 PASS / 40/40 tests |
 | Sign-off | lead-decided (userSignOffRequired=false); required 3; pending 0; signed-off 3; rejected 0 |
 
 ## 1a. Lean completeness (Goal v14 Lean Reference Completeness & Aeneas Bridge Maximization)
@@ -388,28 +388,26 @@ Lead-decided sign-off: userSignOffRequired=false; every sign-off item is signed-
 
 ## 8. Runtime-only lag and conformance handoff (Goal v15)
 
-- 0 new-finding: all 4 mismatch rules / 10 mismatch vectors are documented divergence or runtime parity lag; no new semantic target is introduced in the Goal v14 Lean-complete reference-perfect baseline (target-vector mismatches such as magic.resist_outcome remain explained by the crosswalk as frozen adapter/runtime lag).
-- Mismatch: 4 rules / 10 vectors / 0 new-finding; conformance: pass 219 / fail 4 / unsupported 77 / not-executed 16.
-- Adapter: handled 7305 / supported 6849; existing-oracle executed 549 / file-level 626; union 6902..6902 / 7428 (92.92%).
-- Crosswalk: 5 entries / 2 explained runtime-lag / 0 unsupported; explained runtime-lag rules: exp.exp_mul_application, party.reward_scope.
-- Blocking: 219 pass; existing tests: 40/40 pass (fail 0).
+- 0 new-finding: all 3 mismatch rules / 7 mismatch vectors are documented divergence or runtime parity lag; no new semantic target is introduced in the Goal v14 Lean-complete reference-perfect baseline (target-vector mismatches such as magic.resist_outcome remain explained by the crosswalk as frozen adapter/runtime lag).
+- Mismatch: 3 rules / 7 vectors / 0 new-finding; conformance: pass 220 / fail 3 / unsupported 77 / not-executed 16.
+- Adapter: handled 7305 / supported 6850; existing-oracle executed 549 / file-level 626; union 6903..6903 / 7428 (92.93%).
+- Crosswalk: 4 entries / 2 explained runtime-lag / 0 unsupported; explained runtime-lag rules: exp.exp_mul_application, party.reward_scope.
+- Blocking: 220 pass; existing tests: 40/40 pass (fail 0).
 - Handoff status rows: runtime-handoff 265; data-handoff 0 (eliminated; dataGaps=0).
 - Sources: verification/c4/conformance/conformance-report.json mismatchAnalysis + rules[].divergenceAssessment; verification/c4/conformance/adapter-results.json. verification/c4/conformance/vector-mismatches.json is absent in this tree; mismatch data is derived from conformance-report.json. No Rust runtime/data/live change is claimed in Goal v14 Lean completeness or the Goal v15 runtime handoff.
 
-### Mismatch rules (4)
+### Mismatch rules (3)
 
 | Rule | Domain | Vectors | Vector names | Divergence refs | Handoff issue | Runtime expectation |
 |---|---|---|---|---|---|---|
 | rates.preset_normalization | D1 | 5 | preset-"x01", preset-"x10.0", preset-"x1e1", preset-"x2", preset-"x5" | rates.preset_normalization#1 | — | No runtime change required: preserve the final labelled L2Solo policy. |
 | rates.progression_profile | D1 | 1 | env-overrides-preset | rates.progression_profile#3 | — | Goal v15 one-pass clean-core runtime: keep C4/Lisvus rate profile composition and standard presets; QA env override exception is explicit L2Solo policy. Handoff #287. |
-| aggro.detection | D4 | 3 | festival-member-swarm-range-1200, festival-nonmember, no-los | aggro.detection#1 | https://github.com/TON14/L2Solo/issues/296 | Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (1 Hz auto-aggro detection: range, Z, silent, raid, siege guard, festival and grace), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/296. |
 | pvp.config_defaults | D5 | 1 | lisvus-and-native-config-audit | pvp.config_defaults#1 | https://github.com/TON14/L2Solo/issues/332 | Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (C4/Lisvus PvP, karma, party and request config defaults audit), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/332. |
 
-### Runtime-only handoff issue groups (2)
+### Runtime-only handoff issue groups (1)
 
 | Issue | Rules | Mismatch vectors |
 |---|---|---|
-| https://github.com/TON14/L2Solo/issues/296 | aggro.detection | 3 |
 | https://github.com/TON14/L2Solo/issues/332 | pvp.config_defaults | 1 |
 
 ### Not-executed buckets
@@ -614,7 +612,7 @@ Target class: C4-canonical-public 40; L2Solo-policy 3 · Status: resolved 7; run
 
 | Rule | Target class | Authority | Status | Conf | Formal status | Canonical target or default | Public divergence | Runtime expectation (Goal v15) | Issues |
 |---|---|---|---|---|---|---|---|---|---|
-| aggro.detection | C4-canonical-public | C4-public | runtime-handoff | medium-high | proven / proven / ref:none / depth A→A / oracle 25 / vector-executable / fail / gap:partial | 1 Hz auto-aggro detection: range, Z, silent, raid, siege guard, festival and grace | recorded-divergence (1): aggro.detection#1 — Recorded reference-divergence entries: aggro.detection#1 (implementation_gap). Tracking: https://github.com/TON14/L2Solo/issues/296. | Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (1 Hz auto-aggro detection: range, Z, silent, raid, siege guard, festival and grace), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/296. | #296; handoff https://github.com/TON14/L2Solo/issues/296; open https://github.com/TON14/L2Solo/issues/296 |
+| aggro.detection | C4-canonical-public | C4-public | runtime-handoff | medium-high | proven / proven / ref:none / depth A→A / oracle 25 / vector-executable / pass / gap:partial | 1 Hz auto-aggro detection: range, Z, silent, raid, siege guard, festival and grace | recorded-divergence (1): aggro.detection#1 — Recorded reference-divergence entries: aggro.detection#1 (implementation_gap). Tracking: https://github.com/TON14/L2Solo/issues/296. | Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (1 Hz auto-aggro detection: range, Z, silent, raid, siege guard, festival and grace), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/296. | #296; handoff https://github.com/TON14/L2Solo/issues/296; open https://github.com/TON14/L2Solo/issues/296 |
 | aggro.festival_swarm | C4-canonical-public | C4-public | runtime-handoff | high | open-gap / proven-component / ref:none / depth B→B / oracle 4 / vector-executable / pass / gap:open | Seven Signs festival swarm membership and 1200-unit range — if festivalRun: member(actor) required; range = 1200 when now>=swarmAt else normal; then normal range/Z/silent/LOS rules | recorded-divergence (1): aggro.festival_swarm#1 — Recorded reference-divergence entries: aggro.festival_swarm#1 (implementation_gap). Tracking: https://github.com/TON14/L2Solo/issues/295, https://github.com/TON14/L2Solo/issues/318, https://github.com/TON14/L2Solo/issues/333, https://github.com/TON14/L2Solo/issues/334. | Goal v15 one-pass clean-core runtime: implement missing Seven Signs state and server-local boundary; contribution, festival, gates/access, records, Mammon services, strife effects and priest blessing; reconciled data facts 4361-4365/6388 are data-audit handoff. Handoff #333 (cross #295/#334/#318). | #295, #318, #333, #334; handoff https://github.com/TON14/L2Solo/issues/333; open https://github.com/TON14/L2Solo/issues/333 |
 | aggro.hate_table | C4-canonical-public | C4-public | runtime-handoff | medium-high | proven / proven / ref:none / depth A→A / oracle 22 / vector-executable / unsupported / gap:open | NPC hate table semantics: damage hate, engage point, most-hated, retarget/reduce/remove | recorded-divergence (1): aggro.hate_table#1 — Recorded reference-divergence entries: aggro.hate_table#1 (implementation_gap). Tracking: https://github.com/TON14/L2Solo/issues/352. | Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (NPC hate table semantics: damage hate, engage point, most-hated, retarget/reduce/remove), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/352. | #352; handoff https://github.com/TON14/L2Solo/issues/352; open https://github.com/TON14/L2Solo/issues/352 |
 | aggro.social_assist | C4-canonical-public | C4-public | runtime-handoff | medium-high | proven / proven / ref:none / depth A→A / oracle 14 / vector-executable / pass / gap:partial | Social aggro: same-clan helpers within help radius and Z tolerance | recorded-divergence (1): aggro.social_assist#1 — Recorded reference-divergence entries: aggro.social_assist#1 (implementation_gap). Tracking: https://github.com/TON14/L2Solo/issues/296. | Goal v15 one-pass clean-core runtime: align runtime behavior to the final reference target for this rule (Social aggro: same-clan helpers within help radius and Z tolerance), update runtime conformance/oracle parity, and close the handoff. Tracked: https://github.com/TON14/L2Solo/issues/296. | #296; handoff https://github.com/TON14/L2Solo/issues/296; open https://github.com/TON14/L2Solo/issues/296 |

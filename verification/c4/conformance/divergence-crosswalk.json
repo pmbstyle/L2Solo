@@ -18,14 +18,6 @@
       "note": "rates.preset_normalization#1 (documented_exception, G-07 intentional: native accepts any positive finite xN while pre-cutover normalizePreset accepts only x1/x10/x50) is the documented divergence covering this mismatch; confirm (not new).",
       "issue": null
     },
-    "aggro.detection": {
-      "verdict": "explained",
-      "divergenceIds": [
-        "aggro.detection#1"
-      ],
-      "note": "aggro.detection#1 (implementation_gap: LOS treated clear, no festival-run state) explains the current out.engages mismatches (festival member/nonmember, no-los).",
-      "issue": null
-    },
     "party.reward_scope": {
       "verdict": "explained",
       "divergenceIds": [

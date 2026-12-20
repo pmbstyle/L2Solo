@@ -13,9 +13,10 @@ use l2_hot_combat_core::{
 use l2_hot_world_core::{
     can_social_assist, evaluate_aggro_target_validity, evaluate_attack_request,
     town_guard_can_engage_flags, AggroTargetClass, AggroTargetState, AggroTargetValidityInput,
-    AttackRequestDecision, AttackRequestGate, SocialAssistInput, FLAG_ALIVE, FLAG_COMBAT,
-    FLAG_SIEGE_GUARD, FLAG_SILENT_MOVING, FLAG_TOWN_GUARD, PASSIVE_GRAND_BOSS_SELF_ID,
-    SOCIAL_ASSIST_SCRIPT_SELF_ID, TOWN_GUARD_AGGRO_RADIUS,
+    AttackRequestDecision, AttackRequestGate, SocialAssistInput, AGGRO_SCAN_RADIUS, FLAG_ALIVE,
+    FLAG_COMBAT, FLAG_SIEGE_GUARD, FLAG_SILENT_MOVING, FLAG_TOWN_GUARD, NORMAL_AGGRO_MAX_Z,
+    PASSIVE_GRAND_BOSS_SELF_ID, SILENT_SIEGE_GUARD_RADIUS, SOCIAL_ASSIST_SCRIPT_SELF_ID,
+    TOWN_GUARD_AGGRO_RADIUS,
 };
 
 use super::npc_world::NPC_COMBAT_START_DELAY_MS;
@@ -29,12 +30,6 @@ pub(super) const APPROACH_REPATH_INTERVAL_MS: u64 = 300;
 pub(super) const WORLD_CLIENT_VIEW_RADIUS: f64 = 6000.0;
 /// `NpcAggro` runs once per second at the 1 Hz C4 AI cadence.
 const AGGRO_SWEEP_INTERVAL_MS: u64 = 1000;
-/// Longest C4 siege bow range (1100) plus collision slack.
-const AGGRO_SCAN_RADIUS: f32 = 1200.0;
-/// `NpcAggro.MAX_AGGRO_Z_DIFFERENCE`: vertical aggro tolerance.
-const MAX_AGGRO_Z_DIFFERENCE: f32 = 400.0;
-/// A Silent Move actor is ignored by ordinary mobs outside this radius.
-const AGGRO_SILENT_GUARD_RADIUS: f32 = 250.0;
 
 #[derive(Debug, Clone, Copy)]
 pub(super) struct PlayerApproachState {
@@ -1716,9 +1711,10 @@ fn session_is_silent_moving(session: &ConnSession, now_ms: u64) -> bool {
 
 /// 1 Hz C4 auto-aggro sweep (`NpcAggro.tickLiveActors`): live players pull
 /// eligible hostile NPCs inside their C4 aggro range. Range, Z tolerance,
-/// spawn grace, Silent Move/raid-boss and town-guard rules are evaluated by
-/// `HotWorldEngine::sweep_aggro`; the hot-world Silent Move flag is kept in
-/// sync with the player's active effects before each sweep.
+/// spawn grace, Silent Move/raid-boss, festival gating, town-guard exclusion,
+/// and geodata LOS are evaluated by `HotWorldEngine::sweep_aggro_with_los_coords`;
+/// the hot-world Silent Move flag is kept in sync with the player's active
+/// effects before each sweep.
 fn tick_npc_aggro(state: &mut WorldState, now_ms: u64, outbound: &mut Vec<OutboundCmd>) {
     let silent_updates: Vec<(u32, bool)> = state
         .sessions
@@ -1748,17 +1744,24 @@ fn tick_npc_aggro(state: &mut WorldState, now_ms: u64, outbound: &mut Vec<Outbou
         }
     }
 
-    let pairs = state.hot_world.sweep_aggro(
+    let geodata = &mut state.geodata;
+    let pairs = state.hot_world.sweep_aggro_with_los_coords(
         now_ms,
-        AGGRO_SCAN_RADIUS,
-        MAX_AGGRO_Z_DIFFERENCE,
-        AGGRO_SILENT_GUARD_RADIUS,
+        AGGRO_SCAN_RADIUS as f32,
+        NORMAL_AGGRO_MAX_Z as f32,
+        SILENT_SIEGE_GUARD_RADIUS as f32,
+        |_actor_id, (ax, ay, az), _npc_id, (nx, ny, nz)| {
+            geodata.has_line_of_sight(
+                (nx.round() as i32, ny.round() as i32, nz.round() as i32),
+                (ax.round() as i32, ay.round() as i32, az.round() as i32),
+            )
+        },
     );
     for (actor_id, npc_id) in pairs {
         let actor_i64 = i64::from(actor_id);
         let Some(&conn_id) = state.char_to_conn.get(&actor_i64) else {
-            // Hot bots and other non-player actors are not pulled by the
-            // player-facing aggro sweep yet.
+            // Session-less hot bots and summons are skipped here because
+            // `tick_npc_combat` currently requires a `char_to_conn` session.
             continue;
         };
         let live = state.sessions.get(&conn_id).is_some_and(|session| {
@@ -1783,9 +1786,6 @@ fn tick_npc_aggro(state: &mut WorldState, now_ms: u64, outbound: &mut Vec<Outbou
         {
             continue;
         }
-        // Native has no hot-path geodata line-of-sight reader; JS
-        // `GeodataEngine.hasLineOfSight` also returns true when geodata is
-        // unloaded, so the sweep treats LOS as clear.
         enter_npc_combat(state, npc_id, actor_id, now_ms, outbound);
     }
 
@@ -1833,6 +1833,20 @@ fn tick_npc_aggro(state: &mut WorldState, now_ms: u64, outbound: &mut Vec<Outbou
                 npc.dead || (gsnap.flags & FLAG_ALIVE) == 0,
                 npc.combat.is_some(),
                 true,
+            ) {
+                continue;
+            }
+            if !state.geodata.has_line_of_sight(
+                (
+                    gsnap.x.round() as i32,
+                    gsnap.y.round() as i32,
+                    gsnap.z.round() as i32,
+                ),
+                (
+                    psnap.x.round() as i32,
+                    psnap.y.round() as i32,
+                    psnap.z.round() as i32,
+                ),
             ) {
                 continue;
             }
@@ -1922,10 +1936,23 @@ pub(super) fn notify_social_aggro(
             dy: f64::from(hsnap.y) - ay,
             dz: f64::from(hsnap.z) - az,
             radius: help_radius,
-            // Native has no hot-path geodata LOS; JS treats unloaded geodata as clear.
             los: true,
         });
         if !assist {
+            continue;
+        }
+        if !state.geodata.has_line_of_sight(
+            (
+                hsnap.x.round() as i32,
+                hsnap.y.round() as i32,
+                hsnap.z.round() as i32,
+            ),
+            (
+                ax.round() as i32,
+                ay.round() as i32,
+                az.round() as i32,
+            ),
+        ) {
             continue;
         }
         enter_npc_combat(state, helper_id, effective_attacker, now_ms, outbound);
@@ -3820,6 +3847,7 @@ mod tests {
             summon_id,
             SummonState {
                 owner_char_id,
+                summon_skill_id: 0,
                 control_mode: SummonControlMode::Follow,
                 follow_owner: true,
                 time_remaining_ms: 60_000,
@@ -5950,5 +5978,104 @@ fn skill_overhit_kill_grants_bonus_exp_system_message_and_consumes_context() {
         start_player_melee_swing(&world_data, &store, &mut state, 1, player_id, primary_id, now_ms, &mut out);
         let extras_sword = parse_attack_extras(&out);
         assert!(extras_sword.is_empty(), "non-polearm must remain single-target");
+    }
+
+    #[test]
+    fn geodata_los_gates_hostile_aggro_town_guard_and_social_assist() {
+        let (world_data, store, mut state, player_id, gremlin_id, _helper_id) =
+            test_world_state_seeded(100.0, 1, 0, 0, 78);
+        let stakato_id = state
+            .npc_world
+            .npcs
+            .values()
+            .find(|n| n.id != gremlin_id)
+            .unwrap()
+            .id;
+
+        // Region (20, 18) covers (0..32768, 0..32768) with floor z = -200 and a
+        // wall block covering x in [256, 384), y in [0, 128) raised to z = 200.
+        let (idx, bytes) =
+            super::geodata::NativeGeodata::test_region_with_wall_block(-200, 200, 300, 100);
+        state.geodata.register_test_region(20, 18, idx, bytes).unwrap();
+
+        // 1. Hostile auto-aggro blocked by wall, then engages with clear LOS.
+        state.hot_world.set_position(player_id, 100.0, 100.0, -200.0);
+        state.hot_world.set_position(gremlin_id, 500.0, 100.0, -200.0);
+        state.aoi_grid.upsert(gremlin_id, 500.0, 100.0);
+        arm_hostile_aggro(&mut state, gremlin_id, 500.0, 10_000, 0);
+        let t0 = state.wall_clock.now_ms();
+        let mut out = Vec::new();
+        tick_npc_aggro(&mut state, t0 + 10_000, &mut out);
+        assert!(
+            state.npc_world.npcs.get(&gremlin_id).unwrap().combat.is_none(),
+            "wall-blocked hostile NPC must not auto-aggro"
+        );
+        // Move both to unobstructed row y = 400 (positive control).
+        state.hot_world.set_position(player_id, 100.0, 400.0, -200.0);
+        state.hot_world.set_position(gremlin_id, 500.0, 400.0, -200.0);
+        state.aoi_grid.upsert(gremlin_id, 500.0, 400.0);
+        tick_npc_aggro(&mut state, t0 + 11_000, &mut out);
+        assert!(
+            state.npc_world.npcs.get(&gremlin_id).unwrap().combat.is_some(),
+            "clear-LOS hostile NPC must auto-aggro"
+        );
+
+        // 2. Town guard vs red-name player blocked by wall, then engages with clear LOS.
+        let (world_data2, store2, mut state2, player_id2, guard_id, _) =
+            test_world_state_seeded(100.0, 1, 0, 0, 78);
+        let _ = (world_data2, store2, world_data, store);
+        let (idx2, bytes2) =
+            super::geodata::NativeGeodata::test_region_with_wall_block(-200, 200, 300, 100);
+        state2
+            .geodata
+            .register_test_region(20, 18, idx2, bytes2)
+            .unwrap();
+        state2.sessions.get_mut(&1).unwrap().actor.as_mut().unwrap().karma = 500;
+        let gflags = state2.hot_world.get_entity(guard_id).unwrap().flags;
+        state2
+            .hot_world
+            .set_flags(guard_id, (gflags | FLAG_TOWN_GUARD) & !FLAG_COMBAT);
+        state2.hot_world.set_position(player_id2, 100.0, 100.0, -200.0);
+        state2.hot_world.set_position(guard_id, 500.0, 100.0, -200.0);
+        state2.aoi_grid.upsert(guard_id, 500.0, 100.0);
+        let mut out2 = Vec::new();
+        tick_npc_aggro(&mut state2, 10_000, &mut out2);
+        assert!(
+            state2.npc_world.npcs.get(&guard_id).unwrap().combat.is_none(),
+            "wall-blocked town guard must not engage red-name player"
+        );
+        state2.hot_world.set_position(player_id2, 100.0, 400.0, -200.0);
+        state2.hot_world.set_position(guard_id, 500.0, 400.0, -200.0);
+        state2.aoi_grid.upsert(guard_id, 500.0, 400.0);
+        tick_npc_aggro(&mut state2, 11_000, &mut out2);
+        assert!(
+            state2.npc_world.npcs.get(&guard_id).unwrap().combat.is_some(),
+            "clear-LOS town guard must engage red-name player"
+        );
+
+        // 3. Social assist blocked by wall, then assists with clear LOS.
+        state.npc_world.npcs.get_mut(&gremlin_id).unwrap().combat = None;
+        state.npc_world.npcs.get_mut(&stakato_id).unwrap().combat = None;
+        set_npc_clan(&mut state, gremlin_id, "Goblin", 600.0);
+        set_npc_clan(&mut state, stakato_id, "Goblin", 600.0);
+        state.hot_world.set_position(gremlin_id, 100.0, 100.0, -200.0);
+        state.aoi_grid.upsert(gremlin_id, 100.0, 100.0);
+        state.hot_world.set_position(stakato_id, 500.0, 100.0, -200.0);
+        state.aoi_grid.upsert(stakato_id, 500.0, 100.0);
+        let mut out3 = Vec::new();
+        notify_social_aggro(&mut state, gremlin_id, player_id, 12_000, &mut out3);
+        assert!(
+            state.npc_world.npcs.get(&stakato_id).unwrap().combat.is_none(),
+            "wall-blocked clan helper must not socially assist"
+        );
+        state.hot_world.set_position(gremlin_id, 100.0, 400.0, -200.0);
+        state.aoi_grid.upsert(gremlin_id, 100.0, 400.0);
+        state.hot_world.set_position(stakato_id, 500.0, 400.0, -200.0);
+        state.aoi_grid.upsert(stakato_id, 500.0, 400.0);
+        notify_social_aggro(&mut state, gremlin_id, player_id, 13_000, &mut out3);
+        assert!(
+            state.npc_world.npcs.get(&stakato_id).unwrap().combat.is_some(),
+            "clear-LOS clan helper must socially assist"
+        );
     }
 }

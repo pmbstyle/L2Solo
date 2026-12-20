@@ -125,7 +125,6 @@ impl NativeGeodata {
     /// Checks line of sight between two world points, lazy-loading crossed
     /// `.l2j` regions on demand. Missing regions return `true` so servers
     /// without geodata files remain playable.
-    #[allow(dead_code)]
     pub(super) fn has_line_of_sight(
         &mut self,
         from: (i32, i32, i32),
@@ -176,6 +175,23 @@ impl NativeGeodata {
         self.missing.remove(&(rx, ry));
         self.loaded.insert((rx, ry));
         Ok(())
+    }
+
+    #[cfg(test)]
+    pub(super) fn test_region_with_wall_block(
+        floor_z: i16,
+        wall_z: i16,
+        wall_x: i32,
+        wall_y: i32,
+    ) -> (Vec<i32>, Vec<u8>) {
+        let mut index = vec![0i32; BLOCKS];
+        let fz = floor_z.to_le_bytes();
+        let wz = wall_z.to_le_bytes();
+        let bytes = vec![0u8, fz[0], fz[1], 0u8, wz[0], wz[1]];
+        let block_x = (wall_x.rem_euclid(32768) >> 7) as usize;
+        let block_y = (wall_y.rem_euclid(32768) >> 7) as usize;
+        index[(block_x << 8) + block_y] = 3;
+        (index, bytes)
     }
 
     /// Finds a walkable path, loading needed regions on demand.

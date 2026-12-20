@@ -839,6 +839,12 @@ mod tests {
     }
 }
 
+/// Default hostile NPC aggro range when no template override is present.
+pub const DEFAULT_HOSTILE_AGGRO_RANGE: f64 = 500.0;
+/// Outer spatial scan radius used by auto-aggro sweeps.
+pub const AGGRO_SCAN_RADIUS: f64 = 1200.0;
+/// Post-spawn grace delay (ms) before a hostile NPC may auto-aggro.
+pub const SPAWN_AGGRO_DELAY_MS: u64 = 10_000;
 /// Seven Signs Festival swarm aggro detection range.
 pub const FESTIVAL_SWARM_AGGRO_RANGE: f64 = 1200.0;
 /// Normal NPC vertical aggro tolerance.

@@ -253,6 +253,26 @@ pub(super) fn apply_level_up_sequence(
     true
 }
 
+/// Returns the owner's kill-EXP multiplier after applying any living servitor's
+/// C4 EXP penalty (`servitor.exp_penalty`). SP is never penalized.
+pub(super) fn servitor_exp_factor(state: &WorldState, char_id: i64) -> f64 {
+    let Some(summon_id) = state.npc_world.active_summon_for_owner(char_id) else {
+        return 1.0;
+    };
+    let Some(summon) = state.npc_world.summons.get(&summon_id) else {
+        return 1.0;
+    };
+    let alive = state
+        .hot_world
+        .get_entity(summon_id)
+        .is_some_and(|snap| (snap.flags & FLAG_ALIVE) != 0);
+    if !alive {
+        return 1.0;
+    }
+    let penalty_pct = l2_c4_rules_core::servitor_exp_penalty_pct(summon.summon_skill_id);
+    1.0 - f64::from(penalty_pct) / 100.0
+}
+
 /// Grants single-player monster-kill EXP/SP and emits the progression packets.
 ///
 /// Mirrors the pre-cutover JS chain for one eligible player killer:
@@ -365,7 +385,7 @@ pub(super) fn grant_kill_experience(
         f64::from(npc_level),
         overhit,
     );
-    let share_exp = js_round(adjusted_exp.max(0.0));
+    let share_exp = js_round(adjusted_exp.max(0.0)) * servitor_exp_factor(state, char_id);
     let share_sp = js_round(gap_sp.max(0.0));
     let (granted_exp, granted_sp) =
         c4_scale_kill_reward(share_exp, share_sp, exp_rate, sp_rate, exp_mul);

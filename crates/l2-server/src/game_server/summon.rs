@@ -38,6 +38,7 @@ pub(super) enum SummonControlMode {
 #[derive(Debug, Clone)]
 pub(super) struct SummonState {
     pub owner_char_id: i64,
+    pub summon_skill_id: u32,
     pub control_mode: SummonControlMode,
     pub follow_owner: bool,
     pub time_remaining_ms: i64,
@@ -280,6 +281,7 @@ pub(super) fn place_summon(
         npc_id,
         SummonState {
             owner_char_id: char_id,
+            summon_skill_id: def.self_id,
             control_mode: SummonControlMode::Idle,
             follow_owner: false,
             time_remaining_ms: total_life,

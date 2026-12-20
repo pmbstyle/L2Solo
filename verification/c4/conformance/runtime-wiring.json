@@ -17,6 +17,19 @@
         }
       ]
     },
+    "aggro.detection": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/combat.rs",
+          "symbol": "sweep_aggro_with_los_coords"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/combat.rs",
+          "symbol": "tick_npc_aggro"
+        }
+      ]
+    },
     "aggro.festival_swarm": {
       "status": "core-only",
       "reason": "evaluate_festival_swarm_aggro / festival_swarm have no call site in crates/l2-server/src/"
@@ -39,7 +52,7 @@
       "calls": [
         {
           "file": "crates/l2-server/src/game_server/combat.rs",
-          "symbol": "sweep_aggro"
+          "symbol": "sweep_aggro_with_los_coords"
         }
       ]
     },
@@ -1591,8 +1604,21 @@
       ]
     },
     "servitor.exp_penalty": {
-      "status": "core-only",
-      "reason": "servitor_exp_penalty_pct has no call site in crates/l2-server/src/"
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/progression.rs",
+          "symbol": "servitor_exp_penalty_pct"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/progression.rs",
+          "symbol": "servitor_exp_factor"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/party_rewards.rs",
+          "symbol": "servitor_exp_factor"
+        }
+      ]
     },
     "seven_signs.certificates": {
       "status": "core-only",
