@@ -409,6 +409,42 @@ pub fn compute_skill_cool_time_ms(
     }
 }
 
+/// Rolls Cheap Shot bow MP cost (`shot.cost_modifiers`).
+#[inline]
+pub fn roll_cheap_shot_mp(normal_mp: i64, cheap_mp: i64, chance_pct: f64, roll: f64) -> i64 {
+    if !chance_pct.is_finite() || !roll.is_finite() {
+        return normal_mp;
+    }
+    if roll * 100.0 < chance_pct {
+        normal_mp.min(cheap_mp)
+    } else {
+        normal_mp
+    }
+}
+
+/// Rolls Miser soulshot consumption count (`shot.cost_modifiers`).
+#[inline]
+pub fn roll_miser_shots(normal_shots: i64, miser_count: i64, chance_pct: f64, roll: f64) -> i64 {
+    if !chance_pct.is_finite() || !roll.is_finite() {
+        return normal_shots;
+    }
+    if roll * 100.0 < chance_pct {
+        normal_shots.min(miser_count)
+    } else {
+        normal_shots
+    }
+}
+
+/// Expected bow MP cost under a Cheap Shot modifier (`shot.cost_modifiers`).
+#[inline]
+pub fn expected_cheap_shot_mp(normal_mp: i64, cheap_mp: i64, chance_pct: f64) -> f64 {
+    if !chance_pct.is_finite() {
+        return normal_mp as f64;
+    }
+    let p = (chance_pct / 100.0).clamp(0.0, 1.0);
+    p * (normal_mp.min(cheap_mp) as f64) + (1.0 - p) * (normal_mp as f64)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -610,5 +646,19 @@ mod tests {
         assert_eq!(3000.0, compute_skill_cool_time_ms(3000.0, 333.0, false, true, false));
         assert_eq!(1500.0, compute_skill_cool_time_ms(1500.0, 666.0, true, true, true));
         assert_eq!(0.0, compute_skill_cool_time_ms(f64::NAN, 333.0, true, true, false));
+        assert_eq!(10, roll_cheap_shot_mp(10, 1, 34.0, 0.5));
+        assert_eq!(1, roll_cheap_shot_mp(10, 1, 34.0, 0.3399));
+        assert_eq!(2, roll_cheap_shot_mp(2, 5, 34.0, 0.1));
+        assert_eq!(10, roll_cheap_shot_mp(10, 1, 0.0, 0.0));
+        assert_eq!(1, roll_cheap_shot_mp(10, 1, 100.0, 0.9999));
+        assert_eq!(10, roll_cheap_shot_mp(10, 1, 34.0, 0.34));
+        assert_eq!(10, roll_cheap_shot_mp(10, 1, 34.0, f64::NAN));
+        assert_eq!(3, roll_miser_shots(3, 1, 20.0, 0.5));
+        assert_eq!(1, roll_miser_shots(3, 1, 20.0, 0.1999));
+        assert_eq!(3, roll_miser_shots(3, 1, 20.0, 0.2));
+        assert_eq!(3, roll_miser_shots(3, 1, 20.0, f64::NAN));
+        assert_eq!(2, roll_miser_shots(2, 5, 20.0, 0.1));
+        assert!((expected_cheap_shot_mp(10, 1, 34.0) - 6.94).abs() < 1e-12);
+        assert!((expected_cheap_shot_mp(10, 20, 50.0) - 10.0).abs() < 1e-12);
     }
 }

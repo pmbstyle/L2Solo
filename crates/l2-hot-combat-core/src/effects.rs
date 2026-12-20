@@ -142,6 +142,8 @@ pub struct EffectStatModifiers {
     pub s_def_add: f64,
     pub r_shld_mul: f64,
     pub reflect_dam: f64,
+    pub absorb_dam: f64,
+    pub absorb_dam_mul: f64,
     pub m_reuse_mul: f64,
     pub m_reuse_div: f64,
     pub p_reuse_mul: f64,
@@ -240,6 +242,8 @@ impl Default for EffectStatModifiers {
             s_def_add: 0.0,
             r_shld_mul: 1.0,
             reflect_dam: 0.0,
+            absorb_dam: 0.0,
+            absorb_dam_mul: 1.0,
             m_reuse_mul: 1.0,
             m_reuse_div: 1.0,
             p_reuse_mul: 1.0,
@@ -342,6 +346,8 @@ impl EffectStatModifiers {
             "sDefAdd" => self.s_def_add += value,
             "rShldMul" => self.r_shld_mul *= value,
             "reflectDam" => self.reflect_dam += value,
+            "absorbDam" => self.absorb_dam += value,
+            "absorbDamMul" => self.absorb_dam_mul *= value,
             "mReuseMul" => self.m_reuse_mul *= value,
             "mReuseDiv" => self.m_reuse_div *= value,
             "pReuseMul" => self.p_reuse_mul *= value,
@@ -372,6 +378,27 @@ impl EffectStatModifiers {
             "holyResist" => self.holy_resist,
             "darkResist" => self.dark_resist,
             _ => 0.0,
+        }
+    }
+
+    /// Effective melee life-steal percent (`absorbDam * absorbDamMul`, finite-safe, >= 0).
+    #[inline]
+    pub fn effective_absorb_dam(&self) -> f64 {
+        let base = if self.absorb_dam.is_finite() {
+            self.absorb_dam.max(0.0)
+        } else {
+            0.0
+        };
+        let mul = if self.absorb_dam_mul.is_finite() {
+            self.absorb_dam_mul.max(0.0)
+        } else {
+            1.0
+        };
+        let eff = base * mul;
+        if eff.is_finite() {
+            eff.max(0.0)
+        } else {
+            0.0
         }
     }
 }
@@ -862,5 +889,24 @@ mod tests {
         assert!(!can_move(&immobile));
         assert!(can_attack(&immobile));
         assert!(can_cast(&immobile, true));
+
+        let mut vamp = EffectStatModifiers::default();
+        assert_eq!(vamp.effective_absorb_dam(), 0.0);
+        vamp.apply_stat("absorbDam", 3.0);
+        vamp.apply_stat("absorbDam", 6.0);
+        vamp.apply_stat("absorbDamMul", 1.02);
+        assert!((vamp.effective_absorb_dam() - 9.18).abs() < 1e-12);
+        vamp.apply_stat("absorbDam", f64::NAN);
+        vamp.apply_stat("absorbDamMul", f64::INFINITY);
+        assert!((vamp.effective_absorb_dam() - 9.18).abs() < 1e-12);
+        vamp.absorb_dam = f64::NAN;
+        assert_eq!(vamp.effective_absorb_dam(), 0.0);
+        vamp.absorb_dam = -5.0;
+        assert_eq!(vamp.effective_absorb_dam(), 0.0);
+        vamp.absorb_dam = 4.0;
+        vamp.absorb_dam_mul = f64::INFINITY;
+        assert_eq!(vamp.effective_absorb_dam(), 4.0);
+        vamp.absorb_dam_mul = -2.0;
+        assert_eq!(vamp.effective_absorb_dam(), 0.0);
     }
 }

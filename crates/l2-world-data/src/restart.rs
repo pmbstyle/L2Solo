@@ -995,6 +995,65 @@ pub fn resolve_restart_location(
     }
 }
 
+/// Actor state evaluated by recall/escape skills (`C4Spec/SkillTargets.lean:148-164`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct RecallEscapeState {
+    pub has_session: bool,
+    pub alive: bool,
+    pub private_store: bool,
+    pub olympiad: bool,
+    pub has_clan_hall: bool,
+    pub has_castle: bool,
+    pub karma: i64,
+}
+
+/// Outcome of a recall/escape skill evaluation (`skill.recall_escape`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RecallEscapeOutcome {
+    pub allowed: bool,
+    pub destination: Option<&'static str>,
+    pub reason: Option<&'static str>,
+}
+
+/// Evaluates recall/escape gating and destination (`C4Spec/SkillTargets.lean:148-164`).
+#[inline]
+pub fn evaluate_recall_escape(where_type: &str, s: RecallEscapeState) -> RecallEscapeOutcome {
+    if !s.has_session {
+        return RecallEscapeOutcome { allowed: false, destination: None, reason: Some("no_session") };
+    }
+    if !s.alive {
+        return RecallEscapeOutcome { allowed: false, destination: None, reason: Some("dead") };
+    }
+    if s.private_store {
+        return RecallEscapeOutcome { allowed: false, destination: None, reason: Some("private_store") };
+    }
+    if s.olympiad {
+        return RecallEscapeOutcome { allowed: false, destination: None, reason: Some("olympiad") };
+    }
+    match where_type {
+        "ClanHall" => {
+            if s.has_clan_hall {
+                RecallEscapeOutcome { allowed: true, destination: Some("clan_hall"), reason: None }
+            } else {
+                RecallEscapeOutcome { allowed: true, destination: Some("town"), reason: Some("no_clan_hall_fallback") }
+            }
+        }
+        "Castle" => {
+            if s.has_castle {
+                RecallEscapeOutcome { allowed: true, destination: Some("castle"), reason: None }
+            } else {
+                RecallEscapeOutcome { allowed: true, destination: Some("town"), reason: Some("no_castle_fallback") }
+            }
+        }
+        "Town" => RecallEscapeOutcome {
+            allowed: true,
+            destination: Some(if s.karma > 0 { "pk_point" } else { "town" }),
+            reason: None,
+        },
+        _ => RecallEscapeOutcome { allowed: false, destination: None, reason: Some("teleport_where") },
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1235,5 +1294,52 @@ mod tests {
         assert!(!resolve_restart_location(0, true, true, false, false, false, false, false).die_clan_hall);
         assert!(!resolve_restart_location(1, true, true, false, false, true, true, false).accepted);
         assert!(!resolve_restart_location(2, false, false, false, false, true, true, false).accepted);
+        let ok_town = evaluate_recall_escape(
+            "Town",
+            RecallEscapeState { has_session: true, alive: true, ..Default::default() },
+        );
+        assert_eq!(ok_town, RecallEscapeOutcome { allowed: true, destination: Some("town"), reason: None });
+        let ok_pk = evaluate_recall_escape(
+            "Town",
+            RecallEscapeState { has_session: true, alive: true, karma: 100, ..Default::default() },
+        );
+        assert_eq!(ok_pk.destination, Some("pk_point"));
+        let ch_fb = evaluate_recall_escape(
+            "ClanHall",
+            RecallEscapeState { has_session: true, alive: true, has_clan_hall: false, ..Default::default() },
+        );
+        assert_eq!(ch_fb.reason, Some("no_clan_hall_fallback"));
+        assert_eq!(
+            evaluate_recall_escape("Dungeon", RecallEscapeState { has_session: true, alive: true, ..Default::default() }).reason,
+            Some("teleport_where")
+        );
+        assert_eq!(
+            evaluate_recall_escape("Town", RecallEscapeState { has_session: false, ..Default::default() }).reason,
+            Some("no_session")
+        );
+        assert_eq!(
+            evaluate_recall_escape("Town", RecallEscapeState { has_session: true, alive: false, ..Default::default() }).reason,
+            Some("dead")
+        );
+        assert_eq!(
+            evaluate_recall_escape("Town", RecallEscapeState { has_session: true, alive: true, private_store: true, ..Default::default() }).reason,
+            Some("private_store")
+        );
+        assert_eq!(
+            evaluate_recall_escape("Town", RecallEscapeState { has_session: true, alive: true, olympiad: true, ..Default::default() }).reason,
+            Some("olympiad")
+        );
+        assert_eq!(
+            evaluate_recall_escape("ClanHall", RecallEscapeState { has_session: true, alive: true, has_clan_hall: true, ..Default::default() }).destination,
+            Some("clan_hall")
+        );
+        assert_eq!(
+            evaluate_recall_escape("Castle", RecallEscapeState { has_session: true, alive: true, has_castle: true, ..Default::default() }).destination,
+            Some("castle")
+        );
+        assert_eq!(
+            evaluate_recall_escape("Castle", RecallEscapeState { has_session: true, alive: true, has_castle: false, ..Default::default() }).reason,
+            Some("no_castle_fallback")
+        );
     }
 }
