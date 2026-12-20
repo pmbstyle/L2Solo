@@ -7,24 +7,24 @@
     "timestamps": false,
     "inputs": {
       "mapping.json": {
-        "sha256": "3643cdf33b9d7b4ec311ca494ffba67079ae4ebe98fa2fcb420dfc8578a5bce7",
-        "bytes": 628987
+        "sha256": "c94eeb46429a18594758dab7b05a794c8102f1cf85c3ee064c86922e319cfca0",
+        "bytes": 628991
       },
       "adapter-results.json": {
-        "sha256": "63b9e2c596f1b2b957aad04c38227ef047e686586658a21b9d8361cfcf0c9917",
-        "bytes": 213417
+        "sha256": "f9a72b51054be54d095956e0d39f8c1220592c01f9f8d8344078fae625692c47",
+        "bytes": 211649
       },
       "existing-test-results.json": {
         "sha256": "b6a711b45919a56f181b1fe799c62a3c189c63cfca15fa17b5079f36bb1193a6",
         "bytes": 6341
       },
       "blocking-rules.json": {
-        "sha256": "de3addccb9ad8dda97682dcc1dbe1222cfc2a19ec59c62fd713fded1fc9c73a9",
-        "bytes": 7332
+        "sha256": "e3b35f312d163824d254b42b29c7149250dbc180f769d0f9ed749059d16b33cd",
+        "bytes": 7361
       },
       "runtime-wiring.json": {
-        "sha256": "7c110ae68494d630e9a5334710b935d116824def1a28d47a87eb59947843a6ed",
-        "bytes": 56959
+        "sha256": "bf9a573300499cc5a233e4578c0bf375cab63dd6f4061f4087192b8a98f53f31",
+        "bytes": 57291
       },
       "handoff-notes.md": {
         "sha256": "fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e",
@@ -50,9 +50,9 @@
       "executed": 300,
       "notExecuted": 16,
       "byStatus": {
-        "pass": 217,
+        "pass": 218,
         "fail": 4,
-        "unsupported": 79,
+        "unsupported": 78,
         "not-executed": 16
       },
       "byConformanceClass": {
@@ -78,10 +78,10 @@
       "files": 103,
       "total": 7428,
       "adapterHandled": 7305,
-      "adapterSupported": 6810,
-      "adapterPass": 6800,
+      "adapterSupported": 6818,
+      "adapterPass": 6808,
       "adapterFail": 10,
-      "adapterUnsupported": 495,
+      "adapterUnsupported": 487,
       "executableByExistingOracleTests": 626,
       "fileLevelByExistingOracleTests": 626,
       "executedByExistingOracleTests": 549,
@@ -104,16 +104,16 @@
         "vectorsUpperBound": 496
       },
       "union": {
-        "lowerBound": 6863,
-        "upperBound": 6863,
+        "lowerBound": 6871,
+        "upperBound": 6871,
         "exact": true
       },
       "coverage": {
-        "adapterVerdictPct": 91.68,
+        "adapterVerdictPct": 91.79,
         "adapterHandledPct": 98.34,
         "existingOracleTestsPct": 7.39,
-        "combinedLowerBoundPct": 92.39,
-        "combinedUpperBoundPct": 92.39
+        "combinedLowerBoundPct": 92.5,
+        "combinedUpperBoundPct": 92.5
       },
       "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7428 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
     },
@@ -130,17 +130,17 @@
       "rulesWithAdapter": 297,
       "rulesExecuted": 297,
       "rulesSupported": 294,
-      "rulesFullyPassing": 214,
+      "rulesFullyPassing": 215,
       "rulesWithFailures": 4,
-      "rulesWithUnsupported": 80,
+      "rulesWithUnsupported": 79,
       "rulesAllUnsupported": 3,
       "vectors": 7428,
       "executed": 7305,
-      "supported": 6810,
+      "supported": 6818,
       "rulesWithAdapterExecution": 294,
-      "pass": 6800,
+      "pass": 6808,
       "fail": 10,
-      "unsupported": 495
+      "unsupported": 487
     },
     "failures": {
       "adapter": 10,
@@ -163,8 +163,8 @@
       "openRules": 0
     },
     "unsupported": {
-      "vectors": 495,
-      "rules": 80,
+      "vectors": 487,
+      "rules": 79,
       "allUnsupportedRules": 3,
       "allUnsupportedVectors": 80
     },
@@ -182,13 +182,13 @@
     },
     "blocking": {
       "configured": true,
-      "rules": 217,
+      "rules": 218,
       "status": "pass",
       "existingTestsPass": true,
       "violations": 0,
       "runtimeWiring": {
-        "total": 217,
-        "runtimeWired": 164,
+        "total": 218,
+        "runtimeWired": 165,
         "coreOnly": 47,
         "dataOnly": 6
       }
@@ -197,11 +197,11 @@
   "groups": {
     "advisory": {
       "description": "All mapped rules that are not listed in blocking-rules.json, together with adapter vector mismatches, unsupported vectors, uncovered/handoff items and runtime-path rules, are advisory: reported in conformance-report.{json,md} and uploaded as a CI artifact, but never fail the workflow.",
-      "ruleCount": 99
+      "ruleCount": 98
     },
     "blocking": {
       "description": "Blocking gate: the six existing C4 Rust conformance test binaries (always blocking and also exercised by pr-checks.yml) plus every rule id listed in blocking-rules.json. A blocking run fails when any existing test fails or the run is incomplete, or when any listed rule has a failing/unsupported vector or no passing executor result.",
-      "ruleCount": 217,
+      "ruleCount": 218,
       "rules": [
         "adena.wire_cap",
         "aggro.festival_swarm",
@@ -258,6 +258,7 @@
         "drop.item_selection",
         "effect.buff_slot_limits",
         "effect.impairment_gates",
+        "effect.periodic_ticks",
         "enchant.chance_and_safe",
         "enchant.crystal_yield",
         "enchant.outcome_and_break",
@@ -436,13 +437,13 @@
       "rules": 298,
       "executed": 298,
       "notExecuted": 0,
-      "passing": 217,
+      "passing": 218,
       "failing": 4,
-      "unsupported": 77,
+      "unsupported": 76,
       "byStatus": {
-        "pass": 217,
+        "pass": 218,
         "fail": 4,
-        "unsupported": 77,
+        "unsupported": 76,
         "not-executed": 0
       },
       "oracleVectors": {
@@ -450,18 +451,18 @@
         "executableByExistingOracleTests": 626,
         "executedByExistingOracleTests": 549,
         "adapterHandled": 7303,
-        "adapterSupported": 6810,
-        "unionLowerBound": 6863,
-        "unionUpperBound": 6863
+        "adapterSupported": 6818,
+        "unionLowerBound": 6871,
+        "unionUpperBound": 6871
       },
       "adapter": {
         "rulesWithAdapter": 295,
         "rulesExecuted": 295,
-        "supported": 6810,
+        "supported": 6818,
         "executed": 7303,
-        "pass": 6800,
+        "pass": 6808,
         "fail": 10,
-        "unsupported": 493,
+        "unsupported": 485,
         "allUnsupportedRules": 1
       },
       "existingTests": {
@@ -778,13 +779,13 @@
       "rules": 71,
       "executed": 71,
       "notExecuted": 0,
-      "passing": 52,
+      "passing": 53,
       "failing": 0,
-      "unsupported": 19,
+      "unsupported": 18,
       "byStatus": {
-        "pass": 52,
+        "pass": 53,
         "fail": 0,
-        "unsupported": 19,
+        "unsupported": 18,
         "not-executed": 0
       },
       "oracleVectors": {
@@ -792,18 +793,18 @@
         "executableByExistingOracleTests": 78,
         "executedByExistingOracleTests": 78,
         "adapterHandled": 2236,
-        "adapterSupported": 2108,
-        "unionLowerBound": 2113,
-        "unionUpperBound": 2113
+        "adapterSupported": 2116,
+        "unionLowerBound": 2121,
+        "unionUpperBound": 2121
       },
       "adapter": {
         "rulesWithAdapter": 70,
         "rulesExecuted": 70,
-        "supported": 2108,
+        "supported": 2116,
         "executed": 2236,
-        "pass": 2108,
+        "pass": 2116,
         "fail": 0,
-        "unsupported": 128,
+        "unsupported": 120,
         "allUnsupportedRules": 0
       },
       "existingTests": {
@@ -1049,10 +1050,10 @@
     "files": 103,
     "total": 7428,
     "adapterHandled": 7305,
-    "adapterSupported": 6810,
-    "adapterPass": 6800,
+    "adapterSupported": 6818,
+    "adapterPass": 6808,
     "adapterFail": 10,
-    "adapterUnsupported": 495,
+    "adapterUnsupported": 487,
     "executableByExistingOracleTests": 626,
     "fileLevelByExistingOracleTests": 626,
     "executedByExistingOracleTests": 549,
@@ -1075,16 +1076,16 @@
       "vectorsUpperBound": 496
     },
     "union": {
-      "lowerBound": 6863,
-      "upperBound": 6863,
+      "lowerBound": 6871,
+      "upperBound": 6871,
       "exact": true
     },
     "coverage": {
-      "adapterVerdictPct": 91.68,
+      "adapterVerdictPct": 91.79,
       "adapterHandledPct": 98.34,
       "existingOracleTestsPct": 7.39,
-      "combinedLowerBoundPct": 92.39,
-      "combinedUpperBoundPct": 92.39
+      "combinedLowerBoundPct": 92.5,
+      "combinedUpperBoundPct": 92.5
     },
     "definition": "Oracle vectors are the committed vectors in verification/c4/oracle-vectors (103 files, 7428 vectors). adapterHandled = vectors handed to Rust adapters, including Unsupported outcomes (runner totals.executed). adapterSupported = vectors that received an adapter verdict (pass + fail); coverage percentages use adapterSupported / total, never adapterHandled. executedByExistingOracleTests = rule vectors actually executed by existing oracle-corpus tests that ran in existing-test-results.json (mapping executor.oracleVectorsExecutable = sum of existing-test-coverage vectorsByRule; filtered tests count only what they execute, e.g. karma-exp-wash.json 16 file vectors -> 2 executed); executableByExistingOracleTests/fileLevelByExistingOracleTests = rule vectors in the linked oracle files before filtering (mapping executor.oracleVectorsFileLevel). Reported separately from adapters. union lower/upper bounds are summed per rule as max(adapterSupported, existingOracleExecuted) and min(total, adapterSupported + existingOracleExecuted); they are exact when no rule mixes partial existing coverage with adapter verdicts. Overlap between adapter-supported and existing-oracle-covered vectors is bounded per rule by max(0, a+e-total)..min(a,e). adapterSupported + existingExecuted is never treated as additive when overlap rules exist."
   },
@@ -1181,17 +1182,17 @@
     "rulesWithAdapter": 297,
     "rulesExecuted": 297,
     "rulesSupported": 294,
-    "rulesFullyPassing": 214,
+    "rulesFullyPassing": 215,
     "rulesWithFailures": 4,
-    "rulesWithUnsupported": 80,
+    "rulesWithUnsupported": 79,
     "rulesAllUnsupported": 3,
     "vectors": 7428,
     "executed": 7305,
-    "supported": 6810,
+    "supported": 6818,
     "rulesWithAdapterExecution": 294,
-    "pass": 6800,
+    "pass": 6808,
     "fail": 10,
-    "unsupported": 495
+    "unsupported": 487
   },
   "failures": [
     {
@@ -1898,9 +1899,9 @@
     }
   },
   "unsupported": {
-    "vectors": 495,
-    "rules": 80,
-    "withMatchingDivergence": 59,
+    "vectors": 487,
+    "rules": 79,
+    "withMatchingDivergence": 58,
     "allUnsupported": {
       "count": 3,
       "vectors": 80,
@@ -2400,41 +2401,6 @@
           "label": "adapter limitation (not a mismatch)",
           "crosswalkApplied": false,
           "note": "adapter limitation (not a mismatch); related documented divergence(s): skill.heal#1, skill.heal#2"
-        }
-      },
-      {
-        "ruleId": "effect.periodic_ticks",
-        "vectors": 8,
-        "messages": [
-          "effect.periodic_ticks: tick scheduler / data audit have no pure-core helper"
-        ],
-        "matchingDivergenceIds": [
-          "effect.periodic_ticks#1",
-          "effect.periodic_ticks#2"
-        ],
-        "divergences": [
-          {
-            "id": "effect.periodic_ticks#1",
-            "classification": "implementation_gap",
-            "severity": "medium",
-            "summary": "D3b-6: player periodic DoT sets HP directly and bypasses CP absorption, receivedHit, Fake Death and kill semantics; JS routes character DoT through receivedHit with kills forwarded.",
-            "issue": "https://github.com/TON14/L2Solo/issues/293"
-          },
-          {
-            "id": "effect.periodic_ticks#2",
-            "classification": "implementation_gap",
-            "severity": "medium",
-            "summary": "D3b-5: periodic tick state is not persisted across relogin (remaining count/next tick/expires lost).",
-            "issue": "https://github.com/TON14/L2Solo/issues/293"
-          }
-        ],
-        "allUnsupported": false,
-        "existingTestExecutable": false,
-        "assessment": {
-          "verdict": "unsupported",
-          "label": "adapter limitation (not a mismatch)",
-          "crosswalkApplied": false,
-          "note": "adapter limitation (not a mismatch); related documented divergence(s): effect.periodic_ticks#1, effect.periodic_ticks#2"
         }
       },
       {
@@ -4765,54 +4731,6 @@
         "vectorId": "restore-persist-all-policy-audit",
         "file": "effects.json",
         "message": "effect.expiry_persistence: live l2-server serialize/restore is still buffs-only (audit pending)"
-      },
-      {
-        "ruleId": "effect.periodic_ticks",
-        "vectorId": "dot-data-audit",
-        "file": "effects.json",
-        "message": "effect.periodic_ticks: tick scheduler / data audit have no pure-core helper"
-      },
-      {
-        "ruleId": "effect.periodic_ticks",
-        "vectorId": "schedule-dot-count-10",
-        "file": "effects.json",
-        "message": "effect.periodic_ticks: tick scheduler / data audit have no pure-core helper"
-      },
-      {
-        "ruleId": "effect.periodic_ticks",
-        "vectorId": "schedule-dot-floor",
-        "file": "effects.json",
-        "message": "effect.periodic_ticks: tick scheduler / data audit have no pure-core helper"
-      },
-      {
-        "ruleId": "effect.periodic_ticks",
-        "vectorId": "schedule-dot-kills-flag",
-        "file": "effects.json",
-        "message": "effect.periodic_ticks: tick scheduler / data audit have no pure-core helper"
-      },
-      {
-        "ruleId": "effect.periodic_ticks",
-        "vectorId": "schedule-dot-partial",
-        "file": "effects.json",
-        "message": "effect.periodic_ticks: tick scheduler / data audit have no pure-core helper"
-      },
-      {
-        "ruleId": "effect.periodic_ticks",
-        "vectorId": "schedule-hot-final-tick",
-        "file": "effects.json",
-        "message": "effect.periodic_ticks: tick scheduler / data audit have no pure-core helper"
-      },
-      {
-        "ruleId": "effect.periodic_ticks",
-        "vectorId": "schedule-manadot-ticks",
-        "file": "effects.json",
-        "message": "effect.periodic_ticks: tick scheduler / data audit have no pure-core helper"
-      },
-      {
-        "ruleId": "effect.periodic_ticks",
-        "vectorId": "schedule-stalled-once",
-        "file": "effects.json",
-        "message": "effect.periodic_ticks: tick scheduler / data audit have no pure-core helper"
       },
       {
         "ruleId": "effect.stack_displacement",
@@ -7634,6 +7552,7 @@
       "drop.item_selection",
       "effect.buff_slot_limits",
       "effect.impairment_gates",
+      "effect.periodic_ticks",
       "enchant.chance_and_safe",
       "enchant.crystal_yield",
       "enchant.outcome_and_break",
@@ -8124,6 +8043,12 @@
       },
       {
         "ruleId": "effect.impairment_gates",
+        "status": "pass",
+        "wiring": "runtime-wired",
+        "reasons": []
+      },
+      {
+        "ruleId": "effect.periodic_ticks",
         "status": "pass",
         "wiring": "runtime-wired",
         "reasons": []
@@ -9102,8 +9027,8 @@
       }
     ],
     "runtimeWiring": {
-      "total": 217,
-      "runtimeWired": 164,
+      "total": 218,
+      "runtimeWired": 165,
       "coreOnly": 47,
       "dataOnly": 6
     },
@@ -18315,7 +18240,7 @@
       "leanStatus": "proven-component",
       "issue": "https://github.com/TON14/L2Solo/issues/293",
       "knownDivergences": 2,
-      "reason": "vector-executable: l2-c4-conformance adapter supported 5/13 vectors (pass 5, fail 0, unsupported 8).",
+      "reason": "vector-executable: l2-c4-conformance adapter supported 13/13 vectors (pass 13, fail 0, unsupported 0).",
       "rustImpl": {
         "pureCore": [
           "crates/l2-cold-world-core/src/hit_rules.rs::dot_tick_damage",
@@ -18330,20 +18255,20 @@
           "crates/l2-server/src/game_server/effects.rs::apply_npc_periodic_events"
         ]
       },
-      "blocking": false,
+      "blocking": true,
       "executed": true,
-      "status": "unsupported",
+      "status": "pass",
       "reasons": [
-        "adapter: 8 vector(s) unsupported"
+        "adapter: 13/13 vector(s) passed"
       ],
       "oracleVectors": {
         "total": 13,
         "executableByExistingOracleTests": 0,
         "executedByExistingOracleTests": 0,
         "adapterHandled": 13,
-        "adapterSupported": 5,
-        "unionLowerBound": 5,
-        "unionUpperBound": 5
+        "adapterSupported": 13,
+        "unionLowerBound": 13,
+        "unionUpperBound": 13
       },
       "oracleFiles": [
         "oracle-vectors/effects.json"
@@ -18352,34 +18277,7 @@
         "effect.periodic_ticks#1",
         "effect.periodic_ticks#2"
       ],
-      "divergenceAssessment": {
-        "kind": "unsupported",
-        "verdict": "unsupported",
-        "label": "adapter limitation (not a mismatch)",
-        "matchingDivergenceIds": [
-          "effect.periodic_ticks#1",
-          "effect.periodic_ticks#2"
-        ],
-        "crosswalkApplied": false,
-        "issue": null,
-        "note": "adapter limitation (not a mismatch); related documented divergence(s): effect.periodic_ticks#1, effect.periodic_ticks#2",
-        "divergences": [
-          {
-            "id": "effect.periodic_ticks#1",
-            "classification": "implementation_gap",
-            "severity": "medium",
-            "summary": "D3b-6: player periodic DoT sets HP directly and bypasses CP absorption, receivedHit, Fake Death and kill semantics; JS routes character DoT through receivedHit with kills forwarded.",
-            "issue": "https://github.com/TON14/L2Solo/issues/293"
-          },
-          {
-            "id": "effect.periodic_ticks#2",
-            "classification": "implementation_gap",
-            "severity": "medium",
-            "summary": "D3b-5: periodic tick state is not persisted across relogin (remaining count/next tick/expires lost).",
-            "issue": "https://github.com/TON14/L2Solo/issues/293"
-          }
-        ]
-      },
+      "divergenceAssessment": null,
       "modelCorrection": {
         "level": null,
         "label": null,
@@ -18391,10 +18289,10 @@
         "hasAdapter": true,
         "vectors": 13,
         "executed": 13,
-        "supported": 5,
-        "pass": 5,
+        "supported": 13,
+        "pass": 13,
         "fail": 0,
-        "unsupported": 8,
+        "unsupported": 0,
         "allUnsupported": false
       },
       "existingTests": {

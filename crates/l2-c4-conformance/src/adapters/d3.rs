@@ -1134,9 +1134,177 @@ fn effect_periodic_ticks(vector: &Value) -> Outcome {
         compare_f(exp, "hpAfter", hp_after, &mut diffs);
         return finish(diffs);
     }
-    Outcome::Unsupported(
-        "effect.periodic_ticks: tick scheduler / data audit have no pure-core helper".into(),
-    )
+    if let Some(kind_str) = inputs.get("kind").and_then(Value::as_str) {
+        let kind = match kind_str {
+            "dot" => l2_hot_combat_core::effects::PeriodicEffectKind::Dot,
+            "hot" => l2_hot_combat_core::effects::PeriodicEffectKind::Hot,
+            "manaDot" => l2_hot_combat_core::effects::PeriodicEffectKind::ManaDot,
+            "manaHot" => l2_hot_combat_core::effects::PeriodicEffectKind::ManaHot,
+            _ => return Outcome::Unsupported(format!("effect.periodic_ticks: unknown kind {kind_str}")),
+        };
+        if exp.get("ticksFired").is_none() && exp.get("hp").is_none() && exp.get("mp").is_none() {
+            return Outcome::Unsupported(
+                "effect.periodic_ticks: missing expected ticksFired/hp/mp".into(),
+            );
+        }
+        let (Some(count), Some(interval_ms), Some(elapsed_ms), Some(amount)) = (
+            inputs.get("count").and_then(as_i64).and_then(|v| u32::try_from(v).ok()),
+            inputs.get("intervalMs").and_then(as_i64).and_then(|v| u64::try_from(v).ok()),
+            inputs.get("elapsedMs").and_then(as_i64).and_then(|v| u64::try_from(v).ok()),
+            inputs.get("amount").and_then(as_f64),
+        ) else {
+            return Outcome::Unsupported("effect.periodic_ticks: invalid schedule inputs".into());
+        };
+        let hp_in = f_or(inputs, "hp", 0.0);
+        let max_hp = f_or(inputs, "maxHp", hp_in);
+        let mp_in = f_or(inputs, "mp", 0.0);
+        let max_mp = f_or(inputs, "maxMp", mp_in);
+        let kills = b_or(inputs, "kills", false);
+        let (cur, max_val) = match kind {
+            l2_hot_combat_core::effects::PeriodicEffectKind::Dot
+            | l2_hot_combat_core::effects::PeriodicEffectKind::Hot => (hp_in, max_hp),
+            l2_hot_combat_core::effects::PeriodicEffectKind::ManaDot
+            | l2_hot_combat_core::effects::PeriodicEffectKind::ManaHot => (mp_in, max_mp),
+        };
+        let (fired, final_val) = l2_hot_combat_core::effects::simulate_periodic_effect_schedule(
+            kind,
+            count,
+            interval_ms,
+            elapsed_ms,
+            amount,
+            cur,
+            max_val,
+            kills,
+            dot_tick_damage,
+        );
+        let (actual_hp, actual_mp) = match kind {
+            l2_hot_combat_core::effects::PeriodicEffectKind::Dot
+            | l2_hot_combat_core::effects::PeriodicEffectKind::Hot => (final_val, mp_in),
+            l2_hot_combat_core::effects::PeriodicEffectKind::ManaDot
+            | l2_hot_combat_core::effects::PeriodicEffectKind::ManaHot => (hp_in, final_val),
+        };
+        let mut diffs = Vec::new();
+        if let Some(v) = exp.get("ticksFired") {
+            match as_i64(v) {
+                Some(x) => cmp_i("ticksFired", x, i64::from(fired), &mut diffs),
+                None => diffs.push(format!("ticksFired: expected int {v}")),
+            }
+        }
+        if let Some(v) = exp.get("hp") {
+            match as_f64(v) {
+                Some(x) => cmp_f("hp", x, actual_hp, &mut diffs),
+                None => diffs.push(format!("hp: expected number {v}")),
+            }
+        }
+        if let Some(v) = exp.get("mp") {
+            match as_f64(v) {
+                Some(x) => cmp_f("mp", x, actual_mp, &mut diffs),
+                None => diffs.push(format!("mp: expected number {v}")),
+            }
+        }
+        return finish(diffs);
+    }
+    if inputs.get("audit").and_then(Value::as_str) == Some("Dot tick entries") {
+        if exp.get("dotCount").is_none()
+            && exp.get("hotCount").is_none()
+            && exp.get("manadotCount").is_none()
+            && exp.get("samples").is_none()
+        {
+            return Outcome::Unsupported(
+                "effect.periodic_ticks: missing expected audit fields".into(),
+            );
+        }
+        let summary = l2_skills_core::skill_rules::periodic_rule_summary();
+        let mut diffs = Vec::new();
+        if let Some(v) = exp.get("dotCount") {
+            match as_i64(v) {
+                Some(x) => cmp_i("dotCount", x, summary.dot_count as i64, &mut diffs),
+                None => diffs.push(format!("dotCount: expected int {v}")),
+            }
+        }
+        if let Some(v) = exp.get("hotCount") {
+            match as_i64(v) {
+                Some(x) => cmp_i("hotCount", x, summary.hot_count as i64, &mut diffs),
+                None => diffs.push(format!("hotCount: expected int {v}")),
+            }
+        }
+        if let Some(v) = exp.get("manadotCount") {
+            match as_i64(v) {
+                Some(x) => cmp_i("manadotCount", x, summary.manadot_count as i64, &mut diffs),
+                None => diffs.push(format!("manadotCount: expected int {v}")),
+            }
+        }
+        if let Some(samples) = exp.get("samples") {
+            let Some(arr) = samples.as_array() else {
+                diffs.push(format!("samples: expected array, got {samples}"));
+                return finish(diffs);
+            };
+            for (idx, sample) in arr.iter().enumerate() {
+                let Some(skill_id) = sample
+                    .get("skillId")
+                    .and_then(as_i64)
+                    .and_then(|v| i32::try_from(v).ok())
+                else {
+                    diffs.push(format!("samples[{idx}].skillId: invalid"));
+                    continue;
+                };
+                let Some(def) = l2_skills_core::skill_rules::periodic_tick_def(skill_id) else {
+                    diffs.push(format!("samples[{idx}]: skill {skill_id} missing periodic rule"));
+                    continue;
+                };
+                if let Some(v) = sample.get("count") {
+                    match as_i64(v) {
+                        Some(x) => cmp_i(&format!("samples[{idx}].count"), x, i64::from(def.count), &mut diffs),
+                        None => diffs.push(format!("samples[{idx}].count: expected int {v}")),
+                    }
+                }
+                if let Some(v) = sample.get("intervalMs") {
+                    match as_i64(v) {
+                        Some(x) => cmp_i(&format!("samples[{idx}].intervalMs"), x, i64::from(def.interval_ms), &mut diffs),
+                        None => diffs.push(format!("samples[{idx}].intervalMs: expected int {v}")),
+                    }
+                }
+                if let Some(v) = sample.get("amount") {
+                    match v {
+                        Value::Null => {
+                            if def.amount.is_some() {
+                                diffs.push(format!("samples[{idx}].amount: expected null, got {:?}", def.amount));
+                            }
+                        }
+                        _ => match as_f64(v) {
+                            Some(x) => match def.amount {
+                                Some(act) => cmp_f(&format!("samples[{idx}].amount"), x, act, &mut diffs),
+                                None => diffs.push(format!("samples[{idx}].amount: expected {x}, got null")),
+                            },
+                            None => diffs.push(format!("samples[{idx}].amount: expected number or null, got {v}")),
+                        },
+                    }
+                }
+                if let Some(abl) = sample.get("amountByLevel") {
+                    let Some(abl_arr) = abl.as_array() else {
+                        diffs.push(format!("samples[{idx}].amountByLevel: expected array"));
+                        continue;
+                    };
+                    if abl_arr.len() != def.amount_by_level.len() {
+                        diffs.push(format!(
+                            "samples[{idx}].amountByLevel length: expected {}, actual {}",
+                            abl_arr.len(),
+                            def.amount_by_level.len()
+                        ));
+                    } else {
+                        for (j, (ev, &av)) in abl_arr.iter().zip(def.amount_by_level.iter()).enumerate() {
+                            match as_f64(ev) {
+                                Some(x) => cmp_f(&format!("samples[{idx}].amountByLevel[{j}]"), x, av, &mut diffs),
+                                None => diffs.push(format!("samples[{idx}].amountByLevel[{j}]: expected number {ev}")),
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return finish(diffs);
+    }
+    Outcome::Unsupported("effect.periodic_ticks: unknown vector shape".into())
 }
 
 // ---------------------------------------------------------------------------

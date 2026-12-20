@@ -975,10 +975,10 @@
       "executed": 13,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 5,
+      "pass": 13,
       "ruleId": "effect.periodic_ticks",
-      "supported": 5,
-      "unsupported": 8,
+      "supported": 13,
+      "unsupported": 0,
       "vectors": 13
     },
     {
@@ -3417,12 +3417,12 @@
   "totals": {
     "executed": 7305,
     "fail": 10,
-    "pass": 6800,
+    "pass": 6808,
     "rules": 316,
     "rulesWithAdapter": 297,
     "rulesWithAdapterExecution": 294,
-    "supported": 6810,
-    "unsupported": 495,
+    "supported": 6818,
+    "unsupported": 487,
     "vectors": 7428
   },
   "unsupported": [
@@ -3887,54 +3887,6 @@
       "message": "effect.expiry_persistence: live l2-server serialize/restore is still buffs-only (audit pending)",
       "ruleId": "effect.expiry_persistence",
       "vectorId": "restore-before-userinfo-order"
-    },
-    {
-      "file": "effects.json",
-      "message": "effect.periodic_ticks: tick scheduler / data audit have no pure-core helper",
-      "ruleId": "effect.periodic_ticks",
-      "vectorId": "schedule-dot-count-10"
-    },
-    {
-      "file": "effects.json",
-      "message": "effect.periodic_ticks: tick scheduler / data audit have no pure-core helper",
-      "ruleId": "effect.periodic_ticks",
-      "vectorId": "schedule-dot-partial"
-    },
-    {
-      "file": "effects.json",
-      "message": "effect.periodic_ticks: tick scheduler / data audit have no pure-core helper",
-      "ruleId": "effect.periodic_ticks",
-      "vectorId": "schedule-dot-floor"
-    },
-    {
-      "file": "effects.json",
-      "message": "effect.periodic_ticks: tick scheduler / data audit have no pure-core helper",
-      "ruleId": "effect.periodic_ticks",
-      "vectorId": "schedule-dot-kills-flag"
-    },
-    {
-      "file": "effects.json",
-      "message": "effect.periodic_ticks: tick scheduler / data audit have no pure-core helper",
-      "ruleId": "effect.periodic_ticks",
-      "vectorId": "schedule-stalled-once"
-    },
-    {
-      "file": "effects.json",
-      "message": "effect.periodic_ticks: tick scheduler / data audit have no pure-core helper",
-      "ruleId": "effect.periodic_ticks",
-      "vectorId": "schedule-hot-final-tick"
-    },
-    {
-      "file": "effects.json",
-      "message": "effect.periodic_ticks: tick scheduler / data audit have no pure-core helper",
-      "ruleId": "effect.periodic_ticks",
-      "vectorId": "schedule-manadot-ticks"
-    },
-    {
-      "file": "effects.json",
-      "message": "effect.periodic_ticks: tick scheduler / data audit have no pure-core helper",
-      "ruleId": "effect.periodic_ticks",
-      "vectorId": "dot-data-audit"
     },
     {
       "file": "effects.json",

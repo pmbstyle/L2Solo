@@ -1017,6 +1017,66 @@ impl PeriodicTick {
     }
 }
 
+/// Periodic effect channel simulated by [`simulate_periodic_effect_schedule`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PeriodicEffectKind {
+    Dot,
+    Hot,
+    ManaDot,
+    ManaHot,
+}
+
+/// Simulates a `dot` / `hot` / `manaDot` / `manaHot` periodic tick schedule over
+/// `elapsed_ms` using [`PeriodicTick::fire`] (single source of truth).
+/// For `Dot`, delegates per-tick HP loss to `dot_damage(hp, amount, kills)`.
+/// Returns `(ticks_fired, final_value)`.
+#[allow(clippy::too_many_arguments)]
+pub fn simulate_periodic_effect_schedule(
+    kind: PeriodicEffectKind,
+    count: u32,
+    interval_ms: u64,
+    elapsed_ms: u64,
+    amount: f64,
+    current: f64,
+    max: f64,
+    kills: bool,
+    mut dot_damage: impl FnMut(f64, f64, bool) -> f64,
+) -> (u32, f64) {
+    if count == 0
+        || !amount.is_finite()
+        || amount <= 0.0
+        || !current.is_finite()
+        || !max.is_finite()
+    {
+        return (0, current);
+    }
+    let step = interval_ms.max(1);
+    let mut tick = PeriodicTick {
+        interval_ms: step,
+        remaining: count,
+        amount,
+        next_at_ms: step,
+    };
+    let mut fired = 0u32;
+    let mut val = current;
+    // Walk exact due timestamps while remaining > 0 and elapsed_ms >= next_at_ms.
+    while tick.remaining > 0 && tick.next_at_ms <= elapsed_ms {
+        let prev_due = tick.next_at_ms;
+        let (delta, more) = tick.fire(prev_due);
+        fired = fired.saturating_add(1);
+        val = match kind {
+            PeriodicEffectKind::Dot => val - dot_damage(val, delta, kills),
+            PeriodicEffectKind::ManaDot => (val - delta).max(0.0),
+            PeriodicEffectKind::Hot | PeriodicEffectKind::ManaHot => (val + delta).min(max),
+        };
+        // Guard against u64::MAX saturation spinning on remaining ticks.
+        if !more || tick.next_at_ms == prev_due {
+            break;
+        }
+    }
+    (fired, val)
+}
+
 /// Simulates a HOT / MANA_HOT periodic tick schedule over `elapsed_ms`, firing
 /// at most once per `interval_ms` step and clamping the running vital to `max`.
 /// Returns `(ticks_fired, final_value)`.
@@ -1028,34 +1088,31 @@ pub fn simulate_periodic_heal_schedule(
     current: f64,
     max: f64,
 ) -> (u32, f64) {
-    if count == 0 || !amount.is_finite() || amount <= 0.0 || !current.is_finite() || !max.is_finite() {
-        return (0, current);
-    }
-    let step = interval_ms.max(1);
-    let mut tick = PeriodicTick {
-        interval_ms: step,
-        remaining: count,
+    simulate_periodic_effect_schedule(
+        PeriodicEffectKind::Hot,
+        count,
+        interval_ms,
+        elapsed_ms,
         amount,
-        next_at_ms: step,
-    };
-    let mut fired = 0u32;
-    let mut val = current.min(max);
-    // Walk exact due timestamps while remaining > 0 and elapsed_ms >= next_at_ms.
-    // Bounded by `count`, and each step matches `PeriodicTick::fire` (no burst).
-    while tick.remaining > 0 && tick.next_at_ms <= elapsed_ms {
-        let (delta, more) = tick.fire(tick.next_at_ms);
-        fired = fired.saturating_add(1);
-        val = (val + delta).min(max);
-        if !more {
-            break;
-        }
-    }
-    (fired, val)
+        current,
+        max,
+        false,
+        |_, _, _| 0.0,
+    )
 }
 
 #[cfg(test)]
 mod periodic_tick_tests {
     use super::*;
+
+    fn test_dot_damage(hp: f64, damage: f64, kills: bool) -> f64 {
+        let dealt = if damage.is_finite() { damage.max(0.0) } else { 0.0 };
+        if kills {
+            dealt
+        } else {
+            dealt.min(hp - 1.0).max(0.0)
+        }
+    }
 
     #[test]
     fn periodic_tick_schedule_fires_once_per_interval_and_clamps() {
@@ -1075,6 +1132,32 @@ mod periodic_tick_tests {
             simulate_periodic_heal_schedule(3, 1000, 100000, 10.0, 10.0, 100.0),
             (3, 40.0)
         );
+        // DoT floor, kills=true, ManaDot, and no-tick-leaves-value-unchanged.
+        assert_eq!(
+            simulate_periodic_effect_schedule(
+                PeriodicEffectKind::Dot, 10, 3000, 30000, 18.0, 50.0, 500.0, false, test_dot_damage
+            ),
+            (10, 1.0)
+        );
+        assert_eq!(
+            simulate_periodic_effect_schedule(
+                PeriodicEffectKind::Dot, 10, 3000, 3000, 30.0, 20.0, 500.0, true, test_dot_damage
+            ),
+            (1, -10.0)
+        );
+        assert_eq!(
+            simulate_periodic_effect_schedule(
+                PeriodicEffectKind::ManaDot, 4, 3000, 9000, 15.0, 100.0, 100.0, false, test_dot_damage
+            ),
+            (3, 55.0)
+        );
+        assert_eq!(
+            simulate_periodic_heal_schedule(5, 3000, 1000, 20.0, 120.0, 100.0),
+            (0, 120.0)
+        );
+        // u64::MAX saturation guard does not spin past the saturated step.
+        let (fired_max, _) = simulate_periodic_heal_schedule(10, u64::MAX, u64::MAX, 10.0, 0.0, 100.0);
+        assert_eq!(fired_max, 1);
         // Negative controls: stalled single poll advances next_at_ms to now + interval (no burst),
         // and zero count / negative amount fires 0 ticks.
         let mut t = PeriodicTick {

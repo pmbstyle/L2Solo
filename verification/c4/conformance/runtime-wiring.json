@@ -504,6 +504,19 @@
         }
       ]
     },
+    "effect.periodic_ticks": {
+      "status": "runtime-wired",
+      "calls": [
+        {
+          "file": "crates/l2-server/src/game_server/effects.rs",
+          "symbol": "fire"
+        },
+        {
+          "file": "crates/l2-server/src/game_server/effects.rs",
+          "symbol": "dot_tick_damage"
+        }
+      ]
+    },
     "enchant.chance_and_safe": {
       "status": "runtime-wired",
       "calls": [
