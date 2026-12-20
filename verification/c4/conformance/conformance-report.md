@@ -12,7 +12,7 @@
 | blocking-rules.json | `831e532be0c852762d8cdaa048100c190ca3cbbe1d0c91ea9370ba4182e4c683` | 7,401 |
 | runtime-wiring.json | `3df0edc7b40056e106cd5b6757f5c9b9663ccdeb6600a9ebcc863559a8426541` | 59,619 |
 | handoff-notes.md | `fe861659ea4e87a75c44a74d4f30940d46028f0642e0963eba48bc81d8af410e` | 65,969 |
-| verification/c4/reference-divergences.json | `964a948ba7a3367af615ea3771834d3de470faf9d3f03f3d0e765adf1cd27a57` | 738,835 |
+| verification/c4/reference-divergences.json | `35e489fa76b737c37f57cb5468a85e49372a3d8b3ccd15e2a988678094514627` | 738,814 |
 | divergence-crosswalk.json | `acdd59d6daa26b8b0aefec301a5bc47c1625c2dcf86a2eb048f9bc68dffedb2b` | 2,876 |
 | model-corrections.json | `4f4ab24a5b3211ee73312ff2201943743030e2814b432e58a1ac057689387b3a` | 26,456 |
 
