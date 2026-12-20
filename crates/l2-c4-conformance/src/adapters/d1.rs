@@ -9,7 +9,10 @@ use l2_c4_rules_core::pvp::{
     flags_attacker, kill_outcome, tally_after_kill, KillOutcome, PVP_FLAG_MS,
 };
 use l2_c4_rules_core::{calc_resurrect_restore_pct, death_exp_loss_bps, servitor_exp_penalty_pct};
-use l2_clan_core::clan_rules_ext::{ALLIANCE_SP_REWARD, AMBITION_SP_REWARD};
+use l2_clan_core::clan_rules_ext::{
+    ALLIANCE_SP_REWARD, ALLIANCE_SP_ROUNDING, AMBITION_SP_REWARD, AMBITION_SP_ROUNDING,
+    CLAN_QUEST_EXP_REWARD,
+};
 use l2_cold_world_core::death::{
     c4_death_exp_loss_half_bps, c4_death_experience_loss, c4_death_penalty, death_level_interval,
     death_no_penalty_reason, derive_death_penalty_context, DeathContextInputs, DeathPenaltyContext,
@@ -2223,29 +2226,59 @@ fn quest_clan_sp_reward(vector: &Value) -> Outcome {
     };
     if inputs.get("source").is_some() {
         let mut diffs = Vec::new();
-        if let Some(exp) = ji(expected, "q501AllianceSpReward") {
-            cmp_i(
+        match ji(expected, "q501AllianceSpReward") {
+            Some(exp) => cmp_i(
                 "q501AllianceSpReward",
                 exp,
                 i64::from(ALLIANCE_SP_REWARD),
                 &mut diffs,
-            );
+            ),
+            None => diffs.push("q501AllianceSpReward: missing expected int".into()),
         }
-        if let Some(exp) = ji(expected, "q503AmbitionSpReward") {
-            cmp_i(
+        match ji(expected, "q503AmbitionSpReward") {
+            Some(exp) => cmp_i(
                 "q503AmbitionSpReward",
                 exp,
                 i64::from(AMBITION_SP_REWARD),
                 &mut diffs,
-            );
+            ),
+            None => diffs.push("q503AmbitionSpReward: missing expected int".into()),
         }
-        if !diffs.is_empty() {
-            return finish(diffs);
+        match expected.get("q501AppliesTo").and_then(Value::as_str) {
+            Some(exp) if exp == ALLIANCE_SP_ROUNDING.as_str() => {}
+            Some(exp) => diffs.push(format!(
+                "q501AppliesTo: expected {exp}, actual {}",
+                ALLIANCE_SP_ROUNDING.as_str()
+            )),
+            None => diffs.push("q501AppliesTo: missing expected string".into()),
         }
-        return Outcome::Unsupported(
-            "constants vector also pins reference metadata q501AppliesTo/q503AppliesTo (floor/round) not exposed by l2-clan-core; both SP constants match"
-                .to_string(),
-        );
+        match expected.get("q503AppliesTo").and_then(Value::as_str) {
+            Some(exp) if exp == AMBITION_SP_ROUNDING.as_str() => {}
+            Some(exp) => diffs.push(format!(
+                "q503AppliesTo: expected {exp}, actual {}",
+                AMBITION_SP_ROUNDING.as_str()
+            )),
+            None => diffs.push("q503AppliesTo: missing expected string".into()),
+        }
+        match ji(expected, "expAwarded") {
+            Some(exp) => cmp_i("expAwarded", exp, CLAN_QUEST_EXP_REWARD, &mut diffs),
+            None => diffs.push("expAwarded: missing expected int".into()),
+        }
+        if let Some(obj) = expected.as_object() {
+            for k in obj.keys() {
+                if !matches!(
+                    k.as_str(),
+                    "q501AllianceSpReward"
+                        | "q503AmbitionSpReward"
+                        | "q501AppliesTo"
+                        | "q503AppliesTo"
+                        | "expAwarded"
+                ) {
+                    diffs.push(format!("{k}: unexpected key in expected"));
+                }
+            }
+        }
+        return finish(diffs);
     }
     let Some(quest_id) = ji(inputs, "questId") else {
         return Outcome::Unsupported("clan_sp_reward needs questId".to_string());
@@ -2253,16 +2286,13 @@ fn quest_clan_sp_reward(vector: &Value) -> Outcome {
     let (Some(rate), Some(sp_before)) = (jf(inputs, "questSpRate"), ji(inputs, "spBefore")) else {
         return Outcome::Unsupported("clan_sp_reward needs questSpRate/spBefore".to_string());
     };
-    let (base, use_round) = match quest_id {
-        501 => (ALLIANCE_SP_REWARD as f64, false),
-        503 => (AMBITION_SP_REWARD as f64, false),
+    let (base, rounding) = match quest_id {
+        501 => (ALLIANCE_SP_REWARD as f64, ALLIANCE_SP_ROUNDING),
+        503 => (AMBITION_SP_REWARD as f64, AMBITION_SP_ROUNDING),
         other => return Outcome::Unsupported(format!("unknown clan SP quest {other}")),
     };
-    let raw = base * rate;
-    let reward = if use_round {
-        js_round(raw) as i64
-    } else {
-        raw.floor() as i64
+    let Some(reward) = rounding.apply(base * rate) else {
+        return Outcome::Unsupported("clan_sp_reward: non-finite or out-of-range SP reward".to_string());
     };
     let sp_after = sp_before + reward;
     let mut diffs = Vec::new();
@@ -2275,7 +2305,7 @@ fn quest_clan_sp_reward(vector: &Value) -> Outcome {
         None => return Outcome::Unsupported("expected spAfter missing".to_string()),
     }
     match ji(expected, "expGranted") {
-        Some(exp) => cmp_i("expGranted", exp, 0, &mut diffs),
+        Some(exp) => cmp_i("expGranted", exp, CLAN_QUEST_EXP_REWARD, &mut diffs),
         None => return Outcome::Unsupported("expected expGranted missing".to_string()),
     }
     match jbool(expected, "expMulApplied") {

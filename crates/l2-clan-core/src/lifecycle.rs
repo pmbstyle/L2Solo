@@ -276,6 +276,19 @@ pub fn check_clan_exit(
     }
 }
 
+/// Post-dissolution state contract applied when a clan dissolves.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ClanDissolveOutcome {
+    pub ok: bool,
+    pub code: Option<&'static str>,
+    pub member_clan_id: i64,
+    pub member_privileges: i32,
+    pub member_title: &'static str,
+    pub member_join_expiry: i64,
+    pub member_create_expiry: i64,
+    pub name_reusable: bool,
+}
+
 /// Checks C4 clan dissolution eligibility.
 pub fn check_clan_dissolve(
     in_clan: bool,
@@ -292,6 +305,41 @@ pub fn check_clan_dissolve(
         return Err("clan_hall_owned_or_bid");
     }
     Ok(())
+}
+
+/// Evaluates C4 clan dissolution eligibility and target post-dissolve member/name reset contract.
+///
+/// Note: represents the canonical C4 post-dissolve reset contract (`clanId = 0`,
+/// `privileges = 0`, `title = ""`, join/create expiry `0`, name reusable). The
+/// `l2-server` SQLite `persistence::dissolve_clan` path currently resets only
+/// `clanId` and `clanPrivileges` (does not clear `title` and has no expiry columns).
+pub fn evaluate_clan_dissolve(
+    in_clan: bool,
+    is_leader: bool,
+    hall_owned_or_bid: bool,
+) -> ClanDissolveOutcome {
+    match check_clan_dissolve(in_clan, is_leader, hall_owned_or_bid) {
+        Ok(()) => ClanDissolveOutcome {
+            ok: true,
+            code: None,
+            member_clan_id: 0,
+            member_privileges: 0,
+            member_title: "",
+            member_join_expiry: 0,
+            member_create_expiry: 0,
+            name_reusable: true,
+        },
+        Err(code) => ClanDissolveOutcome {
+            ok: false,
+            code: Some(code),
+            member_clan_id: 0,
+            member_privileges: 0,
+            member_title: "",
+            member_join_expiry: 0,
+            member_create_expiry: 0,
+            name_reusable: false,
+        },
+    }
 }
 
 /// Validates setting a clan member's privilege mask (masks raw integer with `CLAN_PRIV_ALL`).
@@ -533,6 +581,30 @@ pub fn evaluate_alliance_identity(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn evaluate_clan_dissolve_returns_reset_contract_only_when_allowed() {
+        let ok = evaluate_clan_dissolve(true, true, false);
+        assert!(ok.ok);
+        assert_eq!(ok.code, None);
+        assert_eq!(ok.member_clan_id, 0);
+        assert_eq!(ok.member_privileges, 0);
+        assert_eq!(ok.member_title, "");
+        assert_eq!(ok.member_join_expiry, 0);
+        assert_eq!(ok.member_create_expiry, 0);
+        assert!(ok.name_reusable);
+
+        for (in_clan, is_leader, hall, code) in [
+            (false, false, false, "no_clan"),
+            (true, false, false, "not_leader"),
+            (true, true, true, "clan_hall_owned_or_bid"),
+        ] {
+            let err = evaluate_clan_dissolve(in_clan, is_leader, hall);
+            assert!(!err.ok);
+            assert_eq!(err.code, Some(code));
+            assert!(!err.name_reusable);
+        }
+    }
 
     #[test]
     fn clan_lifecycle_gates_and_cooldowns_match_c4() {

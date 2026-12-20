@@ -405,10 +405,10 @@
       "executed": 4,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 3,
+      "pass": 4,
       "ruleId": "clan.dissolve",
-      "supported": 3,
-      "unsupported": 1,
+      "supported": 4,
+      "unsupported": 0,
       "vectors": 4
     },
     {
@@ -685,10 +685,10 @@
       "executed": 22,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 21,
+      "pass": 22,
       "ruleId": "crit.physical_skill",
-      "supported": 21,
-      "unsupported": 1,
+      "supported": 22,
+      "unsupported": 0,
       "vectors": 22
     },
     {
@@ -1755,10 +1755,10 @@
       "executed": 21,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 20,
+      "pass": 21,
       "ruleId": "npc.strong_type_max_hp",
-      "supported": 20,
-      "unsupported": 1,
+      "supported": 21,
+      "unsupported": 0,
       "vectors": 21
     },
     {
@@ -1995,10 +1995,10 @@
       "executed": 20,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 19,
+      "pass": 20,
       "ruleId": "pvp.damage_multiplier",
-      "supported": 19,
-      "unsupported": 1,
+      "supported": 20,
+      "unsupported": 0,
       "vectors": 20
     },
     {
@@ -2115,10 +2115,10 @@
       "executed": 19,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 18,
+      "pass": 19,
       "ruleId": "quest.clan_sp_reward",
-      "supported": 18,
-      "unsupported": 1,
+      "supported": 19,
+      "unsupported": 0,
       "vectors": 19
     },
     {
@@ -3205,10 +3205,10 @@
       "executed": 18,
       "fail": 0,
       "hasAdapter": true,
-      "pass": 17,
+      "pass": 18,
       "ruleId": "stats.situational_stat_multipliers",
-      "supported": 17,
-      "unsupported": 1,
+      "supported": 18,
+      "unsupported": 0,
       "vectors": 18
     },
     {
@@ -3417,12 +3417,12 @@
   "totals": {
     "executed": 7305,
     "fail": 10,
-    "pass": 6756,
+    "pass": 6762,
     "rules": 316,
     "rulesWithAdapter": 297,
     "rulesWithAdapterExecution": 294,
-    "supported": 6766,
-    "unsupported": 539,
+    "supported": 6772,
+    "unsupported": 533,
     "vectors": 7428
   },
   "unsupported": [
@@ -3551,12 +3551,6 @@
       "message": "clan.level_up_cost: sequential runtime atomicity/serialization not verified by pure check_clan_level_up",
       "ruleId": "clan.level_up_cost",
       "vectorId": "duplicate-serialization"
-    },
-    {
-      "file": "clan-lifecycle.json",
-      "message": "clan.dissolve: post-dissolve member/name-reuse contract not computed by pure check_clan_dissolve",
-      "ruleId": "clan.dissolve",
-      "vectorId": "dissolve-leader-ok"
     },
     {
       "file": "clan-lifecycle.json",
@@ -3917,12 +3911,6 @@
       "message": "damage.target_modifiers: static NPC data-audit vector",
       "ruleId": "damage.target_modifiers",
       "vectorId": "data-audit-loaded-npc-passive-modifiers"
-    },
-    {
-      "file": "damage-modifiers.json",
-      "message": "pvp.damage_multiplier: static weapon/equipment PvP data-audit vector",
-      "ruleId": "pvp.damage_multiplier",
-      "vectorId": "data-audit-pvp-damage-sources"
     },
     {
       "file": "death-exp-loss.json",
@@ -4754,12 +4742,6 @@
     },
     {
       "file": "hit-crit.json",
-      "message": "crit.physical_skill: data-audit vector (no baseCritRate)",
-      "ruleId": "crit.physical_skill",
-      "vectorId": "data-audit-base-crit-rate-skills"
-    },
-    {
-      "file": "hit-crit.json",
       "message": "crit.magic: static skill data-audit vector has no pure-core evaluator",
       "ruleId": "crit.magic",
       "vectorId": "data-audit-mcrit-rate-skills"
@@ -5149,12 +5131,6 @@
       "vectorId": "lisvus-config-defaults"
     },
     {
-      "file": "npc-strong-type-hp.json",
-      "message": "npc.strong_type_max_hp: data-audit vector (no baseMaxHp)",
-      "ruleId": "npc.strong_type_max_hp",
-      "vectorId": "data-audit-all-strong-type-npcs"
-    },
-    {
       "file": "npc-template-content.json",
       "message": "npc.grand_boss_overlay: multi-file cross-audit vector pending",
       "ruleId": "npc.grand_boss_overlay",
@@ -5507,12 +5483,6 @@
       "message": "flag-duration vector also pins Lisvus PvP-vs-normal/PvP timers (40000/20000 ms) not exposed by l2-c4-rules-core; PVP_FLAG_MS matches",
       "ruleId": "pvp.kill_tally",
       "vectorId": "flag-duration-ms"
-    },
-    {
-      "file": "quest-clan-sp.json",
-      "message": "constants vector also pins reference metadata q501AppliesTo/q503AppliesTo (floor/round) not exposed by l2-clan-core; both SP constants match",
-      "ruleId": "quest.clan_sp_reward",
-      "vectorId": "constants"
     },
     {
       "file": "quest-content.json",
@@ -6605,12 +6575,6 @@
       "message": "spawn.managed_spawns: prose questExclusiveHandling audit",
       "ruleId": "spawn.managed_spawns",
       "vectorId": "special-groups-audit"
-    },
-    {
-      "file": "stats-base.json",
-      "message": "stats.situational_stat_multipliers: data-audit vector",
-      "ruleId": "stats.situational_stat_multipliers",
-      "vectorId": "situational-data-audit"
     },
     {
       "file": "weight-penalty.json",
