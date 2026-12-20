@@ -75,24 +75,24 @@
       "partial": 184
     },
     "conformanceClass": {
-      "vector-executable": 218,
+      "vector-executable": 227,
       "known-divergence": 38,
-      "uncovered": 12,
-      "runtime-path": 21,
+      "uncovered": 8,
+      "runtime-path": 16,
       "model-only": 10,
       "data-only": 17
     },
     "conformanceStatus": {
-      "pass": 141,
-      "unsupported": 82,
+      "pass": 145,
+      "unsupported": 87,
       "fail": 5,
-      "not-executed": 88
+      "not-executed": 79
     },
     "handoffPriority": {
-      "P0": 12,
-      "P1": 19,
+      "P0": 7,
+      "P1": 15,
       "P2": 2,
-      "none": 283
+      "none": 292
     },
     "bridgedRules": 27,
     "bridgedProven": 25,
@@ -137,30 +137,30 @@
       "rulesAtTarget": 316
     },
     "conformance": {
-      "pass": 141,
+      "pass": 145,
       "fail": 5,
-      "unsupported": 82,
-      "notExecuted": 88
+      "unsupported": 87,
+      "notExecuted": 79
     },
     "adapter": {
-      "handled": 6399,
-      "supported": 5773,
-      "pass": 5762,
+      "handled": 6507,
+      "supported": 5874,
+      "pass": 5863,
       "fail": 11,
-      "unsupported": 626,
-      "rulesWithAdapter": 225,
-      "rulesWithAdapterExecution": 214,
+      "unsupported": 633,
+      "rulesWithAdapter": 234,
+      "rulesWithAdapterExecution": 223,
       "rulesAllUnsupported": 11
     },
     "existingOracle": {
       "executed": 549,
       "fileLevel": 626,
       "unionTotal": 7428,
-      "unionPct": 78.45,
-      "adapterSupportedPct": 77.72,
-      "adapterHandledPct": 86.15,
-      "unionLower": 5827,
-      "unionUpper": 5827
+      "unionPct": 79.81,
+      "adapterSupportedPct": 79.08,
+      "adapterHandledPct": 87.6,
+      "unionLower": 5928,
+      "unionUpper": 5928
     },
     "existingTests": {
       "binaries": 6,
@@ -184,7 +184,7 @@
       "unapplied": 0
     },
     "blocking": {
-      "rules": 141,
+      "rules": 145,
       "status": "pass",
       "violations": 0,
       "existingTestsPass": true

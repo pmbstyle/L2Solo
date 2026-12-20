@@ -63,6 +63,15 @@ pub fn adapter(rule: &str) -> Option<AdapterFn> {
         "fishing.rod_and_shot" => Some(fishing_rod_and_shot),
         "fishing.extractable_catch" => Some(fishing_extractable_catch),
         "seven_signs.strife_effects" => Some(seven_signs_strife_effects),
+        "seven_signs.cycle_periods" => Some(seven_signs_cycle_periods),
+        "seven_signs.standings_and_seals" => Some(seven_signs_standings_and_seals),
+        "seven_signs.faction_join" => Some(seven_signs_faction_join),
+        "seven_signs.contribution_exchange" => Some(seven_signs_contribution_exchange),
+        "seven_signs.claim_and_cash" => Some(seven_signs_claim_and_cash),
+        "seven_signs.dungeon_access" => Some(seven_signs_dungeon_access),
+        "seven_signs.festival_round" => Some(seven_signs_festival_round),
+        "seven_signs.record_item" => Some(seven_signs_record_item),
+        "rift.diamond_exchange" => Some(rift_diamond_exchange),
         _ => None,
     }
 }
@@ -1570,6 +1579,840 @@ fn siege_relation_bits(vector: &Value) -> Outcome {
         &json!({
             "bits": bits,
             "autoAttackable": auto_attackable,
+        }),
+    )
+}
+
+// ---------------------------------------------------------------------------
+// Wave R: Seven Signs & Dimensional Rift adapters
+// ---------------------------------------------------------------------------
+
+fn parse_ssq_owners(v: Option<&Value>) -> Option<[u8; 4]> {
+    let arr = v?.as_array()?;
+    if arr.len() != 4 {
+        return None;
+    }
+    Some([
+        u8::try_from(as_i64(&arr[0])?).ok()?,
+        u8::try_from(as_i64(&arr[1])?).ok()?,
+        u8::try_from(as_i64(&arr[2])?).ok()?,
+        u8::try_from(as_i64(&arr[3])?).ok()?,
+    ])
+}
+
+fn opt_i64_field(v: &Value, key: &str) -> Option<i64> {
+    match v.get(key) {
+        None | Some(Value::Null) => Some(0),
+        Some(raw) => as_i64(raw),
+    }
+}
+
+fn parse_ssq_players(
+    v: Option<&Value>,
+) -> Option<std::collections::BTreeMap<i64, l2_siege_core::seven_signs::SsqPlayerRecord>> {
+    let map = v?.as_object()?;
+    let mut out = std::collections::BTreeMap::new();
+    for (k, val) in map {
+        let id = k.parse::<i64>().ok()?;
+        let rec = l2_siege_core::seven_signs::SsqPlayerRecord {
+            side: u8::try_from(opt_i64_field(val, "side")?).ok()?,
+            seal: u8::try_from(opt_i64_field(val, "seal")?).ok()?,
+            contribution: opt_i64_field(val, "contribution")?,
+            credit: opt_i64_field(val, "credit")?,
+            bonus: opt_i64_field(val, "bonus")?,
+            count: opt_i64_field(val, "count")?,
+        };
+        out.insert(id, rec);
+    }
+    Some(out)
+}
+
+fn parse_ssq_records(
+    v: Option<&Value>,
+) -> Option<std::collections::BTreeMap<u8, l2_siege_core::seven_signs::FestivalRecord>> {
+    let map = v?.as_object()?;
+    let mut out = std::collections::BTreeMap::new();
+    for (k, val) in map {
+        let bracket = k.parse::<u8>().ok()?;
+        let members = match val.get("members") {
+            None | Some(Value::Null) => Vec::new(),
+            Some(Value::Array(arr)) => arr
+                .iter()
+                .map(as_i64)
+                .collect::<Option<Vec<_>>>()?,
+            Some(_) => return None,
+        };
+        out.insert(
+            bracket,
+            l2_siege_core::seven_signs::FestivalRecord {
+                side: u8::try_from(i(val, "side")?).ok()?,
+                members,
+                score: i(val, "score")?,
+            },
+        );
+    }
+    Some(out)
+}
+
+fn team_to_json(t: &l2_siege_core::seven_signs::TeamStandings) -> Value {
+    json!({
+        "members": t.members,
+        "votes": t.votes,
+        "raw": t.raw,
+        "festival": t.festival,
+        "stones": t.stones,
+        "total": t.total,
+        "percent": t.percent,
+    })
+}
+
+fn ssq_cycle_to_json(st: &l2_siege_core::seven_signs::SevenSignsCycleState, full_players: bool) -> Value {
+    let mut players = serde_json::Map::new();
+    for (id, p) in &st.players {
+        let v = if full_players {
+            json!({
+                "side": p.side,
+                "seal": p.seal,
+                "contribution": p.contribution,
+                "credit": p.credit,
+                "bonus": p.bonus,
+                "count": p.count,
+            })
+        } else {
+            json!({
+                "credit": p.credit,
+                "count": p.count,
+                "bonus": p.bonus,
+            })
+        };
+        players.insert(id.to_string(), v);
+    }
+    let mut records = serde_json::Map::new();
+    for (b, r) in &st.records {
+        records.insert(
+            b.to_string(),
+            json!({ "side": r.side, "members": r.members, "score": r.score }),
+        );
+    }
+    let mut pots = serde_json::Map::new();
+    for (b, p) in &st.pots {
+        pots.insert(b.to_string(), json!(p));
+    }
+    let mut certs = serde_json::Map::new();
+    for (id, c) in &st.certificates {
+        certs.insert(id.to_string(), json!(c));
+    }
+    let mut runs = serde_json::Map::new();
+    for (b, r) in &st.runs {
+        runs.insert(b.to_string(), json!(r));
+    }
+    let mut obj = serde_json::Map::new();
+    obj.insert("cycle".into(), json!(st.cycle));
+    obj.insert("period".into(), json!(st.period));
+    obj.insert("start".into(), json!(st.start));
+    obj.insert("next".into(), json!(st.next));
+    obj.insert("winner".into(), json!(st.winner));
+    obj.insert("owners".into(), json!(st.owners));
+    obj.insert("players".into(), Value::Object(players));
+    obj.insert("records".into(), Value::Object(records));
+    obj.insert("pots".into(), Value::Object(pots));
+    obj.insert("certificates".into(), Value::Object(certs));
+    obj.insert("runs".into(), Value::Object(runs));
+    if let Some(prev) = st.previous_owners {
+        obj.insert("previousOwners".into(), json!(prev));
+    }
+    if let Some(ref best) = st.best {
+        let mut bm = serde_json::Map::new();
+        for (k, v) in best {
+            bm.insert(k.to_string(), json!(v));
+        }
+        obj.insert("best".into(), Value::Object(bm));
+    }
+    Value::Object(obj)
+}
+
+fn seven_signs_cycle_periods(vector: &Value) -> Outcome {
+    use l2_siege_core::seven_signs::{pause_ms, week_ms, SevenSignsCycleState};
+    let Some((inputs, expected)) = parts(vector) else {
+        return Outcome::Unsupported("missing inputs/expected object".into());
+    };
+    if expected.get("localServerTimeDivergence").is_some() {
+        return Outcome::Unsupported(
+            "seven_signs.cycle_periods: historical JS local-timezone divergence note".into(),
+        );
+    }
+    if inputs.get("now").is_none() && inputs.get("phaseMinutes").is_some() {
+        let Some(pm_i) = i(inputs, "phaseMinutes") else {
+            return Outcome::Unsupported("seven_signs.cycle_periods: invalid phaseMinutes".into());
+        };
+        let Ok(pm) = u32::try_from(pm_i) else {
+            return Outcome::Unsupported("seven_signs.cycle_periods: phaseMinutes out of u32".into());
+        };
+        let mut obj = serde_json::Map::new();
+        obj.insert("pauseMs".into(), json!(pause_ms(pm)));
+        if expected.get("weekMs").is_some() {
+            obj.insert("weekMs".into(), json!(week_ms(pm)));
+        }
+        return strict_cmp(expected, &Value::Object(obj));
+    }
+    let Some(now) = i(inputs, "now") else {
+        return Outcome::Unsupported("seven_signs.cycle_periods: missing now".into());
+    };
+    let pm = match inputs.get("phaseMinutes") {
+        None => 0u32,
+        Some(v) => match as_i64(v).and_then(|x| u32::try_from(x).ok()) {
+            Some(x) => x,
+            None => return Outcome::Unsupported("seven_signs.cycle_periods: invalid phaseMinutes".into()),
+        },
+    };
+    let ch = match inputs.get("changeHour") {
+        None => 18u8,
+        Some(v) => match as_i64(v).and_then(|x| u8::try_from(x).ok()) {
+            Some(x) => x,
+            None => return Outcome::Unsupported("seven_signs.cycle_periods: invalid changeHour".into()),
+        },
+    };
+    if let Some(init) = inputs.get("initial") {
+        let (Some(cycle_i), Some(period_i), Some(start), Some(next), Some(winner_i), Some(owners), Some(players), Some(records)) = (
+            i(init, "cycle"),
+            i(init, "period"),
+            i(init, "start"),
+            i(init, "next"),
+            i(init, "winner"),
+            parse_ssq_owners(init.get("owners")),
+            parse_ssq_players(init.get("players")),
+            parse_ssq_records(init.get("records")),
+        ) else {
+            return Outcome::Unsupported("seven_signs.cycle_periods: incomplete initial state".into());
+        };
+        let (Ok(cycle), Ok(period), Ok(winner)) = (
+            i32::try_from(cycle_i),
+            u8::try_from(period_i),
+            u8::try_from(winner_i),
+        ) else {
+            return Outcome::Unsupported("seven_signs.cycle_periods: int out of range".into());
+        };
+        let mut pots = std::collections::BTreeMap::new();
+        if let Some(pm_obj) = init.get("pots").and_then(Value::as_object) {
+            for (k, v) in pm_obj {
+                let (Ok(bk), Some(val)) = (k.parse::<u8>(), as_i64(v)) else {
+                    return Outcome::Unsupported("seven_signs.cycle_periods: invalid pots".into());
+                };
+                pots.insert(bk, val);
+            }
+        }
+        let mut st = SevenSignsCycleState {
+            cycle,
+            period,
+            start,
+            next,
+            winner,
+            owners,
+            previous_owners: None,
+            players,
+            records,
+            pots,
+            certificates: std::collections::BTreeMap::new(),
+            runs: std::collections::BTreeMap::new(),
+            best: None,
+        };
+        st.advance(now, pm, ch);
+        let full_players = st.players.values().any(|p| p.side != 0);
+        return strict_cmp(expected, &ssq_cycle_to_json(&st, full_players));
+    }
+    let st = SevenSignsCycleState::initial(now, pm, ch);
+    strict_cmp(expected, &ssq_cycle_to_json(&st, true))
+}
+
+fn seven_signs_standings_and_seals(vector: &Value) -> Outcome {
+    use l2_siege_core::seven_signs::{compute_standings, seal_stone_value};
+    let Some((inputs, expected)) = parts(vector) else {
+        return Outcome::Unsupported("missing inputs/expected object".into());
+    };
+    if let Some(stones) = inputs.get("stones").and_then(Value::as_array) {
+        let mut obj = serde_json::Map::new();
+        for sv in stones {
+            let Some(id_i) = as_i64(sv) else {
+                return Outcome::Unsupported("seven_signs.standings: invalid stone id".into());
+            };
+            let Ok(id) = u32::try_from(id_i) else {
+                return Outcome::Unsupported("seven_signs.standings: stone id out of u32".into());
+            };
+            let Some(val) = seal_stone_value(id) else {
+                return Outcome::Unsupported("seven_signs.standings: unknown stone".into());
+            };
+            obj.insert(id.to_string(), json!(val));
+        }
+        return strict_cmp(expected, &Value::Object(obj));
+    }
+    let (Some(players), Some(records), Some(owners)) = (
+        parse_ssq_players(inputs.get("players")),
+        parse_ssq_records(inputs.get("records")),
+        parse_ssq_owners(inputs.get("owners")),
+    ) else {
+        return Outcome::Unsupported("seven_signs.standings: incomplete inputs".into());
+    };
+    let out = compute_standings(&players, &records, owners);
+    strict_cmp(
+        expected,
+        &json!({
+            "teams": [Value::Null, team_to_json(&out.dusk), team_to_json(&out.dawn)],
+            "winner": out.winner,
+            "owners": out.owners,
+        }),
+    )
+}
+
+fn seven_signs_faction_join(vector: &Value) -> Outcome {
+    use l2_siege_core::seven_signs::{check_castle_clan_alliance_eligibility, check_faction_join};
+    let Some((inputs, expected)) = parts(vector) else {
+        return Outcome::Unsupported("missing inputs/expected object".into());
+    };
+    if inputs.get("ownerClanId").is_some() {
+        let (Some(owner), Some(ally), Some(actor_clan), Some(actor_ally), Some(rank_i)) = (
+            i(inputs, "ownerClanId"),
+            i(inputs, "allyId"),
+            i(inputs, "actorClanId"),
+            i(inputs, "actorAllyId"),
+            i(inputs, "rank"),
+        ) else {
+            return Outcome::Unsupported("seven_signs.faction_join: incomplete alliance inputs".into());
+        };
+        let Ok(rank) = i32::try_from(rank_i) else {
+            return Outcome::Unsupported("seven_signs.faction_join: rank out of i32".into());
+        };
+        let (castle_clan, must_join_dawn) =
+            check_castle_clan_alliance_eligibility(owner, ally, actor_clan, actor_ally, rank);
+        return strict_cmp(
+            expected,
+            &json!({ "castleClan": castle_clan, "mustJoinDawn": must_join_dawn }),
+        );
+    }
+    let (
+        Some(period_i),
+        Some(side_i),
+        Some(seal_i),
+        Some(rank_i),
+        Some(castle),
+        Some(cert),
+        Some(castle_rules),
+        Some(dawn_fee),
+        Some(existing_i),
+    ) = (
+        i(inputs, "period"),
+        i(inputs, "side"),
+        i(inputs, "seal"),
+        i(inputs, "rank"),
+        b(inputs, "castle"),
+        b(inputs, "certificate"),
+        b(inputs, "castleRules"),
+        i(inputs, "dawnFee"),
+        i(inputs, "existingSide"),
+    ) else {
+        return Outcome::Unsupported("seven_signs.faction_join: incomplete inputs".into());
+    };
+    let (Ok(period), Ok(side), Ok(seal), Ok(rank), Ok(existing)) = (
+        u8::try_from(period_i),
+        u8::try_from(side_i),
+        u8::try_from(seal_i),
+        i32::try_from(rank_i),
+        u8::try_from(existing_i),
+    ) else {
+        return Outcome::Unsupported("seven_signs.faction_join: integer out of range".into());
+    };
+    match check_faction_join(period, side, seal, rank, castle, cert, castle_rules, dawn_fee, existing) {
+        Ok(out) => {
+            let take: Vec<Value> = out.take.iter().map(|(id, n)| json!([id, n])).collect();
+            strict_cmp(
+                expected,
+                &json!({
+                    "ok": true,
+                    "code": Value::Null,
+                    "take": take,
+                    "player": {
+                        "credit": out.credit,
+                        "side": out.side,
+                        "seal": out.seal,
+                        "contribution": out.contribution,
+                    },
+                }),
+            )
+        }
+        Err(code) => strict_cmp(expected, &json!({ "ok": false, "code": code })),
+    }
+}
+
+fn seven_signs_contribution_exchange(vector: &Value) -> Outcome {
+    use l2_siege_core::seven_signs::evaluate_stone_exchange;
+    let Some((inputs, expected)) = parts(vector) else {
+        return Outcome::Unsupported("missing inputs/expected object".into());
+    };
+    let (
+        Some(period_i),
+        Some(winner_i),
+        Some(side_i),
+        Some(player_side_i),
+        Some(action),
+        Some(item_i),
+        Some(count),
+        Some(contrib),
+        Some(credit),
+        Some(bonus),
+        Some(limit),
+    ) = (
+        i(inputs, "period"),
+        i(inputs, "winner"),
+        i(inputs, "side"),
+        i(inputs, "playerSide"),
+        s(inputs, "action"),
+        i(inputs, "item"),
+        i(inputs, "count"),
+        i(inputs, "contribution"),
+        i(inputs, "credit"),
+        i(inputs, "bonus"),
+        i(inputs, "limit"),
+    ) else {
+        return Outcome::Unsupported("seven_signs.contribution_exchange: incomplete inputs".into());
+    };
+    let (Ok(period), Ok(winner), Ok(side), Ok(player_side), Ok(item_id)) = (
+        u8::try_from(period_i),
+        u8::try_from(winner_i),
+        u8::try_from(side_i),
+        u8::try_from(player_side_i),
+        u32::try_from(item_i),
+    ) else {
+        return Outcome::Unsupported("seven_signs.contribution_exchange: int out of range".into());
+    };
+    match evaluate_stone_exchange(
+        period,
+        winner,
+        side,
+        player_side,
+        l2_siege_core::seven_signs::SEAL_AVARICE,
+        0,
+        action,
+        item_id,
+        count,
+        contrib,
+        credit,
+        bonus,
+        limit,
+    ) {
+        Ok(out) => {
+            let mut obj = serde_json::Map::new();
+            obj.insert("ok".into(), json!(true));
+            obj.insert("code".into(), Value::Null);
+            if !out.take.is_empty() {
+                let take: Vec<Value> = out.take.iter().map(|(id, n)| json!([id, n])).collect();
+                obj.insert("take".into(), Value::Array(take));
+            }
+            if !out.give.is_empty() {
+                let give: Vec<Value> = out.give.iter().map(|(id, n)| json!([id, n])).collect();
+                obj.insert("give".into(), Value::Array(give));
+            }
+            obj.insert(
+                "player".into(),
+                json!({
+                    "side": out.player.side,
+                    "seal": out.player.seal,
+                    "contribution": out.player.contribution,
+                    "credit": out.player.credit,
+                    "bonus": out.player.bonus,
+                    "count": out.player.count,
+                }),
+            );
+            strict_cmp(expected, &Value::Object(obj))
+        }
+        Err(code) => strict_cmp(expected, &json!({ "ok": false, "code": code })),
+    }
+}
+
+fn seven_signs_claim_and_cash(vector: &Value) -> Outcome {
+    use l2_siege_core::seven_signs::{carry_over_unclaimed_players, check_ancient_adena_cash};
+    let Some((inputs, expected)) = parts(vector) else {
+        return Outcome::Unsupported("missing inputs/expected object".into());
+    };
+    if let Some(players) = parse_ssq_players(inputs.get("players")) {
+        let carried = carry_over_unclaimed_players(&players);
+        let dropped = carried.len() < players.len();
+        let mut retained = serde_json::Map::new();
+        for (id, p) in &carried {
+            retained.insert(
+                id.to_string(),
+                json!({ "credit": p.credit, "count": p.count, "bonus": p.bonus }),
+            );
+        }
+        return strict_cmp(
+            expected,
+            &json!({ "retained": Value::Object(retained), "dropped": dropped }),
+        );
+    }
+    let (Some(period_i), Some(count)) = (i(inputs, "period"), i(inputs, "count")) else {
+        return Outcome::Unsupported("seven_signs.claim_and_cash: incomplete inputs".into());
+    };
+    let Ok(period) = u8::try_from(period_i) else {
+        return Outcome::Unsupported("seven_signs.claim_and_cash: period out of u8".into());
+    };
+    let out = check_ancient_adena_cash(period, count);
+    strict_cmp(
+        expected,
+        &json!({
+            "open": out.open,
+            "allowed": out.allowed,
+            "take": [out.take_item, out.take_count],
+            "give": [out.give_item, out.give_count],
+            "rate": out.rate,
+        }),
+    )
+}
+
+fn seven_signs_dungeon_access(vector: &Value) -> Outcome {
+    use l2_siege_core::seven_signs::check_dungeon_access;
+    let Some((inputs, expected)) = parts(vector) else {
+        return Outcome::Unsupported("missing inputs/expected object".into());
+    };
+    if inputs.get("npcs").is_some() {
+        return Outcome::Unsupported(
+            "seven_signs.dungeon_access: descriptive NPC matrix not a pure predicate".into(),
+        );
+    }
+    let (Some(period_i), Some(winner_i), Some(owners), Some(side_i), Some(seal_i)) = (
+        i(inputs, "period"),
+        i(inputs, "winner"),
+        parse_ssq_owners(inputs.get("owners")),
+        i(inputs, "side"),
+        i(inputs, "seal"),
+    ) else {
+        return Outcome::Unsupported("seven_signs.dungeon_access: incomplete inputs".into());
+    };
+    let (Ok(period), Ok(winner), Ok(side), Ok(seal)) = (
+        u8::try_from(period_i),
+        u8::try_from(winner_i),
+        u8::try_from(side_i),
+        u8::try_from(seal_i),
+    ) else {
+        return Outcome::Unsupported("seven_signs.dungeon_access: int out of range".into());
+    };
+    let (accessible, controls) = check_dungeon_access(period, winner, owners, side, seal);
+    strict_cmp(expected, &json!({ "accessible": accessible, "controls": controls }))
+}
+
+fn seven_signs_festival_round(vector: &Value) -> Outcome {
+    use l2_siege_core::seven_signs::{
+        check_festival_register, check_festival_score, compute_festival_prize_split,
+        festival_stone_counts, festival_window, FESTIVAL_FEES, FESTIVAL_LEVELS, FESTIVAL_POINTS,
+    };
+    let Some((inputs, expected)) = parts(vector) else {
+        return Outcome::Unsupported("missing inputs/expected object".into());
+    };
+    if inputs.get("source").is_some() {
+        return Outcome::Unsupported(
+            "seven_signs.festival_round: content JSON census not loaded in pure core".into(),
+        );
+    }
+    if inputs.get("levels").is_some() && inputs.get("points").is_some() {
+        let mut sc = serde_json::Map::new();
+        for b in 0..5 {
+            let Some((blue, green, red)) = festival_stone_counts(b) else {
+                return Outcome::Unsupported("seven_signs.festival_round: missing bracket".into());
+            };
+            sc.insert(
+                format!("bracket{b}"),
+                json!({ "blue": blue, "green": green, "red": red }),
+            );
+        }
+        return strict_cmp(
+            expected,
+            &json!({
+                "levels": FESTIVAL_LEVELS,
+                "points": FESTIVAL_POINTS,
+                "fees": FESTIVAL_FEES,
+                "stoneCounts": Value::Object(sc),
+            }),
+        );
+    }
+    if let Some(st) = inputs.get("state") {
+        let (Some(now), Some(pm_i), Some(period_i), Some(start), Some(next)) = (
+            i(inputs, "now"),
+            i(inputs, "phaseMinutes"),
+            i(st, "period"),
+            i(st, "start"),
+            i(st, "next"),
+        ) else {
+            return Outcome::Unsupported("seven_signs.festival_round: incomplete window inputs".into());
+        };
+        let (Ok(pm), Ok(period)) = (u32::try_from(pm_i), u8::try_from(period_i)) else {
+            return Outcome::Unsupported("seven_signs.festival_round: int out of range".into());
+        };
+        let w = festival_window(now, pm, period, start, next);
+        return strict_cmp(
+            expected,
+            &json!({
+                "unit": w.unit,
+                "opening": w.opening,
+                "start": w.start,
+                "end": w.end,
+                "eligible": w.eligible,
+            }),
+        );
+    }
+    if inputs.get("partySize").is_some() {
+        let (
+            Some(period_i),
+            Some(leader),
+            Some(party_size),
+            Some(min_players),
+            Some(all_online_alive),
+            Some(all_same_side),
+            Some(all_within_500),
+            Some(all_level_ok),
+            Some(no_existing_run),
+            Some(fee_paid),
+            Some(fee),
+            Some(stone_value),
+            Some(stone_i),
+        ) = (
+            i(inputs, "period"),
+            b(inputs, "leader"),
+            i(inputs, "partySize"),
+            i(inputs, "minPlayers"),
+            b(inputs, "allOnlineAlive"),
+            b(inputs, "allSameSide"),
+            b(inputs, "allWithin500"),
+            b(inputs, "allLevelOk"),
+            b(inputs, "noExistingRun"),
+            b(inputs, "feePaid"),
+            i(inputs, "fee"),
+            i(inputs, "stoneValue"),
+            i(inputs, "stone"),
+        ) else {
+            return Outcome::Unsupported("seven_signs.festival_round: incomplete register inputs".into());
+        };
+        let (Ok(period), Ok(stone_id)) = (u8::try_from(period_i), u32::try_from(stone_i)) else {
+            return Outcome::Unsupported("seven_signs.festival_round: int out of range".into());
+        };
+        let out = check_festival_register(
+            period,
+            leader,
+            party_size,
+            min_players,
+            all_online_alive,
+            all_same_side,
+            all_within_500,
+            all_level_ok,
+            no_existing_run,
+            fee_paid,
+            fee,
+            stone_value,
+            stone_id,
+        );
+        let stones: Vec<Value> = out.stones_taken.iter().map(|(id, n)| json!([id, n])).collect();
+        return strict_cmp(
+            expected,
+            &json!({
+                "ok": out.ok,
+                "potDelta": out.pot_delta,
+                "potAfter": out.pot_after,
+                "stonesTaken": stones,
+                "stoneEntries": out.stone_entries,
+                "stateChanged": out.state_changed,
+            }),
+        );
+    }
+    if inputs.get("admitted").is_some() {
+        let (
+            Some(admitted),
+            Some(same_start),
+            Some(before_end),
+            Some(member_in_roster),
+            Some(within_1300),
+            Some(offering),
+            Some(already_counted),
+        ) = (
+            b(inputs, "admitted"),
+            b(inputs, "sameStart"),
+            b(inputs, "beforeEnd"),
+            b(inputs, "memberInRoster"),
+            b(inputs, "within1300"),
+            i(inputs, "offering"),
+            b(inputs, "alreadyCounted"),
+        ) else {
+            return Outcome::Unsupported("seven_signs.festival_round: incomplete score inputs".into());
+        };
+        let (counted, score_delta) = check_festival_score(
+            admitted,
+            same_start,
+            before_end,
+            member_in_roster,
+            within_1300,
+            offering,
+            already_counted,
+        );
+        return strict_cmp(expected, &json!({ "counted": counted, "scoreDelta": score_delta }));
+    }
+    if inputs.get("pot").is_some() {
+        let (Some(pot), Some(members), Some(winner_i), Some(rec_i)) = (
+            i(inputs, "pot"),
+            i(inputs, "members"),
+            i(inputs, "winnerSide"),
+            i(inputs, "recordSide"),
+        ) else {
+            return Outcome::Unsupported("seven_signs.festival_round: incomplete prize inputs".into());
+        };
+        let (Ok(winner_side), Ok(record_side)) = (u8::try_from(winner_i), u8::try_from(rec_i)) else {
+            return Outcome::Unsupported("seven_signs.festival_round: int out of range".into());
+        };
+        let out = compute_festival_prize_split(pot, members, winner_side, record_side);
+        return strict_cmp(
+            expected,
+            &json!({
+                "eligible": out.eligible,
+                "share": out.share,
+                "distributed": out.distributed,
+                "potResidual": out.pot_residual,
+                "bonusPerMember": out.bonus_per_member,
+            }),
+        );
+    }
+    Outcome::Unsupported("seven_signs.festival_round: unrecognized shape".into())
+}
+
+fn seven_signs_record_item(vector: &Value) -> Outcome {
+    use l2_siege_core::seven_signs::{check_record_buy, check_record_use};
+    let Some((inputs, expected)) = parts(vector) else {
+        return Outcome::Unsupported("missing inputs/expected object".into());
+    };
+    if inputs.get("item5707Present").is_some() {
+        return Outcome::Unsupported(
+            "seven_signs.record_item: item catalog source audit not checked in pure core".into(),
+        );
+    }
+    if let (Some(adena_held), Some(adena_cost), Some(inv_free)) = (
+        i(inputs, "adenaHeld"),
+        i(inputs, "adenaCost"),
+        b(inputs, "inventoryFree"),
+    ) {
+        let out = check_record_buy(adena_held, adena_cost, inv_free);
+        let mut obj = serde_json::Map::new();
+        obj.insert("ok".into(), json!(out.ok));
+        obj.insert("adenaAfter".into(), json!(out.adena_after));
+        obj.insert("itemGained".into(), json!(out.item_gained));
+        obj.insert("itemCountDelta".into(), json!(out.item_count_delta));
+        obj.insert("stateChanged".into(), json!(out.state_changed));
+        if let Some(err) = out.error {
+            obj.insert("error".into(), json!(err));
+        }
+        return strict_cmp(expected, &Value::Object(obj));
+    }
+    if let (Some(item_i), Some(page)) = (i(inputs, "itemHeld"), i(inputs, "page")) {
+        let Ok(item_held) = u32::try_from(item_i) else {
+            return Outcome::Unsupported("seven_signs.record_item: itemHeld out of u32".into());
+        };
+        let out = check_record_use(item_held, page);
+        return strict_cmp(
+            expected,
+            &json!({
+                "ok": out.ok,
+                "page": out.page,
+                "itemConsumed": out.item_consumed,
+                "itemRetained": out.item_retained,
+                "stateChanged": out.state_changed,
+            }),
+        );
+    }
+    Outcome::Unsupported("seven_signs.record_item: unrecognized shape".into())
+}
+
+fn rift_diamond_exchange(vector: &Value) -> Outcome {
+    use l2_siege_core::seven_signs::{check_diamond_conservation, check_diamond_exchange};
+    let Some((inputs, expected)) = parts(vector) else {
+        return Outcome::Unsupported("missing inputs/expected object".into());
+    };
+    if inputs.get("source").is_some() {
+        return Outcome::Unsupported(
+            "rift.diamond_exchange: catalog JSON census not loaded in pure core".into(),
+        );
+    }
+    if let Some(cases_arr) = inputs.get("cases").and_then(Value::as_array) {
+        let mut parsed = Vec::with_capacity(cases_arr.len());
+        for c in cases_arr {
+            let (Some(cost), Some(bd), Some(ad), Some(bs), Some(as_)) = (
+                i(c, "cost"),
+                i(c, "diamondsBefore"),
+                i(c, "diamondsAfter"),
+                i(c, "scrollsBefore"),
+                i(c, "scrollsAfter"),
+            ) else {
+                return Outcome::Unsupported("rift.diamond_exchange: incomplete conservation case".into());
+            };
+            parsed.push((cost, bd, ad, bs, as_));
+        }
+        let Some((all_conserved, no_negative, reward_count)) =
+            check_diamond_conservation(&parsed)
+        else {
+            return Outcome::Unsupported("rift.diamond_exchange: empty conservation cases".into());
+        };
+        let Some(reward_count) = reward_count else {
+            return Outcome::Unsupported(
+                "rift.diamond_exchange: inconsistent rewardCount across cases".into(),
+            );
+        };
+        return strict_cmp(
+            expected,
+            &json!({
+                "allConserved": all_conserved,
+                "noNegativeDiamonds": no_negative,
+                "rewardCount": reward_count,
+            }),
+        );
+    }
+    let (
+        Some(near_npc),
+        Some(in_catalog),
+        Some(busy),
+        Some(diamonds_held),
+        Some(cost),
+        Some(recipe_exists),
+        Some(reward_stackable),
+        Some(free_slot),
+        Some(current_load),
+        Some(delta_mass),
+        Some(max_load),
+    ) = (
+        b(inputs, "nearNpc"),
+        b(inputs, "inCatalog"),
+        b(inputs, "busy"),
+        i(inputs, "diamondsHeld"),
+        i(inputs, "cost"),
+        b(inputs, "recipeExists"),
+        b(inputs, "rewardStackable"),
+        b(inputs, "freeSlot"),
+        i(inputs, "currentLoad"),
+        i(inputs, "deltaMass"),
+        i(inputs, "maxLoad"),
+    ) else {
+        return Outcome::Unsupported("rift.diamond_exchange: incomplete inputs".into());
+    };
+    let out = check_diamond_exchange(
+        near_npc,
+        in_catalog,
+        busy,
+        diamonds_held,
+        cost,
+        recipe_exists,
+        reward_stackable,
+        free_slot,
+        current_load,
+        delta_mass,
+        max_load,
+    );
+    strict_cmp(
+        expected,
+        &json!({
+            "ok": out.ok,
+            "diamondsAfter": out.diamonds_after,
+            "scrollsAfter": out.scrolls_after,
+            "scrollMass": out.scroll_mass,
         }),
     )
 }

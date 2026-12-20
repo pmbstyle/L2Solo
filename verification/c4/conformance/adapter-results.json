@@ -2543,13 +2543,13 @@
       "vectors": 28
     },
     {
-      "executed": 0,
+      "executed": 8,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 7,
       "ruleId": "rift.diamond_exchange",
-      "supported": 0,
-      "unsupported": 0,
+      "supported": 7,
+      "unsupported": 1,
       "vectors": 8
     },
     {
@@ -2633,63 +2633,63 @@
       "vectors": 6
     },
     {
-      "executed": 0,
+      "executed": 6,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 6,
       "ruleId": "seven_signs.claim_and_cash",
-      "supported": 0,
+      "supported": 6,
       "unsupported": 0,
       "vectors": 6
     },
     {
-      "executed": 0,
+      "executed": 19,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 19,
       "ruleId": "seven_signs.contribution_exchange",
-      "supported": 0,
+      "supported": 19,
       "unsupported": 0,
       "vectors": 19
     },
     {
-      "executed": 0,
+      "executed": 12,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 9,
       "ruleId": "seven_signs.cycle_periods",
-      "supported": 0,
-      "unsupported": 0,
+      "supported": 9,
+      "unsupported": 3,
       "vectors": 12
     },
     {
-      "executed": 0,
+      "executed": 8,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 7,
       "ruleId": "seven_signs.dungeon_access",
-      "supported": 0,
-      "unsupported": 0,
+      "supported": 7,
+      "unsupported": 1,
       "vectors": 8
     },
     {
-      "executed": 0,
+      "executed": 14,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 14,
       "ruleId": "seven_signs.faction_join",
-      "supported": 0,
+      "supported": 14,
       "unsupported": 0,
       "vectors": 14
     },
     {
-      "executed": 0,
+      "executed": 23,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 22,
       "ruleId": "seven_signs.festival_round",
-      "supported": 0,
-      "unsupported": 0,
+      "supported": 22,
+      "unsupported": 1,
       "vectors": 23
     },
     {
@@ -2713,22 +2713,22 @@
       "vectors": 6
     },
     {
-      "executed": 0,
+      "executed": 5,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 4,
       "ruleId": "seven_signs.record_item",
-      "supported": 0,
-      "unsupported": 0,
+      "supported": 4,
+      "unsupported": 1,
       "vectors": 5
     },
     {
-      "executed": 0,
+      "executed": 13,
       "fail": 0,
-      "hasAdapter": false,
-      "pass": 0,
+      "hasAdapter": true,
+      "pass": 13,
       "ruleId": "seven_signs.standings_and_seals",
-      "supported": 0,
+      "supported": 13,
       "unsupported": 0,
       "vectors": 13
     },
@@ -3436,14 +3436,14 @@
   "schemaVersion": 1,
   "tool": "l2-c4-conformance",
   "totals": {
-    "executed": 6399,
+    "executed": 6507,
     "fail": 11,
-    "pass": 5762,
+    "pass": 5863,
     "rules": 316,
-    "rulesWithAdapter": 225,
-    "rulesWithAdapterExecution": 214,
-    "supported": 5773,
-    "unsupported": 626,
+    "rulesWithAdapter": 234,
+    "rulesWithAdapterExecution": 223,
+    "supported": 5874,
+    "unsupported": 633,
     "vectors": 7428
   },
   "unsupported": [
@@ -5242,6 +5242,12 @@
       "vectorId": "shot-skill-catalog"
     },
     {
+      "file": "manor-fishing-rift.json",
+      "message": "rift.diamond_exchange: catalog JSON census not loaded in pure core",
+      "ruleId": "rift.diamond_exchange",
+      "vectorId": "diamond-catalog-census"
+    },
+    {
       "file": "npc-ai.json",
       "message": "reuseMs floor (1000 ms) is not exported as a pure function/constant; select_skill does not compute reuse times",
       "ruleId": "npc.ai.combat_skill_choice",
@@ -6224,6 +6230,42 @@
       "message": "sets.armor_set_bonus: conditional/audit shape",
       "ruleId": "sets.armor_set_bonus",
       "vectorId": "armor-set-conditional-audit"
+    },
+    {
+      "file": "seven-signs.json",
+      "message": "seven_signs.cycle_periods: historical JS local-timezone divergence note",
+      "ruleId": "seven_signs.cycle_periods",
+      "vectorId": "monday-utc-monday-start-utc"
+    },
+    {
+      "file": "seven-signs.json",
+      "message": "seven_signs.cycle_periods: historical JS local-timezone divergence note",
+      "ruleId": "seven_signs.cycle_periods",
+      "vectorId": "monday-utc-monday-after-cutover"
+    },
+    {
+      "file": "seven-signs.json",
+      "message": "seven_signs.cycle_periods: historical JS local-timezone divergence note",
+      "ruleId": "seven_signs.cycle_periods",
+      "vectorId": "monday-utc-sunday-before-cutover"
+    },
+    {
+      "file": "seven-signs.json",
+      "message": "seven_signs.dungeon_access: descriptive NPC matrix not a pure predicate",
+      "ruleId": "seven_signs.dungeon_access",
+      "vectorId": "npc-can-use-matrix"
+    },
+    {
+      "file": "seven-signs.json",
+      "message": "seven_signs.festival_round: content JSON census not loaded in pure core",
+      "ruleId": "seven_signs.festival_round",
+      "vectorId": "content-census"
+    },
+    {
+      "file": "seven-signs.json",
+      "message": "seven_signs.record_item: item catalog source audit not checked in pure core",
+      "ruleId": "seven_signs.record_item",
+      "vectorId": "item-source-audit"
     },
     {
       "file": "seven-signs.json",

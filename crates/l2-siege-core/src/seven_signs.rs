@@ -1,0 +1,1003 @@
+//! Pure-safe, zero-dependency Lineage 2 Chronicle 4 Seven Signs and Dimensional
+//! Diamond exchange rules.
+
+use std::collections::BTreeMap;
+
+pub const SSQ_PREPARE: u8 = 0;
+pub const SSQ_COMPETE: u8 = 1;
+pub const SSQ_RESULTS: u8 = 2;
+pub const SSQ_VALIDATE: u8 = 3;
+
+pub const SIDE_NONE: u8 = 0;
+pub const SIDE_DUSK: u8 = 1;
+pub const SIDE_DAWN: u8 = 2;
+
+pub const SEAL_AVARICE: u8 = 1;
+pub const SEAL_GNOSIS: u8 = 2;
+pub const SEAL_STRIFE: u8 = 3;
+
+pub const SEAL_STONE_BLUE: u32 = 6360;
+pub const SEAL_STONE_GREEN: u32 = 6361;
+pub const SEAL_STONE_RED: u32 = 6362;
+
+pub const ANCIENT_ADENA: u32 = 5575;
+pub const ADENA: u32 = 57;
+pub const DAWN_CERTIFICATE: u32 = 6388;
+pub const RECORD_OF_SEVEN_SIGNS: u32 = 5707;
+
+pub const DAY_MS: i64 = 86_400_000;
+pub const HOUR_MS: i64 = 3_600_000;
+pub const MINUTE_MS: i64 = 60_000;
+
+pub const FESTIVAL_LEVELS: [i32; 5] = [31, 42, 53, 64, 99];
+pub const FESTIVAL_POINTS: [i32; 5] = [60, 70, 100, 120, 150];
+pub const FESTIVAL_FEES: [i64; 5] = [2_700, 4_500, 9_000, 13_500, 18_000];
+
+/// NPCs offering Dimensional Diamond exchange.
+pub const DIAMOND_EXCHANGE_NPCS: &[u32] = &[
+    7006, 7059, 7080, 7134, 7146, 7177, 7233, 7237, 7256, 7320, 7540, 7576, 7836, 7848, 7878,
+    7899, 8275, 8320,
+];
+
+/// Returns the Ancient Adena value per unit for a C4 seal stone (`6360`/`6361`/`6362`).
+#[inline]
+pub fn seal_stone_value(item_id: u32) -> Option<i64> {
+    match item_id {
+        SEAL_STONE_BLUE => Some(3),
+        SEAL_STONE_GREEN => Some(5),
+        SEAL_STONE_RED => Some(10),
+        _ => None,
+    }
+}
+
+/// Floor integer division matching mathematical `floor(a / b)` for `b > 0`.
+#[inline]
+pub fn floor_div(a: i64, b: i64) -> i64 {
+    debug_assert!(b > 0);
+    a.div_euclid(b)
+}
+
+/// Days since 1970-01-01 (UTC) for epoch milliseconds.
+#[inline]
+pub fn utc_day(ms: i64) -> i64 {
+    floor_div(ms, DAY_MS)
+}
+
+/// Day of week (`0 = Sunday .. 6 = Saturday`) in UTC.
+#[inline]
+pub fn day_of_week(ms: i64) -> i64 {
+    (utc_day(ms) + 4).rem_euclid(7)
+}
+
+/// Seven Signs preparation / results pause duration in ms.
+#[inline]
+pub fn pause_ms(phase_minutes: u32) -> i64 {
+    if phase_minutes > 0 {
+        (i64::from(phase_minutes) * MINUTE_MS / 20).min(15 * MINUTE_MS)
+    } else {
+        15 * MINUTE_MS
+    }
+}
+
+/// Seven Signs competition / validation week duration in ms (when accelerated).
+#[inline]
+pub fn week_ms(phase_minutes: u32) -> i64 {
+    if phase_minutes > 0 {
+        i64::from(phase_minutes) * MINUTE_MS
+    } else {
+        7 * DAY_MS
+    }
+}
+
+/// UTC timestamp of the most recent Monday at `change_hour:00:00` at or before `now_ms`.
+pub fn monday_start_utc(now_ms: i64, change_hour: u8) -> i64 {
+    let day = utc_day(now_ms);
+    let dow = day_of_week(now_ms);
+    let monday_day = day - ((dow + 6) % 7);
+    let start = monday_day * DAY_MS + i64::from(change_hour) * HOUR_MS;
+    if start > now_ms {
+        start - 7 * DAY_MS
+    } else {
+        start
+    }
+}
+
+/// Next competition/validation end timestamp from `start_ms`.
+pub fn next_week_ms(start_ms: i64, phase_minutes: u32, change_hour: u8) -> i64 {
+    if phase_minutes > 0 {
+        return start_ms + i64::from(phase_minutes) * MINUTE_MS;
+    }
+    let day = utc_day(start_ms);
+    let dow = day_of_week(start_ms);
+    let rem = (8 - dow).rem_euclid(7);
+    let add = if rem == 0 { 7 } else { rem };
+    (day + add) * DAY_MS + i64::from(change_hour) * HOUR_MS
+}
+
+/// Winning cabal's Strife seal state during seal validation (`0 = None`, `1 = Dusk`, `2 = Dawn`).
+#[inline]
+pub fn strife_owner(period: u8, winner: u8, owners: [u8; 4]) -> u8 {
+    if period == SSQ_VALIDATE && winner != 0 && owners[SEAL_STRIFE as usize] == winner {
+        owners[SEAL_STRIFE as usize]
+    } else {
+        SIDE_NONE
+    }
+}
+
+/// Per-player Seven Signs state used in pure standings/cycle calculations.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SsqPlayerRecord {
+    pub side: u8,
+    pub seal: u8,
+    pub contribution: i64,
+    pub credit: i64,
+    pub bonus: i64,
+    pub count: i64,
+}
+
+/// Recorded festival bracket high-score entry.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FestivalRecord {
+    pub side: u8,
+    pub members: Vec<i64>,
+    pub score: i64,
+}
+
+/// Per-cabal standings breakdown.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TeamStandings {
+    pub members: i64,
+    pub votes: [i64; 4],
+    pub raw: i64,
+    pub festival: i64,
+    pub stones: i64,
+    pub total: i64,
+    pub percent: [i64; 4],
+}
+
+/// Combined standings result for both cabals plus seal ownership transition.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct StandingsOutcome {
+    pub dusk: TeamStandings,
+    pub dawn: TeamStandings,
+    pub winner: u8,
+    pub owners: [u8; 4],
+}
+
+/// JS `Math.round` for non-negative finite `f64` values.
+#[inline]
+fn round_nonneg(value: f64) -> i64 {
+    value.round() as i64
+}
+
+/// Computes Seven Signs team standings, winning cabal, and new seal ownership.
+pub fn compute_standings(
+    players: &BTreeMap<i64, SsqPlayerRecord>,
+    records: &BTreeMap<u8, FestivalRecord>,
+    prior_owners: [u8; 4],
+) -> StandingsOutcome {
+    let mut dusk = TeamStandings::default();
+    let mut dawn = TeamStandings::default();
+    for p in players.values() {
+        let team = match p.side {
+            SIDE_DUSK => &mut dusk,
+            SIDE_DAWN => &mut dawn,
+            _ => continue,
+        };
+        team.members += 1;
+        let seal = usize::from(p.seal.min(3));
+        if seal > 0 {
+            team.votes[seal] += 1;
+        }
+        team.raw = team.raw.saturating_add(p.contribution);
+    }
+    for rec in records.values() {
+        let team = match rec.side {
+            SIDE_DUSK => &mut dusk,
+            SIDE_DAWN => &mut dawn,
+            _ => continue,
+        };
+        team.festival = team.festival.saturating_add(rec.score);
+    }
+    let total_raw = dusk.raw.saturating_add(dawn.raw).max(1);
+    let dusk_stones = round_nonneg(500.0 * (dusk.raw as f64) / (total_raw as f64));
+    let dawn_stones = round_nonneg(500.0 * (dawn.raw as f64) / (total_raw as f64));
+    for (team, stones) in [(&mut dusk, dusk_stones), (&mut dawn, dawn_stones)] {
+        team.stones = stones;
+        team.total = stones.saturating_add(team.festival);
+        if team.members > 0 {
+            for seal in 1..=3usize {
+                team.percent[seal] =
+                    round_nonneg(100.0 * (team.votes[seal] as f64) / (team.members as f64));
+            }
+        }
+    }
+    let winner = if dusk.total == dawn.total {
+        SIDE_NONE
+    } else if dusk.total > dawn.total {
+        SIDE_DUSK
+    } else {
+        SIDE_DAWN
+    };
+    let mut owners = [0u8; 4];
+    if winner != SIDE_NONE {
+        let win_team = if winner == SIDE_DUSK { &dusk } else { &dawn };
+        for seal in 1..=3usize {
+            let threshold = if prior_owners[seal] == winner { 10 } else { 35 };
+            if win_team.percent[seal] >= threshold {
+                owners[seal] = winner;
+            }
+        }
+    }
+    StandingsOutcome {
+        dusk,
+        dawn,
+        winner,
+        owners,
+    }
+}
+
+/// Pure cycle state for `seven_signs.cycle_periods`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SevenSignsCycleState {
+    pub cycle: i32,
+    pub period: u8,
+    pub start: i64,
+    pub next: i64,
+    pub winner: u8,
+    pub owners: [u8; 4],
+    pub previous_owners: Option<[u8; 4]>,
+    pub players: BTreeMap<i64, SsqPlayerRecord>,
+    pub records: BTreeMap<u8, FestivalRecord>,
+    pub pots: BTreeMap<u8, i64>,
+    pub certificates: BTreeMap<i64, i64>,
+    pub runs: BTreeMap<u8, i64>,
+    pub best: Option<BTreeMap<u8, i64>>,
+}
+
+impl SevenSignsCycleState {
+    /// Creates an initial Preparation-period cycle state.
+    pub fn initial(now_ms: i64, phase_minutes: u32, change_hour: u8) -> Self {
+        let start = if phase_minutes > 0 {
+            now_ms
+        } else {
+            monday_start_utc(now_ms, change_hour)
+        };
+        Self {
+            cycle: 1,
+            period: SSQ_PREPARE,
+            start,
+            next: start + pause_ms(phase_minutes),
+            winner: 0,
+            owners: [0; 4],
+            previous_owners: None,
+            players: BTreeMap::new(),
+            records: BTreeMap::new(),
+            pots: BTreeMap::new(),
+            certificates: BTreeMap::new(),
+            runs: BTreeMap::new(),
+            best: None,
+        }
+    }
+
+    /// Advances the cycle state up to `now_ms`, applying results/payouts and cycle resets.
+    pub fn advance(&mut self, now_ms: i64, phase_minutes: u32, change_hour: u8) {
+        let mut guard = 0usize;
+        while now_ms >= self.next && guard < 10_000 {
+            guard += 1;
+            if self.period == SSQ_PREPARE || self.period == SSQ_RESULTS {
+                self.period = self.period.saturating_add(1);
+                self.next = next_week_ms(self.start, phase_minutes, change_hour);
+                continue;
+            }
+            self.start = self.next;
+            self.next += pause_ms(phase_minutes);
+            if self.period == SSQ_COMPETE {
+                self.period = SSQ_RESULTS;
+                let standings = compute_standings(&self.players, &self.records, self.owners);
+                self.winner = standings.winner;
+                self.previous_owners = Some(self.owners);
+                self.owners = standings.owners;
+                if self.winner != SIDE_NONE {
+                    for (&bracket, rec) in &self.records {
+                        if rec.side != self.winner || rec.members.is_empty() {
+                            continue;
+                        }
+                        if let Some(pot) = self.pots.get_mut(&bracket) {
+                            let count = rec.members.len() as i64;
+                            let share = *pot / count;
+                            let distributed = share * count;
+                            *pot -= distributed;
+                            for &member_id in &rec.members {
+                                if let Some(p) = self.players.get_mut(&member_id) {
+                                    p.bonus = p.bonus.saturating_add(share);
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                self.period = SSQ_PREPARE;
+                self.cycle = self.cycle.saturating_add(1);
+                self.winner = 0;
+                self.previous_owners = None;
+                self.records.clear();
+                self.certificates.clear();
+                self.runs.clear();
+                self.best = Some(BTreeMap::new());
+                self.players = carry_over_unclaimed_players(&self.players);
+            }
+        }
+    }
+}
+
+/// Retains only players with non-zero unclaimed `credit` or `bonus`, resetting side/seal.
+pub fn carry_over_unclaimed_players(
+    players: &BTreeMap<i64, SsqPlayerRecord>,
+) -> BTreeMap<i64, SsqPlayerRecord> {
+    players
+        .iter()
+        .filter(|(_, p)| p.credit != 0 || p.bonus != 0)
+        .map(|(&id, p)| {
+            (
+                id,
+                SsqPlayerRecord {
+                    side: 0,
+                    seal: 0,
+                    contribution: 0,
+                    credit: p.credit,
+                    bonus: p.bonus,
+                    count: p.count,
+                },
+            )
+        })
+        .collect()
+}
+
+/// Checks castle-clan/alliance Dawn-only eligibility (`seven_signs.faction_join`).
+#[inline]
+pub fn check_castle_clan_alliance_eligibility(
+    owner_clan_id: i64,
+    ally_id: i64,
+    actor_clan_id: i64,
+    actor_ally_id: i64,
+    rank: i32,
+) -> (bool, bool) {
+    let castle_clan = (owner_clan_id != 0 && actor_clan_id == owner_clan_id)
+        || (ally_id != 0 && actor_ally_id == ally_id);
+    let must_join_dawn = castle_clan && rank >= 2;
+    (castle_clan, must_join_dawn)
+}
+
+/// Outcome of a validated Seven Signs faction join attempt.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FactionJoinOutcome {
+    pub take: Vec<(u32, i64)>,
+    pub side: u8,
+    pub seal: u8,
+    pub credit: i64,
+    pub contribution: i64,
+}
+
+/// Checks Seven Signs faction join rules (`seven_signs.faction_join`).
+#[allow(clippy::too_many_arguments)]
+pub fn check_faction_join(
+    period: u8,
+    side: u8,
+    seal: u8,
+    rank: i32,
+    castle: bool,
+    has_certificate: bool,
+    castle_rules: bool,
+    dawn_fee: i64,
+    existing_side: u8,
+) -> Result<FactionJoinOutcome, &'static str> {
+    if period != SSQ_COMPETE
+        || existing_side != 0
+        || !matches!(side, SIDE_DUSK | SIDE_DAWN)
+        || !matches!(seal, SEAL_AVARICE..=SEAL_STRIFE)
+    {
+        return Err("invalid_join");
+    }
+    if rank < 1 {
+        return Err("rank_too_low");
+    }
+    if castle_rules && castle && rank >= 2 && side == SIDE_DUSK {
+        return Err("castle_must_join_dawn");
+    }
+    let mut take = Vec::new();
+    if castle_rules && side == SIDE_DAWN && !castle && rank >= 2 {
+        if has_certificate {
+            take.push((DAWN_CERTIFICATE, 1));
+        } else if dawn_fee > 0 {
+            take.push((ADENA, dawn_fee));
+        }
+    }
+    Ok(FactionJoinOutcome {
+        take,
+        side,
+        seal,
+        credit: 0,
+        contribution: 0,
+    })
+}
+
+/// Outcome of a Seven Signs stone contribution / conversion / AA claim action.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StoneExchangeOutcome {
+    pub take: Vec<(u32, i64)>,
+    pub give: Vec<(u32, i64)>,
+    pub player: SsqPlayerRecord,
+}
+
+/// Evaluates `contribute`, `convert`, or `claim` (`seven_signs.contribution_exchange`).
+#[allow(clippy::too_many_arguments)]
+pub fn evaluate_stone_exchange(
+    period: u8,
+    winner: u8,
+    side: u8,
+    player_side: u8,
+    player_seal: u8,
+    player_count: i64,
+    action: &str,
+    item_id: u32,
+    count: i64,
+    contribution: i64,
+    credit: i64,
+    bonus: i64,
+    limit: i64,
+) -> Result<StoneExchangeOutcome, &'static str> {
+    if side == 0 || side != player_side {
+        return Err("not_registered_side");
+    }
+    match action {
+        "contribute" => {
+            if period != SSQ_COMPETE {
+                return Err("wrong_period");
+            }
+            if count <= 0 || count > i64::from(i32::MAX) {
+                return Err("invalid_amount");
+            }
+            let Some(value) = seal_stone_value(item_id) else {
+                return Err("unknown_stone");
+            };
+            let delta = count.checked_mul(value).ok_or("credit_overflow")?;
+            let new_contrib = contribution.checked_add(delta).ok_or("credit_overflow")?;
+            if new_contrib > limit {
+                return Err("contribution_limit");
+            }
+            let new_credit = credit.checked_add(delta).ok_or("credit_overflow")?;
+            if new_credit > i64::from(i32::MAX) {
+                return Err("credit_overflow");
+            }
+            Ok(StoneExchangeOutcome {
+                take: vec![(item_id, count)],
+                give: Vec::new(),
+                player: SsqPlayerRecord {
+                    side,
+                    seal: player_seal,
+                    contribution: new_contrib,
+                    credit: new_credit,
+                    bonus,
+                    count: player_count.saturating_add(count),
+                },
+            })
+        }
+        "convert" => {
+            if period != SSQ_VALIDATE || winner != side {
+                return Err("not_winner");
+            }
+            if count <= 0 || count > i64::from(i32::MAX) {
+                return Err("invalid_amount");
+            }
+            let Some(value) = seal_stone_value(item_id) else {
+                return Err("unknown_stone");
+            };
+            let aa = count.checked_mul(value).ok_or("credit_overflow")?;
+            if aa > i64::from(i32::MAX) {
+                return Err("credit_overflow");
+            }
+            Ok(StoneExchangeOutcome {
+                take: vec![(item_id, count)],
+                give: vec![(ANCIENT_ADENA, aa)],
+                player: SsqPlayerRecord {
+                    side,
+                    seal: player_seal,
+                    contribution,
+                    credit,
+                    bonus,
+                    count: player_count,
+                },
+            })
+        }
+        "claim" => {
+            if period != SSQ_VALIDATE || winner != side {
+                return Err("not_winner");
+            }
+            if credit < 0 || bonus < 0 {
+                return Err("invalid_award");
+            }
+            let total = credit.checked_add(bonus).ok_or("credit_overflow")?;
+            if total <= 0 {
+                return Err("invalid_award");
+            }
+            if total > i64::from(i32::MAX) {
+                return Err("credit_overflow");
+            }
+            Ok(StoneExchangeOutcome {
+                take: Vec::new(),
+                give: vec![(ANCIENT_ADENA, total)],
+                player: SsqPlayerRecord {
+                    side,
+                    seal: player_seal,
+                    contribution,
+                    credit: 0,
+                    bonus: 0,
+                    count: 0,
+                },
+            })
+        }
+        _ => Err("invalid_action"),
+    }
+}
+
+/// Evaluates Ancient Adena -> Adena 1:1 cash-out (`seven_signs.claim_and_cash`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CashCheckOutcome {
+    pub open: bool,
+    pub allowed: bool,
+    pub take_item: u32,
+    pub take_count: i64,
+    pub give_item: u32,
+    pub give_count: i64,
+    pub rate: &'static str,
+}
+
+#[inline]
+pub fn check_ancient_adena_cash(period: u8, count: i64) -> CashCheckOutcome {
+    let open = matches!(period, SSQ_RESULTS | SSQ_VALIDATE);
+    let allowed = open && count >= 1 && count <= i64::from(i32::MAX);
+    CashCheckOutcome {
+        open,
+        allowed,
+        take_item: ANCIENT_ADENA,
+        take_count: count,
+        give_item: ADENA,
+        give_count: count,
+        rate: "1:1",
+    }
+}
+
+/// Evaluates necropolis/catacomb access (`seven_signs.dungeon_access`).
+/// Returns `(accessible, controls)`.
+#[inline]
+pub fn check_dungeon_access(
+    period: u8,
+    winner: u8,
+    owners: [u8; 4],
+    side: u8,
+    seal: u8,
+) -> (bool, bool) {
+    let controls = usize::from(seal) < owners.len()
+        && seal != 0
+        && winner != SIDE_NONE
+        && owners[usize::from(seal)] == winner;
+    if side == SIDE_NONE {
+        return (false, controls);
+    }
+    let accessible = if period == SSQ_VALIDATE && winner != SIDE_NONE {
+        side == winner && controls
+    } else {
+        true
+    };
+    (accessible, controls)
+}
+
+/// Festival timing window (`seven_signs.festival_round`, from `C4Spec/SevenSigns.lean`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FestivalWindow {
+    pub unit: i64,
+    pub opening: i64,
+    pub start: i64,
+    pub end: i64,
+    pub eligible: bool,
+}
+
+pub fn festival_window(
+    now_ms: i64,
+    phase_minutes: u32,
+    state_period: u8,
+    state_start: i64,
+    state_next: i64,
+) -> FestivalWindow {
+    let unit = if phase_minutes > 0 {
+        (i64::from(phase_minutes) * MINUTE_MS / 80).min(MINUTE_MS)
+    } else {
+        MINUTE_MS
+    };
+    let opening = if state_period == SSQ_PREPARE {
+        state_next
+    } else {
+        state_start
+    };
+    let cycle = 38 * unit;
+    let start = opening + floor_div(now_ms - opening, cycle) * cycle + 20 * unit;
+    let end = start + 18 * unit;
+    let eligible = state_period == SSQ_COMPETE && now_ms >= start && now_ms < end;
+    FestivalWindow {
+        unit,
+        opening,
+        start,
+        end,
+        eligible,
+    }
+}
+
+/// Stone counts required for a festival bracket fee (`blue`, `green`, `red`).
+#[inline]
+pub fn festival_stone_counts(bracket: usize) -> Option<(i64, i64, i64)> {
+    let fee = *FESTIVAL_FEES.get(bracket)?;
+    Some((fee / 3, fee / 5, fee / 10))
+}
+
+/// Outcome of a festival party registration check.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FestivalRegisterOutcome {
+    pub ok: bool,
+    pub pot_delta: i64,
+    pub pot_after: i64,
+    pub stones_taken: Vec<(u32, i64)>,
+    pub stone_entries: usize,
+    pub state_changed: bool,
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn check_festival_register(
+    period: u8,
+    leader: bool,
+    party_size: i64,
+    min_players: i64,
+    all_online_alive: bool,
+    all_same_side: bool,
+    all_within_500: bool,
+    all_level_ok: bool,
+    no_existing_run: bool,
+    fee_paid: bool,
+    fee: i64,
+    stone_value: i64,
+    stone_id: u32,
+) -> FestivalRegisterOutcome {
+    let ok = period == SSQ_COMPETE
+        && leader
+        && party_size >= min_players
+        && all_online_alive
+        && all_same_side
+        && all_within_500
+        && all_level_ok
+        && no_existing_run
+        && fee_paid
+        && stone_value > 0
+        && fee >= 0;
+    if !ok {
+        return FestivalRegisterOutcome {
+            ok: false,
+            pot_delta: 0,
+            pot_after: 0,
+            stones_taken: Vec::new(),
+            stone_entries: 0,
+            state_changed: false,
+        };
+    }
+    let taken_count = fee / stone_value;
+    FestivalRegisterOutcome {
+        ok: true,
+        pot_delta: fee,
+        pot_after: fee,
+        stones_taken: vec![(stone_id, taken_count)],
+        stone_entries: 1,
+        state_changed: true,
+    }
+}
+
+/// Evaluates whether a festival blood offering submission counts toward score.
+#[allow(clippy::too_many_arguments)]
+#[inline]
+pub fn check_festival_score(
+    admitted: bool,
+    same_start: bool,
+    before_end: bool,
+    member_in_roster: bool,
+    within_1300: bool,
+    offering: i64,
+    already_counted: bool,
+) -> (bool, i64) {
+    let counted = admitted
+        && same_start
+        && before_end
+        && member_in_roster
+        && within_1300
+        && !already_counted
+        && offering > 0;
+    (counted, if counted { offering } else { 0 })
+}
+
+/// Prize split outcome for a winning festival record.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FestivalPrizeSplit {
+    pub eligible: bool,
+    pub share: i64,
+    pub distributed: i64,
+    pub pot_residual: i64,
+    pub bonus_per_member: i64,
+}
+
+#[inline]
+pub fn compute_festival_prize_split(
+    pot: i64,
+    members: i64,
+    winner_side: u8,
+    record_side: u8,
+) -> FestivalPrizeSplit {
+    if winner_side == 0 || winner_side != record_side || members <= 0 || pot <= 0 {
+        return FestivalPrizeSplit {
+            eligible: false,
+            share: 0,
+            distributed: 0,
+            pot_residual: pot.max(0),
+            bonus_per_member: 0,
+        };
+    }
+    let share = pot / members;
+    let distributed = share * members;
+    FestivalPrizeSplit {
+        eligible: true,
+        share,
+        distributed,
+        pot_residual: pot - distributed,
+        bonus_per_member: share,
+    }
+}
+
+/// Outcome of buying a Record of Seven Signs (`5707`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RecordBuyOutcome {
+    pub ok: bool,
+    pub adena_after: i64,
+    pub item_gained: Option<u32>,
+    pub item_count_delta: i64,
+    pub state_changed: bool,
+    pub error: Option<&'static str>,
+}
+
+#[inline]
+pub fn check_record_buy(adena_held: i64, adena_cost: i64, inventory_free: bool) -> RecordBuyOutcome {
+    if adena_cost < 0 || adena_held < adena_cost {
+        return RecordBuyOutcome {
+            ok: false,
+            adena_after: adena_held,
+            item_gained: None,
+            item_count_delta: 0,
+            state_changed: false,
+            error: Some("insufficient_adena"),
+        };
+    }
+    if !inventory_free {
+        return RecordBuyOutcome {
+            ok: false,
+            adena_after: adena_held,
+            item_gained: None,
+            item_count_delta: 0,
+            state_changed: false,
+            error: Some("no_inventory_slot"),
+        };
+    }
+    RecordBuyOutcome {
+        ok: true,
+        adena_after: adena_held - adena_cost,
+        item_gained: Some(RECORD_OF_SEVEN_SIGNS),
+        item_count_delta: 1,
+        state_changed: true,
+        error: None,
+    }
+}
+
+/// Outcome of using a Record of Seven Signs (`5707`) to inspect a status page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RecordUseOutcome {
+    pub ok: bool,
+    pub page: i64,
+    pub item_consumed: bool,
+    pub item_retained: bool,
+    pub state_changed: bool,
+}
+
+#[inline]
+pub fn check_record_use(item_held: u32, page: i64) -> RecordUseOutcome {
+    let ok = item_held == RECORD_OF_SEVEN_SIGNS && (1..=4).contains(&page);
+    RecordUseOutcome {
+        ok,
+        page,
+        item_consumed: false,
+        item_retained: ok,
+        state_changed: false,
+    }
+}
+
+/// Outcome of a Dimensional Diamond exchange check (`rift.diamond_exchange`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DiamondExchangeOutcome {
+    pub ok: bool,
+    pub diamonds_after: i64,
+    pub scrolls_after: i64,
+    pub scroll_mass: i64,
+}
+
+#[allow(clippy::too_many_arguments)]
+#[inline]
+pub fn check_diamond_exchange(
+    near_npc: bool,
+    in_catalog: bool,
+    busy: bool,
+    diamonds_held: i64,
+    cost: i64,
+    recipe_exists: bool,
+    reward_stackable: bool,
+    free_slot: bool,
+    current_load: i64,
+    delta_mass: i64,
+    max_load: i64,
+) -> DiamondExchangeOutcome {
+    let weight_ok = delta_mass >= 0
+        && current_load
+            .checked_add(delta_mass)
+            .is_some_and(|total| total <= max_load);
+    let ok = near_npc
+        && in_catalog
+        && !busy
+        && recipe_exists
+        && cost > 0
+        && diamonds_held >= cost
+        && (reward_stackable || free_slot)
+        && weight_ok;
+    if ok {
+        DiamondExchangeOutcome {
+            ok: true,
+            diamonds_after: diamonds_held - cost,
+            scrolls_after: 1,
+            scroll_mass: delta_mass,
+        }
+    } else {
+        DiamondExchangeOutcome {
+            ok: false,
+            diamonds_after: diamonds_held,
+            scrolls_after: 0,
+            scroll_mass: 0,
+        }
+    }
+}
+
+/// Verifies conservation across a non-empty batch of diamond-to-scroll exchanges.
+/// Returns `None` when `cases` is empty.
+pub fn check_diamond_conservation(cases: &[(i64, i64, i64, i64, i64)]) -> Option<(bool, bool, Option<i64>)> {
+    if cases.is_empty() {
+        return None;
+    }
+    let mut all_conserved = true;
+    let mut no_negative = true;
+    let mut common_reward: Option<i64> = None;
+    let mut uniform_reward = true;
+    for &(cost, before_d, after_d, before_s, after_s) in cases {
+        if after_d < 0 {
+            no_negative = false;
+        }
+        let Some(delta_d) = before_d.checked_sub(after_d) else {
+            all_conserved = false;
+            continue;
+        };
+        let Some(delta_s) = after_s.checked_sub(before_s) else {
+            all_conserved = false;
+            uniform_reward = false;
+            continue;
+        };
+        if cost <= 0 || delta_d != cost || delta_s != 1 {
+            all_conserved = false;
+        }
+        match common_reward {
+            None => common_reward = Some(delta_s),
+            Some(prev) if prev != delta_s => uniform_reward = false,
+            Some(_) => {}
+        }
+    }
+    Some((
+        all_conserved,
+        no_negative,
+        if uniform_reward { common_reward } else { None },
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn seven_signs_cycle_standings_and_rift_helpers_match_c4() {
+        assert_eq!(pause_ms(0), 900_000);
+        assert_eq!(pause_ms(10), 30_000);
+        assert_eq!(week_ms(10), 600_000);
+        assert_eq!(monday_start_utc(1_797_422_400_000, 18), 1_797_271_200_000);
+        assert_eq!(strife_owner(SSQ_VALIDATE, SIDE_DAWN, [0, 0, 0, SIDE_DAWN]), SIDE_DAWN);
+        assert_eq!(strife_owner(SSQ_COMPETE, SIDE_DAWN, [0, 0, 0, SIDE_DAWN]), SIDE_NONE);
+
+        let w = festival_window(0, 0, SSQ_PREPARE, -194_400_000, -193_500_000);
+        assert_eq!((w.unit, w.start, w.end, w.eligible), (60_000, -780_000, 300_000, false));
+        let w2 = festival_window(100_000, 10, SSQ_PREPARE, 0, 30_000);
+        assert_eq!((w2.unit, w2.start, w2.end, w2.eligible), (7_500, 180_000, 315_000, false));
+
+        assert_eq!(festival_stone_counts(0), Some((900, 540, 270)));
+        assert!(check_diamond_exchange(true, true, false, 5, 5, true, true, true, 0, 0, 1000).ok);
+        assert!(!check_diamond_exchange(true, true, false, 4, 5, true, true, true, 0, 0, 1000).ok);
+        assert!(!check_diamond_exchange(true, true, false, 5, 5, true, true, true, i64::MAX, 1, i64::MAX).ok);
+        assert!(!check_diamond_exchange(true, true, false, 5, 5, true, true, true, 10, -1, 1000).ok);
+        assert_eq!(check_diamond_conservation(&[]), None);
+        assert_eq!(
+            check_diamond_conservation(&[(5, 8, 3, 0, 1), (5, 8, 3, 0, 2)]),
+            Some((false, true, None))
+        );
+        assert!(!check_record_buy(100, -1, true).ok);
+        let conv = evaluate_stone_exchange(
+            SSQ_VALIDATE,
+            SIDE_DUSK,
+            SIDE_DUSK,
+            SIDE_DUSK,
+            SEAL_GNOSIS,
+            7,
+            "convert",
+            SEAL_STONE_RED,
+            5,
+            50,
+            50,
+            0,
+            1_000_000,
+        )
+        .unwrap();
+        assert_eq!(conv.player.seal, SEAL_GNOSIS);
+        assert_eq!(conv.player.count, 7);
+        assert_eq!(
+            evaluate_stone_exchange(
+                SSQ_VALIDATE,
+                SIDE_DUSK,
+                SIDE_DUSK,
+                SIDE_DUSK,
+                SEAL_STRIFE,
+                0,
+                "claim",
+                0,
+                0,
+                0,
+                i64::from(i32::MAX),
+                1,
+                1_000_000,
+            ),
+            Err("credit_overflow")
+        );
+        assert_eq!(
+            evaluate_stone_exchange(
+                SSQ_VALIDATE,
+                SIDE_DUSK,
+                SIDE_DUSK,
+                SIDE_DUSK,
+                SEAL_STRIFE,
+                0,
+                "claim",
+                0,
+                0,
+                0,
+                -5,
+                10,
+                1_000_000,
+            ),
+            Err("invalid_award")
+        );
+        assert_eq!(DIAMOND_EXCHANGE_NPCS.len(), 18);
+    }
+}
